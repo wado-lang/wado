@@ -149,7 +149,8 @@ proofs fail to build if the translation stops matching them.
 - `Canonical.decode_canonical` and `Canonical.decode_sound`: `Huffman.decode`
   reads the codes of section 3.2.2. On input that starts with a symbol's code,
   it returns that symbol and consumes the code's bits. Every symbol it returns
-  is one whose code the input started with, and it consumed exactly that code.
+  is one whose code the input started with and holds whole, and it consumed
+  exactly that code.
   The proofs use only Lean's standard axioms.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
@@ -272,8 +273,9 @@ proofs fail to build if the translation stops matching them.
   in linear memory from its `start` (`Outs`). `literal_runs`: a literal below
   `max` appends the byte `emit` does. `copy_match_runs`: a match whose
   distance is at least 1 and within both the output and the window appends
-  the bytes `copyBack` does, given room for the copy's last vector and a
-  length within `max`. Each of the three ways `copy_forward` copies, a byte, a
+  the bytes `copyBack` does, given the 15 bytes past the match that
+  `SYMBOL_ROOM` reserves for the copy's last vector, and a length within
+  `max`. Each of the three ways `copy_forward` copies, a byte, a
   word or a vector at a time, reads only bytes already written
   (`copyFwd_runs`). `copy_match_far`: a distance past the output's start or
   the window fails in both. `literal_full` and `copy_match_full`: output past
@@ -355,7 +357,9 @@ the Lean decoder by a factor of three.
     - [x] Cover the lengths that form no complete code: none, too many, the
       one-code distance table and the rest of the incomplete ones; then lower
       `ENOUGH_DISTS` to the proved bound
-  - [x] `decode` and `Output` equal the spec's decode, emit and copy
+  - [x] `decode` and `Output` equal the spec's decode, emit and copy, over
+    complete codes
+  - [ ] `decode` over the one-code distance table fails where the spec does
   - [ ] Stored blocks, dynamic tables, `inflate_codes` and `inflate_fast`
   - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`

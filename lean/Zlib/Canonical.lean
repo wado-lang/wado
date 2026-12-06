@@ -139,7 +139,8 @@ theorem go_finds (h : Huffman) (input out : ByteArray) (pos0 L : Nat)
     have := ih (l + 2) (by omega) (by omega) (fun l' a b => hmiss l' (by omega) b) (by omega)
     simpa [firstCode, indexOf, Nat.add_assoc] using this
 
-/-- What `go` returns, it returned at the first length the bits hit. -/
+/-- What `go` returns, it returned at the first length the bits hit, a length
+whose last bit the input holds. -/
 theorem go_ok (h : Huffman) (input out : ByteArray) (pos0 x : Nat) (st : State) :
     ∀ len, 1 ≤ len →
     Huffman.decode.go h len (readMsb input pos0 (len - 1) * 2) (firstCode (h.count[·]!) len)
@@ -283,8 +284,8 @@ theorem decode_canonical (lengths : Array Nat) (s : Nat) (hs : s < lengths.size)
     symbol_ofLengths lengths L _ hL1 hL hrank]
   rw [hsym]
 
-/-- A symbol `Huffman.decode` returns has a code, the input started with it, and
-decoding consumed exactly its bits. -/
+/-- A symbol `Huffman.decode` returns has a code, the input started with it and
+holds its last bit, and decoding consumed exactly its bits. -/
 theorem decode_sound (lengths : Array Nat) (input : ByteArray) (pos : Nat) (out : ByteArray)
     (x : Nat) (st : State)
     (hok : (Huffman.ofLengths lengths).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (x, st)) :

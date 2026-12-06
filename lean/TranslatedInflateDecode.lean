@@ -155,8 +155,9 @@ theorem decode_entry_sub (t : Table) (Q ts R v F : Nat) (f : Nat → Option Nat)
 
 /-! ## Looking bits up -/
 
-/-- Section 3.2.5's operations are a literal's 0 or at least 16, and the values
-fit an entry. -/
+/-- An entry's operation is 0 for a literal, and otherwise at least 16: the
+tables hold section 3.2.5's extra bits plus 16, or more for a code no stream
+uses. The values fit an entry. -/
 theorem symEnt_ok (ct s : Nat) (hs : s < if ct = 0 then 19 else if ct = 1 then 288 else 32) :
     ((symEnt ct s).1 = 0 ∨ 16 ≤ (symEnt ct s).1) ∧ (symEnt ct s).1 < 256 ∧ (symEnt ct s).2 < 32768 := by
   have hl : ∀ j, j < 31 → (lextArr[j]!.toNat = 0 ∨ 16 ≤ lextArr[j]!.toNat) ∧ lextArr[j]!.toNat < 256 ∧
@@ -381,6 +382,8 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
         show ¬ pos + (b + 8 * k + 1) ≤ data.size * 8 by omega] at this
       exact this
 
+/-- info: 'TranslatedInflateDecode.match_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms match_unique
 /-- info: 'TranslatedInflateDecode.decode_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms decode_yields
 

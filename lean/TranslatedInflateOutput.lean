@@ -227,7 +227,7 @@ does. -/
 theorem copyFwd_runs (α : Type) [Bits α] (hrt : ∀ d, d < 2 ^ (8 * Bits.width α) → Bits.toNat (Bits.ofNat d : α) = d)
     (hw : 0 < Bits.width α) (bytes : Bytes) (P cap s dist len F : Nat) (out : ByteArray) (Fr : Mem → Prop)
     (hFr : BlkFramed P cap Fr) (hp : bytes.block.ptr = Int32.ofNat P)
-    (hd : Bits.width α ≤ dist) (hd2 : dist ≤ out.size) (hroom : s + out.size + len + Bits.width α ≤ cap)
+    (hd : Bits.width α ≤ dist) (hd2 : dist ≤ out.size) (hroom : s + out.size + len + Bits.width α - 1 ≤ cap)
     (hcap : cap < 2 ^ 31) (hF : len < F) :
     Runs F (copyFwd α bytes (Int32.ofNat (s + out.size - dist)) (Int32.ofNat (s + out.size))
         (Int32.ofNat (s + out.size + len)))
@@ -306,7 +306,7 @@ theorem copy_match_runs (o : «core:zlib/Output») (P cap s mx len dist F : Nat)
     (hm : o.max = Int32.ofNat mx) (hwin : o.window = Int32.ofNat w)
     (hd1 : 1 ≤ dist) (hd : dist ≤ out.size) (hdw : dist ≤ w) (hw31 : w < 2 ^ 31)
     (hmx : s + out.size + len ≤ mx) (hmx31 : mx < 2 ^ 31)
-    (hroom : s + out.size + len + 16 ≤ cap) (hcap : cap < 2 ^ 31) (hF : len < F) :
+    (hroom : s + out.size + len + 15 ≤ cap) (hcap : cap < 2 ^ 31) (hF : len < F) :
     copyBack dist len ⟨input, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos, copied out dist len⟩) ∧
     Runs F («core:zlib/core:zlib/Output::copy_match» o (Int32.ofNat len) (Int32.ofNat dist))
       (.Ok, { o with len := Int32.ofNat (s + out.size + len) })
@@ -381,6 +381,8 @@ theorem literal_full (o : «core:zlib/Output») (c F mx : Nat) (H : Mem → Prop
 #guard_msgs in #print axioms literal_runs
 /-- info: 'TranslatedInflateOutput.literal_full' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms literal_full
+/-- info: 'TranslatedInflateOutput.copyFwd_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms copyFwd_runs
 /-- info: 'TranslatedInflateOutput.copy_match_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms copy_match_runs
 /-- info: 'TranslatedInflateOutput.copy_match_far' depends on axioms: [propext, Classical.choice, Quot.sound] -/
