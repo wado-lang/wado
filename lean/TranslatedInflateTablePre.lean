@@ -78,6 +78,24 @@ theorem count_pass_yields (la : Array UInt16) (nl off n i F : Nat) (H : Mem → 
   · subst e; simp
   · simp [e, Ne.symm e]
 
+set_option linter.unusedVariables false in
+/-- The loop that counts the lengths ends after the last symbol. -/
+theorem count_end_yields (la : Array UInt16) (nl off n F : Nat) (H : Mem → Prop) (cnt : L16) (hn : n < 2 ^ 31) :
+    Yields F
+      ((fun ((count, «sym$14») : L16 × Int32) => do
+        let mut count := count
+        let mut «sym$14» := «sym$14»
+        if (!(decide («sym$14» < Int32.ofNat n))) then
+          return Step.done 0 (count, «sym$14»)
+        let «l$15» : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» { repr := la, used := Int32.ofNat nl } (Int32.ofNat off + «sym$14»)) : Int32)
+        let («$result_1», «$lent_2») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» count «l$15» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» count «l$15») + (1 : UInt16))
+        count := «$lent_2»
+        «sym$14» := («sym$14» + (1 : Int32))
+        return Step.next (count, «sym$14»)) (cnt, Int32.ofNat n))
+      (.done 0 (cnt, Int32.ofNat n)) H := by
+  simp only [i32_lt n n hn hn, Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
+  exact Yields.pure _ _ _
+
 /-! ## The longest and shortest lengths -/
 
 /-- The longest length up to `k` that some symbol has, or 0. -/
@@ -249,6 +267,70 @@ theorem lft_le (c : Nat → Nat) : ∀ k, lft c k ≤ 2 ^ k
   | k + 1 => by
     have := lft_le c k
     simp only [lft]; push_cast [Nat.pow_succ]; omega
+
+/-- Where the counts are those of the sorted lengths `l`, all nonzero, `lft`
+is what the codes up to each length leave of its slots. -/
+theorem lft_kraft (l : Nat → Nat) (m : Nat) (c : Nat → Nat) (h1 : ∀ i, i < m → 1 ≤ l i)
+    (hc : ∀ k, 1 ≤ k → c k = rem l m 0 k) : ∀ D, lft c D = 2 ^ D - (kraft l m 0 D : Int)
+  | 0 => by
+    have := kraft_zero l m 0 m 0 (by omega) (fun j _ hj => by have := h1 j hj; omega)
+    simp [lft, this]
+  | D + 1 => by
+    rw [lft, lft_kraft l m c h1 hc D, kraft_step l m D m 0 (by omega), hc (D + 1) (by omega)]
+    push_cast [Nat.pow_succ]
+    omega
+
+/-- Lengths the Kraft check accepts give each code room at its length. -/
+theorem fits_of_kraft {l : Nat → Nat} {m : Nat} (hm : Mono l m) (c : Nat → Nat) (h1 : ∀ i, i < m → 1 ≤ l i)
+    (hc : ∀ k, 1 ≤ k → c k = rem l m 0 k) (hok : ∀ D, 0 ≤ lft c D) :
+    ∀ i, i < m → seqCode l i < 2 ^ l i := by
+  intro i hi
+  have ht := kraft_tele hm (l i) i hi (Nat.le_refl _)
+  rw [kraft_succ l m i (l i) hi] at ht
+  simp only [Nat.le_refl, ↓reduceIte, Nat.sub_self, Nat.pow_zero, Nat.mul_one] at ht
+  have hk := lft_kraft l m c h1 hc (l i)
+  have := hok (l i)
+  have hp : ((2 ^ l i : Nat) : Int) = 2 ^ l i := by push_cast; rfl
+  omega
+
+/-- No sorted length is past the last. -/
+theorem rem_above {l : Nat → Nat} {m : Nat} (hm : Mono l m) (hpos : 0 < m) (k : Nat) (hk : l (m - 1) < k) :
+    rem l m 0 k = 0 := by
+  by_cases h : 0 < rem l m 0 k
+  · obtain ⟨j, -, hj, hl⟩ := rem_pos l m k m 0 (by omega) h
+    have := hm.le (m - 1 - j) j (by omega)
+    rw [show j + (m - 1 - j) = m - 1 by omega] at this
+    omega
+  · omega
+
+/-- Lengths the Kraft check finds complete leave no code after the last. -/
+theorem full_of_kraft {l : Nat → Nat} {m : Nat} (hm : Mono l m) (hpos : 0 < m) (c : Nat → Nat)
+    (h1 : ∀ i, i < m → 1 ≤ l i) (hc : ∀ k, 1 ≤ k → c k = rem l m 0 k) (hM : l (m - 1) ≤ 15)
+    (hzero : lft c 15 = 0) : seqCode l (m - 1) + 1 = 2 ^ l (m - 1) := by
+  have up : ∀ j, lft c (l (m - 1) + j) = 2 ^ j * lft c (l (m - 1)) := by
+    intro j
+    induction j with
+    | zero => simp
+    | succ j ih =>
+      rw [show l (m - 1) + (j + 1) = l (m - 1) + j + 1 by omega, lft, ih,
+        hc _ (by omega), rem_above hm hpos _ (by omega)]
+      rw [Int.pow_succ]
+      simp only [Int.natCast_zero, Int.sub_zero, Int.mul_comm]
+      rw [Int.mul_assoc]
+  have h15 := up (15 - l (m - 1))
+  rw [show l (m - 1) + (15 - l (m - 1)) = 15 by omega, hzero] at h15
+  have hp : (0 : Int) < 2 ^ (15 - l (m - 1)) := by
+    have := Nat.two_pow_pos (15 - l (m - 1)); exact_mod_cast this
+  have hz : lft c (l (m - 1)) = 0 := by
+    rcases Int.mul_eq_zero.mp h15.symm with h | h
+    · omega
+    · exact h
+  have hk := lft_kraft l m c h1 hc (l (m - 1))
+  have ht := kraft_tele hm (l (m - 1)) (m - 1) (by omega) (Nat.le_refl _)
+  rw [kraft_succ l m (m - 1) _ (by omega), kraft_end l m (m - 1 + 1) _ (by omega)] at ht
+  simp only [Nat.le_refl, ↓reduceIte, Nat.sub_self, Nat.pow_zero, Nat.mul_one] at ht
+  have hp2 : ((2 ^ l (m - 1) : Nat) : Int) = 2 ^ l (m - 1) := by push_cast; rfl
+  omega
 
 theorem i32_sub_int (a b : Nat) : Int32.ofNat a - Int32.ofNat b = Int32.ofInt ((a : Int) - b) := by
   rw [Int32.ofInt_sub, Int32.ofInt_eq_ofNat, Int32.ofInt_eq_ofNat]
@@ -556,5 +638,30 @@ theorem sort_pass_yields (la wa0 : Array UInt16) (nl lo n nw i F : Nat) (c : Nat
       · simp only [e, ↓reduceIte, Ne.symm e, Nat.add_zero]
     rw [hw, ← ho]
     exact Yields.pure _ _ _
+
+set_option linter.unusedVariables false in
+/-- The sort ends after the last symbol. -/
+theorem sort_end_yields (la : Array UInt16) (nl lo n F : Nat) (H : Mem → Prop) (w o : L16) (hn : n < 2 ^ 31) :
+    Yields F
+      ((fun ((work, offs, «sym$22») : L16 × L16 × Int32) => do
+        let mut work := work
+        let mut offs := offs
+        let mut «sym$22» := «sym$22»
+        if (!(decide («sym$22» < Int32.ofNat n))) then
+          return Step.done 0 (work, offs, «sym$22»)
+        let «l$23» : UInt16 := (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo + «sym$22»))
+        if («l$23» != (0 : UInt16)) then
+          let off : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs (Wado.cast «l$23» : Int32)) : Int32)
+          let («$result_17», «$lent_18») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» work off (Wado.cast «sym$22» : UInt16)
+          work := «$lent_18»
+          let «$ca_4» : Int32 := (Wado.cast «l$23» : Int32)
+          let («$result_19», «$lent_20») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs «$ca_4» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs «$ca_4») + (1 : UInt16))
+          offs := «$lent_20»
+          pure ()
+        «sym$22» := («sym$22» + (1 : Int32))
+        return Step.next (work, offs, «sym$22»)) (w, o, Int32.ofNat n))
+      (.done 0 (w, o, Int32.ofNat n)) H := by
+  simp only [i32_lt n n hn hn, Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
+  exact Yields.pure _ _ _
 
 end TranslatedInflateTablePre
