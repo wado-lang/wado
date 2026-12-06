@@ -808,4 +808,22 @@ theorem i32x4_extract_lanes (x : Nat → Nat) (k : Nat) (hk : k < 4) (hx : x k <
     Nat.mod_eq_of_lt (show k < 2 ^ 32 by omega), slane_nat 32 x rfl (by decide) k hk hx,
     Int32.ofInt_eq_ofNat]
 
+/-! ## Filling an array -/
+
+/-- Filling an array of `v`s with `v` leaves it as it was: what `array_fill`
+does to the array `array_new` makes, where `v` is the element's default. -/
+theorem fill_replicate {α : Type} (n o : Nat) (v : α) :
+    ∀ l : List Nat, l.foldl (fun acc k => acc.set! (o + k) v) (Array.replicate n v) = Array.replicate n v
+  | [] => rfl
+  | k :: l => by
+    have hs : (Array.replicate n v).set! (o + k) v = Array.replicate n v := by
+      apply Array.ext
+      · simp
+      · intro j h1 h2
+        simp only [Array.set!]
+        rw [Array.getElem_setIfInBounds (by simpa using h2)]
+        simp
+    rw [List.foldl_cons, hs]
+    exact fill_replicate n o v l
+
 end Wado
