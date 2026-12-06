@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796558804578,
+  "lastUpdate": 1796562077366,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88277,6 +88277,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9d494c62fbbbd1e57564c65cbe63c90f5ccf6f0d"
         },
         "date": 1796558803674,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333554,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1c3a6e6f1d5323884bfbc3012b8fcccf2377b65f",
+          "message": "Merge pull request #2921 from wado-lang/ccr-f0010f7e-dmdgyw\n\nrefactor: use the released Windrow, and read diffs with package-unidiff",
+          "timestamp": "2026-12-06T21:28:55+09:00",
+          "tree_id": "2811b4a8b7203ad34ed52fe4f5e76529ebeecee0",
+          "url": "https://github.com/wado-lang/wado/commit/1c3a6e6f1d5323884bfbc3012b8fcccf2377b65f"
+        },
+        "date": 1796562076477,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
