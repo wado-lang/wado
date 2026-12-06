@@ -211,7 +211,8 @@ A directory must hold a `wado.toml` whose `[package].lib` names the entry module
 ([The Library World](#the-library-world)). A single `.wado` file is its own
 entry module. It has no manifest, so it has no coordinate, and only a `lib:` key
 names it. A path dependency is read from disk on every build and is never
-locked.
+locked. Packages that take each other by path, directly or through others, are
+an error naming the chain.
 
 A path source may also carry a git or registry source. The build uses the path,
 and ignores the other source. Publishing replaces the path with the other

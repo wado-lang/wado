@@ -57,6 +57,11 @@ pub enum ResolveError {
         first: GitPin,
         second: GitPin,
     },
+    /// Packages that take each other by path, the first again last: a
+    /// package graph is acyclic.
+    PathCycle {
+        chain: Vec<String>,
+    },
 }
 
 impl fmt::Display for ResolveError {
@@ -87,6 +92,11 @@ impl fmt::Display for ResolveError {
             ResolveError::GitPinConflict { id, first, second } => write!(
                 f,
                 "{id} is declared at {first} and at {second}; one package takes one pin"
+            ),
+            ResolveError::PathCycle { chain } => write!(
+                f,
+                "cyclic dependency detected: {}",
+                chain.join(" depends on ")
             ),
         }
     }
@@ -332,10 +342,12 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     ) -> Result<Vec<Edge>, ResolveError> {
         let mut edges = Vec::new();
         // Path deps flatten in; a stack avoids async recursion. A package
-        // reached twice, by a diamond or a cycle, is flattened once.
+        // reached twice is flattened once, and the packages each one takes by
+        // path are kept to find a cycle once the walk ends.
         let mut flattened = BTreeSet::new();
-        let mut stack = vec![(deps.clone(), registries.clone(), base)];
-        while let Some((deps, registries, base)) = stack.pop() {
+        let mut takes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut stack = vec![(deps.clone(), registries.clone(), base, None::<String>)];
+        while let Some((deps, registries, base, declarer)) = stack.pop() {
             for (key, dep) in &deps {
                 match &dep.source {
                     DependencySource::Registry {
@@ -374,10 +386,18 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                         self.queue.push_back((id, want));
                     }
                     DependencySource::Path { path, .. } => {
-                        if let Some((m, dep_base)) = self.path_manifest(&base, path).await?
-                            && flattened.insert(flattened_key(&m, &dep_base))
-                        {
-                            stack.push((m.dependencies, m.registries, dep_base));
+                        let Some((m, dep_base)) = self.path_manifest(&base, path).await? else {
+                            continue;
+                        };
+                        let taken = flattened_key(&m, &dep_base);
+                        if let Some(declarer) = &declarer {
+                            takes
+                                .entry(declarer.clone())
+                                .or_default()
+                                .insert(taken.clone());
+                        }
+                        if flattened.insert(taken.clone()) {
+                            stack.push((m.dependencies, m.registries, dep_base, Some(taken)));
                         }
                     }
                     DependencySource::Workspace => {
@@ -389,7 +409,10 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 }
             }
         }
-        Ok(edges)
+        match path_cycle(&takes) {
+            Some(chain) => Err(ResolveError::PathCycle { chain }),
+            None => Ok(edges),
+        }
     }
 
     /// The manifest a path dependency on `path` names from `base`, and the
@@ -839,6 +862,38 @@ fn version_order(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 // Join a path dep onto its declarer's dir; `..` is normalized by the filesystem.
+/// A chain of packages that take each other by path, back to the first, in
+/// the graph `takes` maps each package to those it takes by path in.
+fn path_cycle(takes: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>> {
+    fn walk<'a>(
+        package: &'a str,
+        takes: &'a BTreeMap<String, BTreeSet<String>>,
+        chain: &mut Vec<&'a str>,
+        done: &mut BTreeSet<&'a str>,
+    ) -> Option<Vec<String>> {
+        if let Some(start) = chain.iter().position(|p| *p == package) {
+            let mut cycle: Vec<String> = chain[start..].iter().map(ToString::to_string).collect();
+            cycle.push(package.to_string());
+            return Some(cycle);
+        }
+        if !done.insert(package) {
+            return None;
+        }
+        chain.push(package);
+        let found = takes
+            .get(package)
+            .into_iter()
+            .flatten()
+            .find_map(|taken| walk(taken, takes, chain, done));
+        chain.pop();
+        found
+    }
+    let mut done = BTreeSet::new();
+    takes
+        .keys()
+        .find_map(|package| walk(package, takes, &mut Vec::new(), &mut done))
+}
+
 /// What names the package `manifest`, read at `base`, among those one
 /// expansion flattens: a commit's directory, or the package's coordinate, as a
 /// path spelled through a link names a directory more than one way.
@@ -1222,7 +1277,7 @@ default = "https://wa.dev"
     }
 
     #[test]
-    fn a_path_dependency_cycle_is_flattened_once() {
+    fn a_path_dependency_cycle_is_an_error() {
         block_on(async {
             let package = |name: &str, path: &str| -> Manifest {
                 format!(
@@ -1245,10 +1300,16 @@ default = "https://wa.dev"
                 Version::parse("1.0.0").unwrap(),
                 leaf_info("dep", "1.0.0", "sha256:d"),
             );
-            let locked = resolve(&root(r#""lib:a" = { path = "a" }"#), &provider)
-                .await
-                .unwrap();
-            assert_eq!(locked.len(), 1, "{locked:?}");
+            let cycle = |result: Result<Vec<LockedPackage>, ResolveError>| match result {
+                Err(ResolveError::PathCycle { chain }) => chain,
+                other => panic!("{other:?}"),
+            };
+            let chain = cycle(resolve(&root(r#""lib:a" = { path = "a" }"#), &provider).await);
+            assert_eq!(chain, ["acme:a@0.1.0", "acme:b@0.1.0", "acme:a@0.1.0"]);
+
+            // The root reaching both before either reaches the other.
+            let both = root("\"lib:a\" = { path = \"a\" }\n\"lib:b\" = { path = \"a/../b\" }");
+            cycle(resolve(&both, &provider).await);
 
             // A git package taking its own directory.
             let url = "https://github.com/acme/x";
@@ -1262,8 +1323,41 @@ default = "https://wa.dev"
                 leaf_info("dep", "1.0.0", "sha256:d"),
             );
             let manifest = root(&format!(r#""lib:x" = {{ git = "{url}", ref = "main" }}"#));
-            let locked = resolve(&manifest, &provider).await.unwrap();
-            assert_eq!(locked.len(), 2, "{locked:?}");
+            cycle(resolve(&manifest, &provider).await);
+        });
+    }
+
+    #[test]
+    fn a_package_two_path_dependencies_reach_is_flattened_once() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            let taking = |name: &str, deps: &str| -> Manifest {
+                format!(
+                    "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n\n\
+                     [registries]\ndefault = \"https://wa.dev\"\n\n[dependencies]\n{deps}"
+                )
+                .parse()
+                .unwrap()
+            };
+            provider.add_path_manifest("a", taking("a", "\"lib:c\" = { path = \"../c\" }\n"));
+            provider.add_path_manifest("b", taking("b", "\"lib:c\" = { path = \"../c\" }\n"));
+            provider.add_path_manifest(
+                "a/../c",
+                taking("c", "\"ns:dep\" = { version = \"^1.0.0\" }\n"),
+            );
+            provider.add_path_manifest(
+                "b/../c",
+                taking("c", "\"ns:dep\" = { version = \"^1.0.0\" }\n"),
+            );
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                leaf_info("dep", "1.0.0", "sha256:d"),
+            );
+            let diamond = root("\"lib:a\" = { path = \"a\" }\n\"lib:b\" = { path = \"b\" }");
+            let locked = resolve(&diamond, &provider).await.unwrap();
+            assert_eq!(locked.len(), 1, "{locked:?}");
         });
     }
 
