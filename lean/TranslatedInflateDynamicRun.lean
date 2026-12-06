@@ -278,6 +278,8 @@ theorem dynPost_work {st : State} {x : L16} {data out : ByteArray} {Q : Nat} {Fr
   obtain ⟨res, st'⟩ := r
   cases res <;> exact h
 
+/-- `read_dynamic_tables` ends where `dynamicTables` does, whatever code length
+code the header gives. -/
 theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P Q pos b F : Nat)
     (out : ByteArray) (Fr : Mem → Prop) (la0 wa0 : Array UInt16)
     (hl : st.lens = { repr := la0, used := Int32.ofNat 320 }) (hla : la0.size = 320)
