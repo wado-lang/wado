@@ -2766,7 +2766,7 @@ impl<'a> Reify<'a> {
         }
 
         let conversion = self.ann_list_view_conversions(expr.id());
-        let tir = self.reify_unmoved(
+        let tir = self.reify_unconverted(
             expr,
             ctx,
             if conversion.is_some() {
@@ -2827,7 +2827,7 @@ impl<'a> Reify<'a> {
             .unwrap_or(TypeTable::UNKNOWN)
     }
 
-    fn reify_unmoved(
+    fn reify_unconverted(
         &mut self,
         expr: &ast::Expr,
         ctx: &mut FunctionContext,
