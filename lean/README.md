@@ -311,10 +311,10 @@ translation stops matching them.
   spec's output passes `max`. A spec run out of fuel constrains nothing.
   `Outp` fixes the block for the whole run, so under the default `max` the
   block must already hold about 2 GiB; the room `reserve` grows is not yet
-  covered. `slow_pass` and `fast_pass` read one symbol each. `inflate_fast`'s refill
-  ORs a word over bits it already holds, which the input agrees with
-  (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use only
-  Lean's standard axioms.
+  covered. `slow_pass` and `fast_pass` read one symbol each. `inflate_fast`'s
+  refill ORs a word over bits it already holds, which the input agrees with
+  (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use
+  only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
