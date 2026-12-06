@@ -478,9 +478,9 @@ fn classify_specifier(spec: &str) -> Option<(&str, &str, Option<&str>)> {
 /// cache, returning the absolute path. A version cached whole, its component
 /// and its digest, is reused without a re-pull. Otherwise the component is
 /// pulled by its digest, so the two describe one manifest: `integrity`, the
-/// digest the pin records, or else the one the tag names now. A component an
-/// older wado cached without its digest is completed with the pin's, asking
-/// no registry; with no pin to vouch for it, it is pulled again.
+/// digest the pin records, or else the one the tag names now. A component
+/// cached without its digest is pulled again: a digest names a manifest, and
+/// nothing here proves the cached bytes came from it.
 pub async fn pull_component(
     registry_url: &str,
     coordinate: &str,
@@ -494,17 +494,14 @@ pub async fn pull_component(
         let reference = oci::reference(registry_url, coordinate, version)
             .map_err(|e| format!("{coordinate}@{version}: {e}"))?;
         let fetching = |e: anyhow::Error| format!("fetching {coordinate}@{version}: {e}");
-        let vouched = integrity.is_some() && out_path.is_file();
         let integrity = match integrity {
             Some(integrity) => integrity.to_string(),
             None => oci::manifest_digest(&reference).await.map_err(fetching)?,
         };
-        if !vouched {
-            let pinned = oci::with_digest(&reference, &integrity);
-            let bytes = oci::pull_component(&pinned).await.map_err(fetching)?;
-            write_atomic(&out_path, &bytes)
-                .map_err(|e| format!("writing {}: {e}", out_path.display()))?;
-        }
+        let pinned = oci::with_digest(&reference, &integrity);
+        let bytes = oci::pull_component(&pinned).await.map_err(fetching)?;
+        write_atomic(&out_path, &bytes)
+            .map_err(|e| format!("writing {}: {e}", out_path.display()))?;
         write_atomic(&integrity_path, integrity.as_bytes())
             .map_err(|e| format!("writing {}: {e}", integrity_path.display()))?;
     }
