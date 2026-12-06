@@ -118,7 +118,7 @@ use {
     runs_by_picks,
 } from "./experts.wado";
 use { HostWeight, stored_bytes } from "./weight.wado";
-use { ExpertsOnHost, computes_on_host } from "./cpu_experts.wado";
+use { ExpertsOnHost, HostLayer, computes_on_host } from "./cpu_experts.wado";
 use { LinearArray } from "core:linear";
 use { Responder } from "core:message";
 
@@ -342,8 +342,12 @@ impl Backend for WebGpuBackend {
         return Option::Some(&mut self.experts_on_host);
     }
 
-    fn held_on_host(&mut self, step: i32, place: i32, weight: &HostWeight) with Responder {
-        self.experts_on_host.held(step, place, weight);
+    fn host_layer(&self, pool: &Any<WebGpuBackend>, step: i32) -> HostLayer {
+        return HostLayer { pool: on_device(pool).unwrap().slot, step };
+    }
+
+    fn held_on_host(&mut self, layer: HostLayer, place: i32, weight: &HostWeight) with Responder {
+        self.experts_on_host.held(layer, place, weight);
     }
 }
 
@@ -984,7 +988,10 @@ fn by_picks<E: Float>(
                 chosen.push(picks[pick] as i32);
             }
         }
-        let outs = g.experts_on_host.outputs(&up_at, &down_at, up.shape, down.shape, experts, &rows, &chosen);
+        // `up`'s packed weight is the layer's first pool, as `HeldExperts`
+        // hands `host_layer`.
+        let layer = HostLayer { pool: up.packed.slot, step: experts.step };
+        let outs = g.experts_on_host.outputs(layer, &up_at, &down_at, up.shape, down.shape, experts, &rows, &chosen);
         let mut next = 0;
         for let t of 0..<tokens {
             let mut sum = List::<f32>::filled(hidden, 0.0);

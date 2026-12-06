@@ -5,6 +5,7 @@
 
 use { HashMap } from "core:collections";
 use { LoadError, WeightSource } from "./checkpoint.wado";
+use { HostLayer } from "./cpu_experts.wado";
 use { Picked, Pool, Tokens } from "./experts.wado";
 use { Backend, One, Quantized } from "./hlo.wado";
 use { Any, Untyped, typed } from "./recorded.wado";
@@ -547,7 +548,8 @@ impl HeldExperts {
                     written(g, source, &layout.layers[run.first], &experts, &experts, &mut pools);
                 } else if g.experts_on_host(&layout.quantized) matches { Some(_) } {
                     for let layer of run.first..<run.first + run.count {
-                        held_on_host(g, source, &layout.layers[layer], layout.experts, layout.steps[layer]);
+                        let on_host = g.host_layer(&pools[0], layout.steps[layer]);
+                        held_on_host(g, source, &layout.layers[layer], layout.experts, on_host);
                     }
                 }
                 for let layer of run.first..<run.first + run.count {
@@ -619,9 +621,10 @@ impl HeldExperts {
         }
         match on_host {
             Some(host) && host.holds_whole() => {
+                let on_host_layer = g.host_layer(&pools[0], step);
                 for let [i, expert] of loading.into_iter().enumerate() {
                     for let w of 0..<pools.len() {
-                        g.written(&mut pools[w], into[i], host.of(step, w).expert(expert));
+                        g.written(&mut pools[w], into[i], host.of(on_host_layer, w).expert(expert));
                     }
                 }
             },
@@ -707,14 +710,13 @@ fn written<affine G: Backend, affine Src: WeightSource>(
     }
 }
 
-/// Every expert of `stored`, a layer's weights whose host step is `step`, held
-/// on `g`'s host.
+/// Every expert of `stored`, the weights of `layer`, held on `g`'s host.
 fn held_on_host<affine G: Backend, affine Src: WeightSource>(
     g: &mut G,
     source: &Src,
     stored: &List<StoredExperts>,
     experts: i32,
-    step: i32,
+    layer: HostLayer,
 ) with _ {
     for let [i, w] of stored.into_iter().enumerate() {
         let size = experts * w.slice_bytes();
@@ -727,7 +729,7 @@ fn held_on_host<affine G: Backend, affine Src: WeightSource>(
         };
         let mut extents: List<i32> = [experts];
         extents.extend(&w.extents);
-        g.held_on_host(step, i, &HostWeight::stored(w.kind, extents, bytes));
+        g.held_on_host(layer, i, &HostWeight::stored(w.kind, extents, bytes));
     }
 }
 

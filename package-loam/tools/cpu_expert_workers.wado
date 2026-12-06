@@ -9,7 +9,7 @@ use { LinearArray } from "core:linear";
 use { Responder } from "core:message";
 use { Worker } from "core:worker";
 use { MonotonicClock } from "wasi:clocks";
-use { ExpertsOnHost } from "../src/runtime/cpu_experts.wado";
+use { ExpertsOnHost, HostLayer } from "../src/runtime/cpu_experts.wado";
 use { ProjectionPlaces } from "../src/runtime/recorded.wado";
 use { ElementKind } from "../src/runtime/tensor.wado";
 use { HostWeight } from "../src/runtime/weight.wado";
@@ -41,11 +41,12 @@ export fn run() with (Stdout, Environment, MonotonicClock, Worker, Responder) {
         host.spread(workers);
     }
     let blocks = HIDDEN / 32;
+    let layer = HostLayer { pool: 0, step: 0 };
     let mut place = 0;
     for let rows of [2 * HIDDEN, HIDDEN] {
-        host.held(0, place, &weight(ElementKind::U8, [EXPERTS, rows, blocks, 16]));
-        host.held(0, place + 1, &weight(ElementKind::F16, [EXPERTS, rows, blocks]));
-        host.held(0, place + 2, &weight(ElementKind::F16, [EXPERTS, rows]));
+        host.held(layer, place, &weight(ElementKind::U8, [EXPERTS, rows, blocks, 16]));
+        host.held(layer, place + 1, &weight(ElementKind::F16, [EXPERTS, rows, blocks]));
+        host.held(layer, place + 2, &weight(ElementKind::F16, [EXPERTS, rows]));
         place += 3;
     }
     let up_at = ProjectionPlaces { packed: 0, scales: 1, bias: Option::Some(2), zero_points: null, end: 3 };
@@ -62,7 +63,7 @@ export fn run() with (Stdout, Environment, MonotonicClock, Worker, Responder) {
         let mut kept: f32 = 0.0;
         let began = MonotonicClock::now();
         for let _ of 0..<times {
-            kept += host.outputs(&up_at, &down_at, up, down, &routing, &rows, &chosen)[0][7];
+            kept += host.outputs(layer, &up_at, &down_at, up, down, &routing, &rows, &chosen)[0][7];
         }
         let spent = (MonotonicClock::now() - began) as f64;
         println(`${workers} workers, ${picks} picks: ${spent / times as f64 / 1e6:.2} ms (${kept})`);
