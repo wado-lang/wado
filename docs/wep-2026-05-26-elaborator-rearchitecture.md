@@ -1006,7 +1006,19 @@ The steps, in order:
 - [x] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
 - [ ] Reify each trait default body in the trait's frame, so every body an AST
-  check reads has TIR.
+  check reads has TIR. The guarantee rests on these:
+  - The AST checks read a free function, an impl method, a trait method with a
+    body, an interface or resource operation's default, a test, and the
+    parameter defaults of each. Reify emitted all but the trait method's body
+    in a frame of its own; the trait's frame is the one added.
+  - The walk with `Self` abstract records, under the method's own `AstId`,
+    every fact `reify_callable` reads: the parameter and return types, the
+    effects, the type parameters and the declared attributes. It keeps no
+    declaration made against the abstract `Self`, so the copy emits no local
+    item: each impl that inherits the body declares and emits it.
+  - A body that walk faulted is skipped, as every faulted body is.
+  - The copy is `FunctionKind::TraitDefault`. `kept_by` drops it in both
+    prunes, and `lower` refuses one that reaches it.
 - [ ] Compute the ownership modes over TIR, after reify, mark the moves and
   extended temporaries there, and port the affine move check to read them.
   `assert` asks the operand's TIR. The step deletes both AST ownership walks,

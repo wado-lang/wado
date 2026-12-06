@@ -2026,12 +2026,12 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .decl
             .clone();
         let trait_id = self.tysys.resolutions.defs().ast_id(trait_decl);
-        {
+        let return_type = sig.return_type.unwrap_or(TypeTable::UNIT);
+        let method_type_params = {
             let (mut scope, _) = self.enter_trait_frame(trait_id, &name, span, &type_params);
             let method = scope.tysys.def_at(func.id);
             scope.register_generic_params(method, &func.type_params, 0);
             scope.sem.decls.clear_fn_local_items();
-            let return_type = sig.return_type.unwrap_or(TypeTable::UNIT);
             let mut ctx = FunctionContext::new(return_type, func.name.clone());
             assert_eq!(sig.param_types.len(), func.params.len());
             // [`Self::resolve_trait_param_defaults`] walks the defaults.
@@ -2039,11 +2039,16 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 scope.bind_body_param(param, ty, &mut ctx);
             }
             scope.walk_fn_body(func, return_type, &mut ctx);
-        }
-        self.sem
-            .types
-            .fn_param_types
-            .insert(func.id, sig.param_types);
+            let effects = scope.resolve_effects(&func.effects);
+            scope.sem.types.function_effects.insert(func.id, effects);
+            scope.project_type_params(&func.type_params)
+        };
+        // What reify reads to emit the body in the trait's frame.
+        self.record_declared_attrs(func, &sig.param_types, return_type);
+        let types = &mut self.sem.types;
+        types.fn_param_types.insert(func.id, sig.param_types);
+        types.fn_return_types.insert(func.id, return_type);
+        types.decl_type_params.insert(func.id, method_type_params);
     }
 
     /// [`Self::resolve_operation_param_defaults`] for a `trait`'s methods, whose

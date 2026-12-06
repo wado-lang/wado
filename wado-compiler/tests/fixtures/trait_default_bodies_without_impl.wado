@@ -1,0 +1,36 @@
+// Reify emits each trait default body in the trait's frame, so the bodies of a
+// trait nothing implements reach TIR too: an affine `Self`, a generic method,
+// an associated type, an effect, a parameter default and a contract clause.
+
+use { println, Stdout } from "core:cli";
+
+affine trait Keeper {
+    type Item;
+
+    fn keep(self) -> Self {
+        return self;
+    }
+
+    fn item(&self) -> Self::Item;
+
+    fn pair<T: Display>(&self, t: T, times: i32 = 2) -> String
+        contract times > 0
+    {
+        let mut out = "";
+        for let _ of 0..<times {
+            out.push_str(`${t}`);
+        }
+        return out;
+    }
+
+    fn shout(&self) with Stdout {
+        println("keeper");
+    }
+}
+
+export fn run() with Stdout {
+    println("ok");
+}
+
+__DATA__
+{"stdout": "ok\n"}

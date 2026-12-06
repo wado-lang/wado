@@ -611,6 +611,9 @@ pub(crate) struct Reify<'a> {
     pub(crate) left_out: &'a IndexSet<ModuleSource>,
     /// Whether the code reified so far copies text from one of them.
     pub(crate) copied_left_out: bool,
+    /// Reifying a trait default body in the trait's frame, whose walk keeps
+    /// no declaration made against the abstract `Self`.
+    in_trait_frame: bool,
 }
 
 /// What decides the places a body moves.
@@ -754,6 +757,7 @@ impl<'a> Reify<'a> {
             body_ownership: None,
             left_out,
             copied_left_out: false,
+            in_trait_frame: false,
         }
     }
 
@@ -1076,7 +1080,9 @@ impl<'a> Reify<'a> {
                 }
                 Item::Trait(trait_decl) => {
                     // A trait's signatures are on `TraitEnv`; it lowers only to
-                    // the holders of its methods' defaults.
+                    // what the checks read: its default bodies and the holders
+                    // of its methods' defaults.
+                    self.reify_trait_defaults(trait_decl, &mut tir_module);
                     self.reify_trait_defaults_holders(trait_decl, &mut tir_module);
                 }
                 Item::Variant(variant_decl) => {
@@ -1357,6 +1363,10 @@ impl<'a> Reify<'a> {
     /// / `self.pending_local_newtypes`, flushed into the module's TIR
     /// alongside `pending_anonymous_structs` at the end of `reify_module`.
     fn reify_local_item(&mut self, item: &ast::Item) {
+        // Each impl that inherits the body declares the item and emits it.
+        if self.in_trait_frame {
+            return;
+        }
         match item {
             ast::Item::Struct(struct_decl) => self.reify_local_struct(struct_decl),
             ast::Item::Newtype(newtype_decl) => self.reify_local_newtype(newtype_decl),
@@ -1617,6 +1627,28 @@ impl<'a> Reify<'a> {
             ) {
                 tir_module.add_function(holder);
             }
+        }
+    }
+
+    /// `trait_decl`'s default bodies, each as the walk with `Self` abstract
+    /// resolved it, whether or not an impl inherits it.
+    fn reify_trait_defaults(&mut self, trait_decl: &ast::TraitDecl, tir_module: &mut TirModule) {
+        let owner = FqTypeName::binder(&trait_decl.name);
+        for method in trait_decl.methods.iter().filter(|m| m.body.is_some()) {
+            if self.faulted(BodyKey::Own(method.id)) {
+                continue;
+            }
+            let display_name = MethodName::format_local(&owner, None, &method.name);
+            let (mut tir_func, _) = util::replaced(
+                self,
+                |this| &mut this.in_trait_frame,
+                true,
+                |this| this.reify_callable(method, display_name),
+            );
+            tir_func.kind = tir::FunctionKind::TraitDefault {
+                of: self.tysys.def_at(method.id),
+            };
+            tir_module.add_function(tir_func);
         }
     }
 
