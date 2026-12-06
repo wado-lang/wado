@@ -52,6 +52,28 @@ pub struct Resolution {
     pub unresolved: Vec<(String, String)>,
 }
 
+impl Resolution {
+    /// Record what acquiring `name` came to: its path, or on
+    /// [`Acquisition::Analysis`] the reason it failed.
+    ///
+    /// # Errors
+    ///
+    /// Why acquiring `name` failed, on [`Acquisition::Build`].
+    fn add(
+        &mut self,
+        tier: Acquisition,
+        name: String,
+        acquired: Result<String, String>,
+    ) -> Result<(), String> {
+        match acquired {
+            Ok(path) => self.resolved.push((name, path)),
+            Err(e) if tier == Acquisition::Analysis => self.unresolved.push((name, e)),
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
+}
+
 /// Resolve and fetch every registry `[dependencies]` entry into the component
 /// cache, returning `(specifier, absolute local .wasm path)` pairs keyed by the
 /// manifest key the loader looks up (`ns:pkg` or a `lib:nick` alias).
@@ -91,11 +113,8 @@ pub async fn fetch_component_dependencies(
                 continue;
             }
         };
-        match pull_component(&need.registry_url, &need.coordinate, &need.version).await {
-            Ok(abs) => out.resolved.push((need.name, abs)),
-            Err(e) if tier == Acquisition::Analysis => out.unresolved.push((need.name, e)),
-            Err(e) => return Err(e),
-        }
+        let pulled = pull_component(&need.registry_url, &need.coordinate, &need.version).await;
+        out.add(tier, need.name, pulled)?;
     }
     Ok(out)
 }
@@ -166,8 +185,7 @@ fn manifest_key_for_coordinate<'a>(manifest: &'a Manifest, coordinate: &str) -> 
 /// the verbatim specifier the loader looks up, so a `@ver` pin round-trips.
 ///
 /// Each clause carries an exact pin, so a present cache file resolves offline
-/// and a cold one is pulled on either tier; on [`Acquisition::Analysis`] a failed
-/// pull is reported `unresolved` with a `wado fetch` hint rather than failing.
+/// and a cold one is pulled.
 pub async fn resolve_inline_component_dependencies(
     source: &str,
     manifest: Option<&Manifest>,
@@ -182,14 +200,8 @@ pub async fn resolve_inline_component_dependencies(
                 .push((dep.specifier, path.display().to_string()));
             continue;
         }
-        match pull_component(&dep.registry_url, &dep.coordinate, &dep.version).await {
-            Ok(abs) => out.resolved.push((dep.specifier, abs)),
-            Err(_) if tier == Acquisition::Analysis => out.unresolved.push((
-                dep.specifier,
-                format!("{:?} is not cached; run `wado fetch`", dep.coordinate),
-            )),
-            Err(e) => return Err(e),
-        }
+        let pulled = pull_component(&dep.registry_url, &dep.coordinate, &dep.version).await;
+        out.add(tier, dep.specifier, pulled)?;
     }
     Ok(out)
 }
@@ -241,11 +253,7 @@ pub async fn resolve_inline_git_dependencies(
             })
             .await,
         );
-        match entry {
-            Ok(entry) => out.resolved.push((name, entry)),
-            Err(e) if tier == Acquisition::Analysis => out.unresolved.push((name, e)),
-            Err(e) => return Err(e),
-        }
+        out.add(tier, name, entry)?;
     }
     Ok(out)
 }
