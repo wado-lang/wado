@@ -1,17 +1,14 @@
-//! A narrowing cast widened again, `x as u16 as u64`, is `x as u64` where a
-//! guard holds `x` inside the narrow type's range: the narrowing changes no
-//! value, and the mask it lowers to is wasted. The guards are the condition of
-//! an enclosing `if` (its negation in the `else`), and an early exit or a panic
-//! ahead of the cast. Typed serialization narrows a value to the width it
-//! writes right after testing that it fits (`if arg <= 0xffff { buf.push_be(arg as u16) }`),
-//! and the mask, inlined, can cost the writer its own inlining.
+//! A narrowing cast widened again, `x as u16 as u64`, is `x as u64` where `x`
+//! is already in the narrow type's range: the narrowing changes no value, and
+//! the mask it lowers to is wasted. [`value_range`](super::value_range) says
+//! what range `x` is in at the cast. Typed serialization narrows a value to the
+//! width it writes right after testing that it fits
+//! (`if arg <= 0xffff { buf.push_be(arg as u16) }`), and the mask, inlined, can
+//! cost the writer its own inlining.
 //!
-//! A narrowing cast nothing widens again keeps its value under such a guard
-//! too, and last, once no pass reads it as a cast any more, it becomes a
-//! builtin that lowers without the mask.
-//!
-//! [`value_range`](super::value_range) answers what range `x` is in at the
-//! cast.
+//! A narrowing cast nothing widens again keeps its value there too, and last,
+//! once no pass reads it as a cast any more, it becomes a builtin that lowers
+//! without the mask.
 
 use crate::call_args::CallArgs;
 use crate::const_eval;

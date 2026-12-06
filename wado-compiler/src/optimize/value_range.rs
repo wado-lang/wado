@@ -11,7 +11,9 @@
 
 use crate::const_eval::{self, Value};
 use crate::nir::{FuncId, NirBinaryOp};
-use crate::nir_arena::{ArenaCallArg, Body, ExprKind, NodeRef, Operand, StmtId, StmtKind};
+use crate::nir_arena::{
+    ArenaCallArg, BlockId, Body, ExprKind, NodeRef, Operand, StmtId, StmtKind,
+};
 use crate::nir_engine::Engine;
 use crate::nir_value_graph::ValueKind;
 use crate::primitive::PrimitiveType;
@@ -169,7 +171,10 @@ fn range(env: &mut impl RangeEnv, op: Operand, at: NodeRef, depth: u32) -> Optio
         return Some((lo.max(own.0), hi.min(own.1)));
     } else if let Some((l, bin, r)) = binary_parts(env.body(), op) {
         let (a, b) = (range(env, l, at, depth + 1), range(env, r, at, depth + 1));
-        a.zip(b).and_then(|(a, b)| binary_range(bin, a, b))
+        let width = const_eval::prim_of(env.body().operand_type(op), env.types())
+            .and_then(PrimitiveType::data_width)
+            .map(|bytes| bytes * 8);
+        a.zip(b).and_then(|(a, b)| binary_range(bin, a, b, width))
     } else if let Some(x) = cast_operand(env, op) {
         range(env, x, at, depth + 1)
     } else {
@@ -280,7 +285,7 @@ fn position(stmts: &[StmtId], child: NodeRef) -> usize {
 /// The condition of `if cond { … }` with no `else` and a `then` that never
 /// falls through, so `cond` is false past it: a `return`, a `break`, a panic.
 fn exit_guard(env: &impl RangeEnv, s: StmtId) -> Option<Operand> {
-    let (cond, then_block, None) = if_parts(env, NodeRef::Stmt(s))? else {
+    let (cond, then_block, None) = stmt_if(env, s)? else {
         return None;
     };
     env.body().blocks[then_block]
@@ -288,6 +293,15 @@ fn exit_guard(env: &impl RangeEnv, s: StmtId) -> Option<Operand> {
         .iter()
         .any(|&t| stmt_diverges(env.body(), t, env.types()))
         .then_some(cond)
+}
+
+/// The parts of the `if` the statement `s` is: an `if` statement, or an `if`
+/// expression whose value is discarded.
+fn stmt_if(env: &impl RangeEnv, s: StmtId) -> Option<(Operand, BlockId, Option<BlockId>)> {
+    match env.body().stmts[s].kind {
+        StmtKind::Expr(Operand::Expr(e)) => if_parts(env, NodeRef::Expr(e)),
+        _ => if_parts(env, NodeRef::Stmt(s)),
+    }
 }
 
 /// Narrow `range` to where `cond` evaluates to `held`: through `!`, and into
@@ -433,7 +447,7 @@ fn assigns(env: &impl RangeEnv, stmt: StmtId, local: u32) -> bool {
 /// `if !(x < N) { break; }` (or `<=`, or `x >= N` / `x > N`): the counter and
 /// the last value the interior sees. Refused where the step could wrap.
 fn counter_exit(env: &mut impl RangeEnv, guard: StmtId, depth: u32) -> Option<(u32, i128)> {
-    let (cond, then_block, None) = if_parts(env, NodeRef::Stmt(guard))? else {
+    let (cond, then_block, None) = stmt_if(env, guard)? else {
         return None;
     };
     let is_bare_break = matches!(
@@ -510,7 +524,8 @@ fn increments(
     range(env, other, NodeRef::Stmt(step), depth + 1) == Some((1, 1))
 }
 
-fn binary_range(op: NirBinaryOp, a: Range, b: Range) -> Option<Range> {
+/// The range of `a op b`, where the result is `width` bits wide.
+fn binary_range(op: NirBinaryOp, a: Range, b: Range, width: Option<usize>) -> Option<Range> {
     match op {
         NirBinaryOp::Add => Some((a.0.checked_add(b.0)?, a.1.checked_add(b.1)?)),
         NirBinaryOp::Sub => Some((a.0.checked_sub(b.1)?, a.1.checked_sub(b.0)?)),
@@ -530,8 +545,13 @@ fn binary_range(op: NirBinaryOp, a: Range, b: Range) -> Option<Range> {
             (false, true) => Some((0, b.1)),
             (false, false) => None,
         },
-        // Below every width, so no shift amount wraps.
-        NirBinaryOp::Shr if a.0 >= 0 && b.0 == b.1 && (0..32).contains(&b.0) => {
+        // A shift takes its amount modulo the width, so only one below it is
+        // the amount written.
+        NirBinaryOp::Shr
+            if a.0 >= 0
+                && b.0 == b.1
+                && width.is_some_and(|w| i128::try_from(w).is_ok_and(|w| (0..w).contains(&b.0))) =>
+        {
             Some((a.0 >> b.0, a.1 >> b.0))
         }
         _ => None,
