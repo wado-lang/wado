@@ -18,7 +18,8 @@ use super::{alias_interface_func, collect_component_asset};
 use crate::ast::CmImport;
 use crate::codegen::component_context::ComponentModelContext;
 use crate::component_model::{
-    CmDefined, CmInterfaceInfo, CmTypeGen, CmTypeSink, cm_instance_key, emit_cm_defined,
+    CmDefined, CmInterfaceInfo, CmTypeGen, CmTypeSink, ResourceExports, cm_instance_key,
+    emit_cm_defined,
 };
 use crate::hashmap::IndexMap;
 use crate::nir_package::{NestedDependency, NirPackage};
@@ -79,7 +80,7 @@ pub(super) fn nest_dependencies(
     // One instance per interface the program defines, holding its operations'
     // lifts and the named types it declares.
     let registry = &project.cm_interface_registry;
-    let no_resources: IndexMap<&str, u32> = IndexMap::default();
+    let no_resources = ResourceExports::default();
     let mut instances: IndexMap<&str, Vec<(String, ComponentExportKind, u32)>> =
         IndexMap::default();
     let mut type_gens: IndexMap<&str, CmTypeGen> = IndexMap::default();

@@ -8,6 +8,7 @@
 //!     wado run-webgpu webgpu.wado
 
 use { eprintln, println, Stderr, Stdout } from "core:cli";
+use { Responder } from "core:message";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { from_string } from "core:json";
@@ -64,7 +65,7 @@ fn continued<affine Bk: Backend>(model: &mut Model<Bk>, all: &mut List<i32>, ste
     return elapsed as f64 / 1_000_000.0 / steps as f64;
 }
 
-export fn run() with (Stdout, Stderr, Preopens, MonotonicClock, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+export fn run() with (Stdout, Stderr, Preopens, MonotonicClock, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let weights = FileSource { dir: "." };
     let Ok(text) = fs::read_to_string("generate.json") else {
         eprintln("generate.json is missing; run mise run loam-oracle-generate gpt2-124m");

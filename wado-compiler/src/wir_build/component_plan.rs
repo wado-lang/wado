@@ -479,7 +479,7 @@ mod tests {
                     item_name == Some(name)
                         && registry
                             .interface_of_decl(item.id())
-                            .is_some_and(|fq| fq.starts_with(interface))
+                            .is_some_and(|fq| fq.split('@').next() == Some(interface))
                 })
                 .unwrap_or_else(|| panic!("`{interface}` declares `{name}`"))
                 .id();

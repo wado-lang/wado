@@ -111,7 +111,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_0::$call" = fn(ref "resource_backed_wasi_double.wado//$Closure_0") -> ref null "core:prelude//$Resource";  // TypeId(37)
 
-type "functype//resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_3::$call$dae[self#0]" = fn(ref null "core:prelude//$Resource", ref "core:prelude/string.wado//String") -> bool;  // TypeId(38)
+type "functype//resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_3::$call$dae[self#0]" = fn(ref null "core:prelude//$Resource", ref Array<u8>, i32) -> bool;  // TypeId(38)
 
 type "functype//resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_10::$call$dae[self#0]" = fn(ref null "core:prelude//$Resource");  // TypeId(39)
 
@@ -649,12 +649,11 @@ fn "resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_0
     return struct.new "core:prelude//$Resource" { value: 0, backing: struct.new "resource_backed_wasi_double.wado//Names" { names: global:resource_backed_wasi_double.wado::$const_obj_3 } };
 }
 
-fn "resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_3::$call$dae[self#0]"(self, name) {
+fn "resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_3::$call$dae[self#0]"(self, $mv$name$repr, $mv$name$used) {
     let $load_0: ref null eq;
     let $load_1: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     let end_19: i32;
-    let $licm_used_37: i32;
-    let $licm_repr_38: ref Array<u8>;
+    let ref_val: ref "core:prelude/string.wado//String";
     let $sroa_self_repr_39: ref "Array<core:prelude/string.wado/String>";
     let $sroa_$temp_inline_core_prelude_slice_wado_SliceRefIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__anywith____Closure_11_3_0_index_43: i32;
     let end_56: i32;
@@ -670,36 +669,34 @@ fn "resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_3
         }.names).used;
         $sroa_self_repr_39 = $load_1.repr;
         $sroa_$temp_inline_core_prelude_slice_wado_SliceRefIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__anywith____Closure_11_3_0_index_43 = 0;
-        $licm_used_37 = name.used;
-        $licm_repr_38 = name.repr;
         b76: block {
             l77: loop {
                 break_if b76 $sroa_$temp_inline_core_prelude_slice_wado_SliceRefIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__anywith____Closure_11_3_0_index_43 >= end_19;
-                name = builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_self_repr_39, $sroa_$temp_inline_core_prelude_slice_wado_SliceRefIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__anywith____Closure_11_3_0_index_43);
+                ref_val = builtin::array_get_value<ref "core:prelude/string.wado//String">($sroa_self_repr_39, $sroa_$temp_inline_core_prelude_slice_wado_SliceRefIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__anywith____Closure_11_3_0_index_43);
                 $sroa_$temp_inline_core_prelude_slice_wado_SliceRefIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__anywith____Closure_11_3_0_index_43 = $sroa_$temp_inline_core_prelude_slice_wado_SliceRefIter_core_prelude_string_wado_String__core_prelude_iter_wado_Iterator__anywith____Closure_11_3_0_index_43 + 1;
                 if $inline_core_prelude_string_wado_StrSlice__eq_str__core_prelude_string_wado_String__0: block -> bool {
-                    end_56 = name.used;
-                    $sroa_b_repr_21 = name.repr;
-                    if $licm_used_37 != end_56 {
+                    end_56 = ref_val.used;
+                    $sroa_b_repr_21 = ref_val.repr;
+                    if $mv$name$used != end_56 {
                         break $inline_core_prelude_string_wado_StrSlice__eq_str__core_prelude_string_wado_String__0: 0;
                     }
                     end_56 = 0;
                     b80: block {
                         l81: loop {
-                            break_if b80 (builtin::i64_extend_i32_s(end_56) + 3_i64) >= builtin::i64_extend_i32_s($licm_used_37);
-                            if builtin::array_get_value<u8>($licm_repr_38, end_56) != builtin::array_get_value<u8>($sroa_b_repr_21, end_56) {
+                            break_if b80 (builtin::i64_extend_i32_s(end_56) + 3_i64) >= builtin::i64_extend_i32_s($mv$name$used);
+                            if builtin::array_get_value<u8>($mv$name$repr, end_56) != builtin::array_get_value<u8>($sroa_b_repr_21, end_56) {
                                 break $inline_core_prelude_string_wado_StrSlice__eq_str__core_prelude_string_wado_String__0: 0;
                             }
                             end_56 = end_56 + 1;
-                            if builtin::array_get_value<u8>($licm_repr_38, end_56) != builtin::array_get_value<u8>($sroa_b_repr_21, end_56) {
+                            if builtin::array_get_value<u8>($mv$name$repr, end_56) != builtin::array_get_value<u8>($sroa_b_repr_21, end_56) {
                                 break $inline_core_prelude_string_wado_StrSlice__eq_str__core_prelude_string_wado_String__0: 0;
                             }
                             end_56 = end_56 + 1;
-                            if builtin::array_get_value<u8>($licm_repr_38, end_56) != builtin::array_get_value<u8>($sroa_b_repr_21, end_56) {
+                            if builtin::array_get_value<u8>($mv$name$repr, end_56) != builtin::array_get_value<u8>($sroa_b_repr_21, end_56) {
                                 break $inline_core_prelude_string_wado_StrSlice__eq_str__core_prelude_string_wado_String__0: 0;
                             }
                             end_56 = end_56 + 1;
-                            if builtin::array_get_value<u8>($licm_repr_38, end_56) != builtin::array_get_value<u8>($sroa_b_repr_21, end_56) {
+                            if builtin::array_get_value<u8>($mv$name$repr, end_56) != builtin::array_get_value<u8>($sroa_b_repr_21, end_56) {
                                 break $inline_core_prelude_string_wado_StrSlice__eq_str__core_prelude_string_wado_String__0: 0;
                             }
                             end_56 = end_56 + 1;
@@ -708,8 +705,8 @@ fn "resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_3
                     };
                     b86: block {
                         l87: loop {
-                            break_if b86 end_56 >= $licm_used_37;
-                            if builtin::array_get_value<u8>($licm_repr_38, end_56) != builtin::array_get_value<u8>($sroa_b_repr_21, end_56) {
+                            break_if b86 end_56 >= $mv$name$used;
+                            if builtin::array_get_value<u8>($mv$name$repr, end_56) != builtin::array_get_value<u8>($sroa_b_repr_21, end_56) {
                                 break $inline_core_prelude_string_wado_StrSlice__eq_str__core_prelude_string_wado_String__0: 0;
                             }
                             end_56 = end_56 + 1;
@@ -765,7 +762,7 @@ fn "closure/resource_backed_wasi_double.wado/$closure_wrapper_0"($env) {
 }
 
 fn "closure/resource_backed_wasi_double.wado/$closure_wrapper_1"($env, $p_0, $p_1) {
-    return "resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_3::$call$dae[self#0]"($p_0, $p_1);
+    return "resource_backed_wasi_double.wado/resource_backed_wasi_double.wado/$Closure_3::$call$dae[self#0]"($p_0, $p_1.repr, $p_1.used);
 }
 
 fn "closure/resource_backed_wasi_double.wado/$closure_wrapper_2"($env, $p_0) {

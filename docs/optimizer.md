@@ -213,8 +213,9 @@ each recomputation of the scrutinee to that value.
 
 ##### `guarded_narrowing`
 
-Fold `x as u16 as u64` to `x` where an enclosing `if` or an earlier early exit
-already holds `x` in `u16`'s range, so the narrowing's mask changes nothing.
+Fold `x as u16 as u64` to `x` where `x` is already in `u16`'s range, so the
+narrowing's mask changes nothing: an enclosing `if`, an earlier early exit, the
+value `x` was bound to, or the bound of a loop counting `x` holds it there.
 
 ##### `identity_cast`
 
@@ -324,7 +325,7 @@ of [`cond_impl_post_promote`](#cond_impl_post_promote).
 ### After the Loop
 
 These run once each, in this order. DCE runs again between `clone_forward` and
-`promote_fields`.
+`multi_value_param`.
 
 #### `field_scalarize`
 
@@ -351,6 +352,18 @@ Fold a single-use scalar temp into its use.
 #### `clone_forward`
 
 Collapse a clone of a clone into one.
+
+#### `multi_value_param`
+
+Pass an aggregate read only by field as one parameter per field it reads. A
+closure's `$call` takes its environment this way too, and a `&mut` parameter
+whose fields the body never writes.
+
+#### `sroa`
+
+[`sroa`](#sroa) again, now that a local handed whole to such a parameter
+can be split, `&`-bound or not: the call takes a literal rebuilt from the
+slots, which it is passed field by field without being built.
 
 #### `promote_fields`
 
@@ -389,10 +402,6 @@ branch on `a` is not tested twice.
 
 Return a tuple or struct as one Wasm result per field.
 
-#### `multi_value_param`
-
-Pass an aggregate read only by field as one parameter per field it reads.
-
 #### `freeze_pure_arith`
 
 Fold the remaining pure arithmetic into the value pool, for WIR to emit as
@@ -400,8 +409,8 @@ operands.
 
 #### `exact_narrowing`
 
-Lower a narrowing cast without its mask or sign extension where a guard already
-holds the value in the target's range.
+Lower a narrowing cast without its mask or sign extension where the value is
+already in the target's range, as `guarded_narrowing` finds it.
 
 ## WIR Passes
 

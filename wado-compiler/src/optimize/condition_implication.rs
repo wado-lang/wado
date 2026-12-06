@@ -8,7 +8,7 @@ use std::ops::ControlFlow;
 
 use cranelift_entity::EntityRef;
 
-use super::arena_query::{local_written_by, promoted_reads_at};
+use super::arena_query::{BodyView, local_written_by, promoted_reads_at};
 use super::field_facts::{Bindings, MaskMemo};
 use crate::compiler_item::{CompilerItem, SeqField};
 use crate::const_eval::Value;
@@ -392,11 +392,11 @@ fn operand_reads_global(body: &nir_arena::Body, op: Operand) -> bool {
 const MAX_BIND_CHAIN: usize = 8;
 
 /// Resolve an operand through [`Binds`] (bounded depth).
-pub(super) fn resolve(engine: &Engine, binds: &Binds, op: Operand) -> Operand {
+pub(super) fn resolve(view: &impl BodyView, binds: &Binds, op: Operand) -> Operand {
     let mut cur = op;
     for _ in 0..MAX_BIND_CHAIN {
         let Some(e) = cur.as_expr() else { break };
-        let ExprKind::Local { index, .. } = &engine.body.exprs[e].kind else {
+        let ExprKind::Local { index, .. } = &view.body().exprs[e].kind else {
             break;
         };
         let Some(&b) = binds.get(index) else { break };
@@ -445,15 +445,15 @@ pub(super) fn capture_block_binding(engine: &Engine, op: Operand) -> Option<(u32
 /// [`resolve`], continued through a promoted `Opaque(Local)` back to the `let`
 /// that bound it. The value pool keeps no structure for a condition temp, so
 /// the skeleton is the only place a promoted `&&` still shows its operands.
-fn resolve_through_opaque(engine: &Engine, binds: &Binds, op: Operand) -> Operand {
-    let mut cur = resolve(engine, binds, op);
+fn resolve_through_opaque(view: &impl BodyView, binds: &Binds, op: Operand) -> Operand {
+    let mut cur = resolve(view, binds, op);
     for _ in 0..MAX_BIND_CHAIN {
         let Operand::Value(v) = cur else { break };
-        let Some(&b) = operand_local(engine.body, Operand::Value(v)).and_then(|i| binds.get(&i))
+        let Some(&b) = operand_local(view.body(), Operand::Value(v)).and_then(|i| binds.get(&i))
         else {
             break;
         };
-        cur = resolve(engine, binds, b);
+        cur = resolve(view, binds, b);
     }
     cur
 }
@@ -617,9 +617,9 @@ pub(super) fn is_non_negative(engine: &mut Engine, binds: &Binds, op: Operand) -
 
 /// Parse an operand (through copy temps) as a constant `i64`. Constants live in
 /// the value **pool** as `Operand::Value(Int)`.
-pub(super) fn parse_const_i64(engine: &Engine, binds: &Binds, op: Operand) -> Option<i64> {
-    match resolve(engine, binds, op) {
-        Operand::Value(v) => pool_int_const(engine, v),
+pub(super) fn parse_const_i64(view: &impl BodyView, binds: &Binds, op: Operand) -> Option<i64> {
+    match resolve(view, binds, op) {
+        Operand::Value(v) => pool_int_const(view, v),
         Operand::Expr(_) => None,
     }
 }
@@ -919,20 +919,24 @@ pub(super) fn ge_check_operands(
 /// where source wrote `!(a && b)`. Returns `x`. A non-boolean `i == 0` also
 /// parses here, and dead-ends in the caller that tries to read `i` as a
 /// comparison — the recursion, not a type, is what rejects it.
-pub(super) fn negated_operand(engine: &Engine, binds: &Binds, cond: Operand) -> Option<Operand> {
-    let cond = resolve(engine, binds, cond);
-    if let Some((left, NirBinaryOp::Eq, right)) = binary_parts(engine.body, cond) {
-        return eq_false_operand(engine, binds, left, right);
+pub(super) fn negated_operand(
+    view: &impl BodyView,
+    binds: &Binds,
+    cond: Operand,
+) -> Option<Operand> {
+    let cond = resolve(view, binds, cond);
+    if let Some((left, NirBinaryOp::Eq, right)) = binary_parts(view.body(), cond) {
+        return eq_false_operand(view, binds, left, right);
     }
     match cond {
-        Operand::Expr(ce) => match &engine.body.exprs[ce].kind {
+        Operand::Expr(ce) => match &view.body().exprs[ce].kind {
             ExprKind::Unary {
                 op: NirUnaryOp::Not,
                 expr: inner,
             } => Some(*inner),
             _ => None,
         },
-        Operand::Value(v) => match engine.body.values.kind(v) {
+        Operand::Value(v) => match view.body().values.kind(v) {
             ValueKind::Unary {
                 op: NirUnaryOp::Not,
                 operand,
@@ -944,22 +948,27 @@ pub(super) fn negated_operand(engine: &Engine, binds: &Binds, cond: Operand) -> 
 }
 
 /// The other side of an `x == false`, whichever side the constant sits on.
-fn eq_false_operand(engine: &Engine, binds: &Binds, a: Operand, b: Operand) -> Option<Operand> {
-    if is_const_false(engine, binds, b) {
+fn eq_false_operand(
+    view: &impl BodyView,
+    binds: &Binds,
+    a: Operand,
+    b: Operand,
+) -> Option<Operand> {
+    if is_const_false(view, binds, b) {
         return Some(a);
     }
-    is_const_false(engine, binds, a).then_some(b)
+    is_const_false(view, binds, a).then_some(b)
 }
 
 /// Is this operand a constant `false`? A source `false` pools as a bool and the
 /// zero a lowering synthesises as an int, so both spellings are asked for.
-fn is_const_false(engine: &Engine, binds: &Binds, op: Operand) -> bool {
-    is_const_bool(engine, binds, op, false)
+fn is_const_false(view: &impl BodyView, binds: &Binds, op: Operand) -> bool {
+    is_const_bool(view, binds, op, false)
 }
 
-fn is_const_bool(engine: &Engine, binds: &Binds, op: Operand, value: bool) -> bool {
-    parse_const_i64(engine, binds, op) == Some(i64::from(value))
-        || engine.body.operand_const_bool(resolve(engine, binds, op)) == Some(value)
+fn is_const_bool(view: &impl BodyView, binds: &Binds, op: Operand, value: bool) -> bool {
+    parse_const_i64(view, binds, op) == Some(i64::from(value))
+        || view.body().operand_const_bool(resolve(view, binds, op)) == Some(value)
 }
 
 /// One conjunct of the predicate a panic guard must be shown to hold.
@@ -1038,18 +1047,18 @@ pub(super) fn collect_and_operands(
 /// Flatten `op` into the leaf operands that each evaluate to `held` wherever
 /// `op` does: a conjunction's where it held, a disjunction's where it failed.
 pub(super) fn collect_operands_as(
-    engine: &Engine,
+    view: &impl BodyView,
     binds: &Binds,
     op: Operand,
     held: bool,
     out: &mut Vec<Operand>,
 ) {
-    let Some((left, right)) = junction_operands(engine, binds, op, held) else {
+    let Some((left, right)) = junction_operands(view, binds, op, held) else {
         out.push(op);
         return;
     };
-    collect_operands_as(engine, binds, left, held, out);
-    collect_operands_as(engine, binds, right, held, out);
+    collect_operands_as(view, binds, left, held, out);
+    collect_operands_as(view, binds, right, held, out);
 }
 
 /// The two operands of a conjunction (`held`) or a disjunction, in every form
@@ -1057,48 +1066,52 @@ pub(super) fn collect_operands_as(
 /// operand turns `&&` into, and the pooled `Select(a, b, false)` of the
 /// promoted form; `||`, `|` and `if a { true } else { b }` likewise.
 fn junction_operands(
-    engine: &Engine,
+    view: &impl BodyView,
     binds: &Binds,
     op: Operand,
     held: bool,
 ) -> Option<(Operand, Operand)> {
-    let op = resolve_through_opaque(engine, binds, op);
+    let op = resolve_through_opaque(view, binds, op);
     let (short_circuit, bitwise) = if held {
         (NirBinaryOp::And, NirBinaryOp::BitAnd)
     } else {
         (NirBinaryOp::Or, NirBinaryOp::BitOr)
     };
-    if let Some((left, kind, right)) = binary_parts(engine.body, op) {
+    if let Some((left, kind, right)) = binary_parts(view.body(), op) {
         // `&` on two bools is `&&` without the short-circuit, so it splits the
         // same way. On integers it is not a conjunction at all.
-        let junction = kind == short_circuit || (kind == bitwise && operand_is_bool(engine, op));
+        let junction = kind == short_circuit || (kind == bitwise && operand_is_bool(view, op));
         return junction.then_some((left, right));
     }
-    let (cond, then, else_) = choice_arms(engine, op)?;
+    let (cond, then, else_) = choice_arms(view, op)?;
     let (absorbing, other) = if held { (else_, then) } else { (then, else_) };
-    is_const_bool(engine, binds, absorbing, !held).then_some((cond, other))
+    is_const_bool(view, binds, absorbing, !held).then_some((cond, other))
 }
 
 /// The `(condition, then, else)` of a two-armed choice, skeleton or promoted: an
 /// `if` whose branches each yield one operand, or the `Select` it promotes to.
-pub(super) fn choice_arms(engine: &Engine, op: Operand) -> Option<(Operand, Operand, Operand)> {
+pub(super) fn choice_arms(
+    view: &impl BodyView,
+    op: Operand,
+) -> Option<(Operand, Operand, Operand)> {
+    let body = view.body();
     match op {
         Operand::Expr(e) => {
             let ExprKind::If {
                 condition,
                 then_branch,
                 else_branch: Some(else_branch),
-            } = &engine.body.exprs[e].kind
+            } = &body.exprs[e].kind
             else {
                 return None;
             };
             Some((
                 *condition,
-                engine.body.block_tail(*then_branch)?,
-                engine.body.block_tail(*else_branch)?,
+                body.block_tail(*then_branch)?,
+                body.block_tail(*else_branch)?,
             ))
         }
-        Operand::Value(v) => match engine.body.values.kind(v) {
+        Operand::Value(v) => match body.values.kind(v) {
             ValueKind::Select { cond, then, else_ } => Some((
                 Operand::Value(*cond),
                 Operand::Value(*then),
@@ -1111,10 +1124,10 @@ pub(super) fn choice_arms(engine: &Engine, op: Operand) -> Option<(Operand, Oper
 
 /// Is this operand's type `bool`? A promoted value records its source type, and
 /// one that recorded none answers no rather than panicking a read-only pass.
-fn operand_is_bool(engine: &Engine, op: Operand) -> bool {
+fn operand_is_bool(view: &impl BodyView, op: Operand) -> bool {
     match op {
-        Operand::Expr(e) => engine.body.exprs[e].type_id == TypeTable::BOOL,
-        Operand::Value(v) => engine.body.values.type_of(v) == Some(TypeTable::BOOL),
+        Operand::Expr(e) => view.body().exprs[e].type_id == TypeTable::BOOL,
+        Operand::Value(v) => view.body().values.type_of(v) == Some(TypeTable::BOOL),
     }
 }
 
@@ -1166,9 +1179,9 @@ fn bitand_mask(engine: &Engine, binds: &Binds, op: Operand) -> Option<i64> {
 /// A pooled value's constant `i64`, if it is an `Int`. The pool holds the `u64` bit pattern, and every caller here
 /// compares signed, so an unsigned constant past `i64::MAX` is refused rather
 /// than read as the negative it would order as.
-fn pool_int_const(engine: &Engine, v: ValueId) -> Option<i64> {
-    let (val, ty) = engine.body.values.kind(v).as_int()?;
-    let signed = !engine.type_table().is_unsigned_int(ty);
+fn pool_int_const(view: &impl BodyView, v: ValueId) -> Option<i64> {
+    let (val, ty) = view.body().values.kind(v).as_int()?;
+    let signed = !view.types().is_unsigned_int(ty);
     (signed || i64::try_from(val).is_ok()).then_some(val as i64)
 }
 
@@ -2930,11 +2943,12 @@ pub(super) fn panic_guard_check(engine: &Engine, node: NodeRef) -> Option<Operan
 /// The `if`'s `(condition, then, else)` when `node` is a `StmtKind::If` /
 /// `ExprKind::If` — the two share a shape but different field names.
 pub(super) fn if_parts(
-    engine: &Engine,
+    view: &impl BodyView,
     node: NodeRef,
 ) -> Option<(Operand, BlockId, Option<BlockId>)> {
+    let body = view.body();
     match node {
-        NodeRef::Stmt(s) => match &engine.body.stmts[s].kind {
+        NodeRef::Stmt(s) => match &body.stmts[s].kind {
             StmtKind::If {
                 condition,
                 then_block,
@@ -2942,7 +2956,7 @@ pub(super) fn if_parts(
             } => Some((*condition, *then_block, *else_block)),
             _ => None,
         },
-        NodeRef::Expr(e) => match &engine.body.exprs[e].kind {
+        NodeRef::Expr(e) => match &body.exprs[e].kind {
             ExprKind::If {
                 condition,
                 then_branch,
