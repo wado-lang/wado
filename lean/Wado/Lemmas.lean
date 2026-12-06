@@ -48,14 +48,14 @@ theorem shared_get_false {F : Nat} {H : Mem → Prop} (c : Shared Bool)
   rfl
 
 /-- A loop whose `i`-th pass takes its locals from `R i` to `R (i + 1)`, and
-whose pass `k` leaves it with `z`, ends with `z`, given fuel for `k + 1`
+whose pass `k` leaves it by exit `e` with `z`, ends so, given fuel for `k + 1`
 passes. -/
-theorem loop_exits {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (k F : Nat)
+theorem loop_leaves {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (k F e : Nat)
     (z : σ) (h0 : s = R 0) (hF : k < F)
     (hnext : ∀ i, i < k → Yields F (body (R i)) (.next (R (i + 1))) H)
-    (hdone : Yields F (body (R k)) (.done 0 z) H) :
-    Yields F (Wado.loop s body) (0, z) H := by
-  have : ∀ G j, k - j < G → j ≤ k → Yields F (loopN body G (R j)) (0, z) H := by
+    (hdone : Yields F (body (R k)) (.done e z) H) :
+    Yields F (Wado.loop s body) (e, z) H := by
+  have : ∀ G j, k - j < G → j ≤ k → Yields F (loopN body G (R j)) (e, z) H := by
     intro G
     induction G with
     | zero => intro j h; omega
@@ -69,6 +69,15 @@ theorem loop_exits {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : 
   intro mem hm
   exact h0 ▸ this F 0 (by omega) (Nat.zero_le _) mem hm
 
+/-- `loop_leaves` by exit 0, the loop's own end rather than a `return` from
+inside it. -/
+theorem loop_exits {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (k F : Nat)
+    (z : σ) (h0 : s = R 0) (hF : k < F)
+    (hnext : ∀ i, i < k → Yields F (body (R i)) (.next (R (i + 1))) H)
+    (hdone : Yields F (body (R k)) (.done 0 z) H) :
+    Yields F (Wado.loop s body) (0, z) H :=
+  loop_leaves s body R k F 0 z h0 hF hnext hdone
+
 /-- `loop_exits` for a loop whose last pass leaves its locals as it found them. -/
 theorem loop_yields {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (k F : Nat)
     (h0 : s = R 0) (hF : k < F)
@@ -76,6 +85,60 @@ theorem loop_yields {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R :
     (hdone : Yields F (body (R k)) (.done 0 (R k)) H) :
     Yields F (Wado.loop s body) (0, R k) H :=
   loop_exits s body R k F (R k) h0 hF hnext hdone
+
+/-! ## Running a translation that writes memory -/
+
+/-- `m` returns `a` under fuel `F` from every memory `P` holds of, and leaves
+one `Q` holds of. -/
+def Runs (F : Nat) (m : M α) (a : α) (P Q : Mem → Prop) : Prop :=
+  ∀ mem, P mem → ∃ mem', m mem F = .ok (a, mem') ∧ Q mem'
+
+theorem Runs.pure (F : Nat) (a : α) (P : Mem → Prop) : Runs F (Pure.pure a : M α) a P P :=
+  fun mem h => ⟨mem, rfl, h⟩
+
+theorem Runs.bind {F : Nat} {m : M α} {f : α → M β} {a : α} {b : β} {P Q S : Mem → Prop}
+    (h1 : Runs F m a P Q) (h2 : Runs F (f a) b Q S) : Runs F (m >>= f) b P S := by
+  intro mem hm
+  obtain ⟨mem1, e1, h1⟩ := h1 mem hm
+  obtain ⟨mem2, e2, h2⟩ := h2 mem1 h1
+  refine ⟨mem2, ?_, h2⟩
+  show (do let (a, s) ← m mem F; f a s F : Except Trap (β × Mem)) = _
+  rw [e1]
+  exact e2
+
+theorem Runs.mono {F : Nat} {m : M α} {a : α} {P P' Q Q' : Mem → Prop} (h : Runs F m a P Q)
+    (hP : ∀ mem, P' mem → P mem) (hQ : ∀ mem, Q mem → Q' mem) : Runs F m a P' Q' := by
+  intro mem hm
+  obtain ⟨mem', e, hq⟩ := h mem (hP mem hm)
+  exact ⟨mem', e, hQ mem' hq⟩
+
+theorem Yields.runs {F : Nat} {m : M α} {a : α} {H P : Mem → Prop} (h : Yields F m a H)
+    (hP : ∀ mem, P mem → H mem) : Runs F m a P P :=
+  fun mem hm => ⟨mem, h mem (hP mem hm), hm⟩
+
+/-- `loop_leaves` for a loop whose passes write memory: pass `i` takes memory
+`I i` holds of to memory `I (i + 1)` holds of. -/
+theorem loop_runs (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (I : Nat → Mem → Prop) (Q : Mem → Prop)
+    (k F e : Nat) (z : σ) (h0 : s = R 0) (hF : k < F)
+    (hnext : ∀ i, i < k → Runs F (body (R i)) (.next (R (i + 1))) (I i) (I (i + 1)))
+    (hdone : Runs F (body (R k)) (.done e z) (I k) Q) :
+    Runs F (Wado.loop s body) (e, z) (I 0) Q := by
+  have : ∀ G j, k - j < G → j ≤ k → Runs F (loopN body G (R j)) (e, z) (I j) Q := by
+    intro G
+    induction G with
+    | zero => intro j h; omega
+    | succ G ih =>
+      intro j hG hj mem hm
+      simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind]
+      by_cases hjk : j = k
+      · subst hjk
+        obtain ⟨mem', e', hq⟩ := hdone mem hm
+        exact ⟨mem', by rw [e']; rfl, hq⟩
+      · obtain ⟨mem', e', hi⟩ := hnext j (by omega) mem hm
+        rw [e']
+        exact ih (j + 1) (by omega) (by omega) mem' hi
+  intro mem hm
+  exact h0 ▸ this F 0 (by omega) (Nat.zero_le _) mem hm
 
 /-! ## Folds over a byte range -/
 
@@ -184,16 +247,23 @@ theorem i32_shr (n k : Nat) (h : n < 2 ^ 31) (hk : k < 32) :
     Nat.mod_eq_of_lt (show n < 2 ^ 32 by omega)]
   exact (Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self n _) (by omega))).symm
 
-theorem i32_and_one (n : Nat) :
-    Int32.ofNat n &&& Int32.ofNat 1 = Int32.ofNat (n % 2) := by
+theorem i32_and_low (n k : Nat) (hk : k ≤ 31) :
+    Int32.ofNat n &&& Int32.ofNat (2 ^ k - 1) = Int32.ofNat (n % 2 ^ k) := by
+  have hk2 : 2 ^ k ≤ 2 ^ 31 := Nat.pow_le_pow_right (by decide) hk
   apply Int32.toBitVec_inj.mp
   rw [Int32.toBitVec_and,
     show (Int32.ofNat n).toBitVec = BitVec.ofNat 32 n from rfl,
-    show (Int32.ofNat 1).toBitVec = BitVec.ofNat 32 1 from rfl,
-    show (Int32.ofNat (n % 2)).toBitVec = BitVec.ofNat 32 (n % 2) from rfl]
+    show (Int32.ofNat (2 ^ k - 1)).toBitVec = BitVec.ofNat 32 (2 ^ k - 1) from rfl,
+    show (Int32.ofNat (n % 2 ^ k)).toBitVec = BitVec.ofNat 32 (n % 2 ^ k) from rfl]
   apply BitVec.eq_of_toNat_eq
-  simp [Nat.and_one_is_mod]
-  omega
+  simp only [BitVec.toNat_and, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show 2 ^ k - 1 < 2 ^ 32 by omega),
+    Nat.and_two_pow_sub_one_eq_mod]
+  rw [Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 (by omega : k ≤ 32)),
+    Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.two_pow_pos k)) (by omega))]
+
+theorem i32_and_one (n : Nat) :
+    Int32.ofNat n &&& Int32.ofNat 1 = Int32.ofNat (n % 2) :=
+  i32_and_low n 1 (by decide)
 
 theorem u32_add (a b : Nat) : UInt32.ofNat a + UInt32.ofNat b = UInt32.ofNat (a + b) :=
   (UInt32.ofNat_add a b).symm
@@ -244,6 +314,53 @@ theorem u32_shl (n k : Nat) (hk : k < 32) :
   rw [UInt32.toNat_shiftLeft, UInt32.toNat_ofNat', UInt32.toNat_ofNat', UInt32.toNat_ofNat',
     Nat.mod_eq_of_lt (show k < 2 ^ 32 by omega), Nat.mod_eq_of_lt hk, Nat.shiftLeft_eq,
     Nat.mod_mul_mod]
+
+theorem u64_shr (n k : Nat) (h : n < 2 ^ 64) (hk : k < 64) :
+    UInt64.ofNat n >>> UInt64.ofNat k = UInt64.ofNat (n / 2 ^ k) := by
+  apply UInt64.toNat_inj.mp
+  rw [UInt64.toNat_shiftRight, UInt64.toNat_ofNat', UInt64.toNat_ofNat', UInt64.toNat_ofNat',
+    Nat.mod_eq_of_lt h, Nat.mod_eq_of_lt (show k < 2 ^ 64 by omega), Nat.mod_eq_of_lt hk,
+    Nat.shiftRight_eq_div_pow,
+    Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self n _) h)]
+
+theorem u64_shl (n k : Nat) (hk : k < 64) :
+    UInt64.ofNat n <<< UInt64.ofNat k = UInt64.ofNat (n * 2 ^ k) := by
+  apply UInt64.toNat_inj.mp
+  rw [UInt64.toNat_shiftLeft, UInt64.toNat_ofNat', UInt64.toNat_ofNat', UInt64.toNat_ofNat',
+    Nat.mod_eq_of_lt (show k < 2 ^ 64 by omega), Nat.mod_eq_of_lt hk, Nat.shiftLeft_eq,
+    Nat.mod_mul_mod]
+
+/-- `a ||| c * 2 ^ k` adds where the two share no bit. -/
+theorem u64_or_shl (a c k : Nat) (ha : a < 2 ^ k) (hk : k < 64) (hc : c * 2 ^ k < 2 ^ 64) :
+    UInt64.ofNat a ||| UInt64.ofNat c <<< UInt64.ofNat k = UInt64.ofNat (c * 2 ^ k + a) := by
+  rw [u64_shl c k hk]
+  apply UInt64.toNat_inj.mp
+  have hk2 : 2 ^ k ≤ 2 ^ 64 := Nat.pow_le_pow_right (by decide) (by omega)
+  have hsplit : 2 ^ 64 = 2 ^ (64 - k) * 2 ^ k := by rw [← Nat.pow_add]; congr 1; omega
+  have hroom : c * 2 ^ k + 2 ^ k ≤ 2 ^ 64 := by
+    have h1 : c < 2 ^ (64 - k) := Nat.lt_of_mul_lt_mul_right (hsplit ▸ hc)
+    rw [hsplit, ← Nat.succ_mul]; exact Nat.mul_le_mul_right _ h1
+  have := Nat.mul_comm c (2 ^ k)
+  rw [UInt64.toNat_or, UInt64.toNat_ofNat', UInt64.toNat_ofNat', UInt64.toNat_ofNat',
+    Nat.mod_eq_of_lt (by omega : a < 2 ^ 64), Nat.mod_eq_of_lt hc, Nat.mul_comm c,
+    Nat.or_comm, ← Nat.two_pow_add_eq_or_of_lt ha, Nat.mod_eq_of_lt (by omega)]
+
+/-- Masking to the low `k` bits, as `low_bits` does. -/
+theorem u64_low (n k : Nat) (h : n < 2 ^ 64) (hk : k < 64) :
+    UInt64.ofNat n &&& (UInt64.ofNat 1 <<< UInt64.ofNat k - UInt64.ofNat 1) = UInt64.ofNat (n % 2 ^ k) := by
+  rw [u64_shl 1 k hk, Nat.one_mul]
+  have hk2 : 2 ^ k < 2 ^ 64 := Nat.pow_lt_pow_right (by decide) hk
+  apply UInt64.toNat_inj.mp
+  rw [UInt64.toNat_and, UInt64.toNat_sub_of_le _ _ (by
+      rw [UInt64.le_iff_toNat_le, UInt64.toNat_ofNat', UInt64.toNat_ofNat']
+      rw [Nat.mod_eq_of_lt (by decide : 1 < 2 ^ 64), Nat.mod_eq_of_lt hk2]; exact Nat.two_pow_pos k),
+    UInt64.toNat_ofNat', UInt64.toNat_ofNat', UInt64.toNat_ofNat', Nat.mod_eq_of_lt h,
+    Nat.mod_eq_of_lt hk2, Nat.mod_eq_of_lt (by decide : 1 < 2 ^ 64), Nat.and_two_pow_sub_one_eq_mod,
+    UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mod_le _ _) h)]
+
+theorem cast_u64_i32 (n : Nat) (h : n < 2 ^ 31) : (Wado.cast (UInt64.ofNat n) : Int32) = Int32.ofNat n := by
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt64.toNat_ofNat', Int32.ofInt_eq_ofNat]
+  rw [Nat.mod_eq_of_lt (by omega)]
 
 theorem add_two_pow (a i : Nat) (h : a < 2 ^ i) : a + 2 ^ i = a ^^^ 2 ^ i := by
   apply Nat.eq_of_testBit_eq
@@ -465,6 +582,109 @@ theorem load_u8_yields (P q : Nat) (data : ByteArray) (lo hi F : Nat) (hq : lo �
     Yields F (Builtin.load (α := UInt8) (Int32.ofNat P + Int32.ofNat q)) data[q]! (Holds P data lo hi) := by
   have h := load_yields (α := UInt8) P q data lo hi F hq hw (by decide)
   simpa [show Bits.width UInt8 = 1 from rfl, digits, Bits.ofNat] using h
+
+/-! ## Linear memory written -/
+
+/-- `mem'` is `mem` with the `w` bytes of `n`, least significant first,
+written from `a`, as `store_ok` leaves it. -/
+def Stored (a w n : Nat) (mem mem' : Mem) : Prop :=
+  mem'.bytes.size = mem.bytes.size ∧ mem'.written.size = mem.written.size ∧
+    mem'.blocks = mem.blocks ∧ mem'.globals = mem.globals ∧ mem'.cells = mem.cells ∧
+    ∀ j, if a ≤ j ∧ j < a + w then mem'.bytes[j]! = UInt8.ofNat (n / 256 ^ (j - a)) ∧ mem'.written[j]! = 1
+      else mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]!
+
+theorem store_runs [Bits α] (addr : Int32) (v : α) (F : Nat) (P : Mem → Prop)
+    (hin : ∀ mem, P mem → address addr + Bits.width α ≤ mem.bytes.size ∧
+      address addr + Bits.width α ≤ mem.written.size) :
+    Runs F (Builtin.store addr v) ()
+      P (fun mem' => ∃ mem, P mem ∧ Stored (address addr) (Bits.width α) (Bits.toNat v) mem mem') := by
+  intro mem hm
+  obtain ⟨mem', e, h⟩ := Builtin.store_ok addr v mem F (hin mem hm).1 (hin mem hm).2
+  exact ⟨mem', e, mem, hm, h⟩
+
+/-- A byte range a store missed holds what it held. -/
+theorem Holds.stored {P lo hi a w n : Nat} {data : ByteArray} {mem mem' : Mem} (hs : Stored a w n mem mem')
+    (hd : a + w ≤ P + lo ∨ P + hi ≤ a) (h : Holds P data lo hi mem) : Holds P data lo hi mem' := by
+  obtain ⟨hsz, -, -, -, -, hj⟩ := hs
+  obtain ⟨h1, h2, h3⟩ := h
+  refine ⟨hsz ▸ h1, h2, fun k hk1 hk2 => ?_⟩
+  have := hj (P + k)
+  simp only [show ¬ (a ≤ P + k ∧ P + k < a + w) by omega, ↓reduceIte] at this
+  rw [this.1, this.2]
+  exact h3 k hk1 hk2
+
+/-- Linear memory holds the 32-bit word `v`, least significant byte first and
+written, at `P + 4 * k` for each `k` that `f` maps to some `v`. -/
+def Words (P : Nat) (f : Nat → Option Nat) (mem : Mem) : Prop :=
+  ∀ k v, f k = some v → P + 4 * k + 4 ≤ mem.bytes.size ∧ P + 4 * k + 4 ≤ 2 ^ 32 ∧
+    ∀ t, t < 4 → mem.bytes[P + 4 * k + t]! = UInt8.ofNat (v / 256 ^ t) ∧ mem.written[P + 4 * k + t]! = 1
+
+/-- A word stored into a table replaces the one at its index and leaves the
+others. -/
+theorem Words.stored {P k v : Nat} {f : Nat → Option Nat} {mem mem' : Mem} (hs : Stored (P + 4 * k) 4 v mem mem')
+    (hsz : P + 4 * k + 4 ≤ mem.bytes.size) (h32 : P + 4 * k + 4 ≤ 2 ^ 32) (h : Words P f mem) :
+    Words P (fun j => if j = k then some v else f j) mem' := by
+  obtain ⟨hsz', -, -, -, -, hj⟩ := hs
+  intro j u hu
+  by_cases hjk : j = k
+  · subst hjk
+    simp only [↓reduceIte, Option.some.injEq] at hu
+    subst hu
+    refine ⟨by omega, h32, fun t ht => ?_⟩
+    have := hj (P + 4 * j + t)
+    simp only [show P + 4 * j ≤ P + 4 * j + t ∧ P + 4 * j + t < P + 4 * j + 4 by omega, and_self,
+      ↓reduceIte, show P + 4 * j + t - (P + 4 * j) = t by omega] at this
+    exact this
+  · simp only [hjk, ↓reduceIte] at hu
+    obtain ⟨h1, h2, h3⟩ := h j u hu
+    refine ⟨by omega, h2, fun t ht => ?_⟩
+    have := hj (P + 4 * j + t)
+    simp only [show ¬ (P + 4 * k ≤ P + 4 * j + t ∧ P + 4 * j + t < P + 4 * k + 4) by omega,
+      ↓reduceIte] at this
+    rw [this.1, this.2]
+    exact h3 t ht
+
+theorem Words.stored_other {P : Nat} {f : Nat → Option Nat} {a w n : Nat} {mem mem' : Mem}
+    (hs : Stored a w n mem mem') (hd : ∀ k v, f k = some v → a + w ≤ P + 4 * k ∨ P + 4 * k + 4 ≤ a)
+    (h : Words P f mem) : Words P f mem' := by
+  obtain ⟨hsz', -, -, -, -, hj⟩ := hs
+  intro j u hu
+  obtain ⟨h1, h2, h3⟩ := h j u hu
+  have hdj := hd j u hu
+  refine ⟨by omega, h2, fun t ht => ?_⟩
+  have := hj (P + 4 * j + t)
+  simp only [show ¬ (a ≤ P + 4 * j + t ∧ P + 4 * j + t < a + w) by omega, ↓reduceIte] at this
+  rw [this.1, this.2]
+  exact h3 t ht
+
+/-- The bytes of `v`, read back, are `v` cut to their width. -/
+theorem digits_bytes (v : Nat) : ∀ n, digits 8 (fun t => (UInt8.ofNat (v / 256 ^ t)).toNat) n = v % 2 ^ (8 * n)
+  | 0 => by simp [digits, Nat.mod_one]
+  | n + 1 => by
+    have hb : (UInt8.ofNat (v / 256 ^ n)).toNat = v / 2 ^ (8 * n) % 2 ^ 8 := by
+      rw [show (256 : Nat) ^ n = 2 ^ (8 * n) by rw [Nat.pow_mul]]
+      exact UInt8.toNat_ofNat'
+    rw [digits_succ, digits_bytes v n, hb, show 8 * (n + 1) = 8 * n + 8 by omega, Nat.pow_add, Nat.mod_mul,
+      Nat.mul_comm (2 ^ (8 * n))]
+
+theorem load_word_yields (P k v F : Nat) (f : Nat → Option Nat) (hk : f k = some v) :
+    Yields F (Builtin.load (α := Int32) (Int32.ofNat (P + 4 * k))) (Int32.ofNat v) (Words P f) := by
+  intro mem hm
+  obtain ⟨h1, h2, h3⟩ := hm k v hk
+  have ha : address (Int32.ofNat (P + 4 * k)) = P + 4 * k := by
+    show (P + 4 * k) % 2 ^ 32 = _
+    exact Nat.mod_eq_of_lt (by omega)
+  rw [Builtin.load_ok _ _ _ (by rw [ha]; exact h1) (fun t ht => by rw [ha]; exact (h3 t ht).2), ha]
+  have hd : (List.range (Bits.width Int32)).foldr (fun t acc => acc * 256 + mem.bytes[P + 4 * k + t]!.toNat) 0
+      = v % 2 ^ 32 := by
+    rw [foldr_digits, Nat.zero_mul, Nat.add_zero, ← digits_bytes v 4]
+    exact digits_congr _ _ _ _ (fun t ht => by rw [(h3 t ht).1])
+  have hv : (Bits.ofNat (v % 2 ^ 32) : Int32) = Int32.ofNat v := by
+    apply Int32.toBitVec_inj.mp
+    show BitVec.ofNat 32 (v % 2 ^ 32) = BitVec.ofNat 32 v
+    apply BitVec.eq_of_toNat_eq
+    simp
+  rw [hd, hv]
 
 /-! ## SIMD lanes that do not wrap -/
 

@@ -25,6 +25,8 @@ the RFCs are the standard instead:
   as `core:zlib`'s `decode` and `decompress` do.
 - `Zlib/Canonical.lean` assigns Huffman codes by RFC 1951 section 3.2.2,
   apart from the decoder, and proves the decoder reads exactly those codes.
+- `Zlib/Fuel.lean` proves the fuel never ends a loop of the decoder or of
+  the containers.
 - `Zlib/Checksum.lean` defines Adler-32 and CRC-32.
 - `Zlib/Lz77.lean` models literals and back-references.
 - `Main.lean` is `zlib-oracle`, which judges a corpus against the decoder.
@@ -70,6 +72,13 @@ the RFCs are the standard instead:
   reads back. For one sample at level 9, the bytes match what the Wasm build
   writes, and the compressor never reads a byte of linear memory that it did
   not write.
+- `TranslatedInflateBits.lean` proves that the translated decompressor's bit
+  buffer reads the bits the spec decoder reads.
+- `TranslatedInflateTable.lean` models `inflate_table`'s main loop as `step`
+  and proves the table it builds holds each code's entry where the code's bits
+  index it.
+  `TranslatedInflateTableRun.lean` proves one pass of a copy of the translated
+  loop body runs `step`, and `TranslatedInflateTableLoop.lean` the whole loop.
 
 ### Running
 
@@ -107,8 +116,11 @@ the repository. Last, it builds `TranslatedLoops.lean`, `TranslatedTraps.lean`,
 `TranslatedGlobals.lean`, `TranslatedCells.lean` and `TranslatedDeflate.lean`,
 whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
-`TranslatedCrc32.lean` and `TranslatedCrc32Combine.lean`, whose proofs fail to
-build if the translation stops matching them.
+`TranslatedCrc32.lean`, `TranslatedCrc32Combine.lean` and
+`TranslatedInflateBits.lean`, whose proofs fail to build if the translation
+stops matching them. The `TranslatedInflateTable` files build with the rest, but
+prove a copy of the loop body, so a change to the translation does not break
+them.
 
 ### What is proved
 
@@ -130,6 +142,13 @@ build if the translation stops matching them.
   reads the codes of section 3.2.2. On input that starts with a symbol's code,
   it returns that symbol and consumes the code's bits. Every symbol it returns
   is one whose code the input started with, and it consumed exactly that code.
+  The proofs use only Lean's standard axioms.
+- `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
+  `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
+  `blocks` each get at least one more unit of fuel than there are bits left,
+  and each pass reads a bit before it recurses. `Fuel.skip_enough` and
+  `Fuel.members_enough`: the loops over a zero-terminated gzip field and over
+  gzip members get more fuel than any input uses, so more fuel changes nothing.
   The proofs use only Lean's standard axioms.
 - `crc32_eq_spec`: the table-driven CRC-32 the oracle runs equals the
   bit-at-a-time definition. `crcBit8_split` proves the step that makes a table
@@ -172,6 +191,25 @@ build if the translation stops matching them.
   `x`'s taken through a bit step for each bit of `y`. `times_yields` and
   `square_yields` prove the translation's 32-word matrices apply and compose
   those steps. The proofs use only Lean's standard axioms.
+- `TranslatedInflateBits`: the translated `InflateState` holds `b` bits from
+  bit `pos` of its input, least significant first, in `hold`, with `next` at
+  the byte after them (`seek`). `need_bits_checked_yields`: `need_bits` pulls
+  whole bytes until it holds `n` bits, or fails with `InvalidDeflateData`
+  where the input ends first. `take_bits_yields` and
+  `drop_to_byte_boundary_yields`: taking bits returns the next `n` and moves
+  `pos` past them, and the boundary is where a stored block starts. `bits_run`:
+  `Zlib.bits` returns the same `n` bits. The translations leave memory as it
+  was. The proofs use only Lean's standard axioms.
+- `TranslatedInflateTable.run_decode`: for a complete code whose shortest
+  length fits the root, the model's table, after the main loop's last pass,
+  holds, for any bits, the entry of the code they start with. A short code's
+  entry is in the root table. A long code's root entry points to a sub-table,
+  which holds the code's entry. How the decoder reads the entries is open work. `Codes.enough_lens` and `Codes.enough_dists` bound the entries used
+  by 852 and 598 under roots of 9 and 6 bits.
+  `TranslatedInflateTableRun.pass_runs`: one pass of `passBody`, a copy of the
+  translated loop body, moves its locals and the table in linear memory as
+  `step` does. `TranslatedInflateTableLoop.main_loop_runs`: the whole loop
+  writes `run`'s table. The proofs use only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -214,7 +252,7 @@ the Lean decoder by a factor of three.
 - [x] LZ77 round trip; CRC-32 table equal to its definition
 - [x] Prove `Huffman.decode` returns the symbol whose canonical code (RFC 1951
   section 3.2.2) the input starts with
-- [ ] Prove the fuel never runs out, so `outOfFuel` is unreachable
+- [x] Prove the fuel never runs out, so `outOfFuel` is unreachable
 - [ ] Prove that lengths `Huffman.check` accepts give every symbol a code that
   fits in its length, so `decode_canonical` covers every symbol (the encoder
   side of Huffman)
@@ -236,4 +274,17 @@ the Lean decoder by a factor of three.
 - [x] Translate `core:allocator` in place of `Mem`'s own `realloc`, so a
   translation lays blocks out as the Wasm build does
 - [ ] Translate recursion
+- [ ] Prove the translated `inflate` equals `Zlib.decompress .zlib`
+  - [x] Its bit buffer reads the spec decoder's bits
+  - [ ] `inflate_table` builds a table that decodes `Huffman.ofLengths`
+    - [x] A model of the main loop holds each code's entry where its bits index
+    - [x] A copy of the translated loop body runs the model
+    - [ ] Tie `passBody` to the translation, and run the code before the loop
+    - [ ] Cover the tables `run_decode` and the bounds leave out: a root
+      lowered to the longest length, the fixed tables (distance root 5), and
+      the one-code distance table; then lower `ENOUGH_DISTS` to the proved
+      bound
+  - [ ] `decode` and `Output` equal the spec's decode, emit and copy
+  - [ ] Stored blocks, dynamic tables, `inflate_codes` and `inflate_fast`
+  - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`

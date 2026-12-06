@@ -5,9 +5,9 @@ The decoder is the text of RFC 1951 (`wado-compiler/ref/rfc1951.txt`) written
 as a program: what output a bit string denotes, or that it denotes none. Each
 definition names the section it follows, and the tables are the RFC's tables
 row for row, with theorems below them checking the transcription. It favours
-being plainly the RFC over being fast. The loops that consume input take fuel
-equal to the bits left, so each one is a structural recursion a proof can
-unfold.
+being plainly the RFC over being fast. The loops that consume input take at
+least one more unit of fuel than the bits left, so each one is a structural
+recursion a proof can unfold. `Fuel.lean` proves the fuel never runs out.
 
 Section 1.4 asks a decoder to accept every data set that conforms. A bit
 string that conforms to no reading of the RFC has no output, and the decoder
