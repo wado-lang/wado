@@ -22,7 +22,8 @@ pub mod discovery;
 pub mod prefetch;
 
 use discovery::{
-    DependencyEntry, Disk, PackageFiles, absolutize, normalize_path, relative_path, slash_separated,
+    DependencyEntry, Disk, PackageFiles, RootLock, absolutize, normalize_path, relative_path,
+    slash_separated,
 };
 
 /// Read the stdlib `wado-compiler` was built beside and hand it over, so a dev
@@ -152,16 +153,20 @@ impl FilesystemCompilerHost {
     #[must_use]
     pub fn dependency_index_with(&self, files: &dyn PackageFiles) -> DependencyIndex {
         match discovery::nearest_manifest_dir(&self.base_path, files) {
-            Some(dir) => manifest_index(&dir, &self.base_path, files),
+            Some(dir) => {
+                let lock = RootLock::of(&dir, files);
+                manifest_index(&dir, &self.base_path, &lock, files)
+            }
             None => DependencyIndex::default(),
         }
     }
 
     /// [`CompilerHost::package_index`], reading the package's files through
-    /// `files`.
+    /// `files`. The lock of the package this host compiles pins it.
     #[must_use]
     pub fn package_index_with(&self, root: &str, files: &dyn PackageFiles) -> DependencyIndex {
-        manifest_index(Path::new(root), &self.base_path, files)
+        let lock = RootLock::enclosing(&self.base_path, files);
+        manifest_index(Path::new(root), &self.base_path, &lock, files)
     }
 }
 
@@ -345,8 +350,9 @@ pub fn dependency_index_from(
     base: &Path,
     files: &dyn PackageFiles,
 ) -> DependencyIndex {
-    let (mut index, entries) = package_index(manifest, manifest_dir, base, files);
-    index_packages(&mut index, entries, base, files);
+    let lock = RootLock::of(manifest_dir, files);
+    let (mut index, entries) = package_index(manifest, manifest_dir, base, &lock, files);
+    index_packages(&mut index, entries, base, &lock, files);
     index
 }
 
@@ -383,9 +389,10 @@ pub fn index_packages(
     index: &mut DependencyIndex,
     entries: Vec<PathBuf>,
     base: &Path,
+    lock: &RootLock,
     files: &dyn PackageFiles,
 ) {
-    let mut walk = PackageWalk::new(entries, base, files);
+    let mut walk = PackageWalk::new(entries, base, lock, files);
     while let Some(package) = walk.next(index) {
         walk.index(index, package);
     }
@@ -397,6 +404,7 @@ pub fn index_packages(
 pub struct PackageWalk<'a> {
     pending: VecDeque<PathBuf>,
     base: PathBuf,
+    lock: &'a RootLock,
     files: &'a dyn PackageFiles,
 }
 
@@ -409,12 +417,18 @@ pub struct WalkedPackage {
 
 impl<'a> PackageWalk<'a> {
     /// A walk from the dependency entry modules `entries`, keyed from `base`,
-    /// reading each package's files through `files`.
+    /// pinned by `lock` and reading each package's files through `files`.
     #[must_use]
-    pub fn new(entries: Vec<PathBuf>, base: &Path, files: &'a dyn PackageFiles) -> Self {
+    pub fn new(
+        entries: Vec<PathBuf>,
+        base: &Path,
+        lock: &'a RootLock,
+        files: &'a dyn PackageFiles,
+    ) -> Self {
         Self {
             pending: entries.into(),
             base: base.to_path_buf(),
+            lock,
             files,
         }
     }
@@ -449,8 +463,13 @@ impl<'a> PackageWalk<'a> {
         index: &'i mut DependencyIndex,
         package: WalkedPackage,
     ) -> &'i mut DependencyIndex {
-        let (own, reached) =
-            package_index(&package.manifest, &package.root, &self.base, self.files);
+        let (own, reached) = package_index(
+            &package.manifest,
+            &package.root,
+            &self.base,
+            self.lock,
+            self.files,
+        );
         self.pending.extend(reached);
         index.packages.entry(package.lib).or_insert(own)
     }
@@ -463,6 +482,7 @@ pub fn package_index(
     manifest: &wado_manifest::Manifest,
     manifest_dir: &Path,
     base: &Path,
+    lock: &RootLock,
     files: &dyn PackageFiles,
 ) -> (DependencyIndex, Vec<PathBuf>) {
     let root = normalize_path(&absolutize(manifest_dir));
@@ -478,7 +498,7 @@ pub fn package_index(
         ..DependencyIndex::default()
     };
     let mut entries = Vec::new();
-    for (name, entry) in discovery::resolve_all(manifest, manifest_dir, files) {
+    for (name, entry) in discovery::resolve_all(manifest, manifest_dir, lock, files) {
         match entry {
             Ok(DependencyEntry::Source(path)) => {
                 index.resolved.insert(name, dependency_key(&path, base));
@@ -495,10 +515,20 @@ pub fn package_index(
     (index, entries)
 }
 
-/// The index of the package whose `wado.toml` is in `dir`, keyed from `base`.
-fn manifest_index(dir: &Path, base: &Path, files: &dyn PackageFiles) -> DependencyIndex {
+/// The index of the package whose `wado.toml` is in `dir`, keyed from `base`
+/// and pinned by `lock`.
+fn manifest_index(
+    dir: &Path,
+    base: &Path,
+    lock: &RootLock,
+    files: &dyn PackageFiles,
+) -> DependencyIndex {
     match read_manifest(dir, files) {
-        Ok(manifest) => dependency_index_from(&manifest, dir, base, files),
+        Ok(manifest) => {
+            let (mut index, entries) = package_index(&manifest, dir, base, lock, files);
+            index_packages(&mut index, entries, base, lock, files);
+            index
+        }
         Err(error) => unreadable_manifest(dir, error),
     }
 }

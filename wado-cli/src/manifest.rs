@@ -5,7 +5,8 @@ use std::{fs, io};
 
 use wado_compiler::remote::Integrity;
 use wado_lsp::host::discovery::{
-    Disk, PackageFiles, absolutize, governing_workspace, normalize_path, resolve_member_manifest,
+    Disk, PackageFiles, absolutize, governing_workspace, lock_dir, normalize_path,
+    resolve_member_manifest, slash_separated,
 };
 use wado_manifest::{
     LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
@@ -63,6 +64,93 @@ pub fn discover(
     };
     let manifest = manifest_in(&root, files)?.expect("`package_root` found a `wado.toml` there");
     Ok(Some(ProjectManifest { manifest, root }))
+}
+
+/// The packages one `wado.lock` pins, and the directory it lies in: a
+/// workspace's members, resolved as one graph, or a package in no workspace.
+pub(crate) struct LockScope {
+    pub dir: PathBuf,
+    /// Each package, with its directory relative to [`Self::dir`].
+    pub packages: Vec<(String, Manifest)>,
+}
+
+impl LockScope {
+    /// The scope of the lock pinning the package at `package_root`.
+    ///
+    /// # Errors
+    ///
+    /// The lock's place is refused (see [`lock_dir`]), or a member's manifest
+    /// cannot be read.
+    pub fn of(package_root: &Path) -> Result<Self, String> {
+        let dir = lock_dir(package_root, &Disk)?;
+        Self::at(dir)
+    }
+
+    /// The scope of the lock pinning `start_dir`: its package's, or, in a
+    /// workspace outside every member, the workspace's. `None` in neither.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::of`].
+    pub fn discover(start_dir: &Path) -> Result<Option<Self>, String> {
+        if let Some(root) = package_root(start_dir, &Disk) {
+            return Self::of(&root).map(Some);
+        }
+        let start = absolute(start_dir);
+        match start
+            .ancestors()
+            .find(|dir| dir.join(WORKSPACE_FILENAME).is_file())
+        {
+            Some(dir) => Self::at(dir.to_path_buf()).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// The scope of the lock in `dir`: the workspace there, or the package.
+    ///
+    /// # Errors
+    ///
+    /// A manifest of the scope cannot be read, or a member holds a lock of its
+    /// own.
+    pub fn at(dir: PathBuf) -> Result<Self, String> {
+        let member_dirs = match workspace_in(&dir).map_err(|e| e.to_string())? {
+            Some(workspace) => workspace_member_dirs(&dir, &workspace.workspace.members),
+            None => vec![dir.clone()],
+        };
+        let mut packages = Vec::with_capacity(member_dirs.len());
+        for member_dir in member_dirs {
+            if lock_dir(&member_dir, &Disk)? != dir {
+                continue;
+            }
+            let manifest = manifest_in(&member_dir, &Disk)
+                .map_err(|e| format!("{}: {e}", member_dir.display()))?
+                .expect("a member directory holds a `wado.toml`");
+            let relative = member_dir
+                .strip_prefix(&dir)
+                .expect("a member lies under its workspace");
+            packages.push((slash_separated(relative), manifest));
+        }
+        Ok(Self { dir, packages })
+    }
+
+    pub fn lock_path(&self) -> PathBuf {
+        self.dir.join(LOCK_FILENAME)
+    }
+
+    /// What the lock's `deps-hash` records: one package's dependency tables,
+    /// or each member's, named by its directory.
+    pub fn deps_hash(&self) -> String {
+        if let [(relative, manifest)] = self.packages.as_slice()
+            && relative.is_empty()
+        {
+            return manifest.deps_hash();
+        }
+        let mut lines = String::new();
+        for (relative, manifest) in &self.packages {
+            lines.push_str(&format!("{relative}\0{}\n", manifest.deps_hash()));
+        }
+        Integrity::of(lines.as_bytes()).to_string()
+    }
 }
 
 /// A package's `wado.lock`, held against every other writer until this drops.

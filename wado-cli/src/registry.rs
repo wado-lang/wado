@@ -167,6 +167,19 @@ impl DependencyProvider for FilesystemProvider {
         on_blocking(move || fetch_manifest(&url, &sha, directory.as_deref()))
     }
 
+    fn fetch_git_path_manifest(
+        &self,
+        url: &str,
+        version: &Version,
+        sha: &str,
+        directory: &str,
+        path: &str,
+    ) -> impl Future<Output = Result<Option<(String, Manifest)>, ProviderError>> + Send {
+        let (url, version, sha) = (url.to_string(), version.to_string(), sha.to_string());
+        let (directory, path) = (directory.to_string(), path.to_string());
+        on_blocking(move || git::path_manifest(&url, &version, &sha, &directory, &path))
+    }
+
     fn load_path_manifest(
         &self,
         path: &str,

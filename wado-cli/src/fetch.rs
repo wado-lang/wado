@@ -20,9 +20,10 @@ use crate::build_dep::{
 };
 use crate::cache::{component_path, generator_path};
 use crate::git::materialize_package;
-use crate::manifest::{ProjectManifest, discover, emit_manifest_warnings};
+use crate::manifest::{LockScope, discover, emit_manifest_warnings};
 use crate::oci;
-use crate::registry::FilesystemProvider;
+use crate::update::resolve_scope;
+use wado_manifest::Manifest;
 use wado_host::atomic_write::write_atomic;
 use wado_host::sync::joined;
 use wado_lsp::host::discovery::Disk;
@@ -55,15 +56,13 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<FetchOptions, CliExit> {
 pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     let cwd = std::env::current_dir()
         .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
-    let project = discover(&cwd, &Disk)
+    if let Some(project) = discover(&cwd, &Disk).map_err(CliExit::error)? {
+        emit_manifest_warnings(&project);
+    }
+    let scope = LockScope::discover(&cwd)
         .map_err(CliExit::error)?
-        .ok_or_else(|| CliExit::error("no wado.toml found"))?;
-    emit_manifest_warnings(&project);
-
-    let provider = FilesystemProvider::new(project.root.clone());
-    let packages = wado_manifest::resolve(&project.manifest, &provider)
-        .await
-        .map_err(|e| CliExit::error(format!("resolving dependencies: {e}")))?;
+        .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?;
+    let packages = resolve_scope(&scope).await.map_err(CliExit::error)?;
 
     let mut count = 0;
     for package in &packages {
@@ -119,14 +118,14 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     // cannot be pre-fetched here (offline, missing registry) is a warning, not a
     // hard failure that would leave the just-fetched `[dependencies]` orphaned.
     // The `wado.lock` pin is preferred over a live version listing.
-    let locked = locked_generator_versions(&project.root, &Disk);
-    let generators = match fetch_generators(&project, &locked).await {
-        Ok(n) => n,
-        Err(e) => {
-            eprintln!("warning: skipping build-dependency pre-fetch: {e}");
-            0
+    let locked = locked_generator_versions(&scope.dir, &Disk);
+    let mut generators = 0;
+    for (_, manifest) in &scope.packages {
+        match fetch_generators(manifest, &locked).await {
+            Ok(n) => generators += n,
+            Err(e) => eprintln!("warning: skipping build-dependency pre-fetch: {e}"),
         }
-    };
+    }
 
     eprintln!("Fetched {} component(s)", count + generators);
     Ok(())
@@ -136,10 +135,10 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
 /// cache; returns the number pulled. Separated so `run` can treat a failure as a
 /// non-fatal warning.
 async fn fetch_generators(
-    project: &ProjectManifest,
+    manifest: &Manifest,
     locked: &IndexMap<String, String>,
 ) -> Result<usize, String> {
-    let build_deps = resolve_build_dependencies(&project.manifest, locked).await?;
+    let build_deps = resolve_build_dependencies(manifest, locked).await?;
     let generators = fetch_build_dependencies(&build_deps).await?;
     for dep in &build_deps {
         let path = generator_path(&dep.registry_url, &dep.coordinate, &dep.version)?;

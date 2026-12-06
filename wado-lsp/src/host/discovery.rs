@@ -284,7 +284,8 @@ pub enum DependencyEntry {
     Component(PathBuf),
 }
 
-/// Resolve every `[dependencies]` entry of `manifest` against the disk, offline.
+/// Resolve every `[dependencies]` entry of `manifest` against the disk, offline,
+/// pinned by `lock`, the lock of the build's root package.
 ///
 /// `Err` carries a reason phrased for the `use` site. `workspace` entries resolve
 /// through the workspace itself and are absent.
@@ -292,11 +293,10 @@ pub enum DependencyEntry {
 pub fn resolve_all(
     manifest: &Manifest,
     manifest_dir: &Path,
+    lock: &RootLock,
     files: &dyn PackageFiles,
 ) -> Vec<(String, Result<DependencyEntry, String>)> {
-    let lock = read_lock(manifest_dir, files);
-    let git = lock.as_ref().map(git_pins).unwrap_or_default();
-    let registry = registry_pins(manifest, lock.as_ref());
+    let git = lock.git_pins();
     let root = cache_root();
 
     let mut out: Vec<(String, Result<DependencyEntry, String>)> = manifest
@@ -308,16 +308,21 @@ pub fn resolve_all(
                     keyed_lib_entry(name, Some(&dep.source), &manifest_dir.join(path), files)
                         .map(DependencyEntry::Source)
                 }
-                DependencySource::Git { url, directory, .. } => git_dependency_entry(
-                    &git,
-                    name,
-                    &dep.source,
-                    url,
-                    directory.as_deref(),
-                    files,
-                    root.as_deref(),
-                )
-                .map(DependencyEntry::Source),
+                DependencySource::Git { url, directory, .. } => git
+                    .as_ref()
+                    .map_err(Clone::clone)
+                    .and_then(|git| {
+                        git_dependency_entry(
+                            git,
+                            name,
+                            &dep.source,
+                            url,
+                            directory.as_deref(),
+                            files,
+                            root.as_deref(),
+                        )
+                    })
+                    .map(DependencyEntry::Source),
                 DependencySource::Registry { .. } => return None,
                 DependencySource::Workspace => return None,
             };
@@ -327,7 +332,7 @@ pub fn resolve_all(
 
     let mut cold = Vec::new();
     out.extend(
-        registry_component_needs_locked(manifest, &registry, root.as_deref())
+        registry_component_needs(manifest, lock)
             .into_iter()
             .map(|need| match need {
                 Ok(need) if need.cache_path.is_file() => {
@@ -352,15 +357,25 @@ pub fn resolve_all(
 }
 
 /// Every registry `[dependencies]` entry with its lock-pinned version and cache
-/// path, present or not. Shared so the LSP index and the CLI fetch agree.
+/// path, present or not, pinned by `lock`. Shared so the LSP index and the CLI
+/// fetch agree.
 #[must_use]
 pub fn registry_component_needs(
     manifest: &Manifest,
-    manifest_dir: &Path,
-    files: &dyn PackageFiles,
+    lock: &RootLock,
 ) -> Vec<Result<RegistryComponentNeed, (String, String)>> {
-    let locked = registry_pins(manifest, read_lock(manifest_dir, files).as_ref());
-    registry_component_needs_locked(manifest, &locked, cache_root().as_deref())
+    match lock.get() {
+        Ok(lock) => {
+            let locked = registry_pins(manifest, lock);
+            registry_component_needs_locked(manifest, &locked, cache_root().as_deref())
+        }
+        Err(reason) => manifest
+            .dependencies
+            .iter()
+            .filter(|(_, dep)| matches!(dep.source, DependencySource::Registry { .. }))
+            .map(|(name, _)| Err((name.clone(), reason.clone())))
+            .collect(),
+    }
 }
 
 /// `lock id -> version` for every registry dependency: the `wado.lock` pins
@@ -455,27 +470,85 @@ fn git_dependency_entry(
     keyed_lib_entry(name, Some(source), &pkg_dir, files)
 }
 
-/// Parse `manifest_dir`'s `wado.lock`, or `None` when it is absent or
-/// malformed (a cold checkout reads as "nothing pinned").
-fn read_lock(manifest_dir: &Path, files: &dyn PackageFiles) -> Option<LockFile> {
-    files
-        .read(&manifest_dir.join(LOCK_FILENAME))
-        .ok()?
-        .parse::<LockFile>()
-        .ok()
+/// The directory whose `wado.lock` pins the package at `manifest_dir`: its
+/// workspace's for a member, which one workspace resolves as a whole, and its
+/// own otherwise.
+///
+/// # Errors
+///
+/// A member that holds a `wado.lock` of its own, which would pin it apart from
+/// the workspace.
+pub fn lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> Result<PathBuf, String> {
+    let Some((workspace_dir, _)) = governing_workspace(manifest_dir, files) else {
+        return Ok(manifest_dir.to_path_buf());
+    };
+    let own = manifest_dir.join(LOCK_FILENAME);
+    if files.find(&own).is_some() {
+        return Err(format!(
+            "{} pins a member of the workspace at {}, whose `{LOCK_FILENAME}` pins every \
+             member; remove it",
+            own.display(),
+            workspace_dir.display()
+        ));
+    }
+    Ok(workspace_dir)
 }
 
-/// `lock id -> (version, resolved-ref)` for every git `[[package]]`, so the CLI
-/// materializes the same worktrees the offline index resolves against.
-#[must_use]
-pub fn locked_git_packages(
-    manifest_dir: &Path,
-    files: &dyn PackageFiles,
-) -> BTreeMap<String, (String, String)> {
-    read_lock(manifest_dir, files)
-        .as_ref()
-        .map(git_pins)
-        .unwrap_or_default()
+/// The `wado.lock` that pins a build: its root package's, read once. It pins
+/// every package the build reaches, a dependency's own lock never.
+#[derive(Debug)]
+pub struct RootLock(Result<Option<LockFile>, String>);
+
+impl RootLock {
+    /// The lock pinning the package at `manifest_dir` and all it reaches. A
+    /// lock that is absent pins nothing; one that cannot be read is an error
+    /// each locked dependency reports.
+    #[must_use]
+    pub fn of(manifest_dir: &Path, files: &dyn PackageFiles) -> Self {
+        Self(lock_dir(manifest_dir, files).and_then(|dir| {
+            let path = dir.join(LOCK_FILENAME);
+            let Some(text) = files.find(&path) else {
+                return Ok(None);
+            };
+            let unreadable = |e: &dyn std::fmt::Display| {
+                format!("{}: {e}; run `wado update`", path.display())
+            };
+            let text = text.map_err(|e| unreadable(&e))?;
+            text.parse::<LockFile>()
+                .map(Some)
+                .map_err(|e| unreadable(&e))
+        }))
+    }
+
+    /// The lock pinning the package that holds `dir`. A directory in no
+    /// package pins nothing.
+    #[must_use]
+    pub fn enclosing(dir: &Path, files: &dyn PackageFiles) -> Self {
+        match nearest_manifest_dir(dir, files) {
+            Some(root) => Self::of(&root, files),
+            None => Self(Ok(None)),
+        }
+    }
+
+    /// The lock, absent or not, or why it cannot be read.
+    ///
+    /// # Errors
+    ///
+    /// The reason the lock cannot be read.
+    pub fn get(&self) -> Result<Option<&LockFile>, String> {
+        self.0.as_ref().map(Option::as_ref).map_err(Clone::clone)
+    }
+
+    /// `lock id -> (version, resolved-ref)` for every git `[[package]]`, so
+    /// the CLI materializes the same worktrees the offline index resolves
+    /// against.
+    ///
+    /// # Errors
+    ///
+    /// The reason the lock cannot be read.
+    pub fn git_pins(&self) -> Result<BTreeMap<String, (String, String)>, String> {
+        Ok(self.get()?.map(git_pins).unwrap_or_default())
+    }
 }
 
 /// The Wado root (dependency cache): `$WADO_ROOT`, else `~/wado`. `None` when
@@ -671,6 +744,30 @@ mod tests {
         let manifest = resolve_member_manifest(&link.join(".."), member_toml, &Disk).unwrap();
         assert_eq!(manifest.package.unwrap().version, "0.4.0");
         drop(tmp);
+    }
+
+    const LOCK_TEXT: &str = "version = 1\ndeps-hash = \"\"\n";
+
+    #[test]
+    fn a_member_locks_in_its_workspace() {
+        let (tmp, member_dir) = workspace_with_member("member");
+        assert_eq!(lock_dir(&member_dir, &Disk).unwrap(), tmp.path());
+    }
+
+    #[test]
+    fn a_member_with_a_lock_of_its_own_is_an_error() {
+        let (_tmp, member_dir) = workspace_with_member("member");
+        std::fs::write(member_dir.join(LOCK_FILENAME), LOCK_TEXT).unwrap();
+        let reason = lock_dir(&member_dir, &Disk).unwrap_err();
+        assert!(reason.contains("workspace"), "{reason}");
+    }
+
+    #[test]
+    fn a_package_in_no_workspace_locks_beside_itself() {
+        let (_tmp, member_dir) = workspace_with_member("member");
+        let outside = member_dir.parent().unwrap().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        assert_eq!(lock_dir(&outside, &Disk).unwrap(), outside);
     }
 
     #[test]

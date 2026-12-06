@@ -14,12 +14,10 @@
 use std::path::Path;
 
 use indexmap::IndexMap;
-use wado_lsp::host::discovery::PackageFiles;
+use wado_lsp::host::discovery::{PackageFiles, RootLock};
 
 use wado_manifest::dependency::registry_lock_id;
-use wado_manifest::{
-    DependencySource, LOCK_FILENAME, LockFile, LockedPackage, Manifest, registry_url,
-};
+use wado_manifest::{DependencySource, LockedPackage, Manifest, registry_url};
 
 use crate::cache::generator_path;
 use crate::oci;
@@ -163,18 +161,17 @@ pub async fn fetch_build_dependencies(resolved: &[ResolvedBuildDep]) -> Result<u
 }
 
 /// Read the locked generator versions (`coordinate -> version`) from the
-/// project's `wado.lock`, if present. Used by the provider to resolve a
-/// `module: "ns:name"` spec deterministically without a registry version listing.
+/// `wado.lock` pinning the project, if present. Used by the provider to resolve
+/// a `module: "ns:name"` spec deterministically without a registry version
+/// listing; one a lock does not pin, unreadable or not, resolves live.
 #[must_use]
 pub fn locked_generator_versions(
     manifest_root: &Path,
     files: &dyn PackageFiles,
 ) -> IndexMap<String, String> {
     let mut out = IndexMap::new();
-    let Ok(text) = files.read(&manifest_root.join(LOCK_FILENAME)) else {
-        return out;
-    };
-    let Ok(lock) = text.parse::<LockFile>() else {
+    let lock = RootLock::of(manifest_root, files);
+    let Ok(Some(lock)) = lock.get() else {
         return out;
     };
     for pkg in &lock.build_dependencies {
@@ -191,6 +188,7 @@ pub fn locked_generator_versions(
 mod tests {
     use super::*;
     use wado_lsp::host::discovery::Disk;
+    use wado_manifest::LOCK_FILENAME;
 
     #[test]
     fn resolved_build_dep_locked_package_pins_integrity_and_world() {

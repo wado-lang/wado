@@ -109,8 +109,8 @@ fn git_dependency_resolves_fetches_and_runs() {
         .success();
 }
 
-/// A path dependency's own git dependency is materialized by the consumer's
-/// build, as the consumer's own is.
+/// A path dependency's own git dependency is pinned by the consumer's lock and
+/// materialized by its build, as the consumer's own is.
 #[test]
 fn a_dependencys_git_dependency_is_materialized() {
     run_through_mid(
@@ -166,11 +166,6 @@ fn run_through_mid(dependencies: &str, specifier: &str) {
         "use { hello } from \"lib:greet\";\npub fn mid() -> String { return hello(); }\n",
     )
     .unwrap();
-    wado_in(&mid)
-        .env("WADO_ROOT", &cache)
-        .arg("update")
-        .assert()
-        .success();
 
     let app = root.join("app");
     fs::create_dir_all(app.join("src")).unwrap();
@@ -191,6 +186,11 @@ fn run_through_mid(dependencies: &str, specifier: &str) {
         ),
     )
     .unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .arg("update")
+        .assert()
+        .success();
     wado_in(&app)
         .env("WADO_ROOT", &cache)
         .args(["run", "src/main.wado"])

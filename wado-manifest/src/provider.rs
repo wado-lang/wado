@@ -102,6 +102,20 @@ pub trait DependencyProvider: Send + Sync {
         directory: Option<&str>,
     ) -> impl Future<Output = Result<Manifest, ProviderError>> + Send;
 
+    /// The package the `path` dependency of the package in `directory` (`""`
+    /// for the root) of the repository at `url`, version `version` at `sha`,
+    /// names: its directory from the repository root, where the path reaches
+    /// in a checkout of that commit, symbolic links and submodules followed,
+    /// and its manifest. `None` where the path names a single file.
+    fn fetch_git_path_manifest(
+        &self,
+        url: &str,
+        version: &Version,
+        sha: &str,
+        directory: &str,
+        path: &str,
+    ) -> impl Future<Output = Result<Option<(String, Manifest)>, ProviderError>> + Send;
+
     /// Load a manifest from a local filesystem path.
     fn load_path_manifest(
         &self,
@@ -210,6 +224,22 @@ impl Default for InMemoryDependencyProvider {
 
 // Inner map key combining a commit SHA with an optional subdirectory, so a
 // monorepo's per-directory manifests at one commit stay distinct.
+/// `path` from `directory` of a repository, as a directory from its root (`""`
+/// for the root itself). `None` when it climbs out of the repository.
+fn repository_join(directory: &str, path: &str) -> Option<String> {
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in directory.split('/').chain(path.split('/')) {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop()?;
+            }
+            name => segments.push(name),
+        }
+    }
+    Some(segments.join("/"))
+}
+
 fn git_manifest_key(sha: &str, directory: Option<&str>) -> String {
     format!("{sha}\0{}", directory.unwrap_or(""))
 }
@@ -301,6 +331,36 @@ impl DependencyProvider for InMemoryDependencyProvider {
                 source: format!("{url}@{sha}"),
                 message: "manifest not found at commit".to_string(),
             });
+        std::future::ready(result)
+    }
+
+    /// Joins the path lexically: the in-memory repository has no links.
+    fn fetch_git_path_manifest(
+        &self,
+        url: &str,
+        _version: &Version,
+        sha: &str,
+        directory: &str,
+        path: &str,
+    ) -> impl Future<Output = Result<Option<(String, Manifest)>, ProviderError>> + Send {
+        let result = match repository_join(directory, path) {
+            None => Err(ProviderError::NotFound {
+                source: format!("{url}@{sha}"),
+                message: format!("path {path:?} leaves the repository"),
+            }),
+            Some(joined) if joined.ends_with(".wado") => Ok(None),
+            Some(joined) => {
+                let key = git_manifest_key(sha, (!joined.is_empty()).then_some(&*joined));
+                self.git_manifests
+                    .get(url)
+                    .and_then(|commits| commits.get(&key).cloned())
+                    .map(|manifest| Some((joined, manifest)))
+                    .ok_or_else(|| ProviderError::NotFound {
+                        source: format!("{url}@{sha}"),
+                        message: "manifest not found at commit".to_string(),
+                    })
+            }
+        };
         std::future::ready(result)
     }
 

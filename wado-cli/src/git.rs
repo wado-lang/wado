@@ -235,6 +235,55 @@ pub fn materialize_package(
     Ok(worktree)
 }
 
+/// The package the `path` dependency of the package in `directory` (`""` for
+/// the root) of a checkout of `url` at `sha` names, as the checkout resolves
+/// it: its directory from the worktree's root, and its manifest. `None` where
+/// it names a single file.
+///
+/// # Errors
+///
+/// The checkout fails, the path leaves the repository, or the manifest there
+/// cannot be read.
+pub fn path_manifest(
+    url: &str,
+    version: &str,
+    sha: &str,
+    directory: &str,
+    path: &str,
+) -> Result<Option<(String, Manifest)>, ProviderError> {
+    let package = (!directory.is_empty()).then_some(directory);
+    let worktree = physical(&materialize_package(url, version, sha, package)?);
+    let reached = worktree.join(directory).join(path);
+    let real = {
+        let checkout = Checkout::locate(url, version, sha)?;
+        let _lock = lock_repo(&checkout.repo_rel)?;
+        check_out_submodules_under(&worktree, &reached)?
+    };
+    let Some(real) = real else {
+        return Err(ProviderError::NotFound {
+            source: format!("{url}@{sha}"),
+            message: format!("path {path:?} from {directory:?} leaves the repository"),
+        });
+    };
+    if real.is_file() {
+        return Ok(None);
+    }
+    let manifest_path = real.join(MANIFEST_FILENAME);
+    let text = Disk
+        .read(&manifest_path)
+        .map_err(|e| io_err(&manifest_path, &e))?;
+    let manifest = resolve_member_manifest(&real, &text, &Disk).map_err(|e| {
+        ProviderError::InvalidManifest {
+            source: manifest_path.display().to_string(),
+            message: e.to_string(),
+        }
+    })?;
+    let relative = real
+        .strip_prefix(&worktree)
+        .expect("a path inside the worktree lies under it");
+    Ok(Some((slash_separated(relative), manifest)))
+}
+
 /// Lifts Windows' 260-character path limit on what git checks out, which a
 /// dependency's own files may pass; elsewhere git ignores it.
 const LONG_PATHS: &str = "core.longpaths=true";

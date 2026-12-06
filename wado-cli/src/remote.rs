@@ -26,11 +26,11 @@ use wado_host::atomic_write::write_atomic;
 use wado_host::sync::{joined, lock};
 use wado_host::tls_trust::reqwest_client;
 use wado_lsp::host::FileReader;
-use wado_lsp::host::discovery::{Disk, PackageFiles};
+use wado_lsp::host::discovery::{Disk, PackageFiles, lock_dir};
 use wado_manifest::{LOCK_FILENAME, LockFile, LockFileError, LockedRemote};
 
 use crate::cache;
-use crate::manifest::{LockFileHeld, discover, hold_lock_file};
+use crate::manifest::{LockFileHeld, LockScope, hold_lock_file};
 use crate::run_cache::RunCache;
 
 /// How much a [`RemoteReader`] fetches at once: a probe reads a header a few
@@ -339,11 +339,12 @@ async fn hold_and_record(
         hold_to_locked_extents(url, extent, bytes, &fresh).await?;
         held.extend(fresh);
 
-        let hold = hold_lock_file(root).map_err(|message| lock_error(root, message))?;
+        let dir = lock_dir_of(root, &Disk)?;
+        let hold = hold_lock_file(&dir).map_err(|message| lock_error(&dir, message))?;
         let (lock_file, pins) = lock_pins(root, url, &Disk)?;
         if pins.iter().all(|pin| held.contains(pin)) {
             if pin_at(&pins, extent).is_none() {
-                record_pin(&hold, root, lock_file, url, extent, actual, run)?;
+                record_pin(&hold, &dir, lock_file, url, extent, actual, run)?;
             }
             return Ok(());
         }
@@ -547,13 +548,19 @@ fn read_lock(root: &Path, files: &dyn PackageFiles) -> Result<Option<LockFile>, 
         .map_err(|e: LockFileError| lock_error(root, e.to_string()))
 }
 
-/// The lock of the package at `root`, and every extent of `url` it pins, with
-/// its pin.
+/// The directory of the lock pinning the package at `root`.
+fn lock_dir_of(root: &Path, files: &dyn PackageFiles) -> Result<PathBuf, SourceError> {
+    lock_dir(root, files).map_err(|message| lock_error(root, message))
+}
+
+/// The lock pinning the package at `root`, and every extent of `url` it pins,
+/// with its pin.
 fn lock_pins(
     root: &Path,
     url: &str,
     files: &dyn PackageFiles,
 ) -> Result<(Option<LockFile>, Vec<(Option<u64>, Integrity)>), SourceError> {
+    let root = &lock_dir_of(root, files)?;
     let lock = read_lock(root, files)?;
     let pins = lock
         .iter()
@@ -589,8 +596,7 @@ pub fn locked_pin(
 }
 
 /// Record `actual` as the pin of `url`'s first `extent` bytes in `lock_file`,
-/// the lock of the package at `root` as it is while held, or a new one where
-/// there is none. `run` records the lock written, which is what a later run
+/// the lock in `root` as it is while held, or a new one where there is none. `run` records the lock written, which is what a later run
 /// reads.
 fn record_pin(
     _: &LockFileHeld,
@@ -605,10 +611,8 @@ fn record_pin(
         Some(lock_file) => lock_file,
         None => LockFile {
             version: 1,
-            deps_hash: discover(root, &Disk)
-                .map_err(|e| lock_error(root, e.to_string()))?
-                .expect("a lock root holds a `wado.toml`")
-                .manifest
+            deps_hash: LockScope::at(root.to_path_buf())
+                .map_err(|message| lock_error(root, message))?
                 .deps_hash(),
             packages: Vec::new(),
             build_dependencies: Vec::new(),

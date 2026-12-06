@@ -13,7 +13,7 @@ use wado_compiler::world_registry::TEST_WORLD;
 use wado_compiler::{
     CodegenFlags, CompilerHost as _, Diagnostic, LogLevel, Logger, Severity, wit_bundle,
 };
-use wado_lsp::host::discovery::{Disk, PackageFiles, normalize_path, relative_path};
+use wado_lsp::host::discovery::{Disk, PackageFiles, RootLock, normalize_path, relative_path};
 use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
@@ -583,9 +583,14 @@ async fn manifest_and_component_index(
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, inline ones included, before indexing it, so
     // the offline pass finds their git worktrees warm.
+    let lock = match project {
+        Some(project) => RootLock::of(&project.root, files),
+        None => RootLock::enclosing(base_path, files),
+    };
     let mut index = match project {
         Some(project) => {
-            acquired_index(&project.manifest, &project.root, base_path, tier, files).await?
+            acquired_index(&project.manifest, &project.root, base_path, &lock, tier, files)
+                .await?
         }
         None => wado_compiler::DependencyIndex::default(),
     };
@@ -606,7 +611,7 @@ async fn manifest_and_component_index(
             index.unresolved.swap_remove(&name);
             let entry = PathBuf::from(path);
             bind_once(&mut index.resolved, name, dependency_key(&entry, base_path))?;
-            acquire_and_index(&mut index, vec![entry], base_path, tier, files).await?;
+            acquire_and_index(&mut index, vec![entry], base_path, &lock, tier, files).await?;
         }
         for (name, reason) in inline_git.unresolved {
             index.unresolved.insert(name, reason);
@@ -616,19 +621,21 @@ async fn manifest_and_component_index(
 }
 
 /// The index of the package at `root`, whose manifest is `manifest`, keyed from
-/// `base_path`, with what it and each source dependency it reaches depend on
-/// acquired per `tier`.
+/// `base_path` and pinned by `lock`, with what it and each source dependency it
+/// reaches depend on acquired per `tier`.
 async fn acquired_index(
     manifest: &wado_manifest::Manifest,
     root: &Path,
     base_path: &Path,
+    lock: &RootLock,
     tier: Acquisition,
     files: &dyn PackageFiles,
 ) -> Result<wado_compiler::DependencyIndex, String> {
-    let own = acquire_package(manifest, root, tier, files).await?;
-    let (mut index, entries) = wado_lsp::host::package_index(manifest, root, base_path, files);
+    let own = acquire_package(manifest, root, lock, tier).await?;
+    let (mut index, entries) =
+        wado_lsp::host::package_index(manifest, root, base_path, lock, files);
     adopt_components(&mut index, own);
-    acquire_and_index(&mut index, entries, base_path, tier, files).await?;
+    acquire_and_index(&mut index, entries, base_path, lock, tier, files).await?;
     Ok(index)
 }
 
@@ -647,7 +654,8 @@ async fn acquire_undeclared_packages(host: &FilesystemCompilerHost) -> Result<bo
         // A manifest that cannot be read names nothing to acquire, and its
         // offline index already says why.
         let acquired = if let Ok(Some(manifest)) = manifest_in(root, &*run) {
-            acquired_index(&manifest, root, &read.base, tier, &*run).await?
+            let lock = RootLock::enclosing(&read.base, &*run);
+            acquired_index(&manifest, root, &read.base, &lock, tier, &*run).await?
         } else {
             host.adopt_acquired(read, offline);
             continue;
@@ -682,29 +690,30 @@ async fn acquire_and_index(
     index: &mut wado_compiler::DependencyIndex,
     entries: Vec<PathBuf>,
     base_path: &Path,
+    lock: &RootLock,
     tier: Acquisition,
     files: &dyn PackageFiles,
 ) -> Result<(), String> {
-    let mut walk = PackageWalk::new(entries, base_path, files);
+    let mut walk = PackageWalk::new(entries, base_path, lock, files);
     while let Some(package) = walk.next(index) {
-        let fetched = acquire_package(&package.manifest, &package.root, tier, files).await?;
+        let fetched = acquire_package(&package.manifest, &package.root, lock, tier).await?;
         adopt_components(walk.index(index, package), fetched);
     }
     Ok(())
 }
 
 /// Acquire per `tier` what the package at `root`, whose manifest is
-/// `manifest`, depends on: its locked git worktrees materialized, so the offline
-/// git arm resolves them without a separate `wado fetch`, and its registry
-/// components pulled. The analysis tier leaves a clone that failed for that arm
-/// to report.
+/// `manifest`, depends on, as `lock` pins it: its locked git worktrees
+/// materialized, so the offline git arm resolves them without a separate
+/// `wado fetch`, and its registry components pulled. The analysis tier leaves a
+/// clone that failed for that arm to report.
 async fn acquire_package(
     manifest: &wado_manifest::Manifest,
     root: &Path,
+    lock: &RootLock,
     tier: Acquisition,
-    files: &dyn PackageFiles,
 ) -> Result<Resolution, String> {
-    let materialized = materialize_git_dependencies(manifest, root, files).await;
+    let materialized = materialize_git_dependencies(manifest, lock).await;
     if tier == Acquisition::Build {
         materialized?;
     }
@@ -715,7 +724,7 @@ async fn acquire_package(
     if !has_registry_dep {
         return Ok(Resolution::default());
     }
-    fetch_component_dependencies(manifest, root, tier, files).await
+    fetch_component_dependencies(manifest, root, tier, lock).await
 }
 
 /// Upgrade the registry dependencies the offline pass left cold in `index`
@@ -759,10 +768,9 @@ fn bind_once(
 /// dependency-management plan, not a git-specific gap.
 async fn materialize_git_dependencies(
     manifest: &wado_manifest::Manifest,
-    manifest_root: &Path,
-    files: &dyn PackageFiles,
+    lock: &RootLock,
 ) -> Result<(), String> {
-    let locked = wado_lsp::host::discovery::locked_git_packages(manifest_root, files);
+    let locked = lock.git_pins()?;
     for (name, dep) in &manifest.dependencies {
         let DependencySource::Git { url, directory, .. } = &dep.source else {
             continue;
