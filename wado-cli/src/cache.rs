@@ -6,7 +6,7 @@
 //! Layout (CLI-subcommands WEP "Dependency Cache Layout"):
 //!
 //! ```text
-//! {root}/{registry-host}/{namespace}/{name}/{version}/component.wasm
+//! {root}/{registry-host}/{namespace}/{name}/{version}/{algorithm}-{hex}/component.wasm
 //! ```
 //!
 //! A Kiln generator caches under its package's `core-kiln-generator` world
@@ -79,26 +79,26 @@ pub fn derived_dir(package_root: Option<&Path>, kind: &str) -> Option<PathBuf> {
     }
 }
 
-/// The cached component path for a registry coordinate at a version, under the
-/// shared [`root`].
-pub fn component_path(
+/// The directory holding each cached digest of a registry coordinate at a
+/// version, under the shared [`root`].
+pub fn component_dir(
     registry_url: &str,
     coordinate: &str,
     version: &str,
 ) -> Result<PathBuf, String> {
-    relative_under_root(registry_url, coordinate, None, version)
+    version_dir_under_root(registry_url, coordinate, None, version)
 }
 
-/// The cached path for a Kiln generator component. A generator publishes to its
-/// package's `core-kiln-generator` world sub-path, so it caches under that same
-/// sub-path — sharing the tree with the package's library component but never
-/// colliding with it.
-pub fn generator_path(
+/// The directory holding each cached digest of a Kiln generator component. A
+/// generator publishes to its package's `core-kiln-generator` world sub-path,
+/// so it caches under that same sub-path — sharing the tree with the package's
+/// library component but never colliding with it.
+pub fn generator_dir(
     registry_url: &str,
     coordinate: &str,
     version: &str,
 ) -> Result<PathBuf, String> {
-    relative_under_root(
+    version_dir_under_root(
         registry_url,
         coordinate,
         Some(GENERATOR_WORLD_SEGMENT),
@@ -106,13 +106,13 @@ pub fn generator_path(
     )
 }
 
-fn relative_under_root(
+fn version_dir_under_root(
     registry_url: &str,
     coordinate: &str,
     world_segment: Option<&str>,
     version: &str,
 ) -> Result<PathBuf, String> {
-    let relative = wado_manifest::cache::registry_cache_relative(
+    let relative = wado_manifest::cache::registry_cache_version_relative(
         registry_url,
         coordinate,
         world_segment,
@@ -124,7 +124,7 @@ fn relative_under_root(
 
 #[cfg(test)]
 mod tests {
-    use crate::cache::{component_path, generator_path};
+    use crate::cache::{component_dir, generator_dir};
     use std::path::Path;
 
     // SAFETY: single-threaded test, env restored before returning.
@@ -137,14 +137,12 @@ mod tests {
         unsafe { std::env::set_var("WADO_ROOT", "/custom/cache") };
 
         assert_eq!(
-            component_path("oci://ghcr.io", "docs:regex", "0.1.2").unwrap(),
-            Path::new("/custom/cache/ghcr.io/docs/regex/0.1.2/component.wasm")
+            component_dir("oci://ghcr.io", "docs:regex", "0.1.2").unwrap(),
+            Path::new("/custom/cache/ghcr.io/docs/regex/0.1.2")
         );
         assert_eq!(
-            generator_path("oci://ghcr.io", "wado-lang:gale", "0.0.9").unwrap(),
-            Path::new(
-                "/custom/cache/ghcr.io/wado-lang/gale/core-kiln-generator/0.0.9/component.wasm"
-            )
+            generator_dir("oci://ghcr.io", "wado-lang:gale", "0.0.9").unwrap(),
+            Path::new("/custom/cache/ghcr.io/wado-lang/gale/core-kiln-generator/0.0.9")
         );
 
         match prev {

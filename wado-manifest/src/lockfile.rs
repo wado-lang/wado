@@ -1,8 +1,11 @@
+use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::str::FromStr;
 
 use indexmap::IndexMap;
 use serde::Deserialize;
+
+use crate::dependency::{git_lock_id, legacy_git_url};
 
 /// The lock file's name, in the package root beside `wado.toml`.
 pub const LOCK_FILENAME: &str = "wado.lock";
@@ -16,10 +19,12 @@ pub const LOCK_FILENAME: &str = "wado.lock";
 /// lockfiles that contain `[[generator-cache]]` sections still parse
 /// cleanly — the unknown table is ignored — but newly written lockfiles
 /// never emit it.
+///
+/// It carries no format version: a lock that cannot be read is written afresh,
+/// and what an older wado wrote is migrated as it is read
+/// ([`LockFile::parse_migrating`]).
 #[derive(Debug, Clone)]
 pub struct LockFile {
-    /// Lock file format version.
-    pub version: u32,
     /// Hash of `[dependencies]` + `[dev-dependencies]` for staleness detection.
     pub deps_hash: String,
     /// Resolved packages.
@@ -48,8 +53,15 @@ pub struct LockedPackage {
     pub id: String,
     /// Exact resolved version.
     pub version: String,
+    /// The repository URL as a manifest writes it (git dependencies only),
+    /// which the id, naming the repository however it is spelled, cannot
+    /// fetch from.
+    pub url: Option<String>,
     /// Exact commit SHA (git dependencies only).
     pub resolved_ref: Option<String>,
+    /// The `ref` a manifest declared, which `resolved_ref` is the commit of;
+    /// absent where a `version` selected the commit.
+    pub git_ref: Option<String>,
     /// The package's directory inside its repository (git dependencies only);
     /// the root where absent.
     pub directory: Option<String>,
@@ -64,38 +76,61 @@ pub struct LockedPackage {
     pub deps: Vec<String>,
 }
 
+impl LockedPackage {
+    /// The entry for a prebuilt registry component, pulled by `integrity`.
+    #[must_use]
+    pub fn registry(id: String, version: String, integrity: String) -> Self {
+        Self {
+            id,
+            version,
+            url: None,
+            resolved_ref: None,
+            git_ref: None,
+            directory: None,
+            integrity: Some(integrity),
+            dev: false,
+            world: IndexMap::new(),
+            deps: Vec::new(),
+        }
+    }
+}
+
 impl FromStr for LockFile {
     type Err = LockFileError;
 
     fn from_str(toml_str: &str) -> Result<Self, Self::Err> {
+        Self::parse_migrating(toml_str).map(|(lock, _)| lock)
+    }
+}
+
+impl LockFile {
+    /// Parse `toml_str`, migrating what an older wado wrote: the `version`
+    /// header, dropped, and a git id naming the repository by the URL as
+    /// written, renamed to its identity, and every `deps` reference to it with
+    /// it. Answers whether anything was migrated, for the caller to write the
+    /// lock back.
+    ///
+    /// # Errors
+    ///
+    /// The text is not TOML, or lacks a required field.
+    pub fn parse_migrating(toml_str: &str) -> Result<(Self, bool), LockFileError> {
         let raw: RawLockFile = toml::from_str::<RawLockFile>(toml_str)
             .map_err(|e| LockFileError::Toml(e.to_string()))?;
-
-        let version = raw.version.ok_or_else(|| LockFileError::MissingField {
-            package_id: "(header)".to_string(),
-            field: "version".to_string(),
-        })?;
-
-        if version != 1 {
-            return Err(LockFileError::InvalidVersion {
-                expected: 1,
-                found: version,
-            });
-        }
+        let had_version = raw.version.is_some();
 
         let deps_hash = raw.deps_hash.ok_or_else(|| LockFileError::MissingField {
             package_id: "(header)".to_string(),
             field: "deps-hash".to_string(),
         })?;
 
-        let packages = raw
+        let mut packages = raw
             .package
             .unwrap_or_default()
             .into_iter()
             .map(convert_locked_package)
             .collect::<Result<Vec<_>, _>>()?;
 
-        let build_dependencies = raw
+        let mut build_dependencies = raw
             .build_dependency
             .unwrap_or_default()
             .into_iter()
@@ -117,17 +152,45 @@ impl FromStr for LockFile {
             })
             .collect();
 
-        Ok(LockFile {
-            version,
-            deps_hash,
-            packages,
-            build_dependencies,
-            remotes,
-        })
+        let renamed = migrate_git_ids(&mut packages) | migrate_git_ids(&mut build_dependencies);
+        Ok((
+            LockFile {
+                deps_hash,
+                packages,
+                build_dependencies,
+                remotes,
+            },
+            had_version || renamed,
+        ))
     }
-}
 
-impl LockFile {
+    /// Add what `other` pins and this lock does not: a package or a
+    /// build-dependency by its id, a remote by its URL and extent. This lock's
+    /// pin wins where both pin one, and the package is dev-only where both say
+    /// so: one that either reaches at run time is reached at run time.
+    pub fn absorb(&mut self, other: LockFile) {
+        for package in other.packages {
+            match self.packages.iter_mut().find(|p| p.id == package.id) {
+                Some(held) => held.dev &= package.dev,
+                None => self.packages.push(package),
+            }
+        }
+        for dep in other.build_dependencies {
+            if !self.build_dependencies.iter().any(|d| d.id == dep.id) {
+                self.build_dependencies.push(dep);
+            }
+        }
+        for remote in other.remotes {
+            if !self
+                .remotes
+                .iter()
+                .any(|r| r.url == remote.url && r.extent == remote.extent)
+            {
+                self.remotes.push(remote);
+            }
+        }
+    }
+
     /// Serialize to deterministic TOML string.
     ///
     /// Packages are sorted by `id` then `version` for determinism. Build
@@ -137,7 +200,6 @@ impl LockFile {
     pub fn to_toml(&self) -> String {
         let mut out = String::new();
         out.push_str("# This file is auto-generated by wado. Do not edit manually.\n");
-        let _ = writeln!(out, "version = {}", self.version);
         let _ = writeln!(out, "deps-hash = {:?}", self.deps_hash);
 
         let mut sorted: Vec<&LockedPackage> = self.packages.iter().collect();
@@ -173,8 +235,14 @@ fn write_locked_package(out: &mut String, pkg: &LockedPackage, header: &str) {
     out.push('\n');
     let _ = writeln!(out, "id = {:?}", pkg.id);
     let _ = writeln!(out, "version = {:?}", pkg.version);
+    if let Some(url) = &pkg.url {
+        let _ = writeln!(out, "url = {url:?}");
+    }
     if let Some(resolved_ref) = &pkg.resolved_ref {
         let _ = writeln!(out, "resolved-ref = {resolved_ref:?}");
+    }
+    if let Some(git_ref) = &pkg.git_ref {
+        let _ = writeln!(out, "ref = {git_ref:?}");
     }
     if let Some(directory) = &pkg.directory {
         let _ = writeln!(out, "directory = {directory:?}");
@@ -214,8 +282,6 @@ fn write_locked_package(out: &mut String, pkg: &LockedPackage, header: &str) {
 pub enum LockFileError {
     /// TOML syntax error.
     Toml(String),
-    /// Unsupported lock file version.
-    InvalidVersion { expected: u32, found: u32 },
     /// Missing required field.
     MissingField { package_id: String, field: String },
 }
@@ -224,12 +290,6 @@ impl fmt::Display for LockFileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LockFileError::Toml(msg) => write!(f, "lock file TOML error: {msg}"),
-            LockFileError::InvalidVersion { expected, found } => {
-                write!(
-                    f,
-                    "unsupported lock file version {found} (expected {expected})"
-                )
-            }
             LockFileError::MissingField { package_id, field } => {
                 write!(f, "missing field `{field}` in lock file ({package_id})")
             }
@@ -243,7 +303,8 @@ impl std::error::Error for LockFileError {}
 
 #[derive(Deserialize)]
 struct RawLockFile {
-    version: Option<u32>,
+    /// The format version an older wado wrote, read only to migrate it away.
+    version: Option<serde::de::IgnoredAny>,
     #[serde(rename = "deps-hash")]
     deps_hash: Option<String>,
     package: Option<Vec<RawLockedPackage>>,
@@ -268,13 +329,57 @@ struct RawLockedRemote {
 struct RawLockedPackage {
     id: Option<String>,
     version: Option<String>,
+    url: Option<String>,
     #[serde(rename = "resolved-ref")]
     resolved_ref: Option<String>,
+    #[serde(rename = "ref")]
+    git_ref: Option<String>,
     directory: Option<String>,
     integrity: Option<String>,
     dev: Option<bool>,
     world: Option<IndexMap<String, String>>,
     deps: Option<Vec<String>>,
+}
+
+/// Rename each git id of `packages` an older wado wrote to the id it has
+/// today, recording its URL, and every `deps` reference with it. Two old ids
+/// may name one package, whose entries then fold into one. Answers whether
+/// anything was renamed.
+fn migrate_git_ids(packages: &mut Vec<LockedPackage>) -> bool {
+    let renamed: BTreeMap<String, String> = packages
+        .iter_mut()
+        .filter_map(|package| {
+            let url = legacy_git_url(&package.id)?.to_string();
+            let id = git_lock_id(&url, package.directory.as_deref());
+            package.url.get_or_insert(url);
+            Some((std::mem::replace(&mut package.id, id.clone()), id))
+        })
+        .collect();
+    if renamed.is_empty() {
+        return false;
+    }
+    for package in packages.iter_mut() {
+        for dep in &mut package.deps {
+            if let Some((id, version)) = dep.rsplit_once('@')
+                && let Some(renamed) = renamed.get(id)
+            {
+                *dep = format!("{renamed}@{version}");
+            }
+        }
+    }
+    // A folded entry is dev-only when every alias it folds is.
+    let mut folded: Vec<LockedPackage> = Vec::with_capacity(packages.len());
+    for package in packages.drain(..) {
+        match folded
+            .iter_mut()
+            .find(|p| p.id == package.id && p.version == package.version)
+        {
+            Some(first) => first.dev &= package.dev,
+            None => folded.push(package),
+        }
+    }
+    *packages = folded;
+    true
 }
 
 fn convert_locked_package(raw: RawLockedPackage) -> Result<LockedPackage, LockFileError> {
@@ -289,7 +394,9 @@ fn convert_locked_package(raw: RawLockedPackage) -> Result<LockedPackage, LockFi
     Ok(LockedPackage {
         id,
         version,
+        url: raw.url,
         resolved_ref: raw.resolved_ref,
+        git_ref: raw.git_ref,
         directory: raw.directory,
         integrity: raw.integrity,
         dev: raw.dev.unwrap_or(false),
@@ -301,7 +408,6 @@ fn convert_locked_package(raw: RawLockedPackage) -> Result<LockedPackage, LockFi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::assert_matches;
 
     const EXAMPLE_LOCK: &str = r#"
 # This file is auto-generated by wado. Do not edit manually.
@@ -331,7 +437,6 @@ deps = ["registry+https://wa.dev/tools:utils@0.5.1"]
     #[test]
     fn parse_lock_file() {
         let lock: LockFile = EXAMPLE_LOCK.parse().unwrap();
-        assert_eq!(lock.version, 1);
         assert_eq!(lock.deps_hash, "sha256:9f8e7d6c5b4a");
         assert_eq!(lock.packages.len(), 3);
 
@@ -356,8 +461,8 @@ deps = ["registry+https://wa.dev/tools:utils@0.5.1"]
     fn roundtrip() {
         let lock: LockFile = EXAMPLE_LOCK.parse().unwrap();
         let serialized = lock.to_toml();
-        let reparsed: LockFile = serialized.parse().unwrap();
-        assert_eq!(reparsed.version, lock.version);
+        let (reparsed, migrated) = LockFile::parse_migrating(&serialized).unwrap();
+        assert!(!migrated, "{serialized}");
         assert_eq!(reparsed.deps_hash, lock.deps_hash);
         assert_eq!(reparsed.packages.len(), lock.packages.len());
         // The `[world]` inline table survives the round trip. Packages are
@@ -374,18 +479,70 @@ deps = ["registry+https://wa.dev/tools:utils@0.5.1"]
     }
 
     #[test]
-    fn invalid_version() {
+    fn a_version_header_is_migrated_away() {
+        let (lock, migrated) =
+            LockFile::parse_migrating("version = 99\ndeps-hash = \"sha256:abc\"\n").unwrap();
+        assert!(migrated);
+        assert!(!lock.to_toml().contains("version"));
+    }
+
+    #[test]
+    fn a_legacy_git_id_is_migrated_with_what_names_it() {
+        let (lock, migrated) = LockFile::parse_migrating(EXAMPLE_LOCK).unwrap();
+        assert!(migrated);
+        let router = lock
+            .packages
+            .iter()
+            .find(|p| p.id == "git+github.com/user/router")
+            .unwrap();
+        assert_eq!(
+            router.url.as_deref(),
+            Some("https://github.com/user/router.git")
+        );
+
         let toml = r#"
-version = 99
 deps-hash = "sha256:abc"
+
+[[package]]
+id = "git+https://github.com/acme/mono.git/lib:a"
+version = "1.0.0"
+resolved-ref = "abc"
+directory = "packages/a"
+deps = ["git+git@github.com:acme/mono.git/lib:b@1.0.0"]
+
+[[package]]
+id = "git+git@github.com:acme/mono.git/lib:b"
+version = "1.0.0"
+resolved-ref = "abc"
+directory = "packages/b"
+dev = true
+deps = []
+
+[[package]]
+id = "git+ssh://git@github.com/acme/mono/b"
+version = "1.0.0"
+resolved-ref = "abc"
+directory = "packages/b"
+deps = []
 "#;
-        let err = toml.parse::<LockFile>().unwrap_err();
-        assert_matches!(
-            err,
-            LockFileError::InvalidVersion {
-                expected: 1,
-                found: 99
-            }
+        let (lock, migrated) = LockFile::parse_migrating(toml).unwrap();
+        assert!(migrated);
+        let entries: Vec<_> = lock
+            .packages
+            .iter()
+            .map(|p| (p.id.as_str(), p.deps.clone(), p.dev))
+            .collect();
+        // One alias reaches `b` only from a test, the other from the build.
+        assert_eq!(
+            entries,
+            [
+                (
+                    "git+github.com/acme/mono#packages/a",
+                    vec!["git+github.com/acme/mono#packages/b@1.0.0".to_string()],
+                    false
+                ),
+                ("git+github.com/acme/mono#packages/b", vec![], false),
+            ]
         );
     }
 
@@ -415,31 +572,64 @@ deps = []
     }
 
     #[test]
+    fn absorbing_a_lock_keeps_the_pins_it_already_has() {
+        let mut lock: LockFile = "deps-hash = \"\"\n\n[[package]]\n\
+             id = \"registry+https://wa.dev/docs:regex\"\nversion = \"9.9.9\"\ndeps = []\n"
+            .parse()
+            .unwrap();
+        lock.absorb(EXAMPLE_LOCK.parse().unwrap());
+        let pinned: Vec<_> = lock
+            .packages
+            .iter()
+            .map(|p| (p.id.as_str(), p.version.as_str()))
+            .collect();
+        assert_eq!(
+            pinned,
+            [
+                ("registry+https://wa.dev/docs:regex", "9.9.9"),
+                ("registry+https://wa.dev/docs:regex-utils", "0.3.0"),
+                ("git+github.com/user/router", "1.0.2"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_package_absorbed_is_dev_only_where_both_locks_say_so() {
+        let lock_with = |dev: bool| -> LockFile {
+            format!(
+                "deps-hash = \"\"\n\n[[package]]\n\
+                 id = \"registry+https://wa.dev/docs:regex\"\nversion = \"1.0.0\"\n\
+                 dev = {dev}\ndeps = []\n"
+            )
+            .parse()
+            .unwrap()
+        };
+        for (held, other, dev) in [
+            (true, false, false),
+            (false, true, false),
+            (true, true, true),
+        ] {
+            let mut lock = lock_with(held);
+            lock.absorb(lock_with(other));
+            assert_eq!(lock.packages[0].dev, dev, "{held} {other}");
+        }
+    }
+
+    #[test]
     fn deterministic_output() {
         let lock = LockFile {
-            version: 1,
             deps_hash: "sha256:test".to_string(),
             packages: vec![
-                LockedPackage {
-                    id: "registry+https://wa.dev/z:last".to_string(),
-                    version: "1.0.0".to_string(),
-                    resolved_ref: None,
-                    directory: None,
-                    integrity: Some("sha256:zzz".to_string()),
-                    dev: false,
-                    world: IndexMap::new(),
-                    deps: vec![],
-                },
-                LockedPackage {
-                    id: "registry+https://wa.dev/a:first".to_string(),
-                    version: "0.1.0".to_string(),
-                    resolved_ref: None,
-                    directory: None,
-                    integrity: Some("sha256:aaa".to_string()),
-                    dev: false,
-                    world: IndexMap::new(),
-                    deps: vec![],
-                },
+                LockedPackage::registry(
+                    "registry+https://wa.dev/z:last".to_string(),
+                    "1.0.0".to_string(),
+                    "sha256:zzz".to_string(),
+                ),
+                LockedPackage::registry(
+                    "registry+https://wa.dev/a:first".to_string(),
+                    "0.1.0".to_string(),
+                    "sha256:aaa".to_string(),
+                ),
             ],
             build_dependencies: vec![],
             remotes: vec![],
@@ -532,30 +722,19 @@ outputs = [
     #[test]
     fn deterministic_build_dependency_ordering() {
         let lock = LockFile {
-            version: 1,
             deps_hash: "sha256:test".to_string(),
             packages: vec![],
             build_dependencies: vec![
-                LockedPackage {
-                    id: "registry+https://wa.dev/tools:z-gen".to_string(),
-                    version: "1.0.0".to_string(),
-                    resolved_ref: None,
-                    directory: None,
-                    integrity: Some("sha256:zzz".to_string()),
-                    dev: false,
-                    world: IndexMap::new(),
-                    deps: vec![],
-                },
-                LockedPackage {
-                    id: "registry+https://wa.dev/tools:a-gen".to_string(),
-                    version: "0.1.0".to_string(),
-                    resolved_ref: None,
-                    directory: None,
-                    integrity: Some("sha256:aaa".to_string()),
-                    dev: false,
-                    world: IndexMap::new(),
-                    deps: vec![],
-                },
+                LockedPackage::registry(
+                    "registry+https://wa.dev/tools:z-gen".to_string(),
+                    "1.0.0".to_string(),
+                    "sha256:zzz".to_string(),
+                ),
+                LockedPackage::registry(
+                    "registry+https://wa.dev/tools:a-gen".to_string(),
+                    "0.1.0".to_string(),
+                    "sha256:aaa".to_string(),
+                ),
             ],
             remotes: vec![],
         };

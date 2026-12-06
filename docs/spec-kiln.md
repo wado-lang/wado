@@ -31,14 +31,14 @@ resolved against the declaring file, like a local module import, the URL of a
 ([Exported Files](./spec-packages.md#exported-files)). The `generator` object
 holds the rest of the invocation.
 
-| Field        | Required | Meaning                                                                                                                                                                                                                                                            |
-| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `module`     | yes      | The generator: a `./` / `../` path to its source, or a `<namespace>:<name>[@<version>]` coordinate or `lib:<nick>` alias resolved against `[build-dependencies]`. A bare name is an error.                                                                         |
-| `version`    | no       | Exact version of a coordinate `module`, for a file with no `wado.toml`. An error beside a path `module`, or when the manifest declares the generator.                                                                                                              |
-| `registry`   | no       | Registry of a coordinate `module` (`oci://<host>[/<prefix>]`), under the same conditions as `version`.                                                                                                                                                             |
-| `options`    | no       | Record literal whose shape matches the generator's `export struct Options`. See [Options](#options).                                                                                                                                                               |
-| `inputs`     | no       | Supplementary inputs the generator cannot discover from the primary alone, such as a sibling lexer grammar: each a `./` / `../` path, a URL or an exported file, or `{ path, type, integrity }`. A schema that refers to other files lists every one of them here. |
-| `output_dir` | no       | A `./` / `../` directory, resolved against the declaring file, that receives the generated files. Default `build/kiln/<synthesized-id>/` under the package root.                                                                                                   |
+| Field        | Required | Meaning                                                                                                                                                                                                                                                                         |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `module`     | yes      | The generator: a `./` / `../` path to its source, or a `<namespace>:<name>[@<version>]` coordinate or `lib:<nick>` alias resolved against `[build-dependencies]`. A bare name is an error.                                                                                      |
+| `version`    | no       | Version of a coordinate `module` the manifest does not declare: an exact version, as any inline source's ([Version Requirements](./spec-packages.md#version-requirements)). An error beside a path `module`, beside an `@version`, or when the manifest declares the generator. |
+| `registry`   | no       | Registry of a coordinate `module` (`oci://<host>[/<prefix>]`), under the same conditions as `version`.                                                                                                                                                                          |
+| `options`    | no       | Record literal whose shape matches the generator's `export struct Options`. See [Options](#options).                                                                                                                                                                            |
+| `inputs`     | no       | Supplementary inputs the generator cannot discover from the primary alone, such as a sibling lexer grammar: each a `./` / `../` path, a URL or an exported file, or `{ path, type, integrity }`. A schema that refers to other files lists every one of them here.              |
+| `output_dir` | no       | A `./` / `../` directory, resolved against the declaring file, that receives the generated files. Default `build/kiln/<synthesized-id>/` under the package root.                                                                                                                |
 
 Each field has one type, and any other key or type is an error at the use site.
 
@@ -60,7 +60,7 @@ Beside `generator`, the `with` clause holds only `type` and `integrity`. The
 A `[build-dependencies]` coordinate names a published generator. Here Gale, a
 generator that builds a parser from an ANTLR4 grammar
 ([WEP: Gale](./wep-2026-03-02-gale.md)), comes from a registry. The use site
-supplies every option, for the reason [Options](#options) gives:
+passes it [options](#options):
 
 <!-- {"source": "example/hello-packages/src/main.wado"} -->
 
@@ -69,7 +69,7 @@ use calc from "./Calc.g4"
     with {
         generator: {
             module: "wado-lang:gale",
-            options: { highlight: false, trace: false },
+            options: { trace: false, prediction: "exact" },
         },
     };
 ```
@@ -326,11 +326,23 @@ used only at build time and apart from the program's `[dependencies]`:
 
 ```toml
 [build-dependencies]
-"wado-lang:gale" = { version = "^0.0.9" }
+"wado-lang:gale" = { version = "^0.0.46" }
 ```
 
 A generator named by a relative path needs no entry. The path names its entry
 module directly.
+
+The members of a workspace run one version of a generator, which the
+workspace's lock pins. A pin that meets every member's requirement of it is
+kept, a newer release notwithstanding, until `wado update`. Where the lock pins
+none, or its pin no longer meets a requirement, the newest version that meets
+them all is taken. Requirements no one version meets are an error. A build
+that runs a generator records the version it takes, and the digest that version
+names, in the lock's `[[build-dependency]]` entries, and warns that it refreshed
+the lock, as it does for a [package pin](./spec-packages.md#what-the-lock-does-not-pin).
+A generator the build does not run is left to `wado update`, so its registry is
+not asked. The generator is pulled by the digest the lock records, so a tag moved to other
+content does not reach the build.
 
 A consumer whose generated code calls the generator's runtime library also lists
 the package under `[dependencies]` ([Runtime Libraries](#runtime-libraries)).

@@ -114,7 +114,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<PublishOptions, CliExit>
 pub async fn run(opts: PublishOptions) -> Result<(), CliExit> {
     let cwd = std::env::current_dir()
         .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
-    if let Some(workspace) = workspace_in(&cwd).map_err(CliExit::error)? {
+    if let Some(workspace) = workspace_in(&cwd, &Disk).map_err(CliExit::error)? {
         return publish_workspace(&cwd, &workspace, opts.dry_run).await;
     }
     let Some(project) = discover(&cwd, &Disk).map_err(CliExit::error)? else {
@@ -233,7 +233,8 @@ async fn publish_workspace(
     for w in workspace.warnings() {
         eprintln!("warning: {}: {w}", root.join(WORKSPACE_FILENAME).display());
     }
-    let member_dirs = workspace_member_dirs(root, &workspace.workspace.members);
+    let member_dirs =
+        workspace_member_dirs(root, &workspace.workspace.members, &Disk).map_err(CliExit::error)?;
 
     // Keep each candidate's `ProjectManifest` so a non-dry-run publish can build it.
     let mut candidates: Vec<(String, ProjectManifest)> = Vec::new();

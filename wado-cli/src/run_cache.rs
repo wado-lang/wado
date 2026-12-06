@@ -11,6 +11,7 @@
 //! provider keeps per-call semantics, which is what a single-file `wado
 //! compile` wants.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -19,7 +20,7 @@ use std::{fs, io};
 use indexmap::map::Entry;
 use sha2::{Digest, Sha256};
 use wado_compiler::hashmap::IndexMap;
-use wado_lsp::host::discovery::{PackageFiles, absolutize};
+use wado_lsp::host::discovery::{PackageFiles, absolutize, subdirs_of};
 use wado_lsp::host::{is_absent, read_prefix};
 
 use crate::fingerprint::{Input, InputKey};
@@ -181,6 +182,16 @@ impl PackageFiles for RunCache {
             Some(log) => log.read(path),
             None => fs::read_to_string(path),
         }
+    }
+
+    fn subdirs(&self, dir: &Path) -> io::Result<Vec<OsString>> {
+        let listed = subdirs_of(dir);
+        match &listed {
+            Ok(names) => self.record_input(Input::subdirs(read_key(dir), Some(names))),
+            Err(e) if is_absent(e) => self.record_input(Input::subdirs(read_key(dir), None)),
+            Err(_) => self.observe_untracked(),
+        }
+        listed
     }
 }
 

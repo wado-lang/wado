@@ -325,6 +325,7 @@ fn add(dir: &Path) -> Result<(), CliExit> {
             dir.display()
         )));
     };
+    let text = text.map_err(CliExit::error)?;
     let entry = member_entry(&root, &dir)?;
     let updated = with_member(&root, &text, &dir)?;
     resolve_member(&manifest, updated.as_deref().unwrap_or(&text)).map_err(|e| {

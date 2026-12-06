@@ -19,6 +19,7 @@ use std::sync::{LazyLock, Mutex};
 use bytes::Bytes;
 use docker_credential::{CredentialRetrievalError, DockerCredential};
 use oci_client::client::{Certificate, CertificateEncoding, ClientConfig};
+use oci_client::errors::{OciDistributionError, OciErrorCode};
 use oci_client::secrets::RegistryAuth;
 use oci_client::{Client, Reference};
 use wado_compiler::hashmap::IndexMap;
@@ -82,6 +83,16 @@ pub fn world_reference(
     ))
 }
 
+/// `reference`'s repository at the manifest `digest` names, which no later
+/// push to a tag moves.
+pub fn with_digest(reference: &Reference, digest: &str) -> Reference {
+    Reference::with_digest(
+        reference.registry().to_string(),
+        reference.repository().to_string(),
+        digest.to_string(),
+    )
+}
+
 /// List the image tags for a package's repository.
 pub async fn list_tags(reference: &Reference) -> anyhow::Result<Vec<String>> {
     let auth = auth(reference).await?;
@@ -96,6 +107,19 @@ pub async fn manifest_digest(reference: &Reference) -> anyhow::Result<String> {
     let auth = auth(reference).await?;
     let (_manifest, digest) = client().pull_manifest(reference, &auth).await?;
     Ok(digest)
+}
+
+/// Whether `err` is the registry saying it holds no manifest at the reference,
+/// rather than failing to answer.
+pub fn is_manifest_unknown(err: &anyhow::Error) -> bool {
+    match err.downcast_ref::<OciDistributionError>() {
+        Some(OciDistributionError::ImageManifestNotFoundError(_)) => true,
+        Some(OciDistributionError::RegistryError { envelope, .. }) => envelope
+            .errors
+            .iter()
+            .any(|e| e.code == OciErrorCode::ManifestUnknown),
+        Some(_) | None => false,
+    }
 }
 
 /// Pull the component's Wasm bytes (the single `application/wasm` layer).

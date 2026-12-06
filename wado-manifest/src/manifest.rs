@@ -397,6 +397,29 @@ pub enum GitPin {
     Ref(String),
 }
 
+impl GitPin {
+    /// Whether two packages built together may declare one git package by
+    /// `self` and by `other`: two `version` requirements both hold, and a
+    /// `ref` agrees only with itself, whatever commit either names.
+    #[must_use]
+    pub fn agrees_with(&self, other: &GitPin) -> bool {
+        match (self, other) {
+            (GitPin::Version(_), GitPin::Version(_)) => true,
+            (GitPin::Ref(a), GitPin::Ref(b)) => a == b,
+            (GitPin::Version(_), GitPin::Ref(_)) | (GitPin::Ref(_), GitPin::Version(_)) => false,
+        }
+    }
+}
+
+impl fmt::Display for GitPin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GitPin::Version(v) => write!(f, "version {v:?}"),
+            GitPin::Ref(r) => write!(f, "ref {r:?}"),
+        }
+    }
+}
+
 impl FromStr for Manifest {
     type Err = ManifestError;
 
@@ -431,6 +454,8 @@ pub enum ManifestError {
     GitVersionRefConflict { dep_name: String },
     /// A git dependency's `directory` is absolute or climbs out with `..`.
     GitDirectoryOutsideRepository { dep_name: String, directory: String },
+    /// A git dependency's `directory` separates with `\`.
+    GitDirectoryBackslash { dep_name: String, directory: String },
     /// Bare version without prefix.
     BareVersion { dep_name: String, version: String },
     /// Invalid version string.
@@ -456,6 +481,8 @@ pub enum ManifestError {
     WorkspaceInvalidLicense { value: String, reason: String },
     /// `wado-workspace.toml` has a `[package]`, or a `wado.toml` beside it.
     PackageInWorkspace,
+    /// A manifest file is there but cannot be read.
+    Unreadable { path: String, reason: String },
     /// `wado.toml` has a `[workspace]`, which belongs in `wado-workspace.toml`.
     WorkspaceInManifest,
     /// A `[world]` value is neither an entry-path string nor a valid table.
@@ -498,6 +525,15 @@ impl fmt::Display for ManifestError {
                 write!(
                     f,
                     "dependency {dep_name:?}: `directory` {directory:?} must name a directory inside the repository"
+                )
+            }
+            ManifestError::GitDirectoryBackslash {
+                dep_name,
+                directory,
+            } => {
+                write!(
+                    f,
+                    "dependency {dep_name:?}: `directory` {directory:?} must separate with `/`"
                 )
             }
             ManifestError::BareVersion { dep_name, version } => {
@@ -546,6 +582,7 @@ impl fmt::Display for ManifestError {
                 "a workspace is not a package: wado-workspace.toml has no [package] \
                  and no wado.toml beside it; put the package in a member directory"
             ),
+            ManifestError::Unreadable { path, reason } => write!(f, "{path}: {reason}"),
             ManifestError::WorkspaceInManifest => write!(
                 f,
                 "[workspace] does not belong in wado.toml; \
@@ -1117,19 +1154,33 @@ fn build_git_source(name: &str, raw: &RawDependency) -> Result<DependencySource,
 }
 
 /// A git source's `directory` must stay inside the repository it is read
-/// against: relative on every OS, and never stepping out with `..`.
+/// against: separated by `/`, relative on every OS, and never stepping out
+/// with `..`.
 ///
 /// # Errors
-/// [`ManifestError::GitDirectoryOutsideRepository`] for any other `directory`.
+/// [`ManifestError::GitDirectoryBackslash`] for a `directory` holding a `\`,
+/// and [`ManifestError::GitDirectoryOutsideRepository`] for one outside the
+/// repository.
 pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), ManifestError> {
-    let absolute = directory.starts_with(['/', '\\']) || directory.as_bytes().get(1) == Some(&b':');
-    if absolute || directory.split(['/', '\\']).any(|segment| segment == "..") {
+    if directory.contains('\\') {
+        return Err(ManifestError::GitDirectoryBackslash {
+            dep_name: dep_name.to_string(),
+            directory: directory.to_string(),
+        });
+    }
+    if is_absolute(directory) || directory.split('/').any(|segment| segment == "..") {
         return Err(ManifestError::GitDirectoryOutsideRepository {
             dep_name: dep_name.to_string(),
             directory: directory.to_string(),
         });
     }
     Ok(())
+}
+
+/// Whether `path` names a place on its own, a POSIX root or a Windows drive,
+/// rather than one relative to the manifest declaring it.
+pub(crate) fn is_absolute(path: &str) -> bool {
+    path.starts_with('/') || path.as_bytes().get(1) == Some(&b':')
 }
 
 // `package` is the resolved identity: the `package` field, or the key itself
@@ -1588,6 +1639,17 @@ router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
             let err = toml.parse::<Manifest>().unwrap_err();
             assert_matches!(err, ManifestError::GitDirectoryOutsideRepository { .. });
         }
+    }
+
+    // One directory has one spelling, so it has one package identity: Windows
+    // reads `\` as `/`, and Unix reads it as part of a name.
+    #[test]
+    fn git_directory_separated_by_a_backslash_rejected() {
+        let toml = "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [dependencies]\n\
+             router = { git = \"https://example.com/r.git\", ref = \"main\", directory = 'pkgs\\router' }\n";
+        let err = toml.parse::<Manifest>().unwrap_err();
+        assert_matches!(err, ManifestError::GitDirectoryBackslash { .. });
     }
 
     #[test]

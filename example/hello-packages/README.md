@@ -32,7 +32,7 @@ wado run example/hello-packages # compile + run
 ```
 
 `wado fetch` pulls the component from `ghcr.io/wado-lang/cm-catalog` into the
-shared dependency cache, `~/wado/ghcr.io/wado-lang/cm-catalog/0.1.0/component.wasm`
+shared dependency cache, `~/wado/ghcr.io/wado-lang/cm-catalog/0.0.46/component.wasm`
 (`WADO_ROOT` moves the `~/wado` root). Every project reads that one copy, and
 nothing is written into this directory.
 
@@ -48,10 +48,10 @@ publishing):
 ```sh
 ( cd package-cm-catalog && wado build --lib -o ../cm-catalog.wasm )
 mise run ghcr-login
-wkg oci push ghcr.io/wado-lang/cm-catalog:0.1.0 cm-catalog.wasm \
+wkg oci push ghcr.io/wado-lang/cm-catalog:0.0.46 cm-catalog.wasm \
   --annotation org.opencontainers.image.source=https://github.com/wado-lang/wado \
   --annotation org.opencontainers.image.licenses=MIT \
-  --annotation org.opencontainers.image.version=0.1.0
+  --annotation org.opencontainers.image.version=0.0.46
 ```
 
 Make the package public (GitHub → wado-lang → Packages → cm-catalog) for
@@ -66,12 +66,12 @@ gale is published as a Kiln generator at `ghcr.io/wado-lang/gale/core-kiln-gener
 
 ```toml
 [build-dependencies]
-"wado-lang:gale" = { version = "^0.0.9" }
+"wado-lang:gale" = { version = "^0.0.46" }
 ```
 
 ```wado
 use calc from "./Calc.g4"
-    with { generator: { module: "wado-lang:gale", options: { highlight: false, trace: false } } };
+    with { generator: { module: "wado-lang:gale", options: { trace: false, prediction: "exact" } } };
 ```
 
 `wado update` resolves the coordinate, picks the highest published version
@@ -92,4 +92,5 @@ A registry generator's options shape comes from its component WIT, and a WIT
 `record` has no field defaults. So every field is required at the use site
 unless its type is an `Option`, a `List` or a `HashMap`
 ([Options](../../docs/spec-kiln.md#options)). That is why the clause above
-writes `trace: false`, although `trace` defaults to `false` in gale's source.
+writes `trace: false` and `prediction: "exact"`, although gale's source gives
+both as defaults.
