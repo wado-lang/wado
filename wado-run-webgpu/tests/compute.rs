@@ -333,9 +333,16 @@ const LOAM_TOLERANCE: f32 = 1e-4;
 /// a held pass sums its experts in moves it by up to 1.7e-4.
 const HELD_EXPERTS_TOLERANCE: f32 = 4e-4;
 
+/// How far a pass whose host computes some of its experts may sit from the
+/// CPU's: the host quantizes their activations to 8 bits a block, each value
+/// within 1/254 of its block's largest, as `cpu_experts_test.wado` holds it.
+const HOSTED_EXPERTS_TOLERANCE: f32 = 1e-2;
+
 fn loam_tolerance(line: &str) -> f32 {
     if line.starts_with("compiled experts held by half") {
         HELD_EXPERTS_TOLERANCE
+    } else if line.starts_with("experts fetched") {
+        HOSTED_EXPERTS_TOLERANCE
     } else {
         LOAM_TOLERANCE
     }
