@@ -681,10 +681,13 @@ scheme, no `user@`, no trailing `/` and no trailing `.git`. The path keeps its
 letter case. A local repository is `file` followed by its absolute path. So
 `https://GitHub.com/acme/mono.git` and `git@github.com:acme/mono` are one
 repository, `github.com/acme/mono`, and two dependencies naming one package
-there resolve to one entry. They must agree on its commit: two different `ref`s,
-or a `ref` and a `version`, are an error, while two `version` requirements must
-both hold. The package is fetched from the URL a manifest writes, which the
-entry records as `url`.
+there resolve to one entry. The packages a build selects must agree on its
+commit: two `version` requirements must both hold, and a `ref` names the one
+commit it resolves to, which a `version` never selects. Two releases of a
+package that take different commits are alternatives, and the resolver selects
+the one that agrees. Declarations the root packages make that disagree are an
+error naming both. The package is fetched from the URL a manifest writes, which
+the entry records as `url`.
 
 Entries are sorted by `id`, then by `version`.
 
@@ -722,15 +725,15 @@ build reaches. A dependency's own lock is never read. Some packages are out of
 its reach: a package a `use` reaches by a relative path that no manifest
 declares, or one an inline git source names. Where the lock does not pin a
 package's git or registry dependency, the build resolves that package's
-dependencies, its dev-dependencies aside, afresh, as refreshing a lock would. It
-adds each package the lock does not pin yet to the lock, and warns that it
-refreshed the lock. A build in no package has no lock to add them to, and warns
+dependencies, its dev-dependencies aside, afresh, as refreshing a lock would,
+except that each package the lock pins keeps its pin. It adds each package the
+lock does not pin yet to the lock, and warns that it refreshed the lock. A build in no package has no lock to add them to, and warns
 that it resolved them afresh. `wado update` drops these entries, as it drops
 remote pins, and the next build records them again.
 
 `wado query` keeps the lock as a build does, everything in this section and the
 two below included. Where that fails, it reports the reason against the
-dependency rather than failing.
+dependency rather than failing, and a lock it cannot write it warns about.
 
 ### An Unreadable Lock
 

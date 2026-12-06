@@ -141,7 +141,7 @@ async fn fetch_via_resolve(
 }
 
 /// Resolve the dependencies of the package at `root`, whose manifest is
-/// `manifest`, afresh, as a refreshed lock would pin them, and hand what they
+/// `manifest`, afresh, keeping what `lock` pins already, and hand what they
 /// resolve to `lock` for the lock file to record. Its dev-dependencies are its
 /// own tests', which no build of another package reaches.
 ///
@@ -158,7 +158,7 @@ pub(crate) async fn resolve_afresh(
         ..manifest.clone()
     };
     let provider = FilesystemProvider::new(root.to_path_buf());
-    let packages = wado_manifest::resolve(&without_dev, &provider)
+    let packages = wado_manifest::resolve_pinned(&without_dev, &lock.pinned(), &provider)
         .await
         .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
     lock.add_resolved(packages.clone());

@@ -586,7 +586,10 @@ async fn manifest_and_component_index(
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, inline ones included, before indexing it, so
     // the offline pass finds their git worktrees warm.
-    refresh_lock(project.map_or(base_path, |p| &p.root), run).await?;
+    keep_lock(
+        tier,
+        refresh_lock(project.map_or(base_path, |p| &p.root), run).await,
+    )?;
     let (lock, mut index) = match project {
         Some(project) => {
             let lock = RootLock::of(&project.root, files);
@@ -629,8 +632,25 @@ async fn manifest_and_component_index(
             index.unresolved.insert(name, reason);
         }
     }
-    record_resolved(&lock, run)?;
+    keep_lock(tier, record_resolved(&lock, run))?;
     Ok(index)
+}
+
+/// What keeping the lock came to, per `tier`. An analysis reads the lock in
+/// memory, so one it cannot write warns rather than stops; one it cannot read
+/// is reported against each dependency it pins.
+///
+/// # Errors
+///
+/// Why the lock could not be kept, on [`Acquisition::Build`].
+fn keep_lock(tier: Acquisition, kept: Result<(), String>) -> Result<(), String> {
+    match kept {
+        Err(e) if tier == Acquisition::Analysis => {
+            eprintln!("warning: wado.lock not kept: {e}");
+            Ok(())
+        }
+        kept => kept,
+    }
 }
 
 /// The index of the package at `root`, whose manifest is `manifest`, keyed from
@@ -669,7 +689,7 @@ async fn acquire_undeclared_packages(host: &FilesystemCompilerHost) -> Result<bo
         let acquired = if let Ok(Some(manifest)) = manifest_in(root, &*run) {
             let lock = RootLock::enclosing(&read.base, &*run);
             let acquired = acquired_index(&manifest, root, &read.base, &lock, tier, &*run).await?;
-            record_resolved(&lock, &run)?;
+            keep_lock(tier, record_resolved(&lock, &run))?;
             acquired
         } else {
             host.adopt_acquired(read, offline);

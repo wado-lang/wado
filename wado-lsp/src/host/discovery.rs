@@ -603,6 +603,19 @@ impl RootLock {
         }
     }
 
+    /// Every package the lock pins, then each the build resolved afresh: what
+    /// a later resolution of the build keeps. A lock that cannot be read pins
+    /// nothing, and each locked dependency reports why.
+    #[must_use]
+    pub fn pinned(&self) -> Vec<LockedPackage> {
+        let mut pinned = match self.get() {
+            Ok(Some(lock)) => lock.packages.clone(),
+            Ok(None) | Err(_) => Vec::new(),
+        };
+        pinned.extend(self.resolved());
+        pinned
+    }
+
     /// What the build resolved afresh, for the lock file to record.
     #[must_use]
     pub fn resolved(&self) -> Vec<LockedPackage> {
