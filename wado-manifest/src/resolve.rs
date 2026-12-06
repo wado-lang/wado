@@ -648,12 +648,13 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     }
 
     /// What the lock pins `id`, from `source`, at: a registry version, or a git
-    /// version at the commit the lock names.
+    /// release at the commit the lock names. A ref's pin names no release: the
+    /// commit a ref named need not be the one its version's tag names.
     fn holdable_pin(&self, id: &str, source: &Fetch) -> Option<&Pin> {
         let pin = self.pins.get(id)?;
         match source {
             Fetch::Registry { .. } => Some(pin),
-            Fetch::Git { .. } => pin.sha.is_some().then_some(pin),
+            Fetch::Git { .. } => (pin.sha.is_some() && pin.git_ref.is_none()).then_some(pin),
         }
     }
 
@@ -1881,6 +1882,26 @@ json = { workspace = true }
             provider.add_git_manifest(url, *sha, manifest.clone());
         }
         provider
+    }
+
+    #[test]
+    fn a_ref_pin_is_no_release_pin() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let mut provider =
+                tagged_repository(url, &[("1.0.0", "tag", leaf_manifest("x", "1.0.0"))]);
+            provider.add_git_manifest(url, "branch", leaf_manifest("x", "1.0.0"));
+            let manifest = root(&format!(
+                r#""lib:x" = {{ git = "{url}", version = "=1.0.0" }}"#
+            ));
+            let pinned = [ref_pin(X, "1.0.0", "branch", "main")];
+            let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
+            let x = locked.iter().find(|p| p.id == X).unwrap();
+            assert_eq!(
+                (x.resolved_ref.as_deref(), x.git_ref.as_deref()),
+                (Some("tag"), None)
+            );
+        });
     }
 
     #[test]

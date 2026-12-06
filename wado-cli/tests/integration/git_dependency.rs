@@ -330,7 +330,8 @@ fn head(dir: &Path) -> String {
 /// all, and removed.
 #[test]
 fn a_members_own_lock_is_merged_into_the_workspaces() {
-    let (_tmp, workspace, app, locked_sha, run) = run_a_member_with_its_own_lock(None);
+    let (_tmp, workspace, app, locked_sha, run) =
+        run_a_member_with_its_own_lock(None, current_member_lock);
     run.stdout(predicate::str::contains("hello from the locked commit"))
         .stderr(predicate::str::contains("merged into"));
     assert!(!app.join("wado.lock").exists());
@@ -338,12 +339,39 @@ fn a_members_own_lock_is_merged_into_the_workspaces() {
     assert!(lock.contains(&locked_sha), "{lock}");
 }
 
+/// A member's own lock an older wado wrote, which records no ref, keeps its
+/// ref pin through the merge: it takes the ref the member declares.
+#[test]
+fn a_members_lock_an_older_wado_wrote_is_merged_with_its_ref_pins() {
+    let (_tmp, workspace, _app, locked_sha, run) =
+        run_a_member_with_its_own_lock(None, |url, sha| {
+            format!(
+                "version = 1\ndeps-hash = \"\"\n\n[[package]]\n\
+                 id = \"git+{url}/lib:greet\"\nversion = \"0.1.0\"\n\
+                 resolved-ref = \"{sha}\"\ndeps = []\n"
+            )
+        });
+    run.stdout(predicate::str::contains("hello from the locked commit"));
+    let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
+    assert!(lock.contains(&locked_sha), "{lock}");
+    assert!(lock.contains("ref = \"main\""), "{lock}");
+}
+
+/// A member's lock in the current format, pinning `greet` at `sha` by `main`.
+fn current_member_lock(url: &str, sha: &str) -> String {
+    let id = git_lock_id(url, None);
+    format!(
+        "deps-hash = \"\"\n\n[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
+         url = \"{url}\"\nresolved-ref = \"{sha}\"\nref = \"main\"\ndeps = []\n"
+    )
+}
+
 /// A workspace lock that is not one is written afresh before a member's own
 /// lock is merged into it, and its pin wins.
 #[test]
 fn an_unreadable_workspace_lock_is_written_afresh_before_a_members_is_merged() {
     let (_tmp, workspace, app, locked_sha, run) =
-        run_a_member_with_its_own_lock(Some("<<<<<<< HEAD\n"));
+        run_a_member_with_its_own_lock(Some("<<<<<<< HEAD\n"), current_member_lock);
     run.stdout(predicate::str::contains("hello from a later commit"))
         .stderr(predicate::str::contains("refreshed").and(predicate::str::contains("merged into")));
     assert!(!app.join("wado.lock").exists());
@@ -352,11 +380,13 @@ fn an_unreadable_workspace_lock_is_written_afresh_before_a_members_is_merged() {
 }
 
 /// Run the member `app` of a workspace, which pins `greet` at an older commit
-/// in a lock of its own, where the workspace's lock holds `workspace_lock`.
+/// in a lock of its own, which `member_lock` writes from the repository URL
+/// and that commit, where the workspace's lock holds `workspace_lock`.
 /// Answers the directory the run is in, the workspace, the member, the
 /// commit the member's lock pins, and the run.
 fn run_a_member_with_its_own_lock(
     workspace_lock: Option<&str>,
+    member_lock: impl Fn(&str, &str) -> String,
 ) -> (
     tempfile::TempDir,
     PathBuf,
@@ -379,15 +409,7 @@ fn run_a_member_with_its_own_lock(
         "[workspace]\nmembers = [\"app\"]\n",
     )
     .unwrap();
-    let id = git_lock_id(&url, None);
-    fs::write(
-        app.join("wado.lock"),
-        format!(
-            "deps-hash = \"\"\n\n[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
-             url = \"{url}\"\nresolved-ref = \"{locked_sha}\"\nref = \"main\"\ndeps = []\n"
-        ),
-    )
-    .unwrap();
+    fs::write(app.join("wado.lock"), member_lock(&url, &locked_sha)).unwrap();
     if let Some(text) = workspace_lock {
         fs::write(workspace.join("wado.lock"), text).unwrap();
     }

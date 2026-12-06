@@ -267,11 +267,13 @@ enum LockState {
     Unreadable(String),
 }
 
-/// Read the lock at `path`.
+/// Read the lock at `path`. One an older wado wrote takes the refs the
+/// manifests of its scope declare, so each of its ref pins holds.
 ///
 /// # Errors
 ///
-/// The file cannot be read for a reason other than its content.
+/// The file cannot be read for a reason other than its content, or the
+/// manifests of an older lock's scope cannot be read.
 fn read_lock_state(path: &Path) -> Result<LockState, String> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
@@ -283,7 +285,11 @@ fn read_lock_state(path: &Path) -> Result<LockState, String> {
     };
     Ok(match LockFile::parse_migrating(&text) {
         Ok((lock, false)) => LockState::Current(lock),
-        Ok((lock, true)) => LockState::Migrated(lock),
+        Ok((mut lock, true)) => {
+            let dir = path.parent().expect("a lock file lies in a directory");
+            record_declared_refs(&mut lock, &LockScope::at(dir.to_path_buf())?);
+            LockState::Migrated(lock)
+        }
         Err(e) => LockState::Unreadable(e.to_string()),
     })
 }
@@ -406,8 +412,7 @@ async fn refresh_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), Strin
     let _held = hold_lock_file(lock_dir)?;
     let reason = match read_lock_state(&path)? {
         LockState::Absent | LockState::Current(_) => return Ok(()),
-        LockState::Migrated(mut lock) => {
-            record_declared_refs(&mut lock, &LockScope::at(lock_dir.to_path_buf())?);
+        LockState::Migrated(lock) => {
             write_held(&path, &lock, run)?;
             eprintln!(
                 "warning: refreshed {} (migrated from an older wado)",

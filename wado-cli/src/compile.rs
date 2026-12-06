@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use wado_manifest::dependency::{admits, git_lock_id};
+use wado_manifest::dependency::{admits, git_lock_id, registry_lock_id};
 use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection, registry_url};
 
 use lexopt::Arg::Value;
@@ -18,7 +18,9 @@ use wado_lsp::host::discovery::{Disk, PackageFiles, RootLock, normalize_path, re
 use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{GENERATOR_WORLD_FQ, spec_key};
+use crate::build_dep::{
+    GENERATOR_WORLD_FQ, locked_version, parse_requirements, resolve_generator_version, spec_key,
+};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
@@ -1003,7 +1005,14 @@ pub(crate) async fn prepare_kiln(
         }
         let package = package_manifests[&path].as_ref();
         let package = package.map(|(root, m)| (root.as_path(), m));
-        adopt_dependency_invocation(&mut invocation, package, &manifest_root, &*files)?;
+        adopt_dependency_invocation(
+            &mut invocation,
+            package,
+            &manifest_root,
+            &generators,
+            &*files,
+        )
+        .await?;
         ours.push(invocation);
     }
     let mut invocations = ours;
@@ -1252,10 +1261,11 @@ pub(crate) fn rewrite_build_dep_modules(
 /// generator resolves through the `[build-dependencies]` of `package`, the
 /// dependency's root and manifest, never the consumer's, and it writes into the
 /// consumer's tree, since a dependency's tree is not this run's to write.
-fn adopt_dependency_invocation(
+async fn adopt_dependency_invocation(
     invocation: &mut wado_compiler::kiln::Invocation,
     package: Option<(&Path, &wado_manifest::Manifest)>,
     manifest_root: &Path,
+    generators: &indexmap::IndexMap<String, wado_manifest::LockedPackage>,
     files: &dyn PackageFiles,
 ) -> Result<(), PipelineError> {
     use wado_compiler::kiln::{DeclSite, GeneratorModule, GeneratorSpec};
@@ -1305,21 +1315,30 @@ fn adopt_dependency_invocation(
             registry,
             package,
             version,
-        } => GeneratorModule::Spec(GeneratorSpec {
-            spec: package.clone(),
-            version: Some(version.clone()),
-            registry: Some(
-                registry_url(&manifest.registries, registry.as_deref())
-                    .cloned()
-                    .ok_or_else(|| {
-                        unsupported(format!(
-                            "kiln: {declared_in} has no `[registries].{}` for `{key}`",
-                            registry.as_deref().unwrap_or("default")
-                        ))
-                    })?,
-            ),
-        }),
-        _ => {
+        } => {
+            let url = registry_url(&manifest.registries, registry.as_deref())
+                .cloned()
+                .ok_or_else(|| {
+                    unsupported(format!(
+                        "kiln: {declared_in} has no `[registries].{}` for `{key}`",
+                        registry.as_deref().unwrap_or("default")
+                    ))
+                })?;
+            let requirements = parse_requirements(package, &[version]).map_err(unsupported)?;
+            let id = registry_lock_id(&url, package);
+            let exact = match locked_version(generators, &id, &requirements) {
+                Some(pin) => pin.version.clone(),
+                None => resolve_generator_version(&url, package, &requirements)
+                    .await
+                    .map_err(unsupported)?,
+            };
+            GeneratorModule::Spec(GeneratorSpec {
+                spec: package.clone(),
+                version: Some(exact),
+                registry: Some(url),
+            })
+        }
+        DependencySource::Git { .. } | DependencySource::Workspace => {
             return Err(unsupported(format!(
                 "kiln: build-dependency `{key}` of {declared_in} must be a registry or path \
                  entry; git and workspace sources are not supported"
