@@ -5,7 +5,7 @@
 
 mod tir;
 
-use crate::ast::{AstId, ImplBlock, Item};
+use crate::ast::{AstId, AstVisitor, ImplBlock, Item, walk_item};
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
 use crate::defs::DefId;
@@ -217,10 +217,12 @@ pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
             out: &mut out,
         };
         for item in &items.items {
-            declarations.check_item(item);
+            declarations.visit_item(item);
         }
     }
     tir::check_bodies(sem, &drops, &mut out);
+    let modules: IndexSet<String> = sem.modules.keys().map(ModuleSource::source_path).collect();
+    out.sort_by_key(|e| (modules.get_index_of(&e.module), e.span.start));
     out
 }
 
@@ -298,12 +300,6 @@ impl Declarations<'_> {
         });
     }
 
-    fn check_item(&mut self, item: &Item) {
-        self.check_affine_declaration(item);
-        if let Item::Impl(b) = item {
-            self.check_impl_trait(b);
-        }
-    }
 
     /// A named struct or variant is declared `affine` exactly when a field or a
     /// case holds an affine value in every instantiation.
@@ -392,6 +388,17 @@ impl Declarations<'_> {
                 .declaration_of(&b.ty)
                 .and_then(|decl| self.sem.types.type_of_symbol(&decl.id()))
                 .is_some_and(|ty| self.sem.is_affine(ty, &[]))
+    }
+}
+
+/// A function-local item is judged as a module-level one is.
+impl<'ast> AstVisitor<'ast> for Declarations<'_> {
+    fn visit_item(&mut self, item: &'ast Item) {
+        self.check_affine_declaration(item);
+        if let Item::Impl(b) = item {
+            self.check_impl_trait(b);
+        }
+        walk_item(self, item);
     }
 }
 
