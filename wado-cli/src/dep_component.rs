@@ -26,7 +26,8 @@ use wado_lsp::host::discovery::{
     RootLock, cached_digests, registry_component_needs, take_needs,
 };
 use wado_manifest::cache::digest_component_relative;
-use wado_manifest::{LockedPackage, Manifest, check_git_directory};
+use wado_manifest::dependency::registry_lock_id;
+use wado_manifest::{LockedPackage, Manifest, check_git_directory, registry_url};
 
 use crate::cache::component_dir;
 use crate::fetch::split_registry_id;
@@ -98,13 +99,8 @@ pub async fn fetch_component_dependencies(
     let mut unpinned_reason = None;
     if !needs.iter().all(Result::is_ok) {
         let preferred: Vec<LockedPackage> = needs.iter().flatten().map(|n| n.pin.clone()).collect();
-        match fetch_via_resolve(manifest, manifest_dir, lock, &preferred).await {
-            Ok(resolved) => {
-                return Ok(Resolution {
-                    resolved,
-                    unresolved: Vec::new(),
-                });
-            }
+        match resolve_afresh(manifest, manifest_dir, lock, &preferred).await {
+            Ok(packages) => return pull_resolved(manifest, &packages, tier).await,
             Err(e) if tier == Acquisition::Analysis => unpinned_reason = Some(e),
             Err(e) => return Err(e),
         }
@@ -131,31 +127,34 @@ pub async fn fetch_component_dependencies(
     Ok(out)
 }
 
-/// Fallback for a project whose `wado.lock` does not pin every registry dep:
-/// resolve the graph afresh (a network version listing, highest matching
-/// version, `preferred` first where a solution holds it) and pull each
-/// component. Keyed by the manifest specifier so a `lib:` alias resolves under
-/// its nickname.
-async fn fetch_via_resolve(
+/// Pull the component of each registry package of `packages`, a resolution
+/// of `manifest`'s graph for a lock that did not pin it all. Keyed by the
+/// manifest specifier so a `lib:` alias resolves under its nickname. On
+/// [`Acquisition::Analysis`] a pull that fails leaves its package unresolved,
+/// with the reason, and the rest are pulled still.
+async fn pull_resolved(
     manifest: &Manifest,
-    manifest_dir: &std::path::Path,
-    lock: &RootLock,
-    preferred: &[LockedPackage],
-) -> Result<Vec<(String, String)>, String> {
-    let packages = resolve_afresh(manifest, manifest_dir, lock, preferred).await?;
-    let mut out = Vec::new();
+    packages: &[LockedPackage],
+    tier: Acquisition,
+) -> Result<Resolution, String> {
+    let mut out = Resolution::default();
     for package in packages.iter().filter(|p| p.integrity.is_some()) {
         let (registry_url, coordinate, _name) = split_registry_id(&package.id)
             .ok_or_else(|| format!("unexpected lock id {:?}", package.id))?;
-        let abs = pull_component(
+        let pulled = pull_component(
             registry_url,
             coordinate,
             &package.version,
             package.integrity.as_deref(),
         )
-        .await?;
-        let specifier = manifest_key_for_coordinate(manifest, coordinate).unwrap_or(coordinate);
-        out.push((specifier.to_string(), abs));
+        .await;
+        let mut keys = manifest_keys_of(manifest, &package.id);
+        if keys.is_empty() {
+            keys.push(coordinate);
+        }
+        for key in keys {
+            out.add(tier, key.to_string(), pulled.clone())?;
+        }
     }
     Ok(out)
 }
@@ -190,18 +189,24 @@ pub(crate) async fn resolve_afresh(
     Ok(packages)
 }
 
-/// The `[dependencies]` key backing a registry `coordinate` (the bare
-/// coordinate itself, or a `lib:nick` whose `package` is that coordinate).
-fn manifest_key_for_coordinate<'a>(manifest: &'a Manifest, coordinate: &str) -> Option<&'a str> {
+/// The `[dependencies]` keys declaring the registry package of lock id `id`
+/// (the bare coordinate, or a `lib:nick` whose `package` it is), on the
+/// registry it is pulled from.
+fn manifest_keys_of<'a>(manifest: &'a Manifest, id: &str) -> Vec<&'a str> {
     manifest
         .dependencies
         .iter()
-        .find_map(|(key, dep)| match &dep.source {
-            wado_manifest::DependencySource::Registry { package, .. } if package == coordinate => {
-                Some(key.as_str())
-            }
-            _ => None,
+        .filter(|(_, dep)| match &dep.source {
+            wado_manifest::DependencySource::Registry {
+                registry, package, ..
+            } => registry_url(&manifest.registries, registry.as_deref())
+                .is_some_and(|url| registry_lock_id(url, package) == id),
+            wado_manifest::DependencySource::Path { .. }
+            | wado_manifest::DependencySource::Git { .. }
+            | wado_manifest::DependencySource::Workspace => false,
         })
+        .map(|(key, _)| key.as_str())
+        .collect()
 }
 
 /// Resolve every inline `use … from "ns:pkg@ver" with { registry }` clause in
@@ -789,6 +794,25 @@ mod tests {
             .map(|d| d.name)
             .collect();
         assert_eq!(git, ["lib:router"]);
+    }
+
+    #[test]
+    fn a_package_binds_the_keys_declaring_it_on_its_own_registry() {
+        let manifest: Manifest = "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [registries]\ndefault = \"oci://ghcr.io\"\nother = \"oci://other.io\"\n\n\
+             [dependencies]\n\"lib:a\" = { package = \"ns:pkg\", version = \"^1\" }\n\
+             \"lib:b\" = { package = \"ns:pkg\", version = \"^1\", registry = \"other\" }\n\
+             \"lib:c\" = { package = \"ns:pkg\", version = \"^1\", registry = \"other\" }\n"
+            .parse()
+            .unwrap();
+        assert_eq!(
+            manifest_keys_of(&manifest, "registry+oci://ghcr.io/ns:pkg"),
+            ["lib:a"]
+        );
+        assert_eq!(
+            manifest_keys_of(&manifest, "registry+oci://other.io/ns:pkg"),
+            ["lib:b", "lib:c"]
+        );
     }
 
     #[test]
