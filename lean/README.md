@@ -97,6 +97,10 @@ the RFCs are the standard instead:
   `TranslatedInflateFast.lean` proves `inflate_fast` reads them while eight
   bytes of input remain. `TranslatedInflateCodesRun.lean` runs the whole
   `inflate_codes`.
+- `TranslatedInflateDynamic.lean` ties the translated `read_dynamic_tables` to
+  the spec's `dynamicTables`. `TranslatedInflateDynamicLens.lean` proves its
+  loop reads the code lengths as `readLengths` does, and
+  `TranslatedInflateDynamicRun.lean` runs the whole function.
 
 ### Running
 
@@ -138,8 +142,9 @@ whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedInflateBits.lean`, the `TranslatedInflateTable` files,
 `TranslatedInflateDecode.lean`, `TranslatedInflateOutput.lean`,
 `TranslatedInflateStored.lean`, `TranslatedInflateSymbol.lean`,
-`TranslatedInflateCodes.lean`, `TranslatedInflateFast.lean` and
-`TranslatedInflateCodesRun.lean`, whose proofs fail to build if the
+`TranslatedInflateCodes.lean`, `TranslatedInflateFast.lean`,
+`TranslatedInflateCodesRun.lean` and the `TranslatedInflateDynamic` files,
+whose proofs fail to build if the
 translation stops matching them.
 
 ### What is proved
@@ -315,6 +320,14 @@ translation stops matching them.
   refill ORs a word over bits it already holds, which the input agrees with
   (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use
   only Lean's standard axioms.
+- `TranslatedInflateDynamicRun.dyn_reaches`: from a fitting bit buffer, an
+  empty table area of 1450 entries and the input in memory, the translated
+  `read_dynamic_tables` ends where the spec's `dynamicTables` does
+  (`DynPost`). Where the spec errs, it fails. Otherwise it reaches the spec's
+  bit position and leaves the spec's two codes: the literal/length table
+  complete at the area's start, and the distance table after it, complete,
+  empty or of one code (`DistTab`). The proof uses only Lean's standard
+  axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -397,7 +410,7 @@ the Lean decoder by a factor of three.
   - [ ] Blocks equal the spec's, given room in the output's block
     - [x] Stored blocks
     - [x] `inflate_codes` and `inflate_fast`
-    - [ ] Dynamic tables
+    - [x] Dynamic tables
   - [ ] `Output::reserve` grows the output's block without moving what it holds
   - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
