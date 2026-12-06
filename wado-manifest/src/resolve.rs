@@ -42,6 +42,13 @@ pub enum ResolveError {
         dep: String,
         kind: &'static str,
     },
+    /// A git dependency's `path` dependency leaves the repository it is
+    /// fetched from, so no commit holds it.
+    PathOutOfRepository {
+        dep: String,
+        path: String,
+        url: String,
+    },
     /// No set of versions satisfies every constraint. `report` is `PubGrub`'s
     /// derivation-chain explanation of the conflict.
     NoSolution {
@@ -71,6 +78,10 @@ impl fmt::Display for ResolveError {
                     "dependency {dep:?}: {kind} resolution is not yet supported"
                 )
             }
+            ResolveError::PathOutOfRepository { dep, path, url } => write!(
+                f,
+                "dependency {dep:?}: path {path:?} leaves the repository {url}"
+            ),
             ResolveError::NoSolution { report } => {
                 write!(f, "dependency resolution failed:\n{report}")
             }
@@ -105,6 +116,23 @@ enum Fetch {
     },
 }
 
+/// Where a manifest was read from, which is what its `path` dependencies are
+/// relative to.
+#[derive(Clone)]
+enum Base {
+    /// A directory on disk, relative to the root manifest's; `""` is that one.
+    Local(String),
+    /// A directory of a repository at a commit; `""` is the repository root.
+    Git {
+        url: String,
+        sha: String,
+        directory: String,
+    },
+    /// A registry package: its component already holds the code of every
+    /// library it reaches by `path`, so those name nothing to resolve.
+    Registry,
+}
+
 /// A resolved `(id, version)`'s facts, used to emit its [`LockedPackage`] and its
 /// outgoing edges once `PubGrub` selects it.
 #[derive(Default)]
@@ -124,10 +152,18 @@ pub async fn resolve(
 
     // Root edges: `[dependencies]` are runtime, `[dev-dependencies]` dev-only.
     let root_edges = crawl
-        .expand(&manifest.dependencies, &manifest.registries, "")
+        .expand(
+            &manifest.dependencies,
+            &manifest.registries,
+            Base::Local(String::new()),
+        )
         .await?;
     let dev_edges = crawl
-        .expand(&manifest.dev_dependencies, &manifest.registries, "")
+        .expand(
+            &manifest.dev_dependencies,
+            &manifest.registries,
+            Base::Local(String::new()),
+        )
         .await?;
     let nondev_roots: BTreeSet<String> = root_edges.iter().map(|(id, _)| id.clone()).collect();
 
@@ -190,11 +226,11 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         &mut self,
         deps: &IndexMap<String, Dependency>,
         registries: &IndexMap<String, String>,
-        base: &str,
+        base: Base,
     ) -> Result<Vec<Edge>, ResolveError> {
         let mut edges = Vec::new();
         // Path deps flatten in; a stack avoids async recursion.
-        let mut stack = vec![(deps.clone(), registries.clone(), base.to_string())];
+        let mut stack = vec![(deps.clone(), registries.clone(), base)];
         while let Some((deps, registries, base)) = stack.pop() {
             for (key, dep) in &deps {
                 match &dep.source {
@@ -234,13 +270,9 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                         self.queue.push_back((id, req));
                     }
                     DependencySource::Path { path, .. } => {
-                        let dep_path = join_base(&base, path);
-                        let m = self
-                            .provider
-                            .load_path_manifest(&dep_path)
-                            .await
-                            .map_err(ResolveError::Provider)?;
-                        stack.push((m.dependencies, m.registries, dep_path));
+                        if let Some((m, dep_base)) = self.path_manifest(key, &base, path).await? {
+                            stack.push((m.dependencies, m.registries, dep_base));
+                        }
                     }
                     DependencySource::Workspace => {
                         return Err(ResolveError::UnsupportedSource {
@@ -252,6 +284,56 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
             }
         }
         Ok(edges)
+    }
+
+    /// The manifest the path dependency `key` on `path` names from `base`, and
+    /// the base its own path dependencies are relative to. `None` where it has
+    /// no dependencies to resolve.
+    async fn path_manifest(
+        &self,
+        key: &str,
+        base: &Base,
+        path: &str,
+    ) -> Result<Option<(Manifest, Base)>, ResolveError> {
+        match base {
+            Base::Local(dir) => {
+                let dep_path = join_base(dir, path);
+                let m = self
+                    .provider
+                    .load_path_manifest(&dep_path)
+                    .await
+                    .map_err(ResolveError::Provider)?;
+                Ok(Some((m, Base::Local(dep_path))))
+            }
+            Base::Git {
+                url,
+                sha,
+                directory,
+            } => {
+                let joined = repository_join(directory, path).ok_or_else(|| {
+                    ResolveError::PathOutOfRepository {
+                        dep: key.to_string(),
+                        path: path.to_string(),
+                        url: url.clone(),
+                    }
+                })?;
+                if is_single_file(&joined) {
+                    return Ok(None);
+                }
+                let m = self
+                    .provider
+                    .fetch_git_manifest(url, sha, (!joined.is_empty()).then_some(&*joined))
+                    .await
+                    .map_err(ResolveError::Provider)?;
+                let dep_base = Base::Git {
+                    url: url.clone(),
+                    sha: sha.clone(),
+                    directory: joined,
+                };
+                Ok(Some((m, dep_base)))
+            }
+            Base::Registry => Ok(None),
+        }
     }
 
     /// Drain the queue: list each id's versions and fetch the manifest of every
@@ -352,7 +434,11 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     .await
                     .map_err(ResolveError::Provider)?;
                 let edges = self
-                    .expand(&info.manifest.dependencies, &info.manifest.registries, "")
+                    .expand(
+                        &info.manifest.dependencies,
+                        &info.manifest.registries,
+                        Base::Registry,
+                    )
                     .await?;
                 Ok(VerData {
                     edges,
@@ -369,8 +455,13 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     .fetch_git_manifest(&url, &sha, directory.as_deref())
                     .await
                     .map_err(ResolveError::Provider)?;
+                let base = Base::Git {
+                    url,
+                    sha: sha.clone(),
+                    directory: directory.clone().unwrap_or_default(),
+                };
                 let edges = self
-                    .expand(&manifest.dependencies, &manifest.registries, "")
+                    .expand(&manifest.dependencies, &manifest.registries, base)
                     .await?;
                 Ok(VerData {
                     edges,
@@ -519,6 +610,29 @@ fn version_order(a: &str, b: &str) -> std::cmp::Ordering {
         (Ok(av), Ok(bv)) => av.cmp(&bv),
         _ => a.cmp(b),
     }
+}
+
+/// `path` from `directory` of a repository, as a directory from its root (`""`
+/// for the root itself). `None` when it climbs out of the repository.
+fn repository_join(directory: &str, path: &str) -> Option<String> {
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in directory.split('/').chain(path.split('/')) {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop()?;
+            }
+            name => segments.push(name),
+        }
+    }
+    Some(segments.join("/"))
+}
+
+/// Whether a path source names a single `.wado` file, which has no manifest.
+fn is_single_file(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension == "wado")
 }
 
 // Join a path dep onto its declarer's dir; `..` is normalized by the filesystem.
@@ -1116,6 +1230,101 @@ default = "https://wa.dev"
                 .find(|p| p.id.starts_with("git+"))
                 .expect("git pkg");
             assert_eq!(git.deps, vec!["registry+https://wa.dev/ns:dep@1.0.0"]);
+        });
+    }
+
+    fn manifest_with_deps(name: &str, deps_toml: &str) -> Manifest {
+        format!(
+            "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"1.0.0\"\n\n\
+             [registries]\ndefault = \"https://wa.dev\"\n\n[dependencies]\n{deps_toml}\n"
+        )
+        .parse()
+        .unwrap()
+    }
+
+    const MONOREPO: &str = "https://github.com/acme/monorepo.git";
+
+    /// `acme:router` in `packages/router` of [`MONOREPO`] at `main`, whose
+    /// manifest holds `router_deps`.
+    fn monorepo_provider(router_deps: &str) -> InMemoryDependencyProvider {
+        let mut provider = InMemoryDependencyProvider::new();
+        provider.add_git_ref(MONOREPO, "main", "abc12345");
+        provider.add_git_manifest_in(
+            MONOREPO,
+            "abc12345",
+            Some("packages/router"),
+            manifest_with_deps("router", router_deps),
+        );
+        provider
+    }
+
+    fn monorepo_root() -> Manifest {
+        root(&format!(
+            r#""acme:router" = {{ git = "{MONOREPO}", ref = "main", directory = "packages/router" }}"#
+        ))
+    }
+
+    #[test]
+    fn git_dep_path_dep_is_read_from_the_same_commit() {
+        block_on(async {
+            let mut provider = monorepo_provider(r#""acme:shared" = { path = "../shared" }"#);
+            provider.add_git_manifest_in(
+                MONOREPO,
+                "abc12345",
+                Some("packages/shared"),
+                manifest_with_deps("shared", r#""ns:dep" = { version = "^1.0.0" }"#),
+            );
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                leaf_info("dep", "1.0.0", "sha256:d"),
+            );
+
+            let locked = resolve(&monorepo_root(), &provider).await.unwrap();
+            let git = locked
+                .iter()
+                .find(|p| p.id.starts_with("git+"))
+                .expect("git pkg");
+            assert_eq!(git.deps, vec!["registry+https://wa.dev/ns:dep@1.0.0"]);
+        });
+    }
+
+    #[test]
+    fn git_dep_single_file_path_dep_has_no_manifest() {
+        block_on(async {
+            let provider = monorepo_provider(r#""lib:util" = { path = "../util.wado" }"#);
+            let locked = resolve(&monorepo_root(), &provider).await.unwrap();
+            assert_eq!(locked.len(), 1, "{locked:?}");
+        });
+    }
+
+    #[test]
+    fn git_dep_path_dep_out_of_the_repository_is_an_error() {
+        block_on(async {
+            let provider = monorepo_provider(r#""acme:shared" = { path = "../../../shared" }"#);
+            let err = resolve(&monorepo_root(), &provider).await.unwrap_err();
+            assert_matches!(err, ResolveError::PathOutOfRepository { .. });
+        });
+    }
+
+    #[test]
+    fn registry_dep_path_dep_is_inside_its_component() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                RegistryPackageInfo {
+                    manifest: manifest_with_deps("dep", r#""lib:util" = { path = "../util" }"#),
+                    integrity: "sha256:d".to_string(),
+                },
+            );
+            let locked = resolve(&root(r#""ns:dep" = { version = "^1.0.0" }"#), &provider)
+                .await
+                .unwrap();
+            assert_eq!(locked.len(), 1, "{locked:?}");
         });
     }
 
