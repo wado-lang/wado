@@ -1338,9 +1338,8 @@ default = "https://wa.dev"
     #[test]
     fn a_moved_digest_of_a_version_no_solution_keeps_does_not_fail() {
         block_on(async {
-            let manifest = root(
-                "\"ns:a\" = { version = \"latest\" }\n\"ns:b\" = { version = \"latest\" }\n",
-            );
+            let manifest =
+                root("\"ns:a\" = { version = \"latest\" }\n\"ns:b\" = { version = \"latest\" }\n");
             let mut provider = InMemoryDependencyProvider::new();
             for v in ["1.0.0", "2.0.0"] {
                 provider.add_registry_package(
@@ -1355,11 +1354,12 @@ default = "https://wa.dev"
                 "ns:b",
                 Version::parse("1.0.0").unwrap(),
                 RegistryPackageInfo {
-                    manifest: "[package]\nnamespace = \"acme\"\nname = \"b\"\nversion = \"1.0.0\"\n\n\
+                    manifest:
+                        "[package]\nnamespace = \"acme\"\nname = \"b\"\nversion = \"1.0.0\"\n\n\
                                [registries]\ndefault = \"https://wa.dev\"\n\n\
                                [dependencies]\n\"ns:a\" = { version = \"^2.0.0\" }\n"
-                        .parse()
-                        .unwrap(),
+                            .parse()
+                            .unwrap(),
                     integrity: "sha256:b1".to_string(),
                 },
             );
@@ -1368,7 +1368,9 @@ default = "https://wa.dev"
                 "1.0.0".to_string(),
                 "sha256:before".to_string(),
             );
-            let locked = resolve_pinned(&manifest, &[moved], &provider).await.unwrap();
+            let locked = resolve_pinned(&manifest, &[moved], &provider)
+                .await
+                .unwrap();
             let a = locked.iter().find(|p| p.id.ends_with("ns:a")).unwrap();
             assert_eq!(a.version, "2.0.0");
         });

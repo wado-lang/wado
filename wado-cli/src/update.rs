@@ -673,7 +673,9 @@ mod tests {
             fs::create_dir(ws.join(member)).unwrap();
             fs::write(
                 ws.join(member).join("wado.toml"),
-                format!("[package]\nnamespace = \"acme\"\nname = \"{member}\"\nversion = \"0.1.0\"\n"),
+                format!(
+                    "[package]\nnamespace = \"acme\"\nname = \"{member}\"\nversion = \"0.1.0\"\n"
+                ),
             )
             .unwrap();
         }
