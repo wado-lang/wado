@@ -416,8 +416,8 @@ global LARGEST: f32 = 127.0;
 /// block's 32 bytes hold the values at its even places, then at its odd ones,
 /// as a weight's byte holds an even place in its low bits and the next in its
 /// high bits. Each block's values summed follow in its first lane of 16 bytes,
-/// then each block's scale. The bytes are one block, so a worker takes a row
-/// as the host quantized it.
+/// then each block's scale. The row is one buffer, so a worker takes it as the
+/// host quantized it.
 affine struct QuantizedRow {
     bytes: LinearArray<u8>,
     blocks: i32,

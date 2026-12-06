@@ -246,6 +246,18 @@ impl<T: AnyBits> LinearArray<T> {
         builtin::store(self.block.ptr + index * builtin::size_of::<T>(), value);
     }
 
+    pub fn raw_at(&self, index: i32) -> T {
+        return builtin::load::<T>(self.block.ptr + index * builtin::size_of::<T>());
+    }
+
+    pub fn raw_set(&mut self, index: i32, value: T) {
+        builtin::store(self.block.ptr + index * builtin::size_of::<T>(), value);
+    }
+
+    pub fn raw_load_at<U: AnyBits>(&self, offset: i32) -> U {
+        return builtin::load::<U>(self.block.ptr + offset);
+    }
+
     /// A second array holding the same elements.
     pub fn duplicate(&self) -> LinearArray<T> {
         let copy = unchecked LinearArray::<T>::unwritten(self.len);

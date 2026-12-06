@@ -3412,7 +3412,7 @@ impl WebGpuBackend {
         normalized: bool,
     ) -> Option<[DeviceTensor, DeviceTensor, DeviceTensor]> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let [rows, n] = [logits.extents[0], logits.extents[1]];
-        assert 1 <= k && k <= n, "a row picks among its experts, as `infer` checks of a `QMoE`";
+        assert 1 <= k && k <= n, "a row picks among its experts";
         let operands = [*logits] as List<DeviceTensor>;
         let count = rows * (n + 2 * k);
         if n > ROUTED_EXPERTS || count > self.max_binding || !self.binds(&operands) {

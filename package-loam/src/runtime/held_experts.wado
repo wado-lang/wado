@@ -590,13 +590,13 @@ impl HeldExperts {
         let shared = &mut self.runs[r];
         let layout = &self.layouts[shared.layout];
         let experts = layout.experts;
+        let on_host = g.experts_on_host(&layout.quantized);
         // The host computes an expert only in a step of one token, so a longer
         // step reads its picks alone, not the rows the host would read too.
-        let picked_rows = typed::<G, i64, [Tokens, Picked]>(g, &read[0]);
-        let host_may_compute = g.extents_of(&picked_rows)[0] == 1
-            && g.experts_on_host(&layout.quantized) matches { Some(_) };
+        let read_picks = typed::<G, i64, [Tokens, Picked]>(g, &read[0]);
+        let host_may_compute = g.extents_of(&read_picks)[0] == 1 && on_host matches { Some(_) };
         g.reading(if host_may_compute { read } else { &[read[0]] });
-        let picks = g.download(&picked_rows);
+        let picks = g.download(&read_picks);
         let mut order: List<i64> = [];
         for let pick of picks.data {
             if !order.contains(&pick) {
@@ -611,7 +611,6 @@ impl HeldExperts {
         let slot_bytes = layout.slot_bytes();
         let first = shared.run.first;
         let mut pools: List<Any<G>> = layout.weights[first].into_iter().map(|p| weights[p]).collect();
-        let on_host = g.experts_on_host(&layout.quantized);
         let step_fills = match &on_host {
             Some(host) && host.holds_whole() => self.step_fills,
             // Workers hold only rows, so a fill reads the files: at 2 a step,

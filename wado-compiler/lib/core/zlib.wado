@@ -1674,7 +1674,7 @@ impl Matcher {
     fn longest_match(&self, pos: i32, h: i32, best_len: i32, max_chain: i32, nice_length: i32) -> [i32, i32] {
         let mut best_len = best_len;
         let mut best_dist = 0;
-        let mut chain = unchecked self.head.at(h);
+        let mut chain = self.head.raw_at(h);
         let mut chain_count = 0;
         let max_len = i32::min(self.len - pos, MAX_MATCH);
         while chain >= 0 && chain_count < max_chain {
@@ -1689,8 +1689,8 @@ impl Matcher {
             let cmp = i32::max(best_len, 2);
             if cmp < max_len
                 && (self.byte(chain + cmp) != self.byte(pos + cmp)
-                    || self.byte(chain + cmp - 1) != self.byte(pos + cmp - 1)) {
-                chain = unchecked self.prev.at(chain & WINDOW - 1);
+                    || self.bytes.raw_at(chain + cmp - 1) != self.bytes.raw_at(pos + cmp - 1)) {
+                chain = self.prev.raw_at(chain & WINDOW - 1);
                 chain_count += 1;
                 continue;
             }
@@ -1702,7 +1702,7 @@ impl Matcher {
                     break;
                 }
             }
-            chain = unchecked self.prev.at(chain & WINDOW - 1);
+            chain = self.prev.raw_at(chain & WINDOW - 1);
             chain_count += 1;
         }
         return [best_len, best_dist];
