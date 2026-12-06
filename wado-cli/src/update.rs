@@ -4,12 +4,11 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
 
-use wado_lsp::host::discovery::Disk;
 use wado_manifest::{LockFile, LockedPackage, Manifest};
 
 use crate::args::{self, CliExit};
 use crate::build_dep::resolve_build_dependencies;
-use crate::manifest::{LockScope, discover, emit_manifest_warnings, hold_lock_file};
+use crate::manifest::{LockScope, hold_lock_file};
 use crate::registry::FilesystemProvider;
 
 #[derive(Debug)]
@@ -42,14 +41,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
 }
 
 pub async fn run(_opts: UpdateOptions) -> Result<(), CliExit> {
-    let cwd = std::env::current_dir()
-        .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
-    if let Some(project) = discover(&cwd, &Disk).map_err(CliExit::error)? {
-        emit_manifest_warnings(&project);
-    }
-    let scope = LockScope::discover(&cwd)
-        .map_err(CliExit::error)?
-        .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?;
+    let scope = LockScope::of_current_dir()?;
     let (lock_path, count) = write_lock(&scope).await.map_err(CliExit::error)?;
     eprintln!("Locked {count} package(s) → {}", lock_path.display());
     Ok(())
@@ -84,7 +76,6 @@ pub(crate) async fn write_lock(scope: &LockScope) -> Result<(PathBuf, usize), St
             }
         }
     }
-    build_dependencies.sort_by(|a, b| a.id.cmp(&b.id).then_with(|| a.version.cmp(&b.version)));
 
     let lock_path = scope.lock_path();
     let count = packages.len() + build_dependencies.len();

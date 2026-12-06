@@ -268,20 +268,22 @@ pub fn path_manifest(
     if real.is_file() {
         return Ok(None);
     }
-    let manifest_path = real.join(MANIFEST_FILENAME);
-    let text = Disk
-        .read(&manifest_path)
-        .map_err(|e| io_err(&manifest_path, &e))?;
-    let manifest = resolve_member_manifest(&real, &text, &Disk).map_err(|e| {
-        ProviderError::InvalidManifest {
-            source: manifest_path.display().to_string(),
-            message: e.to_string(),
-        }
-    })?;
+    let manifest = read_package_manifest(&real)?;
     let relative = real
         .strip_prefix(&worktree)
         .expect("a path inside the worktree lies under it");
     Ok(Some((slash_separated(relative), manifest)))
+}
+
+fn read_package_manifest(dir: &Path) -> Result<Manifest, ProviderError> {
+    let manifest_path = dir.join(MANIFEST_FILENAME);
+    let text = Disk
+        .read(&manifest_path)
+        .map_err(|e| io_err(&manifest_path, &e))?;
+    resolve_member_manifest(dir, &text, &Disk).map_err(|e| ProviderError::InvalidManifest {
+        source: manifest_path.display().to_string(),
+        message: e.to_string(),
+    })
 }
 
 /// Lifts Windows' 260-character path limit on what git checks out, which a
@@ -312,16 +314,7 @@ fn check_out_package_submodules(
         if dir.is_file() {
             continue;
         }
-        let manifest_path = dir.join(MANIFEST_FILENAME);
-        let text = Disk
-            .read(&manifest_path)
-            .map_err(|e| io_err(&manifest_path, &e))?;
-        let manifest = resolve_member_manifest(&dir, &text, &Disk).map_err(|e| {
-            ProviderError::InvalidManifest {
-                source: manifest_path.display().to_string(),
-                message: e.to_string(),
-            }
-        })?;
+        let manifest = read_package_manifest(&dir)?;
         for dep in manifest
             .dependencies
             .values()

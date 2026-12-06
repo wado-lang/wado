@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::cache::{git_identity, registry_cache_relative};
+use crate::cache::{git_identity, package_directory, registry_cache_relative};
 use crate::{
     DependencySource, LockFile, Manifest, Package, Version, VersionSpecifier, registry_url,
 };
@@ -162,9 +162,9 @@ pub fn registry_lock_id(registry_url: &str, package: &str) -> String {
 #[must_use]
 pub fn git_lock_id(url: &str, directory: Option<&str>) -> String {
     let repository = git_identity(url).unwrap_or_else(|| url.to_string());
-    match directory.map(|d| d.trim_matches('/')) {
-        Some(directory) if !directory.is_empty() => format!("git+{repository}#{directory}"),
-        Some(_) | None => format!("git+{repository}"),
+    match package_directory(directory) {
+        Some(directory) => format!("git+{repository}#{directory}"),
+        None => format!("git+{repository}"),
     }
 }
 

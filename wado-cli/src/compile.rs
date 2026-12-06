@@ -583,13 +583,10 @@ async fn manifest_and_component_index(
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, inline ones included, before indexing it, so
     // the offline pass finds their git worktrees warm.
-    let lock = match project {
-        Some(project) => RootLock::of(&project.root, files),
-        None => RootLock::enclosing(base_path, files),
-    };
-    let mut index = match project {
+    let (lock, mut index) = match project {
         Some(project) => {
-            acquired_index(
+            let lock = RootLock::of(&project.root, files);
+            let index = acquired_index(
                 &project.manifest,
                 &project.root,
                 base_path,
@@ -597,9 +594,13 @@ async fn manifest_and_component_index(
                 tier,
                 files,
             )
-            .await?
+            .await?;
+            (lock, index)
         }
-        None => wado_compiler::DependencyIndex::default(),
+        None => (
+            RootLock::enclosing(base_path, files),
+            wado_compiler::DependencyIndex::default(),
+        ),
     };
 
     let manifest = project.map(|p| &p.manifest);

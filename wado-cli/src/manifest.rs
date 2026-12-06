@@ -86,24 +86,26 @@ impl LockScope {
         Self::at(dir)
     }
 
-    /// The scope of the lock pinning `start_dir`: its package's, or, in a
-    /// workspace outside every member, the workspace's. `None` in neither.
+    /// The scope of the lock pinning the current directory, for a command that
+    /// resolves it: its package's, warned about as any command warns, or, in a
+    /// workspace outside every member, the workspace's.
     ///
     /// # Errors
     ///
-    /// As [`Self::of`].
-    pub fn discover(start_dir: &Path) -> Result<Option<Self>, String> {
-        if let Some(root) = package_root(start_dir, &Disk) {
-            return Self::of(&root).map(Some);
+    /// Neither holds the current directory, or as [`Self::of`].
+    pub fn of_current_dir() -> Result<Self, CliExit> {
+        let cwd = env::current_dir()
+            .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
+        if let Some(project) = discover(&cwd, &Disk).map_err(CliExit::error)? {
+            emit_manifest_warnings(&project);
+            return Self::of(&project.root).map_err(CliExit::error);
         }
-        let start = absolute(start_dir);
-        match start
+        let start = absolute(&cwd);
+        let workspace = start
             .ancestors()
             .find(|dir| dir.join(WORKSPACE_FILENAME).is_file())
-        {
-            Some(dir) => Self::at(dir.to_path_buf()).map(Some),
-            None => Ok(None),
-        }
+            .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?;
+        Self::at(workspace.to_path_buf()).map_err(CliExit::error)
     }
 
     /// The scope of the lock in `dir`: the workspace there, or the package.
@@ -119,9 +121,8 @@ impl LockScope {
         };
         let mut packages = Vec::with_capacity(member_dirs.len());
         for member_dir in member_dirs {
-            if lock_dir(&member_dir, &Disk)? != dir {
-                continue;
-            }
+            // Refuses a member holding a lock of its own.
+            lock_dir(&member_dir, &Disk)?;
             let manifest = manifest_in(&member_dir, &Disk)
                 .map_err(|e| format!("{}: {e}", member_dir.display()))?
                 .expect("a member directory holds a `wado.toml`");

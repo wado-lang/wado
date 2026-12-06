@@ -97,10 +97,18 @@ pub fn git_package_markers_relative(worktree_relative: &str) -> String {
 #[must_use]
 pub fn git_package_ready_relative(worktree_relative: &str, directory: Option<&str>) -> String {
     let markers = git_package_markers_relative(worktree_relative);
-    match directory.map(|d| d.trim_matches('/')) {
-        Some(dir) if !dir.is_empty() => format!("{markers}/{dir}/.ready"),
-        Some(_) | None => format!("{markers}/.ready"),
+    match package_directory(directory) {
+        Some(dir) => format!("{markers}/{dir}/.ready"),
+        None => format!("{markers}/.ready"),
     }
+}
+
+/// A package's directory in its repository, `None` for the repository root
+/// however it is spelled.
+pub(crate) fn package_directory(directory: Option<&str>) -> Option<&str> {
+    directory
+        .map(|d| d.trim_matches('/'))
+        .filter(|d| !d.is_empty())
 }
 
 /// Normalize a git URL to `{host}/{owner}/{repo}`, stripping a scheme, an

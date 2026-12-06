@@ -351,8 +351,19 @@ pub fn dependency_index_from(
     files: &dyn PackageFiles,
 ) -> DependencyIndex {
     let lock = RootLock::of(manifest_dir, files);
-    let (mut index, entries) = package_index(manifest, manifest_dir, base, &lock, files);
-    index_packages(&mut index, entries, base, &lock, files);
+    pinned_dependency_index(manifest, manifest_dir, base, &lock, files)
+}
+
+/// [`dependency_index_from`], pinned by `lock`.
+fn pinned_dependency_index(
+    manifest: &wado_manifest::Manifest,
+    manifest_dir: &Path,
+    base: &Path,
+    lock: &RootLock,
+    files: &dyn PackageFiles,
+) -> DependencyIndex {
+    let (mut index, entries) = package_index(manifest, manifest_dir, base, lock, files);
+    index_packages(&mut index, entries, base, lock, files);
     index
 }
 
@@ -524,11 +535,7 @@ fn manifest_index(
     files: &dyn PackageFiles,
 ) -> DependencyIndex {
     match read_manifest(dir, files) {
-        Ok(manifest) => {
-            let (mut index, entries) = package_index(&manifest, dir, base, lock, files);
-            index_packages(&mut index, entries, base, lock, files);
-            index
-        }
+        Ok(manifest) => pinned_dependency_index(&manifest, dir, base, lock, files),
         Err(error) => unreadable_manifest(dir, error),
     }
 }

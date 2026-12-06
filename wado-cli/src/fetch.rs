@@ -20,7 +20,7 @@ use crate::build_dep::{
 };
 use crate::cache::{component_path, generator_path};
 use crate::git::materialize_package;
-use crate::manifest::{LockScope, discover, emit_manifest_warnings};
+use crate::manifest::LockScope;
 use crate::oci;
 use crate::update::resolve_scope;
 use wado_host::atomic_write::write_atomic;
@@ -54,14 +54,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<FetchOptions, CliExit> {
 }
 
 pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
-    let cwd = std::env::current_dir()
-        .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
-    if let Some(project) = discover(&cwd, &Disk).map_err(CliExit::error)? {
-        emit_manifest_warnings(&project);
-    }
-    let scope = LockScope::discover(&cwd)
-        .map_err(CliExit::error)?
-        .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?;
+    let scope = LockScope::of_current_dir()?;
     let packages = resolve_scope(&scope).await.map_err(CliExit::error)?;
 
     let mut count = 0;

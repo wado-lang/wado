@@ -245,12 +245,12 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                         let url = registry_url(&registries, registry.as_deref())
                             .cloned()
                             .ok_or_else(|| ResolveError::NoRegistry { dep: key.clone() })?;
+                        let spec = parse_req(key, version)?;
                         let id = registry_lock_id(&url, package);
                         self.sources.entry(id.clone()).or_insert(Fetch::Registry {
                             url,
                             package: package.clone(),
                         });
-                        let spec = parse_req(key, version)?;
                         edges.push((id.clone(), Some(spec.clone())));
                         self.queue.push_back((id, Some(spec)));
                     }
@@ -260,15 +260,15 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                         directory,
                     } => {
                         let id = format!("git+{url}/{key}");
+                        let req = match pin {
+                            GitPin::Version(v) => Some(parse_req(key, v)?),
+                            GitPin::Ref(_) => None,
+                        };
                         self.sources.entry(id.clone()).or_insert(Fetch::Git {
                             url: url.clone(),
                             pin: pin.clone(),
                             directory: directory.clone(),
                         });
-                        let req = match pin {
-                            GitPin::Version(v) => Some(parse_req(key, v)?),
-                            GitPin::Ref(_) => None,
-                        };
                         edges.push((id.clone(), req.clone()));
                         self.queue.push_back((id, req));
                     }

@@ -319,8 +319,8 @@ fn is_extent(
     }
 }
 
-/// Hold `bytes`, the first `extent` bytes of `url`, to every pin the lock of
-/// the package at `root` records for `url`, and record `actual`, their pin,
+/// Hold `bytes`, the first `extent` bytes of `url`, to every pin the lock
+/// pinning the package at `root` records for `url`, and record `actual`, their pin,
 /// where none covers `extent`. What may need the network is checked outside
 /// the hold, which only asks whether another compile recorded a pin
 /// meanwhile, and goes round again to check it if one did.
@@ -332,19 +332,19 @@ async fn hold_and_record(
     actual: Integrity,
     run: &RunCache,
 ) -> Result<(), SourceError> {
+    let dir = &lock_dir_of(root, &Disk)?;
     let mut held = Vec::new();
     loop {
-        let (_, pins) = lock_pins(root, url, &Disk)?;
+        let (_, pins) = lock_pins(dir, url, &Disk)?;
         let fresh: Vec<_> = pins.into_iter().filter(|pin| !held.contains(pin)).collect();
         hold_to_locked_extents(url, extent, bytes, &fresh).await?;
         held.extend(fresh);
 
-        let dir = lock_dir_of(root, &Disk)?;
-        let hold = hold_lock_file(&dir).map_err(|message| lock_error(&dir, message))?;
-        let (lock_file, pins) = lock_pins(root, url, &Disk)?;
+        let hold = hold_lock_file(dir).map_err(|message| lock_error(dir, message))?;
+        let (lock_file, pins) = lock_pins(dir, url, &Disk)?;
         if pins.iter().all(|pin| held.contains(pin)) {
             if pin_at(&pins, extent).is_none() {
-                record_pin(&hold, &dir, lock_file, url, extent, actual, run)?;
+                record_pin(&hold, dir, lock_file, url, extent, actual, run)?;
             }
             return Ok(());
         }
@@ -443,7 +443,7 @@ impl Pins {
             return Ok(Self::Use(pin));
         }
         Ok(Self::Lock(match lock_root {
-            Some(root) => lock_pins(root, url, files)?.1,
+            Some(root) => lock_pins(&lock_dir_of(root, files)?, url, files)?.1,
             None => Vec::new(),
         }))
     }
@@ -536,8 +536,8 @@ fn lock_error(root: &Path, message: String) -> SourceError {
     }
 }
 
-/// The lock of the package at `root`, `None` only where there is none: a lock
-/// that cannot be read is an error, never one to write afresh.
+/// The lock in `root`, `None` only where there is none: a lock that cannot be
+/// read is an error, never one to write afresh.
 fn read_lock(root: &Path, files: &dyn PackageFiles) -> Result<Option<LockFile>, SourceError> {
     let Some(text) = files.find(&root.join(LOCK_FILENAME)) else {
         return Ok(None);
@@ -553,14 +553,12 @@ fn lock_dir_of(root: &Path, files: &dyn PackageFiles) -> Result<PathBuf, SourceE
     lock_dir(root, files).map_err(|message| lock_error(root, message))
 }
 
-/// The lock pinning the package at `root`, and every extent of `url` it pins,
-/// with its pin.
+/// The lock in `root`, and every extent of `url` it pins, with its pin.
 fn lock_pins(
     root: &Path,
     url: &str,
     files: &dyn PackageFiles,
 ) -> Result<(Option<LockFile>, Vec<(Option<u64>, Integrity)>), SourceError> {
-    let root = &lock_dir_of(root, files)?;
     let lock = read_lock(root, files)?;
     let pins = lock
         .iter()
@@ -596,8 +594,8 @@ pub fn locked_pin(
 }
 
 /// Record `actual` as the pin of `url`'s first `extent` bytes in `lock_file`,
-/// the lock in `root` as it is while held, or a new one where there is none. `run` records the lock written, which is what a later run
-/// reads.
+/// the lock in `root` as it is while held, or a new one where there is none.
+/// `run` records the lock written, which is what a later run reads.
 fn record_pin(
     _: &LockFileHeld,
     root: &Path,

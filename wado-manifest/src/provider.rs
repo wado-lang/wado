@@ -222,8 +222,6 @@ impl Default for InMemoryDependencyProvider {
     }
 }
 
-// Inner map key combining a commit SHA with an optional subdirectory, so a
-// monorepo's per-directory manifests at one commit stay distinct.
 /// `path` from `directory` of a repository, as a directory from its root (`""`
 /// for the root itself). `None` when it climbs out of the repository.
 fn repository_join(directory: &str, path: &str) -> Option<String> {
@@ -240,8 +238,28 @@ fn repository_join(directory: &str, path: &str) -> Option<String> {
     Some(segments.join("/"))
 }
 
+// Inner map key combining a commit SHA with an optional subdirectory, so a
+// monorepo's per-directory manifests at one commit stay distinct.
 fn git_manifest_key(sha: &str, directory: Option<&str>) -> String {
     format!("{sha}\0{}", directory.unwrap_or(""))
+}
+
+impl InMemoryDependencyProvider {
+    fn git_manifest(
+        &self,
+        url: &str,
+        sha: &str,
+        directory: Option<&str>,
+    ) -> Result<Manifest, ProviderError> {
+        let key = git_manifest_key(sha, directory);
+        self.git_manifests
+            .get(url)
+            .and_then(|commits| commits.get(&key).cloned())
+            .ok_or_else(|| ProviderError::NotFound {
+                source: format!("{url}@{sha}"),
+                message: "manifest not found at commit".to_string(),
+            })
+    }
 }
 
 impl DependencyProvider for InMemoryDependencyProvider {
@@ -322,16 +340,7 @@ impl DependencyProvider for InMemoryDependencyProvider {
         sha: &str,
         directory: Option<&str>,
     ) -> impl Future<Output = Result<Manifest, ProviderError>> + Send {
-        let key = git_manifest_key(sha, directory);
-        let result = self
-            .git_manifests
-            .get(url)
-            .and_then(|commits| commits.get(&key).cloned())
-            .ok_or_else(|| ProviderError::NotFound {
-                source: format!("{url}@{sha}"),
-                message: "manifest not found at commit".to_string(),
-            });
-        std::future::ready(result)
+        std::future::ready(self.git_manifest(url, sha, directory))
     }
 
     /// Joins the path lexically: the in-memory repository has no links.
@@ -348,18 +357,15 @@ impl DependencyProvider for InMemoryDependencyProvider {
                 source: format!("{url}@{sha}"),
                 message: format!("path {path:?} leaves the repository"),
             }),
-            Some(joined) if joined.ends_with(".wado") => Ok(None),
-            Some(joined) => {
-                let key = git_manifest_key(sha, (!joined.is_empty()).then_some(&*joined));
-                self.git_manifests
-                    .get(url)
-                    .and_then(|commits| commits.get(&key).cloned())
-                    .map(|manifest| Some((joined, manifest)))
-                    .ok_or_else(|| ProviderError::NotFound {
-                        source: format!("{url}@{sha}"),
-                        message: "manifest not found at commit".to_string(),
-                    })
+            Some(joined)
+                if std::path::Path::new(&joined).extension()
+                    == Some(std::ffi::OsStr::new("wado")) =>
+            {
+                Ok(None)
             }
+            Some(joined) => self
+                .git_manifest(url, sha, (!joined.is_empty()).then_some(&*joined))
+                .map(|manifest| Some((joined, manifest))),
         };
         std::future::ready(result)
     }
