@@ -563,10 +563,11 @@ Remove a local the tee fusion left unread.
 
 ### `fold_forwarded_comparisons`
 
-Repeat the comparison folds of `run_peephole` on what forwarding a local left:
-a test for zero becomes an `eqz`, a 64-bit comparison of widened 32-bit values
-becomes the 32-bit one, and an `eqz` of a comparison becomes the opposite
-comparison.
+Repeat three folds of `run_peephole` on what forwarding a local left: an
+integer `== 0` becomes an `eqz`, a 64-bit comparison of widened 32-bit values
+becomes the 32-bit one, and an `eqz` of an integer comparison, or of a float
+`eq` or `ne`, becomes the opposite comparison. An ordered float comparison keeps
+its `eqz`, since its opposite is not its negation once a NaN is involved.
 
 ## Branch Hints
 
