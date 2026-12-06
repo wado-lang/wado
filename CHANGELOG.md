@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.0.48](https://github.com/wado-lang/wado/compare/v0.0.47...v0.0.48) - 2026-12-06
+
+- perf(optimizer): one value-range resolver for trap proofs and narrowing by @gfx in https://github.com/wado-lang/wado/pull/2912
+- feat(lean): the translated inflate_table builds the spec's Huffman table, edge cases included by @gfx in https://github.com/wado-lang/wado/pull/2913
+- perf(optimizer): compare widened 32-bit values in 32 bits by @gfx in https://github.com/wado-lang/wado/pull/2916
+- feat(lean): prove the translated decode and Output equal the spec's decode, emit and copyBack by @gfx in https://github.com/wado-lang/wado/pull/2918
+- refactor(reify): every body a check reads has TIR, trait defaults included by @gfx in https://github.com/wado-lang/wado/pull/2915
+- feat(lean): prove inflate_stored and inflate_codes run the spec by @gfx in https://github.com/wado-lang/wado/pull/2919
+- refactor: use the released Windrow, and read diffs with package-unidiff by @gfx in https://github.com/wado-lang/wado/pull/2921
+
 ## [v0.0.47](https://github.com/wado-lang/wado/compare/v0.0.46...v0.0.47) - 2026-12-06
 
 - perf(optimizer): drop narrowing masks a guard or the readers make redundant by @gfx in https://github.com/wado-lang/wado/pull/2905
