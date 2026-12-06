@@ -1,0 +1,28 @@
+// An associated type read through the bound is the answering impl's, so a
+// method giving one of `Self`'s lets a reference stand in for its referent.
+trait Source with () {
+    type Item;
+
+    fn first(&self) -> Self::Item;
+}
+
+struct Numbers {
+    n: i32,
+}
+
+impl Source for Numbers {
+    type Item = i32;
+
+    fn first(&self) -> i32 {
+        return self.n;
+    }
+}
+
+fn first_of<T: Source>(s: T) -> T::Item {
+    return s.first();
+}
+
+test {
+    let numbers = Numbers { n: 7 };
+    assert first_of(&numbers) == 7;
+}

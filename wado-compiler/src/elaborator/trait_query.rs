@@ -1608,27 +1608,38 @@ impl TypeSystem {
                 // inherits it by forwarding — which works only where `Self`
                 // is absent from the signature: `kind() -> String` forwards,
                 // `-> Option<Self>` cannot.
-                SelfKind::None => self.receiverless_method_mentions_self(trait_, &m.sig),
+                SelfKind::None => self.method_names_self(trait_, &m.sig, TypeTable::mentions_param),
                 // A by-value `self` is the value itself, which a deref would
                 // read out of the reference: a copy the caller of a `&mut`
                 // did not ask for, or a second owner of an affine pointee.
                 SelfKind::Value => true,
-                SelfKind::Ref | SelfKind::MutRef => false,
+                // The referent's method takes and gives the referent where the
+                // signature says `Self`, which the bound reads as the
+                // reference: `-> Routing<Self>` hands back a `Routing<T>`
+                // where a `Routing<&T>` is owed. A projection off `Self` is
+                // the answering impl's, so it reads through.
+                SelfKind::Ref | SelfKind::MutRef => {
+                    self.method_names_self(trait_, &m.sig, TypeTable::mentions_param_unprojected)
+                }
             })
         })
     }
 
-    /// Whether a receiverless method's signature names `Self` — in a parameter,
-    /// the return type, or a bound on one of its own type parameters. Slot 0 of
-    /// a trait's frame is `Self`.
-    fn receiverless_method_mentions_self(&self, trait_: DefId, sig: &sig::MethodSig) -> bool {
+    /// Whether a method's signature names `Self` past its receiver, as
+    /// `mentions` finds it — in a parameter, the return type, or a bound on
+    /// one of its own type parameters. Slot 0 of a trait's frame is `Self`.
+    fn method_names_self(
+        &self,
+        trait_: DefId,
+        sig: &sig::MethodSig,
+        mentions: fn(&TypeTable, TypeId, TypeParamId) -> bool,
+    ) -> bool {
         let table = self.type_table.borrow();
         let in_types = sig
-            .decl
-            .param_types
+            .value_param_types()
             .iter()
             .chain(sig.decl.return_type.iter())
-            .any(|t| table.mentions_param(*t, TypeParamId::trait_self(trait_)));
+            .any(|t| mentions(&table, *t, TypeParamId::trait_self(trait_)));
         in_types
             || sig
                 .own_params
