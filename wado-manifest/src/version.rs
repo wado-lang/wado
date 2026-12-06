@@ -11,6 +11,11 @@ impl VersionSpecifier {
     /// # Errors
     /// `VersionError::BareVersion` for a missing operator, `InvalidFormat` otherwise.
     pub fn parse(s: &str) -> Result<Self, VersionError> {
+        if matches!(s.trim(), "*" | "latest") {
+            return Err(VersionError::AnyVersion {
+                input: s.to_string(),
+            });
+        }
         if !matches!(s.chars().next(), Some('^' | '~' | '=')) {
             return Err(VersionError::BareVersion {
                 input: s.to_string(),
@@ -39,6 +44,9 @@ impl fmt::Display for VersionSpecifier {
 pub enum VersionError {
     InvalidFormat { input: String, reason: String },
     BareVersion { input: String },
+    /// `*` or `latest`: any version, which no lock could hold steady across a
+    /// major release.
+    AnyVersion { input: String },
 }
 
 impl fmt::Display for VersionError {
@@ -51,6 +59,13 @@ impl fmt::Display for VersionError {
                 write!(
                     f,
                     "bare version {input:?} requires explicit prefix (^, ~, or =)"
+                )
+            }
+            VersionError::AnyVersion { input } => {
+                write!(
+                    f,
+                    "{input:?} accepts any version; write `^` and the latest version (such \
+                     as \"^1.2.0\"), and `wado update` takes the newest it allows"
                 )
             }
         }
@@ -74,6 +89,15 @@ mod tests {
             VersionSpecifier::parse("1.0.0"),
             Err(VersionError::BareVersion { .. })
         );
+    }
+
+    #[test]
+    fn any_version_points_at_the_latest() {
+        for input in ["*", "latest"] {
+            let err = VersionSpecifier::parse(input).unwrap_err();
+            assert_matches!(err, VersionError::AnyVersion { .. });
+            assert!(err.to_string().contains("latest version"), "{err}");
+        }
     }
 
     #[test]
