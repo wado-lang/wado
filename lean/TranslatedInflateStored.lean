@@ -2,6 +2,9 @@ import TranslatedInflateOutput
 
 /-!
 # `inflate_stored`, as `wado lean` translates it, is the spec's `stored`
+
+From a bit buffer of under 40 bits, and with room for the block in the
+output's block, so `reserve` grows nothing.
 -/
 
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateOutput
@@ -93,10 +96,9 @@ theorem Outs.append {P cap s : Nat} {out ext : ByteArray} {Fr : Mem → Prop} {m
       rw [show P + (s + out.size) + (k - out.size) = P + s + k by omega] at this
       exact this
 
-/-- The bit buffer, then the stored block, as `Fits` and `Outs` relate them to
-the spec. -/
+/-- Where the input and the output's block are in memory, and what frames them. -/
 structure Ctx (st : TranslatedInflateBits.State) (input : Input) (o : «core:zlib/Output»)
-    (data : ByteArray) (Pi P cap s mx : Nat) (Fr : Mem → Prop) : Prop where
+    (data : ByteArray) (Pi P cap mx : Nat) (Fr : Mem → Prop) : Prop where
   hpi : input.block.ptr = Int32.ofNat Pi
   hil : input.len = Int32.ofNat data.size
   he : st.«end» = Int32.ofNat data.size
@@ -111,7 +113,7 @@ structure Ctx (st : TranslatedInflateBits.State) (input : Input) (o : «core:zli
   hPi : Pi + data.size < 2 ^ 32
 
 theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core:zlib/Output»} {data : ByteArray}
-    {Pi P cap s mx : Nat} {Fr : Mem → Prop} (c : Ctx st input o data Pi P cap s mx Fr)
+    {Pi P cap s mx : Nat} {Fr : Mem → Prop} (c : Ctx st input o data Pi P cap mx Fr)
     (w pos b F : Nat) (out out' : ByteArray) (pos' : Nat)
     (hf : Fits data pos b) (hb : b < 40) (hl : o.len = Int32.ofNat (s + out.size)) (hF : 8 < F)
     (hok : Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos', out'⟩))
@@ -177,7 +179,7 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
 /-- Where the spec fails, or its output passes `max`, the translation fails
 before it writes. -/
 theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «core:zlib/Output»} {data : ByteArray}
-    {Pi P cap s mx : Nat} {Fr : Mem → Prop} (c : Ctx st input o data Pi P cap s mx Fr)
+    {Pi P cap s mx : Nat} {Fr : Mem → Prop} (c : Ctx st input o data Pi P cap mx Fr)
     (w pos b F : Nat) (out : ByteArray)
     (hf : Fits data pos b) (hb : b < 40) (hl : o.len = Int32.ofNat (s + out.size)) (hs : s + out.size ≤ mx)
     (hF : 8 < F)

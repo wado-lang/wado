@@ -89,7 +89,8 @@ the RFCs are the standard instead:
   `TranslatedInflateOutput.lean` proves the translated `Output` appends a
   literal as `emit` does and a match as `copyBack` does.
   `TranslatedInflateStored.lean` proves the translated `inflate_stored` is the
-  spec's `stored`.
+  spec's `stored`, from a bit buffer of under 40 bits and with room for the
+  block in the output's block.
 - `TranslatedInflateSymbol.lean` splits the spec's `codes` into one `symbol`
   at a time. `TranslatedInflateCodes.lean` proves a pass of the translated
   `inflate_codes` past `inflate_fast` reads one, and
@@ -308,7 +309,9 @@ translation stops matching them.
   bit position and output, within `max`. Otherwise it fails, and only where
   `ErrOk` allows: where the spec errs, or with `OutputExceedsMax` where the
   spec's output passes `max`. A spec run out of fuel constrains nothing.
-  `slow_pass` and `fast_pass` read one symbol each. `inflate_fast`'s refill
+  `Outp` fixes the block for the whole run, so under the default `max` the
+  block must already hold about 2 GiB; the room `reserve` grows is not yet
+  covered. `slow_pass` and `fast_pass` read one symbol each. `inflate_fast`'s refill
   ORs a word over bits it already holds, which the input agrees with
   (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use only
   Lean's standard axioms.

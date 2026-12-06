@@ -714,10 +714,6 @@ theorem Holds.touched {P lo hi a w : Nat} {data : ByteArray} {mem mem' : Mem} (h
   rw [(hj (P + k) (by omega)).1, (hj (P + k) (by omega)).2]
   exact h3 k hk1 hk2
 
-theorem Holds.stored {P lo hi a w n : Nat} {data : ByteArray} {mem mem' : Mem} (hs : Stored a w n mem mem')
-    (hd : a + w ≤ P + lo ∨ P + hi ≤ a) (h : Holds P data lo hi mem) : Holds P data lo hi mem' :=
-  h.touched hs.touched hd
-
 theorem extract_get! (data : ByteArray) (q n k : Nat) (hq : q + n ≤ data.size) (hk : k < n) :
     (data.extract q (q + n))[k]! = data[q + k]! := by
   rw [getElem!_pos _ k (by rw [ByteArray.size_extract]; omega), ByteArray.getElem_extract,

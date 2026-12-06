@@ -13,8 +13,7 @@ namespace TranslatedInflateCodes
 
 abbrev Output := «core:zlib/Output»
 
-set_option linter.unusedVariables false
-
+set_option linter.unusedVariables false in
 /-- A pass of `inflate_codes`' loop past `inflate_fast`: one symbol, a byte
 at a time. -/
 def slowPass (input : Input) (state : TranslatedInflateBits.State) (output : Output) («$returned» : Unit') :
