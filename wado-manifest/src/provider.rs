@@ -116,11 +116,12 @@ pub trait DependencyProvider: Send + Sync {
         path: &str,
     ) -> impl Future<Output = Result<Option<(String, Manifest)>, ProviderError>> + Send;
 
-    /// Load a manifest from a local filesystem path.
+    /// The package a local `path` names: the place it is read from, one
+    /// spelling however the path reaches it, and its manifest.
     fn load_path_manifest(
         &self,
         path: &str,
-    ) -> impl Future<Output = Result<Manifest, ProviderError>> + Send;
+    ) -> impl Future<Output = Result<(String, Manifest), ProviderError>> + Send;
 }
 
 /// In-memory implementation of [`DependencyProvider`] for testing.
@@ -225,17 +226,8 @@ impl Default for InMemoryDependencyProvider {
 /// `path` from `directory` of a repository, as a directory from its root (`""`
 /// for the root itself). `None` when it climbs out of the repository.
 fn repository_join(directory: &str, path: &str) -> Option<String> {
-    let mut segments: Vec<&str> = Vec::new();
-    for segment in directory.split('/').chain(path.split('/')) {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                segments.pop()?;
-            }
-            name => segments.push(name),
-        }
-    }
-    Some(segments.join("/"))
+    let joined = normalize_lexically(&format!("{directory}/{path}"));
+    (joined != ".." && !joined.starts_with("../")).then_some(joined)
 }
 
 // Inner map key combining a commit SHA with an optional subdirectory, so a
@@ -373,17 +365,32 @@ impl DependencyProvider for InMemoryDependencyProvider {
     fn load_path_manifest(
         &self,
         path: &str,
-    ) -> impl Future<Output = Result<Manifest, ProviderError>> + Send {
-        let result =
-            self.path_manifests
-                .get(path)
-                .cloned()
-                .ok_or_else(|| ProviderError::NotFound {
-                    source: path.to_string(),
-                    message: "path not found".to_string(),
-                });
+    ) -> impl Future<Output = Result<(String, Manifest), ProviderError>> + Send {
+        let result = self
+            .path_manifests
+            .get(path)
+            .map(|manifest| (normalize_lexically(path), manifest.clone()))
+            .ok_or_else(|| ProviderError::NotFound {
+                source: path.to_string(),
+                message: "path not found".to_string(),
+            });
         std::future::ready(result)
     }
+}
+
+/// `path` with each `name/..` folded away, as a directory with no links reads.
+fn normalize_lexically(path: &str) -> String {
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if segments.last().is_some_and(|last| *last != "..") => {
+                segments.pop();
+            }
+            _ => segments.push(segment),
+        }
+    }
+    segments.join("/")
 }
 
 #[cfg(test)]
@@ -557,7 +564,8 @@ version = "{version}"
             let mut provider = InMemoryDependencyProvider::new();
             provider.add_path_manifest("../shared", sample_manifest("shared", "0.2.0"));
 
-            let manifest = provider.load_path_manifest("../shared").await.unwrap();
+            let (directory, manifest) = provider.load_path_manifest("../shared").await.unwrap();
+            assert_eq!(directory, "../shared");
             let pkg = manifest.package.unwrap();
             assert_eq!(pkg.name, "shared");
             assert_eq!(pkg.version, "0.2.0");

@@ -37,20 +37,17 @@ impl FilesystemProvider {
         Self { root }
     }
 
-    fn read_path_manifest(&self, path: &str) -> Result<Manifest, ProviderError> {
+    fn read_path_manifest(&self, path: &str) -> Result<(String, Manifest), ProviderError> {
         let full = self.root.join(path);
-        let toml_path = if full.is_dir() {
-            full.join("wado.toml")
-        } else {
-            full
-        };
+        let place = std::fs::canonicalize(&full).map_err(|e| git::io_err(&full, &e))?;
+        let toml_path = place.join("wado.toml");
         // A single-file path dep (or a dir without a wado.toml) has no transitive deps.
-        if toml_path.file_name().and_then(|n| n.to_str()) != Some("wado.toml")
-            || !toml_path.is_file()
-        {
-            return Ok(empty_manifest());
-        }
-        git::read_package_manifest(toml_path.parent().expect("a `wado.toml` has a directory"))
+        let manifest = if toml_path.is_file() {
+            git::read_package_manifest(&place)?
+        } else {
+            empty_manifest()
+        };
+        Ok((place.display().to_string(), manifest))
     }
 }
 
@@ -175,7 +172,7 @@ impl DependencyProvider for FilesystemProvider {
     fn load_path_manifest(
         &self,
         path: &str,
-    ) -> impl Future<Output = Result<Manifest, ProviderError>> + Send {
+    ) -> impl Future<Output = Result<(String, Manifest), ProviderError>> + Send {
         ready(self.read_path_manifest(path))
     }
 }
@@ -226,6 +223,31 @@ version = "0.1.0"
         let provider = FilesystemProvider::new(tmp.path().to_path_buf());
         let locked = block_on(wado_manifest::resolve(&manifest, &provider)).unwrap();
         assert!(locked.is_empty(), "path deps are not locked: {locked:?}");
+    }
+
+    // A directory is one place however a path spells it, and two directories
+    // are two places whatever they declare.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_names_the_directory_it_reaches() {
+        let tmp = tempfile::tempdir().unwrap();
+        for dir in ["a", "b"] {
+            std::fs::create_dir(tmp.path().join(dir)).unwrap();
+            std::fs::write(
+                tmp.path().join(dir).join("wado.toml"),
+                "[package]\nnamespace = \"acme\"\nname = \"c\"\nversion = \"0.1.0\"\n",
+            )
+            .unwrap();
+        }
+        std::os::unix::fs::symlink(tmp.path().join("a"), tmp.path().join("link")).unwrap();
+        let provider = FilesystemProvider::new(tmp.path().to_path_buf());
+        let place = |path| provider.read_path_manifest(path).unwrap().0;
+        assert_eq!(place("a"), place("b/../link"));
+        assert_ne!(place("a"), place("b"));
+        assert_matches!(
+            provider.read_path_manifest("missing"),
+            Err(ProviderError::NotFound { .. })
+        );
     }
 
     #[test]

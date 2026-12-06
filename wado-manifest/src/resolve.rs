@@ -62,6 +62,12 @@ pub enum ResolveError {
     PathCycle {
         chain: Vec<String>,
     },
+    /// Two directories declare one package: one package is one directory.
+    PackageClaimedTwice {
+        package: String,
+        first: String,
+        second: String,
+    },
 }
 
 impl fmt::Display for ResolveError {
@@ -98,6 +104,14 @@ impl fmt::Display for ResolveError {
                 "cyclic dependency detected: {}",
                 chain.join(" depends on ")
             ),
+            ResolveError::PackageClaimedTwice {
+                package,
+                first,
+                second,
+            } => write!(
+                f,
+                "{package} is declared by {first} and by {second}; one package is one directory"
+            ),
         }
     }
 }
@@ -118,7 +132,8 @@ impl ResolveError {
             ResolveError::NoRegistry { .. }
             | ResolveError::InvalidRequirement { .. }
             | ResolveError::UnsupportedSource { .. }
-            | ResolveError::PathCycle { .. } => true,
+            | ResolveError::PathCycle { .. }
+            | ResolveError::PackageClaimedTwice { .. } => true,
             ResolveError::NoSolution { .. } | ResolveError::GitPinConflict { .. } => {
                 unreachable!("reading a candidate solves nothing")
             }
@@ -393,6 +408,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         // reached twice is flattened once, and the packages each one takes by
         // path are kept to find a cycle once the walk ends.
         let mut flattened = BTreeSet::new();
+        let mut directory_of: BTreeMap<String, String> = BTreeMap::new();
         let mut takes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut stack = vec![(deps.clone(), registries.clone(), base, None::<String>)];
         while let Some((deps, registries, base, declarer)) = stack.pop() {
@@ -431,10 +447,25 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                         edges.push((id, want));
                     }
                     DependencySource::Path { path, .. } => {
-                        let Some((m, dep_base)) = self.path_manifest(&base, path).await? else {
+                        let Some((m, dep_base, directory)) =
+                            self.path_manifest(&base, path).await?
+                        else {
                             continue;
                         };
-                        let taken = flattened_key(&m, &dep_base);
+                        let taken = m
+                            .package
+                            .as_ref()
+                            .map_or_else(|| directory.clone(), Package::coordinate);
+                        let first = directory_of
+                            .entry(taken.clone())
+                            .or_insert_with(|| directory.clone());
+                        if *first != directory {
+                            return Err(ResolveError::PackageClaimedTwice {
+                                package: taken,
+                                first: first.clone(),
+                                second: directory,
+                            });
+                        }
                         if let Some(declarer) = &declarer {
                             takes
                                 .entry(declarer.clone())
@@ -460,23 +491,24 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         }
     }
 
-    /// The manifest a path dependency on `path` names from `base`, and the
-    /// base its own path dependencies are relative to. `None` where it has no
+    /// The manifest a path dependency on `path` names from `base`, the base
+    /// its own path dependencies are relative to, and the directory it is
+    /// read from, however the path spells it. `None` where it has no
     /// dependencies to resolve.
     async fn path_manifest(
         &self,
         base: &Base,
         path: &str,
-    ) -> Result<Option<(Manifest, Base)>, ResolveError> {
+    ) -> Result<Option<(Manifest, Base, String)>, ResolveError> {
         match base {
             Base::Local(dir) => {
                 let dep_path = join_base(dir, path);
-                let m = self
+                let (directory, m) = self
                     .provider
                     .load_path_manifest(&dep_path)
                     .await
                     .map_err(ResolveError::Provider)?;
-                Ok(Some((m, Base::Local(dep_path))))
+                Ok(Some((m, Base::Local(dep_path), directory)))
             }
             Base::Git {
                 url,
@@ -490,13 +522,14 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     .await
                     .map_err(ResolveError::Provider)?;
                 Ok(reached.map(|(directory, m)| {
+                    let reached_at = format!("{url}@{sha}#{directory}");
                     let dep_base = Base::Git {
                         url: url.clone(),
                         version: version.clone(),
                         sha: sha.clone(),
                         directory,
                     };
-                    (m, dep_base)
+                    (m, dep_base, reached_at)
                 }))
             }
             Base::Registry => Ok(None),
@@ -979,25 +1012,6 @@ fn path_cycle(takes: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>>
         .find_map(|package| walk(package, takes, &mut Vec::new(), &mut done))
 }
 
-/// What names the package `manifest`, read at `base`, among those one
-/// expansion flattens: a commit's directory, or the package's coordinate, as a
-/// path spelled through a link names a directory more than one way.
-fn flattened_key(manifest: &Manifest, base: &Base) -> String {
-    match base {
-        Base::Git {
-            url,
-            sha,
-            directory,
-            ..
-        } => format!("{url}@{sha}#{directory}"),
-        Base::Local(dir) => manifest
-            .package
-            .as_ref()
-            .map_or_else(|| dir.clone(), Package::coordinate),
-        Base::Registry => unreachable!("a registry package names no path manifest"),
-    }
-}
-
 fn join_base(base: &str, path: &str) -> String {
     if base.is_empty() {
         path.to_string()
@@ -1443,6 +1457,31 @@ default = "https://wa.dev"
             let diamond = root("\"lib:a\" = { path = \"a\" }\n\"lib:b\" = { path = \"b\" }");
             let locked = resolve(&diamond, &provider).await.unwrap();
             assert_eq!(locked.len(), 1, "{locked:?}");
+        });
+    }
+
+    // One package is one directory: two directories that declare one
+    // coordinate claim it twice, and neither is skipped as the other.
+    #[test]
+    fn a_package_two_directories_declare_is_an_error_naming_both() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            for dir in ["vendor/a", "vendor/b"] {
+                provider.add_path_manifest(dir, leaf_manifest("c", "0.1.0"));
+            }
+            let twice =
+                root("\"lib:a\" = { path = \"vendor/a\" }\n\"lib:b\" = { path = \"vendor/b\" }");
+            match resolve(&twice, &provider).await {
+                Err(ResolveError::PackageClaimedTwice {
+                    package,
+                    first,
+                    second,
+                }) => {
+                    assert_eq!(package, "acme:c@0.1.0");
+                    assert_eq!([first.as_str(), second.as_str()], ["vendor/a", "vendor/b"]);
+                }
+                other => panic!("{other:?}"),
+            }
         });
     }
 

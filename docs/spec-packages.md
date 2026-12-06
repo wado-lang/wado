@@ -610,7 +610,10 @@ A package is one coordinate in one compatibility range
 ([Version Requirements](#version-requirements)), so two directories that
 declare it are one package claimed twice. The first one the build reaches holds
 the package, the entry's own package first, and a `use` that reaches the second
-one is an error, wherever in the dependency graph it sits. Versions in two
+one is an error, wherever in the dependency graph it sits. Resolving the path
+dependencies of one package that reach both is an error naming the two
+directories. A directory is one place however a path spells it, through a `..`
+or a symbolic link. Versions in two
 compatibility ranges are two packages.
 
 A `use` resolves against the manifest of the package its module belongs to. A
