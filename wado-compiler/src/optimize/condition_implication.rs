@@ -607,11 +607,10 @@ fn is_length_valued(engine: &mut Engine, binds: &Binds, op: Operand) -> bool {
     let Some(local) = operand_local(engine.body, op) else {
         return false;
     };
-    let bound_to_length = engine.local_bindings(local) == 1
-        && engine.local_def(local).is_some_and(|def| {
-            matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
+    let bound_to_length = sole_let(engine, local).is_some_and(|def| {
+        matches!(engine.body.stmts[def].kind, StmtKind::Let { value: Some(v), .. }
                 if is_length_read(engine, binds, v))
-        });
+    });
     // `is_length_read` takes the engine the assignments borrow.
     bound_to_length
         && engine
@@ -2860,7 +2859,7 @@ fn induction_floor(
 
 /// The value an immutable `let local` binds, which it holds wherever it is read.
 fn immutable_let_value(engine: &Engine, local: u32) -> Option<Operand> {
-    match engine.body.stmts[engine.local_def(local)?].kind {
+    match engine.body.stmts[sole_let(engine, local)?].kind {
         StmtKind::Let {
             is_mut: false,
             value,
@@ -2891,7 +2890,7 @@ fn guarded_copy_offset(
             .get(&local)
             .copied()
             .or_else(|| immutable_let_value(engine, local))?;
-        return guarded_copy_offset(engine, binds, value, engine.local_def(local), depth + 1);
+        return guarded_copy_offset(engine, binds, value, sole_let(engine, local), depth + 1);
     }
     let Operand::Expr(e) = resolve(engine, binds, op) else {
         return None;
@@ -3015,10 +3014,19 @@ fn first_write(engine: &Engine, block: BlockId, var: u32) -> Option<StmtId> {
 /// Whether `local`'s `let` is one of `block`'s statements ahead of its first
 /// write to `var`.
 fn is_let_before_write(engine: &Engine, block: BlockId, local: u32, var: u32) -> bool {
-    engine
-        .local_def(local)
+    sole_let(engine, local)
         .and_then(|def| position_before_write(engine, block, def, var))
         .is_some()
+}
+
+/// The `let` binding `local`, when no other binds it: a value read off the
+/// first of several may not be the one a read sees.
+fn sole_let(engine: &Engine, local: u32) -> Option<StmtId> {
+    if engine.local_bindings(local) == 1 {
+        engine.local_def(local)
+    } else {
+        None
+    }
 }
 
 /// Where `stmt` stands among `block`'s statements, when it is one of them ahead

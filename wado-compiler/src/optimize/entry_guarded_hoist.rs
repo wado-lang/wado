@@ -21,7 +21,7 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use crate::name::{LICM_HOIST, minted_what};
-use crate::nir::{FuncId, NirUnaryOp};
+use crate::nir::{FuncId, NirBinaryOp, NirUnaryOp};
 use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_engine::{Engine, visit_every_body};
 use crate::nir_package::NirPackage;
@@ -300,6 +300,16 @@ fn walk(body: &Body, op: Operand, reads: ElementReads, types: &TypeTable) -> Ste
     let effect_if = |traps: bool| if traps { Step::Effect } else { Step::Clear };
     match body.exprs[e].kind {
         ExprKind::Local { .. } => Step::Clear,
+        // The right side runs only where the left does not decide, so a read
+        // there is not one every iteration makes.
+        ExprKind::Binary {
+            left,
+            op: NirBinaryOp::And | NirBinaryOp::Or,
+            right,
+        } => walk(body, left, reads, types).then(|| match walk(body, right, reads, types) {
+            Step::Clear => Step::Clear,
+            Step::Read(_) | Step::Effect => Step::Effect,
+        }),
         ExprKind::Binary { left, op, right } => walk(body, left, reads, types)
             .then(|| walk(body, right, reads, types))
             .then(|| effect_if(op.may_trap())),

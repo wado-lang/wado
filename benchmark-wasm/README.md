@@ -98,7 +98,7 @@ Cranelift emits more instructions than LLVM for the same loop: it extends each
 A Wado `List` is a GC array, and wasmtime checks the null, the index and the
 address of each `array.get` and `array.set`. That is the whole of Wado's gap:
 the same Wado program over a `LinearArray`, with the indexing marked
-`unchecked`, runs 20.8 ms, ahead of both other Wasm rows.
+`unchecked`, runs ahead of both other Wasm rows.
 
 ### Binary-trees
 
@@ -139,19 +139,19 @@ Rust checks every index; in Wasm each check is a `br_if` out of the nested
 blocks of its `br_table`. The other half of its gap is inlining: the
 interpreter's loop, inlined into the harness, keeps less in registers and
 spills the stack's base. With `get_unchecked` and `#[inline(never)]` on the
-loop, Rust (Wasm) runs 24.9 ms, level with C (Wasm).
+loop, Rust (Wasm) runs level with C (Wasm).
 
 Wado's program and stack are GC arrays, and its `variant` is a GC struct per
 case, told apart by one `ref.test` after another. The same interpreter over a
 C-style `enum` and `LinearArray` shows where the time goes, step by step, each
-row measured beside C (Wasm) at 24.9 ms:
+row's time over that of C (Wasm), measured beside it:
 
-| Wado variant, cumulative                         | ms/iter |
-| ------------------------------------------------ | ------: |
-| `LinearArray` program and stack, checked         |    44.6 |
-| Reads marked `unchecked`                         |    34.9 |
-| Writes marked `unchecked`                        |    28.4 |
-| The stack's base pointer hoisted out of the loop |    25.3 |
+| Wado variant, cumulative                         | vs C (Wasm) |
+| ------------------------------------------------ | ----------: |
+| `LinearArray` program and stack, checked         |       1.79x |
+| Reads marked `unchecked`                         |       1.40x |
+| Writes marked `unchecked`                        |       1.14x |
+| The stack's base pointer hoisted out of the loop |       1.02x |
 
 The optimizer now hoists that base pointer itself, so the last row needs no
 change to the source.

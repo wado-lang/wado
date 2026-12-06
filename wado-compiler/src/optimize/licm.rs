@@ -613,7 +613,10 @@ fn licm_loop(
             NodeRef::Block(loop_body),
             &replacements,
             &ref_bindings,
-            &spared,
+            &HoistScope {
+                ctx,
+                loop_writes: &modified_vars,
+            },
         );
     }
 
@@ -962,7 +965,10 @@ fn hoist_reloadable_field_loads(
         NodeRef::Block(loop_body),
         &hoisted,
         &ref_bindings,
-        &modified_vars.spared,
+        &HoistScope {
+            ctx,
+            loop_writes: &modified_vars,
+        },
     );
     insert_reloads(ctx, engine, loop_body, &specs, &clobbers);
 }
@@ -3167,16 +3173,24 @@ fn value_is_invariant(pool: &ValuePool, v: ValueId, entry_locals: &IndexSet<u32>
 // Replace hoisted field accesses with the hoisted locals
 // ---------------------------------------------------------------------------
 
+/// What the hoists of one loop were judged against: its writes outside the
+/// exit blocks, and the context that judges a write inside one.
+struct HoistScope<'a, 'c> {
+    ctx: &'a LicmCtx<'c>,
+    loop_writes: &'a ModifiedVars,
+}
+
 fn replace_hoisted(
     engine: &mut Engine,
     node: NodeRef,
     hoisted: &[HoistedField],
     ref_bindings: &IndexMap<u32, LicmRefBinding>,
-    spared: &IndexSet<BlockId>,
+    scope: &HoistScope,
 ) {
     if let NodeRef::Block(b) = node
-        && spared.contains(&b)
+        && scope.loop_writes.spared.contains(&b)
     {
+        replace_in_exit_block(engine, b, hoisted, ref_bindings, scope);
         return;
     }
     // First, check if this expression matches a hoisted access.
@@ -3223,7 +3237,50 @@ fn replace_hoisted(
     // Recurse into sub-expressions / sub-blocks.
     for c in child_nodes(engine.body, node) {
         if !matches!(c, NodeRef::Pat(_)) {
-            replace_hoisted(engine, c, hoisted, ref_bindings, spared);
+            replace_hoisted(engine, c, hoisted, ref_bindings, scope);
         }
+    }
+}
+
+/// Serve the reads of an exit block from the hoists, statement by statement,
+/// until the block writes what a hoist holds: a read after that write sees the
+/// new value.
+fn replace_in_exit_block(
+    engine: &mut Engine,
+    block: BlockId,
+    hoisted: &[HoistedField],
+    ref_bindings: &IndexMap<u32, LicmRefBinding>,
+    scope: &HoistScope,
+) {
+    let mut written = ModifiedVars {
+        aliases: scope.loop_writes.aliases.clone(),
+        ..ModifiedVars::default()
+    };
+    for s in engine.body.blocks[block].stmts.clone() {
+        collect_modified_vars_in_stmt(engine.body, s, &mut written, scope.ctx.type_table);
+        let unchanged: Vec<HoistedField> = hoisted
+            .iter()
+            .filter(|h| {
+                let root_ty = engine.locals()[h.local_index as usize].type_id;
+                written.is_field_hoistable(h.local_index, h.field_index)
+                    && !written.is_field_aliasing_written(
+                        scope.ctx,
+                        engine.body,
+                        h.local_index,
+                        root_ty,
+                        h.field_index,
+                    )
+            })
+            .cloned()
+            .collect();
+        if unchanged.is_empty() {
+            return;
+        }
+        let still_bound: IndexMap<u32, LicmRefBinding> = ref_bindings
+            .iter()
+            .filter(|&(&r, _)| !written.local_modified(r))
+            .map(|(&r, b)| (r, b.clone()))
+            .collect();
+        replace_hoisted(engine, NodeRef::Stmt(s), &unchanged, &still_bound, scope);
     }
 }
