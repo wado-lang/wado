@@ -146,19 +146,20 @@ theorem max_pass_yields (c : Nat → Nat) (j F : Nat) (H : Mem → Prop) (hj : j
       ↓reduceIte, false_and]
     exact Yields.pure _ _ _
 
+theorem u16_eq_zero (c : Nat) (h : c < 2 ^ 16) : UInt16.ofNat c = 0 ↔ c = 0 := by
+  constructor
+  · intro e
+    have := congrArg UInt16.toNat e
+    simpa [UInt16.toNat_ofNat', Nat.mod_eq_of_lt h] using this
+  · intro e; rw [e]; rfl
+
 /-- The loop that finds the longest length, from length `K`. -/
 theorem max_loop_yields (c : Nat → Nat) (K F : Nat) (H : Mem → Prop) (body : Int32 → M (Step Int32))
     (hK : K < F) (hc : ∀ k, c k < 2 ^ 16)
     (hb : ∀ j, j ≤ K → Yields F (body (Int32.ofNat j))
       (if 1 ≤ j ∧ UInt16.ofNat (c j) = 0 then .next (Int32.ofNat (j - 1)) else .done 0 (Int32.ofNat j)) H) :
     Yields F (Wado.loop (Int32.ofNat K) body) (0, Int32.ofNat (down c K)) H := by
-  have hz : ∀ j, UInt16.ofNat (c j) = 0 ↔ c j = 0 := fun j => by
-    have := hc j
-    constructor
-    · intro h
-      have := congrArg UInt16.toNat h
-      simpa [UInt16.toNat_ofNat', Nat.mod_eq_of_lt (show c j < 2 ^ 16 from hc j)] using this
-    · intro h; rw [h]; rfl
+  have hz := fun j => u16_eq_zero (c j) (hc j)
   have : ∀ j, j ≤ K → ∀ G, j < G → Yields F (loopN body G (Int32.ofNat j)) (0, Int32.ofNat (down c j)) H := by
     intro j
     induction j with
@@ -217,12 +218,7 @@ theorem min_loop_yields (c : Nat → Nat) (mx J F : Nat) (H : Mem → Prop) (bod
     (hb : ∀ j, J ≤ j → j ≤ mx → Yields F (body (Int32.ofNat j))
       (if j < mx ∧ UInt16.ofNat (c j) = 0 then .next (Int32.ofNat (j + 1)) else .done 0 (Int32.ofNat j)) H) :
     Yields F (Wado.loop (Int32.ofNat J) body) (0, Int32.ofNat (up c mx J)) H := by
-  have hz : ∀ j, UInt16.ofNat (c j) = 0 ↔ c j = 0 := fun j => by
-    constructor
-    · intro h
-      have := congrArg UInt16.toNat h
-      simpa [UInt16.toNat_ofNat', Nat.mod_eq_of_lt (show c j < 2 ^ 16 from hc j)] using this
-    · intro h; rw [h]; rfl
+  have hz := fun j => u16_eq_zero (c j) (hc j)
   have : ∀ d j, mx = j + d → J ≤ j → ∀ G, d < G →
       Yields F (loopN body G (Int32.ofNat j)) (0, Int32.ofNat (up c mx j)) H := by
     intro d

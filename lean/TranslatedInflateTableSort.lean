@@ -242,9 +242,7 @@ theorem pos_ne (la : Array UInt16) (lo n s t : Nat) (hst : s < t) (ht : t < n)
   have bs := pos_block la lo n s (by omega) hs1
   have bt := pos_block la lo n t ht ht1
   have hL := blk_unique _ (pos la lo n s) _ _ bs (e ▸ bt)
-  have := cntOf_mono la lo la[lo + s]!.toNat (t - (s + 1)) (s + 1)
-  rw [show s + 1 + (t - (s + 1)) = t by omega, cntOf_succ] at this
-  simp only [↓reduceIte] at this
+  have := cntOf_lt la lo s t hst
   simp only [pos, hL] at e
   rw [hL] at this
   omega
