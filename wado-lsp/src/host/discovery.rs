@@ -478,21 +478,35 @@ fn git_dependency_entry(
 /// # Errors
 ///
 /// A member that holds a `wado.lock` of its own, which would pin it apart from
-/// the workspace.
+/// the workspace, until a build merges it into the workspace's.
 pub fn lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> Result<PathBuf, String> {
-    let Some((workspace_dir, _)) = governing_workspace(manifest_dir, files) else {
-        return Ok(normalize_path(&absolutize(manifest_dir)));
-    };
-    let own = manifest_dir.join(LOCK_FILENAME);
-    if files.find(&own).is_some() {
+    let dir = unchecked_lock_dir(manifest_dir, files);
+    if let Some(own) = member_lock(manifest_dir, files) {
         return Err(format!(
             "{} pins a member of the workspace at {}, whose `{LOCK_FILENAME}` pins every \
-             member; remove it",
+             member; a build merges it into that one",
             own.display(),
-            workspace_dir.display()
+            dir.display()
         ));
     }
-    Ok(workspace_dir)
+    Ok(dir)
+}
+
+/// The `wado.lock` a workspace member at `manifest_dir` holds of its own.
+#[must_use]
+pub fn member_lock(manifest_dir: &Path, files: &dyn PackageFiles) -> Option<PathBuf> {
+    governing_workspace(manifest_dir, files)?;
+    let own = manifest_dir.join(LOCK_FILENAME);
+    files.find(&own).is_some().then_some(own)
+}
+
+/// [`lock_dir`], for the repair that merges a member's own lock away.
+#[must_use]
+pub fn unchecked_lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> PathBuf {
+    match governing_workspace(manifest_dir, files) {
+        Some((workspace_dir, _)) => workspace_dir,
+        None => normalize_path(&absolutize(manifest_dir)),
+    }
 }
 
 /// The `wado.lock` that pins a build: its root package's, read once. It pins

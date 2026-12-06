@@ -5,8 +5,8 @@ use std::{fs, io};
 
 use wado_compiler::remote::Integrity;
 use wado_lsp::host::discovery::{
-    Disk, PackageFiles, absolutize, governing_workspace, lock_dir, normalize_path,
-    resolve_member_manifest, slash_separated,
+    Disk, PackageFiles, absolutize, governing_workspace, member_lock, normalize_path,
+    resolve_member_manifest, slash_separated, unchecked_lock_dir,
 };
 use wado_manifest::{
     LOCK_FILENAME, LockFile, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
@@ -16,6 +16,8 @@ use wado_path_pattern::PathPattern;
 
 use crate::args::CliExit;
 use crate::cache;
+use crate::run_cache::RunCache;
+use crate::update::absorb_member_locks;
 
 /// A discovered manifest with its root directory.
 #[derive(Debug, Clone)]
@@ -72,6 +74,9 @@ pub(crate) struct LockScope {
     pub dir: PathBuf,
     /// Each package, with its directory relative to [`Self::dir`].
     pub packages: Vec<(String, Manifest)>,
+    /// The lock a member holds of its own, for the lock in [`Self::dir`] to
+    /// absorb.
+    pub member_locks: Vec<PathBuf>,
 }
 
 impl LockScope {
@@ -81,39 +86,45 @@ impl LockScope {
     ///
     /// # Errors
     ///
-    /// Neither holds the current directory, the lock's place is refused (see
-    /// [`lock_dir`]), or a manifest of the scope cannot be read.
+    /// A lock a member holds of its own is merged into the scope's.
+    ///
+    /// # Errors
+    ///
+    /// Neither holds the current directory, a manifest of the scope cannot be
+    /// read, or a member's lock cannot be merged.
     pub fn of_current_dir() -> Result<Self, CliExit> {
         let cwd = env::current_dir()
             .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
-        if let Some(project) = discover(&cwd, &Disk).map_err(CliExit::error)? {
-            emit_manifest_warnings(&project);
-            let dir = lock_dir(&project.root, &Disk).map_err(CliExit::error)?;
-            return Self::at(dir).map_err(CliExit::error);
-        }
-        let start = absolute(&cwd);
-        let workspace = start
-            .ancestors()
-            .find(|dir| dir.join(WORKSPACE_FILENAME).is_file())
-            .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?;
-        Self::at(workspace.to_path_buf()).map_err(CliExit::error)
+        let dir = match discover(&cwd, &Disk).map_err(CliExit::error)? {
+            Some(project) => {
+                emit_manifest_warnings(&project);
+                unchecked_lock_dir(&project.root, &Disk)
+            }
+            None => absolute(&cwd)
+                .ancestors()
+                .find(|dir| dir.join(WORKSPACE_FILENAME).is_file())
+                .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?
+                .to_path_buf(),
+        };
+        let scope = Self::at(dir).map_err(CliExit::error)?;
+        absorb_member_locks(&scope, &RunCache::new()).map_err(CliExit::error)?;
+        Ok(scope)
     }
 
     /// The scope of the lock in `dir`: the workspace there, or the package.
     ///
     /// # Errors
     ///
-    /// A manifest of the scope cannot be read, or a member holds a lock of its
-    /// own.
+    /// A manifest of the scope cannot be read.
     pub fn at(dir: PathBuf) -> Result<Self, String> {
         let member_dirs = match workspace_in(&dir).map_err(|e| e.to_string())? {
             Some(workspace) => workspace_member_dirs(&dir, &workspace.workspace.members),
             None => vec![dir.clone()],
         };
         let mut packages = Vec::with_capacity(member_dirs.len());
+        let mut member_locks = Vec::new();
         for member_dir in member_dirs {
-            // Refuses a member holding a lock of its own.
-            lock_dir(&member_dir, &Disk)?;
+            member_locks.extend(member_lock(&member_dir, &Disk));
             let manifest = manifest_in(&member_dir, &Disk)
                 .map_err(|e| format!("{}: {e}", member_dir.display()))?
                 .expect("a member directory holds a `wado.toml`");
@@ -122,7 +133,11 @@ impl LockScope {
                 .expect("a member lies under its workspace");
             packages.push((slash_separated(relative), manifest));
         }
-        Ok(Self { dir, packages })
+        Ok(Self {
+            dir,
+            packages,
+            member_locks,
+        })
     }
 
     /// What the lock's `deps-hash` records: one package's dependency tables,

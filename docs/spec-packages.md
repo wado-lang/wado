@@ -722,8 +722,9 @@ build reaches. A dependency's own lock is never read. Some packages are out of
 its reach: a package a `use` reaches by a relative path that no manifest
 declares, or one an inline git source names. Where the lock does not pin a
 package's git dependency, the build resolves that package's dependencies,
-its dev-dependencies aside, afresh, as refreshing a lock would. It adds each package the lock does not
-pin yet to the lock, and warns that it refreshed the lock. A build in no
+its dev-dependencies aside, afresh, as refreshing a lock would. It adds each
+package the lock does not pin yet to the lock, and warns that it refreshed the
+lock. A build in no
 package has no lock to add them to, and warns that it resolved them afresh.
 `wado update` drops these entries, as it drops remote pins, and the next build
 records them again.
@@ -737,6 +738,16 @@ remote file it reads again. Where the dependencies cannot be resolved, the
 build removes the lock instead, since it pinned nothing the build could read. A
 lock the build cannot open is an error, and `wado query` refreshes no lock: it
 reports what the lock leaves unpinned.
+
+### A Member's Lock
+
+A workspace has one lock, beside its `wado-workspace.toml`, which pins every
+member as one graph. A member holding a `wado.lock` of its own would pin it
+apart from the others, so a build, `wado update` and `wado fetch` merge that
+lock into the workspace's and remove it, warning that they did. The
+workspace's pin wins where both pin a package. A member's lock whose content is
+not a lock pins nothing to merge, and is removed all the same. `wado query`
+merges nothing: it reports the member's lock as an error.
 
 ## Workspaces
 

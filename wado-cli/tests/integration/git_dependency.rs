@@ -100,31 +100,8 @@ fn a_lock_an_older_wado_wrote_is_migrated_with_its_pins() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("wado-cache");
-    let greet = root.join("greet");
-    fs::create_dir_all(greet.join("src")).unwrap();
-    fs::write(
-        greet.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    let commit = |greeting: &str| {
-        fs::write(
-            greet.join("src/lib.wado"),
-            format!("pub fn hello() -> String {{\n    return \"{greeting}\";\n}}\n"),
-        )
-        .unwrap();
-        git(&greet, &["add", "-A"]);
-        git(&greet, &["commit", "-q", "-m", greeting]);
-        let out = Command::new("git")
-            .current_dir(&greet)
-            .args(["rev-parse", "HEAD"])
-            .output()
-            .unwrap();
-        String::from_utf8(out.stdout).unwrap().trim().to_string()
-    };
-    git(&greet, &["init", "-q", "-b", "main"]);
-    let locked_sha = commit("hello from the locked commit");
-    let url = format!("file://{}", greet.display());
+    let url = greet_repository(root, "hello from the locked commit");
+    let locked_sha = head(&root.join("greet"));
 
     let app = root.join("app");
     fs::create_dir_all(app.join("src")).unwrap();
@@ -163,7 +140,7 @@ fn a_lock_an_older_wado_wrote_is_migrated_with_its_pins() {
         ),
     )
     .unwrap();
-    commit("hello from a later commit");
+    commit_greeting(&root.join("greet"), "hello from a later commit");
 
     wado_in(&app)
         .env("WADO_ROOT", &cache)
@@ -299,15 +276,89 @@ fn greet_repository(root: &Path, greeting: &str) -> String {
         "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
     )
     .unwrap();
+    git(&greet, &["init", "-q", "-b", "main"]);
+    commit_greeting(&greet, greeting);
+    format!("file://{}", greet.display())
+}
+
+/// Commit a `greet` whose `hello` returns `greeting` to the repository at
+/// `greet`.
+fn commit_greeting(greet: &Path, greeting: &str) {
     fs::write(
         greet.join("src/lib.wado"),
         format!("pub fn hello() -> String {{\n    return \"{greeting}\";\n}}\n"),
     )
     .unwrap();
-    git(&greet, &["init", "-q", "-b", "main"]);
-    git(&greet, &["add", "-A"]);
-    git(&greet, &["commit", "-q", "-m", "init"]);
-    format!("file://{}", greet.display())
+    git(greet, &["add", "-A"]);
+    git(greet, &["commit", "-q", "-m", greeting]);
+}
+
+/// The commit the repository at `dir` has checked out.
+fn head(dir: &Path) -> String {
+    let out = Command::new("git")
+        .current_dir(dir)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+/// A workspace member's own lock, which a build of the member cannot read
+/// apart from the workspace's, is merged into the workspace's lock, pins and
+/// all, and removed.
+#[test]
+fn a_members_own_lock_is_merged_into_the_workspaces() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let url = greet_repository(root, "hello from the locked commit");
+    let locked_sha = head(&root.join("greet"));
+    commit_greeting(&root.join("greet"), "hello from a later commit");
+
+    let workspace = root.join("ws");
+    let app = workspace.join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        workspace.join("wado-workspace.toml"),
+        "[workspace]\nmembers = [\"app\"]\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        format!(
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"lib:greet\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    )
+    .unwrap();
+    let id = wado_manifest::dependency::git_lock_id(&url, None);
+    fs::write(
+        app.join("wado.lock"),
+        format!(
+            "deps-hash = \"\"\n\n[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
+             url = \"{url}\"\nresolved-ref = \"{locked_sha}\"\ndeps = []\n"
+        ),
+    )
+    .unwrap();
+
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from the locked commit"))
+        .stderr(predicate::str::contains("merged into"));
+    assert!(!app.join("wado.lock").exists());
+    let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
+    assert!(lock.contains(&locked_sha), "{lock}");
 }
 
 /// `wado query` pulls only what a pin names: a git dependency no lock pins is

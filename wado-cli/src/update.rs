@@ -6,7 +6,9 @@ use std::path::Path;
 use std::{fs, io};
 
 use wado_host::atomic_write::write_atomic;
-use wado_lsp::host::discovery::{Disk, RootLock, lock_dir, nearest_manifest_dir};
+use wado_lsp::host::discovery::{
+    Disk, RootLock, member_lock, nearest_manifest_dir, unchecked_lock_dir,
+};
 use wado_manifest::{LOCK_FILENAME, LockFile, LockedPackage, Manifest};
 
 use crate::args::{self, CliExit};
@@ -135,14 +137,10 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
     };
     let _held = hold_lock_file(dir).map_err(|e| format!("holding wado.lock: {e}"))?;
     let path = dir.join(LOCK_FILENAME);
-    let mut file = match fs::read_to_string(&path) {
-        Ok(text) => text
-            .parse::<LockFile>()
-            .map_err(|e| format!("{}: {e}", path.display()))?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            LockScope::at(dir.to_path_buf())?.empty_lock()
-        }
-        Err(e) => return Err(format!("{}: {e}", path.display())),
+    let mut file = match read_lock_state(&path)? {
+        LockState::Current(lock) | LockState::Migrated(lock) => lock,
+        LockState::Absent => LockScope::at(dir.to_path_buf())?.empty_lock(),
+        LockState::Unreadable(reason) => return Err(format!("{}: {reason}", path.display())),
     };
     let mut added = Vec::new();
     for package in resolved {
@@ -165,13 +163,14 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
 
 /// What a lock file's text calls for.
 enum LockState {
-    Current,
+    Absent,
+    Current(LockFile),
     Migrated(LockFile),
     /// Not a lock: a merge conflict or a hand edit leaves one.
     Unreadable(String),
 }
 
-/// Read the lock at `path`; `Current` where there is none.
+/// Read the lock at `path`.
 ///
 /// # Errors
 ///
@@ -179,17 +178,69 @@ enum LockState {
 fn read_lock_state(path: &Path) -> Result<LockState, String> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LockState::Current),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LockState::Absent),
         Err(e) if e.kind() == io::ErrorKind::InvalidData => {
             return Ok(LockState::Unreadable(e.to_string()));
         }
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
     Ok(match LockFile::parse_migrating(&text) {
-        Ok((_, false)) => LockState::Current,
+        Ok((lock, false)) => LockState::Current(lock),
         Ok((lock, true)) => LockState::Migrated(lock),
         Err(e) => LockState::Unreadable(e.to_string()),
     })
+}
+
+/// Remove the file at `path`, which another process may have removed first.
+fn remove_if_present(path: &Path) -> Result<(), String> {
+    if let Err(e) = fs::remove_file(path)
+        && e.kind() != io::ErrorKind::NotFound
+    {
+        return Err(format!("{}: {e}", path.display()));
+    }
+    Ok(())
+}
+
+/// Merge the lock each member of `scope` holds of its own into the scope's
+/// lock, and remove it, warning that it did. A member's lock that is not one
+/// pins nothing to merge, and is removed all the same.
+///
+/// # Errors
+///
+/// A lock cannot be held, read, written or removed.
+pub(crate) fn absorb_member_locks(scope: &LockScope, run: &RunCache) -> Result<(), String> {
+    if scope.member_locks.is_empty() {
+        return Ok(());
+    }
+    let _held = hold_lock_file(&scope.dir)?;
+    let path = scope.dir.join(LOCK_FILENAME);
+    let mut lock = match read_lock_state(&path)? {
+        LockState::Current(lock) | LockState::Migrated(lock) => lock,
+        LockState::Absent | LockState::Unreadable(_) => scope.empty_lock(),
+    };
+    let mut merged = Vec::new();
+    for own in &scope.member_locks {
+        let outcome = match read_lock_state(own)? {
+            // Another build merged it first.
+            LockState::Absent => continue,
+            LockState::Current(member) | LockState::Migrated(member) => {
+                lock.absorb(member);
+                "merged into".to_string()
+            }
+            LockState::Unreadable(reason) => format!("removed ({reason}) in favor of"),
+        };
+        merged.push((own, outcome));
+    }
+    write_held(&path, &lock, run)?;
+    for (own, outcome) in merged {
+        remove_if_present(own)?;
+        eprintln!(
+            "warning: {} {outcome} {}, which pins every member of the workspace",
+            own.display(),
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 /// Refresh the lock pinning the package that holds `dir`, warning that it did,
@@ -200,24 +251,31 @@ fn read_lock_state(path: &Path) -> Result<LockState, String> {
 /// recorded again by what the next build reads. Where the dependencies cannot
 /// be resolved, the lock is removed, since it pinned nothing a build could
 /// read. The lock is held from the read that decides to the write, so a
-/// concurrent build's refresh is read, not overwritten.
+/// concurrent build's refresh is read, not overwritten. First, a lock a
+/// workspace member holds of its own is merged into the workspace's.
 ///
 /// # Errors
 ///
-/// The lock's place or its packages cannot be read, or the lock cannot be
-/// held, read, written or removed.
+/// The lock's place or its packages cannot be read, or a lock cannot be held,
+/// read, written or removed.
 pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), String> {
     let Some(root) = nearest_manifest_dir(dir, &Disk) else {
         return Ok(());
     };
-    let lock_dir = lock_dir(&root, &Disk)?;
+    let lock_dir = unchecked_lock_dir(&root, &Disk);
+    if member_lock(&root, &Disk).is_some() {
+        absorb_member_locks(&LockScope::at(lock_dir.clone())?, run)?;
+    }
     let path = lock_dir.join(LOCK_FILENAME);
-    if matches!(read_lock_state(&path)?, LockState::Current) {
+    if matches!(
+        read_lock_state(&path)?,
+        LockState::Absent | LockState::Current(_)
+    ) {
         return Ok(());
     }
     let _held = hold_lock_file(&lock_dir)?;
     let reason = match read_lock_state(&path)? {
-        LockState::Current => return Ok(()),
+        LockState::Absent | LockState::Current(_) => return Ok(()),
         LockState::Migrated(lock) => {
             write_held(&path, &lock, run)?;
             eprintln!(
@@ -234,11 +292,7 @@ pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), Strin
             eprintln!("warning: refreshed {} ({reason})", path.display());
         }
         Err(e) => {
-            if let Err(e) = fs::remove_file(&path)
-                && e.kind() != io::ErrorKind::NotFound
-            {
-                return Err(format!("{}: {e}", path.display()));
-            }
+            remove_if_present(&path)?;
             eprintln!(
                 "warning: refreshed {} ({reason}) by removing it, as resolving failed: {e}",
                 path.display()

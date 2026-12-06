@@ -142,6 +142,31 @@ impl LockFile {
         ))
     }
 
+    /// Add what `other` pins and this lock does not: a package or a
+    /// build-dependency by its id, a remote by its URL and extent. This lock's
+    /// pin wins where both pin one.
+    pub fn absorb(&mut self, other: LockFile) {
+        for package in other.packages {
+            if !self.packages.iter().any(|p| p.id == package.id) {
+                self.packages.push(package);
+            }
+        }
+        for dep in other.build_dependencies {
+            if !self.build_dependencies.iter().any(|d| d.id == dep.id) {
+                self.build_dependencies.push(dep);
+            }
+        }
+        for remote in other.remotes {
+            if !self
+                .remotes
+                .iter()
+                .any(|r| r.url == remote.url && r.extent == remote.extent)
+            {
+                self.remotes.push(remote);
+            }
+        }
+    }
+
     /// Serialize to deterministic TOML string.
     ///
     /// Packages are sorted by `id` then `version` for determinism. Build
@@ -500,6 +525,28 @@ deps = []
                 .get("wasi:cli/command")
                 .map(String::as_str),
             Some("src/main.wado")
+        );
+    }
+
+    #[test]
+    fn absorbing_a_lock_keeps_the_pins_it_already_has() {
+        let mut lock: LockFile = "deps-hash = \"\"\n\n[[package]]\n\
+             id = \"registry+https://wa.dev/docs:regex\"\nversion = \"9.9.9\"\ndeps = []\n"
+            .parse()
+            .unwrap();
+        lock.absorb(EXAMPLE_LOCK.parse().unwrap());
+        let pinned: Vec<_> = lock
+            .packages
+            .iter()
+            .map(|p| (p.id.as_str(), p.version.as_str()))
+            .collect();
+        assert_eq!(
+            pinned,
+            [
+                ("registry+https://wa.dev/docs:regex", "9.9.9"),
+                ("registry+https://wa.dev/docs:regex-utils", "0.3.0"),
+                ("git+github.com/user/router", "1.0.2"),
+            ]
         );
     }
 
