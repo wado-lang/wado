@@ -196,20 +196,6 @@ pub fn legacy_git_url(id: &str) -> Option<&str> {
     (as_written && !rest.contains('#')).then_some(url)
 }
 
-/// The newest of `candidates` satisfying `specifier`. A candidate that is not
-/// semver is skipped, so a stray cache directory resolves nothing.
-pub fn best_matching_version<'a>(
-    specifier: &str,
-    candidates: impl IntoIterator<Item = &'a str>,
-) -> Option<String> {
-    let spec = VersionSpecifier::parse(specifier).ok()?;
-    candidates
-        .into_iter()
-        .filter_map(|c| Version::parse(c).ok())
-        .filter(|v| spec.matches(v))
-        .max()
-        .map(|v| v.to_string())
-}
 
 /// `lock id -> pin` for every git package of `packages`.
 pub fn git_pins(packages: &[LockedPackage]) -> std::collections::BTreeMap<String, LockedPackage> {
@@ -259,7 +245,7 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        RegistryComponentNeed, admits, best_matching_version, check_source_package, git_lock_id,
+        RegistryComponentNeed, admits, check_source_package, git_lock_id,
         key_coordinate, legacy_git_url, registry_component_need,
     };
     use crate::{LockedPackage, Manifest};
@@ -513,25 +499,6 @@ mod tests {
     fn need_without_lock_pin_asks_for_update() {
         let err = need(&BTreeMap::new(), Some(Path::new("/cache"))).unwrap_err();
         assert!(err.contains("wado update"), "{err}");
-    }
-
-    #[test]
-    fn best_matching_version_takes_the_newest_match() {
-        assert_eq!(
-            best_matching_version("^0.1", ["0.1.0", "0.1.9", "0.2.0"]),
-            Some("0.1.9".to_string())
-        );
-        assert_eq!(best_matching_version("^0.1", ["0.0.29"]), None);
-    }
-
-    #[test]
-    fn best_matching_version_skips_non_semver_candidates() {
-        // A world segment (`core-kiln-generator`) sits beside the version
-        // directories, so a cache listing carries names that are not versions.
-        assert_eq!(
-            best_matching_version("^1.0", ["core-kiln-generator", "1.2.0"]),
-            Some("1.2.0".to_string())
-        );
     }
 
     #[test]

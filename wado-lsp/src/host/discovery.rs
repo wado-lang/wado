@@ -11,13 +11,13 @@ use std::sync::Mutex;
 
 use wado_manifest::cache::{COMPONENT_FILE, segment_digest};
 use wado_manifest::dependency::{
-    RegistryComponentNeed, admits, best_matching_version, git_lock_id, git_pins,
-    registry_component_needs_locked, registry_lock_id,
+    RegistryComponentNeed, admits, git_lock_id, git_pins, registry_component_needs_locked,
+    registry_lock_id,
 };
 use wado_manifest::workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME, workspace_governs};
 use wado_manifest::{
     DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest, ManifestError,
-    read_workspace_members, registry_url,
+    Version, read_workspace_members, registry_url,
 };
 
 use crate::host::{is_absent, prefetch};
@@ -442,36 +442,67 @@ fn pinned_registry_versions(
     Ok(pins)
 }
 
+/// The registry dependencies of `manifest` by lock id: the registry URL, the
+/// package, and the declaration of each key naming it there. Two aliases of
+/// one package take one version, which each one's requirement admits.
+fn registry_deps_by_id(manifest: &Manifest) -> BTreeMap<String, RegistryDeps<'_>> {
+    let mut by_id: BTreeMap<String, RegistryDeps<'_>> = BTreeMap::new();
+    for dep in manifest.dependencies.values() {
+        let DependencySource::Registry {
+            registry, package, ..
+        } = &dep.source
+        else {
+            continue;
+        };
+        let Some(url) = registry_url(&manifest.registries, registry.as_deref()) else {
+            continue;
+        };
+        by_id
+            .entry(registry_lock_id(url, package))
+            .or_insert_with(|| RegistryDeps {
+                url,
+                package,
+                sources: Vec::new(),
+            })
+            .sources
+            .push(&dep.source);
+    }
+    by_id
+}
+
+/// One registry package, as the keys naming it on one registry declare it.
+struct RegistryDeps<'m> {
+    url: &'m str,
+    package: &'m str,
+    sources: Vec<&'m DependencySource>,
+}
+
+impl RegistryDeps<'_> {
+    fn admit(&self, pin: &LockedPackage) -> bool {
+        self.sources.iter().all(|source| admits(source, pin))
+    }
+}
+
 /// The pin among `pinned` of each registry dependency of `manifest` that the
-/// manifest still admits: a pin the manifest has moved past pins nothing.
+/// manifest still admits, under every key naming it: a pin the manifest has
+/// moved past pins nothing.
 fn admitted_registry_pins(
     manifest: &Manifest,
     pinned: &[LockedPackage],
 ) -> BTreeMap<String, LockedPackage> {
-    manifest
-        .dependencies
-        .values()
-        .filter_map(|dep| {
-            let DependencySource::Registry {
-                registry, package, ..
-            } = &dep.source
-            else {
-                return None;
-            };
-            let id = registry_lock_id(
-                registry_url(&manifest.registries, registry.as_deref())?,
-                package,
-            );
+    registry_deps_by_id(manifest)
+        .into_iter()
+        .filter_map(|(id, deps)| {
             let pin = pinned.iter().find(|p| p.id == id)?;
-            admits(&dep.source, pin).then(|| (id, pin.clone()))
+            deps.admit(pin).then(|| (id, pin.clone()))
         })
         .collect()
 }
 
 /// A lock entry for each registry dependency `pins` leaves out that the cache
-/// under `cache_root` holds a version of, the newest the requirement admits,
-/// so a project that ran `wado fetch` and never wrote a lock resolves offline
-/// and records what it used (issue #2059).
+/// under `cache_root` holds a version of, the newest every key naming it
+/// admits, so a project that ran `wado fetch` and never wrote a lock resolves
+/// offline and records what it used (issue #2059).
 fn cached_pins(
     manifest: &Manifest,
     pins: &BTreeMap<String, LockedPackage>,
@@ -481,30 +512,23 @@ fn cached_pins(
         return Vec::new();
     };
     let mut cached_pins = Vec::new();
-    for dep in manifest.dependencies.values() {
-        let DependencySource::Registry {
-            registry,
-            package,
-            version,
-        } = &dep.source
-        else {
-            continue;
-        };
-        let Some(url) = registry_url(&manifest.registries, registry.as_deref()) else {
-            continue;
-        };
-        let id = registry_lock_id(url, package);
+    for (id, deps) in registry_deps_by_id(manifest) {
         if pins.contains_key(&id) {
             continue;
         }
-        let Some(dir) = wado_manifest::cache::registry_cache_dir_relative(url, package, None)
+        let Some(dir) =
+            wado_manifest::cache::registry_cache_dir_relative(deps.url, deps.package, None)
         else {
             continue;
         };
-        let cached = cached_versions(&root.join(dir));
-        if let Some(best) = best_matching_version(version, cached.keys().map(String::as_str)) {
-            let integrity = cached[&best].clone();
-            cached_pins.push(LockedPackage::registry(id, best, integrity));
+        let newest_admitted = cached_versions(&root.join(dir))
+            .into_iter()
+            .map(|(version, integrity)| LockedPackage::registry(id.clone(), version, integrity))
+            .filter(|pin| deps.admit(pin))
+            .filter_map(|pin| Some((Version::parse(&pin.version).ok()?, pin)))
+            .max_by(|(a, _), (b, _)| a.cmp(b));
+        if let Some((_, pin)) = newest_admitted {
+            cached_pins.push(pin);
         }
     }
     cached_pins
@@ -1252,6 +1276,34 @@ mod tests {
         .into_iter()
         .map(|p| (p.version, p.integrity))
         .collect()
+    }
+
+    #[test]
+    fn two_aliases_of_one_package_take_the_newest_version_both_admit() {
+        let cache = cache_with(&["1.0.0", "1.1.0"]);
+        for (first, second) in [("=1.0.0", "^1.0.0"), ("^1.0.0", "=1.0.0")] {
+            let manifest: Manifest = format!(
+                "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+                 [registries]\ndefault = \"oci://ghcr.io\"\n\n\
+                 [dependencies]\n\
+                 \"lib:a\" = {{ package = \"wado-lang:marl\", version = \"{first}\" }}\n\
+                 \"lib:b\" = {{ package = \"wado-lang:marl\", version = \"{second}\" }}\n"
+            )
+            .parse()
+            .unwrap();
+            let pins: Vec<_> = cached_pins(&manifest, &BTreeMap::new(), Some(cache.path()))
+                .into_iter()
+                .map(|p| p.version)
+                .collect();
+            assert_eq!(pins, ["1.0.0"], "{first} {second}");
+
+            let locked = BTreeMap::from([(
+                MARL.to_string(),
+                LockedPackage::registry(MARL.to_string(), "1.1.0".to_string(), digest("1.1.0")),
+            )]);
+            let pinned: Vec<_> = locked.values().cloned().collect();
+            assert!(admitted_registry_pins(&manifest, &pinned).is_empty());
+        }
     }
 
     #[test]
