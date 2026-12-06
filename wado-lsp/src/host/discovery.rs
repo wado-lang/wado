@@ -707,13 +707,14 @@ impl RootLock {
     ///
     /// # Errors
     ///
-    /// A package resolved afresh before at another version or commit, named
-    /// with both.
+    /// A package taken before at another version or commit, named with both;
+    /// then none of `packages` is taken.
     pub fn take(&self, packages: Vec<LockedPackage>) -> Result<(), String> {
         let mut resolved = self.resolved.lock().expect("never poisoned");
+        let mut taking = resolved.clone();
         for package in packages {
-            match resolved.iter().find(|p| p.id == package.id) {
-                None => resolved.push(package),
+            match taking.iter().find(|p| p.id == package.id) {
+                None => taking.push(package),
                 Some(first) if taken(first) != taken(&package) => {
                     return Err(format!(
                         "{} is taken at {} and at {}; one build takes one version",
@@ -725,6 +726,7 @@ impl RootLock {
                 Some(_) => {}
             }
         }
+        *resolved = taking;
         Ok(())
     }
 
@@ -1289,6 +1291,25 @@ mod tests {
         let err = lock.take(vec![pinned("second")]).unwrap_err();
         assert!(err.contains("first") && err.contains("second"), "{err}");
         assert_eq!(lock.git_pins().unwrap()["git+github.com/acme/x"].1, "first");
+        assert_eq!(lock.resolved().len(), 1);
+    }
+
+    #[test]
+    fn a_batch_with_a_conflict_takes_none_of_its_packages() {
+        let entry = |id: &str, version: &str| {
+            LockedPackage::registry(
+                id.to_string(),
+                version.to_string(),
+                format!("sha256:{version}"),
+            )
+        };
+        let lock = RootLock::new(None, Ok(None));
+        lock.take(vec![entry(MARL, "0.1.0")]).unwrap();
+        lock.take(vec![
+            entry("registry+oci://ghcr.io/wado-lang:other", "1.0.0"),
+            entry(MARL, "0.2.0"),
+        ])
+        .unwrap_err();
         assert_eq!(lock.resolved().len(), 1);
     }
 

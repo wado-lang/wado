@@ -109,9 +109,14 @@ impl DependencyProvider for FilesystemProvider {
                 },
             )?;
             let integrity = oci::manifest_digest(&reference).await.map_err(|e| {
-                ProviderError::NetworkError {
-                    url: source,
-                    message: e.to_string(),
+                let message = e.to_string();
+                if oci::is_manifest_unknown(&e) {
+                    ProviderError::NotFound { source, message }
+                } else {
+                    ProviderError::NetworkError {
+                        url: source,
+                        message,
+                    }
                 }
             })?;
             // A published Wado package is a standalone Component Model artifact:

@@ -650,9 +650,14 @@ fn bad_url(url: &str) -> ProviderError {
 }
 
 fn io_err(path: &Path, e: &std::io::Error) -> ProviderError {
-    ProviderError::IoError {
-        path: path.display().to_string(),
-        message: e.to_string(),
+    let (path, message) = (path.display().to_string(), e.to_string());
+    if e.kind() == ErrorKind::NotFound {
+        ProviderError::NotFound {
+            source: path,
+            message,
+        }
+    } else {
+        ProviderError::IoError { path, message }
     }
 }
 
