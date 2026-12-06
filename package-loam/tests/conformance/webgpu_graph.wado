@@ -288,6 +288,16 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     assert gpu.read_backs() == reads_before_picks, "ranked picks join on the device";
     println(`joined picks ${apart(&mut gpu, &joined_picks, &want_picks)}`);
 
+    // A routing kernel picks as the decomposition does: the first of tied
+    // logits, and past a row's finite ones, the first left.
+    for let normalized of [false, true] {
+        let on_cpu = cases::routed(cpu, normalized);
+        let on_gpu = cases::routed(&mut gpu, normalized);
+        println(`routing gates, normalized ${normalized}: ${apart(&mut gpu, &on_gpu.gates, &on_cpu.gates)}`);
+        println(`routing picks, normalized ${normalized}: ${apart(&mut gpu, &on_gpu.picks, &on_cpu.picks)}`);
+        println(`routing weights, normalized ${normalized}: ${apart(&mut gpu, &on_gpu.weights, &on_cpu.weights)}`);
+    }
+
     // Bytes that end within a word are written with the word padded.
     let odd = gpu.upload(&Tensor::<u8, [Rows]> {
         data: [1, 2, 3, 4, 5],
@@ -424,7 +434,7 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
         let mixing_from = gpu.dispatches();
         let mixed = gpu.executed(&mixing, &arguments, &[]);
         if tokens == 1 {
-            assert gpu.dispatches() - mixing_from == 24, "the routing's 20, then two products a pick";
+            assert gpu.dispatches() - mixing_from == 5, "the routing's one, then two products a pick";
         }
         let output = typed::<WebGpuBackend, f32, [cases::A, cases::B]>(&gpu, &mixed[0]);
         let expected = cases::mixing(

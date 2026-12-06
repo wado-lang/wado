@@ -265,6 +265,11 @@ impl SharedSlots {
         return placed;
     }
 
+    /// The slots no expert holds yet.
+    fn empty(&self) -> i32 {
+        return self.held.into_iter().filter(|key| key < 0).count();
+    }
+
     /// The slot that gives way: an empty one, else the one the eviction keeps
     /// least, among those this step has not used.
     fn victim(&self, layer: i32, next_use: fn(i32) -> i64) -> i32 {
@@ -568,8 +573,9 @@ impl HeldExperts {
     /// slot, the picked experts in order, and how many they are. Where the
     /// backend has [`Backend::experts_on_host`], a step of one token fills at
     /// most [`Self::limit_step_fills`] slots from what the host holds whole,
-    /// or none where workers hold the rows: the slot of each other expert the
-    /// pools lack is -1. Any other slot is written from `source`.
+    /// or only those no expert holds yet where workers hold the rows: the slot
+    /// of each other expert the pools lack is -1. Any other slot is written
+    /// from `source`.
     pub fn fetched<affine G: Backend, affine Src: WeightSource>(
         &mut self,
         g: &mut G,
@@ -604,8 +610,10 @@ impl HeldExperts {
         let step_fills = match &on_host {
             Some(host) && host.holds_whole() => self.step_fills,
             // Workers hold only rows, so a fill reads the files: at 2 a step,
-            // gpt-oss-20b's 32 tokens ran 0.57 times as fast as at none.
-            Some(_) => 0,
+            // gpt-oss-20b's 32 tokens ran 0.57 times as fast as at none. A slot
+            // no expert holds yet is filled all the same, which reads the files
+            // once rather than each time an evicted expert returns.
+            Some(_) => shared.slots.empty(),
             null => experts,
         };
         let most = most_filled(picks.extents[0], picked.len(), experts, step_fills);

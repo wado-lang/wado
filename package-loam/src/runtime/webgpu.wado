@@ -24,6 +24,7 @@ use {
     Epilogue,
     Expr,
     HalfFloat,
+    KeptWeight,
     Prologue,
     Read,
     RowOp,
@@ -143,6 +144,9 @@ internal fn slot_layout(kind: ElementKind, elements: i32) -> [i32, Option<Packed
 pub variant Placed<E, Axes> {
     Host(Tensor<E, Axes>),
     Device(DeviceTensor),
+    /// A weight the backend's `Cpu` keeps, of which a gather reads the rows it
+    /// takes alone.
+    Kept(KeptWeight),
 }
 
 /// An operand of a fused or row kernel whose output has the axes `Axes`: a
@@ -174,11 +178,18 @@ struct Filled {
     capacity: i32,
 }
 
-/// A buffer no tensor holds, at its place in `buffers`.
+/// A buffer no tensor holds, at its place in `buffers`, since the pass
+/// `freed`.
 struct Spare {
     at: i32,
     words: i32,
+    freed: i32,
 }
+
+/// The passes a spare buffer is kept for, untaken. A step alternates passes
+/// of different buffers, so a spare dropped as soon as a pass did not take it
+/// is made again by the next token, and every bind group of it with it.
+global SPARE_PASSES: i32 = 64;
 
 /// Values at places that stay theirs while they live, so a place can name
 /// one, and a place a dropped value left is the next one's.
@@ -516,11 +527,11 @@ pub affine struct WebGpuBackend {
     held_slots: i32,
     /// Every buffer: held, of the current pass, carried into it, or spare.
     buffers: Places<Slot>,
-    /// The places in `buffers` of the last pass's buffers that nothing
-    /// retained, in the order it made them, for this pass to make its own
-    /// of. A pass makes the buffers the one before it made, so its dispatches
-    /// bind the same buffers, and find their bind groups made. `begin` drops
-    /// a spare no buffer of the pass took.
+    /// The places in `buffers` of the earlier passes' buffers that nothing
+    /// retained, oldest first, for this pass to make its own of. A pass makes
+    /// the buffers a pass like it made, so its dispatches bind the same
+    /// buffers, and find their bind groups made. `begin` drops a spare no
+    /// pass took in `SPARE_PASSES`.
     spare: List<Spare>,
     /// The places in `buffers` of the current pass's buffers, which `begin`
     /// releases.
@@ -1283,7 +1294,7 @@ impl WebGpuBackend {
 
     /// Makes the buffer at `at` in `buffers` a spare.
     fn release(&mut self, at: i32) {
-        self.spare.push(Spare { at, words: self.buffers.get(at).words });
+        self.spare.push(Spare { at, words: self.buffers.get(at).words, freed: self.passes });
     }
 
     /// A new buffer of `count` 32-bit words, `word(i)` the `i`th, and its
@@ -1546,11 +1557,12 @@ impl WebGpuBackend {
     }
 
     /// `t`, which a caller found on the host.
-    internal fn host_only<E, Axes>(&self, t: &Placed<E, Axes>) -> Tensor<E, Axes> {
-        let Host(h) = t else {
-            unreachable();
+    internal fn host_only<E: Element, Axes>(&self, t: &Placed<E, Axes>) -> Tensor<E, Axes> {
+        return match t {
+            Host(h) => *h,
+            Kept(k) => *self.cpu.held(&CpuTensor::<E, Axes>::Kept(*k)),
+            Device(_) => unreachable(),
         };
-        return *h;
     }
 
     /// `t` on the device: its view, or the host tensor written there for this
@@ -1562,6 +1574,7 @@ impl WebGpuBackend {
         return match t {
             Device(d) => *d,
             Host(h) => self.placed(h, false),
+            Kept(k) => self.placed(self.cpu.held(&CpuTensor::<E, Axes>::Kept(*k)), false),
         };
     }
 
@@ -1571,6 +1584,7 @@ impl WebGpuBackend {
     ) -> Tensor<E, Axes> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         return match t {
             Host(h) => *h,
+            Kept(k) => *self.cpu.held(&CpuTensor::<E, Axes>::Kept(*k)),
             Device(d) => {
                 // A loop rather than `map` and `collect`, which allocate per
                 // element: under `wado run-webgpu`'s wasmtime that runs twenty
@@ -3214,6 +3228,7 @@ impl Holds for WebGpuBackend {
         return match t {
             Host(h) => h.extents,
             Device(d) => d.extents,
+            Kept(k) => self.cpu.extents_of(&CpuTensor::<E, Axes>::Kept(*k)),
         };
     }
 
@@ -3226,8 +3241,8 @@ impl Holds for WebGpuBackend {
 
     /// Submits what the pass before recorded and releases its buffers, so a
     /// tensor of that pass is no longer one to read, but for those it
-    /// retained, which live through this pass. A spare it did not take is
-    /// dropped, and so is a bind group of a dropped buffer. A bind group that
+    /// retained, which live through this pass. A spare no pass took in
+    /// `SPARE_PASSES` is dropped, and so is a bind group of a dropped buffer. A bind group that
     /// the last `IDLE_PASSES` passes did not use is dropped too, and so are a
     /// launch's layouts and what a launch owns, every `SWEEP_PASSES`th pass,
     /// since finding those walks every launch.
@@ -3236,9 +3251,15 @@ impl Holds for WebGpuBackend {
         self.read = [];
         self.parameters = null;
         let mut dropped = HashSet::<i32>::new();
-        while let Some(s) = self.spare.pop() {
-            self.dropped_buffer(s.at, &mut dropped);
+        let mut kept: List<Spare> = [];
+        for let s of self.spare {
+            if s.freed > self.passes - SPARE_PASSES {
+                kept.push(s);
+            } else {
+                self.dropped_buffer(s.at, &mut dropped);
+            }
         }
+        self.spare = kept;
         let mut carried: List<Carried> = [];
         let start = self.pass_start;
         self.pass_start += self.pass.len();
@@ -3372,6 +3393,37 @@ impl WebGpuBackend {
         return Placed::Device(contiguous(out, 0, extents));
     }
 
+    /// `Graph::routing` of `[T, N]` logits, one invocation a row, as its
+    /// gates, its picks as f32s and their weights: `None` where they do not
+    /// bind.
+    internal fn routing_kernel(
+        &mut self,
+        logits: &DeviceTensor,
+        k: i32,
+        normalized: bool,
+    ) -> Option<[DeviceTensor, DeviceTensor, DeviceTensor]> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let [rows, n] = [logits.extents[0], logits.extents[1]];
+        let operands = [*logits] as List<DeviceTensor>;
+        let count = rows * (n + 2 * k);
+        if n > ROUTED_EXPERTS || count > self.max_binding || !self.binds(&operands) {
+            return null;
+        }
+        let out = self.allocated(count, false);
+        let [x, y] = grid(rows);
+        self.dispatch_bound(
+            &operands,
+            Span { slot: out, first: 0, count },
+            [rows as u32, (x * LANES) as u32, n as u32, k as u32, normalized as u32],
+            |_| ShaderKey::Routing(n),
+            [x, y, 1],
+        );
+        return Option::Some([
+            contiguous(out, 0, [rows, n]),
+            contiguous(out, rows * n, [rows, k]),
+            contiguous(out, rows * (n + k), [rows, k]),
+        ]);
+    }
+
     /// `Graph::quantized_product` of `operands`, the input as `[M, K]`, the
     /// packed weight, its scales and any zero points, then `then` over a
     /// `[M, N]` product: one workgroup per `QUANTIZED_COLUMNS` columns and at
@@ -3410,7 +3462,20 @@ impl WebGpuBackend {
         let weight = &operands[1];
         let blob = packed[2];
         let aligned = blob % 4 == 0 && weight.offset % 4 == 0 && weight.strides == [packed[1] * blob, blob, 1];
-        let shape = QuantizedShape { bits, block, zero_points, half, rows, aligned, paired, padded: k % block != 0 };
+        let chunk = QUANTIZED_LANES / QUANTIZED_COLUMNS * i32::min(block, SEGMENT);
+        let chunks = k.div_ceil(chunk);
+        let staged = if rows == 1 && 4 * chunks * chunk <= WORKGROUP_BYTES { chunks } else { 0 };
+        let shape = QuantizedShape {
+            bits,
+            block,
+            zero_points,
+            half,
+            rows,
+            aligned,
+            paired,
+            padded: k % block != 0,
+            staged,
+        };
         self.dispatch_bound(
             &all,
             fresh(&out),
@@ -4146,6 +4211,8 @@ variant ShaderKey {
     QuantizedProduct([Expr, List<i32>, QuantizedShape]),
     /// [`quantized_gather_shader`]'s arguments.
     QuantizedGather([List<i32>, i32, i32, bool, Option<HalfFloat>]),
+    /// [`routing_shader`]'s argument.
+    Routing(i32),
 }
 
 impl ShaderKey {
@@ -4224,6 +4291,7 @@ impl Shader {
                 *half,
                 words,
             ),
+            Routing(n) => routing_shader(*n, words),
         };
         // An `enable` directive comes before every declaration.
         let enable = if words.contains(&Words::F16) { "enable f16;\n" } else { "" };
@@ -4679,6 +4747,89 @@ ${write}    }
 `;
 }
 
+/// The most experts the routing kernel picks among, which an invocation
+/// holds in its registers.
+global ROUTED_EXPERTS: i32 = 256;
+
+/// The WGSL routing each row of `[T, N]` logits, one invocation a row: its
+/// `k` picks in the order `arg_max_shader` finds them, each among those not
+/// yet picked, then the softmax over the row at the picks, divided by their
+/// sum where normalized. It writes the gates, `[T, N]` with zero but at the
+/// picks, then the picks as f32s, then their weights, each `[T, k]`.
+/// A row's logits and whether each is picked are held in the invocation's
+/// registers, so the shader is made for `n`. Parameters: the rows, the
+/// invocations per row of the grid, `N`, `k`, whether normalized, then the
+/// view of the logits.
+fn routing_shader(n: i32, words: &List<Words>) -> String {
+    return `${buffers_wgsl(words)}
+const NONE = 0xffffffffu;
+
+fn is_nan(x: f32) -> bool {
+    return (bitcast<u32>(x) & 0x7fffffffu) > 0x7f800000u;
+}
+
+// Whether a at i comes before b at j: greater, or equal and earlier.
+fn before(a: f32, i: u32, b: f32, j: u32) -> bool {
+    if j == NONE {
+        return true;
+    }
+    if is_nan(a) || is_nan(b) {
+        return is_nan(a) && (!is_nan(b) || i < j);
+    }
+    return a > b || (a == b && i < j);
+}
+
+@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let row = id.x + id.y * p[1];
+    if row >= p[0] {
+        return;
+    }
+    let n = ${n}u;
+    let k = p[3];
+    let first = bitcast<i32>(p[5]) + i32(row) * bitcast<i32>(p[6]);
+    let stride = bitcast<i32>(p[7]);
+    let gates = row * n;
+    let picks = p[0] * n + row * k;
+    let weights = p[0] * n + p[0] * k + row * k;
+    var x: array<f32, ${n}>;
+    var taken: array<bool, ${n}>;
+    var top = non_finite(0xff800000u);
+    for (var e = 0u; e < n; e++) {
+        x[e] = load0(u32(first + i32(e) * stride));
+        top = max(top, x[e]);
+        out[gates + e] = 0.0;
+    }
+    var sum = 0.0;
+    for (var e = 0u; e < n; e++) {
+        sum += exp(x[e] - top);
+    }
+    var total = 0.0;
+    for (var j = 0u; j < k; j++) {
+        var best = 0.0;
+        var at = NONE;
+        for (var e = 0u; e < n; e++) {
+            if !taken[e] && before(x[e], e, best, at) {
+                best = x[e];
+                at = e;
+            }
+        }
+        taken[at] = true;
+        let gate = exp(best - top) / sum;
+        out[picks + j] = f32(at);
+        out[weights + j] = gate;
+        total += gate;
+    }
+    for (var j = 0u; j < k; j++) {
+        if p[4] != 0u {
+            out[weights + j] = out[weights + j] / total;
+        }
+        out[gates + u32(out[picks + j])] = out[weights + j];
+    }
+}
+`;
+}
+
 /// The WGSL an elementwise kernel runs: `op` at each output position of a
 /// rank-`rank` output, operand `k` read from binding `bindings[k]`.
 /// Parameters: the count, the invocations per row of workgroups, the output's
@@ -4846,8 +4997,9 @@ fn zero(n: u32, b: u32) -> f32 {
 /// the bits of a value and the values of a block, whether zero points are
 /// bound, the half each weight rounds to, the most rows a workgroup sums,
 /// whether the weight's columns each start a word, whether its columns pair,
-/// as `quantized_product_kernel` says, and whether its last block pads past
-/// the inner extent.
+/// as `quantized_product_kernel` says, whether its last block pads past
+/// the inner extent, and the chunks a row staged whole holds, or 0 where the
+/// chunks stage one at a time.
 struct QuantizedShape {
     bits: i32,
     block: i32,
@@ -4857,6 +5009,7 @@ struct QuantizedShape {
     aligned: bool,
     paired: bool,
     padded: bool,
+    staged: i32,
 }
 
 /// The WGSL of `Graph::quantized_product`, one workgroup per
@@ -4876,7 +5029,7 @@ struct QuantizedShape {
 /// `[M, K]`, the packed weight, the scales, any zero points and the epilogue's
 /// operands over `[M, N]`, or `[M, N / 2]` where `paired`.
 fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedShape, words: &List<Words>) -> String {
-    let QuantizedShape { bits, block, zero_points, half, rows, aligned, paired, padded } = *shape;
+    let QuantizedShape { bits, block, zero_points, half, rows, aligned, paired, padded, staged } = *shape;
     let lanes = QUANTIZED_LANES / QUANTIZED_COLUMNS;
     assert lanes >= QUANTIZED_ROWS, "a column's lanes write its rows";
     let segment = i32::min(block, SEGMENT);
@@ -4884,6 +5037,7 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
     assert block >= 16 && block % segment == 0, "a block is a power of two of at least 16 values";
     assert rows * chunk % QUANTIZED_LANES == 0, "a chunk's values stage evenly over the lanes";
     assert 4 * rows * (chunk + QUANTIZED_LANES) <= WORKGROUP_BYTES;
+    assert staged == 0 || rows == 1 && 4 * staged * chunk <= WORKGROUP_BYTES, "a row staged whole fits";
     let per = 8 / bits;
     let segment_bytes = segment * bits / 8;
     // An aligned weight's column starts a word, and so does each segment: a
@@ -4905,18 +5059,25 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
     // lanes of a column read neighbouring words, not one bank: Gemma 3
     // (270M)'s `q4` output layer took 0.66 times as long as when each lane's
     // segment lay whole.
+    //
+    // A product of one row whose input fits stages it whole, once, so that
+    // the chunks run without a barrier between them; the chunk then names
+    // where in the staged row its values are.
+    let stages = if staged > 0 { staged * chunk / QUANTIZED_LANES } else { rows * chunk / QUANTIZED_LANES };
     let mut staging = "";
-    for let i of 0..<rows * chunk / QUANTIZED_LANES {
+    for let i of 0..<stages {
+        let [r, k] = if staged > 0 { ["0u", "i"] } else { [`i / ${chunk}u`, `c * ${chunk}u + i % ${chunk}u`] };
         staging.push_str(`        {
             let i = lid + ${i * QUANTIZED_LANES}u;
-            let r = i / ${chunk}u;
-            let k = c * ${chunk}u + i % ${chunk}u;
+            let r = ${r};
+            let k = ${k};
             let at = x_at + i32(min(r, rows - 1u)) * row_stride + i32(min(k, p[3] - 1u)) * k_stride;
-            let into = r * ${chunk}u + i % ${segment}u * ${lanes}u + i % ${chunk}u / ${segment}u;
+            let into = i / ${chunk}u * ${chunk}u + i % ${segment}u * ${lanes}u + i % ${chunk}u / ${segment}u;
             xs[into] = select(0.0, load${bindings[0]}(u32(at)), r < rows && k < p[3]);
         }
 `);
     }
+    let chunk_at = if staged > 0 { `c * ${chunk}u + ` } else { "" };
     // A segment reaching past the inner extent `K` pads with values the
     // product never reads: one that rounds to an infinity would make the
     // staged zero it meets a NaN, so each value past `K` weighs zero. Only a
@@ -4934,7 +5095,7 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
                 }
                 sums.push_str(`                {\n                    let w = ${w};\n`);
                 for let r of 0..<rows {
-                    sums.push_str(`                    acc[${r}] += xs[${r * chunk + k * lanes}u + lane] * w;\n`);
+                    sums.push_str(`                    acc[${r}] += xs[${chunk_at}${r * chunk + k * lanes}u + lane] * w;\n`);
                 }
                 sums.push_str("                }\n");
             }
@@ -4952,9 +5113,10 @@ ${segment_sums(true)}            }
     };
     assert !paired || QUANTIZED_COLUMNS % 2 == 0, "a pair's columns sum in one workgroup";
     // Where `paired`, the odd column's lanes follow the even one's.
-    let mut epilogue = `        let x0 = sums[lane * ${QUANTIZED_LANES}u + lid - lane];\n`;
+    let sums_array = if staged > 0 { "xs" } else { "sums" };
+    let mut epilogue = `        let x0 = ${sums_array}[lane * ${QUANTIZED_LANES}u + lid - lane];\n`;
     if paired {
-        epilogue.push_str(`        let x1 = sums[lane * ${QUANTIZED_LANES}u + lid - lane + ${lanes}u];\n`);
+        epilogue.push_str(`        let x1 = ${sums_array}[lane * ${QUANTIZED_LANES}u + lid - lane + ${lanes}u];\n`);
     }
     let [sums_read, column, columns] = if paired { [2, "n / 2u", "p[4] / 2u"] } else { [1, "n", "p[4]"] };
     for let i of weights..<bindings.len() {
@@ -4966,10 +5128,28 @@ ${segment_sums(true)}            }
         )};\n`);
     }
     epilogue.push_str(&steps_wgsl(op, op.steps.len() - 1, "        "));
+    // A row staged whole sums in the memory it was staged in, once no lane
+    // reads it, so that the two fit the workgroup's memory together.
+    let [declared, staged_once, chunk_staging, chunk_done, summing] = if staged > 0 {
+        [
+            `var<workgroup> xs: array<f32, ${i32::max(staged * chunk, QUANTIZED_LANES)}>;`,
+            `${staging}    workgroupBarrier();\n`,
+            "",
+            "",
+            "    workgroupBarrier();\n",
+        ];
+    } else {
+        [
+            `var<workgroup> sums: array<f32, ${rows * QUANTIZED_LANES}>;\nvar<workgroup> xs: array<f32, ${rows * chunk}>;`,
+            "",
+            staging,
+            "        workgroupBarrier();\n",
+            "",
+        ];
+    };
     return `${buffers_wgsl(words)}
 ${dequantizing_wgsl(bits, block, zero_points, zp, 17)}
-var<workgroup> sums: array<f32, ${rows * QUANTIZED_LANES}>;
-var<workgroup> xs: array<f32, ${rows * chunk}>;
+${declared}
 
 @compute @workgroup_size(${QUANTIZED_LANES})
 fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
@@ -4987,25 +5167,23 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
     let k_stride = bitcast<i32>(p[9]);
     let x_at = bitcast<i32>(p[7]) + i32(m0) * row_stride;
     let segments = p[5] * ${block / segment}u;
-    for (var c = 0u; c * ${lanes}u < segments; c++) {
-${staging}        workgroupBarrier();
-        let s = c * ${lanes}u + lane;
+${staged_once}    for (var c = 0u; c * ${lanes}u < segments; c++) {
+${chunk_staging}${chunk_done}        let s = c * ${lanes}u + lane;
         if s < segments && n < p[4] {
             let b = s / ${block / segment}u;
             let within = s % ${block / segment}u * ${segment_bytes}u;
             let scale = ${scale};
             let center = zero(n, b);
 ${sums}        }
-        workgroupBarrier();
-    }
-    for (var r = 0u; r < ${rows}u; r++) {
-        sums[r * ${QUANTIZED_LANES}u + lid] = acc[r];
+${chunk_done}    }
+${summing}    for (var r = 0u; r < ${rows}u; r++) {
+        ${sums_array}[r * ${QUANTIZED_LANES}u + lid] = acc[r];
     }
     workgroupBarrier();
     for (var half = ${lanes / 2}u; half > 0u; half >>= 1u) {
         if lane < half {
             for (var r = 0u; r < ${rows}u; r++) {
-                sums[r * ${QUANTIZED_LANES}u + lid] += sums[r * ${QUANTIZED_LANES}u + lid + half];
+                ${sums_array}[r * ${QUANTIZED_LANES}u + lid] += ${sums_array}[r * ${QUANTIZED_LANES}u + lid + half];
             }
         }
         workgroupBarrier();

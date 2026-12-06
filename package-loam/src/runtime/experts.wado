@@ -337,10 +337,20 @@ fn routed<affine G: Graph, E: Float, T, X>(
     experts: &Experts,
 ) -> Routing<G> with _ {
     let logits: G::Tensor<f32, [Picked, Pool]> = g.convert(&g.relabeled::<E, [T, X], [Picked, Pool]>(router));
-    let extents = g.extents_of(&logits);
+    return g.routing(&logits, experts.k, experts.normalized);
+}
+
+/// `Graph::routing`'s decomposition.
+pub fn decomposed_routing<affine G: Graph>(
+    g: &mut G,
+    logits: &G::Tensor<f32, [Picked, Pool]>,
+    k: i32,
+    normalized: bool,
+) -> Routing<G> with _ {
+    let extents = g.extents_of(logits);
     let positions: G::Tensor<i64, [Picked, Pool]> = g.iota(extents, 1);
     let none = full::<G, f32, [Picked, Pool]>(g, 0.0, extents);
-    let mut left = logits;
+    let mut left = *logits;
     let mut chosen = full::<G, bool, [Picked, Pool]>(g, false, extents);
     let mut hits: List<G::Tensor<bool, [Picked, Pool]>> = [];
     let mut picks: Option<G::Tensor<i64, [Tokens, ExpertPicks]>> = null;
@@ -348,7 +358,7 @@ fn routed<affine G: Graph, E: Float, T, X>(
     let unblocked = full::<G, f32, [Picked, Pool]>(g, 1.0, extents);
     let all_chosen = full::<G, bool, [Picked, Pool]>(g, true, extents);
     let row_blocked = full::<G, f32, [Picked, Pool]>(g, f32::NEG_INFINITY, [extents[0], 1]);
-    for let _ of 0..<experts.k {
+    for let _ of 0..<k {
         // Where every expert left has a logit of -inf, the first of them, so
         // that no expert is picked twice.
         let best: G::Tensor<i64, [Picked, Pool]> = g.arg_max(&left, 1);
@@ -370,8 +380,8 @@ fn routed<affine G: Graph, E: Float, T, X>(
         });
         hits.push(hit);
     }
-    let mut gates = g.select(&chosen, &softmax::<G, f32, [Picked, Pool]>(g, &logits, 1), &none);
-    if experts.normalized {
+    let mut gates = g.select(&chosen, &softmax::<G, f32, [Picked, Pool]>(g, logits, 1), &none);
+    if normalized {
         let total: G::Tensor<f32, [Picked]> = g.reduce(&gates, Binary::Add, 0.0, [1]);
         gates = g.binary(Binary::Divide, &gates, &g.broadcast_in_dim(&total, extents, [0]));
     }
