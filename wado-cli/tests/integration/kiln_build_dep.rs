@@ -411,6 +411,52 @@ export fn run() with Stdout {
     );
 }
 
+/// A dependency's registry generator is declared by a requirement, which the
+/// build resolves against the registry rather than refusing as an inline
+/// version: here the registry is unreachable, so the listing is what fails.
+#[test]
+fn a_dependency_generator_requirement_is_resolved() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let lib = root.join("lib");
+    fs::create_dir_all(lib.join("src")).unwrap();
+    fs::write(
+        lib.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"lib\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n\n\
+         [registries]\ndefault = \"oci://127.0.0.1:1\"\n\n\
+         [build-dependencies]\n\"acme:gen\" = { version = \"^1.0.0\" }\n",
+    )
+    .unwrap();
+    fs::write(lib.join("src/schema.idl"), "anything\n").unwrap();
+    fs::write(
+        lib.join("src/lib.wado"),
+        "use { greeting } from \"./schema.idl\" with { generator: { module: \"acme:gen\" } };\n\
+         pub fn hello() -> String { return greeting(); }\n",
+    )
+    .unwrap();
+    let app = root.join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"lib:lib\" = { path = \"../lib\" }\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        "use { hello } from \"lib:lib\";\nexport fn run() { let _ = hello(); }\n",
+    )
+    .unwrap();
+
+    wado_in(&app)
+        .args(["compile", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("listing versions of `acme:gen`"))
+        .stderr(predicate::str::contains("exact").not());
+}
+
 /// A generator package at `dir` whose one output says `greeting`.
 pub(crate) fn greeting_generator(dir: &Path, greeting: &str) {
     fs::create_dir_all(dir.join("src")).unwrap();

@@ -102,11 +102,26 @@ pub trait DependencyProvider: Send + Sync {
         directory: Option<&str>,
     ) -> impl Future<Output = Result<Manifest, ProviderError>> + Send;
 
-    /// Load a manifest from a local filesystem path.
+    /// The package the `path` dependency of the package in `directory` (`""`
+    /// for the root) of the repository at `url`, version `version` at `sha`,
+    /// names: its directory from the repository root, where the path reaches
+    /// in a checkout of that commit, symbolic links and submodules followed,
+    /// and its manifest. `None` where the path names a single file.
+    fn fetch_git_path_manifest(
+        &self,
+        url: &str,
+        version: &Version,
+        sha: &str,
+        directory: &str,
+        path: &str,
+    ) -> impl Future<Output = Result<Option<(String, Manifest)>, ProviderError>> + Send;
+
+    /// The package a local `path` names: the place it is read from, one
+    /// spelling however the path reaches it, and its manifest.
     fn load_path_manifest(
         &self,
         path: &str,
-    ) -> impl Future<Output = Result<Manifest, ProviderError>> + Send;
+    ) -> impl Future<Output = Result<(String, Manifest), ProviderError>> + Send;
 }
 
 /// In-memory implementation of [`DependencyProvider`] for testing.
@@ -208,10 +223,35 @@ impl Default for InMemoryDependencyProvider {
     }
 }
 
+/// `path` from `directory` of a repository, as a directory from its root (`""`
+/// for the root itself). `None` when it climbs out of the repository.
+fn repository_join(directory: &str, path: &str) -> Option<String> {
+    let joined = normalize_lexically(&format!("{directory}/{path}"));
+    (joined != ".." && !joined.starts_with("../")).then_some(joined)
+}
+
 // Inner map key combining a commit SHA with an optional subdirectory, so a
 // monorepo's per-directory manifests at one commit stay distinct.
 fn git_manifest_key(sha: &str, directory: Option<&str>) -> String {
     format!("{sha}\0{}", directory.unwrap_or(""))
+}
+
+impl InMemoryDependencyProvider {
+    fn git_manifest(
+        &self,
+        url: &str,
+        sha: &str,
+        directory: Option<&str>,
+    ) -> Result<Manifest, ProviderError> {
+        let key = git_manifest_key(sha, directory);
+        self.git_manifests
+            .get(url)
+            .and_then(|commits| commits.get(&key).cloned())
+            .ok_or_else(|| ProviderError::NotFound {
+                source: format!("{url}@{sha}"),
+                message: "manifest not found at commit".to_string(),
+            })
+    }
 }
 
 impl DependencyProvider for InMemoryDependencyProvider {
@@ -292,32 +332,65 @@ impl DependencyProvider for InMemoryDependencyProvider {
         sha: &str,
         directory: Option<&str>,
     ) -> impl Future<Output = Result<Manifest, ProviderError>> + Send {
-        let key = git_manifest_key(sha, directory);
-        let result = self
-            .git_manifests
-            .get(url)
-            .and_then(|commits| commits.get(&key).cloned())
-            .ok_or_else(|| ProviderError::NotFound {
+        std::future::ready(self.git_manifest(url, sha, directory))
+    }
+
+    /// Joins the path lexically: the in-memory repository has no links.
+    fn fetch_git_path_manifest(
+        &self,
+        url: &str,
+        _version: &Version,
+        sha: &str,
+        directory: &str,
+        path: &str,
+    ) -> impl Future<Output = Result<Option<(String, Manifest)>, ProviderError>> + Send {
+        let result = match repository_join(directory, path) {
+            None => Err(ProviderError::NotFound {
                 source: format!("{url}@{sha}"),
-                message: "manifest not found at commit".to_string(),
-            });
+                message: format!("path {path:?} leaves the repository"),
+            }),
+            Some(joined)
+                if std::path::Path::new(&joined).extension()
+                    == Some(std::ffi::OsStr::new("wado")) =>
+            {
+                Ok(None)
+            }
+            Some(joined) => self
+                .git_manifest(url, sha, (!joined.is_empty()).then_some(&*joined))
+                .map(|manifest| Some((joined, manifest))),
+        };
         std::future::ready(result)
     }
 
     fn load_path_manifest(
         &self,
         path: &str,
-    ) -> impl Future<Output = Result<Manifest, ProviderError>> + Send {
-        let result =
-            self.path_manifests
-                .get(path)
-                .cloned()
-                .ok_or_else(|| ProviderError::NotFound {
-                    source: path.to_string(),
-                    message: "path not found".to_string(),
-                });
+    ) -> impl Future<Output = Result<(String, Manifest), ProviderError>> + Send {
+        let result = self
+            .path_manifests
+            .get(path)
+            .map(|manifest| (normalize_lexically(path), manifest.clone()))
+            .ok_or_else(|| ProviderError::NotFound {
+                source: path.to_string(),
+                message: "path not found".to_string(),
+            });
         std::future::ready(result)
     }
+}
+
+/// `path` with each `name/..` folded away, as a directory with no links reads.
+fn normalize_lexically(path: &str) -> String {
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if segments.last().is_some_and(|last| *last != "..") => {
+                segments.pop();
+            }
+            _ => segments.push(segment),
+        }
+    }
+    segments.join("/")
 }
 
 #[cfg(test)]
@@ -491,7 +564,8 @@ version = "{version}"
             let mut provider = InMemoryDependencyProvider::new();
             provider.add_path_manifest("../shared", sample_manifest("shared", "0.2.0"));
 
-            let manifest = provider.load_path_manifest("../shared").await.unwrap();
+            let (directory, manifest) = provider.load_path_manifest("../shared").await.unwrap();
+            assert_eq!(directory, "../shared");
             let pkg = manifest.package.unwrap();
             assert_eq!(pkg.name, "shared");
             assert_eq!(pkg.version, "0.2.0");

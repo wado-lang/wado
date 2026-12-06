@@ -1,8 +1,8 @@
 //! `wado fetch` — download the project's dependencies.
 //!
-//! Resolves the dependency graph (like `wado update`, but without rewriting the
-//! lock), pulls each registry package's Component Model artifact, and checks
-//! out each git package with the submodules it reads.
+//! Resolves the dependency graph, keeping what the lock pins as a build keeps
+//! it, pulls each registry package's Component Model artifact, and checks out
+//! each git package with the submodules it reads.
 //!
 //! A registry dependency is a prebuilt component. At compile time the compiler
 //! resolves `use … from "ns:pkg"` to a fetched component and composes it in
@@ -15,17 +15,14 @@ use std::fmt::Write as _;
 use indexmap::IndexMap;
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{
-    fetch_build_dependencies, locked_generator_versions, resolve_build_dependencies,
-};
-use crate::cache::{component_path, generator_path};
+use crate::build_dep::{Generators, locked_generators, pull_generator, resolve_build_dependencies};
+use crate::dep_component::pull_component;
 use crate::git::materialize_package;
-use crate::manifest::{ProjectManifest, discover, emit_manifest_warnings};
-use crate::oci;
-use crate::registry::FilesystemProvider;
-use wado_host::atomic_write::write_atomic;
+use crate::manifest::LockScope;
+use crate::update::{resolve_scope, scope_lock_pins};
 use wado_host::sync::joined;
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, RootLock};
+use wado_manifest::{LockedPackage, Manifest};
 
 #[derive(Debug)]
 pub struct FetchOptions {}
@@ -53,17 +50,11 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<FetchOptions, CliExit> {
 }
 
 pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
-    let cwd = std::env::current_dir()
-        .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
-    let project = discover(&cwd, &Disk)
-        .map_err(CliExit::error)?
-        .ok_or_else(|| CliExit::error("no wado.toml found"))?;
-    emit_manifest_warnings(&project);
-
-    let provider = FilesystemProvider::new(project.root.clone());
-    let packages = wado_manifest::resolve(&project.manifest, &provider)
+    let scope = LockScope::of_current_dir().await?;
+    let pinned = scope_lock_pins(&scope.dir).map_err(CliExit::error)?;
+    let packages = resolve_scope(&scope, &pinned)
         .await
-        .map_err(|e| CliExit::error(format!("resolving dependencies: {e}")))?;
+        .map_err(CliExit::error)?;
 
     let mut count = 0;
     for package in &packages {
@@ -72,27 +63,21 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
         if package.integrity.is_some() {
             let (registry_url, coordinate, _name) = split_registry_id(&package.id)
                 .ok_or_else(|| CliExit::error(format!("unexpected lock id {:?}", package.id)))?;
-            let out = component_path(registry_url, coordinate, &package.version)
-                .map_err(CliExit::error)?;
-            if !out.is_file() {
-                let reference = oci::reference(registry_url, coordinate, &package.version)
-                    .map_err(|e| CliExit::error(format!("{}: {e}", package.id)))?;
-                let bytes = oci::pull_component(&reference).await.map_err(|e| {
-                    CliExit::error(format!("fetching {coordinate}@{}: {e}", package.version))
-                })?;
-                write_atomic(&out, &bytes)
-                    .map_err(|e| CliExit::error(format!("writing {}: {e}", out.display())))?;
-            }
-            eprintln!(
-                "Fetched {coordinate}@{} → {}",
-                package.version,
-                out.display()
-            );
+            let out = pull_component(
+                registry_url,
+                coordinate,
+                &package.version,
+                package.integrity.as_deref(),
+            )
+            .await
+            .map_err(CliExit::error)?;
+            eprintln!("Fetched {coordinate}@{} → {out}", package.version);
             count += 1;
         } else if let Some(sha) = &package.resolved_ref {
-            let url = split_git_id(&package.id)
-                .ok_or_else(|| CliExit::error(format!("unexpected lock id {:?}", package.id)))?
-                .to_string();
+            let url = package
+                .url
+                .clone()
+                .expect("the resolver records a git package's URL");
             let (version, sha) = (package.version.clone(), sha.clone());
             let directory = package.directory.clone();
             let url_for_msg = url.clone();
@@ -119,8 +104,9 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     // cannot be pre-fetched here (offline, missing registry) is a warning, not a
     // hard failure that would leave the just-fetched `[dependencies]` orphaned.
     // The `wado.lock` pin is preferred over a live version listing.
-    let locked = locked_generator_versions(&project.root, &Disk);
-    let generators = match fetch_generators(&project, &locked).await {
+    let locked = locked_generators(&RootLock::of(&scope.dir, &Disk));
+    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
+    let generators = match fetch_generators(&manifests, &locked).await {
         Ok(n) => n,
         Err(e) => {
             eprintln!("warning: skipping build-dependency pre-fetch: {e}");
@@ -136,13 +122,12 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
 /// cache; returns the number pulled. Separated so `run` can treat a failure as a
 /// non-fatal warning.
 async fn fetch_generators(
-    project: &ProjectManifest,
-    locked: &IndexMap<String, String>,
+    manifests: &[&Manifest],
+    locked: &IndexMap<String, LockedPackage>,
 ) -> Result<usize, String> {
-    let build_deps = resolve_build_dependencies(&project.manifest, locked).await?;
-    let generators = fetch_build_dependencies(&build_deps).await?;
+    let build_deps = resolve_build_dependencies(manifests, locked, Generators::All).await?;
     for dep in &build_deps {
-        let path = generator_path(&dep.registry_url, &dep.coordinate, &dep.version)?;
+        let path = pull_generator(dep).await?;
         eprintln!(
             "Fetched {}@{} (generator) → {}",
             dep.coordinate,
@@ -150,7 +135,7 @@ async fn fetch_generators(
             path.display()
         );
     }
-    Ok(generators)
+    Ok(build_deps.len())
 }
 
 /// Split a registry lock id `registry+<url>/<ns>:<pkg>` into its registry URL,
@@ -160,14 +145,6 @@ pub(crate) fn split_registry_id(id: &str) -> Option<(&str, &str, &str)> {
     let (registry_url, coordinate) = rest.rsplit_once('/')?;
     let (_namespace, name) = coordinate.split_once(':')?;
     Some((registry_url, coordinate, name))
-}
-
-/// The git URL of a git lock id `git+<url>/<coordinate>`. The coordinate is the
-/// trailing `ns:pkg` segment, so the final `/` splits the URL from it.
-pub(crate) fn split_git_id(id: &str) -> Option<&str> {
-    let rest = id.strip_prefix("git+")?;
-    let (url, _coordinate) = rest.rsplit_once('/')?;
-    Some(url)
 }
 
 #[cfg(test)]

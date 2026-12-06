@@ -3,7 +3,8 @@
 //! Resolution is two phases. An async *prefetch* crawls the graph through the
 //! [`DependencyProvider`] — listing candidate versions and fetching the manifest
 //! of every version in range — and records the facts in memory. A sync *solve*
-//! then runs `PubGrub` ([`pubgrub::OfflineDependencyProvider`]) over that in-memory
+//! then runs `PubGrub` ([`pubgrub::OfflineDependencyProvider`], trying a lock's
+//! pin before the newest candidate) over that in-memory
 //! graph, which backtracks to find a set of versions satisfying every constraint
 //! (or reports a precise derivation when none exists). Because `PubGrub` explores
 //! multiple candidate versions, the prefetch fetches metadata for every in-range
@@ -13,17 +14,18 @@
 //! (traversed, never locked, per the WEP); `workspace` is not resolved yet.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::convert::Infallible;
 use std::fmt;
 
 use indexmap::IndexMap;
 use pubgrub::{
-    DefaultStringReporter, OfflineDependencyProvider, PubGrubError, Ranges, Reporter,
-    resolve as pubgrub_solve,
+    DefaultStringReporter, Dependencies, DependencyProvider as Solver, OfflineDependencyProvider,
+    PackageResolutionStatistics, PubGrubError, Ranges, Reporter, resolve as pubgrub_solve,
 };
 
-use crate::dependency::registry_lock_id;
+use crate::dependency::{git_lock_id, registry_lock_id};
 use crate::lockfile::LockedPackage;
-use crate::manifest::{Dependency, DependencySource, GitPin, Manifest, registry_url};
+use crate::manifest::{Dependency, DependencySource, GitPin, Manifest, Package, registry_url};
 use crate::provider::{DependencyProvider, ProviderError};
 use crate::version::{Version, VersionSpecifier};
 
@@ -46,6 +48,34 @@ pub enum ResolveError {
     /// derivation-chain explanation of the conflict.
     NoSolution {
         report: String,
+    },
+    /// The packages resolved together declare one git package, however its
+    /// URL is spelled, at pins that choose different commits: one package
+    /// takes one commit.
+    GitPinConflict {
+        id: String,
+        first: GitPin,
+        second: GitPin,
+    },
+    /// Packages that take each other by path, the first again last: a
+    /// package graph is acyclic.
+    PathCycle {
+        chain: Vec<String>,
+    },
+    /// Two directories declare one package: one package is one directory.
+    PackageClaimedTwice {
+        package: String,
+        first: String,
+        second: String,
+    },
+    /// The registry tag of a version a lock pins names another manifest than
+    /// the lock records: the tag was republished, and only `wado update` takes
+    /// what it names now.
+    DigestMoved {
+        id: String,
+        version: String,
+        locked: String,
+        now: String,
     },
 }
 
@@ -74,22 +104,118 @@ impl fmt::Display for ResolveError {
             ResolveError::NoSolution { report } => {
                 write!(f, "dependency resolution failed:\n{report}")
             }
+            ResolveError::GitPinConflict { id, first, second } => write!(
+                f,
+                "{id} is declared at {first} and at {second}; one package takes one pin"
+            ),
+            ResolveError::PathCycle { chain } => write!(
+                f,
+                "cyclic dependency detected: {}",
+                chain.join(" depends on ")
+            ),
+            ResolveError::PackageClaimedTwice {
+                package,
+                first,
+                second,
+            } => write!(
+                f,
+                "{package} is declared by {first} and by {second}; one package is one directory"
+            ),
+            ResolveError::DigestMoved {
+                id,
+                version,
+                locked,
+                now,
+            } => write!(
+                f,
+                "{id}@{version} names {now} now, but `wado.lock` pins {locked}: the tag was \
+                 republished; run `wado update` to take it"
+            ),
         }
     }
 }
 
 impl std::error::Error for ResolveError {}
 
+impl ResolveError {
+    /// Whether this failure, met reading one candidate, is a fact of that
+    /// candidate rather than of the way to it: absent from its source, or
+    /// declaring what cannot resolve. A network or disk failure says nothing
+    /// of the candidate, so it is never a reason to pass it over.
+    fn unusable_candidate(&self) -> bool {
+        match self {
+            ResolveError::Provider(e) => match e {
+                ProviderError::NotFound { .. } | ProviderError::InvalidManifest { .. } => true,
+                ProviderError::NetworkError { .. } | ProviderError::IoError { .. } => false,
+            },
+            ResolveError::NoRegistry { .. }
+            | ResolveError::InvalidRequirement { .. }
+            | ResolveError::UnsupportedSource { .. }
+            | ResolveError::PathCycle { .. }
+            | ResolveError::PackageClaimedTwice { .. } => true,
+            ResolveError::DigestMoved { .. } => false,
+            ResolveError::NoSolution { .. } | ResolveError::GitPinConflict { .. } => {
+                unreachable!("reading a candidate solves nothing")
+            }
+        }
+    }
+}
+
 /// `PubGrub` package identity: our lock id string (`registry+…` / `git+…`), plus a
 /// synthetic root.
 const ROOT: &str = "@root";
-fn root_version() -> Version {
-    Version::new(0, 0, 0)
+fn root_version() -> Candidate {
+    Candidate::Release(Version::new(0, 0, 0))
 }
 
-/// A dependency edge: the child's lock id and the constraint on it. `None` is an
-/// unconstrained edge — a git `ref` pin, which resolves to a single version.
-type Edge = (String, Option<VersionSpecifier>);
+/// What the solver picks of a package.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Candidate {
+    /// A registry version, or a git tag.
+    Release(Version),
+    /// The package version at the commit `git_ref` names. Each ref is a
+    /// candidate of its own, as [`GitPin::agrees_with`] judges two
+    /// declarations, so two refs conflict even where they name one commit.
+    Ref { version: Version, git_ref: String },
+}
+
+impl Candidate {
+    fn version(&self) -> &Version {
+        match self {
+            Candidate::Release(version) | Candidate::Ref { version, .. } => version,
+        }
+    }
+}
+
+impl fmt::Display for Candidate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Candidate::Release(version) => write!(f, "{version}"),
+            Candidate::Ref { version, git_ref } => write!(f, "{version} at ref {git_ref}"),
+        }
+    }
+}
+
+/// What a dependency edge asks of the package it names.
+#[derive(Clone)]
+enum Want {
+    /// A version: of a registry package, or among a git package's tags.
+    Version(VersionSpecifier),
+    /// The commit a git ref names, as [`Candidate::Ref`].
+    Ref(String),
+}
+
+impl Want {
+    fn pin(&self) -> GitPin {
+        match self {
+            Want::Version(spec) => GitPin::Version(spec.to_string()),
+            Want::Ref(git_ref) => GitPin::Ref(git_ref.clone()),
+        }
+    }
+}
+
+/// A dependency edge: the child's lock id and what is asked of it.
+type Edge = (String, Want);
 
 /// How to fetch a package's versions and manifests.
 #[derive(Clone)]
@@ -100,9 +226,38 @@ enum Fetch {
     },
     Git {
         url: String,
-        pin: GitPin,
         directory: Option<String>,
     },
+}
+
+/// The version an existing lock pins a package at, and for a git package the
+/// commit.
+struct Pin {
+    version: Version,
+    sha: Option<String>,
+    /// The ref `sha` is the commit of, where a ref made the pin.
+    git_ref: Option<String>,
+    /// For a registry package, the digest of the manifest it was pulled by.
+    integrity: Option<String>,
+}
+
+/// Where a manifest was read from, which is what its `path` dependencies are
+/// relative to.
+#[derive(Clone)]
+enum Base {
+    /// A directory on disk, relative to the root manifest's; `""` is that one.
+    Local(String),
+    /// A directory of a repository at a commit, the package version it holds;
+    /// `""` is the repository root.
+    Git {
+        url: String,
+        version: Version,
+        sha: String,
+        directory: String,
+    },
+    /// A registry package: its component already holds the code of every
+    /// library it reaches by `path`, so those name nothing to resolve.
+    Registry,
 }
 
 /// A resolved `(id, version)`'s facts, used to emit its [`LockedPackage`] and its
@@ -112,6 +267,7 @@ struct VerData {
     edges: Vec<Edge>,
     world: IndexMap<String, String>,
     integrity: Option<String>,
+    url: Option<String>,
     resolved_ref: Option<String>,
     directory: Option<String>,
 }
@@ -120,38 +276,105 @@ pub async fn resolve(
     manifest: &Manifest,
     provider: &impl DependencyProvider,
 ) -> Result<Vec<LockedPackage>, ResolveError> {
-    let mut crawl = Crawl::new(provider);
+    resolve_graph(&[(manifest, "")], &[], &[], provider).await
+}
+
+/// Resolve `manifest` as [`resolve`] does, keeping each package `pinned` at
+/// the version, and for a git package the commit, it pins wherever a solution
+/// can: what a lock pins already, which a build adds to rather than moves. A
+/// pin no solution holds, or whose version is not one, pins nothing.
+pub async fn resolve_pinned(
+    manifest: &Manifest,
+    pinned: &[LockedPackage],
+    provider: &impl DependencyProvider,
+) -> Result<Vec<LockedPackage>, ResolveError> {
+    resolve_graph(&[(manifest, "")], pinned, &[], provider).await
+}
+
+/// Resolve `manifest` as [`resolve_pinned`] does, where each package `taken`
+/// is held at the version, and for a git package the commit or ref, it holds:
+/// what one build took already, which a later resolution of that build keeps
+/// or fails.
+pub async fn resolve_keeping(
+    manifest: &Manifest,
+    pinned: &[LockedPackage],
+    taken: &[LockedPackage],
+    provider: &impl DependencyProvider,
+) -> Result<Vec<LockedPackage>, ResolveError> {
+    resolve_graph(&[(manifest, "")], pinned, taken, provider).await
+}
+
+/// Resolve `roots` as one graph, so every package they reach takes one
+/// version: the members of a workspace, which one lock pins. Each root is a
+/// manifest and its directory, relative to the one the provider reads paths
+/// from. What is `pinned` stays where a solution can keep it, as
+/// [`resolve_pinned`] keeps it.
+pub async fn resolve_together(
+    roots: &[(&Manifest, &str)],
+    pinned: &[LockedPackage],
+    provider: &impl DependencyProvider,
+) -> Result<Vec<LockedPackage>, ResolveError> {
+    resolve_graph(roots, pinned, &[], provider).await
+}
+
+async fn resolve_graph(
+    roots: &[(&Manifest, &str)],
+    pinned: &[LockedPackage],
+    taken: &[LockedPackage],
+    provider: &impl DependencyProvider,
+) -> Result<Vec<LockedPackage>, ResolveError> {
+    let mut crawl = Crawl::new(provider, pinned, taken);
 
     // Root edges: `[dependencies]` are runtime, `[dev-dependencies]` dev-only.
-    let root_edges = crawl
-        .expand(&manifest.dependencies, &manifest.registries, "")
-        .await?;
-    let dev_edges = crawl
-        .expand(&manifest.dev_dependencies, &manifest.registries, "")
-        .await?;
+    let mut root_edges = Vec::new();
+    let mut dev_edges = Vec::new();
+    for (manifest, dir) in roots {
+        let base = Base::Local((*dir).to_string());
+        root_edges.extend(
+            crawl
+                .expand(&manifest.dependencies, &manifest.registries, base.clone())
+                .await?,
+        );
+        dev_edges.extend(
+            crawl
+                .expand(&manifest.dev_dependencies, &manifest.registries, base)
+                .await?,
+        );
+    }
     let nondev_roots: BTreeSet<String> = root_edges.iter().map(|(id, _)| id.clone()).collect();
 
+    crawl.enqueue(&root_edges, Reach::Root);
+    crawl.enqueue(&dev_edges, Reach::Root);
     crawl.run().await?;
 
-    let mut dp: OfflineDependencyProvider<String, Ranges<Version>> =
-        OfflineDependencyProvider::new();
     let mut all_root_edges = root_edges;
     all_root_edges.extend(dev_edges);
-    dp.add_dependencies(
+    if let Some(conflict) = crawl.git_pin_conflict(&all_root_edges) {
+        return Err(conflict);
+    }
+    let mut dp = PinsFirst {
+        graph: OfflineDependencyProvider::new(),
+        pins: crawl.preferred(),
+    };
+    dp.graph.add_dependencies(
         ROOT.to_string(),
         root_version(),
         crawl.ranges(&all_root_edges),
     );
     for (id, versions) in &crawl.data {
         for (version, data) in versions {
-            dp.add_dependencies(id.clone(), version.clone(), crawl.ranges(&data.edges));
+            dp.graph
+                .add_dependencies(id.clone(), version.clone(), crawl.ranges(&data.edges));
         }
     }
 
-    let solution = pubgrub_solve(&dp, ROOT.to_string(), root_version()).map_err(solve_error)?;
-    let selected: BTreeMap<String, Version> =
+    let solution = pubgrub_solve(&dp, ROOT.to_string(), root_version())
+        .map_err(|err| solve_error(err, &crawl.unusable))?;
+    let selected: BTreeMap<String, Candidate> =
         solution.into_iter().filter(|(id, _)| id != ROOT).collect();
-
+    if let Some(moved) = crawl.digest_moved(&selected) {
+        return Err(moved);
+    }
     Ok(crawl.to_locked(&selected, &nondev_roots))
 }
 
@@ -159,43 +382,117 @@ struct Crawl<'p, P> {
     provider: &'p P,
     /// Fetch descriptor per id (first declaration wins).
     sources: BTreeMap<String, Fetch>,
-    /// Listed candidate versions per id.
+    /// What an existing lock pins, per id.
+    pins: BTreeMap<String, Pin>,
+    /// Listed candidate versions per id: a registry package's, or a git
+    /// package's tags.
     versions: BTreeMap<String, Vec<Version>>,
-    /// Git tag/ref → commit SHA per id.
-    shas: BTreeMap<String, BTreeMap<Version, String>>,
-    /// Fetched facts: id → version → data.
-    data: BTreeMap<String, BTreeMap<Version, VerData>>,
-    /// `(id, version)` already fetched, so a broader requirement only fetches the delta.
-    fetched: BTreeSet<(String, Version)>,
-    /// Pending `(id, requirement)` fetch requests.
-    queue: VecDeque<Edge>,
+    /// The candidate each `(id, ref)` names.
+    refs: BTreeMap<(String, String), Candidate>,
+    /// Git candidate → commit SHA per id.
+    shas: BTreeMap<String, BTreeMap<Candidate, String>>,
+    /// Fetched facts: id → candidate → data.
+    data: BTreeMap<String, BTreeMap<Candidate, VerData>>,
+    /// `(id, candidate)` already fetched, so a broader requirement only fetches the delta.
+    fetched: BTreeSet<(String, Candidate)>,
+    /// Why each candidate left out of `data` cannot be used, reported when no
+    /// solution remains without it.
+    unusable: Vec<ResolveError>,
+    /// Pending `(id, requirement)` fetch requests, and who asks for each.
+    queue: VecDeque<(Edge, Reach)>,
+    /// The candidate per id the build took already, which every solution
+    /// holds.
+    held: BTreeMap<String, Candidate>,
+}
+
+/// Who asks for an edge: what every solution takes, or a candidate the
+/// solver may leave out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    Root,
+    Candidate,
 }
 
 impl<'p, P: DependencyProvider> Crawl<'p, P> {
-    fn new(provider: &'p P) -> Self {
+    fn new(provider: &'p P, pinned: &[LockedPackage], taken: &[LockedPackage]) -> Self {
+        let held = taken
+            .iter()
+            .map(|package| {
+                let version =
+                    Version::parse(&package.version).expect("a package a build took has a version");
+                let candidate = match &package.git_ref {
+                    Some(git_ref) => Candidate::Ref {
+                        version,
+                        git_ref: git_ref.clone(),
+                    },
+                    None => Candidate::Release(version),
+                };
+                (package.id.clone(), candidate)
+            })
+            .collect();
+        let mut pins = BTreeMap::new();
+        for package in pinned {
+            if let Ok(version) = Version::parse(&package.version) {
+                pins.entry(package.id.clone()).or_insert(Pin {
+                    version,
+                    sha: package.resolved_ref.clone(),
+                    git_ref: package.git_ref.clone(),
+                    integrity: package.integrity.clone(),
+                });
+            }
+        }
         Self {
             provider,
             sources: BTreeMap::new(),
+            pins,
             versions: BTreeMap::new(),
+            refs: BTreeMap::new(),
             shas: BTreeMap::new(),
             data: BTreeMap::new(),
             fetched: BTreeSet::new(),
+            unusable: Vec::new(),
             queue: VecDeque::new(),
+            held,
         }
     }
 
-    /// Expand a manifest's dependency table into edges, flattening path deps into
-    /// their declarer and enqueueing registry/git deps for crawling.
+    /// Expand a manifest's dependency table into edges, flattening path deps
+    /// into their declarer, and register where each package it names is
+    /// fetched from, first come first kept. A table that fails registers
+    /// nothing: the candidate declaring it is passed over, and a source only
+    /// it named must not stand in for another candidate's.
     async fn expand(
         &mut self,
         deps: &IndexMap<String, Dependency>,
         registries: &IndexMap<String, String>,
-        base: &str,
+        base: Base,
+    ) -> Result<Vec<Edge>, ResolveError> {
+        let mut sources = BTreeMap::new();
+        let edges = self
+            .expand_staged(deps, registries, base, &mut sources)
+            .await?;
+        for (id, source) in sources {
+            self.sources.entry(id).or_insert(source);
+        }
+        Ok(edges)
+    }
+
+    async fn expand_staged(
+        &self,
+        deps: &IndexMap<String, Dependency>,
+        registries: &IndexMap<String, String>,
+        base: Base,
+        sources: &mut BTreeMap<String, Fetch>,
     ) -> Result<Vec<Edge>, ResolveError> {
         let mut edges = Vec::new();
-        // Path deps flatten in; a stack avoids async recursion.
-        let mut stack = vec![(deps.clone(), registries.clone(), base.to_string())];
-        while let Some((deps, registries, base)) = stack.pop() {
+        // Path deps flatten in; a stack avoids async recursion. A package
+        // reached twice is flattened once, and the packages each one takes by
+        // path are kept to find a cycle once the walk ends.
+        let mut flattened = BTreeSet::new();
+        let mut directory_of: BTreeMap<String, String> = BTreeMap::new();
+        let mut takes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut stack = vec![(deps.clone(), registries.clone(), base, None::<String>)];
+        while let Some((deps, registries, base, declarer)) = stack.pop() {
             for (key, dep) in &deps {
                 match &dep.source {
                     DependencySource::Registry {
@@ -208,39 +505,57 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                             .ok_or_else(|| ResolveError::NoRegistry { dep: key.clone() })?;
                         let spec = parse_req(key, version)?;
                         let id = registry_lock_id(&url, package);
-                        self.sources.entry(id.clone()).or_insert(Fetch::Registry {
+                        sources.entry(id.clone()).or_insert(Fetch::Registry {
                             url,
                             package: package.clone(),
                         });
-                        edges.push((id.clone(), Some(spec.clone())));
-                        self.queue.push_back((id, Some(spec)));
+                        edges.push((id, Want::Version(spec)));
                     }
                     DependencySource::Git {
                         url,
                         pin,
                         directory,
                     } => {
-                        let id = format!("git+{url}/{key}");
-                        let req = match pin {
-                            GitPin::Version(v) => Some(parse_req(key, v)?),
-                            GitPin::Ref(_) => None,
+                        let id = git_lock_id(url, directory.as_deref());
+                        let want = match pin {
+                            GitPin::Version(v) => Want::Version(parse_req(key, v)?),
+                            GitPin::Ref(git_ref) => Want::Ref(git_ref.clone()),
                         };
-                        self.sources.entry(id.clone()).or_insert(Fetch::Git {
+                        sources.entry(id.clone()).or_insert(Fetch::Git {
                             url: url.clone(),
-                            pin: pin.clone(),
                             directory: directory.clone(),
                         });
-                        edges.push((id.clone(), req.clone()));
-                        self.queue.push_back((id, req));
+                        edges.push((id, want));
                     }
                     DependencySource::Path { path, .. } => {
-                        let dep_path = join_base(&base, path);
-                        let m = self
-                            .provider
-                            .load_path_manifest(&dep_path)
-                            .await
-                            .map_err(ResolveError::Provider)?;
-                        stack.push((m.dependencies, m.registries, dep_path));
+                        let Some((m, dep_base, directory)) =
+                            self.path_manifest(&base, path).await?
+                        else {
+                            continue;
+                        };
+                        let taken = m
+                            .package
+                            .as_ref()
+                            .map_or_else(|| directory.clone(), Package::coordinate);
+                        let first = directory_of
+                            .entry(taken.clone())
+                            .or_insert_with(|| directory.clone());
+                        if *first != directory {
+                            return Err(ResolveError::PackageClaimedTwice {
+                                package: taken,
+                                first: first.clone(),
+                                second: directory,
+                            });
+                        }
+                        if let Some(declarer) = &declarer {
+                            takes
+                                .entry(declarer.clone())
+                                .or_default()
+                                .insert(taken.clone());
+                        }
+                        if flattened.insert(taken.clone()) {
+                            stack.push((m.dependencies, m.registries, dep_base, Some(taken)));
+                        }
                     }
                     DependencySource::Workspace => {
                         return Err(ResolveError::UnsupportedSource {
@@ -251,131 +566,326 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 }
             }
         }
-        Ok(edges)
+        match path_cycle(&takes) {
+            Some(chain) => Err(ResolveError::PathCycle { chain }),
+            None => Ok(edges),
+        }
     }
 
-    /// Drain the queue: list each id's versions and fetch the manifest of every
-    /// version in the requesting requirement's range.
+    /// The manifest a path dependency on `path` names from `base`, the base
+    /// its own path dependencies are relative to, and the directory it is
+    /// read from, however the path spells it. `None` where it has no
+    /// dependencies to resolve.
+    async fn path_manifest(
+        &self,
+        base: &Base,
+        path: &str,
+    ) -> Result<Option<(Manifest, Base, String)>, ResolveError> {
+        match base {
+            Base::Local(dir) => {
+                let dep_path = join_base(dir, path);
+                let (directory, m) = self
+                    .provider
+                    .load_path_manifest(&dep_path)
+                    .await
+                    .map_err(ResolveError::Provider)?;
+                Ok(Some((m, Base::Local(dep_path), directory)))
+            }
+            Base::Git {
+                url,
+                version,
+                sha,
+                directory,
+            } => {
+                let reached = self
+                    .provider
+                    .fetch_git_path_manifest(url, version, sha, directory, path)
+                    .await
+                    .map_err(ResolveError::Provider)?;
+                Ok(reached.map(|(directory, m)| {
+                    let reached_at = format!("{url}@{sha}#{directory}");
+                    let dep_base = Base::Git {
+                        url: url.clone(),
+                        version: version.clone(),
+                        sha: sha.clone(),
+                        directory,
+                    };
+                    (m, dep_base, reached_at)
+                }))
+            }
+            Base::Registry => Ok(None),
+        }
+    }
+
+    fn enqueue(&mut self, edges: &[Edge], reach: Reach) {
+        self.queue
+            .extend(edges.iter().map(|edge| (edge.clone(), reach)));
+    }
+
+    /// Drain the queue: fetch the manifest of every candidate an edge asks
+    /// for, listing an id's versions first where it asks for one. What cannot
+    /// be used is left out, for the solver to take another, unless a root
+    /// asks for it and nothing else can stand in: a ref names one candidate.
+    /// A candidate's edges are queued only once it is fetched whole.
     async fn run(&mut self) -> Result<(), ResolveError> {
-        while let Some((id, req)) = self.queue.pop_front() {
-            self.ensure_versions(&id).await?;
-            let in_range: Vec<Version> = match &req {
-                Some(spec) => self.versions[&id]
-                    .iter()
-                    .filter(|v| spec.matches(v))
-                    .cloned()
-                    .collect(),
-                None => self.versions[&id].clone(),
-            };
-            for version in in_range {
-                if !self.fetched.insert((id.clone(), version.clone())) {
+        while let Some(((id, want), reach)) = self.queue.pop_front() {
+            let in_range = match self.candidates(&id, &want).await {
+                Ok(in_range) => in_range,
+                Err(e) if reach == Reach::Candidate && e.unusable_candidate() => {
+                    self.unusable.push(e);
                     continue;
                 }
-                let data = self.fetch_verdata(&id, &version).await?;
-                self.data
-                    .entry(id.clone())
-                    .or_default()
-                    .insert(version, data);
+                Err(e) => return Err(e),
+            };
+            for candidate in in_range {
+                if !self.fetched.insert((id.clone(), candidate.clone())) {
+                    continue;
+                }
+                match self.fetch_verdata(&id, &candidate).await {
+                    Ok(data) => {
+                        self.enqueue(&data.edges, Reach::Candidate);
+                        self.data
+                            .entry(id.clone())
+                            .or_default()
+                            .insert(candidate, data);
+                    }
+                    Err(e)
+                        if (reach == Reach::Candidate
+                            || matches!(candidate, Candidate::Release(_)))
+                            && e.unusable_candidate() =>
+                    {
+                        self.unusable.push(e);
+                    }
+                    Err(e) => return Err(e),
+                }
             }
         }
         Ok(())
     }
 
-    /// List a package's candidate versions once, recording git SHAs.
+    /// The candidates `want` admits of `id`.
+    async fn candidates(&mut self, id: &str, want: &Want) -> Result<Vec<Candidate>, ResolveError> {
+        Ok(match want {
+            Want::Version(spec) => {
+                self.ensure_versions(id).await?;
+                self.versions[id]
+                    .iter()
+                    .filter(|v| spec.matches(v))
+                    .cloned()
+                    .map(Candidate::Release)
+                    .collect()
+            }
+            Want::Ref(git_ref) => vec![self.ensure_ref(id, git_ref).await?],
+        })
+    }
+
+    /// List a package's candidate versions once, recording git SHAs. A pin is
+    /// a candidate at the commit it holds, listed or not.
     async fn ensure_versions(&mut self, id: &str) -> Result<(), ResolveError> {
         if self.versions.contains_key(id) {
             return Ok(());
         }
         let source = self.sources[id].clone();
-        match source {
-            Fetch::Registry { url, package } => {
-                let versions = self
-                    .provider
-                    .list_registry_versions(&url, &package)
-                    .await
-                    .map_err(ResolveError::Provider)?;
-                self.versions.insert(id.to_string(), versions);
-            }
-            Fetch::Git {
-                url,
-                pin,
-                directory,
-            } => match pin {
-                GitPin::Version(_) => {
-                    let tags = self
-                        .provider
-                        .list_git_tags(&url)
-                        .await
-                        .map_err(ResolveError::Provider)?;
-                    let mut versions = Vec::new();
-                    let mut shas = BTreeMap::new();
-                    for tag in tags {
-                        shas.insert(tag.version.clone(), tag.sha);
-                        versions.push(tag.version);
-                    }
-                    self.shas.insert(id.to_string(), shas);
-                    self.versions.insert(id.to_string(), versions);
-                }
-                GitPin::Ref(git_ref) => {
-                    let sha = self
-                        .provider
-                        .resolve_git_ref(&url, &git_ref)
-                        .await
-                        .map_err(ResolveError::Provider)?;
-                    let manifest = self
-                        .provider
-                        .fetch_git_manifest(&url, &sha, directory.as_deref())
-                        .await
-                        .map_err(ResolveError::Provider)?;
-                    let version = package_version(&manifest);
-                    self.shas
-                        .insert(id.to_string(), BTreeMap::from([(version.clone(), sha)]));
-                    self.versions.insert(id.to_string(), vec![version]);
-                }
-            },
+        let pinned = self
+            .holdable_pin(id, &source)
+            .map(|pin| (pin.version.clone(), pin.sha.clone()));
+        let mut candidates = match source {
+            Fetch::Registry { url, package } => self
+                .provider
+                .list_registry_versions(&url, &package)
+                .await
+                .map_err(ResolveError::Provider)?
+                .into_iter()
+                .map(|version| (version, None))
+                .collect(),
+            Fetch::Git { url, .. } => self
+                .provider
+                .list_git_tags(&url)
+                .await
+                .map_err(ResolveError::Provider)?
+                .into_iter()
+                .map(|tag| (tag.version, Some(tag.sha)))
+                .collect::<Vec<_>>(),
+        };
+        if let Some((version, sha)) = pinned {
+            candidates.retain(|(listed, _)| *listed != version);
+            candidates.push((version, sha));
         }
+        let mut versions = Vec::new();
+        for (version, sha) in candidates {
+            if let Some(sha) = sha {
+                self.shas
+                    .entry(id.to_string())
+                    .or_default()
+                    .insert(Candidate::Release(version.clone()), sha);
+            }
+            versions.push(version);
+        }
+        self.versions.insert(id.to_string(), versions);
         Ok(())
     }
 
-    /// Fetch one `(id, version)`'s manifest and record its edges + lock facts.
+    /// What the lock pins `id`, from `source`, at: a registry version, or a git
+    /// release at the commit the lock names. A ref's pin names no release: the
+    /// commit a ref named need not be the one its version's tag names.
+    fn holdable_pin(&self, id: &str, source: &Fetch) -> Option<&Pin> {
+        let pin = self.pins.get(id)?;
+        match source {
+            Fetch::Registry { .. } => Some(pin),
+            Fetch::Git { .. } => (pin.sha.is_some() && pin.git_ref.is_none()).then_some(pin),
+        }
+    }
+
+    /// The candidate the solver tries first per package: the one the lock
+    /// pins, so a solution keeps every pin it can.
+    fn preferred(&self) -> BTreeMap<String, Candidate> {
+        self.sources
+            .iter()
+            .filter_map(|(id, source)| {
+                let pin = self.holdable_pin(id, source)?;
+                Some((id.clone(), Candidate::Release(pin.version.clone())))
+            })
+            .collect()
+    }
+
+    /// The candidate `git_ref` of the git package `id` names, recording its
+    /// SHA. The ref names the commit a pin holds where that ref made the pin.
+    async fn ensure_ref(&mut self, id: &str, git_ref: &str) -> Result<Candidate, ResolveError> {
+        let key = (id.to_string(), git_ref.to_string());
+        if let Some(candidate) = self.refs.get(&key) {
+            return Ok(candidate.clone());
+        }
+        let Fetch::Git { url, directory } = self.sources[id].clone() else {
+            unreachable!("a ref names a git package");
+        };
+        let (version, sha) = if let Some(Pin {
+            version,
+            sha: Some(sha),
+            git_ref: Some(pinned_by),
+            ..
+        }) = self.pins.get(id)
+            && pinned_by == git_ref
+        {
+            (version.clone(), sha.clone())
+        } else {
+            let sha = self
+                .provider
+                .resolve_git_ref(&url, git_ref)
+                .await
+                .map_err(ResolveError::Provider)?;
+            let manifest = self
+                .provider
+                .fetch_git_manifest(&url, &sha, directory.as_deref())
+                .await
+                .map_err(ResolveError::Provider)?;
+            (package_version(&manifest), sha)
+        };
+        let candidate = Candidate::Ref {
+            version,
+            git_ref: git_ref.to_string(),
+        };
+        self.shas
+            .entry(id.to_string())
+            .or_default()
+            .insert(candidate.clone(), sha);
+        self.refs.insert(key, candidate.clone());
+        Ok(candidate)
+    }
+
+    /// Two of `edges`, the roots' and so built together, that declare one git
+    /// package by pins that disagree ([`GitPin::agrees_with`]).
+    fn git_pin_conflict(&self, edges: &[Edge]) -> Option<ResolveError> {
+        for (i, (id, first)) in edges.iter().enumerate() {
+            for (other, second) in &edges[i + 1..] {
+                let (first, second) = (first.pin(), second.pin());
+                if other == id
+                    && matches!(self.sources[id], Fetch::Git { .. })
+                    && !first.agrees_with(&second)
+                {
+                    return Some(ResolveError::GitPinConflict {
+                        id: id.clone(),
+                        first,
+                        second,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    /// A registry package `selected` at its locked version, whose tag now names
+    /// another digest than the lock records.
+    fn digest_moved(&self, selected: &BTreeMap<String, Candidate>) -> Option<ResolveError> {
+        selected.iter().find_map(|(id, candidate)| {
+            let Pin {
+                version,
+                integrity: Some(locked),
+                ..
+            } = self.pins.get(id)?
+            else {
+                return None;
+            };
+            let now = self.data[id][candidate].integrity.as_ref()?;
+            (version == candidate.version() && locked != now).then(|| ResolveError::DigestMoved {
+                id: id.clone(),
+                version: version.to_string(),
+                locked: locked.clone(),
+                now: now.clone(),
+            })
+        })
+    }
+
+    /// Fetch one `(id, candidate)`'s manifest and record its edges + lock facts.
     async fn fetch_verdata(
         &mut self,
         id: &str,
-        version: &Version,
+        candidate: &Candidate,
     ) -> Result<VerData, ResolveError> {
         let source = self.sources[id].clone();
         match source {
             Fetch::Registry { url, package } => {
                 let info = self
                     .provider
-                    .fetch_registry_package(&url, &package, version)
+                    .fetch_registry_package(&url, &package, candidate.version())
                     .await
                     .map_err(ResolveError::Provider)?;
                 let edges = self
-                    .expand(&info.manifest.dependencies, &info.manifest.registries, "")
+                    .expand(
+                        &info.manifest.dependencies,
+                        &info.manifest.registries,
+                        Base::Registry,
+                    )
                     .await?;
                 Ok(VerData {
                     edges,
                     world: world_of(&info.manifest),
                     integrity: Some(info.integrity),
+                    url: None,
                     resolved_ref: None,
                     directory: None,
                 })
             }
             Fetch::Git { url, directory, .. } => {
-                let sha = self.shas[id][version].clone();
+                let sha = self.shas[id][candidate].clone();
                 let manifest = self
                     .provider
                     .fetch_git_manifest(&url, &sha, directory.as_deref())
                     .await
                     .map_err(ResolveError::Provider)?;
+                let base = Base::Git {
+                    url: url.clone(),
+                    version: candidate.version().clone(),
+                    sha: sha.clone(),
+                    directory: directory.clone().unwrap_or_default(),
+                };
                 let edges = self
-                    .expand(&manifest.dependencies, &manifest.registries, "")
+                    .expand(&manifest.dependencies, &manifest.registries, base)
                     .await?;
                 Ok(VerData {
                     edges,
                     world: world_of(&manifest),
                     integrity: None,
+                    url: Some(url),
                     resolved_ref: Some(sha),
                     directory,
                 })
@@ -384,24 +894,11 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     }
 
     /// Convert edges into `PubGrub` `(id, Ranges)` constraints, intersecting
-    /// duplicate edges to the same id. A range is the union of the child's
-    /// candidate versions matching the requirement (an unconstrained edge is
-    /// `full`), so it is exact against the versions actually available.
-    fn ranges(&self, edges: &[Edge]) -> Vec<(String, Ranges<Version>)> {
-        let mut merged: IndexMap<String, Ranges<Version>> = IndexMap::new();
-        for (id, req) in edges {
-            let range = match req {
-                Some(spec) => self
-                    .versions
-                    .get(id)
-                    .into_iter()
-                    .flatten()
-                    .filter(|v| spec.matches(v))
-                    .cloned()
-                    .map(Ranges::singleton)
-                    .fold(Ranges::empty(), |acc, r| acc.union(&r)),
-                None => Ranges::full(),
-            };
+    /// duplicate edges to the same id.
+    fn ranges(&self, edges: &[Edge]) -> Vec<(String, Ranges<Candidate>)> {
+        let mut merged: IndexMap<String, Ranges<Candidate>> = IndexMap::new();
+        for (id, want) in edges {
+            let range = self.range(id, want);
             merged
                 .entry(id.clone())
                 .and_modify(|existing| *existing = existing.intersection(&range))
@@ -410,29 +907,68 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         merged.into_iter().collect()
     }
 
+    /// The candidates of `id` that `want` admits, as a `PubGrub` range: exact
+    /// against the versions actually available, and only the one the build
+    /// holds where it holds one.
+    fn range(&self, id: &str, want: &Want) -> Ranges<Candidate> {
+        let admitted = self.admitted(id, want);
+        match self.held.get(id) {
+            Some(held) => admitted.intersection(&Ranges::singleton(held.clone())),
+            None => admitted,
+        }
+    }
+
+    fn admitted(&self, id: &str, want: &Want) -> Ranges<Candidate> {
+        match want {
+            Want::Version(spec) => self
+                .versions
+                .get(id)
+                .into_iter()
+                .flatten()
+                .filter(|v| spec.matches(v))
+                .map(|v| Ranges::singleton(Candidate::Release(v.clone())))
+                .fold(Ranges::empty(), |acc, r| acc.union(&r)),
+            Want::Ref(git_ref) => self
+                .refs
+                .get(&(id.to_string(), git_ref.clone()))
+                .map_or_else(Ranges::empty, |candidate| {
+                    Ranges::singleton(candidate.clone())
+                }),
+        }
+    }
+
     /// Emit the selected packages as locked entries. `nondev_roots` are the ids
     /// directly required at runtime; a package reachable from one is not dev.
     fn to_locked(
         &self,
-        selected: &BTreeMap<String, Version>,
+        selected: &BTreeMap<String, Candidate>,
         nondev_roots: &BTreeSet<String>,
     ) -> Vec<LockedPackage> {
         let nondev = self.nondev_closure(selected, nondev_roots);
         let mut out: Vec<LockedPackage> = selected
             .iter()
-            .map(|(id, version)| {
-                let data = &self.data[id][version];
+            .map(|(id, candidate)| {
+                let data = &self.data[id][candidate];
                 let mut deps: Vec<String> = data
                     .edges
                     .iter()
-                    .filter_map(|(cid, _)| selected.get(cid).map(|cv| format!("{cid}@{cv}")))
+                    .filter_map(|(cid, _)| {
+                        selected
+                            .get(cid)
+                            .map(|cv| format!("{cid}@{}", cv.version()))
+                    })
                     .collect();
                 deps.sort();
                 deps.dedup();
                 LockedPackage {
                     id: id.clone(),
-                    version: version.to_string(),
+                    version: candidate.version().to_string(),
+                    url: data.url.clone(),
                     resolved_ref: data.resolved_ref.clone(),
+                    git_ref: match candidate {
+                        Candidate::Release(_) => None,
+                        Candidate::Ref { git_ref, .. } => Some(git_ref.clone()),
+                    },
                     directory: data.directory.clone(),
                     integrity: data.integrity.clone(),
                     dev: !nondev.contains(id),
@@ -451,7 +987,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     /// Ids reachable from a runtime root through the selected graph.
     fn nondev_closure(
         &self,
-        selected: &BTreeMap<String, Version>,
+        selected: &BTreeMap<String, Candidate>,
         nondev_roots: &BTreeSet<String>,
     ) -> BTreeSet<String> {
         let mut reached = BTreeSet::new();
@@ -476,16 +1012,58 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     }
 }
 
-type OfflineDp = OfflineDependencyProvider<String, Ranges<Version>>;
+/// The crawled graph, choosing a package's pinned candidate where the range
+/// holds it, and the newest otherwise.
+struct PinsFirst {
+    graph: OfflineDependencyProvider<String, Ranges<Candidate>>,
+    pins: BTreeMap<String, Candidate>,
+}
 
-fn solve_error(err: PubGrubError<OfflineDp>) -> ResolveError {
-    let report = match err {
-        PubGrubError::NoSolution(tree) => DefaultStringReporter::report(&tree),
-        // `OfflineDependencyProvider` is infallible, so these cannot occur.
-        PubGrubError::ErrorRetrievingDependencies { .. }
-        | PubGrubError::ErrorChoosingVersion { .. }
-        | PubGrubError::ErrorInShouldCancel(_) => "internal resolver error".to_string(),
-    };
+impl Solver for PinsFirst {
+    type P = String;
+    type V = Candidate;
+    type VS = Ranges<Candidate>;
+    type M = String;
+    type Err = Infallible;
+    type Priority = <OfflineDependencyProvider<String, Ranges<Candidate>> as Solver>::Priority;
+
+    fn prioritize(
+        &self,
+        package: &String,
+        range: &Ranges<Candidate>,
+        statistics: &PackageResolutionStatistics,
+    ) -> Self::Priority {
+        self.graph.prioritize(package, range, statistics)
+    }
+
+    fn choose_version(
+        &self,
+        package: &String,
+        range: &Ranges<Candidate>,
+    ) -> Result<Option<Candidate>, Infallible> {
+        match self.pins.get(package) {
+            Some(pin) if range.contains(pin) => Ok(Some(pin.clone())),
+            Some(_) | None => self.graph.choose_version(package, range),
+        }
+    }
+
+    fn get_dependencies(
+        &self,
+        package: &String,
+        candidate: &Candidate,
+    ) -> Result<Dependencies<String, Ranges<Candidate>, String>, Infallible> {
+        self.graph.get_dependencies(package, candidate)
+    }
+}
+
+/// The solver's derivation, then why each candidate it was not offered
+/// cannot be used.
+fn solve_error(err: PubGrubError<PinsFirst>, unusable: &[ResolveError]) -> ResolveError {
+    let PubGrubError::NoSolution(tree) = err;
+    let mut report = DefaultStringReporter::report(&tree);
+    for e in unusable {
+        report.push_str(&format!("\nunusable: {e}"));
+    }
     ResolveError::NoSolution { report }
 }
 
@@ -522,8 +1100,40 @@ fn version_order(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 // Join a path dep onto its declarer's dir; `..` is normalized by the filesystem.
+/// A chain of packages that take each other by path, back to the first, in
+/// the graph `takes` maps each package to those it takes by path in.
+fn path_cycle(takes: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>> {
+    fn walk<'a>(
+        package: &'a str,
+        takes: &'a BTreeMap<String, BTreeSet<String>>,
+        chain: &mut Vec<&'a str>,
+        done: &mut BTreeSet<&'a str>,
+    ) -> Option<Vec<String>> {
+        if let Some(start) = chain.iter().position(|p| *p == package) {
+            let mut cycle: Vec<String> = chain[start..].iter().map(ToString::to_string).collect();
+            cycle.push(package.to_string());
+            return Some(cycle);
+        }
+        if !done.insert(package) {
+            return None;
+        }
+        chain.push(package);
+        let found = takes
+            .get(package)
+            .into_iter()
+            .flatten()
+            .find_map(|taken| walk(taken, takes, chain, done));
+        chain.pop();
+        found
+    }
+    let mut done = BTreeSet::new();
+    takes
+        .keys()
+        .find_map(|package| walk(package, takes, &mut Vec::new(), &mut done))
+}
+
 fn join_base(base: &str, path: &str) -> String {
-    if base.is_empty() {
+    if base.is_empty() || crate::manifest::is_absolute(path) {
         path.to_string()
     } else {
         format!("{}/{path}", base.trim_end_matches('/'))
@@ -602,6 +1212,167 @@ default = "https://wa.dev"
             assert_eq!(p.integrity.as_deref(), Some("sha256:beef"));
             assert!(!p.dev);
             assert!(p.deps.is_empty(), "{:?}", p.deps);
+        });
+    }
+
+    #[test]
+    fn a_resolution_keeps_what_the_build_took() {
+        block_on(async {
+            let release = |name: &str, version: &str, deps: &str| RegistryPackageInfo {
+                manifest: format!(
+                    "[package]\nnamespace = \"ns\"\nname = \"{name}\"\nversion = \"{version}\"\n\n\
+                     [registries]\ndefault = \"https://wa.dev\"\n\n[dependencies]\n{deps}"
+                )
+                .parse()
+                .unwrap(),
+                integrity: format!("sha256:{}", version.replace('.', "")),
+            };
+            let mut provider = InMemoryDependencyProvider::new();
+            for (name, version, deps) in [
+                ("a", "1.0.0", "\"ns:x\" = { version = \"=1.0.0\" }\n"),
+                ("a", "2.0.0", "\"ns:x\" = { version = \"=2.0.0\" }\n"),
+                ("x", "1.0.0", ""),
+                ("x", "2.0.0", ""),
+            ] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    &format!("ns:{name}"),
+                    Version::parse(version).unwrap(),
+                    release(name, version, deps),
+                );
+            }
+            let x = "registry+https://wa.dev/ns:x".to_string();
+            let taken = [LockedPackage::registry(
+                x.clone(),
+                "1.0.0".to_string(),
+                "sha256:100".to_string(),
+            )];
+            let manifest = root(r#""ns:a" = { version = "latest" }"#);
+            let locked = resolve_keeping(&manifest, &taken, &taken, &provider)
+                .await
+                .unwrap();
+            let versions: Vec<_> = locked
+                .iter()
+                .map(|p| (p.id.as_str(), p.version.as_str()))
+                .collect();
+            assert_eq!(
+                versions,
+                [
+                    ("registry+https://wa.dev/ns:a", "1.0.0"),
+                    (x.as_str(), "1.0.0")
+                ]
+            );
+        });
+    }
+
+    #[test]
+    fn a_rejected_release_registers_no_source() {
+        block_on(async {
+            let ssh = "git@github.com:acme/x";
+            let release = |version: &str, deps: &str| RegistryPackageInfo {
+                manifest: format!(
+                    "[package]\nnamespace = \"ns\"\nname = \"a\"\nversion = \"{version}\"\n\n\
+                     [dependencies]\n{deps}"
+                )
+                .parse()
+                .unwrap(),
+                integrity: format!("sha256:{}", version.replace('.', "")),
+            };
+            let mut provider = InMemoryDependencyProvider::new();
+            // The newest release names `x` by an https URL nothing serves, and
+            // a workspace dependency no release may declare: it is passed over.
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:a",
+                Version::parse("2.0.0").unwrap(),
+                release(
+                    "2.0.0",
+                    "\"lib:x\" = { git = \"https://github.com/acme/x\", ref = \"main\" }\n\
+                     \"ns:w\" = { workspace = true }\n",
+                ),
+            );
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:a",
+                Version::parse("1.0.0").unwrap(),
+                release(
+                    "1.0.0",
+                    &format!("\"lib:x\" = {{ git = \"{ssh}\", ref = \"main\" }}\n"),
+                ),
+            );
+            provider.add_git_ref(ssh, "main", "c1");
+            provider.add_git_manifest(ssh, "c1", leaf_manifest("x", "0.1.0"));
+            let locked = resolve(&root(r#""ns:a" = { version = "latest" }"#), &provider)
+                .await
+                .unwrap();
+            let x = locked.iter().find(|p| p.id.ends_with("acme/x")).unwrap();
+            assert_eq!(x.url.as_deref(), Some(ssh));
+        });
+    }
+
+    #[test]
+    fn a_pinned_version_whose_tag_names_another_digest_fails() {
+        block_on(async {
+            let manifest = root(r#""mizchi:brotli" = { version = "^0.2.0" }"#);
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_registry_package(
+                "https://wa.dev",
+                "mizchi:brotli",
+                Version::parse("0.2.0").unwrap(),
+                leaf_info("brotli", "0.2.0", "sha256:beef"),
+            );
+            let id = "registry+https://wa.dev/mizchi:brotli".to_string();
+            let held =
+                LockedPackage::registry(id.clone(), "0.2.0".to_string(), "sha256:beef".to_string());
+            let locked = resolve_pinned(&manifest, &[held], &provider).await.unwrap();
+            assert_eq!(locked[0].integrity.as_deref(), Some("sha256:beef"));
+
+            let moved = LockedPackage::registry(id, "0.2.0".to_string(), "sha256:dead".to_string());
+            let err = resolve_pinned(&manifest, &[moved], &provider)
+                .await
+                .unwrap_err();
+            assert_matches!(err, ResolveError::DigestMoved { .. });
+        });
+    }
+
+    #[test]
+    fn a_moved_digest_of_a_version_no_solution_keeps_does_not_fail() {
+        block_on(async {
+            let manifest =
+                root("\"ns:a\" = { version = \"latest\" }\n\"ns:b\" = { version = \"latest\" }\n");
+            let mut provider = InMemoryDependencyProvider::new();
+            for v in ["1.0.0", "2.0.0"] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    "ns:a",
+                    Version::parse(v).unwrap(),
+                    leaf_info("a", v, &format!("sha256:a{}", &v[..1])),
+                );
+            }
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:b",
+                Version::parse("1.0.0").unwrap(),
+                RegistryPackageInfo {
+                    manifest:
+                        "[package]\nnamespace = \"acme\"\nname = \"b\"\nversion = \"1.0.0\"\n\n\
+                               [registries]\ndefault = \"https://wa.dev\"\n\n\
+                               [dependencies]\n\"ns:a\" = { version = \"^2.0.0\" }\n"
+                            .parse()
+                            .unwrap(),
+                    integrity: "sha256:b1".to_string(),
+                },
+            );
+            let moved = LockedPackage::registry(
+                "registry+https://wa.dev/ns:a".to_string(),
+                "1.0.0".to_string(),
+                "sha256:before".to_string(),
+            );
+            let locked = resolve_pinned(&manifest, &[moved], &provider)
+                .await
+                .unwrap();
+            let a = locked.iter().find(|p| p.id.ends_with("ns:a")).unwrap();
+            assert_eq!(a.version, "2.0.0");
         });
     }
 
@@ -886,6 +1657,140 @@ default = "https://wa.dev"
     }
 
     #[test]
+    fn an_absolute_path_dependency_of_a_member_is_not_rebased() {
+        block_on(async {
+            let member = root("\"lib:shared\" = { path = \"/opt/shared\" }\n");
+            let shared: Manifest = "[package]\nnamespace = \"acme\"\nname = \"shared\"\n\
+                                    version = \"0.1.0\"\n\n[registries]\ndefault = \"https://wa.dev\"\n\n\
+                                    [dependencies]\n\"ns:dep\" = { version = \"^1.0.0\" }\n"
+                .parse()
+                .unwrap();
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_path_manifest("/opt/shared", shared);
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                leaf_info("dep", "1.0.0", "sha256:d"),
+            );
+            let locked = resolve_together(&[(&member, "member")], &[], &provider)
+                .await
+                .unwrap();
+            assert_eq!(locked[0].id, "registry+https://wa.dev/ns:dep");
+        });
+    }
+
+    #[test]
+    fn a_path_dependency_cycle_is_an_error() {
+        block_on(async {
+            let package = |name: &str, path: &str| -> Manifest {
+                format!(
+                    "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n\n\
+                     [registries]\ndefault = \"https://wa.dev\"\n\n\
+                     [dependencies]\n\"lib:next\" = {{ path = \"{path}\" }}\n\
+                     \"ns:dep\" = {{ version = \"^1.0.0\" }}\n"
+                )
+                .parse()
+                .unwrap()
+            };
+            let mut provider = InMemoryDependencyProvider::new();
+            // a and b take each other, spelled a longer way each time.
+            provider.add_path_manifest("a", package("a", "../b"));
+            provider.add_path_manifest("a/../b", package("b", "../a"));
+            provider.add_path_manifest("a/../b/../a", package("a", "../b"));
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                leaf_info("dep", "1.0.0", "sha256:d"),
+            );
+            let cycle = |result: Result<Vec<LockedPackage>, ResolveError>| match result {
+                Err(ResolveError::PathCycle { chain }) => chain,
+                other => panic!("{other:?}"),
+            };
+            let chain = cycle(resolve(&root(r#""lib:a" = { path = "a" }"#), &provider).await);
+            assert_eq!(chain, ["acme:a@0.1.0", "acme:b@0.1.0", "acme:a@0.1.0"]);
+
+            // The root reaching both before either reaches the other.
+            let both = root("\"lib:a\" = { path = \"a\" }\n\"lib:b\" = { path = \"a/../b\" }");
+            cycle(resolve(&both, &provider).await);
+
+            // A git package taking its own directory.
+            let url = "https://github.com/acme/x";
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_git_ref(url, "main", "c1");
+            provider.add_git_manifest(url, "c1", package("x", "."));
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                leaf_info("dep", "1.0.0", "sha256:d"),
+            );
+            let manifest = root(&format!(r#""lib:x" = {{ git = "{url}", ref = "main" }}"#));
+            cycle(resolve(&manifest, &provider).await);
+        });
+    }
+
+    #[test]
+    fn a_package_two_path_dependencies_reach_is_flattened_once() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            let taking = |name: &str, deps: &str| -> Manifest {
+                format!(
+                    "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n\n\
+                     [registries]\ndefault = \"https://wa.dev\"\n\n[dependencies]\n{deps}"
+                )
+                .parse()
+                .unwrap()
+            };
+            provider.add_path_manifest("a", taking("a", "\"lib:c\" = { path = \"../c\" }\n"));
+            provider.add_path_manifest("b", taking("b", "\"lib:c\" = { path = \"../c\" }\n"));
+            provider.add_path_manifest(
+                "a/../c",
+                taking("c", "\"ns:dep\" = { version = \"^1.0.0\" }\n"),
+            );
+            provider.add_path_manifest(
+                "b/../c",
+                taking("c", "\"ns:dep\" = { version = \"^1.0.0\" }\n"),
+            );
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                leaf_info("dep", "1.0.0", "sha256:d"),
+            );
+            let diamond = root("\"lib:a\" = { path = \"a\" }\n\"lib:b\" = { path = \"b\" }");
+            let locked = resolve(&diamond, &provider).await.unwrap();
+            assert_eq!(locked.len(), 1, "{locked:?}");
+        });
+    }
+
+    // One package is one directory: two directories that declare one
+    // coordinate claim it twice, and neither is skipped as the other.
+    #[test]
+    fn a_package_two_directories_declare_is_an_error_naming_both() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            for dir in ["vendor/a", "vendor/b"] {
+                provider.add_path_manifest(dir, leaf_manifest("c", "0.1.0"));
+            }
+            let twice =
+                root("\"lib:a\" = { path = \"vendor/a\" }\n\"lib:b\" = { path = \"vendor/b\" }");
+            match resolve(&twice, &provider).await {
+                Err(ResolveError::PackageClaimedTwice {
+                    package,
+                    first,
+                    second,
+                }) => {
+                    assert_eq!(package, "acme:c@0.1.0");
+                    assert_eq!([first.as_str(), second.as_str()], ["vendor/a", "vendor/b"]);
+                }
+                other => panic!("{other:?}"),
+            }
+        });
+    }
+
+    #[test]
     fn unsatisfiable_requirement_has_no_solution() {
         block_on(async {
             let manifest = root(r#""ns:pkg" = { version = "^2.0.0" }"#);
@@ -993,6 +1898,433 @@ json = { workspace = true }
     }
 
     #[test]
+    fn two_refs_of_one_git_package_are_a_conflict() {
+        block_on(async {
+            let manifest = |key: &str, url: &str, git_ref: &str| {
+                root(&format!(
+                    r#""{key}" = {{ git = "{url}", ref = "{git_ref}" }}"#
+                ))
+            };
+            let a = manifest("acme:x", "https://github.com/acme/x", "main");
+            let b = manifest("lib:x", "git@github.com:acme/x.git", "v2");
+            let mut provider = InMemoryDependencyProvider::new();
+            for url in ["https://github.com/acme/x", "git@github.com:acme/x.git"] {
+                provider.add_git_ref(url, "main", "c1");
+                provider.add_git_ref(url, "v2", "c2");
+                provider.add_git_manifest(url, "c1", leaf_manifest("x", "1.0.0"));
+                provider.add_git_manifest(url, "c2", leaf_manifest("x", "2.0.0"));
+            }
+            let err = resolve_together(&[(&a, "a"), (&b, "b")], &[], &provider)
+                .await
+                .unwrap_err();
+            let message = err.to_string();
+            assert!(
+                message.contains("git+github.com/acme/x")
+                    && message.contains("main")
+                    && message.contains("v2"),
+                "{message}"
+            );
+
+            let c = manifest("lib:x", "git@github.com:acme/x.git", "main");
+            let locked = resolve_together(&[(&a, "a"), (&c, "c")], &[], &provider)
+                .await
+                .unwrap();
+            assert_eq!(locked.len(), 1, "one ref is no conflict");
+            assert_eq!(locked[0].version, "1.0.0");
+            assert_eq!(locked[0].resolved_ref.as_deref(), Some("c1"));
+        });
+    }
+
+    /// A registry package `ns:a` whose release `version` takes the git
+    /// package at `url` by `git_ref`.
+    fn add_release_taking_a_ref(
+        provider: &mut InMemoryDependencyProvider,
+        version: &str,
+        url: &str,
+        git_ref: &str,
+    ) {
+        provider.add_registry_package(
+            "https://wa.dev",
+            "ns:a",
+            Version::parse(version).unwrap(),
+            RegistryPackageInfo {
+                manifest: format!(
+                    "[package]\nnamespace = \"ns\"\nname = \"a\"\nversion = \"{version}\"\n\n\
+                     [dependencies]\n\"lib:x\" = {{ git = \"{url}\", ref = \"{git_ref}\" }}\n"
+                )
+                .parse()
+                .unwrap(),
+                integrity: format!("sha256:{version}"),
+            },
+        );
+    }
+
+    /// The lock id of `two_commits_of_x`'s git package.
+    const X: &str = "git+github.com/acme/x";
+
+    fn two_commits_of_x(url: &str) -> InMemoryDependencyProvider {
+        let mut provider = InMemoryDependencyProvider::new();
+        provider.add_git_ref(url, "old", "c1");
+        provider.add_git_ref(url, "new", "c2");
+        provider.add_git_manifest(url, "c1", leaf_manifest("x", "0.1.0"));
+        provider.add_git_manifest(url, "c2", leaf_manifest("x", "0.2.0"));
+        add_release_taking_a_ref(&mut provider, "1.0.0", url, "old");
+        add_release_taking_a_ref(&mut provider, "1.1.0", url, "new");
+        provider
+    }
+
+    /// A lock entry pinning `id` at `version`, and a git package at commit `sha`.
+    fn pin(id: &str, version: &str, sha: Option<&str>) -> LockedPackage {
+        LockedPackage {
+            id: id.to_string(),
+            version: version.to_string(),
+            url: None,
+            resolved_ref: sha.map(str::to_string),
+            git_ref: None,
+            directory: None,
+            integrity: None,
+            dev: false,
+            world: IndexMap::new(),
+            deps: Vec::new(),
+        }
+    }
+
+    /// A lock entry pinning the git package `id` at the commit `sha` that
+    /// `git_ref` named.
+    fn ref_pin(id: &str, version: &str, sha: &str, git_ref: &str) -> LockedPackage {
+        LockedPackage {
+            git_ref: Some(git_ref.to_string()),
+            ..pin(id, version, Some(sha))
+        }
+    }
+
+    fn locked_version_of<'a>(locked: &'a [LockedPackage], id: &str) -> (&'a str, Option<&'a str>) {
+        let p = locked.iter().find(|p| p.id == id).unwrap();
+        (&p.version, p.resolved_ref.as_deref())
+    }
+
+    #[test]
+    fn releases_taking_different_refs_are_alternatives_not_a_conflict() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let provider = two_commits_of_x(url);
+            let manifest = root(r#""ns:a" = { version = "^1.0.0" }"#);
+            let locked = resolve(&manifest, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.1.0"
+            );
+            assert_eq!(locked_version_of(&locked, X), ("0.2.0", Some("c2")));
+            let a = locked.iter().find(|p| p.id.ends_with("ns:a")).unwrap();
+            assert_eq!(a.deps, [format!("{X}@0.2.0")]);
+        });
+    }
+
+    #[test]
+    fn a_ref_the_root_takes_selects_the_release_that_agrees() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let provider = two_commits_of_x(url);
+            let manifest = root(&format!(
+                "\"ns:a\" = {{ version = \"^1.0.0\" }}\n\
+                 \"lib:x\" = {{ git = \"{url}\", ref = \"old\" }}"
+            ));
+            let locked = resolve(&manifest, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.0.0"
+            );
+            assert_eq!(locked_version_of(&locked, X), ("0.1.0", Some("c1")));
+
+            // A lock pinning the release that takes `new` does not make `new`
+            // and `old` agree.
+            let pinned = [
+                pin("registry+https://wa.dev/ns:a", "1.1.0", None),
+                pin(X, "0.1.0", Some("c1")),
+            ];
+            let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.0.0"
+            );
+            assert_eq!(locked_version_of(&locked, X), ("0.1.0", Some("c1")));
+        });
+    }
+
+    #[test]
+    fn a_pinned_resolution_keeps_every_pin() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let provider = two_commits_of_x(url);
+            // The lock took `x` at `new` when it named c1, which moved since.
+            let pinned = [
+                pin("registry+https://wa.dev/ns:a", "1.1.0", None),
+                ref_pin(X, "0.1.0", "c1", "new"),
+            ];
+            let manifest = root(r#""ns:a" = { version = "^1.0.0" }"#);
+            let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.1.0"
+            );
+            assert_eq!(locked_version_of(&locked, X), ("0.1.0", Some("c1")));
+
+            // A pin the manifest moved past is resolved again.
+            let moved = root(r#""ns:a" = { version = "=1.0.0" }"#);
+            let locked = resolve_pinned(&moved, &pinned, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.0.0"
+            );
+
+            let pinned = [pin("registry+https://wa.dev/ns:a", "1.0.0", None)];
+            let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.0.0"
+            );
+
+            // Two refs the root takes conflict however the lock pins them.
+            let both = root(&format!(
+                "\"lib:x\" = {{ git = \"{url}\", ref = \"old\" }}\n\
+                 \"acme:x\" = {{ git = \"{url}\", ref = \"new\" }}"
+            ));
+            let pinned = [pin(X, "0.1.0", Some("c1"))];
+            let err = resolve_pinned(&both, &pinned, &provider).await.unwrap_err();
+            assert!(matches!(err, ResolveError::GitPinConflict { .. }), "{err}");
+        });
+    }
+
+    /// A pin a release the solver leaves out has moved past still holds.
+    #[test]
+    fn a_pin_only_an_unselected_release_moved_past_is_kept() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            for v in ["1.0.0", "1.1.0"] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    "ns:a",
+                    Version::parse(v).unwrap(),
+                    leaf_info("a", v, "sha256:a"),
+                );
+            }
+            // b 1.0.0 takes only a 1.1, which b 1.1.0 does not ask for.
+            for (v, a) in [("1.0.0", "^1.1.0"), ("1.1.0", "^1.0.0")] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    "ns:b",
+                    Version::parse(v).unwrap(),
+                    RegistryPackageInfo {
+                        manifest: format!(
+                            "[package]\nnamespace = \"acme\"\nname = \"b\"\nversion = \"{v}\"\n\n\
+                             [registries]\ndefault = \"https://wa.dev\"\n\n\
+                             [dependencies]\n\"ns:a\" = {{ version = \"{a}\" }}\n"
+                        )
+                        .parse()
+                        .unwrap(),
+                        integrity: "sha256:b".to_string(),
+                    },
+                );
+            }
+            let manifest = root(
+                r#""ns:a" = { version = "^1.0.0" }
+"ns:b" = { version = "^1.0.0" }"#,
+            );
+            let pinned = [pin("registry+https://wa.dev/ns:a", "1.0.0", None)];
+            let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.0.0"
+            );
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:b").0,
+                "1.1.0"
+            );
+        });
+    }
+
+    #[test]
+    fn a_pinned_release_the_registry_no_longer_serves_yields_to_one_it_does() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:a",
+                Version::parse("1.1.0").unwrap(),
+                leaf_info("a", "1.1.0", "sha256:a"),
+            );
+            let manifest = root(r#""ns:a" = { version = "^1.0.0" }"#);
+            let pinned = [pin("registry+https://wa.dev/ns:a", "1.0.0", None)];
+            let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.1.0"
+            );
+        });
+    }
+
+    /// A git package at `url` with a tag per `(version, sha, manifest)`.
+    fn tagged_repository(url: &str, tags: &[(&str, &str, Manifest)]) -> InMemoryDependencyProvider {
+        let mut provider = InMemoryDependencyProvider::new();
+        for (version, sha, manifest) in tags {
+            provider.add_git_tag(
+                url,
+                GitTagInfo {
+                    version: Version::parse(version).unwrap(),
+                    sha: (*sha).to_string(),
+                },
+            );
+            provider.add_git_manifest(url, *sha, manifest.clone());
+        }
+        provider
+    }
+
+    #[test]
+    fn a_ref_pin_is_no_release_pin() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let mut provider =
+                tagged_repository(url, &[("1.0.0", "tag", leaf_manifest("x", "1.0.0"))]);
+            provider.add_git_manifest(url, "branch", leaf_manifest("x", "1.0.0"));
+            let manifest = root(&format!(
+                r#""lib:x" = {{ git = "{url}", version = "=1.0.0" }}"#
+            ));
+            let pinned = [ref_pin(X, "1.0.0", "branch", "main")];
+            let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
+            let x = locked.iter().find(|p| p.id == X).unwrap();
+            assert_eq!(
+                (x.resolved_ref.as_deref(), x.git_ref.as_deref()),
+                (Some("tag"), None)
+            );
+        });
+    }
+
+    #[test]
+    fn an_unusable_release_leaves_the_others_to_the_solver() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let broken = manifest_with_deps("x", r#""lib:gone" = { path = "../gone" }"#);
+            let provider = tagged_repository(
+                url,
+                &[
+                    ("1.0.0", "c1", leaf_manifest("x", "1.0.0")),
+                    ("1.1.0", "c2", broken),
+                ],
+            );
+            let manifest = root(&format!(
+                r#""lib:x" = {{ git = "{url}", version = "^1.0.0" }}"#
+            ));
+            let locked = resolve(&manifest, &provider).await.unwrap();
+            assert_eq!(locked_version_of(&locked, X), ("1.0.0", Some("c1")));
+
+            // With no usable release left, the failure is what is reported.
+            let only = root(&format!(
+                r#""lib:x" = {{ git = "{url}", version = "^1.1.0" }}"#
+            ));
+            let err = resolve(&only, &provider).await.unwrap_err().to_string();
+            assert!(err.contains("gone"), "{err}");
+        });
+    }
+
+    // What only a release reaches fails that release, not the resolution: a
+    // ref it declares that no longer resolves, whether the release is
+    // otherwise usable or not.
+    #[test]
+    fn a_ref_only_a_release_declares_fails_that_release_alone() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let missing = r#""lib:lost" = { git = "https://github.com/acme/lost", ref = "main" }"#;
+            for broken in [
+                manifest_with_deps("x", missing),
+                manifest_with_deps(
+                    "x",
+                    &format!("{missing}\n\"lib:gone\" = {{ path = \"../gone\" }}"),
+                ),
+            ] {
+                let provider = tagged_repository(
+                    url,
+                    &[
+                        ("1.0.0", "c1", leaf_manifest("x", "1.0.0")),
+                        ("1.1.0", "c2", broken),
+                    ],
+                );
+                let manifest = root(&format!(
+                    r#""lib:x" = {{ git = "{url}", version = "^1.0.0" }}"#
+                ));
+                let locked = resolve(&manifest, &provider).await.unwrap();
+                assert_eq!(locked_version_of(&locked, X), ("1.0.0", Some("c1")));
+            }
+        });
+    }
+
+    #[test]
+    fn a_tags_build_metadata_is_what_the_lock_records() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let provider = tagged_repository(
+                url,
+                &[("1.2.3+vendor.1", "c1", leaf_manifest("x", "1.2.3"))],
+            );
+            let manifest = root(&format!(
+                r#""lib:x" = {{ git = "{url}", version = "^1.2.0" }}"#
+            ));
+            let locked = resolve(&manifest, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, X),
+                ("1.2.3+vendor.1", Some("c1"))
+            );
+        });
+    }
+
+    #[test]
+    fn a_ref_never_meets_a_tag_spelled_like_it() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            // A tag whose build metadata spells what a ref at `a1` could.
+            let mut provider =
+                tagged_repository(url, &[("1.2.3+a1.0", "b1", leaf_manifest("x", "1.2.3"))]);
+            provider.add_git_ref(url, "main", "a1");
+            provider.add_git_manifest(url, "a1", leaf_manifest("x", "1.2.3"));
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:a",
+                Version::parse("1.0.0").unwrap(),
+                RegistryPackageInfo {
+                    manifest: format!(
+                        "[package]\nnamespace = \"ns\"\nname = \"a\"\nversion = \"1.0.0\"\n\n\
+                         [dependencies]\n\"lib:x\" = {{ git = \"{url}\", version = \"^1.2.3\" }}\n"
+                    )
+                    .parse()
+                    .unwrap(),
+                    integrity: "sha256:a".to_string(),
+                },
+            );
+            let manifest = root(&format!(
+                "\"ns:a\" = {{ version = \"^1.0.0\" }}\n\
+                 \"lib:x\" = {{ git = \"{url}\", ref = \"main\" }}"
+            ));
+            let err = resolve(&manifest, &provider).await.unwrap_err();
+            assert!(matches!(err, ResolveError::NoSolution { .. }), "{err}");
+        });
+    }
+
+    #[test]
+    fn a_locked_commit_no_build_identifier_spells_is_an_error() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_git_ref(url, "main", "c1");
+            provider.add_git_manifest(url, "c1", leaf_manifest("x", "1.0.0"));
+            let manifest = root(&format!(r#""lib:x" = {{ git = "{url}", ref = "main" }}"#));
+            let pinned = [ref_pin(X, "1.0.0", "bad sha", "main")];
+            let err = resolve_pinned(&manifest, &pinned, &provider)
+                .await
+                .unwrap_err();
+            assert!(err.to_string().contains("bad sha"), "{err}");
+        });
+    }
+
+    #[test]
     fn resolves_version_pinned_git_dep() {
         block_on(async {
             let manifest: Manifest = r#"
@@ -1035,10 +2367,48 @@ version = "0.1.0"
             let locked = resolve(&manifest, &provider).await.unwrap();
             assert_eq!(locked.len(), 1, "{locked:?}");
             let p = &locked[0];
-            assert_eq!(p.id, "git+https://github.com/user/router.git/user:router");
+            assert_eq!(p.id, "git+github.com/user/router");
+            assert_eq!(p.url.as_deref(), Some("https://github.com/user/router.git"));
             assert_eq!(p.version, "1.2.0");
             assert_eq!(p.resolved_ref.as_deref(), Some("bbbb2222"));
             assert!(p.integrity.is_none());
+        });
+    }
+
+    // A lock keeps the commit a ref resolved to only while the manifest
+    // declares that ref: a changed ref, a commit spelled out included, takes
+    // the commit it names, and a pin that records no ref holds for none.
+    #[test]
+    fn a_ref_pin_holds_only_for_the_ref_that_made_it() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let mut provider = InMemoryDependencyProvider::new();
+            for (git_ref, sha) in [("main", "b1"), ("dev", "c1"), ("d1", "d1")] {
+                provider.add_git_ref(url, git_ref, sha);
+            }
+            for sha in ["a1", "b1", "c1", "d1"] {
+                provider.add_git_manifest(url, sha, leaf_manifest("x", "1.0.0"));
+            }
+            for (declared, pinned, sha) in [
+                ("main", ref_pin(X, "1.0.0", "a1", "main"), "a1"),
+                ("dev", ref_pin(X, "1.0.0", "a1", "main"), "c1"),
+                ("d1", ref_pin(X, "1.0.0", "a1", "main"), "d1"),
+                ("main", pin(X, "1.0.0", Some("a1")), "b1"),
+            ] {
+                let manifest = root(&format!(
+                    r#""lib:x" = {{ git = "{url}", ref = "{declared}" }}"#
+                ));
+                let locked = resolve_pinned(&manifest, &[pinned.clone()], &provider)
+                    .await
+                    .unwrap();
+                let x = locked.iter().find(|p| p.id == X).unwrap();
+                assert_eq!(
+                    (x.resolved_ref.as_deref(), x.git_ref.as_deref()),
+                    (Some(sha), Some(declared)),
+                    "{declared} over a pin made by {:?}",
+                    pinned.git_ref
+                );
+            }
         });
     }
 
@@ -1116,6 +2486,146 @@ default = "https://wa.dev"
                 .find(|p| p.id.starts_with("git+"))
                 .expect("git pkg");
             assert_eq!(git.deps, vec!["registry+https://wa.dev/ns:dep@1.0.0"]);
+        });
+    }
+
+    fn manifest_with_deps(name: &str, deps_toml: &str) -> Manifest {
+        format!(
+            "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"1.0.0\"\n\n\
+             [registries]\ndefault = \"https://wa.dev\"\n\n[dependencies]\n{deps_toml}\n"
+        )
+        .parse()
+        .unwrap()
+    }
+
+    const MONOREPO: &str = "https://github.com/acme/monorepo.git";
+
+    /// `acme:router` in `packages/router` of [`MONOREPO`] at `main`, whose
+    /// manifest holds `router_deps`.
+    fn monorepo_provider(router_deps: &str) -> InMemoryDependencyProvider {
+        let mut provider = InMemoryDependencyProvider::new();
+        provider.add_git_ref(MONOREPO, "main", "abc12345");
+        provider.add_git_manifest_in(
+            MONOREPO,
+            "abc12345",
+            Some("packages/router"),
+            manifest_with_deps("router", router_deps),
+        );
+        provider
+    }
+
+    fn monorepo_root() -> Manifest {
+        root(&format!(
+            r#""acme:router" = {{ git = "{MONOREPO}", ref = "main", directory = "packages/router" }}"#
+        ))
+    }
+
+    #[test]
+    fn git_dep_path_dep_is_read_from_the_same_commit() {
+        block_on(async {
+            let mut provider = monorepo_provider(r#""acme:shared" = { path = "../shared" }"#);
+            provider.add_git_manifest_in(
+                MONOREPO,
+                "abc12345",
+                Some("packages/shared"),
+                manifest_with_deps("shared", r#""ns:dep" = { version = "^1.0.0" }"#),
+            );
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                leaf_info("dep", "1.0.0", "sha256:d"),
+            );
+
+            let locked = resolve(&monorepo_root(), &provider).await.unwrap();
+            let git = locked
+                .iter()
+                .find(|p| p.id.starts_with("git+"))
+                .expect("git pkg");
+            assert_eq!(git.deps, vec!["registry+https://wa.dev/ns:dep@1.0.0"]);
+        });
+    }
+
+    #[test]
+    fn git_dep_single_file_path_dep_has_no_manifest() {
+        block_on(async {
+            let provider = monorepo_provider(r#""lib:util" = { path = "../util.wado" }"#);
+            let locked = resolve(&monorepo_root(), &provider).await.unwrap();
+            assert_eq!(locked.len(), 1, "{locked:?}");
+        });
+    }
+
+    #[test]
+    fn latest_takes_the_newest_release_across_majors() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            for version in ["1.4.0", "2.1.0", "3.0.0-rc.1"] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    "ns:dep",
+                    Version::parse(version).unwrap(),
+                    leaf_info("dep", version, "sha256:d"),
+                );
+            }
+            let locked = resolve(&root(r#""ns:dep" = { version = "latest" }"#), &provider)
+                .await
+                .unwrap();
+            assert_eq!(locked[0].version, "2.1.0");
+        });
+    }
+
+    #[test]
+    fn roots_resolved_together_share_one_version() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            for version in ["1.0.0", "1.1.0", "1.2.0"] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    "ns:dep",
+                    Version::parse(version).unwrap(),
+                    leaf_info("dep", version, "sha256:d"),
+                );
+            }
+            let a = root(r#""ns:dep" = { version = "^1.0.0" }"#);
+            let b = root(r#""ns:dep" = { version = "~1.1.0" }"#);
+            let locked = resolve_together(&[(&a, "a"), (&b, "b")], &[], &provider)
+                .await
+                .unwrap();
+            assert_eq!(locked.len(), 1, "{locked:?}");
+            assert_eq!(locked[0].version, "1.1.0");
+        });
+    }
+
+    #[test]
+    fn a_root_reads_its_path_deps_from_its_own_directory() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_path_manifest("a/../shared", leaf_manifest("shared", "0.1.0"));
+            let a = root(r#""acme:shared" = { path = "../shared" }"#);
+            let locked = resolve_together(&[(&a, "a")], &[], &provider)
+                .await
+                .unwrap();
+            assert!(locked.is_empty(), "{locked:?}");
+        });
+    }
+
+    #[test]
+    fn registry_dep_path_dep_is_inside_its_component() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                RegistryPackageInfo {
+                    manifest: manifest_with_deps("dep", r#""lib:util" = { path = "../util" }"#),
+                    integrity: "sha256:d".to_string(),
+                },
+            );
+            let locked = resolve(&root(r#""ns:dep" = { version = "^1.0.0" }"#), &provider)
+                .await
+                .unwrap();
+            assert_eq!(locked.len(), 1, "{locked:?}");
         });
     }
 

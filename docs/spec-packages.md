@@ -211,7 +211,8 @@ A directory must hold a `wado.toml` whose `[package].lib` names the entry module
 ([The Library World](#the-library-world)). A single `.wado` file is its own
 entry module. It has no manifest, so it has no coordinate, and only a `lib:` key
 names it. A path dependency is read from disk on every build and is never
-locked.
+locked. Packages that take each other by path, directly or through others, are
+an error naming the chain.
 
 A path source may also carry a git or registry source. The build uses the path,
 and ignores the other source. Publishing replaces the path with the other
@@ -265,7 +266,8 @@ dropped from a tag before it is read, so `v1.2.0` and `release1.2.0` both name
 
 `directory` is accepted only beside `git`. A path source names its directory
 directly. A `directory` is relative and stays inside the repository: an absolute
-path, or one with a `..` segment, is an error.
+path, or one with a `..` segment, is an error. It separates with `/`, so one
+directory has one spelling on every OS; a `\` is an error.
 
 Of the repository's git submodules, a git source checks out those inside the
 package's directory and inside every package it reaches by `path`, from its
@@ -308,21 +310,27 @@ without one it is an error.
 ### Version Requirements
 
 A `version` in the manifest is a requirement: the range of versions the
-dependency may resolve to. It starts with one of three operators, and a version
-with no operator is an error.
+dependency may resolve to. It is `latest`, or starts with one of three
+operators. A version with no operator is an error.
 
-| Requirement | Meaning                | Accepts           |
-| ----------- | ---------------------- | ----------------- |
-| `^1.2.3`    | compatible             | `>=1.2.3, <2.0.0` |
-| `^0.2.3`    | compatible, before 1.0 | `>=0.2.3, <0.3.0` |
-| `^0.0.3`    | compatible, before 0.1 | `>=0.0.3, <0.0.4` |
-| `~1.2.3`    | patch updates only     | `>=1.2.3, <1.3.0` |
-| `=1.2.3`    | exactly this version   | `1.2.3`           |
+| Requirement | Meaning                | Accepts                       |
+| ----------- | ---------------------- | ----------------------------- |
+| `latest`    | the newest release     | every version but pre-release |
+| `^1.2.3`    | compatible             | `>=1.2.3, <2.0.0`             |
+| `^0.2.3`    | compatible, before 1.0 | `>=0.2.3, <0.3.0`             |
+| `^0.0.3`    | compatible, before 0.1 | `>=0.0.3, <0.0.4`             |
+| `~1.2.3`    | patch updates only     | `>=1.2.3, <1.3.0`             |
+| `=1.2.3`    | exactly this version   | `1.2.3`                       |
+
+`latest` crosses major versions. The lock file holds the version it resolved
+to, and `wado update` moves it to the newest release.
 
 ```toml
 [dependencies]
 "acme:geo" = { version = "^0.2.0" }   # OK
+"acme:map" = { version = "latest" }   # OK
 "acme:ui" = { version = "0.2.0" }     # error: bare version "0.2.0" requires explicit prefix (^, ~, or =)
+"acme:io" = { version = "*" }         # error: "*" is not a version requirement; write "latest"
 ```
 
 A compatibility range is the set of versions `^` accepts from one version: one
@@ -330,7 +338,13 @@ major version, one minor before `1.0.0`, one patch before `0.1.0`. Resolution
 groups the requirements on a package anywhere in the dependency graph by the
 range they fall in. In each group it picks the highest version that meets every
 requirement, and when none does, resolution fails and says which requirements
-conflict. Two groups resolve to two versions, which are two packages
+conflict. A release its source no longer holds, or whose own dependencies
+cannot resolve, such as a path that leaves its repository or a `ref` its
+repository no longer holds, is passed over for the others, the one a lock pins
+included. Where no other meets the
+requirements, resolution fails and says why each was passed over. A source
+that cannot be reached fails resolution: it says nothing of the release. Two
+groups resolve to two versions, which are two packages
 ([One Package, One Set of Types](#one-package-one-set-of-types)). This is how
 two `lib:` aliases depend on two major versions of one coordinate.
 
@@ -596,7 +610,10 @@ A package is one coordinate in one compatibility range
 ([Version Requirements](#version-requirements)), so two directories that
 declare it are one package claimed twice. The first one the build reaches holds
 the package, the entry's own package first, and a `use` that reaches the second
-one is an error, wherever in the dependency graph it sits. Versions in two
+one is an error, wherever in the dependency graph it sits. Resolving the path
+dependencies of one package that reach both is an error naming the two
+directories. A directory is one place however a path spells it, through a `..`
+or a symbolic link. Versions in two
 compatibility ranges are two packages.
 
 A `use` resolves against the manifest of the package its module belongs to. A
@@ -627,47 +644,67 @@ is the lock file of `example/hello-packages`:
 
 ```toml
 # This file is auto-generated by wado. Do not edit manually.
-version = 1
-deps-hash = "sha256:370208cbcf9701ecfad219813fade7ae411ef3661b7696a2a276d38c8912304f"
+deps-hash = "sha256:41c67ca124b1ea1c175248bc5fc5d819649e694dd38af0d726b1bf7fb4f40811"
 
 [[package]]
 id = "registry+oci://ghcr.io/wado-lang:cm-catalog"
-version = "0.1.0"
-integrity = "sha256:e477653fa5dd32e208697f5e07464bab0bfb466a32bf5f0ed84e20ce9aa77d45"
+version = "0.0.46"
+integrity = "sha256:3dd18a7f532b8fef96256325b8ba51c4d480fadf4142c68fc0ffe440a3d8a24b"
 deps = []
 
 [[build-dependency]]
 id = "registry+oci://ghcr.io/wado-lang:gale"
-version = "0.0.9"
-integrity = "sha256:1a49e9adc93a919e40c40fc155d2162061ece67bcc85b371fb1336995dd84ba0"
+version = "0.0.46"
+integrity = "sha256:5490a83294a0f16a0103c627dadeca066f0b26051ad168e20cf1a40dd420bd81"
 world = { "core:kiln/generator" = "" }
 deps = []
 ```
 
-The header holds two fields:
+The header holds one field, `deps-hash`: a hash of `[dependencies]`,
+`[dev-dependencies]` and `[build-dependencies]`, as `sha256:…`.
 
-| Field       | Meaning                                                                                 |
-| ----------- | --------------------------------------------------------------------------------------- |
-| `version`   | The lock file format. It is `1`, and any other value is an error.                       |
-| `deps-hash` | A hash of `[dependencies]`, `[dev-dependencies]` and `[build-dependencies]`, `sha256:…` |
+The lock file has no format version. A build that reads one an older `wado`
+wrote migrates it, keeping every pin, writes it back, and warns that it
+refreshed the lock.
 
 Each `[[package]]` entry is one resolved package, direct or transitive. Each
 `[[build-dependency]]` entry is one resolved generator, in the same form:
 
-| Field          | Present for           | Meaning                                                      |
-| -------------- | --------------------- | ------------------------------------------------------------ |
-| `id`           | every entry           | The package's source and identity                            |
-| `version`      | every entry           | The exact version                                            |
-| `resolved-ref` | a git package         | The commit SHA the version resolved to                       |
-| `directory`    | a git package         | The source's `directory`; absent for the repository's root   |
-| `integrity`    | a registry package    | The digest of the downloaded package, as `sha256:<hex>`      |
-| `dev`          | a development package | `true` when only `[dev-dependencies]` reach the package      |
-| `world`        | when it has any       | The package's `[world]` table, as an inline table            |
-| `deps`         | every entry           | The entries the package depends on, each as `<id>@<version>` |
+| Field          | Present for                   | Meaning                                                                |
+| -------------- | ----------------------------- | ---------------------------------------------------------------------- |
+| `id`           | every entry                   | The package's source and identity                                      |
+| `version`      | every entry                   | The exact version                                                      |
+| `url`          | a git package                 | The repository URL, as a manifest writes it                            |
+| `resolved-ref` | a git package                 | The commit SHA the version resolved to                                 |
+| `ref`          | a git package a `ref` selects | The `ref` the manifest declared, which `resolved-ref` is the commit of |
+| `directory`    | a git package                 | The source's `directory`; absent for the repository's root             |
+| `integrity`    | a registry package            | The digest of the downloaded package, as `sha256:<hex>`                |
+| `dev`          | a development package         | `true` when only `[dev-dependencies]` reach the package                |
+| `world`        | when it has any               | The package's `[world]` table, as an inline table                      |
+| `deps`         | every entry                   | The entries the package depends on, each as `<id>@<version>`           |
 
-An `id` is `registry+<registry URL>/<coordinate>` for a registry package and
-`git+<repository URL>/<key>` for a git one. The same coordinate in two
-registries is two packages. Entries are sorted by `id`, then by `version`.
+An `id` is `registry+<registry URL>/<coordinate>` for a registry package. The
+same coordinate in two registries is two packages.
+
+A git package's `id` is `git+<repository>#<directory>`, or `git+<repository>`
+for the package at the repository's root. `<repository>` names the repository
+however its URL is spelled: the host, lowercased, then the path, with no
+scheme, no `user@`, no trailing `/` and no trailing `.git`. The path keeps its
+letter case. A local repository is `file` followed by its absolute path,
+`.git` included, as `r` and `r.git` are two directories. So
+`https://GitHub.com/acme/mono.git` and `git@github.com:acme/mono` are one
+repository, `github.com/acme/mono`, and two dependencies naming one package
+there resolve to one entry. The packages a build selects must agree on its
+commit: two `version` requirements must both hold, and a `ref` names the one
+commit it resolves to, which a `version` never selects. Two different `ref`s
+never agree, even where they name one commit or the lock pins one. Two releases of a
+package that take different commits are alternatives, and the resolver selects
+the one that agrees. The packages one build compiles are built together, so
+two of them that declare one git package by two different `ref`s, or by a
+`ref` and a `version`, are an error naming both, whatever the lock pins. The package is fetched from the URL a manifest writes, which
+the entry records as `url`.
+
+Entries are sorted by `id`, then by `version`.
 
 A path dependency has no entry.
 
@@ -695,6 +732,66 @@ is held to the entries the URL already has, since a probe's extent is decided by
 the bytes inside it: content that moved it has changed. Entries are sorted by
 `url`, then by `extent`. `wado update` drops them, so the next build records
 what it reads. That is how a package accepts new content at a URL.
+
+### What the Lock Does Not Pin
+
+A build reads one lock, its root package's, and it pins every package the
+build reaches. A dependency's own lock is never read. Some packages are out of
+its reach: a package a `use` reaches by a relative path that no manifest
+declares, or one an inline git source names. Where the lock does not pin a
+package's git or registry dependency, the build resolves that package's
+dependencies, its dev-dependencies aside, afresh, as refreshing a lock would,
+except that each package the build took already keeps that version, and
+each other the lock pins keeps its pin. One build takes one version of each
+package, a lock pin it used included: where a later resolution selects
+another version or commit of one, the build fails, naming both. So does a
+build whose pin another build replaced or added since it read the lock, with a
+version, commit or digest it did not take: writing over that pin would leave
+the lock naming what the other build did not build. So does a resolution that
+keeps a registry version the lock pins whose tag names another digest than the
+lock records: the tag was republished, and only `wado update` takes what it
+names now. It adds each
+package the lock does not pin yet to the lock, and warns that it refreshed the
+lock. The dependency cache holds a registry component at a path its version
+and the digest it was pulled by both name, so a build reads only the digest
+the lock records, and a tag republished since caches beside it. A registry
+dependency the lock does not pin, but whose version the cache holds at one
+digest, takes the newest such version its requirement admits, and the lock
+records it the same way.
+
+A pin a manifest's `version` requirement has moved past pins nothing: the build
+resolves that package afresh, replaces the pin, and warns. A `ref` keeps the
+commit the lock pins until `wado update`, while the manifest declares the `ref`
+the lock records. A different `ref`, a commit spelled out included, pins
+nothing: the build takes the commit it names, as it does for a pin a `version`
+requirement has moved past. A build in no package has no lock to add them to, and warns
+that it resolved them afresh. `wado update` drops these entries, as it drops
+remote pins, and the next build records them again.
+
+`wado query` keeps the lock as a build does, everything in this section and the
+two below included. Where that fails, it reports the reason against the
+dependency rather than failing, and a lock it cannot write it warns about.
+
+### An Unreadable Lock
+
+A build that finds a lock whose content is not a lock, such as one a merge
+conflict left, writes it afresh, as `wado update` would, and warns that it
+refreshed the lock. Its remote pins are lost with it, so the build records each
+remote file it reads again. Where the dependencies cannot be resolved, the
+build removes the lock instead, since it pinned nothing the build could read. A
+lock the build cannot open is an error.
+
+### A Member's Lock
+
+A workspace has one lock, beside its `wado-workspace.toml`, which pins every
+member as one graph. A member holding a `wado.lock` of its own would pin it
+apart from the others, so a build of any member, `wado update` and `wado fetch`
+merge that lock into the workspace's and remove it, warning that they did. The
+workspace's pin wins where both pin a package. A workspace lock that is not a
+lock is first written afresh, as [An Unreadable Lock](#an-unreadable-lock)
+says, and a member's lock is merged into that; until then it is left in place.
+A member's lock whose content is
+not a lock pins nothing to merge, and is removed all the same.
 
 ## Workspaces
 

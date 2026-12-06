@@ -14,16 +14,20 @@
 //!   ([`resolve_inline_component_dependencies`]) — no lock, an exact pin, keyed by
 //!   the verbatim specifier.
 //!
-//! Components land in the shared `~/wado/` cache (see [`crate::cache`]); a
-//! published version is immutable, so a present cache file is reused without a
+//! Components land in the shared `~/wado/` cache (see [`crate::cache`]) at the
+//! path their digest names, so a present cache file is reused without a
 //! re-pull, and every project shares one copy.
+
+use std::path::{Path, PathBuf};
 
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
-use wado_lsp::host::discovery::PackageFiles;
-use wado_manifest::{Manifest, check_git_directory};
+use wado_lsp::host::discovery::{RootLock, only_digest, registry_component_needs, take_needs};
+use wado_manifest::cache::digest_component_relative;
+use wado_manifest::dependency::registry_lock_id;
+use wado_manifest::{LockedPackage, Manifest, check_git_directory, registry_url};
 
-use crate::cache::component_path;
+use crate::cache::component_dir;
 use crate::fetch::split_registry_id;
 use crate::git::{fetch_manifest, materialize_entry, resolve_ref};
 use crate::oci;
@@ -38,10 +42,9 @@ pub enum Acquisition {
     /// `compile` / `run` / `test` / `check` / `dump` / `wit`: fetch whatever is
     /// missing, resolving versions live where nothing pins them.
     Build,
-    /// `query`: pull what a pin already names (bounded, one-time, deterministic)
-    /// but never resolve a version live, and degrade a failure to an
-    /// `unresolved` diagnostic instead of failing the command. An editor request
-    /// must not block on a version listing it would repeat on every keystroke.
+    /// `query`: acquire as a build does, the lock refreshed with what it
+    /// resolves, so a version listing happens once; but degrade a failure to an
+    /// `unresolved` diagnostic instead of failing the command.
     Analysis,
 }
 
@@ -53,81 +56,156 @@ pub struct Resolution {
     pub unresolved: Vec<(String, String)>,
 }
 
+impl Resolution {
+    /// Record what acquiring `name` came to: its path, or on
+    /// [`Acquisition::Analysis`] the reason it failed.
+    ///
+    /// # Errors
+    ///
+    /// Why acquiring `name` failed, on [`Acquisition::Build`].
+    fn add(
+        &mut self,
+        tier: Acquisition,
+        name: String,
+        acquired: Result<String, String>,
+    ) -> Result<(), String> {
+        match acquired {
+            Ok(path) => self.resolved.push((name, path)),
+            Err(e) if tier == Acquisition::Analysis => self.unresolved.push((name, e)),
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
+}
+
 /// Resolve and fetch every registry `[dependencies]` entry into the component
 /// cache, returning `(specifier, absolute local .wasm path)` pairs keyed by the
 /// manifest key the loader looks up (`ns:pkg` or a `lib:nick` alias).
 ///
 /// Pin-first: when every registry dep is pinned — by `wado.lock`, or by what the
 /// cache already holds — the version and cache path come from the pin and only a
-/// cold entry is pulled. Only [`Acquisition::Build`] falls back to a live
-/// registry resolution for a dep nothing pins.
+/// cold entry is pulled. A dep nothing pins is resolved afresh, for `lock` to
+/// record; on [`Acquisition::Analysis`] a resolution that fails leaves each
+/// unpinned dep unresolved, with the reason.
 pub async fn fetch_component_dependencies(
     manifest: &Manifest,
     manifest_dir: &std::path::Path,
     tier: Acquisition,
-    files: &dyn PackageFiles,
+    lock: &RootLock,
 ) -> Result<Resolution, String> {
-    let needs = wado_lsp::host::discovery::registry_component_needs(manifest, manifest_dir, files);
-    if !needs.iter().all(Result::is_ok) && tier == Acquisition::Build {
-        return Ok(Resolution {
-            resolved: fetch_via_resolve(manifest, manifest_dir).await?,
-            unresolved: Vec::new(),
-        });
+    let needs = registry_component_needs(manifest, lock);
+    let mut unpinned_reason = None;
+    if !needs.iter().all(Result::is_ok) {
+        let preferred: Vec<LockedPackage> = needs.iter().flatten().map(|n| n.pin.clone()).collect();
+        match resolve_afresh(manifest, manifest_dir, lock, &preferred).await {
+            Ok(packages) => return pull_resolved(manifest, &packages, tier).await,
+            Err(e) if tier == Acquisition::Analysis => unpinned_reason = Some(e),
+            Err(e) => return Err(e),
+        }
     }
     let mut out = Resolution::default();
-    for need in needs {
+    for need in take_needs(lock, needs) {
         let need = match need {
             Ok(need) => need,
             Err((name, reason)) => {
-                out.unresolved.push((name, reason));
+                out.unresolved
+                    .push((name, unpinned_reason.clone().unwrap_or(reason)));
                 continue;
             }
         };
-        match pull_component(&need.registry_url, &need.coordinate, &need.version).await {
-            Ok(abs) => out.resolved.push((need.name, abs)),
-            Err(e) if tier == Acquisition::Analysis => out.unresolved.push((need.name, e)),
-            Err(e) => return Err(e),
+        let pulled = pull_component(
+            &need.registry_url,
+            &need.coordinate,
+            &need.pin.version,
+            need.pin.integrity.as_deref(),
+        )
+        .await;
+        out.add(tier, need.name, pulled)?;
+    }
+    Ok(out)
+}
+
+/// Pull the component of each registry package of `packages`, a resolution
+/// of `manifest`'s graph for a lock that did not pin it all. Keyed by the
+/// manifest specifier so a `lib:` alias resolves under its nickname. On
+/// [`Acquisition::Analysis`] a pull that fails leaves its package unresolved,
+/// with the reason, and the rest are pulled still.
+async fn pull_resolved(
+    manifest: &Manifest,
+    packages: &[LockedPackage],
+    tier: Acquisition,
+) -> Result<Resolution, String> {
+    let mut out = Resolution::default();
+    for package in packages.iter().filter(|p| p.integrity.is_some()) {
+        let (registry_url, coordinate, _name) = split_registry_id(&package.id)
+            .ok_or_else(|| format!("unexpected lock id {:?}", package.id))?;
+        let pulled = pull_component(
+            registry_url,
+            coordinate,
+            &package.version,
+            package.integrity.as_deref(),
+        )
+        .await;
+        let mut keys = manifest_keys_of(manifest, &package.id);
+        if keys.is_empty() {
+            keys.push(coordinate);
+        }
+        for key in keys {
+            out.add(tier, key.to_string(), pulled.clone())?;
         }
     }
     Ok(out)
 }
 
-/// Fallback for a project whose `wado.lock` does not pin every registry dep:
-/// resolve the graph live (a network version listing, highest matching version)
-/// and pull each component. Keyed by the manifest specifier so a `lib:` alias
-/// resolves under its nickname.
-async fn fetch_via_resolve(
+/// Resolve the dependencies of the package at `root`, whose manifest is
+/// `manifest`, afresh, holding what the build took already, keeping what
+/// `lock` pins, then what is `preferred`, where a solution can, and hand what
+/// they resolve to `lock` for the lock file to record. Its dev-dependencies
+/// are its own tests', which no build of another package reaches.
+///
+/// # Errors
+///
+/// What resolution fails with.
+pub(crate) async fn resolve_afresh(
     manifest: &Manifest,
-    manifest_dir: &std::path::Path,
-) -> Result<Vec<(String, String)>, String> {
-    let provider = FilesystemProvider::new(manifest_dir.to_path_buf());
-    let packages = wado_manifest::resolve(manifest, &provider)
-        .await
-        .map_err(|e| format!("resolving dependencies: {e}"))?;
-
-    let mut out = Vec::new();
-    for package in packages.iter().filter(|p| p.integrity.is_some()) {
-        let (registry_url, coordinate, _name) = split_registry_id(&package.id)
-            .ok_or_else(|| format!("unexpected lock id {:?}", package.id))?;
-        let abs = pull_component(registry_url, coordinate, &package.version).await?;
-        let specifier = manifest_key_for_coordinate(manifest, coordinate).unwrap_or(coordinate);
-        out.push((specifier.to_string(), abs));
-    }
-    Ok(out)
+    root: &std::path::Path,
+    lock: &RootLock,
+    preferred: &[LockedPackage],
+) -> Result<Vec<LockedPackage>, String> {
+    let without_dev = Manifest {
+        dev_dependencies: indexmap::IndexMap::new(),
+        ..manifest.clone()
+    };
+    let provider = FilesystemProvider::new(root.to_path_buf());
+    let mut pinned = lock.pinned();
+    pinned.extend_from_slice(preferred);
+    let packages =
+        wado_manifest::resolve_keeping(&without_dev, &pinned, &lock.resolved(), &provider)
+            .await
+            .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
+    lock.take(packages.clone())
+        .map_err(|e| format!("{}: {e}", root.display()))?;
+    Ok(packages)
 }
 
-/// The `[dependencies]` key backing a registry `coordinate` (the bare
-/// coordinate itself, or a `lib:nick` whose `package` is that coordinate).
-fn manifest_key_for_coordinate<'a>(manifest: &'a Manifest, coordinate: &str) -> Option<&'a str> {
+/// The `[dependencies]` keys declaring the registry package of lock id `id`
+/// (the bare coordinate, or a `lib:nick` whose `package` it is), on the
+/// registry it is pulled from.
+fn manifest_keys_of<'a>(manifest: &'a Manifest, id: &str) -> Vec<&'a str> {
     manifest
         .dependencies
         .iter()
-        .find_map(|(key, dep)| match &dep.source {
-            wado_manifest::DependencySource::Registry { package, .. } if package == coordinate => {
-                Some(key.as_str())
-            }
-            _ => None,
+        .filter(|(_, dep)| match &dep.source {
+            wado_manifest::DependencySource::Registry {
+                registry, package, ..
+            } => registry_url(&manifest.registries, registry.as_deref())
+                .is_some_and(|url| registry_lock_id(url, package) == id),
+            wado_manifest::DependencySource::Path { .. }
+            | wado_manifest::DependencySource::Git { .. }
+            | wado_manifest::DependencySource::Workspace => false,
         })
+        .map(|(key, _)| key.as_str())
+        .collect()
 }
 
 /// Resolve every inline `use … from "ns:pkg@ver" with { registry }` clause in
@@ -136,8 +214,7 @@ fn manifest_key_for_coordinate<'a>(manifest: &'a Manifest, coordinate: &str) -> 
 /// the verbatim specifier the loader looks up, so a `@ver` pin round-trips.
 ///
 /// Each clause carries an exact pin, so a present cache file resolves offline
-/// and a cold one is pulled on either tier; on [`Acquisition::Analysis`] a failed
-/// pull is reported `unresolved` with a `wado fetch` hint rather than failing.
+/// and a cold one is pulled.
 pub async fn resolve_inline_component_dependencies(
     source: &str,
     manifest: Option<&Manifest>,
@@ -146,20 +223,8 @@ pub async fn resolve_inline_component_dependencies(
     let deps = collect_inline_deps(source, manifest)?;
     let mut out = Resolution::default();
     for dep in deps {
-        let path = component_path(&dep.registry_url, &dep.coordinate, &dep.version)?;
-        if path.is_file() {
-            out.resolved
-                .push((dep.specifier, path.display().to_string()));
-            continue;
-        }
-        match pull_component(&dep.registry_url, &dep.coordinate, &dep.version).await {
-            Ok(abs) => out.resolved.push((dep.specifier, abs)),
-            Err(_) if tier == Acquisition::Analysis => out.unresolved.push((
-                dep.specifier,
-                format!("{:?} is not cached; run `wado fetch`", dep.coordinate),
-            )),
-            Err(e) => return Err(e),
-        }
+        let pulled = pull_component(&dep.registry_url, &dep.coordinate, &dep.version, None).await;
+        out.add(tier, dep.specifier, pulled)?;
     }
     Ok(out)
 }
@@ -169,27 +234,49 @@ pub async fn resolve_inline_component_dependencies(
 /// materialized worktree entry compiles into the consumer.
 ///
 /// Each is pinned by an exact `ref` (single-file mode has no lock, so a
-/// `version` range is rejected). On [`Acquisition::Build`] the ref is resolved to
-/// a commit and the worktree materialized under the Wado root; a `ref` may name a
-/// moving branch, so that resolution is live and the analysis tier reports the
-/// clause `unresolved` with a build hint instead.
+/// `version` range is rejected). The ref is resolved to a commit and the
+/// worktree materialized under the Wado root; on [`Acquisition::Analysis`] a
+/// failure leaves the clause unresolved, with the reason.
 pub async fn resolve_inline_git_dependencies(
     source: &str,
     tier: Acquisition,
 ) -> Result<Resolution, String> {
-    let Ok(parsed) = wado_compiler::parse(source).into_fail_fast() else {
-        return Ok(Resolution::default());
-    };
     let mut out = Resolution::default();
-    for item in &parsed.ast.items {
-        let wado_compiler::ast::Item::Use(use_decl) = item else {
-            continue;
-        };
+    for dep in collect_inline_git(source)? {
+        let key = dep.name.clone();
+        let entry = joined(
+            tokio::task::spawn_blocking(move || {
+                resolve_inline_git(&key, &dep.url, &dep.git_ref, dep.directory.as_deref())
+            })
+            .await,
+        );
+        out.add(tier, dep.name, entry)?;
+    }
+    Ok(out)
+}
+
+/// One inline `use … from "<name>" with { git, ref }` clause.
+struct InlineGit {
+    name: String,
+    url: String,
+    git_ref: String,
+    directory: Option<String>,
+}
+
+/// Every inline git clause in `source`, checked.
+///
+/// # Errors
+///
+/// A clause with no `ref`, with a `version` range, or with a `directory` that
+/// leaves the repository.
+fn collect_inline_git(source: &str) -> Result<Vec<InlineGit>, String> {
+    let mut out = Vec::new();
+    for_each_use(source, |use_decl| {
         let Some(attrs) = use_decl.attributes.as_ref() else {
-            continue;
+            return Ok(());
         };
         let Some(url) = attrs.git() else {
-            continue;
+            return Ok(());
         };
         let name = use_decl.source.value.clone();
         let git_ref = attrs.git_ref().ok_or_else(|| {
@@ -205,23 +292,32 @@ pub async fn resolve_inline_git_dependencies(
         if let Some(directory) = &directory {
             check_git_directory(&name, directory).map_err(|e| e.to_string())?;
         }
-        if tier == Acquisition::Analysis {
-            out.unresolved.push((
-                name,
-                "inline git dependency is materialized by `wado build`/`run`".to_string(),
-            ));
-            continue;
-        }
-        let key = name.clone();
-        let entry = joined(
-            tokio::task::spawn_blocking(move || {
-                resolve_inline_git(&key, &url, &git_ref, directory.as_deref())
-            })
-            .await,
-        )?;
-        out.resolved.push((name, entry));
-    }
+        out.push(InlineGit {
+            name,
+            url,
+            git_ref,
+            directory,
+        });
+        Ok(())
+    })?;
     Ok(out)
+}
+
+/// Call `f` on each `use` of `source`. A partial parse (mid-edit source) has
+/// none: the real compile reports the syntax error.
+fn for_each_use(
+    source: &str,
+    mut f: impl FnMut(&wado_compiler::ast::UseDecl) -> Result<(), String>,
+) -> Result<(), String> {
+    let Ok(parsed) = wado_compiler::parse(source).into_fail_fast() else {
+        return Ok(());
+    };
+    for item in &parsed.ast.items {
+        if let wado_compiler::ast::Item::Use(use_decl) = item {
+            f(use_decl)?;
+        }
+    }
+    Ok(())
 }
 
 /// Resolve an inline git dependency to its absolute entry `.wado` path. Shares
@@ -257,26 +353,53 @@ struct InlineDep {
     version: String,
 }
 
-/// Parse `source` and collect its inline registry component dependencies. A
-/// partial parse (mid-edit source) yields none — the real compile reports the
-/// syntax error.
+/// The inline registry component dependencies of `source`.
 fn collect_inline_deps(
     source: &str,
     manifest: Option<&Manifest>,
 ) -> Result<Vec<InlineDep>, String> {
-    let Ok(parsed) = wado_compiler::parse(source).into_fail_fast() else {
-        return Ok(Vec::new());
-    };
     let mut out = Vec::new();
-    for item in &parsed.ast.items {
-        let wado_compiler::ast::Item::Use(use_decl) = item else {
-            continue;
-        };
-        if let Some(dep) = parse_inline_dep(use_decl, manifest)? {
-            out.push(dep);
-        }
-    }
+    for_each_use(source, |use_decl| {
+        out.extend(parse_inline_dep(use_decl, manifest)?);
+        Ok(())
+    })?;
     Ok(out)
+}
+
+/// The one version an inline source for `head` names, given as the
+/// specifier's `@version` or as the inline `version`.
+///
+/// # Errors
+///
+/// Both or neither are given, or the version is a range: an inline source has
+/// no lock to resolve one.
+pub(crate) fn inline_version_of(
+    head: &str,
+    spec_version: Option<&str>,
+    inline_version: Option<&str>,
+) -> Result<String, String> {
+    let version = match (spec_version, inline_version) {
+        (Some(v), None) | (None, Some(v)) => v,
+        (Some(_), Some(_)) => {
+            return Err(format!(
+                "{head:?}: version given both in the specifier (`@…`) \
+                 and inline (`version`) — use one"
+            ));
+        }
+        (None, None) => {
+            return Err(format!(
+                "{head:?} needs a version \
+                 (pin it as `@<version>` or an inline `version: \"<version>\"`)"
+            ));
+        }
+    };
+    if semver::Version::parse(version).is_err() {
+        return Err(format!(
+            "{head:?}: version {version:?} must be exact \
+             (an inline source has no lock to resolve a range)"
+        ));
+    }
+    Ok(version.to_string())
 }
 
 /// Classify one `use` clause. Returns `None` for a bundled/relative/remote
@@ -333,27 +456,8 @@ fn parse_inline_dep(
         head.clone()
     };
 
-    let version = match (spec_version.as_deref(), inline_version.as_deref()) {
-        (Some(v), None) | (None, Some(v)) => v.to_string(),
-        (Some(_), Some(_)) => {
-            return Err(format!(
-                "dependency {head:?}: version given both in the specifier (`@…`) \
-                 and in `with {{ version }}` — use one"
-            ));
-        }
-        (None, None) => {
-            return Err(format!(
-                "dependency {head:?} needs a version \
-                 (pin it as `@<version>` or `with {{ version: \"<version>\" }}`)"
-            ));
-        }
-    };
-    if semver::Version::parse(&version).is_err() {
-        return Err(format!(
-            "dependency {head:?}: version {version:?} must be exact \
-             (single-file has no lock to resolve a range)"
-        ));
-    }
+    let version = inline_version_of(&head, spec_version.as_deref(), inline_version.as_deref())
+        .map_err(|e| format!("dependency {e}"))?;
 
     let registry_url = inline_registry
         .or_else(|| manifest.and_then(|m| m.registries.get("default").cloned()))
@@ -390,31 +494,107 @@ fn classify_specifier(spec: &str) -> Option<(&str, &str, Option<&str>)> {
 }
 
 /// Pull `coordinate` @ `version` from `registry_url` into the shared `~/wado/`
-/// cache, returning the absolute path. A present cache file (immutable published
-/// version) is reused without a re-pull.
+/// cache by [`pull_pinned`], returning the absolute path.
 pub async fn pull_component(
     registry_url: &str,
     coordinate: &str,
     version: &str,
+    integrity: Option<&str>,
 ) -> Result<String, String> {
-    let out_path = component_path(registry_url, coordinate, version)?;
-    if !out_path.is_file() {
-        let reference = oci::reference(registry_url, coordinate, version)
-            .map_err(|e| format!("{coordinate}@{version}: {e}"))?;
-        let bytes = oci::pull_component(&reference)
-            .await
-            .map_err(|e| format!("fetching {coordinate}@{version}: {e}"))?;
-        write_atomic(&out_path, &bytes)
-            .map_err(|e| format!("writing {}: {e}", out_path.display()))?;
-    }
+    let version_dir = component_dir(registry_url, coordinate, version)?;
+    let reference = || {
+        oci::reference(registry_url, coordinate, version)
+            .map_err(|e| format!("{coordinate}@{version}: {e}"))
+    };
+    let path = pull_pinned(&version_dir, reference, integrity)
+        .await
+        .map_err(|e| format!("fetching {coordinate}@{version}: {e}"))?;
     // The cache path is already absolute (rooted at $WADO_ROOT/$HOME); no
     // canonicalize needed, which also avoids a syscall on the warm-cache path.
-    Ok(out_path.display().to_string())
+    Ok(path.display().to_string())
+}
+
+/// Make `version_dir` hold the component `reference` names, at the path its
+/// digest names, pulled unless it is there, and return that path: `integrity`
+/// where a pin records one, else the one digest the cache holds, else the one
+/// the tag names now. One path holds one digest's content, so what is there
+/// is what the pin names, whoever pulled it.
+///
+/// # Errors
+///
+/// The reference or the digest is not one, or the registry or the cache fails.
+pub async fn pull_pinned(
+    version_dir: &Path,
+    reference: impl Fn() -> Result<oci::OciReference, String>,
+    integrity: Option<&str>,
+) -> Result<PathBuf, String> {
+    let integrity = match integrity
+        .map(str::to_string)
+        .or_else(|| only_digest(version_dir))
+    {
+        Some(integrity) => integrity,
+        None => oci::manifest_digest(&reference()?)
+            .await
+            .map_err(|e| e.to_string())?,
+    };
+    let relative = digest_component_relative(&integrity)
+        .ok_or_else(|| format!("{integrity:?} is no digest"))?;
+    let path = version_dir.join(relative);
+    if !path.is_file() {
+        let bytes = oci::pull_component(&oci::with_digest(&reference()?, &integrity))
+            .await
+            .map_err(|e| e.to_string())?;
+        write_atomic(&path, &bytes).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    }
+    Ok(path)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn unreachable_reference() -> Result<oci::OciReference, String> {
+        Err("the registry is not asked".to_string())
+    }
+
+    #[tokio::test]
+    async fn a_pin_takes_the_component_its_digest_names_beside_another() {
+        let dir = tempfile::tempdir().unwrap();
+        for digest in ["sha256-0a", "sha256-0b"] {
+            let path = dir.path().join(digest).join("component.wasm");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, digest).unwrap();
+        }
+        let pulled = pull_pinned(dir.path(), unreachable_reference, Some("sha256:0b"))
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(pulled).unwrap(), "sha256-0b");
+        let err = pull_pinned(dir.path(), unreachable_reference, Some("sha256:0c"))
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(err, "the registry is not asked");
+        let err = pull_pinned(dir.path(), unreachable_reference, None)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(
+            err, "the registry is not asked",
+            "two digests: the tag decides"
+        );
+    }
+
+    #[tokio::test]
+    async fn no_pin_takes_the_one_digest_cached() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sha256-0a/component.wasm");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"").unwrap();
+        let pulled = pull_pinned(dir.path(), unreachable_reference, None)
+            .await
+            .unwrap();
+        assert_eq!(pulled, path);
+    }
 
     fn use_decls(source: &str) -> Vec<wado_compiler::ast::UseDecl> {
         wado_compiler::parse(source)
@@ -603,17 +783,32 @@ mod tests {
             ]
         );
 
-        let git = futures::executor::block_on(resolve_inline_git_dependencies(
-            INLINE_SOURCES,
-            Acquisition::Analysis,
-        ))
-        .unwrap();
-        let names: Vec<_> = git
-            .unresolved
-            .iter()
-            .map(|(name, _)| name.as_str())
+        let git: Vec<_> = collect_inline_git(INLINE_SOURCES)
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name)
             .collect();
-        assert_eq!(names, ["lib:router"]);
+        assert_eq!(git, ["lib:router"]);
+    }
+
+    #[test]
+    fn a_package_binds_the_keys_declaring_it_on_its_own_registry() {
+        let manifest: Manifest =
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [registries]\ndefault = \"oci://ghcr.io\"\nother = \"oci://other.io\"\n\n\
+             [dependencies]\n\"lib:a\" = { package = \"ns:pkg\", version = \"^1\" }\n\
+             \"lib:b\" = { package = \"ns:pkg\", version = \"^1\", registry = \"other\" }\n\
+             \"lib:c\" = { package = \"ns:pkg\", version = \"^1\", registry = \"other\" }\n"
+                .parse()
+                .unwrap();
+        assert_eq!(
+            manifest_keys_of(&manifest, "registry+oci://ghcr.io/ns:pkg"),
+            ["lib:a"]
+        );
+        assert_eq!(
+            manifest_keys_of(&manifest, "registry+oci://other.io/ns:pkg"),
+            ["lib:b", "lib:c"]
+        );
     }
 
     #[test]

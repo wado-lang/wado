@@ -6,10 +6,12 @@
 
 use predicates::prelude::*;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::common::wado_in;
+use wado_manifest::dependency::git_lock_id;
+
+use crate::common::{wado_in, write_app, write_library};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
@@ -30,24 +32,7 @@ fn git_dependency_resolves_fetches_and_runs() {
     let root = tmp.path();
     let cache = root.join("wado-cache");
 
-    // A Wado library published as a git repository.
-    let greet = root.join("greet");
-    fs::create_dir_all(greet.join("src")).unwrap();
-    fs::write(
-        greet.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        greet.join("src/lib.wado"),
-        "export fn hello() -> String {\n    return \"hello from git dep\";\n}\n",
-    )
-    .unwrap();
-    git(&greet, &["init", "-q", "-b", "main"]);
-    git(&greet, &["add", "-A"]);
-    git(&greet, &["commit", "-q", "-m", "init"]);
-
-    let url = format!("file://{}", greet.display());
+    let url = greet_repository(root, "hello from git dep");
 
     // The consumer depends on it by git ref and imports it by name.
     let app = root.join("app");
@@ -109,55 +94,172 @@ fn git_dependency_resolves_fetches_and_runs() {
         .success();
 }
 
-/// A path dependency's own git dependency is materialized by the consumer's
-/// build, as the consumer's own is.
+/// A lock an older wado wrote, with a `version` header and a git id naming the
+/// repository by its URL as written, is migrated and written back, pins kept:
+/// the build stays on the locked commit though the branch moved on.
+#[test]
+fn a_lock_an_older_wado_wrote_is_migrated_with_its_pins() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let url = greet_repository(root, "hello from the locked commit");
+    let locked_sha = head(&root.join("greet"));
+
+    let app = root.join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        format!(
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"lib:greet\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    )
+    .unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .arg("update")
+        .assert()
+        .success();
+    let deps_hash = fs::read_to_string(app.join("wado.lock"))
+        .unwrap()
+        .parse::<wado_manifest::LockFile>()
+        .unwrap()
+        .deps_hash;
+    fs::write(
+        app.join("wado.lock"),
+        format!(
+            "version = 1\ndeps-hash = \"{deps_hash}\"\n\n[[package]]\n\
+             id = \"git+{url}/lib:greet\"\nversion = \"0.1.0\"\n\
+             resolved-ref = \"{locked_sha}\"\ndeps = []\n"
+        ),
+    )
+    .unwrap();
+    commit_greeting(&root.join("greet"), "hello from a later commit");
+
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from the locked commit"))
+        .stderr(predicate::str::contains("migrated from an older wado"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    let expected_id = git_lock_id(&url, None);
+    assert!(lock.contains(&format!("id = \"{expected_id}\"")), "{lock}");
+    assert!(lock.contains(&format!("url = \"{url}\"")), "{lock}");
+    assert!(lock.contains(&locked_sha), "{lock}");
+    assert!(lock.contains("ref = \"main\""), "{lock}");
+    assert!(!lock.contains("version = 1"), "{lock}");
+
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from the locked commit"))
+        .stderr(predicate::str::contains("warning").not());
+}
+
+/// A ref's pin holds while the manifest declares that ref: a build after the
+/// ref changes takes the commit the new ref names, and the lock records it.
+#[test]
+fn a_changed_ref_takes_the_commit_it_names() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let url = greet_repository(root, "hello from main");
+    let greet = root.join("greet");
+    git(&greet, &["checkout", "-q", "-b", "next"]);
+    commit_greeting(&greet, "hello from next");
+    git(&greet, &["checkout", "-q", "main"]);
+
+    let app = root.join("app");
+    let declare = |git_ref: &str| {
+        write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"{git_ref}\" }}"));
+    };
+    declare("main");
+    let run = || {
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .args(["run", "src/main.wado"])
+            .assert()
+            .success()
+    };
+    run().stdout(predicate::str::contains("hello from main"));
+
+    declare("next");
+    run().stdout(predicate::str::contains("hello from next"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains("ref = \"next\""), "{lock}");
+}
+
+/// A path dependency's own git dependency is pinned by the consumer's lock and
+/// materialized by its build, as the consumer's own is.
 #[test]
 fn a_dependencys_git_dependency_is_materialized() {
-    run_through_mid(
+    let (_tmp, _, _, run) = run_through_mid(
         "\n[dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
         "lib:mid",
     );
+    run.stderr(predicate::str::contains("warning").not());
 }
 
 /// A package a path reaches, which no manifest declares, has its own git
 /// dependency materialized by the consumer's build, as a declared one does.
+/// `wado update` cannot reach it, so the build resolves it afresh and records
+/// it in the consumer's lock, which the next build reads.
 #[test]
 fn an_undeclared_packages_git_dependency_is_materialized() {
-    run_through_mid("", "../../mid/src/lib.wado");
+    let (_tmp, app, cache, run) = run_through_mid("", "../../mid/src/lib.wado");
+    run.stderr(predicate::str::contains("warning: refreshed"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains("/greet\"\n"), "{lock}");
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("warning").not());
 }
 
 /// Run an app that imports `mid` as `specifier`, its manifest ending in
 /// `dependencies`, where `mid` depends on a git package no build has
-/// materialized yet.
-fn run_through_mid(dependencies: &str, specifier: &str) {
+/// materialized yet. Answers the directory the run is in, with the app's
+/// directory, the cache and the run.
+fn run_through_mid(
+    dependencies: &str,
+    specifier: &str,
+) -> (
+    tempfile::TempDir,
+    PathBuf,
+    PathBuf,
+    assert_cmd::assert::Assert,
+) {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("wado-cache");
+    let url = greet_repository(root, "hello through mid");
 
-    let greet = root.join("greet");
-    fs::create_dir_all(greet.join("src")).unwrap();
-    fs::write(
-        greet.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        greet.join("src/lib.wado"),
-        "pub fn hello() -> String {\n    return \"hello through mid\";\n}\n",
-    )
-    .unwrap();
-    git(&greet, &["init", "-q", "-b", "main"]);
-    git(&greet, &["add", "-A"]);
-    git(&greet, &["commit", "-q", "-m", "init"]);
-    let url = format!("file://{}", greet.display());
-
+    // A dev-dependency of `mid` is its own tests', which no build of the app
+    // resolves: this one could not be.
+    let gone = root.join("gone.git");
     let mid = root.join("mid");
     fs::create_dir_all(mid.join("src")).unwrap();
     fs::write(
         mid.join("wado.toml"),
         format!(
             "[package]\nnamespace = \"acme\"\nname = \"mid\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n\n\
-             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
+             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n\n\
+             [dev-dependencies]\n\"lib:gone\" = {{ git = \"file://{}\", ref = \"main\" }}\n",
+            gone.display()
         ),
     )
     .unwrap();
@@ -166,37 +268,413 @@ fn run_through_mid(dependencies: &str, specifier: &str) {
         "use { hello } from \"lib:greet\";\npub fn mid() -> String { return hello(); }\n",
     )
     .unwrap();
-    wado_in(&mid)
-        .env("WADO_ROOT", &cache)
-        .arg("update")
-        .assert()
-        .success();
 
     let app = root.join("app");
-    fs::create_dir_all(app.join("src")).unwrap();
-    fs::write(
-        app.join("wado.toml"),
-        format!(
-            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-             [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n{dependencies}"
-        ),
-    )
-    .unwrap();
-    fs::write(
-        app.join("src/main.wado"),
-        format!(
+    write_app(
+        &app,
+        &format!("[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n{dependencies}"),
+        &format!(
             "use {{ println, Stdout }} from \"core:cli\";\n\
              use {{ mid }} from \"{specifier}\";\n\n\
              export fn run() with Stdout {{\n    println(mid());\n}}\n"
         ),
-    )
-    .unwrap();
+    );
     wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .arg("update")
+        .assert()
+        .success();
+    let run = wado_in(&app)
         .env("WADO_ROOT", &cache)
         .args(["run", "src/main.wado"])
         .assert()
         .success()
         .stdout(predicate::str::contains("hello through mid"));
+    (tmp, app, cache, run)
+}
+
+/// Commit a library package `acme:greet`, whose `hello` returns `greeting`, to
+/// a git repository under `root`, answering its URL.
+fn greet_repository(root: &Path, greeting: &str) -> String {
+    let greet = root.join("greet");
+    write_library(&greet, "greet", "");
+    git(&greet, &["init", "-q", "-b", "main"]);
+    commit_greeting(&greet, greeting);
+    format!("file://{}", greet.display())
+}
+
+/// Commit a `greet` whose `hello` returns `greeting` to the repository at
+/// `greet`.
+fn commit_greeting(greet: &Path, greeting: &str) {
+    fs::write(
+        greet.join("src/lib.wado"),
+        format!("pub fn hello() -> String {{\n    return \"{greeting}\";\n}}\n"),
+    )
+    .unwrap();
+    git(greet, &["add", "-A"]);
+    git(greet, &["commit", "-q", "-m", greeting]);
+}
+
+/// The commit the repository at `dir` has checked out.
+fn head(dir: &Path) -> String {
+    let out = Command::new("git")
+        .current_dir(dir)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+/// A workspace member's own lock, which a build of the member cannot read
+/// apart from the workspace's, is merged into the workspace's lock, pins and
+/// all, and removed.
+#[test]
+fn a_members_own_lock_is_merged_into_the_workspaces() {
+    let (_tmp, workspace, app, locked_sha, run) =
+        run_a_member_with_its_own_lock(None, current_member_lock);
+    run.stdout(predicate::str::contains("hello from the locked commit"))
+        .stderr(predicate::str::contains("merged into"));
+    assert!(!app.join("wado.lock").exists());
+    let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
+    assert!(lock.contains(&locked_sha), "{lock}");
+}
+
+/// A member's own lock an older wado wrote, which records no ref, keeps its
+/// ref pin through the merge: it takes the ref the member declares.
+#[test]
+fn a_members_lock_an_older_wado_wrote_is_merged_with_its_ref_pins() {
+    let (_tmp, workspace, _app, locked_sha, run) =
+        run_a_member_with_its_own_lock(None, |url, sha| {
+            format!(
+                "version = 1\ndeps-hash = \"\"\n\n[[package]]\n\
+                 id = \"git+{url}/lib:greet\"\nversion = \"0.1.0\"\n\
+                 resolved-ref = \"{sha}\"\ndeps = []\n"
+            )
+        });
+    run.stdout(predicate::str::contains("hello from the locked commit"));
+    let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
+    assert!(lock.contains(&locked_sha), "{lock}");
+    assert!(lock.contains("ref = \"main\""), "{lock}");
+}
+
+/// A member's lock in the current format, pinning `greet` at `sha` by `main`.
+fn current_member_lock(url: &str, sha: &str) -> String {
+    let id = git_lock_id(url, None);
+    format!(
+        "deps-hash = \"\"\n\n[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
+         url = \"{url}\"\nresolved-ref = \"{sha}\"\nref = \"main\"\ndeps = []\n"
+    )
+}
+
+/// A workspace lock that is not one is written afresh before a member's own
+/// lock is merged into it, and its pin wins.
+#[test]
+fn an_unreadable_workspace_lock_is_written_afresh_before_a_members_is_merged() {
+    let (_tmp, workspace, app, locked_sha, run) =
+        run_a_member_with_its_own_lock(Some("<<<<<<< HEAD\n"), current_member_lock);
+    run.stdout(predicate::str::contains("hello from a later commit"))
+        .stderr(predicate::str::contains("refreshed").and(predicate::str::contains("merged into")));
+    assert!(!app.join("wado.lock").exists());
+    let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
+    assert!(!lock.contains(&locked_sha), "{lock}");
+}
+
+/// Run the member `app` of a workspace, which pins `greet` at an older commit
+/// in a lock of its own, which `member_lock` writes from the repository URL
+/// and that commit, where the workspace's lock holds `workspace_lock`.
+/// Answers the directory the run is in, the workspace, the member, the
+/// commit the member's lock pins, and the run.
+fn run_a_member_with_its_own_lock(
+    workspace_lock: Option<&str>,
+    member_lock: impl Fn(&str, &str) -> String,
+) -> (
+    tempfile::TempDir,
+    PathBuf,
+    PathBuf,
+    String,
+    assert_cmd::assert::Assert,
+) {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let url = greet_repository(root, "hello from the locked commit");
+    let locked_sha = head(&root.join("greet"));
+    commit_greeting(&root.join("greet"), "hello from a later commit");
+
+    let workspace = root.join("ws");
+    let app = workspace.join("app");
+    write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"main\" }}"));
+    fs::write(
+        workspace.join("wado-workspace.toml"),
+        "[workspace]\nmembers = [\"app\"]\n",
+    )
+    .unwrap();
+    fs::write(app.join("wado.lock"), member_lock(&url, &locked_sha)).unwrap();
+    if let Some(text) = workspace_lock {
+        fs::write(workspace.join("wado.lock"), text).unwrap();
+    }
+
+    let run = wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success();
+    (tmp, workspace, app, locked_sha, run)
+}
+
+/// A member's own lock is merged into the workspace's whichever member a build
+/// starts from, before the build acquires anything the lock pins.
+#[test]
+fn building_another_member_merges_a_members_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from the locked commit");
+    let locked_sha = head(&root.join("greet"));
+    let workspace = root.join("ws");
+    let app = workspace.join("app");
+    write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"main\" }}"));
+    let id = git_lock_id(&url, None);
+    fs::write(
+        app.join("wado.lock"),
+        format!(
+            "deps-hash = \"\"\n\n[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
+             url = \"{url}\"\nresolved-ref = \"{locked_sha}\"\nref = \"main\"\ndeps = []\n"
+        ),
+    )
+    .unwrap();
+    let other = workspace.join("other");
+    write_app(&other, "", "export fn run() { }\n");
+    fs::write(
+        workspace.join("wado-workspace.toml"),
+        "[workspace]\nmembers = [\"app\", \"other\"]\n",
+    )
+    .unwrap();
+
+    wado_in(&other)
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .args(["check", "src/main.wado"])
+        .assert()
+        .success();
+    assert!(!app.join("wado.lock").exists());
+    let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
+    assert!(lock.contains(&locked_sha), "{lock}");
+}
+
+/// A package `root/app` that takes `greet_repository`'s `main` without a lock.
+fn greet_consumer(root: &Path) -> PathBuf {
+    let url = greet_repository(root, "hello");
+    let app = root.join("app");
+    write_app(
+        &app,
+        &format!("[dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"),
+        "use { hello } from \"lib:greet\";\nexport fn run() { hello(); }\n",
+    );
+    app
+}
+
+/// `wado query` resolves a git dependency no lock pins, as a build does, and
+/// records it in the lock.
+#[test]
+fn a_query_pins_an_unpinned_git_dependency() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = greet_consumer(tmp.path());
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["query", "diagnostics", "src/main.wado"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("warning: refreshed"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains(&head(&tmp.path().join("greet"))), "{lock}");
+}
+
+/// A `greet` repository under `root` tagged at `v0.1.0` and `v0.2.0`, whose
+/// `hello` returns its version; its URL.
+fn tagged_greet_repository(root: &Path) -> String {
+    let greet = root.join("greet");
+    fs::create_dir_all(&greet).unwrap();
+    git(&greet, &["init", "-q", "-b", "main"]);
+    for version in ["0.1.0", "0.2.0"] {
+        write_library(
+            &greet,
+            "greet",
+            &format!("pub fn hello() -> String {{\n    return \"{version}\";\n}}\n"),
+        );
+        fs::write(
+            greet.join("wado.toml"),
+            format!(
+                "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"{version}\"\nlib = \"src/lib.wado\"\n"
+            ),
+        )
+        .unwrap();
+        git(&greet, &["add", "-A"]);
+        git(&greet, &["commit", "-q", "-m", version]);
+        git(&greet, &["tag", &format!("v{version}")]);
+    }
+    format!("file://{}", greet.display())
+}
+
+/// A package `dir` that takes `greet` as `requirement`, a manifest table's
+/// inline value, and prints its `hello`.
+fn write_greeter(dir: &Path, requirement: &str) {
+    write_app(
+        dir,
+        &format!("[dependencies]\n\"lib:greet\" = {requirement}\n"),
+        &printing_hello_of("lib:greet"),
+    );
+}
+
+/// A `main.wado` that prints the `hello` of `specifier`.
+fn printing_hello_of(specifier: &str) -> String {
+    format!(
+        "use {{ println, Stdout }} from \"core:cli\";\nuse {{ hello }} from \"{specifier}\";\n\
+         export fn run() with Stdout {{ println(hello()); }}\n"
+    )
+}
+
+/// `wado fetch` warms the cache for the commit the lock pins, which the next
+/// build takes, not the one its branch has moved to since.
+#[test]
+fn fetch_takes_the_commit_the_lock_pins() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from the locked commit");
+    let locked_sha = head(&root.join("greet"));
+    let app = root.join("app");
+    write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"main\" }}"));
+    let wado = |command: &str| {
+        wado_in(&app)
+            .env("WADO_ROOT", root.join("wado-cache"))
+            .arg(command)
+            .assert()
+            .success()
+    };
+    wado("update");
+    commit_greeting(&root.join("greet"), "hello from a later commit");
+
+    let fetched = wado("fetch");
+    let stderr = String::from_utf8(fetched.get_output().stderr.clone()).unwrap();
+    let worktree = stderr
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("Fetched {url}@")))
+        .and_then(|rest| rest.split_once(" → "))
+        .map(|(_, worktree)| worktree.to_string())
+        .unwrap_or_else(|| panic!("{stderr}"));
+    assert_eq!(head(Path::new(&worktree)), locked_sha);
+}
+
+/// A lock pin the manifest has moved past is pinned again, not used.
+#[test]
+fn a_pin_the_manifest_moved_past_is_pinned_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let url = tagged_greet_repository(tmp.path());
+    let app = tmp.path().join("app");
+    let run = || {
+        wado_in(&app)
+            .env("WADO_ROOT", tmp.path().join("wado-cache"))
+            .args(["run", "src/main.wado"])
+            .assert()
+            .success()
+    };
+    write_greeter(
+        &app,
+        &format!("{{ git = \"{url}\", version = \"=0.1.0\" }}"),
+    );
+    run().stdout("0.1.0\n");
+    write_greeter(
+        &app,
+        &format!("{{ git = \"{url}\", version = \"=0.2.0\" }}"),
+    );
+    run()
+        .stdout("0.2.0\n")
+        .stderr(predicate::str::contains("again"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains("version = \"0.2.0\""), "{lock}");
+    assert!(!lock.contains("version = \"0.1.0\"\nurl"), "{lock}");
+}
+
+/// Two packages of one build declaring one git package at two refs are an
+/// error naming both, however the lock pins it.
+#[test]
+fn two_refs_of_one_git_package_in_a_build_are_an_error() {
+    two_refs_through_mid("\"lib:mid\" = { path = \"../mid\" }\n", "lib:mid");
+}
+
+/// As [`two_refs_of_one_git_package_in_a_build_are_an_error`], with `mid` a
+/// package no manifest declares, which the build acquires after the walk.
+#[test]
+fn two_refs_of_one_git_package_through_an_undeclared_package_are_an_error() {
+    two_refs_through_mid("", "../../mid/src/lib.wado");
+}
+
+/// An app taking `greet` at `v0.2.0` reaches it through `mid` as `specifier`,
+/// its `[dependencies]` ending in `mid_dependency`. A build pins `greet`; `mid`
+/// then moves to `v0.1.0`, which the next build refuses.
+fn two_refs_through_mid(mid_dependency: &str, specifier: &str) {
+    let tmp = tempfile::tempdir().unwrap();
+    let url = tagged_greet_repository(tmp.path());
+    let mid = tmp.path().join("mid");
+    write_library(&mid, "mid", "pub use { hello } from \"lib:greet\";\n");
+    let mid_takes = |git_ref: &str| {
+        fs::write(
+            mid.join("wado.toml"),
+            format!(
+                "[package]\nnamespace = \"acme\"\nname = \"mid\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n\n\
+                 [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"{git_ref}\" }}\n"
+            ),
+        )
+        .unwrap();
+    };
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        &format!(
+            "[dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"v0.2.0\" }}\n{mid_dependency}"
+        ),
+        &printing_hello_of(specifier),
+    );
+    let run = || {
+        wado_in(&app)
+            .env("WADO_ROOT", tmp.path().join("wado-cache"))
+            .args(["run", "src/main.wado"])
+            .assert()
+    };
+    mid_takes("v0.2.0");
+    run().success().stdout("0.2.0\n");
+    // The lock pins `greet` now, so no resolution compares the two.
+    mid_takes("v0.1.0");
+    run().failure().stderr(
+        predicate::str::contains("v0.1.0")
+            .and(predicate::str::contains("v0.2.0"))
+            .and(predicate::str::contains("one package takes one pin")),
+    );
+}
+
+/// A workspace file that cannot be read is an error naming it, never a
+/// workspace taken to be absent.
+#[test]
+fn an_unreadable_workspace_file_is_an_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("wado-workspace.toml"), [0xff, 0xfe]).unwrap();
+    wado_in(tmp.path()).arg("update").assert().failure().stderr(
+        predicate::str::contains("wado-workspace.toml")
+            .and(predicate::str::contains("panicked").not()),
+    );
+}
+
+/// A query answers where the lock cannot be kept, and warns.
+#[test]
+fn a_query_answers_where_the_lock_cannot_be_kept() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = greet_consumer(tmp.path());
+    // A directory in the lock's place can be neither read nor written.
+    fs::create_dir(app.join("wado.lock")).unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["query", "diagnostics", "src/main.wado"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("warning:").and(predicate::str::contains("wado.lock")));
 }
 
 /// A monorepo git dependency: one repository holds several packages in
@@ -323,18 +801,18 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     let sub_url = format!("file://{}", sub.display());
 
     // `shared` is a package of its own repository, holding a submodule, and so
-    // is `inner` below it.
+    // is each package below it.
     let shared = root.join("shared");
     fs::create_dir_all(&shared).unwrap();
     git_cfg(&shared, &["init", "-q", "-b", "main"]);
     package(&shared, "shared", "");
-    package(&shared.join("pkgs/inner"), "inner", "");
     std::os::unix::fs::symlink("pkgs/inner/src", shared.join("up")).unwrap();
     git_cfg(&shared, &["submodule", "add", &sub_url, "vendor/reached"]);
-    git_cfg(
-        &shared,
-        &["submodule", "add", &sub_url, "pkgs/inner/vendor/deep"],
-    );
+    for name in ["inner", "outer", "remote"] {
+        package(&shared.join("pkgs").join(name), name, "");
+        let deep = format!("pkgs/{name}/vendor/deep");
+        git_cfg(&shared, &["submodule", "add", &sub_url, &deep]);
+    }
     git_cfg(&shared, &["add", "-A"]);
     git_cfg(&shared, &["commit", "-q", "-m", "shared"]);
 
@@ -342,7 +820,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     // submodule, reaches the root of `whole`, and reaches `inner` inside
     // `pkgs/shared`, whose own other submodule stays out. It reaches `extra`
     // through a symlink, past which `..` climbs as the filesystem climbs. A
-    // last submodule sits outside them all. `greet` also reaches `inner` as a
+    // last submodule sits outside them all. `greet` also reaches `remote` as a
     // git dependency of its own, which `wado fetch` prepares as it does `greet`.
     let mono = root.join("mono");
     fs::create_dir_all(&mono).unwrap();
@@ -357,13 +835,13 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
              extra = {{ path = \"alias/../extra\" }}\n\
              linked = {{ path = \"link\" }}\n\
              into = {{ path = \"into\" }}\n\
-             remote = {{ git = \"{shared_url}\", ref = \"main\", directory = \"pkgs/inner\" }}\n"
+             remote = {{ git = \"{shared_url}\", ref = \"main\", directory = \"pkgs/remote\" }}\n"
         ),
     );
     package(&mono.join("real/extra"), "extra", "");
     package(&mono.join("real/linked"), "linked", "");
     std::os::unix::fs::symlink("../../real/linked", mono.join("pkgs/greet/link")).unwrap();
-    std::os::unix::fs::symlink("../far/pkgs/inner", mono.join("pkgs/greet/into")).unwrap();
+    std::os::unix::fs::symlink("../far/pkgs/outer", mono.join("pkgs/greet/into")).unwrap();
     fs::create_dir_all(mono.join("real/sub")).unwrap();
     fs::write(mono.join("real/sub/keep.txt"), "").unwrap();
     std::os::unix::fs::symlink("../../real/sub", mono.join("pkgs/greet/alias")).unwrap();
@@ -421,15 +899,15 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     let entry = worktree_of(&url);
     let checked_out = |path: &str| entry.join(path).join("token.txt").is_file();
     let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
-    assert!(lock.contains("directory = \"pkgs/inner\""), "{lock}");
+    assert!(lock.contains("directory = \"pkgs/remote\""), "{lock}");
     let remote = worktree_of(&shared_url);
-    assert!(remote.join("pkgs/inner/vendor/deep/token.txt").is_file());
+    assert!(remote.join("pkgs/remote/vendor/deep/token.txt").is_file());
     assert!(!remote.join("vendor/reached/token.txt").is_file());
     assert!(checked_out("pkgs/greet/vendor/own"));
     assert!(checked_out("pkgs/shared/pkgs/inner/vendor/deep"));
     assert!(checked_out("real/extra/vendor/x"));
     assert!(checked_out("real/linked/vendor/y"));
-    assert!(checked_out("pkgs/far/pkgs/inner/vendor/deep"));
+    assert!(checked_out("pkgs/far/pkgs/outer/vendor/deep"));
     assert!(checked_out("pkgs/whole/vendor/reached"));
     assert!(!checked_out("pkgs/shared/vendor/reached"));
     assert!(!checked_out("vendor/other"));
@@ -459,7 +937,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         .arg("fetch")
         .assert()
         .success();
-    assert!(checked_out("pkgs/far/pkgs/inner/vendor/deep"));
+    assert!(checked_out("pkgs/far/pkgs/outer/vendor/deep"));
     assert!(checked_out("pkgs/greet/vendor/own"));
 }
 
@@ -595,7 +1073,8 @@ fn an_inline_git_sources_git_dependency_is_materialized() {
         .args(["run", "main.wado"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("hello through inline mid"));
+        .stdout(predicate::str::contains("hello through inline mid"))
+        .stderr(predicate::str::contains("with no wado.lock to pin them"));
 }
 
 /// Checking a package reads each member's inline sources as a file of its own:

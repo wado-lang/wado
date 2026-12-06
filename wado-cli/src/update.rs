@@ -1,15 +1,23 @@
 //! `wado update` — resolve the project's dependency graph and write `wado.lock`.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::fs;
+use std::path::Path;
+use std::{fs, io};
 
-use wado_lsp::host::discovery::Disk;
-use wado_manifest::{LOCK_FILENAME, LockFile};
+use indexmap::IndexMap;
+use wado_host::atomic_write::write_atomic;
+use wado_lsp::host::discovery::{
+    Disk, PackageFiles, RootLock, nearest_manifest_dir, unchecked_lock_dir,
+};
+use wado_manifest::dependency::git_lock_id;
+use wado_manifest::{DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest};
 
 use crate::args::{self, CliExit};
-use crate::build_dep::resolve_build_dependencies;
-use crate::manifest::{discover, emit_manifest_warnings, hold_lock_file};
+use crate::build_dep::{Generators, locked_generators, pin_build_dependencies};
+use crate::manifest::{LockScope, has_member_lock, hold_lock_file};
 use crate::registry::FilesystemProvider;
+use crate::run_cache::RunCache;
 
 #[derive(Debug)]
 pub struct UpdateOptions {}
@@ -41,47 +49,673 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
 }
 
 pub async fn run(_opts: UpdateOptions) -> Result<(), CliExit> {
-    let cwd = std::env::current_dir()
-        .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
-    let project = discover(&cwd, &Disk)
-        .map_err(CliExit::error)?
-        .ok_or_else(|| CliExit::error("no wado.toml found"))?;
-    emit_manifest_warnings(&project);
+    let scope = LockScope::of_current_dir().await?;
+    let lock = resolve_lock(&scope).await.map_err(CliExit::error)?;
+    let lock_path = scope.dir.join(LOCK_FILENAME);
+    let _held = hold_lock_file(&scope.dir)
+        .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
+    write_atomic(&lock_path, lock.to_toml().as_bytes())
+        .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
+    eprintln!(
+        "Locked {} package(s) → {}",
+        lock.packages.len() + lock.build_dependencies.len(),
+        lock_path.display()
+    );
+    Ok(())
+}
 
-    let provider = FilesystemProvider::new(project.root.clone());
-    let packages = wado_manifest::resolve(&project.manifest, &provider)
-        .await
-        .map_err(|e| CliExit::error(format!("resolving dependencies: {e}")))?;
-    // `update` re-resolves build-dependencies fresh (empty lock) so a new
-    // published version is picked up, then pins each with its integrity digest.
-    let resolved_build_deps =
-        resolve_build_dependencies(&project.manifest, &indexmap::IndexMap::new())
-            .await
-            .map_err(|e| CliExit::error(format!("resolving build-dependencies: {e}")))?;
-    let mut build_dependencies = Vec::with_capacity(resolved_build_deps.len());
-    for dep in &resolved_build_deps {
-        let integrity = dep
-            .integrity()
-            .await
-            .map_err(|e| CliExit::error(format!("resolving build-dependencies: {e}")))?;
-        build_dependencies.push(dep.locked_package(integrity));
-    }
+/// The lock `scope` resolves to afresh.
+///
+/// # Errors
+///
+/// What resolving fails with.
+async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
+    let packages = resolve_scope(scope, &[]).await?;
+    // Build-dependencies resolve fresh (empty lock) so a new published version
+    // is picked up, then each is pinned with its integrity digest.
+    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
+    let build_dependencies =
+        pin_build_dependencies(&manifests, &IndexMap::new(), Generators::All).await?;
 
-    let lock_path = project.root.join(LOCK_FILENAME);
-    let count = packages.len() + build_dependencies.len();
     // A remote pin is dropped: the next build records what it reads then, as
     // only a build knows how far a Kiln probe reads.
-    let lock = LockFile {
-        version: 1,
-        deps_hash: project.manifest.deps_hash(),
+    Ok(LockFile {
         packages,
         build_dependencies,
-        remotes: Vec::new(),
-    };
-    let _held = hold_lock_file(&project.root)
-        .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
-    fs::write(&lock_path, lock.to_toml())
-        .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
-    eprintln!("Locked {count} package(s) → {}", lock_path.display());
+        ..scope.empty_lock()
+    })
+}
+
+/// Write `lock` to `path`, which the caller holds, recording it as what `run`
+/// later reads there.
+fn write_held(path: &Path, lock: &LockFile, run: &RunCache) -> Result<(), String> {
+    let text = lock.to_toml();
+    write_atomic(path, text.as_bytes()).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    run.observe_written(path, text.as_bytes());
     Ok(())
+}
+
+/// Record in the lock file each package `lock`'s build resolved afresh that it
+/// does not pin yet, or pins where a manifest has moved past, and warn that
+/// it was refreshed; a build in no package has
+/// no lock file, and only warns. `run` records the lock written, which is what
+/// a later run reads.
+///
+/// # Errors
+///
+/// The lock file cannot be held, read or written.
+pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), String> {
+    let resolved = lock.resolved();
+    if resolved.is_empty() {
+        return Ok(());
+    }
+    let Some(dir) = lock.dir() else {
+        eprintln!(
+            "warning: resolved {:?} afresh, with no wado.lock to pin them",
+            ids(&resolved)
+        );
+        return Ok(());
+    };
+    let read = match lock.get() {
+        Ok(Some(file)) => file.packages.clone(),
+        Ok(None) | Err(_) => Vec::new(),
+    };
+    record_pins(dir, run, Section::Packages, resolved, &read)
+}
+
+/// The lock ids of `packages`, for a warning.
+fn ids(packages: &[LockedPackage]) -> BTreeSet<String> {
+    packages.iter().map(|p| p.id.clone()).collect()
+}
+
+/// The part of a lock a pin goes in.
+#[derive(Clone, Copy)]
+enum Section {
+    Packages,
+    BuildDependencies,
+}
+
+impl Section {
+    fn of(self, lock: &mut LockFile) -> &mut Vec<LockedPackage> {
+        match self {
+            Self::Packages => &mut lock.packages,
+            Self::BuildDependencies => &mut lock.build_dependencies,
+        }
+    }
+}
+
+/// Whether `held` pins something other than `pin` does: another version,
+/// commit, ref or digest.
+fn pins_otherwise(held: &LockedPackage, pin: &LockedPackage) -> bool {
+    (
+        &held.version,
+        &held.resolved_ref,
+        &held.git_ref,
+        &held.integrity,
+    ) != (
+        &pin.version,
+        &pin.resolved_ref,
+        &pin.git_ref,
+        &pin.integrity,
+    )
+}
+
+/// What `pin` holds, for an error: its version and its commit or digest.
+fn pin_label(pin: &LockedPackage) -> String {
+    match pin.resolved_ref.as_ref().or(pin.integrity.as_ref()) {
+        Some(exact) => format!("{} ({exact})", pin.version),
+        None => pin.version.clone(),
+    }
+}
+
+/// Record `pins` in `section` of the lock file in `dir`, each it does not pin
+/// yet or pins otherwise, and warn that it was refreshed. `read` is the
+/// section as the build read it when it selected `pins`. `run` records the
+/// lock written.
+///
+/// # Errors
+///
+/// The lock file cannot be held, read or written, or another build pinned one
+/// of `pins` otherwise since `read`: the two builds took different versions,
+/// and writing over its pin would leave the lock naming what that one did not
+/// build.
+fn record_pins(
+    dir: &Path,
+    run: &RunCache,
+    section: Section,
+    pins: Vec<LockedPackage>,
+    read: &[LockedPackage],
+) -> Result<(), String> {
+    let _held = hold_lock_file(dir).map_err(|e| format!("holding wado.lock: {e}"))?;
+    let path = dir.join(LOCK_FILENAME);
+    let mut file = match read_lock_state(&path, run)? {
+        LockState::Current(lock) | LockState::Migrated(lock) => lock,
+        LockState::Absent => LockScope::at(dir.to_path_buf(), run)?.empty_lock(),
+        LockState::Unreadable(reason) => return Err(format!("{}: {reason}", path.display())),
+    };
+    let mut added = Vec::new();
+    let mut moved = Vec::new();
+    let held = section.of(&mut file);
+    for pin in pins {
+        match held.iter_mut().find(|p| p.id == pin.id) {
+            None => {
+                added.push(pin.clone());
+                held.push(pin);
+            }
+            Some(held) if pins_otherwise(held, &pin) => {
+                let pinned_since = read
+                    .iter()
+                    .find(|p| p.id == pin.id)
+                    .is_none_or(|was| pins_otherwise(was, held));
+                if pinned_since {
+                    return Err(format!(
+                        "{}: another build pinned {} at {} while this one took {}; build again",
+                        path.display(),
+                        pin.id,
+                        pin_label(held),
+                        pin_label(&pin)
+                    ));
+                }
+                moved.push(pin.clone());
+                *held = pin;
+            }
+            Some(_) => {}
+        }
+    }
+    if added.is_empty() && moved.is_empty() {
+        return Ok(());
+    }
+    write_held(&path, &file, run)?;
+    if !added.is_empty() {
+        eprintln!(
+            "warning: refreshed {}: pinned {:?}, which it did not pin yet",
+            path.display(),
+            ids(&added)
+        );
+    }
+    if !moved.is_empty() {
+        eprintln!(
+            "warning: refreshed {}: pinned {:?} again, as a manifest moved past its pin",
+            path.display(),
+            ids(&moved)
+        );
+    }
+    Ok(())
+}
+
+/// The pins of the registry generators `reached` (lock ids) that the lock
+/// pinning the package at `manifest_root` holds, once each its lock scope
+/// declares is recorded where the lock does not pin it yet, or pins it where a
+/// requirement has moved past. One version meets every member's requirement,
+/// as `wado update` selects it. A generator the build does not run is left to
+/// `wado update`, so its registry is never asked.
+///
+/// # Errors
+///
+/// A build-dependency cannot be resolved, or the lock cannot be kept.
+pub(crate) async fn keep_generator_pins(
+    manifest_root: &Path,
+    run: &RunCache,
+    reached: &BTreeSet<String>,
+) -> Result<IndexMap<String, LockedPackage>, String> {
+    let lock = RootLock::of(manifest_root, run);
+    let Some(dir) = lock.dir().map(Path::to_path_buf) else {
+        // A package's lock has no directory only where finding it failed.
+        return Err(lock
+            .get()
+            .expect_err("the reason the lock has no directory"));
+    };
+    let scope = LockScope::at(dir.clone(), run)?;
+    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
+    let read = locked_generators(&lock);
+    let pins = pin_build_dependencies(&manifests, &read, Generators::Only(reached)).await?;
+    if !pins.is_empty() {
+        let read: Vec<LockedPackage> = read.into_values().collect();
+        record_pins(&dir, run, Section::BuildDependencies, pins.clone(), &read)?;
+    }
+    Ok(pins.into_iter().map(|pin| (pin.id.clone(), pin)).collect())
+}
+
+/// What a lock file's text calls for.
+enum LockState {
+    Absent,
+    Current(LockFile),
+    Migrated(LockFile),
+    /// Not a lock: a merge conflict or a hand edit leaves one.
+    Unreadable(String),
+}
+
+/// Read the lock at `path`. One an older wado wrote takes the refs the
+/// manifests of its scope, read through `files`, declare, so each of its ref
+/// pins holds.
+///
+/// # Errors
+///
+/// The file cannot be read for a reason other than its content, or the
+/// manifests of an older lock's scope cannot be read.
+fn read_lock_state(path: &Path, files: &dyn PackageFiles) -> Result<LockState, String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LockState::Absent),
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+            return Ok(LockState::Unreadable(e.to_string()));
+        }
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    Ok(match LockFile::parse_migrating(&text) {
+        Ok((lock, false)) => LockState::Current(lock),
+        Ok((mut lock, true)) => {
+            let dir = path.parent().expect("a lock file lies in a directory");
+            record_declared_refs(&mut lock, &LockScope::at(dir.to_path_buf(), files)?);
+            LockState::Migrated(lock)
+        }
+        Err(e) => LockState::Unreadable(e.to_string()),
+    })
+}
+
+/// Remove the file at `path`, which another process may have removed first.
+fn remove_if_present(path: &Path) -> Result<(), String> {
+    if let Err(e) = fs::remove_file(path)
+        && e.kind() != io::ErrorKind::NotFound
+    {
+        return Err(format!("{}: {e}", path.display()));
+    }
+    Ok(())
+}
+
+/// Merge the lock each member of `scope` holds of its own into the scope's
+/// lock, and remove it, warning that it did. A member's lock that is not one
+/// pins nothing to merge, and is removed all the same. A scope's lock that is
+/// not one is left, members' and all, for a build to write afresh first.
+///
+/// # Errors
+///
+/// A lock cannot be held, read, written or removed.
+pub(crate) fn absorb_member_locks(scope: &LockScope, run: &RunCache) -> Result<(), String> {
+    if scope.member_locks.is_empty() {
+        return Ok(());
+    }
+    let _held = hold_lock_file(&scope.dir)?;
+    let path = scope.dir.join(LOCK_FILENAME);
+    let mut lock = match read_lock_state(&path, run)? {
+        LockState::Current(lock) | LockState::Migrated(lock) => lock,
+        LockState::Absent => scope.empty_lock(),
+        LockState::Unreadable(_) => return Ok(()),
+    };
+    let mut merged = Vec::new();
+    for own in &scope.member_locks {
+        let outcome = match read_lock_state(own, run)? {
+            // Another build merged it first.
+            LockState::Absent => continue,
+            LockState::Current(member) | LockState::Migrated(member) => {
+                lock.absorb(member);
+                "merged into".to_string()
+            }
+            LockState::Unreadable(reason) => format!("removed ({reason}) in favor of"),
+        };
+        merged.push((own, outcome));
+    }
+    write_held(&path, &lock, run)?;
+    for (own, outcome) in merged {
+        remove_if_present(own)?;
+        eprintln!(
+            "warning: {} {outcome} {}, which pins every member of the workspace",
+            own.display(),
+            path.display()
+        );
+    }
+    Ok(())
+}
+
+/// Refresh the lock pinning the package that holds `dir`, warning that it did,
+/// where an older wado wrote it or its content is not a lock.
+///
+/// What an older wado wrote is written back as migrated, pins and all. One
+/// that is not a lock is written afresh, best effort, and its remote pins are
+/// recorded again by what the next build reads. Where the dependencies cannot
+/// be resolved, the lock is removed, since it pinned nothing a build could
+/// read. The lock is held from the read that decides to the write, so a
+/// concurrent build's refresh is read, not overwritten. Then a lock a
+/// workspace member holds of its own is merged into the workspace's.
+///
+/// # Errors
+///
+/// The lock's place or its packages cannot be read, or a lock cannot be held,
+/// read, written or removed.
+pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), String> {
+    let Some(root) = nearest_manifest_dir(dir, &Disk) else {
+        return Ok(());
+    };
+    repair_scope_lock(&unchecked_lock_dir(&root, &Disk), run).await
+}
+
+/// [`refresh_lock`] for the lock in `lock_dir`.
+///
+/// # Errors
+///
+/// As [`refresh_lock`].
+pub(crate) async fn repair_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), String> {
+    let absorbs = has_member_lock(lock_dir, run)?;
+    refresh_scope_lock(lock_dir, run).await?;
+    if absorbs {
+        absorb_member_locks(&LockScope::at(lock_dir.to_path_buf(), run)?, run)?;
+    }
+    Ok(())
+}
+
+/// The packages the lock in `lock_dir` pins, which [`repair_scope_lock`] has
+/// made one.
+///
+/// # Errors
+///
+/// The lock cannot be read, or is still not one.
+pub(crate) fn scope_lock_pins(lock_dir: &Path) -> Result<Vec<LockedPackage>, String> {
+    let path = lock_dir.join(LOCK_FILENAME);
+    match read_lock_state(&path, &Disk)? {
+        LockState::Current(lock) | LockState::Migrated(lock) => Ok(lock.packages),
+        LockState::Absent => Ok(Vec::new()),
+        LockState::Unreadable(reason) => Err(format!("{}: {reason}", path.display())),
+    }
+}
+
+/// [`refresh_lock`]'s own part: the lock in `lock_dir`, migrated or written
+/// afresh.
+async fn refresh_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), String> {
+    let path = lock_dir.join(LOCK_FILENAME);
+    if matches!(
+        read_lock_state(&path, run)?,
+        LockState::Absent | LockState::Current(_)
+    ) {
+        return Ok(());
+    }
+    let _held = hold_lock_file(lock_dir)?;
+    let reason = match read_lock_state(&path, run)? {
+        LockState::Absent | LockState::Current(_) => return Ok(()),
+        LockState::Migrated(lock) => {
+            write_held(&path, &lock, run)?;
+            eprintln!(
+                "warning: refreshed {} (migrated from an older wado)",
+                path.display()
+            );
+            return Ok(());
+        }
+        LockState::Unreadable(reason) => reason,
+    };
+    match resolve_lock(&LockScope::at(lock_dir.to_path_buf(), run)?).await {
+        Ok(lock) => {
+            write_held(&path, &lock, run)?;
+            eprintln!("warning: refreshed {} ({reason})", path.display());
+        }
+        Err(e) => {
+            remove_if_present(&path)?;
+            eprintln!(
+                "warning: refreshed {} ({reason}) by removing it, as resolving failed: {e}",
+                path.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Record on each git pin of `lock` that records no ref the ref a package of
+/// `scope` declares it by. An older wado recorded none, and kept a ref's pin
+/// whatever the ref; the ref declared now is the one the pin was kept for.
+fn record_declared_refs(lock: &mut LockFile, scope: &LockScope) {
+    let declared: BTreeMap<String, &str> = scope
+        .packages
+        .iter()
+        .flat_map(|(_, manifest)| {
+            manifest
+                .dependencies
+                .values()
+                .chain(manifest.dev_dependencies.values())
+        })
+        .filter_map(|dep| match &dep.source {
+            DependencySource::Git {
+                url,
+                pin: GitPin::Ref(git_ref),
+                directory,
+            } => Some((git_lock_id(url, directory.as_deref()), git_ref.as_str())),
+            DependencySource::Git { .. }
+            | DependencySource::Registry { .. }
+            | DependencySource::Path { .. }
+            | DependencySource::Workspace => None,
+        })
+        .collect();
+    for package in &mut lock.packages {
+        if package.resolved_ref.is_some()
+            && package.git_ref.is_none()
+            && let Some(git_ref) = declared.get(&package.id)
+        {
+            package.git_ref = Some((*git_ref).to_string());
+        }
+    }
+}
+
+/// Resolve every package of `scope` as one graph, keeping what is `pinned`
+/// where a solution can.
+///
+/// # Errors
+///
+/// What resolution fails with.
+pub(crate) async fn resolve_scope(
+    scope: &LockScope,
+    pinned: &[LockedPackage],
+) -> Result<Vec<LockedPackage>, String> {
+    let provider = FilesystemProvider::new(scope.dir.clone());
+    let roots: Vec<(&Manifest, &str)> = scope
+        .packages
+        .iter()
+        .map(|(relative, manifest)| (manifest, relative.as_str()))
+        .collect();
+    wado_manifest::resolve_together(&roots, pinned, &provider)
+        .await
+        .map_err(|e| format!("resolving dependencies: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    use crate::fingerprint::InputKey;
+    use wado_lsp::host::discovery::absolutize;
+
+    // A lock is written only once the scope's members are found: a workspace
+    // whose members cannot be listed leaves an older wado's lock as it was.
+    #[test]
+    fn a_scope_whose_members_cannot_be_found_keeps_its_lock() {
+        let tmp = tempfile::tempdir().unwrap();
+        let legacy = "version = 1\ndeps-hash = \"\"\n";
+        fs::write(tmp.path().join(LOCK_FILENAME), legacy).unwrap();
+        fs::write(tmp.path().join("wado-workspace.toml"), "[workspace\n").unwrap();
+        assert!(
+            LockFile::parse_migrating(legacy).unwrap().1,
+            "an older wado's lock"
+        );
+
+        let repaired = futures::executor::block_on(repair_scope_lock(tmp.path(), &RunCache::new()));
+
+        assert!(repaired.is_err());
+        let lock = fs::read_to_string(tmp.path().join(LOCK_FILENAME)).unwrap();
+        assert_eq!(lock, legacy);
+    }
+
+    const GALE: &str = "registry+oci://ghcr.io/wado-lang:gale";
+
+    /// A package whose lock pins `wado-lang:gale` at 1.0.0, with the build
+    /// dependency on it declared as `requirement`.
+    fn package_pinning_gale(requirement: &str) -> tempfile::TempDir {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(
+            tmp.path().join("wado.toml"),
+            format!(
+                "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+                 [registries]\ndefault = \"oci://ghcr.io\"\n\n\
+                 [build-dependencies]\n\"wado-lang:gale\" = {{ version = \"{requirement}\" }}\n"
+            ),
+        )
+        .unwrap();
+        let mut lock = LockScope::at(tmp.path().to_path_buf(), &Disk)
+            .unwrap()
+            .empty_lock();
+        lock.build_dependencies
+            .push(gale_pin("1.0.0", "sha256:one"));
+        fs::write(tmp.path().join(LOCK_FILENAME), lock.to_toml()).unwrap();
+        tmp
+    }
+
+    fn gale_pin(version: &str, integrity: &str) -> LockedPackage {
+        LockedPackage::registry(GALE.to_string(), version.to_string(), integrity.to_string())
+    }
+
+    #[test]
+    fn a_pin_another_build_recorded_since_this_one_read_is_not_overwritten() {
+        let tmp = package_pinning_gale("^2.0.0");
+        let err = record_pins(
+            tmp.path(),
+            &RunCache::new(),
+            Section::BuildDependencies,
+            vec![gale_pin("2.0.0", "sha256:two")],
+            &[],
+        )
+        .unwrap_err();
+        assert!(err.contains("another build pinned"), "{err}");
+        let lock = fs::read_to_string(tmp.path().join(LOCK_FILENAME)).unwrap();
+        assert!(lock.contains("sha256:one"), "{lock}");
+    }
+
+    #[test]
+    fn a_package_pinned_since_at_another_digest_of_its_version_is_not_overwritten() {
+        let tmp = package_pinning_gale("^1.0.0");
+        let path = tmp.path().join(LOCK_FILENAME);
+        let mut lock: LockFile = fs::read_to_string(&path).unwrap().parse().unwrap();
+        lock.packages.push(gale_pin("1.0.0", "sha256:one"));
+        fs::write(&path, lock.to_toml()).unwrap();
+        let err = record_pins(
+            tmp.path(),
+            &RunCache::new(),
+            Section::Packages,
+            vec![gale_pin("1.0.0", "sha256:two")],
+            &[],
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("1.0.0 (sha256:one) while this one took 1.0.0 (sha256:two)"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn a_member_holding_a_lock_of_its_own_keeps_no_generator_pin() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(
+            tmp.path()
+                .join(wado_manifest::workspace::WORKSPACE_FILENAME),
+            "[workspace]\nmembers = [\"app\"]\n",
+        )
+        .unwrap();
+        let member = tmp.path().join("app");
+        fs::create_dir(&member).unwrap();
+        fs::write(
+            member.join("wado.toml"),
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        fs::write(member.join(LOCK_FILENAME), "deps-hash = \"\"\n").unwrap();
+        let err = futures::executor::block_on(keep_generator_pins(
+            &member,
+            &RunCache::new(),
+            &BTreeSet::new(),
+        ))
+        .unwrap_err();
+        assert!(err.contains("pins a member of the workspace"), "{err}");
+    }
+
+    #[test]
+    fn a_generator_pin_a_requirement_admits_is_kept_offline() {
+        let tmp = package_pinning_gale("^1.0.0");
+        let pins = futures::executor::block_on(keep_generator_pins(
+            tmp.path(),
+            &RunCache::new(),
+            &BTreeSet::from([GALE.to_string()]),
+        ))
+        .unwrap();
+        assert_eq!(
+            (pins[GALE].version.as_str(), pins[GALE].integrity.as_deref()),
+            ("1.0.0", Some("sha256:one"))
+        );
+    }
+
+    #[test]
+    fn a_generator_the_build_does_not_run_is_not_resolved() {
+        // `^2.0.0` moved past the pin: resolving it would list the registry.
+        let tmp = package_pinning_gale("^2.0.0");
+        let pins = futures::executor::block_on(keep_generator_pins(
+            tmp.path(),
+            &RunCache::new(),
+            &BTreeSet::new(),
+        ))
+        .unwrap();
+        assert!(pins.is_empty(), "{pins:?}");
+    }
+
+    #[test]
+    fn a_build_records_reading_every_member_a_generator_pin_answers_to() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path();
+        fs::write(
+            ws.join("wado-workspace.toml"),
+            "[workspace]\nmembers = [\"*\"]\n",
+        )
+        .unwrap();
+        for member in ["a", "b"] {
+            fs::create_dir(ws.join(member)).unwrap();
+            fs::write(
+                ws.join(member).join("wado.toml"),
+                format!(
+                    "[package]\nnamespace = \"acme\"\nname = \"{member}\"\nversion = \"0.1.0\"\n"
+                ),
+            )
+            .unwrap();
+        }
+        let run = RunCache::new().scoped();
+        futures::executor::block_on(keep_generator_pins(&ws.join("a"), &run, &BTreeSet::new()))
+            .unwrap();
+        let reads = run.reads().expect("tracked");
+        for read in ["wado-workspace.toml", "b/wado.toml"] {
+            let path: PathBuf = absolutize(&ws.join(read)).components().collect();
+            assert!(
+                reads
+                    .iter()
+                    .any(|input| matches!(input.key(), InputKey::File(p, None) if p == path)),
+                "{read} not among {reads:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_build_records_the_generator_pin_it_selects() {
+        let tmp = package_pinning_gale("^2.0.0");
+        record_pins(
+            tmp.path(),
+            &RunCache::new(),
+            Section::BuildDependencies,
+            vec![gale_pin("2.0.0", "sha256:two")],
+            &[gale_pin("1.0.0", "sha256:one")],
+        )
+        .unwrap();
+        let lock: LockFile = fs::read_to_string(tmp.path().join(LOCK_FILENAME))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let [pin] = lock.build_dependencies.as_slice() else {
+            panic!("one generator pin: {lock:?}");
+        };
+        assert_eq!(
+            (pin.version.as_str(), pin.integrity.as_deref()),
+            ("2.0.0", Some("sha256:two"))
+        );
+        assert!(lock.packages.is_empty());
+    }
 }

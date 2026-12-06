@@ -5,16 +5,19 @@ use std::{fs, io};
 
 use wado_compiler::remote::Integrity;
 use wado_lsp::host::discovery::{
-    Disk, PackageFiles, absolutize, governing_workspace, normalize_path, resolve_member_manifest,
+    Disk, PackageFiles, absolutize, governing_workspace, member_lock, normalize_path,
+    resolve_member_manifest, slash_separated, unchecked_lock_dir,
 };
 use wado_manifest::{
-    LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
+    LOCK_FILENAME, LockFile, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
     WorkspaceManifest,
 };
 use wado_path_pattern::PathPattern;
 
 use crate::args::CliExit;
 use crate::cache;
+use crate::run_cache::RunCache;
+use crate::update::repair_scope_lock;
 
 /// A discovered manifest with its root directory.
 #[derive(Debug, Clone)]
@@ -37,7 +40,7 @@ pub enum DiscoveryError {
 impl std::fmt::Display for DiscoveryError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            DiscoveryError::Io(e) => write!(f, "failed to read wado.toml: {e}"),
+            DiscoveryError::Io(e) => write!(f, "failed to read a manifest: {e}"),
             DiscoveryError::Parse(e) => write!(f, "invalid wado.toml: {e}"),
             DiscoveryError::Source(reason) => write!(f, "invalid wado.toml: {reason}"),
         }
@@ -63,6 +66,126 @@ pub fn discover(
     };
     let manifest = manifest_in(&root, files)?.expect("`package_root` found a `wado.toml` there");
     Ok(Some(ProjectManifest { manifest, root }))
+}
+
+/// The directory of each package the lock in `dir` pins: the members of the
+/// workspace there, or the package.
+///
+/// # Errors
+///
+/// The workspace manifest cannot be read.
+fn package_dirs(dir: &Path, files: &dyn PackageFiles) -> Result<Vec<PathBuf>, String> {
+    Ok(match workspace_in(dir, files).map_err(|e| e.to_string())? {
+        Some(workspace) => workspace_member_dirs(dir, &workspace.workspace.members)?,
+        None => vec![dir.to_path_buf()],
+    })
+}
+
+/// Whether a member of the workspace in `dir` holds a lock of its own.
+///
+/// # Errors
+///
+/// The workspace manifest cannot be read.
+pub(crate) fn has_member_lock(dir: &Path, files: &dyn PackageFiles) -> Result<bool, String> {
+    Ok(package_dirs(dir, files)?
+        .iter()
+        .any(|member_dir| member_lock(member_dir, files).is_some()))
+}
+
+/// The packages one `wado.lock` pins, and the directory it lies in: a
+/// workspace's members, resolved as one graph, or a package in no workspace.
+pub(crate) struct LockScope {
+    pub dir: PathBuf,
+    /// Each package, with its directory relative to [`Self::dir`].
+    pub packages: Vec<(String, Manifest)>,
+    /// The lock a member holds of its own, for the lock in [`Self::dir`] to
+    /// absorb.
+    pub member_locks: Vec<PathBuf>,
+}
+
+impl LockScope {
+    /// The scope of the lock pinning the current directory, for a command that
+    /// resolves it: its package's, warned about as any command warns, or, in a
+    /// workspace outside every member, the workspace's. Its lock is repaired
+    /// as a build repairs it, a member's own merged in.
+    ///
+    /// # Errors
+    ///
+    /// Neither holds the current directory, a manifest of the scope cannot be
+    /// read, or the lock cannot be repaired.
+    pub async fn of_current_dir() -> Result<Self, CliExit> {
+        let cwd = env::current_dir()
+            .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
+        let dir = match discover(&cwd, &Disk).map_err(CliExit::error)? {
+            Some(project) => {
+                emit_manifest_warnings(&project);
+                unchecked_lock_dir(&project.root, &Disk)
+            }
+            None => absolute(&cwd)
+                .ancestors()
+                .find(|dir| dir.join(WORKSPACE_FILENAME).is_file())
+                .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?
+                .to_path_buf(),
+        };
+        repair_scope_lock(&dir, &RunCache::new())
+            .await
+            .map_err(CliExit::error)?;
+        Self::at(dir, &Disk).map_err(CliExit::error)
+    }
+
+    /// The scope of the lock in `dir`: the workspace there, or the package,
+    /// each manifest read through `files`.
+    ///
+    /// # Errors
+    ///
+    /// A manifest of the scope cannot be read.
+    pub fn at(dir: PathBuf, files: &dyn PackageFiles) -> Result<Self, String> {
+        let member_dirs = package_dirs(&dir, files)?;
+        let member_locks = member_dirs
+            .iter()
+            .filter_map(|member_dir| member_lock(member_dir, files))
+            .collect();
+        let mut packages = Vec::with_capacity(member_dirs.len());
+        for member_dir in member_dirs {
+            let manifest = manifest_in(&member_dir, files)
+                .map_err(|e| format!("{}: {e}", member_dir.display()))?
+                .expect("a member directory holds a `wado.toml`");
+            let relative = member_dir
+                .strip_prefix(&dir)
+                .expect("a member lies under its workspace");
+            packages.push((slash_separated(relative), manifest));
+        }
+        Ok(Self {
+            dir,
+            packages,
+            member_locks,
+        })
+    }
+
+    /// What the lock's `deps-hash` records: one package's dependency tables,
+    /// or each member's, named by its directory.
+    pub fn deps_hash(&self) -> String {
+        if let [(relative, manifest)] = self.packages.as_slice()
+            && relative.is_empty()
+        {
+            return manifest.deps_hash();
+        }
+        let mut lines = String::new();
+        for (relative, manifest) in &self.packages {
+            lines.push_str(&format!("{relative}\0{}\n", manifest.deps_hash()));
+        }
+        Integrity::of(lines.as_bytes()).to_string()
+    }
+
+    /// A lock for this scope that pins nothing yet.
+    pub fn empty_lock(&self) -> LockFile {
+        LockFile {
+            deps_hash: self.deps_hash(),
+            packages: Vec::new(),
+            build_dependencies: Vec::new(),
+            remotes: Vec::new(),
+        }
+    }
 }
 
 /// A package's `wado.lock`, held against every other writer until this drops.
@@ -98,11 +221,22 @@ pub(crate) fn package_root(start_dir: &Path, files: &dyn PackageFiles) -> Option
 }
 
 /// The `wado-workspace.toml` in `dir` itself, parsed: `None` when `dir` has none.
-pub(crate) fn workspace_in(dir: &Path) -> Result<Option<WorkspaceManifest>, DiscoveryError> {
-    let Ok(content) = fs::read_to_string(dir.join(WORKSPACE_FILENAME)) else {
-        return Ok(None);
+pub(crate) fn workspace_in(
+    dir: &Path,
+    files: &dyn PackageFiles,
+) -> Result<Option<WorkspaceManifest>, DiscoveryError> {
+    let path = dir.join(WORKSPACE_FILENAME);
+    let content = match files.find(&path) {
+        Some(Ok(content)) => content,
+        None => return Ok(None),
+        Some(Err(e)) => {
+            return Err(DiscoveryError::Io(io::Error::new(
+                e.kind(),
+                format!("{}: {e}", path.display()),
+            )));
+        }
     };
-    if dir.join(MANIFEST_FILENAME).is_file() {
+    if files.find(&dir.join(MANIFEST_FILENAME)).is_some() {
         return Err(DiscoveryError::Parse(ManifestError::PackageInWorkspace));
     }
     content.parse().map(Some).map_err(DiscoveryError::Parse)
@@ -208,7 +342,15 @@ fn own_manifest_declares_license_slot(content: &str) -> bool {
 /// `wado.toml`. The walk enters only directories a pattern leads through,
 /// following symbolic links as `workspace_governs` reads a path, and never a
 /// directory its own path already passed through.
-pub(crate) fn workspace_member_dirs(root_dir: &Path, members: &[String]) -> Vec<PathBuf> {
+///
+/// # Errors
+///
+/// A directory the walk enters cannot be resolved or listed: the members it
+/// holds would be missed.
+pub(crate) fn workspace_member_dirs(
+    root_dir: &Path,
+    members: &[String],
+) -> Result<Vec<PathBuf>, String> {
     let patterns: Vec<PathPattern> = members
         .iter()
         .map(|m| PathPattern::parse(m).expect("a parsed workspace validated its members"))
@@ -220,17 +362,14 @@ pub(crate) fn workspace_member_dirs(root_dir: &Path, members: &[String]) -> Vec<
         if !patterns.iter().any(|p| p.may_match_below(&rel)) {
             continue;
         }
-        let Ok(canon) = fs::canonicalize(&dir) else {
-            continue;
-        };
+        let unlisted = |e: io::Error| format!("{}: {e}", dir.display());
+        let canon = fs::canonicalize(&dir).map_err(unlisted)?;
         if passed.contains(&canon) {
             continue;
         }
         let passed = Rc::new(passed.iter().cloned().chain([canon]).collect::<Vec<_>>());
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.filter_map(Result::ok) {
+        for entry in fs::read_dir(&dir).map_err(unlisted)? {
+            let entry = entry.map_err(unlisted)?;
             if !entry.path().is_dir() {
                 continue;
             }
@@ -244,7 +383,7 @@ pub(crate) fn workspace_member_dirs(root_dir: &Path, members: &[String]) -> Vec<
         }
     }
     dirs.sort();
-    dirs
+    Ok(dirs)
 }
 
 /// The kind of entry point to resolve, identified by the CM world it targets.
@@ -880,7 +1019,7 @@ authors = ["Alice"]
             )
         };
         assert!(refused(discover(tmp.path(), &Disk).unwrap_err()));
-        assert!(refused(workspace_in(tmp.path()).unwrap_err()));
+        assert!(refused(workspace_in(tmp.path(), &Disk).unwrap_err()));
     }
 
     #[test]
@@ -934,7 +1073,7 @@ authors = ["Alice"]
             "[package]\nname = \"b\"\n",
         );
         fs::create_dir_all(tmp.path().join("packages/empty")).unwrap();
-        let dirs = workspace_member_dirs(tmp.path(), &["packages/*".to_string()]);
+        let dirs = workspace_member_dirs(tmp.path(), &["packages/*".to_string()]).unwrap();
         assert_eq!(
             dirs,
             vec![tmp.path().join("packages/a"), tmp.path().join("packages/b")]
@@ -951,7 +1090,7 @@ authors = ["Alice"]
             &root.join("packages/a/wado.toml"),
             "[package]\nname = \"a\"\n",
         );
-        let dirs = workspace_member_dirs(&root, &["packages/*".to_string()]);
+        let dirs = workspace_member_dirs(&root, &["packages/*".to_string()]).unwrap();
         assert_eq!(dirs, vec![root.join("packages/a")]);
     }
 
@@ -964,7 +1103,7 @@ authors = ["Alice"]
                 "[package]\nname = \"m\"\n",
             );
         }
-        let dirs = workspace_member_dirs(tmp.path(), &["packages/**".to_string()]);
+        let dirs = workspace_member_dirs(tmp.path(), &["packages/**".to_string()]).unwrap();
         assert_eq!(
             dirs,
             vec![
@@ -988,7 +1127,7 @@ authors = ["Alice"]
         fs::create_dir_all(root.join("packages")).unwrap();
         std::os::unix::fs::symlink(root.join("shared/a"), root.join("packages/a")).unwrap();
         std::os::unix::fs::symlink(root, root.join("packages/loop")).unwrap();
-        let dirs = workspace_member_dirs(root, &["packages/**".to_string()]);
+        let dirs = workspace_member_dirs(root, &["packages/**".to_string()]).unwrap();
         assert_eq!(dirs, vec![root.join("packages/a")]);
     }
 
@@ -1006,7 +1145,7 @@ authors = ["Alice"]
         }
         std::os::unix::fs::symlink(root.join("shared"), root.join("a")).unwrap();
         std::os::unix::fs::symlink(root.join("shared"), root.join("b")).unwrap();
-        let dirs = workspace_member_dirs(root, &["a/x".to_string(), "b/y".to_string()]);
+        let dirs = workspace_member_dirs(root, &["a/x".to_string(), "b/y".to_string()]).unwrap();
         assert_eq!(dirs, vec![root.join("a/x"), root.join("b/y")]);
     }
 
