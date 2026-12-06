@@ -61,8 +61,16 @@ pub fn normalize(path: &str) -> String {
 ///
 /// `root` is `"/"` for a POSIX-absolute path or `"C:"` for a Windows drive
 /// prefix, and is empty for a relative path. `rest` is the remainder with any
-/// leading separator removed, ready to be split into segments.
+/// leading separator removed, ready to be split into segments. A drive under
+/// Windows' verbatim prefix (`//?/C:`), which `canonicalize` returns there, is
+/// that drive.
 fn split_root(path: &str) -> (String, &str) {
+    if let Some(verbatim) = path.strip_prefix("//?/")
+        && let (root, rest) = split_root(verbatim)
+        && root.ends_with(':')
+    {
+        return (root, rest);
+    }
     if let Some(stripped) = path.strip_prefix('/') {
         return ("/".to_string(), stripped);
     }
@@ -263,5 +271,12 @@ mod tests {
         assert_eq!(normalize(".\\a\\b"), "./a/b");
         assert_eq!(normalize("C:\\a\\..\\b.wado"), "C:/b.wado");
         assert_eq!(normalize("C:\\"), "C:/");
+    }
+
+    #[test]
+    fn a_verbatim_drive_is_the_drive() {
+        assert_eq!(normalize(r"\\?\D:\a\..\b.wado"), "D:/b.wado");
+        assert_eq!(normalize("//?/D:/a"), "D:/a");
+        assert!(is_absolute(r"\\?\D:\a"));
     }
 }
