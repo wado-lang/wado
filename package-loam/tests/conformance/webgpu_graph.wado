@@ -432,9 +432,11 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
         let mixing = cases::compiled_from(&mut gpu, |r| cases::mixing_pass(r, tokens), &[], &[]);
         let arguments = cases::mixing_arguments(&mut gpu, tokens);
         let mixing_from = gpu.dispatches();
+        let reads_before_mixing = gpu.read_backs();
         let mixed = gpu.executed(&mixing, &arguments, &[]);
         if tokens == 1 {
             assert gpu.dispatches() - mixing_from == 5, "the routing's one, then two products a pick";
+            assert gpu.read_backs() == reads_before_mixing, "a product reads its pick on the device";
         }
         let output = typed::<WebGpuBackend, f32, [cases::A, cases::B]>(&gpu, &mixed[0]);
         let expected = cases::mixing(
