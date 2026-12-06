@@ -88,7 +88,7 @@ In the second, the decode steps write nothing, so the pools hold what the
 prompt left in them, and the host computes 39% of the picks. In the third, the
 host computes 0.7% of them, and the writes take most of a token's time: the
 32 tokens and their prompt write 9.0 GB. With workers, the host holds no expert
-whole, so a write reads the files, which the sixth row shows costs more than
+whole, so a write reads the files, which the fifth row shows costs more than
 computing.
 
 ## The budget
@@ -185,7 +185,8 @@ So the decision is B, through
 ## Workers
 
 `WebGpuBackend::spread_experts` starts one worker for every two hardware
-threads. A layer misses 0.77 experts a token on average, so a worker computing
+threads, and none below 4 threads: one worker computes an expert slower than
+the host alone. A layer misses 0.77 experts a token on average, so a worker computing
 whole experts would leave the rest idle. Each worker holds instead a share of
 every expert's rows, whole runs of 4, and every miss runs on all of them in two
 rounds: `up`'s rows through the SwiGLU, then `down`'s. The main instance joins

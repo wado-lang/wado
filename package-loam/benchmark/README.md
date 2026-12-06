@@ -176,7 +176,8 @@ the precision OpenAI released the experts in. Loam reads the `q4f16` export
 `example/gpt-oss-20b/fetch.sh` downloads and holds 5 GB of its experts on the
 device. The prompt writes the rest to the device from the files as it picks
 them. A generated token writes none, and computes them on workers, one for
-every two hardware threads, each holding its share of every expert's rows.
+every two hardware threads from 4 up, each holding its share of every expert's
+rows.
 
 | Arm                  | Program                                                        |
 | -------------------- | -------------------------------------------------------------- |
