@@ -85,11 +85,6 @@ def BlkFramed (P cap : Nat) (Fr : Mem → Prop) : Prop :=
 def Outs (P cap s : Nat) (out : ByteArray) (Fr : Mem → Prop) (mem : Mem) : Prop :=
   Blk P cap Fr mem ∧ Holds (P + s) out 0 out.size mem
 
-theorem cast_i32_u8 (n : Nat) (h : n < 2 ^ 8) : (Wado.cast (Int32.ofNat n) : UInt8) = UInt8.ofNat n := by
-  have h31 : n < 2 ^ 31 := by omega
-  simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.toInt_ofNat_of_lt h31, UInt8.ofInt]
-  congr 1; omega
-
 /-- A store into the block keeps it in memory. -/
 theorem store_blk [Bits α] (P cap a : Nat) (v : α) (F : Nat) (Fr : Mem → Prop) (Q : Mem → Prop)
     (hFr : BlkFramed P cap Fr) (ha : a + Bits.width α ≤ cap) (hw : 0 < Bits.width α) :
@@ -180,16 +175,8 @@ theorem load_blk [Bits α] (P q : Nat) (data : ByteArray) (hi F : Nat) (hq : q +
     (hw : 0 < Bits.width α) :
     Yields F (Builtin.load (α := α) (Int32.ofNat (P + q)))
       (Bits.ofNat (digits 8 (fun k => data[q + k]!.toNat) (Bits.width α))) (Holds P data 0 hi) := by
-  intro mem ⟨hsz, h32, hb⟩
-  have ha : address (Int32.ofNat (P + q)) = P + q := by
-    show (P + q) % 2 ^ 32 = _
-    exact Nat.mod_eq_of_lt (by omega)
-  have hd : (List.range (Bits.width α)).foldr (fun k acc => acc * 256 + mem.bytes[P + q + k]!.toNat) 0
-      = digits 8 (fun k => data[q + k]!.toNat) (Bits.width α) := by
-    rw [foldr_digits, Nat.zero_mul, Nat.add_zero]
-    apply digits_congr; intro k hk; rw [Nat.add_assoc, (hb (q + k) (by omega) (by omega)).1]
-  rw [Builtin.load_ok _ _ _ (by rw [ha]; omega)
-    (fun k hk => by rw [ha, Nat.add_assoc]; exact (hb (q + k) (by omega) (by omega)).2), ha, hd]
+  rw [← i32_add]
+  exact load_yields P q data 0 hi F (Nat.zero_le _) hq hw
 
 /-- A shorter copy is a prefix of a longer one. -/
 theorem Outs.prefix {P cap s dist m n : Nat} {out : ByteArray} {Fr : Mem → Prop} {mem : Mem} (hnm : n ≤ m)

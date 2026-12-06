@@ -226,13 +226,8 @@ theorem lookup_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
   by_cases hLR : (lensOf la lo n)[s]! ≤ rootOf R0 (cntOf la lo n)
   · simp only [decEnt, hLR, ↓reduceIte]
     exact decode_entry_root t Q ts _ v F _ H hH hp hR hv _ _ _ (hroot hLR) ho ho2 (by omega) hval
-  · have hc16 : ∀ k, 16 ≤ k → cntOf la lo n k = 0 := by
-      intro k hk
-      by_cases h0 : 0 < cntOf la lo n k
-      · obtain ⟨s', hs', hL', -⟩ := cntOf_hit la lo k 0 n h0
-        have := h.hl16 s' hs'; omega
-      · omega
-    have hE := enough_ok ct R0 n _ (offOf_cnt_le la lo n 16) h.hpos hc16 h.hok h.hzero h.hcall
+  · have hE := enough_ok ct R0 n _ (offOf_cnt_le la lo n 16) h.hpos (cnt_high la lo n h.hl16) h.hok h.hzero
+      h.hcall
     have hEb : enoughOf ct < 2 ^ 15 := by simp only [enoughOf]; split <;> (try split) <;> decide
     obtain ⟨E, V, hE1, hE15, hVle, h1, h2⟩ := hsub (by omega)
     simp only [decEnt, hLR, ↓reduceIte]
