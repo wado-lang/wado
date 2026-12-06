@@ -636,7 +636,6 @@ pub(crate) fn strip_kiln_scheme(uri: &str) -> Option<String> {
         return None;
     }
     let path = parsed.path().decode().to_string_lossy().into_owned();
-    // `path_to_kiln_uri` roots a drive path under `/`, as a `file:` URI does.
     Some(match path.strip_prefix('/') {
         Some(drive_path) if is_absolute(drive_path) && !drive_path.starts_with('/') => {
             drive_path.to_string()
