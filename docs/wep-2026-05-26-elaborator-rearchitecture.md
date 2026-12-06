@@ -594,9 +594,8 @@ What each check sees follows from what reify emits:
 - A position reify emits more than once, such as a tuple `for-of`'s
   per-element copies, reports a diagnostic once per position and message.
 - The ownership pass computes the modes over TIR and marks the moves and the
-  extended temporaries on the nodes, the marks reify wrote from the AST modes.
-  The move check reads the same marks, so the static rule and drop elaboration
-  still agree.
+  extended temporaries on the nodes. The move check and drop elaboration read
+  the same marks, so the static rule and the drops agree.
 
 A body whose walk logged an error gets no TIR, and so none of these checks. Its
 errors are what the user fixes first, and a check over a body with holes
