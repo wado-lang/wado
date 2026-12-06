@@ -1045,7 +1045,6 @@ pub(crate) struct OwnedEffectData {
     mangled_index: IndexMap<(ModuleSource, String), Vec<EffectRef>>,
     mangled_params: IndexMap<(ModuleSource, String), Vec<TypeId>>,
     trait_method_effects: IndexMap<TraitMethodKey, Vec<EffectRef>>,
-    trait_method_decls: IndexMap<TraitMethodKey, AstId>,
     /// The trait methods whose `#[ambient(_)]` every impl inherits.
     ambient_trait_methods: IndexSet<TraitMethodKey>,
     /// The traits that leave their effects to the impl — a `with _` head, or a
@@ -1172,7 +1171,6 @@ impl OwnedEffectData {
         // A declaration has no body, so `fn_effects` holds nothing for it.
         let mut trait_method_effects: IndexMap<TraitMethodKey, Vec<EffectRef>> =
             IndexMap::default();
-        let mut trait_method_decls: IndexMap<TraitMethodKey, AstId> = IndexMap::default();
         let mut open_traits: IndexSet<DefId> = IndexSet::default();
         let mut supertraits: IndexMap<DefId, Vec<DefId>> = IndexMap::default();
         // The trait methods that write no clause of their own, so the head's
@@ -1203,7 +1201,6 @@ impl OwnedEffectData {
                         .map(|effect| resolutions.effect_named(effect, src))
                         .collect();
                     trait_method_effects.insert((def, method.name.clone()), effects);
-                    trait_method_decls.insert((def, method.name.clone()), method.id);
                     if method.effects_source == ast::EffectsSource::Inherited {
                         head_methods.insert((def, method.name.clone()));
                     }
@@ -1375,7 +1372,6 @@ impl OwnedEffectData {
             mangled_index,
             mangled_params,
             trait_method_effects,
-            trait_method_decls,
             ambient_trait_methods,
             open_traits,
             supertraits,
@@ -1409,7 +1405,6 @@ impl OwnedEffectData {
             mangled_index: &self.mangled_index,
             mangled_params: &self.mangled_params,
             trait_method_effects: &self.trait_method_effects,
-            trait_method_decls: &self.trait_method_decls,
             ambient_trait_methods: &self.ambient_trait_methods,
             open_traits: &self.open_traits,
             supertraits: &self.supertraits,
@@ -1453,7 +1448,6 @@ struct EffectIndex<'a> {
     /// Trait method → the effects it declares. A call through a type
     /// parameter's bound selects no impl, so this is what it can demand.
     trait_method_effects: &'a IndexMap<TraitMethodKey, Vec<EffectRef>>,
-    trait_method_decls: &'a IndexMap<TraitMethodKey, AstId>,
     ambient_trait_methods: &'a IndexSet<TraitMethodKey>,
     /// The traits that leave their effects to the impl.
     open_traits: &'a IndexSet<DefId>,
@@ -3021,20 +3015,10 @@ impl EffectIndex<'_> {
     }
 
     /// The trait's own declaration of the method a dispatch through a bound
-    /// names. Such a dispatch selects no template, so that declaration is the
-    /// signature its call instantiates.
+    /// names, the signature its call instantiates.
     fn bound_dispatch_decl(&self, func_ref: &FunctionRef) -> Option<AstId> {
-        if let Some(template) = &func_ref.template {
-            return template
-                .bound()
-                .map(|def| self.resolutions.defs().ast_id(def));
-        }
-        let method_info = func_ref.method_info.as_ref()?;
-        let key = (
-            method_info.trait_name.as_ref()?.canonical()?,
-            method_info.declared_method_name().to_string(),
-        );
-        self.trait_method_decls.get(&key).copied()
+        let def = func_ref.template.as_ref()?.bound()?;
+        Some(self.resolutions.defs().ast_id(def))
     }
 
     /// The declaration whose body a dispatch to `func_ref` runs.
