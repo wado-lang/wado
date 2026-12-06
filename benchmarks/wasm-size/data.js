@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796598003704,
+  "lastUpdate": 1796601573180,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88497,6 +88497,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/1ec2e58928fa2da5eea1d49879ed67c2c192067b"
         },
         "date": 1796598002779,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333532,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "832bae8ec694ef1d3f1e2cb67926d5eacb0c9603",
+          "message": "Merge pull request #2924 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove the translated allocator and read_dynamic_tables against the spec",
+          "timestamp": "2026-12-07T08:46:13+09:00",
+          "tree_id": "ba16f082bc1f97826a4bbaefbe68a244491d3157",
+          "url": "https://github.com/wado-lang/wado/commit/832bae8ec694ef1d3f1e2cb67926d5eacb0c9603"
+        },
+        "date": 1796601572451,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
