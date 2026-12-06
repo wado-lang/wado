@@ -39,7 +39,7 @@ use super::types::{
 use super::tysys::TypeSystem;
 use super::util;
 use super::{AbstractSelection, Elaborator};
-use crate::ast::{AstId, SelfKind};
+use crate::ast::{AstId, Projections, SelfKind};
 use crate::elaborator::sig;
 use crate::elaborator::sig::{InstantiatedSig, TraitSig};
 use crate::elaborator::synth::{ArgClass, ArgSource, param_takes};
@@ -1608,7 +1608,7 @@ impl TypeSystem {
                 // inherits it by forwarding — which works only where `Self`
                 // is absent from the signature: `kind() -> String` forwards,
                 // `-> Option<Self>` cannot.
-                SelfKind::None => self.method_names_self(trait_, &m.sig, TypeTable::mentions_param),
+                SelfKind::None => self.method_names_self(trait_, &m.sig, Projections::Counted),
                 // A by-value `self` is the value itself, which a deref would
                 // read out of the reference: a copy the caller of a `&mut`
                 // did not ask for, or a second owner of an affine pointee.
@@ -1619,22 +1619,22 @@ impl TypeSystem {
                 // where a `Routing<&T>` is owed. A projection off `Self` is
                 // the answering impl's, so it reads through.
                 SelfKind::Ref | SelfKind::MutRef => {
-                    self.method_names_self(trait_, &m.sig, TypeTable::mentions_param_unprojected)
+                    self.method_names_self(trait_, &m.sig, Projections::Exempt)
                 }
             })
         })
     }
 
-    /// Whether a method's signature names `Self` past its receiver, as
-    /// `mentions` finds it — in a parameter, the return type, or a bound on
-    /// one of its own type parameters. Slot 0 of a trait's frame is `Self`.
-    fn method_names_self(
-        &self,
-        trait_: DefId,
-        sig: &sig::MethodSig,
-        mentions: fn(&TypeTable, TypeId, TypeParamId) -> bool,
-    ) -> bool {
+    /// Whether a method's signature names `Self` past its receiver, a
+    /// projection off it counted as `projections` says — in a parameter, the
+    /// return type, or a bound on one of its own type parameters. Slot 0 of a
+    /// trait's frame is `Self`.
+    fn method_names_self(&self, trait_: DefId, sig: &sig::MethodSig, projections: Projections) -> bool {
         let table = self.type_table.borrow();
+        let mentions = match projections {
+            Projections::Counted => TypeTable::mentions_param,
+            Projections::Exempt => TypeTable::mentions_param_unprojected,
+        };
         let in_types = sig
             .value_param_types()
             .iter()
@@ -1644,7 +1644,7 @@ impl TypeSystem {
             || sig
                 .own_params
                 .iter()
-                .any(|p| p.bounds.iter().any(ast::TraitBound::writes_self))
+                .any(|p| p.bounds.iter().any(|b| b.names_self(projections)))
     }
 
     /// Whether an impl block makes `type_key` implement `decl`. `subject` is
