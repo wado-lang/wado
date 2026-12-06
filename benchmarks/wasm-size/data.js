@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796565233246,
+  "lastUpdate": 1796569021056,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88365,6 +88365,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/805d94085e6af874d051147d675255e215f685a3"
         },
         "date": 1796565232488,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333554,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a02c71858dcaea9992f35da898d3566e4c86038b",
+          "message": "Merge pull request #2920 from wado-lang/loam/gpt-oss-speed\n\nperf(loam): gpt-oss-20b at 29.91 tokens/s on WebGPU",
+          "timestamp": "2026-12-06T23:39:05+09:00",
+          "tree_id": "f2e749c9acc2d27683a86ab125973c4f79691ee7",
+          "url": "https://github.com/wado-lang/wado/commit/a02c71858dcaea9992f35da898d3566e4c86038b"
+        },
+        "date": 1796569020361,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
