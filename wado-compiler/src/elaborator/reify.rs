@@ -4103,7 +4103,6 @@ impl<'a> Reify<'a> {
         let mut head = Vec::new();
         let operand = self.reify_expr(&for_of.iterable, ctx, None);
         let operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
-        operand.mark(|marks| marks.bound = Some(Bound::Held));
         let container = bind_fresh(ctx, "walked", operand, &mut head);
         let (_, index) = bind_mut(ctx, "index", i32_const(0), LetStorage::Planned, &mut head);
         let ctx = &mut ctx.enter_label(label.clone());
@@ -5809,7 +5808,6 @@ impl<'a> Reify<'a> {
     ) {
         for hoist in hoists {
             let value = self.reify_expr(hoist.piece, ctx, None);
-            value.mark(|marks| marks.bound = Some(Bound::Held));
             let name = minted_name("ca", ctx.fresh_serial());
             let local = bind_to_local(ctx, name, value, prelude);
             self.compound_overrides.insert(hoist.piece.id(), local);
@@ -7791,9 +7789,7 @@ impl<'a> Reify<'a> {
             TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
         ) && !self.tysys.type_table.borrow().is_reference(base.type_id);
         if !names_storage {
-            let held = base.clone();
-            held.mark(|marks| marks.bound = Some(Bound::Held));
-            *base = bind_fresh(ctx, what, held, stmts);
+            *base = bind_fresh(ctx, what, base.clone(), stmts);
         }
         place
     }
@@ -11355,14 +11351,17 @@ fn bind_param_to_local(
     read
 }
 
-/// Bind `value` to a new local `name` (the `let` pushed onto `stmts`), and
-/// answer the read of it.
+/// Bind `value`, an operand evaluated where it stands, to a new local `name`
+/// (the `let` pushed onto `stmts`), and answer the read of it.
 fn bind_to_local(
     ctx: &mut FunctionContext,
     name: String,
     value: TirExpr,
     stmts: &mut Vec<TirStmt>,
 ) -> TirExpr {
+    value.mark(|marks| {
+        marks.bound.get_or_insert(Bound::Held);
+    });
     let (type_id, span) = (value.type_id, value.span);
     let index = ctx.add_local(name.clone(), type_id, false, None);
     stmts.push(TirStmt::new(

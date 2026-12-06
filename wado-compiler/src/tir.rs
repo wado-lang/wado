@@ -1099,9 +1099,9 @@ pub enum Bound {
     /// The `let` states its type, or its pattern reaches through the value,
     /// so a `&mut` is reborrowed out of it rather than moved.
     Through,
-    /// An operand reify binds where it stands, a scrutinee's base or a
-    /// `for`'s iterable: a `&mut` is reborrowed, and nothing it borrows
-    /// outlives the statement holding it.
+    /// An operand reify binds to a local where it stands, or a `for`'s
+    /// iterable: a `&mut` is reborrowed, and nothing it borrows outlives the
+    /// statement holding it.
     Held,
 }
 
