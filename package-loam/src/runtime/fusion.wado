@@ -366,7 +366,9 @@ fn planned_region(recorded: &Recorded, region: &Region, splats: &HashMap<i32, Op
     }
     let mut launches: List<Launch> = [];
     for let id of region.nodes {
-        if splats.contains_key(id) {
+        // A run reads an argument or a carried value where it is given, so
+        // no launch computes one.
+        if splats.contains_key(id) || recorded.nodes[id].op matches { Parameter(_) | _::Carried } {
             continue;
         }
         if let Case([first, second]) = &recorded.nodes[id].op {
