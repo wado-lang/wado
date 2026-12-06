@@ -749,13 +749,12 @@ build whose pin another build replaced or added since it read the lock, with a
 version or commit it did not take: writing over that pin would leave the lock
 naming what the other build did not build. It adds each
 package the lock does not pin yet to the lock, and warns that it refreshed the
-lock. A registry dependency the lock does not pin, but whose version the
-dependency cache holds whole (the component and the digest it was pulled by),
-takes the newest such version its requirement admits, and the lock records it
-the same way. A component cached without its digest, as an older wado left
-it, is pulled again by the digest the lock records: that digest names a
-manifest, not the bytes in the cache. So is one cached at another digest than
-the lock records, as a tag republished since leaves it.
+lock. The dependency cache holds a registry component at a path its version
+and the digest it was pulled by both name, so a build reads only the digest
+the lock records, and a tag republished since caches beside it. A registry
+dependency the lock does not pin, but whose version the cache holds at one
+digest, takes the newest such version its requirement admits, and the lock
+records it the same way.
 
 A pin a manifest's `version` requirement has moved past pins nothing: the build
 resolves that package afresh, replaces the pin, and warns. A `ref` keeps the

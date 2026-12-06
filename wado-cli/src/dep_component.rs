@@ -14,24 +14,25 @@
 //!   ([`resolve_inline_component_dependencies`]) — no lock, an exact pin, keyed by
 //!   the verbatim specifier.
 //!
-//! Components land in the shared `~/wado/` cache (see [`crate::cache`]); a
-//! published version is immutable, so a present cache file is reused without a
+//! Components land in the shared `~/wado/` cache (see [`crate::cache`]) at the
+//! path their digest names, so a present cache file is reused without a
 //! re-pull, and every project shares one copy.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
-use wado_lsp::host::discovery::{RootLock, registry_component_needs, take_needs};
-use wado_manifest::cache::INTEGRITY_FILE;
+use wado_lsp::host::discovery::{
+    RootLock, cached_digests, registry_component_needs, take_needs,
+};
+use wado_manifest::cache::digest_component_relative;
 use wado_manifest::{LockedPackage, Manifest, check_git_directory};
 
-use crate::cache::component_path;
+use crate::cache::component_dir;
 use crate::fetch::split_registry_id;
 use crate::git::{fetch_manifest, materialize_entry, resolve_ref};
 use crate::oci;
 use crate::registry::FilesystemProvider;
-use crate::update::remove_if_present;
 use wado_host::atomic_write::write_atomic;
 use wado_host::sync::joined;
 
@@ -218,12 +219,6 @@ pub async fn resolve_inline_component_dependencies(
     let deps = collect_inline_deps(source, manifest)?;
     let mut out = Resolution::default();
     for dep in deps {
-        let path = component_path(&dep.registry_url, &dep.coordinate, &dep.version)?;
-        if path.is_file() {
-            out.resolved
-                .push((dep.specifier, path.display().to_string()));
-            continue;
-        }
         let pulled = pull_component(&dep.registry_url, &dep.coordinate, &dep.version, None).await;
         out.add(tier, dep.specifier, pulled)?;
     }
@@ -502,81 +497,103 @@ pub async fn pull_component(
     version: &str,
     integrity: Option<&str>,
 ) -> Result<String, String> {
-    let out_path = component_path(registry_url, coordinate, version)?;
+    let version_dir = component_dir(registry_url, coordinate, version)?;
     let reference = || {
         oci::reference(registry_url, coordinate, version)
             .map_err(|e| format!("{coordinate}@{version}: {e}"))
     };
-    pull_pinned(&out_path, reference, integrity)
+    let pulled = pull_pinned(&version_dir, reference, integrity)
         .await
         .map_err(|e| format!("fetching {coordinate}@{version}: {e}"))?;
     // The cache path is already absolute (rooted at $WADO_ROOT/$HOME); no
     // canonicalize needed, which also avoids a syscall on the warm-cache path.
-    Ok(out_path.display().to_string())
+    Ok(pulled.path.display().to_string())
 }
 
-/// Make `out_path` hold the component `reference` names, pulled by its digest
-/// unless the cache holds it whole, and return that digest: `integrity` where
-/// a pin records one, else the one the tag names now. The digest is written
-/// last, so a component without one beside it was not cached whole, and is
-/// pulled again: a digest names a manifest, and nothing proves the cached
-/// bytes came from it. So is one cached at another digest than `integrity`.
+/// A component in the cache, and the digest of the manifest it was pulled by.
+pub struct Pulled {
+    pub path: PathBuf,
+    pub integrity: String,
+}
+
+/// Make `version_dir` hold the component `reference` names, at the path its
+/// digest names, pulled unless it is there: `integrity` where a pin records
+/// one, else the one digest the cache holds, else the one the tag names now.
+/// One path holds one digest's content, so what is there is what the pin
+/// names, whoever pulled it.
 ///
 /// # Errors
 ///
-/// The reference is not one, or the registry or the cache fails.
+/// The reference or the digest is not one, or the registry or the cache fails.
 pub async fn pull_pinned(
-    out_path: &Path,
-    reference: impl FnOnce() -> Result<oci::OciReference, String>,
+    version_dir: &Path,
+    reference: impl Fn() -> Result<oci::OciReference, String>,
     integrity: Option<&str>,
-) -> Result<String, String> {
-    if let Some(cached) = cached_whole(out_path, integrity) {
-        return Ok(cached);
-    }
-    let integrity_path = out_path.with_file_name(INTEGRITY_FILE);
-    let reference = reference()?;
+) -> Result<Pulled, String> {
     let integrity = match integrity {
         Some(integrity) => integrity.to_string(),
-        None => oci::manifest_digest(&reference)
-            .await
-            .map_err(|e| e.to_string())?,
+        None => match <[String; 1]>::try_from(cached_digests(version_dir)) {
+            Ok([only]) => only,
+            Err(_) => oci::manifest_digest(&reference()?)
+                .await
+                .map_err(|e| e.to_string())?,
+        },
     };
-    let bytes = oci::pull_component(&oci::with_digest(&reference, &integrity))
-        .await
-        .map_err(|e| e.to_string())?;
-    remove_if_present(&integrity_path)?;
-    write_atomic(out_path, &bytes).map_err(|e| format!("writing {}: {e}", out_path.display()))?;
-    write_atomic(&integrity_path, integrity.as_bytes())
-        .map_err(|e| format!("writing {}: {e}", integrity_path.display()))?;
-    Ok(integrity)
-}
-
-/// The digest the component at `out_path` was cached whole at, where that is
-/// `integrity`, or any digest with no `integrity` to hold it to.
-fn cached_whole(out_path: &Path, integrity: Option<&str>) -> Option<String> {
-    if !out_path.is_file() {
-        return None;
+    let relative = digest_component_relative(&integrity)
+        .ok_or_else(|| format!("{integrity:?} is no digest"))?;
+    let path = version_dir.join(relative);
+    if !path.is_file() {
+        let bytes = oci::pull_component(&oci::with_digest(&reference()?, &integrity))
+            .await
+            .map_err(|e| e.to_string())?;
+        write_atomic(&path, &bytes).map_err(|e| format!("writing {}: {e}", path.display()))?;
     }
-    let cached = std::fs::read_to_string(out_path.with_file_name(INTEGRITY_FILE)).ok()?;
-    integrity.is_none_or(|pin| pin == cached).then_some(cached)
+    Ok(Pulled { path, integrity })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_component_cached_at_another_digest_than_the_pin_is_not_reused() {
+    fn unreachable_reference() -> Result<oci::OciReference, String> {
+        Err("the registry is not asked".to_string())
+    }
+
+    #[tokio::test]
+    async fn a_pin_takes_the_component_its_digest_names_beside_another() {
         let dir = tempfile::tempdir().unwrap();
-        let out = dir.path().join("component.wasm");
-        std::fs::write(&out, b"old").unwrap();
-        std::fs::write(dir.path().join(INTEGRITY_FILE), "sha256:old").unwrap();
-        assert_eq!(
-            cached_whole(&out, Some("sha256:old")).as_deref(),
-            Some("sha256:old")
-        );
-        assert_eq!(cached_whole(&out, None).as_deref(), Some("sha256:old"));
-        assert_eq!(cached_whole(&out, Some("sha256:new")), None);
+        for digest in ["sha256-0a", "sha256-0b"] {
+            let path = dir.path().join(digest).join("component.wasm");
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, digest).unwrap();
+        }
+        let pulled = pull_pinned(dir.path(), unreachable_reference, Some("sha256:0b"))
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(&pulled.path).unwrap(), "sha256-0b");
+        let err = pull_pinned(dir.path(), unreachable_reference, Some("sha256:0c"))
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(err, "the registry is not asked");
+        let err = pull_pinned(dir.path(), unreachable_reference, None)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(err, "the registry is not asked", "two digests: the tag decides");
+    }
+
+    #[tokio::test]
+    async fn no_pin_takes_the_one_digest_cached() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sha256-0a/component.wasm");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"").unwrap();
+        let pulled = pull_pinned(dir.path(), unreachable_reference, None)
+            .await
+            .unwrap();
+        assert_eq!(pulled.integrity, "sha256:0a");
+        assert_eq!(pulled.path, path);
     }
 
     fn use_decls(source: &str) -> Vec<wado_compiler::ast::UseDecl> {

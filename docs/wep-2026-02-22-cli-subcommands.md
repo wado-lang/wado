@@ -388,7 +388,7 @@ Dependencies are stored in a structured directory tree under `~/wado/`, mirrorin
 ```
 ~/wado/
 ├── ghcr.io/                          # registry host
-│   └── docs/regex/0.1.2/component.wasm
+│   └── docs/regex/0.1.2/sha256-9ceb…/component.wasm
 └── github.com/                       # git host
     └── user/router/                  # canonical clone (default branch, ghq entry)
         └── .worktrees/
@@ -400,7 +400,7 @@ Dependencies are stored in a structured directory tree under `~/wado/`, mirrorin
 
 | Source   | Path pattern                                                  | Example                                             |
 | -------- | ------------------------------------------------------------- | --------------------------------------------------- |
-| Registry | `{registry-host}/{namespace}/{name}/{version}/`               | `ghcr.io/docs/regex/0.1.2/`                         |
+| Registry | `{registry-host}/{namespace}/{name}/{version}/{algorithm}-{hex}/` | `ghcr.io/docs/regex/0.1.2/sha256-9ceb…/`        |
 | Git      | `{git-host}/{owner}/{repo}/.worktrees/{version}-{short-ref}/` | `github.com/user/router/.worktrees/1.0.2-abc1234d/` |
 
 A git dependency is source, so it clones to `{host}/{owner}/{repo}` (a real,

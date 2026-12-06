@@ -83,7 +83,10 @@ pub fn registry_component_need(
     })?;
     let cache_root =
         cache_root.ok_or_else(|| format!("no cache root for {package:?}; set `WADO_ROOT`"))?;
-    let relative = registry_cache_relative(registry_url, package, None, &pin.version)
+    let integrity = pin.integrity.as_deref().ok_or_else(|| {
+        format!("the `wado.lock` pin of {package:?} records no digest; run `wado update`")
+    })?;
+    let relative = registry_cache_relative(registry_url, package, None, &pin.version, integrity)
         .ok_or_else(|| format!("cannot place {package:?} in the cache"))?;
     Ok(RegistryComponentNeed {
         name: name.to_string(),
@@ -469,8 +472,18 @@ mod tests {
         assert_eq!(n.registry_url, "oci://ghcr.io");
         assert_eq!(
             n.cache_path,
-            Path::new("/cache/ghcr.io/wado-lang/cm-catalog/0.1.0/component.wasm")
+            Path::new("/cache/ghcr.io/wado-lang/cm-catalog/0.1.0/sha256-0123/component.wasm")
         );
+    }
+
+    #[test]
+    fn a_need_whose_pin_records_no_digest_asks_for_update() {
+        let mut locked = locked("0.1.0");
+        for pin in locked.values_mut() {
+            pin.integrity = None;
+        }
+        let err = need(&locked, Some(Path::new("/cache"))).unwrap_err();
+        assert!(err.contains("records no digest"), "{err}");
     }
 
     #[test]

@@ -21,7 +21,7 @@ use wado_manifest::{
     DependencySource, LockedPackage, Manifest, Version, VersionSpecifier, registry_url,
 };
 
-use crate::cache::generator_path;
+use crate::cache::generator_dir;
 use crate::dep_component::pull_pinned;
 use crate::oci;
 use crate::registry::parse_version_tag;
@@ -254,25 +254,16 @@ pub async fn pin_build_dependencies(
     Ok(pins)
 }
 
-/// Pull each resolved build-dependency's generator component, by its digest,
-/// into the shared `~/wado/` cache, the location the Kiln provider reads at
-/// compile time. Returns the number pulled.
-pub async fn fetch_build_dependencies(resolved: &[ResolvedBuildDep]) -> Result<usize, String> {
-    for dep in resolved {
-        pull_generator(dep).await?;
-    }
-    Ok(resolved.len())
-}
-
 /// Make the generator cache hold `dep`'s component, pulled by its digest
-/// unless the cache holds it whole, and return its path.
+/// unless the cache holds it, and return its path: where the Kiln provider
+/// reads it at compile time.
 ///
 /// # Errors
 ///
 /// The registry or the cache fails.
 pub async fn pull_generator(dep: &ResolvedBuildDep) -> Result<PathBuf, String> {
-    let out = generator_path(&dep.registry_url, &dep.coordinate, &dep.version)?;
-    pull_pinned(&out, || dep.reference(), dep.integrity.as_deref())
+    let version_dir = generator_dir(&dep.registry_url, &dep.coordinate, &dep.version)?;
+    let pulled = pull_pinned(&version_dir, || dep.reference(), dep.integrity.as_deref())
         .await
         .map_err(|e| {
             format!(
@@ -280,7 +271,7 @@ pub async fn pull_generator(dep: &ResolvedBuildDep) -> Result<PathBuf, String> {
                 dep.coordinate, dep.version
             )
         })?;
-    Ok(out)
+    Ok(pulled.path)
 }
 
 /// The generator pins (lock id -> pin) of `lock`; none where it pins nothing

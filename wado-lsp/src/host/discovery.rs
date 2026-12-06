@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Mutex;
 
-use wado_manifest::cache::INTEGRITY_FILE;
+use wado_manifest::cache::{COMPONENT_FILE, segment_digest};
 use wado_manifest::dependency::{
     RegistryComponentNeed, admits, best_matching_version, git_lock_id, git_pins,
     registry_component_needs_locked, registry_lock_id,
@@ -511,19 +511,32 @@ fn cached_pins(
 }
 
 /// `version -> integrity` for the version directories under one artifact's
-/// cache directory that were cached whole: a component, and the digest it was
-/// pulled by.
+/// cache directory that hold one digest. A version holding two, a tag moved
+/// between pulls, says nothing of which one a build should take.
 fn cached_versions(dir: &Path) -> BTreeMap<String, String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return BTreeMap::new();
     };
     entries
         .filter_map(Result::ok)
-        .filter(|e| e.path().join("component.wasm").is_file())
-        .filter_map(|e| {
-            let integrity = std::fs::read_to_string(e.path().join(INTEGRITY_FILE)).ok()?;
-            Some((e.file_name().to_string_lossy().into_owned(), integrity))
+        .filter_map(|e| match <[String; 1]>::try_from(cached_digests(&e.path())) {
+            Ok([integrity]) => Some((e.file_name().to_string_lossy().into_owned(), integrity)),
+            Err(_) => None,
         })
+        .collect()
+}
+
+/// The digests a registry artifact's version directory `dir` holds a
+/// component of.
+#[must_use]
+pub fn cached_digests(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter(|e| e.path().join(COMPONENT_FILE).is_file())
+        .filter_map(|e| segment_digest(&e.file_name().to_string_lossy()))
         .collect()
 }
 
@@ -1196,14 +1209,31 @@ mod tests {
         .unwrap()
     }
 
+    /// The digest `cache_with` caches `version` at.
+    fn digest(version: &str) -> String {
+        format!("sha256:{}", version.replace('.', ""))
+    }
+
+    /// Cache `wado-lang:marl` at `version`, pulled by `integrity`, under `root`.
+    fn cache_digest(root: &Path, version: &str, integrity: &str) {
+        let relative = wado_manifest::cache::registry_cache_relative(
+            "oci://ghcr.io",
+            "wado-lang:marl",
+            None,
+            version,
+            integrity,
+        )
+        .unwrap();
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"\0asm").unwrap();
+    }
+
     /// A cache root holding `wado-lang:marl` at each of `versions`.
     fn cache_with(versions: &[&str]) -> tempfile::TempDir {
         let tmp = tempfile::tempdir().unwrap();
         for version in versions {
-            let dir = tmp.path().join("ghcr.io/wado-lang/marl").join(version);
-            std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("component.wasm"), b"\0asm").unwrap();
-            std::fs::write(dir.join(INTEGRITY_FILE), format!("sha256:{version}")).unwrap();
+            cache_digest(tmp.path(), version, &digest(version));
         }
         tmp
     }
@@ -1229,7 +1259,7 @@ mod tests {
         let cache = cache_with(&["0.1.0", "0.1.2"]);
         assert_eq!(
             cached("^0.1", &BTreeMap::new(), &cache),
-            [("0.1.2".to_string(), Some("sha256:0.1.2".to_string()))]
+            [("0.1.2".to_string(), Some(digest("0.1.2")))]
         );
     }
 
@@ -1241,7 +1271,7 @@ mod tests {
             LockedPackage::registry(
                 MARL.to_string(),
                 "0.1.0".to_string(),
-                "sha256:0.1.0".to_string(),
+                digest("0.1.0"),
             ),
         )]);
         assert_eq!(cached("^0.1", &locked, &cache), []);
@@ -1254,15 +1284,9 @@ mod tests {
     }
 
     #[test]
-    fn a_version_cached_without_its_digest_does_not_pin() {
+    fn a_version_cached_at_two_digests_does_not_pin() {
         let cache = cache_with(&["0.1.2"]);
-        std::fs::remove_file(
-            cache
-                .path()
-                .join("ghcr.io/wado-lang/marl/0.1.2")
-                .join(INTEGRITY_FILE),
-        )
-        .unwrap();
+        cache_digest(cache.path(), "0.1.2", "sha256:ff");
         assert_eq!(cached("^0.1", &BTreeMap::new(), &cache), []);
     }
 

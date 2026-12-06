@@ -129,7 +129,7 @@ export fn run() with Stdout {
     std::fs::write(root.join("src/schema.bin"), schema).unwrap();
 }
 
-/// Caches `component` whole under `cache` as `ghcr.io/acme:{name}@{version}`,
+/// Caches `component` under `cache` as `ghcr.io/acme:{name}@{version}`,
 /// pulled by the digest `integrity`, as `wado fetch` leaves it.
 pub fn cache_registry_component(
     cache: &Path,
@@ -138,10 +138,17 @@ pub fn cache_registry_component(
     component: &Path,
     integrity: &str,
 ) {
-    let dir = cache.join(format!("ghcr.io/acme/{name}/{version}"));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::copy(component, dir.join("component.wasm")).unwrap();
-    std::fs::write(dir.join("integrity"), integrity).unwrap();
+    let relative = wado_manifest::cache::registry_cache_relative(
+        "oci://ghcr.io",
+        &format!("acme:{name}"),
+        None,
+        version,
+        integrity,
+    )
+    .unwrap();
+    let path = cache.join(relative);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::copy(component, path).unwrap();
 }
 
 /// The custom sections `(name, payload)` of a compiled component at `wasm_path`.

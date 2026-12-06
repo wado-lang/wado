@@ -15,8 +15,7 @@ use std::fmt::Write as _;
 use indexmap::IndexMap;
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{fetch_build_dependencies, locked_generators, resolve_build_dependencies};
-use crate::cache::generator_path;
+use crate::build_dep::{locked_generators, pull_generator, resolve_build_dependencies};
 use crate::dep_component::pull_component;
 use crate::git::materialize_package;
 use crate::manifest::LockScope;
@@ -127,9 +126,8 @@ async fn fetch_generators(
     locked: &IndexMap<String, LockedPackage>,
 ) -> Result<usize, String> {
     let build_deps = resolve_build_dependencies(manifests, locked).await?;
-    let generators = fetch_build_dependencies(&build_deps).await?;
     for dep in &build_deps {
-        let path = generator_path(&dep.registry_url, &dep.coordinate, &dep.version)?;
+        let path = pull_generator(dep).await?;
         eprintln!(
             "Fetched {}@{} (generator) → {}",
             dep.coordinate,
@@ -137,7 +135,7 @@ async fn fetch_generators(
             path.display()
         );
     }
-    Ok(generators)
+    Ok(build_deps.len())
 }
 
 /// Split a registry lock id `registry+<url>/<ns>:<pkg>` into its registry URL,

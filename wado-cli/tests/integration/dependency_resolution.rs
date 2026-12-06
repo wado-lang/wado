@@ -194,11 +194,16 @@ export fn run() with Stdout {
         }
     }
 
-    // An older wado cached the component without its digest. The lock's digest
-    // names a manifest, not these bytes, so the component is pulled again: with
-    // no registry to reach, the run fails rather than vouch for it.
-    let integrity = cache.join("ghcr.io/acme/demo-lib/0.1.2/integrity");
-    fs::remove_file(&integrity).unwrap();
+    // The lock pins another digest of the version cached, as a tag republished
+    // since leaves it. The cache holds no component of that digest, so it is
+    // pulled: with no registry to reach, the run fails rather than run another.
+    fs::write(
+        app.join("wado.lock"),
+        "deps-hash = \"\"\n\n[[package]]\n\
+         id = \"registry+oci://ghcr.io/acme:demo-lib\"\n\
+         version = \"0.1.2\"\nintegrity = \"sha256:0456\"\ndeps = []\n",
+    )
+    .unwrap();
     let unreachable = "http://127.0.0.1:1";
     wado_in(&app)
         .env("WADO_ROOT", &cache)
@@ -208,7 +213,6 @@ export fn run() with Stdout {
         .assert()
         .failure()
         .stderr(predicates::str::contains("fetching acme:demo-lib@0.1.2"));
-    assert!(!integrity.exists());
 }
 
 /// The dependency's own modules resolve relative imports inside the
