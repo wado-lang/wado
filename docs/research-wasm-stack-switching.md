@@ -87,7 +87,7 @@ binding adapters that use these operations (see `wado-compiler/src/synthesis/cm_
 
 ### 2.2 Wasmtime's Stackful Async
 
-Enabled by `config.wasm_component_model_async_stackful(true)` in `wado-cli/src/runtime.rs`.
+Enabled by `config.wasm_component_model_async_stackful(true)` in `wado-host/src/engine.rs`.
 
 When a guest calls `waitable-set.wait`, the host:
 
@@ -110,8 +110,8 @@ perform I/O. This is a **compile-time** mechanism orthogonal to the runtime asyn
 export fn run() with (Stdout, Preopens) {
     let file = dir.open_at(flags, "hello.txt", oflags, dflags);
     let [stream, _done] = file.read_via_stream(0 as Filesize);
-    let subtask = Stdout::write_via_stream(stream);
-    wait_for_subtask(subtask);  // blocks via CM stackful async
+    let done = Stdout::write_via_stream(stream);
+    let _ = done.read();        // blocks via CM stackful async
 }
 
 // HTTP handler — async only at the export boundary
@@ -155,26 +155,15 @@ cooperative scheduling primitives, distinct from the Wasm Stack Switching instru
 they operate on CM green threads managed by the runtime, and until
 shared-everything-threads lands they interleave on a single core.
 
-Wado declares none of them, and should not until the encoding settles. Four opcodes are
-reassigned in place between the pinned generation and upstream — the rest of the family
-(`0x0c` `thread.yield`, `0x26` `thread.index`, `0x27` `thread.new-indirect`, `0x29`
-`thread.suspend`) holds, and `0x2d` `thread.yield-then-promote` exists only upstream:
+Wado declares none of them. The encoding moved under earlier pins: wasmparser 0.252
+read `0x28`, `0x2a`, `0x2b` and `0x2c` as `thread.suspend-to-suspended`,
+`thread.unsuspend`, `thread.yield-to-suspended` and `thread.suspend-to`, and had no
+`0x2d`. The pinned wasmparser 0.263 reads them as upstream names them:
+`thread.resume-later`, `thread.suspend-then-resume`, `thread.yield-then-resume`,
+`thread.suspend-then-promote` and `thread.yield-then-promote`. It still accepts the old
+`cancellable` byte on the suspending and yielding forms (`read_legacy_cancellation_byte`).
 
-| Opcode | `wasmparser` 0.252 (pinned)                    | Upstream                                       |
-| ------ | ---------------------------------------------- | ---------------------------------------------- |
-| `0x28` | `thread.suspend-to-suspended` `[i32] -> [i32]` | `thread.resume-later` `[i32] -> []`            |
-| `0x2a` | `thread.unsuspend` `[i32] -> []`               | `thread.suspend-then-resume` `[i32] -> [i32]`  |
-| `0x2b` | `thread.yield-to-suspended` `[i32] -> [i32]`   | `thread.yield-then-resume` `[i32] -> [i32]`    |
-| `0x2c` | `thread.suspend-to` `[i32] -> [i32]`           | `thread.suspend-then-promote` `[i32] -> [i32]` |
-
-`0x2b` and `0x2c` keep their signature across the rename, so a declaration written
-against one generation validates under the other and means something else. `0x28` and
-`0x2a` differ in result arity and would at least fail validation; `0x28` also changes its
-immediates, reading a `cancellable` byte in the pinned generation and none upstream. The
-set moved too: `thread.suspend-to` is gone, `thread.{suspend,yield}-then-promote` are
-new.
-
-Two further gates. The first is the Component Model threading feature — `CM_THREADING` in
+Two gates remain. The first is the Component Model threading feature — `CM_THREADING` in
 `wasmparser`, `wasm_component_model_threading` in wasmtime, distinct from core Wasm
 `THREADS` (on by default) and from `SHARED_EVERYTHING_THREADS`. It is off by default in
 both, and wasmtime's own docs call its support "very incomplete". The second is that
@@ -442,7 +431,7 @@ suspension truly invisible at the language level.
 
 ## Appendix: Wasmtime Status
 
-As of wasmtime v49.0.0 (the pinned version), per `wado-cli/src/runtime.rs`:
+As of wasmtime 51.0.0 (the pinned version), per `wado-host/src/engine.rs`:
 
 | Feature              | Config Flag                                      | Status                                                          |
 | -------------------- | ------------------------------------------------ | --------------------------------------------------------------- |
@@ -452,6 +441,6 @@ As of wasmtime v49.0.0 (the pinned version), per `wado-cli/src/runtime.rs`:
 | CM Threading (🧵)    | `wasm_component_model_threading(true)`           | Not enabled; wasmtime calls its own support "_very_ incomplete" |
 | Wasm Stack Switching | `wasm_stack_switching(true)`                     | Commented out (platform issues)                                 |
 
-The `wasm_stack_switching` flag is commented out in `wado-cli/src/runtime.rs` with
+The `wasm_stack_switching` flag is commented out in `wado-host/src/engine.rs` with
 the note "Not supported on macOS". When enabled, it would activate the
 `cont.new`/`resume`/`suspend` instructions in cranelift's code generator.

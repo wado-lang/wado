@@ -875,9 +875,10 @@ something a caller observes. That costs a caller nothing where it already holds
 the call's effect. An interface whose operation returns an `AsyncCall`
 mentions `Subtask` in that signature, so holding the interface holds `Subtask`
 ([Implied Resources](./spec-effects.md#implied-resources)): a function that
-started the call declared the interface to start it. A function that names the
-call in its signature holds `Subtask` the same way. Only one that reached the
-call otherwise, through a global say, declares it.
+started the call declared the interface to start it. A function handed the call
+holds nothing for it, since a resource its signature mentions is not held
+([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)), so
+it declares `Subtask`.
 
 ### Web handles
 

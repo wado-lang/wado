@@ -145,8 +145,8 @@ also holds the resources its operations mention, so `with Client` holds
 signature mentions is not held"
 ([Resources a Function Holds](./spec-effects.md#resources-a-function-holds)).
 
-These experiments, each a function handed the value as a parameter and
-declaring no effect, show what finishing each in-flight value demands:
+What finishing each in-flight value demands, from a function handed the value
+as a parameter and declaring no effect:
 
 | Finishing                   | Declares                     | The base rules demand       |
 | --------------------------- | ---------------------------- | --------------------------- |
@@ -157,10 +157,11 @@ declaring no effect, show what finishing each in-flight value demands:
 | `FutureReadCopy::finish`    | `with Future`                | `Future`, for `lift_read`   |
 | `WaitableSet::wait`, `poll` | `#[ambient(RawWaitableSet)]` | `RawWaitableSet`, waived    |
 
-The first row was found by deleting `with Subtask` from `wait`: the stdlib and
-a caller handed an `AsyncCall` then compiled and ran. Deleting `with Stream`
-from `ReadCopy::finish` failed with "missing resource 'Stream' required by
-'lift_copied'".
+With `with Subtask` deleted from `wait` and `cancel`, the stdlib and a caller
+handed an `AsyncCall` compiled and ran. With `with Stream` deleted from
+`ReadCopy::finish`, the compile failed with "missing resource 'Stream' required
+by 'lift_copied'". A caller handed a `FutureReadCopy` was refused for `Future`,
+and one handed a `WriteCopy` compiled.
 
 ### What is wrong
 
@@ -176,13 +177,6 @@ second declares one they do not make.
 Finishing a read demands its resource and finishing a write does not. That
 follows from where the lift is written, a method of the readable end, and not
 from anything waiting does.
-
-#### A WEP contradicts the specification
-
-[Affine Types](./wep-2026-10-17-affine-types.md) says "A function that names
-the call in its signature holds `Subtask` the same way". The specification says
-a resource a signature mentions is not held, and a function handed an
-`AsyncCall` is refused with "missing resource 'Subtask' required by 'wait'".
 
 #### A type error is a trap
 
@@ -218,11 +212,6 @@ on a `ReadyEvent::Call` handles two cases that never arrive.
 `async fn op(…) -> AsyncCall<T>` marks the operation async twice. Its handler is
 `fn op(…) -> T`, so the declaration and its handler disagree on the return
 type.
-
-#### A research note has gone stale
-
-[Wasm Stack Switching](./research-wasm-stack-switching.md) names wasmparser
-0.252 and wasmtime 49 as pinned. The workspace pins 0.263 and 51.
 
 ### What the language can express
 
