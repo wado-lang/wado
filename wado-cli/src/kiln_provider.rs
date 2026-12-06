@@ -55,7 +55,8 @@ use wado_lsp::host::discovery::{Disk, normalize_path, relative_path};
 use wado_manifest::{LOCK_FILENAME, registry_url};
 
 use crate::build_dep::{
-    ResolvedBuildDep, parse_requirements, parse_spec, pull_generator, select_generator,
+    ResolvedBuildDep, inline_generator, parse_requirements, parse_spec, pull_generator,
+    select_generator,
 };
 use crate::compile::{KilnRun, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
@@ -943,12 +944,7 @@ impl CliGeneratorProvider {
                     message: format!("kiln: generator {message}"),
                 },
             )?;
-            ResolvedBuildDep {
-                coordinate: package,
-                registry_url: url,
-                version: ver,
-                integrity: None,
-            }
+            inline_generator(url, package, ver, &self.registry.generators)
         };
 
         // Identity is the *resolved* coordinate + version: the shared-cache path

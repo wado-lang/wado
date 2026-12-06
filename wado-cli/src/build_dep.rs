@@ -266,6 +266,27 @@ pub async fn select_generator(
     })
 }
 
+/// `coordinate` at exactly `version`, as a `use` site names it inline, with
+/// the digest `locked` pins for that version: the one a lock records is what
+/// runs, whoever named the version.
+pub fn inline_generator(
+    registry_url: String,
+    coordinate: String,
+    version: String,
+    locked: &IndexMap<String, LockedPackage>,
+) -> ResolvedBuildDep {
+    let integrity = locked
+        .get(&registry_lock_id(&registry_url, &coordinate))
+        .filter(|pin| pin.version == version)
+        .and_then(|pin| pin.integrity.clone());
+    ResolvedBuildDep {
+        coordinate,
+        registry_url,
+        version,
+        integrity,
+    }
+}
+
 /// The lock entries of [`resolve_build_dependencies`]'s selections, each with
 /// the digest its pin records, else the one its tag names now.
 ///
@@ -366,6 +387,20 @@ mod tests {
 
     fn specs(requirements: &[&str]) -> Vec<VersionSpecifier> {
         parse_requirements("wado-lang:gale", requirements).unwrap()
+    }
+
+    #[test]
+    fn an_inline_generator_at_a_locked_version_takes_the_locked_digest() {
+        let url = "oci://ghcr.io".to_string();
+        let gale = "wado-lang:gale".to_string();
+        let id = registry_lock_id(&url, &gale);
+        let pin = LockedPackage::registry(id.clone(), "1.0.0".into(), "sha256:locked".into());
+        let locked = IndexMap::from_iter([(id, pin)]);
+        let digest = |version: &str| {
+            inline_generator(url.clone(), gale.clone(), version.into(), &locked).integrity
+        };
+        assert_eq!(digest("1.0.0").as_deref(), Some("sha256:locked"));
+        assert_eq!(digest("2.0.0"), None);
     }
 
     #[test]
