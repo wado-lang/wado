@@ -183,15 +183,12 @@ pub fn git_lock_id(url: &str, directory: Option<&str>) -> String {
 pub fn legacy_git_url(id: &str) -> Option<&str> {
     let rest = id.strip_prefix("git+")?;
     let (url, _key) = rest.rsplit_once('/')?;
-    let as_written = url.contains("://") || has_user_info(url) || url.starts_with('/');
+    let host = &url[..url.find('/').unwrap_or(url.len())];
+    // An `@` or a `:` past the host is part of a path; ahead of the first `/`,
+    // one opens a `user@` and the other closes an scp-like host.
+    let as_written =
+        url.contains("://") || host.contains(['@', ':']) || url.starts_with('/');
     (as_written && !rest.contains('#')).then_some(url)
-}
-
-/// Whether `url` opens with a `user@`: an `@` ahead of the first `/`. One past
-/// the host is part of a path.
-fn has_user_info(url: &str) -> bool {
-    let host_end = url.find('/').unwrap_or(url.len());
-    url[..host_end].contains('@')
 }
 
 /// The newest of `candidates` satisfying `specifier`. A candidate that is not
@@ -365,6 +362,16 @@ mod tests {
             git_lock_id("https://user@example.com/repo/", None),
             "git+example.com/repo"
         );
+        for root in [Some("."), Some("./"), Some("")] {
+            assert_eq!(
+                git_lock_id("https://github.com/acme/mono", root),
+                "git+github.com/acme/mono"
+            );
+        }
+        assert_eq!(
+            git_lock_id("https://github.com/acme/mono", Some("./packages//foo/.")),
+            "git+github.com/acme/mono#packages/foo"
+        );
     }
 
     #[test]
@@ -380,6 +387,10 @@ mod tests {
             ),
             ("git+/tmp/t/acme/greet/lib:greet", "/tmp/t/acme/greet"),
             ("git+/tmp/a@b/greet/lib:greet", "/tmp/a@b/greet"),
+            (
+                "git+git.example:acme/repo/lib:repo",
+                "git.example:acme/repo",
+            ),
         ] {
             assert_eq!(legacy_git_url(id), Some(url), "{id}");
         }
@@ -389,6 +400,7 @@ mod tests {
             "https://user@example.com/repo",
             "/tmp/a@b/repo",
             "file:///tmp/a@b/repo",
+            "git.example:acme/repo",
             "not a url",
         ] {
             for directory in [None, Some("packages/foo")] {

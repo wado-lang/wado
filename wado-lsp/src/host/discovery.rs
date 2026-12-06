@@ -242,34 +242,44 @@ pub fn resolve_member_manifest(
         return Err(ManifestError::PackageInWorkspace);
     }
     match governing_workspace(member_dir, files) {
-        Some((_, workspace)) => wado_manifest::resolve_member(member_content, &workspace),
+        Some((_, workspace)) => wado_manifest::resolve_member(member_content, &workspace?),
         None => member_content.parse(),
     }
 }
 
 /// The workspace governing the package at `member_dir` — its directory and
 /// `wado-workspace.toml` contents — if `members` covers `member_dir`. Only the
-/// nearest workspace file above is asked. One whose `members` cannot be read
-/// governs everything under it, so the member's parse reports what is wrong
-/// with it.
+/// nearest workspace file above is asked. One that cannot be read, or whose
+/// `members` cannot, governs everything under it, so the member's parse
+/// reports what is wrong with it.
 #[must_use]
 pub fn governing_workspace(
     member_dir: &Path,
     files: &dyn PackageFiles,
-) -> Option<(PathBuf, String)> {
+) -> Option<(PathBuf, Result<String, ManifestError>)> {
     let member_dir = resolve_parent_dirs(member_dir);
     let (dir, content) = nearest_workspace(&member_dir, files)?;
-    let governs = read_workspace_members(&content)
-        .is_none_or(|members| workspace_governs(&dir, &members, &member_dir));
+    let governs = content.as_ref().map_or(true, |content| {
+        read_workspace_members(content)
+            .is_none_or(|members| workspace_governs(&dir, &members, &member_dir))
+    });
     governs.then_some((dir, content))
 }
 
 /// The nearest `wado-workspace.toml` strictly above `dir`, whether or not its
-/// `members` covers `dir`: its directory and contents.
+/// `members` covers `dir`: its directory, and its contents or why they cannot
+/// be read.
 #[must_use]
-pub fn nearest_workspace(dir: &Path, files: &dyn PackageFiles) -> Option<(PathBuf, String)> {
+pub fn nearest_workspace(
+    dir: &Path,
+    files: &dyn PackageFiles,
+) -> Option<(PathBuf, Result<String, ManifestError>)> {
     dir.ancestors().skip(1).find_map(|root| {
-        let content = files.read(&root.join(WORKSPACE_FILENAME)).ok()?;
+        let path = root.join(WORKSPACE_FILENAME);
+        let content = files.find(&path)?.map_err(|e| ManifestError::Unreadable {
+            path: path.display().to_string(),
+            reason: e.to_string(),
+        });
         Some((root.to_path_buf(), content))
     })
 }

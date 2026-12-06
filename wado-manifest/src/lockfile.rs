@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 use std::str::FromStr;
 
@@ -338,8 +338,18 @@ fn migrate_git_ids(packages: &mut Vec<LockedPackage>) -> bool {
             }
         }
     }
-    let mut seen = BTreeSet::new();
-    packages.retain(|p| seen.insert((p.id.clone(), p.version.clone())));
+    // A folded entry is dev-only when every alias it folds is.
+    let mut folded: Vec<LockedPackage> = Vec::with_capacity(packages.len());
+    for package in packages.drain(..) {
+        match folded
+            .iter_mut()
+            .find(|p| p.id == package.id && p.version == package.version)
+        {
+            Some(first) => first.dev &= package.dev,
+            None => folded.push(package),
+        }
+    }
+    *packages = folded;
     true
 }
 
@@ -475,6 +485,7 @@ id = "git+git@github.com:acme/mono.git/lib:b"
 version = "1.0.0"
 resolved-ref = "abc"
 directory = "packages/b"
+dev = true
 deps = []
 
 [[package]]
@@ -489,16 +500,18 @@ deps = []
         let entries: Vec<_> = lock
             .packages
             .iter()
-            .map(|p| (p.id.as_str(), p.deps.clone()))
+            .map(|p| (p.id.as_str(), p.deps.clone(), p.dev))
             .collect();
+        // One alias reaches `b` only from a test, the other from the build.
         assert_eq!(
             entries,
             [
                 (
                     "git+github.com/acme/mono#packages/a",
-                    vec!["git+github.com/acme/mono#packages/b@1.0.0".to_string()]
+                    vec!["git+github.com/acme/mono#packages/b@1.0.0".to_string()],
+                    false
                 ),
-                ("git+github.com/acme/mono#packages/b", vec![]),
+                ("git+github.com/acme/mono#packages/b", vec![], false),
             ]
         );
     }

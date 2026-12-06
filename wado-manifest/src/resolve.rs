@@ -326,7 +326,9 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         base: Base,
     ) -> Result<Vec<Edge>, ResolveError> {
         let mut edges = Vec::new();
-        // Path deps flatten in; a stack avoids async recursion.
+        // Path deps flatten in; a stack avoids async recursion. A package
+        // reached twice, by a diamond or a cycle, is flattened once.
+        let mut flattened = BTreeSet::new();
         let mut stack = vec![(deps.clone(), registries.clone(), base)];
         while let Some((deps, registries, base)) = stack.pop() {
             for (key, dep) in &deps {
@@ -367,7 +369,9 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                         self.queue.push_back((id, want));
                     }
                     DependencySource::Path { path, .. } => {
-                        if let Some((m, dep_base)) = self.path_manifest(&base, path).await? {
+                        if let Some((m, dep_base)) = self.path_manifest(&base, path).await?
+                            && flattened.insert(flattened_key(&m, &dep_base))
+                        {
                             stack.push((m.dependencies, m.registries, dep_base));
                         }
                     }
@@ -768,6 +772,25 @@ fn version_order(a: &str, b: &str) -> std::cmp::Ordering {
 }
 
 // Join a path dep onto its declarer's dir; `..` is normalized by the filesystem.
+/// What names the package `manifest`, read at `base`, among those one
+/// expansion flattens: a commit's directory, or the package's coordinate, as a
+/// path spelled through a link names a directory more than one way.
+fn flattened_key(manifest: &Manifest, base: &Base) -> String {
+    match base {
+        Base::Git {
+            url,
+            sha,
+            directory,
+            ..
+        } => format!("{url}@{sha}#{directory}"),
+        Base::Local(dir) => manifest
+            .package
+            .as_ref()
+            .map_or_else(|| dir.clone(), crate::manifest::Package::coordinate),
+        Base::Registry => unreachable!("a registry package names no path manifest"),
+    }
+}
+
 fn join_base(base: &str, path: &str) -> String {
     if base.is_empty() {
         path.to_string()
@@ -1128,6 +1151,52 @@ default = "https://wa.dev"
             let locked = resolve(&manifest, &provider).await.unwrap();
             assert_eq!(locked.len(), 1, "{locked:?}");
             assert_eq!(locked[0].id, "registry+https://wa.dev/ns:dep");
+        });
+    }
+
+    #[test]
+    fn a_path_dependency_cycle_is_flattened_once() {
+        block_on(async {
+            let package = |name: &str, path: &str| -> Manifest {
+                format!(
+                    "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n\n\
+                     [registries]\ndefault = \"https://wa.dev\"\n\n\
+                     [dependencies]\n\"lib:next\" = {{ path = \"{path}\" }}\n\
+                     \"ns:dep\" = {{ version = \"^1.0.0\" }}\n"
+                )
+                .parse()
+                .unwrap()
+            };
+            let mut provider = InMemoryDependencyProvider::new();
+            // a and b take each other, spelled a longer way each time.
+            provider.add_path_manifest("a", package("a", "../b"));
+            provider.add_path_manifest("a/../b", package("b", "../a"));
+            provider.add_path_manifest("a/../b/../a", package("a", "../b"));
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                leaf_info("dep", "1.0.0", "sha256:d"),
+            );
+            let locked = resolve(&root(r#""lib:a" = { path = "a" }"#), &provider)
+                .await
+                .unwrap();
+            assert_eq!(locked.len(), 1, "{locked:?}");
+
+            // A git package taking its own directory.
+            let url = "https://github.com/acme/x";
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_git_ref(url, "main", "c1");
+            provider.add_git_manifest(url, "c1", package("x", "."));
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                leaf_info("dep", "1.0.0", "sha256:d"),
+            );
+            let manifest = root(&format!(r#""lib:x" = {{ git = "{url}", ref = "main" }}"#));
+            let locked = resolve(&manifest, &provider).await.unwrap();
+            assert_eq!(locked.len(), 2, "{locked:?}");
         });
     }
 

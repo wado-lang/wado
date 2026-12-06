@@ -40,7 +40,7 @@ pub enum DiscoveryError {
 impl std::fmt::Display for DiscoveryError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            DiscoveryError::Io(e) => write!(f, "failed to read wado.toml: {e}"),
+            DiscoveryError::Io(e) => write!(f, "failed to read a manifest: {e}"),
             DiscoveryError::Parse(e) => write!(f, "invalid wado.toml: {e}"),
             DiscoveryError::Source(reason) => write!(f, "invalid wado.toml: {reason}"),
         }
@@ -82,11 +82,8 @@ pub(crate) struct LockScope {
 impl LockScope {
     /// The scope of the lock pinning the current directory, for a command that
     /// resolves it: its package's, warned about as any command warns, or, in a
-    /// workspace outside every member, the workspace's.
-    ///
-    /// # Errors
-    ///
-    /// A lock a member holds of its own is merged into the scope's.
+    /// workspace outside every member, the workspace's. A lock a member holds
+    /// of its own is merged into the scope's.
     ///
     /// # Errors
     ///
@@ -200,8 +197,16 @@ pub(crate) fn package_root(start_dir: &Path, files: &dyn PackageFiles) -> Option
 
 /// The `wado-workspace.toml` in `dir` itself, parsed: `None` when `dir` has none.
 pub(crate) fn workspace_in(dir: &Path) -> Result<Option<WorkspaceManifest>, DiscoveryError> {
-    let Ok(content) = fs::read_to_string(dir.join(WORKSPACE_FILENAME)) else {
-        return Ok(None);
+    let path = dir.join(WORKSPACE_FILENAME);
+    let content = match fs::read_to_string(&path) {
+        Ok(content) => content,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(DiscoveryError::Io(io::Error::new(
+                e.kind(),
+                format!("{}: {e}", path.display()),
+            )));
+        }
     };
     if dir.join(MANIFEST_FILENAME).is_file() {
         return Err(DiscoveryError::Parse(ManifestError::PackageInWorkspace));

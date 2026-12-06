@@ -103,12 +103,14 @@ pub fn git_package_ready_relative(worktree_relative: &str, directory: Option<&st
     }
 }
 
-/// A package's directory in its repository, `None` for the repository root
-/// however it is spelled.
-pub(crate) fn package_directory(directory: Option<&str>) -> Option<&str> {
-    directory
-        .map(|d| d.trim_matches('/'))
-        .filter(|d| !d.is_empty())
+/// A package's directory in its repository, `None` for the repository root,
+/// each however it is spelled: `.` segments and repeated `/`s name nothing.
+pub(crate) fn package_directory(directory: Option<&str>) -> Option<String> {
+    let segments: Vec<&str> = directory?
+        .split('/')
+        .filter(|segment| !matches!(*segment, "" | "."))
+        .collect();
+    (!segments.is_empty()).then(|| segments.join("/"))
 }
 
 /// Normalize a git URL to `{host}/{owner}/{repo}`, stripping a scheme, an

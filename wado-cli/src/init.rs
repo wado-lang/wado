@@ -208,7 +208,11 @@ pub(crate) fn init_package(dir: &Path, opts: &InitOptions) -> Result<(), CliExit
     }
     let dir = canonical(dir)?;
 
-    let workspace = match nearest_workspace(&dir, &Disk) {
+    let workspace = match nearest_workspace(&dir, &Disk)
+        .map(|(root, text)| text.map(|text| (root, text)))
+        .transpose()
+        .map_err(CliExit::error)?
+    {
         Some((root, text)) => match with_member(&root, &text, &dir)? {
             None => Some(Membership {
                 text,

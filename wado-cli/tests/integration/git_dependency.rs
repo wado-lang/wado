@@ -393,6 +393,22 @@ fn a_query_pins_an_unpinned_git_dependency() {
     assert!(lock.contains(&head(&tmp.path().join("greet"))), "{lock}");
 }
 
+/// A workspace file that cannot be read is an error naming it, never a
+/// workspace taken to be absent.
+#[test]
+fn an_unreadable_workspace_file_is_an_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("wado-workspace.toml"), [0xff, 0xfe]).unwrap();
+    wado_in(tmp.path())
+        .arg("update")
+        .assert()
+        .failure()
+        .stderr(
+            predicate::str::contains("wado-workspace.toml")
+                .and(predicate::str::contains("panicked").not()),
+        );
+}
+
 /// A query answers where the lock cannot be kept, and warns.
 #[test]
 fn a_query_answers_where_the_lock_cannot_be_kept() {

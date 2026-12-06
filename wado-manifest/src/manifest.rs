@@ -465,6 +465,8 @@ pub enum ManifestError {
     WorkspaceInvalidLicense { value: String, reason: String },
     /// `wado-workspace.toml` has a `[package]`, or a `wado.toml` beside it.
     PackageInWorkspace,
+    /// A manifest file is there but cannot be read.
+    Unreadable { path: String, reason: String },
     /// `wado.toml` has a `[workspace]`, which belongs in `wado-workspace.toml`.
     WorkspaceInManifest,
     /// A `[world]` value is neither an entry-path string nor a valid table.
@@ -555,6 +557,7 @@ impl fmt::Display for ManifestError {
                 "a workspace is not a package: wado-workspace.toml has no [package] \
                  and no wado.toml beside it; put the package in a member directory"
             ),
+            ManifestError::Unreadable { path, reason } => write!(f, "{path}: {reason}"),
             ManifestError::WorkspaceInManifest => write!(
                 f,
                 "[workspace] does not belong in wado.toml; \

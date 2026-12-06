@@ -60,7 +60,7 @@ Beside `generator`, the `with` clause holds only `type` and `integrity`. The
 A `[build-dependencies]` coordinate names a published generator. Here Gale, a
 generator that builds a parser from an ANTLR4 grammar
 ([WEP: Gale](./wep-2026-03-02-gale.md)), comes from a registry. The use site
-supplies every option, for the reason [Options](#options) gives:
+passes it [options](#options):
 
 <!-- {"source": "example/hello-packages/src/main.wado"} -->
 
