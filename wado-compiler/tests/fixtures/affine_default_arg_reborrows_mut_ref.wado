@@ -1,0 +1,27 @@
+// A default naming an earlier parameter binds the arguments ahead of the call;
+// a `&mut` argument bound there is reborrowed, so the caller still holds it.
+
+use { log_stdout } from "core:cli";
+
+struct W {
+    n: i32,
+}
+
+fn emit(w: &mut W, xs: &List<i32>, ys: &List<i32> = xs) {
+    w.n += xs.len() + ys.len();
+}
+
+fn run_it(w: &mut W, xs: &List<i32>) {
+    emit(w, xs);
+    w.n += 1;
+}
+
+export fn run() {
+    let mut w = W { n: 0 };
+    let xs: List<i32> = [1, 2];
+    run_it(&mut w, &xs);
+    log_stdout(`${w.n}`);
+}
+
+__DATA__
+{"stdout": "5\n"}
