@@ -11,9 +11,7 @@
 
 use crate::const_eval::{self, Value};
 use crate::nir::{FuncId, NirBinaryOp};
-use crate::nir_arena::{
-    ArenaCallArg, BlockId, Body, ExprKind, NodeRef, Operand, StmtId, StmtKind,
-};
+use crate::nir_arena::{ArenaCallArg, BlockId, Body, ExprKind, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_engine::Engine;
 use crate::nir_value_graph::ValueKind;
 use crate::primitive::PrimitiveType;
@@ -172,8 +170,8 @@ fn range(env: &mut impl RangeEnv, op: Operand, at: NodeRef, depth: u32) -> Optio
     } else if let Some((l, bin, r)) = binary_parts(env.body(), op) {
         let (a, b) = (range(env, l, at, depth + 1), range(env, r, at, depth + 1));
         let width = const_eval::prim_of(env.body().operand_type(op), env.types())
-            .and_then(PrimitiveType::data_width)
-            .map(|bytes| bytes * 8);
+            .map(const_eval::int_bit_width)
+            .expect("an operand with a range is a primitive");
         a.zip(b).and_then(|(a, b)| binary_range(bin, a, b, width))
     } else if let Some(x) = cast_operand(env, op) {
         range(env, x, at, depth + 1)
@@ -525,7 +523,7 @@ fn increments(
 }
 
 /// The range of `a op b`, where the result is `width` bits wide.
-fn binary_range(op: NirBinaryOp, a: Range, b: Range, width: Option<usize>) -> Option<Range> {
+fn binary_range(op: NirBinaryOp, a: Range, b: Range, width: u32) -> Option<Range> {
     match op {
         NirBinaryOp::Add => Some((a.0.checked_add(b.0)?, a.1.checked_add(b.1)?)),
         NirBinaryOp::Sub => Some((a.0.checked_sub(b.1)?, a.1.checked_sub(b.0)?)),
@@ -547,11 +545,7 @@ fn binary_range(op: NirBinaryOp, a: Range, b: Range, width: Option<usize>) -> Op
         },
         // A shift takes its amount modulo the width, so only one below it is
         // the amount written.
-        NirBinaryOp::Shr
-            if a.0 >= 0
-                && b.0 == b.1
-                && width.is_some_and(|w| i128::try_from(w).is_ok_and(|w| (0..w).contains(&b.0))) =>
-        {
+        NirBinaryOp::Shr if a.0 >= 0 && b.0 == b.1 && (0..i128::from(width)).contains(&b.0) => {
             Some((a.0 >> b.0, a.1 >> b.0))
         }
         _ => None,
