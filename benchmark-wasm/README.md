@@ -29,18 +29,20 @@ Five rows per benchmark, and a sixth where the data fits a linear array:
 | Wado (Wasm)              | `wado compile -O2`, no profile (no benchmark here records one)              | wasmtime |
 | Wado (Wasm, LinearArray) | the same, over `<benchmark>_linear.wado`                                    | wasmtime |
 
-Both C rows build with clang, so their gap is Wasm rather than a change of
-compiler; gcc's native code runs fannkuch faster than either. The two clangs
-are not one version.
+Both C rows build with clang, so their gap is mostly Wasm rather than a change
+of compiler, though the two clangs are versions 18 and 23. In an earlier run,
+not repeated for these figures, gcc's native code ran fannkuch faster than
+either.
 
 The LinearArray row is the Wado program with each `List` of numbers made a
 `LinearArray`, which lives in linear memory, and is otherwise unchanged, index
 checks included. A linear array holds numbers only, so data that is not
 numbers becomes numbers: the interpreter's program of `variant`s becomes an
-opcode and an argument per instruction, C's layout. The gap between the two
-Wado rows is what the WasmGC heap costs. N-body and binary-trees have no such
-row: N-body's bodies are structs, and binary-trees measures the allocator
-itself.
+opcode and an argument per instruction, C's layout. For fannkuch, the gap
+between the two Wado rows is what the WasmGC heap costs; for the interpreter
+it also holds that change of dispatch, which its section separates. N-body and
+binary-trees have no such row: N-body's bodies are structs, and binary-trees
+measures the allocator itself.
 
 Every Wasm row runs on the `wasmtime` CLI, the version Wado embeds, under one
 set of flags (`WASMTIME_FLAGS` in [`run.sh`](./run.sh)). Spectre mitigation is
@@ -50,8 +52,14 @@ GC heap. No row runs `wasm-opt`.
 
 Each program times itself with one harness ([`common/`](./common/), and
 `core:benchmark` for Wado): one warmup, then batches calibrated to about one
-second. Each figure is the best of three runs. `vs best` is the fastest row's
-throughput over this row's (1.00x = fastest).
+second. Each figure in a results table is the best of three runs. `vs best` is
+the fastest row's throughput over this row's (1.00x = fastest).
+
+The prose under a table separates what was measured from what was not. An
+experiment a section reports, such as a changed copy of a program, is one run,
+compared with a row run in the same session; those copies are not in this
+directory. A reason not measured is marked as such. The VM's speed differs
+between days by as much as a quarter, so only figures from one run compare.
 
 ## Results
 
@@ -68,22 +76,28 @@ arithmetic over a small array of structs. Result: `-0.169079859`.
 | Rust (Wasm)    | 29.32 M steps/s |   3.411 | 1.01x   |
 | Wado (Wasm)    | 15.95 M steps/s |   6.268 | 1.86x   |
 
-C and Rust size the array at five bodies, a constant, so clang unrolls C's
-pairs and computes two at once in SIMD. That is not what keeps C ahead of
-Wado: C with the count read at run time and vectorization off
-(`-fno-vectorize -fno-slp-vectorize`) runs as fast.
+Why Rust runs 1.4x faster than C, natively and in Wasm, is not measured.
+
+C and Rust size the array at five bodies, a constant, and C's Wasm code shows
+clang unrolling the pairs and computing two at once in SIMD (`f64x2`). That is
+not what keeps C ahead of Wado: C (Wasm) with the count read at run time and
+vectorization off (`-fno-vectorize -fno-slp-vectorize`) ran 0.99x the time of
+C (Wasm) beside it.
 
 Wado's bodies are a `List` of GC structs. Wado's own index checks are gone: the
 optimizer proves each index in range, and moves the read of `bodies[i]` out of
 the loop over `j`, behind that loop's entry test, since the loop may run zero
 times and `array.get` traps. What remains is the `array.get` of `bodies[j]` in
-each pair, for which wasmtime emits an index check, an address computation and
-two null checks, about fifteen instructions. A field of a GC
-struct costs no more than one in linear memory: a single load, unchecked.
+each pair. In wasmtime's disassembly of the loop, that is about fifteen
+instructions: an index check, an address computation, and two null checks of
+the same register. Each field read or write of a GC struct there is a single
+load or store with no check, as in linear memory. These are read from the
+code, not timed.
 
 Taking the five bodies out of the `List` once per step and passing them to an
-inlined pair function, which leaves no `array.get` among the pairs, runs within
-2% of C (Wasm) measured beside it.
+inlined pair function, which leaves no `array.get` among the pairs, ran 1.02x
+the time of C (Wasm) beside it. That copy also unrolls the pairs, as C's code
+does, and the two changes were not timed apart.
 
 ### Fannkuch-redux
 
@@ -101,16 +115,18 @@ and short, data-dependent loops. Result: `8629 30`.
 
 C and Rust index linear memory, where wasmtime adds no check of its own: a
 guard region of virtual memory catches an access out of range. C's Wasm row
-pays in two other places, counted with callgrind:
+pays in two other places, counted with callgrind in an earlier run, not
+repeated for these figures:
 
 | Where C (Wasm) spends more         | C (native) |  C (Wasm) |
 | ---------------------------------- | ---------: | --------: |
 | Instructions in the benchmark body |      88.7M |      130M |
 | Instructions in `memory.copy`      |          — | about 22M |
 
-Cranelift emits more instructions than LLVM for the same loop: it extends each
-32-bit address to 64 bits, does not rotate loops, and spills more. Each
-`memory.copy` of a few bytes is a call out of the compiled code into wasmtime.
+Read from the disassembly, Cranelift emits more instructions than LLVM for the
+same loop: it extends each 32-bit address to 64 bits, does not rotate loops,
+and spills more. Each `memory.copy` of a few bytes is a call out of the
+compiled code into wasmtime.
 
 A Wado `List` is a GC array, and wasmtime checks the null, the index and the
 address of each `array.get` and `array.set`. That is the whole of Wado's gap:
@@ -120,8 +136,8 @@ in place.
 ### Binary-trees
 
 Builds and walks one tree of depth 15, then many of depth 4 to 14 beside one
-long-lived tree of depth 14: one allocation per node, most dying young. Result: `3222190`
-nodes.
+long-lived tree of depth 14: one allocation per node, most dying young.
+Result: `3222190` nodes.
 
 | Implementation |       Throughput | ms/iter | vs best |
 | -------------- | ---------------: | ------: | ------- |
@@ -133,8 +149,13 @@ nodes.
 
 C calls `malloc` and `free` per node, Rust allocates a `Box` and drops it: glibc
 natively, wasi-libc's dlmalloc and Rust's dlmalloc in Wasm. Wado allocates on
-the WasmGC heap, where wasmtime's copying collector bump-allocates and never
-touches a node that is dead when it collects.
+the WasmGC heap, and frees nothing itself.
+
+Why Wado is fastest is not measured. wasmtime's copying collector allocates by
+bumping a pointer and, when it collects, never touches a node already dead,
+which would explain it. But the GC heap starts at 256 MiB, the size `wado run`
+sets, and whether the collector runs at all during this benchmark has not been
+checked. If it does not, the row measures allocation without reclamation.
 
 ### Bytecode interpreter
 
@@ -157,38 +178,45 @@ Rust checks every index; in Wasm each check is a `br_if` out of the nested
 blocks of its `br_table`. The other half of its gap is inlining: the
 interpreter's loop, inlined into the harness, keeps less in registers and
 spills the stack's base. With `get_unchecked` and `#[inline(never)]` on the
-loop, Rust (Wasm) runs level with C (Wasm).
+loop, Rust (Wasm) ran level with C (Wasm), in an earlier run not repeated for
+these figures.
 
 Wado's program and stack are GC arrays, and its `variant` is a GC struct per
-case, told apart by one `ref.test` after another. Changing one thing at a time
-shows where the time goes, each row's time over that of C (Wasm), measured
-beside it:
+case, told apart by one `ref.test` after another. Changing one thing at a time,
+in this order, shows where the time goes, each row's time over that of C
+(Wasm) beside it:
 
 | Wado interpreter, cumulative                      | vs C (Wasm) |
 | ------------------------------------------------- | ----------: |
 | The Wado row: `List` and `variant`                |       4.40x |
 | Stack and registers in `LinearArray`, `unchecked` |       2.85x |
 | Program a `List` of `enum` opcode and argument    |       1.92x |
-| Program in `LinearArray` too                      |       0.97x |
+| Program in `LinearArray` too, `unchecked`         |       0.97x |
 
-Of the gap to C, the stack's GC array accounts for 46%, fetching each
-instruction from a GC array of structs for 28%, and telling the variant's cases
-apart for 27%. The first two are array access; the third is dispatch, since
-WasmGC has no instruction that branches on a struct's type in one step. The
-LinearArray row keeps its index checks, which the stack's index does not let
-the optimizer prove away; marking them `unchecked` closes the rest of its gap.
+In that order, of the gap to C, the stack's GC array accounts for 46%,
+telling the variant's cases apart for 27%, and fetching each instruction from
+a GC array of structs for 28%. Another order would split it differently. The
+first and the last are array access. The middle one is dispatch, and it follows
+from how Wado represents a `variant`: a GC struct type per case. A tag field
+read by a `br_table` would be another representation; it was not measured.
+
+The LinearArray row keeps its index checks. Marking the stack and program
+accesses `unchecked` brings it to the last row of the table. Why the optimizer
+leaves those checks in place is not examined; a likely reason is that the stack
+pointer `sp` moves with the data, so no loop bound holds it in range.
 
 ## Summary
 
 The cost of Wasm for one language is its Wasm row over its native row. The
-cost of Wado within Wasm is its row over the faster of the other two Wasm rows.
+cost of Wado within Wasm is each Wado row over the faster of C (Wasm) and Rust
+(Wasm), the "other Wasm" below.
 
-| Benchmark      | C: Wasm / native | Rust: Wasm / native | Wado / best other Wasm | Wado LinearArray / best other Wasm |
-| -------------- | ---------------: | ------------------: | ---------------------: | ---------------------------------: |
-| N-body         |            1.01x |               1.01x |                  1.84x |                                  — |
-| Fannkuch-redux |            1.28x |               1.06x |                  1.62x |                              0.96x |
-| Binary-trees   |            1.06x |               1.33x |                  0.66x |                                  — |
-| Interpreter    |            1.04x |               2.09x |                  4.80x |                              1.72x |
+| Benchmark      | C: Wasm / native | Rust: Wasm / native | Wado / other Wasm | Wado LinearArray / other Wasm |
+| -------------- | ---------------: | ------------------: | ----------------: | ----------------------------: |
+| N-body         |            1.01x |               1.01x |             1.84x |                             — |
+| Fannkuch-redux |            1.28x |               1.06x |             1.62x |                         0.96x |
+| Binary-trees   |            1.06x |               1.33x |             0.66x |                             — |
+| Interpreter    |            1.04x |               2.09x |             4.80x |                         1.72x |
 
 ## Running
 
@@ -200,6 +228,6 @@ mise exec -- node benchmark/pick.ts run1.log run2.log run3.log   # best of three
 
 `benchmark-wasm-all` first builds the wasmtime CLI from `vendor/wasmtime`.
 Running one benchmark alone needs that build (`mise run build-wasmtime`).
-Prerequisites: `cc`, `rustc` with the `wasm32-wasip1` target, and wasi-sdk,
+Prerequisites: the system's `clang` (`/usr/bin/clang`, or `NATIVE_CC`), `rustc` with the `wasm32-wasip1` target, and wasi-sdk,
 which `mise install` in this directory provides. `WASMTIME_EXTRA_FLAGS` appends
 flags to every Wasm row.
