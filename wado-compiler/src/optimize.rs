@@ -30,6 +30,7 @@ mod drop_value;
 mod drve;
 mod elide_box_local;
 mod elide_local;
+mod entry_guarded_hoist;
 mod extract;
 mod field_facts;
 mod field_scalarize;
@@ -342,6 +343,11 @@ fn shape_for_wir(
     // reshapes conditions out of matcher form.
     run_pass("nir/loop_version_bce", project, profiler, |p| {
         loop_version_bce::version_loops(p, descriptors, exec, &mut heap_effects, &mut bindings)
+    });
+    // After versioning, whose fast arm no longer checks an index ahead of the
+    // element read this moves.
+    run_pass("nir/entry_guarded_hoist", project, profiler, |p| {
+        entry_guarded_hoist::hoist_entry_guarded_reads(p, exec, &mut heap_effects)
     });
     // After every bounds-check eliminator, which read the signed halves.
     run_pass("nir/unsigned_range_check", project, profiler, |p| {

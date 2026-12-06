@@ -371,6 +371,13 @@ into `array.fill`. A check on `i32` locals bounded by linear relations between
 them rather than by an induction variable may be proved outright, or under a
 relation the loop tests once at entry.
 
+#### `entry_guarded_hoist`
+
+Move an element read a loop performs first, before anything observable, at an
+index it never changes, ahead of the loop behind a copy of its entry test. The
+read may trap, so plain LICM leaves it; behind the test it traps only where the
+first iteration would have.
+
 #### `unsigned_range_check`
 
 Fuse a remaining `0 <= i && i < n` into one unsigned compare. A bound that may

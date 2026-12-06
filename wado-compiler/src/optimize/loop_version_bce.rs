@@ -368,7 +368,7 @@ fn body_contains_loop(body: &nir_arena::Body) -> bool {
 
 /// Collect every `Loop` statement reachable from `block` with its parent
 /// block, recursing through nested statement and expression blocks.
-fn collect_loops(
+pub(super) fn collect_loops(
     body: &nir_arena::Body,
     block: BlockId,
     out: &mut Vec<(BlockId, StmtId, BlockId)>,
