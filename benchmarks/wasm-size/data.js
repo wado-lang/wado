@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796569021056,
+  "lastUpdate": 1796569828894,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88429,6 +88429,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 333554,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b9616f2531e672dba8ee9259f124386ebc5060a8",
+          "message": "Merge pull request #2922 from wado-lang/gfx/compassionate-cori-27vbht\n\nperf(optimizer): close the Wasm benchmark gaps, measured against C and Rust",
+          "timestamp": "2026-12-06T23:52:38+09:00",
+          "tree_id": "4442ca749a6bab91c64c0a07c08c4da0511081d3",
+          "url": "https://github.com/wado-lang/wado/commit/b9616f2531e672dba8ee9259f124386ebc5060a8"
+        },
+        "date": 1796569827916,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333532,
             "unit": "bytes"
           }
         ]
