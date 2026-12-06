@@ -39,13 +39,15 @@ theorem Core.entry {bs : List Blk} {xs : List Nat} {W : Nat → Nat} (h : Core b
     omega
   · exact .inl (nth_ge (by omega))
 
-/-- `fl_unlink` of the `i`th block of bin `j`. -/
-theorem take_ok {bs : List Blk} (mem : Mem) (F : Nat) (W : Nat → Nat) (hW : ∀ c, c % 4 = 0 → wd mem c = W c)
-    (h : Core bs bins fr [] W) (hfr : fr ≤ mem.bytes.size) (h32 : mem.bytes.size ≤ 2 ^ 32) (j i : Nat)
-    (hj : j < 33) (hi : i < (bins j).length) :
+/-- `fl_unlink` of the `i`th block of bin `j`, on memory whose words `A` agree
+with the records' `W` at that block's tag and links: the words `eraseW`
+writes, over `A`. -/
+theorem unlink_ok {bs : List Blk} {xs : List Nat} (mem : Mem) (F : Nat) (W A : Nat → Nat)
+    (hW : ∀ c, c % 4 = 0 → wd mem c = A c) (h : Core bs bins fr xs W) (hfr : fr ≤ mem.bytes.size)
+    (h32 : mem.bytes.size ≤ 2 ^ 32) (j i : Nat) (hj : j < 33) (hi : i < (bins j).length)
+    (hA : ∀ o, o = 0 ∨ o = 8 ∨ o = 12 → A (nth (bins j) i + o) = W (nth (bins j) i + o)) :
     ∃ mem', «core:allocator/fl_unlink» (UInt32.ofNat (nth (bins j) i)) mem F = .ok ((), mem') ∧ Same mem mem' ∧
-      Core bs (fun k => if k = j then (bins j).eraseIdx i else bins k) fr [nth (bins j) i] (wd mem') ∧
-      Untouched bs W (wd mem') := by
+      ∀ c, c % 4 = 0 → wd mem' c = eraseW A j (bins j) i c := by
   obtain ⟨B, hB, hBa, hBu, hBk⟩ := h.member hi
   have hal := h.align hB
   have hl := (h.linked j hj).2 i hi
@@ -59,13 +61,25 @@ theorem take_ok {bs : List Blk} (mem : Mem) (F : Nat) (W : Nat → Nat) (hW : �
   have ht := (h.tags B hB).1
   simp only [Blk.tag, hBu, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at ht
   rw [hBa] at hal ht
-  obtain ⟨mem', e, hs, hW'⟩ := fl_unlink_ok (nth (bins j) i) mem F W hW (by omega) (by omega) (by omega) h32
+  rw [← hA 8 (by omega)] at hl
+  rw [← hA 12 (by omega)] at hl
+  rw [← Nat.add_zero (nth (bins j) i), ← hA 0 (by omega), Nat.add_zero] at ht
+  obtain ⟨mem', e, hs, hW'⟩ := fl_unlink_ok (nth (bins j) i) mem F A hW (by omega) (by omega) (by omega) h32
     (by rw [hl.1]; omega) (by rw [hl.2]; omega) (fun _ => by rw [hl.1]; omega) (fun _ => by rw [hl.2]; omega)
     (fun _ => by rw [ht]; omega)
-  have hE : ∀ c, c % 4 = 0 → wd mem' c = eraseW W j (bins j) i c := fun c hc => by
-    rw [hW' c hc, hl.1, hl.2, ht, show 8 * (B.size / 8) = B.size by omega, hBk]
-    simp only [eraseW]
-    split <;> rfl
+  refine ⟨mem', e, hs, fun c hc => ?_⟩
+  rw [hW' c hc, hl.1, hl.2, ht, show 8 * (B.size / 8) = B.size by omega, hBk]
+  simp only [eraseW]
+  split <;> rfl
+
+/-- `fl_unlink` of the `i`th block of bin `j`. -/
+theorem take_ok {bs : List Blk} (mem : Mem) (F : Nat) (W : Nat → Nat) (hW : ∀ c, c % 4 = 0 → wd mem c = W c)
+    (h : Core bs bins fr [] W) (hfr : fr ≤ mem.bytes.size) (h32 : mem.bytes.size ≤ 2 ^ 32) (j i : Nat)
+    (hj : j < 33) (hi : i < (bins j).length) :
+    ∃ mem', «core:allocator/fl_unlink» (UInt32.ofNat (nth (bins j) i)) mem F = .ok ((), mem') ∧ Same mem mem' ∧
+      Core bs (fun k => if k = j then (bins j).eraseIdx i else bins k) fr [nth (bins j) i] (wd mem') ∧
+      Untouched bs W (wd mem') := by
+  obtain ⟨mem', e, hs, hE⟩ := unlink_ok mem F W W hW h hfr h32 j i hj hi fun _ _ => rfl
   exact ⟨mem', e, hs, (h.unlink j i hj hi).congr hE, (h.unlink_untouched j i hj hi).congr hE⟩
 
 /-- `fl_carve` of a free block, unlinked: the block in use first, and the
