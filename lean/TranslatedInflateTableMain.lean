@@ -80,6 +80,18 @@ def dbaseArr : Array UInt16 := #[1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97
 def dextArr : Array UInt16 := #[16, 16, 16, 16, 17, 17, 18, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25,
   25, 26, 26, 27, 27, 28, 28, 29, 29, 64, 64]
 
+/-- The four tables hold section 3.2.5's rows: a base and the extra bits plus
+16 for each of length codes 257 to 285 and distance codes 0 to 29, and an
+invalid operation (64 or more) with a base of 0 past them. -/
+theorem tables_rows :
+    lbaseArr.size = 31 ∧ lextArr.size = 31 ∧ dbaseArr.size = 32 ∧ dextArr.size = 32 ∧
+    Zlib.lengthRows.zipIdx.all (fun (r, i) => lbaseArr[i]!.toNat == r.low && lextArr[i]!.toNat == r.extra + 16) ∧
+    Zlib.distanceRows.zipIdx.all (fun (r, d) => dbaseArr[d]!.toNat == r.low && dextArr[d]!.toNat == r.extra + 16) ∧
+    Zlib.lengthRows.length = 29 ∧ Zlib.distanceRows.length = 30 ∧
+    lbaseArr[29]! = 0 ∧ lbaseArr[30]! = 0 ∧ (64 : UInt16) ≤ lextArr[29]! ∧ (64 : UInt16) ≤ lextArr[30]! ∧
+    dbaseArr[30]! = 0 ∧ dbaseArr[31]! = 0 ∧ dextArr[30]! = 64 ∧ dextArr[31]! = 64 := by
+  decide
+
 /-- What `inflate_table` takes for `codetype` 0 (code lengths), 1 (lengths)
 and 2 (distances): the first symbol with a base, the extra bits and the bases. -/
 def selOf (ct : Nat) (wa : Array UInt16) : Nat × Array UInt16 × Array UInt16 :=
@@ -463,5 +475,7 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
 
 /-- info: 'TranslatedInflateTableMain.inflate_table_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms inflate_table_runs
+/-- info: 'TranslatedInflateTableMain.tables_rows' does not depend on any axioms -/
+#guard_msgs in #print axioms tables_rows
 
 end TranslatedInflateTableMain

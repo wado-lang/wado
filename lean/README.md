@@ -233,6 +233,9 @@ proofs fail to build if the translation stops matching them.
   `root` bits holds that symbol's entry, or points to a sub-table entry that
   does. An entry's operation and value are the symbol's by `codetype`
   (`symEnt`). The proof uses only Lean's standard axioms.
+  `TranslatedInflateTableMain.tables_rows` pins every entry of the base and
+  extra-bits tables `symEnt` reads to section 3.2.5's rows, `lengthRows` and
+  `distanceRows`. It uses no axiom.
 - `TranslatedInflateTableEdge`: what `inflate_table` does with lengths that
   form no complete code, and what the spec does with them.
   `inflate_table_empty`: with no lengths, both entries of a one-bit root table
@@ -242,8 +245,10 @@ proofs fail to build if the translation stops matching them.
   nothing, except for a distance code of one length-1 code.
   `inflate_table_one`: that code's table holds its entry at a 0 bit and an
   invalid code at a 1 bit; `one_decodes`: `Huffman.decode` reads the symbol
-  from a 0 bit and none from a 1 bit. `check_ok_iff`: `Huffman.check` accepts
-  exactly the lengths `inflate_table` builds a table for. The proofs use only
+  from a 0 bit and none from a 1 bit. `check_ok_iff`: of lengths not all zero,
+  `Huffman.check` accepts exactly those `inflate_table` builds a table for. It
+  refuses lengths all zero, for which `inflate_table` builds the invalid-code
+  table. The proofs use only
   Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
