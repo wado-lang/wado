@@ -9,7 +9,6 @@ use crate::tir::{
     CallArg, TirBlock, TirExpr, TirExprKind, TirMatchArm, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
 use crate::tir_visitor::TirMutVisitor;
-use crate::token::Span;
 
 /// What the modes of a body read from its types.
 pub(crate) trait TirFacts {
@@ -106,58 +105,15 @@ fn read_through_shared(expr: &TirExpr, facts: &impl TirFacts) -> bool {
     }
 }
 
-/// Whether `expr` reads what the source spells as a place: a place, or a field
-/// or dereference reify spells on the way to one.
-fn names_place(expr: &TirExpr) -> bool {
-    match &expr.kind {
-        TirExprKind::FieldAccess { expr, .. }
-        | TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr,
-        } => names_place(expr),
-        _ => is_place(expr),
-    }
-}
-
-/// The source positions bodies evaluate where the value is taken, by the span
-/// of what is evaluated there: what the move check reads, so that it moves
-/// exactly where drop elaboration does.
-#[derive(Default)]
-pub(crate) struct Consumed {
-    /// What [`names_place`] accepts.
-    places: IndexSet<Span>,
-    /// Every expression, places included.
-    values: IndexSet<Span>,
-}
-
-impl Consumed {
-    /// Whether the place the source spells at `span` is taken.
-    pub(crate) fn takes_place(&self, span: Span) -> bool {
-        self.places.contains(&span)
-    }
-
-    /// Whether the value the source computes at `span` is taken.
-    pub(crate) fn takes_value(&self, span: Span) -> bool {
-        self.values.contains(&span)
-    }
-
-    pub(crate) fn extend(&mut self, other: Consumed) {
-        self.places.extend(other.places);
-        self.values.extend(other.values);
-    }
-}
-
 /// Wrap in a [`TirExprKind::Move`] each affine place `body` consumes, where
-/// reify spelled none: what drop elaboration reads. Answers where `body`
-/// takes a value.
-pub(crate) fn mark_moves(body: &mut TirBlock, facts: &impl TirFacts) -> Consumed {
+/// reify spelled none: what drop elaboration reads.
+pub(crate) fn mark_moves(body: &mut TirBlock, facts: &impl TirFacts) {
     let mut walk = TirModeWalk::new(facts);
     walk.valued_block(body, OperandMode::Consume);
-    let mut wrap = Wrap(walk.wrapped);
+    let mut wrap = Wrap(walk.consumed);
     if !wrap.0.is_empty() {
         wrap.walk_block(body);
     }
-    walk.taken
 }
 
 /// [`mark_moves`] for an expression evaluated where no body is: a default or
@@ -165,7 +121,7 @@ pub(crate) fn mark_moves(body: &mut TirBlock, facts: &impl TirFacts) -> Consumed
 pub(crate) fn mark_value_moves(value: &mut TirExpr, facts: &impl TirFacts) {
     let mut walk = TirModeWalk::new(facts);
     walk.expr(value, OperandMode::Consume);
-    let mut wrap = Wrap(walk.wrapped);
+    let mut wrap = Wrap(walk.consumed);
     if !wrap.0.is_empty() {
         wrap.visit_expr(value);
     }
@@ -200,8 +156,7 @@ enum Position {
 struct TirModeWalk<'f, F> {
     facts: &'f F,
     /// The affine places consumed where reify spelled no `Move`.
-    wrapped: IndexSet<*const TirExpr>,
-    taken: Consumed,
+    consumed: IndexSet<*const TirExpr>,
     labels: Vec<(String, OperandMode)>,
 }
 
@@ -209,8 +164,7 @@ impl<'f, F: TirFacts> TirModeWalk<'f, F> {
     fn new(facts: &'f F) -> Self {
         Self {
             facts,
-            wrapped: IndexSet::default(),
-            taken: Consumed::default(),
+            consumed: IndexSet::default(),
             labels: Vec::new(),
         }
     }
@@ -338,16 +292,10 @@ impl<'f, F: TirFacts> TirModeWalk<'f, F> {
             }
             _ => (expr, mode),
         };
-        if mode == OperandMode::Consume {
-            if names_place(inner) {
-                self.taken.places.insert(inner.span);
-            }
-            self.taken.values.insert(inner.span);
-        }
         if is_place(inner) {
             let spelled = matches!(expr.kind, TirExprKind::Move { .. });
             if !spelled && moves(inner, mode, self.facts) {
-                self.wrapped.insert(inner);
+                self.consumed.insert(inner);
             }
             return;
         }

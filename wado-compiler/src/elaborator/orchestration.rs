@@ -17,7 +17,6 @@ use crate::ast::{
     world_import_of,
 };
 use crate::bail_with;
-use crate::ownership::tir_modes::Consumed;
 use crate::builtin_registry::BuiltinRegistry;
 use crate::compiler_host::{Code, CompilerHost, DiagnosticSpan};
 use crate::compiler_item::CompilerItem;
@@ -584,8 +583,6 @@ pub(crate) struct AnnotateState {
     pub(crate) coverage: Option<CoverageMap>,
     /// Where the profile marks code rare, applied alongside the coverage plan.
     pub(crate) marks: Option<MarkMap>,
-    /// Where the reified bodies take a value, which the move check reads.
-    pub(crate) consumed: Consumed,
 }
 
 impl AnnotateState {
@@ -1516,7 +1513,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             liveness: Liveness::default(),
             coverage: None,
             marks: None,
-            consumed: Consumed::default(),
         })
     }
 
@@ -2116,7 +2112,6 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 if reify.copied_left_out {
                     continue;
                 }
-                state.consumed.extend(std::mem::take(&mut reify.consumed));
                 // Every clean body reifies, live or not, so a check over its
                 // TIR sees a dead function too; only then is it pruned. The
                 // liveness graph traces bodies, global initializers, parameter
