@@ -512,7 +512,9 @@ case.
 
 A module served from the snapshot is rehydrated, not reified, and copies only
 what liveness reached, since no check reads it. Both prunes read one predicate,
-`stdlib_snapshot::kept_by`.
+`stdlib_snapshot::kept_by`. Reify's prune keeps what only the checks read
+(`FunctionKind::is_checked_only`), and `Semantics::drop_checked_only` drops it
+once they have run.
 
 Reify emits each expression attached to a declaration once, in its declaring
 frame, as the walk resolved it there: a parameter default, a field default, a
@@ -1016,27 +1018,30 @@ The steps, in order:
     effects, the type parameters and the declared attributes. The attributes
     are checked there, outside the body, so an attribute error faults no body.
   - A body that walk faulted is skipped, as every faulted body is.
-  - The copy is `FunctionKind::TraitDefault`. `kept_by` drops it in both
-    prunes, and `lower` refuses one that reaches it.
+  - The copy is `FunctionKind::TraitDefault`. The prune after the checks drops
+    it, and `lower` refuses one that reaches it.
   - The copy emits nothing else the module keeps. Its walk kept no local item,
     since every declaration it made was against the abstract `Self`; each
     impl that inherits the body declares and emits its own. Reify reifies the
     copies after every other body of the module, so a template type a lowered
     body uses is minted by that body, and one only a copy mints is not emitted.
-- [ ] Compute the ownership modes over TIR, after reify, mark the moves and
+- [x] Compute the ownership modes over TIR, after reify, mark the moves and
   extended temporaries there, and port the affine move check to read them.
   `assert` asks the operand's TIR. The step deletes both AST ownership walks,
   `ownership::body_modes` and `ownership::expr_modes`, the
   `ownership::BodyFacts` reader they share, reify's own `handed_on` marks, and
   the move check's AST walk. The checks on a declaration rather than a body
   (`affine` declared or not, `Drop` on a copyable type, an affine type
-  implementing an unmarked trait) read no sugar and stay where they are.
+  implementing an unmarked trait) read no sugar and stay on the AST, reaching a
+  function-local item as a module-level one.
 
   The guarantee: one pass over a body's TIR decides every read that moves and
   every temporary a `let` keeps borrowed, for the source's places and the
   locals reify binds alike. Drop elaboration and the move check read only its
   marks. The emitted code is the same, so the WIR goldens do not move, and the
-  move check reports what the AST walk did, at the same positions. It rests on
+  move check reports what the AST walk did, at the same positions, in source
+  order. The one difference is a false error the AST walk raised on a cast
+  through a `&mut` (`cast_through_mut_ref_keeps_reference.wado`). It rests on
   these:
   - A place is a local, a capture or a global, read whole or down a path of
     field reads. A tuple's `t[0]` is already its field `t.0` in TIR. A
@@ -1059,12 +1064,21 @@ The steps, in order:
     chain in `if` and `while`, `let ... else`, a destructuring assignment and
     its fallback, `..base`, a range, a tuple comprehension, `unchecked`, and a
     parameter default or `contract` clause spliced into its frame.
-  - The facts the AST walk read by `AstId` come from the TIR node: a call's
-    receiver mode, whether it takes `&mut self`, where a borrow it is handed
-    may reach (`Semantics::borrow_reaches`), and the reference a by-value
-    `self` is read out of from its `FunctionRef`; a pattern's destructured
-    type from its node's type; a falling-back destructuring assignment by its
-    span.
+  - The facts the AST walk read by `AstId` come from the TIR node. A call's
+    callee is its `FunctionRef`'s template: the declaration, or
+    `TemplateId::Bound` for a trait method reached through a bound on a type
+    parameter. Where a borrow the call is handed may reach is
+    `Semantics::borrow_reaches_param` on that callee. A pattern's destructured
+    type is its node's type, and a falling-back destructuring assignment is
+    found by its span.
+  - A rule that reads only a call's dispatch or a literal's shape is the
+    elaborator's, reported where it resolves them, in the same words: a
+    by-value `self` read out of a reference, and `..base` of a type that
+    implements `Drop`.
+  - A contracted function is read as its clauses, then its `unchecked` twin's
+    body, the twin's parameters standing for the wrapper's. A loop whose
+    condition is always true is reified as a plain `loop`, so a path past it
+    is seen to diverge.
   - A diagnostic is reported at the span of the source node the TIR node
     stands for: an identifier's for a local read, the whole expression's for a
     field path, the receiver's for a call.
@@ -1078,9 +1092,12 @@ The steps, in order:
     it. The compile pipeline never reaches the check past such a body; the
     language service reports the walk's own errors there and no move error.
 
-  It is the first to read a trait's copy, which declares only the method's own
-  type parameters, not the trait's or its `Self`, and shares its `DefId` with
-  each impl's replay. The step settles both before the check reads it.
+  It is the first to read a trait's copy. The copy declares only the method's
+  own type parameters, and the check needs no more: it reads which types are
+  affine by the method's declaration, which the walk with `Self` abstract
+  recorded with `Self` and the trait's parameters. The copy and each impl's
+  replay share the trait method's `DefId`. A replay is the `Regular` function
+  whose declaration a trait owns, and the check skips it in every module.
 - [ ] Port the scoped-place check to TIR.
 - [ ] Port the effect and purity checks to TIR.
 - [ ] Decide closure captures from the walk's record, and delete

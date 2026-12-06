@@ -222,7 +222,9 @@ impl Semantics {
     /// The prune after the checks: drops the functions only they read.
     pub(crate) fn drop_checked_only(&mut self) {
         for module in self.tir_modules.values_mut() {
-            module.functions.retain(|f| !f.borrow().kind.is_checked_only());
+            module
+                .functions
+                .retain(|f| !f.borrow().kind.is_checked_only());
         }
     }
 

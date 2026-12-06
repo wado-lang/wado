@@ -68,9 +68,9 @@ pub(crate) fn mark_expr(expr: &mut TirExpr, facts: &Facts<'_>) {
 /// a path of field reads.
 pub(crate) fn is_place(expr: &TirExpr) -> bool {
     match &expr.kind {
-        TirExprKind::Local { .. } | TirExprKind::Capture { .. } | TirExprKind::GlobalVarGet { .. } => {
-            true
-        }
+        TirExprKind::Local { .. }
+        | TirExprKind::Capture { .. }
+        | TirExprKind::GlobalVarGet { .. } => true,
         TirExprKind::FieldAccess { expr, .. } => is_place(expr),
         _ => false,
     }
@@ -426,7 +426,10 @@ impl Walk<'_, '_> {
                 then_branch,
                 else_branch,
             } => self.branches(condition, then_branch, else_branch.as_deref_mut(), mode),
-            TirExprKind::Match { expr: scrutinee, arms } => {
+            TirExprKind::Match {
+                expr: scrutinee,
+                arms,
+            } => {
                 let scrutinee_mode = if arms.iter().any(|arm| arm.consumes) {
                     self.expected(scrutinee)
                 } else {

@@ -955,10 +955,16 @@ pub enum TypeError {
     /// where the method takes `&mut self` would mutate a copy and silently
     /// drop the change — the case this error exists for.
     /// `..base` over a type implementing `Drop`.
-    DropSpread { type_name: String, span: Span },
+    DropSpread {
+        type_name: String,
+        span: Span,
+    },
     /// A by-value `self` read out of the reference the receiver is, where the
     /// referent is affine: the read would be a second owner.
-    SelfMovedOutOfReference { type_name: String, span: Span },
+    SelfMovedOutOfReference {
+        type_name: String,
+        span: Span,
+    },
     /// A by-value `self` read out of a reference with a `&mut` on its path,
     /// where the referent copies: the call would act on a copy, where `&mut`
     /// names the value itself.

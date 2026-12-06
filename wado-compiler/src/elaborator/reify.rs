@@ -27,7 +27,6 @@ use crate::name::{
     contract_owner_name, global_init_function, global_name, unchecked_twin_name,
 };
 use crate::symbol::SymbolTable;
-use crate::tir_ownership;
 use crate::tir::{
     self as tir, CallArg, GlobalInit, GlobalRole, InstancePattern, LetStorage, LocalFrame,
     ResolvedType, TirBinaryOp, TirBlock, TirEnum, TirEnumCase, TirExpr, TirExprKind, TirFlags,
@@ -35,6 +34,7 @@ use crate::tir::{
     TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId, assign_stmt,
     transpose_tuple_expr,
 };
+use crate::tir_ownership;
 use crate::type_table::TypeTable;
 
 use super::coercion::{
@@ -86,6 +86,7 @@ use crate::escape::{
 use crate::format_spec::FormatKind;
 use crate::hashmap;
 use crate::lexer::defaults_to_float;
+use crate::name::RefKind;
 use crate::name::{
     DeclaredHead, LocalMethodName, MethodName, assert_capture_name, assert_seen_name,
     assert_text_name, constant_pattern_local_name, defaults_holder_name, deref_capture_name,
@@ -101,7 +102,6 @@ use crate::synthesis::common::{
     field_access, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
     not_expr, ord_bool_from_cmp, rt_call,
 };
-use crate::name::RefKind;
 use crate::tir::{
     Bound, EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
     TirParam, TirTypeParam, TypeParamId, agree_branch_types,
@@ -752,8 +752,13 @@ impl<'a> Reify<'a> {
             self.tysys.type_table.borrow().represented_ref_kind(ty)
                 == Some(RefKind::ImmutableReference)
         };
-        let borrows_fields =
-            |ty| self.tysys.type_table.borrow().template_shape_of_type(ty).is_some();
+        let borrows_fields = |ty| {
+            self.tysys
+                .type_table
+                .borrow()
+                .template_shape_of_type(ty)
+                .is_some()
+        };
         let is_index =
             |f: &FunctionRef| is_index_accessor(f, self.tysys.type_table.borrow().compiler_items());
         mark(&tir_ownership::Facts {

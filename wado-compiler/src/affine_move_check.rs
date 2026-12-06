@@ -300,7 +300,6 @@ impl Declarations<'_> {
         });
     }
 
-
     /// A named struct or variant is declared `affine` exactly when a field or a
     /// case holds an affine value in every instantiation.
     fn check_affine_declaration(&mut self, item: &Item) {

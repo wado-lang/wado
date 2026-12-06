@@ -15,9 +15,8 @@ use crate::module_source::ModuleSource;
 use crate::semantics::{ParamDestination, Semantics};
 use crate::tir::{
     CallArg, CaptureSource, FunctionKind, FunctionRef, SourceStmt, TemplateId, TirBlock, TirExpr,
-    TirExprKind,
-    TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind, TirUnaryOp,
-    TypeId,
+    TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind,
+    TirUnaryOp, TypeId,
 };
 use crate::token::Span;
 
@@ -696,8 +695,15 @@ impl<'t> MoveWalker<'_, '_, 't> {
         assert!(
             matches!(
                 &forward.kind,
-                TirStmtKind::Return { value: Some(TirExpr { kind: TirExprKind::Call { .. }, .. }) }
-                    | TirStmtKind::Expr(TirExpr { kind: TirExprKind::Call { .. }, .. })
+                TirStmtKind::Return {
+                    value: Some(TirExpr {
+                        kind: TirExprKind::Call { .. },
+                        ..
+                    })
+                } | TirStmtKind::Expr(TirExpr {
+                    kind: TirExprKind::Call { .. },
+                    ..
+                })
             ),
             "a contracted body ends calling its twin"
         );
@@ -1181,9 +1187,8 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 })
                 .map(|(_, event)| Gone::Moved(event.span))
                 .or_else(|| {
-                    (owner.path.len() > place.fields.len()
-                        && overlap(&owner.path, &place.fields))
-                    .then_some(Gone::Replaced(at))
+                    (owner.path.len() > place.fields.len() && overlap(&owner.path, &place.fields))
+                        .then_some(Gone::Replaced(at))
                 });
         }
     }
@@ -1281,7 +1286,10 @@ impl<'t> MoveWalker<'_, '_, 't> {
             } => {
                 self.visit_if(condition, then_branch, else_branch.as_deref());
             }
-            TirExprKind::Match { expr: scrutinee, arms } => {
+            TirExprKind::Match {
+                expr: scrutinee,
+                arms,
+            } => {
                 self.visit_match(scrutinee, arms);
             }
             TirExprKind::Closure {
@@ -1344,7 +1352,10 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 let mut bundles = IndexSet::default();
                 for binding in bindings {
                     // A bundle's bindings each carry the one handler value.
-                    if binding.bundle_group.is_none_or(|group| bundles.insert(group)) {
+                    if binding
+                        .bundle_group
+                        .is_none_or(|group| bundles.insert(group))
+                    {
                         self.visit(&binding.handler);
                     }
                 }
@@ -1472,7 +1483,9 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 .shift_remove(&def)
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|(owner, _)| !matches!(owner.def, Def::Local { frame: f, .. } if f == frame))
+                .filter(
+                    |(owner, _)| !matches!(owner.def, Def::Local { frame: f, .. } if f == frame),
+                )
                 .collect();
             if !stored.is_empty() {
                 merge_owners(self.flow.holders.entry(def).or_default(), stored);
@@ -1603,9 +1616,9 @@ impl<'t> MoveWalker<'_, '_, 't> {
             | TirExprKind::Cast { expr: inner, .. }
             | TirExprKind::Move { expr: inner }
             | TirExprKind::Widen { value: inner } => self.write_root(inner),
-            TirExprKind::Call { func, args, .. } if func.method_info.is_some() => {
-                args.first().and_then(|receiver| self.write_root(&receiver.expr))
-            }
+            TirExprKind::Call { func, args, .. } if func.method_info.is_some() => args
+                .first()
+                .and_then(|receiver| self.write_root(&receiver.expr)),
             _ => None,
         }
     }
@@ -1745,7 +1758,12 @@ impl<'t> MoveWalker<'_, '_, 't> {
             } => owners = self.if_owners(then_branch, else_branch.as_deref()),
             TirExprKind::Match { arms, .. } => owners = self.arms_owners(arms),
             TirExprKind::Closure { .. } => {
-                owners = self.flow.formed.get(&node(expr)).cloned().unwrap_or_default();
+                owners = self
+                    .flow
+                    .formed
+                    .get(&node(expr))
+                    .cloned()
+                    .unwrap_or_default();
             }
             TirExprKind::IntLiteral { .. }
             | TirExprKind::FloatLiteral { .. }
@@ -2032,7 +2050,11 @@ impl<'t> MoveWalker<'_, '_, 't> {
 
     /// The innermost open region of `kind`.
     fn innermost(&self, kind: RegionKind) -> Option<Region> {
-        self.regions.iter().rev().find(|region| region.kind == kind).copied()
+        self.regions
+            .iter()
+            .rev()
+            .find(|region| region.kind == kind)
+            .copied()
     }
 
     /// Runs `walk` in a region that the temporaries it borrows live as long as.
@@ -2113,8 +2135,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
                     SourceStmt::Plain => None,
                 };
                 let enclosing = std::mem::replace(&mut self.let_scope, scope);
-                let walked =
-                    self.in_region(RegionKind::Statement, |walker| walker.walk_stmt(stmt));
+                let walked = self.in_region(RegionKind::Statement, |walker| walker.walk_stmt(stmt));
                 self.let_scope = enclosing;
                 walked
             }
@@ -2135,7 +2156,9 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 let def = self.local(*local_index);
                 self.bind(def);
                 if let Some(value) = value
-                    && self.local_type(def).is_some_and(|ty| self.may_hold_reference(ty))
+                    && self
+                        .local_type(def)
+                        .is_some_and(|ty| self.may_hold_reference(ty))
                 {
                     let owners = self.owners_of(value);
                     if !owners.is_empty() {
