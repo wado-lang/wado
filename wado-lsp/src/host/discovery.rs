@@ -510,9 +510,8 @@ impl RootLock {
             let Some(text) = files.find(&path) else {
                 return Ok(None);
             };
-            let unreadable = |e: &dyn std::fmt::Display| {
-                format!("{}: {e}; run `wado update`", path.display())
-            };
+            let unreadable =
+                |e: &dyn std::fmt::Display| format!("{}: {e}; run `wado update`", path.display());
             let text = text.map_err(|e| unreadable(&e))?;
             text.parse::<LockFile>()
                 .map(Some)

@@ -23,10 +23,10 @@ use crate::git::materialize_package;
 use crate::manifest::{LockScope, discover, emit_manifest_warnings};
 use crate::oci;
 use crate::update::resolve_scope;
-use wado_manifest::Manifest;
 use wado_host::atomic_write::write_atomic;
 use wado_host::sync::joined;
 use wado_lsp::host::discovery::Disk;
+use wado_manifest::Manifest;
 
 #[derive(Debug)]
 pub struct FetchOptions {}

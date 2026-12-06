@@ -308,21 +308,27 @@ without one it is an error.
 ### Version Requirements
 
 A `version` in the manifest is a requirement: the range of versions the
-dependency may resolve to. It starts with one of three operators, and a version
-with no operator is an error.
+dependency may resolve to. It is `latest`, or starts with one of three
+operators. A version with no operator is an error.
 
-| Requirement | Meaning                | Accepts           |
-| ----------- | ---------------------- | ----------------- |
-| `^1.2.3`    | compatible             | `>=1.2.3, <2.0.0` |
-| `^0.2.3`    | compatible, before 1.0 | `>=0.2.3, <0.3.0` |
-| `^0.0.3`    | compatible, before 0.1 | `>=0.0.3, <0.0.4` |
-| `~1.2.3`    | patch updates only     | `>=1.2.3, <1.3.0` |
-| `=1.2.3`    | exactly this version   | `1.2.3`           |
+| Requirement | Meaning                | Accepts                       |
+| ----------- | ---------------------- | ----------------------------- |
+| `latest`    | the newest release     | every version but pre-release |
+| `^1.2.3`    | compatible             | `>=1.2.3, <2.0.0`             |
+| `^0.2.3`    | compatible, before 1.0 | `>=0.2.3, <0.3.0`             |
+| `^0.0.3`    | compatible, before 0.1 | `>=0.0.3, <0.0.4`             |
+| `~1.2.3`    | patch updates only     | `>=1.2.3, <1.3.0`             |
+| `=1.2.3`    | exactly this version   | `1.2.3`                       |
+
+`latest` crosses major versions. The lock file holds the version it resolved
+to, and `wado update` moves it to the newest release.
 
 ```toml
 [dependencies]
 "acme:geo" = { version = "^0.2.0" }   # OK
+"acme:map" = { version = "latest" }   # OK
 "acme:ui" = { version = "0.2.0" }     # error: bare version "0.2.0" requires explicit prefix (^, ~, or =)
+"acme:io" = { version = "*" }         # error: "*" is not a version requirement; write "latest"
 ```
 
 A compatibility range is the set of versions `^` accepts from one version: one

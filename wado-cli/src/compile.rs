@@ -589,8 +589,15 @@ async fn manifest_and_component_index(
     };
     let mut index = match project {
         Some(project) => {
-            acquired_index(&project.manifest, &project.root, base_path, &lock, tier, files)
-                .await?
+            acquired_index(
+                &project.manifest,
+                &project.root,
+                base_path,
+                &lock,
+                tier,
+                files,
+            )
+            .await?
         }
         None => wado_compiler::DependencyIndex::default(),
     };

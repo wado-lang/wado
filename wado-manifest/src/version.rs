@@ -2,19 +2,32 @@ use std::fmt;
 
 pub use semver::Version;
 
-/// A version requirement. Only the `^`/`~`/`=` forms are accepted; a bare
+/// A version requirement: `latest`, or one of the `^`/`~`/`=` forms. A bare
 /// version is rejected (the WEP requires an explicit operator).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VersionSpecifier(semver::VersionReq);
+pub struct VersionSpecifier(Requirement);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Requirement {
+    /// Every release, across major versions: the lock holds the one taken
+    /// until `wado update` takes the newest.
+    Latest,
+    Range(semver::VersionReq),
+}
 
 impl VersionSpecifier {
     /// # Errors
-    /// `VersionError::BareVersion` for a missing operator, `InvalidFormat` otherwise.
+    /// `VersionError::BareVersion` for a missing operator, `Star` for `*`,
+    /// `InvalidFormat` otherwise.
     pub fn parse(s: &str) -> Result<Self, VersionError> {
-        if matches!(s.trim(), "*" | "latest") {
-            return Err(VersionError::AnyVersion {
-                input: s.to_string(),
-            });
+        match s {
+            "latest" => return Ok(Self(Requirement::Latest)),
+            "*" => {
+                return Err(VersionError::Star {
+                    input: s.to_string(),
+                });
+            }
+            _ => {}
         }
         if !matches!(s.chars().next(), Some('^' | '~' | '=')) {
             return Err(VersionError::BareVersion {
@@ -25,28 +38,42 @@ impl VersionSpecifier {
             input: s.to_string(),
             reason: e.to_string(),
         })?;
-        Ok(Self(req))
+        Ok(Self(Requirement::Range(req)))
     }
 
+    /// Whether `version` meets the requirement. `latest` takes no pre-release,
+    /// as no range does unless it names one.
     #[must_use]
     pub fn matches(&self, version: &Version) -> bool {
-        self.0.matches(version)
+        match &self.0 {
+            Requirement::Latest => version.pre.is_empty(),
+            Requirement::Range(req) => req.matches(version),
+        }
     }
 }
 
 impl fmt::Display for VersionSpecifier {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
+        match &self.0 {
+            Requirement::Latest => f.write_str("latest"),
+            Requirement::Range(req) => write!(f, "{req}"),
+        }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VersionError {
-    InvalidFormat { input: String, reason: String },
-    BareVersion { input: String },
-    /// `*` or `latest`: any version, which no lock could hold steady across a
-    /// major release.
-    AnyVersion { input: String },
+    InvalidFormat {
+        input: String,
+        reason: String,
+    },
+    BareVersion {
+        input: String,
+    },
+    /// `*`, which Wado spells `latest`.
+    Star {
+        input: String,
+    },
 }
 
 impl fmt::Display for VersionError {
@@ -61,11 +88,10 @@ impl fmt::Display for VersionError {
                     "bare version {input:?} requires explicit prefix (^, ~, or =)"
                 )
             }
-            VersionError::AnyVersion { input } => {
+            VersionError::Star { input } => {
                 write!(
                     f,
-                    "{input:?} accepts any version; write `^` and the latest version (such \
-                     as \"^1.2.0\"), and `wado update` takes the newest it allows"
+                    "{input:?} is not a version requirement; write \"latest\""
                 )
             }
         }
@@ -92,12 +118,21 @@ mod tests {
     }
 
     #[test]
-    fn any_version_points_at_the_latest() {
-        for input in ["*", "latest"] {
-            let err = VersionSpecifier::parse(input).unwrap_err();
-            assert_matches!(err, VersionError::AnyVersion { .. });
-            assert!(err.to_string().contains("latest version"), "{err}");
-        }
+    fn star_points_at_latest() {
+        let err = VersionSpecifier::parse("*").unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "\"*\" is not a version requirement; write \"latest\""
+        );
+    }
+
+    #[test]
+    fn latest_takes_every_release_across_majors() {
+        let s = VersionSpecifier::parse("latest").unwrap();
+        assert!(s.matches(&v("0.1.0")));
+        assert!(s.matches(&v("3.0.0")));
+        assert!(!s.matches(&v("3.1.0-rc.1")));
+        assert_eq!(s.to_string(), "latest");
     }
 
     #[test]

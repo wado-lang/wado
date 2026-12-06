@@ -1274,6 +1274,25 @@ default = "https://wa.dev"
     }
 
     #[test]
+    fn latest_takes_the_newest_release_across_majors() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            for version in ["1.4.0", "2.1.0", "3.0.0-rc.1"] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    "ns:dep",
+                    Version::parse(version).unwrap(),
+                    leaf_info("dep", version, "sha256:d"),
+                );
+            }
+            let locked = resolve(&root(r#""ns:dep" = { version = "latest" }"#), &provider)
+                .await
+                .unwrap();
+            assert_eq!(locked[0].version, "2.1.0");
+        });
+    }
+
+    #[test]
     fn roots_resolved_together_share_one_version() {
         block_on(async {
             let mut provider = InMemoryDependencyProvider::new();
