@@ -124,15 +124,16 @@ trip per layer.
    held. A step longer than one token writes every miss into slots in each
    case.
 
-   | The experts the pools lack | A step of one token                          |
-   | -------------------------- | -------------------------------------------- |
-   | Held whole by the host     | writes the first 2 of a layer, computes rest |
-   | Held as rows by workers    | writes none, and the workers compute them    |
-   | Held only in the files     | writes every miss                            |
+   | The experts the pools lack | A step of one token                                       |
+   | -------------------------- | --------------------------------------------------------- |
+   | Held whole by the host     | writes the first 2 of a layer; the host computes the rest |
+   | Held as rows by workers    | writes none; the workers compute them all                 |
+   | Held only in the files     | writes every miss                                         |
 
    A write from host memory costs the host about what computing the expert
    does, and the expert then stays for the tokens after. A write from the
-   files costs more, as the workers' rows in the measurements show.
+   files costs more than the workers computing it, as the two rows of 8
+   workers in [Measured on gpt-oss-20b](#measured-on-gpt-oss-20b) show.
 3. One layer. The host step answers slot -1 for an expert the pools lack.
    WebGPU's `Graph::expert_mixture` reads the layer's input rows and the
    picks' weights back, queues the held experts' products, computes the rest
@@ -202,8 +203,7 @@ whole experts would leave the rest idle. Each worker holds instead a share of
 every expert's rows, whole runs of 4, and every miss runs on all of them in two
 rounds: `up`'s rows through the SwiGLU, then `down`'s. The main instance joins
 the answers in the workers' order, so a token's output is one core's, bit for
-bit, whatever the worker count. A step of one token writes no expert into a
-slot: the workers compute every miss.
+bit, whatever the worker count.
 
 A request carries its rows, and an answer its values, as f32 in a
 `SharedBytes`: encoded as CBOR, a round of 6 workers took ten times as long. A
