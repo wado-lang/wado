@@ -49,20 +49,46 @@ pub fn list_tags(url: &str) -> Result<Vec<GitTagInfo>, ProviderError> {
         .collect())
 }
 
-/// Resolve a named ref (branch/tag) to a full commit SHA via `git ls-remote`. A
-/// ref that is itself a commit SHA resolves to itself.
+/// Resolve `git_ref` to the full commit SHA it names: a commit spelled in full
+/// names itself, a branch or tag the commit `git ls-remote` answers, and an
+/// abbreviated commit the one commit of the clone it begins.
 pub fn resolve_ref(url: &str, git_ref: &str) -> Result<String, ProviderError> {
+    if is_full_sha(git_ref) {
+        return Ok(git_ref.to_ascii_lowercase());
+    }
     let out = run_git(None, &["ls-remote", url, git_ref])?;
     if let Some((sha, _)) = out.lines().next().and_then(|l| l.split_once('\t')) {
         return Ok(sha.to_string());
     }
     if is_hex_sha(git_ref) {
-        return Ok(git_ref.to_string());
+        return expand_commit(url, git_ref);
     }
     Err(ProviderError::NotFound {
         source: format!("{url}#{git_ref}"),
         message: "git ref not found".to_string(),
     })
+}
+
+/// The commit of the clone of `url` that `abbreviated` begins, fetching its
+/// branches and tags where the clone has no such commit yet.
+fn expand_commit(url: &str, abbreviated: &str) -> Result<String, ProviderError> {
+    let repo_rel = repo_relative(url)?;
+    let repo = wado_root()?.join(&repo_rel);
+    let _lock = lock_repo(&repo_rel)?;
+    ensure_repo(url, &repo)?;
+    let commit = format!("{abbreviated}^{{commit}}");
+    let parse = || run_git(Some(&repo), &["rev-parse", "--verify", "--quiet", &commit]);
+    let full = match parse() {
+        Ok(full) => full,
+        Err(_) => {
+            run_git(Some(&repo), &["fetch", "--tags", "--force", "origin"])?;
+            parse().map_err(|_| ProviderError::NotFound {
+                source: format!("{url}#{abbreviated}"),
+                message: "no commit of the repository begins so".to_string(),
+            })?
+        }
+    };
+    Ok(full.trim().to_string())
 }
 
 /// Read a git package's manifest at `sha` without a checkout: ensure the clone
@@ -665,6 +691,11 @@ fn is_hex_sha(s: &str) -> bool {
     s.len() >= 4 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// A commit of SHA-1 or SHA-256, spelled in full.
+fn is_full_sha(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && is_hex_sha(s)
+}
+
 /// Hold one repository against every other mutation of it until the returned
 /// file drops.
 fn lock_repo(repo_rel: &str) -> Result<fs::File, ProviderError> {
@@ -728,6 +759,13 @@ mod tests {
         assert_eq!(resolve_ref(&url, "v1.0.0").unwrap(), sha_10);
     }
 
+    // A commit spelled in full names itself: no repository is asked.
+    #[test]
+    fn a_full_commit_resolves_without_the_repository() {
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(resolve_ref("file:///nowhere/at/all", sha).unwrap(), sha);
+    }
+
     #[test]
     fn fetches_manifest_and_materializes_a_worktree() {
         let tmp = tempfile::tempdir().unwrap();
@@ -754,6 +792,11 @@ mod tests {
 
         let manifest = fetch_manifest(&url, &sha, None).unwrap();
         assert_eq!(manifest.package.unwrap().version, "0.3.0");
+        assert_eq!(
+            resolve_ref(&url, &sha[..7]).unwrap(),
+            sha,
+            "an abbreviated commit resolves to the commit in full"
+        );
 
         let worktree = materialize_package(&url, "0.3.0", &sha, None).unwrap();
         assert!(worktree.join("src/lib.wado").is_file());
