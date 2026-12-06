@@ -21,6 +21,7 @@ use crate::args::{self, CliExit};
 use crate::build_dep::{GENERATOR_WORLD_FQ, locked_generator_versions, spec_key};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::coverage_host::profile_file;
+use crate::dep_component::resolve_afresh;
 use crate::dep_component::{
     Acquisition, Resolution, fetch_component_dependencies, resolve_inline_component_dependencies,
     resolve_inline_git_dependencies,
@@ -32,7 +33,6 @@ use crate::knobs::{CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, HostKno
 use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
-use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
 use crate::update::{record_resolved, refresh_lock};
 use crate::wit::default_interface_name;
@@ -556,10 +556,9 @@ pub(crate) fn attach_manifest_deps(
 /// `use … from "ns:pkg@ver" with { registry }` clause parsed from one of
 /// `sources`, each a whole file.
 ///
-/// `tier` chooses how far acquisition may go: [`Acquisition::Build`] pulls
-/// whatever is missing and resolves an unpinned version live, while
-/// [`Acquisition::Analysis`] pulls only what a pin names and degrades a failure
-/// to an `unresolved` hint. A warm, pinned project touches no network either way.
+/// Either `tier` pulls whatever is missing and resolves an unpinned version
+/// afresh, recording it in the lock; [`Acquisition::Analysis`] degrades a
+/// failure to an `unresolved` hint. A warm, pinned project touches no network.
 pub(crate) async fn attach_manifest_and_component_deps(
     base_host: FilesystemCompilerHost,
     project: Option<&manifest::ProjectManifest>,
@@ -587,9 +586,7 @@ async fn manifest_and_component_index(
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, inline ones included, before indexing it, so
     // the offline pass finds their git worktrees warm.
-    if tier == Acquisition::Build {
-        refresh_lock(project.map_or(base_path, |p| &p.root), run).await?;
-    }
+    refresh_lock(project.map_or(base_path, |p| &p.root), run).await?;
     let (lock, mut index) = match project {
         Some(project) => {
             let lock = RootLock::of(&project.root, files);
@@ -721,28 +718,40 @@ async fn acquire_and_index(
 }
 
 /// Acquire per `tier` what the package at `root`, whose manifest is
-/// `manifest`, depends on, as `lock` pins it: its locked git worktrees
-/// materialized, so the offline git arm resolves them without a separate
-/// `wado fetch`, and its registry components pulled. The analysis tier leaves a
-/// clone that failed for that arm to report.
+/// `manifest`, depends on, as `lock` pins it: its git worktrees materialized,
+/// so the offline git arm resolves them without a separate `wado fetch`, and
+/// its registry components pulled. On the analysis tier a failure leaves each
+/// git dependency unresolved, with the reason.
 async fn acquire_package(
     manifest: &wado_manifest::Manifest,
     root: &Path,
     lock: &RootLock,
     tier: Acquisition,
 ) -> Result<Resolution, String> {
-    let materialized = materialize_git_dependencies(manifest, root, lock, tier).await;
-    if tier == Acquisition::Build {
-        materialized?;
+    let mut out = Resolution::default();
+    match materialize_git_dependencies(manifest, root, lock).await {
+        Ok(()) => {}
+        Err(e) if tier == Acquisition::Analysis => {
+            out.unresolved.extend(
+                manifest
+                    .dependencies
+                    .iter()
+                    .filter(|(_, dep)| matches!(dep.source, DependencySource::Git { .. }))
+                    .map(|(name, _)| (name.clone(), e.clone())),
+            );
+        }
+        Err(e) => return Err(e),
     }
     let has_registry_dep = manifest
         .dependencies
         .values()
         .any(|d| matches!(d.source, DependencySource::Registry { .. }));
-    if !has_registry_dep {
-        return Ok(Resolution::default());
+    if has_registry_dep {
+        let fetched = fetch_component_dependencies(manifest, root, tier, lock).await?;
+        out.resolved.extend(fetched.resolved);
+        out.unresolved.extend(fetched.unresolved);
     }
-    fetch_component_dependencies(manifest, root, tier, lock).await
+    Ok(out)
 }
 
 /// Upgrade the registry dependencies the offline pass left cold in `index`
@@ -778,9 +787,8 @@ fn bind_once(
 /// whose manifest is `manifest`, so the build path reads a git dep straight
 /// from the warm cache — no separate `wado fetch`; a warm package is a fast
 /// no-op inside [`crate::git::materialize_package`]. Where `lock` pins one
-/// of them not, a build resolves the package's dependencies afresh, as a
-/// refreshed lock would pin them, for [`record_resolved`] to write down; the
-/// analysis tier leaves it for the offline index to report.
+/// of them not, the package's dependencies are resolved afresh, for
+/// [`record_resolved`] to write down.
 ///
 /// Only `[dependencies]` are materialized, mirroring `dependency_index_from`,
 /// which indexes only `[dependencies]`. `[dev-dependencies]` of any source are
@@ -790,7 +798,6 @@ async fn materialize_git_dependencies(
     manifest: &wado_manifest::Manifest,
     root: &Path,
     lock: &RootLock,
-    tier: Acquisition,
 ) -> Result<(), String> {
     let mut locked = lock.git_pins()?;
     let unpinned = manifest.dependencies.values().any(|dep| match &dep.source {
@@ -801,30 +808,15 @@ async fn materialize_git_dependencies(
         | DependencySource::Registry { .. }
         | DependencySource::Workspace => false,
     });
-    if unpinned && tier == Acquisition::Build {
-        let provider = FilesystemProvider::new(root.to_path_buf());
-        let without_dev = wado_manifest::Manifest {
-            dev_dependencies: indexmap::IndexMap::new(),
-            ..manifest.clone()
-        };
-        let resolved = wado_manifest::resolve(&without_dev, &provider)
-            .await
-            .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
-        lock.add_resolved(resolved);
+    if unpinned {
+        resolve_afresh(manifest, root, lock).await?;
         locked = lock.git_pins()?;
     }
     for (name, dep) in &manifest.dependencies {
         let DependencySource::Git { url, directory, .. } = &dep.source else {
             continue;
         };
-        let Some((version, sha)) = locked.get(&git_lock_id(url, directory.as_deref())) else {
-            assert_eq!(
-                tier,
-                Acquisition::Analysis,
-                "a build pins every git dependency"
-            );
-            continue;
-        };
+        let (version, sha) = &locked[&git_lock_id(url, directory.as_deref())];
         let (url, version, sha, directory) =
             (url.clone(), version.clone(), sha.clone(), directory.clone());
         joined(

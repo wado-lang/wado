@@ -21,7 +21,7 @@
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
 use wado_lsp::host::discovery::RootLock;
-use wado_manifest::{Manifest, check_git_directory};
+use wado_manifest::{LockedPackage, Manifest, check_git_directory};
 
 use crate::cache::component_path;
 use crate::fetch::split_registry_id;
@@ -38,10 +38,9 @@ pub enum Acquisition {
     /// `compile` / `run` / `test` / `check` / `dump` / `wit`: fetch whatever is
     /// missing, resolving versions live where nothing pins them.
     Build,
-    /// `query`: pull what a pin already names (bounded, one-time, deterministic)
-    /// but never resolve a version live, and degrade a failure to an
-    /// `unresolved` diagnostic instead of failing the command. An editor request
-    /// must not block on a version listing it would repeat on every keystroke.
+    /// `query`: acquire as a build does, the lock refreshed with what it
+    /// resolves, so a version listing happens once; but degrade a failure to an
+    /// `unresolved` diagnostic instead of failing the command.
     Analysis,
 }
 
@@ -59,8 +58,9 @@ pub struct Resolution {
 ///
 /// Pin-first: when every registry dep is pinned — by `wado.lock`, or by what the
 /// cache already holds — the version and cache path come from the pin and only a
-/// cold entry is pulled. Only [`Acquisition::Build`] falls back to a live
-/// registry resolution for a dep nothing pins.
+/// cold entry is pulled. A dep nothing pins is resolved afresh, for `lock` to
+/// record; on [`Acquisition::Analysis`] a resolution that fails leaves each
+/// unpinned dep unresolved, with the reason.
 pub async fn fetch_component_dependencies(
     manifest: &Manifest,
     manifest_dir: &std::path::Path,
@@ -68,18 +68,26 @@ pub async fn fetch_component_dependencies(
     lock: &RootLock,
 ) -> Result<Resolution, String> {
     let needs = wado_lsp::host::discovery::registry_component_needs(manifest, lock);
-    if !needs.iter().all(Result::is_ok) && tier == Acquisition::Build {
-        return Ok(Resolution {
-            resolved: fetch_via_resolve(manifest, manifest_dir).await?,
-            unresolved: Vec::new(),
-        });
+    let mut unpinned_reason = None;
+    if !needs.iter().all(Result::is_ok) {
+        match fetch_via_resolve(manifest, manifest_dir, lock).await {
+            Ok(resolved) => {
+                return Ok(Resolution {
+                    resolved,
+                    unresolved: Vec::new(),
+                });
+            }
+            Err(e) if tier == Acquisition::Analysis => unpinned_reason = Some(e),
+            Err(e) => return Err(e),
+        }
     }
     let mut out = Resolution::default();
     for need in needs {
         let need = match need {
             Ok(need) => need,
             Err((name, reason)) => {
-                out.unresolved.push((name, reason));
+                out.unresolved
+                    .push((name, unpinned_reason.clone().unwrap_or(reason)));
                 continue;
             }
         };
@@ -93,18 +101,15 @@ pub async fn fetch_component_dependencies(
 }
 
 /// Fallback for a project whose `wado.lock` does not pin every registry dep:
-/// resolve the graph live (a network version listing, highest matching version)
-/// and pull each component. Keyed by the manifest specifier so a `lib:` alias
-/// resolves under its nickname.
+/// resolve the graph afresh (a network version listing, highest matching
+/// version) and pull each component. Keyed by the manifest specifier so a
+/// `lib:` alias resolves under its nickname.
 async fn fetch_via_resolve(
     manifest: &Manifest,
     manifest_dir: &std::path::Path,
+    lock: &RootLock,
 ) -> Result<Vec<(String, String)>, String> {
-    let provider = FilesystemProvider::new(manifest_dir.to_path_buf());
-    let packages = wado_manifest::resolve(manifest, &provider)
-        .await
-        .map_err(|e| format!("resolving dependencies: {e}"))?;
-
+    let packages = resolve_afresh(manifest, manifest_dir, lock).await?;
     let mut out = Vec::new();
     for package in packages.iter().filter(|p| p.integrity.is_some()) {
         let (registry_url, coordinate, _name) = split_registry_id(&package.id)
@@ -114,6 +119,31 @@ async fn fetch_via_resolve(
         out.push((specifier.to_string(), abs));
     }
     Ok(out)
+}
+
+/// Resolve the dependencies of the package at `root`, whose manifest is
+/// `manifest`, afresh, as a refreshed lock would pin them, and hand what they
+/// resolve to `lock` for the lock file to record. Its dev-dependencies are its
+/// own tests', which no build of another package reaches.
+///
+/// # Errors
+///
+/// What resolution fails with.
+pub(crate) async fn resolve_afresh(
+    manifest: &Manifest,
+    root: &std::path::Path,
+    lock: &RootLock,
+) -> Result<Vec<LockedPackage>, String> {
+    let without_dev = Manifest {
+        dev_dependencies: indexmap::IndexMap::new(),
+        ..manifest.clone()
+    };
+    let provider = FilesystemProvider::new(root.to_path_buf());
+    let packages = wado_manifest::resolve(&without_dev, &provider)
+        .await
+        .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
+    lock.add_resolved(packages.clone());
+    Ok(packages)
 }
 
 /// The `[dependencies]` key backing a registry `coordinate` (the bare
@@ -169,10 +199,9 @@ pub async fn resolve_inline_component_dependencies(
 /// materialized worktree entry compiles into the consumer.
 ///
 /// Each is pinned by an exact `ref` (single-file mode has no lock, so a
-/// `version` range is rejected). On [`Acquisition::Build`] the ref is resolved to
-/// a commit and the worktree materialized under the Wado root; a `ref` may name a
-/// moving branch, so that resolution is live and the analysis tier reports the
-/// clause `unresolved` with a build hint instead.
+/// `version` range is rejected). The ref is resolved to a commit and the
+/// worktree materialized under the Wado root; on [`Acquisition::Analysis`] a
+/// failure leaves the clause unresolved, with the reason.
 pub async fn resolve_inline_git_dependencies(
     source: &str,
     tier: Acquisition,
@@ -205,21 +234,18 @@ pub async fn resolve_inline_git_dependencies(
         if let Some(directory) = &directory {
             check_git_directory(&name, directory).map_err(|e| e.to_string())?;
         }
-        if tier == Acquisition::Analysis {
-            out.unresolved.push((
-                name,
-                "inline git dependency is materialized by `wado build`/`run`".to_string(),
-            ));
-            continue;
-        }
         let key = name.clone();
         let entry = joined(
             tokio::task::spawn_blocking(move || {
                 resolve_inline_git(&key, &url, &git_ref, directory.as_deref())
             })
             .await,
-        )?;
-        out.resolved.push((name, entry));
+        );
+        match entry {
+            Ok(entry) => out.resolved.push((name, entry)),
+            Err(e) if tier == Acquisition::Analysis => out.unresolved.push((name, e)),
+            Err(e) => return Err(e),
+        }
     }
     Ok(out)
 }

@@ -356,10 +356,10 @@ fn a_members_own_lock_is_merged_into_the_workspaces() {
     assert!(lock.contains(&locked_sha), "{lock}");
 }
 
-/// `wado query` pulls only what a pin names: a git dependency no lock pins is
-/// left unresolved, and the lock is not written.
+/// `wado query` resolves a git dependency no lock pins, as a build does, and
+/// records it in the lock.
 #[test]
-fn a_query_leaves_an_unpinned_git_dependency_unresolved() {
+fn a_query_pins_an_unpinned_git_dependency() {
     let tmp = tempfile::tempdir().unwrap();
     let url = greet_repository(tmp.path(), "hello");
     let app = tmp.path().join("app");
@@ -381,11 +381,10 @@ fn a_query_leaves_an_unpinned_git_dependency_unresolved() {
         .env("WADO_ROOT", tmp.path().join("wado-cache"))
         .args(["query", "diagnostics", "src/main.wado"])
         .assert()
-        .code(1)
-        .stdout(predicate::str::contains(
-            "no `wado.lock` entry for \"lib:greet\"",
-        ));
-    assert!(!app.join("wado.lock").exists());
+        .success()
+        .stderr(predicate::str::contains("warning: refreshed"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains(&head(&tmp.path().join("greet"))), "{lock}");
 }
 
 /// A monorepo git dependency: one repository holds several packages in

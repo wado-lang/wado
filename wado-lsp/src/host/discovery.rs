@@ -478,13 +478,13 @@ fn git_dependency_entry(
 /// # Errors
 ///
 /// A member that holds a `wado.lock` of its own, which would pin it apart from
-/// the workspace, until a build merges it into the workspace's.
+/// the workspace, until `wado` merges it into the workspace's.
 pub fn lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> Result<PathBuf, String> {
     let dir = unchecked_lock_dir(manifest_dir, files);
     if let Some(own) = member_lock(manifest_dir, files) {
         return Err(format!(
             "{} pins a member of the workspace at {}, whose `{LOCK_FILENAME}` pins every \
-             member; a build merges it into that one",
+             member; the next `wado` build or query merges it into that one",
             own.display(),
             dir.display()
         ));
