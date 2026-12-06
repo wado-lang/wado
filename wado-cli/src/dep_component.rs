@@ -24,7 +24,7 @@ use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
 use wado_lsp::host::discovery::{RootLock, only_digest, registry_component_needs, take_needs};
 use wado_manifest::cache::digest_component_relative;
-use wado_manifest::dependency::registry_lock_id;
+use wado_manifest::dependency::{git_package_version, registry_lock_id};
 use wado_manifest::{LockedPackage, Manifest, check_git_directory, registry_url};
 
 use crate::cache::component_dir;
@@ -320,12 +320,8 @@ fn for_each_use(
     Ok(())
 }
 
-/// Resolve an inline git dependency to its absolute entry `.wado` path. Shares
-/// the low-level resolution (`crate::git::resolve_ref` / `fetch_manifest`) and
-/// the materialize + `[package].lib` spine (`crate::git::materialize_entry`)
-/// with the manifest path; only the version source differs — no lock, so the
-/// git package's own `[package].version` at the resolved commit keys the
-/// worktree (matching what a manifest ref-pin would lock).
+/// Resolve an inline git dependency to its absolute entry `.wado` path, at the
+/// version a manifest's ref to the same commit locks.
 fn resolve_inline_git(
     key: &str,
     url: &str,
@@ -334,12 +330,8 @@ fn resolve_inline_git(
 ) -> Result<String, String> {
     let sha = resolve_ref(url, git_ref).map_err(|e| e.to_string())?;
     let manifest = fetch_manifest(url, &sha, directory).map_err(|e| e.to_string())?;
-    let version = manifest
-        .package
-        .as_ref()
-        .map(|p| p.version.clone())
-        .unwrap_or_else(|| sha.clone());
-    materialize_entry(key, url, &version, &sha, directory).map_err(|e| e.to_string())
+    let version = git_package_version(&manifest, url, &sha).map_err(|e| e.to_string())?;
+    materialize_entry(key, url, &version.to_string(), &sha, directory).map_err(|e| e.to_string())
 }
 
 /// An inline registry component source declared on a `use … from` clause.

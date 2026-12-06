@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use crate::cache::{git_identity, package_directory, registry_cache_relative};
 use crate::{
-    DependencySource, GitPin, LockedPackage, Manifest, Package, Version, VersionSpecifier,
-    registry_url,
+    DependencySource, GitPin, LockedPackage, Manifest, Package, ProviderError, Version,
+    VersionSpecifier, registry_url,
 };
 
 /// A registry `[dependencies]` entry resolved to its exact lock-pinned version
@@ -194,6 +194,27 @@ pub fn legacy_git_url(id: &str) -> Option<&str> {
     // one opens a `user@` and the other closes an scp-like host.
     let as_written = url.contains("://") || host.contains(['@', ':']) || url.starts_with('/');
     (as_written && !rest.contains('#')).then_some(url)
+}
+
+/// The version of the git package whose manifest, read at `commit` of `url`,
+/// is `manifest`: what a ref naming that commit locks, and keys its worktree.
+///
+/// # Errors
+///
+/// The manifest declares no `[package]`, so the commit has no version.
+pub fn git_package_version(
+    manifest: &Manifest,
+    url: &str,
+    commit: &str,
+) -> Result<Version, ProviderError> {
+    let package = manifest
+        .package
+        .as_ref()
+        .ok_or_else(|| ProviderError::InvalidManifest {
+            source: format!("{url}@{commit}"),
+            message: "declares no [package], so a ref to it has no version".to_string(),
+        })?;
+    Ok(Version::parse(&package.version).expect("a parsed manifest's package version is valid"))
 }
 
 /// `lock id -> pin` for every git package of `packages`.

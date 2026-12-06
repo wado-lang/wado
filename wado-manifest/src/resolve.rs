@@ -23,7 +23,7 @@ use pubgrub::{
     PackageResolutionStatistics, PubGrubError, Ranges, Reporter, resolve as pubgrub_solve,
 };
 
-use crate::dependency::{git_lock_id, registry_lock_id};
+use crate::dependency::{git_lock_id, git_package_version, registry_lock_id};
 use crate::lockfile::LockedPackage;
 use crate::manifest::{
     Dependency, DependencySource, GitPin, Manifest, Package, is_absolute, registry_url,
@@ -780,7 +780,9 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 .fetch_git_manifest(&url, &sha, directory.as_deref())
                 .await
                 .map_err(ResolveError::Provider)?;
-            (package_version(&manifest), sha)
+            let version =
+                git_package_version(&manifest, &url, &sha).map_err(ResolveError::Provider)?;
+            (version, sha)
         };
         let candidate = Candidate::Ref {
             version,
@@ -1075,14 +1077,6 @@ fn parse_req(dep: &str, requirement: &str) -> Result<VersionSpecifier, ResolveEr
         requirement: requirement.to_string(),
         reason: e.to_string(),
     })
-}
-
-fn package_version(manifest: &Manifest) -> Version {
-    manifest
-        .package
-        .as_ref()
-        .and_then(|p| Version::parse(&p.version).ok())
-        .unwrap_or_else(|| Version::new(0, 0, 0))
 }
 
 fn world_of(manifest: &Manifest) -> IndexMap<String, String> {
@@ -2440,6 +2434,27 @@ version = "0.1.0"
             assert_eq!(locked.len(), 1, "{locked:?}");
             assert_eq!(locked[0].version, "0.3.1");
             assert_eq!(locked[0].resolved_ref.as_deref(), Some("deadbeef1234"));
+        });
+    }
+
+    // A ref selects a package by the version its commit declares, so a commit
+    // declaring no package is no candidate: it has no version to lock.
+    #[test]
+    fn a_ref_to_a_commit_declaring_no_package_is_an_error() {
+        block_on(async {
+            let manifest = root(
+                r#""user:router" = { git = "https://github.com/user/router.git", ref = "main" }"#,
+            );
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_git_ref("https://github.com/user/router.git", "main", "deadbeef1234");
+            provider.add_git_manifest(
+                "https://github.com/user/router.git",
+                "deadbeef1234",
+                "".parse().unwrap(),
+            );
+
+            let err = resolve(&manifest, &provider).await.unwrap_err();
+            assert!(err.to_string().contains("declares no [package]"), "{err}");
         });
     }
 
