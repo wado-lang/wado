@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796569828894,
+  "lastUpdate": 1796598003704,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88453,6 +88453,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/b9616f2531e672dba8ee9259f124386ebc5060a8"
         },
         "date": 1796569827916,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333532,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1ec2e58928fa2da5eea1d49879ed67c2c192067b",
+          "message": "Merge pull request #2917 from wado-lang/claude/wado-manifest-dependencies-d5xbci\n\nfeat(manifest): one self-repairing wado.lock pins everything a build reaches",
+          "timestamp": "2026-12-07T07:45:16+09:00",
+          "tree_id": "f85aa55ea06136f13aec52c3922fac49bd68d1c6",
+          "url": "https://github.com/wado-lang/wado/commit/1ec2e58928fa2da5eea1d49879ed67c2c192067b"
+        },
+        "date": 1796598002779,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
