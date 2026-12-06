@@ -52,11 +52,11 @@ arithmetic over a small array of structs. Result: `-0.169079859`.
 
 | Implementation |      Throughput | ms/iter | vs best |
 | -------------- | --------------: | ------: | ------- |
-| C (native)     | 15.02 M steps/s |   6.660 | 1.65x   |
-| Rust (native)  | 24.77 M steps/s |   4.037 | 1.00x   |
-| C (Wasm)       | 17.13 M steps/s |   5.839 | 1.45x   |
-| Rust (Wasm)    | 24.04 M steps/s |   4.159 | 1.03x   |
-| Wado (Wasm)    | 11.77 M steps/s |   8.493 | 2.10x   |
+| C (native)     | 15.93 M steps/s |   6.279 | 1.59x   |
+| Rust (native)  | 25.30 M steps/s |   3.953 | 1.00x   |
+| C (Wasm)       | 16.35 M steps/s |   6.117 | 1.55x   |
+| Rust (Wasm)    | 21.09 M steps/s |   4.742 | 1.20x   |
+| Wado (Wasm)    | 12.56 M steps/s |   7.961 | 2.01x   |
 
 C (Wasm) beats C (native) here: wasi-sdk's clang 23 generates better code for
 this loop than the system's clang 18.
@@ -64,10 +64,10 @@ this loop than the system's clang 18.
 C and Rust size the array at five bodies, a constant, but that is not what
 keeps them ahead: C with the count read at run time is 4% slower. Wado's bodies
 are a `List` of GC structs, so each body read is an `array.get` that wasmtime
-checks. The optimizer leaves the read of `bodies[i]` inside the loop over `j`,
-since that loop may run zero times and `array.get` traps. With it hoisted by
-hand Wado runs 7.2 ms, and 7.0 ms with the remaining index checks marked
-`unchecked`.
+checks. Wado's own index checks are gone: the optimizer proves each index in
+range, and moves the read of `bodies[i]` out of the loop over `j`, behind that
+loop's entry test, since the loop may run zero times and `array.get` traps.
+Hoisting the read by hand gains nothing more.
 
 ### Fannkuch-redux
 
@@ -76,11 +76,11 @@ and short, data-dependent loops. Result: `8629 30`.
 
 | Implementation |      Throughput | ms/iter | vs best |
 | -------------- | --------------: | ------: | ------- |
-| C (native)     | 19.47 M perms/s |  18.641 | 1.00x   |
-| Rust (native)  | 14.01 M perms/s |  25.893 | 1.39x   |
-| C (Wasm)       | 15.03 M perms/s |  24.146 | 1.30x   |
-| Rust (Wasm)    | 13.55 M perms/s |  26.790 | 1.44x   |
-| Wado (Wasm)    |  9.07 M perms/s |  40.026 | 2.15x   |
+| C (native)     | 17.44 M perms/s |  20.813 | 1.00x   |
+| Rust (native)  | 15.09 M perms/s |  24.055 | 1.16x   |
+| C (Wasm)       | 14.33 M perms/s |  25.321 | 1.22x   |
+| Rust (Wasm)    | 15.25 M perms/s |  23.789 | 1.14x   |
+| Wado (Wasm)    |  9.37 M perms/s |  38.745 | 1.86x   |
 
 C and Rust index linear memory, where wasmtime adds no check of its own: a
 guard region of virtual memory catches an access out of range. C's Wasm row
@@ -108,11 +108,11 @@ nodes.
 
 | Implementation |      Throughput | ms/iter | vs best |
 | -------------- | --------------: | ------: | ------- |
-| C (native)     | 59.05 M nodes/s |  54.570 | 1.39x   |
-| Rust (native)  | 53.33 M nodes/s |  60.423 | 1.54x   |
-| C (Wasm)       | 58.06 M nodes/s |  55.501 | 1.41x   |
-| Rust (Wasm)    | 38.08 M nodes/s |  84.607 | 2.16x   |
-| Wado (Wasm)    | 82.11 M nodes/s |  39.243 | 1.00x   |
+| C (native)     | 49.04 M nodes/s |  65.709 | 1.80x   |
+| Rust (native)  | 55.82 M nodes/s |  57.723 | 1.58x   |
+| C (Wasm)       | 60.79 M nodes/s |  53.003 | 1.45x   |
+| Rust (Wasm)    | 43.89 M nodes/s |  73.416 | 2.01x   |
+| Wado (Wasm)    | 88.21 M nodes/s |  36.530 | 1.00x   |
 
 C calls `malloc` and `free` per node, Rust allocates a `Box` and drops it: glibc
 natively, wasi-libc's dlmalloc and Rust's dlmalloc in Wasm. Wado allocates on
@@ -126,11 +126,11 @@ each: one dispatch per instruction. Result: `2028822816`.
 
 | Implementation |        Throughput | ms/iter | vs best |
 | -------------- | ----------------: | ------: | ------- |
-| C (native)     | 743.08 M instrs/s |  22.878 | 1.00x   |
-| Rust (native)  | 626.12 M instrs/s |  27.151 | 1.19x   |
-| C (Wasm)       | 656.06 M instrs/s |  25.912 | 1.13x   |
-| Rust (Wasm)    | 322.24 M instrs/s |  52.756 | 2.31x   |
-| Wado (Wasm)    | 155.20 M instrs/s | 109.533 | 4.79x   |
+| C (native)     | 758.55 M instrs/s |  22.411 | 1.00x   |
+| Rust (native)  | 638.07 M instrs/s |  26.643 | 1.19x   |
+| C (Wasm)       | 636.50 M instrs/s |  26.708 | 1.19x   |
+| Rust (Wasm)    | 333.33 M instrs/s |  51.000 | 2.28x   |
+| Wado (Wasm)    | 158.35 M instrs/s | 107.358 | 4.79x   |
 
 C dispatches with a `switch` on an `enum` field, Rust and Wado with a `match` on
 an enum with payloads. Each instruction reads and writes a 256-slot stack.
@@ -163,10 +163,10 @@ cost of Wado within Wasm is its row over the faster of the other two Wasm rows.
 
 | Benchmark      | C: Wasm / native | Rust: Wasm / native | Wado / best other Wasm |
 | -------------- | ---------------: | ------------------: | ---------------------: |
-| N-body         |            0.88x |               1.03x |                  2.04x |
-| Fannkuch-redux |            1.30x |               1.03x |                  1.66x |
-| Binary-trees   |            1.02x |               1.40x |                  0.71x |
-| Interpreter    |            1.13x |               1.94x |                  4.23x |
+| N-body         |            0.97x |               1.20x |                  1.68x |
+| Fannkuch-redux |            1.22x |               0.99x |                  1.63x |
+| Binary-trees   |            0.81x |               1.27x |                  0.69x |
+| Interpreter    |            1.19x |               1.91x |                  4.02x |
 
 ## Running
 
