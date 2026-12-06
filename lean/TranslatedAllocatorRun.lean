@@ -191,7 +191,8 @@ theorem carve_ok {pre post : List Blk} {B : Blk} (mem : Mem) (F : Nat) (W : Nat 
 for, leaves of the records `bs` and words `W` it started from. -/
 def Gave (bs : List Blk) (W : Nat → Nat) (fr : Nat) (mem : Mem) (s r a : Nat) : Prop :=
   ∃ bs' bins' s', s ≤ s' ∧ Core bs' bins' fr [] (wd mem) ∧ (⟨a, s', true, r⟩ : Blk) ∈ bs' ∧
-    (∀ b, b ∈ bs' ∧ b.used = true ↔ (b ∈ bs ∧ b.used = true) ∨ b = ⟨a, s', true, r⟩) ∧ Untouched bs W (wd mem)
+    (∀ b, b ∈ bs' ∧ b.used = true ↔ (b ∈ bs ∧ b.used = true) ∨ b = ⟨a, s', true, r⟩) ∧
+    (∀ b ∈ bs, b.used = true → b.addr + b.size ≤ a ∨ a + s' ≤ b.addr) ∧ Untouched bs W (wd mem)
 
 /-- `fl_unlink` and `fl_carve` of the `i`th block of bin `j`, big enough. -/
 theorem use_ok {bs : List Blk} (mem : Mem) (F : Nat) (W : Nat → Nat) (hW : ∀ c, c % 4 = 0 → wd mem c = W c)
@@ -226,7 +227,7 @@ theorem use_ok {bs : List Blk} (mem : Mem) (F : Nat) (W : Nat → Nat) (hW : ∀
   have hfr1 : fr ≤ m1.bytes.size := by rw [hs1.1]; exact hfr
   obtain ⟨m2, e2, hs2, s', rest, bins', hss, hrest, hc2, hu2⟩ :=
     carve_ok m1 F (wd m1) (fun _ _ => rfl) hc1 hx hB'u s r hs16 hs32 hsB hfr1 (by rw [hs1.1]; exact h32)
-  refine ⟨m1, m2, e1, e2, hs1.trans hs2, _, bins', s', hss, hc2, by simp, fun b => ?_, ?_⟩
+  refine ⟨m1, m2, e1, e2, hs1.trans hs2, _, bins', s', hss, hc2, by simp, fun b => ?_, fun b hb hu => ?_, ?_⟩
   · simp only [List.mem_append, List.mem_cons]
     constructor
     · rintro ⟨(hb | rfl | hb) | hb, hu⟩
@@ -239,6 +240,27 @@ theorem use_ok {bs : List Blk} (mem : Mem) (F : Nat) (W : Nat → Nat) (hW : ∀
       · rw [hB'u] at hu; cases hu
       · exact ⟨.inr hb, hu⟩
       · exact ⟨.inl (.inr (.inl rfl)), rfl⟩
+  · have hal := h.align hB'
+    have hb' : b ∈ pre ++ post := by
+      rcases List.mem_append.mp hb with hb | hb
+      · exact List.mem_append_left _ hb
+      · rcases List.mem_cons.mp hb with rfl | hb
+        · rw [hB'u] at hu; cases hu
+        · exact List.mem_append_right _ hb
+    have hap : b.addr + b.size ≤ B'.addr ∨ B'.addr + B'.size ≤ b.addr := by
+      obtain ⟨hpre, hpost⟩ := Tiles.seg (show Tiles (pre ++ [B'] ++ post) 152 fr by simpa using h.tiles)
+        (⟨rfl, hal.2.2.1, hal.2.1, rfl⟩ : Tiles [B'] B'.addr (B'.addr + B'.size)) (by simp)
+      rcases List.mem_append.mp hb' with hb' | hb'
+      · exact .inl (hpre.bounds b hb').2.1
+      · exact .inr (hpost.bounds b hb').1
+    have hbn : b ∈ pre ++ ⟨B'.addr, s', true, r⟩ :: rest ++ post := by
+      rcases List.mem_append.mp hb' with hb' | hb' <;> simp [hb']
+    have := (hc2.align hbn).2.2.1
+    rcases hc2.tiles.apart hbn (show (⟨B'.addr, s', true, r⟩ : Blk) ∈ pre ++ ⟨B'.addr, s', true, r⟩ :: rest ++ post
+      by simp) with e | e | e
+    · rw [e] at hap; simp only at hap; omega
+    · exact .inl e
+    · exact .inr e
   · refine hu1.trans fun b hb hu => ?_
     rcases List.mem_append.mp hb with hb | hb
     · exact hu2 b (List.mem_append_left _ hb) hu

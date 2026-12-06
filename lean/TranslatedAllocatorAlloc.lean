@@ -425,7 +425,8 @@ theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : M
       simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte, bind_ok _ _ _ _ _ _ e1,
         bind_ok _ _ _ _ _ _ e2, u32_add]
       refine ⟨m2, fr, fr + wide n, rfl, hk1.same hs2, bs ++ [⟨fr, wide n, true, n⟩], bins, wide n, Nat.le_refl _,
-        (h.bump (wide n) n hw16 hw32 hroom).congr hw2, by simp, fun b => ?_, fun b hb hu c hc h8 he => ?_⟩
+        (h.bump (wide n) n hw16 hw32 hroom).congr hw2, by simp, fun b => ?_,
+        fun b hb _ => .inl (h.align hb).2.2.2.2, fun b hb hu c hc h8 he => ?_⟩
       · simp only [List.mem_append, List.mem_singleton]
         constructor
         · rintro ⟨hb | rfl, hu⟩
