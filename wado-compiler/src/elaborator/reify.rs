@@ -3151,6 +3151,10 @@ impl<'a> Reify<'a> {
         let ctx = &mut *frame;
 
         let stmts = match &w.condition {
+            // `while true` is `loop`: only a jump in the body ends it.
+            ast::Condition::Expr(_) if w.condition.is_always_true() => {
+                self.reify_block(&w.body, ctx, None).stmts
+            }
             ast::Condition::Expr(cond_expr) => {
                 let cond_span = cond_expr.span();
                 let cond_tir = self.reify_condition_expr(cond_expr, ctx);
@@ -4429,7 +4433,15 @@ impl<'a> Reify<'a> {
         let init = f.init.as_ref().and_then(|init| self.reify_stmt(init, ctx));
 
         let iter_stmts: Vec<TirStmt> = match &f.condition {
+            // An absent or always-true condition is `loop`: only a jump in the
+            // body ends it.
             None => {
+                let labeled_body = self.reify_for_labeled_body(&body_label, &f.body, ctx);
+                let mut s = vec![labeled_body];
+                s.extend(self.reify_for_update(f.update.as_ref(), ctx));
+                s
+            }
+            Some(condition) if condition.is_always_true() => {
                 let labeled_body = self.reify_for_labeled_body(&body_label, &f.body, ctx);
                 let mut s = vec![labeled_body];
                 s.extend(self.reify_for_update(f.update.as_ref(), ctx));
@@ -10030,8 +10042,11 @@ impl<'a> Reify<'a> {
                 self.literal_value_pattern(range, scrutinee_type, site, ctx)
             }
             ast::Pattern::Struct {
-                fields, has_rest, ..
-            } => self.reify_struct_pattern(fields, *has_rest, scrutinee_type, site, ctx),
+                fields,
+                has_rest,
+                span,
+                ..
+            } => self.reify_struct_pattern(fields, *has_rest, *span, scrutinee_type, site, ctx),
             ast::Pattern::Typed {
                 id,
                 pattern: inner,
@@ -10117,6 +10132,7 @@ impl<'a> Reify<'a> {
         &mut self,
         fields: &[ast::StructPatternField],
         has_rest: bool,
+        span: Span,
         scrutinee_type: TypeId,
         site: Span,
         ctx: &mut FunctionContext,
@@ -10195,6 +10211,7 @@ impl<'a> Reify<'a> {
             struct_type: scrutinee_type,
             fields: tir_fields,
             has_rest,
+            span,
         }
     }
 
@@ -11717,6 +11734,7 @@ fn alternatives_holding(
             struct_type,
             fields,
             has_rest,
+            span,
         } => {
             let patterns: Vec<TirPattern> = fields.iter().map(|f| f.pattern.clone()).collect();
             parts(&patterns, seen)
@@ -11735,6 +11753,7 @@ fn alternatives_holding(
                         struct_type: *struct_type,
                         fields,
                         has_rest: *has_rest,
+                        span: *span,
                     };
                     (destructured, taken)
                 })

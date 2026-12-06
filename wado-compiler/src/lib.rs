@@ -1829,6 +1829,7 @@ fn check_effects_and_moves<H: CompilerHost>(
             .into_iter()
             .partition(|diag| diag.severity == Severity::Error);
     sem.write_back_effect_rows(&diags.rows);
+    sem.drop_checked_only();
     let had_error = !diags.is_empty() || !move_errors.is_empty() || !scoped_errors.is_empty();
     for error in scoped_errors {
         let _ = logger.error(error);

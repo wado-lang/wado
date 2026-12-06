@@ -4325,6 +4325,23 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some((open, inst))
     }
 
+    /// Refuse a `..base` of a type implementing `Drop`: its `drop` relies on
+    /// the fields the value was built with.
+    fn refuse_drop_spread(&self, base: TypeId, span: Span) {
+        let drop = self
+            .tysys
+            .type_table
+            .borrow()
+            .compiler_trait_fq(CompilerItem::Drop);
+        if self
+            .tysys
+            .type_implements_trait(&self.annotate_ctx, base, &drop)
+        {
+            let type_name = self.tysys.type_table.borrow().name(base);
+            let _ = self.emit(TypeError::DropSpread { type_name, span });
+        }
+    }
+
     pub(super) fn resolve_struct_literal(
         &mut self,
         struct_lit: &ast::StructLiteralExpr,
@@ -4421,6 +4438,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let named_spread = struct_lit.spreads.first();
         let spread_base_type: Option<TypeId> =
             named_spread.map(|spread| self.resolve_expr(&spread.expr, ctx, expected_type));
+        if let (Some(spread), Some(base)) = (named_spread, spread_base_type) {
+            self.refuse_drop_spread(base, spread.expr.span());
+        }
 
         // Get expected field types using (name, module_source) lookup.
         //

@@ -175,6 +175,14 @@ pub(crate) enum Destination {
     Through(Operand),
 }
 
+/// [`Destination`], with an operand named by its position among the callee's
+/// parameters, receiver first.
+#[derive(Clone, Copy)]
+pub(crate) enum ParamDestination {
+    Result,
+    Through(usize),
+}
+
 impl Destination {
     fn with_receiver_in_args(self) -> Destination {
         match self {
@@ -243,6 +251,13 @@ impl Semantics {
             for global in &mut module.globals {
                 writer.walk_global(global);
             }
+        }
+    }
+
+    /// The prune after the checks: drops the functions only they read.
+    pub(crate) fn drop_checked_only(&mut self) {
+        for module in self.tir_modules.values_mut() {
+            module.functions.retain(|f| !f.borrow().kind.is_checked_only());
         }
     }
 
@@ -856,6 +871,23 @@ impl Semantics {
             })
     }
 
+    /// Whether a borrow handed to the parameter at `operand` of `callee` may
+    /// reach `destination`. A callee with no declaration may.
+    pub(crate) fn borrow_reaches_param(
+        &self,
+        callee: Option<DefId>,
+        operand: usize,
+        destination: ParamDestination,
+    ) -> bool {
+        callee.is_none_or(|callee| {
+            self.state
+                .as_ref()
+                .expect("the move check runs on annotated semantics")
+                .tysys
+                .borrow_reaches_param(callee, operand, destination)
+        })
+    }
+
     /// Whether the method call at `id` takes its receiver as `&mut self`, in
     /// any of its recorded dispatches.
     pub(crate) fn method_call_takes_mut_receiver(&self, id: AstId) -> bool {
@@ -872,13 +904,6 @@ impl Semantics {
     pub fn method_call_consumes_receiver(&self, id: AstId) -> bool {
         self.method_dispatches_at(id)
             .any(|dispatch| dispatch.consumes_self)
-    }
-
-    /// Each reference the method call at `id` reads its by-value `self` out
-    /// of, one per walk that dispatched it so.
-    pub fn references_self_is_read_out_of(&self, id: AstId) -> impl Iterator<Item = TypeId> + '_ {
-        self.method_dispatches_at(id)
-            .filter_map(|dispatch| dispatch.self_out_of_reference)
     }
 
     /// Iterate every recorded method-dispatch decision keyed by the

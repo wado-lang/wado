@@ -1,0 +1,33 @@
+// An `assert` prints an affine operand the condition moved as moved, whether
+// the operand names a place or is a value the assert captured (WEP: Affine
+// Types).
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn make(n: i32) -> Tok {
+    return Tok { n };
+}
+
+fn eat(t: Tok) -> i32 {
+    return t.n;
+}
+
+export fn run() {
+    assert eat(make(1)) == 2;
+}
+
+__DATA__
+{
+    "trapped": true,
+    "stderr_contains": [
+        "condition: eat(make(1)) == 2",
+        "make(1): <moved>",
+        "eat(make(1)): 1"
+    ]
+}

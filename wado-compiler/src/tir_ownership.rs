@@ -108,6 +108,25 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// Whether `expr` reads a value an owner other than the body keeps: what a
+    /// reference points to, or an element its container holds.
+    fn kept_elsewhere(&self, expr: &TirExpr) -> bool {
+        match &expr.kind {
+            TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                ..
+            }
+            | TirExprKind::Index { .. } => true,
+            TirExprKind::Call { func, .. } => (self.facts.is_index)(func),
+            TirExprKind::FieldAccess { expr: base, .. } => {
+                (self.facts.is_shared_ref)(base.type_id)
+                    || (self.facts.is_mut_ref)(base.type_id)
+                    || self.kept_elsewhere(base)
+            }
+            _ => false,
+        }
+    }
+
     fn tail(&self, value: &TirExpr, mode: Mode) -> Mode {
         match mode {
             Mode::Borrow => self.expected(value),
@@ -322,6 +341,7 @@ impl Walk<'_, '_> {
             return;
         }
         let affine = self.affine(expr);
+        let taken_from_owner = mode == Mode::Consume && affine && self.kept_elsewhere(expr);
         match &mut expr.kind {
             TirExprKind::IntLiteral { .. }
             | TirExprKind::FloatLiteral { .. }
@@ -384,7 +404,7 @@ impl Walk<'_, '_> {
             TirExprKind::FieldAccess { expr: base, .. } => {
                 // Taking an affine field takes the aggregate holding it, and
                 // reading any other field copies it out.
-                let mode = if mode == Mode::Consume && affine {
+                let mode = if mode == Mode::Consume && affine && !taken_from_owner {
                     Mode::Consume
                 } else {
                     Mode::Borrow
@@ -464,6 +484,15 @@ impl Walk<'_, '_> {
                 }
                 self.valued_block(body, Mode::Consume);
             }
+        }
+        // Taking it leaves its owner holding it too, which the move check
+        // refuses as a move out of a reference.
+        if taken_from_owner {
+            let read = std::mem::replace(
+                expr,
+                TirExpr::new(TirExprKind::Unit, expr.type_id, expr.span),
+            );
+            *expr = read.moved();
         }
     }
 }

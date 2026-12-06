@@ -2871,6 +2871,7 @@ impl FunctionTranslator<'_, '_> {
                 struct_type,
                 fields,
                 has_rest,
+                span: _,
             } => PatKind::Struct {
                 struct_type: *struct_type,
                 fields: fields

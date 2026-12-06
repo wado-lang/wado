@@ -29,7 +29,7 @@ use crate::elaborator::sig;
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
-use crate::semantics::{Destination, Operand};
+use crate::semantics::{Destination, Operand, ParamDestination};
 
 /// Pipeline-wide type knowledge — the type arena, the cross-module decl
 /// indices, the registries, and the read-only caches built once at
@@ -246,18 +246,48 @@ impl TypeSystem {
                 .sig;
             Some(sig)
         };
-        let (decl, first_value) = match self.signatures.method_sig(callee).or_else(trait_method) {
-            Some(sig) => (&sig.decl, sig.first_value_param()),
+        let first_value = match self.signatures.method_sig(callee).or_else(trait_method) {
+            Some(sig) => sig.first_value_param(),
+            None => 0,
+        };
+        let at = |operand: Operand| match operand {
+            Operand::Receiver => 0,
+            Operand::Arg(i) => first_value + i,
+        };
+        let destination = match destination {
+            Destination::Result => ParamDestination::Result,
+            Destination::Through(target) => ParamDestination::Through(at(target)),
+        };
+        self.borrow_reaches_param(callee, at(operand), destination)
+    }
+
+    /// [`Self::borrow_reaches`], with the operand and the destination named by
+    /// their positions among the callee's parameters, receiver first.
+    pub(crate) fn borrow_reaches_param(
+        &self,
+        callee: DefId,
+        operand: usize,
+        destination: ParamDestination,
+    ) -> bool {
+        let trait_method = || {
+            let table = self.type_table.borrow();
+            let defs = table.defs();
+            let trait_ = defs.parent(callee)?;
+            let sig = &self
+                .signatures
+                .trait_sig(trait_)?
+                .method(defs.name(callee))?
+                .sig;
+            Some(sig)
+        };
+        let decl = match self.signatures.method_sig(callee).or_else(trait_method) {
+            Some(sig) => &sig.decl,
             None => match self.signatures.function_sig(callee) {
-                Some(sig) => (&sig.decl, 0),
+                Some(sig) => &sig.decl,
                 None => return true,
             },
         };
-        let param = |operand: Operand| {
-            let at = match operand {
-                Operand::Receiver => 0,
-                Operand::Arg(i) => first_value + i,
-            };
+        let param = |at: usize| {
             decl.param_types
                 .get(at)
                 .map(|&param| self.type_table.borrow().get(param).clone())
@@ -267,13 +297,13 @@ impl TypeSystem {
             return true;
         };
         let into = match destination {
-            Destination::Result => match decl.return_type {
+            ParamDestination::Result => match decl.return_type {
                 Some(ret) => ret,
                 None => return false,
             },
             // A parameter declared `&` takes no write, whatever the caller
             // passed it.
-            Destination::Through(target) => match param(target) {
+            ParamDestination::Through(target) => match param(target) {
                 Some(ResolvedType::MutRef(target)) => target,
                 Some(ResolvedType::Ref(_)) => return false,
                 _ => return true,

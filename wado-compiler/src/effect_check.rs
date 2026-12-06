@@ -3024,8 +3024,10 @@ impl EffectIndex<'_> {
     /// names. Such a dispatch selects no template, so that declaration is the
     /// signature its call instantiates.
     fn bound_dispatch_decl(&self, func_ref: &FunctionRef) -> Option<AstId> {
-        if func_ref.template.is_some() {
-            return None;
+        if let Some(template) = &func_ref.template {
+            return template
+                .bound()
+                .map(|def| self.resolutions.defs().ast_id(def));
         }
         let method_info = func_ref.method_info.as_ref()?;
         let key = (

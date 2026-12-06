@@ -1786,6 +1786,8 @@ pub enum TirPattern {
         struct_type: TypeId,
         fields: Vec<TirStructPatternField>,
         has_rest: bool,
+        /// Where it is written, where a check names what it takes apart.
+        span: Span,
     },
     /// Or pattern: matches if any alternative matches
     Or(Vec<TirPattern>),
@@ -2586,6 +2588,9 @@ pub enum TemplateId {
     /// An interface's operation. A call of one instantiates no body: dispatch
     /// routes it to a handler.
     Operation { def: DefId },
+    /// A trait's method, called through a bound on a type parameter. The call
+    /// instantiates no body of its own: each instance's dispatch selects one.
+    Bound { def: DefId },
 }
 
 impl TemplateId {
@@ -2602,16 +2607,41 @@ impl TemplateId {
     pub fn block(&self) -> Option<DefId> {
         match self {
             Self::Declared { block, .. } | Self::Unchecked { block, .. } => *block,
-            Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Synthesized { .. } | Self::Operation { .. } | Self::Bound { .. } => None,
         }
     }
 
     /// The written declaration whose body answers, its `unchecked` twin's
-    /// included; `None` for a synthesized body and for an operation.
+    /// included; `None` for a synthesized body, an operation, and a call
+    /// through a bound.
     pub fn def(&self) -> Option<DefId> {
         match self {
             Self::Declared { def, .. } | Self::Unchecked { def, .. } => Some(*def),
-            Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Synthesized { .. } | Self::Operation { .. } | Self::Bound { .. } => None,
+        }
+    }
+
+    /// The written declaration whose signature a call of this is checked
+    /// against: the body's, the operation's, or the trait method's a bound
+    /// names.
+    pub fn signature(&self) -> Option<DefId> {
+        match self {
+            Self::Declared { def, .. }
+            | Self::Unchecked { def, .. }
+            | Self::Operation { def }
+            | Self::Bound { def } => Some(*def),
+            Self::Synthesized { .. } => None,
+        }
+    }
+
+    /// The trait method a call through a bound names.
+    pub fn bound(&self) -> Option<DefId> {
+        match self {
+            Self::Bound { def } => Some(*def),
+            Self::Declared { .. }
+            | Self::Unchecked { .. }
+            | Self::Synthesized { .. }
+            | Self::Operation { .. } => None,
         }
     }
 
@@ -2619,7 +2649,10 @@ impl TemplateId {
     pub fn operation(&self) -> Option<DefId> {
         match self {
             Self::Operation { def } => Some(*def),
-            Self::Declared { .. } | Self::Unchecked { .. } | Self::Synthesized { .. } => None,
+            Self::Declared { .. }
+            | Self::Unchecked { .. }
+            | Self::Synthesized { .. }
+            | Self::Bound { .. } => None,
         }
     }
 
@@ -2630,17 +2663,21 @@ impl TemplateId {
                 defs.module(block.unwrap_or(*def)).clone()
             }
             Self::Synthesized { module, .. } => module.clone(),
-            Self::Operation { .. } => panic!("an operation emits no body: {self:?}"),
+            Self::Operation { .. } | Self::Bound { .. } => {
+                panic!("an operation or a call through a bound emits no body: {self:?}")
+            }
         }
     }
 
-    /// The template of this one's `unchecked` twin.
+    /// The template of this one's `unchecked` twin. A call through a bound
+    /// stays one: the instance's dispatch picks the twin.
     pub fn unchecked_twin(&self) -> Self {
         match self {
             Self::Declared { def, block } => Self::Unchecked {
                 def: *def,
                 block: *block,
             },
+            Self::Bound { .. } => self.clone(),
             Self::Unchecked { .. } | Self::Synthesized { .. } | Self::Operation { .. } => {
                 panic!("only a declaration has an unchecked twin: {self:?}")
             }
@@ -2654,7 +2691,10 @@ impl TemplateId {
                 def: *def,
                 block: *block,
             }),
-            Self::Declared { .. } | Self::Synthesized { .. } | Self::Operation { .. } => None,
+            Self::Declared { .. }
+            | Self::Synthesized { .. }
+            | Self::Operation { .. }
+            | Self::Bound { .. } => None,
         }
     }
 
@@ -2999,6 +3039,21 @@ pub enum ReturnAbi {
         /// `FieldAccess` access on a multi-value-bound temp.
         field_names: Vec<String>,
     },
+}
+
+impl FunctionKind {
+    /// Whether only the checks read the function, so the prune after them
+    /// drops it.
+    pub fn is_checked_only(&self) -> bool {
+        match self {
+            Self::DefaultsHolder { .. } | Self::TraitDefault { .. } => true,
+            Self::Regular
+            | Self::ValueCopy { .. }
+            | Self::UncheckedTwin { .. }
+            | Self::ContractReport
+            | Self::FnCanonicalDispatch { .. } => false,
+        }
+    }
 }
 
 /// Semantic category of a `TirFunction`. Carries the type operand so the

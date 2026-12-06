@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::trait_env::ImplTargetKey;
 use crate::ast::{self, AstId};
 use crate::compiler_host::CompilerHost;
-use crate::defs::DefId;
+use crate::defs::{DefId, DefKind};
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -1319,6 +1319,20 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             defaults_module: defaults_module.clone(),
         });
         let dispatch = if method_found {
+            // `self` is read out of the reference the receiver is: the method
+            // is the referent's, not one of an impl written for the reference.
+            if consumes_self
+                && !is_ref_impl
+                && self
+                    .tysys
+                    .type_table
+                    .borrow()
+                    .represented_ref_kind(written_receiver)
+                    .is_some()
+            {
+                let receiver_span = receiver_ast.map_or(span, ast::Expr::span);
+                self.refuse_self_out_of_reference(written_receiver, method_name, receiver_span);
+            }
             self.record_method_dispatch(
                 call_id,
                 dispatched_method_def,
@@ -1332,15 +1346,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 return_type,
                 method_type_args,
                 consumes_self,
-                (consumes_self
-                    && !is_ref_impl
-                    && self
-                        .tysys
-                        .type_table
-                        .borrow()
-                        .represented_ref_kind(written_receiver)
-                        .is_some())
-                .then_some(written_receiver),
             );
             if waits_for_selection {
                 self.wait_for_selection(PendingCall {
@@ -1407,6 +1412,45 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             monomorph_info: Some(monomorph_info),
             method_info: Some(info),
         })
+    }
+
+    /// Refuse a by-value `self` read out of the reference `receiver`: a move of
+    /// an affine referent, or a copy of any other out past a `&mut` at any
+    /// depth. A copy out of `&`s alone stands: nothing can tell it from the
+    /// referent.
+    fn refuse_self_out_of_reference(&self, receiver: TypeId, method: &str, span: Span) {
+        let (kinds, referent) = self.tysys.type_table.borrow().reference_path(receiver);
+        let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+        let error = if self.tysys.is_affine(referent, &affine_params) {
+            TypeError::SelfMovedOutOfReference {
+                type_name: self.tysys.type_table.borrow().name(referent),
+                span,
+            }
+        } else if kinds.contains(&RefKind::Mut) {
+            TypeError::SelfCopiedOutOfMutReference {
+                method: method.to_string(),
+                receiver: self.tysys.type_table.borrow().name(receiver),
+                span,
+            }
+        } else {
+            return;
+        };
+        let _ = self.emit(error);
+    }
+
+    /// The template a call of the method `def` selects where no impl block
+    /// answers it.
+    fn unblocked_template(&self, def: DefId) -> TemplateId {
+        let table = self.tysys.type_table.borrow();
+        let defs = table.defs();
+        if defs
+            .parent(def)
+            .is_some_and(|owner| defs.kind(owner) == DefKind::Trait)
+        {
+            TemplateId::Bound { def }
+        } else {
+            TemplateId::Declared { def, block: None }
+        }
     }
 
     /// The function a call dispatches to once its declaration is chosen,
@@ -1616,7 +1660,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let template = match (dispatched_method_def, dispatched_impl_block) {
             (Some(def), Some(block)) => Some(TemplateId::in_block(def, block)),
-            (Some(_), None) => None,
+            // A trait's method no block answers is called through a bound; a
+            // resource declares its methods in no block.
+            (Some(def), None) => Some(self.unblocked_template(def)),
             (None, _) => trait_impl_module_source
                 .clone()
                 .map(|module| TemplateId::derived(module, &method_info)),

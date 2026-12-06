@@ -3,6 +3,8 @@
 //! `Semantics` layer, over every module, and needs no instantiation: a generic
 //! body is checked once, with its `affine` parameters affine.
 
+mod tir;
+
 use std::rc::Rc;
 
 use crate::ast::{
@@ -11,12 +13,12 @@ use crate::ast::{
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
+use crate::compiler_trace;
 use crate::defs::DefId;
 use crate::divergence::{self, ExprTypes};
 use crate::elaborator::sem::types::{DestructuringFallback, FallbackSite};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::name::RefKind;
 use crate::ownership::{self, BodyFacts, Modes, OperandMode, PlacePath};
 use crate::semantics::{Destination, Operand, Semantics};
 use crate::symbol::SymbolKind;
@@ -40,9 +42,6 @@ enum MoveError {
     /// An affine value read by value through a reference, which leaves it with
     /// its owner: the read would be a second owner.
     MoveOutOfReference { type_name: String },
-    /// A by-value `self` called on a `&mut` to a copyable value: the call
-    /// would act on a copy, where `&mut` names the value itself.
-    SelfCopiedOutOfMutReference { method: String, receiver: String },
     /// A closure body moving a binding it captured, by reference.
     CapturedMove { name: String },
     /// A guard moving a binding of its arm, which it sees by reference.
@@ -69,8 +68,6 @@ enum MoveError {
     DropPartialMove { type_name: String },
     /// The `self` of a `Drop::drop` body moved as a whole.
     DropSelfMove { type_name: String },
-    /// `..base` over a type that implements `Drop`.
-    DropSpread { type_name: String },
     /// A value read after a local it refers into moved, dropped, went to a
     /// `&mut` use other than through the value, or took an assignment that
     /// replaced what the value names.
@@ -101,13 +98,6 @@ impl From<AffineMoveError> for Diagnostic {
             MoveError::MoveOutOfReference { type_name } => (
                 Code::TypeMismatch,
                 format!("cannot move affine type `{type_name}` out of a reference"),
-            ),
-            MoveError::SelfCopiedOutOfMutReference { method, receiver } => (
-                Code::ReceiverMismatch,
-                format!(
-                    "`{method}` takes `self` by value, and the receiver is `{receiver}`; \
-                     write `*` to copy what it points to"
-                ),
             ),
             MoveError::CapturedMove { name } => (
                 Code::TypeMismatch,
@@ -162,12 +152,6 @@ impl From<AffineMoveError> for Diagnostic {
                 Code::TypeMismatch,
                 format!(
                     "the `drop` of `{type_name}` cannot move `self` as a whole: wherever it went, it would drop and run `drop` again"
-                ),
-            ),
-            MoveError::DropSpread { type_name } => (
-                Code::TypeMismatch,
-                format!(
-                    "`{type_name}` implements `Drop`, so `..base` cannot take fields from it: its `drop` relies on the fields it was built with"
                 ),
             ),
             MoveError::DanglingReference {
@@ -231,6 +215,40 @@ impl From<AffineMoveError> for Diagnostic {
 #[must_use]
 pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
     let drops = Drops::of(sem);
+    let out = check_ast(sem, &drops);
+    if std::env::var_os("WADO_MOVE_DIFF").is_some() && sem.is_complete() {
+        let mut tir_out = Vec::new();
+        tir::check_bodies(sem, &drops, &mut tir_out);
+        let key = |e: &AffineMoveError| {
+            (
+                e.module.clone(),
+                e.span.line,
+                e.span.column,
+                Diagnostic::from(e.clone()).message,
+            )
+        };
+        let declaration = |e: &&AffineMoveError| {
+            matches!(
+                e.kind,
+                MoveError::AffineUndeclared { .. }
+                    | MoveError::AffineHoldsNothing { .. }
+                    | MoveError::UnmarkedTraitImpl { .. }
+                    | MoveError::DropOnCopyable { .. }
+            )
+        };
+        let ast_keys: IndexSet<_> = out.iter().filter(|e| !declaration(e)).map(key).collect();
+        let tir_keys: IndexSet<_> = tir_out.iter().map(key).collect();
+        for k in ast_keys.difference(&tir_keys) {
+            compiler_trace!("move-diff", "ast only: {k:?}");
+        }
+        for k in tir_keys.difference(&ast_keys) {
+            compiler_trace!("move-diff", "tir only: {k:?}");
+        }
+    }
+    out
+}
+
+fn check_ast(sem: &Semantics, drops: &Drops) -> Vec<AffineMoveError> {
     let fallbacks = sem.destructuring_fallbacks();
     let mut out = Vec::new();
     for (src, module) in &sem.modules {
@@ -240,7 +258,7 @@ pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
         let mut checker = Checker {
             sem,
             module: src,
-            drops: &drops,
+            drops,
             out: &mut out,
             fallbacks: &fallbacks,
             in_fallback: None,
@@ -261,6 +279,8 @@ pub(crate) struct Drops {
     /// a failed load: it declares nothing, so nothing implements `Drop`.
     trait_id: Option<AstId>,
     implementors: IndexSet<AstId>,
+    /// The impl blocks implementing `Drop`.
+    drop_impls: IndexSet<AstId>,
 }
 
 impl Drops {
@@ -271,18 +291,22 @@ impl Drops {
                 .compiler_item_def(CompilerItem::Drop)
                 .map(|def| sem.types.defs().ast_id(def)),
             implementors: IndexSet::default(),
+            drop_impls: IndexSet::default(),
         };
-        drops.implementors = sem
+        let blocks: Vec<&ImplBlock> = sem
             .modules
             .values()
             .flat_map(|module| &module.items)
             .filter_map(|item| match item {
-                Item::Impl(b) if drops.implemented_by(b, sem) => {
-                    sem.declaration_of(&b.ty).map(Item::id)
-                }
+                Item::Impl(b) if drops.implemented_by(b, sem) => Some(b),
                 _ => None,
             })
             .collect();
+        drops.implementors = blocks
+            .iter()
+            .filter_map(|b| sem.declaration_of(&b.ty).map(Item::id))
+            .collect();
+        drops.drop_impls = blocks.iter().map(|b| b.id).collect();
         drops
     }
 
@@ -1570,9 +1594,6 @@ impl MoveWalker<'_, '_> {
                 }
             }
             Expr::MethodCall(_) | Expr::StaticMethodCall(_) => {
-                if let Expr::MethodCall(mc) = expr {
-                    self.refuse_self_out_of_reference(mc);
-                }
                 self.visit_operands(expr);
                 self.store_through_call(expr);
             }
@@ -1580,15 +1601,7 @@ impl MoveWalker<'_, '_> {
                 self.visit_operands(expr);
                 self.visit_block(&w.body);
             }
-            Expr::StructLiteral(s) => {
-                if let Some(spread) = s.spreads.first()
-                    && self.implements_drop(expr)
-                {
-                    let type_name = self.type_name_of(expr);
-                    self.report(MoveError::DropSpread { type_name }, spread.expr.span());
-                }
-                self.visit_operands(expr);
-            }
+            Expr::StructLiteral(_) => self.visit_operands(expr),
             Expr::Unary(_)
             | Expr::Binary(_)
             | Expr::CompoundAssign(_)
@@ -1607,35 +1620,6 @@ impl MoveWalker<'_, '_> {
             | Expr::Ident(_)
             | Expr::Literal(_)
             | Expr::Error(_) => self.visit_operands(expr),
-        }
-    }
-
-    /// Refuse a by-value `self` that `call` reads out of the reference its
-    /// receiver is: a move of an affine referent, or a copy of any other out
-    /// past a `&mut` at any depth. A copy out of `&`s alone stands: nothing
-    /// can tell it from the referent.
-    fn refuse_self_out_of_reference(&mut self, call: &ast::MethodCallExpr) {
-        let types = &self.sem().types;
-        let refusal = self
-            .sem()
-            .references_self_is_read_out_of(call.id)
-            .find_map(|receiver| {
-                let (kinds, referent) = types.reference_path(receiver);
-                if self.is_affine(referent) {
-                    Some(MoveError::MoveOutOfReference {
-                        type_name: types.name(referent),
-                    })
-                } else if kinds.contains(&RefKind::Mut) {
-                    Some(MoveError::SelfCopiedOutOfMutReference {
-                        method: call.method.clone(),
-                        receiver: types.name(receiver),
-                    })
-                } else {
-                    None
-                }
-            });
-        if let Some(refusal) = refusal {
-            self.report(refusal, call.receiver.span());
         }
     }
 
