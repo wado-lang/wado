@@ -225,7 +225,7 @@ impl SharedSlots {
     }
 
     /// The slot holding each of `picked`, distinct experts of the run's layer
-    /// `layer`, and whether it was filled now: the first `most_filled` the
+    /// `layer`, and whether it was filled now: the first `most` the
     /// pool lacks are, and the rest stay without a slot, -1. Those held
     /// already are kept, so no expert this step needs gives way.
     /// `next_use(key)` is when the expert `key` is picked next, which only
@@ -235,7 +235,7 @@ impl SharedSlots {
         layer: i32,
         picked: &List<i32>,
         next_use: fn(i32) -> i64,
-        most_filled: i32,
+        most: i32,
     ) -> List<[i32, bool]>
         contract 0 <= layer < self.layers
     {
@@ -252,7 +252,7 @@ impl SharedSlots {
         let mut placed: List<[i32, bool]> = [];
         let mut filled = 0;
         for let [i, key] of keys.into_iter().enumerate() {
-            if slots[i] >= 0 || filled == most_filled {
+            if slots[i] >= 0 || filled == most {
                 placed.push([slots[i], false]);
                 continue;
             }
@@ -590,8 +590,13 @@ impl HeldExperts {
         let shared = &mut self.runs[r];
         let layout = &self.layouts[shared.layout];
         let experts = layout.experts;
-        g.reading(read);
-        let picks = g.download(&typed::<G, i64, [Tokens, Picked]>(g, &read[0]));
+        // The host computes an expert only in a step of one token, so a longer
+        // step reads its picks alone, not the rows the host would read too.
+        let picked_rows = typed::<G, i64, [Tokens, Picked]>(g, &read[0]);
+        let host_may_compute = g.extents_of(&picked_rows)[0] == 1
+            && g.experts_on_host(&layout.quantized) matches { Some(_) };
+        g.reading(if host_may_compute { read } else { &[read[0]] });
+        let picks = g.download(&picked_rows);
         let mut order: List<i64> = [];
         for let pick of picks.data {
             if !order.contains(&pick) {
