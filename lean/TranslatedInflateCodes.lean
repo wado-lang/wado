@@ -8,7 +8,6 @@ open Wado Translated Zlib TranslatedInflateBits TranslatedInflateOutput Translat
 
 namespace TranslatedInflateCodes
 
-abbrev Unit' := «core:prelude/option.wado/Result<(),core:zlib/ZlibError>»
 abbrev Output := «core:zlib/Output»
 
 set_option linter.unusedVariables false
