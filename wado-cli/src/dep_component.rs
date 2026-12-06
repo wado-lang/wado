@@ -22,7 +22,10 @@ use std::path::{Path, PathBuf};
 
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
-use wado_lsp::host::discovery::{RootLock, only_digest, registry_component_needs, take_needs};
+use wado_lsp::host::discovery::{
+    PackageFiles, RootLock, absolutize, normalize_path, only_digest, registry_component_needs,
+    relative_path, take_needs,
+};
 use wado_manifest::cache::digest_component_relative;
 use wado_manifest::dependency::{git_package_version, registry_lock_id};
 use wado_manifest::{LockedPackage, Manifest, check_git_directory, registry_url};
@@ -30,8 +33,10 @@ use wado_manifest::{LockedPackage, Manifest, check_git_directory, registry_url};
 use crate::cache::component_dir;
 use crate::fetch::split_registry_id;
 use crate::git::{fetch_manifest, materialize_entry, resolve_ref};
+use crate::manifest::LockScope;
 use crate::oci;
 use crate::registry::FilesystemProvider;
+use crate::update::resolve_scope_with;
 use wado_host::atomic_write::write_atomic;
 use wado_host::sync::joined;
 
@@ -92,12 +97,13 @@ pub async fn fetch_component_dependencies(
     manifest_dir: &std::path::Path,
     tier: Acquisition,
     lock: &RootLock,
+    files: &dyn PackageFiles,
 ) -> Result<Resolution, String> {
     let needs = registry_component_needs(manifest, lock);
     let mut unpinned_reason = None;
     if !needs.iter().all(Result::is_ok) {
         let preferred: Vec<LockedPackage> = needs.iter().flatten().map(|n| n.pin.clone()).collect();
-        match resolve_afresh(manifest, manifest_dir, lock, &preferred).await {
+        match resolve_afresh(manifest, manifest_dir, lock, &preferred, files).await {
             Ok(packages) => return pull_resolved(manifest, &packages, tier).await,
             Err(e) if tier == Acquisition::Analysis => unpinned_reason = Some(e),
             Err(e) => return Err(e),
@@ -158,31 +164,58 @@ async fn pull_resolved(
 }
 
 /// Resolve the dependencies of the package at `root`, whose manifest is
-/// `manifest`, afresh, holding what the build took already, keeping what
-/// `lock` pins, then what is `preferred`, where a solution can, and hand what
-/// they resolve to `lock` for the lock file to record. Its dev-dependencies
-/// are its own tests', which no build of another package reaches.
+/// `manifest`, afresh, with every package `lock` pins beside it, as `wado
+/// update` resolves them, so one solution meets them all. What the build took
+/// already is held, and what `lock` pins, then what is `preferred`, is kept
+/// where a solution can. What they resolve goes to `lock` for the lock file
+/// to record. A package no lock pins beside it resolves alone, its
+/// dev-dependencies aside: they are its own tests', which no build of another
+/// package reaches.
 ///
 /// # Errors
 ///
-/// What resolution fails with.
+/// The lock or a manifest beside the package cannot be read, or resolution
+/// fails.
 pub(crate) async fn resolve_afresh(
     manifest: &Manifest,
-    root: &std::path::Path,
+    root: &Path,
     lock: &RootLock,
     preferred: &[LockedPackage],
+    files: &dyn PackageFiles,
 ) -> Result<Vec<LockedPackage>, String> {
     let without_dev = Manifest {
         dev_dependencies: indexmap::IndexMap::new(),
         ..manifest.clone()
     };
-    let provider = FilesystemProvider::new(root.to_path_buf());
     let mut pinned = lock.pinned();
     pinned.extend_from_slice(preferred);
-    let packages =
-        wado_manifest::resolve_keeping(&without_dev, &pinned, &lock.resolved(), &provider)
+    let taken = lock.resolved();
+    let resolved = match lock.dir() {
+        Some(dir) => {
+            let scope = LockScope::at(dir.to_path_buf(), files)?;
+            let root = normalize_path(&absolutize(root));
+            let beyond = (!scope
+                .packages
+                .iter()
+                .any(|(relative, _)| normalize_path(&scope.dir.join(relative)) == root))
+            .then(|| relative_path(&scope.dir, &root));
+            resolve_scope_with(
+                &scope,
+                beyond.as_deref().map(|relative| (&without_dev, relative)),
+                &pinned,
+                &taken,
+            )
             .await
-            .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
+        }
+        None => {
+            lock.get()?;
+            let provider = FilesystemProvider::new(root.to_path_buf());
+            wado_manifest::resolve(&[(&without_dev, "")], &pinned, &taken, &provider)
+                .await
+                .map_err(|e| format!("resolving dependencies: {e}"))
+        }
+    };
+    let packages = resolved.map_err(|e| format!("{}: {e}", root.display()))?;
     lock.take(packages.clone())
         .map_err(|e| format!("{}: {e}", root.display()))?;
     Ok(packages)

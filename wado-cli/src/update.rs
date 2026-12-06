@@ -503,13 +503,30 @@ pub(crate) async fn resolve_scope(
     scope: &LockScope,
     pinned: &[LockedPackage],
 ) -> Result<Vec<LockedPackage>, String> {
+    resolve_scope_with(scope, None, pinned, &[]).await
+}
+
+/// Resolve every package of `scope` as one graph, with `beyond`, a package
+/// at a directory relative to the scope's that no member is, keeping what is
+/// `pinned` where a solution can, and holding what is `taken`.
+///
+/// # Errors
+///
+/// What resolution fails with.
+pub(crate) async fn resolve_scope_with(
+    scope: &LockScope,
+    beyond: Option<(&Manifest, &str)>,
+    pinned: &[LockedPackage],
+    taken: &[LockedPackage],
+) -> Result<Vec<LockedPackage>, String> {
     let provider = FilesystemProvider::new(scope.dir.clone());
     let roots: Vec<(&Manifest, &str)> = scope
         .packages
         .iter()
         .map(|(relative, manifest)| (manifest, relative.as_str()))
+        .chain(beyond)
         .collect();
-    wado_manifest::resolve_together(&roots, pinned, &provider)
+    wado_manifest::resolve(&roots, pinned, taken, &provider)
         .await
         .map_err(|e| format!("resolving dependencies: {e}"))
 }

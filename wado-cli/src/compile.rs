@@ -669,7 +669,7 @@ async fn acquired_index(
     tier: Acquisition,
     files: &dyn PackageFiles,
 ) -> Result<wado_compiler::DependencyIndex, String> {
-    let own = acquire_package(manifest, root, lock, tier).await?;
+    let own = acquire_package(manifest, root, lock, tier, files).await?;
     let (mut index, entries) =
         wado_lsp::host::package_index(manifest, root, base_path, lock, files);
     adopt_components(&mut index, own);
@@ -735,7 +735,7 @@ async fn acquire_and_index(
 ) -> Result<(), String> {
     let mut walk = PackageWalk::new(entries, base_path, lock, files);
     while let Some(package) = walk.next(index) {
-        let fetched = acquire_package(&package.manifest, &package.root, lock, tier).await?;
+        let fetched = acquire_package(&package.manifest, &package.root, lock, tier, files).await?;
         adopt_components(walk.index(index, package), fetched);
     }
     Ok(())
@@ -751,9 +751,10 @@ async fn acquire_package(
     root: &Path,
     lock: &RootLock,
     tier: Acquisition,
+    files: &dyn PackageFiles,
 ) -> Result<Resolution, String> {
     let mut out = Resolution::default();
-    match materialize_git_dependencies(manifest, root, lock).await {
+    match materialize_git_dependencies(manifest, root, lock, files).await {
         Ok(()) => {}
         Err(e) if tier == Acquisition::Analysis => {
             out.unresolved.extend(
@@ -771,7 +772,7 @@ async fn acquire_package(
         .values()
         .any(|d| matches!(d.source, DependencySource::Registry { .. }));
     if has_registry_dep {
-        let fetched = fetch_component_dependencies(manifest, root, tier, lock).await?;
+        let fetched = fetch_component_dependencies(manifest, root, tier, lock, files).await?;
         out.resolved.extend(fetched.resolved);
         out.unresolved.extend(fetched.unresolved);
     }
@@ -822,6 +823,7 @@ async fn materialize_git_dependencies(
     manifest: &wado_manifest::Manifest,
     root: &Path,
     lock: &RootLock,
+    files: &dyn PackageFiles,
 ) -> Result<(), String> {
     lock.declare_git(root, manifest)?;
     let git: Vec<_> = manifest
@@ -842,7 +844,7 @@ async fn materialize_git_dependencies(
         .iter()
         .any(|(_, dep, _, _, id)| locked.get(id).is_none_or(|pin| !admits(&dep.source, pin)));
     if unpinned {
-        resolve_afresh(manifest, root, lock, &[]).await?;
+        resolve_afresh(manifest, root, lock, &[], files).await?;
         locked = lock.git_pins()?;
     }
     let taken = lock

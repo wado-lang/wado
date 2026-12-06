@@ -739,10 +739,12 @@ A build reads one lock, its root package's, and it pins every package the
 build reaches. A dependency's own lock is never read. Some packages are out of
 its reach: a package a `use` reaches by a relative path that no manifest
 declares, or one an inline git source names. Where the lock does not pin a
-package's git or registry dependency, the build resolves that package's
-dependencies, its dev-dependencies aside, afresh, as refreshing a lock would,
-except that each package the build took already keeps that version, and
-each other the lock pins keeps its pin. One build takes one version of each
+package's git or registry dependency, the build resolves every package the
+lock pins for, as `wado update` would, and with them that package, its
+dev-dependencies aside, where it is none of them. So the one version it locks
+meets every member of a workspace, not only the member the build starts from.
+Each package the build took already keeps that version, and each other the
+lock pins keeps its pin. One build takes one version of each
 package, a lock pin it used included: where a later resolution selects
 another version or commit of one, the build fails, naming both. So does a
 build whose pin another build replaced or added since it read the lock, with a

@@ -221,7 +221,8 @@ version = "0.1.0"
             .parse()
             .unwrap();
         let provider = FilesystemProvider::new(tmp.path().to_path_buf());
-        let locked = block_on(wado_manifest::resolve(&manifest, &provider)).unwrap();
+        let locked =
+            block_on(wado_manifest::resolve(&[(&manifest, "")], &[], &[], &provider)).unwrap();
         assert!(locked.is_empty(), "path deps are not locked: {locked:?}");
     }
 
@@ -297,7 +298,8 @@ name = "app"
         )
         .unwrap();
         let provider = FilesystemProvider::new(app_dir);
-        let locked = block_on(wado_manifest::resolve(&manifest, &provider)).unwrap();
+        let locked =
+            block_on(wado_manifest::resolve(&[(&manifest, "")], &[], &[], &provider)).unwrap();
         assert!(locked.is_empty(), "path deps are not locked: {locked:?}");
     }
 

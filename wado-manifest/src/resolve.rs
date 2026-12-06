@@ -274,52 +274,18 @@ struct VerData {
     directory: Option<String>,
 }
 
-pub async fn resolve(
-    manifest: &Manifest,
-    provider: &impl DependencyProvider,
-) -> Result<Vec<LockedPackage>, ResolveError> {
-    resolve_graph(&[(manifest, "")], &[], &[], provider).await
-}
-
-/// Resolve `manifest` as [`resolve`] does, keeping each package `pinned` at
-/// the version, and for a git package the commit, it pins wherever a solution
-/// can: what a lock pins already, which a build adds to rather than moves. A
-/// pin no solution holds, or whose version is not one, pins nothing.
-pub async fn resolve_pinned(
-    manifest: &Manifest,
-    pinned: &[LockedPackage],
-    provider: &impl DependencyProvider,
-) -> Result<Vec<LockedPackage>, ResolveError> {
-    resolve_graph(&[(manifest, "")], pinned, &[], provider).await
-}
-
-/// Resolve `manifest` as [`resolve_pinned`] does, where each package `taken`
-/// is held at the version, and for a git package the commit or ref, it holds:
-/// what one build took already, which a later resolution of that build keeps
-/// or fails.
-pub async fn resolve_keeping(
-    manifest: &Manifest,
-    pinned: &[LockedPackage],
-    taken: &[LockedPackage],
-    provider: &impl DependencyProvider,
-) -> Result<Vec<LockedPackage>, ResolveError> {
-    resolve_graph(&[(manifest, "")], pinned, taken, provider).await
-}
-
 /// Resolve `roots` as one graph, so every package they reach takes one
 /// version: the members of a workspace, which one lock pins. Each root is a
 /// manifest and its directory, relative to the one the provider reads paths
-/// from. What is `pinned` stays where a solution can keep it, as
-/// [`resolve_pinned`] keeps it.
-pub async fn resolve_together(
-    roots: &[(&Manifest, &str)],
-    pinned: &[LockedPackage],
-    provider: &impl DependencyProvider,
-) -> Result<Vec<LockedPackage>, ResolveError> {
-    resolve_graph(roots, pinned, &[], provider).await
-}
-
-async fn resolve_graph(
+/// from.
+///
+/// Each package `pinned` keeps the version, and for a git package the commit,
+/// it pins wherever a solution can: what a lock pins already, which a build
+/// adds to rather than moves. A pin no solution holds, or whose version is
+/// not one, pins nothing. Each package `taken` is held at the version, and
+/// for a git package the commit or ref, it holds: what one build took
+/// already, which a later resolution of that build keeps or fails.
+pub async fn resolve(
     roots: &[(&Manifest, &str)],
     pinned: &[LockedPackage],
     taken: &[LockedPackage],
@@ -1144,6 +1110,42 @@ mod tests {
     use crate::version::Version;
     use std::assert_matches;
     use std::future::Future;
+
+    use super::resolve as resolve_roots;
+
+    // The shapes the tests resolve in: one root, held to a lock's pins, or
+    // to what a build took too, and several roots.
+    async fn resolve(
+        manifest: &Manifest,
+        provider: &impl DependencyProvider,
+    ) -> Result<Vec<LockedPackage>, ResolveError> {
+        resolve_roots(&[(manifest, "")], &[], &[], provider).await
+    }
+
+    async fn resolve_pinned(
+        manifest: &Manifest,
+        pinned: &[LockedPackage],
+        provider: &impl DependencyProvider,
+    ) -> Result<Vec<LockedPackage>, ResolveError> {
+        resolve_roots(&[(manifest, "")], pinned, &[], provider).await
+    }
+
+    async fn resolve_keeping(
+        manifest: &Manifest,
+        pinned: &[LockedPackage],
+        taken: &[LockedPackage],
+        provider: &impl DependencyProvider,
+    ) -> Result<Vec<LockedPackage>, ResolveError> {
+        resolve_roots(&[(manifest, "")], pinned, taken, provider).await
+    }
+
+    async fn resolve_together(
+        roots: &[(&Manifest, &str)],
+        pinned: &[LockedPackage],
+        provider: &impl DependencyProvider,
+    ) -> Result<Vec<LockedPackage>, ResolveError> {
+        resolve_roots(roots, pinned, &[], provider).await
+    }
 
     fn block_on<F: Future>(future: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()

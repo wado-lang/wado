@@ -565,6 +565,36 @@ fn fetch_takes_the_commit_the_lock_pins() {
     assert_eq!(head(Path::new(&worktree)), locked_sha);
 }
 
+/// A build resolves what its lock does not pin across every member of the
+/// workspace, as `wado update` does, so the one version it locks meets the
+/// other members too, not only the member the build starts from.
+#[test]
+fn a_members_build_resolves_for_the_whole_workspace() {
+    let tmp = tempfile::tempdir().unwrap();
+    let url = tagged_greet_repository(tmp.path());
+    let workspace = tmp.path().join("ws");
+    write_greeter(
+        &workspace.join("a"),
+        &format!("{{ git = \"{url}\", version = \"latest\" }}"),
+    );
+    write_greeter(
+        &workspace.join("b"),
+        &format!("{{ git = \"{url}\", version = \"=0.1.0\" }}"),
+    );
+    fs::write(
+        workspace.join("wado-workspace.toml"),
+        "[workspace]\nmembers = [\"a\", \"b\"]\n",
+    )
+    .unwrap();
+
+    wado_in(&workspace.join("a"))
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("0.1.0\n");
+}
+
 /// A lock pin the manifest has moved past is pinned again, not used.
 #[test]
 fn a_pin_the_manifest_moved_past_is_pinned_again() {
