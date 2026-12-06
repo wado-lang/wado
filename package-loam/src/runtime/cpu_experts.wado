@@ -2,16 +2,13 @@
 //! stores them, where a device's pools lack it: the SwiGLU between two
 //! block-quantized products that `experts.wado`'s decomposition computes. Its
 //! values are 4 bits in blocks of 32, so one guest core runs each product in
-//! 128-bit SIMD, its activations quantized to 15 bits per block. That parts
-//! from the decomposition's f32 by at most half a step of 1/16383 of each
-//! block's largest activation; 8 bits part from it by 0.9% on `experts_case`,
-//! past what a device's product is held to.
+//! 128-bit SIMD, its activations quantized to i8 per block, as llama.cpp's CPU
+//! products do. That parts from the decomposition's f32 by half a step of 1/127
+//! of each block's largest activation, past what a device's product is held to.
 //!
-//! An activation `v` is split as `128 · high + low`, `high` an i8 and `low` in
-//! 0..<128, so that each half multiplies the 4-bit values in
-//! `relaxed_dot_i8x16_i7x16_add_s`, whose second operand within 0..<128 makes it
-//! exact on every host. The zero point comes off a block's sum as
-//! `zero · Σ v`.
+//! The 4-bit values are the second operand of `relaxed_dot_i8x16_i7x16_s`,
+//! within 0..<128, which makes it exact on every host. The zero point comes off
+//! a block's sum as `zero · Σ v`.
 
 use { HashMap } from "core:collections";
 use { LinearArray, LinearArray64 } from "core:linear";
@@ -412,13 +409,13 @@ impl ExpertsOnHost {
 }
 
 /// The largest magnitude an activation is quantized to.
-global LARGEST: f32 = 16383.0;
+global LARGEST: f32 = 127.0;
 
-/// A row of activations quantized to 15 bits per block: each block's values
-/// `v` stand for `v · scale`. A block's 64 bytes hold the values' `high` at
-/// its even places, then at its odd ones, then their `low` likewise, as a
-/// weight's byte holds an even place in its low bits and the next in its high
-/// bits. Each block's values summed follow in its first lane of 16 bytes,
+/// A row of activations quantized to 8 bits per block, as llama.cpp's CPU
+/// products quantize theirs: each block's values `v` stand for `v · scale`. A
+/// block's 32 bytes hold the values at its even places, then at its odd ones,
+/// as a weight's byte holds an even place in its low bits and the next in its
+/// high bits. Each block's values summed follow in its first lane of 16 bytes,
 /// then each block's scale. The bytes are one block, so a worker takes a row
 /// as the host quantized it.
 affine struct QuantizedRow {
@@ -446,9 +443,8 @@ impl QuantizedRow {
             let mut sum = 0;
             for let i of 0..<BLOCK {
                 let v = f32::round(x[first + i] / scale) as i32;
-                let place = 2 * first + if i % 2 == 0 { i / 2 } else { BLOB + i / 2 };
-                row.bytes[place] = (v >> 7) as u8;
-                row.bytes[place + BLOCK] = (v & 127) as u8;
+                let place = first + if i % 2 == 0 { i / 2 } else { BLOB + i / 2 };
+                row.bytes[place] = (v & 255) as u8;
                 sum += v;
             }
             row.bytes.store_at::<i32>(row.sum_at(b), sum);
@@ -471,12 +467,12 @@ impl QuantizedRow {
 
     /// Where block `b`'s sum is, in the first lane of 16 bytes.
     fn sum_at(&self, b: i32) -> i32 {
-        return 2 * BLOCK * self.blocks + 16 * b;
+        return BLOCK * self.blocks + 16 * b;
     }
 
     /// Where block `b`'s scale is.
     fn scale_at(&self, b: i32) -> i32 {
-        return 2 * BLOCK * self.blocks + 16 * self.blocks + 4 * b;
+        return BLOCK * self.blocks + 16 * self.blocks + 4 * b;
     }
 
     fn sums(&self, b: i32) -> i32x4 {
@@ -490,7 +486,7 @@ impl QuantizedRow {
 
 /// The bytes `QuantizedRow::of` lays a row of `width` values in.
 fn row_bytes(width: i32) -> i32 {
-    return 2 * width + 20 * (width / BLOCK);
+    return width + 20 * (width / BLOCK);
 }
 
 /// Each row of expert `expert`'s weight in `p` times `x`, plus its bias.
@@ -511,12 +507,10 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
             f32x4::splat(0.0),
         ];
         for let b of 0..<shape.blocks {
-            let at = 2 * BLOCK * b;
-            let [high_evens, high_odds, low_evens, low_odds] = [
+            let at = BLOCK * b;
+            let [x_evens, x_odds] = [
                 x.at(at),
                 x.at(at + BLOB),
-                x.at(at + BLOCK),
-                x.at(at + BLOCK + BLOB),
             ];
             let sums = x.sums(b);
             let x_scale = x.scale(b);
@@ -524,16 +518,7 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
             let scaled = |n: i32| -> f32x4 {
                 let offset = sums * i32x4::splat(zero_point(p, row + n as i64, b));
                 let scale = unchecked scales.load_at::<f32>(4 * (n * shape.blocks + b)) * x_scale;
-                return block_sum(
-                    p,
-                    block + n as i64 * blocks,
-                    high_evens,
-                    high_odds,
-                    low_evens,
-                    low_odds,
-                    offset,
-                    scale,
-                );
+                return block_sum(p, block + n as i64 * blocks, x_evens, x_odds, offset, scale);
             };
             s0 = s0 + scaled(0);
             s1 = s1 + scaled(1);
@@ -554,33 +539,24 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
 /// The rows a product runs together, sharing the reads of the activations.
 global ROWS_AT_ONCE: i32 = 4;
 
-/// Block `block` of `p`'s weight times the block of activations whose 15-bit
-/// values' halves `high_*` and `low_*` hold, `offset` taken off for the zero
-/// point, times `scale`: lanes that sum to it.
+/// Block `block` of `p`'s weight times the block of activations whose values
+/// at even and odd places `x_evens` and `x_odds` hold, `offset` taken off for
+/// the zero point, times `scale`: lanes that sum to it.
 fn block_sum(
     p: &HostProjection,
     block: i64,
-    high_evens: i8x16,
-    high_odds: i8x16,
-    low_evens: i8x16,
-    low_odds: i8x16,
+    x_evens: i8x16,
+    x_odds: i8x16,
     offset: i32x4,
     scale: f32,
 ) -> f32x4 {
     let packed = unchecked p.packed.load_at::<v128>(BLOB as i64 * block) as u8x16;
     let evens = (packed & u8x16::splat(15)) as i16x8;
     let odds = (packed >> 4) as i16x8;
-    // Each lane of a half's pairs sums 4 products of at most 128 · 15, which
-    // an i16 holds, so the halves widen to i32 only once.
-    let high = (high_evens as i16x8).relaxed_dot_i8x16_i7x16_s(&evens) + (high_odds as i16x8).relaxed_dot_i8x16_i7x16_s(
-        &odds,
-    );
-    let low = (low_evens as i16x8).relaxed_dot_i8x16_i7x16_s(&evens) + (low_odds as i16x8).relaxed_dot_i8x16_i7x16_s(
-        &odds,
-    );
-    let dot = (high as i32x4).dot_i16x8_s(&(i16x8::splat(128) as i32x4)) + (low as i32x4).dot_i16x8_s(
-        &(i16x8::splat(1) as i32x4),
-    );
+    // Each lane sums 4 products of at most 127 · 15, which an i16 holds, so
+    // the sums widen to i32 only once.
+    let sum = (x_evens as i16x8).relaxed_dot_i8x16_i7x16_s(&evens) + (x_odds as i16x8).relaxed_dot_i8x16_i7x16_s(&odds);
+    let dot = (sum as i32x4).dot_i16x8_s(&(i16x8::splat(1) as i32x4));
     return f32x4::convert_i32x4_s(dot - offset) * f32x4::splat(scale);
 }
 

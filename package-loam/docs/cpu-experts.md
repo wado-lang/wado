@@ -38,7 +38,7 @@ AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 | What                                                                  | Figure                                  |
 | --------------------------------------------------------------------- | --------------------------------------- |
 | One guest core, one product of i8 activations alone, DRAM             | 10.84 GB/s of stored bytes              |
-| One guest core, `cpu_experts.wado`'s whole expert, 15-bit activations | 4.68 GB/s                               |
+| One guest core, `cpu_experts.wado`'s whole expert, 8-bit activations  | 4.82 GB/s                               |
 | The same over workers, 40 experts each: 1, 4 and 8 workers            | 4.36, 16.52 and 28.71 GB/s              |
 | Host time of a write to a slot, one layer's `gate_up_proj` at once    | 3.96 GB/s                               |
 | A slot's copy out of host memory, the write's first step              | 16.5 GB/s                               |
@@ -60,9 +60,11 @@ AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 ```
 
 The replay covers 14 generated tokens. The first row timed one product's i8
-dot alone, without its zero point; i8 activations part from the
-decomposition by 0.9% on `experts_case`, past the 1e-4 a device's product is
-held to, so the kernel quantizes them to 15 bits. It reads the scales as the
+dot alone, without its zero point. The kernel quantizes the activations to 8
+bits a block, as llama.cpp's CPU products do: they part from the decomposition
+by up to 1% of the largest value on `experts_case`, past the 1e-4 a device's
+product is held to, as a batch's placement on a GPU makes an engine's results
+part. It reads the scales as the
 export stores them, f16, and widens them as it goes, as the host holds every
 expert once.
 
@@ -94,8 +96,9 @@ computing.
 ## The budget
 
 The target is llama.cpp's latency. At 5 GB the GPU lacks 19.2% of 96 picks,
-18.4 experts. At the 4.68 GB/s a whole expert runs at, one core computing them
-all takes 2.2 times as long as llama.cpp takes for a token, so one core cannot compute every miss: a step writes most of them
+18.4 experts. At the 4.82 GB/s a whole expert runs at, one core computing them
+all takes 2.1 times as long as llama.cpp takes for a token, so one core cannot
+compute every miss: a step writes most of them
 into slots, as the choice per expert below does. The GPU's own work overlaps
 what the host computes, so a token takes the longer of the two plus one round
 trip per layer.
@@ -140,9 +143,9 @@ trip per layer.
    picks' weights back, queues the held experts' products, computes the rest
    on the host while the device runs them, and adds them.
 4. The kernel. It is Wado on `core:simd`, in `cpu_experts.wado`; `Cpu` stays
-   the reference and keeps its speed. Activations are quantized to 15 bits per
-   block of 32, each split into two i8 halves that `relaxed_dot` multiplies
-   exactly, and four rows share each block's activations.
+   the reference and keeps its speed. Activations are quantized to i8 per
+   block of 32, once per row for every worker, which `relaxed_dot` multiplies
+   with the 4-bit weights, and four rows share each block's activations.
 5. Ahead of time. The TODO item Experts loaded ahead applies the next layer's
    router early. It then also tells the CPU which guest-held experts to warm
    and which file ranges to read.
