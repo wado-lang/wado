@@ -1923,12 +1923,14 @@ pub(super) fn ancestors<'e>(
     std::iter::successors(Some(node), |&n| engine.parent_of(n))
 }
 
-/// The `let` that binds `local` and the value it binds, where that `let` is the
-/// local's one version.
-pub(super) fn bound_once(engine: &mut Engine, local: u32) -> Option<(StmtId, Operand)> {
-    if !engine.local_has_one_version(local) {
-        return None;
-    }
+/// What `accept` makes of the `let` that binds `local` and the value it binds,
+/// where that `let` is the local's one version. `accept` runs first: asking for
+/// the one version walks the local's reads.
+pub(super) fn bound_once<T>(
+    engine: &mut Engine,
+    local: u32,
+    accept: impl FnOnce(&Engine, StmtId, Operand) -> Option<T>,
+) -> Option<T> {
     let def = engine.local_def(local)?;
     let StmtKind::Let {
         value: Some(value), ..
@@ -1936,7 +1938,8 @@ pub(super) fn bound_once(engine: &mut Engine, local: u32) -> Option<(StmtId, Ope
     else {
         return None;
     };
-    Some((def, value))
+    let accepted = accept(engine, def, value)?;
+    engine.local_has_one_version(local).then_some(accepted)
 }
 
 /// Build a `Local` read expression for `index`.

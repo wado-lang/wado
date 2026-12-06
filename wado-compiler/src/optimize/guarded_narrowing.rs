@@ -51,9 +51,10 @@ impl Rule for GuardedNarrowingRule {
                 let Some(local) = operand_local(e.body, x) else {
                     return false;
                 };
-                if !(e.local_has_one_version(local)
-                    && e.local_def(local)
-                        .is_none_or(|def| def_dominates(e, def, binding)))
+                if !(e
+                    .local_def(local)
+                    .is_none_or(|def| def_dominates(e, def, binding))
+                    && e.local_has_one_version(local))
                 {
                     return false;
                 }
@@ -173,19 +174,17 @@ struct Narrowing {
 /// parameter and widens it statements later.
 fn narrowing(e: &mut Engine, op: Operand, cast: ExprId) -> Option<Narrowing> {
     if let Some(local) = operand_local(e.body, op) {
-        let (def, value) = bound_once(e, local)?;
-        let cast_stmt = ancestors(e, NodeRef::Expr(cast)).find_map(|n| match n {
-            NodeRef::Stmt(s) => Some(s),
-            _ => None,
-        })?;
-        if !def_dominates(e, def, cast_stmt) {
-            return None;
-        }
-        let (x, narrow) = cast_parts(e, value)?;
-        return Some(Narrowing {
-            x,
-            narrow,
-            at: Some(def),
+        return bound_once(e, local, |e, def, value| {
+            let (x, narrow) = cast_parts(e, value)?;
+            let cast_stmt = ancestors(e, NodeRef::Expr(cast)).find_map(|n| match n {
+                NodeRef::Stmt(s) => Some(s),
+                _ => None,
+            })?;
+            def_dominates(e, def, cast_stmt).then_some(Narrowing {
+                x,
+                narrow,
+                at: Some(def),
+            })
         });
     }
     let (x, narrow) = cast_parts(e, op)?;

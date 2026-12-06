@@ -344,10 +344,7 @@ pub(super) fn run_peephole(instrs: &mut [WirInstr], null: &Nullability, types: &
         changed |= rewrite_everywhere(instrs, &mut try_fold_comparison);
         changed |= rewrite_everywhere(instrs, &mut |instr| try_eliminate_const_if(instr, null));
         changed |= rewrite_everywhere(instrs, &mut try_fold_const_branch);
-        changed |= rewrite_everywhere(instrs, &mut |instr| {
-            let folded = try_fold_eqz(instr);
-            try_negate_eqz_comparison(instr) || folded
-        });
+        changed |= rewrite_everywhere(instrs, &mut fold_comparison_forms);
         changed |= rewrite_everywhere(instrs, &mut try_fold_branchless_increment);
         changed |= rewrite_everywhere(instrs, &mut try_drop_mask);
         changed |= rewrite_everywhere(instrs, &mut try_fold_rotate);
@@ -695,12 +692,107 @@ fn try_fold_comparison(instr: &mut WirInstr) -> bool {
     }
 }
 
-/// Replace `I32Eq(expr, I32Const(0))` with `I32Eqz(expr)` (and i64 variant).
-/// Also replace `I32Ne(expr, I32Const(0))` with `I32Eqz(I32Eqz(expr))` — this
-/// is not done because it's not a win. Instead, only `== 0` patterns are folded.
+/// How a 64-bit operand holds a 32-bit value, exactly.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Widening {
+    SignExtended,
+    ZeroExtended,
+    Promoted,
+}
+
+fn widening_of(instr: &WirInstr) -> Option<Widening> {
+    match instr {
+        WirInstr::I64ExtendI32S(_) => Some(Widening::SignExtended),
+        WirInstr::I64ExtendI32U(_) => Some(Widening::ZeroExtended),
+        WirInstr::F64PromoteF32(_) => Some(Widening::Promoted),
+        _ => None,
+    }
+}
+
+/// Whether `instr` is a 32-bit value under `widening`: widened by it, or a
+/// constant it reproduces. Every NaN compares as any other does.
+fn widens_by(instr: &WirInstr, widening: Widening) -> bool {
+    match (instr, widening) {
+        (WirInstr::I64Const(c), Widening::SignExtended) => i32::try_from(*c).is_ok(),
+        (WirInstr::I64Const(c), Widening::ZeroExtended) => u32::try_from(*c).is_ok(),
+        (WirInstr::F64Const(c), Widening::Promoted) => c.is_nan() || f64::from(*c as f32) == *c,
+        _ => widening_of(instr) == Some(widening),
+    }
+}
+
+/// The 32-bit value an operand `widens_by` accepts holds.
+fn unwidened(instr: WirInstr) -> WirInstr {
+    match instr {
+        WirInstr::I64ExtendI32S(x) | WirInstr::I64ExtendI32U(x) | WirInstr::F64PromoteF32(x) => *x,
+        WirInstr::I64Const(c) => WirInstr::I32Const(c as i32),
+        WirInstr::F64Const(c) => WirInstr::F32Const(c as f32),
+        other => unreachable!("not a widened operand: {other:?}"),
+    }
+}
+
+/// Narrow a 64-bit comparison of two values widened from 32 bits the same way,
+/// a constant counting as either, to the 32-bit comparison of the values. A
+/// sign extension keeps both the signed and the unsigned order. A zero
+/// extension keeps the unsigned order, and its results are non-negative, so the
+/// signed order is that one too. A promotion keeps every value, NaN included.
+fn try_narrow_widened_comparison(instr: &mut WirInstr) -> bool {
+    use WirInstr as I;
+    type Compare = fn(Box<WirInstr>, Box<WirInstr>) -> WirInstr;
+    if let I::I64Eqz(x) = instr
+        && widening_of(x).is_some()
+    {
+        *instr = I::I32Eqz(Box::new(unwidened(std::mem::replace(x, I::Nop))));
+        return true;
+    }
+    // The 32-bit comparison under each widening, where one answers the same.
+    let (l, r, [sign, zero, promoted]): (_, _, [Option<Compare>; 3]) = match instr {
+        I::I64Eq(l, r) => (l, r, [Some(I::I32Eq), Some(I::I32Eq), None]),
+        I::I64Ne(l, r) => (l, r, [Some(I::I32Ne), Some(I::I32Ne), None]),
+        I::I64LtS(l, r) => (l, r, [Some(I::I32LtS), Some(I::I32LtU), None]),
+        I::I64LeS(l, r) => (l, r, [Some(I::I32LeS), Some(I::I32LeU), None]),
+        I::I64GtS(l, r) => (l, r, [Some(I::I32GtS), Some(I::I32GtU), None]),
+        I::I64GeS(l, r) => (l, r, [Some(I::I32GeS), Some(I::I32GeU), None]),
+        I::I64LtU(l, r) => (l, r, [Some(I::I32LtU), Some(I::I32LtU), None]),
+        I::I64LeU(l, r) => (l, r, [Some(I::I32LeU), Some(I::I32LeU), None]),
+        I::I64GtU(l, r) => (l, r, [Some(I::I32GtU), Some(I::I32GtU), None]),
+        I::I64GeU(l, r) => (l, r, [Some(I::I32GeU), Some(I::I32GeU), None]),
+        I::F64Eq(l, r) => (l, r, [None, None, Some(I::F32Eq)]),
+        I::F64Ne(l, r) => (l, r, [None, None, Some(I::F32Ne)]),
+        I::F64Lt(l, r) => (l, r, [None, None, Some(I::F32Lt)]),
+        I::F64Le(l, r) => (l, r, [None, None, Some(I::F32Le)]),
+        I::F64Gt(l, r) => (l, r, [None, None, Some(I::F32Gt)]),
+        I::F64Ge(l, r) => (l, r, [None, None, Some(I::F32Ge)]),
+        _ => return false,
+    };
+    let Some(widening) = widening_of(l).or_else(|| widening_of(r)) else {
+        return false;
+    };
+    if !widens_by(l, widening) || !widens_by(r, widening) {
+        return false;
+    }
+    let compare = match widening {
+        Widening::SignExtended => sign,
+        Widening::ZeroExtended => zero,
+        Widening::Promoted => promoted,
+    }
+    .expect("an operand widens only to its comparison's type");
+    let l = unwidened(std::mem::replace(l, I::Nop));
+    let r = unwidened(std::mem::replace(r, I::Nop));
+    *instr = compare(Box::new(l), Box::new(r));
+    true
+}
+
+/// The comparison folds that read only the comparison itself: `== 0` as an
+/// `eqz`, a widened comparison narrowed, an `eqz` of a comparison negated.
+fn fold_comparison_forms(instr: &mut WirInstr) -> bool {
+    let eqz = try_fold_eqz(instr);
+    let narrowed = try_narrow_widened_comparison(instr);
+    try_negate_eqz_comparison(instr) || narrowed || eqz
+}
+
+/// Replace `I32Eq(expr, I32Const(0))`, either way round, with `I32Eqz(expr)`
+/// (and the i64 variant). `!= 0` stays: `eqz(eqz(expr))` is no shorter.
 fn try_fold_eqz(instr: &mut WirInstr) -> bool {
-    // i32.eq(expr, 0) → i32.eqz(expr)
-    // i32.eq(0, expr) → i32.eqz(expr)
     match instr {
         WirInstr::I32Eq(l, r) => {
             if matches!(r.as_ref(), WirInstr::I32Const(0)) {
@@ -1549,12 +1641,13 @@ pub(super) fn fuse_remaining_local_tees(module: &mut WirPackage, exec: &Executor
     });
 }
 
-/// Fold each `eqz(comparison)` a forwarded or dropped local left, as a
-/// `!cond` over a CSE'd condition does once the condition lands in it.
-pub(super) fn negate_eqz_comparisons(module: &mut WirPackage, exec: &Executor) {
+/// Fold the comparisons a forwarded or dropped local left: an `eqz(comparison)`,
+/// as a `!cond` over a CSE'd condition does once the condition lands in it, and
+/// a 64-bit comparison of a local that held a widened 32-bit value.
+pub(super) fn fold_forwarded_comparisons(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
         if let Some(body) = func.body.as_mut() {
-            rewrite_everywhere(body, &mut try_negate_eqz_comparison);
+            rewrite_everywhere(body, &mut fold_comparison_forms);
         }
     });
 }
@@ -1802,6 +1895,17 @@ mod tests {
         let mut instr = WirInstr::I32Eqz(Box::new(WirInstr::I32Eqz(Box::new(lt))));
         assert!(try_negate_eqz_comparison(&mut instr));
         assert_matches!(instr, WirInstr::F32Lt(..));
+    }
+
+    #[test]
+    fn a_widened_test_for_zero_is_a_narrow_eqz() {
+        let widened = WirInstr::I64ExtendI32S(Box::new(local_get("x", WirType::I32)));
+        let mut instr = WirInstr::I64Eq(Box::new(widened), Box::new(WirInstr::I64Const(0)));
+        assert!(fold_comparison_forms(&mut instr));
+        let WirInstr::I32Eqz(x) = instr else {
+            panic!("expected an i32 eqz, got {instr:?}");
+        };
+        assert_matches!(*x, WirInstr::LocalGet { .. });
     }
 
     #[test]
