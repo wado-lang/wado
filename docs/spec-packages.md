@@ -729,7 +729,11 @@ declares, or one an inline git source names. Where the lock does not pin a
 package's git or registry dependency, the build resolves that package's
 dependencies, its dev-dependencies aside, afresh, as refreshing a lock would,
 except that each package the lock pins keeps its pin. It adds each package the
-lock does not pin yet to the lock, and warns that it refreshed the lock.
+lock does not pin yet to the lock, and warns that it refreshed the lock. A
+registry dependency the lock does not pin, but whose version the dependency
+cache holds whole (the component and the digest it was pulled by), takes the
+newest such version its requirement admits, and the lock records it the same
+way.
 
 A pin a manifest's `version` requirement has moved past pins nothing: the build
 resolves that package afresh, replaces the pin, and warns. A `ref` keeps the

@@ -194,8 +194,9 @@ every document version, and an editor request must never wait on one.
 
 The cache pins what the lock does not. Offline resolution takes the `wado.lock`
 entry where there is one, and otherwise the newest cached version the requirement
-admits. A project that ran `wado fetch` resolves in every tier without ever
-writing a lock.
+admits, held whole: the component and the digest it was pulled by. A project
+that ran `wado fetch` resolves in every tier, and records the version it took
+in the lock.
 
 The language server sits below both tiers. It resolves offline and hands its
 pinned-but-cold dependencies to a prefetcher, which `wado lsp` installs. The

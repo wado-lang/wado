@@ -25,6 +25,11 @@ pub fn registry_cache_relative(
     Some(format!("{dir}/{version}/component.wasm"))
 }
 
+/// Beside a cached registry component, the file holding the digest of the
+/// manifest it was pulled by: the `integrity` a lock records for that version.
+/// A version directory without it was not cached whole.
+pub const INTEGRITY_FILE: &str = "integrity";
+
 /// The cache-root-relative directory holding every cached version of one
 /// artifact. Listing it is how an offline resolution finds what is cached.
 #[must_use]

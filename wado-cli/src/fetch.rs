@@ -18,12 +18,11 @@ use crate::args::{self, CliExit};
 use crate::build_dep::{
     fetch_build_dependencies, locked_generator_versions, resolve_build_dependencies,
 };
-use crate::cache::{component_path, generator_path};
+use crate::cache::generator_path;
+use crate::dep_component::pull_component;
 use crate::git::materialize_package;
 use crate::manifest::LockScope;
-use crate::oci;
 use crate::update::resolve_scope;
-use wado_host::atomic_write::write_atomic;
 use wado_host::sync::joined;
 use wado_lsp::host::discovery::Disk;
 use wado_manifest::Manifest;
@@ -64,22 +63,10 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
         if package.integrity.is_some() {
             let (registry_url, coordinate, _name) = split_registry_id(&package.id)
                 .ok_or_else(|| CliExit::error(format!("unexpected lock id {:?}", package.id)))?;
-            let out = component_path(registry_url, coordinate, &package.version)
+            let out = pull_component(registry_url, coordinate, &package.version)
+                .await
                 .map_err(CliExit::error)?;
-            if !out.is_file() {
-                let reference = oci::reference(registry_url, coordinate, &package.version)
-                    .map_err(|e| CliExit::error(format!("{}: {e}", package.id)))?;
-                let bytes = oci::pull_component(&reference).await.map_err(|e| {
-                    CliExit::error(format!("fetching {coordinate}@{}: {e}", package.version))
-                })?;
-                write_atomic(&out, &bytes)
-                    .map_err(|e| CliExit::error(format!("writing {}: {e}", out.display())))?;
-            }
-            eprintln!(
-                "Fetched {coordinate}@{} → {}",
-                package.version,
-                out.display()
-            );
+            eprintln!("Fetched {coordinate}@{} → {out}", package.version);
             count += 1;
         } else if let Some(sha) = &package.resolved_ref {
             let url = package

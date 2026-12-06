@@ -9,6 +9,8 @@ use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Mutex;
 
+use indexmap::IndexMap;
+use wado_manifest::cache::INTEGRITY_FILE;
 use wado_manifest::dependency::{
     RegistryComponentNeed, admits, best_matching_version, git_lock_id, git_pins,
     registry_component_needs_locked, registry_lock_id, registry_pins as locked_registry_pins,
@@ -384,9 +386,13 @@ pub fn registry_component_needs(
     lock: &RootLock,
 ) -> Vec<Result<RegistryComponentNeed, (String, String)>> {
     match lock.get() {
-        Ok(lock) => {
-            let locked = registry_pins(manifest, lock);
-            registry_component_needs_locked(manifest, &locked, cache_root().as_deref())
+        Ok(file) => {
+            let root = cache_root();
+            let mut pins = admitted_registry_pins(manifest, file);
+            let cached = cached_pins(manifest, &pins, root.as_deref());
+            pins.extend(cached.iter().map(|p| (p.id.clone(), p.version.clone())));
+            lock.add_resolved(cached);
+            registry_component_needs_locked(manifest, &pins, root.as_deref())
         }
         Err(reason) => manifest
             .dependencies
@@ -397,12 +403,13 @@ pub fn registry_component_needs(
     }
 }
 
-/// `lock id -> version` for every registry dependency: the `wado.lock` pins
-/// first, then the warm cache for whatever the lock leaves out, so a project
-/// that ran `wado fetch` and never wrote a lock still resolves (issue #2059).
-fn registry_pins(manifest: &Manifest, lock: Option<&LockFile>) -> BTreeMap<String, String> {
+/// `lock id -> version` for every registry dependency `wado.lock` pins and the
+/// manifest still admits: a pin the manifest has moved past pins nothing.
+fn admitted_registry_pins(
+    manifest: &Manifest,
+    lock: Option<&LockFile>,
+) -> BTreeMap<String, String> {
     let mut locked = lock.map(locked_registry_pins).unwrap_or_default();
-    // A pin the manifest has moved past pins nothing.
     for dep in manifest.dependencies.values() {
         if let DependencySource::Registry {
             registry, package, ..
@@ -416,19 +423,22 @@ fn registry_pins(manifest: &Manifest, lock: Option<&LockFile>) -> BTreeMap<Strin
             locked.remove(&id);
         }
     }
-    pins_with_cached(manifest, locked, cache_root().as_deref())
+    locked
 }
 
-/// [`registry_pins`] with the lock pins and the cache root supplied, so the
-/// cache scan is testable without an environment.
-fn pins_with_cached(
+/// A lock entry for each registry dependency `pins` leaves out that the cache
+/// under `cache_root` holds a version of, the newest the requirement admits,
+/// so a project that ran `wado fetch` and never wrote a lock resolves offline
+/// and records what it used (issue #2059).
+fn cached_pins(
     manifest: &Manifest,
-    mut pins: BTreeMap<String, String>,
+    pins: &BTreeMap<String, String>,
     cache_root: Option<&Path>,
-) -> BTreeMap<String, String> {
+) -> Vec<LockedPackage> {
     let Some(root) = cache_root else {
-        return pins;
+        return Vec::new();
     };
+    let mut cached_pins = Vec::new();
     for dep in manifest.dependencies.values() {
         let DependencySource::Registry {
             registry,
@@ -450,23 +460,38 @@ fn pins_with_cached(
             continue;
         };
         let cached = cached_versions(&root.join(dir));
-        if let Some(best) = best_matching_version(version, cached.iter().map(String::as_str)) {
-            pins.insert(id, best);
+        if let Some(best) = best_matching_version(version, cached.keys().map(String::as_str)) {
+            let integrity = cached[&best].clone();
+            cached_pins.push(LockedPackage {
+                id,
+                version: best,
+                url: None,
+                resolved_ref: None,
+                directory: None,
+                integrity: Some(integrity),
+                dev: false,
+                world: IndexMap::new(),
+                deps: Vec::new(),
+            });
         }
     }
-    pins
+    cached_pins
 }
 
-/// The version directories under one artifact's cache directory that hold a
-/// component — a half-populated directory is not a version that resolves.
-fn cached_versions(dir: &Path) -> Vec<String> {
+/// `version -> integrity` for the version directories under one artifact's
+/// cache directory that were cached whole: a component, and the digest it was
+/// pulled by.
+fn cached_versions(dir: &Path) -> BTreeMap<String, String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
+        return BTreeMap::new();
     };
     entries
         .filter_map(Result::ok)
         .filter(|e| e.path().join("component.wasm").is_file())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter_map(|e| {
+            let integrity = std::fs::read_to_string(e.path().join(INTEGRITY_FILE)).ok()?;
+            Some((e.file_name().to_string_lossy().into_owned(), integrity))
+        })
         .collect()
 }
 
@@ -1109,22 +1134,33 @@ mod tests {
             let dir = tmp.path().join("ghcr.io/wado-lang/marl").join(version);
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("component.wasm"), b"\0asm").unwrap();
+            std::fs::write(dir.join(INTEGRITY_FILE), format!("sha256:{version}")).unwrap();
         }
         tmp
+    }
+
+    /// `(version, integrity)` of each cached pin for `requirement` beside `locked`.
+    fn cached(
+        requirement: &str,
+        locked: &BTreeMap<String, String>,
+        cache: &tempfile::TempDir,
+    ) -> Vec<(String, Option<String>)> {
+        cached_pins(
+            &manifest_with_registry_dep(requirement),
+            locked,
+            Some(cache.path()),
+        )
+        .into_iter()
+        .map(|p| (p.version, p.integrity))
+        .collect()
     }
 
     #[test]
     fn a_fetched_dependency_pins_from_the_cache_without_a_lock() {
         let cache = cache_with(&["0.1.0", "0.1.2"]);
-        let pins = pins_with_cached(
-            &manifest_with_registry_dep("^0.1"),
-            BTreeMap::default(),
-            Some(cache.path()),
-        );
         assert_eq!(
-            pins.get("registry+oci://ghcr.io/wado-lang:marl")
-                .map(String::as_str),
-            Some("0.1.2"),
+            cached("^0.1", &BTreeMap::new(), &cache),
+            [("0.1.2".to_string(), Some("sha256:0.1.2".to_string()))]
         );
     }
 
@@ -1135,27 +1171,26 @@ mod tests {
             "registry+oci://ghcr.io/wado-lang:marl".to_string(),
             "0.1.0".to_string(),
         )]);
-        let pins = pins_with_cached(
-            &manifest_with_registry_dep("^0.1"),
-            locked,
-            Some(cache.path()),
-        );
-        assert_eq!(
-            pins.get("registry+oci://ghcr.io/wado-lang:marl")
-                .map(String::as_str),
-            Some("0.1.0"),
-        );
+        assert_eq!(cached("^0.1", &locked, &cache), []);
     }
 
     #[test]
     fn a_cached_version_outside_the_requirement_does_not_pin() {
         let cache = cache_with(&["0.2.0"]);
-        let pins = pins_with_cached(
-            &manifest_with_registry_dep("^0.1"),
-            BTreeMap::default(),
-            Some(cache.path()),
-        );
-        assert!(pins.is_empty(), "{pins:?}");
+        assert_eq!(cached("^0.1", &BTreeMap::new(), &cache), []);
+    }
+
+    #[test]
+    fn a_version_cached_without_its_digest_does_not_pin() {
+        let cache = cache_with(&["0.1.2"]);
+        std::fs::remove_file(
+            cache
+                .path()
+                .join("ghcr.io/wado-lang/marl/0.1.2")
+                .join(INTEGRITY_FILE),
+        )
+        .unwrap();
+        assert_eq!(cached("^0.1", &BTreeMap::new(), &cache), []);
     }
 
     #[test]

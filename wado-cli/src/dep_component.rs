@@ -21,6 +21,7 @@
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
 use wado_lsp::host::discovery::RootLock;
+use wado_manifest::cache::INTEGRITY_FILE;
 use wado_manifest::{LockedPackage, Manifest, check_git_directory};
 
 use crate::cache::component_path;
@@ -462,14 +463,20 @@ pub async fn pull_component(
     version: &str,
 ) -> Result<String, String> {
     let out_path = component_path(registry_url, coordinate, version)?;
-    if !out_path.is_file() {
+    let integrity_path = out_path.with_file_name(INTEGRITY_FILE);
+    // The digest is written last: a version without one was not cached whole.
+    if !integrity_path.is_file() {
         let reference = oci::reference(registry_url, coordinate, version)
             .map_err(|e| format!("{coordinate}@{version}: {e}"))?;
-        let bytes = oci::pull_component(&reference)
-            .await
-            .map_err(|e| format!("fetching {coordinate}@{version}: {e}"))?;
-        write_atomic(&out_path, &bytes)
-            .map_err(|e| format!("writing {}: {e}", out_path.display()))?;
+        let fetching = |e: anyhow::Error| format!("fetching {coordinate}@{version}: {e}");
+        let integrity = oci::manifest_digest(&reference).await.map_err(fetching)?;
+        if !out_path.is_file() {
+            let bytes = oci::pull_component(&reference).await.map_err(fetching)?;
+            write_atomic(&out_path, &bytes)
+                .map_err(|e| format!("writing {}: {e}", out_path.display()))?;
+        }
+        write_atomic(&integrity_path, integrity.as_bytes())
+            .map_err(|e| format!("writing {}: {e}", integrity_path.display()))?;
     }
     // The cache path is already absolute (rooted at $WADO_ROOT/$HOME); no
     // canonicalize needed, which also avoids a syscall on the warm-cache path.

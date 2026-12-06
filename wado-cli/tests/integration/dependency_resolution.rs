@@ -100,8 +100,8 @@ export fn run() with Stdout {
 
 /// A registry dependency that `wado fetch` warmed but no `wado.lock` pins is
 /// resolved from the cache by every tier — the build one (`run`, `check`) and
-/// the offline one (`query`). Before, only the build tier resolved it and
-/// `check` reported a lockfile nothing else asked for (issue #2059).
+/// the offline one (`query`) — and the version the cache holds is recorded in
+/// the lock, as a resolution would be (issue #2059).
 #[test]
 fn a_cached_registry_dependency_resolves_without_a_lock() {
     let tmp = tempfile::tempdir().unwrap();
@@ -126,6 +126,7 @@ fn a_cached_registry_dependency_resolves_without_a_lock() {
     let cached = cache.join("ghcr.io/acme/demo-lib/0.1.2");
     fs::create_dir_all(&cached).unwrap();
     fs::copy(lib.join("build/lib.wasm"), cached.join("component.wasm")).unwrap();
+    fs::write(cached.join("integrity"), "sha256:0123").unwrap();
 
     let app = root.join("app");
     fs::create_dir_all(app.join("src")).unwrap();
@@ -158,18 +159,36 @@ export fn run() with Stdout {
 "#,
     )
     .unwrap();
-    assert!(!app.join("wado.lock").exists());
-
+    let pinned = "version = \"0.1.2\"\nintegrity = \"sha256:0123\"";
     for args in [
         vec!["run", "src/main.wado"],
         vec!["check", "src/main.wado"],
         vec!["query", "diagnostics", "src/main.wado"],
     ] {
-        wado_in(&app)
-            .env("WADO_ROOT", &cache)
-            .args(&args)
-            .assert()
-            .success();
+        // No lock, and a lock pinning a version the requirement moved past.
+        for lock in [None, Some("0.0.9")] {
+            match lock {
+                Some(version) => fs::write(
+                    app.join("wado.lock"),
+                    format!(
+                        "deps-hash = \"\"\n\n[[package]]\n\
+                         id = \"registry+oci://ghcr.io/acme:demo-lib\"\n\
+                         version = \"{version}\"\nintegrity = \"sha256:old\"\ndeps = []\n"
+                    ),
+                )
+                .unwrap(),
+                None => {
+                    let _ = fs::remove_file(app.join("wado.lock"));
+                }
+            }
+            wado_in(&app)
+                .env("WADO_ROOT", &cache)
+                .args(&args)
+                .assert()
+                .success();
+            let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+            assert!(lock.contains(pinned), "{args:?}: {lock}");
+        }
     }
 }
 
