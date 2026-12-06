@@ -332,7 +332,21 @@ impl Backend for WebGpuBackend {
     }
 
     fn written(&mut self, pool: &mut Any<WebGpuBackend>, slot: i32, row: HostWeight) with (GpuQueue, GpuBuffer) {
-        self.written_slot(on_device(pool).unwrap(), slot, &row);
+        let pool = *on_device(pool).unwrap();
+        self.written_slot(&pool, slot, &row);
+    }
+
+    fn reading(
+        &mut self,
+        values: &List<Any<WebGpuBackend>>,
+    ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let mut views: List<DeviceTensor> = [];
+        for let v of values {
+            if let Some(d) = on_device(v) {
+                views.push(*d);
+            }
+        }
+        self.read_together(&views);
     }
 
     fn experts_on_host(&mut self, quantized: &Quantized) -> Option<&mut ExpertsOnHost> {

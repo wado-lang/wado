@@ -586,6 +586,10 @@ pub affine struct WebGpuBackend {
     timestamps: bool,
     profiler: Option<Profiler>,
     read_backs: i32,
+    /// What the last read back read, each view's values, until a command or a
+    /// write may change them: a host step reads its operands in one wait, and
+    /// the kernels after it read them again.
+    read: List<[DeviceTensor, List<f32>]>,
     dispatches: i32,
     bind_groups: i32,
     replays: i32,
@@ -779,6 +783,7 @@ impl WebGpuBackend {
             timestamps,
             profiler: null,
             read_backs: 0,
+            read: [],
             dispatches: 0,
             bind_groups: 0,
             replays: 0,
@@ -1295,6 +1300,8 @@ impl WebGpuBackend {
     /// `&self` and so cannot keep it.
     fn reserved(&mut self, count: i32, kept: bool) -> i32 with (GpuDevice, GpuQueue, GpuBuffer) {
         self.taping = null;
+        // A spare buffer reserved again may be one a read view is of.
+        self.read = [];
         // A write reaches the device ahead of the commands not yet submitted,
         // which may read a buffer a program's calls own.
         return if kept { self.allocated(count, true) } else { self.pass_buffer(count) };
@@ -1493,7 +1500,8 @@ impl WebGpuBackend {
     /// Writes `row` over the slot `slot` of the pool `pool` laid as `pooled`
     /// lays one: packed elements as the checkpoint stores them, any other as
     /// the f32 holding it.
-    internal fn written_slot(&self, pool: &DeviceTensor, slot: i32, row: &HostWeight) with (GpuQueue, GpuBuffer) {
+    internal fn written_slot(&mut self, pool: &DeviceTensor, slot: i32, row: &HostWeight) with (GpuQueue, GpuBuffer) {
+        self.read = [];
         let width = row.count();
         assert width * pool.extents[0] == element_count(&pool.extents), "a row fills one slot of the pool";
         let start = slot * width;
@@ -1606,29 +1614,58 @@ impl WebGpuBackend {
         &mut self,
         t: &DeviceTensor,
     ) -> List<f32> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
-        let count = element_count(&t.extents);
-        if count == 0 {
-            return [];
+        self.taping = null;
+        for let [view, values] of &self.read {
+            if view == t {
+                return *values;
+            }
+        }
+        self.read_together(&[*t]);
+        return self.read[0].1;
+    }
+
+    /// Reads `ts` back in one wait, and keeps each view's values in `read`
+    /// for the reads after it until a command or a write may change them.
+    internal fn read_together(
+        &mut self,
+        ts: &List<DeviceTensor>,
+    ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        self.taping = null;
+        // A copy to make a view whole is a command, which empties `read`, so
+        // every copy is made before anything is read.
+        let wholes: List<DeviceTensor> = (*ts).into_iter().map(|t| self.materialized(&t)).collect();
+        self.flush();
+        let counts: List<i32> = (*ts).into_iter().map(|t| element_count(&t.extents)).collect();
+        let total = counts.into_iter().fold(0, |n, c| n + c);
+        let mut read: List<[DeviceTensor, List<f32>]> = [];
+        if total == 0 {
+            for let t of *ts {
+                read.push([t, []]);
+            }
+            self.read = read;
+            return;
         }
         self.read_backs += 1;
-        self.taping = null;
-        let whole = self.materialized(t);
-        self.flush();
-        let size = byte_size(count);
         let readback = self.device.create_buffer(GpuBufferDescriptor {
-            size,
+            size: byte_size(total),
             usage: GpuBufferUsage::MapRead | GpuBufferUsage::CopyDst,
             mapped_at_creation: null,
             label: null,
         });
         let encoder = self.device.create_command_encoder(Option::Some(GpuCommandEncoderDescriptor { label: null }));
-        encoder.copy_buffer_to_buffer(
-            self.buffer(whole.slot),
-            Option::Some(bytes_of(whole.offset)),
-            &readback,
-            null,
-            Option::Some(size),
-        );
+        let mut at = 0;
+        for let [i, whole] of wholes.into_iter().enumerate() {
+            if counts[i] > 0 {
+                encoder.copy_buffer_to_buffer(
+                    self.buffer(whole.slot),
+                    Option::Some(bytes_of(whole.offset)),
+                    &readback,
+                    Option::Some(bytes_of(at)),
+                    Option::Some(byte_size(counts[i])),
+                );
+            }
+            at += counts[i];
+        }
         let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
         self.queue.submit([&commands]);
         self.queue.on_submitted_work_done().wait();
@@ -1639,7 +1676,13 @@ impl WebGpuBackend {
         let Ok(bytes) = readback.get_mapped_range_get_with_copy(null, null) else {
             panic("loam: a mapped device buffer gave no bytes");
         };
-        return List::<f32>::from_le_bytes(bytes as ByteList)[0..<count].to_list();
+        let values = List::<f32>::from_le_bytes(bytes as ByteList);
+        let mut from = 0;
+        for let [i, t] of (*ts).into_iter().enumerate() {
+            read.push([t, values[from..<from + counts[i]].to_list()]);
+            from += counts[i];
+        }
+        self.read = read;
     }
 
     /// Submits every command recorded.
@@ -1823,6 +1866,7 @@ impl WebGpuBackend {
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroup, GpuComputePassEncoder) {
         let [x, y, z] = groups;
         self.dispatches += 1;
+        self.read = [];
         let cached = self.groups.get_mut(at);
         cached.used = self.passes;
         if self.recording.is_empty() {
@@ -3189,6 +3233,7 @@ impl Holds for WebGpuBackend {
     /// since finding those walks every launch.
     fn begin(&mut self) with (GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBindGroup, GpuBuffer) {
         self.flush();
+        self.read = [];
         self.parameters = null;
         let mut dropped = HashSet::<i32>::new();
         while let Some(s) = self.spare.pop() {

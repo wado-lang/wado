@@ -124,7 +124,7 @@ pub fn mixture_of_experts<affine G: Graph, E: Float, In, T, X, S, N, P, Blocks, 
         projection_of::<G, E, S, H, P2, Blocks2, Z2>(g, down, down_scales, down_bias, down_zero_points),
     ];
     let routing = routed::<G, E, T, X>(g, router, experts);
-    let held = held_experts(g, &routing.picks, g.extents_of(up)[0], pool, experts);
+    let held = held_experts(g, &routing, &rows, g.extents_of(up)[0], pool, experts);
     let result = g.expert_mixture::<E>(&rows, &routing, &held, &ffn, experts);
     return g.reshape(&g.convert::<f32, E, [Picked, Hidden]>(&result), extents);
 }
@@ -183,12 +183,15 @@ impl<affine G: Graph> Held<G> {
     }
 }
 
-/// The experts `picks` reach and their slots: each in its own where the pools
-/// are the layer's own, else what the host step `experts.step` answers once it
-/// has put them in.
+/// The experts `routing` picks and their slots: each in its own where the
+/// pools are the layer's own, else what the host step `experts.step` answers
+/// once it has put them in. The step reads the picks, then the `rows` and the
+/// picks' weights that a backend computing an expert on the host reads after
+/// it.
 fn held_experts<affine G: Graph>(
     g: &mut G,
-    picks: &G::Tensor<i64, [Tokens, ExpertPicks]>,
+    routing: &Routing<G>,
+    rows: &G::Tensor<f32, [Picked, Hidden]>,
     slots: i32,
     pool: i32,
     experts: &Experts,
@@ -201,7 +204,11 @@ fn held_experts<affine G: Graph>(
     assert pool < slots, "shared pools hold one layer's experts and more";
     let fetched = g.fetched(
         experts.step,
-        &[Any::I64(g.relabeled::<i64, [Tokens, ExpertPicks], Untyped>(picks))],
+        &[
+            Any::I64(g.relabeled::<i64, [Tokens, ExpertPicks], Untyped>(&routing.picks)),
+            Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(rows)),
+            Any::F32(g.relabeled::<f32, [Tokens, ExpertPicks], Untyped>(&routing.weights)),
+        ],
         &[
             [ElementKind::I64, column],
             [ElementKind::I64, column],
