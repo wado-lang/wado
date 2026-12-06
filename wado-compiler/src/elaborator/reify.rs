@@ -26,8 +26,8 @@ use crate::name::{
     CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, TypeHead,
     contract_owner_name, global_init_function, global_name, unchecked_twin_name,
 };
-use crate::ownership::{self, BodyFacts as _, Modes};
 use crate::symbol::SymbolTable;
+use crate::tir_ownership;
 use crate::tir::{
     self as tir, CallArg, GlobalInit, GlobalRole, InstancePattern, LetStorage, LocalFrame,
     ResolvedType, TirBinaryOp, TirBlock, TirEnum, TirEnumCase, TirExpr, TirExprKind, TirFlags,
@@ -616,9 +616,9 @@ pub(crate) struct Reify<'a> {
     /// The probe ids of code reify emits no instance of: a tuple `for-of` body
     /// over no elements.
     pub(crate) probes_without_instance: IndexSet<u32>,
-    /// The ownership of the body being reified, which says what
-    /// [`Self::reify_expr`] marks `Move`. `None` outside a body.
-    pub(crate) body_ownership: Option<Rc<BodyOwnership>>,
+    /// The `affine` type parameters of the body being reified, which decide
+    /// what is move-only in it. `None` outside a body.
+    pub(crate) body_affine_params: Option<Rc<[TypeId]>>,
     /// The modules reify leaves out. See [`Self::copying_from`].
     pub(crate) left_out: &'a IndexSet<ModuleSource>,
     /// Whether the code reified so far copies text from one of them.
@@ -627,79 +627,6 @@ pub(crate) struct Reify<'a> {
     /// copy, so it declares nothing the module emits: its walk kept no local
     /// item, and a template type only it mints has no use.
     in_trait_frame: bool,
-}
-
-/// What decides the places a body moves.
-pub(crate) struct BodyOwnership {
-    modes: Modes,
-    affine_params: Vec<tir::TypeId>,
-}
-
-/// [`ownership::BodyFacts`] as reify reads them, through the active tuple
-/// `for-of` overlays: an element's types decide whether a place in the body
-/// moves.
-struct ReifyFacts<'r, 'a> {
-    reify: &'r Reify<'a>,
-    affine_params: &'r [tir::TypeId],
-}
-
-// Ownership reads the recorded type itself: a value holding an `Option<!>`
-// moves as the type it widens to does.
-impl ownership::BodyFacts for ReifyFacts<'_, '_> {
-    fn consumes_receiver(&self, call: AstId) -> bool {
-        self.reify
-            .ann_method_dispatch(call)
-            .is_some_and(|dispatch| dispatch.consumes_self)
-    }
-
-    fn indexes_tuple(&self, base: &ast::Expr) -> bool {
-        self.reify
-            .ann_recorded_expression_type(base.id())
-            .is_some_and(|ty| {
-                let tt = self.reify.tysys.type_table.borrow();
-                tt.is_tuple(tt.peel_refs(ty))
-            })
-    }
-
-    fn is_affine(&self, expr: AstId) -> bool {
-        self.reify
-            .ann_recorded_expression_type(expr)
-            .is_some_and(|ty| self.reify.tysys.is_affine(ty, self.affine_params))
-    }
-
-    fn is_mut_ref(&self, expr: AstId) -> bool {
-        self.reify
-            .ann_recorded_expression_type(expr)
-            .is_some_and(|ty| self.reify.tysys.type_table.borrow().represents_mut_ref(ty))
-    }
-
-    fn names_variable(&self, ident: &ast::IdentExpr) -> bool {
-        // Read the references of the module `ident` was written in, as
-        // `Elaborator::home_module` does: reify replays a trait default body
-        // outside its own module.
-        let sem = self
-            .reify
-            .tysys
-            .trait_env
-            .parse_modules()
-            .module_of_space(ident.id.space())
-            .map_or(self.reify.sem, |module| {
-                &self.reify.all_module_semantics[module]
-            });
-        sem.bindings.references.get(&ident.id).is_some_and(|def| {
-            sem.bindings
-                .local_symbols
-                .get(def)
-                .or_else(|| self.reify.symbols.get(def))
-                .is_some_and(ownership::is_variable)
-        })
-    }
-
-    fn walks_in_place(&self, for_of: AstId) -> bool {
-        self.reify
-            .ann_for_of_iterator(for_of)
-            .is_some_and(|info| info.in_place.is_some())
-    }
 }
 
 /// Call site captured for location literals in defaults.
@@ -767,88 +694,59 @@ impl<'a> Reify<'a> {
             marks: None,
             probes_emitted: IndexSet::default(),
             probes_without_instance: IndexSet::default(),
-            body_ownership: None,
+            body_affine_params: None,
             left_out,
             copied_left_out: false,
             in_trait_frame: false,
         }
     }
 
-    /// Run `reify` over `body`, a function's or a test's, with the places it
-    /// moves known. `affine_params` are its `affine` type parameters.
-    fn with_body_ownership(
+    /// Reify a body, a function's or a test's, and mark what it moves.
+    /// `affine_params` are its `affine` type parameters.
+    fn reify_owning_body(
         &mut self,
-        body: &ast::Block,
-        affine_params: Vec<tir::TypeId>,
+        affine_params: Vec<TypeId>,
         reify: impl FnOnce(&mut Self) -> TirBlock,
     ) -> TirBlock {
-        let block = self.with_ownership(
-            affine_params.clone(),
-            |facts| ownership::body_modes(body, facts),
-            reify,
-        );
-        let is_affine = |ty| self.tysys.is_affine(ty, &affine_params);
-        let is_mut_ref = |ty| self.tysys.type_table.borrow().represents_mut_ref(ty);
-        let is_shared_ref = |ty| {
-            self.tysys.type_table.borrow().represented_ref_kind(ty)
-                == Some(RefKind::ImmutableReference)
-        };
-        let borrows_fields =
-            |ty| self.tysys.type_table.borrow().template_shape_of_type(ty).is_some();
-        let is_index =
-            |f: &FunctionRef| is_index_accessor(f, self.tysys.type_table.borrow().compiler_items());
-        crate::tir_ownership::differential::block(
-            &format!(
-                "{} {}",
-                self.tysys
-                    .trait_env
-                    .parse_modules()
-                    .module_of_span(body.span, &self.current_module_source)
-                    .source_path(),
-                body.span.location()
-            ),
-            &block,
-            &crate::tir_ownership::Facts {
-                is_index: &is_index,
-                is_mut_ref: &is_mut_ref,
-                is_shared_ref: &is_shared_ref,
-                borrows_fields: &borrows_fields,
-                is_affine: &is_affine,
-            },
-        );
+        let (mut block, affine_params) = self.with_affine_params(affine_params, reify);
+        self.with_ownership_facts(&affine_params, |facts| {
+            tir_ownership::mark_body(&mut block, facts);
+        });
         block
     }
 
-    /// [`Self::with_body_ownership`] for one element of a tuple `for-of`: its
-    /// overlay holds the types and dispatches that decide which places of
-    /// `body` move, and the enclosing body's walk saw none of them.
-    fn with_element_ownership(
-        &mut self,
-        body: &ast::Block,
-        reify: impl FnOnce(&mut Self) -> TirBlock,
-    ) -> TirBlock {
-        let affine_params = self
-            .body_ownership
-            .as_ref()
-            .expect("a tuple `for-of` is reified inside a body")
-            .affine_params
-            .clone();
-        self.with_body_ownership(body, affine_params, reify)
+    /// [`Self::reify_owning_body`] for an expression evaluated where no body
+    /// is: a parameter's default in its holder, a global's initializer.
+    fn reify_owning_expr(&mut self, reify: impl FnOnce(&mut Self) -> TirExpr) -> TirExpr {
+        let (mut expr, affine_params) = self.with_affine_params(Vec::new(), reify);
+        self.with_ownership_facts(&affine_params, |facts| {
+            tir_ownership::mark_expr(&mut expr, facts);
+        });
+        expr
     }
 
-    /// [`Self::with_body_ownership`] for an expression reified where no body
-    /// is: a default, a global's initializer, an associated constant.
-    fn with_expr_ownership(
+    fn with_affine_params<R>(
         &mut self,
-        expr: &ast::Expr,
-        reify: impl FnOnce(&mut Self) -> TirExpr,
-    ) -> TirExpr {
-        let tir = self.with_ownership(
-            Vec::new(),
-            |facts| ownership::expr_modes(expr, facts),
+        affine_params: Vec<TypeId>,
+        reify: impl FnOnce(&mut Self) -> R,
+    ) -> (R, Rc<[TypeId]>) {
+        let affine_params: Rc<[TypeId]> = affine_params.into();
+        let reified = util::replaced(
+            self,
+            |this| &mut this.body_affine_params,
+            Some(Rc::clone(&affine_params)),
             reify,
-        );
-        let is_affine = |ty| self.tysys.is_affine(ty, &[]);
+        )
+        .0;
+        (reified, affine_params)
+    }
+
+    fn with_ownership_facts(
+        &self,
+        affine_params: &[TypeId],
+        mark: impl FnOnce(&tir_ownership::Facts<'_>),
+    ) {
+        let is_affine = |ty| self.tysys.is_affine(ty, affine_params);
         let is_mut_ref = |ty| self.tysys.type_table.borrow().represents_mut_ref(ty);
         let is_shared_ref = |ty| {
             self.tysys.type_table.borrow().represented_ref_kind(ty)
@@ -858,92 +756,21 @@ impl<'a> Reify<'a> {
             |ty| self.tysys.type_table.borrow().template_shape_of_type(ty).is_some();
         let is_index =
             |f: &FunctionRef| is_index_accessor(f, self.tysys.type_table.borrow().compiler_items());
-        crate::tir_ownership::differential::expr(
-            &format!(
-                "{} {}",
-                self.tysys
-                    .trait_env
-                    .parse_modules()
-                    .module_of_span(expr.span(), &self.current_module_source)
-                    .source_path(),
-                expr.span().location()
-            ),
-            &tir,
-            &crate::tir_ownership::Facts {
-                is_index: &is_index,
-                is_mut_ref: &is_mut_ref,
-                is_shared_ref: &is_shared_ref,
-                borrows_fields: &borrows_fields,
-                is_affine: &is_affine,
-            },
-        );
-        tir
-    }
-
-    fn with_ownership<R>(
-        &mut self,
-        affine_params: Vec<tir::TypeId>,
-        walk: impl FnOnce(&ReifyFacts<'_, 'a>) -> Modes,
-        reify: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        let modes = walk(&ReifyFacts {
-            reify: self,
-            affine_params: &affine_params,
+        mark(&tir_ownership::Facts {
+            is_index: &is_index,
+            is_mut_ref: &is_mut_ref,
+            is_shared_ref: &is_shared_ref,
+            borrows_fields: &borrows_fields,
+            is_affine: &is_affine,
         });
-        let ownership = Some(Rc::new(BodyOwnership {
-            modes,
-            affine_params,
-        }));
-        util::replaced(self, |this| &mut this.body_ownership, ownership, reify).0
     }
 
-    /// Answer `ask` about the body being reified; outside one, nothing moves.
-    fn ask_ownership(&self, ask: impl FnOnce(&Modes, &ReifyFacts<'_, 'a>) -> bool) -> bool {
-        self.body_ownership.as_ref().is_some_and(|body| {
-            ask(
-                &body.modes,
-                &ReifyFacts {
-                    reify: self,
-                    affine_params: &body.affine_params,
-                },
-            )
-        })
-    }
-
-    /// Whether `expr` is a place the body being reified moves.
-    fn moves(&self, expr: &ast::Expr) -> bool {
-        self.ask_ownership(|modes, facts| modes.moves(expr, facts))
-    }
-
-    /// Whether `expr` is a temporary a `let` of the body being reified keeps
-    /// borrowed.
-    fn extends(&self, expr: &ast::Expr) -> bool {
-        self.ask_ownership(|modes, _| modes.extended(expr))
-    }
-
-    /// Whether the body being reified takes ownership of the value of `expr`,
-    /// so a local reify binds it to moves where `expr` stood.
-    fn takes(&self, expr: &ast::Expr) -> bool {
-        self.ask_ownership(|modes, facts| modes.takes(expr, facts))
-    }
-
-    fn is_affine(&self, expr: &ast::Expr) -> bool {
-        self.ask_ownership(|_, facts| facts.is_affine(expr.id()))
-    }
-
-    /// `read` marked moved where its value is affine. `read` reads a local
-    /// reify bound ahead of its use, in a position that takes the value.
-    fn handed_on(&self, read: TirExpr) -> TirExpr {
-        if self.is_affine_type(read.type_id) {
-            read.moved()
-        } else {
-            read
-        }
-    }
-
-    /// Whether a value of `ty` is move-only in the body being reified.
+    /// Whether a value of `ty` is move-only in the body being reified;
+    /// outside one, nothing is.
     fn is_affine_type(&self, ty: TypeId) -> bool {
-        self.ask_ownership(|_, facts| self.tysys.is_affine(ty, facts.affine_params))
+        self.body_affine_params
+            .as_ref()
+            .is_some_and(|params| self.tysys.is_affine(ty, params))
     }
 
     /// The body fact `map` records for `id` in the walk reify is replaying:
@@ -1657,7 +1484,7 @@ impl<'a> Reify<'a> {
         let params = (decl.params.iter().zip(param_types))
             .map(|(param, &type_id)| {
                 if let Some(default) = &param.default {
-                    let value = self.with_expr_ownership(default, |this| {
+                    let value = self.reify_owning_expr(|this| {
                         this.reify_expr(default, &mut ctx, Some(type_id))
                     });
                     stmts.push(TirStmt::new(TirStmtKind::Expr(value), default.span()));
@@ -1781,7 +1608,7 @@ impl<'a> Reify<'a> {
             let affine_params = self
                 .ann_fn_affine_params(func.id)
                 .expect("a walked body records its affine parameters");
-            self.with_body_ownership(b, affine_params, |this| this.reify_block(b, &mut ctx, None))
+            self.reify_owning_body(affine_params, |this| this.reify_block(b, &mut ctx, None))
         });
 
         // Projected while the type-param scope was alive, so defaults are
@@ -2131,7 +1958,7 @@ impl<'a> Reify<'a> {
 
         let return_type = TypeTable::UNIT;
         let mut ctx = FunctionContext::new(return_type, function_name.clone());
-        let body = self.with_body_ownership(&test_decl.body, Vec::new(), |this| {
+        let body = self.reify_owning_body(Vec::new(), |this| {
             this.reify_block(&test_decl.body, &mut ctx, None)
         });
 
@@ -2211,7 +2038,7 @@ impl<'a> Reify<'a> {
             ty,
             global_name(&self.current_module_source, &global_decl.name),
         );
-        let initializer = self.with_expr_ownership(&global_decl.initializer, |this| {
+        let initializer = self.reify_owning_expr(|this| {
             this.reify_expr(&global_decl.initializer, &mut ctx, Some(ty))
         });
         let param = self.types.global_params.get(&global_decl.id).cloned();
@@ -2551,14 +2378,14 @@ impl<'a> Reify<'a> {
         let (mut reads, mut bound): (Vec<TirExpr>, Vec<TirPattern>) = binders
             .into_iter()
             .map(|(name, local_index, type_id)| {
-                let read = self.handed_on(TirExpr::new(
+                let read = TirExpr::new(
                     TirExprKind::Local {
                         index: twin(local_index),
                         name: name.clone(),
                     },
                     type_id,
                     span,
-                ));
+                );
                 let binding = TirPattern::Binding {
                     name,
                     local_index,
@@ -2943,10 +2770,6 @@ impl<'a> Reify<'a> {
                 expected_type
             },
         );
-        let tir = if self.moves(expr) { tir.moved() } else { tir };
-        if self.extends(expr) {
-            tir.mark(|marks| marks.extended = true);
-        }
         let span = tir.span;
         if let Some(ListViewConversion {
             view,
@@ -3406,17 +3229,17 @@ impl<'a> Reify<'a> {
         };
 
         // Re-read rather than bind: straight-line code makes the read exact,
-        // and a binding would keep an aggregate live across the assert. A
-        // binding would also copy an affine place the condition only borrows.
-        let rereads = is_place && (!conditional || (!self.takes(expr) && self.is_affine(expr)));
+        // and a binding would keep an aggregate live across the assert. An
+        // affine place is re-read on any path: a binding would copy what the
+        // condition only borrows, and the failure branch tells by `is_moved`
+        // whether the condition took it.
+        let rereads = is_place && (!conditional || self.is_affine_type(type_id));
         if rereads {
             let cap_ctx = ctx
                 .reify_assert_capture_ctx
                 .as_mut()
                 .expect("reify_assert_capture_ctx survives recursive reify");
-            // The failure branch reads the place, which the condition may
-            // have moved out of.
-            cap_ctx.slots[slot_idx].place_expr = Some(resolved.unmoved().clone());
+            cap_ctx.slots[slot_idx].place_expr = Some(resolved.clone());
             if !conditional {
                 cap_ctx.slots[slot_idx].emitted = true;
                 cap_ctx.slots[slot_idx].type_id = Some(type_id);
@@ -3463,34 +3286,19 @@ impl<'a> Reify<'a> {
                 seen_local_index.is_none(),
                 "a conditional slot is never hoisted"
             );
-            let local_ref = local_ref.expect("a hoisted slot is never a place");
             decls.push(binding(Some(resolved), false));
-            // The capture stands where the operand did: what consumed the
-            // operand moves the local.
-            if self.takes(expr) {
-                local_ref.moved()
-            } else {
-                local_ref
-            }
+            local_ref.expect("a hoisted slot is never a place")
         } else {
             // Otherwise the capture is declared ahead of the condition, as
             // `let x: T;` is, and assigned where the operand is evaluated,
             // moving no evaluation.
             let mut stmts = Vec::new();
             let tail = match &local_ref {
-                // The block ends in the place itself, so it yields what the
-                // place holds without taking it.
                 None => resolved,
-                // The local hands on what the operand evaluated to, which it
-                // owns if the value is affine.
                 Some(local_ref) => {
                     decls.push(binding(None, true));
                     stmts.push(assign_stmt(local_ref.clone(), resolved, cap_span));
-                    if self.is_affine(expr) {
-                        local_ref.clone().moved()
-                    } else {
-                        local_ref.clone()
-                    }
+                    local_ref.clone()
                 }
             };
             if let Some(seen_index) = seen_local_index {
@@ -4297,12 +4105,6 @@ impl<'a> Reify<'a> {
                     elem_type,
                     span,
                 );
-                let field_access = if by_ref {
-                    field_access
-                } else {
-                    this.handed_on(field_access)
-                };
-
                 // By reference (`for v of &tuple`), bind `&T_k` to a fresh copy of
                 // the field, matching `for v of &list` refiter semantics.
                 let (bind_elem_type, bind_value) = this
@@ -4389,9 +4191,7 @@ impl<'a> Reify<'a> {
                     }
                 }
 
-                let body = this.with_element_ownership(&for_of.body, |this| {
-                    this.reify_block(&for_of.body, ctx, None)
-                });
+                let body = this.reify_block(&for_of.body, ctx, None);
                 block_stmts.extend(body.stmts);
                 block_stmts
             });
@@ -5726,7 +5526,7 @@ impl<'a> Reify<'a> {
                 }
                 let name = minted_name("field", ctx.fresh_serial());
                 TirStructField {
-                    value: self.handed_on(bind_to_local(ctx, name, f.value, &mut base_binding)),
+                    value: bind_to_local(ctx, name, f.value, &mut base_binding),
                     ..f
                 }
             })
@@ -5739,7 +5539,7 @@ impl<'a> Reify<'a> {
                 let field_ty = substitute(self, *raw_ty);
                 fields.push(TirStructField {
                     name: name.clone(),
-                    value: self.handed_on(TirExpr::new(
+                    value: TirExpr::new(
                         TirExprKind::FieldAccess {
                             expr: Box::new(base_ref.clone()),
                             field_index: *field_index,
@@ -5747,7 +5547,7 @@ impl<'a> Reify<'a> {
                         },
                         field_ty,
                         struct_lit.span,
-                    )),
+                    ),
                     field_index: *field_index,
                 });
             }
@@ -5765,9 +5565,7 @@ impl<'a> Reify<'a> {
                         // A default's free names resolve in the struct's module.
                         let value = ctx.with_caller_bindings_hidden(|ctx| {
                             this.copying_from(&struct_module, |this| {
-                                this.with_expr_ownership(default_expr, |this| {
-                                    this.reify_expr(default_expr, ctx, Some(expected_field_ty))
-                                })
+                                this.reify_expr(default_expr, ctx, Some(expected_field_ty))
                             })
                         });
                         let value = value.unwrap_or_else(|| {
@@ -5973,11 +5771,7 @@ impl<'a> Reify<'a> {
             span,
         )];
         for (place, (name, index, type_id)) in places.into_iter().zip(bindings) {
-            let element = self.handed_on(TirExpr::new(
-                TirExprKind::Local { index, name },
-                type_id,
-                span,
-            ));
+            let element = TirExpr::new(TirExprKind::Local { index, name }, type_id, span);
             stmts.push(TirStmt::new(
                 TirStmtKind::Expr(place.write(element, span)),
                 span,
@@ -6085,14 +5879,14 @@ impl<'a> Reify<'a> {
             },
             span,
         );
-        let j = self.handed_on(TirExpr::new(
+        let j = TirExpr::new(
             TirExprKind::Local {
                 index: local_index,
                 name,
             },
             type_id,
             span,
-        ));
+        );
         let mut function_ref = dispatch.function_ref;
         if transposition.vouched {
             function_ref.retarget_to_unchecked_twin();
@@ -6298,8 +6092,7 @@ impl<'a> Reify<'a> {
                 },
                 some_type,
                 span,
-            )
-            .moved(),
+            ),
             span,
             consumes: true,
         };
@@ -6398,8 +6191,7 @@ impl<'a> Reify<'a> {
                 },
                 ok_type,
                 span,
-            )
-            .moved(),
+            ),
             span,
             consumes: true,
         };
@@ -6411,8 +6203,7 @@ impl<'a> Reify<'a> {
             },
             inner_err_type,
             span,
-        )
-        .moved();
+        );
         // `<OuterErr>::from(e)` where an impl converts, or a bound promises
         // one; otherwise the two convert with no impl, and `e` is cast.
         let converted_err = match self.ann_from_call_facts(qm_id) {
@@ -6858,8 +6649,7 @@ impl<'a> Reify<'a> {
             } else if is_literal(&value) {
                 value
             } else {
-                let read = bind_fresh(ctx, "scoped_arg", value, &mut prefix);
-                self.handed_on(read)
+                bind_fresh(ctx, "scoped_arg", value, &mut prefix)
             };
         }
         assert!(
@@ -6874,10 +6664,7 @@ impl<'a> Reify<'a> {
         } else {
             let result = bind_fresh(ctx, "scoped_result", returned, &mut stmts);
             stmts.extend(elements.into_iter().map(|e| e.store));
-            stmts.push(TirStmt::new(
-                TirStmtKind::Expr(self.handed_on(result)),
-                span,
-            ));
+            stmts.push(TirStmt::new(TirStmtKind::Expr(result), span));
         }
         *call = TirExpr::new(
             TirExprKind::Block(TirBlock::new(stmts, span)),
@@ -7210,7 +6997,7 @@ impl<'a> Reify<'a> {
                         )
                     };
                     for (i, &et) in inner_elems.iter().enumerate() {
-                        elements.push(self.handed_on(TirExpr::new(
+                        elements.push(TirExpr::new(
                             TirExprKind::FieldAccess {
                                 expr: Box::new(spread_ref.clone()),
                                 field_index: i as u32,
@@ -7218,7 +7005,7 @@ impl<'a> Reify<'a> {
                             },
                             et,
                             elem.span(),
-                        )));
+                        ));
                         elem_types.push(et);
                     }
                 } else {
@@ -7704,7 +7491,6 @@ impl<'a> Reify<'a> {
                         struct_lit.span,
                     ),
                 };
-                let value = self.handed_on(value);
                 TirStructField {
                     name: uf.name.clone(),
                     value,
@@ -8182,12 +7968,7 @@ impl<'a> Reify<'a> {
                                         }
                                         mut_ref
                                     } else {
-                                        this.handed_on(bind_param_to_local(
-                                            ctx,
-                                            name,
-                                            value,
-                                            &mut prelude,
-                                        ))
+                                        bind_param_to_local(ctx, name, value, &mut prelude)
                                     };
                                 }
                             }
@@ -8198,20 +7979,14 @@ impl<'a> Reify<'a> {
                                 // A trait method's default has no body for annotate to walk, so
                                 // without the parameter's type here it reifies untyped.
                                 let expected = param_types.get(i).copied();
-                                let mut resolved = this.with_expr_ownership(default_ast, |this| {
-                                    this.reify_expr(default_ast, ctx, expected)
-                                });
+                                let mut resolved = this.reify_expr(default_ast, ctx, expected);
                                 if let Some(expected) = expected {
                                     this.settle_packs_in_default(&mut resolved, expected);
                                 }
                                 mut_refs.visit_expr(&mut resolved);
                                 if *named {
-                                    resolved = this.handed_on(bind_param_to_local(
-                                        ctx,
-                                        name,
-                                        resolved,
-                                        &mut prelude,
-                                    ));
+                                    resolved =
+                                        bind_param_to_local(ctx, name, resolved, &mut prelude);
                                 }
                                 // A default is a value synthesized here, with no caller storage
                                 // behind it for the callee to write.
@@ -9607,9 +9382,7 @@ impl<'a> Reify<'a> {
             module, ty, value, ..
         } = assoc;
         let resolved = ctx.with_caller_bindings_hidden(|ctx| {
-            self.copying_from(&module, |this| {
-                this.with_expr_ownership(&value, |this| this.reify_expr(&value, ctx, Some(ty)))
-            })
+            self.copying_from(&module, |this| this.reify_expr(&value, ctx, Some(ty)))
         });
         let kind = resolved.map_or(TirExprKind::Unit, |resolved| resolved.kind);
         TirExpr::new(kind, ty, span)

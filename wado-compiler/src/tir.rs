@@ -1080,8 +1080,8 @@ pub struct ExprMarks {
     /// A by-value argument whose storage the call's evaluation may write before
     /// the callee is done with it: a confined parameter still copies it.
     pub written: bool,
-    /// A temporary a `let` keeps borrowed ([`crate::ownership::Modes::extended`]),
-    /// which drops as the `let`'s scope ends rather than its statement.
+    /// A temporary a `let` keeps borrowed, which drops as the `let`'s scope ends
+    /// rather than its statement. [`crate::tir_ownership`] marks it.
     pub extended: bool,
     /// A place the source reaches through a reference it writes, `&mut *r` or
     /// `(&mut t).f()`, read as the place itself: a `&mut` there is reborrowed.
@@ -1396,9 +1396,8 @@ pub enum TirExprKind {
         target_type: TypeId,
     },
     /// The affine value of the place `expr` names, moved out of it: the place
-    /// is empty afterwards (WEP: Affine Types). Reify marks the places
-    /// `ownership::Modes::moves` names, and synthesis marks those it moves
-    /// itself. Drop elaboration takes ownership here and nowhere else, then
+    /// is empty afterwards (WEP: Affine Types). [`crate::tir_ownership`] marks
+    /// the places a body consumes, and synthesis marks those it moves itself. Drop elaboration takes ownership here and nowhere else, then
     /// removes the node.
     Move {
         expr: Box<TirExpr>,
@@ -2089,13 +2088,18 @@ pub fn assign_stmt(target: TirExpr, value: TirExpr, span: Span) -> TirStmt {
 
 /// `receiver.zip()` as a tuple literal: one column per position, each reading
 /// its cell out of every row. A `&`/`&mut` receiver transposes what it refers to.
+/// A receiver the ownership pass moved, which only the deferred `TupleZip`
+/// expansion meets, hands each cell on instead.
 pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut TypeTable) -> TirExpr {
+    let (receiver, moved) = match &receiver.kind {
+        TirExprKind::Move { expr } => (&**expr, true),
+        _ => (receiver, false),
+    };
     assert!(
         matches!(receiver.kind, TirExprKind::Local { .. }),
         "every cell reads the receiver, so reify binds it before either expansion"
     );
     let tuple = type_table.peel_refs(receiver.type_id);
-    let by_value = tuple == receiver.type_id;
     let transposed = type_table
         .transposed_tuple(tuple)
         .expect("method lookup admits `zip` only over rows that transpose");
@@ -2139,8 +2143,7 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
                         cells[col],
                         span,
                     );
-                    // A receiver held by value hands each cell on, once.
-                    if by_value { cell.moved() } else { cell }
+                    if moved { cell.moved() } else { cell }
                 })
                 .collect();
             TirExpr::new(TirExprKind::TupleLiteral { elements }, column_type, span)

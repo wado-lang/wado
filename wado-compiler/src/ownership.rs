@@ -178,22 +178,6 @@ pub(crate) fn body_modes(body: &Block, facts: &impl BodyFacts) -> Modes {
     }
 }
 
-/// The modes of `expr`, evaluated where no body walk reaches it: a default, a
-/// global's initializer, an associated constant.
-pub(crate) fn expr_modes(expr: &Expr, facts: &impl BodyFacts) -> Modes {
-    let mut walk = ModeWalk {
-        facts,
-        modes: IndexMap::default(),
-        extended: IndexSet::default(),
-        labels: Vec::new(),
-    };
-    walk.expr(expr, OperandMode::Consume);
-    Modes {
-        modes: walk.modes,
-        extended: walk.extended,
-    }
-}
-
 struct ModeWalk<'f, F> {
     facts: &'f F,
     modes: IndexMap<AstId, OperandMode>,

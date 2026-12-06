@@ -17,6 +17,18 @@ enum Mode {
     Borrow,
 }
 
+/// What the tail of a block is to the position the block stands in.
+#[derive(Clone, Copy)]
+enum Yield {
+    /// A new value: a labeled block's, or a branch's.
+    Value,
+    /// The operand itself, which reify wrapped in a block to bind what it
+    /// reads first or to record that it ran. Only reify writes an unlabeled
+    /// block in value position; a body a match arm or a closure has is
+    /// reached in the mode its value already takes.
+    Operand,
+}
+
 /// What the marks of a body read from its types.
 pub(crate) struct Facts<'t> {
     /// Whether a literal of the struct type borrows its fields: a template,
@@ -105,6 +117,10 @@ impl Walk<'_, '_> {
 
     /// A block whose last statement is its value, evaluated in `mode`.
     fn valued_block(&mut self, block: &mut TirBlock, mode: Mode) {
+        self.block_yielding(block, mode, Yield::Value);
+    }
+
+    fn block_yielding(&mut self, block: &mut TirBlock, mode: Mode, yields: Yield) {
         let Some((tail, init)) = block.stmts.split_last_mut() else {
             return;
         };
@@ -113,7 +129,10 @@ impl Walk<'_, '_> {
         }
         match &mut tail.kind {
             TirStmtKind::Expr(e) => {
-                let mode = self.tail(e, mode);
+                let mode = match yields {
+                    Yield::Value => self.tail(e, mode),
+                    Yield::Operand => mode,
+                };
                 self.expr(e, mode);
             }
             TirStmtKind::If {
@@ -376,7 +395,7 @@ impl Walk<'_, '_> {
                 self.expr(base, Mode::Borrow);
                 self.expr(index, Mode::Borrow);
             }
-            TirExprKind::Block(block) => self.valued_block(block, mode),
+            TirExprKind::Block(block) => self.block_yielding(block, mode, Yield::Operand),
             TirExprKind::If {
                 condition,
                 then_branch,
@@ -446,123 +465,5 @@ impl Walk<'_, '_> {
                 self.valued_block(body, Mode::Consume);
             }
         }
-    }
-}
-
-// TEMPORARY: compares the marks this pass makes with the ones reify made from
-// the AST modes. Deleted once they agree everywhere.
-pub(crate) mod differential {
-    use super::{Facts, mark_body, mark_expr};
-    use crate::tir::{TirBlock, TirExpr, TirExprKind};
-    use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
-
-    struct Signature<'f, 't> {
-        facts: &'f Facts<'t>,
-        seen: Vec<(&'static str, String)>,
-    }
-
-    impl TirRefVisitor for Signature<'_, '_> {
-        fn visit_expr(&mut self, expr: &TirExpr) {
-            let (node, moved, extended) = match &expr.kind {
-                // Reify hands on a `&mut` it bound itself, which the pass
-                // reborrows: either leaves the dead local as it is.
-                TirExprKind::Move { expr: inner } => (
-                    &**inner,
-                    (self.facts.is_affine)(inner.type_id)
-                        && !(matches!(&inner.kind, TirExprKind::Local { name, .. } if name.starts_with('$'))
-                            && (self.facts.is_mut_ref)(inner.type_id)),
-                    expr.marks().extended || inner.marks().extended,
-                ),
-                _ => (expr, false, expr.marks().extended),
-            };
-            let token = match (moved, extended) {
-                (true, true) => "ME",
-                (true, false) => "M",
-                // A `let`'s value itself is no temporary, whatever reify marked.
-                (false, true) if node.marks().bound.is_some() => ".",
-                (false, true) => "E",
-                (false, false) => ".",
-            };
-            let shown: String = format!(
-                "{} {:?} {:?}",
-                node.span.location(),
-                node.marks(),
-                node.kind
-            )
-                .chars()
-                .take(300)
-                .collect();
-            self.seen.push((token, shown));
-            self.walk_expr(node);
-        }
-    }
-
-    struct Strip;
-
-    impl TirMutVisitor for Strip {
-        fn visit_expr(&mut self, expr: &mut TirExpr) {
-            self.walk_expr(expr);
-            let outer = expr.marks();
-            if let TirExprKind::Move { expr: inner } = &mut expr.kind {
-                let inner = std::mem::replace(
-                    &mut **inner,
-                    TirExpr::new(TirExprKind::Unit, expr.type_id, expr.span),
-                );
-                inner.mark(|marks| {
-                    marks.bound = marks.bound.or(outer.bound);
-                    marks.via_reference |= outer.via_reference;
-                    marks.extended |= outer.extended;
-                });
-                *expr = inner;
-            }
-            expr.mark(|marks| marks.extended = false);
-        }
-    }
-
-    fn enabled() -> bool {
-        std::env::var_os("WADO_OWN_DIFF").is_some()
-    }
-
-    fn compare(what: &str, reified: &[(&'static str, String)], marked: &[(&'static str, String)]) {
-        assert_eq!(reified.len(), marked.len(), "own-diff {what}: shapes differ");
-        for (a, b) in reified.iter().zip(marked) {
-            if a.0 != b.0 {
-                crate::compiler_trace!(
-                    "own-diff",
-                    "{what}: reify `{}` pass `{}` at {}",
-                    a.0,
-                    b.0,
-                    a.1
-                );
-            }
-        }
-    }
-
-    pub(crate) fn block(what: &str, reified: &TirBlock, facts: &Facts<'_>) {
-        if !enabled() {
-            return;
-        }
-        let mut before = Signature { facts, seen: Vec::new() };
-        before.visit_block(reified);
-        let mut ours = reified.clone();
-        Strip.visit_block(&mut ours);
-        mark_body(&mut ours, facts);
-        let mut after = Signature { facts, seen: Vec::new() };
-        after.visit_block(&ours);
-        compare(what, &before.seen, &after.seen);
-    }
-
-    pub(crate) fn expr(what: &str, reified: &TirExpr, facts: &Facts<'_>) {
-        if !enabled() {
-            return;
-        }
-        let mut before = Signature { facts, seen: Vec::new() };
-        before.visit_expr(reified);
-        let mut ours = reified.clone();
-        Strip.visit_expr(&mut ours);
-        mark_expr(&mut ours, facts);
-        let mut after = Signature { facts, seen: Vec::new() };
-        after.visit_expr(&ours);
-        compare(what, &before.seen, &after.seen);
     }
 }
