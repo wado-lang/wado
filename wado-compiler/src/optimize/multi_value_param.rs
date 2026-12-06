@@ -7,7 +7,7 @@ use std::sync::Arc;
 use cranelift_entity::EntityRef;
 
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::nir::{NirFunction, ParamAbi, StructDecls, aggregate_field_info};
+use crate::nir::{FuncId, NirFunction, NirUnaryOp, ParamAbi, StructDecls, aggregate_field_info};
 use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::{ValueId, ValueKind};
@@ -15,6 +15,7 @@ use crate::parallel::Executor;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 
+use super::dae::is_dae_sroa_eligible;
 use super::heap_effect::HeapEffectsCache;
 use super::multi_value_return::is_eligible_field_type;
 
@@ -26,7 +27,7 @@ const MAX_PARAM_FIELDS: usize = 8;
 const MIN_PARAM_FIELDS: usize = 2;
 
 /// Set `param_abi` on every parameter that can take one Wasm slot per field.
-/// Runs after every transformation, so it sees the final NIR shape.
+/// Runs after the last pass that could add a whole read of a parameter.
 pub(super) fn classify_multi_value_params(
     project: &mut NirPackage,
     exec: &Arc<Executor>,
@@ -53,6 +54,21 @@ pub(super) fn classify_multi_value_params(
         project.functions[func_idx].borrow_mut().params[param_idx].param_abi = abi;
     }
     true
+}
+
+/// The parameters that take the ABI, by function and position.
+pub(super) fn multi_value_params(project: &NirPackage) -> IndexSet<(FuncId, usize)> {
+    let mut out = IndexSet::default();
+    for func in &project.functions {
+        let func = func.borrow();
+        let Some(id) = func.id else { continue };
+        for (i, param) in func.params.iter().enumerate() {
+            if matches!(param.param_abi, ParamAbi::MultiValue { .. }) {
+                out.insert((id, i));
+            }
+        }
+    }
+    out
 }
 
 /// A parameter: its function's index in the function store, then its own.
@@ -155,9 +171,13 @@ fn settle_forwards(candidates: &mut IndexMap<ParamKey, Candidate>) -> bool {
 }
 
 /// Whether the ABI of `f`'s parameters is its own to choose: every caller is a
-/// direct call this compilation rewrites alongside it.
+/// direct call this compilation rewrites alongside it. A closure's `$call` is
+/// otherwise reached only through the function-table wrapper `wir_build`
+/// writes, which hands over its env as any caller does.
 fn chooses_param_abi(f: &NirFunction) -> bool {
-    !f.is_dead && f.only_reached_by_direct_call() && f.body.is_some()
+    !f.is_dead
+        && f.body.is_some()
+        && (f.only_reached_by_direct_call() || f.is_closure_call() && is_dae_sroa_eligible(f, true))
 }
 
 fn collect_candidates(
@@ -173,18 +193,23 @@ fn collect_candidates(
         }
         let body = func.body.as_ref().expect("checked above");
         for (param_idx, param) in func.params.iter().enumerate() {
-            // A `&mut` parameter's writes have to reach the caller's storage,
-            // and split fields are copies. A `mut` binding is reassigned whole,
-            // which the split locals have no base local to hold.
-            if param.is_mut || param.is_mut_ref {
+            // A `mut` binding is reassigned whole, which the split locals have
+            // no base local to hold. A `&mut` one is split like a `&`: a write
+            // of a field reads it whole (`ReadWalk`), and a write through a
+            // field writes what the field refers to, which the split local
+            // refers to as well.
+            if param.is_mut {
                 continue;
             }
             // A cell is the aggregate itself, its one field read off the
             // parameter as a struct's is.
             let (aggregate, through_ref) = match type_table.get(param.type_id) {
-                ResolvedType::Ref(referent) if type_table.cell_payload(param.type_id).is_none() => {
+                ResolvedType::Ref(referent) | ResolvedType::MutRef(referent)
+                    if type_table.cell_payload(param.type_id).is_none() =>
+                {
                     (*referent, true)
                 }
+                ResolvedType::MutRef(_) => continue,
                 _ => (param.type_id, false),
             };
             let Some((all_types, all_names, _)) =
@@ -399,9 +424,23 @@ impl<'s, 'b, 'a> ReadWalk<'s, 'b, 'a> {
         match &self.scope.body.exprs[e].kind {
             ExprKind::Local { index, .. } if *index == self.scope.local => self.whole_reads.push(e),
             // A field written writes the caller's aggregate, which a split
-            // local cannot reach, so the local under it counts as read whole.
+            // local cannot reach, so the local under it counts as read whole:
+            // assigned, borrowed `&mut`, or handed to a call as one.
             ExprKind::Assign { target, .. } => {
                 self.written.insert(*target);
+            }
+            ExprKind::Unary {
+                op: NirUnaryOp::MutRef,
+                expr: Operand::Expr(place),
+            } => {
+                self.written.insert(*place);
+            }
+            ExprKind::Call { args, .. } => {
+                for arg in args.iter().filter(|arg| arg.is_mut) {
+                    if let Operand::Expr(place) = arg.expr {
+                        self.written.insert(place);
+                    }
+                }
             }
             ExprKind::FieldAccess { .. } if self.written.contains(&e) => {}
             ExprKind::FieldAccess {

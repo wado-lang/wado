@@ -280,7 +280,7 @@ fn fl_allocate(newsize: i32) -> i32 {
     core:allocator::heap_offset = end as u32;
     let block: u32 = start as u32;
     let tag: u32 = (size + 1);
-    "core:builtin::i32_store"(block as i32, tag as i32);
+    "core:builtin::i32_store"(start as i32, tag as i32);
     "core:builtin::i32_store"(((block + size) - 8) as i32, tag as i32);
     return (block + 8) as i32;
 }

@@ -1,0 +1,25 @@
+// An interface imported for its functions exposes every resource it defines,
+// since another import may hand one out. Here `core:message/types` is imported
+// for `SharedBytes::len` alone, and `core:worker`'s `spawn` returns the
+// `Responder` that interface defines.
+//
+// Regression: the import exposed only the resources its own used functions
+// reach, so codegen found no `responder` to alias for `spawn`, and panicked.
+#[allow(unportable_import)]
+use { Message, SharedBytes } from "core:message";
+#[allow(unportable_import)]
+use { Worker, spawn } from "core:worker";
+
+fn measured(request: Message) -> Message with SharedBytes {
+    let n = request.buffers[0].len();
+    return Message { bytes: [n as u8], buffers: [] };
+}
+
+export fn run() with Worker {
+    let _ = spawn(measured);
+}
+
+__DATA__
+{
+    "compile_only": true
+}

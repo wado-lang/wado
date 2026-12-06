@@ -34,7 +34,7 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(10)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//opt_licm_aliased_ref_fields.wado/run_loop" = fn(ref null "opt_licm_aliased_ref_fields.wado//Graph") -> i32;  // TypeId(12)
+type "functype//opt_licm_aliased_ref_fields.wado/run_loop" = fn(ref "opt_licm_aliased_ref_fields.wado//Node", ref "opt_licm_aliased_ref_fields.wado//Node") -> i32;  // TypeId(12)
 
 type "functype//opt_licm_aliased_ref_fields.wado/$cm_export__run" = fn();  // TypeId(13)
 
@@ -73,20 +73,16 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "opt_licm_aliased_ref_fields.wado/run_loop"(g) {
+fn "opt_licm_aliased_ref_fields.wado/run_loop"($mv$g$a, $mv$g$b) {
     let sum: i32;
     let i: i32;
-    let $licm_a_3: ref "opt_licm_aliased_ref_fields.wado//Node";
-    let $licm_b_4: ref "opt_licm_aliased_ref_fields.wado//Node";
     sum = 0;
     i = 0;
-    $licm_a_3 = g.a;
-    $licm_b_4 = g.b;
     b0: block {
         l1: loop {
             break_if b0 i >= 5;
-            $licm_a_3.value = $licm_a_3.value + 1;
-            sum = sum + $licm_b_4.value;
+            $mv$g$a.value = $mv$g$a.value + 1;
+            sum = sum + $mv$g$b.value;
             i = i + 1;
             continue l1;
         };
@@ -102,12 +98,13 @@ fn "opt_licm_aliased_ref_fields.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-vi
 
 fn "opt_licm_aliased_ref_fields.wado/$cm_export__run"() {
     let n: ref "opt_licm_aliased_ref_fields.wado//Node";
+    let g: ref null "opt_licm_aliased_ref_fields.wado//Graph";
     let result: i32;
     let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
-    result = "opt_licm_aliased_ref_fields.wado/run_loop"(struct.new "opt_licm_aliased_ref_fields.wado//Graph" { a: local.tee n(struct.new "opt_licm_aliased_ref_fields.wado//Node" { value: 0 }), b: n });
+    result = "opt_licm_aliased_ref_fields.wado/run_loop"(local.tee g(struct.new "opt_licm_aliased_ref_fields.wado//Graph" { a: local.tee n(struct.new "opt_licm_aliased_ref_fields.wado//Node" { value: 0 }), b: n }).a, g.b);
     let $mv$message_3$repr: ref Array<u8>;
     multivalue_bind [$mv$message_3$repr, result] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_licm_aliased_ref_fields.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]"(result);
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));

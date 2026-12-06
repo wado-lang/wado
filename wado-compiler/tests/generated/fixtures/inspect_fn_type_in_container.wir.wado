@@ -118,11 +118,11 @@ type "functype//core:prelude/array.wado/fn(u8)->i32^core:prelude/traits.wado/Ins
 
 type "functype//inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_0::$call$dae[self]" = fn(i32) -> i32;  // TypeId(40)
 
-type "functype//inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(ref null "core:prelude/format.wado//Formatter");  // TypeId(41)
+type "functype//inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(bool, ref "core:prelude/string.wado//String");  // TypeId(41)
 
 type "functype//inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_1::$call$dae[self,x]" = fn() -> i32;  // TypeId(42)
 
-type "functype//inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_1^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(ref null "core:prelude/format.wado//Formatter");  // TypeId(43)
+type "functype//inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_1^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(bool, ref "core:prelude/string.wado//String");  // TypeId(43)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(44)
 
@@ -993,26 +993,24 @@ fn "inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure
     return x * 3;
 }
 
-fn "inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(f) {
-    let self_1: ref "core:prelude/string.wado//String";
-    let new_used_13: i32;
+fn "inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"($mv$f$alternate, $mv$f$buf) {
     let start_14: i32;
-    if f.alternate {
-        if @unlikely(local.tee new_used_13(local.tee self_1(f.buf).used + 32) > builtin::array_len(self_1.repr)) {
+    if $mv$f$alternate {
+        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 32) > builtin::array_len($mv$f$buf.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_1, new_used_13);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
         }
-        start_14 = self_1.used;
-        self_1.used = new_used_13;
-        builtin::array_copy<u8>(self_1.repr, start_14, global:inspect_fn_type_in_container.wado::$const_obj_21, 0, 32);
+        start_14 = $mv$f$buf.used;
+        $mv$f$buf.used = $mv$f$alternate;
+        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:inspect_fn_type_in_container.wado::$const_obj_21, 0, 32);
     } else {
-        if @unlikely(local.tee new_used_13(local.tee self_1(f.buf).used + 12) > builtin::array_len(self_1.repr)) {
+        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 12) > builtin::array_len($mv$f$buf.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_1, new_used_13);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
         }
-        start_14 = self_1.used;
-        self_1.used = new_used_13;
-        builtin::array_copy<u8>(self_1.repr, start_14, global:inspect_fn_type_in_container.wado::$const_obj_20, 0, 12);
+        start_14 = $mv$f$buf.used;
+        $mv$f$buf.used = $mv$f$alternate;
+        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:inspect_fn_type_in_container.wado::$const_obj_20, 0, 12);
     }
 }
 
@@ -1020,26 +1018,24 @@ fn "inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure
     return 7;
 }
 
-fn "inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_1^core:prelude/traits.wado/Inspect::inspect$dae[self]"(f) {
-    let self_1: ref "core:prelude/string.wado//String";
-    let new_used_13: i32;
+fn "inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_1^core:prelude/traits.wado/Inspect::inspect$dae[self]"($mv$f$alternate, $mv$f$buf) {
     let start_14: i32;
-    if f.alternate {
-        if @unlikely(local.tee new_used_13(local.tee self_1(f.buf).used + 25) > builtin::array_len(self_1.repr)) {
+    if $mv$f$alternate {
+        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 25) > builtin::array_len($mv$f$buf.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_1, new_used_13);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
         }
-        start_14 = self_1.used;
-        self_1.used = new_used_13;
-        builtin::array_copy<u8>(self_1.repr, start_14, global:inspect_fn_type_in_container.wado::$const_obj_23, 0, 25);
+        start_14 = $mv$f$buf.used;
+        $mv$f$buf.used = $mv$f$alternate;
+        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:inspect_fn_type_in_container.wado::$const_obj_23, 0, 25);
     } else {
-        if @unlikely(local.tee new_used_13(local.tee self_1(f.buf).used + 11) > builtin::array_len(self_1.repr)) {
+        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 11) > builtin::array_len($mv$f$buf.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_1, new_used_13);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
         }
-        start_14 = self_1.used;
-        self_1.used = new_used_13;
-        builtin::array_copy<u8>(self_1.repr, start_14, global:inspect_fn_type_in_container.wado::$const_obj_22, 0, 11);
+        start_14 = $mv$f$buf.used;
+        $mv$f$buf.used = $mv$f$alternate;
+        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:inspect_fn_type_in_container.wado::$const_obj_22, 0, 11);
     }
 }
 
@@ -1048,7 +1044,8 @@ fn "closure/inspect_fn_type_in_container.wado/$closure_wrapper_0"($env, $p_0) {
 }
 
 fn "closure/inspect_fn_type_in_container.wado/$closure_inspect_wrapper_0"($env, $formatter) {
-    "inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(ref.cast "core:prelude/format.wado//Formatter"($formatter));
+    let $typed_formatter: ref "core:prelude/format.wado//Formatter";
+    "inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(local.tee $typed_formatter(ref.cast "core:prelude/format.wado//Formatter"($formatter)).alternate, $typed_formatter.buf);
 }
 
 fn "closure/inspect_fn_type_in_container.wado/$closure_wrapper_1"($env, $p_0) {
@@ -1056,7 +1053,8 @@ fn "closure/inspect_fn_type_in_container.wado/$closure_wrapper_1"($env, $p_0) {
 }
 
 fn "closure/inspect_fn_type_in_container.wado/$closure_inspect_wrapper_1"($env, $formatter) {
-    "inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_1^core:prelude/traits.wado/Inspect::inspect$dae[self]"(ref.cast "core:prelude/format.wado//Formatter"($formatter));
+    let $typed_formatter: ref "core:prelude/format.wado//Formatter";
+    "inspect_fn_type_in_container.wado/inspect_fn_type_in_container.wado/$Closure_1^core:prelude/traits.wado/Inspect::inspect$dae[self]"(local.tee $typed_formatter(ref.cast "core:prelude/format.wado//Formatter"($formatter)).alternate, $typed_formatter.buf);
 }
 
 export fn "inspect_fn_type_in_container.wado/$cm_export__run" as "run"

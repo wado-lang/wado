@@ -7,9 +7,8 @@ import { type HookPayload, invokesSkill, readPayload } from "./skill-invocation.
 const REVIEWERS = ["code-review", "eddy"];
 
 const REMINDER =
-  "The findings of this review are claims to answer, not a task list. Invoke the" +
-  " `code-review-response` skill once the review reports: verify each finding, fix the class" +
-  " it names, and report what was skipped and why.";
+  "The findings of this review are claims to answer, not a task list. Once the review" +
+  " reports, invoke the `code-review-response` skill and follow its steps from step 1.";
 
 export function followUpContext(payload: HookPayload | null): string | null {
   return REVIEWERS.some((skill) => invokesSkill(payload, skill)) ? REMINDER : null;

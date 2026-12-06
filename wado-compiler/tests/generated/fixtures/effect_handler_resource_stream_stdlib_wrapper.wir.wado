@@ -372,9 +372,9 @@ type "functype//effect_handler_resource_stream_stdlib_wrapper.wado/effect_handle
 
 type "functype//effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_1::$call$dae[self#1,max,into]" = fn(ref "effect_handler_resource_stream_stdlib_wrapper.wado//$Closure_1") -> ref null "core:prelude/async.wado//StartedRead<u8>";  // TypeId(118)
 
-type "functype//effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_4::$call$dae[self#1]" = fn(ref "effect_handler_resource_stream_stdlib_wrapper.wado//$Closure_4", ref "core:prelude/list.wado//List<u8>") -> ref null "core:prelude/async.wado//StartedWrite<u8>";  // TypeId(119)
+type "functype//effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_4::$call$dae[self#1]" = fn(ref "effect_handler_resource_stream_stdlib_wrapper.wado//$Closure_4", ref Array<u8>, i32) -> ref null "core:prelude/async.wado//StartedWrite<u8>";  // TypeId(119)
 
-type "functype//effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_6::$call$dae[self#1]" = fn(ref "effect_handler_resource_stream_stdlib_wrapper.wado//$Closure_6", ref "core:prelude/slice.wado//Slice<u8>") -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(120)
+type "functype//effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_6::$call$dae[self#1]" = fn(ref "effect_handler_resource_stream_stdlib_wrapper.wado//$Closure_6", ref Array<u8>, i32, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(120)
 
 type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$59e16269228f9c88,core:prelude/string.wado/String>::lit$sroa[self.index]" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(121)
 
@@ -1967,21 +1967,20 @@ fn "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_s
     }); struct.new "core:prelude/async.wado//CopyBuffer" { handle: 0, packed: $sroa_chunk_result_17, ptr: 0, size: 0, align: 1 }, items: struct.new "core:prelude/list.wado//List<u8>" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = snapshot.repr; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_3)), 0, $array_clone_src_1, 0, $load_3); $array_clone_dst_2, used: $load_3 } };
 }
 
-fn "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_4::$call$dae[self#1]"(self, data) {
-    return let $mv_buffer_1: ref null "core:prelude/async.wado//CopyBuffer", multivalue_bind [$mv_buffer_1, data] = "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/MockStream^core:prelude/async.wado/StreamWritable<u8>::begin_write$sroa[&mut(self.log)]$dae[this]"(self.$capture_0.log, data.repr, data.used), struct.new "core:prelude/async.wado//StartedWrite<u8>" { buffer: $mv_buffer_1, data: data };
+fn "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_4::$call$dae[self#1]"(self, $mv$data$repr, $mv$data$used) {
+    return let $mv_buffer_1: ref null "core:prelude/async.wado//CopyBuffer", let $mv_data_2: ref "core:prelude/list.wado//List<u8>", multivalue_bind [$mv_buffer_1, $mv_data_2] = "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/MockStream^core:prelude/async.wado/StreamWritable<u8>::begin_write$sroa[&mut(self.log)]$dae[this]"(self.$capture_0.log, $mv$data$repr, $mv$data$used), struct.new "core:prelude/async.wado//StartedWrite<u8>" { buffer: $mv_buffer_1, data: $mv_data_2 };
 }
 
-fn "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_6::$call$dae[self#1]"(self, data) {
+fn "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_6::$call$dae[self#1]"(self, $mv$data$repr, $mv$data$start, $mv$data$end) {
     let self_2: ref "core:prelude/list.wado//List<u8>";
-    let other_len: i32;
     let new_used: i32;
     return self_2 = self.$capture_0.log, $inline_core_prelude_list_wado_List_u8___extend_from_slice_1: block {
-        break_if $inline_core_prelude_list_wado_List_u8___extend_from_slice_1 local.tee other_len(data.end - data.start) == 0;
-        if @unlikely(local.tee new_used(self_2.used + other_len) > builtin::array_len(self_2.repr)) {
+        break_if $inline_core_prelude_list_wado_List_u8___extend_from_slice_1 local.tee $mv$data$end($mv$data$end - $mv$data$start) == 0;
+        if @unlikely(local.tee new_used(self_2.used + $mv$data$end) > builtin::array_len(self_2.repr)) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(self_2, new_used);
         }
-        builtin::array_copy<u8>(self_2.repr, self_2.used, data.repr, data.start, other_len);
+        builtin::array_copy<u8>(self_2.repr, self_2.used, $mv$data$repr, $mv$data$start, $mv$data$end);
         self_2.used = new_used;
     }, 0;
 }
@@ -2413,11 +2412,11 @@ fn "closure/effect_handler_resource_stream_stdlib_wrapper.wado/$closure_wrapper_
 }
 
 fn "closure/effect_handler_resource_stream_stdlib_wrapper.wado/$closure_wrapper_3"($env, $p_0, $p_1) {
-    return "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_4::$call$dae[self#1]"(ref.cast "effect_handler_resource_stream_stdlib_wrapper.wado//$Closure_4"($env), $p_1);
+    return "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_4::$call$dae[self#1]"(ref.cast "effect_handler_resource_stream_stdlib_wrapper.wado//$Closure_4"($env), $p_1.repr, $p_1.used);
 }
 
 fn "closure/effect_handler_resource_stream_stdlib_wrapper.wado/$closure_wrapper_4"($env, $p_0, $p_1) {
-    return "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_6::$call$dae[self#1]"(ref.cast "effect_handler_resource_stream_stdlib_wrapper.wado//$Closure_6"($env), $p_1);
+    return "effect_handler_resource_stream_stdlib_wrapper.wado/effect_handler_resource_stream_stdlib_wrapper.wado/$Closure_6::$call$dae[self#1]"(ref.cast "effect_handler_resource_stream_stdlib_wrapper.wado//$Closure_6"($env), $p_1.repr, $p_1.start, $p_1.end);
 }
 
 fn "closure/effect_handler_resource_stream_stdlib_wrapper.wado/$closure_wrapper_5"($env, $p_0) {

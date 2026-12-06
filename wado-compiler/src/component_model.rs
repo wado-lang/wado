@@ -3409,111 +3409,59 @@ impl CmInterfaceRegistry {
             .or_else(|| self.get_flags_cm_name_by_source(interface_fq, name))
     }
 
-    /// Iterate over all structs from a specific interface (matched by prefix).
-    /// Returns (`wado_name`, `cm_name`, fields) in insertion order.
+    /// The structs `interface` declares, as (`wado_name`, `cm_name`, fields)
+    /// in insertion order.
     pub fn structs_for_interface(
         &self,
-        interface_prefix: &str,
+        interface: &str,
     ) -> impl Iterator<Item = (&str, &str, &[(String, Type)])> {
-        self.structs
-            .iter()
-            .filter_map(move |((source, name), (cm_name, fields, _))| {
-                if source.starts_with(interface_prefix) {
-                    Some((name.as_str(), cm_name.as_str(), fields.as_slice()))
-                } else {
-                    None
-                }
-            })
+        declared_by(&self.structs, interface)
+            .map(|(name, (cm_name, fields, _))| (name, cm_name.as_str(), fields.as_slice()))
     }
 
-    /// Iterate over variants from a specific interface (matched by prefix on
-    /// the source interface). Returns (`wado_name`, `cm_name`, cases) in
-    /// insertion order.
+    /// The variants `interface` declares, as (`wado_name`, `cm_name`, cases)
+    /// in insertion order.
     pub fn variants_for_interface(
         &self,
-        interface_prefix: &str,
+        interface: &str,
     ) -> impl Iterator<Item = (&str, &str, &[CmVariantCase])> {
-        self.variants
-            .iter()
-            .filter_map(move |((source, name), (cm_name, cases))| {
-                if source.starts_with(interface_prefix) {
-                    Some((name.as_str(), cm_name.as_str(), cases.as_slice()))
-                } else {
-                    None
-                }
-            })
+        declared_by(&self.variants, interface)
+            .map(|(name, (cm_name, cases))| (name, cm_name.as_str(), cases.as_slice()))
     }
 
-    /// Iterate over all resources from a specific interface (matched by prefix).
-    /// Returns (`wado_name`, `cm_name`) in insertion order.
-    pub fn resources_for_interface(
-        &self,
-        interface_prefix: &str,
-    ) -> impl Iterator<Item = (&str, &str)> {
-        self.resources
-            .iter()
-            .filter_map(move |((source, name), cm_name)| {
-                if source.starts_with(interface_prefix) {
-                    Some((name.as_str(), cm_name.as_str()))
-                } else {
-                    None
-                }
-            })
+    /// The resources `interface` declares, as (`wado_name`, `cm_name`) in
+    /// insertion order.
+    pub fn resources_for_interface(&self, interface: &str) -> impl Iterator<Item = (&str, &str)> {
+        declared_by(&self.resources, interface).map(|(name, cm_name)| (name, cm_name.as_str()))
     }
 
-    /// Iterate over enums from a specific interface (matched by prefix).
-    /// Returns (`wado_name`, `cm_name`, `cm_variant_names`) in insertion order.
+    /// The enums `interface` declares, as (`wado_name`, `cm_name`,
+    /// `cm_variant_names`) in insertion order.
     pub fn enums_for_interface(
         &self,
-        interface_prefix: &str,
+        interface: &str,
     ) -> impl Iterator<Item = (&str, &str, &[String])> {
-        self.enums
-            .iter()
-            .filter_map(move |((source, name), (cm_name, variants))| {
-                if source.starts_with(interface_prefix) {
-                    Some((name.as_str(), cm_name.as_str(), variants.as_slice()))
-                } else {
-                    None
-                }
-            })
+        declared_by(&self.enums, interface)
+            .map(|(name, (cm_name, variants))| (name, cm_name.as_str(), variants.as_slice()))
     }
 
-    /// Iterate over flags from a specific interface (matched by prefix).
-    /// Returns (`wado_name`, `cm_name`, `cm_member_names`) in insertion order.
+    /// The flags `interface` declares, as (`wado_name`, `cm_name`,
+    /// `cm_member_names`) in insertion order.
     pub fn flags_for_interface(
         &self,
-        interface_prefix: &str,
+        interface: &str,
     ) -> impl Iterator<Item = (&str, &str, &[String])> {
-        self.flags
-            .iter()
-            .filter_map(move |((source, name), (cm_name, members))| {
-                if source.starts_with(interface_prefix) {
-                    Some((name.as_str(), cm_name.as_str(), members.as_slice()))
-                } else {
-                    None
-                }
-            })
+        declared_by(&self.flags, interface)
+            .map(|(name, (cm_name, members))| (name, cm_name.as_str(), members.as_slice()))
     }
 
-    /// Iterate over newtypes from a specific interface (matched by prefix).
-    /// Returns (`wado_name`, `base_type`) in insertion order.
-    pub fn newtypes_for_interface(
-        &self,
-        interface_prefix: &str,
-    ) -> impl Iterator<Item = (&str, &Type)> {
-        self.newtypes
-            .iter()
-            .filter_map(move |((source, name), ty)| {
-                // An extern handle registers as a newtype but names no CM
-                // type, so no alias declares it.
-                if source.starts_with(interface_prefix)
-                    && !self.is_unrestricted_resource(source, name)
-                {
-                    Some((name.as_str(), ty))
-                } else {
-                    None
-                }
-            })
+    /// The newtypes `interface` declares, as (`wado_name`, `base_type`) in
+    /// insertion order.
+    pub fn newtypes_for_interface(&self, interface: &str) -> impl Iterator<Item = (&str, &Type)> {
+        declared_by(&self.newtypes, interface)
+            // An extern handle registers as a newtype but names no CM type, so
+            // no alias declares it.
+            .filter(|(name, _)| !self.is_unrestricted_resource(interface, name))
     }
 
     /// The resource named by a return type, if it is an `Option<Resource>`.
@@ -4339,18 +4287,31 @@ impl Default for CmTypeGen {
     }
 }
 
-fn declared_resource(resource_exports: &IndexMap<&str, u32>, cm_name: &str, source: &str) -> u32 {
-    *resource_exports.get(cm_name).unwrap_or_else(|| {
-        panic!(
-            "resource `{cm_name}` from `{source}` is not among the resources this instance \
-             declares ({}), so a handle to it has no type here",
-            resource_exports
-                .keys()
-                .copied()
-                .collect::<Vec<_>>()
-                .join(", ")
-        )
-    })
+/// The resources an instance type declares, each under the type index of the
+/// resource itself, never a handle over it. A resource is keyed by its
+/// declaring interface and CM name: one interface may hold its own `thing`
+/// beside another's it brings in by a renaming `use`.
+#[derive(Default)]
+pub struct ResourceExports<'a>(IndexMap<(&'a str, &'a str), u32>);
+
+impl<'a> ResourceExports<'a> {
+    pub fn insert(&mut self, interface: &'a str, cm_name: &'a str, resource_idx: u32) {
+        self.0.insert((interface, cm_name), resource_idx);
+    }
+
+    fn declared(&self, interface: &str, cm_name: &str) -> u32 {
+        *self.0.get(&(interface, cm_name)).unwrap_or_else(|| {
+            panic!(
+                "resource `{cm_name}` from `{interface}` is not among the resources this \
+                 instance declares ({}), so a handle to it has no type here",
+                self.0
+                    .keys()
+                    .map(|(interface, cm_name)| format!("{interface}#{cm_name}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
+    }
 }
 
 impl CmTypeGen {
@@ -4416,18 +4377,26 @@ impl CmTypeGen {
     }
 
     /// Register the `own` and `borrow` handles the sink already defines over
-    /// resource `cm_name`, so the walk reuses them rather than minting its own.
-    pub fn register_resource_handles(&mut self, cm_name: &str, own: u32, borrow: u32) {
-        self.cache.insert(Self::own_key(cm_name), own);
-        self.cache.insert(Self::borrow_key(cm_name), borrow);
+    /// the resource `interface` declares as `cm_name`, so the walk reuses them
+    /// rather than minting its own.
+    pub fn register_resource_handles(
+        &mut self,
+        interface: &str,
+        cm_name: &str,
+        own: u32,
+        borrow: u32,
+    ) {
+        self.cache.insert(Self::own_key(interface, cm_name), own);
+        self.cache
+            .insert(Self::borrow_key(interface, cm_name), borrow);
     }
 
-    fn own_key(resource_cm_name: &str) -> String {
-        format!("own:{resource_cm_name}")
+    fn own_key(interface: &str, resource_cm_name: &str) -> String {
+        format!("own:{interface}#{resource_cm_name}")
     }
 
-    fn borrow_key(resource_cm_name: &str) -> String {
-        format!("borrow:{resource_cm_name}")
+    fn borrow_key(interface: &str, resource_cm_name: &str) -> String {
+        format!("borrow:{interface}#{resource_cm_name}")
     }
 
     /// Define a variant type and its named export, returning the exported type index.
@@ -4441,7 +4410,7 @@ impl CmTypeGen {
         cm_name: &str,
         cases: &[CmVariantCase],
         cm_interface_registry: &CmInterfaceRegistry,
-        resource_exports: &IndexMap<&str, u32>,
+        resource_exports: &ResourceExports,
     ) -> u32 {
         let cache_key = Self::named_key(CmTypeKind::Variant, owner, name);
         if let Some(idx) = self.existing(sink, &cache_key) {
@@ -4482,7 +4451,7 @@ impl CmTypeGen {
         cm_name: &str,
         base: &Type,
         cm_interface_registry: &CmInterfaceRegistry,
-        resource_exports: &IndexMap<&str, u32>,
+        resource_exports: &ResourceExports,
     ) -> ComponentValType {
         // The owner keys the cache so same-named newtypes stay distinct and
         // every reference dedups to one alias.
@@ -4513,7 +4482,7 @@ impl CmTypeGen {
         cm_name: &str,
         fields: &[(String, Type)],
         cm_interface_registry: &CmInterfaceRegistry,
-        resource_exports: &IndexMap<&str, u32>,
+        resource_exports: &ResourceExports,
     ) -> u32 {
         let cache_key = Self::named_key(CmTypeKind::Struct, owner, name);
         if let Some(idx) = self.existing(sink, &cache_key) {
@@ -4597,9 +4566,10 @@ impl CmTypeGen {
         &mut self,
         sink: &mut dyn CmTypeSink,
         resource_export_idx: u32,
+        interface: &str,
         resource_cm_name: &str,
     ) -> u32 {
-        let cache_key = Self::borrow_key(resource_cm_name);
+        let cache_key = Self::borrow_key(interface, resource_cm_name);
         if let Some(&idx) = self.cache.get(&cache_key) {
             return idx;
         }
@@ -4687,7 +4657,7 @@ impl CmTypeGen {
         sink: &mut dyn CmTypeSink,
         ty: &Type,
         cm_interface_registry: &CmInterfaceRegistry,
-        resource_exports: &IndexMap<&str, u32>,
+        resource_exports: &ResourceExports,
     ) -> ComponentValType {
         let decls = cm_interface_registry.type_decls();
         match ty {
@@ -4725,11 +4695,11 @@ impl CmTypeGen {
                 if let Some(cm_name) =
                     cm_interface_registry.get_resource_cm_name_by_source(source, name)
                 {
-                    let cache_key = Self::own_key(cm_name);
+                    let cache_key = Self::own_key(source, cm_name);
                     if let Some(&idx) = self.cache.get(&cache_key) {
                         return ComponentValType::Type(idx);
                     }
-                    let export_idx = declared_resource(resource_exports, cm_name, source);
+                    let export_idx = resource_exports.declared(source, cm_name);
                     let idx = sink.define(CmDefined::Own(export_idx));
                     self.cache.insert(cache_key, idx);
                     ComponentValType::Type(idx)
@@ -4823,8 +4793,8 @@ impl CmTypeGen {
                     && let Some(cm_name) =
                         cm_interface_registry.get_resource_cm_name_by_source(&source, &n.name)
                 {
-                    let export_idx = declared_resource(resource_exports, cm_name, &source);
-                    let idx = self.define_borrow(sink, export_idx, cm_name);
+                    let export_idx = resource_exports.declared(&source, cm_name);
+                    let idx = self.define_borrow(sink, export_idx, &source, cm_name);
                     return ComponentValType::Type(idx);
                 }
                 panic!("unsupported reference type for CM instance: {ty:?}")
@@ -5289,6 +5259,17 @@ impl CmPrimitiveType {
     }
 }
 
+/// The entries of `map`, keyed by (interface, Wado name), that the interface
+/// at the versioned path `interface` declares: (Wado name, value).
+fn declared_by<'a, V>(
+    map: &'a IndexMap<(String, String), V>,
+    interface: &str,
+) -> impl Iterator<Item = (&'a str, &'a V)> {
+    map.iter()
+        .filter(move |((source, _), _)| source == interface)
+        .map(|((_, name), value)| (name.as_str(), value))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5435,6 +5416,31 @@ mod tests {
             registry.own_error_code_cm_name("wasi:demo/plain@0.1.0"),
             None
         );
+    }
+
+    /// An interface is its whole versioned path: neither a sibling whose name
+    /// extends it (`types-ext` beside `types`) nor the path without its
+    /// version is the same interface.
+    #[test]
+    fn an_interface_holds_its_own_types_not_a_longer_named_sibling() {
+        let registry = registry_from(
+            "wasi:demo",
+            r#"
+            #[cm("wasi:demo/types@0.1.0#thing")]
+            pub resource Thing {}
+
+            #[cm("wasi:demo/types-ext@0.1.0#other")]
+            pub resource Other {}
+            "#,
+        );
+        let resources = |interface| {
+            registry
+                .resources_for_interface(interface)
+                .map(|(_, cm)| cm)
+                .collect::<Vec<&str>>()
+        };
+        assert_eq!(resources("wasi:demo/types@0.1.0"), ["thing"]);
+        assert_eq!(resources("wasi:demo/types"), [] as [&str; 0]);
     }
 
     /// Sizing a payload-less variant as the 4-byte handle of an unregistered
@@ -5894,7 +5900,7 @@ mod tests {
                 &mut sink,
                 &Type::Named(named),
                 &registry,
-                &IndexMap::default(),
+                &ResourceExports::default(),
             )
         };
         let a = lower("wasi:a/types@1.0.0");
