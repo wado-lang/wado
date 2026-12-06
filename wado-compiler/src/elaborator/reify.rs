@@ -543,11 +543,13 @@ pub(crate) struct Reify<'a> {
     /// outer-body nodes fall through to the outer overlay. See
     /// [`Self::reify_tuple_for_of`].
     pub(crate) tuple_overlay_stack: Vec<&'a BodyFacts>,
-    /// Per-`ForOfStmt` visit counter. Annotate records one overlay set per
-    /// *instantiation* of a tuple for-of in walk order; reify increments
-    /// this each time it reifies the same `for_of.id` so it consumes the
-    /// matching instantiation (a nested inner for-of is instantiated once
-    /// per outer element). See [`Self::reify_tuple_for_of`].
+    /// Per-`ForOfStmt` visit counter of the walk [`Self::types`] holds. Annotate
+    /// records one overlay set per *instantiation* of a tuple for-of in walk
+    /// order; reify increments this each time it reifies the same `for_of.id`
+    /// so it consumes the matching instantiation (a nested inner for-of is
+    /// instantiated once per outer element). A trait default body is walked
+    /// once per impl and once in the trait's frame, so the counter starts over
+    /// with each walk. See [`Self::reify_tuple_for_of`].
     pub(crate) tuple_overlay_visits: IndexMap<AstId, usize>,
     /// Active `AstId` → already-reified-`Local` substitutions for the
     /// side-effecting sub-pieces of a compound-assign target, bound once to
@@ -9003,7 +9005,19 @@ impl<'a> Reify<'a> {
                             r,
                             |r| &mut r.sem,
                             sem,
-                            |r| util::replaced(r, |r| &mut r.types, types, body).0,
+                            |r| {
+                                // The visit counter indexes one walk's overlays.
+                                let walk = |r: &mut Self| {
+                                    util::replaced(
+                                        r,
+                                        |r| &mut r.tuple_overlay_visits,
+                                        IndexMap::default(),
+                                        body,
+                                    )
+                                    .0
+                                };
+                                util::replaced(r, |r| &mut r.types, types, walk).0
+                            },
                         )
                         .0
                     },
