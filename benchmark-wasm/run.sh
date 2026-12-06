@@ -22,13 +22,7 @@ WASMTIME_FLAGS="-C cranelift-enable_heap_access_spectre_mitigation=false \
 
 RUST_FLAGS="--edition 2024 -C opt-level=3 -C codegen-units=1 -C panic=abort -C strip=debuginfo"
 
-wado() {
-    if [ -n "${WADO_BIN:-}" ]; then
-        "$WADO_BIN" "$@"
-    else
-        cargo run --manifest-path ../wado-cli/Cargo.toml --quiet -- "$@"
-    fi
-}
+source ../benchmark/wado.sh
 
 b=$1
 if [ ! -x "$WASMTIME" ]; then
