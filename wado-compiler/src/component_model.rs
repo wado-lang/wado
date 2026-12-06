@@ -4287,18 +4287,31 @@ impl Default for CmTypeGen {
     }
 }
 
-fn declared_resource(resource_exports: &IndexMap<&str, u32>, cm_name: &str, source: &str) -> u32 {
-    *resource_exports.get(cm_name).unwrap_or_else(|| {
-        panic!(
-            "resource `{cm_name}` from `{source}` is not among the resources this instance \
-             declares ({}), so a handle to it has no type here",
-            resource_exports
-                .keys()
-                .copied()
-                .collect::<Vec<_>>()
-                .join(", ")
-        )
-    })
+/// The resources an instance type declares, each under the type index of the
+/// resource itself, never a handle over it. A resource is keyed by its
+/// declaring interface and CM name: one interface may hold its own `thing`
+/// beside another's it brings in by a renaming `use`.
+#[derive(Default)]
+pub struct ResourceExports<'a>(IndexMap<(&'a str, &'a str), u32>);
+
+impl<'a> ResourceExports<'a> {
+    pub fn insert(&mut self, interface: &'a str, cm_name: &'a str, resource_idx: u32) {
+        self.0.insert((interface, cm_name), resource_idx);
+    }
+
+    fn declared(&self, interface: &str, cm_name: &str) -> u32 {
+        *self.0.get(&(interface, cm_name)).unwrap_or_else(|| {
+            panic!(
+                "resource `{cm_name}` from `{interface}` is not among the resources this \
+                 instance declares ({}), so a handle to it has no type here",
+                self.0
+                    .keys()
+                    .map(|(interface, cm_name)| format!("{interface}#{cm_name}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
+    }
 }
 
 impl CmTypeGen {
@@ -4364,18 +4377,26 @@ impl CmTypeGen {
     }
 
     /// Register the `own` and `borrow` handles the sink already defines over
-    /// resource `cm_name`, so the walk reuses them rather than minting its own.
-    pub fn register_resource_handles(&mut self, cm_name: &str, own: u32, borrow: u32) {
-        self.cache.insert(Self::own_key(cm_name), own);
-        self.cache.insert(Self::borrow_key(cm_name), borrow);
+    /// the resource `interface` declares as `cm_name`, so the walk reuses them
+    /// rather than minting its own.
+    pub fn register_resource_handles(
+        &mut self,
+        interface: &str,
+        cm_name: &str,
+        own: u32,
+        borrow: u32,
+    ) {
+        self.cache.insert(Self::own_key(interface, cm_name), own);
+        self.cache
+            .insert(Self::borrow_key(interface, cm_name), borrow);
     }
 
-    fn own_key(resource_cm_name: &str) -> String {
-        format!("own:{resource_cm_name}")
+    fn own_key(interface: &str, resource_cm_name: &str) -> String {
+        format!("own:{interface}#{resource_cm_name}")
     }
 
-    fn borrow_key(resource_cm_name: &str) -> String {
-        format!("borrow:{resource_cm_name}")
+    fn borrow_key(interface: &str, resource_cm_name: &str) -> String {
+        format!("borrow:{interface}#{resource_cm_name}")
     }
 
     /// Define a variant type and its named export, returning the exported type index.
@@ -4389,7 +4410,7 @@ impl CmTypeGen {
         cm_name: &str,
         cases: &[CmVariantCase],
         cm_interface_registry: &CmInterfaceRegistry,
-        resource_exports: &IndexMap<&str, u32>,
+        resource_exports: &ResourceExports,
     ) -> u32 {
         let cache_key = Self::named_key(CmTypeKind::Variant, owner, name);
         if let Some(idx) = self.existing(sink, &cache_key) {
@@ -4430,7 +4451,7 @@ impl CmTypeGen {
         cm_name: &str,
         base: &Type,
         cm_interface_registry: &CmInterfaceRegistry,
-        resource_exports: &IndexMap<&str, u32>,
+        resource_exports: &ResourceExports,
     ) -> ComponentValType {
         // The owner keys the cache so same-named newtypes stay distinct and
         // every reference dedups to one alias.
@@ -4461,7 +4482,7 @@ impl CmTypeGen {
         cm_name: &str,
         fields: &[(String, Type)],
         cm_interface_registry: &CmInterfaceRegistry,
-        resource_exports: &IndexMap<&str, u32>,
+        resource_exports: &ResourceExports,
     ) -> u32 {
         let cache_key = Self::named_key(CmTypeKind::Struct, owner, name);
         if let Some(idx) = self.existing(sink, &cache_key) {
@@ -4545,9 +4566,10 @@ impl CmTypeGen {
         &mut self,
         sink: &mut dyn CmTypeSink,
         resource_export_idx: u32,
+        interface: &str,
         resource_cm_name: &str,
     ) -> u32 {
-        let cache_key = Self::borrow_key(resource_cm_name);
+        let cache_key = Self::borrow_key(interface, resource_cm_name);
         if let Some(&idx) = self.cache.get(&cache_key) {
             return idx;
         }
@@ -4635,7 +4657,7 @@ impl CmTypeGen {
         sink: &mut dyn CmTypeSink,
         ty: &Type,
         cm_interface_registry: &CmInterfaceRegistry,
-        resource_exports: &IndexMap<&str, u32>,
+        resource_exports: &ResourceExports,
     ) -> ComponentValType {
         let decls = cm_interface_registry.type_decls();
         match ty {
@@ -4673,11 +4695,11 @@ impl CmTypeGen {
                 if let Some(cm_name) =
                     cm_interface_registry.get_resource_cm_name_by_source(source, name)
                 {
-                    let cache_key = Self::own_key(cm_name);
+                    let cache_key = Self::own_key(source, cm_name);
                     if let Some(&idx) = self.cache.get(&cache_key) {
                         return ComponentValType::Type(idx);
                     }
-                    let export_idx = declared_resource(resource_exports, cm_name, source);
+                    let export_idx = resource_exports.declared(source, cm_name);
                     let idx = sink.define(CmDefined::Own(export_idx));
                     self.cache.insert(cache_key, idx);
                     ComponentValType::Type(idx)
@@ -4771,8 +4793,8 @@ impl CmTypeGen {
                     && let Some(cm_name) =
                         cm_interface_registry.get_resource_cm_name_by_source(&source, &n.name)
                 {
-                    let export_idx = declared_resource(resource_exports, cm_name, &source);
-                    let idx = self.define_borrow(sink, export_idx, cm_name);
+                    let export_idx = resource_exports.declared(&source, cm_name);
+                    let idx = self.define_borrow(sink, export_idx, &source, cm_name);
                     return ComponentValType::Type(idx);
                 }
                 panic!("unsupported reference type for CM instance: {ty:?}")
@@ -5878,7 +5900,7 @@ mod tests {
                 &mut sink,
                 &Type::Named(named),
                 &registry,
-                &IndexMap::default(),
+                &ResourceExports::default(),
             )
         };
         let a = lower("wasi:a/types@1.0.0");

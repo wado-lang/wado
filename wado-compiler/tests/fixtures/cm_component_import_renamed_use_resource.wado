@@ -1,0 +1,12 @@
+// An imported interface holding two resources of one CM name, one its own and
+// one another interface's brought in by a renaming WIT `use`, hands each
+// handle to the resource it names.
+use comp from "./sub/wasm_import_cm_renamed_use.wat" with { type: "wat" };
+
+test "two resources named `thing`" {
+    let theirs = comp::Geo::Thing::new(3);
+    let mine = comp::Other::Thing::new(4);
+    assert theirs.get() == 3;
+    assert mine.get() == 4;
+    assert comp::Other::both(&theirs, &mine) == 3004;
+}
