@@ -93,8 +93,8 @@ struct ModifiedVars {
     /// Every direct and indirect call in the loop.
     call_sites: Vec<ExprId>,
     /// The loop's [`exit_blocks`], which the collection skips: what they write
-    /// reaches no later iteration. A read in one may follow such a write, so
-    /// no hoist serves it.
+    /// reaches no later iteration. A hoist serves a read in one only ahead of
+    /// such a write ([`replace_in_exit_block`]).
     spared: IndexSet<BlockId>,
 }
 
