@@ -143,9 +143,52 @@ fn parse_git_url(url: &str) -> Option<String> {
     }
 }
 
+/// The repository a git URL names, whichever way it is spelled: `host/path`
+/// with the host lowercased, and no scheme, `user@`, trailing `.git` or
+/// trailing slash, so `https://GitHub.com/o/r.git` and `git@github.com:o/r`
+/// name one repository. The path keeps its case, which a host may tell apart.
+/// A local repository (`file://` or an absolute path) keeps its whole path.
+/// `None` for a URL with no `host/path` shape.
+#[must_use]
+pub fn git_identity(url: &str) -> Option<String> {
+    let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
+    if url.starts_with("file://") || after_scheme.starts_with('/') {
+        let path = after_scheme.trim_end_matches('/').trim_suffix(".git");
+        return Some(format!("file{path}"));
+    }
+    let relative = parse_git_url(url)?;
+    let (host, path) = relative.split_once('/')?;
+    Some(format!("{}/{path}", host.to_ascii_lowercase()))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{git_repo_relative, git_worktree_relative, registry_cache_relative};
+    use super::{git_identity, git_repo_relative, git_worktree_relative, registry_cache_relative};
+
+    #[test]
+    fn git_identity_is_one_across_spellings() {
+        for url in [
+            "https://github.com/user/router.git",
+            "https://GitHub.com/user/router/",
+            "git@github.com:user/router.git",
+            "ssh://git@github.com/user/router",
+        ] {
+            assert_eq!(
+                git_identity(url).as_deref(),
+                Some("github.com/user/router"),
+                "{url}"
+            );
+        }
+        assert_eq!(
+            git_identity("https://github.com/User/Router").as_deref(),
+            Some("github.com/User/Router")
+        );
+        assert_eq!(
+            git_identity("file:///tmp/t/acme/greet.git").as_deref(),
+            Some("file/tmp/t/acme/greet")
+        );
+        assert_eq!(git_identity("not a url"), None);
+    }
 
     #[test]
     fn library_component_layout() {

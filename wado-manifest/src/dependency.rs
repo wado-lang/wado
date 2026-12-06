@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::cache::registry_cache_relative;
+use crate::cache::{git_identity, registry_cache_relative};
 use crate::{
     DependencySource, LockFile, Manifest, Package, Version, VersionSpecifier, registry_url,
 };
@@ -156,6 +156,18 @@ pub fn registry_lock_id(registry_url: &str, package: &str) -> String {
     format!("registry+{registry_url}/{package}")
 }
 
+/// The lock id a git package pins under: its repository's identity, however
+/// the URL is spelled, and its directory there. A URL with no identity is
+/// kept as written.
+#[must_use]
+pub fn git_lock_id(url: &str, directory: Option<&str>) -> String {
+    let repository = git_identity(url).unwrap_or_else(|| url.to_string());
+    match directory.map(|d| d.trim_matches('/')) {
+        Some(directory) if !directory.is_empty() => format!("git+{repository}#{directory}"),
+        Some(_) | None => format!("git+{repository}"),
+    }
+}
+
 /// The newest of `candidates` satisfying `specifier`. A candidate that is not
 /// semver is skipped, so a stray cache directory resolves nothing.
 pub fn best_matching_version<'a>(
@@ -196,8 +208,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        RegistryComponentNeed, best_matching_version, check_source_package, key_coordinate,
-        registry_component_need,
+        RegistryComponentNeed, best_matching_version, check_source_package, git_lock_id,
+        key_coordinate, registry_component_need,
     };
     use crate::Manifest;
 
@@ -308,6 +320,18 @@ mod tests {
             locked,
             cache_root,
         )
+    }
+
+    #[test]
+    fn a_git_lock_id_names_the_repository_and_directory() {
+        assert_eq!(
+            git_lock_id("git@GitHub.com:acme/mono.git", Some("packages/foo/")),
+            "git+github.com/acme/mono#packages/foo"
+        );
+        assert_eq!(
+            git_lock_id("https://github.com/acme/mono", None),
+            "git+github.com/acme/mono"
+        );
     }
 
     #[test]
