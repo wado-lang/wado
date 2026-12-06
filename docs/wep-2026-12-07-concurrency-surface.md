@@ -163,6 +163,86 @@ handed an `AsyncCall` compiled and ran. With `with Stream` deleted from
 by 'lift_copied'". A caller handed a `FutureReadCopy` was refused for `Future`,
 and one handed a `WriteCopy` compiled.
 
+### What programs do with it
+
+These are the patterns the repository's own code uses, outside the tests of
+`core:prelude` and `core:rt` and the e2e fixtures. Each names where to read it.
+
+#### Waiting on calls
+
+- Call and wait at once: `….wait()` straight after the call. `core:fs` does it
+  for every filesystem call, as do `package-loam`'s WebGPU backend, Gale's tools
+  and Eddy's retry sleep. It is most of the waits in the repository.
+- Start a call, feed the streams it reads, then wait: `core:http_client`'s
+  `PendingRequest`. The host reads the request body only once the send has
+  started, so the body and the trailers are written between `Client::send` and
+  `wait`.
+- Start several calls of one kind, then wait on each in the order they started:
+  `package-loam/src/runtime/cpu_experts.wado` sends one request per worker and
+  joins the answers in worker order. It keeps a `List<AsyncCall<…>>` and needs
+  no set.
+
+#### Waiting on several at once
+
+- Race a value against a timer and keep the loser:
+  `core:process`'s `Child::wait_timeout` races the child's exit, a future read,
+  against `MonotonicClock::wait_for`. When the timer wins, `drain` hands the
+  read back to be raced again later. It is the one place that mixes kinds, so
+  it declares `affine variant Race` with `impl Waitable for Race;`.
+- Drain several streams side by side until every one ends:
+  `core:process`'s `capture` reads a child's stdout and stderr together, so a
+  child filling one pipe never blocks. It restarts each read as its chunk
+  arrives, and a variant `Pipe` tells the two apart.
+  `LinearArray::read_streams_prefix` in `core:linear` reads N streams into
+  memory it lends. Each member carries its stream's index and the lend flag
+  beside the copy. The ends are borrowed, so it builds on `begin_read` and
+  `StartedRead` and implements `Waitable` by hand, which only `core` may.
+
+#### Streams and futures one at a time
+
+- Read a stream to its end: `core:fs` and `core:cli`'s `read_stdin`
+  (`read_to_end`, `read_to_end_bytes`).
+- Read a stream a chunk at a time, waiting on each:
+  `core:http_client`'s `BodyReader::next` calls `start_read(…).finish()` per
+  chunk. Eddy's `snapshot.wado` reads one bounded chunk the same way. Neither
+  waits on anything else meanwhile.
+- Write a stream whole: `println` and its siblings (`write_all`,
+  `write_raw_all`), and every server's response body.
+- Read a future once, or drop it unread: `read_stdin` reads `done` after the
+  stream; `println` drops the future `write_via_stream` returns without reading
+  it.
+- Write a future once: the trailers, in `core:http_client` and in every HTTP
+  handler.
+
+#### Exports
+
+- Return early and keep working: every `wasi:http` handler (`example/http_server.wado`,
+  `example/web-ssr/src/service.wado`) builds the response, delivers it with
+  `task return`, then writes the body and the trailers.
+- Implement an `async` export as a plain function: `core:worker`'s `respond`.
+
+#### Handlers
+
+- Answer an async operation: `example/http_mock.wado` answers `Client::send`
+  with a `T`, and the caller's `wait` returns it at once.
+- Answer a stream copy: `example/console_mock.wado`, and the tests of `core:fs`,
+  `core:http_client`, Gale, Grog and Loam, answer `begin_read` or `begin_write`
+  with `StartedRead::settled` or `StartedWrite::settled`.
+
+#### Promises
+
+- `package-web`'s members that return a `Promise<T>`, such as
+  `scroll_into_view` and `request_fullscreen`, are waited on one at a time.
+  Only `SurfaceDom`'s tests call them so far.
+
+#### What no program outside the tests does
+
+- Read a `Ready`'s `event`, or match a `ReadyEvent` or a `CallState`. Each set
+  user reads only `member`.
+- Call `WaitableSet::poll`.
+- Cancel explicitly. Every cancel in the repository is a drop.
+- Put an `AsyncCall` in a set on its own, or a promise-backed call in any set.
+
 ### What is wrong
 
 #### Waiting is judged two ways
@@ -248,5 +328,7 @@ A design has to fit these, each checked by compiling a program:
 - What each type is named, and whether one vocabulary covers calls and copies.
 - Whether the copy a handler answers and the copy a program starts are two
   types.
-- Which programs the design is measured against. The next step collects them
-  from the repository's own users of calls, streams and futures.
+- Whether a set reports anything beyond which member is ready, since no
+  program reads more.
+- Whether a value waited on as soon as it is started, a call or a chunk read,
+  should be written as one step rather than two.
