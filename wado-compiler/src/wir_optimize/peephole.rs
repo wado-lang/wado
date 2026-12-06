@@ -348,6 +348,7 @@ pub(super) fn run_peephole(instrs: &mut [WirInstr], null: &Nullability, types: &
             let folded = try_fold_eqz(instr);
             try_negate_eqz_comparison(instr) || folded
         });
+        changed |= rewrite_everywhere(instrs, &mut try_narrow_extended_comparison);
         changed |= rewrite_everywhere(instrs, &mut try_fold_branchless_increment);
         changed |= rewrite_everywhere(instrs, &mut try_drop_mask);
         changed |= rewrite_everywhere(instrs, &mut try_fold_rotate);
@@ -693,6 +694,84 @@ fn try_fold_comparison(instr: &mut WirInstr) -> bool {
         }
         None => false,
     }
+}
+
+/// How a 64-bit operand holds a 32-bit value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Extension {
+    Signed,
+    Unsigned,
+}
+
+fn extension_of(instr: &WirInstr) -> Option<Extension> {
+    match instr {
+        WirInstr::I64ExtendI32S(_) => Some(Extension::Signed),
+        WirInstr::I64ExtendI32U(_) => Some(Extension::Unsigned),
+        _ => None,
+    }
+}
+
+/// Whether `instr` is a 32-bit value under `ext`: extended by it, or a
+/// constant it reproduces.
+fn extends_by(instr: &WirInstr, ext: Extension) -> bool {
+    match (instr, ext) {
+        (WirInstr::I64Const(c), Extension::Signed) => i32::try_from(*c).is_ok(),
+        (WirInstr::I64Const(c), Extension::Unsigned) => u32::try_from(*c).is_ok(),
+        _ => extension_of(instr) == Some(ext),
+    }
+}
+
+/// The 32-bit value an operand `extends_by` accepts holds.
+fn unextended(instr: WirInstr) -> WirInstr {
+    match instr {
+        WirInstr::I64ExtendI32S(x) | WirInstr::I64ExtendI32U(x) => *x,
+        WirInstr::I64Const(c) => WirInstr::I32Const(c as i32),
+        other => unreachable!("not an extended operand: {other:?}"),
+    }
+}
+
+/// Narrow an i64 comparison of two values extended from 32 bits the same way,
+/// a constant counting as either, to the i32 comparison of the values. A sign
+/// extension keeps both the signed and the unsigned order. A zero extension
+/// keeps the unsigned order, and its results are non-negative, so the signed
+/// order is that one too.
+fn try_narrow_extended_comparison(instr: &mut WirInstr) -> bool {
+    use WirInstr as I;
+    type Compare = fn(Box<WirInstr>, Box<WirInstr>) -> WirInstr;
+    if let I::I64Eqz(x) = instr
+        && extension_of(x).is_some()
+    {
+        *instr = I::I32Eqz(Box::new(unextended(std::mem::replace(x, I::Nop))));
+        return true;
+    }
+    // The i32 comparison under a sign extension, then under a zero extension.
+    let (l, r, [signed, unsigned]): (_, _, [Compare; 2]) = match instr {
+        I::I64Eq(l, r) => (l, r, [I::I32Eq, I::I32Eq]),
+        I::I64Ne(l, r) => (l, r, [I::I32Ne, I::I32Ne]),
+        I::I64LtS(l, r) => (l, r, [I::I32LtS, I::I32LtU]),
+        I::I64LeS(l, r) => (l, r, [I::I32LeS, I::I32LeU]),
+        I::I64GtS(l, r) => (l, r, [I::I32GtS, I::I32GtU]),
+        I::I64GeS(l, r) => (l, r, [I::I32GeS, I::I32GeU]),
+        I::I64LtU(l, r) => (l, r, [I::I32LtU, I::I32LtU]),
+        I::I64LeU(l, r) => (l, r, [I::I32LeU, I::I32LeU]),
+        I::I64GtU(l, r) => (l, r, [I::I32GtU, I::I32GtU]),
+        I::I64GeU(l, r) => (l, r, [I::I32GeU, I::I32GeU]),
+        _ => return false,
+    };
+    let Some(ext) = extension_of(l).or_else(|| extension_of(r)) else {
+        return false;
+    };
+    if !extends_by(l, ext) || !extends_by(r, ext) {
+        return false;
+    }
+    let compare = match ext {
+        Extension::Signed => signed,
+        Extension::Unsigned => unsigned,
+    };
+    let l = unextended(std::mem::replace(l, I::Nop));
+    let r = unextended(std::mem::replace(r, I::Nop));
+    *instr = compare(Box::new(l), Box::new(r));
+    true
 }
 
 /// Replace `I32Eq(expr, I32Const(0))` with `I32Eqz(expr)` (and i64 variant).
@@ -1549,12 +1628,16 @@ pub(super) fn fuse_remaining_local_tees(module: &mut WirPackage, exec: &Executor
     });
 }
 
-/// Fold each `eqz(comparison)` a forwarded or dropped local left, as a
-/// `!cond` over a CSE'd condition does once the condition lands in it.
-pub(super) fn negate_eqz_comparisons(module: &mut WirPackage, exec: &Executor) {
+/// Fold the comparisons a forwarded or dropped local left: an `eqz(comparison)`,
+/// as a `!cond` over a CSE'd condition does once the condition lands in it, and
+/// a 64-bit comparison of a local that held an extended 32-bit value.
+pub(super) fn fold_forwarded_comparisons(module: &mut WirPackage, exec: &Executor) {
     exec.for_each_mut(&mut module.functions, |func| {
         if let Some(body) = func.body.as_mut() {
-            rewrite_everywhere(body, &mut try_negate_eqz_comparison);
+            rewrite_everywhere(body, &mut |instr| {
+                let narrowed = try_narrow_extended_comparison(instr);
+                try_negate_eqz_comparison(instr) || narrowed
+            });
         }
     });
 }

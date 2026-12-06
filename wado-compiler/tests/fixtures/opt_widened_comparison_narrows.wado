@@ -1,0 +1,68 @@
+// A comparison of two values extended from 32 bits the same way answers as
+// the 32-bit comparison of the values before the extension: a sign extension
+// keeps both the signed and the unsigned order, and a zero extension keeps the
+// unsigned order, which is also the signed one of its non-negative results.
+
+use { println, Stdout } from "core:cli";
+
+#[inline("never")]
+fn unsigned_window(x: i32) -> i32 {
+    let w = x as i64;
+    if w >= 0 && w <= 200 {
+        return x;
+    }
+    return 0;
+}
+
+#[inline("never")]
+fn signed_below(x: i32) -> bool {
+    return (x as i64) < -5;
+}
+
+#[inline("never")]
+fn both_signed(a: i32, b: i32) -> bool {
+    return (a as i64) <= (b as i64);
+}
+
+#[inline("never")]
+fn zero_extended(x: u32) -> bool {
+    return (x as i64) > 4_000_000_000;
+}
+
+#[inline("never")]
+fn is_zero(x: i32) -> bool {
+    return x as i64 == 0;
+}
+
+// One side sign-extended and the other zero-extended: no 32-bit order agrees.
+#[inline("never")]
+fn mixed(a: i32, b: u32) -> bool {
+    return (a as i64) < (b as i64);
+}
+
+export fn run() with Stdout {
+    let n = builtin::black_box(-7);
+    println(`${unsigned_window(builtin::black_box(150))} ${unsigned_window(n)}`);
+    println(`${signed_below(n)} ${signed_below(builtin::black_box(-5))}`);
+    println(`${both_signed(n, builtin::black_box(3))} ${both_signed(builtin::black_box(3), n)}`);
+    println(`${zero_extended(builtin::black_box(4_100_000_000))} ${zero_extended(builtin::black_box(7))}`);
+    println(`${is_zero(builtin::black_box(0))} ${is_zero(n)}`);
+    println(`${mixed(n, builtin::black_box(1))}`);
+}
+
+__DATA__
+{
+    "stdout": "150 0\ntrue false\ntrue false\ntrue false\ntrue false\ntrue\n",
+    "wir_pass": {"O2": ["wir/run_peephole", "wir/fold_forwarded_comparisons"]},
+    "wir_contrast": {"O2": [{"fn mixed(a: i32, b: u32)": "fn mixed(a: i32, b: i32)"}]},
+    "wir_lines": {
+        "O2": [
+            {"contains": ["x <=u 200"], "count": 1},
+            {"contains": ["x < -5"], "count": 1},
+            {"contains": ["a <= b"], "count": 1},
+            {"contains": ["x >u -294967296"], "count": 1},
+            {"contains": ["x == 0"], "count": 1},
+            {"contains": ["i64_extend_i32_s(a) < builtin::i64_extend_i32_u(b)"], "count": 1}
+        ]
+    }
+}

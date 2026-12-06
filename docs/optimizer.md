@@ -468,7 +468,9 @@ Drop a field store the next store to the same field replaces before any read.
 ### `run_peephole`
 
 Instruction selection: `select`, rotates, fused sign extension, a branch a
-constant decides, and redundant casts and null checks dropped.
+constant decides, and redundant casts and null checks dropped. A 64-bit
+comparison of two values extended from 32 bits the same way, or of one and a
+constant in the 32-bit range, becomes the 32-bit comparison.
 
 ### `flatten_seq_assignments`
 
@@ -557,6 +559,12 @@ Turn a `local.set` and the read right after it into a `local.tee`.
 ### `elide_fused_write_only_locals`
 
 Remove a local the tee fusion left unread.
+
+### `fold_forwarded_comparisons`
+
+Repeat two comparison folds of `run_peephole` on what forwarding a local left:
+an `eqz` of a comparison becomes the opposite comparison, and a 64-bit
+comparison of values extended from 32 bits becomes the 32-bit one.
 
 ## Branch Hints
 
