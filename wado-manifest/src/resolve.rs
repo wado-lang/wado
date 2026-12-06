@@ -25,7 +25,9 @@ use pubgrub::{
 
 use crate::dependency::{git_lock_id, registry_lock_id};
 use crate::lockfile::LockedPackage;
-use crate::manifest::{Dependency, DependencySource, GitPin, Manifest, Package, registry_url};
+use crate::manifest::{
+    Dependency, DependencySource, GitPin, Manifest, Package, is_absolute, registry_url,
+};
 use crate::provider::{DependencyProvider, ProviderError};
 use crate::version::{Version, VersionSpecifier};
 
@@ -1133,7 +1135,7 @@ fn path_cycle(takes: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>>
 }
 
 fn join_base(base: &str, path: &str) -> String {
-    if base.is_empty() || crate::manifest::is_absolute(path) {
+    if base.is_empty() || is_absolute(path) {
         path.to_string()
     } else {
         format!("{}/{path}", base.trim_end_matches('/'))
