@@ -335,21 +335,23 @@ theorem Core.push {y : Nat} (h : Core bs bins fr [y] W) (hy : ∀ k, y ∉ bins 
       · simp only [hkC, ↓reduceIte]
         exact hm
 
+/-- The frontier lies where a block's header would. -/
+theorem Core.fr_mod (h : Core bs bins fr xs W) : fr % 16 = 8 := by
+  have := h.tiles
+  clear h
+  suffices ∀ (l : List Blk) a, a % 16 = 8 → Tiles l a fr → fr % 16 = 8 from this bs 152 rfl ‹_›
+  intro l
+  induction l with
+  | nil => intro a ha ht; exact ht ▸ ha
+  | cons b l ih => intro a ha ⟨_, _, h3, ht⟩; exact ih _ (by omega) ht
+
 /-- A block in use taken at the frontier keeps the records. -/
 theorem Core.bump (h : Core bs bins fr xs W) (s r : Nat) (hs16 : s % 16 = 0) (hs32 : 32 ≤ s)
     (h32 : fr + s < 2 ^ 32) :
     Core (bs ++ [⟨fr, s, true, r⟩]) bins (fr + s) xs (upd (upd W fr (s + 1)) (fr + s - 8) (s + 1)) := by
-  have hle : fr - 152 + 152 = fr := by have := h.tiles.le; omega
   have out : ∀ y, y + 4 ≤ fr → upd (upd W fr (s + 1)) (fr + s - 8) (s + 1) y = W y := fun y hy => by
     simp only [upd, show ¬ y = fr + s - 8 by omega, show ¬ y = fr by omega, ↓reduceIte]
-  have hfr8 : fr % 16 = 8 := by
-    have := h.tiles
-    clear h out hle
-    suffices ∀ (l : List Blk) a, a % 16 = 8 → Tiles l a fr → fr % 16 = 8 from this bs 152 rfl ‹_›
-    intro l
-    induction l with
-    | nil => intro a ha ht; exact ht ▸ ha
-    | cons b l ih => intro a ha ⟨_, _, h3, ht⟩; exact ih _ (by omega) ht
+  have hfr8 := h.fr_mod
   refine ⟨Tiles.append.mpr ⟨fr, h.tiles, rfl, hs32, hs16, rfl⟩, h32, fun b hb => ?_, fun k hk => ?_, h.nobin,
     h.nodup, fun k a ha => ?_, fun b hb hu hx => ?_⟩
   · rcases List.mem_append.mp hb with hb | hb

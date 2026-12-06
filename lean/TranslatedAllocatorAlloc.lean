@@ -308,4 +308,171 @@ theorem bump_ok (mem : Mem) (F fr s : Nat)
   · simp only [hg, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok _ _ _ _ _ _ (hset _)]
     exact ⟨_, rfl, kept mem (Nat.le_refl _) (by omega) hsz hp id (fun _ _ => rfl) rfl rfl rfl, fun _ => rfl⟩
 
+/-! ## Handing out a block -/
+
+/-- The block size `fl_allocate` takes for `n` bytes: whole 16-byte units, and
+16 more for the tags. -/
+def wide (n : Nat) : Nat := 16 * ((n + 15) / 16) + 16
+
+theorem Kept.of_same {mem mem' : Mem} {fr : Nat} (hoff : mem.globals.lookup "core:allocator/heap_offset" = some (fr : Int))
+    (hfr : fr ≤ mem.bytes.size) (hsz : mem.bytes.size ≤ 2 ^ 32) (hp : mem.bytes.size % 65536 = 0)
+    (hs : Same mem mem') : Kept mem mem' fr :=
+  Kept.same ⟨Nat.le_refl _, hfr, hsz, hp, id, fun _ _ => rfl, rfl, rfl, hoff, fun _ _ => rfl⟩ hs
+
+/-- A bin holds no more entries than there are blocks. -/
+theorem Core.bin_length {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {xs : List Nat} {W : Nat → Nat}
+    (h : Core bs bins fr xs W) (k : Nat) : (bins k).length ≤ bs.length := by
+  have hs : bins k ⊆ bs.map (·.addr) := fun a ha => by
+    obtain ⟨b, hb, hba, -⟩ := h.binned k a ha
+    exact List.mem_map.mpr ⟨b, hb, hba⟩
+  have := (h.nodup k).length_le_of_subset hs
+  rwa [List.length_map] at this
+
+theorem u32_lt (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    (UInt32.ofNat a < UInt32.ofNat b) = (a < b) := by
+  rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_ofNat', UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha,
+    Nat.mod_eq_of_lt hb]
+
+/-- What `loopN_scan` says of a `loop` run with the fuel `F`, for any property
+`Q` of how the code after it ends. -/
+theorem loop_scan {α σ β : Type} (body : α × σ → M (Step (α × σ))) (pos : Nat → α) (L : Nat) (P : Nat → Prop)
+    [DecidablePred P] (mem : Mem) (F : Nat) (ret : σ) (k : Nat × (α × σ) → M β) (Q : Except Trap (β × Mem) → Prop)
+    (i : Nat) (hi : i ≤ L) (hF : L - i < F)
+    (hskip : ∀ i, i < L → ¬ P i → body (pos i, ret) mem F = .ok (.next (pos (i + 1), ret), mem))
+    (hend : body (pos L, ret) mem F = .ok (.done 0 (pos L, ret), mem))
+    (hnone : (∀ i', i ≤ i' → i' < L → ¬ P i') → Q (k (0, (pos L, ret)) mem F))
+    (hhit : ∀ i' m, i ≤ i' → i' < L → P i' → Q ((loopN body (m + 1) (pos i', ret) >>= k) mem F)) :
+    Q ((loop (pos i, ret) body >>= k) mem F) := by
+  have e : (loop (pos i, ret) body >>= k) mem F = (loopN body F (pos i, ret) >>= k) mem F := rfl
+  rw [e]
+  rcases loopN_scan body pos L P mem F ret hskip hend _ i F rfl hi hF with ⟨hn, h'⟩ | ⟨i', h1, h2, h3, h4, h5⟩
+  · have : (loopN body F (pos i, ret) >>= k) mem F = k (0, (pos L, ret)) mem F := bind_ok _ _ _ _ _ _ h'
+    rw [this]
+    exact hnone hn
+  · have : (loopN body F (pos i, ret) >>= k) mem F = (loopN body (F - (i' - i)) (pos i', ret) >>= k) mem F := by
+      simp only [bind, StateT.bind, ReaderT.bind, h5]
+    rw [this, show F - (i' - i) = (F - (i' - i) - 1) + 1 by omega]
+    exact hhit i' _ h1 h2 h3
+
+theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F n : Nat)
+    (h : Core bs bins fr [] (wd mem)) (hoff : mem.globals.lookup "core:allocator/heap_offset" = some (fr : Int))
+    (hfr : fr ≤ mem.bytes.size) (hsz : mem.bytes.size ≤ 2 ^ 32) (hp : mem.bytes.size % 65536 = 0)
+    (hn0 : 0 < n) (hn : n < 2 ^ 31) (hF : bs.length + 33 < F) (hroom : fr + wide n < 2 ^ 32) :
+    ∃ mem' a fr', «core:allocator/fl_allocate» (Int32.ofNat n) mem F =
+        .ok (Wado.cast (UInt32.ofNat (a + 8)) , mem') ∧
+      Kept mem mem' fr' ∧ Gave bs (wd mem) fr' mem' (wide n) n a := by
+  have hw16 : wide n % 16 = 0 := by simp only [wide]; omega
+  have hw32 : 32 ≤ wide n := by simp only [wide]; omega
+  have hwn : n + 16 ≤ wide n := by simp only [wide]; omega
+  simp only [«core:allocator/fl_allocate», cast_i32_u32 n hn, cast_u32_u64 n (by omega), u64_lit, u64_add,
+    u64_and_not15 (n + 15) (by omega), GT.gt, «core:allocator/MAX_ADDRESS», cast_u64_u32, show 16 * ((n + 15) / 16) + 16 = wide n from rfl, fl_bin_ok (wide n) hw32 (by omega), pure_bind]
+  simp only [u64_lt _ _ (show 4294967295 < 2 ^ 64 by decide) (show wide n < 2 ^ 64 by omega),
+    show ¬ 4294967295 < wide n by omega, decide_false, Bool.false_eq_true, ↓reduceIte]
+  have hj0 : flBin (wide n) ≤ 32 := Nat.min_le_right _ _
+  have h152 : 152 ≤ fr := h.tiles.le
+  refine loop_scan _ (fun j => UInt32.ofNat j) 32 (fun j => bins j ≠ []) mem F default _
+    (fun r => ∃ mem' a fr', r = .ok (Wado.cast (UInt32.ofNat (a + 8)), mem') ∧ Kept mem mem' fr' ∧
+      Gave bs (wd mem) fr' mem' (wide n) n a) (flBin (wide n)) hj0 (by omega) ?skip ?stop ?none ?hit
+  case skip =>
+    intro i hi hP
+    have hP' : bins i = [] := Decidable.byContradiction hP
+    have hhead : wd mem (slot i) = 0 := by rw [(h.linked i (by omega)).1, hP']; rfl
+    simp only [u32_lt i 32 (by omega) (by decide), show i < 32 from hi, decide_true, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, bind_ok _ _ _ _ _ _ (fl_bin_head_ok i mem F (by simp only [slot]; omega) hsz),
+      hhead, u32_lit, u32_add]
+    rfl
+  case stop => rfl
+  case none =>
+    intro _
+    have hhead : wd mem (slot 32) = nth (bins 32) 0 := (h.linked 32 (by omega)).1
+    simp only [u32_lit, show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte,
+      bind_ok _ _ _ _ _ _ (fl_bin_head_ok 32 mem F (by simp only [slot]; omega) hsz), hhead]
+    -- First fit over bin 32.
+    have hL := h.bin_length 32
+    have hpos : ∀ i, i < (bins 32).length → ∃ B ∈ bs, B.addr = nth (bins 32) i ∧ B.used = false ∧
+        flBin B.size = 32 ∧ wd mem B.addr = B.size := fun i hi => by
+      obtain ⟨B, hB, hBa, hBu, hBk⟩ := h.member hi
+      have := (h.tags B hB).1
+      simp only [Blk.tag, hBu, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at this
+      exact ⟨B, hB, hBa, hBu, hBk, this⟩
+    refine loop_scan _ (fun i => UInt32.ofNat (nth (bins 32) i)) (bins 32).length
+      (fun i => wide n ≤ 8 * (wd mem (nth (bins 32) i) / 8)) mem F default _
+      (fun r => ∃ mem' a fr', r = .ok (Wado.cast (UInt32.ofNat (a + 8)), mem') ∧ Kept mem mem' fr' ∧
+        Gave bs (wd mem) fr' mem' (wide n) n a) 0 (Nat.zero_le _) (by omega) ?skip2 ?stop2 ?none2 ?hit2
+    case skip2 =>
+      intro i hi hP
+      obtain ⟨B, hB, hBa, -, -, ht⟩ := hpos i hi
+      have hal := h.align hB
+      rw [← hBa, ht, show 8 * (B.size / 8) = B.size by omega] at hP
+      have hl := ((h.linked 32 (by omega)).2 i hi).1
+      rw [← hBa] at hl
+      have hne : (UInt32.ofNat B.addr != UInt32.ofNat 0) = true := by
+        rw [bne, u32_beq _ _ (by omega) (by decide)]; simp; omega
+      simp only [← hBa, hne, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+        bind_ok _ _ _ _ _ _ (load_at B.addr mem F (by omega) hsz), ht, fl_size_ok B.size (by omega), pure_bind,
+        show 8 * (B.size / 8) = B.size by omega, GE.ge, u32_le (wide n) B.size (by omega) (by omega), hP,
+        decide_false, u32_add, bind_ok _ _ _ _ _ _ (load_at (B.addr + 8) mem F (by omega) hsz), hl]
+      rfl
+    case stop2 =>
+      simp only [nth_ge (Nat.le_refl _)]
+      rfl
+    case none2 =>
+      intro _
+      obtain ⟨m1, e1, hk1, hw1⟩ := bump_ok mem F fr (wide n) hoff hp hroom hsz
+      have hf8 := h.fr_mod
+      obtain ⟨m2, e2, hs2, hw2⟩ := fl_set_tags_ok fr (wide n) 1 m1 F (wd mem) (fun c _ => hw1 c) (by omega)
+        (by omega) (by omega) hk1.hfr hk1.hsz hroom (by omega)
+      simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte, bind_ok _ _ _ _ _ _ e1,
+        bind_ok _ _ _ _ _ _ e2, u32_add]
+      refine ⟨m2, fr, fr + wide n, rfl, hk1.same hs2, bs ++ [⟨fr, wide n, true, n⟩], bins, wide n, Nat.le_refl _,
+        (h.bump (wide n) n hw16 hw32 hroom).congr hw2, by simp, fun b => ?_, fun b hb hu c hc h8 he => ?_⟩
+      · simp only [List.mem_append, List.mem_singleton]
+        constructor
+        · rintro ⟨hb | rfl, hu⟩
+          · exact .inl ⟨hb, hu⟩
+          · exact .inr rfl
+        · rintro (⟨hb, hu⟩ | rfl)
+          · exact ⟨.inl hb, hu⟩
+          · exact ⟨.inr rfl, rfl⟩
+      · have := h.align hb
+        rw [hw2 c hc]
+        simp only [upd, show ¬ c = fr + wide n - 8 by omega, show ¬ c = fr by omega, ↓reduceIte]
+    case hit2 =>
+      intro i' m _ hi' hP
+      obtain ⟨B, hB, hBa, hBu, -, ht⟩ := hpos i' hi'
+      have hal := h.align hB
+      rw [← hBa, ht, show 8 * (B.size / 8) = B.size by omega] at hP
+      obtain ⟨m1, m2, e1, e2, hs, hg⟩ := use_ok mem F (wd mem) (fun _ _ => rfl) h hfr hsz 32 i' (by omega) hi'
+        (wide n) n hw16 hw32 hB hBa hP
+      have hne : (UInt32.ofNat B.addr != UInt32.ofNat 0) = true := by
+        rw [bne, u32_beq _ _ (by omega) (by decide)]; simp; omega
+      simp only [loopN, bind_assoc, ← hBa, hne, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+        bind_ok _ _ _ _ _ _ (load_at B.addr mem F (by omega) hsz), ht, fl_size_ok B.size (by omega), pure_bind,
+        show 8 * (B.size / 8) = B.size by omega, GE.ge, u32_le (wide n) B.size (by omega) (by omega), hP,
+        decide_true, bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ e2, u32_add]
+      exact ⟨m2, B.addr, fr, rfl, Kept.of_same hoff hfr hsz hp hs, hg⟩
+  case hit =>
+    intro i' m hi' hi'32 hP
+    have hlen : 0 < (bins i').length := List.length_pos_iff.mpr hP
+    obtain ⟨B, hB, hBa, hBu, hBk⟩ := h.member hlen
+    have hal := h.align hB
+    have hsB : wide n ≤ B.size := by
+      simp only [flBin] at hBk hi'
+      have := Nat.min_le_left ((wide n - 32) / 16) 32
+      omega
+    obtain ⟨m1, m2, e1, e2, hs, hg⟩ := use_ok mem F (wd mem) (fun _ _ => rfl) h hfr hsz i' 0 (by omega) hlen
+      (wide n) n hw16 hw32 hB hBa hsB
+    have hhead : wd mem (slot i') = B.addr := by rw [(h.linked i' (by omega)).1, hBa]
+    have ht : wd mem B.addr = B.size := by
+      have := (h.tags B hB).1
+      simp only [Blk.tag, hBu, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at this
+      exact this
+    have hne : (UInt32.ofNat B.addr != UInt32.ofNat 0) = true := by
+      rw [bne, u32_beq _ _ (by omega) (by decide)]; simp; omega
+    simp only [loopN, bind_assoc, u32_lit, u32_lt i' 32 (by omega) (by decide), hi'32, decide_true, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte, bind_ok _ _ _ _ _ _ (fl_bin_head_ok i' mem F (by simp only [slot]; omega) hsz),
+      hhead, hne, bind_ok _ _ _ _ _ _ (load_at B.addr mem F (by omega) hsz), ht, fl_size_ok B.size (by omega),
+      pure_bind, show 8 * (B.size / 8) = B.size by omega, bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ e2, u32_add]
+    exact ⟨m2, B.addr, fr, rfl, Kept.of_same hoff hfr hsz hp hs, hg⟩
+
 end TranslatedAllocator
