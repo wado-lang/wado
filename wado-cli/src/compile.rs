@@ -18,7 +18,9 @@ use wado_lsp::host::discovery::{Disk, PackageFiles, RootLock, normalize_path, re
 use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{GENERATOR_WORLD_FQ, parse_requirements, select_generator, spec_key};
+use crate::build_dep::{
+    GENERATOR_WORLD_FQ, parse_requirements, registry_generator_id, select_generator, spec_key,
+};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
@@ -975,12 +977,7 @@ pub(crate) async fn prepare_kiln(
     if invocations.is_empty() {
         return Ok(None);
     }
-    let generators = match &project {
-        Some(_) => keep_generator_pins(&manifest_root, &host.run_cache())
-            .await
-            .map_err(PipelineError::Acquisition)?,
-        None => indexmap::IndexMap::new(),
-    };
+    let in_project = project.is_some();
     let manifest = project.map_or_else(empty_manifest, |p| p.manifest);
     let (theirs, mut ours): (Vec<_>, Vec<_>) = invocations
         .into_iter()
@@ -989,7 +986,7 @@ pub(crate) async fn prepare_kiln(
     rewrite_build_dep_modules(&mut ours, &manifest, &manifest_root, &*files)
         .map_err(manifest_error)?;
     let mut package_manifests = wado_compiler::hashmap::IndexMap::default();
-    for mut invocation in theirs {
+    for invocation in &theirs {
         let path = packages[&invocation.decl_site().module].as_deref();
         if !package_manifests.contains_key(&path) {
             let root = path.and_then(|path| Path::new(path).parent());
@@ -1001,6 +998,30 @@ pub(crate) async fn prepare_kiln(
             };
             package_manifests.insert(path, manifest);
         }
+    }
+    let generators = if in_project {
+        let reached = ours
+            .iter()
+            .map(|inv| (inv, Some(&manifest)))
+            .chain(theirs.iter().map(|inv| {
+                let path = packages[&inv.decl_site().module].as_deref();
+                (inv, package_manifests[&path].as_ref().map(|(_, m)| m))
+            }))
+            .filter_map(|(inv, manifest)| match &inv.module {
+                wado_compiler::kiln::GeneratorModule::Spec(spec) => {
+                    registry_generator_id(manifest?, spec_key(&spec.spec))
+                }
+                wado_compiler::kiln::GeneratorModule::LocalPath(_) => None,
+            })
+            .collect();
+        keep_generator_pins(&manifest_root, &host.run_cache(), &reached)
+            .await
+            .map_err(PipelineError::Acquisition)?
+    } else {
+        indexmap::IndexMap::new()
+    };
+    for mut invocation in theirs {
+        let path = packages[&invocation.decl_site().module].as_deref();
         let package = package_manifests[&path].as_ref();
         let package = package.map(|(root, m)| (root.as_path(), m));
         adopt_dependency_invocation(

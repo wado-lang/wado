@@ -15,7 +15,9 @@ use std::fmt::Write as _;
 use indexmap::IndexMap;
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{locked_generators, pull_generator, resolve_build_dependencies};
+use crate::build_dep::{
+    Generators, locked_generators, pull_generator, resolve_build_dependencies,
+};
 use crate::dep_component::pull_component;
 use crate::git::materialize_package;
 use crate::manifest::LockScope;
@@ -125,7 +127,7 @@ async fn fetch_generators(
     manifests: &[&Manifest],
     locked: &IndexMap<String, LockedPackage>,
 ) -> Result<usize, String> {
-    let build_deps = resolve_build_dependencies(manifests, locked).await?;
+    let build_deps = resolve_build_dependencies(manifests, locked, Generators::All).await?;
     for dep in &build_deps {
         let path = pull_generator(dep).await?;
         eprintln!(

@@ -12,7 +12,7 @@ use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest};
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{locked_generators, pin_build_dependencies};
+use crate::build_dep::{Generators, locked_generators, pin_build_dependencies};
 use crate::manifest::{LockScope, has_member_lock, hold_lock_file};
 use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
@@ -72,7 +72,8 @@ async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
     // Build-dependencies resolve fresh (empty lock) so a new published version
     // is picked up, then each is pinned with its integrity digest.
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
-    let build_dependencies = pin_build_dependencies(&manifests, &IndexMap::new()).await?;
+    let build_dependencies =
+        pin_build_dependencies(&manifests, &IndexMap::new(), Generators::All).await?;
 
     // A remote pin is dropped: the next build records what it reads then, as
     // only a build knows how far a Kiln probe reads.
@@ -231,11 +232,12 @@ fn record_pins(
     Ok(())
 }
 
-/// The generator pins of the lock pinning the package at `manifest_root`,
-/// once each registry build-dependency its lock scope declares is recorded
-/// where the lock does not pin it yet, or pins it where a requirement has
-/// moved past. One version meets every member's requirement, as `wado update`
-/// selects it.
+/// The pins of the registry generators `reached` (lock ids) that the lock
+/// pinning the package at `manifest_root` holds, once each its lock scope
+/// declares is recorded where the lock does not pin it yet, or pins it where a
+/// requirement has moved past. One version meets every member's requirement,
+/// as `wado update` selects it. A generator the build does not run is left to
+/// `wado update`, so its registry is never asked.
 ///
 /// # Errors
 ///
@@ -243,16 +245,17 @@ fn record_pins(
 pub(crate) async fn keep_generator_pins(
     manifest_root: &Path,
     run: &RunCache,
+    reached: &BTreeSet<String>,
 ) -> Result<IndexMap<String, LockedPackage>, String> {
     let lock = RootLock::of(manifest_root, run);
-    let dir = lock
-        .dir()
-        .expect("a package's lock has a directory")
-        .to_path_buf();
+    let Some(dir) = lock.dir().map(Path::to_path_buf) else {
+        // A package's lock has no directory only where finding it failed.
+        return Err(lock.get().expect_err("the reason the lock has no directory"));
+    };
     let scope = LockScope::at(dir.clone())?;
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
     let read = locked_generators(&lock);
-    let pins = pin_build_dependencies(&manifests, &read).await?;
+    let pins = pin_build_dependencies(&manifests, &read, Generators::Only(reached)).await?;
     if !pins.is_empty() {
         let read: Vec<LockedPackage> = read.into_values().collect();
         record_pins(&dir, run, Section::BuildDependencies, pins.clone(), &read)?;
@@ -586,14 +589,56 @@ mod tests {
     }
 
     #[test]
+    fn a_member_holding_a_lock_of_its_own_keeps_no_generator_pin() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(
+            tmp.path().join(wado_manifest::workspace::WORKSPACE_FILENAME),
+            "[workspace]\nmembers = [\"app\"]\n",
+        )
+        .unwrap();
+        let member = tmp.path().join("app");
+        fs::create_dir(&member).unwrap();
+        fs::write(
+            member.join("wado.toml"),
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        fs::write(member.join(LOCK_FILENAME), "deps-hash = \"\"\n").unwrap();
+        let err = futures::executor::block_on(keep_generator_pins(
+            &member,
+            &RunCache::new(),
+            &BTreeSet::new(),
+        ))
+        .unwrap_err();
+        assert!(err.contains("pins a member of the workspace"), "{err}");
+    }
+
+    #[test]
     fn a_generator_pin_a_requirement_admits_is_kept_offline() {
         let tmp = package_pinning_gale("^1.0.0");
-        let pins =
-            futures::executor::block_on(keep_generator_pins(tmp.path(), &RunCache::new())).unwrap();
+        let pins = futures::executor::block_on(keep_generator_pins(
+            tmp.path(),
+            &RunCache::new(),
+            &BTreeSet::from([GALE.to_string()]),
+        ))
+        .unwrap();
         assert_eq!(
             (pins[GALE].version.as_str(), pins[GALE].integrity.as_deref()),
             ("1.0.0", Some("sha256:one"))
         );
+    }
+
+    #[test]
+    fn a_generator_the_build_does_not_run_is_not_resolved() {
+        // `^2.0.0` moved past the pin: resolving it would list the registry.
+        let tmp = package_pinning_gale("^2.0.0");
+        let pins = futures::executor::block_on(keep_generator_pins(
+            tmp.path(),
+            &RunCache::new(),
+            &BTreeSet::new(),
+        ))
+        .unwrap();
+        assert!(pins.is_empty(), "{pins:?}");
     }
 
     #[test]

@@ -11,6 +11,7 @@
 //! into the lock), `wado fetch` (pre-pull the generator component), and the Kiln
 //! provider (resolve `module: "ns:name"` at compile time).
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use indexmap::IndexMap;
@@ -169,6 +170,7 @@ impl ResolvedBuildDep {
 pub async fn resolve_build_dependencies(
     manifests: &[&Manifest],
     locked: &IndexMap<String, LockedPackage>,
+    generators: Generators<'_>,
 ) -> Result<Vec<ResolvedBuildDep>, String> {
     let mut requirements: IndexMap<(String, String), Vec<&str>> = IndexMap::new();
     for manifest in manifests {
@@ -188,10 +190,12 @@ pub async fn resolve_build_dependencies(
                         "build-dependency `{key}`: no registry in scope (set [registries].default)"
                     )
                 })?;
-            requirements
-                .entry((registry_url, package.clone()))
-                .or_default()
-                .push(version);
+            if generators.takes(&registry_lock_id(&registry_url, package)) {
+                requirements
+                    .entry((registry_url, package.clone()))
+                    .or_default()
+                    .push(version);
+            }
         }
     }
     let mut out = Vec::new();
@@ -200,6 +204,37 @@ pub async fn resolve_build_dependencies(
         out.push(select_generator(registry_url, coordinate, &specs, locked).await?);
     }
     Ok(out)
+}
+
+/// Which registry generators a resolution of build-dependencies selects.
+#[derive(Clone, Copy)]
+pub enum Generators<'a> {
+    /// Every one declared: what a lock records and a fetch pulls.
+    All,
+    /// Those of these lock ids: what one build runs, which needs no other.
+    Only(&'a BTreeSet<String>),
+}
+
+impl Generators<'_> {
+    fn takes(self, id: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(ids) => ids.contains(id),
+        }
+    }
+}
+
+/// The lock id of the registry generator `manifest` declares as `key`.
+#[must_use]
+pub fn registry_generator_id(manifest: &Manifest, key: &str) -> Option<String> {
+    let DependencySource::Registry {
+        registry, package, ..
+    } = &manifest.build_dependencies.get(key)?.source
+    else {
+        return None;
+    };
+    let url = registry_url(&manifest.registries, registry.as_deref())?;
+    Some(registry_lock_id(url, package))
 }
 
 /// The version of `coordinate` meeting every one of `requirements`: the one
@@ -240,10 +275,11 @@ pub async fn select_generator(
 pub async fn pin_build_dependencies(
     manifests: &[&Manifest],
     locked: &IndexMap<String, LockedPackage>,
+    generators: Generators<'_>,
 ) -> Result<Vec<LockedPackage>, String> {
     let mut pins = Vec::new();
     let resolving = async {
-        for dep in resolve_build_dependencies(manifests, locked).await? {
+        for dep in resolve_build_dependencies(manifests, locked, generators).await? {
             pins.push(dep.pin().await?);
         }
         Ok(())
