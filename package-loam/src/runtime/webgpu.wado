@@ -553,6 +553,9 @@ pub affine struct WebGpuBackend {
     recording: List<Recording>,
     /// The dispatches recorded and not yet submitted.
     unsubmitted: i32,
+    /// The dispatches the next submit waits for: 1 after a read back, which
+    /// left the device idle, doubling up to `SUBMIT_EVERY`.
+    submit_at: i32,
     /// How many times `flush` has submitted what was recorded.
     submits: i32,
     /// Each bind group made, and its place by its `group_key`.
@@ -771,6 +774,7 @@ impl WebGpuBackend {
             filled: HashMap::new(),
             recording: [],
             unsubmitted: 0,
+            submit_at: 1,
             submits: 0,
             groups: Places::new(),
             group_at: HashMap::new(),
@@ -1681,14 +1685,17 @@ impl WebGpuBackend {
         }
         let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
         self.queue.submit([&commands]);
-        self.queue.on_submitted_work_done().wait();
+        // The map resolves once the copy's submission has finished, and with
+        // it every one before it.
+        let mapped = readback.map_async(GpuMapMode::Read, null, null);
         self.checked();
-        if readback.map_async(GpuMapMode::Read, null, null).wait().is_err() {
+        if mapped.wait().is_err() {
             panic("loam: a device buffer did not map for reading");
         }
         let Ok(bytes) = readback.get_mapped_range_get_with_copy(null, null) else {
             panic("loam: a mapped device buffer gave no bytes");
         };
+        self.submit_at = 1;
         let values = List::<f32>::from_le_bytes(bytes as ByteList);
         let mut from = 0;
         for let [i, t] of (*ts).into_iter().enumerate() {
@@ -1710,6 +1717,7 @@ impl WebGpuBackend {
             self.queue.submit([&commands]);
         }
         self.unsubmitted = 0;
+        self.submit_at = i32::min(2 * self.submit_at, SUBMIT_EVERY);
         self.submits += 1;
     }
 
@@ -1916,7 +1924,7 @@ impl WebGpuBackend {
             Option::Some(z as u32 as GpuSize32),
         );
         self.unsubmitted += 1;
-        if self.unsubmitted >= SUBMIT_EVERY || self.profiler matches { Some(_) } {
+        if self.unsubmitted >= self.submit_at || self.profiler matches { Some(_) } {
             self.flush();
         }
     }
