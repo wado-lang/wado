@@ -116,20 +116,24 @@ fn a_dependencys_git_dependency_is_materialized() {
     run_through_mid(
         "\n[dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
         "lib:mid",
-    );
+    )
+    .stderr(predicate::str::contains("resolved afresh").not());
 }
 
 /// A package a path reaches, which no manifest declares, has its own git
 /// dependency materialized by the consumer's build, as a declared one does.
+/// The consumer's lock cannot pin it, so the build resolves it afresh.
 #[test]
 fn an_undeclared_packages_git_dependency_is_materialized() {
-    run_through_mid("", "../../mid/src/lib.wado");
+    run_through_mid("", "../../mid/src/lib.wado").stderr(predicate::str::contains(
+        "warning: wado.lock pins no [\"lib:greet\"]",
+    ));
 }
 
 /// Run an app that imports `mid` as `specifier`, its manifest ending in
 /// `dependencies`, where `mid` depends on a git package no build has
 /// materialized yet.
-fn run_through_mid(dependencies: &str, specifier: &str) {
+fn run_through_mid(dependencies: &str, specifier: &str) -> assert_cmd::assert::Assert {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("wado-cache");
@@ -196,7 +200,7 @@ fn run_through_mid(dependencies: &str, specifier: &str) {
         .args(["run", "src/main.wado"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("hello through mid"));
+        .stdout(predicate::str::contains("hello through mid"))
 }
 
 /// A monorepo git dependency: one repository holds several packages in
@@ -595,7 +599,10 @@ fn an_inline_git_sources_git_dependency_is_materialized() {
         .args(["run", "main.wado"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("hello through inline mid"));
+        .stdout(predicate::str::contains("hello through inline mid"))
+        .stderr(predicate::str::contains(
+            "warning: wado.lock pins no [\"lib:greet\"]",
+        ));
 }
 
 /// Checking a package reads each member's inline sources as a file of its own:

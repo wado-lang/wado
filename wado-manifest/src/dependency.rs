@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 
 use crate::cache::{git_identity, package_directory, registry_cache_relative};
 use crate::{
-    DependencySource, LockFile, Manifest, Package, Version, VersionSpecifier, registry_url,
+    DependencySource, LockFile, LockedPackage, Manifest, Package, Version, VersionSpecifier,
+    registry_url,
 };
 
 /// A registry `[dependencies]` entry resolved to its exact lock-pinned version
@@ -183,8 +184,11 @@ pub fn best_matching_version<'a>(
         .map(|v| v.to_string())
 }
 
-pub fn git_pins(lock: &LockFile) -> std::collections::BTreeMap<String, (String, String)> {
-    lock.packages
+/// `lock id -> (version, resolved-ref)` for every git package of `packages`.
+pub fn git_pins(
+    packages: &[LockedPackage],
+) -> std::collections::BTreeMap<String, (String, String)> {
+    packages
         .iter()
         .filter_map(|pkg| {
             let resolved = pkg.resolved_ref.clone()?;

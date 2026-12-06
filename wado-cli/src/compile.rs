@@ -31,6 +31,7 @@ use crate::knobs::{CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, HostKno
 use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
+use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
 use crate::update::refresh_unreadable_lock;
 use crate::wit::default_interface_name;
@@ -723,7 +724,7 @@ async fn acquire_package(
     lock: &RootLock,
     tier: Acquisition,
 ) -> Result<Resolution, String> {
-    let materialized = materialize_git_dependencies(manifest, lock).await;
+    let materialized = materialize_git_dependencies(manifest, root, lock).await;
     if tier == Acquisition::Build {
         materialized?;
     }
@@ -766,11 +767,11 @@ fn bind_once(
     Ok(())
 }
 
-/// Materialize every locked git dependency's worktree so the build path reads a
-/// git dep straight from the warm cache — no separate `wado fetch`. Lock-pinned:
-/// a git dep with no `wado.lock` entry is left for the offline arm to report
-/// (pointing at `wado update`); a warm package is a fast no-op inside
-/// [`crate::git::materialize_package`].
+/// Materialize the worktree of every git dependency of the package at `root`,
+/// whose manifest is `manifest`, so the build path reads a git dep straight
+/// from the warm cache — no separate `wado fetch`; a warm package is a fast
+/// no-op inside [`crate::git::materialize_package`]. One `lock` does not pin
+/// is resolved afresh, with a warning, as a refreshed lock would pin it.
 ///
 /// Only `[dependencies]` are materialized, mirroring `dependency_index_from`,
 /// which indexes only `[dependencies]`. `[dev-dependencies]` of any source are
@@ -778,16 +779,37 @@ fn bind_once(
 /// dependency-management plan, not a git-specific gap.
 async fn materialize_git_dependencies(
     manifest: &wado_manifest::Manifest,
+    root: &Path,
     lock: &RootLock,
 ) -> Result<(), String> {
-    let locked = lock.git_pins()?;
+    let git_id = |name: &str, url: &str| format!("git+{url}/{name}");
+    let mut locked = lock.git_pins()?;
+    let unpinned: Vec<&String> = manifest
+        .dependencies
+        .iter()
+        .filter(|(name, dep)| match &dep.source {
+            DependencySource::Git { url, .. } => !locked.contains_key(&git_id(name, url)),
+            _ => false,
+        })
+        .map(|(name, _)| name)
+        .collect();
+    if !unpinned.is_empty() {
+        let provider = FilesystemProvider::new(root.to_path_buf());
+        let resolved = wado_manifest::resolve(manifest, &provider)
+            .await
+            .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
+        eprintln!(
+            "warning: wado.lock pins no {unpinned:?}, which {} depends on; resolved afresh",
+            root.join(MANIFEST_FILENAME).display()
+        );
+        lock.add_resolved(resolved);
+        locked = lock.git_pins()?;
+    }
     for (name, dep) in &manifest.dependencies {
         let DependencySource::Git { url, directory, .. } = &dep.source else {
             continue;
         };
-        let Some((version, sha)) = locked.get(&format!("git+{url}/{name}")) else {
-            continue;
-        };
+        let (version, sha) = &locked[&git_id(name, url)];
         let (url, version, sha, directory) =
             (url.clone(), version.clone(), sha.clone(), directory.clone());
         joined(

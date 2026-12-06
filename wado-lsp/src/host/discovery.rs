@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
+use std::sync::Mutex;
 
 use wado_manifest::dependency::{
     RegistryComponentNeed, best_matching_version, git_pins, registry_component_needs_locked,
@@ -14,8 +15,8 @@ use wado_manifest::dependency::{
 };
 use wado_manifest::workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME, workspace_governs};
 use wado_manifest::{
-    DependencySource, LOCK_FILENAME, LockFile, Manifest, ManifestError, read_workspace_members,
-    registry_url,
+    DependencySource, LOCK_FILENAME, LockFile, LockedPackage, Manifest, ManifestError,
+    read_workspace_members, registry_url,
 };
 
 use crate::host::{is_absent, prefetch};
@@ -495,17 +496,29 @@ pub fn lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> Result<PathBuf
 }
 
 /// The `wado.lock` that pins a build: its root package's, read once. It pins
-/// every package the build reaches, a dependency's own lock never.
+/// every package the build reaches, a dependency's own lock never. What it
+/// does not pin, a package no manifest declares reaching one, say, the build
+/// resolves afresh and adds here.
 #[derive(Debug)]
-pub struct RootLock(Result<Option<LockFile>, String>);
+pub struct RootLock {
+    lock: Result<Option<LockFile>, String>,
+    resolved: Mutex<Vec<LockedPackage>>,
+}
 
 impl RootLock {
+    fn new(lock: Result<Option<LockFile>, String>) -> Self {
+        Self {
+            lock,
+            resolved: Mutex::new(Vec::new()),
+        }
+    }
+
     /// The lock pinning the package at `manifest_dir` and all it reaches. A
     /// lock that is absent pins nothing; one that cannot be read is an error
     /// each locked dependency reports.
     #[must_use]
     pub fn of(manifest_dir: &Path, files: &dyn PackageFiles) -> Self {
-        Self(lock_dir(manifest_dir, files).and_then(|dir| {
+        Self::new(lock_dir(manifest_dir, files).and_then(|dir| {
             let path = dir.join(LOCK_FILENAME);
             let Some(text) = files.find(&path) else {
                 return Ok(None);
@@ -525,7 +538,7 @@ impl RootLock {
     pub fn enclosing(dir: &Path, files: &dyn PackageFiles) -> Self {
         match nearest_manifest_dir(dir, files) {
             Some(root) => Self::of(&root, files),
-            None => Self(Ok(None)),
+            None => Self::new(Ok(None)),
         }
     }
 
@@ -535,18 +548,30 @@ impl RootLock {
     ///
     /// The reason the lock cannot be read.
     pub fn get(&self) -> Result<Option<&LockFile>, String> {
-        self.0.as_ref().map(Option::as_ref).map_err(Clone::clone)
+        self.lock.as_ref().map(Option::as_ref).map_err(Clone::clone)
     }
 
-    /// `lock id -> (version, resolved-ref)` for every git `[[package]]`, so
-    /// the CLI materializes the same worktrees the offline index resolves
-    /// against.
+    /// `lock id -> (version, resolved-ref)` for every git package the lock
+    /// pins or the build resolved afresh, so the CLI materializes the same
+    /// worktrees the offline index resolves against. The lock's pin wins.
     ///
     /// # Errors
     ///
     /// The reason the lock cannot be read.
     pub fn git_pins(&self) -> Result<BTreeMap<String, (String, String)>, String> {
-        Ok(self.get()?.map(git_pins).unwrap_or_default())
+        let mut pins = git_pins(&self.resolved.lock().expect("never poisoned"));
+        if let Some(lock) = self.get()? {
+            pins.extend(git_pins(&lock.packages));
+        }
+        Ok(pins)
+    }
+
+    /// Pin `packages`, resolved afresh, where the lock does not.
+    pub fn add_resolved(&self, packages: Vec<LockedPackage>) {
+        self.resolved
+            .lock()
+            .expect("never poisoned")
+            .extend(packages);
     }
 }
 

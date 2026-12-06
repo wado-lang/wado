@@ -702,6 +702,15 @@ the bytes inside it: content that moved it has changed. Entries are sorted by
 `url`, then by `extent`. `wado update` drops them, so the next build records
 what it reads. That is how a package accepts new content at a URL.
 
+### What the Lock Does Not Pin
+
+A build reads one lock, its root package's, and it pins every package the
+build reaches. A dependency's own lock is never read. Some packages are out of
+its reach: a package a `use` reaches by a relative path that no manifest
+declares, or one an inline git source names. Where the lock does not pin such
+a package's git dependency, the build resolves that package's dependencies
+afresh, as refreshing a lock would, and warns that it did.
+
 ### An Unreadable Lock
 
 A build that finds a lock it cannot read writes it afresh, as `wado update`
