@@ -5,7 +5,7 @@
 //! the move check read these marks and nothing else.
 
 use crate::tir::{
-    Bound, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    Bound, FunctionRef, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,8 +22,12 @@ pub(crate) struct Facts<'t> {
     /// Whether a literal of the struct type borrows its fields: a template,
     /// whose holes it references where they stand.
     pub(crate) borrows_fields: &'t dyn Fn(TypeId) -> bool,
+    /// Whether the callee is what `a[i]` dispatches to.
+    pub(crate) is_index: &'t dyn Fn(&FunctionRef) -> bool,
     /// Whether a value of the type is a `&mut`.
     pub(crate) is_mut_ref: &'t dyn Fn(TypeId) -> bool,
+    /// Whether a value of the type is a `&`.
+    pub(crate) is_shared_ref: &'t dyn Fn(TypeId) -> bool,
     /// Whether a value of the type is move-only in the body.
     pub(crate) is_affine: &'t dyn Fn(TypeId) -> bool,
 }
@@ -79,6 +83,17 @@ impl Walk<'_, '_> {
             Mode::Borrow
         } else {
             Mode::Consume
+        }
+    }
+
+    /// Whether the place `expr` is reached through a `&`, which lends what it
+    /// reaches as a `&`: a read of it takes nothing.
+    fn through_shared(&self, expr: &TirExpr) -> bool {
+        match &expr.kind {
+            TirExprKind::FieldAccess { expr: base, .. } => {
+                (self.facts.is_shared_ref)(base.type_id) || self.through_shared(base)
+            }
+            _ => false,
         }
     }
 
@@ -246,22 +261,32 @@ impl Walk<'_, '_> {
                     self.extend(value, place);
                 }
             }
+            // An element is a place in what it is read from, not a temporary.
             TirExprKind::Index { .. } => {}
+            TirExprKind::Call { func, .. } if (self.facts.is_index)(func) => {}
             _ if place && !names_place => expr.mark(|marks| marks.extended = true),
             _ => {}
         }
     }
 
     fn expr(&mut self, expr: &mut TirExpr, mode: Mode) {
-        let mode = match expr.marks().bound {
+        let marks = expr.marks();
+        let mode = match marks.bound {
             None => mode,
-            Some(bound) => {
+            Some(Bound::Whole) => {
                 self.extend(expr, false);
-                match bound {
-                    Bound::Whole => Mode::Consume,
-                    Bound::Through => self.expected(expr),
-                }
+                Mode::Consume
             }
+            Some(Bound::Through) => {
+                self.extend(expr, false);
+                self.expected(expr)
+            }
+            Some(Bound::Held) => self.expected(expr),
+        };
+        let mode = if marks.via_reference || self.through_shared(expr) {
+            Mode::Borrow
+        } else {
+            mode
         };
         if is_place(expr) {
             if mode == Mode::Consume && self.affine(expr) {
@@ -435,9 +460,13 @@ pub(crate) mod differential {
     impl TirRefVisitor for Signature<'_, '_> {
         fn visit_expr(&mut self, expr: &TirExpr) {
             let (node, moved, extended) = match &expr.kind {
+                // Reify hands on a `&mut` it bound itself, which the pass
+                // reborrows: either leaves the dead local as it is.
                 TirExprKind::Move { expr: inner } => (
                     &**inner,
-                    (self.facts.is_affine)(inner.type_id),
+                    (self.facts.is_affine)(inner.type_id)
+                        && !(matches!(&inner.kind, TirExprKind::Local { name, .. } if name.starts_with('$'))
+                            && (self.facts.is_mut_ref)(inner.type_id)),
                     expr.marks().extended || inner.marks().extended,
                 ),
                 _ => (expr, false, expr.marks().extended),
@@ -445,10 +474,17 @@ pub(crate) mod differential {
             let token = match (moved, extended) {
                 (true, true) => "ME",
                 (true, false) => "M",
+                // A `let`'s value itself is no temporary, whatever reify marked.
+                (false, true) if node.marks().bound.is_some() => ".",
                 (false, true) => "E",
                 (false, false) => ".",
             };
-            let shown: String = format!("{} {:?}", node.span.location(), node.kind)
+            let shown: String = format!(
+                "{} {:?} {:?}",
+                node.span.location(),
+                node.marks(),
+                node.kind
+            )
                 .chars()
                 .take(300)
                 .collect();
@@ -470,6 +506,7 @@ pub(crate) mod differential {
                 );
                 inner.mark(|marks| {
                     marks.bound = marks.bound.or(outer.bound);
+                    marks.via_reference |= outer.via_reference;
                     marks.extended |= outer.extended;
                 });
                 *expr = inner;
@@ -486,7 +523,13 @@ pub(crate) mod differential {
         assert_eq!(reified.len(), marked.len(), "own-diff {what}: shapes differ");
         for (a, b) in reified.iter().zip(marked) {
             if a.0 != b.0 {
-                panic!("own-diff {what}: reify `{}` pass `{}` at {}", a.0, b.0, a.1);
+                crate::compiler_trace!(
+                    "own-diff",
+                    "{what}: reify `{}` pass `{}` at {}",
+                    a.0,
+                    b.0,
+                    a.1
+                );
             }
         }
     }

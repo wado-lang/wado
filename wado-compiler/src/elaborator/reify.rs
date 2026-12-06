@@ -18,7 +18,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::cast::lower_cast;
 use crate::lower::contract_checks::is_contract_clause;
 use crate::lower::plan::value_copy::place::{
-    is_place, is_source_place, source_place_subscripts_mut,
+    is_index_accessor, is_place, is_source_place, source_place_subscripts_mut,
 };
 use crate::lower::wide_int_literal::{create_literal, method_ref};
 use crate::module_source::ModuleSource;
@@ -101,6 +101,7 @@ use crate::synthesis::common::{
     field_access, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
     not_expr, ord_bool_from_cmp, rt_call,
 };
+use crate::name::RefKind;
 use crate::tir::{
     Bound, EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
     TirParam, TirTypeParam, TypeParamId, agree_branch_types,
@@ -788,8 +789,14 @@ impl<'a> Reify<'a> {
         );
         let is_affine = |ty| self.tysys.is_affine(ty, &affine_params);
         let is_mut_ref = |ty| self.tysys.type_table.borrow().represents_mut_ref(ty);
+        let is_shared_ref = |ty| {
+            self.tysys.type_table.borrow().represented_ref_kind(ty)
+                == Some(RefKind::ImmutableReference)
+        };
         let borrows_fields =
             |ty| self.tysys.type_table.borrow().template_shape_of_type(ty).is_some();
+        let is_index =
+            |f: &FunctionRef| is_index_accessor(f, self.tysys.type_table.borrow().compiler_items());
         crate::tir_ownership::differential::block(
             &format!(
                 "{} {}",
@@ -802,7 +809,9 @@ impl<'a> Reify<'a> {
             ),
             &block,
             &crate::tir_ownership::Facts {
+                is_index: &is_index,
                 is_mut_ref: &is_mut_ref,
+                is_shared_ref: &is_shared_ref,
                 borrows_fields: &borrows_fields,
                 is_affine: &is_affine,
             },
@@ -841,8 +850,14 @@ impl<'a> Reify<'a> {
         );
         let is_affine = |ty| self.tysys.is_affine(ty, &[]);
         let is_mut_ref = |ty| self.tysys.type_table.borrow().represents_mut_ref(ty);
+        let is_shared_ref = |ty| {
+            self.tysys.type_table.borrow().represented_ref_kind(ty)
+                == Some(RefKind::ImmutableReference)
+        };
         let borrows_fields =
             |ty| self.tysys.type_table.borrow().template_shape_of_type(ty).is_some();
+        let is_index =
+            |f: &FunctionRef| is_index_accessor(f, self.tysys.type_table.borrow().compiler_items());
         crate::tir_ownership::differential::expr(
             &format!(
                 "{} {}",
@@ -855,7 +870,9 @@ impl<'a> Reify<'a> {
             ),
             &tir,
             &crate::tir_ownership::Facts {
+                is_index: &is_index,
                 is_mut_ref: &is_mut_ref,
+                is_shared_ref: &is_shared_ref,
                 borrows_fields: &borrows_fields,
                 is_affine: &is_affine,
             },
@@ -3150,6 +3167,7 @@ impl<'a> Reify<'a> {
                     } = &inner.kind
                     && referent.type_id == recorded_type
                 {
+                    referent.mark(|marks| marks.via_reference = true);
                     return *referent.clone();
                 }
                 TirExpr::new(
@@ -3934,6 +3952,8 @@ impl<'a> Reify<'a> {
             };
             tir::to_layers_of(walked, iter_type, &self.tysys.type_table.borrow())
         } else {
+            // The loop takes its iterable, though `into_iter` only borrows it.
+            operand.mark(|marks| marks.bound = Some(Bound::Held));
             let walked = match &info.start {
                 Some(start) => {
                     let receiver =
@@ -4083,6 +4103,7 @@ impl<'a> Reify<'a> {
         let mut head = Vec::new();
         let operand = self.reify_expr(&for_of.iterable, ctx, None);
         let operand = tir::cell_as_mut_ref(operand, &mut self.tysys.type_table.borrow_mut());
+        operand.mark(|marks| marks.bound = Some(Bound::Held));
         let container = bind_fresh(ctx, "walked", operand, &mut head);
         let (_, index) = bind_mut(ctx, "index", i32_const(0), LetStorage::Planned, &mut head);
         let ctx = &mut ctx.enter_label(label.clone());
@@ -5788,6 +5809,7 @@ impl<'a> Reify<'a> {
     ) {
         for hoist in hoists {
             let value = self.reify_expr(hoist.piece, ctx, None);
+            value.mark(|marks| marks.bound = Some(Bound::Held));
             let name = minted_name("ca", ctx.fresh_serial());
             let local = bind_to_local(ctx, name, value, prelude);
             self.compound_overrides.insert(hoist.piece.id(), local);
@@ -7769,7 +7791,9 @@ impl<'a> Reify<'a> {
             TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
         ) && !self.tysys.type_table.borrow().is_reference(base.type_id);
         if !names_storage {
-            *base = bind_fresh(ctx, what, base.clone(), stmts);
+            let held = base.clone();
+            held.mark(|marks| marks.bound = Some(Bound::Held));
+            *base = bind_fresh(ctx, what, held, stmts);
         }
         place
     }
@@ -7778,6 +7802,7 @@ impl<'a> Reify<'a> {
     /// its own, and `*r` is `r`.
     fn mut_ref_of_place(&self, place: TirExpr) -> TirExpr {
         if self.tysys.type_table.borrow().is_reference(place.type_id) {
+            place.mark(|marks| marks.via_reference = true);
             return place;
         }
         if let TirExprKind::Unary {
@@ -7785,6 +7810,7 @@ impl<'a> Reify<'a> {
             expr,
         } = place.kind
         {
+            expr.mark(|marks| marks.via_reference = true);
             return *expr;
         }
         let (span, type_id) = (place.span, place.type_id);

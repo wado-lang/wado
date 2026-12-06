@@ -570,7 +570,10 @@ pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable)
             TirExprKind::Unary {
                 op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                 expr: taken,
-            } => *taken,
+            } => {
+                taken.mark(|marks| marks.via_reference = true);
+                *taken
+            }
             kind => {
                 let span = expr.span;
                 TirExpr::new(
@@ -988,8 +991,11 @@ impl MarkCell {
     const MOVES: u8 = 2;
     const WRITTEN: u8 = 4;
     const EXTENDED: u8 = 8;
+    const BOUND: u8 = 16 | 32;
     const BOUND_WHOLE: u8 = 16;
     const BOUND_THROUGH: u8 = 32;
+    const BOUND_HELD: u8 = 16 | 32;
+    const VIA_REFERENCE: u8 = 64;
 
     fn unpack(bits: u8) -> ExprMarks {
         ExprMarks {
@@ -997,12 +1003,13 @@ impl MarkCell {
             moves: bits & Self::MOVES != 0,
             written: bits & Self::WRITTEN != 0,
             extended: bits & Self::EXTENDED != 0,
-            bound: if bits & Self::BOUND_WHOLE != 0 {
-                Some(Bound::Whole)
-            } else if bits & Self::BOUND_THROUGH != 0 {
-                Some(Bound::Through)
-            } else {
-                None
+            via_reference: bits & Self::VIA_REFERENCE != 0,
+            bound: match bits & Self::BOUND {
+                0 => None,
+                Self::BOUND_WHOLE => Some(Bound::Whole),
+                Self::BOUND_THROUGH => Some(Bound::Through),
+                Self::BOUND_HELD => Some(Bound::Held),
+                _ => unreachable!("BOUND holds two bits"),
             },
         }
     }
@@ -1013,12 +1020,17 @@ impl MarkCell {
             (marks.moves, Self::MOVES),
             (marks.written, Self::WRITTEN),
             (marks.extended, Self::EXTENDED),
-            (marks.bound == Some(Bound::Whole), Self::BOUND_WHOLE),
-            (marks.bound == Some(Bound::Through), Self::BOUND_THROUGH),
+            (marks.via_reference, Self::VIA_REFERENCE),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
         .fold(0, |bits, (_, bit)| bits | bit)
+            | match marks.bound {
+                None => 0,
+                Some(Bound::Whole) => Self::BOUND_WHOLE,
+                Some(Bound::Through) => Self::BOUND_THROUGH,
+                Some(Bound::Held) => Self::BOUND_HELD,
+            }
     }
 
     fn get(&self) -> ExprMarks {
@@ -1071,6 +1083,10 @@ pub struct ExprMarks {
     /// A temporary a `let` keeps borrowed ([`crate::ownership::Modes::extended`]),
     /// which drops as the `let`'s scope ends rather than its statement.
     pub extended: bool,
+    /// A place the source reaches through a reference it writes, `&mut *r` or
+    /// `(&mut t).f()`, read as the place itself: the read takes nothing from
+    /// it.
+    pub via_reference: bool,
     /// The value of a `let`, whichever statement it reifies to: the temporaries
     /// it borrows live as long as the `let`'s scope.
     pub bound: Option<Bound>,
@@ -1084,6 +1100,10 @@ pub enum Bound {
     /// The `let` states its type, or its pattern reaches through the value,
     /// so a `&mut` is reborrowed out of it rather than moved.
     Through,
+    /// An operand reify binds where it stands, a scrutinee's base or a
+    /// `for`'s iterable: a `&mut` is reborrowed, and nothing it borrows
+    /// outlives the statement holding it.
+    Held,
 }
 
 impl TirExpr {

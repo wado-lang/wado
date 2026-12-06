@@ -1,0 +1,14 @@
+// A cast of a reference to a scalar reads what it points to, and leaves the
+// reference usable.
+
+fn truncated(x: &mut f64) -> i32 {
+    let n = x as i32;
+    *x = 2.0;
+    return n;
+}
+
+test {
+    let mut v = 1.5;
+    assert truncated(&mut v) == 1;
+    assert v == 2.0;
+}

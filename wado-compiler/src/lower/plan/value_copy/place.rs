@@ -697,7 +697,7 @@ fn collect_subscripts<'e>(
 
 /// Whether this callee is what `a[i]` dispatches to: the `Index*` trait method,
 /// or the `array_get_*` builtin under it. Both take the container as `args[0]`.
-fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
+pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
     if let Some(intrinsic) = func.intrinsic() {
         return matches!(
             intrinsic,
