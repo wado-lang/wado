@@ -301,7 +301,8 @@ structure LensCtx (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (P 
        | .error _ => (.Err .InvalidDeflateData, seek (stL st0 la) data pos (data.size * 8 - pos))) H
   dec_sound : ∀ pos out s st', dec ⟨data, w⟩ ⟨pos, out⟩ = .ok (s, st') →
     st'.out = out ∧ pos < st'.pos ∧ st'.pos ≤ data.size * 8 ∧ s < 19
-  val : ∀ s, s < 19 → Yields F («core:zlib/code_val» (Int32.ofNat (E s))) (Int32.ofNat s) H
+  val : ∀ pos out s st', dec ⟨data, w⟩ ⟨pos, out⟩ = .ok (s, st') →
+    Yields F («core:zlib/code_val» (Int32.ofNat (E s))) (Int32.ofNat s) H
 
 /-- Where a pass of the loop starts: `acc` read so far, as the first lengths,
 and the spec's answer `Rs` that of reading on from `pos` with fuel to spare. -/
@@ -396,11 +397,11 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
       .Err .InvalidDeflateData), Yields.bind hdec (Yields.pure _ _ _), .inl ⟨rfl, ⟨_, rfl⟩, e, hRs⟩⟩
   rw [hd] at hdec hRs
   obtain ⟨hout, hpp, hple, hs19⟩ := c.dec_sound pos out sym st1 hd
+  have hval := c.val pos out sym st1 hd
   obtain ⟨pos1, out1⟩ := st1
   dsimp only at hout hpp hple hdec hRs
   subst hout
   have hf1 := nb_fits data pos b pos1 hf (by omega) hple
-  have hval := c.val sym hs19
   by_cases h16 : sym < 16
   · simp only [h16, ↓reduceIte, show ¬ acc.size + 1 > total by omega] at hRs
     refine ⟨.next (seek (stL st0 (la.set! acc.size (UInt16.ofNat sym))) data pos1 (nb b (pos1 - pos)),
@@ -522,5 +523,164 @@ theorem lens_loop {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
   cases r with
   | next s' => obtain ⟨n', h1, h2⟩ := hr; exact ⟨n', h1, h2, hm.2⟩
   | done e z => exact ⟨hr, hm.2⟩
+
+/-! ## The code length code's decoders -/
+
+open TranslatedInflateTable TranslatedInflateDecode TranslatedInflateTableEdge
+
+
+/-- With no code at all, every entry is `invalid`, which `decode` takes as a
+one-bit code: it returns `invalid` wherever a bit is left. -/
+theorem decode_empty_yields (st : State) (data : ByteArray) (input : Input) (P Q ts pos b F : Nat)
+    (f : Nat → Option Nat) (H : Mem → Prop)
+    (hH : ∀ mem, H mem → Holds P data 0 data.size mem ∧ Words Q f mem)
+    (hf0 : f ts = some invalid) (hf1 : f (ts + 1) = some invalid)
+    (hp : input.block.ptr = Int32.ofNat P) (hq : st.codes.block.ptr = Int32.ofNat Q)
+    (he : st.«end» = Int32.ofNat data.size) (hf : Fits data pos b) (hF : 8 < F) :
+    Yields F («core:zlib/core:zlib/InflateState::decode» (seek st data pos b) input (Int32.ofNat ts) (Int32.ofNat 1))
+      (if pos + 1 ≤ data.size * 8 then (.Ok (Int32.ofNat invalid), seek st data (pos + 1) (nb b 1))
+       else (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos))) H := by
+  simp only [«core:zlib/core:zlib/InflateState::decode»]
+  have hHi : ∀ mem, H mem → Holds P data 0 data.size mem := fun mem hm => (hH mem hm).1
+  have hlook : ∀ m, Fits data pos m → Yields F («core:zlib/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat 1)
+      (UInt64.ofNat (lsb data pos m))) (Int32.ofNat invalid, Int32.ofNat 1) H := fun m hm => by
+    have hv : f (ts + lsb data pos m % 2 ^ 1) = some (pack 64 1 0) := by
+      rcases Nat.mod_two_eq_zero_or_one (lsb data pos m) with h | h <;> simp only [Nat.pow_one, h, Nat.add_zero] <;>
+        assumption
+    exact decode_entry_root st.codes Q ts 1 _ F f H (fun mem hm => (hH mem hm).2) hq (by decide)
+      (lsb_lt_pow data pos m 64 hm.2.2.2) 64 1 0 hv (.inr (by decide)) (by decide) (by decide) (by decide)
+  have pass := fun m ret (hm : Fits data pos m) =>
+    decode_pass st data input P ts 1 pos m F H hHi hp he hF ret invalid 1 hm (Nat.le_refl _) (by decide) (hlook m hm)
+  obtain ⟨hs31, ha, hw, hb⟩ := hf
+  by_cases hb1 : 1 ≤ b
+  · have := pass b default ⟨hs31, ha, hw, hb⟩
+    simp only [hb1, ↓reduceIte] at this
+    simp only [show pos + 1 ≤ data.size * 8 by omega, ↓reduceIte, nb, show b + 8 * ((1 - b + 7) / 8) - 1 = b - 1 by omega]
+    exact Yields.bind (loop_leaves (H := H) _ _ (fun _ => (seek st data pos b, default)) 0 F 1 _ rfl (by omega)
+      (fun i h => absurd h (Nat.not_lt_zero _)) this) (Yields.pure _ _ _)
+  have hb0 : b = 0 := by omega
+  subst hb0
+  by_cases hin : pos + 1 ≤ data.size * 8
+  · have h0 := pass 0 default ⟨hs31, ha, hw, hb⟩
+    have h8 := pass 8 default ⟨hs31, by omega, by omega, by omega⟩
+    simp only [show ¬ (1 ≤ 0) by omega, ↓reduceIte, show pos + (0 + 1) ≤ data.size * 8 by omega] at h0
+    simp only [show 1 ≤ 8 by omega, ↓reduceIte] at h8
+    simp only [hin, ↓reduceIte, nb]
+    exact Yields.bind (loop_leaves (H := H) _ _ (fun i => (seek st data pos (8 * i), default)) 1 F 1 _ rfl (by omega)
+      (fun i h => by obtain rfl : i = 0 := by omega
+                     exact h0) h8) (Yields.pure _ _ _)
+  · have h0 := pass 0 default ⟨hs31, ha, hw, hb⟩
+    simp only [show ¬ (1 ≤ 0) by omega, ↓reduceIte, show ¬ pos + (0 + 1) ≤ data.size * 8 by omega] at h0
+    simp only [hin, ↓reduceIte]
+    exact Yields.bind (loop_leaves (H := H) _ _ (fun _ => (seek st data pos 0, default)) 0 F 1 _ rfl (by omega)
+      (fun i h => absurd h (Nat.not_lt_zero _)) h0) (Yields.pure _ _ _)
+
+theorem code_val_yields (o b v F : Nat) (H : Mem → Prop) (ho : o < 256) (hb : b < 256) (hv : v < 32768) :
+    Yields F («core:zlib/code_val» (Int32.ofNat (pack o b v))) (Int32.ofNat v) H := by
+  simp only [«core:zlib/code_val», i32_lit, val_of_pack o b v ho hb hv]
+  exact Yields.pure _ _ _
+
+open TranslatedInflateTableHuffman TranslatedInflateTableMain TranslatedInflateTablePre in
+/-- A complete code length code: `decode` follows the spec's. -/
+theorem lens_ctx_complete {wa0 : Array UInt16} {lc : Array UInt16} (h : Complete 0 7 lc 0 19 wa0)
+    (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (P Q total F : Nat) (H : Mem → Prop)
+    (hp : input.block.ptr = Int32.ofNat P) (hq : st0.codes.block.ptr = Int32.ofNat Q)
+    (he : st0.«end» = Int32.ofNat data.size)
+    (hH : ∀ mem, H mem → Holds P data 0 data.size mem ∧ Words Q (tabOf 0 7 0 lc 0 19 wa0) mem)
+    (ht : total ≤ 320) (hF : 256 < F) :
+    LensCtx st0 data w input P total (rootOf 7 (cntOf lc 0 19)) (Huffman.ofLengths (lensOf lc 0 19)).decode
+      (fun s => decEnt 0 (rootOf 7 (cntOf lc 0 19)) (lensOf lc 0 19)[s]! s) F H where
+  hp := hp
+  he := he
+  hH := fun mem hm => (hH mem hm).1
+  ht := ht
+  hF := hF
+  dec_yields la pos b out hf := by
+    have := decode_yields h (stL st0 la) data input P Q 0 pos b F w out H hH hp hq he hf (by omega)
+    cases hr : (Huffman.ofLengths (lensOf lc 0 19)).decode ⟨data, w⟩ ⟨pos, out⟩ with
+    | error e => rw [hr] at this; exact this
+    | ok r =>
+      obtain ⟨s, st'⟩ := r
+      obtain ⟨-, -, -, rfl, -, -⟩ := Canonical.decode_sound (lensOf lc 0 19) data pos out s st' hr
+      rw [hr] at this
+      simp only [nb, Nat.add_sub_cancel_left]
+      exact this
+  dec_sound pos out s st' hr := by
+    obtain ⟨hs, hL1, -, rfl, -, hin⟩ := Canonical.decode_sound (lensOf lc 0 19) data pos out s st' hr
+    rw [lensOf_size] at hs
+    exact ⟨rfl, by dsimp only; omega, by dsimp only; omega, hs⟩
+  val pos out s st' hr := by
+    have hs := (Canonical.decode_sound (lensOf lc 0 19) data pos out s st' hr).1
+    rw [lensOf_size] at hs
+    have := h.len_le s hs
+    simp only [decEnt, symEnt, ↓reduceIte]
+    exact code_val_yields _ _ _ F H (by decide) (by split <;> omega) (by omega)
+
+/-- The decoder a code length code of no codes leaves: every bit read is the
+symbol 0. -/
+def dec0 : Dec Nat := fun env s =>
+  if s.pos + 1 ≤ env.input.size * 8 then .ok (0, { s with pos := s.pos + 1 }) else .error .truncated
+
+theorem lens_ctx_empty (st0 : State) (data : ByteArray) (w : Nat) (input : Input) (P Q total F : Nat)
+    (f : Nat → Option Nat) (H : Mem → Prop)
+    (hp : input.block.ptr = Int32.ofNat P) (hq : st0.codes.block.ptr = Int32.ofNat Q)
+    (he : st0.«end» = Int32.ofNat data.size)
+    (hH : ∀ mem, H mem → Holds P data 0 data.size mem ∧ Words Q f mem)
+    (hf0 : f 0 = some invalid) (hf1 : f 1 = some invalid) (ht : total ≤ 320) (hF : 256 < F) :
+    LensCtx st0 data w input P total 1 dec0 (fun _ => invalid) F H where
+  hp := hp
+  he := he
+  hH := fun mem hm => (hH mem hm).1
+  ht := ht
+  hF := hF
+  dec_yields la pos b out hf := by
+    have := decode_empty_yields (stL st0 la) data input P Q 0 pos b F f H hH hf0 hf1 hp hq he hf (by omega)
+    by_cases hin : pos + 1 ≤ data.size * 8
+    · simp only [hin, ↓reduceIte] at this
+      simp only [dec0, hin, ↓reduceIte, Nat.add_sub_cancel_left]
+      exact this
+    · simp only [hin, ↓reduceIte] at this
+      simp only [dec0, hin, ↓reduceIte]
+      exact this
+  dec_sound pos out s st' hr := by
+    simp only [dec0] at hr
+    split at hr
+    · cases hr; exact ⟨rfl, by dsimp only; omega, by dsimp only; omega, by decide⟩
+    · cases hr
+  val pos out s st' hr := by
+    simp only [dec0] at hr
+    split at hr
+    · cases hr; exact code_val_yields 64 1 0 F H (by decide) (by decide) (by decide)
+    · cases hr
+
+theorem readLengths_eq (cl : Huffman) (total : Nat) :
+    ∀ f acc, readLengths cl total f acc = readLens cl.decode total f acc
+  | 0, _ => rfl
+  | f + 1, acc => by simp only [readLengths, readLens, readLengths_eq cl total f]
+
+/-- `dec0` reads only zeros. -/
+theorem readLens_dec0 (total : Nat) : ∀ f (acc : Array Nat) env s acc' s', (∀ k, k < acc.size → acc[k]! = 0) →
+    readLens dec0 total f acc env s = .ok (acc', s') → ∀ k, k < acc'.size → acc'[k]! = 0
+  | 0, _, _, _, _, _, _, h => by cases h
+  | f + 1, acc, env, s, acc', s', h0, h => by
+    by_cases hge : acc.size ≥ total
+    · rw [readLens] at h
+      simp only [hge, ↓reduceIte] at h
+      cases h
+      exact h0
+    rw [readLens_step dec0 total f acc env s (by omega)] at h
+    by_cases hin : s.pos + 1 ≤ env.input.size * 8
+    · rw [show dec0 env s = .ok (0, { s with pos := s.pos + 1 }) by simp only [dec0, hin, ↓reduceIte]] at h
+      simp only [show (0 : Nat) < 16 by decide, ↓reduceIte] at h
+      split at h
+      · cases h
+      · refine readLens_dec0 total f _ env _ acc' s' (fun k hk => ?_) h
+        rw [Array.size_push] at hk
+        rw [push_get! acc 0 k hk]
+        split
+        · exact h0 k (by omega)
+        · rfl
+    · rw [show dec0 env s = .error .truncated by simp only [dec0, hin, ↓reduceIte]] at h
+      cases h
 
 end TranslatedInflateDynamic
