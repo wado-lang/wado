@@ -276,11 +276,14 @@ theorem workArr_pos (la wa0 : Array UInt16) (lo n s : Nat)
         simp only [Ne.symm hne, ↓reduceIte]
         exact ih (by omega) (by omega)
 
-/-- The `i`-th sorted symbol has the length of the block holding `i`. -/
-theorem sorted_at (la wa0 : Array UInt16) (lo n i : Nat) (hn : n < 2 ^ 16)
+/-- The `i`-th sorted symbol has the length of the block holding `i`, and as
+many smaller symbols of that length come before it as `i` is into the block. -/
+theorem sorted_rank (la wa0 : Array UInt16) (lo n i : Nat) (hn : n < 2 ^ 16)
     (hi : i < offOf (cntOf la lo n) 16) (hw : offOf (cntOf la lo n) 16 ≤ wa0.size) :
     (workArr la lo (cntOf la lo n) wa0 n)[i]!.toNat < n ∧
-      la[lo + (workArr la lo (cntOf la lo n) wa0 n)[i]!.toNat]!.toNat = blk (cntOf la lo n) i := by
+      la[lo + (workArr la lo (cntOf la lo n) wa0 n)[i]!.toNat]!.toNat = blk (cntOf la lo n) i ∧
+      cntOf la lo (workArr la lo (cntOf la lo n) wa0 n)[i]!.toNat (blk (cntOf la lo n) i) =
+        i - offOf (cntOf la lo n) (blk (cntOf la lo n) i) := by
   obtain ⟨b1, -, b2, b3⟩ := blk_spec _ i hi
   rw [offOf_succ _ _ b1] at b3
   obtain ⟨s, hs, hL, hr⟩ := cntOf_hit la lo (blk (cntOf la lo n) i) (i - offOf (cntOf la lo n) (blk (cntOf la lo n) i))
@@ -289,6 +292,12 @@ theorem sorted_at (la wa0 : Array UInt16) (lo n i : Nat) (hn : n < 2 ^ 16)
   have := workArr_pos la wa0 lo n s (by omega) (by omega) n hs (Nat.le_refl _)
   rw [hp] at this
   rw [this, UInt16.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-  exact ⟨hs, hL⟩
+  exact ⟨hs, hL, hr⟩
+
+theorem sorted_at (la wa0 : Array UInt16) (lo n i : Nat) (hn : n < 2 ^ 16)
+    (hi : i < offOf (cntOf la lo n) 16) (hw : offOf (cntOf la lo n) 16 ≤ wa0.size) :
+    (workArr la lo (cntOf la lo n) wa0 n)[i]!.toNat < n ∧
+      la[lo + (workArr la lo (cntOf la lo n) wa0 n)[i]!.toNat]!.toNat = blk (cntOf la lo n) i :=
+  (sorted_rank la wa0 lo n i hn hi hw).imp_right And.left
 
 end TranslatedInflateTableSort
