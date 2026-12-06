@@ -33,6 +33,7 @@ use {
     arg_max,
     broadcast_extents,
     constant,
+    checked_element_count,
     element_count,
     fused,
     fused_rows,
@@ -867,6 +868,12 @@ impl WebGpuBackend {
         return self.max_binding;
     }
 
+    /// Whether words of `extents` fit one binding, multiplied without
+    /// wrapping.
+    fn binds_words(&self, extents: &List<i32>) -> bool {
+        return checked_element_count(extents) matches { Some(words) && words <= self.max_binding };
+    }
+
     /// Starts timing each later dispatch on the device, for `profiled`, where
     /// the device grants `timestamp-query`; returns whether it does. Each
     /// dispatch then takes a compute pass and a submit of its own, so the
@@ -1516,7 +1523,9 @@ impl WebGpuBackend {
     /// lays one: packed elements as the checkpoint stores them, any other as
     /// the f32 holding it.
     internal fn written_slot(&mut self, pool: &DeviceTensor, slot: i32, row: &HostWeight) with (GpuQueue, GpuBuffer) {
-        self.read = [];
+        // The write reaches the pool's buffer alone, so the values read back
+        // of any other stay what it holds.
+        self.read = self.read.into_iter().filter(|r| r.0.slot != pool.slot).collect();
         let width = row.count();
         assert width * pool.extents[0] == element_count(&pool.extents), "a row fills one slot of the pool";
         let start = slot * width;
@@ -2376,7 +2385,7 @@ impl WebGpuBackend {
         let fits = count <= MAX_GROUPS
             && rows.div_ceil(TILE) <= MAX_GROUPS
             && cols.div_ceil(per_group) <= MAX_GROUPS
-            && count * rows * written <= self.max_binding;
+            && self.binds_words(&[count, rows, written]);
         let epilogue: List<DeviceTensor> = match then {
             Some(e) => e.operands.into_iter().map(|o| o.view).collect(),
             null => [],
@@ -2507,7 +2516,7 @@ impl WebGpuBackend {
             || paired && !across
             || count > MAX_GROUPS
             || cols.div_ceil(per_group) > MAX_GROUPS
-            || count * rows * written > self.max_binding
+            || !self.binds_words(&[count, rows, written])
             || staged_bytes(&staged) + partial_bytes > WORKGROUP_BYTES {
             return null;
         }
@@ -3414,10 +3423,10 @@ impl WebGpuBackend {
         let [rows, n] = [logits.extents[0], logits.extents[1]];
         assert 1 <= k && k <= n, "a row picks among its experts";
         let operands = [*logits] as List<DeviceTensor>;
-        let count = rows * (n + 2 * k);
-        if n > ROUTED_EXPERTS || count > self.max_binding || !self.binds(&operands) {
+        if n > ROUTED_EXPERTS || !self.binds_words(&[rows, n + 2 * k]) || !self.binds(&operands) {
             return null;
         }
+        let count = rows * (n + 2 * k);
         let out = self.allocated(count, false);
         let [x, y] = grid(rows);
         self.dispatch_bound(
@@ -3501,7 +3510,7 @@ impl WebGpuBackend {
                 null;
             },
         };
-        if m * n > self.max_binding || !self.binds(&all) {
+        if !self.binds_words(&[m, n]) || !self.binds(&all) {
             return null;
         }
         let out = self.new_tensor(product, rounds_to_f16(&then.op));
