@@ -28,6 +28,12 @@ theorem address_cast_u32 (x : UInt32) : address (Wado.cast x : Int32) = x.toNat 
   have := x.toNat_lt
   omega
 
+theorem ofNat_ne_zero {p : Nat} (h0 : 0 < p) (h : p < 2 ^ 32) : Int32.ofNat p ≠ 0 := fun e => by
+  have := congrArg address e
+  rw [address_ofNat h] at this
+  simp [address] at this
+  omega
+
 theorem cast_ofBits (n : Nat) : (Wado.cast (Bits.ofNat n : Int32) : UInt32) = UInt32.ofNat n := by
   apply UInt32.toBitVec_inj.mp
   have h : ((BitVec.ofNat 32 n).toInt % 4294967296).toNat = n % 4294967296 := by

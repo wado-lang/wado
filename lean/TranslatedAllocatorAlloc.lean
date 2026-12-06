@@ -117,7 +117,7 @@ theorem memory_grow_ok (mem : Mem) (F p : Nat) (hp : p < 2 ^ 31) :
     Builtin.memory_grow (Int32.ofNat p) mem F =
       if mem.bytes.size / 65536 + p > 65536 then .ok (-1, mem)
       else .ok (Int32.ofNat (mem.bytes.size / 65536), withPages mem p) := by
-  have ha : address (Int32.ofNat p) = p := Nat.mod_eq_of_lt (by omega)
+  have ha : address (Int32.ofNat p) = p := address_ofNat (by omega)
   simp only [Builtin.memory_grow, bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get,
     StateT.get, pure, ReaderT.pure, Except.pure, ha, pageSize, maxPages, set, MonadStateOf.set, withPages]
   split <;> rfl

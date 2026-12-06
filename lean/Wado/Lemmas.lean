@@ -647,6 +647,8 @@ def Holds (P : Nat) (data : ByteArray) (lo hi : Nat) (mem : Mem) : Prop :=
 def Viewed (P : Nat) (data : ByteArray) (lo hi : Nat) (c : Shared Bool) (mem : Mem) : Prop :=
   Holds P data lo hi mem ∧ mem.cells[c.id]? = some 0
 
+theorem address_ofNat {p : Nat} (h : p < 2 ^ 32) : address (Int32.ofNat p) = p := Nat.mod_eq_of_lt h
+
 theorem address_add (P q : Nat) (h : P + q < 2 ^ 32) :
     address (Int32.ofNat P + Int32.ofNat q) = P + q := by
   simp only [address, Int32.toBitVec_add, BitVec.toNat_add]
@@ -728,9 +730,9 @@ theorem copy_runs (D S q n F : Nat) (data : ByteArray) (P : Mem → Prop)
       P (fun mem' => ∃ mem, P mem ∧ Touched D n mem mem' ∧ Holds D (data.extract q (q + n)) 0 n mem') := by
   intro mem hm
   obtain ⟨⟨hs1, hs2, hs3⟩, hd1, hd2⟩ := hP mem hm
-  have aD : address (Int32.ofNat D) = D := Nat.mod_eq_of_lt (by omega)
-  have aN : address (Int32.ofNat n) = n := Nat.mod_eq_of_lt (by omega)
-  have aS : address (Int32.ofNat (S + q)) = S + q := Nat.mod_eq_of_lt (by omega)
+  have aD : address (Int32.ofNat D) = D := address_ofNat (by omega)
+  have aN : address (Int32.ofNat n) = n := address_ofNat (by omega)
+  have aS : address (Int32.ofNat (S + q)) = S + q := address_ofNat (by omega)
   have hws : n = 0 ∨ S + q + n ≤ mem.written.size := by
     rcases Nat.eq_zero_or_pos n with h | h
     · exact .inl h
@@ -812,9 +814,7 @@ theorem load_word_yields (P k v F : Nat) (f : Nat → Option Nat) (hk : f k = so
     Yields F (Builtin.load (α := Int32) (Int32.ofNat (P + 4 * k))) (Int32.ofNat v) (Words P f) := by
   intro mem hm
   obtain ⟨h1, h2, h3⟩ := hm k v hk
-  have ha : address (Int32.ofNat (P + 4 * k)) = P + 4 * k := by
-    show (P + 4 * k) % 2 ^ 32 = _
-    exact Nat.mod_eq_of_lt (by omega)
+  have ha : address (Int32.ofNat (P + 4 * k)) = P + 4 * k := address_ofNat (by omega)
   rw [Builtin.load_ok _ _ _ (by rw [ha]; exact h1) (fun t ht => by rw [ha]; exact (h3 t ht).2), ha]
   have hd : (List.range (Bits.width Int32)).foldr (fun t acc => acc * 256 + mem.bytes[P + 4 * k + t]!.toNat) 0
       = v % 2 ^ 32 := by

@@ -18,37 +18,33 @@ theorem Untouched.byte {bs : List Blk} {mem mem' : Mem} (hu : Untouched bs (wd m
     (h2 : j + 8 < b.addr + b.size) : mem'.bytes[j]! = mem.bytes[j]! :=
   byte_of_wd j (hu b hb hbu _ (by omega) (by omega) (by omega))
 
+/-- The frontier lies past the bins' heads, so `freelist_realloc` sets up
+nothing. -/
+theorem Heap.set_up {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem) :
+    ¬ UInt32.ofNat fr < 152 := by
+  have h152 := h.core.tiles.le
+  rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_ofNat', Nat.mod_eq_of_lt h.core.hfr32]
+  simp only [UInt32.reduceToNat]
+  omega
+
 theorem freelist_realloc_alloc {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F n : Nat)
     (h : Heap bs bins fr mem) (os al : Int32) (hn0 : 0 < n) (hn : n < 2 ^ 31) :
     «core:allocator/freelist_realloc» 0 os al (Int32.ofNat n) mem F =
       «core:allocator/fl_allocate» (Int32.ofNat n) mem F := by
-  have h152 := h.core.tiles.le
-  have h32 := h.core.hfr32
   have hz : (Int32.ofNat n == 0) = false := by
     rw [show (0 : Int32) = Int32.ofNat 0 from rfl, i32_beq _ _ hn (by decide)]; simp; omega
   simp only [«core:allocator/freelist_realloc», global_get, bind, StateT.bind, ReaderT.bind,
     Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, h.hoff,
-    WInt.ofInt, u32_ofInt, hz, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-  have hlt : ¬ UInt32.ofNat fr < 152 := by
-    rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_ofNat', Nat.mod_eq_of_lt h32]
-    simp only [UInt32.reduceToNat]
-    omega
-  simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
+    WInt.ofInt, u32_ofInt, hz, bne_self_eq_false, h.set_up, decide_false, Bool.false_eq_true, ↓reduceIte]
   exact congrFun (congrFun (bind_pure («core:allocator/fl_allocate» (Int32.ofNat n))) mem) F
 
 theorem freelist_realloc_free {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F p : Nat)
     (h : Heap bs bins fr mem) (os al : Int32) (hp : Int32.ofNat p ≠ 0) :
     «core:allocator/freelist_realloc» (Int32.ofNat p) os al 0 mem F =
       («core:allocator/fl_free» (Int32.ofNat p) >>= fun _ => pure 0) mem F := by
-  have h152 := h.core.tiles.le
-  have h32 := h.core.hfr32
-  have hlt : ¬ UInt32.ofNat fr < 152 := by
-    rw [UInt32.lt_iff_toNat_lt, UInt32.toNat_ofNat', Nat.mod_eq_of_lt h32]
-    simp only [UInt32.reduceToNat]
-    omega
   simp only [«core:allocator/freelist_realloc», global_get, bind, StateT.bind, ReaderT.bind,
     Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, h.hoff,
-    WInt.ofInt, u32_ofInt, hlt, decide_false, Bool.false_eq_true, ↓reduceIte, show ((0 : Int32) == 0) = true from rfl,
+    WInt.ofInt, u32_ofInt, h.set_up, decide_false, Bool.false_eq_true, ↓reduceIte, show ((0 : Int32) == 0) = true from rfl,
     show (Int32.ofNat p != 0) = true by simpa using hp]
 
 theorem Tiles.mid_apart {pre post : List Blk} {B b : Blk} {a e : Nat} (h : Tiles (pre ++ B :: post) a e)
@@ -158,16 +154,8 @@ theorem realloc_alloc_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   rw [← freelist_realloc_alloc mem F n h os al hn0 hn] at ha
   have hblk : address (Wado.cast (UInt32.ofNat (a + 8)) : Int32) = a + 8 := by
     rw [address_cast_u32, UInt32.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
-  have hns : address (Int32.ofNat n) = n := by
-    simp only [address]
-    rw [show (Int32.ofNat n).toBitVec.toNat = n % 2 ^ 32 from rfl]
-    omega
-  have hn0' : Int32.ofNat n ≠ 0 := by
-    intro e
-    have := congrArg address e
-    rw [hns] at this
-    simp [address] at this
-    omega
+  have hns : address (Int32.ofNat n) = n := address_ofNat (by omega)
+  have hn0' := ofNat_ne_zero hn0 (show n < 2 ^ 32 by omega)
   have hwsz := hk.hwsz h.hwsz
   obtain ⟨m2, hr, hb, hws, hbl, hg, hce, hwr⟩ := Builtin.realloc_fresh _ os al (Int32.ofNat n) _ mem m1 F hn0' ha
     (by rw [hblk, hwsz]; have := hk.hfr; omega)
@@ -212,16 +200,8 @@ theorem realloc_free_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
   have h32 := h.core.hfr32
   have hfr := h.hfr
   have hsz := h.hsz
-  have hp : address (Int32.ofNat p) = p := by
-    simp only [address]
-    rw [show (Int32.ofNat p).toBitVec.toNat = p % 2 ^ 32 from rfl]
-    omega
-  have hp0 : Int32.ofNat p ≠ 0 := by
-    intro e
-    have := congrArg address e
-    rw [hp] at this
-    simp [address] at this
-    omega
+  have hp : address (Int32.ofNat p) = p := address_ofNat (by omega)
+  have hp0 := ofNat_ne_zero (show 0 < p by omega) (show p < 2 ^ 32 by omega)
   -- The keys of `mem.blocks` are distinct, so the size recorded at `p` is `m`'s.
   obtain ⟨m', hl, hm'⟩ := lookup_of_mem hpm
   obtain ⟨B', hB', -, hB'a, hB'r⟩ := (h.live p m').mp hm'
@@ -236,7 +216,6 @@ theorem realloc_free_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
   rw [hp] at hwr
   rw [hp] at hbl
   have hwd : wd m2 = wd m1 := by funext c; simp only [wd, hb]
-  -- Each block in use but `B` lies in `pre ++ post`.
   have hother : ∀ b ∈ pre ++ B :: post, b.addr + 8 ≠ p → b ∈ pre ++ post := fun b hb hne => by
     rcases List.mem_append.mp hb with hb | hb
     · exact List.mem_append_left _ hb
