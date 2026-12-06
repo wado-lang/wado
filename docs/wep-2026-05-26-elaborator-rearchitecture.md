@@ -977,7 +977,13 @@ step also keeps these:
   since TIR carries no `AstId` to say which expression a node stands for: the
   check walks TIR itself.
 - A step first writes the guarantee it keeps and the conditions it rests on,
-  here, and is reviewed against that list.
+  here, and is reviewed against that list. What the work shows wrong in that
+  list, or in this plan, is corrected here as the step goes.
+- A step that ports a check gives each node reify synthesizes for a sugar, and
+  the check reads, the span of the source node it stands for. Which span that
+  is follows from where the AST check reports, so the `compile_error` fixtures
+  are what verify it, and no step sets spans ahead of the check that reads
+  them.
 - A step changes no rule of the language beyond fixing a bug. A plain bug, where
   the compiler breaks a rule the specification states, is fixed in the step. A
   fix that is not plain, such as one that picks between readings of a rule,
@@ -999,8 +1005,6 @@ The steps, in order:
   typed something with its error type, in any module.
 - [x] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
-- [ ] Give each node reify synthesizes for a sugar the span of the source node
-  it stands for.
 - [ ] Reify each trait default body in the trait's frame, so every body an AST
   check reads has TIR.
 - [ ] Compute the ownership modes over TIR, after reify, mark the moves and
