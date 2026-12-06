@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796550753618,
+  "lastUpdate": 1796551846123,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88145,6 +88145,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ac3f9506754d3456aaf4e8f46286f7e95efcb0ca"
         },
         "date": 1796550752612,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333554,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5c989f6b1fa7ff31e32708eb43d2d48c7bd00620",
+          "message": "Merge pull request #2918 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove the translated decode and Output equal the spec's decode, emit and copyBack",
+          "timestamp": "2026-12-06T18:39:18+09:00",
+          "tree_id": "3b86e908cf741e08d82d094bdd3230407844399a",
+          "url": "https://github.com/wado-lang/wado/commit/5c989f6b1fa7ff31e32708eb43d2d48c7bd00620"
+        },
+        "date": 1796551844947,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
