@@ -3412,6 +3412,7 @@ impl WebGpuBackend {
         normalized: bool,
     ) -> Option<[DeviceTensor, DeviceTensor, DeviceTensor]> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         let [rows, n] = [logits.extents[0], logits.extents[1]];
+        assert 1 <= k && k <= n, "a row picks among its experts, as `infer` checks of a `QMoE`";
         let operands = [*logits] as List<DeviceTensor>;
         let count = rows * (n + 2 * k);
         if n > ROUTED_EXPERTS || count > self.max_binding || !self.binds(&operands) {
@@ -3517,7 +3518,9 @@ impl WebGpuBackend {
             && weight.strides[0] % 4 == 0
             && weight.strides[lead..<weight.strides.len()].to_list() == [packed[1] * blob, blob, 1];
         let chunk = quantized_chunk(block);
-        let chunks = k.div_ceil(chunk);
+        // The chunks the shader runs: every block's, past `K` to the last
+        // block's end, which a block longer than a chunk reaches.
+        let chunks = (k.div_ceil(block) * block).div_ceil(chunk);
         let staged = if rows == 1 && 4 * chunks * chunk <= WORKGROUP_BYTES { chunks } else { 0 };
         let shape = QuantizedShape {
             bits,
@@ -5260,10 +5263,13 @@ ${segment_sums(true)}            }
         null => "",
     };
     // A row's slot is the workgroup's, so the whole workgroup leaves alike.
+    // WGSL counts a load of a `var<private>` as varying, so the test reads the
+    // `let`: the barriers past the `return` stay in uniform control flow.
     let [slot_declared, slot_read] = if picked {
         [
-            "var<private> slot: u32;\n", `    slot = ${slot_of_row};
-    if slot == 0xffffffffu {
+            "var<private> slot: u32;\n", `    let row_slot = ${slot_of_row};
+    slot = row_slot;
+    if row_slot == 0xffffffffu {
         if ${writes} {
             put((m0 + lane) * ${columns} + ${column}, 0.0);
         }
