@@ -166,11 +166,13 @@ impl LockFile {
 
     /// Add what `other` pins and this lock does not: a package or a
     /// build-dependency by its id, a remote by its URL and extent. This lock's
-    /// pin wins where both pin one.
+    /// pin wins where both pin one, and the package is dev-only where both say
+    /// so: one that either reaches at run time is reached at run time.
     pub fn absorb(&mut self, other: LockFile) {
         for package in other.packages {
-            if !self.packages.iter().any(|p| p.id == package.id) {
-                self.packages.push(package);
+            match self.packages.iter_mut().find(|p| p.id == package.id) {
+                Some(held) => held.dev &= package.dev,
+                None => self.packages.push(package),
             }
         }
         for dep in other.build_dependencies {
@@ -589,6 +591,28 @@ deps = []
                 ("git+github.com/user/router", "1.0.2"),
             ]
         );
+    }
+
+    #[test]
+    fn a_package_absorbed_is_dev_only_where_both_locks_say_so() {
+        let lock_with = |dev: bool| -> LockFile {
+            format!(
+                "deps-hash = \"\"\n\n[[package]]\n\
+                 id = \"registry+https://wa.dev/docs:regex\"\nversion = \"1.0.0\"\n\
+                 dev = {dev}\ndeps = []\n"
+            )
+            .parse()
+            .unwrap()
+        };
+        for (held, other, dev) in [
+            (true, false, false),
+            (false, true, false),
+            (true, true, true),
+        ] {
+            let mut lock = lock_with(held);
+            lock.absorb(lock_with(other));
+            assert_eq!(lock.packages[0].dev, dev, "{held} {other}");
+        }
     }
 
     #[test]

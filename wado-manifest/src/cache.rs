@@ -210,7 +210,12 @@ fn parse_git_url(url: &str) -> Option<String> {
 pub fn git_identity(url: &str) -> Option<String> {
     let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
     if url.starts_with("file://") || after_scheme.starts_with('/') {
-        return Some(format!("file{}", after_scheme.trim_end_matches('/')));
+        let path: String = after_scheme
+            .split('/')
+            .filter(|segment| !matches!(*segment, "" | "."))
+            .flat_map(|segment| ["/", segment])
+            .collect();
+        return Some(format!("file{path}"));
     }
     let relative = parse_git_url(url)?;
     let (host, path) = relative.split_once('/')?;
@@ -243,7 +248,12 @@ mod tests {
             Some("github.com/User/Router")
         );
         // A directory's name is all of it: `greet` and `greet.git` are two.
-        for url in ["file:///tmp/t/acme/greet.git", "/tmp/t/acme/greet.git/"] {
+        // A `.` segment or a doubled `/` names the directory it stands in.
+        for url in [
+            "file:///tmp/t/acme/greet.git",
+            "/tmp/t/acme/greet.git/",
+            "/tmp/t/./acme//greet.git",
+        ] {
             assert_eq!(
                 git_identity(url).as_deref(),
                 Some("file/tmp/t/acme/greet.git"),

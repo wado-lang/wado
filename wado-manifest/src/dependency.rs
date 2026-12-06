@@ -162,9 +162,10 @@ pub fn registry_lock_id(registry_url: &str, package: &str) -> String {
 }
 
 /// The lock id a git package pins under: its repository's identity, however
-/// the URL is spelled, and its directory there. A URL with no identity keeps
-/// its spelling without a scheme or a `user@`, so no id of today reads as one
-/// an older wado wrote (see [`legacy_git_url`]).
+/// the URL is spelled, and its directory there, after a `#`. A URL with no
+/// identity keeps its spelling without a scheme or a `user@`, so no id of today
+/// reads as one an older wado wrote (see [`legacy_git_url`]). A `#` or a `%`
+/// in the repository is percent-encoded, so the first `#` is the directory's.
 #[must_use]
 pub fn git_lock_id(url: &str, directory: Option<&str>) -> String {
     let repository = git_identity(url).unwrap_or_else(|| {
@@ -174,6 +175,7 @@ pub fn git_lock_id(url: &str, directory: Option<&str>) -> String {
             .map_or(after_scheme, |(_, rest)| rest);
         after_user.trim_matches('/').to_string()
     });
+    let repository = repository.replace('%', "%25").replace('#', "%23");
     match package_directory(directory) {
         Some(directory) => format!("git+{repository}#{directory}"),
         None => format!("git+{repository}"),
@@ -424,6 +426,15 @@ mod tests {
         assert_eq!(
             git_lock_id("https://github.com/acme/mono", Some("./packages//foo/.")),
             "git+github.com/acme/mono#packages/foo"
+        );
+        // A `#` in the repository is no directory's.
+        assert_ne!(
+            git_lock_id("/tmp/acme/mono#packages/tool", None),
+            git_lock_id("/tmp/acme/mono", Some("packages/tool"))
+        );
+        assert_eq!(
+            git_lock_id("/tmp/acme/mono#x%23", None),
+            "git+file/tmp/acme/mono%23x%2523"
         );
     }
 
