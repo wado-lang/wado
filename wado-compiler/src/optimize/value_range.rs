@@ -423,7 +423,7 @@ fn counted_loop_at(env: &mut impl RangeEnv, loop_stmt: StmtId, depth: u32) -> Op
         return None;
     }
     let (lo, _) = range(env, entry, NodeRef::Stmt(def), depth + 1)?;
-    let ends = !stmts[1..step]
+    let ends = !stmts[1..=step]
         .iter()
         .any(|&s| continues_this_loop(env.body(), NodeRef::Stmt(s)));
     Some(CountedLoop {
