@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796506272833,
+  "lastUpdate": 1796516565327,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87837,6 +87837,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/cc603030c63197283c28e9fe2dd3c917bce37a31"
         },
         "date": 1796506272268,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3499,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7732,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27597,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 332792,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3527d5788d614438314280e3448951d3fdb5cf9f",
+          "message": "Merge pull request #2909 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove the zlib decoder's fuel never runs out, the translated bit buffer, and inflate_table's main-loop model",
+          "timestamp": "2026-12-06T09:08:03+09:00",
+          "tree_id": "6b7bcdf37bd4a69b3cb9832c01983cd1449f6011",
+          "url": "https://github.com/wado-lang/wado/commit/3527d5788d614438314280e3448951d3fdb5cf9f"
+        },
+        "date": 1796516564080,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
