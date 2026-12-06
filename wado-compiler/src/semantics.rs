@@ -39,7 +39,7 @@ use crate::resolve::Resolutions;
 use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
-use crate::tir::{EffectRows, ResolvedType, TemplateId, TirModule, TypeId};
+use crate::tir::{EffectRows, ResolvedType, TirModule, TypeId};
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -148,48 +148,13 @@ pub enum SymbolResolveError {
     SymbolNotFound,
 }
 
-/// Where an operand of a call stands among its callee's parameters.
-#[derive(Clone, Copy)]
-pub(crate) enum Operand {
-    Receiver,
-    Arg(usize),
-}
-
-impl Operand {
-    /// The operand where a static call spells the receiver as its first
-    /// argument (`Type::method(recv, ..)`).
-    fn with_receiver_in_args(self) -> Operand {
-        match self {
-            Operand::Arg(0) => Operand::Receiver,
-            Operand::Arg(i) => Operand::Arg(i - 1),
-            Operand::Receiver => unreachable!("such a call spells no receiver"),
-        }
-    }
-}
-
-/// Where a call may put what it was handed: its result, or what a `&mut`
-/// operand points to.
-#[derive(Clone, Copy)]
-pub(crate) enum Destination {
-    Result,
-    Through(Operand),
-}
-
-/// [`Destination`], with an operand named by its position among the callee's
-/// parameters, receiver first.
+/// Where a call may put what it was handed: its result, or what the `&mut`
+/// operand at a position among the callee's parameters, receiver first,
+/// points to.
 #[derive(Clone, Copy)]
 pub(crate) enum ParamDestination {
     Result,
     Through(usize),
-}
-
-impl Destination {
-    fn with_receiver_in_args(self) -> Destination {
-        match self {
-            Destination::Result => Destination::Result,
-            Destination::Through(to) => Destination::Through(to.with_receiver_in_args()),
-        }
-    }
 }
 
 /// What [`Semantics::write_target`] answers for a write.
@@ -636,13 +601,6 @@ impl Semantics {
         self.fact_at(ModuleSemantics::EXPRESSION_TYPES, id).copied()
     }
 
-    /// The type the struct pattern field or case name pattern `id` takes
-    /// apart, as the body walk recorded it.
-    pub(crate) fn destructured_type(&self, id: AstId) -> Option<TypeId> {
-        self.fact_at(ModuleSemantics::DESTRUCTURED_TYPES, id)
-            .copied()
-    }
-
     /// [`Self::expression_type`] from every walk that reached the expression:
     /// a tuple `for-of`'s body is walked once per element.
     pub fn expression_types(&self, id: AstId) -> impl Iterator<Item = TypeId> + '_ {
@@ -823,54 +781,6 @@ impl Semantics {
             .may_hold_reference(type_id)
     }
 
-    /// Whether a borrow written at `operand` of `call` may reach `destination`,
-    /// in any of its recorded dispatches. A callee with no declaration, a
-    /// closure or a fn value, may.
-    pub(crate) fn borrow_reaches(
-        &self,
-        call: &Expr,
-        operand: Operand,
-        destination: Destination,
-    ) -> bool {
-        let tysys = &self
-            .state
-            .as_ref()
-            .expect("the move check runs on annotated semantics")
-            .tysys;
-        // `Type::method(..)` and a free function both record a static dispatch;
-        // a call of a closure or a fn value records none.
-        let callees: Vec<(Option<DefId>, bool)> = match call {
-            Expr::MethodCall(mc) => self
-                .method_dispatches_at(mc.id)
-                .map(|dispatch| (dispatch.method_def, false))
-                .collect(),
-            Expr::StaticMethodCall(_) | Expr::Call(_) => self
-                .facts_at(ModuleSemantics::STATIC_METHOD_DISPATCH, call.id())
-                .map(|dispatch| {
-                    let declared = dispatch
-                        .function_ref
-                        .template
-                        .as_ref()
-                        .and_then(TemplateId::def);
-                    (dispatch.method_def.or(declared), dispatch.self_in_args)
-                })
-                .collect(),
-            _ => unreachable!("only a call has operands"),
-        };
-        callees.is_empty()
-            || callees.into_iter().any(|(callee, receiver_in_args)| {
-                let (operand, destination) = if receiver_in_args {
-                    (
-                        operand.with_receiver_in_args(),
-                        destination.with_receiver_in_args(),
-                    )
-                } else {
-                    (operand, destination)
-                };
-                callee.is_none_or(|def| tysys.borrow_reaches(def, operand, destination))
-            })
-    }
-
     /// Whether a borrow handed to the parameter at `operand` of `callee` may
     /// reach `destination`. A callee with no declaration may.
     pub(crate) fn borrow_reaches_param(
@@ -948,13 +858,6 @@ impl Semantics {
     pub(crate) fn walks_by_index(&self, id: AstId) -> bool {
         self.fact_at(ModuleSemantics::FOR_OF_INDEX_WALKS, id)
             .is_some()
-    }
-
-    /// Whether the `for` at `id` advances the iterator its operand holds where
-    /// it is, rather than taking the operand.
-    pub(crate) fn walks_in_place(&self, id: AstId) -> bool {
-        self.facts_at(ModuleSemantics::FOR_OF_ITERATORS, id)
-            .any(|info| info.in_place.is_some())
     }
 
     /// WEP 2026-05-26: stable public view onto the recorded

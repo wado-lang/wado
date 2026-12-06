@@ -29,7 +29,7 @@ use crate::elaborator::sig;
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
-use crate::semantics::{Destination, Operand, ParamDestination};
+use crate::semantics::ParamDestination;
 
 /// Pipeline-wide type knowledge — the type arena, the cross-module decl
 /// indices, the registries, and the read-only caches built once at
@@ -222,47 +222,14 @@ impl TypeSystem {
         self.may_hold_reference_from(type_id, true, None, &mut IndexSet::default())
     }
 
-    /// Whether a borrow passed at `operand` of a call of `callee` may reach
-    /// `destination`. It may not where the parameter is declared a reference
-    /// and the declared destination type holds no reference that could point
-    /// into the borrowed type: a body generic over the rest has no way to make
-    /// such a reference of its own, so what it puts there holds only what the
-    /// borrowed place already held. A parameter declared a type parameter takes
-    /// the borrow as its argument, which the body may put anywhere.
-    pub(crate) fn borrow_reaches(
-        &self,
-        callee: DefId,
-        operand: Operand,
-        destination: Destination,
-    ) -> bool {
-        let trait_method = || {
-            let table = self.type_table.borrow();
-            let defs = table.defs();
-            let trait_ = defs.parent(callee)?;
-            let sig = &self
-                .signatures
-                .trait_sig(trait_)?
-                .method(defs.name(callee))?
-                .sig;
-            Some(sig)
-        };
-        let first_value = match self.signatures.method_sig(callee).or_else(trait_method) {
-            Some(sig) => sig.first_value_param(),
-            None => 0,
-        };
-        let at = |operand: Operand| match operand {
-            Operand::Receiver => 0,
-            Operand::Arg(i) => first_value + i,
-        };
-        let destination = match destination {
-            Destination::Result => ParamDestination::Result,
-            Destination::Through(target) => ParamDestination::Through(at(target)),
-        };
-        self.borrow_reaches_param(callee, at(operand), destination)
-    }
-
-    /// [`Self::borrow_reaches`], with the operand and the destination named by
-    /// their positions among the callee's parameters, receiver first.
+    /// Whether a borrow passed at parameter `operand` of a call of `callee`,
+    /// receiver first, may reach `destination`. It may not where the parameter
+    /// is declared a reference and the declared destination type holds no
+    /// reference that could point into the borrowed type: a body generic over
+    /// the rest has no way to make such a reference of its own, so what it puts
+    /// there holds only what the borrowed place already held. A parameter
+    /// declared a type parameter takes the borrow as its argument, which the
+    /// body may put anywhere.
     pub(crate) fn borrow_reaches_param(
         &self,
         callee: DefId,

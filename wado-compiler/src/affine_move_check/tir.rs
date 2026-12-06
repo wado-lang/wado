@@ -21,10 +21,87 @@ use crate::tir::{
 };
 use crate::token::Span;
 
-use super::{
-    AffineMoveError, Drops, Event, Gone, MoveError, NotedFallback, OwnerSite, Region, RegionKind,
-    WalkedIn, paths_overlap,
-};
+use super::{AffineMoveError, Drops, Gone, MoveError};
+
+/// The innermost regions open where a temporary was walked.
+#[derive(Clone, Copy)]
+struct WalkedIn {
+    /// A statement or a loop iteration.
+    statement: Option<Region>,
+    /// A scope, where a `let` keeps it borrowed.
+    scope: Option<Region>,
+}
+
+struct NotedFallback {
+    /// The assignment's span, its first token.
+    at: Span,
+    /// [`FallbackSite::target_reads`].
+    target_reads: Vec<Span>,
+    note: String,
+}
+
+/// A move or a `&mut` use: where it happened, and which run of it, since a
+/// statement a loop runs again makes another at the same span.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Event {
+    span: Span,
+    serial: u32,
+}
+
+/// What a temporary borrowed in it lives as long as: the statement, a loop's
+/// iteration for one its head borrows, or the scope where a `let` keeps the
+/// borrow.
+#[derive(Clone, Copy, PartialEq)]
+struct Region {
+    serial: u32,
+    kind: RegionKind,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RegionKind {
+    Statement,
+    Iteration,
+    Scope,
+}
+
+#[derive(Clone, PartialEq)]
+struct OwnerSite {
+    /// How a message names the owner.
+    name: String,
+    /// The region a temporary lives as long as; `None` for a local.
+    region: Option<Region>,
+    /// Where the reference was taken.
+    span: Span,
+    /// Only an affine local moves, and only dropping one ends what a reference
+    /// into it reads.
+    affine: bool,
+    /// Whether the value may write through to the local: a `&mut`, or a
+    /// closure making a `&mut` use of its capture.
+    writes: bool,
+    /// Why the object the value names left the local, once an assignment
+    /// refilled or replaced the place holding it.
+    gone: Option<Gone>,
+    /// The events a join merged in from paths other than the ones the value
+    /// came by, which never reached what it refers into.
+    elsewhere: IndexSet<u32>,
+}
+
+impl OwnerSite {
+    /// Whether a reference so taken can raise anything: a move or a drop ends
+    /// only what reaches an affine local, and only a write through the value
+    /// disturbs one or stores into it. A shared reference into a local that
+    /// does not move is neither, and a generated pass hands thousands of them
+    /// to the one `&mut` backend every value then refers into.
+    fn matters(&self) -> bool {
+        self.affine || self.writes
+    }
+}
+
+/// Whether one field path holds the other: they agree as far as the shorter
+/// one goes.
+fn paths_overlap(moved: &[String], read: &[&str]) -> bool {
+    moved.iter().zip(read).all(|(m, r)| m == r)
+}
 
 /// What a move or a reference names: a local of a frame, a global, or a
 /// temporary, by its node.
