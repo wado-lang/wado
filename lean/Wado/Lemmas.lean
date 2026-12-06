@@ -140,6 +140,74 @@ theorem loop_runs (s : σ) (body : σ → M (Step σ)) (R : Nat → σ) (I : Nat
   intro mem hm
   exact h0 ▸ this F 0 (by omega) (Nat.zero_le _) mem hm
 
+/-- `m` returns some value under fuel `F` from every memory `P` holds of, and
+`Q` holds of the value and the memory it leaves. -/
+def Reaches (F : Nat) (m : M α) (P : Mem → Prop) (Q : α → Mem → Prop) : Prop :=
+  ∀ mem, P mem → ∃ a mem', m mem F = .ok (a, mem') ∧ Q a mem'
+
+theorem Reaches.bind {F : Nat} {m : M α} {f : α → M β} {P : Mem → Prop} {Q : α → Mem → Prop}
+    {S : β → Mem → Prop} (h1 : Reaches F m P Q) (h2 : ∀ a, Reaches F (f a) (Q a) S) :
+    Reaches F (m >>= f) P S := by
+  intro mem hm
+  obtain ⟨a, mem1, e1, h1⟩ := h1 mem hm
+  obtain ⟨b, mem2, e2, h2⟩ := h2 a mem1 h1
+  refine ⟨b, mem2, ?_, h2⟩
+  show (do let (a, s) ← m mem F; f a s F : Except Trap (β × Mem)) = _
+  rw [e1]
+  exact e2
+
+theorem Reaches.mono {F : Nat} {m : M α} {P P' : Mem → Prop} {Q Q' : α → Mem → Prop} (h : Reaches F m P Q)
+    (hP : ∀ mem, P' mem → P mem) (hQ : ∀ a mem, Q a mem → Q' a mem) : Reaches F m P' Q' := by
+  intro mem hm
+  obtain ⟨a, mem', e, hq⟩ := h mem (hP mem hm)
+  exact ⟨a, mem', e, hQ a mem' hq⟩
+
+theorem Runs.reaches {F : Nat} {m : M α} {a : α} {P Q : Mem → Prop} (h : Runs F m a P Q) :
+    Reaches F m P (fun b mem => b = a ∧ Q mem) := by
+  intro mem hm
+  obtain ⟨mem', e, hq⟩ := h mem hm
+  exact ⟨a, mem', e, rfl, hq⟩
+
+theorem Reaches.bind_runs {F : Nat} {m : M α} {f : α → M β} {a : α} {P Q : Mem → Prop} {S : β → Mem → Prop}
+    (h1 : Runs F m a P Q) (h2 : Reaches F (f a) Q S) : Reaches F (m >>= f) P S :=
+  Reaches.bind h1.reaches fun _ mem h => by obtain ⟨rfl, hq⟩ := h; exact h2 mem hq
+
+theorem Reaches.bind_yields {F : Nat} {m : M α} {f : α → M β} {a : α} {H P : Mem → Prop} {S : β → Mem → Prop}
+    (h1 : Yields F m a H) (hH : ∀ mem, P mem → H mem) (h2 : Reaches F (f a) P S) : Reaches F (m >>= f) P S :=
+  Reaches.bind_runs (h1.runs hH) h2
+
+theorem Reaches.of_yields {F : Nat} {m : M α} {a : α} {H P : Mem → Prop} {S : α → Mem → Prop}
+    (h : Yields F m a H) (hH : ∀ mem, P mem → H mem) (hS : ∀ mem, P mem → S a mem) : Reaches F m P S :=
+  fun mem hm => ⟨a, mem, h mem (hH mem hm), hS mem hm⟩
+
+theorem Reaches.of_runs {F : Nat} {m : M α} {a : α} {P Q : Mem → Prop} {S : α → Mem → Prop}
+    (h : Runs F m a P Q) (hS : ∀ mem, Q mem → S a mem) : Reaches F m P S :=
+  fun mem hm => by obtain ⟨mem', e, hq⟩ := h mem hm; exact ⟨a, mem', e, hS mem' hq⟩
+
+/-- A loop whose passes each lower a measure below the fuel ends where its
+invariant `I` says: each pass from a state `I` holds of either continues to
+one of lower measure, or leaves with what `Q` holds of. -/
+theorem loop_measure (body : σ → M (Step σ)) (I : Nat → σ → Mem → Prop) (Q : Nat × σ → Mem → Prop) (F : Nat)
+    (hstep : ∀ n s, Reaches F (body s) (I n s) (fun r mem => match r with
+      | .next s' => ∃ n', n' < n ∧ I n' s' mem
+      | .done e z => Q (e, z) mem))
+    (n : Nat) (s : σ) (hn : n < F) : Reaches F (Wado.loop s body) (I n s) Q := by
+  have : ∀ G n s, n < G → Reaches F (loopN body G s) (I n s) Q := by
+    intro G
+    induction G with
+    | zero => intro n s h; omega
+    | succ G ih =>
+      intro n s hG mem hm
+      obtain ⟨r, mem1, e1, h1⟩ := hstep n s mem hm
+      simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind, e1]
+      cases r with
+      | next s' =>
+        obtain ⟨n', hn', hi⟩ := h1
+        exact ih n' s' (by omega) mem1 hi
+      | done e z => exact ⟨(e, z), mem1, rfl, h1⟩
+  intro mem hm
+  exact this F n s hn mem hm
+
 /-! ## Folds over a byte range -/
 
 /-- `n` steps of `f` over `data` from index `q`. -/
@@ -264,6 +332,17 @@ theorem i32_and_low (n k : Nat) (hk : k ≤ 31) :
 theorem i32_and_one (n : Nat) :
     Int32.ofNat n &&& Int32.ofNat 1 = Int32.ofNat (n % 2) :=
   i32_and_low n 1 (by decide)
+
+theorem i32_xor (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    Int32.ofNat a ^^^ Int32.ofNat b = Int32.ofNat (a ^^^ b) := by
+  apply Int32.toBitVec_inj.mp
+  rw [Int32.toBitVec_xor,
+    show (Int32.ofNat a).toBitVec = BitVec.ofNat 32 a from rfl,
+    show (Int32.ofNat b).toBitVec = BitVec.ofNat 32 b from rfl,
+    show (Int32.ofNat (a ^^^ b)).toBitVec = BitVec.ofNat 32 (a ^^^ b) from rfl]
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_xor, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb,
+    Nat.mod_eq_of_lt (Nat.xor_lt_two_pow ha hb)]
 
 theorem u32_add (a b : Nat) : UInt32.ofNat a + UInt32.ofNat b = UInt32.ofNat (a + b) :=
   (UInt32.ofNat_add a b).symm
@@ -613,16 +692,67 @@ theorem store_runs [Bits α] (addr : Int32) (v : α) (F : Nat) (P : Mem → Prop
   obtain ⟨mem', e, h⟩ := Builtin.store_ok addr v mem F (hin mem hm).1 (hin mem hm).2
   exact ⟨mem', e, mem, hm, h⟩
 
-/-- A byte range a store missed holds what it held. -/
-theorem Holds.stored {P lo hi a w n : Nat} {data : ByteArray} {mem mem' : Mem} (hs : Stored a w n mem mem')
+/-- `mem'` is `mem` with at most the `w` bytes from `a` changed. -/
+def Touched (a w : Nat) (mem mem' : Mem) : Prop :=
+  mem'.bytes.size = mem.bytes.size ∧ mem'.written.size = mem.written.size ∧
+    mem'.blocks = mem.blocks ∧ mem'.globals = mem.globals ∧ mem'.cells = mem.cells ∧
+    ∀ j, ¬ (a ≤ j ∧ j < a + w) → mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]!
+
+theorem Stored.touched {a w n : Nat} {mem mem' : Mem} (hs : Stored a w n mem mem') : Touched a w mem mem' := by
+  obtain ⟨h1, h2, h3, h4, h5, hj⟩ := hs
+  refine ⟨h1, h2, h3, h4, h5, fun j hn => ?_⟩
+  have := hj j
+  simp only [hn, ↓reduceIte] at this
+  exact this
+
+/-- A byte range a write missed holds what it held. -/
+theorem Holds.touched {P lo hi a w : Nat} {data : ByteArray} {mem mem' : Mem} (hs : Touched a w mem mem')
     (hd : a + w ≤ P + lo ∨ P + hi ≤ a) (h : Holds P data lo hi mem) : Holds P data lo hi mem' := by
   obtain ⟨hsz, -, -, -, -, hj⟩ := hs
   obtain ⟨h1, h2, h3⟩ := h
   refine ⟨hsz ▸ h1, h2, fun k hk1 hk2 => ?_⟩
-  have := hj (P + k)
-  simp only [show ¬ (a ≤ P + k ∧ P + k < a + w) by omega, ↓reduceIte] at this
-  rw [this.1, this.2]
+  rw [(hj (P + k) (by omega)).1, (hj (P + k) (by omega)).2]
   exact h3 k hk1 hk2
+
+theorem extract_get! (data : ByteArray) (q n k : Nat) (hq : q + n ≤ data.size) (hk : k < n) :
+    (data.extract q (q + n))[k]! = data[q + k]! := by
+  rw [getElem!_pos _ k (by rw [ByteArray.size_extract]; omega), ByteArray.getElem_extract,
+    getElem!_pos data (q + k) (by omega)]
+
+/-- `memory_copy` of `n` bytes of `data` from `S + q` to `D` leaves them at
+`D`, and touches nothing else. -/
+theorem copy_runs (D S q n F : Nat) (data : ByteArray) (P : Mem → Prop)
+    (hP : ∀ mem, P mem → Holds S data 0 data.size mem ∧ D + n ≤ mem.bytes.size ∧ D + n ≤ mem.written.size)
+    (hq : q + n ≤ data.size) (hS : S + data.size < 2 ^ 32) (hD : D + n < 2 ^ 32) :
+    Runs F (Builtin.memory_copy (Int32.ofNat D) (Int32.ofNat (S + q)) (Int32.ofNat n)) ()
+      P (fun mem' => ∃ mem, P mem ∧ Touched D n mem mem' ∧ Holds D (data.extract q (q + n)) 0 n mem') := by
+  intro mem hm
+  obtain ⟨⟨hs1, hs2, hs3⟩, hd1, hd2⟩ := hP mem hm
+  have aD : address (Int32.ofNat D) = D := Nat.mod_eq_of_lt (by omega)
+  have aN : address (Int32.ofNat n) = n := Nat.mod_eq_of_lt (by omega)
+  have aS : address (Int32.ofNat (S + q)) = S + q := Nat.mod_eq_of_lt (by omega)
+  have hws : n = 0 ∨ S + q + n ≤ mem.written.size := by
+    rcases Nat.eq_zero_or_pos n with h | h
+    · exact .inl h
+    · refine .inr (Nat.le_of_not_lt fun hn => ?_)
+      have := (hs3 (q + n - 1) (Nat.zero_le _) (by omega)).2
+      rw [getElem!_neg _ _ (by omega)] at this
+      exact absurd this (by decide)
+  obtain ⟨mem', e, m1, m2, m3, m4, m5, hj⟩ := Builtin.memory_copy_ok (Int32.ofNat D)
+    (Int32.ofNat (S + q)) (Int32.ofNat n) mem F (by rw [aD, aN]; exact hd1)
+    (by rw [aS, aN]; omega) (by rw [aD, aN]; exact hd2) (by rw [aS, aN]; exact hws)
+  refine ⟨mem', e, mem, hm, ⟨m1, m2, m3, m4, m5, fun j hn => ?_⟩, by omega, by omega, fun k _ hk => ?_⟩
+  · have := hj j
+    rw [aD, aN] at this
+    simp only [hn, ↓reduceIte] at this
+    exact this
+  · have := hj (D + k)
+    rw [aD, aN, aS] at this
+    simp only [show D ≤ D + k ∧ D + k < D + n by omega, and_self, ↓reduceIte, show D + k - D = k by omega,
+      Nat.add_assoc] at this
+    rw [this.1, this.2, extract_get! data q n k hq hk, (hs3 (q + k) (Nat.zero_le _) (by omega)).1,
+      (hs3 (q + k) (Nat.zero_le _) (by omega)).2]
+    exact ⟨rfl, rfl⟩
 
 /-- Linear memory holds the 32-bit word `v`, least significant byte first and
 written, at `P + 4 * k` for each `k` that `f` maps to some `v`. -/
