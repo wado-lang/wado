@@ -124,16 +124,18 @@ trip per layer.
    held. A step longer than one token writes every miss into slots in each
    case.
 
-   | The experts the pools lack | A step of one token                                       |
-   | -------------------------- | --------------------------------------------------------- |
-   | Held whole by the host     | writes the first 2 of a layer; the host computes the rest |
-   | Held as rows by workers    | writes none; the workers compute them all                 |
-   | Held only in the files     | writes every miss                                         |
+   | The experts the pools lack | A step of one token                                                      |
+   | -------------------------- | ------------------------------------------------------------------------ |
+   | Held whole by the host     | writes the first 2 of a layer; the host computes the rest                |
+   | Held as rows by workers    | writes only into slots no expert holds yet; the workers compute the rest |
+   | Held only in the files     | writes every miss                                                        |
 
    A write from host memory costs the host about what computing the expert
    does, and the expert then stays for the tokens after. A write from the
    files costs more than the workers computing it, as the two rows of 8
-   workers in [Measured on gpt-oss-20b](#measured-on-gpt-oss-20b) show.
+   workers in [Measured on gpt-oss-20b](#measured-on-gpt-oss-20b) show, so a
+   write that evicts one is paid again each time the evicted one returns. A
+   slot no expert holds yet is written all the same: it costs one read, once.
 3. One layer. The host step answers slot -1 for an expert the pools lack.
    WebGPU's `Graph::expert_mixture` reads the layer's input rows and the
    picks' weights back, queues the held experts' products, computes the rest
@@ -188,8 +190,8 @@ A was built and measured, and it cannot reach the target:
 - A write crosses the RTX 4060 Ti's PCIe ×8 as well: the benchmark's 9 GB
   over its 32 tokens add, at best, 0.75 of a token's kernel time to each. So a miss
   must be computed where it is held, on the CPU, rather than written.
-- A larger pool is not open either: pools of 5.5 GB run the device out of
-  memory.
+- A larger pool is not open either: while the device held the 1.16 GB
+  embedding, pools of 5.5 GB ran it out of memory.
 
 So the decision is B, through
 [WEP: Workers and Messages](../../docs/wep-2026-12-04-workers-and-messages.md).

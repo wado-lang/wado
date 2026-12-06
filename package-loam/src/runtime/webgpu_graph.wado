@@ -1164,7 +1164,7 @@ fn gathered_on_host(recorded: &Recorded, first: i32, count: i32) -> List<bool> {
             Parameter(p) => p < first,
             Constant(_) => true,
             _::Convert | _::Reshape | BroadcastInDim(_) | Binary(_) | Compare(_) | _::Select => {
-                node.operands.into_iter().all(|o| from_arguments[o])
+                node.operands.into_iter().all(|o| from_arguments[o]);
             },
             _ => false,
         });
@@ -1172,8 +1172,12 @@ fn gathered_on_host(recorded: &Recorded, first: i32, count: i32) -> List<bool> {
     let mut gathered = List::<bool>::filled(count, false);
     for let [id, node] of recorded.nodes.into_iter().enumerate() {
         if let Parameter(p) = node.op && first <= p < first + count && !recorded.body.results.contains(&id) {
-            gathered[p - first] = recorded.nodes.into_iter().all(|n| !n.operands.contains(&id)
-                || n.op matches { Gather(_) } && n.operands[0] == id && from_arguments[n.operands[1]]);
+            gathered[p - first] = recorded.nodes
+                .into_iter()
+                .all(
+                    |n| !n.operands.contains(&id)
+                        || n.op matches { Gather(_) } && n.operands[0] == id && from_arguments[n.operands[1]],
+                );
         }
     }
     return gathered;

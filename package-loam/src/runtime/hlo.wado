@@ -29,7 +29,17 @@ use { HashMap } from "core:collections";
 use { Any, Recorded, Recorder, Run, Untyped, assert_carries, constants, kept_any } from "./recorded.wado";
 use { HostWeight, stored_bytes } from "./weight.wado";
 use { ExpertsOnHost, HostLayer } from "./cpu_experts.wado";
-use { Experts, Held, Hidden, Picked, Pool, Projection, Routing, decomposed_mixture, decomposed_routing } from "./experts.wado";
+use {
+    Experts,
+    Held,
+    Hidden,
+    Picked,
+    Pool,
+    Projection,
+    Routing,
+    decomposed_mixture,
+    decomposed_routing,
+} from "./experts.wado";
 
 /// A StableHLO elementwise operation of one operand. `Erf` is CHLO's, as
 /// StableHLO has no error function.
@@ -500,12 +510,7 @@ pub affine trait Graph: Holds with _ {
     /// weighs each by its softmax over the row, or over its picks alone where
     /// `normalized`. The gates hold the weights at the picks and zero
     /// elsewhere, as [`decomposed_routing`] computes them.
-    fn routing(
-        &mut self,
-        logits: &Self::Tensor<f32, [Picked, Pool]>,
-        k: i32,
-        normalized: bool,
-    ) -> Routing<Self> with _ {
+    fn routing(&mut self, logits: &Self::Tensor<f32, [Picked, Pool]>, k: i32, normalized: bool) -> Routing<Self> with _ {
         return decomposed_routing::<Self>(self, logits, k, normalized);
     }
 

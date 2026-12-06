@@ -62,8 +62,9 @@ read what the step gives back. So the composite is the second half,
 `Graph::expert_mixture`: given each token's row, its picks and their weights,
 the slots the step answers, and the two projections' pools, the weighted sum of
 the picks' outputs. Its decomposition is what `by_picks` and `by_experts`
-compute now, so its meaning is Loam's own, as the sampler's is, and the
-routing stays operations before it.
+compute now, so its meaning is Loam's own, as the sampler's is. The routing
+before it is a composite of its own, `Graph::routing`, which WebGPU runs as one
+kernel.
 
 The recorder records a decode step's form, fewer picks than experts, as one
 node, `Operation::ExpertMixture`, unless it decomposes. A prompt's form is
