@@ -611,8 +611,9 @@ pub(crate) struct Reify<'a> {
     pub(crate) left_out: &'a IndexSet<ModuleSource>,
     /// Whether the code reified so far copies text from one of them.
     pub(crate) copied_left_out: bool,
-    /// Reifying a trait default body in the trait's frame, whose walk keeps
-    /// no declaration made against the abstract `Self`.
+    /// Reifying a trait default body in the trait's frame. Nothing lowers that
+    /// copy, so it declares nothing the module emits: its walk kept no local
+    /// item, and a template type only it mints has no use.
     in_trait_frame: bool,
 }
 
@@ -1080,9 +1081,8 @@ impl<'a> Reify<'a> {
                 }
                 Item::Trait(trait_decl) => {
                     // A trait's signatures are on `TraitEnv`; it lowers only to
-                    // what the checks read: its default bodies and the holders
-                    // of its methods' defaults.
-                    self.reify_trait_defaults(trait_decl, &mut tir_module);
+                    // what the checks read: the holders of its methods'
+                    // defaults, and its default bodies below.
                     self.reify_trait_defaults_holders(trait_decl, &mut tir_module);
                 }
                 Item::Variant(variant_decl) => {
@@ -1151,6 +1151,12 @@ impl<'a> Reify<'a> {
                 }
                 _ => {}
             }
+        }
+
+        // Last, so every type a body that lowers mints is minted by that body,
+        // and what only a trait's copy mints is dropped with it.
+        for trait_decl in module.items.iter().filter_map(Item::as_trait) {
+            self.reify_trait_defaults(trait_decl, &mut tir_module);
         }
 
         // Share the type table via Rc::clone so downstream phases see
@@ -5164,6 +5170,9 @@ impl<'a> Reify<'a> {
         let name = tt.anon_struct_mangle(id);
         let fields = tt.anon_shape_struct_fields(id);
         let ty = tt.make_struct(def);
+        if self.in_trait_frame {
+            return ty;
+        }
         self.pending_template_structs.push(TirStruct::anonymous(
             id,
             name,

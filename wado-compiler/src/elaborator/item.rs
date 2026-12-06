@@ -45,7 +45,15 @@ use crate::elaborator::sig::{ImplSig, TraitMethod, TraitSig, own_params_of};
 use crate::elaborator::trait_env::get_type_name_static;
 use crate::hashmap;
 use crate::name::{FqTraitName, test_function_name};
-use crate::tir::{ResolvedType, StructDef, TirTypeParam, TypeArgMap, TypeParamId};
+use crate::tir::{EffectRef, ResolvedType, StructDef, TirTypeParam, TypeArgMap, TypeParamId};
+
+/// A trait default body's signature in the trait's frame.
+struct TraitBodyFrame {
+    param_types: Vec<TypeId>,
+    return_type: TypeId,
+    effects: Vec<EffectRef>,
+    type_params: Vec<TirTypeParam>,
+}
 
 /// Extract the [`CompilerItem`] marker — if any — from a declaration's
 /// `#[compiler_item("...")]` attributes, emitting a diagnostic for
@@ -1942,7 +1950,11 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                         this,
                         |e| &mut e.annotate_ctx,
                         walk,
-                        |this| this.restoring_decls(|this| this.walk_trait_body(trait_decl, func)),
+                        |this| {
+                            this.restoring_decls(|this| {
+                                this.walk_trait_body(trait_decl, func);
+                            });
+                        },
                     )
                 },
             )
@@ -1978,9 +1990,10 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         self.restoring_decls(|this| {
             for func in bodies {
                 this.annotate_ctx.abstract_selections = Some(hashmap::IndexMap::default());
-                this.as_body(Some(BodyKey::Own(func.id)), |this| {
-                    this.walk_trait_body(def, func);
+                let frame = this.as_body(Some(BodyKey::Own(func.id)), |this| {
+                    this.walk_trait_body(def, func)
                 });
+                this.record_trait_body(func, frame);
                 let selections = this
                     .annotate_ctx
                     .abstract_selections
@@ -2008,8 +2021,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Walk `func`, a body `trait_decl` declares, in the frame
     /// [`Self::resolve_trait_decl`] gives the trait's signatures, within
-    /// [`Self::restoring_decls`].
-    fn walk_trait_body(&mut self, trait_decl: DefId, func: &Function) {
+    /// [`Self::restoring_decls`]. Returns the signature in that frame, which
+    /// [`Self::record_trait_body`] records for reify.
+    fn walk_trait_body(&mut self, trait_decl: DefId, func: &Function) -> TraitBodyFrame {
         let header = self
             .tysys
             .trait_env
@@ -2027,7 +2041,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             .clone();
         let trait_id = self.tysys.resolutions.defs().ast_id(trait_decl);
         let return_type = sig.return_type.unwrap_or(TypeTable::UNIT);
-        let method_type_params = {
+        let (effects, type_params) = {
             let (mut scope, _) = self.enter_trait_frame(trait_id, &name, span, &type_params);
             let method = scope.tysys.def_at(func.id);
             scope.register_generic_params(method, &func.type_params, 0);
@@ -2039,16 +2053,32 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                 scope.bind_body_param(param, ty, &mut ctx);
             }
             scope.walk_fn_body(func, return_type, &mut ctx);
-            let effects = scope.resolve_effects(&func.effects);
-            scope.sem.types.function_effects.insert(func.id, effects);
-            scope.project_type_params(&func.type_params)
+            (
+                scope.resolve_effects(&func.effects),
+                scope.project_type_params(&func.type_params),
+            )
         };
-        // What reify reads to emit the body in the trait's frame.
-        self.record_declared_attrs(func, &sig.param_types, return_type);
+        self.sem
+            .types
+            .fn_param_types
+            .insert(func.id, sig.param_types.clone());
+        TraitBodyFrame {
+            param_types: sig.param_types,
+            return_type,
+            effects,
+            type_params,
+        }
+    }
+
+    /// Record what reify reads to emit `func`, a body `trait_decl` declares,
+    /// in the trait's frame. Its declaration attributes are checked here, once
+    /// for every impl and outside the body, whose faults they are not.
+    fn record_trait_body(&mut self, func: &Function, frame: TraitBodyFrame) {
+        self.record_declared_attrs(func, &frame.param_types, frame.return_type);
         let types = &mut self.sem.types;
-        types.fn_param_types.insert(func.id, sig.param_types);
-        types.fn_return_types.insert(func.id, return_type);
-        types.decl_type_params.insert(func.id, method_type_params);
+        types.function_effects.insert(func.id, frame.effects);
+        types.fn_return_types.insert(func.id, frame.return_type);
+        types.decl_type_params.insert(func.id, frame.type_params);
     }
 
     /// [`Self::resolve_operation_param_defaults`] for a `trait`'s methods, whose
@@ -2518,15 +2548,13 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// Reject the body-less declaration attributes on a method requirement, in
     /// a `trait` as in an `interface`. A requirement is dispatched to an impl,
     /// and that impl is what answers each of them. A method with a default body
-    /// is reported as any function with a body is: here, because a default no
-    /// impl takes is walked nowhere else.
+    /// is reported where its body's declaration attributes are recorded.
     pub(super) fn reject_declaration_attrs_on_requirement(
         &self,
         owner: &str,
         method: &ast::Function,
     ) {
         if method.body.is_some() {
-            self.reject_bodyless_attrs_on_body(&method.attrs);
             return;
         }
         for (attr, name, bodyless) in attribute::bodyless(&method.attrs) {

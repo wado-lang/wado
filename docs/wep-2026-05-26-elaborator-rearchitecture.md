@@ -1005,7 +1005,7 @@ The steps, in order:
   typed something with its error type, in any module.
 - [x] Emit each parameter default, field default and `contract` clause once in
   its declaring frame.
-- [ ] Reify each trait default body in the trait's frame, so every body an AST
+- [x] Reify each trait default body in the trait's frame, so every body an AST
   check reads has TIR. The guarantee rests on these:
   - The AST checks read a free function, an impl method, a trait method with a
     body, an interface or resource operation's default, a test, and the
@@ -1013,12 +1013,16 @@ The steps, in order:
     in a frame of its own; the trait's frame is the one added.
   - The walk with `Self` abstract records, under the method's own `AstId`,
     every fact `reify_callable` reads: the parameter and return types, the
-    effects, the type parameters and the declared attributes. It keeps no
-    declaration made against the abstract `Self`, so the copy emits no local
-    item: each impl that inherits the body declares and emits it.
+    effects, the type parameters and the declared attributes. The attributes
+    are checked there, outside the body, so an attribute error faults no body.
   - A body that walk faulted is skipped, as every faulted body is.
   - The copy is `FunctionKind::TraitDefault`. `kept_by` drops it in both
     prunes, and `lower` refuses one that reaches it.
+  - The copy emits nothing else the module keeps. Its walk kept no local item,
+    since every declaration it made was against the abstract `Self`; each
+    impl that inherits the body declares and emits its own. Reify reifies the
+    copies after every other body of the module, so a template type a lowered
+    body uses is minted by that body, and one only a copy mints is not emitted.
 - [ ] Compute the ownership modes over TIR, after reify, mark the moves and
   extended temporaries there, and port the affine move check to read them.
   `assert` asks the operand's TIR. The step deletes both AST ownership walks,
@@ -1026,6 +1030,9 @@ The steps, in order:
   `ownership::BodyFacts` reader they share, and the move check's AST walk. It
   first writes down what a place is (a local, a field path, a cast, a
   dereference, a borrow) and the order each sugar evaluates its operands in.
+  It is the first to read a trait's copy, which declares only the method's own
+  type parameters, not the trait's or its `Self`, and shares its `DefId` with
+  each impl's replay. The step settles both before the check reads it.
 - [ ] Port the scoped-place check to TIR.
 - [ ] Port the effect and purity checks to TIR.
 - [ ] Decide closure captures from the walk's record, and delete
