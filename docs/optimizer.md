@@ -213,8 +213,9 @@ each recomputation of the scrutinee to that value.
 
 ##### `guarded_narrowing`
 
-Fold `x as u16 as u64` to `x` where an enclosing `if` or an earlier early exit
-already holds `x` in `u16`'s range, so the narrowing's mask changes nothing.
+Fold `x as u16 as u64` to `x` where `x` is already in `u16`'s range, so the
+narrowing's mask changes nothing: an enclosing `if`, an earlier early exit, the
+value `x` was bound to, or the bound of a loop counting `x` holds it there.
 
 ##### `identity_cast`
 
@@ -400,8 +401,8 @@ operands.
 
 #### `exact_narrowing`
 
-Lower a narrowing cast without its mask or sign extension where a guard already
-holds the value in the target's range.
+Lower a narrowing cast without its mask or sign extension where the value is
+already in the target's range, as `guarded_narrowing` finds it.
 
 ## WIR Passes
 
