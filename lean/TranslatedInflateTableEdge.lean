@@ -400,9 +400,10 @@ theorem lft_first (c : Nat → Nat) : ∀ k, lft c k < 0 → ∃ j0, 1 ≤ j0 �
 
 /-- The spec's check accepts the counts no length of which asks for more codes
 than there are, and that leave none unused but in a distance code of one
-length-1 code. Of lengths not all zero, these are the ones `inflate_table`
-builds a table for; lengths all zero it refuses, where `inflate_table` builds
-`inflate_table_empty`'s table. -/
+length-1 code. With `inflate_table_runs` and the theorems above, of lengths
+not all zero these are the ones `inflate_table` builds a table for; lengths
+all zero it refuses, where `inflate_table` builds `inflate_table_empty`'s
+table. -/
 theorem check_ok_iff (la : Array UInt16) (lo n : Nat) (isDistance : Bool) (env : Env) (st : Zlib.State) :
     (Huffman.ofLengths (lensOf la lo n)).check isDistance env st = .ok ((), st) ↔
       (∀ D, D ≤ 15 → 0 ≤ lft (cntOf la lo n) D) ∧

@@ -81,13 +81,14 @@ def dextArr : Array UInt16 := #[16, 16, 16, 16, 17, 17, 18, 18, 19, 19, 20, 20, 
   25, 26, 26, 27, 27, 28, 28, 29, 29, 64, 64]
 
 /-- The four tables hold section 3.2.5's rows: a base and the extra bits plus
-16 for each of length codes 257 to 285 and distance codes 0 to 29, and an
-invalid operation (64 or more) with a base of 0 past them. -/
+16 for each of length codes 257 to 285 and distance codes 0 to 29, and past
+them a base of 0 with an operation both decoding loops refuse: 64 or 204, not
+96, which would end the block. -/
 theorem tables_rows :
     lbaseArr.size = 31 ∧ lextArr.size = 31 ∧ dbaseArr.size = 32 ∧ dextArr.size = 32 ∧
     Zlib.lengthRows.zipIdx.all (fun (r, i) => lbaseArr[i]!.toNat == r.low && lextArr[i]!.toNat == r.extra + 16) ∧
     Zlib.distanceRows.zipIdx.all (fun (r, d) => dbaseArr[d]!.toNat == r.low && dextArr[d]!.toNat == r.extra + 16) ∧
-    lbaseArr[29]! = 0 ∧ lbaseArr[30]! = 0 ∧ (64 : UInt16) ≤ lextArr[29]! ∧ (64 : UInt16) ≤ lextArr[30]! ∧
+    lbaseArr[29]! = 0 ∧ lbaseArr[30]! = 0 ∧ lextArr[29]! = 64 ∧ lextArr[30]! = 204 ∧
     dbaseArr[30]! = 0 ∧ dbaseArr[31]! = 0 ∧ dextArr[30]! = 64 ∧ dextArr[31]! = 64 := by
   decide
 

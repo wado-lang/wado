@@ -228,11 +228,11 @@ proofs fail to build if the translation stops matching them.
   `enough`, the bound `inflate_table` asserts. The proof uses only Lean's
   standard axioms.
 - `TranslatedInflateTableHuffman.table_decodes`: for such a code, any bits
-  start with the code of a symbol, the one `Huffman.decode` of
-  `Huffman.ofLengths` returns from them. The root entry at the bits' first
-  `root` bits holds that symbol's entry, or points to a sub-table entry that
-  does. An entry's operation and value are the symbol's by `codetype`
-  (`symEnt`). The proof uses only Lean's standard axioms.
+  `b` start with the code of a symbol. The root entry at `b`'s first `root`
+  bits holds that symbol's entry, or points to a sub-table entry that does. An
+  entry's operation and value are the symbol's by `codetype` (`symEnt`). An
+  input whose next bits are that code, and that holds them, makes
+  `Huffman.decode` of `Huffman.ofLengths` return the symbol. The proof uses only Lean's standard axioms.
   `TranslatedInflateTableMain.tables_rows` pins every entry of the base and
   extra-bits tables `symEnt` reads to section 3.2.5's rows, `lengthRows` and
   `distanceRows`. It uses no axiom.
@@ -245,8 +245,11 @@ proofs fail to build if the translation stops matching them.
   nothing, except for a distance code of one length-1 code.
   `inflate_table_one`: that code's table holds its entry at a 0 bit and an
   invalid code at a 1 bit; `one_decodes`: `Huffman.decode` reads the symbol
-  from a 0 bit and none from a 1 bit. `check_ok_iff`: of lengths not all zero,
-  `Huffman.check` accepts exactly those `inflate_table` builds a table for. It
+  from a 0 bit and none from a 1 bit. `check_ok_iff`: `Huffman.check` accepts
+  exactly the lengths whose counts ask for no more codes than there are and
+  leave none unused, but in a distance code of one length-1 code. With the
+  theorems above, of lengths not all zero these are the ones `inflate_table`
+  builds a table for, under the bounds `inflate_table_runs` assumes. The check
   refuses lengths all zero, for which `inflate_table` builds the invalid-code
   table. The proofs use only
   Lean's standard axioms.
