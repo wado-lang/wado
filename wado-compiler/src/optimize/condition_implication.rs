@@ -1292,7 +1292,7 @@ fn structural_loop_guard(
             || matches!(strategy, GuardStrategy::LeLocal(gbl)
                 if !modifies_any_root(engine, NodeRef::Block(loop_body), &[gbl])))
         && !modified_outside_guard_block(engine, loop_body, head, var))
-    .then(|| induction_entry(engine, binds, parent, loop_stmt, head, var))
+    .then(|| induction_floor(engine, binds, parent, loop_stmt, head, var))
     .flatten()
     .map(|lo| Floor { var, lo, alone, hi });
     // A `let c = var` under the guard holds what the guard proved of `var` for
@@ -1305,8 +1305,7 @@ fn structural_loop_guard(
     let mut changed = false;
     for &s in stmts.iter().skip(guard_idx + 1) {
         let summary = Summaries::default().of(engine, NodeRef::Stmt(s));
-        guarded.retain(|&v| !summary.modifies_guard(engine, v, bound));
-        if guarded.is_empty() {
+        guarded.retain(|&v| !summary.modifies_guard(engine, v, bound));        if guarded.is_empty() {
             break;
         }
         for &v in &guarded {
@@ -2794,6 +2793,121 @@ pub(super) fn induction_entry(
         .flatten()
 }
 
+/// A floor on what a `+ 1` counting loop's variable enters at: the constant
+/// [`induction_entry`] reads, or `copy + k` for `k` of 0 or 1 and a `copy` an
+/// enclosing loop's guard bounds ([`guarded_counter_floor`]). The guard leaves
+/// `copy` below its bound, so the `+ 1` cannot wrap. The caller rules out the
+/// wrap of the loop's own steps, as for [`induction_entry`].
+fn induction_floor(
+    engine: &Engine,
+    binds: &Binds,
+    parent: BlockId,
+    loop_stmt: StmtId,
+    loop_body: BlockId,
+    var: u32,
+) -> Option<i64> {
+    if let Some(entry) = induction_entry(engine, binds, parent, loop_stmt, loop_body, var) {
+        return Some(entry);
+    }
+    let entry = sole_unconditional_write(engine, parent, var, Some(loop_stmt))?;
+    let Some(InductionStep::Const(1)) = induction_step(engine, binds, loop_body, var) else {
+        return None;
+    };
+    let (lo, k) = guarded_copy_offset(engine, binds, entry, 0)?;
+    (0..=1).contains(&k).then_some(lo + k)
+}
+
+/// The value an immutable `let local` binds, which it holds wherever it is read.
+fn immutable_let_value(engine: &Engine, local: u32) -> Option<Operand> {
+    match engine.body.stmts[engine.local_def(local)?].kind {
+        StmtKind::Let {
+            is_mut: false,
+            value,
+            ..
+        } => value,
+        _ => None,
+    }
+}
+
+/// `op` as `copy + k`, with the floor of a [`guarded_counter_floor`] `copy`.
+fn guarded_copy_offset(
+    engine: &Engine,
+    binds: &Binds,
+    op: Operand,
+    depth: u32,
+) -> Option<(i64, i64)> {
+    if depth >= VAR_OFFSET_MAX_DEPTH {
+        return None;
+    }
+    if let Some(local) = operand_local(engine.body, op) {
+        if let Some(lo) = guarded_counter_floor(engine, binds, local) {
+            return Some((lo, 0));
+        }
+        let value = binds
+            .get(&local)
+            .copied()
+            .or_else(|| immutable_let_value(engine, local))?;
+        return guarded_copy_offset(engine, binds, value, depth + 1);
+    }
+    let Operand::Expr(e) = resolve(engine, binds, op) else {
+        return None;
+    };
+    let ExprKind::Binary {
+        left,
+        op: NirBinaryOp::Add,
+        right,
+    } = engine.body.exprs[e].kind
+    else {
+        return None;
+    };
+    let c = parse_const_i64(engine, binds, right)?;
+    let (lo, k) = guarded_copy_offset(engine, binds, left, depth + 1)?;
+    Some((lo, k.checked_add(c)?))
+}
+
+/// The floor of `copy`, an immutable `let copy = var` in the head of a loop
+/// guarded by `var < bound`, ahead of any write to `var` there, where `var`
+/// counts up by one from a constant: that constant. The guard leaves `copy`
+/// below `bound`, so `copy + 1` cannot wrap.
+fn guarded_counter_floor(engine: &Engine, binds: &Binds, copy: u32) -> Option<i64> {
+    let def = engine.local_def(copy)?;
+    let var = operand_local(engine.body, immutable_let_value(engine, copy)?)?;    let Some(NodeRef::Block(head)) = engine.parent_of(NodeRef::Stmt(def)) else {
+        return None;
+    };
+    let mut up = NodeRef::Block(head);
+    let (loop_stmt, loop_body) = loop {
+        up = engine.parent_of(up)?;
+        if let NodeRef::Stmt(s) = up
+            && let StmtKind::Loop { body } = engine.body.stmts[s].kind
+        {
+            break (s, body);
+        }
+    };
+    if guard_block(engine, loop_body) != head
+        || modified_outside_guard_block(engine, loop_body, head, var)
+    {
+        return None;
+    }
+    let (guard_idx, gcond) = parse_break_guard_head(engine, head)?;
+    let (gvar, 0, _, NirBinaryOp::Lt) = break_guard_cmp(engine, binds, gcond)? else {
+        return None;
+    };
+    let stmts = &engine.body.blocks[head].stmts;
+    let def_idx = stmts.iter().position(|&s| s == def)?;
+    if gvar != var
+        || def_idx < guard_idx
+        || stmts[guard_idx + 1..def_idx]
+            .iter()
+            .any(|&s| node_modifies(engine, NodeRef::Stmt(s), var, BoundKey::Const(0)))
+    {
+        return None;
+    }
+    let Some(NodeRef::Block(parent)) = engine.parent_of(NodeRef::Stmt(loop_stmt)) else {
+        return None;
+    };
+    induction_entry(engine, binds, parent, loop_stmt, head, var)
+}
+
 /// How far `var` advances each iteration: a constant, or a local the caller
 /// must still prove loop-invariant.
 pub(super) enum InductionStep {
@@ -2810,9 +2924,20 @@ pub(super) fn induction_step(
     var: u32,
 ) -> Option<InductionStep> {
     let step = sole_unconditional_write(engine, loop_body, var, None)?;
-    if let Some((v, k)) = parse_var_offset(engine, binds, step) {
-        return (v == var || is_snapshot_before_write(engine, loop_body, v, var))
-            .then_some(InductionStep::Const(k));
+    if let Some((mut v, mut k)) = parse_var_offset(engine, binds, step) {
+        // An immutable `let` ahead of the write holds what it read of `var`
+        // then, as the step does: `let next = current + 1; var = next`.
+        for _ in 0..VAR_OFFSET_MAX_DEPTH {
+            if v == var || is_snapshot_before_write(engine, loop_body, v, var) {
+                return Some(InductionStep::Const(k));
+            }
+            let value = immutable_let_value(engine, v)
+                .filter(|_| is_let_before_write(engine, loop_body, v, var))?;
+            let (inner, offset) = parse_var_offset(engine, binds, value)?;
+            v = inner;
+            k = k.checked_add(offset)?;
+        }
+        return None;
     }
     let Operand::Expr(e) = resolve(engine, binds, step) else {
         return None;
@@ -2837,13 +2962,30 @@ pub(super) fn induction_step(
 /// from such a copy, which the copy bindings cannot see through once the copy
 /// is read again past the step.
 fn is_snapshot_before_write(engine: &Engine, block: BlockId, copy: u32, var: u32) -> bool {
-    let first_write = engine.body.blocks[block]
+    sole_unconditional_write(engine, block, copy, first_write(engine, block, var))
+        .is_some_and(|value| operand_local(engine.body, value) == Some(var))
+}
+
+/// The first of `block`'s statements that writes `var`.
+fn first_write(engine: &Engine, block: BlockId, var: u32) -> Option<StmtId> {
+    engine.body.blocks[block]
         .stmts
         .iter()
         .copied()
-        .find(|&s| write_count(engine, s, var) > 0);
-    sole_unconditional_write(engine, block, copy, first_write)
-        .is_some_and(|value| operand_local(engine.body, value) == Some(var))
+        .find(|&s| write_count(engine, s, var) > 0)
+}
+
+/// Whether `local`'s `let` is one of `block`'s statements ahead of its first
+/// write to `var`.
+fn is_let_before_write(engine: &Engine, block: BlockId, local: u32, var: u32) -> bool {
+    let stmts = &engine.body.blocks[block].stmts;
+    let position = |s| stmts.iter().position(|&t| t == s);
+    let Some(def) = engine.local_def(local).and_then(position) else {
+        return false;
+    };
+    first_write(engine, block, var)
+        .and_then(position)
+        .is_none_or(|write| def < write)
 }
 
 /// The operand `block` writes to `var` when exactly one of its own statements
