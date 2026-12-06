@@ -90,6 +90,12 @@ the RFCs are the standard instead:
   literal as `emit` does and a match as `copyBack` does.
   `TranslatedInflateStored.lean` proves the translated `inflate_stored` is the
   spec's `stored`.
+- `TranslatedInflateSymbol.lean` splits the spec's `codes` into one `symbol`
+  at a time. `TranslatedInflateCodes.lean` proves a pass of the translated
+  `inflate_codes` past `inflate_fast` reads one, and
+  `TranslatedInflateFast.lean` proves `inflate_fast` reads them while eight
+  bytes of input remain. `TranslatedInflateCodesRun.lean` runs the whole
+  `inflate_codes`.
 
 ### Running
 
@@ -129,9 +135,11 @@ whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
 `TranslatedCrc32.lean`, `TranslatedCrc32Combine.lean`,
 `TranslatedInflateBits.lean`, the `TranslatedInflateTable` files,
-`TranslatedInflateDecode.lean`, `TranslatedInflateOutput.lean` and
-`TranslatedInflateStored.lean`, whose
-proofs fail to build if the translation stops matching them.
+`TranslatedInflateDecode.lean`, `TranslatedInflateOutput.lean`,
+`TranslatedInflateStored.lean`, `TranslatedInflateSymbol.lean`,
+`TranslatedInflateCodes.lean`, `TranslatedInflateFast.lean` and
+`TranslatedInflateCodesRun.lean`, whose proofs fail to build if the
+translation stops matching them.
 
 ### What is proved
 
@@ -293,6 +301,17 @@ proofs fail to build if the translation stops matching them.
   spec fails, the translation fails before writing; where the spec's output
   passes `max`, it fails with `OutputExceedsMax`. The proofs use only Lean's
   standard axioms.
+- `TranslatedInflateCodesRun.codes_runs`: over complete literal/length and
+  distance codes (`Codes`), from a bit buffer of under 40 bits and an output
+  whose block has `SYMBOL_ROOM` bytes past `max` (`Outp`), the translated
+  `inflate_codes` ends where the spec's `codes` does (`CodesPost`): with its
+  bit position and output, within `max`. Otherwise it fails, and only where
+  `ErrOk` allows: where the spec errs, or with `OutputExceedsMax` where the
+  spec's output passes `max`. A spec run out of fuel constrains nothing.
+  `slow_pass` and `fast_pass` read one symbol each. `inflate_fast`'s refill
+  ORs a word over bits it already holds, which the input agrees with
+  (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use only
+  Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -374,7 +393,7 @@ the Lean decoder by a factor of three.
   - [ ] `decode` over the one-code distance table fails where the spec does
   - [ ] Blocks equal the spec's, given room in the output's block
     - [x] Stored blocks
-    - [ ] `inflate_codes` and `inflate_fast`
+    - [x] `inflate_codes` and `inflate_fast`
     - [ ] Dynamic tables
   - [ ] `Output::reserve` grows the output's block without moving what it holds
   - [ ] The whole `inflate`, for outputs within its memory bounds
