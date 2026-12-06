@@ -754,7 +754,8 @@ dependency cache holds whole (the component and the digest it was pulled by),
 takes the newest such version its requirement admits, and the lock records it
 the same way. A component cached without its digest, as an older wado left
 it, is pulled again by the digest the lock records: that digest names a
-manifest, not the bytes in the cache.
+manifest, not the bytes in the cache. So is one cached at another digest than
+the lock records, as a tag republished since leaves it.
 
 A pin a manifest's `version` requirement has moved past pins nothing: the build
 resolves that package afresh, replaces the pin, and warns. A `ref` keeps the

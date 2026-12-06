@@ -519,7 +519,7 @@ pub async fn pull_component(
 /// a pin records one, else the one the tag names now. The digest is written
 /// last, so a component without one beside it was not cached whole, and is
 /// pulled again: a digest names a manifest, and nothing proves the cached
-/// bytes came from it.
+/// bytes came from it. So is one cached at another digest than `integrity`.
 ///
 /// # Errors
 ///
@@ -529,12 +529,10 @@ pub async fn pull_pinned(
     reference: impl FnOnce() -> Result<oci::OciReference, String>,
     integrity: Option<&str>,
 ) -> Result<String, String> {
-    let integrity_path = out_path.with_file_name(INTEGRITY_FILE);
-    if out_path.is_file()
-        && let Ok(cached) = std::fs::read_to_string(&integrity_path)
-    {
+    if let Some(cached) = cached_whole(out_path, integrity) {
         return Ok(cached);
     }
+    let integrity_path = out_path.with_file_name(INTEGRITY_FILE);
     let reference = reference()?;
     let integrity = match integrity {
         Some(integrity) => integrity.to_string(),
@@ -545,15 +543,44 @@ pub async fn pull_pinned(
     let bytes = oci::pull_component(&oci::with_digest(&reference, &integrity))
         .await
         .map_err(|e| e.to_string())?;
+    if let Err(e) = std::fs::remove_file(&integrity_path)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(format!("removing {}: {e}", integrity_path.display()));
+    }
     write_atomic(out_path, &bytes).map_err(|e| format!("writing {}: {e}", out_path.display()))?;
     write_atomic(&integrity_path, integrity.as_bytes())
         .map_err(|e| format!("writing {}: {e}", integrity_path.display()))?;
     Ok(integrity)
 }
 
+/// The digest the component at `out_path` was cached whole at, where that is
+/// `integrity`, or any digest with no `integrity` to hold it to.
+fn cached_whole(out_path: &Path, integrity: Option<&str>) -> Option<String> {
+    if !out_path.is_file() {
+        return None;
+    }
+    let cached = std::fs::read_to_string(out_path.with_file_name(INTEGRITY_FILE)).ok()?;
+    integrity.is_none_or(|pin| pin == cached).then_some(cached)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_component_cached_at_another_digest_than_the_pin_is_not_reused() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("component.wasm");
+        std::fs::write(&out, b"old").unwrap();
+        std::fs::write(dir.path().join(INTEGRITY_FILE), "sha256:old").unwrap();
+        assert_eq!(
+            cached_whole(&out, Some("sha256:old")).as_deref(),
+            Some("sha256:old")
+        );
+        assert_eq!(cached_whole(&out, None).as_deref(), Some("sha256:old"));
+        assert_eq!(cached_whole(&out, Some("sha256:new")), None);
+    }
 
     fn use_decls(source: &str) -> Vec<wado_compiler::ast::UseDecl> {
         wado_compiler::parse(source)
