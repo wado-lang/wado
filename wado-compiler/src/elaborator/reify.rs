@@ -4437,16 +4437,11 @@ impl<'a> Reify<'a> {
 
         let init = f.init.as_ref().and_then(|init| self.reify_stmt(init, ctx));
 
-        let iter_stmts: Vec<TirStmt> = match &f.condition {
-            // An absent or always-true condition is `loop`: only a jump in the
-            // body ends it.
+        // An absent or always-true condition is `loop`: only a jump in the body
+        // ends it.
+        let condition = f.condition.as_ref().filter(|c| !c.is_always_true());
+        let iter_stmts: Vec<TirStmt> = match condition {
             None => {
-                let labeled_body = self.reify_for_labeled_body(&body_label, &f.body, ctx);
-                let mut s = vec![labeled_body];
-                s.extend(self.reify_for_update(f.update.as_ref(), ctx));
-                s
-            }
-            Some(condition) if condition.is_always_true() => {
                 let labeled_body = self.reify_for_labeled_body(&body_label, &f.body, ctx);
                 let mut s = vec![labeled_body];
                 s.extend(self.reify_for_update(f.update.as_ref(), ctx));
@@ -6089,30 +6084,8 @@ impl<'a> Reify<'a> {
             .enter_scope()
             .add_local("$qm_v".to_string(), some_type, false, None);
 
-        let some_arm = TirMatchArm {
-            pattern: TirPattern::Variant {
-                enum_type: inner_type,
-                variant_name: some_name,
-                case_index: some_index,
-                bindings: vec![TirPattern::Binding {
-                    name: "$qm_v".to_string(),
-                    local_index: v_local,
-                    type_id: some_type,
-                }],
-                payload_type: some_type,
-            },
-            guard: None,
-            body: TirExpr::new(
-                TirExprKind::Local {
-                    index: v_local,
-                    name: "$qm_v".to_string(),
-                },
-                some_type,
-                span,
-            ),
-            span,
-            consumes: true,
-        };
+        let some_arm =
+            question_mark_value_arm(inner_type, some_name, some_index, v_local, some_type, span);
 
         let none_arm = TirMatchArm {
             pattern: TirPattern::Variant {
@@ -6188,30 +6161,7 @@ impl<'a> Reify<'a> {
             (ok_n.to_string(), ok_i, err_n.to_string(), err_i)
         };
 
-        let ok_arm = TirMatchArm {
-            pattern: TirPattern::Variant {
-                enum_type: inner_type,
-                variant_name: ok_name,
-                case_index: ok_index,
-                bindings: vec![TirPattern::Binding {
-                    name: "$qm_v".to_string(),
-                    local_index: v_local,
-                    type_id: ok_type,
-                }],
-                payload_type: ok_type,
-            },
-            guard: None,
-            body: TirExpr::new(
-                TirExprKind::Local {
-                    index: v_local,
-                    name: "$qm_v".to_string(),
-                },
-                ok_type,
-                span,
-            ),
-            span,
-            consumes: true,
-        };
+        let ok_arm = question_mark_value_arm(inner_type, ok_name, ok_index, v_local, ok_type, span);
 
         let e_expr = TirExpr::new(
             TirExprKind::Local {
@@ -11224,6 +11174,40 @@ fn is_literal(expr: &TirExpr) -> bool {
             | TirExprKind::Unit
             | TirExprKind::Null
     )
+}
+
+/// A `?` desugar's arm for the case that carries the value on: it binds the
+/// payload to `local` and yields it.
+fn question_mark_value_arm(
+    enum_type: TypeId,
+    case_name: String,
+    case_index: u32,
+    local: u32,
+    payload_type: TypeId,
+    span: Span,
+) -> TirMatchArm {
+    let name = "$qm_v".to_string();
+    TirMatchArm {
+        pattern: TirPattern::Variant {
+            enum_type,
+            variant_name: case_name,
+            case_index,
+            bindings: vec![TirPattern::Binding {
+                name: name.clone(),
+                local_index: local,
+                type_id: payload_type,
+            }],
+            payload_type,
+        },
+        guard: None,
+        body: TirExpr::new(
+            TirExprKind::Local { index: local, name },
+            payload_type,
+            span,
+        ),
+        span,
+        consumes: true,
+    }
 }
 
 fn unit_placeholder(span: Span) -> TirExpr {

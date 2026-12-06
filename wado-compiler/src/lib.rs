@@ -1799,12 +1799,12 @@ fn provider_directives<H: CompilerHost>(
     Ok(directives)
 }
 
-/// The effect, purity and affine move checks, which read `Semantics` (the AST
-/// and its recorded facts) rather than the emitted TIR, so they see every
-/// source function whatever reify emits, and share their logic with the LSP.
-/// Every pipeline runs them before synthesis: a later phase assumes a program
-/// they passed. Under [`Exports::Recorded`], answers the `wasi:*` interfaces
-/// the library's exports hold.
+/// The effect, purity and affine move checks, shared with the LSP. The move
+/// check reads the TIR reify emitted for every body, dead or not; the effect
+/// and purity checks still read the AST and its recorded facts. Every pipeline
+/// runs them before synthesis: a later phase assumes a program they passed.
+/// Then it drops the functions only they read. Under [`Exports::Recorded`],
+/// answers the `wasi:*` interfaces the library's exports hold.
 fn check_effects_and_moves<H: CompilerHost>(
     sem: &mut semantics::Semantics,
     provided_import_fqs: hashmap::IndexSet<String>,

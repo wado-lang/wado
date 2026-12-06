@@ -337,11 +337,7 @@ impl Walk<'_, '_> {
         };
         if is_place(expr) {
             if mode == Mode::Consume && self.affine(expr) {
-                let read = std::mem::replace(
-                    expr,
-                    TirExpr::new(TirExprKind::Unit, expr.type_id, expr.span),
-                );
-                *expr = read.moved();
+                wrap_moved(expr);
             }
             return;
         }
@@ -496,11 +492,15 @@ impl Walk<'_, '_> {
         // Taking it leaves its owner holding it too, which the move check
         // refuses as a move out of a reference.
         if taken_from_owner {
-            let read = std::mem::replace(
-                expr,
-                TirExpr::new(TirExprKind::Unit, expr.type_id, expr.span),
-            );
-            *expr = read.moved();
+            wrap_moved(expr);
         }
     }
+}
+
+fn wrap_moved(expr: &mut TirExpr) {
+    let read = std::mem::replace(
+        expr,
+        TirExpr::new(TirExprKind::Unit, expr.type_id, expr.span),
+    );
+    *expr = read.moved();
 }

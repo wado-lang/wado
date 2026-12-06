@@ -1397,8 +1397,9 @@ pub enum TirExprKind {
     },
     /// The affine value of the place `expr` names, moved out of it: the place
     /// is empty afterwards (WEP: Affine Types). [`crate::tir_ownership`] marks
-    /// the places a body consumes, and synthesis marks those it moves itself. Drop elaboration takes ownership here and nowhere else, then
-    /// removes the node.
+    /// the places a body consumes, and synthesis marks those it moves itself.
+    /// Drop elaboration takes ownership here and nowhere else, then removes
+    /// the node.
     Move {
         expr: Box<TirExpr>,
     },

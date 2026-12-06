@@ -950,10 +950,6 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// The receiver of a qualified call spells its own mode, and the spelled
-    /// mode disagrees with the method's `self` parameter. Passing a value
-    /// where the method takes `&mut self` would mutate a copy and silently
-    /// drop the change — the case this error exists for.
     /// `..base` over a type implementing `Drop`.
     DropSpread {
         type_name: String,
@@ -973,6 +969,10 @@ pub enum TypeError {
         receiver: String,
         span: Span,
     },
+    /// The receiver of a qualified call spells its own mode, and the spelled
+    /// mode disagrees with the method's `self` parameter. Passing a value
+    /// where the method takes `&mut self` would mutate a copy and silently
+    /// drop the change — the case this error exists for.
     TraitQualifiedReceiverMode {
         trait_name: String,
         method: String,

@@ -12,7 +12,7 @@ use crate::divergence::tir_stmt_always_exits;
 use crate::elaborator::sem::types::{DestructuringFallback, FallbackSite};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::semantics::{ParamDestination, Semantics};
+use crate::semantics::{Destination, Semantics};
 use crate::tir::{
     CallArg, CaptureSource, FunctionKind, FunctionRef, SourceStmt, TemplateId, TirBlock, TirExpr,
     TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind,
@@ -1655,7 +1655,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
         let stores: Vec<(IndexSet<Def>, Owners)> = through
             .iter()
             .map(|&(at, target)| {
-                let owners = self.operands_owners(callee, args, ParamDestination::Through(at));
+                let owners = self.operands_owners(callee, args, Destination::Through(at));
                 (self.write_targets(target), owners)
             })
             .collect();
@@ -1717,14 +1717,14 @@ impl<'t> MoveWalker<'_, '_, 't> {
             },
             TirExprKind::Call { func, args, .. } => {
                 let args: Vec<&TirExpr> = args.iter().map(|arg| &arg.expr).collect();
-                owners = self.operands_owners(callee_def(func), &args, ParamDestination::Result);
+                owners = self.operands_owners(callee_def(func), &args, Destination::Result);
             }
             TirExprKind::IndirectCall { callee, args } => {
                 owners = self.owners_of(callee);
                 let args: Vec<&TirExpr> = args.iter().collect();
                 merge_owners(
                     &mut owners,
-                    self.operands_owners(None, &args, ParamDestination::Result),
+                    self.operands_owners(None, &args, Destination::Result),
                 );
             }
             TirExprKind::StructLiteral { fields, .. } => {
@@ -1811,7 +1811,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
         &mut self,
         callee: Option<DefId>,
         args: &[&TirExpr],
-        destination: ParamDestination,
+        destination: Destination,
     ) -> Owners {
         let mut owners = Owners::default();
         for (at, arg) in args.iter().enumerate() {
@@ -1819,7 +1819,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 TirExprKind::Unary {
                     op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                     expr: inner,
-                } if !self.sem().borrow_reaches_param(callee, at, destination) => {
+                } if !self.sem().borrow_reaches(callee, at, destination) => {
                     self.contents_owners(inner)
                 }
                 _ => self.owners_of(arg),

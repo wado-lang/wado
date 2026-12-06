@@ -29,7 +29,7 @@ use crate::elaborator::sig;
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
-use crate::semantics::ParamDestination;
+use crate::semantics::Destination;
 
 /// Pipeline-wide type knowledge — the type arena, the cross-module decl
 /// indices, the registries, and the read-only caches built once at
@@ -230,11 +230,11 @@ impl TypeSystem {
     /// there holds only what the borrowed place already held. A parameter
     /// declared a type parameter takes the borrow as its argument, which the
     /// body may put anywhere.
-    pub(crate) fn borrow_reaches_param(
+    pub(crate) fn borrow_reaches(
         &self,
         callee: DefId,
         operand: usize,
-        destination: ParamDestination,
+        destination: Destination,
     ) -> bool {
         let trait_method = || {
             let table = self.type_table.borrow();
@@ -264,13 +264,13 @@ impl TypeSystem {
             return true;
         };
         let into = match destination {
-            ParamDestination::Result => match decl.return_type {
+            Destination::Result => match decl.return_type {
                 Some(ret) => ret,
                 None => return false,
             },
             // A parameter declared `&` takes no write, whatever the caller
             // passed it.
-            ParamDestination::Through(target) => match param(target) {
+            Destination::Through(target) => match param(target) {
                 Some(ResolvedType::MutRef(target)) => target,
                 Some(ResolvedType::Ref(_)) => return false,
                 _ => return true,

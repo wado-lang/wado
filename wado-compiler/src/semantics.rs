@@ -152,7 +152,7 @@ pub enum SymbolResolveError {
 /// operand at a position among the callee's parameters, receiver first,
 /// points to.
 #[derive(Clone, Copy)]
-pub(crate) enum ParamDestination {
+pub(crate) enum Destination {
     Result,
     Through(usize),
 }
@@ -785,18 +785,18 @@ impl Semantics {
 
     /// Whether a borrow handed to the parameter at `operand` of `callee` may
     /// reach `destination`. A callee with no declaration may.
-    pub(crate) fn borrow_reaches_param(
+    pub(crate) fn borrow_reaches(
         &self,
         callee: Option<DefId>,
         operand: usize,
-        destination: ParamDestination,
+        destination: Destination,
     ) -> bool {
         callee.is_none_or(|callee| {
             self.state
                 .as_ref()
                 .expect("the move check runs on annotated semantics")
                 .tysys
-                .borrow_reaches_param(callee, operand, destination)
+                .borrow_reaches(callee, operand, destination)
         })
     }
 
