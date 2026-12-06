@@ -1131,9 +1131,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String^core:pr
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$spec0$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", bool);  // TypeId(382)
 
-type "functype//core:serde/serde_json_nested_struct.wado/Line^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[s.buf]" = fn(ref "serde_json_nested_struct.wado//Point", ref "serde_json_nested_struct.wado//Point", ref "core:prelude/string.wado//String") -> ref null "core:serde//SerializeError";  // TypeId(383)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$sroa[self.buf]$dae[alt_prefix]" = fn(ref "core:prelude/string.wado//String", bool, i32) -> i32;  // TypeId(383)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$sroa[self.buf]$dae[alt_prefix]" = fn(ref "core:prelude/string.wado//String", bool, i32) -> i32;  // TypeId(384)
+type "functype//core:serde/serde_json_nested_struct.wado/Line^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[s.buf]" = fn(ref "serde_json_nested_struct.wado//Point", ref "serde_json_nested_struct.wado//Point", ref "core:prelude/string.wado//String") -> ref null "core:serde//SerializeError";  // TypeId(384)
 
 type "functype//core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]$spec0$sroa[f.buf]$dae[alt_prefix]" = fn(u64, ref "core:prelude/string.wado//String", i32, bool);  // TypeId(385)
 
@@ -2918,12 +2918,12 @@ fn "core:prelude/fpfmt.wado/compare_to_midpoint"($mv$digits$repr, $mv$digits$sta
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$digits$start, $mv$digits$end, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:1295"), used: 28 });
                     unreachable;
-                }; builtin::array_get_value<u32>($licm_repr_257, $mv$digits$start) != if @unlikely($mv$digits$start >= p) {
+                }; local.tee $mv$format$precision(builtin::array_get_value<u32>($licm_repr_257, $mv$digits$start)) != if @unlikely($mv$digits$start >= p) {
                     cold_path;
                     "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($mv$digits$start, p, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/fpfmt.wado:1295"), used: 28 });
                     unreachable;
-                }; builtin::array_get_value<u32>($licm_repr_84, $mv$digits$start) {
-                    break $inline_big_cmp_3: select i32(builtin::array_get_value<u32>(decimal.repr, $mv$digits$start) <u builtin::array_get_value<u32>(midpoint.repr, $mv$digits$start), -1, 1);
+                }; local.tee $mv$format$exponent_bits(builtin::array_get_value<u32>($licm_repr_84, $mv$digits$start)) {
+                    break $inline_big_cmp_3: select i32($mv$format$precision <u $mv$format$exponent_bits, -1, 1);
                 }
                 $mv$digits$start = $mv$digits$start - 1;
                 continue l269;
@@ -7359,7 +7359,7 @@ fn "core:json/core:json/JsonDeserializer::skip_string"(self) {
             }
             if @unlikely($mv$scan$stop != 92) {
                 cold_path;
-                $hfs_call_9 = "core:json/core:json/token_stop_error<core:prelude/string.wado/String>"($load_1, local.tee $licm_input_7(self.input).end - $licm_input_7.start, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("unescaped control character in string"), used: 37 });
+                $hfs_call_9 = "core:json/core:json/token_stop_error<core:prelude/string.wado/String>"($load_1, $licm_input_7.end - $licm_input_7.start, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("unescaped control character in string"), used: 37 });
                 self.pos = $load_1;
                 return $hfs_call_9;
             }
@@ -11077,6 +11077,18 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$spec
     }
 }
 
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$sroa[self.buf]$dae[alt_prefix]"(self, is_negative, digit_count) {
+    let content_len: i32;
+    if local.tee content_len(select i32(is_negative, 1, 0) + digit_count) >= 4 {
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$spec0$sroa[self.buf]"(self, is_negative);
+        return "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, digit_count);
+    }
+    content_len = 4 - content_len;
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$spec0$sroa[self.buf]"(self, is_negative);
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, 48, content_len);
+    return "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, digit_count);
+}
+
 fn "core:serde/serde_json_nested_struct.wado/Line^core:serde/Serialize::serialize<core:json/JsonSerializer>$sroa[s.buf]"($mv$self$start_point, $mv$self$end_point, s) {
     let st: ref null "core:json//JsonStructSerializer";
     let $qm_e_10: ref "core:serde//SerializeError";
@@ -11127,18 +11139,6 @@ fn "core:serde/serde_json_nested_struct.wado/Line^core:serde/Serialize::serializ
     }
     builtin::array_set_u8(s.repr, start_29, 125);
     return ref.null none;
-}
-
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$spec0$sroa[self.buf]$dae[alt_prefix]"(self, is_negative, digit_count) {
-    let content_len: i32;
-    if local.tee content_len(select i32(is_negative, 1, 0) + digit_count) >= 4 {
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$spec0$sroa[self.buf]"(self, is_negative);
-        return "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, digit_count);
-    }
-    content_len = 4 - content_len;
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign$spec0$sroa[self.buf]"(self, is_negative);
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self, 48, content_len);
-    return "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self, digit_count);
 }
 
 fn "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]$spec0$sroa[f.buf]$dae[alt_prefix]"(self, f, base, upper) {
