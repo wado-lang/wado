@@ -66,6 +66,7 @@ pub mod nir_value_graph;
 pub mod nir_visitor;
 pub mod optimize;
 mod ownership;
+mod tir_ownership;
 pub mod package;
 pub mod parallel;
 pub mod param_resolution;

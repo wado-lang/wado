@@ -988,6 +988,8 @@ impl MarkCell {
     const MOVES: u8 = 2;
     const WRITTEN: u8 = 4;
     const EXTENDED: u8 = 8;
+    const BOUND_WHOLE: u8 = 16;
+    const BOUND_THROUGH: u8 = 32;
 
     fn unpack(bits: u8) -> ExprMarks {
         ExprMarks {
@@ -995,6 +997,13 @@ impl MarkCell {
             moves: bits & Self::MOVES != 0,
             written: bits & Self::WRITTEN != 0,
             extended: bits & Self::EXTENDED != 0,
+            bound: if bits & Self::BOUND_WHOLE != 0 {
+                Some(Bound::Whole)
+            } else if bits & Self::BOUND_THROUGH != 0 {
+                Some(Bound::Through)
+            } else {
+                None
+            },
         }
     }
 
@@ -1004,6 +1013,8 @@ impl MarkCell {
             (marks.moves, Self::MOVES),
             (marks.written, Self::WRITTEN),
             (marks.extended, Self::EXTENDED),
+            (marks.bound == Some(Bound::Whole), Self::BOUND_WHOLE),
+            (marks.bound == Some(Bound::Through), Self::BOUND_THROUGH),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1060,6 +1071,19 @@ pub struct ExprMarks {
     /// A temporary a `let` keeps borrowed ([`crate::ownership::Modes::extended`]),
     /// which drops as the `let`'s scope ends rather than its statement.
     pub extended: bool,
+    /// The value of a `let`, whichever statement it reifies to: the temporaries
+    /// it borrows live as long as the `let`'s scope.
+    pub bound: Option<Bound>,
+}
+
+/// How a `let` binds its value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bound {
+    /// One unannotated name takes the whole value.
+    Whole,
+    /// The `let` states its type, or its pattern reaches through the value,
+    /// so a `&mut` is reborrowed out of it rather than moved.
+    Through,
 }
 
 impl TirExpr {
@@ -1173,6 +1197,12 @@ impl FunctionRef {
     /// Whether this is the `core:builtin` intrinsic `builtin`.
     pub fn is_builtin_named(&self, builtin: &str) -> bool {
         self.intrinsic() == Some(builtin)
+    }
+
+    /// `is_moved` tests the place it is handed, so taking it would empty what
+    /// it tests.
+    pub fn borrows_args(&self) -> bool {
+        self.is_builtin_named("is_moved")
     }
 
     /// Check if this function is monomorphized (instantiated from a generic)

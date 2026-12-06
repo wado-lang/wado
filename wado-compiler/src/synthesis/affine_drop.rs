@@ -1641,8 +1641,7 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
 
         TirExprKind::Call { func, args, .. } => {
             let (receiver, rest) = args.split_mut();
-            // `is_moved` reads the place it tests; taking it would empty it.
-            let consumes_args = !func.is_builtin_named("is_moved");
+            let consumes_args = !func.borrows_args();
             if let Some(receiver) = receiver {
                 // A `&self` method auto-references its receiver, and a
                 // by-value `self` takes it as written, transferring it.

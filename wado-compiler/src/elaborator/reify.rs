@@ -102,7 +102,7 @@ use crate::synthesis::common::{
     not_expr, ord_bool_from_cmp, rt_call,
 };
 use crate::tir::{
-    EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
+    Bound, EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
     TirParam, TirTypeParam, TypeParamId, agree_branch_types,
 };
 use crate::tir::{
@@ -419,6 +419,15 @@ fn build_literal_from_call(array: TirExpr, call: &LiteralFromCall, span: Span) -
         call.output_type,
         span,
     )
+}
+
+/// How `let_stmt` binds its value.
+fn let_bound(let_stmt: &ast::LetStmt) -> Bound {
+    if let_stmt.ty.is_none() && let_stmt.pattern.as_name().is_some() {
+        Bound::Whole
+    } else {
+        Bound::Through
+    }
 }
 
 /// Cast a `from` result to the newtype the literal targeted, where it targeted
@@ -766,27 +775,49 @@ impl<'a> Reify<'a> {
 
     /// Run `reify` over `body`, a function's or a test's, with the places it
     /// moves known. `affine_params` are its `affine` type parameters.
-    fn with_body_ownership<R>(
+    fn with_body_ownership(
         &mut self,
         body: &ast::Block,
         affine_params: Vec<tir::TypeId>,
-        reify: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        self.with_ownership(
-            affine_params,
+        reify: impl FnOnce(&mut Self) -> TirBlock,
+    ) -> TirBlock {
+        let block = self.with_ownership(
+            affine_params.clone(),
             |facts| ownership::body_modes(body, facts),
             reify,
-        )
+        );
+        let is_affine = |ty| self.tysys.is_affine(ty, &affine_params);
+        let is_mut_ref = |ty| self.tysys.type_table.borrow().represents_mut_ref(ty);
+        let borrows_fields =
+            |ty| self.tysys.type_table.borrow().template_shape_of_type(ty).is_some();
+        crate::tir_ownership::differential::block(
+            &format!(
+                "{} {}",
+                self.tysys
+                    .trait_env
+                    .parse_modules()
+                    .module_of_span(body.span, &self.current_module_source)
+                    .source_path(),
+                body.span.location()
+            ),
+            &block,
+            &crate::tir_ownership::Facts {
+                is_mut_ref: &is_mut_ref,
+                borrows_fields: &borrows_fields,
+                is_affine: &is_affine,
+            },
+        );
+        block
     }
 
     /// [`Self::with_body_ownership`] for one element of a tuple `for-of`: its
     /// overlay holds the types and dispatches that decide which places of
     /// `body` move, and the enclosing body's walk saw none of them.
-    fn with_element_ownership<R>(
+    fn with_element_ownership(
         &mut self,
         body: &ast::Block,
-        reify: impl FnOnce(&mut Self) -> R,
-    ) -> R {
+        reify: impl FnOnce(&mut Self) -> TirBlock,
+    ) -> TirBlock {
         let affine_params = self
             .body_ownership
             .as_ref()
@@ -798,16 +829,38 @@ impl<'a> Reify<'a> {
 
     /// [`Self::with_body_ownership`] for an expression reified where no body
     /// is: a default, a global's initializer, an associated constant.
-    fn with_expr_ownership<R>(
+    fn with_expr_ownership(
         &mut self,
         expr: &ast::Expr,
-        reify: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        self.with_ownership(
+        reify: impl FnOnce(&mut Self) -> TirExpr,
+    ) -> TirExpr {
+        let tir = self.with_ownership(
             Vec::new(),
             |facts| ownership::expr_modes(expr, facts),
             reify,
-        )
+        );
+        let is_affine = |ty| self.tysys.is_affine(ty, &[]);
+        let is_mut_ref = |ty| self.tysys.type_table.borrow().represents_mut_ref(ty);
+        let borrows_fields =
+            |ty| self.tysys.type_table.borrow().template_shape_of_type(ty).is_some();
+        crate::tir_ownership::differential::expr(
+            &format!(
+                "{} {}",
+                self.tysys
+                    .trait_env
+                    .parse_modules()
+                    .module_of_span(expr.span(), &self.current_module_source)
+                    .source_path(),
+                expr.span().location()
+            ),
+            &tir,
+            &crate::tir_ownership::Facts {
+                is_mut_ref: &is_mut_ref,
+                borrows_fields: &borrows_fields,
+                is_affine: &is_affine,
+            },
+        );
+        tir
     }
 
     fn with_ownership<R>(
@@ -2451,6 +2504,7 @@ impl<'a> Reify<'a> {
             None
         };
         let scrutinee = self.reify_expr(value_ast, ctx, annotated_type);
+        scrutinee.mark(|marks| marks.bound = Some(let_bound(l)));
         let scrutinee_type = scrutinee.type_id;
 
         // Reify the else block before the pattern bindings enter scope: the
@@ -2757,6 +2811,7 @@ impl<'a> Reify<'a> {
                 )
         });
         let value = self.reify_expr(ast_value, ctx, annotated_type);
+        value.mark(|marks| marks.bound = Some(let_bound(let_stmt)));
         let type_id = annotated_type.unwrap_or(value.type_id);
 
         match &let_stmt.pattern {
