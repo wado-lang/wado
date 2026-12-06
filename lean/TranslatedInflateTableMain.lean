@@ -373,6 +373,15 @@ local macro "inflate_tail" : tactic => `(tactic| (
     rw [hh]; rfl
   exact Runs.pure _ _ _))
 
+/-- Lengths below 16 count none of 16 or more. -/
+theorem cnt_high (la : Array UInt16) (lo n : Nat) (hl16 : ∀ s, s < n → la[lo + s]!.toNat < 16) :
+    ∀ k, 16 ≤ k → cntOf la lo n k = 0 := by
+  intro k hk
+  by_cases h : 0 < cntOf la lo n k
+  · obtain ⟨s, hs, hL, -⟩ := cntOf_hit la lo k 0 n h
+    have := hl16 s hs; omega
+  · omega
+
 /-- For lengths that form a complete code, `inflate_table` writes the table
 the model's `run` holds after the last code, and returns the root's bits and
 the end of the entries it used. -/
@@ -398,12 +407,7 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
         (cntOf la lo n) (offOf (cntOf la lo n) 16)).tab Fr) := by
   -- Facts about the lengths, the sort and the code, before the code runs.
   inflate_facts
-  have hc16 : ∀ k, 16 ≤ k → cntOf la lo n k = 0 := by
-    intro k hk
-    by_cases h : 0 < cntOf la lo n k
-    · obtain ⟨s, hs, hL, -⟩ := cntOf_hit la lo k 0 n h
-      have := hl16 s hs; omega
-    · omega
+  have hc16 := cnt_high la lo n hl16
   have hmn := offOf_cnt_le la lo n 16
   have hE := enough_ok ct R0 n _ hmn hpos hc16 hok hzero hcall
   have hRle : rootOf R0 (cntOf la lo n) ≤ 15 := by simp only [rootOf]; omega

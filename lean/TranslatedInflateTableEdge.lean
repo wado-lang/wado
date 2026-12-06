@@ -441,7 +441,7 @@ theorem decode_counts (la : Array UInt16) (lo n : Nat) (input out : ByteArray) (
     (hok : (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (x, st)) :
     x < n ∧ 1 ≤ la[lo + x]!.toNat ∧ la[lo + x]!.toNat ≤ 15 ∧ 0 < cntOf la lo n la[lo + x]!.toNat ∧
       readMsb input pos la[lo + x]!.toNat = code (lensOf la lo n) x := by
-  obtain ⟨hx, h1, h15, -, hr⟩ := decode_sound (lensOf la lo n) input pos out x st hok
+  obtain ⟨hx, h1, h15, -, hr, -⟩ := decode_sound (lensOf la lo n) input pos out x st hok
   rw [lensOf_size] at hx
   rw [lensOf_get la lo n x hx] at h1 h15 hr
   exact ⟨hx, h1, h15, by have := cntOf_lt la lo x n hx; omega, hr⟩

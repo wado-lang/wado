@@ -147,7 +147,7 @@ def tabOf (ct R0 ts : Nat) (la : Array UInt16) (lo n : Nat) (wa0 : Array UInt16)
 one `Huffman.decode` reads from such bits. The root entry at `b`'s first
 `root` bits holds `s`'s entry if its code fits the root, and otherwise points
 to a sub-table, `E` bits wide at `V` past the root's start, whose entry at the
-bits that follow holds `s`'s. -/
+bits that follow holds `s`'s. `V` lies within the entries `enough_ok` bounds. -/
 theorem table_decodes (ct : Nat) (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : Array UInt16)
     (hn : n < 2 ^ 16) (hl16 : ∀ s, s < n → la[lo + s]!.toNat < 16)
     (hsym : n ≤ if ct = 0 then 19 else if ct = 1 then 288 else 32) (hw : n ≤ wa0.size)
@@ -159,6 +159,8 @@ theorem table_decodes (ct : Nat) (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : A
         tabOf ct R0 ts la lo n wa0 (ts + b % 2 ^ rootOf R0 (cntOf la lo n)) =
           some (pack (symEnt ct s).1 (lensOf la lo n)[s]! (symEnt ct s).2)) ∧
       (rootOf R0 (cntOf la lo n) < (lensOf la lo n)[s]! → ∃ E V, 1 ≤ E ∧ E ≤ 15 ∧
+        V ≤ 2 ^ rootOf R0 (cntOf la lo n) +
+          subSum (blk (cntOf la lo n)) (offOf (cntOf la lo n) 16) (rootOf R0 (cntOf la lo n)) (offOf (cntOf la lo n) 16) ∧
         tabOf ct R0 ts la lo n wa0 (ts + b % 2 ^ rootOf R0 (cntOf la lo n)) =
           some (pack E (rootOf R0 (cntOf la lo n)) V) ∧
         tabOf ct R0 ts la lo n wa0 (ts + V + b / 2 ^ rootOf R0 (cntOf la lo n) % 2 ^ E) =
@@ -166,12 +168,7 @@ theorem table_decodes (ct : Nat) (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : A
       ∀ (input out : ByteArray) (pos w : Nat), lsb input pos (lensOf la lo n)[s]! = b % 2 ^ (lensOf la lo n)[s]! →
         (pos + (lensOf la lo n)[s]! - 1) / 8 < input.size →
         (Huffman.ofLengths (lensOf la lo n)).decode ⟨input, w⟩ ⟨pos, out⟩ = .ok (s, ⟨pos + (lensOf la lo n)[s]!, out⟩) := by
-  have hc16 : ∀ k, 16 ≤ k → cntOf la lo n k = 0 := by
-    intro k hk
-    by_cases h : 0 < cntOf la lo n k
-    · obtain ⟨s, hs, hL, -⟩ := cntOf_hit la lo k 0 n h
-      have := hl16 s hs; omega
-    · omega
+  have hc16 := cnt_high la lo n hl16
   have hmn := offOf_cnt_le la lo n 16
   have hM := down_le (cntOf la lo n) 15
   have hb0 := (blk_spec (cntOf la lo n) 0 (by omega)).2.1
@@ -201,7 +198,13 @@ theorem table_decodes (ct : Nat) (la : Array UInt16) (lo n R0 ts : Nat) (wa0 : A
     obtain ⟨-, -, hre, -⟩ := hC.runStart_spec i hi hR
     simp only at hRe hEM hre
     simp only [ptrEntry, hre] at h1
-    refine ⟨_, _, by omega, by omega, h1, ?_⟩
+    have hrs := runStart_le (blk (cntOf la lo n)) (rootOf R0 (cntOf la lo n)) i
+    have hmono := subSum_mono (blk (cntOf la lo n)) (offOf (cntOf la lo n) 16) (rootOf R0 (cntOf la lo n))
+      (offOf (cntOf la lo n) 16 - runStart (blk (cntOf la lo n)) (rootOf R0 (cntOf la lo n)) i)
+      (runStart (blk (cntOf la lo n)) (rootOf R0 (cntOf la lo n)) i)
+    rw [show runStart (blk (cntOf la lo n)) (rootOf R0 (cntOf la lo n)) i + (offOf (cntOf la lo n) 16 -
+      runStart (blk (cntOf la lo n)) (rootOf R0 (cntOf la lo n)) i) = offOf (cntOf la lo n) 16 by omega] at hmono
+    refine ⟨_, _, by omega, by omega, by omega, h1, ?_⟩
     simp only [tabOf, entry, paramsOf, hent, base] at h2 ⊢
     simpa only [Nat.add_assoc] using h2
   · intro input out pos w hlsb hbits
