@@ -397,6 +397,20 @@ pub enum GitPin {
     Ref(String),
 }
 
+impl GitPin {
+    /// Whether two packages built together may declare one git package by
+    /// `self` and by `other`: two `version` requirements both hold, and a
+    /// `ref` agrees only with itself, whatever commit either names.
+    #[must_use]
+    pub fn agrees_with(&self, other: &GitPin) -> bool {
+        match (self, other) {
+            (GitPin::Version(_), GitPin::Version(_)) => true,
+            (GitPin::Ref(a), GitPin::Ref(b)) => a == b,
+            (GitPin::Version(_), GitPin::Ref(_)) | (GitPin::Ref(_), GitPin::Version(_)) => false,
+        }
+    }
+}
+
 impl fmt::Display for GitPin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

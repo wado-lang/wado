@@ -3,7 +3,8 @@
 //! Resolution is two phases. An async *prefetch* crawls the graph through the
 //! [`DependencyProvider`] — listing candidate versions and fetching the manifest
 //! of every version in range — and records the facts in memory. A sync *solve*
-//! then runs `PubGrub` ([`pubgrub::OfflineDependencyProvider`]) over that in-memory
+//! then runs `PubGrub` ([`pubgrub::OfflineDependencyProvider`], trying a lock's
+//! pin before the newest candidate) over that in-memory
 //! graph, which backtracks to find a set of versions satisfying every constraint
 //! (or reports a precise derivation when none exists). Because `PubGrub` explores
 //! multiple candidate versions, the prefetch fetches metadata for every in-range
@@ -13,6 +14,7 @@
 //! (traversed, never locked, per the WEP); `workspace` is not resolved yet.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::convert::Infallible;
 use std::fmt;
 
 use indexmap::IndexMap;
@@ -198,9 +200,9 @@ pub async fn resolve(
 }
 
 /// Resolve `manifest` as [`resolve`] does, keeping each package `pinned` at
-/// the version, and for a git package the commit, it pins: what a lock pins
-/// already, which a build adds to rather than moves. A pin a requirement has
-/// moved past, or whose version is not one, pins nothing.
+/// the version, and for a git package the commit, it pins wherever a solution
+/// can: what a lock pins already, which a build adds to rather than moves. A
+/// pin no solution holds, or whose version is not one, pins nothing.
 pub async fn resolve_pinned(
     manifest: &Manifest,
     pinned: &[LockedPackage],
@@ -247,22 +249,24 @@ async fn resolve_graph(
 
     crawl.run().await?;
 
-    let mut dp: OfflineDependencyProvider<String, Ranges<Version>> =
-        OfflineDependencyProvider::new();
     let mut all_root_edges = root_edges;
     all_root_edges.extend(dev_edges);
-    crawl.keep_pins(&all_root_edges);
     if let Some(conflict) = crawl.git_pin_conflict(&all_root_edges) {
         return Err(conflict);
     }
-    dp.add_dependencies(
+    let mut dp = PinsFirst {
+        graph: OfflineDependencyProvider::new(),
+        pins: crawl.preferred(),
+    };
+    dp.graph.add_dependencies(
         ROOT.to_string(),
         root_version(),
         crawl.ranges(&all_root_edges),
     );
     for (id, versions) in &crawl.data {
         for (version, data) in versions {
-            dp.add_dependencies(id.clone(), version.clone(), crawl.ranges(&data.edges));
+            dp.graph
+                .add_dependencies(id.clone(), version.clone(), crawl.ranges(&data.edges));
         }
     }
 
@@ -516,25 +520,16 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         }
     }
 
-    /// Keep each pin every edge to its package admits, `edges` the roots'.
-    /// A pin some edge has moved past is a candidate like any other.
-    fn keep_pins(&mut self, edges: &[Edge]) {
-        let crawled = self
-            .data
-            .values()
-            .flat_map(BTreeMap::values)
-            .flat_map(|data| &data.edges);
-        let mut moved = BTreeSet::new();
-        for (id, want) in edges.iter().chain(crawled) {
-            if let (Want::Version(spec), Some(pin)) = (want, self.pins.get(id))
-                && !spec.matches(&pin.version)
-            {
-                moved.insert(id.clone());
-            }
-        }
-        for id in moved {
-            self.pins.remove(&id);
-        }
+    /// The candidate the solver tries first per package: the one the lock
+    /// pins, so a solution keeps every pin it can.
+    fn preferred(&self) -> BTreeMap<String, Version> {
+        self.sources
+            .iter()
+            .filter_map(|(id, source)| {
+                let pin = self.holdable_pin(id, source)?;
+                Some((id.clone(), pin.version.clone()))
+            })
+            .collect()
     }
 
     /// The candidate `git_ref` of the git package `id` names, recording its
@@ -575,21 +570,20 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         Ok(candidate)
     }
 
-    /// Two of `edges`, declared by one package, that ask one git package for
-    /// commits no one candidate is.
+    /// Two of `edges`, the roots' and so built together, that declare one git
+    /// package by pins that disagree ([`GitPin::agrees_with`]).
     fn git_pin_conflict(&self, edges: &[Edge]) -> Option<ResolveError> {
         for (i, (id, first)) in edges.iter().enumerate() {
             for (other, second) in &edges[i + 1..] {
-                let asks_a_ref = matches!(first, Want::Ref(_)) || matches!(second, Want::Ref(_));
+                let (first, second) = (first.pin(), second.pin());
                 if other == id
-                    && asks_a_ref
-                    && self.range(id, first).intersection(&self.range(id, second))
-                        == Ranges::empty()
+                    && matches!(self.sources[id], Fetch::Git { .. })
+                    && !first.agrees_with(&second)
                 {
                     return Some(ResolveError::GitPinConflict {
                         id: id.clone(),
-                        first: first.pin(),
-                        second: second.pin(),
+                        first,
+                        second,
                     });
                 }
             }
@@ -673,18 +667,15 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     /// against the versions actually available.
     fn range(&self, id: &str, want: &Want) -> Ranges<Version> {
         match want {
-            Want::Version(spec) => match self.holdable_pin(id, &self.sources[id]) {
-                Some(pin) => Ranges::singleton(pin.version.clone()),
-                None => self
-                    .versions
-                    .get(id)
-                    .into_iter()
-                    .flatten()
-                    .filter(|v| spec.matches(v))
-                    .cloned()
-                    .map(Ranges::singleton)
-                    .fold(Ranges::empty(), |acc, r| acc.union(&r)),
-            },
+            Want::Version(spec) => self
+                .versions
+                .get(id)
+                .into_iter()
+                .flatten()
+                .filter(|v| spec.matches(v))
+                .cloned()
+                .map(Ranges::singleton)
+                .fold(Ranges::empty(), |acc, r| acc.union(&r)),
             Want::Ref(git_ref) => {
                 Ranges::singleton(self.refs[&(id.to_string(), git_ref.clone())].clone())
             }
@@ -760,12 +751,54 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     }
 }
 
-type OfflineDp = OfflineDependencyProvider<String, Ranges<Version>>;
+/// The crawled graph, choosing a package's pinned candidate where the range
+/// holds it, and the newest otherwise.
+struct PinsFirst {
+    graph: OfflineDependencyProvider<String, Ranges<Version>>,
+    pins: BTreeMap<String, Version>,
+}
 
-fn solve_error(err: PubGrubError<OfflineDp>) -> ResolveError {
+impl pubgrub::DependencyProvider for PinsFirst {
+    type P = String;
+    type V = Version;
+    type VS = Ranges<Version>;
+    type M = String;
+    type Err = Infallible;
+    type Priority = <OfflineDependencyProvider<String, Ranges<Version>> as pubgrub::DependencyProvider>::Priority;
+
+    fn prioritize(
+        &self,
+        package: &String,
+        range: &Ranges<Version>,
+        statistics: &pubgrub::PackageResolutionStatistics,
+    ) -> Self::Priority {
+        self.graph.prioritize(package, range, statistics)
+    }
+
+    fn choose_version(
+        &self,
+        package: &String,
+        range: &Ranges<Version>,
+    ) -> Result<Option<Version>, Infallible> {
+        match self.pins.get(package) {
+            Some(pin) if range.contains(pin) => Ok(Some(pin.clone())),
+            Some(_) | None => self.graph.choose_version(package, range),
+        }
+    }
+
+    fn get_dependencies(
+        &self,
+        package: &String,
+        version: &Version,
+    ) -> Result<pubgrub::Dependencies<String, Ranges<Version>, String>, Infallible> {
+        self.graph.get_dependencies(package, version)
+    }
+}
+
+fn solve_error(err: PubGrubError<PinsFirst>) -> ResolveError {
     let report = match err {
         PubGrubError::NoSolution(tree) => DefaultStringReporter::report(&tree),
-        // `OfflineDependencyProvider` is infallible, so these cannot occur.
+        // `PinsFirst` is infallible, so these cannot occur.
         PubGrubError::ErrorRetrievingDependencies { .. }
         | PubGrubError::ErrorChoosingVersion { .. }
         | PubGrubError::ErrorInShouldCancel(_) => "internal resolver error".to_string(),
@@ -1499,6 +1532,73 @@ json = { workspace = true }
             assert_eq!(
                 locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
                 "1.0.0"
+            );
+
+            // Two refs the root takes conflict however the lock pins them.
+            let both = root(&format!(
+                "\"lib:x\" = {{ git = \"{url}\", ref = \"old\" }}\n\
+                 \"acme:x\" = {{ git = \"{url}\", ref = \"new\" }}"
+            ));
+            let pinned = [pin(X, "0.1.0", Some("c1"))];
+            let err = resolve_pinned(&both, &pinned, &provider).await.unwrap_err();
+            assert!(matches!(err, ResolveError::GitPinConflict { .. }), "{err}");
+        });
+    }
+
+    /// A pin a release the solver leaves out has moved past still holds.
+    #[test]
+    fn a_pin_only_an_unselected_release_moved_past_is_kept() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            for v in ["1.0.0", "1.1.0"] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    "ns:a",
+                    Version::parse(v).unwrap(),
+                    leaf_info("a", v, "sha256:a"),
+                );
+            }
+            // b 1.0.0 takes only a 1.1, which b 1.1.0 does not ask for.
+            for (v, a) in [("1.0.0", "^1.1.0"), ("1.1.0", "^1.0.0")] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    "ns:b",
+                    Version::parse(v).unwrap(),
+                    RegistryPackageInfo {
+                        manifest: format!(
+                            "[package]\nnamespace = \"acme\"\nname = \"b\"\nversion = \"{v}\"\n\n\
+                             [registries]\ndefault = \"https://wa.dev\"\n\n\
+                             [dependencies]\n\"ns:a\" = {{ version = \"{a}\" }}\n"
+                        )
+                        .parse()
+                        .unwrap(),
+                        integrity: "sha256:b".to_string(),
+                    },
+                );
+            }
+            let manifest = root(
+                r#""ns:a" = { version = "^1.0.0" }
+"ns:b" = { version = "^1.0.0" }"#,
+            );
+            let pinned = [LockedPackage {
+                id: "registry+https://wa.dev/ns:a".to_string(),
+                version: "1.0.0".to_string(),
+                url: None,
+                resolved_ref: None,
+                directory: None,
+                integrity: None,
+                dev: false,
+                world: IndexMap::new(),
+                deps: Vec::new(),
+            }];
+            let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.0.0"
+            );
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:b").0,
+                "1.1.0"
             );
         });
     }

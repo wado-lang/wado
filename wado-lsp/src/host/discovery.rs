@@ -566,9 +566,8 @@ impl RootLock {
     }
 
     /// Record the git dependencies `manifest`, the package at `declarer`,
-    /// declares. Every package a build reaches is built together, so they
-    /// must agree on each git package's commit: two `version` requirements
-    /// both hold, and a `ref` agrees only with itself.
+    /// declares. Every package a build reaches is built together, so their
+    /// declarations of each git package must agree ([`GitPin::agrees_with`]).
     ///
     /// # Errors
     ///
@@ -592,13 +591,7 @@ impl RootLock {
                     declared.insert(id, (pin.clone(), declarer));
                 }
                 Some((first, by)) => {
-                    let agree = match (first, pin) {
-                        (GitPin::Version(_), GitPin::Version(_)) => true,
-                        (GitPin::Ref(a), GitPin::Ref(b)) => a == b,
-                        (GitPin::Version(_), GitPin::Ref(_))
-                        | (GitPin::Ref(_), GitPin::Version(_)) => false,
-                    };
-                    if !agree {
+                    if !first.agrees_with(pin) {
                         return Err(format!(
                             "{id} is declared at {first} by {by} and at {pin} by {declarer}; \
                              one package takes one pin"
