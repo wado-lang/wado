@@ -7,7 +7,7 @@
 use std::cell::Ref;
 
 use crate::compiler_item::CompilerItem;
-use crate::defs::DefId;
+use crate::defs::{DefId, DefKind};
 use crate::divergence::tir_stmt_always_exits;
 use crate::elaborator::sem::types::{DestructuringFallback, FallbackSite};
 use crate::hashmap::{IndexMap, IndexSet};
@@ -373,13 +373,6 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops, out: &mut Vec<AffineM
         checker.module = source.source_path();
         let functions: Vec<Ref<'_, TirFunction>> =
             module.functions.iter().map(|f| f.borrow()).collect();
-        let trait_copies: IndexSet<DefId> = functions
-            .iter()
-            .filter_map(|f| match f.kind {
-                FunctionKind::TraitDefault { of } => Some(of),
-                _ => None,
-            })
-            .collect();
         let twins: IndexMap<DefId, &TirFunction> = functions
             .iter()
             .filter_map(|f| match f.kind {
@@ -392,11 +385,19 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops, out: &mut Vec<AffineM
             .iter()
             .map(|t| t.function_name.as_str())
             .collect();
+        let defs = sem.types.defs();
         for func in &functions {
+            // A trait's default body is read in the trait's copy; an impl
+            // inheriting it replays it under the trait method's declaration.
             let read = match func.kind {
-                FunctionKind::TraitDefault { .. } => true,
+                FunctionKind::TraitDefault { of } => {
+                    assert_eq!(func.def_id, Some(of), "a trait's copy is its method's");
+                    true
+                }
                 FunctionKind::Regular => match func.def_id {
-                    Some(def) => !trait_copies.contains(&def),
+                    Some(def) => !defs
+                        .parent(def)
+                        .is_some_and(|owner| defs.kind(owner) == DefKind::Trait),
                     None => tests.contains(func.name.as_str()),
                 },
                 _ => false,
@@ -404,12 +405,8 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops, out: &mut Vec<AffineM
             if !read {
                 continue;
             }
-            let defs = sem.types.defs();
-            let declared = match func.kind {
-                FunctionKind::TraitDefault { of } => Some(of),
-                _ => func.def_id,
-            };
-            let affine_params = declared
+            let affine_params = func
+                .def_id
                 .and_then(|def| sem.affine_params(defs.ast_id(def)))
                 .unwrap_or(&[]);
             let drop_impl = func
