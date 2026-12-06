@@ -790,12 +790,9 @@ fn fold_comparison_forms(instr: &mut WirInstr) -> bool {
     try_negate_eqz_comparison(instr) || narrowed || eqz
 }
 
-/// Replace `I32Eq(expr, I32Const(0))` with `I32Eqz(expr)` (and i64 variant).
-/// Also replace `I32Ne(expr, I32Const(0))` with `I32Eqz(I32Eqz(expr))` — this
-/// is not done because it's not a win. Instead, only `== 0` patterns are folded.
+/// Replace `I32Eq(expr, I32Const(0))`, either way round, with `I32Eqz(expr)`
+/// (and the i64 variant). `!= 0` stays: `eqz(eqz(expr))` is no shorter.
 fn try_fold_eqz(instr: &mut WirInstr) -> bool {
-    // i32.eq(expr, 0) → i32.eqz(expr)
-    // i32.eq(0, expr) → i32.eqz(expr)
     match instr {
         WirInstr::I32Eq(l, r) => {
             if matches!(r.as_ref(), WirInstr::I32Const(0)) {
