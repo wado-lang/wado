@@ -163,10 +163,14 @@ fn release(version: &Version) -> Version {
     }
 }
 
-/// The candidate a ref names: the package version at commit `sha`.
-fn ref_candidate(version: &Version, sha: &str) -> Version {
+/// The candidate the `ordinal`th ref of a package names: the package version at
+/// commit `sha`. Each ref is a candidate of its own, as [`GitPin::agrees_with`]
+/// judges two declarations, so two refs conflict even where they name one
+/// commit, a pin's included.
+fn ref_candidate(version: &Version, sha: &str, ordinal: usize) -> Version {
     Version {
-        build: semver::BuildMetadata::new(sha).expect("a commit id is a build identifier"),
+        build: semver::BuildMetadata::new(&format!("{sha}.{ordinal}"))
+            .expect("a commit id is a build identifier"),
         ..version.clone()
     }
 }
@@ -584,7 +588,8 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 .map_err(ResolveError::Provider)?;
             (package_version(&manifest), sha)
         };
-        let candidate = ref_candidate(&version, &sha);
+        let ordinal = self.refs.keys().filter(|(other, _)| other == id).count();
+        let candidate = ref_candidate(&version, &sha, ordinal);
         self.shas
             .entry(id.to_string())
             .or_default()
@@ -1576,6 +1581,28 @@ json = { workspace = true }
                  \"lib:x\" = {{ git = \"{url}\", ref = \"old\" }}"
             ));
             let locked = resolve(&manifest, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.0.0"
+            );
+            assert_eq!(locked_version_of(&locked, X), ("0.1.0", Some("c1")));
+
+            // A lock pinning the release that takes `new` does not make `new`
+            // and `old` agree.
+            let pinned = [
+                LockedPackage::registry(
+                    "registry+https://wa.dev/ns:a".to_string(),
+                    "1.1.0".to_string(),
+                    "sha256:1.1.0".to_string(),
+                ),
+                LockedPackage {
+                    url: Some(url.to_string()),
+                    resolved_ref: Some("c1".to_string()),
+                    integrity: None,
+                    ..LockedPackage::registry(X.to_string(), "0.1.0".to_string(), String::new())
+                },
+            ];
+            let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
             assert_eq!(
                 locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
                 "1.0.0"

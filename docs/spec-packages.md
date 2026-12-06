@@ -684,7 +684,8 @@ letter case. A local repository is `file` followed by its absolute path. So
 repository, `github.com/acme/mono`, and two dependencies naming one package
 there resolve to one entry. The packages a build selects must agree on its
 commit: two `version` requirements must both hold, and a `ref` names the one
-commit it resolves to, which a `version` never selects. Two releases of a
+commit it resolves to, which a `version` never selects. Two different `ref`s
+never agree, even where they name one commit or the lock pins one. Two releases of a
 package that take different commits are alternatives, and the resolver selects
 the one that agrees. The packages one build compiles are built together, so
 two of them that declare one git package by two different `ref`s, or by a
