@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796527526701,
+  "lastUpdate": 1796528818027,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -87925,6 +87925,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fadb374e2eb55ffc637e5770a04794bb896e35c0"
         },
         "date": 1796527526207,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3499,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7732,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27574,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333553,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "076204e9bd1ada29c50dea7dd9062c8e16651758",
+          "message": "Merge pull request #2911 from wado-lang/ccr-f0010f7e-dmdgyw\n\nfix(compiler): run a Kiln generator on Windows",
+          "timestamp": "2026-12-06T12:12:24+09:00",
+          "tree_id": "f81ede484e6bf79d800fb0b0959b9d01088be643",
+          "url": "https://github.com/wado-lang/wado/commit/076204e9bd1ada29c50dea7dd9062c8e16651758"
+        },
+        "date": 1796528816780,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
