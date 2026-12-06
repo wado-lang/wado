@@ -123,6 +123,30 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
     record_pins(dir, run, Section::Packages, resolved, &read)
 }
 
+/// Record in the lock in `dir` what `wado fetch` resolved: its `packages`,
+/// read from `read`, and the generators it pinned, read from `read_generators`.
+///
+/// # Errors
+///
+/// As [`record_pins`].
+pub(crate) fn record_fetched(
+    dir: &Path,
+    packages: Vec<LockedPackage>,
+    read: &[LockedPackage],
+    generators: Vec<LockedPackage>,
+    read_generators: &[LockedPackage],
+) -> Result<(), String> {
+    let run = RunCache::new();
+    record_pins(dir, &run, Section::Packages, packages, read)?;
+    record_pins(
+        dir,
+        &run,
+        Section::BuildDependencies,
+        generators,
+        read_generators,
+    )
+}
+
 /// The lock ids of `packages`, for a warning.
 fn ids(packages: &[LockedPackage]) -> BTreeSet<String> {
     packages.iter().map(|p| p.id.clone()).collect()

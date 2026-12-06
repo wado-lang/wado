@@ -19,7 +19,7 @@ use crate::build_dep::{Generators, locked_generators, pull_generator, resolve_bu
 use crate::dep_component::pull_component;
 use crate::git::materialize_package;
 use crate::manifest::LockScope;
-use crate::update::{resolve_scope, scope_lock_pins};
+use crate::update::{record_fetched, resolve_scope, scope_lock_pins};
 use wado_host::sync::joined;
 use wado_lsp::host::discovery::{Disk, RootLock};
 use wado_manifest::{LockedPackage, Manifest};
@@ -107,35 +107,44 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     let locked = locked_generators(&RootLock::of(&scope.dir, &Disk));
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
     let generators = match fetch_generators(&manifests, &locked).await {
-        Ok(n) => n,
+        Ok(pins) => pins,
         Err(e) => {
             eprintln!("warning: skipping build-dependency pre-fetch: {e}");
-            0
+            Vec::new()
         }
     };
 
-    eprintln!("Fetched {} component(s)", count + generators);
-    Ok(())
+    eprintln!("Fetched {} component(s)", count + generators.len());
+    let read_generators: Vec<LockedPackage> = locked.into_values().collect();
+    record_fetched(
+        &scope.dir,
+        packages,
+        &pinned,
+        generators,
+        &read_generators,
+    )
+    .map_err(CliExit::error)
 }
 
 /// Resolve and pull the project's registry build-dependencies into the generator
-/// cache; returns the number pulled. Separated so `run` can treat a failure as a
-/// non-fatal warning.
+/// cache, answering the pin of each. Separated so `run` can treat a failure as
+/// a non-fatal warning.
 async fn fetch_generators(
     manifests: &[&Manifest],
     locked: &IndexMap<String, LockedPackage>,
-) -> Result<usize, String> {
-    let build_deps = resolve_build_dependencies(manifests, locked, Generators::All).await?;
-    for dep in &build_deps {
-        let path = pull_generator(dep).await?;
+) -> Result<Vec<LockedPackage>, String> {
+    let mut pins = Vec::new();
+    for dep in resolve_build_dependencies(manifests, locked, Generators::All).await? {
+        let path = pull_generator(&dep).await?;
         eprintln!(
             "Fetched {}@{} (generator) → {}",
             dep.coordinate,
             dep.version,
             path.display()
         );
+        pins.push(dep.pin().await?);
     }
-    Ok(build_deps.len())
+    Ok(pins)
 }
 
 /// Split a registry lock id `registry+<url>/<ns>:<pkg>` into its registry URL,

@@ -913,7 +913,8 @@ error.
 
 The `wado` command edits and reads the manifest and the lock file. `wado update`
 resolves the dependencies and writes `wado.lock`. `wado fetch` downloads what
-the lock file records. `wado publish` checks the rules in
+the lock file records, resolving what it does not pin as a build does, and
+records that in the lock as a build does. `wado publish` checks the rules in
 [Publishing](#publishing) and uploads each publishable world.
 
 These commands create what this chapter describes:

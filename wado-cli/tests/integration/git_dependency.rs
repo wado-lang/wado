@@ -595,6 +595,21 @@ fn a_members_build_resolves_for_the_whole_workspace() {
         .stdout("0.1.0\n");
 }
 
+/// `wado fetch` records in the lock what it resolved, so the build after it
+/// takes what it fetched.
+#[test]
+fn fetch_pins_what_it_fetched() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = greet_consumer(tmp.path());
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .arg("fetch")
+        .assert()
+        .success();
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains(&head(&tmp.path().join("greet"))), "{lock}");
+}
+
 /// A lock pin the manifest has moved past is pinned again, not used.
 #[test]
 fn a_pin_the_manifest_moved_past_is_pinned_again() {
