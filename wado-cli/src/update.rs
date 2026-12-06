@@ -45,7 +45,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
 }
 
 pub async fn run(_opts: UpdateOptions) -> Result<(), CliExit> {
-    let scope = LockScope::of_current_dir()?;
+    let scope = LockScope::of_current_dir().await?;
     let lock = resolve_lock(&scope).await.map_err(CliExit::error)?;
     let lock_path = scope.dir.join(LOCK_FILENAME);
     let _held = hold_lock_file(&scope.dir)
@@ -66,7 +66,7 @@ pub async fn run(_opts: UpdateOptions) -> Result<(), CliExit> {
 ///
 /// What resolving fails with.
 async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
-    let packages = resolve_scope(scope).await?;
+    let packages = resolve_scope(scope, &[]).await?;
     // Build-dependencies resolve fresh (empty lock) so a new published version
     // is picked up, then each is pinned with its integrity digest.
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
@@ -276,12 +276,35 @@ pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), Strin
     let Some(root) = nearest_manifest_dir(dir, &Disk) else {
         return Ok(());
     };
-    let lock_dir = unchecked_lock_dir(&root, &Disk);
-    refresh_scope_lock(&lock_dir, run).await?;
-    if has_member_lock(&lock_dir)? {
-        absorb_member_locks(&LockScope::at(lock_dir)?, run)?;
+    repair_scope_lock(&unchecked_lock_dir(&root, &Disk), run).await
+}
+
+/// [`refresh_lock`] for the lock in `lock_dir`.
+///
+/// # Errors
+///
+/// As [`refresh_lock`].
+pub(crate) async fn repair_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), String> {
+    refresh_scope_lock(lock_dir, run).await?;
+    if has_member_lock(lock_dir)? {
+        absorb_member_locks(&LockScope::at(lock_dir.to_path_buf())?, run)?;
     }
     Ok(())
+}
+
+/// The packages the lock in `lock_dir` pins, which [`repair_scope_lock`] has
+/// made one.
+///
+/// # Errors
+///
+/// The lock cannot be read, or is still not one.
+pub(crate) fn scope_lock_pins(lock_dir: &Path) -> Result<Vec<LockedPackage>, String> {
+    let path = lock_dir.join(LOCK_FILENAME);
+    match read_lock_state(&path)? {
+        LockState::Current(lock) | LockState::Migrated(lock) => Ok(lock.packages),
+        LockState::Absent => Ok(Vec::new()),
+        LockState::Unreadable(reason) => Err(format!("{}: {reason}", path.display())),
+    }
 }
 
 /// [`refresh_lock`]'s own part: the lock in `lock_dir`, migrated or written
@@ -323,19 +346,23 @@ async fn refresh_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), Strin
     Ok(())
 }
 
-/// Resolve every package of `scope` as one graph.
+/// Resolve every package of `scope` as one graph, keeping what is `pinned`
+/// where a solution can.
 ///
 /// # Errors
 ///
 /// What resolution fails with.
-pub(crate) async fn resolve_scope(scope: &LockScope) -> Result<Vec<LockedPackage>, String> {
+pub(crate) async fn resolve_scope(
+    scope: &LockScope,
+    pinned: &[LockedPackage],
+) -> Result<Vec<LockedPackage>, String> {
     let provider = FilesystemProvider::new(scope.dir.clone());
     let roots: Vec<(&Manifest, &str)> = scope
         .packages
         .iter()
         .map(|(relative, manifest)| (manifest, relative.as_str()))
         .collect();
-    wado_manifest::resolve_together(&roots, &provider)
+    wado_manifest::resolve_together(&roots, pinned, &provider)
         .await
         .map_err(|e| format!("resolving dependencies: {e}"))
 }

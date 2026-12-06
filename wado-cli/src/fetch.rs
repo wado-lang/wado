@@ -1,8 +1,8 @@
 //! `wado fetch` — download the project's dependencies.
 //!
-//! Resolves the dependency graph (like `wado update`, but without rewriting the
-//! lock), pulls each registry package's Component Model artifact, and checks
-//! out each git package with the submodules it reads.
+//! Resolves the dependency graph, keeping what the lock pins as a build keeps
+//! it, pulls each registry package's Component Model artifact, and checks out
+//! each git package with the submodules it reads.
 //!
 //! A registry dependency is a prebuilt component. At compile time the compiler
 //! resolves `use … from "ns:pkg"` to a fetched component and composes it in
@@ -22,7 +22,7 @@ use crate::cache::generator_path;
 use crate::dep_component::pull_component;
 use crate::git::materialize_package;
 use crate::manifest::LockScope;
-use crate::update::resolve_scope;
+use crate::update::{resolve_scope, scope_lock_pins};
 use wado_host::sync::joined;
 use wado_lsp::host::discovery::Disk;
 use wado_manifest::Manifest;
@@ -53,8 +53,11 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<FetchOptions, CliExit> {
 }
 
 pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
-    let scope = LockScope::of_current_dir()?;
-    let packages = resolve_scope(&scope).await.map_err(CliExit::error)?;
+    let scope = LockScope::of_current_dir().await?;
+    let pinned = scope_lock_pins(&scope.dir).map_err(CliExit::error)?;
+    let packages = resolve_scope(&scope, &pinned)
+        .await
+        .map_err(CliExit::error)?;
 
     let mut count = 0;
     for package in &packages {

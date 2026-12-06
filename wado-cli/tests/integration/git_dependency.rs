@@ -9,6 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use wado_manifest::dependency::git_lock_id;
+
 use crate::common::{wado_in, write_app, write_library};
 
 fn git(dir: &Path, args: &[&str]) {
@@ -150,7 +152,7 @@ fn a_lock_an_older_wado_wrote_is_migrated_with_its_pins() {
         .stdout(predicate::str::contains("hello from the locked commit"))
         .stderr(predicate::str::contains("migrated from an older wado"));
     let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
-    let expected_id = wado_manifest::dependency::git_lock_id(&url, None);
+    let expected_id = git_lock_id(&url, None);
     assert!(lock.contains(&format!("id = \"{expected_id}\"")), "{lock}");
     assert!(lock.contains(&format!("url = \"{url}\"")), "{lock}");
     assert!(lock.contains(&locked_sha), "{lock}");
@@ -343,7 +345,7 @@ fn run_a_member_with_its_own_lock(
         "[workspace]\nmembers = [\"app\"]\n",
     )
     .unwrap();
-    let id = wado_manifest::dependency::git_lock_id(&url, None);
+    let id = git_lock_id(&url, None);
     fs::write(
         app.join("wado.lock"),
         format!(
@@ -375,7 +377,7 @@ fn building_another_member_merges_a_members_lock() {
     let workspace = root.join("ws");
     let app = workspace.join("app");
     write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"main\" }}"));
-    let id = wado_manifest::dependency::git_lock_id(&url, None);
+    let id = git_lock_id(&url, None);
     fs::write(
         app.join("wado.lock"),
         format!(
@@ -472,6 +474,37 @@ fn printing_hello_of(specifier: &str) -> String {
         "use {{ println, Stdout }} from \"core:cli\";\nuse {{ hello }} from \"{specifier}\";\n\
          export fn run() with Stdout {{ println(hello()); }}\n"
     )
+}
+
+/// `wado fetch` warms the cache for the commit the lock pins, which the next
+/// build takes, not the one its branch has moved to since.
+#[test]
+fn fetch_takes_the_commit_the_lock_pins() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from the locked commit");
+    let locked_sha = head(&root.join("greet"));
+    let app = root.join("app");
+    write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"main\" }}"));
+    let wado = |command: &str| {
+        wado_in(&app)
+            .env("WADO_ROOT", root.join("wado-cache"))
+            .arg(command)
+            .assert()
+            .success()
+    };
+    wado("update");
+    commit_greeting(&root.join("greet"), "hello from a later commit");
+
+    let fetched = wado("fetch");
+    let stderr = String::from_utf8(fetched.get_output().stderr.clone()).unwrap();
+    let worktree = stderr
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("Fetched {url}@")))
+        .and_then(|rest| rest.split_once(" → "))
+        .map(|(_, worktree)| worktree.to_string())
+        .unwrap_or_else(|| panic!("{stderr}"));
+    assert_eq!(head(Path::new(&worktree)), locked_sha);
 }
 
 /// A lock pin the manifest has moved past is pinned again, not used.

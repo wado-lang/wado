@@ -17,7 +17,7 @@ use wado_path_pattern::PathPattern;
 use crate::args::CliExit;
 use crate::cache;
 use crate::run_cache::RunCache;
-use crate::update::absorb_member_locks;
+use crate::update::repair_scope_lock;
 
 /// A discovered manifest with its root directory.
 #[derive(Debug, Clone)]
@@ -76,7 +76,7 @@ pub fn discover(
 /// The workspace manifest cannot be read.
 fn package_dirs(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(match workspace_in(dir).map_err(|e| e.to_string())? {
-        Some(workspace) => workspace_member_dirs(dir, &workspace.workspace.members),
+        Some(workspace) => workspace_member_dirs(dir, &workspace.workspace.members)?,
         None => vec![dir.to_path_buf()],
     })
 }
@@ -106,14 +106,14 @@ pub(crate) struct LockScope {
 impl LockScope {
     /// The scope of the lock pinning the current directory, for a command that
     /// resolves it: its package's, warned about as any command warns, or, in a
-    /// workspace outside every member, the workspace's. A lock a member holds
-    /// of its own is merged into the scope's.
+    /// workspace outside every member, the workspace's. Its lock is repaired
+    /// as a build repairs it, a member's own merged in.
     ///
     /// # Errors
     ///
     /// Neither holds the current directory, a manifest of the scope cannot be
-    /// read, or a member's lock cannot be merged.
-    pub fn of_current_dir() -> Result<Self, CliExit> {
+    /// read, or the lock cannot be repaired.
+    pub async fn of_current_dir() -> Result<Self, CliExit> {
         let cwd = env::current_dir()
             .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
         let dir = match discover(&cwd, &Disk).map_err(CliExit::error)? {
@@ -127,9 +127,10 @@ impl LockScope {
                 .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?
                 .to_path_buf(),
         };
-        let scope = Self::at(dir).map_err(CliExit::error)?;
-        absorb_member_locks(&scope, &RunCache::new()).map_err(CliExit::error)?;
-        Ok(scope)
+        repair_scope_lock(&dir, &RunCache::new())
+            .await
+            .map_err(CliExit::error)?;
+        Self::at(dir).map_err(CliExit::error)
     }
 
     /// The scope of the lock in `dir`: the workspace there, or the package.
@@ -337,7 +338,15 @@ fn own_manifest_declares_license_slot(content: &str) -> bool {
 /// `wado.toml`. The walk enters only directories a pattern leads through,
 /// following symbolic links as `workspace_governs` reads a path, and never a
 /// directory its own path already passed through.
-pub(crate) fn workspace_member_dirs(root_dir: &Path, members: &[String]) -> Vec<PathBuf> {
+///
+/// # Errors
+///
+/// A directory the walk enters cannot be resolved or listed: the members it
+/// holds would be missed.
+pub(crate) fn workspace_member_dirs(
+    root_dir: &Path,
+    members: &[String],
+) -> Result<Vec<PathBuf>, String> {
     let patterns: Vec<PathPattern> = members
         .iter()
         .map(|m| PathPattern::parse(m).expect("a parsed workspace validated its members"))
@@ -349,17 +358,14 @@ pub(crate) fn workspace_member_dirs(root_dir: &Path, members: &[String]) -> Vec<
         if !patterns.iter().any(|p| p.may_match_below(&rel)) {
             continue;
         }
-        let Ok(canon) = fs::canonicalize(&dir) else {
-            continue;
-        };
+        let unlisted = |e: io::Error| format!("{}: {e}", dir.display());
+        let canon = fs::canonicalize(&dir).map_err(unlisted)?;
         if passed.contains(&canon) {
             continue;
         }
         let passed = Rc::new(passed.iter().cloned().chain([canon]).collect::<Vec<_>>());
-        let Ok(entries) = fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.filter_map(Result::ok) {
+        for entry in fs::read_dir(&dir).map_err(unlisted)? {
+            let entry = entry.map_err(unlisted)?;
             if !entry.path().is_dir() {
                 continue;
             }
@@ -373,7 +379,7 @@ pub(crate) fn workspace_member_dirs(root_dir: &Path, members: &[String]) -> Vec<
         }
     }
     dirs.sort();
-    dirs
+    Ok(dirs)
 }
 
 /// The kind of entry point to resolve, identified by the CM world it targets.
@@ -1063,7 +1069,7 @@ authors = ["Alice"]
             "[package]\nname = \"b\"\n",
         );
         fs::create_dir_all(tmp.path().join("packages/empty")).unwrap();
-        let dirs = workspace_member_dirs(tmp.path(), &["packages/*".to_string()]);
+        let dirs = workspace_member_dirs(tmp.path(), &["packages/*".to_string()]).unwrap();
         assert_eq!(
             dirs,
             vec![tmp.path().join("packages/a"), tmp.path().join("packages/b")]
@@ -1080,7 +1086,7 @@ authors = ["Alice"]
             &root.join("packages/a/wado.toml"),
             "[package]\nname = \"a\"\n",
         );
-        let dirs = workspace_member_dirs(&root, &["packages/*".to_string()]);
+        let dirs = workspace_member_dirs(&root, &["packages/*".to_string()]).unwrap();
         assert_eq!(dirs, vec![root.join("packages/a")]);
     }
 
@@ -1093,7 +1099,7 @@ authors = ["Alice"]
                 "[package]\nname = \"m\"\n",
             );
         }
-        let dirs = workspace_member_dirs(tmp.path(), &["packages/**".to_string()]);
+        let dirs = workspace_member_dirs(tmp.path(), &["packages/**".to_string()]).unwrap();
         assert_eq!(
             dirs,
             vec![
@@ -1117,7 +1123,7 @@ authors = ["Alice"]
         fs::create_dir_all(root.join("packages")).unwrap();
         std::os::unix::fs::symlink(root.join("shared/a"), root.join("packages/a")).unwrap();
         std::os::unix::fs::symlink(root, root.join("packages/loop")).unwrap();
-        let dirs = workspace_member_dirs(root, &["packages/**".to_string()]);
+        let dirs = workspace_member_dirs(root, &["packages/**".to_string()]).unwrap();
         assert_eq!(dirs, vec![root.join("packages/a")]);
     }
 
@@ -1135,7 +1141,7 @@ authors = ["Alice"]
         }
         std::os::unix::fs::symlink(root.join("shared"), root.join("a")).unwrap();
         std::os::unix::fs::symlink(root.join("shared"), root.join("b")).unwrap();
-        let dirs = workspace_member_dirs(root, &["a/x".to_string(), "b/y".to_string()]);
+        let dirs = workspace_member_dirs(root, &["a/x".to_string(), "b/y".to_string()]).unwrap();
         assert_eq!(dirs, vec![root.join("a/x"), root.join("b/y")]);
     }
 

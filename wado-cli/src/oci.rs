@@ -83,6 +83,16 @@ pub fn world_reference(
     ))
 }
 
+/// `reference`'s repository at the manifest `digest` names, which no later
+/// push to a tag moves.
+pub fn with_digest(reference: &Reference, digest: &str) -> Reference {
+    Reference::with_digest(
+        reference.registry().to_string(),
+        reference.repository().to_string(),
+        digest.to_string(),
+    )
+}
+
 /// List the image tags for a package's repository.
 pub async fn list_tags(reference: &Reference) -> anyhow::Result<Vec<String>> {
     let auth = auth(reference).await?;

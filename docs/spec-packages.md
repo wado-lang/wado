@@ -337,7 +337,12 @@ major version, one minor before `1.0.0`, one patch before `0.1.0`. Resolution
 groups the requirements on a package anywhere in the dependency graph by the
 range they fall in. In each group it picks the highest version that meets every
 requirement, and when none does, resolution fails and says which requirements
-conflict. Two groups resolve to two versions, which are two packages
+conflict. A release its source no longer holds, or whose own dependencies
+cannot resolve, such as a path that leaves its repository, is passed over for
+the others, the one a lock pins included. Where no other meets the
+requirements, resolution fails and says why each was passed over. A source
+that cannot be reached fails resolution: it says nothing of the release. Two
+groups resolve to two versions, which are two packages
 ([One Package, One Set of Types](#one-package-one-set-of-types)). This is how
 two `lib:` aliases depend on two major versions of one coordinate.
 
@@ -679,7 +684,8 @@ A git package's `id` is `git+<repository>#<directory>`, or `git+<repository>`
 for the package at the repository's root. `<repository>` names the repository
 however its URL is spelled: the host, lowercased, then the path, with no
 scheme, no `user@`, no trailing `/` and no trailing `.git`. The path keeps its
-letter case. A local repository is `file` followed by its absolute path. So
+letter case. A local repository is `file` followed by its absolute path,
+`.git` included, as `r` and `r.git` are two directories. So
 `https://GitHub.com/acme/mono.git` and `git@github.com:acme/mono` are one
 repository, `github.com/acme/mono`, and two dependencies naming one package
 there resolve to one entry. The packages a build selects must agree on its

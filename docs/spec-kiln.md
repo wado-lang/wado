@@ -332,10 +332,11 @@ used only at build time and apart from the program's `[dependencies]`:
 A generator named by a relative path needs no entry. The path names its entry
 module directly.
 
-The members of a workspace run one version of a generator: the newest that
-meets every member's requirement of it, which the workspace's lock pins.
-Requirements no one version meets are an error. A pin that no longer meets a
-requirement is resolved again.
+The members of a workspace run one version of a generator, which the
+workspace's lock pins. A pin that meets every member's requirement of it is
+kept, a newer release notwithstanding, until `wado update`. Where the lock pins
+none, or its pin no longer meets a requirement, the newest version that meets
+them all is taken. Requirements no one version meets are an error.
 
 A consumer whose generated code calls the generator's runtime library also lists
 the package under `[dependencies]` ([Runtime Libraries](#runtime-libraries)).

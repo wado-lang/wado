@@ -162,14 +162,14 @@ fn parse_git_url(url: &str) -> Option<String> {
 /// with the host lowercased, and no scheme, `user@`, trailing `.git` or
 /// trailing slash, so `https://GitHub.com/o/r.git` and `git@github.com:o/r`
 /// name one repository. The path keeps its case, which a host may tell apart.
-/// A local repository (`file://` or an absolute path) keeps its whole path.
+/// A local repository (`file://` or an absolute path) keeps its whole path,
+/// `.git` included: on disk `r` and `r.git` are two directories.
 /// `None` for a URL with no `host/path` shape.
 #[must_use]
 pub fn git_identity(url: &str) -> Option<String> {
     let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
     if url.starts_with("file://") || after_scheme.starts_with('/') {
-        let path = after_scheme.trim_end_matches('/').trim_suffix(".git");
-        return Some(format!("file{path}"));
+        return Some(format!("file{}", after_scheme.trim_end_matches('/')));
     }
     let relative = parse_git_url(url)?;
     let (host, path) = relative.split_once('/')?;
@@ -198,10 +198,14 @@ mod tests {
             git_identity("https://github.com/User/Router").as_deref(),
             Some("github.com/User/Router")
         );
-        assert_eq!(
-            git_identity("file:///tmp/t/acme/greet.git").as_deref(),
-            Some("file/tmp/t/acme/greet")
-        );
+        // A directory's name is all of it: `greet` and `greet.git` are two.
+        for url in ["file:///tmp/t/acme/greet.git", "/tmp/t/acme/greet.git/"] {
+            assert_eq!(
+                git_identity(url).as_deref(),
+                Some("file/tmp/t/acme/greet.git"),
+                "{url}"
+            );
+        }
         assert_eq!(git_identity("not a url"), None);
     }
 

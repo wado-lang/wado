@@ -255,12 +255,14 @@ pub async fn resolve_pinned(
 /// Resolve `roots` as one graph, so every package they reach takes one
 /// version: the members of a workspace, which one lock pins. Each root is a
 /// manifest and its directory, relative to the one the provider reads paths
-/// from.
+/// from. What is `pinned` stays where a solution can keep it, as
+/// [`resolve_pinned`] keeps it.
 pub async fn resolve_together(
     roots: &[(&Manifest, &str)],
+    pinned: &[LockedPackage],
     provider: &impl DependencyProvider,
 ) -> Result<Vec<LockedPackage>, ResolveError> {
-    resolve_graph(roots, &[], provider).await
+    resolve_graph(roots, pinned, provider).await
 }
 
 async fn resolve_graph(
@@ -1537,7 +1539,7 @@ json = { workspace = true }
                 provider.add_git_manifest(url, "c1", leaf_manifest("x", "1.0.0"));
                 provider.add_git_manifest(url, "c2", leaf_manifest("x", "2.0.0"));
             }
-            let err = resolve_together(&[(&a, "a"), (&b, "b")], &provider)
+            let err = resolve_together(&[(&a, "a"), (&b, "b")], &[], &provider)
                 .await
                 .unwrap_err();
             let message = err.to_string();
@@ -1549,7 +1551,7 @@ json = { workspace = true }
             );
 
             let c = manifest("lib:x", "git@github.com:acme/x.git", "main");
-            let locked = resolve_together(&[(&a, "a"), (&c, "c")], &provider)
+            let locked = resolve_together(&[(&a, "a"), (&c, "c")], &[], &provider)
                 .await
                 .unwrap();
             assert_eq!(locked.len(), 1, "one ref is no conflict");
@@ -2113,7 +2115,7 @@ default = "https://wa.dev"
             }
             let a = root(r#""ns:dep" = { version = "^1.0.0" }"#);
             let b = root(r#""ns:dep" = { version = "~1.1.0" }"#);
-            let locked = resolve_together(&[(&a, "a"), (&b, "b")], &provider)
+            let locked = resolve_together(&[(&a, "a"), (&b, "b")], &[], &provider)
                 .await
                 .unwrap();
             assert_eq!(locked.len(), 1, "{locked:?}");
@@ -2127,7 +2129,9 @@ default = "https://wa.dev"
             let mut provider = InMemoryDependencyProvider::new();
             provider.add_path_manifest("a/../shared", leaf_manifest("shared", "0.1.0"));
             let a = root(r#""acme:shared" = { path = "../shared" }"#);
-            let locked = resolve_together(&[(&a, "a")], &provider).await.unwrap();
+            let locked = resolve_together(&[(&a, "a")], &[], &provider)
+                .await
+                .unwrap();
             assert!(locked.is_empty(), "{locked:?}");
         });
     }
