@@ -5,7 +5,6 @@
 
 use super::OperandMode;
 use crate::hashmap::IndexSet;
-use crate::name::is_compiler_minted;
 use crate::tir::{
     CallArg, TirBlock, TirExpr, TirExprKind, TirMatchArm, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
@@ -108,8 +107,7 @@ fn read_through_shared(expr: &TirExpr, facts: &impl TirFacts) -> bool {
 }
 
 /// Whether `expr` reads what the source spells as a place: a place, or a field
-/// or dereference reify spells on the way to one. A local reify minted stands
-/// for an operand, and binding it took the operand already.
+/// or dereference reify spells on the way to one.
 fn names_place(expr: &TirExpr) -> bool {
     match &expr.kind {
         TirExprKind::FieldAccess { expr, .. }
@@ -117,7 +115,6 @@ fn names_place(expr: &TirExpr) -> bool {
             op: TirUnaryOp::Deref,
             expr,
         } => names_place(expr),
-        TirExprKind::Local { name, .. } => !is_compiler_minted(name),
         _ => is_place(expr),
     }
 }
@@ -226,26 +223,6 @@ impl<'f, F: TirFacts> TirModeWalk<'f, F> {
             taken: Consumed::default(),
             labels: Vec::new(),
         }
-    }
-
-    /// Record `expr` as taken. Taking a field takes from the aggregate holding
-    /// it, at the aggregate's own span: a spread reifies to its operand's
-    /// fields.
-    fn take(&mut self, expr: &TirExpr) {
-        if is_place(expr) && !names_place(expr) {
-            return;
-        }
-        if names_place(expr) {
-            let mut place = expr;
-            loop {
-                self.taken.places.insert(place.span);
-                let TirExprKind::FieldAccess { expr: base, .. } = &place.kind else {
-                    break;
-                };
-                place = base;
-            }
-        }
-        self.taken.values.insert(expr.span);
     }
 
     fn labeled(&mut self, label: &str, block: &TirBlock, mode: OperandMode) {
@@ -371,19 +348,11 @@ impl<'f, F: TirFacts> TirModeWalk<'f, F> {
             }
             _ => (expr, mode),
         };
-        // Reify spells nodes of their own at the source's spans; one that holds
-        // no affine value takes nothing the move check reads.
-        if mode == OperandMode::Consume
-            && self.facts.is_affine(inner.type_id)
-            && !is_adjustment(inner)
-        {
-            self.take(inner);
-        }
-        if let TirExprKind::TupleZip { expr: receiver } = &inner.kind
-            && names_place(receiver)
-            && self.facts.is_affine(receiver.type_id)
-        {
-            self.take(receiver);
+        if mode == OperandMode::Consume && !is_adjustment(inner) {
+            if names_place(inner) {
+                self.taken.places.insert(inner.span);
+            }
+            self.taken.values.insert(inner.span);
         }
         if is_place(inner) {
             let spelled = matches!(expr.kind, TirExprKind::Move { .. });
@@ -512,8 +481,7 @@ fn positions<'e>(expr: &'e TirExpr, facts: &impl TirFacts) -> Vec<(&'e TirExpr, 
         TirExprKind::TupleLiteral { elements } | TirExprKind::ArrayLiteral { elements } => {
             elements.iter().map(|el| (el, expected)).collect()
         }
-        // Its expansion moves each cell out of the receiver itself, which
-        // [`TirModeWalk::expr`] records as taken.
+        // Its expansion moves each cell out of the receiver itself.
         TirExprKind::TupleZip { expr } => vec![(&**expr, borrow)],
         TirExprKind::TupleLen { expr }
         | TirExprKind::VariantTag { expr }
