@@ -219,7 +219,7 @@ needs it.
 
 - [`wado-lang/wado-lang.github.io`](https://github.com/wado-lang/wado-lang.github.io) — the official site, wado-lang.org. A small CMS written in Wado turns its Markdown into the site. It also hosts the playground and examples that run Wado in a browser.
 - [`wado-lang/setup-wado`](https://github.com/wado-lang/setup-wado) — a GitHub Action that installs the `wado` CLI.
-- [`wado-lang/windrow`](https://github.com/wado-lang/windrow) — finds similar code fragments; written in Wado on the `package-gale-*` parsers. The `distill` skill uses it.
+- [`wado-lang/windrow`](https://github.com/wado-lang/windrow) — finds similar code fragments. It is written in Wado on Gale and the parsers built with it: `package-gale-rust`, `package-gale-dart` and `package-wado`. The `distill` skill uses it.
 
 ## Wasm and WASI
 

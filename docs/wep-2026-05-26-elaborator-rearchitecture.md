@@ -1152,7 +1152,7 @@ literals, which disagree in the ways copies do.
 | `--min-tokens 100`                      | 2      | `coercion.rs:97` and `:149`; `reify.rs:6005` and `:6105` |
 
 Measured with
-`wado run -O2 package-windrow/src/main.wado -- --cache build/windrow [--min-tokens 100] wado-compiler/src/elaborator`.
+`windrow --cache build/windrow [--min-tokens 100] wado-compiler/src/elaborator`.
 
 An impl block's frame (`elaborator.rs`) re-spells `is_real_type_param` inline
 twice, as `is_pack || !has_fn_bound()` behind a `fills_impl_slot` filter.
