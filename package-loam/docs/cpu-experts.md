@@ -115,13 +115,24 @@ trip per layer.
 ## Design
 
 1. Placement. The GPU pools stay as they are, under the eviction order the
-   replay ranks best. `WebGpuBackend` holds every expert of a shared pool's
-   layers in a `LinearArray64`, which `HeldExperts::pools` hands it at load,
-   and writes a slot from there rather than from the files.
-2. Choice per expert. A write costs the host about what computing the expert
-   does, and the expert then stays for the tokens after. A step of one token
-   writes the first 2 misses of a layer into slots and computes the rest on
-   the CPU; a longer step writes every miss.
+   replay ranks best. Without workers, `WebGpuBackend` holds every expert of a
+   shared pool's layers in a `LinearArray64`, which `HeldExperts::pools` hands
+   it at load, and writes a slot from there rather than from the files. With
+   workers, each holds its share of the rows instead, and a slot is written
+   from the files.
+2. Choice per expert. `HeldExperts::fetched` chooses by where the experts are
+   held. A step longer than one token writes every miss into slots in each
+   case.
+
+   | The experts the pools lack | A step of one token                          |
+   | -------------------------- | -------------------------------------------- |
+   | Held whole by the host     | writes the first 2 of a layer, computes rest |
+   | Held as rows by workers    | writes none, and the workers compute them    |
+   | Held only in the files     | writes every miss                            |
+
+   A write from host memory costs the host about what computing the expert
+   does, and the expert then stays for the tokens after. A write from the
+   files costs more, as the workers' rows in the measurements show.
 3. One layer. The host step answers slot -1 for an expert the pools lack.
    WebGPU's `Graph::expert_mixture` reads the layer's input rows and the
    picks' weights back, queues the held experts' products, computes the rest
@@ -191,7 +202,8 @@ whole experts would leave the rest idle. Each worker holds instead a share of
 every expert's rows, whole runs of 4, and every miss runs on all of them in two
 rounds: `up`'s rows through the SwiGLU, then `down`'s. The main instance joins
 the answers in the workers' order, so a token's output is one core's, bit for
-bit, whatever the worker count.
+bit, whatever the worker count. A step of one token writes no expert into a
+slot: the workers compute every miss.
 
 A request carries its rows, and an answer its values, as f32 in a
 `SharedBytes`: encoded as CBOR, a round of 6 workers took ten times as long. A
