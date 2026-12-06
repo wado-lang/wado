@@ -262,6 +262,64 @@ macro "inflate_head" : tactic => `(tactic| (
         h, decide_false, Bool.false_eq_true, ↓reduceIte, show min R0 (down (cntOf la lo n) 15) = R0 by omega]))
 
 set_option hygiene false in
+/-- What the code before the Kraft check needs of lengths not all zero. Needs
+`hpos` in the context. -/
+macro "inflate_facts" : tactic => `(tactic| (
+  have hc : ∀ k, cntOf la lo n k < 2 ^ 16 := fun k => by have := cntOf_le la lo n k; omega
+  have hM := down_le (cntOf la lo n) 15
+  have hlast := blk_last (cntOf la lo n) _ rfl hpos
+  have hM1 := (blk_spec (cntOf la lo n) (offOf (cntOf la lo n) 16 - 1) (by omega)).1
+  rw [hlast] at hM1
+  have hup := blk_first (cntOf la lo n) _ rfl hpos
+  have hb0 := (blk_spec (cntOf la lo n) 0 (by omega)).2.1))
+
+set_option hygiene false in
+/-- From the start to the Kraft check, for lengths not all zero. Needs what
+`inflate_facts` gives and `inflate_head` needs. -/
+macro "inflate_to_check" : tactic => `(tactic| (
+  inflate_head
+  refine runs_if_false (i32_ne_zero _ hM1 (by omega)) ?_
+  refine Runs.bind (Yields.runs (min_loop_yields (cntOf la lo n) _ 1 F _ _ hM1 (by omega) hc
+    (fun j _ hj => min_pass_yields _ _ j F _ (by omega) (by omega))) (fun _ _ => trivial)) ?_
+  rw [hup]
+  refine Runs.bind (Yields.runs (i32_max_yields (min R0 (down (cntOf la lo n) 15)) (blk (cntOf la lo n) 0)
+    F _ (by omega) (by omega)) (fun _ _ => trivial)) ?_))
+
+set_option hygiene false in
+/-- The offsets and the sort, after an accepted check, up to the choice of
+tables by `codetype`. Needs `hwa`, `hnw` and what `inflate_head` needs. -/
+macro "inflate_sort" : tactic => `(tactic| (
+  refine Runs.bind (Yields.runs (cntList_set (fun _ => 0) 1 0 F (by omega) _) (fun _ _ => trivial)) ?_
+  have e1 : (fun j => if j = 1 then 0 else 0) = offsAt (cntOf la lo n) 1 := by
+    funext k
+    simp only [offsAt]
+    split <;> split <;> first | rfl | (rcases (show k = 0 ∨ k = 1 by omega) with h | h <;> subst h <;> rfl)
+  refine Runs.bind (Yields.runs (loop_exits _ _
+    (fun j => (cntList (offsAt (cntOf la lo n) (j + 1)), Int32.ofNat (j + 1)))
+    14 F _ (by rw [e1]; rfl) (by omega)
+    (fun j hj => offs_pass_yields _ (j + 1) F _ (by omega) (by omega))
+    (offs_end_yields _ _ F _)) (fun _ _ => trivial)) ?_
+  refine Runs.bind (Yields.runs (loop_exits _ _
+    (fun i => (({ repr := workArr la lo (cntOf la lo n) wa0 i, used := Int32.ofNat nw } : L16),
+      cntList (sortOffs la lo (cntOf la lo n) i), Int32.ofNat i))
+    n F _ (by rw [sortOffs_zero]; rfl) (by omega)
+    (fun i hi => sort_pass_yields la wa0 nl lo n nw i F _ _ hla hnl hwa hnw (by omega) hi (by omega) (hl16 i hi)
+      (fun hz => by
+        have hb := pos_block la lo n i hi (by omega)
+        have := offOf_le (cntOf la lo n) (la[lo + i]!.toNat + 1) 16 (by have := hl16 i hi; omega)
+        simp only [pos] at hb
+        omega))
+    (sort_end_yields la nl lo n F _ _ _ (by omega))) (fun _ _ => trivial)) ?_
+  split
+  rename_i heq
+  cases heq
+  split
+  rename_i heq
+  cases heq
+  refine Runs.bind (Yields.runs (Yields.pure F (0 : Int32) _) (fun _ _ => trivial)) ?_
+  extract_lets))
+
+set_option hygiene false in
 /-- What follows the bound `enough`, the same for each `codetype`: the
 assertion, the main loop and the last entry's check. -/
 local macro "inflate_tail" : tactic => `(tactic| (
@@ -327,19 +385,13 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
       (Tbl P N (run (paramsOf ct R0 ts (cntOf la lo n) (workArr la lo (cntOf la lo n) wa0 n))
         (cntOf la lo n) (offOf (cntOf la lo n) 16)).tab Fr) := by
   -- Facts about the lengths, the sort and the code, before the code runs.
-  have hc : ∀ k, cntOf la lo n k < 2 ^ 16 := fun k => by have := cntOf_le la lo n k; omega
+  inflate_facts
   have hc16 : ∀ k, 16 ≤ k → cntOf la lo n k = 0 := by
     intro k hk
     by_cases h : 0 < cntOf la lo n k
     · obtain ⟨s, hs, hL, -⟩ := cntOf_hit la lo k 0 n h
       have := hl16 s hs; omega
     · omega
-  have hM := down_le (cntOf la lo n) 15
-  have hlast := blk_last (cntOf la lo n) _ rfl hpos
-  have hM1 := (blk_spec (cntOf la lo n) (offOf (cntOf la lo n) 16 - 1) (by omega)).1
-  rw [hlast] at hM1
-  have hup := blk_first (cntOf la lo n) _ rfl hpos
-  have hb0 := (blk_spec (cntOf la lo n) 0 (by omega)).2.1
   have hmn := offOf_cnt_le la lo n 16
   have hE := enough_ok ct R0 n _ hmn hpos hc16 hok hzero hcall
   have hRle : rootOf R0 (cntOf la lo n) ≤ 15 := by simp only [rootOf]; omega
@@ -363,13 +415,7 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
     fun i hi => sorted_at la wa0 lo n i (by omega) (by omega) (by rw [hwa]; omega)
   rw [hn'] at hE ⊢
   -- The count, the longest and shortest lengths, the check, the offsets and the sort.
-  inflate_head
-  refine runs_if_false (i32_ne_zero _ hM1 (by omega)) ?_
-  refine Runs.bind (Yields.runs (min_loop_yields (cntOf la lo n) _ 1 F _ _ hM1 (by omega) hc
-    (fun j _ hj => min_pass_yields _ _ j F _ (by omega) (by omega))) (fun _ _ => trivial)) ?_
-  rw [hup]
-  refine Runs.bind (Yields.runs (i32_max_yields (min R0 (down (cntOf la lo n) 15)) (blk (cntOf la lo n) 0)
-    F _ (by omega) (by omega)) (fun _ _ => trivial)) ?_
+  inflate_to_check
   refine Runs.bind (Yields.runs (kraft_loop_ok (cntOf la lo n) F default _ _ (by omega)
     ⟨fun a j hj ha => kraft_pass_yields _ a j F _ _ hj ha (hc _), fun _ => kraft_end_yields _ _ F _ _⟩ hok)
     (fun _ _ => trivial)) ?_
@@ -386,35 +432,7 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
   · simp only [Int.toNat_zero, i32_lit, gt_iff_lt, i32_lt 0 0 (by decide) (by decide), Nat.lt_irrefl, decide_false]
   refine Runs.bind (Yields.runs (Yields.pure F false _) (fun _ _ => trivial)) ?_
   refine runs_if_false rfl ?_
-  refine Runs.bind (Yields.runs (cntList_set (fun _ => 0) 1 0 F (by omega) _) (fun _ _ => trivial)) ?_
-  have e1 : (fun j => if j = 1 then 0 else 0) = offsAt (cntOf la lo n) 1 := by
-    funext k
-    simp only [offsAt]
-    split <;> split <;> first | rfl | (rcases (show k = 0 ∨ k = 1 by omega) with h | h <;> subst h <;> rfl)
-  refine Runs.bind (Yields.runs (loop_exits _ _
-    (fun j => (cntList (offsAt (cntOf la lo n) (j + 1)), Int32.ofNat (j + 1)))
-    14 F _ (by rw [e1]; rfl) (by omega)
-    (fun j hj => offs_pass_yields _ (j + 1) F _ (by omega) (by omega))
-    (offs_end_yields _ _ F _)) (fun _ _ => trivial)) ?_
-  refine Runs.bind (Yields.runs (loop_exits _ _
-    (fun i => (({ repr := workArr la lo (cntOf la lo n) wa0 i, used := Int32.ofNat nw } : L16),
-      cntList (sortOffs la lo (cntOf la lo n) i), Int32.ofNat i))
-    n F _ (by rw [sortOffs_zero]; rfl) (by omega)
-    (fun i hi => sort_pass_yields la wa0 nl lo n nw i F _ _ hla hnl hwa hnw (by omega) hi (by omega) (hl16 i hi)
-      (fun hz => by
-        have hb := pos_block la lo n i hi (by omega)
-        have := offOf_le (cntOf la lo n) (la[lo + i]!.toNat + 1) 16 (by have := hl16 i hi; omega)
-        simp only [pos] at hb
-        omega))
-    (sort_end_yields la nl lo n F _ _ _ (by omega))) (fun _ _ => trivial)) ?_
-  split
-  next _ _ _ heq =>
-  cases heq
-  split
-  next _ _ _ _ _ heq =>
-  cases heq
-  refine Runs.bind (Yields.runs (Yields.pure F (0 : Int32) _) (fun _ _ => trivial)) ?_
-  extract_lets
+  inflate_sort
   -- The tables and the bound `codetype` selects.
   rcases (show ct = 0 ∨ ct = 1 ∨ ct = 2 by omega) with hcc | hcc | hcc
   · refine runs_if_true (by subst hcc; rfl) ?_
