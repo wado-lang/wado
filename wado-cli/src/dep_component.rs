@@ -494,12 +494,7 @@ fn classify_specifier(spec: &str) -> Option<(&str, &str, Option<&str>)> {
 }
 
 /// Pull `coordinate` @ `version` from `registry_url` into the shared `~/wado/`
-/// cache, returning the absolute path. A version cached whole, its component
-/// and its digest, is reused without a re-pull. Otherwise the component is
-/// pulled by its digest, so the two describe one manifest: `integrity`, the
-/// digest the pin records, or else the one the tag names now. A component
-/// cached without its digest is pulled again: a digest names a manifest, and
-/// nothing here proves the cached bytes came from it.
+/// cache by [`pull_pinned`], returning the absolute path.
 pub async fn pull_component(
     registry_url: &str,
     coordinate: &str,
@@ -522,7 +517,9 @@ pub async fn pull_component(
 /// Make `out_path` hold the component `reference` names, pulled by its digest
 /// unless the cache holds it whole, and return that digest: `integrity` where
 /// a pin records one, else the one the tag names now. The digest is written
-/// last, so a component without one beside it was not cached whole.
+/// last, so a component without one beside it was not cached whole, and is
+/// pulled again: a digest names a manifest, and nothing proves the cached
+/// bytes came from it.
 ///
 /// # Errors
 ///

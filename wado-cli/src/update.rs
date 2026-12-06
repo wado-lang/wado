@@ -12,7 +12,7 @@ use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest};
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{locked_generators, resolve_build_dependencies};
+use crate::build_dep::{locked_generators, pin_build_dependencies};
 use crate::manifest::{LockScope, has_member_lock, hold_lock_file};
 use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
@@ -72,17 +72,7 @@ async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
     // Build-dependencies resolve fresh (empty lock) so a new published version
     // is picked up, then each is pinned with its integrity digest.
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
-    let resolved = resolve_build_dependencies(&manifests, &indexmap::IndexMap::new())
-        .await
-        .map_err(|e| format!("resolving build-dependencies: {e}"))?;
-    let mut build_dependencies: Vec<LockedPackage> = Vec::new();
-    for dep in &resolved {
-        let pin = dep
-            .pin()
-            .await
-            .map_err(|e| format!("resolving build-dependencies: {e}"))?;
-        build_dependencies.push(pin);
-    }
+    let build_dependencies = pin_build_dependencies(&manifests, &IndexMap::new()).await?;
 
     // A remote pin is dropped: the next build records what it reads then, as
     // only a build knows how far a Kiln probe reads.
@@ -237,28 +227,11 @@ pub(crate) async fn keep_generator_pins(
         .to_path_buf();
     let scope = LockScope::at(dir.clone())?;
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
-    let held = locked_generators(manifest_root, run);
-    let resolved = resolve_build_dependencies(&manifests, &held)
-        .await
-        .map_err(|e| format!("resolving build-dependencies: {e}"))?;
-    let mut pins = IndexMap::new();
-    for dep in &resolved {
-        let pin = dep
-            .pin()
-            .await
-            .map_err(|e| format!("resolving build-dependencies: {e}"))?;
-        pins.insert(pin.id.clone(), pin);
+    let pins = pin_build_dependencies(&manifests, &locked_generators(&lock)).await?;
+    if !pins.is_empty() {
+        record_pins(&dir, run, Section::BuildDependencies, pins.clone())?;
     }
-    if pins.is_empty() {
-        return Ok(pins);
-    }
-    record_pins(
-        &dir,
-        run,
-        Section::BuildDependencies,
-        pins.values().cloned().collect(),
-    )?;
-    Ok(pins)
+    Ok(pins.into_iter().map(|pin| (pin.id.clone(), pin)).collect())
 }
 
 /// What a lock file's text calls for.

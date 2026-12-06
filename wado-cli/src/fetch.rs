@@ -22,7 +22,7 @@ use crate::git::materialize_package;
 use crate::manifest::LockScope;
 use crate::update::{resolve_scope, scope_lock_pins};
 use wado_host::sync::joined;
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, RootLock};
 use wado_manifest::{LockedPackage, Manifest};
 
 #[derive(Debug)]
@@ -105,7 +105,7 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     // cannot be pre-fetched here (offline, missing registry) is a warning, not a
     // hard failure that would leave the just-fetched `[dependencies]` orphaned.
     // The `wado.lock` pin is preferred over a live version listing.
-    let locked = locked_generators(&scope.dir, &Disk);
+    let locked = locked_generators(&RootLock::of(&scope.dir, &Disk));
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
     let generators = match fetch_generators(&manifests, &locked).await {
         Ok(n) => n,

@@ -58,7 +58,6 @@ use crate::build_dep::{
     ResolvedBuildDep, locked_version, parse_requirements, parse_spec, pull_generator,
     resolve_generator_version,
 };
-use crate::cache::generator_path;
 use crate::compile::{KilnRun, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::inline_version_of;
@@ -74,7 +73,6 @@ use wado_host::kiln::driver::{
     generator_cycle,
 };
 use wado_host::sync::{joined, lock};
-use wado_manifest::cache::INTEGRITY_FILE;
 use wado_manifest::dependency::registry_lock_id;
 
 /// Compiled generator components, each named by the hash of its sources.
@@ -889,11 +887,9 @@ impl CliGeneratorProvider {
     /// A path build-dependency is rewritten to `LocalPath` before it reaches the
     /// provider, so a `Spec` here is always a registry entry.
     ///
-    /// The pulled component is cached under `build/kiln/generators/` keyed by the
-    /// resolved coordinate — the same location `wado fetch` pre-populates — so a
-    /// warm cache (or a fetched tree) short-circuits the registry round-trip. A
-    /// published version is immutable, so this is sound. `--no-cache` forces a
-    /// re-pull.
+    /// The component is pulled by its digest into the generator cache, keyed by
+    /// the resolved coordinate and version, which `wado fetch` pre-populates; a
+    /// version the cache holds whole is not pulled again.
     async fn resolve_spec(
         &self,
         spec: &wado_compiler::kiln::GeneratorSpec,
@@ -963,12 +959,7 @@ impl CliGeneratorProvider {
         let internal = |message| ProviderError::Internal {
             message: format!("kiln: {message}"),
         };
-        let path =
-            generator_path(&dep.registry_url, &dep.coordinate, &dep.version).map_err(internal)?;
-        if self.no_cache {
-            let _ = std::fs::remove_file(path.with_file_name(INTEGRITY_FILE));
-        }
-        pull_generator(&dep).await.map_err(internal)?;
+        let path = pull_generator(&dep).await.map_err(internal)?;
         let wasm = std::fs::read(&path)
             .map_err(|e| internal(format!("reading {}: {e}", path.display())))?;
         resolved_generator_from_wasm(wasm).map_err(|e| ProviderError::Internal {

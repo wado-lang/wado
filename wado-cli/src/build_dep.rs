@@ -11,10 +11,10 @@
 //! into the lock), `wado fetch` (pre-pull the generator component), and the Kiln
 //! provider (resolve `module: "ns:name"` at compile time).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use indexmap::IndexMap;
-use wado_lsp::host::discovery::{PackageFiles, RootLock};
+use wado_lsp::host::discovery::RootLock;
 
 use wado_manifest::dependency::registry_lock_id;
 use wado_manifest::{
@@ -215,6 +215,29 @@ pub async fn resolve_build_dependencies(
     Ok(out)
 }
 
+/// The lock entries of [`resolve_build_dependencies`]'s selections, each with
+/// the digest its pin records, else the one its tag names now.
+///
+/// # Errors
+///
+/// A build-dependency cannot be resolved, or the registry cannot say a digest.
+pub async fn pin_build_dependencies(
+    manifests: &[&Manifest],
+    locked: &IndexMap<String, LockedPackage>,
+) -> Result<Vec<LockedPackage>, String> {
+    let mut pins = Vec::new();
+    let resolving = async {
+        for dep in resolve_build_dependencies(manifests, locked).await? {
+            pins.push(dep.pin().await?);
+        }
+        Ok(())
+    };
+    resolving
+        .await
+        .map_err(|e: String| format!("resolving build-dependencies: {e}"))?;
+    Ok(pins)
+}
+
 /// Pull each resolved build-dependency's generator component, by its digest,
 /// into the shared `~/wado/` cache, the location the Kiln provider reads at
 /// compile time. Returns the number pulled.
@@ -244,14 +267,10 @@ pub async fn pull_generator(dep: &ResolvedBuildDep) -> Result<PathBuf, String> {
     Ok(out)
 }
 
-/// The generator pins (lock id -> pin) of the `wado.lock` pinning the
-/// project; none where it pins nothing or cannot be read.
+/// The generator pins (lock id -> pin) of `lock`; none where it pins nothing
+/// or cannot be read.
 #[must_use]
-pub fn locked_generators(
-    manifest_root: &Path,
-    files: &dyn PackageFiles,
-) -> IndexMap<String, LockedPackage> {
-    let lock = RootLock::of(manifest_root, files);
+pub fn locked_generators(lock: &RootLock) -> IndexMap<String, LockedPackage> {
     let Ok(Some(lock)) = lock.get() else {
         return IndexMap::new();
     };
@@ -295,7 +314,7 @@ mod tests {
              deps = []\n",
         )
         .unwrap();
-        let pins = locked_generators(dir.path(), &Disk);
+        let pins = locked_generators(&RootLock::of(dir.path(), &Disk));
         let pin = &pins["registry+oci://ghcr.io/wado-lang:gale"];
         assert_eq!(
             (pin.version.as_str(), pin.integrity.as_deref()),
