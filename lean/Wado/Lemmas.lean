@@ -265,6 +265,17 @@ theorem i32_and_one (n : Nat) :
     Int32.ofNat n &&& Int32.ofNat 1 = Int32.ofNat (n % 2) :=
   i32_and_low n 1 (by decide)
 
+theorem i32_xor (a b : Nat) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    Int32.ofNat a ^^^ Int32.ofNat b = Int32.ofNat (a ^^^ b) := by
+  apply Int32.toBitVec_inj.mp
+  rw [Int32.toBitVec_xor,
+    show (Int32.ofNat a).toBitVec = BitVec.ofNat 32 a from rfl,
+    show (Int32.ofNat b).toBitVec = BitVec.ofNat 32 b from rfl,
+    show (Int32.ofNat (a ^^^ b)).toBitVec = BitVec.ofNat 32 (a ^^^ b) from rfl]
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_xor, BitVec.toNat_ofNat, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb,
+    Nat.mod_eq_of_lt (Nat.xor_lt_two_pow ha hb)]
+
 theorem u32_add (a b : Nat) : UInt32.ofNat a + UInt32.ofNat b = UInt32.ofNat (a + b) :=
   (UInt32.ofNat_add a b).symm
 
@@ -613,16 +624,71 @@ theorem store_runs [Bits α] (addr : Int32) (v : α) (F : Nat) (P : Mem → Prop
   obtain ⟨mem', e, h⟩ := Builtin.store_ok addr v mem F (hin mem hm).1 (hin mem hm).2
   exact ⟨mem', e, mem, hm, h⟩
 
-/-- A byte range a store missed holds what it held. -/
-theorem Holds.stored {P lo hi a w n : Nat} {data : ByteArray} {mem mem' : Mem} (hs : Stored a w n mem mem')
+/-- `mem'` is `mem` with at most the `w` bytes from `a` changed. -/
+def Touched (a w : Nat) (mem mem' : Mem) : Prop :=
+  mem'.bytes.size = mem.bytes.size ∧ mem'.written.size = mem.written.size ∧
+    mem'.blocks = mem.blocks ∧ mem'.globals = mem.globals ∧ mem'.cells = mem.cells ∧
+    ∀ j, ¬ (a ≤ j ∧ j < a + w) → mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]!
+
+theorem Stored.touched {a w n : Nat} {mem mem' : Mem} (hs : Stored a w n mem mem') : Touched a w mem mem' := by
+  obtain ⟨h1, h2, h3, h4, h5, hj⟩ := hs
+  refine ⟨h1, h2, h3, h4, h5, fun j hn => ?_⟩
+  have := hj j
+  simp only [hn, ↓reduceIte] at this
+  exact this
+
+/-- A byte range a write missed holds what it held. -/
+theorem Holds.touched {P lo hi a w : Nat} {data : ByteArray} {mem mem' : Mem} (hs : Touched a w mem mem')
     (hd : a + w ≤ P + lo ∨ P + hi ≤ a) (h : Holds P data lo hi mem) : Holds P data lo hi mem' := by
   obtain ⟨hsz, -, -, -, -, hj⟩ := hs
   obtain ⟨h1, h2, h3⟩ := h
   refine ⟨hsz ▸ h1, h2, fun k hk1 hk2 => ?_⟩
-  have := hj (P + k)
-  simp only [show ¬ (a ≤ P + k ∧ P + k < a + w) by omega, ↓reduceIte] at this
-  rw [this.1, this.2]
+  rw [(hj (P + k) (by omega)).1, (hj (P + k) (by omega)).2]
   exact h3 k hk1 hk2
+
+theorem Holds.stored {P lo hi a w n : Nat} {data : ByteArray} {mem mem' : Mem} (hs : Stored a w n mem mem')
+    (hd : a + w ≤ P + lo ∨ P + hi ≤ a) (h : Holds P data lo hi mem) : Holds P data lo hi mem' :=
+  h.touched hs.touched hd
+
+theorem extract_get! (data : ByteArray) (q n k : Nat) (hq : q + n ≤ data.size) (hk : k < n) :
+    (data.extract q (q + n))[k]! = data[q + k]! := by
+  rw [getElem!_pos _ k (by rw [ByteArray.size_extract]; omega), ByteArray.getElem_extract,
+    getElem!_pos data (q + k) (by omega)]
+
+/-- `memory_copy` of `n` bytes of `data` from `S + q` to `D` leaves them at
+`D`, and touches nothing else. -/
+theorem copy_runs (D S q n F : Nat) (data : ByteArray) (P : Mem → Prop)
+    (hP : ∀ mem, P mem → Holds S data 0 data.size mem ∧ D + n ≤ mem.bytes.size ∧ D + n ≤ mem.written.size)
+    (hq : q + n ≤ data.size) (hS : S + data.size < 2 ^ 32) (hD : D + n < 2 ^ 32) :
+    Runs F (Builtin.memory_copy (Int32.ofNat D) (Int32.ofNat (S + q)) (Int32.ofNat n)) ()
+      P (fun mem' => ∃ mem, P mem ∧ Touched D n mem mem' ∧ Holds D (data.extract q (q + n)) 0 n mem') := by
+  intro mem hm
+  obtain ⟨⟨hs1, hs2, hs3⟩, hd1, hd2⟩ := hP mem hm
+  have aD : address (Int32.ofNat D) = D := Nat.mod_eq_of_lt (by omega)
+  have aN : address (Int32.ofNat n) = n := Nat.mod_eq_of_lt (by omega)
+  have aS : address (Int32.ofNat (S + q)) = S + q := Nat.mod_eq_of_lt (by omega)
+  have hws : n = 0 ∨ S + q + n ≤ mem.written.size := by
+    rcases Nat.eq_zero_or_pos n with h | h
+    · exact .inl h
+    · refine .inr (Nat.le_of_not_lt fun hn => ?_)
+      have := (hs3 (q + n - 1) (Nat.zero_le _) (by omega)).2
+      rw [getElem!_neg _ _ (by omega)] at this
+      exact absurd this (by decide)
+  obtain ⟨mem', e, m1, m2, m3, m4, m5, hj⟩ := Builtin.memory_copy_ok (Int32.ofNat D)
+    (Int32.ofNat (S + q)) (Int32.ofNat n) mem F (by rw [aD, aN]; exact hd1)
+    (by rw [aS, aN]; omega) (by rw [aD, aN]; exact hd2) (by rw [aS, aN]; exact hws)
+  refine ⟨mem', e, mem, hm, ⟨m1, m2, m3, m4, m5, fun j hn => ?_⟩, by omega, by omega, fun k _ hk => ?_⟩
+  · have := hj j
+    rw [aD, aN] at this
+    simp only [hn, ↓reduceIte] at this
+    exact this
+  · have := hj (D + k)
+    rw [aD, aN, aS] at this
+    simp only [show D ≤ D + k ∧ D + k < D + n by omega, and_self, ↓reduceIte, show D + k - D = k by omega,
+      Nat.add_assoc] at this
+    rw [this.1, this.2, extract_get! data q n k hq hk, (hs3 (q + k) (Nat.zero_le _) (by omega)).1,
+      (hs3 (q + k) (Nat.zero_le _) (by omega)).2]
+    exact ⟨rfl, rfl⟩
 
 /-- Linear memory holds the 32-bit word `v`, least significant byte first and
 written, at `P + 4 * k` for each `k` that `f` maps to some `v`. -/

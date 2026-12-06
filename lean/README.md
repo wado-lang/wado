@@ -88,6 +88,8 @@ the RFCs are the standard instead:
   reads a symbol from that table as `Huffman.decode` does.
   `TranslatedInflateOutput.lean` proves the translated `Output` appends a
   literal as `emit` does and a match as `copyBack` does.
+  `TranslatedInflateStored.lean` proves the translated `inflate_stored` is the
+  spec's `stored`.
 
 ### Running
 
@@ -127,7 +129,8 @@ whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
 `TranslatedCrc32.lean`, `TranslatedCrc32Combine.lean`,
 `TranslatedInflateBits.lean`, the `TranslatedInflateTable` files,
-`TranslatedInflateDecode.lean` and `TranslatedInflateOutput.lean`, whose
+`TranslatedInflateDecode.lean`, `TranslatedInflateOutput.lean` and
+`TranslatedInflateStored.lean`, whose
 proofs fail to build if the translation stops matching them.
 
 ### What is proved
@@ -281,6 +284,15 @@ proofs fail to build if the translation stops matching them.
   the window fails in both. `literal_full` and `copy_match_full`: output past
   `max` fails with `OutputExceedsMax`, which the spec has no counterpart of.
   The proofs use only Lean's standard axioms.
+- `TranslatedInflateStored`: from a bit buffer of under 40 bits (`b < 40`, the
+  most `assert state.bits == 0` allows), the translated `inflate_stored` does
+  what `stored` does. `stored_ok`: where the spec appends a block within `max`,
+  the translation copies the same bytes past the output from the input, given
+  room for them in the output's block (`reserve` then grows nothing), and
+  leaves the bit buffer empty at the spec's position. `stored_err`: where the
+  spec fails, the translation fails before writing; where the spec's output
+  passes `max`, it fails with `OutputExceedsMax`. The proofs use only Lean's
+  standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -360,6 +372,10 @@ the Lean decoder by a factor of three.
   - [x] `decode` and `Output` equal the spec's decode, emit and copy, over
     complete codes
   - [ ] `decode` over the one-code distance table fails where the spec does
-  - [ ] Stored blocks, dynamic tables, `inflate_codes` and `inflate_fast`
+  - [ ] Blocks equal the spec's, given room in the output's block
+    - [x] Stored blocks
+    - [ ] `inflate_codes` and `inflate_fast`
+    - [ ] Dynamic tables
+  - [ ] `Output::reserve` grows the output's block without moving what it holds
   - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
