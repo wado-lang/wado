@@ -372,7 +372,9 @@ async fn resolve_graph(
         .map_err(|err| solve_error(err, &crawl.unusable))?;
     let selected: BTreeMap<String, Candidate> =
         solution.into_iter().filter(|(id, _)| id != ROOT).collect();
-
+    if let Some(moved) = crawl.digest_moved(&selected) {
+        return Err(moved);
+    }
     Ok(crawl.to_locked(&selected, &nondev_roots))
 }
 
@@ -811,6 +813,28 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         None
     }
 
+    /// A registry package `selected` at its locked version, whose tag now names
+    /// another digest than the lock records.
+    fn digest_moved(&self, selected: &BTreeMap<String, Candidate>) -> Option<ResolveError> {
+        selected.iter().find_map(|(id, candidate)| {
+            let Pin {
+                version,
+                integrity: Some(locked),
+                ..
+            } = self.pins.get(id)?
+            else {
+                return None;
+            };
+            let now = self.data[id][candidate].integrity.as_ref()?;
+            (version == candidate.version() && locked != now).then(|| ResolveError::DigestMoved {
+                id: id.clone(),
+                version: version.to_string(),
+                locked: locked.clone(),
+                now: now.clone(),
+            })
+        })
+    }
+
     /// Fetch one `(id, candidate)`'s manifest and record its edges + lock facts.
     async fn fetch_verdata(
         &mut self,
@@ -825,21 +849,6 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     .fetch_registry_package(&url, &package, candidate.version())
                     .await
                     .map_err(ResolveError::Provider)?;
-                if let Some(Pin {
-                    version,
-                    integrity: Some(locked),
-                    ..
-                }) = self.pins.get(id)
-                    && version == candidate.version()
-                    && *locked != info.integrity
-                {
-                    return Err(ResolveError::DigestMoved {
-                        id: id.to_string(),
-                        version: version.to_string(),
-                        locked: locked.clone(),
-                        now: info.integrity,
-                    });
-                }
                 let edges = self
                     .expand(
                         &info.manifest.dependencies,
@@ -1124,7 +1133,7 @@ fn path_cycle(takes: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>>
 }
 
 fn join_base(base: &str, path: &str) -> String {
-    if base.is_empty() {
+    if base.is_empty() || crate::manifest::is_absolute(path) {
         path.to_string()
     } else {
         format!("{}/{path}", base.trim_end_matches('/'))
@@ -1323,6 +1332,45 @@ default = "https://wa.dev"
                 .await
                 .unwrap_err();
             assert_matches!(err, ResolveError::DigestMoved { .. });
+        });
+    }
+
+    #[test]
+    fn a_moved_digest_of_a_version_no_solution_keeps_does_not_fail() {
+        block_on(async {
+            let manifest = root(
+                "\"ns:a\" = { version = \"latest\" }\n\"ns:b\" = { version = \"latest\" }\n",
+            );
+            let mut provider = InMemoryDependencyProvider::new();
+            for v in ["1.0.0", "2.0.0"] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    "ns:a",
+                    Version::parse(v).unwrap(),
+                    leaf_info("a", v, &format!("sha256:a{}", &v[..1])),
+                );
+            }
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:b",
+                Version::parse("1.0.0").unwrap(),
+                RegistryPackageInfo {
+                    manifest: "[package]\nnamespace = \"acme\"\nname = \"b\"\nversion = \"1.0.0\"\n\n\
+                               [registries]\ndefault = \"https://wa.dev\"\n\n\
+                               [dependencies]\n\"ns:a\" = { version = \"^2.0.0\" }\n"
+                        .parse()
+                        .unwrap(),
+                    integrity: "sha256:b1".to_string(),
+                },
+            );
+            let moved = LockedPackage::registry(
+                "registry+https://wa.dev/ns:a".to_string(),
+                "1.0.0".to_string(),
+                "sha256:before".to_string(),
+            );
+            let locked = resolve_pinned(&manifest, &[moved], &provider).await.unwrap();
+            let a = locked.iter().find(|p| p.id.ends_with("ns:a")).unwrap();
+            assert_eq!(a.version, "2.0.0");
         });
     }
 
@@ -1602,6 +1650,30 @@ default = "https://wa.dev"
             );
             let locked = resolve(&manifest, &provider).await.unwrap();
             assert_eq!(locked.len(), 1, "{locked:?}");
+            assert_eq!(locked[0].id, "registry+https://wa.dev/ns:dep");
+        });
+    }
+
+    #[test]
+    fn an_absolute_path_dependency_of_a_member_is_not_rebased() {
+        block_on(async {
+            let member = root("\"lib:shared\" = { path = \"/opt/shared\" }\n");
+            let shared: Manifest = "[package]\nnamespace = \"acme\"\nname = \"shared\"\n\
+                                    version = \"0.1.0\"\n\n[registries]\ndefault = \"https://wa.dev\"\n\n\
+                                    [dependencies]\n\"ns:dep\" = { version = \"^1.0.0\" }\n"
+                .parse()
+                .unwrap();
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_path_manifest("/opt/shared", shared);
+            provider.add_registry_package(
+                "https://wa.dev",
+                "ns:dep",
+                Version::parse("1.0.0").unwrap(),
+                leaf_info("dep", "1.0.0", "sha256:d"),
+            );
+            let locked = resolve_together(&[(&member, "member")], &[], &provider)
+                .await
+                .unwrap();
             assert_eq!(locked[0].id, "registry+https://wa.dev/ns:dep");
         });
     }

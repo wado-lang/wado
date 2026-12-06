@@ -1168,14 +1168,19 @@ pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), Manife
             directory: directory.to_string(),
         });
     }
-    let absolute = directory.starts_with('/') || directory.as_bytes().get(1) == Some(&b':');
-    if absolute || directory.split('/').any(|segment| segment == "..") {
+    if is_absolute(directory) || directory.split('/').any(|segment| segment == "..") {
         return Err(ManifestError::GitDirectoryOutsideRepository {
             dep_name: dep_name.to_string(),
             directory: directory.to_string(),
         });
     }
     Ok(())
+}
+
+/// Whether `path` names a place on its own, a POSIX root or a Windows drive,
+/// rather than one relative to the manifest declaring it.
+pub(crate) fn is_absolute(path: &str) -> bool {
+    path.starts_with('/') || path.as_bytes().get(1) == Some(&b':')
 }
 
 // `package` is the resolved identity: the `package` field, or the key itself
