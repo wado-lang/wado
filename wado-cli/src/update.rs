@@ -516,10 +516,7 @@ pub(crate) async fn resolve_scope(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-
-    use crate::fingerprint::{Input, InputKey};
-    use wado_lsp::host::discovery::absolutize;
+    use crate::fingerprint::Input;
 
     // A lock is written only once the scope's members are found: a workspace
     // whose members cannot be listed leaves an older wado's lock as it was.
@@ -663,62 +660,47 @@ mod tests {
     #[test]
     fn a_build_records_reading_every_member_a_generator_pin_answers_to() {
         let tmp = tempfile::tempdir().unwrap();
-        let ws = tmp.path();
-        fs::write(
-            ws.join("wado-workspace.toml"),
-            "[workspace]\nmembers = [\"*\"]\n",
-        )
-        .unwrap();
-        for member in ["a", "b"] {
-            fs::create_dir(ws.join(member)).unwrap();
-            fs::write(
-                ws.join(member).join("wado.toml"),
-                format!(
-                    "[package]\nnamespace = \"acme\"\nname = \"{member}\"\nversion = \"0.1.0\"\n"
-                ),
-            )
-            .unwrap();
-        }
-        let run = RunCache::new().scoped();
-        futures::executor::block_on(keep_generator_pins(&ws.join("a"), &run, &BTreeSet::new()))
-            .unwrap();
-        let reads = run.reads().expect("tracked");
-        for read in ["wado-workspace.toml", "b/wado.toml"] {
-            let path: PathBuf = absolutize(&ws.join(read)).components().collect();
-            assert!(
-                reads
-                    .iter()
-                    .any(|input| matches!(input.key(), InputKey::File(p, None) if p == path)),
-                "{read} not among {reads:?}"
-            );
-        }
+        write_member(tmp.path(), "a", "0.1.0");
+        write_member(tmp.path(), "b", "0.1.0");
+        let reads = generator_pin_reads(tmp.path());
+        write_member(tmp.path(), "b", "0.2.0");
+        assert!(!reads.iter().all(Input::unchanged), "{reads:?}");
     }
 
     #[test]
     fn a_member_a_glob_newly_matches_changes_what_a_build_read() {
         let tmp = tempfile::tempdir().unwrap();
-        let ws = tmp.path();
-        let member = |name: &str| {
-            fs::create_dir(ws.join(name)).unwrap();
-            fs::write(
-                ws.join(name).join("wado.toml"),
-                format!("[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\n"),
-            )
-            .unwrap();
-        };
+        write_member(tmp.path(), "a", "0.1.0");
+        let reads = generator_pin_reads(tmp.path());
+        write_member(tmp.path(), "b", "0.1.0");
+        assert!(!reads.iter().all(Input::unchanged), "{reads:?}");
+    }
+
+    /// Write member `name` of a workspace in `ws` that takes every directory.
+    fn write_member(ws: &Path, name: &str, version: &str) {
         fs::write(
             ws.join("wado-workspace.toml"),
             "[workspace]\nmembers = [\"*\"]\n",
         )
         .unwrap();
-        member("a");
+        fs::create_dir_all(ws.join(name)).unwrap();
+        fs::write(
+            ws.join(name).join("wado.toml"),
+            format!(
+                "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"{version}\"\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    /// What keeping member `a`'s generator pins read, each input as it holds now.
+    fn generator_pin_reads(ws: &Path) -> Vec<Input> {
         let run = RunCache::new().scoped();
         futures::executor::block_on(keep_generator_pins(&ws.join("a"), &run, &BTreeSet::new()))
             .unwrap();
         let reads = run.reads().expect("tracked");
         assert!(reads.iter().all(Input::unchanged), "{reads:?}");
-        member("b");
-        assert!(!reads.iter().all(Input::unchanged), "{reads:?}");
+        reads
     }
 
     #[test]
