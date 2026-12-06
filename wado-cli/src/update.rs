@@ -58,6 +58,21 @@ pub async fn run(_opts: UpdateOptions) -> Result<(), CliExit> {
 ///
 /// What resolving or writing fails with.
 pub(crate) async fn write_lock(scope: &LockScope) -> Result<(PathBuf, usize), String> {
+    let lock = resolve_lock(scope).await?;
+    let lock_path = scope.lock_path();
+    let count = lock.packages.len() + lock.build_dependencies.len();
+    let _held = hold_lock_file(&scope.dir).map_err(|e| format!("holding wado.lock: {e}"))?;
+    write_atomic(&lock_path, lock.to_toml().as_bytes())
+        .map_err(|e| format!("writing wado.lock: {e}"))?;
+    Ok((lock_path, count))
+}
+
+/// The lock `scope` resolves to afresh.
+///
+/// # Errors
+///
+/// What resolving fails with.
+async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
     let packages = resolve_scope(scope).await?;
     // Build-dependencies resolve fresh (empty lock) so a new published version
     // is picked up, then each is pinned with its integrity digest.
@@ -81,19 +96,22 @@ pub(crate) async fn write_lock(scope: &LockScope) -> Result<(PathBuf, usize), St
         }
     }
 
-    let lock_path = scope.lock_path();
-    let count = packages.len() + build_dependencies.len();
     // A remote pin is dropped: the next build records what it reads then, as
     // only a build knows how far a Kiln probe reads.
-    let lock = LockFile {
+    Ok(LockFile {
         packages,
         build_dependencies,
         ..scope.empty_lock()
-    };
-    let _held = hold_lock_file(&scope.dir).map_err(|e| format!("holding wado.lock: {e}"))?;
-    write_atomic(&lock_path, lock.to_toml().as_bytes())
-        .map_err(|e| format!("writing wado.lock: {e}"))?;
-    Ok((lock_path, count))
+    })
+}
+
+/// Write `lock` to `path`, which the caller holds, recording it as what `run`
+/// later reads there.
+fn write_held(path: &Path, lock: &LockFile, run: &RunCache) -> Result<(), String> {
+    let text = lock.to_toml();
+    write_atomic(path, text.as_bytes()).map_err(|e| format!("writing {}: {e}", path.display()))?;
+    run.observe_written(path, text.as_bytes());
+    Ok(())
 }
 
 /// Record in the lock file each package `lock`'s build resolved afresh that it
@@ -143,59 +161,91 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
     if added.is_empty() {
         return Ok(());
     }
-    let text = file.to_toml();
-    write_atomic(&path, text.as_bytes()).map_err(|e| format!("writing wado.lock: {e}"))?;
-    run.observe_written(&path, text.as_bytes());
+    write_held(&path, &file, run)?;
     eprintln!(
-        "warning: refreshed {}: pinned {:?}, which `wado update` does not reach",
+        "warning: refreshed {}: pinned {:?}, which it did not pin yet",
         path.display(),
         ids(&added)
     );
     Ok(())
 }
 
+/// What a lock file's text calls for.
+enum LockState {
+    Current,
+    Migrated(LockFile),
+    /// Not a lock: a merge conflict or a hand edit leaves one.
+    Unreadable(String),
+}
+
+/// Read the lock at `path`; `Current` where there is none.
+///
+/// # Errors
+///
+/// The file cannot be read for a reason other than its content.
+fn read_lock_state(path: &Path) -> Result<LockState, String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LockState::Current),
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+            return Ok(LockState::Unreadable(e.to_string()));
+        }
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    Ok(match LockFile::parse_migrating(&text) {
+        Ok((_, false)) => LockState::Current,
+        Ok((lock, true)) => LockState::Migrated(lock),
+        Err(e) => LockState::Unreadable(e.to_string()),
+    })
+}
+
 /// Refresh the lock pinning the package that holds `dir`, warning that it did,
-/// where an older wado wrote it or it cannot be read.
+/// where an older wado wrote it or its content is not a lock.
 ///
 /// What an older wado wrote is written back as migrated, pins and all. One
-/// that cannot be read is written afresh, best effort: a merge conflict or a
-/// hand edit leaves one, and its remote pins are recorded again by what the
-/// next build reads. Where the dependencies cannot be resolved, the lock is
-/// removed, since it pinned nothing a build could read.
+/// that is not a lock is written afresh, best effort, and its remote pins are
+/// recorded again by what the next build reads. Where the dependencies cannot
+/// be resolved, the lock is removed, since it pinned nothing a build could
+/// read. The lock is held from the read that decides to the write, so a
+/// concurrent build's refresh is read, not overwritten.
 ///
 /// # Errors
 ///
 /// The lock's place or its packages cannot be read, or the lock cannot be
-/// written or removed.
-pub(crate) async fn refresh_lock(dir: &Path) -> Result<(), String> {
+/// held, read, written or removed.
+pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), String> {
     let Some(root) = nearest_manifest_dir(dir, &Disk) else {
         return Ok(());
     };
     let lock_dir = lock_dir(&root, &Disk)?;
     let path = lock_dir.join(LOCK_FILENAME);
-    let reason = match fs::read_to_string(&path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => e.to_string(),
-        Ok(text) => match LockFile::parse_migrating(&text) {
-            Ok((_, false)) => return Ok(()),
-            Ok((lock, true)) => {
-                let _held = hold_lock_file(&lock_dir)?;
-                write_atomic(&path, lock.to_toml().as_bytes())
-                    .map_err(|e| format!("writing {}: {e}", path.display()))?;
-                eprintln!(
-                    "warning: refreshed {} (migrated from an older wado)",
-                    path.display()
-                );
-                return Ok(());
-            }
-            Err(e) => e.to_string(),
-        },
+    if matches!(read_lock_state(&path)?, LockState::Current) {
+        return Ok(());
+    }
+    let _held = hold_lock_file(&lock_dir)?;
+    let reason = match read_lock_state(&path)? {
+        LockState::Current => return Ok(()),
+        LockState::Migrated(lock) => {
+            write_held(&path, &lock, run)?;
+            eprintln!(
+                "warning: refreshed {} (migrated from an older wado)",
+                path.display()
+            );
+            return Ok(());
+        }
+        LockState::Unreadable(reason) => reason,
     };
-    let scope = LockScope::at(lock_dir)?;
-    match write_lock(&scope).await {
-        Ok(_) => eprintln!("warning: refreshed {} ({reason})", path.display()),
+    match resolve_lock(&LockScope::at(lock_dir)?).await {
+        Ok(lock) => {
+            write_held(&path, &lock, run)?;
+            eprintln!("warning: refreshed {} ({reason})", path.display());
+        }
         Err(e) => {
-            fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if let Err(e) = fs::remove_file(&path)
+                && e.kind() != io::ErrorKind::NotFound
+            {
+                return Err(format!("{}: {e}", path.display()));
+            }
             eprintln!(
                 "warning: refreshed {} ({reason}) by removing it, as resolving failed: {e}",
                 path.display()

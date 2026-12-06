@@ -250,31 +250,20 @@ fn run_through_mid(
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("wado-cache");
+    let url = greet_repository(root);
 
-    let greet = root.join("greet");
-    fs::create_dir_all(greet.join("src")).unwrap();
-    fs::write(
-        greet.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        greet.join("src/lib.wado"),
-        "pub fn hello() -> String {\n    return \"hello through mid\";\n}\n",
-    )
-    .unwrap();
-    git(&greet, &["init", "-q", "-b", "main"]);
-    git(&greet, &["add", "-A"]);
-    git(&greet, &["commit", "-q", "-m", "init"]);
-    let url = format!("file://{}", greet.display());
-
+    // A dev-dependency of `mid` is its own tests', which no build of the app
+    // resolves: this one could not be.
+    let gone = root.join("gone.git");
     let mid = root.join("mid");
     fs::create_dir_all(mid.join("src")).unwrap();
     fs::write(
         mid.join("wado.toml"),
         format!(
             "[package]\nnamespace = \"acme\"\nname = \"mid\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n\n\
-             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
+             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n\n\
+             [dev-dependencies]\n\"lib:gone\" = {{ git = \"file://{}\", ref = \"main\" }}\n",
+            gone.display()
         ),
     )
     .unwrap();
@@ -315,6 +304,59 @@ fn run_through_mid(
         .success()
         .stdout(predicate::str::contains("hello through mid"));
     (tmp, app, cache, run)
+}
+
+/// Commit a library package `acme:greet` to a git repository under `root`,
+/// answering its URL.
+fn greet_repository(root: &Path) -> String {
+    let greet = root.join("greet");
+    fs::create_dir_all(greet.join("src")).unwrap();
+    fs::write(
+        greet.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
+    )
+    .unwrap();
+    fs::write(
+        greet.join("src/lib.wado"),
+        "pub fn hello() -> String {\n    return \"hello through mid\";\n}\n",
+    )
+    .unwrap();
+    git(&greet, &["init", "-q", "-b", "main"]);
+    git(&greet, &["add", "-A"]);
+    git(&greet, &["commit", "-q", "-m", "init"]);
+    format!("file://{}", greet.display())
+}
+
+/// `wado query` pulls only what a pin names: a git dependency no lock pins is
+/// left unresolved, and the lock is not written.
+#[test]
+fn a_query_leaves_an_unpinned_git_dependency_unresolved() {
+    let tmp = tempfile::tempdir().unwrap();
+    let url = greet_repository(tmp.path());
+    let app = tmp.path().join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        format!(
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        "use { hello } from \"lib:greet\";\nexport fn run() { hello(); }\n",
+    )
+    .unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["query", "diagnostics", "src/main.wado"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains(
+            "no `wado.lock` entry for \"lib:greet\"",
+        ));
+    assert!(!app.join("wado.lock").exists());
 }
 
 /// A monorepo git dependency: one repository holds several packages in

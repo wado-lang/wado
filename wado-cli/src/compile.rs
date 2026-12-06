@@ -587,7 +587,9 @@ async fn manifest_and_component_index(
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, inline ones included, before indexing it, so
     // the offline pass finds their git worktrees warm.
-    refresh_lock(project.map_or(base_path, |p| &p.root)).await?;
+    if tier == Acquisition::Build {
+        refresh_lock(project.map_or(base_path, |p| &p.root), run).await?;
+    }
     let (lock, mut index) = match project {
         Some(project) => {
             let lock = RootLock::of(&project.root, files);
@@ -729,7 +731,7 @@ async fn acquire_package(
     lock: &RootLock,
     tier: Acquisition,
 ) -> Result<Resolution, String> {
-    let materialized = materialize_git_dependencies(manifest, root, lock).await;
+    let materialized = materialize_git_dependencies(manifest, root, lock, tier).await;
     if tier == Acquisition::Build {
         materialized?;
     }
@@ -776,8 +778,9 @@ fn bind_once(
 /// whose manifest is `manifest`, so the build path reads a git dep straight
 /// from the warm cache — no separate `wado fetch`; a warm package is a fast
 /// no-op inside [`crate::git::materialize_package`]. Where `lock` pins one
-/// of them not, the package's dependencies are resolved afresh, as a refreshed
-/// lock would pin them, for [`record_resolved`] to write down.
+/// of them not, a build resolves the package's dependencies afresh, as a
+/// refreshed lock would pin them, for [`record_resolved`] to write down; the
+/// analysis tier leaves it for the offline index to report.
 ///
 /// Only `[dependencies]` are materialized, mirroring `dependency_index_from`,
 /// which indexes only `[dependencies]`. `[dev-dependencies]` of any source are
@@ -787,6 +790,7 @@ async fn materialize_git_dependencies(
     manifest: &wado_manifest::Manifest,
     root: &Path,
     lock: &RootLock,
+    tier: Acquisition,
 ) -> Result<(), String> {
     let mut locked = lock.git_pins()?;
     let unpinned = manifest.dependencies.values().any(|dep| match &dep.source {
@@ -797,9 +801,13 @@ async fn materialize_git_dependencies(
         | DependencySource::Registry { .. }
         | DependencySource::Workspace => false,
     });
-    if unpinned {
+    if unpinned && tier == Acquisition::Build {
         let provider = FilesystemProvider::new(root.to_path_buf());
-        let resolved = wado_manifest::resolve(manifest, &provider)
+        let materialized = wado_manifest::Manifest {
+            dev_dependencies: indexmap::IndexMap::new(),
+            ..manifest.clone()
+        };
+        let resolved = wado_manifest::resolve(&materialized, &provider)
             .await
             .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
         lock.add_resolved(resolved);
@@ -809,7 +817,10 @@ async fn materialize_git_dependencies(
         let DependencySource::Git { url, directory, .. } = &dep.source else {
             continue;
         };
-        let (version, sha) = &locked[&git_lock_id(url, directory.as_deref())];
+        let Some((version, sha)) = locked.get(&git_lock_id(url, directory.as_deref())) else {
+            assert_eq!(tier, Acquisition::Analysis, "a build pins every git dependency");
+            continue;
+        };
         let (url, version, sha, directory) =
             (url.clone(), version.clone(), sha.clone(), directory.clone());
         joined(
