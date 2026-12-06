@@ -335,4 +335,99 @@ theorem Core.push {y : Nat} (h : Core bs bins fr [y] W) (hy : ∀ k, y ∉ bins 
       · simp only [hkC, ↓reduceIte]
         exact hm
 
+/-- A block in use taken at the frontier keeps the records. -/
+theorem Core.bump (h : Core bs bins fr xs W) (s r : Nat) (hs16 : s % 16 = 0) (hs32 : 32 ≤ s)
+    (h32 : fr + s < 2 ^ 32) :
+    Core (bs ++ [⟨fr, s, true, r⟩]) bins (fr + s) xs (upd (upd W fr (s + 1)) (fr + s - 8) (s + 1)) := by
+  have hle : fr - 152 + 152 = fr := by have := h.tiles.le; omega
+  have out : ∀ y, y + 4 ≤ fr → upd (upd W fr (s + 1)) (fr + s - 8) (s + 1) y = W y := fun y hy => by
+    simp only [upd, show ¬ y = fr + s - 8 by omega, show ¬ y = fr by omega, ↓reduceIte]
+  have hfr8 : fr % 16 = 8 := by
+    have := h.tiles
+    clear h out hle
+    suffices ∀ (l : List Blk) a, a % 16 = 8 → Tiles l a fr → fr % 16 = 8 from this bs 152 rfl ‹_›
+    intro l
+    induction l with
+    | nil => intro a ha ht; exact ht ▸ ha
+    | cons b l ih => intro a ha ⟨_, _, h3, ht⟩; exact ih _ (by omega) ht
+  refine ⟨Tiles.append.mpr ⟨fr, h.tiles, rfl, hs32, hs16, rfl⟩, h32, fun b hb => ?_, fun k hk => ?_, h.nobin,
+    h.nodup, fun k a ha => ?_, fun b hb hu hx => ?_⟩
+  · rcases List.mem_append.mp hb with hb | hb
+    · have := h.align hb
+      rw [out _ (by omega), out _ (by omega)]
+      exact h.tags b hb
+    · simp only [List.mem_singleton] at hb
+      subst hb
+      simp only [upd, Blk.tag, ↓reduceIte, show ¬ fr = fr + s - 8 by omega, and_self]
+  · have hfr := h.tiles.le
+    refine (h.linked k hk).frame (out _ (by simp only [slot]; omega)) fun p hp => ?_
+    obtain ⟨C, hC, hCa, -, -⟩ := h.member hp
+    have := h.align hC
+    rw [← hCa]
+    exact ⟨out _ (by omega), out _ (by omega)⟩
+  · obtain ⟨C, hC, hCa, hCu, hCk⟩ := h.binned k a ha
+    exact ⟨C, List.mem_append_left _ hC, hCa, hCu, hCk⟩
+  · rcases List.mem_append.mp hb with hb | hb
+    · exact h.free b hb hu hx
+    · simp only [List.mem_singleton] at hb
+      subst hb
+      cases hu
+
+/-! ## The words of blocks in use -/
+
+/-- `W'` holds `W`'s words inside every block in use. -/
+def Untouched (bs : List Blk) (W W' : Nat → Nat) : Prop :=
+  ∀ b ∈ bs, b.used = true → ∀ c, c % 4 = 0 → b.addr + 8 ≤ c → c + 8 ≤ b.addr + b.size → W' c = W c
+
+theorem Untouched.trans {bs : List Blk} {W1 W2 W3 : Nat → Nat} (h1 : Untouched bs W1 W2) (h2 : Untouched bs W2 W3) :
+    Untouched bs W1 W3 := fun b hb hu c hc h8 he => (h2 b hb hu c hc h8 he).trans (h1 b hb hu c hc h8 he)
+
+theorem Untouched.sub {bs bs' : List Blk} {W W' : Nat → Nat} (h : Untouched bs W W') (hs : ∀ b ∈ bs', b ∈ bs) :
+    Untouched bs' W W' := fun b hb => h b (hs b hb)
+
+theorem Untouched.congr {bs : List Blk} {W W' W'' : Nat → Nat} (h : Untouched bs W W')
+    (hW : ∀ c, c % 4 = 0 → W'' c = W' c) : Untouched bs W W'' := fun b hb hu c hc h8 he =>
+  (hW c hc).trans (h b hb hu c hc h8 he)
+
+theorem Core.unlink_untouched (h : Core bs bins fr xs W) (j i : Nat) (hj : j < 33) (hi : i < (bins j).length) :
+    Untouched bs W (eraseW W j (bins j) i) := by
+  intro b hb hu c _ h8 he
+  have hsp := h.spread j
+  have hal := h.align hb
+  have hm : ∀ p, p < (bins j).length → ∀ o, o = 8 ∨ o = 12 → c ≠ nth (bins j) p + o := by
+    intro p hp o ho e
+    obtain ⟨B, hB, hBa, hBu, -⟩ := h.member hp
+    have := h.align hB
+    have := h.own hb hB (o := c - b.addr) (o' := o) (by omega) (by omega) (by omega)
+    subst this
+    rw [hu] at hBu
+    cases hBu
+  have hn' : nth (bins j) (i + 1) ≠ 0 → i + 1 < (bins j).length := fun hn =>
+    Decidable.byContradiction fun hl => hn (nth_ge (by omega))
+  exact eraseW_other _ _ _ _ _ (by simp only [slot]; omega) (fun hi0 => hm (i - 1) (by omega) 8 (.inl rfl))
+    (fun hn => hm (i + 1) (hn' hn) 12 (.inr rfl)) (fun hi0 => by have := hsp.1 (i - 1) (by omega); omega)
+
+theorem Core.push_untouched {y : Nat} (h : Core bs bins fr xs W) {C : Blk} (hC : C ∈ bs) (hCy : C.addr = y)
+    (hCu : C.used = false) : Untouched bs W (pushW W (flBin C.size) y) := by
+  intro b hb hu c _ h8 he
+  have hal := h.align hb
+  have hk : flBin C.size ≤ 32 := Nat.min_le_right _ _
+  have notC : ∀ o, o = 8 ∨ o = 12 → c ≠ y + o := fun o ho e => by
+    have := h.align hC
+    have := h.own hb hC (o := c - b.addr) (o' := o) (by omega) (by omega) (by omega)
+    subst this
+    rw [hu] at hCu
+    cases hCu
+  refine pushW_other _ _ _ _ (notC 8 (.inl rfl)) (notC 12 (.inr rfl)) (fun hn e => ?_)
+    (by simp only [slot]; omega)
+  have hl := (h.linked (flBin C.size) (by omega)).1
+  have h0 : 0 < (bins (flBin C.size)).length :=
+    Decidable.byContradiction fun h0 => hn (hl.trans (nth_ge (by omega)))
+  obtain ⟨H, hH, hHa, hHu, -⟩ := h.member h0
+  have := h.align hH
+  have := h.own hb hH (o := c - b.addr) (o' := 12) (by omega) (by omega) (by omega)
+  subst this
+  rw [hu] at hHu
+  cases hHu
+
 end TranslatedAllocator
