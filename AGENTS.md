@@ -212,10 +212,14 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `lean/` — Lean 4 models of what parts of Wado must do, and proofs about them; first `core:zlib`, judged by a decoder written from the RFCs.
 - `vendor/` — reference specs and runtimes, as git submodules; the `vendor-submodules` skill locates and syncs them.
 
-Outside this repository,
-[`wado-lang/wado-lang.github.io`](https://github.com/wado-lang/wado-lang.github.io)
-is the source of the wado-lang.org site, which also hosts examples that run
-Wado in a browser.
+## Related Repositories
+
+These live outside this repository. Attach one with `add_repo` when a task
+needs it.
+
+- [`wado-lang/wado-lang.github.io`](https://github.com/wado-lang/wado-lang.github.io) — the official site, wado-lang.org. A small CMS written in Wado turns its Markdown into the site. It also hosts the playground and examples that run Wado in a browser.
+- [`wado-lang/setup-wado`](https://github.com/wado-lang/setup-wado) — a GitHub Action that installs the `wado` CLI.
+- [`wado-lang/windrow`](https://github.com/wado-lang/windrow) — finds similar code fragments; written in Wado on the `package-gale-*` parsers. The `distill` skill uses it.
 
 ## Wasm and WASI
 
