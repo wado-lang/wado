@@ -541,8 +541,6 @@ mod tests {
         LockedPackage::registry(GALE.to_string(), version.to_string(), integrity.to_string())
     }
 
-    // A build that read no pin, while another build pinned a version it did
-    // not take, fails rather than write over the pin that build used.
     #[test]
     fn a_pin_another_build_recorded_since_this_one_read_is_not_overwritten() {
         let tmp = package_pinning_gale("^2.0.0");
