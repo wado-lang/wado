@@ -319,7 +319,7 @@ pub(crate) fn rehydrate_tir_module(
 pub(crate) fn kept_by(live: Option<&IndexSet<DefId>>, f: &TirFunction) -> bool {
     let declaration = match f.kind {
         FunctionKind::UncheckedTwin { of } => Some(of),
-        FunctionKind::DefaultsHolder { .. } => return false,
+        FunctionKind::DefaultsHolder { .. } | FunctionKind::TraitDefault { .. } => return false,
         FunctionKind::Regular
         | FunctionKind::ValueCopy { .. }
         | FunctionKind::ContractReport

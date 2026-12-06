@@ -1,0 +1,44 @@
+// A trait default body with a tuple `for-of` is walked once per impl and once
+// in the trait's frame. Each walk's overlays are indexed from its own first
+// visit, so two impls in one module, and the trait's copy after them, each
+// reify the loop.
+
+use { println, Stdout } from "core:cli";
+
+struct A { n: i32 }
+struct B { s: String }
+
+trait Read {
+    fn read(&self) -> String;
+}
+
+impl Read for A {
+    fn read(&self) -> String { return `${self.n}`; }
+}
+
+impl Read for B {
+    fn read(&self) -> String { return self.s; }
+}
+
+trait Walk {
+    fn walk(&self, values: [A, B]) -> String {
+        let mut out = "";
+        for let v of values {
+            out.push_str(v.read());
+        }
+        return out;
+    }
+}
+
+struct W {}
+impl Walk for W {}
+struct W2 {}
+impl Walk for W2 {}
+
+export fn run() with Stdout {
+    println(W {}.walk([A { n: 1 }, B { s: "b" }]));
+    println(W2 {}.walk([A { n: 2 }, B { s: "c" }]));
+}
+
+__DATA__
+{"stdout": "1b\n2c\n"}

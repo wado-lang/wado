@@ -543,11 +543,13 @@ pub(crate) struct Reify<'a> {
     /// outer-body nodes fall through to the outer overlay. See
     /// [`Self::reify_tuple_for_of`].
     pub(crate) tuple_overlay_stack: Vec<&'a BodyFacts>,
-    /// Per-`ForOfStmt` visit counter. Annotate records one overlay set per
-    /// *instantiation* of a tuple for-of in walk order; reify increments
-    /// this each time it reifies the same `for_of.id` so it consumes the
-    /// matching instantiation (a nested inner for-of is instantiated once
-    /// per outer element). See [`Self::reify_tuple_for_of`].
+    /// Per-`ForOfStmt` visit counter of the walk [`Self::types`] holds. Annotate
+    /// records one overlay set per *instantiation* of a tuple for-of in walk
+    /// order; reify increments this each time it reifies the same `for_of.id`
+    /// so it consumes the matching instantiation (a nested inner for-of is
+    /// instantiated once per outer element). A trait default body is walked
+    /// once per impl and once in the trait's frame, so the counter starts over
+    /// with each walk. See [`Self::reify_tuple_for_of`].
     pub(crate) tuple_overlay_visits: IndexMap<AstId, usize>,
     /// Active `AstId` → already-reified-`Local` substitutions for the
     /// side-effecting sub-pieces of a compound-assign target, bound once to
@@ -611,6 +613,10 @@ pub(crate) struct Reify<'a> {
     pub(crate) left_out: &'a IndexSet<ModuleSource>,
     /// Whether the code reified so far copies text from one of them.
     pub(crate) copied_left_out: bool,
+    /// Reifying a trait default body in the trait's frame. Nothing lowers that
+    /// copy, so it declares nothing the module emits: its walk kept no local
+    /// item, and a template type only it mints has no use.
+    in_trait_frame: bool,
 }
 
 /// What decides the places a body moves.
@@ -754,6 +760,7 @@ impl<'a> Reify<'a> {
             body_ownership: None,
             left_out,
             copied_left_out: false,
+            in_trait_frame: false,
         }
     }
 
@@ -1076,7 +1083,8 @@ impl<'a> Reify<'a> {
                 }
                 Item::Trait(trait_decl) => {
                     // A trait's signatures are on `TraitEnv`; it lowers only to
-                    // the holders of its methods' defaults.
+                    // what the checks read: the holders of its methods'
+                    // defaults, and its default bodies below.
                     self.reify_trait_defaults_holders(trait_decl, &mut tir_module);
                 }
                 Item::Variant(variant_decl) => {
@@ -1145,6 +1153,12 @@ impl<'a> Reify<'a> {
                 }
                 _ => {}
             }
+        }
+
+        // Last, so every type a body that lowers mints is minted by that body,
+        // and what only a trait's copy mints is dropped with it.
+        for trait_decl in module.items.iter().filter_map(Item::as_trait) {
+            self.reify_trait_defaults(trait_decl, &mut tir_module);
         }
 
         // Share the type table via Rc::clone so downstream phases see
@@ -1357,6 +1371,10 @@ impl<'a> Reify<'a> {
     /// / `self.pending_local_newtypes`, flushed into the module's TIR
     /// alongside `pending_anonymous_structs` at the end of `reify_module`.
     fn reify_local_item(&mut self, item: &ast::Item) {
+        // Each impl that inherits the body declares the item and emits it.
+        if self.in_trait_frame {
+            return;
+        }
         match item {
             ast::Item::Struct(struct_decl) => self.reify_local_struct(struct_decl),
             ast::Item::Newtype(newtype_decl) => self.reify_local_newtype(newtype_decl),
@@ -1617,6 +1635,28 @@ impl<'a> Reify<'a> {
             ) {
                 tir_module.add_function(holder);
             }
+        }
+    }
+
+    /// `trait_decl`'s default bodies, each as the walk with `Self` abstract
+    /// resolved it, whether or not an impl inherits it.
+    fn reify_trait_defaults(&mut self, trait_decl: &ast::TraitDecl, tir_module: &mut TirModule) {
+        let owner = FqTypeName::binder(&trait_decl.name);
+        for method in trait_decl.methods.iter().filter(|m| m.body.is_some()) {
+            if self.faulted(BodyKey::Own(method.id)) {
+                continue;
+            }
+            let display_name = MethodName::format_local(&owner, None, &method.name);
+            let (mut tir_func, _) = util::replaced(
+                self,
+                |this| &mut this.in_trait_frame,
+                true,
+                |this| this.reify_callable(method, display_name),
+            );
+            tir_func.kind = tir::FunctionKind::TraitDefault {
+                of: self.tysys.def_at(method.id),
+            };
+            tir_module.add_function(tir_func);
         }
     }
 
@@ -5132,6 +5172,9 @@ impl<'a> Reify<'a> {
         let name = tt.anon_struct_mangle(id);
         let fields = tt.anon_shape_struct_fields(id);
         let ty = tt.make_struct(def);
+        if self.in_trait_frame {
+            return ty;
+        }
         self.pending_template_structs.push(TirStruct::anonymous(
             id,
             name,
@@ -8962,7 +9005,18 @@ impl<'a> Reify<'a> {
                             r,
                             |r| &mut r.sem,
                             sem,
-                            |r| util::replaced(r, |r| &mut r.types, types, body).0,
+                            |r| {
+                                let walk = |r: &mut Self| {
+                                    util::replaced(
+                                        r,
+                                        |r| &mut r.tuple_overlay_visits,
+                                        IndexMap::default(),
+                                        body,
+                                    )
+                                    .0
+                                };
+                                util::replaced(r, |r| &mut r.types, types, walk).0
+                            },
                         )
                         .0
                     },

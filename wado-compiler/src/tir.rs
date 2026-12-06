@@ -2972,6 +2972,11 @@ pub enum FunctionKind {
     /// none. Checks read it; nothing calls it, and the prune after them drops
     /// it.
     DefaultsHolder { of: DefId },
+    /// The default body of the trait method `of` declares, reified in the
+    /// trait's frame with `Self` abstract, from the walk that judges it for
+    /// every impl. Checks read it; nothing calls it, and the prune after them
+    /// drops it.
+    TraitDefault { of: DefId },
     /// Auto-derived `fn(..)^Inspect::inspect` dispatch stub. The TIR body is
     /// `unreachable()` — enough to register the function and resolve calls to
     /// it — and WIR build supplies the real one, a `call_ref` through
