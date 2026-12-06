@@ -61,6 +61,7 @@ use crate::build_dep::{
 use crate::cache::generator_path;
 use crate::compile::{KilnRun, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
+use crate::dep_component::inline_version_of;
 use crate::fingerprint::{Input, compiler_digest};
 use crate::kiln_wit::options_descriptor_from_component;
 use crate::knobs::cores;
@@ -928,7 +929,7 @@ impl CliGeneratorProvider {
                 };
                 let url = self.registry_url(registry.as_deref())?;
                 let ver = self
-                    .resolve_version(&url, package, parts.version, Some(version.as_str()))
+                    .resolve_version(&url, package, parts.version, version)
                     .await?;
                 (url, package.clone(), ver)
             } else {
@@ -946,9 +947,10 @@ impl CliGeneratorProvider {
                             spec.spec
                         ),
                     })?;
-                let ver = self
-                    .resolve_version(&url, &package, parts.version, spec.version.as_deref())
-                    .await?;
+                let ver = inline_version_of(&package, parts.version, spec.version.as_deref())
+                    .map_err(|message| ProviderError::Unsupported {
+                        message: format!("kiln: generator {message}"),
+                    })?;
                 (url, package, ver)
             };
 
@@ -980,29 +982,22 @@ impl CliGeneratorProvider {
 
     /// Pick the concrete version: an explicit `@version` pin, then the
     /// `wado.lock` pin where it meets the requirement, then a live registry
-    /// listing against the requirement. Errors when no source of a version is
-    /// available.
+    /// listing against the requirement.
     async fn resolve_version(
         &self,
         registry_url: &str,
         package: &str,
         pin: Option<&str>,
-        req: Option<&str>,
+        req: &str,
     ) -> Result<String, ProviderError> {
         let unsupported = |message| ProviderError::Unsupported { message };
         if let Some(p) = pin {
             return Ok(p.to_string());
         }
-        let requirements = parse_requirements(package, req.as_slice()).map_err(unsupported)?;
+        let requirements = parse_requirements(package, &[req]).map_err(unsupported)?;
         let id = registry_lock_id(registry_url, package);
         if let Some(v) = locked_version(&self.registry.locked_versions, &id, &requirements) {
             return Ok(v);
-        }
-        if req.is_none() {
-            return Err(unsupported(format!(
-                "kiln: generator `{package}` has no version; add `@version` to the module, \
-                 an inline `version`, or a [build-dependencies] entry"
-            )));
         }
         resolve_generator_version(registry_url, package, &requirements)
             .await
@@ -1250,6 +1245,29 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
                 );
             }
             other => panic!("expected Unsupported, got {other:?}"),
+        }
+    }
+
+    // An inline generator source names one version, as any inline source does:
+    // with no lock to resolve a range, a range would move under the same source.
+    #[test]
+    fn an_inline_generator_version_is_exact() {
+        let provider = CliGeneratorProvider::new(PathBuf::from("/tmp"));
+        for (spec, version, expected) in [
+            ("ns:x", Some("^1.0.0"), "must be exact"),
+            ("ns:x", None, "needs a version"),
+            ("ns:x@1.0.0", Some("1.0.0"), "use one"),
+        ] {
+            let module = GeneratorModule::Spec(wado_compiler::kiln::GeneratorSpec {
+                spec: spec.to_string(),
+                version: version.map(str::to_string),
+                registry: Some("oci://127.0.0.1:1".to_string()),
+            });
+            let err = runtime().block_on(async { provider.resolve(&module).await.unwrap_err() });
+            let ProviderError::Unsupported { message } = err else {
+                panic!("{spec} {version:?}: expected Unsupported, got {err:?}");
+            };
+            assert!(message.contains(expected), "{spec} {version:?}: {message}");
         }
     }
 

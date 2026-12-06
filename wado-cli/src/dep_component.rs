@@ -364,6 +364,42 @@ fn collect_inline_deps(
     Ok(out)
 }
 
+/// The one version an inline source for `head` names, given as the
+/// specifier's `@version` or as the inline `version`.
+///
+/// # Errors
+///
+/// Both or neither are given, or the version is a range: an inline source has
+/// no lock to resolve one.
+pub(crate) fn inline_version_of(
+    head: &str,
+    spec_version: Option<&str>,
+    inline_version: Option<&str>,
+) -> Result<String, String> {
+    let version = match (spec_version, inline_version) {
+        (Some(v), None) | (None, Some(v)) => v,
+        (Some(_), Some(_)) => {
+            return Err(format!(
+                "{head:?}: version given both in the specifier (`@…`) \
+                 and inline (`version`) — use one"
+            ));
+        }
+        (None, None) => {
+            return Err(format!(
+                "{head:?} needs a version \
+                 (pin it as `@<version>` or an inline `version: \"<version>\"`)"
+            ));
+        }
+    };
+    if semver::Version::parse(version).is_err() {
+        return Err(format!(
+            "{head:?}: version {version:?} must be exact \
+             (an inline source has no lock to resolve a range)"
+        ));
+    }
+    Ok(version.to_string())
+}
+
 /// Classify one `use` clause. Returns `None` for a bundled/relative/remote
 /// source, or a coordinate with no inline source (manifest-resolved or a
 /// resolution-time error); `Some` for an inline registry source; `Err` for a
@@ -418,27 +454,8 @@ fn parse_inline_dep(
         head.clone()
     };
 
-    let version = match (spec_version.as_deref(), inline_version.as_deref()) {
-        (Some(v), None) | (None, Some(v)) => v.to_string(),
-        (Some(_), Some(_)) => {
-            return Err(format!(
-                "dependency {head:?}: version given both in the specifier (`@…`) \
-                 and in `with {{ version }}` — use one"
-            ));
-        }
-        (None, None) => {
-            return Err(format!(
-                "dependency {head:?} needs a version \
-                 (pin it as `@<version>` or `with {{ version: \"<version>\" }}`)"
-            ));
-        }
-    };
-    if semver::Version::parse(&version).is_err() {
-        return Err(format!(
-            "dependency {head:?}: version {version:?} must be exact \
-             (single-file has no lock to resolve a range)"
-        ));
-    }
+    let version = inline_version_of(&head, spec_version.as_deref(), inline_version.as_deref())
+        .map_err(|e| format!("dependency {e}"))?;
 
     let registry_url = inline_registry
         .or_else(|| manifest.and_then(|m| m.registries.get("default").cloned()))
