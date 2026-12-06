@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796535781203,
+  "lastUpdate": 1796544853573,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88072,6 +88072,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "zlib",
             "value": 27555,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333554,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a563ab37e558453b9bcaf0571c7edab4bf9654b0",
+          "message": "Merge pull request #2913 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): the translated inflate_table builds the spec's Huffman table, edge cases included",
+          "timestamp": "2026-12-06T16:55:54+09:00",
+          "tree_id": "de3f9cb739c53a41703355093ecb759d7efa8fb5",
+          "url": "https://github.com/wado-lang/wado/commit/a563ab37e558453b9bcaf0571c7edab4bf9654b0"
+        },
+        "date": 1796544852569,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
             "unit": "bytes"
           },
           {
