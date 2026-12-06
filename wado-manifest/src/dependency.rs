@@ -397,6 +397,7 @@ mod tests {
             }
         }
     }
+
     #[test]
     fn need_uses_the_lock_version_and_ghq_layout() {
         let n = need(&locked("0.1.0"), Some(Path::new("/cache"))).unwrap();

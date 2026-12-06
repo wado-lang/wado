@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::{fs, io};
 
 use wado_host::atomic_write::write_atomic;
@@ -46,25 +46,18 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
 
 pub async fn run(_opts: UpdateOptions) -> Result<(), CliExit> {
     let scope = LockScope::of_current_dir()?;
-    let (lock_path, count) = write_lock(&scope).await.map_err(CliExit::error)?;
-    eprintln!("Locked {count} package(s) → {}", lock_path.display());
-    Ok(())
-}
-
-/// Resolve `scope` afresh and write its lock, answering where and how many
-/// packages it pins.
-///
-/// # Errors
-///
-/// What resolving or writing fails with.
-pub(crate) async fn write_lock(scope: &LockScope) -> Result<(PathBuf, usize), String> {
-    let lock = resolve_lock(scope).await?;
-    let lock_path = scope.lock_path();
-    let count = lock.packages.len() + lock.build_dependencies.len();
-    let _held = hold_lock_file(&scope.dir).map_err(|e| format!("holding wado.lock: {e}"))?;
+    let lock = resolve_lock(&scope).await.map_err(CliExit::error)?;
+    let lock_path = scope.dir.join(LOCK_FILENAME);
+    let _held = hold_lock_file(&scope.dir)
+        .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
     write_atomic(&lock_path, lock.to_toml().as_bytes())
-        .map_err(|e| format!("writing wado.lock: {e}"))?;
-    Ok((lock_path, count))
+        .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
+    eprintln!(
+        "Locked {} package(s) → {}",
+        lock.packages.len() + lock.build_dependencies.len(),
+        lock_path.display()
+    );
+    Ok(())
 }
 
 /// The lock `scope` resolves to afresh.

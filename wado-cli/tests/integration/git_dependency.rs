@@ -30,24 +30,7 @@ fn git_dependency_resolves_fetches_and_runs() {
     let root = tmp.path();
     let cache = root.join("wado-cache");
 
-    // A Wado library published as a git repository.
-    let greet = root.join("greet");
-    fs::create_dir_all(greet.join("src")).unwrap();
-    fs::write(
-        greet.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        greet.join("src/lib.wado"),
-        "export fn hello() -> String {\n    return \"hello from git dep\";\n}\n",
-    )
-    .unwrap();
-    git(&greet, &["init", "-q", "-b", "main"]);
-    git(&greet, &["add", "-A"]);
-    git(&greet, &["commit", "-q", "-m", "init"]);
-
-    let url = format!("file://{}", greet.display());
+    let url = greet_repository(root, "hello from git dep");
 
     // The consumer depends on it by git ref and imports it by name.
     let app = root.join("app");
@@ -250,7 +233,7 @@ fn run_through_mid(
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("wado-cache");
-    let url = greet_repository(root);
+    let url = greet_repository(root, "hello through mid");
 
     // A dev-dependency of `mid` is its own tests', which no build of the app
     // resolves: this one could not be.
@@ -306,9 +289,9 @@ fn run_through_mid(
     (tmp, app, cache, run)
 }
 
-/// Commit a library package `acme:greet` to a git repository under `root`,
-/// answering its URL.
-fn greet_repository(root: &Path) -> String {
+/// Commit a library package `acme:greet`, whose `hello` returns `greeting`, to
+/// a git repository under `root`, answering its URL.
+fn greet_repository(root: &Path, greeting: &str) -> String {
     let greet = root.join("greet");
     fs::create_dir_all(greet.join("src")).unwrap();
     fs::write(
@@ -318,7 +301,7 @@ fn greet_repository(root: &Path) -> String {
     .unwrap();
     fs::write(
         greet.join("src/lib.wado"),
-        "pub fn hello() -> String {\n    return \"hello through mid\";\n}\n",
+        format!("pub fn hello() -> String {{\n    return \"{greeting}\";\n}}\n"),
     )
     .unwrap();
     git(&greet, &["init", "-q", "-b", "main"]);
@@ -332,7 +315,7 @@ fn greet_repository(root: &Path) -> String {
 #[test]
 fn a_query_leaves_an_unpinned_git_dependency_unresolved() {
     let tmp = tempfile::tempdir().unwrap();
-    let url = greet_repository(tmp.path());
+    let url = greet_repository(tmp.path(), "hello");
     let app = tmp.path().join("app");
     fs::create_dir_all(app.join("src")).unwrap();
     fs::write(

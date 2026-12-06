@@ -275,7 +275,9 @@ pub fn path_manifest(
     Ok(Some((slash_separated(relative), manifest)))
 }
 
-fn read_package_manifest(dir: &Path) -> Result<Manifest, ProviderError> {
+/// The manifest of the package in `dir`, a workspace member's with what it
+/// inherits from the workspace.
+pub(crate) fn read_package_manifest(dir: &Path) -> Result<Manifest, ProviderError> {
     let manifest_path = dir.join(MANIFEST_FILENAME);
     let text = Disk
         .read(&manifest_path)

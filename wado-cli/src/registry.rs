@@ -1,18 +1,16 @@
-//! A [`DependencyProvider`] for `wado update`: path deps from disk and registry
-//! deps from an OCI registry (via [`crate::oci`]). The git backend is not wired
-//! yet.
+//! A [`DependencyProvider`] for `wado update`: path deps from disk, git deps
+//! from their repositories (via [`crate::git`]), and registry deps from an OCI
+//! registry (via [`crate::oci`]).
 
 use std::future::{Future, ready};
 use std::path::PathBuf;
 
-use wado_lsp::host::discovery::Disk;
 use wado_manifest::{
     DependencyProvider, GitTagInfo, Manifest, ProviderError, RegistryPackageInfo, Version,
 };
 
 use crate::compile::empty_manifest;
 use crate::git::{fetch_manifest, resolve_ref};
-use crate::manifest::resolve_manifest;
 use crate::{git, oci};
 use wado_host::sync::joined;
 
@@ -52,18 +50,7 @@ impl FilesystemProvider {
         {
             return Ok(empty_manifest());
         }
-        let text = std::fs::read_to_string(&toml_path).map_err(|e| ProviderError::IoError {
-            path: toml_path.display().to_string(),
-            message: e.to_string(),
-        })?;
-        // Apply `[workspace.package]` inheritance when the path dep is a
-        // workspace member: it force-inherits `version` and would otherwise fail
-        // a standalone parse. Falls back to a standalone parse when it is not.
-        let member_dir = toml_path.parent().unwrap_or(self.root.as_path());
-        resolve_manifest(member_dir, &text, &Disk).map_err(|e| ProviderError::InvalidManifest {
-            source: toml_path.display().to_string(),
-            message: e.to_string(),
-        })
+        git::read_package_manifest(toml_path.parent().expect("a `wado.toml` has a directory"))
     }
 }
 
@@ -194,6 +181,7 @@ mod tests {
     use crate::manifest::resolve_manifest;
     use std::assert_matches;
     use std::future::Future;
+    use wado_lsp::host::discovery::Disk;
 
     fn block_on<F: Future>(future: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()

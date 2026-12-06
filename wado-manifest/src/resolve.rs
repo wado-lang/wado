@@ -1125,13 +1125,10 @@ json = { workspace = true }
     #[test]
     fn two_refs_of_one_git_package_are_a_conflict() {
         block_on(async {
-            let manifest = |key: &str, url: &str, git_ref: &str| -> Manifest {
-                format!(
-                    "[package]\nnamespace = \"acme\"\nname = \"m\"\nversion = \"0.1.0\"\n\n\
-                     [dependencies]\n\"{key}\" = {{ git = \"{url}\", ref = \"{git_ref}\" }}\n"
-                )
-                .parse()
-                .unwrap()
+            let manifest = |key: &str, url: &str, git_ref: &str| {
+                root(&format!(
+                    r#""{key}" = {{ git = "{url}", ref = "{git_ref}" }}"#
+                ))
             };
             let a = manifest("acme:x", "https://github.com/acme/x", "main");
             let b = manifest("lib:x", "git@github.com:acme/x.git", "v2");

@@ -803,11 +803,11 @@ async fn materialize_git_dependencies(
     });
     if unpinned && tier == Acquisition::Build {
         let provider = FilesystemProvider::new(root.to_path_buf());
-        let materialized = wado_manifest::Manifest {
+        let without_dev = wado_manifest::Manifest {
             dev_dependencies: indexmap::IndexMap::new(),
             ..manifest.clone()
         };
-        let resolved = wado_manifest::resolve(&materialized, &provider)
+        let resolved = wado_manifest::resolve(&without_dev, &provider)
             .await
             .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
         lock.add_resolved(resolved);
@@ -818,7 +818,11 @@ async fn materialize_git_dependencies(
             continue;
         };
         let Some((version, sha)) = locked.get(&git_lock_id(url, directory.as_deref())) else {
-            assert_eq!(tier, Acquisition::Analysis, "a build pins every git dependency");
+            assert_eq!(
+                tier,
+                Acquisition::Analysis,
+                "a build pins every git dependency"
+            );
             continue;
         };
         let (url, version, sha, directory) =

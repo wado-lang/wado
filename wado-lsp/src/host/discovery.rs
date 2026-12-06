@@ -794,7 +794,7 @@ mod tests {
         drop(tmp);
     }
 
-    const LOCK_TEXT: &str = "version = 1\ndeps-hash = \"\"\n";
+    const LOCK_TEXT: &str = "deps-hash = \"\"\n";
 
     #[test]
     fn a_member_locks_in_its_workspace() {

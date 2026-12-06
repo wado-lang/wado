@@ -75,30 +75,21 @@ pub(crate) struct LockScope {
 }
 
 impl LockScope {
-    /// The scope of the lock pinning the package at `package_root`.
-    ///
-    /// # Errors
-    ///
-    /// The lock's place is refused (see [`lock_dir`]), or a member's manifest
-    /// cannot be read.
-    pub fn of(package_root: &Path) -> Result<Self, String> {
-        let dir = lock_dir(package_root, &Disk)?;
-        Self::at(dir)
-    }
-
     /// The scope of the lock pinning the current directory, for a command that
     /// resolves it: its package's, warned about as any command warns, or, in a
     /// workspace outside every member, the workspace's.
     ///
     /// # Errors
     ///
-    /// Neither holds the current directory, or as [`Self::of`].
+    /// Neither holds the current directory, the lock's place is refused (see
+    /// [`lock_dir`]), or a manifest of the scope cannot be read.
     pub fn of_current_dir() -> Result<Self, CliExit> {
         let cwd = env::current_dir()
             .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
         if let Some(project) = discover(&cwd, &Disk).map_err(CliExit::error)? {
             emit_manifest_warnings(&project);
-            return Self::of(&project.root).map_err(CliExit::error);
+            let dir = lock_dir(&project.root, &Disk).map_err(CliExit::error)?;
+            return Self::at(dir).map_err(CliExit::error);
         }
         let start = absolute(&cwd);
         let workspace = start
@@ -132,10 +123,6 @@ impl LockScope {
             packages.push((slash_separated(relative), manifest));
         }
         Ok(Self { dir, packages })
-    }
-
-    pub fn lock_path(&self) -> PathBuf {
-        self.dir.join(LOCK_FILENAME)
     }
 
     /// What the lock's `deps-hash` records: one package's dependency tables,
