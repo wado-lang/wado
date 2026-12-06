@@ -398,10 +398,10 @@ Dependencies are stored in a structured directory tree under `~/wado/`, mirrorin
 
 #### Path Convention
 
-| Source   | Path pattern                                                  | Example                                             |
-| -------- | ------------------------------------------------------------- | --------------------------------------------------- |
-| Registry | `{registry-host}/{namespace}/{name}/{version}/{algorithm}-{hex}/` | `ghcr.io/docs/regex/0.1.2/sha256-9ceb…/`        |
-| Git      | `{git-host}/{owner}/{repo}/.worktrees/{version}-{short-ref}/` | `github.com/user/router/.worktrees/1.0.2-abc1234d/` |
+| Source   | Path pattern                                                      | Example                                             |
+| -------- | ----------------------------------------------------------------- | --------------------------------------------------- |
+| Registry | `{registry-host}/{namespace}/{name}/{version}/{algorithm}-{hex}/` | `ghcr.io/docs/regex/0.1.2/sha256-9ceb…/`            |
+| Git      | `{git-host}/{owner}/{repo}/.worktrees/{version}-{short-ref}/`     | `github.com/user/router/.worktrees/1.0.2-abc1234d/` |
 
 A git dependency is source, so it clones to `{host}/{owner}/{repo}` (a real,
 ghq-browsable checkout that hosts the shared object store), and each pinned

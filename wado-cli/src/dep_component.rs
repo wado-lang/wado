@@ -22,9 +22,7 @@ use std::path::{Path, PathBuf};
 
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
-use wado_lsp::host::discovery::{
-    RootLock, cached_digests, registry_component_needs, take_needs,
-};
+use wado_lsp::host::discovery::{RootLock, cached_digests, registry_component_needs, take_needs};
 use wado_manifest::cache::digest_component_relative;
 use wado_manifest::dependency::registry_lock_id;
 use wado_manifest::{LockedPackage, Manifest, check_git_directory, registry_url};
@@ -160,10 +158,10 @@ async fn pull_resolved(
 }
 
 /// Resolve the dependencies of the package at `root`, whose manifest is
-/// `manifest`, afresh, keeping what `lock` pins already, then what is
-/// `preferred`, where a solution can, and hand what they resolve to `lock` for
-/// the lock file to record. Its dev-dependencies are its own tests', which no
-/// build of another package reaches.
+/// `manifest`, afresh, holding what the build took already, keeping what
+/// `lock` pins, then what is `preferred`, where a solution can, and hand what
+/// they resolve to `lock` for the lock file to record. Its dev-dependencies
+/// are its own tests', which no build of another package reaches.
 ///
 /// # Errors
 ///
@@ -181,9 +179,10 @@ pub(crate) async fn resolve_afresh(
     let provider = FilesystemProvider::new(root.to_path_buf());
     let mut pinned = lock.pinned();
     pinned.extend_from_slice(preferred);
-    let packages = wado_manifest::resolve_pinned(&without_dev, &pinned, &provider)
-        .await
-        .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
+    let packages =
+        wado_manifest::resolve_keeping(&without_dev, &pinned, &lock.resolved(), &provider)
+            .await
+            .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
     lock.take(packages.clone())
         .map_err(|e| format!("{}: {e}", root.display()))?;
     Ok(packages)
@@ -585,7 +584,10 @@ mod tests {
             .await
             .err()
             .unwrap();
-        assert_eq!(err, "the registry is not asked", "two digests: the tag decides");
+        assert_eq!(
+            err, "the registry is not asked",
+            "two digests: the tag decides"
+        );
     }
 
     #[tokio::test]
@@ -798,13 +800,14 @@ mod tests {
 
     #[test]
     fn a_package_binds_the_keys_declaring_it_on_its_own_registry() {
-        let manifest: Manifest = "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+        let manifest: Manifest =
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
              [registries]\ndefault = \"oci://ghcr.io\"\nother = \"oci://other.io\"\n\n\
              [dependencies]\n\"lib:a\" = { package = \"ns:pkg\", version = \"^1\" }\n\
              \"lib:b\" = { package = \"ns:pkg\", version = \"^1\", registry = \"other\" }\n\
              \"lib:c\" = { package = \"ns:pkg\", version = \"^1\", registry = \"other\" }\n"
-            .parse()
-            .unwrap();
+                .parse()
+                .unwrap();
         assert_eq!(
             manifest_keys_of(&manifest, "registry+oci://ghcr.io/ns:pkg"),
             ["lib:a"]

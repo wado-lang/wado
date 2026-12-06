@@ -276,7 +276,7 @@ pub async fn resolve(
     manifest: &Manifest,
     provider: &impl DependencyProvider,
 ) -> Result<Vec<LockedPackage>, ResolveError> {
-    resolve_graph(&[(manifest, "")], &[], provider).await
+    resolve_graph(&[(manifest, "")], &[], &[], provider).await
 }
 
 /// Resolve `manifest` as [`resolve`] does, keeping each package `pinned` at
@@ -288,7 +288,20 @@ pub async fn resolve_pinned(
     pinned: &[LockedPackage],
     provider: &impl DependencyProvider,
 ) -> Result<Vec<LockedPackage>, ResolveError> {
-    resolve_graph(&[(manifest, "")], pinned, provider).await
+    resolve_graph(&[(manifest, "")], pinned, &[], provider).await
+}
+
+/// Resolve `manifest` as [`resolve_pinned`] does, where each package `taken`
+/// is held at the version, and for a git package the commit or ref, it holds:
+/// what one build took already, which a later resolution of that build keeps
+/// or fails.
+pub async fn resolve_keeping(
+    manifest: &Manifest,
+    pinned: &[LockedPackage],
+    taken: &[LockedPackage],
+    provider: &impl DependencyProvider,
+) -> Result<Vec<LockedPackage>, ResolveError> {
+    resolve_graph(&[(manifest, "")], pinned, taken, provider).await
 }
 
 /// Resolve `roots` as one graph, so every package they reach takes one
@@ -301,15 +314,16 @@ pub async fn resolve_together(
     pinned: &[LockedPackage],
     provider: &impl DependencyProvider,
 ) -> Result<Vec<LockedPackage>, ResolveError> {
-    resolve_graph(roots, pinned, provider).await
+    resolve_graph(roots, pinned, &[], provider).await
 }
 
 async fn resolve_graph(
     roots: &[(&Manifest, &str)],
     pinned: &[LockedPackage],
+    taken: &[LockedPackage],
     provider: &impl DependencyProvider,
 ) -> Result<Vec<LockedPackage>, ResolveError> {
-    let mut crawl = Crawl::new(provider, pinned);
+    let mut crawl = Crawl::new(provider, pinned, taken);
 
     // Root edges: `[dependencies]` are runtime, `[dev-dependencies]` dev-only.
     let mut root_edges = Vec::new();
@@ -384,6 +398,9 @@ struct Crawl<'p, P> {
     unusable: Vec<ResolveError>,
     /// Pending `(id, requirement)` fetch requests, and who asks for each.
     queue: VecDeque<(Edge, Reach)>,
+    /// The candidate per id the build took already, which every solution
+    /// holds.
+    held: BTreeMap<String, Candidate>,
 }
 
 /// Who asks for an edge: what every solution takes, or a candidate the
@@ -395,7 +412,22 @@ enum Reach {
 }
 
 impl<'p, P: DependencyProvider> Crawl<'p, P> {
-    fn new(provider: &'p P, pinned: &[LockedPackage]) -> Self {
+    fn new(provider: &'p P, pinned: &[LockedPackage], taken: &[LockedPackage]) -> Self {
+        let held = taken
+            .iter()
+            .map(|package| {
+                let version =
+                    Version::parse(&package.version).expect("a package a build took has a version");
+                let candidate = match &package.git_ref {
+                    Some(git_ref) => Candidate::Ref {
+                        version,
+                        git_ref: git_ref.clone(),
+                    },
+                    None => Candidate::Release(version),
+                };
+                (package.id.clone(), candidate)
+            })
+            .collect();
         let mut pins = BTreeMap::new();
         for package in pinned {
             if let Ok(version) = Version::parse(&package.version) {
@@ -418,6 +450,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
             fetched: BTreeSet::new(),
             unusable: Vec::new(),
             queue: VecDeque::new(),
+            held,
         }
     }
 
@@ -433,7 +466,9 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         base: Base,
     ) -> Result<Vec<Edge>, ResolveError> {
         let mut sources = BTreeMap::new();
-        let edges = self.expand_staged(deps, registries, base, &mut sources).await?;
+        let edges = self
+            .expand_staged(deps, registries, base, &mut sources)
+            .await?;
         for (id, source) in sources {
             self.sources.entry(id).or_insert(source);
         }
@@ -864,8 +899,17 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     }
 
     /// The candidates of `id` that `want` admits, as a `PubGrub` range: exact
-    /// against the versions actually available.
+    /// against the versions actually available, and only the one the build
+    /// holds where it holds one.
     fn range(&self, id: &str, want: &Want) -> Ranges<Candidate> {
+        let admitted = self.admitted(id, want);
+        match self.held.get(id) {
+            Some(held) => admitted.intersection(&Ranges::singleton(held.clone())),
+            None => admitted,
+        }
+    }
+
+    fn admitted(&self, id: &str, want: &Want) -> Ranges<Candidate> {
         match want {
             Want::Version(spec) => self
                 .versions
@@ -1163,6 +1207,56 @@ default = "https://wa.dev"
     }
 
     #[test]
+    fn a_resolution_keeps_what_the_build_took() {
+        block_on(async {
+            let release = |name: &str, version: &str, deps: &str| RegistryPackageInfo {
+                manifest: format!(
+                    "[package]\nnamespace = \"ns\"\nname = \"{name}\"\nversion = \"{version}\"\n\n\
+                     [registries]\ndefault = \"https://wa.dev\"\n\n[dependencies]\n{deps}"
+                )
+                .parse()
+                .unwrap(),
+                integrity: format!("sha256:{}", version.replace('.', "")),
+            };
+            let mut provider = InMemoryDependencyProvider::new();
+            for (name, version, deps) in [
+                ("a", "1.0.0", "\"ns:x\" = { version = \"=1.0.0\" }\n"),
+                ("a", "2.0.0", "\"ns:x\" = { version = \"=2.0.0\" }\n"),
+                ("x", "1.0.0", ""),
+                ("x", "2.0.0", ""),
+            ] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    &format!("ns:{name}"),
+                    Version::parse(version).unwrap(),
+                    release(name, version, deps),
+                );
+            }
+            let x = "registry+https://wa.dev/ns:x".to_string();
+            let taken = [LockedPackage::registry(
+                x.clone(),
+                "1.0.0".to_string(),
+                "sha256:100".to_string(),
+            )];
+            let manifest = root(r#""ns:a" = { version = "latest" }"#);
+            let locked = resolve_keeping(&manifest, &taken, &taken, &provider)
+                .await
+                .unwrap();
+            let versions: Vec<_> = locked
+                .iter()
+                .map(|p| (p.id.as_str(), p.version.as_str()))
+                .collect();
+            assert_eq!(
+                versions,
+                [
+                    ("registry+https://wa.dev/ns:a", "1.0.0"),
+                    (x.as_str(), "1.0.0")
+                ]
+            );
+        });
+    }
+
+    #[test]
     fn a_rejected_release_registers_no_source() {
         block_on(async {
             let ssh = "git@github.com:acme/x";
@@ -1219,14 +1313,9 @@ default = "https://wa.dev"
                 leaf_info("brotli", "0.2.0", "sha256:beef"),
             );
             let id = "registry+https://wa.dev/mizchi:brotli".to_string();
-            let held = LockedPackage::registry(
-                id.clone(),
-                "0.2.0".to_string(),
-                "sha256:beef".to_string(),
-            );
-            let locked = resolve_pinned(&manifest, &[held], &provider)
-                .await
-                .unwrap();
+            let held =
+                LockedPackage::registry(id.clone(), "0.2.0".to_string(), "sha256:beef".to_string());
+            let locked = resolve_pinned(&manifest, &[held], &provider).await.unwrap();
             assert_eq!(locked[0].integrity.as_deref(), Some("sha256:beef"));
 
             let moved = LockedPackage::registry(id, "0.2.0".to_string(), "sha256:dead".to_string());

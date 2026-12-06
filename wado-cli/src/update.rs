@@ -145,8 +145,17 @@ impl Section {
 /// Whether `held` pins something other than `pin` does: another version,
 /// commit, ref or digest.
 fn pins_otherwise(held: &LockedPackage, pin: &LockedPackage) -> bool {
-    (&held.version, &held.resolved_ref, &held.git_ref, &held.integrity)
-        != (&pin.version, &pin.resolved_ref, &pin.git_ref, &pin.integrity)
+    (
+        &held.version,
+        &held.resolved_ref,
+        &held.git_ref,
+        &held.integrity,
+    ) != (
+        &pin.version,
+        &pin.resolved_ref,
+        &pin.git_ref,
+        &pin.integrity,
+    )
 }
 
 /// What `pin` holds, for an error: its version and its commit or digest.
@@ -250,7 +259,9 @@ pub(crate) async fn keep_generator_pins(
     let lock = RootLock::of(manifest_root, run);
     let Some(dir) = lock.dir().map(Path::to_path_buf) else {
         // A package's lock has no directory only where finding it failed.
-        return Err(lock.get().expect_err("the reason the lock has no directory"));
+        return Err(lock
+            .get()
+            .expect_err("the reason the lock has no directory"));
     };
     let scope = LockScope::at(dir.clone())?;
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
@@ -592,7 +603,8 @@ mod tests {
     fn a_member_holding_a_lock_of_its_own_keeps_no_generator_pin() {
         let tmp = tempfile::tempdir().unwrap();
         fs::write(
-            tmp.path().join(wado_manifest::workspace::WORKSPACE_FILENAME),
+            tmp.path()
+                .join(wado_manifest::workspace::WORKSPACE_FILENAME),
             "[workspace]\nmembers = [\"app\"]\n",
         )
         .unwrap();

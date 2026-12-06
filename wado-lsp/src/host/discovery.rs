@@ -543,10 +543,12 @@ fn cached_versions(dir: &Path) -> BTreeMap<String, String> {
     };
     entries
         .filter_map(Result::ok)
-        .filter_map(|e| match <[String; 1]>::try_from(cached_digests(&e.path())) {
-            Ok([integrity]) => Some((e.file_name().to_string_lossy().into_owned(), integrity)),
-            Err(_) => None,
-        })
+        .filter_map(
+            |e| match <[String; 1]>::try_from(cached_digests(&e.path())) {
+                Ok([integrity]) => Some((e.file_name().to_string_lossy().into_owned(), integrity)),
+                Err(_) => None,
+            },
+        )
         .collect()
 }
 
@@ -1320,11 +1322,7 @@ mod tests {
         let cache = cache_with(&["0.1.2"]);
         let locked = BTreeMap::from([(
             MARL.to_string(),
-            LockedPackage::registry(
-                MARL.to_string(),
-                "0.1.0".to_string(),
-                digest("0.1.0"),
-            ),
+            LockedPackage::registry(MARL.to_string(), "0.1.0".to_string(), digest("0.1.0")),
         )]);
         assert_eq!(cached("^0.1", &locked, &cache), []);
     }

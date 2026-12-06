@@ -196,7 +196,6 @@ pub fn legacy_git_url(id: &str) -> Option<&str> {
     (as_written && !rest.contains('#')).then_some(url)
 }
 
-
 /// `lock id -> pin` for every git package of `packages`.
 pub fn git_pins(packages: &[LockedPackage]) -> std::collections::BTreeMap<String, LockedPackage> {
     packages
@@ -245,8 +244,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        RegistryComponentNeed, admits, check_source_package, git_lock_id,
-        key_coordinate, legacy_git_url, registry_component_need,
+        RegistryComponentNeed, admits, check_source_package, git_lock_id, key_coordinate,
+        legacy_git_url, registry_component_need,
     };
     use crate::{LockedPackage, Manifest};
 

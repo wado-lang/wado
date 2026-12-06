@@ -15,9 +15,7 @@ use std::fmt::Write as _;
 use indexmap::IndexMap;
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{
-    Generators, locked_generators, pull_generator, resolve_build_dependencies,
-};
+use crate::build_dep::{Generators, locked_generators, pull_generator, resolve_build_dependencies};
 use crate::dep_component::pull_component;
 use crate::git::materialize_package;
 use crate::manifest::LockScope;
