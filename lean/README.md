@@ -218,10 +218,11 @@ proofs fail to build if the translation stops matching them.
   main loop, so the proofs above are about the translation. It assumes the
   lengths form a complete code: at least one is nonzero, each is below 16, and
   the Kraft check leaves no code unused. It also assumes no more symbols than
-  `codetype`'s table covers (19, 288 or 32), and that the root table and its
-  sub-tables fit in `enough`, the bound `inflate_table` asserts. That last
-  assumption is not yet proved for the roots the decoder asks for. The proof
-  uses only Lean's standard axioms.
+  `codetype`'s table covers (19, 288 or 32), and that the call is one the
+  decoder makes (`Caller`): its root, and a bound on the symbols or the longest
+  length. `enough_ok` proves the root table and its sub-tables then fit in
+  `enough`, the bound `inflate_table` asserts. The proof uses only Lean's
+  standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -292,7 +293,7 @@ the Lean decoder by a factor of three.
     - [x] A model of the main loop holds each code's entry where its bits index
     - [x] A copy of the translated loop body runs the model
     - [x] Tie `passBody` to the translation, and run the code before the loop
-    - [ ] Prove `inflate_table_runs`' `enough` assumption from the bounds
+    - [x] Prove `inflate_table_runs`' `enough` assumption from the bounds
       `Codes.enough_lens` and `Codes.enough_dists` prove, at the roots the
       decoder asks for
     - [ ] Cover the tables `run_decode` and the bounds leave out: a root

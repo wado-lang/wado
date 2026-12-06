@@ -7,7 +7,8 @@ import TranslatedInflateTableLoop
 `inflate_table_runs`: for a complete code, the translated `inflate_table` counts
 the lengths, checks them, sorts the symbols, and runs its main loop over
 `passBody`, so it writes the table `run` holds after the last code and returns
-the root's bits and the end of what it used.
+the root's bits and the end of what it used. `enough_ok`: at the calls the
+decoder makes, the tables fit in the bound `inflate_table` asserts.
 -/
 
 open Wado Translated TranslatedInflateTable TranslatedInflateTableRun TranslatedInflateTablePre
@@ -159,6 +160,72 @@ theorem run_huff_end {p : Params} {n : Nat} (h : Codes p (n + 1)) (hfull : seqCo
   rw [hh, hl, bincr_rev _ _ (h.fits n (by omega)), hlast]
   simp [hfull]
 
+/-! ## The bound `inflate_table` asserts -/
+
+theorem kraft_le_count (l : Nat → Nat) (m D L : Nat) (hL : ∀ i, i < m → L ≤ l i) :
+    ∀ d j, m = j + d → kraft l m j D ≤ d * 2 ^ (D - L)
+  | 0, j, h => by rw [kraft_end _ _ _ _ (by omega)]; omega
+  | d + 1, j, h => by
+    rw [kraft_succ _ _ _ _ (by omega), Nat.succ_mul]
+    have ih := kraft_le_count l m D L hL d (j + 1) (by omega)
+    have := hL j (by omega)
+    have hp : 2 ^ (D - l j) ≤ 2 ^ (D - L) := Nat.pow_le_pow_right (by decide) (by omega)
+    have := Nat.two_pow_pos (D - L)
+    split <;> omega
+
+/-- A complete code has at least `2 ^ l` codes, `l` its shortest length. -/
+theorem codes_min_pow {p : Params} {m : Nat} (h : Codes p m) (hfull : seqCode p.l (m - 1) + 1 = 2 ^ p.M) :
+    2 ^ p.l 0 ≤ m := by
+  have hk := h.kraft_full hfull p.M (fun i hi => h.le_M i hi)
+  have hle := kraft_le_count p.l m p.M (p.l 0) (fun i hi => by simpa using h.mono.le i 0 (by omega)) m 0 (by omega)
+  have h0 := h.le_M 0 h.pos
+  rw [hk, show 2 ^ p.M = 2 ^ p.l 0 * 2 ^ (p.M - p.l 0) by rw [← Nat.pow_add]; congr 1; omega] at hle
+  exact Nat.le_of_mul_le_mul_right hle (Nat.two_pow_pos _)
+
+/-- The calls `core:zlib`'s decoder makes: the code length code (root 7,
+lengths of three bits), the length code (root 9: a dynamic one has at most 286
+symbols, the fixed one is no longer than 9 bits), and the distance code (root
+6 for at most 32 dynamic symbols, root 5 for the fixed one of 5 bits). -/
+def Caller (ct R0 n M : Nat) : Prop :=
+  (ct = 0 ∧ R0 = 7 ∧ M ≤ 7) ∨ (ct = 1 ∧ R0 = 9 ∧ (n ≤ 286 ∨ M ≤ 9)) ∨
+    (ct = 2 ∧ ((R0 = 6 ∧ n ≤ 32) ∨ (R0 = 5 ∧ M ≤ 5)))
+
+/-- At the decoder's calls, the root table and its sub-tables fit in the bound
+`inflate_table` asserts. -/
+theorem enough_ok (ct R0 n : Nat) (c : Nat → Nat) (hmn : offOf c 16 ≤ n) (hpos : 0 < offOf c 16)
+    (hc16 : ∀ k, 16 ≤ k → c k = 0) (hok : ∀ D, D ≤ 15 → 0 ≤ lft c D) (hzero : lft c 15 = 0)
+    (hcall : Caller ct R0 n (down c 15)) :
+    2 ^ rootOf R0 c + subSum (blk c) (offOf c 16) (rootOf R0 c) (offOf c 16) ≤ enoughOf ct := by
+  obtain ⟨hC, hfull⟩ := blk_codes c _ rfl hpos hc16 hok hzero (fun _ => (0, 0)) (rootOf R0 c) 0
+  have hmin := codes_min_pow hC hfull
+  have hl0 := hC.le_M 0 hpos
+  have hM := down_le c 15
+  simp only at hmin hl0
+  have hR9 : R0 ≤ 9 := by simp only [Caller] at hcall; omega
+  by_cases hMR : down c 15 ≤ R0
+  · have hroot : rootOf R0 c = down c 15 := by simp only [rootOf]; omega
+    rw [hroot, subSum_zero _ _ _ _ (fun j hj => hC.le_M j hj)]
+    have := Nat.pow_le_pow_right (show 0 < 2 by decide) (show down c 15 ≤ 9 by omega)
+    simp only [Caller] at hcall
+    simp only [enoughOf]
+    split <;> (try split) <;> omega
+  · have hsmall : ∀ B, 2 ^ blk c 0 ≤ B → B < 2 ^ R0 → rootOf R0 c = R0 := by
+      intro B h1 h2
+      have : blk c 0 < R0 := Nat.lt_of_not_le fun hc => by
+        have := Nat.pow_le_pow_right (show 0 < 2 by decide) hc
+        omega
+      simp only [rootOf]; omega
+    simp only [Caller] at hcall
+    rcases hcall with ⟨-, rfl, h7⟩ | ⟨rfl, rfl, h⟩ | ⟨rfl, ⟨rfl, h⟩ | ⟨rfl, h5⟩⟩
+    · omega
+    · have hroot := hsmall _ hmin (show offOf c 16 < 2 ^ 9 by omega)
+      have := hC.enough_lens hfull hroot hM (by omega)
+      simpa [enoughOf] using this
+    · have hroot := hsmall _ hmin (show offOf c 16 < 2 ^ 6 by omega)
+      have := hC.enough_dists hfull hroot hM (by omega)
+      simp only at this; rw [show enoughOf 2 = 1602 from rfl]; omega
+    · omega
+
 /-! ## The whole function -/
 
 set_option hygiene false in
@@ -214,8 +281,7 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
     (hwa : wa0.size = nw) (hnw : nw < 2 ^ 31) (hnn : n ≤ nw) (hR0 : R0 ≤ 15)
     (hpos : 0 < offOf (cntOf la lo n) 16) (hok : ∀ D, D ≤ 15 → 0 ≤ lft (cntOf la lo n) D)
     (hzero : lft (cntOf la lo n) 15 = 0)
-    (hE : 2 ^ rootOf R0 (cntOf la lo n) + subSum (blk (cntOf la lo n)) (offOf (cntOf la lo n) 16)
-      (rootOf R0 (cntOf la lo n)) (offOf (cntOf la lo n) 16) ≤ enoughOf ct)
+    (hcall : Caller ct R0 n (down (cntOf la lo n) 15))
     (htp : t.block.ptr = Int32.ofNat P) (htl : t.len = Int32.ofNat N) (hEN : ts + enoughOf ct ≤ N)
     (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hFr : Framed P N Fr) :
     Runs F («core:zlib/inflate_table» (Int32.ofNat ct) { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo)
@@ -242,6 +308,7 @@ theorem inflate_table_runs (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl l
   have hup := blk_first (cntOf la lo n) _ rfl hpos
   have hb0 := (blk_spec (cntOf la lo n) 0 (by omega)).2.1
   have hmn := offOf_cnt_le la lo n 16
+  have hE := enough_ok ct R0 n _ hmn hpos hc16 hok hzero hcall
   have hRle : rootOf R0 (cntOf la lo n) ≤ 15 := by simp only [rootOf]; omega
   have hRp : 2 ^ rootOf R0 (cntOf la lo n) < 2 ^ 31 :=
     Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) hRle) (by decide)
