@@ -5440,7 +5440,7 @@ mod tests {
                 .collect::<Vec<&str>>()
         };
         assert_eq!(resources("wasi:demo/types@0.1.0"), ["thing"]);
-        assert!(resources("wasi:demo/types").is_empty());
+        assert_eq!(resources("wasi:demo/types"), [] as [&str; 0]);
     }
 
     /// Sizing a payload-less variant as the 4-byte handle of an unregistered
