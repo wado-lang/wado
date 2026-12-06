@@ -55,7 +55,7 @@ use wado_lsp::host::discovery::{Disk, normalize_path, relative_path};
 use wado_manifest::{LOCK_FILENAME, registry_url};
 
 use crate::build_dep::{
-    GENERATOR_WORLD_SEGMENT, locked_version, parse_requirements, parse_spec,
+    ResolvedBuildDep, locked_version, parse_requirements, parse_spec, pull_generator,
     resolve_generator_version,
 };
 use crate::cache::generator_path;
@@ -66,7 +66,6 @@ use crate::fingerprint::{Input, compiler_digest};
 use crate::kiln_wit::options_descriptor_from_component;
 use crate::knobs::cores;
 use crate::manifest::package_root;
-use crate::oci;
 use crate::remote::locked_pin;
 use crate::run_cache::RunCache;
 use wado_host::atomic_write::write_atomic;
@@ -75,6 +74,7 @@ use wado_host::kiln::driver::{
     generator_cycle,
 };
 use wado_host::sync::{joined, lock};
+use wado_manifest::cache::INTEGRITY_FILE;
 use wado_manifest::dependency::registry_lock_id;
 
 /// Compiled generator components, each named by the hash of its sources.
@@ -114,10 +114,10 @@ pub struct RegistryContext {
     pub build_dependencies: indexmap::IndexMap<String, wado_manifest::Dependency>,
     /// The project's `[registries]` (alias → `oci://…` URL).
     pub registries: indexmap::IndexMap<String, String>,
-    /// Locked generator versions from `wado.lock` (`coordinate → version`).
-    /// When present, a spec resolves to the pinned version without a registry
-    /// version listing.
-    pub locked_versions: indexmap::IndexMap<String, String>,
+    /// The generator pins of `wado.lock` (lock id → pin). A spec resolves to
+    /// the pinned version without a registry listing, and pulls it by the
+    /// pinned digest.
+    pub generators: indexmap::IndexMap<String, wado_manifest::LockedPackage>,
 }
 
 #[derive(Debug, Clone)]
@@ -902,82 +902,81 @@ impl CliGeneratorProvider {
         // The specifier resolves against a `[build-dependencies]` entry when the
         // manifest declares it; otherwise its source is supplied inline at the
         // `use` site (single-file mode).
-        let (registry_url, package, version) =
-            if let Some(dep) = self.registry.build_dependencies.get(parts.key) {
-                if spec.version.is_some() || spec.registry.is_some() {
-                    return Err(ProviderError::Unsupported {
-                        message: format!(
-                            "kiln: inline `version`/`registry` are not allowed for `{}`, which is \
+        let dep = if let Some(dep) = self.registry.build_dependencies.get(parts.key) {
+            if spec.version.is_some() || spec.registry.is_some() {
+                return Err(ProviderError::Unsupported {
+                    message: format!(
+                        "kiln: inline `version`/`registry` are not allowed for `{}`, which is \
                          declared in [build-dependencies] (manifest and inline are exclusive)",
-                            parts.key
-                        ),
-                    });
-                }
-                let wado_manifest::DependencySource::Registry {
-                    registry,
-                    package,
-                    version,
-                } = &dep.source
-                else {
-                    return Err(ProviderError::Unsupported {
-                        message: format!(
-                            "kiln: generator `{}` must resolve to a registry or path \
+                        parts.key
+                    ),
+                });
+            }
+            let wado_manifest::DependencySource::Registry {
+                registry,
+                package,
+                version,
+            } = &dep.source
+            else {
+                return Err(ProviderError::Unsupported {
+                    message: format!(
+                        "kiln: generator `{}` must resolve to a registry or path \
                          [build-dependencies] entry; git and workspace sources are not supported",
-                            spec.spec
-                        ),
-                    });
-                };
-                let url = self.registry_url(registry.as_deref())?;
-                let ver = self
-                    .resolve_version(&url, package, parts.version, version)
-                    .await?;
-                (url, package.clone(), ver)
-            } else {
-                // Single-file / inline mode: the coordinate is the key, and the
-                // registry + version come from the inline `generator` fields.
-                let package = parts.key.to_string();
-                let url = spec
-                    .registry
-                    .clone()
-                    .or_else(|| self.registry.registries.get("default").cloned())
-                    .ok_or_else(|| ProviderError::Unsupported {
-                        message: format!(
-                            "kiln: generator `{}` is not in [build-dependencies]; supply an inline \
-                         `registry: \"oci://…\"` (single-file) or declare it in a wado.toml",
-                            spec.spec
-                        ),
-                    })?;
-                let ver = inline_version_of(&package, parts.version, spec.version.as_deref())
-                    .map_err(|message| ProviderError::Unsupported {
-                        message: format!("kiln: generator {message}"),
-                    })?;
-                (url, package, ver)
+                        spec.spec
+                    ),
+                });
             };
+            let url = self.registry_url(registry.as_deref())?;
+            self.resolve_version(url, package, parts.version, version)
+                .await?
+        } else {
+            // Single-file / inline mode: the coordinate is the key, and the
+            // registry + version come from the inline `generator` fields.
+            let package = parts.key.to_string();
+            let url = spec
+                .registry
+                .clone()
+                .or_else(|| self.registry.registries.get("default").cloned())
+                .ok_or_else(|| ProviderError::Unsupported {
+                    message: format!(
+                        "kiln: generator `{}` is not in [build-dependencies]; supply an inline \
+                         `registry: \"oci://…\"` (single-file) or declare it in a wado.toml",
+                        spec.spec
+                    ),
+                })?;
+            let ver = inline_version_of(&package, parts.version, spec.version.as_deref()).map_err(
+                |message| ProviderError::Unsupported {
+                    message: format!("kiln: generator {message}"),
+                },
+            )?;
+            ResolvedBuildDep {
+                coordinate: package,
+                registry_url: url,
+                version: ver,
+                integrity: None,
+            }
+        };
 
         // Identity is the *resolved* coordinate + version: the shared-cache path
         // keys on both, so a version bump misses and a coordinate and a `lib:`
         // nickname for the same package share one entry (WEP "generator identity").
-        let package = &package;
-        if !self.no_cache
-            && let Some(resolved) = self.try_read_spec_cache(&registry_url, package, &version)
-        {
-            return Ok(resolved);
+        let internal = |message| ProviderError::Internal {
+            message: format!("kiln: {message}"),
+        };
+        let path =
+            generator_path(&dep.registry_url, &dep.coordinate, &dep.version).map_err(internal)?;
+        if self.no_cache {
+            let _ = std::fs::remove_file(path.with_file_name(INTEGRITY_FILE));
         }
-
-        let reference =
-            oci::world_reference(&registry_url, package, GENERATOR_WORLD_SEGMENT, &version)
-                .map_err(|message| ProviderError::Internal { message })?;
-        let wasm = oci::pull_component(&reference)
-            .await
-            .map_err(|e| ProviderError::Internal {
-                message: format!("kiln: fetching generator {reference}: {e}"),
-            })?;
-        let resolved =
-            resolved_generator_from_wasm(wasm.to_vec()).map_err(|e| ProviderError::Internal {
-                message: format!("kiln: reading options of generator {reference}: {e}"),
-            })?;
-        self.write_spec_cache(&registry_url, package, &version, &resolved.wasm);
-        Ok(resolved)
+        pull_generator(&dep).await.map_err(internal)?;
+        let wasm = std::fs::read(&path)
+            .map_err(|e| internal(format!("reading {}: {e}", path.display())))?;
+        resolved_generator_from_wasm(wasm).map_err(|e| ProviderError::Internal {
+            message: format!(
+                "kiln: reading options of generator `{}@{}`: {e}",
+                dep.coordinate, dep.version
+            ),
+        })
     }
 
     /// Pick the concrete version: an explicit `@version` pin, then the
@@ -985,23 +984,34 @@ impl CliGeneratorProvider {
     /// listing against the requirement.
     async fn resolve_version(
         &self,
-        registry_url: &str,
+        registry_url: String,
         package: &str,
         pin: Option<&str>,
         req: &str,
-    ) -> Result<String, ProviderError> {
+    ) -> Result<ResolvedBuildDep, ProviderError> {
         let unsupported = |message| ProviderError::Unsupported { message };
-        if let Some(p) = pin {
-            return Ok(p.to_string());
-        }
         let requirements = parse_requirements(package, &[req]).map_err(unsupported)?;
-        let id = registry_lock_id(registry_url, package);
-        if let Some(v) = locked_version(&self.registry.locked_versions, &id, &requirements) {
-            return Ok(v);
-        }
-        resolve_generator_version(registry_url, package, &requirements)
-            .await
-            .map_err(unsupported)
+        let id = registry_lock_id(&registry_url, package);
+        let locked = locked_version(&self.registry.generators, &id, &requirements);
+        let (version, integrity) = match (pin, locked) {
+            (Some(pin), Some(locked)) if locked.version == pin => {
+                (pin.to_string(), locked.integrity.clone())
+            }
+            (Some(pin), _) => (pin.to_string(), None),
+            (None, Some(locked)) => (locked.version.clone(), locked.integrity.clone()),
+            (None, None) => (
+                resolve_generator_version(&registry_url, package, &requirements)
+                    .await
+                    .map_err(unsupported)?,
+                None,
+            ),
+        };
+        Ok(ResolvedBuildDep {
+            coordinate: package.to_string(),
+            registry_url,
+            version,
+            integrity,
+        })
     }
 
     /// Resolve a registry alias (`None` → `default`) to its `oci://…` URL.
@@ -1014,30 +1024,6 @@ impl CliGeneratorProvider {
                     alias.unwrap_or("default")
                 ),
             })
-    }
-
-    /// Read a cached (or `wado fetch`-populated) generator component from the
-    /// shared `~/wado/` cache and rebuild its `ResolvedGenerator`. The descriptor
-    /// is recovered from the component WIT every time rather than cached
-    /// separately, so a component written by `wado fetch` (which does not persist
-    /// no descriptor) is a full cache hit. `None` on a cache miss or an
-    /// unreadable component.
-    fn try_read_spec_cache(
-        &self,
-        registry_url: &str,
-        coordinate: &str,
-        version: &str,
-    ) -> Option<ResolvedGenerator> {
-        let path = generator_path(registry_url, coordinate, version).ok()?;
-        let wasm = std::fs::read(path).ok()?;
-        resolved_generator_from_wasm(wasm).ok()
-    }
-
-    fn write_spec_cache(&self, registry_url: &str, coordinate: &str, version: &str, wasm: &[u8]) {
-        let Ok(cache_path) = generator_path(registry_url, coordinate, version) else {
-            return;
-        };
-        let _ = write_atomic(&cache_path, wasm);
     }
 
     /// Compile (or read from cache) a generator at a manifest-root-relative

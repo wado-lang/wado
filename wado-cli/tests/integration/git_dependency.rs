@@ -156,6 +156,7 @@ fn a_lock_an_older_wado_wrote_is_migrated_with_its_pins() {
     assert!(lock.contains(&format!("id = \"{expected_id}\"")), "{lock}");
     assert!(lock.contains(&format!("url = \"{url}\"")), "{lock}");
     assert!(lock.contains(&locked_sha), "{lock}");
+    assert!(lock.contains("ref = \"main\""), "{lock}");
     assert!(!lock.contains("version = 1"), "{lock}");
 
     wado_in(&app)
@@ -165,6 +166,39 @@ fn a_lock_an_older_wado_wrote_is_migrated_with_its_pins() {
         .success()
         .stdout(predicate::str::contains("hello from the locked commit"))
         .stderr(predicate::str::contains("warning").not());
+}
+
+/// A ref's pin holds while the manifest declares that ref: a build after the
+/// ref changes takes the commit the new ref names, and the lock records it.
+#[test]
+fn a_changed_ref_takes_the_commit_it_names() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let url = greet_repository(root, "hello from main");
+    let greet = root.join("greet");
+    git(&greet, &["checkout", "-q", "-b", "next"]);
+    commit_greeting(&greet, "hello from next");
+    git(&greet, &["checkout", "-q", "main"]);
+
+    let app = root.join("app");
+    let declare = |git_ref: &str| {
+        write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"{git_ref}\" }}"));
+    };
+    declare("main");
+    let run = || {
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .args(["run", "src/main.wado"])
+            .assert()
+            .success()
+    };
+    run().stdout(predicate::str::contains("hello from main"));
+
+    declare("next");
+    run().stdout(predicate::str::contains("hello from next"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains("ref = \"next\""), "{lock}");
 }
 
 /// A path dependency's own git dependency is pinned by the consumer's lock and
@@ -350,7 +384,7 @@ fn run_a_member_with_its_own_lock(
         app.join("wado.lock"),
         format!(
             "deps-hash = \"\"\n\n[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
-             url = \"{url}\"\nresolved-ref = \"{locked_sha}\"\ndeps = []\n"
+             url = \"{url}\"\nresolved-ref = \"{locked_sha}\"\nref = \"main\"\ndeps = []\n"
         ),
     )
     .unwrap();
@@ -382,7 +416,7 @@ fn building_another_member_merges_a_members_lock() {
         app.join("wado.lock"),
         format!(
             "deps-hash = \"\"\n\n[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
-             url = \"{url}\"\nresolved-ref = \"{locked_sha}\"\ndeps = []\n"
+             url = \"{url}\"\nresolved-ref = \"{locked_sha}\"\nref = \"main\"\ndeps = []\n"
         ),
     )
     .unwrap();
@@ -745,18 +779,18 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     let sub_url = format!("file://{}", sub.display());
 
     // `shared` is a package of its own repository, holding a submodule, and so
-    // is `inner` below it.
+    // is each package below it.
     let shared = root.join("shared");
     fs::create_dir_all(&shared).unwrap();
     git_cfg(&shared, &["init", "-q", "-b", "main"]);
     package(&shared, "shared", "");
-    package(&shared.join("pkgs/inner"), "inner", "");
     std::os::unix::fs::symlink("pkgs/inner/src", shared.join("up")).unwrap();
     git_cfg(&shared, &["submodule", "add", &sub_url, "vendor/reached"]);
-    git_cfg(
-        &shared,
-        &["submodule", "add", &sub_url, "pkgs/inner/vendor/deep"],
-    );
+    for name in ["inner", "outer", "remote"] {
+        package(&shared.join("pkgs").join(name), name, "");
+        let deep = format!("pkgs/{name}/vendor/deep");
+        git_cfg(&shared, &["submodule", "add", &sub_url, &deep]);
+    }
     git_cfg(&shared, &["add", "-A"]);
     git_cfg(&shared, &["commit", "-q", "-m", "shared"]);
 
@@ -764,7 +798,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     // submodule, reaches the root of `whole`, and reaches `inner` inside
     // `pkgs/shared`, whose own other submodule stays out. It reaches `extra`
     // through a symlink, past which `..` climbs as the filesystem climbs. A
-    // last submodule sits outside them all. `greet` also reaches `inner` as a
+    // last submodule sits outside them all. `greet` also reaches `remote` as a
     // git dependency of its own, which `wado fetch` prepares as it does `greet`.
     let mono = root.join("mono");
     fs::create_dir_all(&mono).unwrap();
@@ -779,13 +813,13 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
              extra = {{ path = \"alias/../extra\" }}\n\
              linked = {{ path = \"link\" }}\n\
              into = {{ path = \"into\" }}\n\
-             remote = {{ git = \"{shared_url}\", ref = \"main\", directory = \"pkgs/inner\" }}\n"
+             remote = {{ git = \"{shared_url}\", ref = \"main\", directory = \"pkgs/remote\" }}\n"
         ),
     );
     package(&mono.join("real/extra"), "extra", "");
     package(&mono.join("real/linked"), "linked", "");
     std::os::unix::fs::symlink("../../real/linked", mono.join("pkgs/greet/link")).unwrap();
-    std::os::unix::fs::symlink("../far/pkgs/inner", mono.join("pkgs/greet/into")).unwrap();
+    std::os::unix::fs::symlink("../far/pkgs/outer", mono.join("pkgs/greet/into")).unwrap();
     fs::create_dir_all(mono.join("real/sub")).unwrap();
     fs::write(mono.join("real/sub/keep.txt"), "").unwrap();
     std::os::unix::fs::symlink("../../real/sub", mono.join("pkgs/greet/alias")).unwrap();
@@ -843,15 +877,15 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     let entry = worktree_of(&url);
     let checked_out = |path: &str| entry.join(path).join("token.txt").is_file();
     let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
-    assert!(lock.contains("directory = \"pkgs/inner\""), "{lock}");
+    assert!(lock.contains("directory = \"pkgs/remote\""), "{lock}");
     let remote = worktree_of(&shared_url);
-    assert!(remote.join("pkgs/inner/vendor/deep/token.txt").is_file());
+    assert!(remote.join("pkgs/remote/vendor/deep/token.txt").is_file());
     assert!(!remote.join("vendor/reached/token.txt").is_file());
     assert!(checked_out("pkgs/greet/vendor/own"));
     assert!(checked_out("pkgs/shared/pkgs/inner/vendor/deep"));
     assert!(checked_out("real/extra/vendor/x"));
     assert!(checked_out("real/linked/vendor/y"));
-    assert!(checked_out("pkgs/far/pkgs/inner/vendor/deep"));
+    assert!(checked_out("pkgs/far/pkgs/outer/vendor/deep"));
     assert!(checked_out("pkgs/whole/vendor/reached"));
     assert!(!checked_out("pkgs/shared/vendor/reached"));
     assert!(!checked_out("vendor/other"));
@@ -881,7 +915,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         .arg("fetch")
         .assert()
         .success();
-    assert!(checked_out("pkgs/far/pkgs/inner/vendor/deep"));
+    assert!(checked_out("pkgs/far/pkgs/outer/vendor/deep"));
     assert!(checked_out("pkgs/greet/vendor/own"));
 }
 

@@ -59,6 +59,9 @@ pub struct LockedPackage {
     pub url: Option<String>,
     /// Exact commit SHA (git dependencies only).
     pub resolved_ref: Option<String>,
+    /// The `ref` a manifest declared, which `resolved_ref` is the commit of;
+    /// absent where a `version` selected the commit.
+    pub git_ref: Option<String>,
     /// The package's directory inside its repository (git dependencies only);
     /// the root where absent.
     pub directory: Option<String>,
@@ -82,6 +85,7 @@ impl LockedPackage {
             version,
             url: None,
             resolved_ref: None,
+            git_ref: None,
             directory: None,
             integrity: Some(integrity),
             dev: false,
@@ -235,6 +239,9 @@ fn write_locked_package(out: &mut String, pkg: &LockedPackage, header: &str) {
     if let Some(resolved_ref) = &pkg.resolved_ref {
         let _ = writeln!(out, "resolved-ref = {resolved_ref:?}");
     }
+    if let Some(git_ref) = &pkg.git_ref {
+        let _ = writeln!(out, "ref = {git_ref:?}");
+    }
     if let Some(directory) = &pkg.directory {
         let _ = writeln!(out, "directory = {directory:?}");
     }
@@ -323,6 +330,8 @@ struct RawLockedPackage {
     url: Option<String>,
     #[serde(rename = "resolved-ref")]
     resolved_ref: Option<String>,
+    #[serde(rename = "ref")]
+    git_ref: Option<String>,
     directory: Option<String>,
     integrity: Option<String>,
     dev: Option<bool>,
@@ -385,6 +394,7 @@ fn convert_locked_package(raw: RawLockedPackage) -> Result<LockedPackage, LockFi
         version,
         url: raw.url,
         resolved_ref: raw.resolved_ref,
+        git_ref: raw.git_ref,
         directory: raw.directory,
         integrity: raw.integrity,
         dev: raw.dev.unwrap_or(false),
@@ -586,28 +596,16 @@ deps = []
         let lock = LockFile {
             deps_hash: "sha256:test".to_string(),
             packages: vec![
-                LockedPackage {
-                    id: "registry+https://wa.dev/z:last".to_string(),
-                    version: "1.0.0".to_string(),
-                    url: None,
-                    resolved_ref: None,
-                    directory: None,
-                    integrity: Some("sha256:zzz".to_string()),
-                    dev: false,
-                    world: IndexMap::new(),
-                    deps: vec![],
-                },
-                LockedPackage {
-                    id: "registry+https://wa.dev/a:first".to_string(),
-                    version: "0.1.0".to_string(),
-                    url: None,
-                    resolved_ref: None,
-                    directory: None,
-                    integrity: Some("sha256:aaa".to_string()),
-                    dev: false,
-                    world: IndexMap::new(),
-                    deps: vec![],
-                },
+                LockedPackage::registry(
+                    "registry+https://wa.dev/z:last".to_string(),
+                    "1.0.0".to_string(),
+                    "sha256:zzz".to_string(),
+                ),
+                LockedPackage::registry(
+                    "registry+https://wa.dev/a:first".to_string(),
+                    "0.1.0".to_string(),
+                    "sha256:aaa".to_string(),
+                ),
             ],
             build_dependencies: vec![],
             remotes: vec![],
@@ -703,28 +701,16 @@ outputs = [
             deps_hash: "sha256:test".to_string(),
             packages: vec![],
             build_dependencies: vec![
-                LockedPackage {
-                    id: "registry+https://wa.dev/tools:z-gen".to_string(),
-                    version: "1.0.0".to_string(),
-                    url: None,
-                    resolved_ref: None,
-                    directory: None,
-                    integrity: Some("sha256:zzz".to_string()),
-                    dev: false,
-                    world: IndexMap::new(),
-                    deps: vec![],
-                },
-                LockedPackage {
-                    id: "registry+https://wa.dev/tools:a-gen".to_string(),
-                    version: "0.1.0".to_string(),
-                    url: None,
-                    resolved_ref: None,
-                    directory: None,
-                    integrity: Some("sha256:aaa".to_string()),
-                    dev: false,
-                    world: IndexMap::new(),
-                    deps: vec![],
-                },
+                LockedPackage::registry(
+                    "registry+https://wa.dev/tools:z-gen".to_string(),
+                    "1.0.0".to_string(),
+                    "sha256:zzz".to_string(),
+                ),
+                LockedPackage::registry(
+                    "registry+https://wa.dev/tools:a-gen".to_string(),
+                    "0.1.0".to_string(),
+                    "sha256:aaa".to_string(),
+                ),
             ],
             remotes: vec![],
         };

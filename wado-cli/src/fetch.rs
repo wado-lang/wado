@@ -15,9 +15,7 @@ use std::fmt::Write as _;
 use indexmap::IndexMap;
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{
-    fetch_build_dependencies, locked_generator_versions, resolve_build_dependencies,
-};
+use crate::build_dep::{fetch_build_dependencies, locked_generators, resolve_build_dependencies};
 use crate::cache::generator_path;
 use crate::dep_component::pull_component;
 use crate::git::materialize_package;
@@ -25,7 +23,7 @@ use crate::manifest::LockScope;
 use crate::update::{resolve_scope, scope_lock_pins};
 use wado_host::sync::joined;
 use wado_lsp::host::discovery::Disk;
-use wado_manifest::Manifest;
+use wado_manifest::{LockedPackage, Manifest};
 
 #[derive(Debug)]
 pub struct FetchOptions {}
@@ -107,7 +105,7 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     // cannot be pre-fetched here (offline, missing registry) is a warning, not a
     // hard failure that would leave the just-fetched `[dependencies]` orphaned.
     // The `wado.lock` pin is preferred over a live version listing.
-    let locked = locked_generator_versions(&scope.dir, &Disk);
+    let locked = locked_generators(&scope.dir, &Disk);
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
     let generators = match fetch_generators(&manifests, &locked).await {
         Ok(n) => n,
@@ -126,7 +124,7 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
 /// non-fatal warning.
 async fn fetch_generators(
     manifests: &[&Manifest],
-    locked: &IndexMap<String, String>,
+    locked: &IndexMap<String, LockedPackage>,
 ) -> Result<usize, String> {
     let build_deps = resolve_build_dependencies(manifests, locked).await?;
     let generators = fetch_build_dependencies(&build_deps).await?;

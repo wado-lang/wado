@@ -324,12 +324,13 @@ pub fn resolve_all(
                     .as_ref()
                     .map_err(Clone::clone)
                     .and_then(|git| {
-                        if let Some((version, _)) = git.get(&git_lock_id(url, directory.as_deref()))
-                            && !admits(&dep.source, version)
+                        if let Some(pin) = git.get(&git_lock_id(url, directory.as_deref()))
+                            && !admits(&dep.source, pin)
                         {
                             return Err(format!(
-                                "the `wado.lock` pin of {name:?}, {version}, no longer meets \
-                                 its requirement; a build pins it again"
+                                "the `wado.lock` pin of {name:?}, {}, no longer meets \
+                                 its declaration; a build pins it again",
+                                pin.version
                             ));
                         }
                         git_dependency_entry(
@@ -462,7 +463,7 @@ fn admitted_registry_pins(
                 package,
             );
             let pin = pinned.iter().find(|p| p.id == id)?;
-            admits(&dep.source, &pin.version).then(|| (id, pin.clone()))
+            admits(&dep.source, pin).then(|| (id, pin.clone()))
         })
         .collect()
 }
@@ -530,7 +531,7 @@ fn cached_versions(dir: &Path) -> BTreeMap<String, String> {
 /// cache under `cache_root`: the `[package].lib` of the package in `directory`,
 /// once its submodules are checked out.
 fn git_dependency_entry(
-    locked: &BTreeMap<String, (String, String)>,
+    locked: &BTreeMap<String, LockedPackage>,
     name: &str,
     source: &DependencySource,
     url: &str,
@@ -539,11 +540,12 @@ fn git_dependency_entry(
     cache_root: Option<&Path>,
 ) -> Result<PathBuf, String> {
     let id = git_lock_id(url, directory);
-    let (version, resolved_ref) = locked
+    let pin = locked
         .get(&id)
         .ok_or_else(|| format!("no `wado.lock` entry for {name:?}; run `wado update`"))?;
+    let resolved_ref = pin.resolved_ref.as_ref().expect("a git pin holds a commit");
     let root = cache_root.ok_or_else(|| format!("no cache root for {name:?}; set `WADO_ROOT`"))?;
-    let relative = wado_manifest::cache::git_worktree_relative(url, version, resolved_ref)
+    let relative = wado_manifest::cache::git_worktree_relative(url, &pin.version, resolved_ref)
         .ok_or_else(|| format!("cannot place {name:?} in the cache (bad git url {url:?})"))?;
     let marker = root.join(wado_manifest::cache::git_package_ready_relative(
         &relative, directory,
@@ -705,16 +707,16 @@ impl RootLock {
         self.lock.as_ref().map(Option::as_ref).map_err(Clone::clone)
     }
 
-    /// `lock id -> (version, resolved-ref)` for every git package the lock
-    /// pins or the build resolved afresh, so the CLI materializes the same
-    /// worktrees the offline index resolves against. What the build resolved
-    /// afresh wins: it keeps every pin of the lock that still holds, and
-    /// replaces one a manifest has moved past.
+    /// `lock id -> pin` for every git package the lock pins or the build
+    /// resolved afresh, so the CLI materializes the same worktrees the offline
+    /// index resolves against. What the build resolved afresh wins: it keeps
+    /// every pin of the lock that still holds, and replaces one a manifest has
+    /// moved past.
     ///
     /// # Errors
     ///
     /// The reason the lock cannot be read.
-    pub fn git_pins(&self) -> Result<BTreeMap<String, (String, String)>, String> {
+    pub fn git_pins(&self) -> Result<BTreeMap<String, LockedPackage>, String> {
         let mut pins = match self.get()? {
             Some(lock) => git_pins(&lock.packages),
             None => BTreeMap::new(),
@@ -894,10 +896,14 @@ mod tests {
             .path()
             .join(wado_manifest::cache::git_checkout_ready_relative(&relative));
         std::fs::write(&checkout_marker, "").unwrap();
-        let locked = BTreeMap::from([(
-            git_lock_id(url, Some("pkgs/foo")),
-            (version.to_string(), sha),
-        )]);
+        let id = git_lock_id(url, Some("pkgs/foo"));
+        let pin = LockedPackage {
+            id: id.clone(),
+            resolved_ref: Some(sha),
+            git_ref: Some("main".to_string()),
+            ..LockedPackage::registry(String::new(), version.to_string(), String::new())
+        };
+        let locked = BTreeMap::from([(id, pin)]);
         let source = DependencySource::Git {
             url: url.to_string(),
             pin: wado_manifest::GitPin::Ref("main".to_string()),
@@ -1302,6 +1308,7 @@ mod tests {
             version: "0.1.0".to_string(),
             url: Some("https://github.com/acme/x".to_string()),
             resolved_ref: Some(sha.to_string()),
+            git_ref: Some("main".to_string()),
             directory: None,
             integrity: None,
             dev: false,
@@ -1313,7 +1320,12 @@ mod tests {
         lock.take(vec![pinned("first")]).unwrap();
         let err = lock.take(vec![pinned("second")]).unwrap_err();
         assert!(err.contains("first") && err.contains("second"), "{err}");
-        assert_eq!(lock.git_pins().unwrap()["git+github.com/acme/x"].1, "first");
+        assert_eq!(
+            lock.git_pins().unwrap()["git+github.com/acme/x"]
+                .resolved_ref
+                .as_deref(),
+            Some("first")
+        );
         assert_eq!(lock.resolved().len(), 1);
     }
 

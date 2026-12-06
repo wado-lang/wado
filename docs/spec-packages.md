@@ -670,17 +670,18 @@ refreshed the lock.
 Each `[[package]]` entry is one resolved package, direct or transitive. Each
 `[[build-dependency]]` entry is one resolved generator, in the same form:
 
-| Field          | Present for           | Meaning                                                      |
-| -------------- | --------------------- | ------------------------------------------------------------ |
-| `id`           | every entry           | The package's source and identity                            |
-| `version`      | every entry           | The exact version                                            |
-| `url`          | a git package         | The repository URL, as a manifest writes it                  |
-| `resolved-ref` | a git package         | The commit SHA the version resolved to                       |
-| `directory`    | a git package         | The source's `directory`; absent for the repository's root   |
-| `integrity`    | a registry package    | The digest of the downloaded package, as `sha256:<hex>`      |
-| `dev`          | a development package | `true` when only `[dev-dependencies]` reach the package      |
-| `world`        | when it has any       | The package's `[world]` table, as an inline table            |
-| `deps`         | every entry           | The entries the package depends on, each as `<id>@<version>` |
+| Field          | Present for                   | Meaning                                                                |
+| -------------- | ----------------------------- | ---------------------------------------------------------------------- |
+| `id`           | every entry                   | The package's source and identity                                      |
+| `version`      | every entry                   | The exact version                                                      |
+| `url`          | a git package                 | The repository URL, as a manifest writes it                            |
+| `resolved-ref` | a git package                 | The commit SHA the version resolved to                                 |
+| `ref`          | a git package a `ref` selects | The `ref` the manifest declared, which `resolved-ref` is the commit of |
+| `directory`    | a git package                 | The source's `directory`; absent for the repository's root             |
+| `integrity`    | a registry package            | The digest of the downloaded package, as `sha256:<hex>`                |
+| `dev`          | a development package         | `true` when only `[dev-dependencies]` reach the package                |
+| `world`        | when it has any               | The package's `[world]` table, as an inline table                      |
+| `deps`         | every entry                   | The entries the package depends on, each as `<id>@<version>`           |
 
 An `id` is `registry+<registry URL>/<coordinate>` for a registry package. The
 same coordinate in two registries is two packages.
@@ -754,7 +755,10 @@ manifest, not the bytes in the cache.
 
 A pin a manifest's `version` requirement has moved past pins nothing: the build
 resolves that package afresh, replaces the pin, and warns. A `ref` keeps the
-commit the lock pins until `wado update`. A build in no package has no lock to add them to, and warns
+commit the lock pins until `wado update`, while the manifest declares the `ref`
+the lock records. A different `ref`, a commit spelled out included, pins
+nothing: the build takes the commit it names, as it does for a pin a `version`
+requirement has moved past. A build in no package has no lock to add them to, and warns
 that it resolved them afresh. `wado update` drops these entries, as it drops
 remote pins, and the next build records them again.
 

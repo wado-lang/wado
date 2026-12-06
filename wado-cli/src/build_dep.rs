@@ -11,7 +11,7 @@
 //! into the lock), `wado fetch` (pre-pull the generator component), and the Kiln
 //! provider (resolve `module: "ns:name"` at compile time).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 use wado_lsp::host::discovery::{PackageFiles, RootLock};
@@ -22,9 +22,9 @@ use wado_manifest::{
 };
 
 use crate::cache::generator_path;
+use crate::dep_component::pull_pinned;
 use crate::oci;
 use crate::registry::parse_version_tag;
-use wado_host::atomic_write::write_atomic;
 
 /// The specifier grammar lives with [`wado_compiler::kiln::GeneratorSpec`], the
 /// type that carries it: the LSP resolves the same `module:` string against the
@@ -88,27 +88,26 @@ fn newest_matching(
         .max()
 }
 
-/// The version `locked` pins `id` at, where it meets every one of
+/// The pin `locked` holds for `id`, where its version meets every one of
 /// `requirements`; a pin a requirement has moved past pins nothing.
 #[must_use]
-pub fn locked_version(
-    locked: &IndexMap<String, String>,
+pub fn locked_version<'a>(
+    locked: &'a IndexMap<String, LockedPackage>,
     id: &str,
     requirements: &[VersionSpecifier],
-) -> Option<String> {
-    locked
-        .get(id)
-        .filter(|v| Version::parse(v).is_ok_and(|v| requirements.iter().all(|r| r.matches(&v))))
-        .cloned()
+) -> Option<&'a LockedPackage> {
+    locked.get(id).filter(|pin| {
+        Version::parse(&pin.version).is_ok_and(|v| requirements.iter().all(|r| r.matches(&v)))
+    })
 }
 
-/// A resolved build-dependency: the coordinate, its registry URL, and the chosen
-/// version. The integrity digest is not read here (it needs an extra registry
-/// round-trip and is only wanted by `wado update`); call [`ResolvedBuildDep::integrity`].
+/// A resolved build-dependency: the coordinate, its registry URL, the chosen
+/// version, and the digest a lock pin records for it.
 pub struct ResolvedBuildDep {
     pub coordinate: String,
     pub registry_url: String,
     pub version: String,
+    pub integrity: Option<String>,
 }
 
 impl ResolvedBuildDep {
@@ -122,12 +121,20 @@ impl ResolvedBuildDep {
         )
     }
 
-    /// The sub-path artifact's manifest digest — the lock's `integrity`. One
-    /// registry round-trip; called by `wado update` only.
-    pub async fn integrity(&self) -> Result<String, String> {
-        oci::manifest_digest(&self.reference()?)
-            .await
-            .map_err(|e| format!("resolving integrity of `{}`: {e}", self.coordinate))
+    /// The lock entry pinning this build-dependency: the digest its pin
+    /// records, else the one its tag names now.
+    ///
+    /// # Errors
+    ///
+    /// The registry cannot say the digest.
+    pub async fn pin(&self) -> Result<LockedPackage, String> {
+        let integrity = match &self.integrity {
+            Some(integrity) => integrity.clone(),
+            None => oci::manifest_digest(&self.reference()?)
+                .await
+                .map_err(|e| format!("resolving integrity of `{}`: {e}", self.coordinate))?,
+        };
+        Ok(self.locked_package(integrity))
     }
 
     /// The lock entry for this build-dependency, given its integrity digest.
@@ -150,9 +157,9 @@ impl ResolvedBuildDep {
 /// Resolve the registry `[build-dependencies]` entries of `manifests` to one
 /// version per generator, which meets every manifest's requirement of it: the
 /// members of a workspace run one generator at the version its lock pins.
-/// `locked` (lock id -> version, from `wado.lock`) pins the version without a
-/// registry listing where it meets them; pass an empty map to always resolve
-/// the highest matching version fresh. Path/git/workspace build-deps are
+/// `locked` (lock id -> pin, from `wado.lock`) pins the version and digest
+/// without a registry listing where it meets them; pass an empty map to always
+/// resolve the highest matching version fresh. Path/git/workspace build-deps are
 /// skipped (path generators are compiled from source, not pinned, mirroring
 /// how path `[dependencies]` are not locked).
 ///
@@ -161,7 +168,7 @@ impl ResolvedBuildDep {
 /// A requirement is invalid, or no published version meets them all.
 pub async fn resolve_build_dependencies(
     manifests: &[&Manifest],
-    locked: &IndexMap<String, String>,
+    locked: &IndexMap<String, LockedPackage>,
 ) -> Result<Vec<ResolvedBuildDep>, String> {
     let mut requirements: IndexMap<(String, String), Vec<&str>> = IndexMap::new();
     for manifest in manifests {
@@ -191,55 +198,66 @@ pub async fn resolve_build_dependencies(
     for ((registry_url, coordinate), reqs) in requirements {
         let specs = parse_requirements(&coordinate, &reqs)?;
         let id = registry_lock_id(&registry_url, &coordinate);
-        let version = match locked_version(locked, &id, &specs) {
-            Some(v) => v,
-            None => resolve_generator_version(&registry_url, &coordinate, &specs).await?,
+        let (version, integrity) = match locked_version(locked, &id, &specs) {
+            Some(pin) => (pin.version.clone(), pin.integrity.clone()),
+            None => (
+                resolve_generator_version(&registry_url, &coordinate, &specs).await?,
+                None,
+            ),
         };
         out.push(ResolvedBuildDep {
             coordinate,
             registry_url,
             version,
+            integrity,
         });
     }
     Ok(out)
 }
 
-/// Pull each resolved build-dependency's generator component into the shared
-/// `~/wado/` cache, the location the Kiln provider reads at compile time.
-/// Returns the number pulled.
+/// Pull each resolved build-dependency's generator component, by its digest,
+/// into the shared `~/wado/` cache, the location the Kiln provider reads at
+/// compile time. Returns the number pulled.
 pub async fn fetch_build_dependencies(resolved: &[ResolvedBuildDep]) -> Result<usize, String> {
     for dep in resolved {
-        let out = generator_path(&dep.registry_url, &dep.coordinate, &dep.version)?;
-        if out.is_file() {
-            continue;
-        }
-        let bytes = oci::pull_component(&dep.reference()?).await.map_err(|e| {
+        pull_generator(dep).await?;
+    }
+    Ok(resolved.len())
+}
+
+/// Make the generator cache hold `dep`'s component, pulled by its digest
+/// unless the cache holds it whole, and return its path.
+///
+/// # Errors
+///
+/// The registry or the cache fails.
+pub async fn pull_generator(dep: &ResolvedBuildDep) -> Result<PathBuf, String> {
+    let out = generator_path(&dep.registry_url, &dep.coordinate, &dep.version)?;
+    pull_pinned(&out, || dep.reference(), dep.integrity.as_deref())
+        .await
+        .map_err(|e| {
             format!(
                 "fetching generator `{}@{}`: {e}",
                 dep.coordinate, dep.version
             )
         })?;
-        write_atomic(&out, &bytes).map_err(|e| format!("writing {}: {e}", out.display()))?;
-    }
-    Ok(resolved.len())
+    Ok(out)
 }
 
-/// Read the locked generator versions (lock id -> version) from the
-/// `wado.lock` pinning the project, if present. Used by the provider to resolve
-/// a `module: "ns:name"` spec deterministically without a registry version
-/// listing; one a lock does not pin, unreadable or not, resolves live.
+/// The generator pins (lock id -> pin) of the `wado.lock` pinning the
+/// project; none where it pins nothing or cannot be read.
 #[must_use]
-pub fn locked_generator_versions(
+pub fn locked_generators(
     manifest_root: &Path,
     files: &dyn PackageFiles,
-) -> IndexMap<String, String> {
+) -> IndexMap<String, LockedPackage> {
     let lock = RootLock::of(manifest_root, files);
     let Ok(Some(lock)) = lock.get() else {
         return IndexMap::new();
     };
     lock.build_dependencies
         .iter()
-        .map(|pkg| (pkg.id.clone(), pkg.version.clone()))
+        .map(|pkg| (pkg.id.clone(), pkg.clone()))
         .collect()
 }
 
@@ -255,6 +273,7 @@ mod tests {
             coordinate: "wado-lang:gale".to_string(),
             registry_url: "oci://ghcr.io".to_string(),
             version: "0.0.9".to_string(),
+            integrity: None,
         };
         let pkg = dep.locked_package("sha256:abc".to_string());
         assert_eq!(pkg.id, "registry+oci://ghcr.io/wado-lang:gale");
@@ -264,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn locked_generator_versions_reads_build_dependency_section() {
+    fn locked_generators_reads_build_dependency_section() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path().join(LOCK_FILENAME),
@@ -276,12 +295,11 @@ mod tests {
              deps = []\n",
         )
         .unwrap();
-        let versions = locked_generator_versions(dir.path(), &Disk);
+        let pins = locked_generators(dir.path(), &Disk);
+        let pin = &pins["registry+oci://ghcr.io/wado-lang:gale"];
         assert_eq!(
-            versions
-                .get("registry+oci://ghcr.io/wado-lang:gale")
-                .map(String::as_str),
-            Some("0.0.9")
+            (pin.version.as_str(), pin.integrity.as_deref()),
+            ("0.0.9", Some("sha256:abc"))
         );
     }
 
@@ -314,11 +332,10 @@ mod tests {
     #[test]
     fn a_pin_a_requirement_moved_past_pins_nothing() {
         let id = "registry+oci://ghcr.io/wado-lang:gale";
-        let locked = IndexMap::from([(id.to_string(), "1.0.0".to_string())]);
-        assert_eq!(
-            locked_version(&locked, id, &specs(&["^1.0.0"])).as_deref(),
-            Some("1.0.0")
-        );
-        assert_eq!(locked_version(&locked, id, &specs(&["=2.0.0"])), None);
+        let pin = LockedPackage::registry(id.to_string(), "1.0.0".to_string(), "sha256:a".into());
+        let locked = IndexMap::from([(id.to_string(), pin)]);
+        let version = |req| locked_version(&locked, id, &specs(&[req])).map(|p| p.version.as_str());
+        assert_eq!(version("^1.0.0"), Some("1.0.0"));
+        assert_eq!(version("=2.0.0"), None);
     }
 }

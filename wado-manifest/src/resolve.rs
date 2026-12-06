@@ -215,6 +215,8 @@ enum Fetch {
 struct Pin {
     version: Version,
     sha: Option<String>,
+    /// The ref `sha` is the commit of, where a ref made the pin.
+    git_ref: Option<String>,
 }
 
 /// Where a manifest was read from, which is what its `path` dependencies are
@@ -378,6 +380,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 pins.entry(package.id.clone()).or_insert(Pin {
                     version,
                     sha: package.resolved_ref.clone(),
+                    git_ref: package.git_ref.clone(),
                 });
             }
         }
@@ -667,7 +670,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     }
 
     /// The candidate `git_ref` of the git package `id` names, recording its
-    /// SHA. A pinned package's ref names the commit the pin holds.
+    /// SHA. The ref names the commit a pin holds where that ref made the pin.
     async fn ensure_ref(&mut self, id: &str, git_ref: &str) -> Result<Candidate, ResolveError> {
         let key = (id.to_string(), git_ref.to_string());
         if let Some(candidate) = self.refs.get(&key) {
@@ -679,7 +682,9 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         let (version, sha) = if let Some(Pin {
             version,
             sha: Some(sha),
+            git_ref: Some(pinned_by),
         }) = self.pins.get(id)
+            && pinned_by == git_ref
         {
             (version.clone(), sha.clone())
         } else {
@@ -849,6 +854,10 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     version: candidate.version().to_string(),
                     url: data.url.clone(),
                     resolved_ref: data.resolved_ref.clone(),
+                    git_ref: match candidate {
+                        Candidate::Release(_) => None,
+                        Candidate::Ref { git_ref, .. } => Some(git_ref.clone()),
+                    },
                     directory: data.directory.clone(),
                     integrity: data.integrity.clone(),
                     dev: !nondev.contains(id),
@@ -1675,11 +1684,21 @@ json = { workspace = true }
             version: version.to_string(),
             url: None,
             resolved_ref: sha.map(str::to_string),
+            git_ref: None,
             directory: None,
             integrity: None,
             dev: false,
             world: IndexMap::new(),
             deps: Vec::new(),
+        }
+    }
+
+    /// A lock entry pinning the git package `id` at the commit `sha` that
+    /// `git_ref` named.
+    fn ref_pin(id: &str, version: &str, sha: &str, git_ref: &str) -> LockedPackage {
+        LockedPackage {
+            git_ref: Some(git_ref.to_string()),
+            ..pin(id, version, Some(sha))
         }
     }
 
@@ -1744,7 +1763,7 @@ json = { workspace = true }
             // The lock took `x` at `new` when it named c1, which moved since.
             let pinned = [
                 pin("registry+https://wa.dev/ns:a", "1.1.0", None),
-                pin(X, "0.1.0", Some("c1")),
+                ref_pin(X, "0.1.0", "c1", "new"),
             ];
             let manifest = root(r#""ns:a" = { version = "^1.0.0" }"#);
             let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
@@ -1981,7 +2000,7 @@ json = { workspace = true }
             provider.add_git_ref(url, "main", "c1");
             provider.add_git_manifest(url, "c1", leaf_manifest("x", "1.0.0"));
             let manifest = root(&format!(r#""lib:x" = {{ git = "{url}", ref = "main" }}"#));
-            let pinned = [pin(X, "1.0.0", Some("bad sha"))];
+            let pinned = [ref_pin(X, "1.0.0", "bad sha", "main")];
             let err = resolve_pinned(&manifest, &pinned, &provider)
                 .await
                 .unwrap_err();
@@ -2037,6 +2056,43 @@ version = "0.1.0"
             assert_eq!(p.version, "1.2.0");
             assert_eq!(p.resolved_ref.as_deref(), Some("bbbb2222"));
             assert!(p.integrity.is_none());
+        });
+    }
+
+    // A lock keeps the commit a ref resolved to only while the manifest
+    // declares that ref: a changed ref, a commit spelled out included, takes
+    // the commit it names, and a pin that records no ref holds for none.
+    #[test]
+    fn a_ref_pin_holds_only_for_the_ref_that_made_it() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let mut provider = InMemoryDependencyProvider::new();
+            for (git_ref, sha) in [("main", "b1"), ("dev", "c1"), ("d1", "d1")] {
+                provider.add_git_ref(url, git_ref, sha);
+            }
+            for sha in ["a1", "b1", "c1", "d1"] {
+                provider.add_git_manifest(url, sha, leaf_manifest("x", "1.0.0"));
+            }
+            for (declared, pinned, sha) in [
+                ("main", ref_pin(X, "1.0.0", "a1", "main"), "a1"),
+                ("dev", ref_pin(X, "1.0.0", "a1", "main"), "c1"),
+                ("d1", ref_pin(X, "1.0.0", "a1", "main"), "d1"),
+                ("main", pin(X, "1.0.0", Some("a1")), "b1"),
+            ] {
+                let manifest = root(&format!(
+                    r#""lib:x" = {{ git = "{url}", ref = "{declared}" }}"#
+                ));
+                let locked = resolve_pinned(&manifest, &[pinned.clone()], &provider)
+                    .await
+                    .unwrap();
+                let x = locked.iter().find(|p| p.id == X).unwrap();
+                assert_eq!(
+                    (x.resolved_ref.as_deref(), x.git_ref.as_deref()),
+                    (Some(sha), Some(declared)),
+                    "{declared} over a pin made by {:?}",
+                    pinned.git_ref
+                );
+            }
         });
     }
 

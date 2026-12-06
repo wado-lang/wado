@@ -206,41 +206,42 @@ pub fn best_matching_version<'a>(
         .map(|v| v.to_string())
 }
 
-/// `lock id -> (version, resolved-ref)` for every git package of `packages`.
-pub fn git_pins(
-    packages: &[LockedPackage],
-) -> std::collections::BTreeMap<String, (String, String)> {
+/// `lock id -> pin` for every git package of `packages`.
+pub fn git_pins(packages: &[LockedPackage]) -> std::collections::BTreeMap<String, LockedPackage> {
     packages
         .iter()
-        .filter_map(|pkg| {
-            let resolved = pkg.resolved_ref.clone()?;
-            Some((pkg.id.clone(), (pkg.version.clone(), resolved)))
-        })
+        .filter(|pkg| pkg.resolved_ref.is_some())
+        .map(|pkg| (pkg.id.clone(), pkg.clone()))
         .collect()
 }
 
-/// Whether a lock's pin at `version` still meets the requirement `source`
-/// declares. A git `ref` takes whatever commit the lock holds, and a version
-/// that is not one meets nothing.
+/// Whether a lock's `pin` still holds for what `source` declares: a ref's
+/// commit for the ref that made it, and a release for a requirement its
+/// version meets. A version that is not one meets nothing.
 #[must_use]
-pub fn admits(source: &DependencySource, version: &str) -> bool {
+pub fn admits(source: &DependencySource, pin: &LockedPackage) -> bool {
     let requirement = match source {
-        DependencySource::Registry { version, .. }
-        | DependencySource::Git {
+        DependencySource::Registry { version, .. } => version,
+        DependencySource::Git {
             pin: GitPin::Version(version),
             ..
-        } => version,
+        } => {
+            if pin.git_ref.is_some() {
+                return false;
+            }
+            version
+        }
         DependencySource::Git {
-            pin: GitPin::Ref(_),
+            pin: GitPin::Ref(git_ref),
             ..
-        } => return true,
+        } => return pin.git_ref.as_ref() == Some(git_ref),
         DependencySource::Path { .. } | DependencySource::Workspace => {
             unreachable!("a path or workspace dependency takes no pin")
         }
     };
     match (
         VersionSpecifier::parse(requirement),
-        Version::parse(version),
+        Version::parse(&pin.version),
     ) {
         (Ok(spec), Ok(version)) => spec.matches(&version),
         (Ok(_) | Err(_), Err(_)) | (Err(_), Ok(_)) => false,
@@ -253,10 +254,39 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        RegistryComponentNeed, best_matching_version, check_source_package, git_lock_id,
+        RegistryComponentNeed, admits, best_matching_version, check_source_package, git_lock_id,
         key_coordinate, legacy_git_url, registry_component_need,
     };
     use crate::{LockedPackage, Manifest};
+
+    // A pin holds for the declaration that made it: a ref's commit for that
+    // ref, and a release for a version it meets.
+    #[test]
+    fn a_pin_holds_for_the_declaration_that_made_it() {
+        let source = |pin: &str| {
+            let manifest: Manifest = format!(
+                "[package]\nnamespace=\"acme\"\nname=\"app\"\nversion=\"0.1.0\"\n\n\
+                 [dependencies]\n\"lib:x\" = {{ git = \"https://github.com/acme/x\", {pin} }}\n"
+            )
+            .parse()
+            .unwrap();
+            manifest.dependencies["lib:x"].source.clone()
+        };
+        let pinned = |git_ref: Option<&str>| LockedPackage {
+            resolved_ref: Some("c1".to_string()),
+            git_ref: git_ref.map(str::to_string),
+            ..LockedPackage::registry(String::new(), "1.2.0".to_string(), String::new())
+        };
+        assert!(admits(&source("ref = \"main\""), &pinned(Some("main"))));
+        assert!(!admits(&source("ref = \"dev\""), &pinned(Some("main"))));
+        assert!(!admits(&source("ref = \"main\""), &pinned(None)));
+        assert!(admits(&source("version = \"^1.0.0\""), &pinned(None)));
+        assert!(!admits(
+            &source("version = \"^1.0.0\""),
+            &pinned(Some("main"))
+        ));
+        assert!(!admits(&source("version = \"^2.0.0\""), &pinned(None)));
+    }
 
     #[test]
     fn a_key_names_a_coordinate_unless_it_is_an_alias() {

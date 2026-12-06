@@ -18,7 +18,7 @@ use wado_lsp::host::discovery::{Disk, PackageFiles, RootLock, normalize_path, re
 use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{GENERATOR_WORLD_FQ, locked_generator_versions, spec_key};
+use crate::build_dep::{GENERATOR_WORLD_FQ, spec_key};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
@@ -34,7 +34,7 @@ use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
 use crate::run_cache::RunCache;
-use crate::update::{record_resolved, refresh_lock};
+use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
 use crate::wit::default_interface_name;
 use wado_compiler::world_registry::WorldSurface;
 use wado_host::kiln::driver::{
@@ -836,11 +836,9 @@ async fn materialize_git_dependencies(
         })
         .collect();
     let mut locked = lock.git_pins()?;
-    let unpinned = git.iter().any(|(_, dep, _, _, id)| {
-        locked
-            .get(id)
-            .is_none_or(|(version, _)| !admits(&dep.source, version))
-    });
+    let unpinned = git
+        .iter()
+        .any(|(_, dep, _, _, id)| locked.get(id).is_none_or(|pin| !admits(&dep.source, pin)));
     if unpinned {
         resolve_afresh(manifest, root, lock, &[]).await?;
         locked = lock.git_pins()?;
@@ -853,9 +851,9 @@ async fn materialize_git_dependencies(
     lock.take(taken)
         .map_err(|e| format!("{}: {e}", root.display()))?;
     for (name, _, url, directory, id) in git {
-        let (version, sha) = &locked[&id];
-        let (url, version, sha, directory) =
-            (url.clone(), version.clone(), sha.clone(), directory.clone());
+        let pin = &locked[&id];
+        let sha = pin.resolved_ref.clone().expect("a git pin holds a commit");
+        let (url, version, directory) = (url.clone(), pin.version.clone(), directory.clone());
         joined(
             tokio::task::spawn_blocking(move || {
                 materialize_package(&url, &version, &sha, directory.as_deref())
@@ -977,6 +975,12 @@ pub(crate) async fn prepare_kiln(
     if invocations.is_empty() {
         return Ok(None);
     }
+    let generators = match &project {
+        Some(_) => keep_generator_pins(&manifest_root, &host.run_cache())
+            .await
+            .map_err(PipelineError::Acquisition)?,
+        None => indexmap::IndexMap::new(),
+    };
     let manifest = project.map_or_else(empty_manifest, |p| p.manifest);
     let (theirs, mut ours): (Vec<_>, Vec<_>) = invocations
         .into_iter()
@@ -1025,7 +1029,7 @@ pub(crate) async fn prepare_kiln(
         .with_registry_context(RegistryContext {
             build_dependencies: manifest.build_dependencies,
             registries: manifest.registries,
-            locked_versions: locked_generator_versions(&manifest_root, &*files),
+            generators,
         });
     let kiln_host = host.rebased(manifest_root.clone());
     Ok(Some(KilnSetup {

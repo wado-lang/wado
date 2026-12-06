@@ -18,6 +18,8 @@
 //! published version is immutable, so a present cache file is reused without a
 //! re-pull, and every project shares one copy.
 
+use std::path::Path;
+
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
 use wado_lsp::host::discovery::{RootLock, registry_component_needs, take_needs};
@@ -505,26 +507,51 @@ pub async fn pull_component(
     integrity: Option<&str>,
 ) -> Result<String, String> {
     let out_path = component_path(registry_url, coordinate, version)?;
-    let integrity_path = out_path.with_file_name(INTEGRITY_FILE);
-    // The digest is written last: a version without one was not cached whole.
-    if !(out_path.is_file() && integrity_path.is_file()) {
-        let reference = oci::reference(registry_url, coordinate, version)
-            .map_err(|e| format!("{coordinate}@{version}: {e}"))?;
-        let fetching = |e: anyhow::Error| format!("fetching {coordinate}@{version}: {e}");
-        let integrity = match integrity {
-            Some(integrity) => integrity.to_string(),
-            None => oci::manifest_digest(&reference).await.map_err(fetching)?,
-        };
-        let pinned = oci::with_digest(&reference, &integrity);
-        let bytes = oci::pull_component(&pinned).await.map_err(fetching)?;
-        write_atomic(&out_path, &bytes)
-            .map_err(|e| format!("writing {}: {e}", out_path.display()))?;
-        write_atomic(&integrity_path, integrity.as_bytes())
-            .map_err(|e| format!("writing {}: {e}", integrity_path.display()))?;
-    }
+    let reference = || {
+        oci::reference(registry_url, coordinate, version)
+            .map_err(|e| format!("{coordinate}@{version}: {e}"))
+    };
+    pull_pinned(&out_path, reference, integrity)
+        .await
+        .map_err(|e| format!("fetching {coordinate}@{version}: {e}"))?;
     // The cache path is already absolute (rooted at $WADO_ROOT/$HOME); no
     // canonicalize needed, which also avoids a syscall on the warm-cache path.
     Ok(out_path.display().to_string())
+}
+
+/// Make `out_path` hold the component `reference` names, pulled by its digest
+/// unless the cache holds it whole, and return that digest: `integrity` where
+/// a pin records one, else the one the tag names now. The digest is written
+/// last, so a component without one beside it was not cached whole.
+///
+/// # Errors
+///
+/// The reference is not one, or the registry or the cache fails.
+pub async fn pull_pinned(
+    out_path: &Path,
+    reference: impl FnOnce() -> Result<oci::OciReference, String>,
+    integrity: Option<&str>,
+) -> Result<String, String> {
+    let integrity_path = out_path.with_file_name(INTEGRITY_FILE);
+    if out_path.is_file()
+        && let Ok(cached) = std::fs::read_to_string(&integrity_path)
+    {
+        return Ok(cached);
+    }
+    let reference = reference()?;
+    let integrity = match integrity {
+        Some(integrity) => integrity.to_string(),
+        None => oci::manifest_digest(&reference)
+            .await
+            .map_err(|e| e.to_string())?,
+    };
+    let bytes = oci::pull_component(&oci::with_digest(&reference, &integrity))
+        .await
+        .map_err(|e| e.to_string())?;
+    write_atomic(out_path, &bytes).map_err(|e| format!("writing {}: {e}", out_path.display()))?;
+    write_atomic(&integrity_path, integrity.as_bytes())
+        .map_err(|e| format!("writing {}: {e}", integrity_path.display()))?;
+    Ok(integrity)
 }
 
 #[cfg(test)]

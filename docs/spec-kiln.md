@@ -336,7 +336,12 @@ The members of a workspace run one version of a generator, which the
 workspace's lock pins. A pin that meets every member's requirement of it is
 kept, a newer release notwithstanding, until `wado update`. Where the lock pins
 none, or its pin no longer meets a requirement, the newest version that meets
-them all is taken. Requirements no one version meets are an error.
+them all is taken. Requirements no one version meets are an error. A build
+that runs a generator records the version it takes, and the digest that version
+names, in the lock's `[[build-dependency]]` entries, and warns that it refreshed
+the lock, as it does for a [package pin](./spec-packages.md#what-the-lock-does-not-pin).
+The generator is pulled by the digest the lock records, so a tag moved to other
+content does not reach the build.
 
 A consumer whose generated code calls the generator's runtime library also lists
 the package under `[dependencies]` ([Runtime Libraries](#runtime-libraries)).
