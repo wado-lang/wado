@@ -1305,7 +1305,8 @@ fn structural_loop_guard(
     let mut changed = false;
     for &s in stmts.iter().skip(guard_idx + 1) {
         let summary = Summaries::default().of(engine, NodeRef::Stmt(s));
-        guarded.retain(|&v| !summary.modifies_guard(engine, v, bound));        if guarded.is_empty() {
+        guarded.retain(|&v| !summary.modifies_guard(engine, v, bound));
+        if guarded.is_empty() {
             break;
         }
         for &v in &guarded {
@@ -2871,7 +2872,8 @@ fn guarded_copy_offset(
 /// below `bound`, so `copy + 1` cannot wrap.
 fn guarded_counter_floor(engine: &Engine, binds: &Binds, copy: u32) -> Option<i64> {
     let def = engine.local_def(copy)?;
-    let var = operand_local(engine.body, immutable_let_value(engine, copy)?)?;    let Some(NodeRef::Block(head)) = engine.parent_of(NodeRef::Stmt(def)) else {
+    let var = operand_local(engine.body, immutable_let_value(engine, copy)?)?;
+    let Some(NodeRef::Block(head)) = engine.parent_of(NodeRef::Stmt(def)) else {
         return None;
     };
     let mut up = NodeRef::Block(head);
@@ -2892,14 +2894,11 @@ fn guarded_counter_floor(engine: &Engine, binds: &Binds, copy: u32) -> Option<i6
     let (gvar, 0, _, NirBinaryOp::Lt) = break_guard_cmp(engine, binds, gcond)? else {
         return None;
     };
-    let stmts = &engine.body.blocks[head].stmts;
-    let def_idx = stmts.iter().position(|&s| s == def)?;
-    if gvar != var
-        || def_idx < guard_idx
-        || stmts[guard_idx + 1..def_idx]
-            .iter()
-            .any(|&s| node_modifies(engine, NodeRef::Stmt(s), var, BoundKey::Const(0)))
-    {
+    let def_idx = engine.body.blocks[head]
+        .stmts
+        .iter()
+        .position(|&s| s == def)?;
+    if gvar != var || def_idx < guard_idx || !is_let_before_write(engine, head, copy, var) {
         return None;
     }
     let Some(NodeRef::Block(parent)) = engine.parent_of(NodeRef::Stmt(loop_stmt)) else {

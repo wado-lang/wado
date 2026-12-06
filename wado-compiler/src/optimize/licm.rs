@@ -31,7 +31,7 @@ use crate::nir_arena::PatId;
 use crate::nir_value_graph::ValuePool;
 use crate::optimize::arena_query::{
     PureShape, is_hoistable_binop, is_hoistable_unop, is_loop, is_pure_operand, local_available_at,
-    storage_root,
+    stmt_diverges, storage_root,
 };
 use crate::optimize::condition_implication::eliminate_at_root;
 use crate::optimize::heap_effect::{Effect, HeapEffects, HeapEffectsCache, LazyHeapFrame};
@@ -522,8 +522,13 @@ fn licm_loop(
             // every iteration). Runs here, after field-hoisting, so the
             // `$licm_*` locals it created are visible as stable operands. It
             // rewrites every read, so it sees every write.
-            let every_write =
-                modified_in(engine.body, loop_body, outer_aliases, &IndexSet::default(), ctx);
+            let every_write = modified_in(
+                engine.body,
+                loop_body,
+                outer_aliases,
+                &IndexSet::default(),
+                ctx,
+            );
             if hoist_invariant_arith(engine, loop_body, &every_write, &mut all_hoist_stmts, ctx) {
                 changed = true;
                 continue;
@@ -790,7 +795,13 @@ fn hoist_reloadable_field_loads(
     outer_aliases: &[(u32, u32)],
     all_hoist_stmts: &mut Vec<StmtId>,
 ) {
-    let modified_vars = modified_in(engine.body, loop_body, outer_aliases, &IndexSet::default(), ctx);
+    let modified_vars = modified_in(
+        engine.body,
+        loop_body,
+        outer_aliases,
+        &IndexSet::default(),
+        ctx,
+    );
 
     // A loop without a call has nothing to reload after.
     if modified_vars.call_sites.is_empty() {
@@ -1668,8 +1679,8 @@ fn modified_in(
 }
 
 /// The blocks of `loop_body`, outside its nested loops, that every path leaves
-/// the loop from: each ends in a `return`, a `break` out of the loop or a call
-/// that never returns, and no jump in it lands back inside the loop.
+/// the loop from: each ends in a statement that never falls through, and no
+/// jump in it lands back inside the loop.
 fn exit_blocks(body: &Body, loop_body: BlockId, type_table: &TypeTable) -> IndexSet<BlockId> {
     let mut loop_labels = IndexSet::default();
     collect_block_labels(body, NodeRef::Block(loop_body), &mut loop_labels);
@@ -1712,43 +1723,11 @@ fn leaves_loop(
     let mut own_labels = IndexSet::default();
     collect_block_labels(body, NodeRef::Block(block), &mut own_labels);
     let outside: IndexSet<String> = loop_labels.difference(&own_labels).cloned().collect();
-    ends_outside(body, block, loop_labels, type_table)
+    body.blocks[block]
+        .stmts
+        .last()
+        .is_some_and(|&last| stmt_diverges(body, last, type_table))
         && !jumps_within_loop(body, NodeRef::Block(block), 0, &outside)
-}
-
-/// Whether `block`'s last statement transfers control out of the loop.
-fn ends_outside(
-    body: &Body,
-    block: BlockId,
-    loop_labels: &IndexSet<String>,
-    type_table: &TypeTable,
-) -> bool {
-    let Some(&last) = body.blocks[block].stmts.last() else {
-        return false;
-    };
-    match &body.stmts[last].kind {
-        StmtKind::Return { .. } | StmtKind::Break { label: None, .. } => true,
-        StmtKind::Break {
-            label: Some(label), ..
-        } => !loop_labels.contains(label),
-        StmtKind::Expr(e) => e
-            .as_expr()
-            .is_some_and(|e| type_table.is_never(body.exprs[e].type_id)),
-        StmtKind::If {
-            then_block,
-            else_block: Some(else_block),
-            ..
-        } => {
-            ends_outside(body, *then_block, loop_labels, type_table)
-                && ends_outside(body, *else_block, loop_labels, type_table)
-        }
-        StmtKind::If { else_block: None, .. }
-        | StmtKind::Continue
-        | StmtKind::Let { .. }
-        | StmtKind::LetDestructure { .. }
-        | StmtKind::Loop { .. }
-        | StmtKind::LabeledBlock { .. } => false,
-    }
 }
 
 fn collect_modified_vars_in_block(
