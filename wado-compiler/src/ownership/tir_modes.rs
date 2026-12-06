@@ -119,16 +119,6 @@ fn names_place(expr: &TirExpr) -> bool {
     }
 }
 
-/// Whether `expr` is a borrow reify spells around the expression the source
-/// wrote, at its span: a receiver's `&`. The source's expression is its
-/// operand, which the borrow does not take.
-fn is_adjustment(expr: &TirExpr) -> bool {
-    matches!(&expr.kind, TirExprKind::Unary {
-        op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-        expr: operand,
-    } if operand.span == expr.span)
-}
-
 /// The source positions bodies evaluate where the value is taken, by the span
 /// of what is evaluated there: what the move check reads, so that it moves
 /// exactly where drop elaboration does.
@@ -348,7 +338,7 @@ impl<'f, F: TirFacts> TirModeWalk<'f, F> {
             }
             _ => (expr, mode),
         };
-        if mode == OperandMode::Consume && !is_adjustment(inner) {
+        if mode == OperandMode::Consume {
             if names_place(inner) {
                 self.taken.places.insert(inner.span);
             }
