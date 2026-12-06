@@ -65,15 +65,18 @@ pub async fn resolve_generator_version(
     let tags = oci::list_tags(&reference)
         .await
         .map_err(|e| format!("listing versions of `{package}`: {e}"))?;
-    newest_matching(tags.iter().filter_map(|t| parse_version_tag(t)), requirements)
-        .map(|v| v.to_string())
-        .ok_or_else(|| {
-            let wanted: Vec<String> = requirements.iter().map(|r| format!("`{r}`")).collect();
-            format!(
-                "no published version of `{package}` matches {}",
-                wanted.join(" and ")
-            )
-        })
+    newest_matching(
+        tags.iter().filter_map(|t| parse_version_tag(t)),
+        requirements,
+    )
+    .map(|v| v.to_string())
+    .ok_or_else(|| {
+        let wanted: Vec<String> = requirements.iter().map(|r| format!("`{r}`")).collect();
+        format!(
+            "no published version of `{package}` matches {}",
+            wanted.join(" and ")
+        )
+    })
 }
 
 fn newest_matching(
@@ -95,9 +98,7 @@ pub fn locked_version(
 ) -> Option<String> {
     locked
         .get(id)
-        .filter(|v| {
-            Version::parse(v).is_ok_and(|v| requirements.iter().all(|r| r.matches(&v)))
-        })
+        .filter(|v| Version::parse(v).is_ok_and(|v| requirements.iter().all(|r| r.matches(&v))))
         .cloned()
 }
 

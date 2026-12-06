@@ -356,13 +356,10 @@ fn a_members_own_lock_is_merged_into_the_workspaces() {
     assert!(lock.contains(&locked_sha), "{lock}");
 }
 
-/// `wado query` resolves a git dependency no lock pins, as a build does, and
-/// records it in the lock.
-#[test]
-fn a_query_pins_an_unpinned_git_dependency() {
-    let tmp = tempfile::tempdir().unwrap();
-    let url = greet_repository(tmp.path(), "hello");
-    let app = tmp.path().join("app");
+/// A package `root/app` that takes `greet_repository`'s `main` without a lock.
+fn greet_consumer(root: &Path) -> PathBuf {
+    let url = greet_repository(root, "hello");
+    let app = root.join("app");
     fs::create_dir_all(app.join("src")).unwrap();
     fs::write(
         app.join("wado.toml"),
@@ -377,6 +374,15 @@ fn a_query_pins_an_unpinned_git_dependency() {
         "use { hello } from \"lib:greet\";\nexport fn run() { hello(); }\n",
     )
     .unwrap();
+    app
+}
+
+/// `wado query` resolves a git dependency no lock pins, as a build does, and
+/// records it in the lock.
+#[test]
+fn a_query_pins_an_unpinned_git_dependency() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = greet_consumer(tmp.path());
     wado_in(&app)
         .env("WADO_ROOT", tmp.path().join("wado-cache"))
         .args(["query", "diagnostics", "src/main.wado"])
@@ -387,27 +393,11 @@ fn a_query_pins_an_unpinned_git_dependency() {
     assert!(lock.contains(&head(&tmp.path().join("greet"))), "{lock}");
 }
 
-/// A query answers where the lock cannot be kept: it warns, and reports the
-/// failure against the dependency, instead of failing.
+/// A query answers where the lock cannot be kept, and warns.
 #[test]
 fn a_query_answers_where_the_lock_cannot_be_kept() {
     let tmp = tempfile::tempdir().unwrap();
-    let url = greet_repository(tmp.path(), "hello");
-    let app = tmp.path().join("app");
-    fs::create_dir_all(app.join("src")).unwrap();
-    fs::write(
-        app.join("wado.toml"),
-        format!(
-            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
-        ),
-    )
-    .unwrap();
-    fs::write(
-        app.join("src/main.wado"),
-        "use { hello } from \"lib:greet\";\nexport fn run() { hello(); }\n",
-    )
-    .unwrap();
+    let app = greet_consumer(tmp.path());
     // A directory in the lock's place can be neither read nor written.
     fs::create_dir(app.join("wado.lock")).unwrap();
     wado_in(&app)

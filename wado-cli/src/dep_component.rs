@@ -240,26 +240,20 @@ struct InlineGit {
     directory: Option<String>,
 }
 
-/// Every inline git clause in `source`, checked; none where it does not parse.
+/// Every inline git clause in `source`, checked.
 ///
 /// # Errors
 ///
 /// A clause with no `ref`, with a `version` range, or with a `directory` that
 /// leaves the repository.
 fn collect_inline_git(source: &str) -> Result<Vec<InlineGit>, String> {
-    let Ok(parsed) = wado_compiler::parse(source).into_fail_fast() else {
-        return Ok(Vec::new());
-    };
     let mut out = Vec::new();
-    for item in &parsed.ast.items {
-        let wado_compiler::ast::Item::Use(use_decl) = item else {
-            continue;
-        };
+    for_each_use(source, |use_decl| {
         let Some(attrs) = use_decl.attributes.as_ref() else {
-            continue;
+            return Ok(());
         };
         let Some(url) = attrs.git() else {
-            continue;
+            return Ok(());
         };
         let name = use_decl.source.value.clone();
         let git_ref = attrs.git_ref().ok_or_else(|| {
@@ -281,8 +275,26 @@ fn collect_inline_git(source: &str) -> Result<Vec<InlineGit>, String> {
             git_ref,
             directory,
         });
-    }
+        Ok(())
+    })?;
     Ok(out)
+}
+
+/// Call `f` on each `use` of `source`. A partial parse (mid-edit source) has
+/// none: the real compile reports the syntax error.
+fn for_each_use(
+    source: &str,
+    mut f: impl FnMut(&wado_compiler::ast::UseDecl) -> Result<(), String>,
+) -> Result<(), String> {
+    let Ok(parsed) = wado_compiler::parse(source).into_fail_fast() else {
+        return Ok(());
+    };
+    for item in &parsed.ast.items {
+        if let wado_compiler::ast::Item::Use(use_decl) = item {
+            f(use_decl)?;
+        }
+    }
+    Ok(())
 }
 
 /// Resolve an inline git dependency to its absolute entry `.wado` path. Shares
@@ -318,25 +330,16 @@ struct InlineDep {
     version: String,
 }
 
-/// Parse `source` and collect its inline registry component dependencies. A
-/// partial parse (mid-edit source) yields none — the real compile reports the
-/// syntax error.
+/// The inline registry component dependencies of `source`.
 fn collect_inline_deps(
     source: &str,
     manifest: Option<&Manifest>,
 ) -> Result<Vec<InlineDep>, String> {
-    let Ok(parsed) = wado_compiler::parse(source).into_fail_fast() else {
-        return Ok(Vec::new());
-    };
     let mut out = Vec::new();
-    for item in &parsed.ast.items {
-        let wado_compiler::ast::Item::Use(use_decl) = item else {
-            continue;
-        };
-        if let Some(dep) = parse_inline_dep(use_decl, manifest)? {
-            out.push(dep);
-        }
-    }
+    for_each_use(source, |use_decl| {
+        out.extend(parse_inline_dep(use_decl, manifest)?);
+        Ok(())
+    })?;
     Ok(out)
 }
 

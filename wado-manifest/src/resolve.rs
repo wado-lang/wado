@@ -512,24 +512,24 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         let Fetch::Git { url, directory } = self.sources[id].clone() else {
             unreachable!("a ref names a git package");
         };
-        let (version, sha) = match self.pins.get(id) {
-            Some(Pin {
-                version,
-                sha: Some(sha),
-            }) => (version.clone(), sha.clone()),
-            Some(Pin { sha: None, .. }) | None => {
-                let sha = self
-                    .provider
-                    .resolve_git_ref(&url, git_ref)
-                    .await
-                    .map_err(ResolveError::Provider)?;
-                let manifest = self
-                    .provider
-                    .fetch_git_manifest(&url, &sha, directory.as_deref())
-                    .await
-                    .map_err(ResolveError::Provider)?;
-                (package_version(&manifest), sha)
-            }
+        let (version, sha) = if let Some(Pin {
+            version,
+            sha: Some(sha),
+        }) = self.pins.get(id)
+        {
+            (version.clone(), sha.clone())
+        } else {
+            let sha = self
+                .provider
+                .resolve_git_ref(&url, git_ref)
+                .await
+                .map_err(ResolveError::Provider)?;
+            let manifest = self
+                .provider
+                .fetch_git_manifest(&url, &sha, directory.as_deref())
+                .await
+                .map_err(ResolveError::Provider)?;
+            (package_version(&manifest), sha)
         };
         let candidate = ref_candidate(&version, &sha);
         self.shas
@@ -548,7 +548,8 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 let asks_a_ref = matches!(first, Want::Ref(_)) || matches!(second, Want::Ref(_));
                 if other == id
                     && asks_a_ref
-                    && self.range(id, first).intersection(&self.range(id, second)) == Ranges::empty()
+                    && self.range(id, first).intersection(&self.range(id, second))
+                        == Ranges::empty()
                 {
                     return Some(ResolveError::GitPinConflict {
                         id: id.clone(),
@@ -668,9 +669,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     .edges
                     .iter()
                     .filter_map(|(cid, _)| {
-                        selected
-                            .get(cid)
-                            .map(|cv| format!("{cid}@{}", release(cv)))
+                        selected.get(cid).map(|cv| format!("{cid}@{}", release(cv)))
                     })
                     .collect();
                 deps.sort();

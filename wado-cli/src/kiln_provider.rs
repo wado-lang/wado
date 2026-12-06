@@ -58,7 +58,6 @@ use crate::build_dep::{
     GENERATOR_WORLD_SEGMENT, locked_version, parse_requirements, parse_spec,
     resolve_generator_version,
 };
-use wado_manifest::dependency::registry_lock_id;
 use crate::cache::generator_path;
 use crate::compile::{KilnRun, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
@@ -75,6 +74,7 @@ use wado_host::kiln::driver::{
     generator_cycle,
 };
 use wado_host::sync::{joined, lock};
+use wado_manifest::dependency::registry_lock_id;
 
 /// Compiled generator components, each named by the hash of its sources.
 /// Gitignored. A registry (`Spec`) generator is prebuilt and caches in the
