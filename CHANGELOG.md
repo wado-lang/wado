@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.0.49](https://github.com/wado-lang/wado/compare/v0.0.48...v0.0.49) - 2026-12-06
+
+- perf(loam): gpt-oss-20b at 29.91 tokens/s on WebGPU by @gfx in https://github.com/wado-lang/wado/pull/2920
+- perf(optimizer): close the Wasm benchmark gaps, measured against C and Rust by @gfx in https://github.com/wado-lang/wado/pull/2922
+
 ## [v0.0.48](https://github.com/wado-lang/wado/compare/v0.0.47...v0.0.48) - 2026-12-06
 
 - perf(optimizer): one value-range resolver for trap proofs and narrowing by @gfx in https://github.com/wado-lang/wado/pull/2912
