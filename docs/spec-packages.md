@@ -266,7 +266,8 @@ dropped from a tag before it is read, so `v1.2.0` and `release1.2.0` both name
 
 `directory` is accepted only beside `git`. A path source names its directory
 directly. A `directory` is relative and stays inside the repository: an absolute
-path, or one with a `..` segment, is an error.
+path, or one with a `..` segment, is an error. It separates with `/`, so one
+directory has one spelling on every OS; a `\` is an error.
 
 Of the repository's git submodules, a git source checks out those inside the
 package's directory and inside every package it reaches by `path`, from its

@@ -454,6 +454,8 @@ pub enum ManifestError {
     GitVersionRefConflict { dep_name: String },
     /// A git dependency's `directory` is absolute or climbs out with `..`.
     GitDirectoryOutsideRepository { dep_name: String, directory: String },
+    /// A git dependency's `directory` separates with `\`.
+    GitDirectoryBackslash { dep_name: String, directory: String },
     /// Bare version without prefix.
     BareVersion { dep_name: String, version: String },
     /// Invalid version string.
@@ -523,6 +525,15 @@ impl fmt::Display for ManifestError {
                 write!(
                     f,
                     "dependency {dep_name:?}: `directory` {directory:?} must name a directory inside the repository"
+                )
+            }
+            ManifestError::GitDirectoryBackslash {
+                dep_name,
+                directory,
+            } => {
+                write!(
+                    f,
+                    "dependency {dep_name:?}: `directory` {directory:?} must separate with `/`"
                 )
             }
             ManifestError::BareVersion { dep_name, version } => {
@@ -1143,13 +1154,22 @@ fn build_git_source(name: &str, raw: &RawDependency) -> Result<DependencySource,
 }
 
 /// A git source's `directory` must stay inside the repository it is read
-/// against: relative on every OS, and never stepping out with `..`.
+/// against: separated by `/`, relative on every OS, and never stepping out
+/// with `..`.
 ///
 /// # Errors
-/// [`ManifestError::GitDirectoryOutsideRepository`] for any other `directory`.
+/// [`ManifestError::GitDirectoryBackslash`] for a `directory` holding a `\`,
+/// and [`ManifestError::GitDirectoryOutsideRepository`] for one outside the
+/// repository.
 pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), ManifestError> {
-    let absolute = directory.starts_with(['/', '\\']) || directory.as_bytes().get(1) == Some(&b':');
-    if absolute || directory.split(['/', '\\']).any(|segment| segment == "..") {
+    if directory.contains('\\') {
+        return Err(ManifestError::GitDirectoryBackslash {
+            dep_name: dep_name.to_string(),
+            directory: directory.to_string(),
+        });
+    }
+    let absolute = directory.starts_with('/') || directory.as_bytes().get(1) == Some(&b':');
+    if absolute || directory.split('/').any(|segment| segment == "..") {
         return Err(ManifestError::GitDirectoryOutsideRepository {
             dep_name: dep_name.to_string(),
             directory: directory.to_string(),
@@ -1614,6 +1634,17 @@ router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
             let err = toml.parse::<Manifest>().unwrap_err();
             assert_matches!(err, ManifestError::GitDirectoryOutsideRepository { .. });
         }
+    }
+
+    // One directory has one spelling, so it has one package identity: Windows
+    // reads `\` as `/`, and Unix reads it as part of a name.
+    #[test]
+    fn git_directory_separated_by_a_backslash_rejected() {
+        let toml = "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [dependencies]\n\
+             router = { git = \"https://example.com/r.git\", ref = \"main\", directory = 'pkgs\\router' }\n";
+        let err = toml.parse::<Manifest>().unwrap_err();
+        assert_matches!(err, ManifestError::GitDirectoryBackslash { .. });
     }
 
     #[test]
