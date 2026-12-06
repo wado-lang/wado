@@ -398,9 +398,8 @@ theorem lft_first (c : Nat → Nat) : ∀ k, lft c k < 0 → ∃ j0, 1 ≤ j0 �
       · have := lft_neg c j hj' (k - j); rw [show j + (k - j) = k by omega] at this; omega
       · omega
 
-/-- The spec's check accepts the counts no length of which asks for more codes
-than there are, and that leave none unused but in a distance code of one
-length-1 code. With `inflate_table_runs` and the theorems above, of lengths
+/-- The spec's check accepts the counts that ask for no more codes than there
+are and leave none unused, or that form a distance code of one length-1 code. With `inflate_table_runs` and the theorems above, of lengths
 not all zero these are the ones `inflate_table` builds a table for; lengths
 all zero it refuses, where `inflate_table` builds `inflate_table_empty`'s
 table. -/

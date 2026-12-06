@@ -247,7 +247,7 @@ proofs fail to build if the translation stops matching them.
   invalid code at a 1 bit; `one_decodes`: `Huffman.decode` reads the symbol
   from a 0 bit and none from a 1 bit. `check_ok_iff`: `Huffman.check` accepts
   exactly the lengths whose counts ask for no more codes than there are and
-  leave none unused, but in a distance code of one length-1 code. With the
+  leave none unused, or that form a distance code of one length-1 code. With the
   theorems above, of lengths not all zero these are the ones `inflate_table`
   builds a table for, under the bounds `inflate_table_runs` assumes. The check
   refuses lengths all zero, for which `inflate_table` builds the invalid-code
