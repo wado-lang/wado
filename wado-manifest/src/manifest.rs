@@ -397,6 +397,15 @@ pub enum GitPin {
     Ref(String),
 }
 
+impl fmt::Display for GitPin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GitPin::Version(v) => write!(f, "version {v:?}"),
+            GitPin::Ref(r) => write!(f, "ref {r:?}"),
+        }
+    }
+}
+
 impl FromStr for Manifest {
     type Err = ManifestError;
 

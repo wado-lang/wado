@@ -577,12 +577,16 @@ impl RootLock {
         Ok(pins)
     }
 
-    /// Pin `packages`, resolved afresh, where the lock does not.
+    /// Pin `packages`, resolved afresh, where the lock does not. A package
+    /// resolved afresh before keeps that pin, so every worktree of one build
+    /// is one commit.
     pub fn add_resolved(&self, packages: Vec<LockedPackage>) {
-        self.resolved
-            .lock()
-            .expect("never poisoned")
-            .extend(packages);
+        let mut resolved = self.resolved.lock().expect("never poisoned");
+        for package in packages {
+            if !resolved.iter().any(|p| p.id == package.id) {
+                resolved.push(package);
+            }
+        }
     }
 
     /// What the build resolved afresh, for the lock file to record.
@@ -1084,5 +1088,25 @@ mod tests {
             resolve_member_manifest(tmp.path(), toml, &Disk).unwrap_err(),
             ManifestError::PackageInWorkspace
         );
+    }
+
+    #[test]
+    fn a_package_resolved_afresh_twice_keeps_its_first_pin() {
+        let pinned = |sha: &str| LockedPackage {
+            id: "git+github.com/acme/x".to_string(),
+            version: "0.1.0".to_string(),
+            url: Some("https://github.com/acme/x".to_string()),
+            resolved_ref: Some(sha.to_string()),
+            directory: None,
+            integrity: None,
+            dev: false,
+            world: indexmap::IndexMap::new(),
+            deps: Vec::new(),
+        };
+        let lock = RootLock::new(None, Ok(None));
+        lock.add_resolved(vec![pinned("first")]);
+        lock.add_resolved(vec![pinned("second")]);
+        assert_eq!(lock.git_pins().unwrap()["git+github.com/acme/x"].1, "first");
+        assert_eq!(lock.resolved().len(), 1);
     }
 }

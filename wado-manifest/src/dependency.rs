@@ -183,8 +183,15 @@ pub fn git_lock_id(url: &str, directory: Option<&str>) -> String {
 pub fn legacy_git_url(id: &str) -> Option<&str> {
     let rest = id.strip_prefix("git+")?;
     let (url, _key) = rest.rsplit_once('/')?;
-    let as_written = url.contains("://") || url.contains('@') || url.starts_with('/');
+    let as_written = url.contains("://") || has_user_info(url) || url.starts_with('/');
     (as_written && !rest.contains('#')).then_some(url)
+}
+
+/// Whether `url` opens with a `user@`: an `@` ahead of the first `/`. One past
+/// the host is part of a path.
+fn has_user_info(url: &str) -> bool {
+    let host_end = url.find('/').unwrap_or(url.len());
+    url[..host_end].contains('@')
 }
 
 /// The newest of `candidates` satisfying `specifier`. A candidate that is not
@@ -372,6 +379,7 @@ mod tests {
                 "git@github.com:acme/mono",
             ),
             ("git+/tmp/t/acme/greet/lib:greet", "/tmp/t/acme/greet"),
+            ("git+/tmp/a@b/greet/lib:greet", "/tmp/a@b/greet"),
         ] {
             assert_eq!(legacy_git_url(id), Some(url), "{id}");
         }
@@ -379,6 +387,8 @@ mod tests {
             "https://github.com/acme/mono",
             "file:///tmp/t/acme/greet",
             "https://user@example.com/repo",
+            "/tmp/a@b/repo",
+            "file:///tmp/a@b/repo",
             "not a url",
         ] {
             for directory in [None, Some("packages/foo")] {
@@ -387,7 +397,6 @@ mod tests {
             }
         }
     }
-
     #[test]
     fn need_uses_the_lock_version_and_ghq_layout() {
         let n = need(&locked("0.1.0"), Some(Path::new("/cache"))).unwrap();

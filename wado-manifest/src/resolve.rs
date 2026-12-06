@@ -12,6 +12,7 @@
 //! Registry and git deps are locked; path deps are flattened into their declarer
 //! (traversed, never locked, per the WEP); `workspace` is not resolved yet.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 
@@ -47,6 +48,24 @@ pub enum ResolveError {
     NoSolution {
         report: String,
     },
+    /// Two declarations of one git package, however its URL is spelled, pin
+    /// it to different refs, or to a ref and a version: one package takes one
+    /// commit.
+    GitPinConflict {
+        id: String,
+        first: GitPin,
+        second: GitPin,
+    },
+}
+
+/// Whether two pins of one git package choose its commit differently. Two
+/// version requirements do not: the solver intersects them.
+fn pins_disagree(first: &GitPin, second: &GitPin) -> bool {
+    match (first, second) {
+        (GitPin::Version(_), GitPin::Version(_)) => false,
+        (GitPin::Ref(a), GitPin::Ref(b)) => a != b,
+        (GitPin::Version(_), GitPin::Ref(_)) | (GitPin::Ref(_), GitPin::Version(_)) => true,
+    }
 }
 
 impl fmt::Display for ResolveError {
@@ -74,6 +93,10 @@ impl fmt::Display for ResolveError {
             ResolveError::NoSolution { report } => {
                 write!(f, "dependency resolution failed:\n{report}")
             }
+            ResolveError::GitPinConflict { id, first, second } => write!(
+                f,
+                "{id} is declared at {first} and at {second}; one package takes one pin"
+            ),
         }
     }
 }
@@ -265,11 +288,26 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                             GitPin::Version(v) => Some(parse_req(key, v)?),
                             GitPin::Ref(_) => None,
                         };
-                        self.sources.entry(id.clone()).or_insert(Fetch::Git {
-                            url: url.clone(),
-                            pin: pin.clone(),
-                            directory: directory.clone(),
-                        });
+                        match self.sources.entry(id.clone()) {
+                            Entry::Vacant(entry) => {
+                                entry.insert(Fetch::Git {
+                                    url: url.clone(),
+                                    pin: pin.clone(),
+                                    directory: directory.clone(),
+                                });
+                            }
+                            Entry::Occupied(entry) => {
+                                if let Fetch::Git { pin: first, .. } = entry.get()
+                                    && pins_disagree(first, pin)
+                                {
+                                    return Err(ResolveError::GitPinConflict {
+                                        id,
+                                        first: first.clone(),
+                                        second: pin.clone(),
+                                    });
+                                }
+                            }
+                        }
                         edges.push((id.clone(), req.clone()));
                         self.queue.push_back((id, req));
                     }
@@ -1080,6 +1118,43 @@ json = { workspace = true }
                     kind: "workspace",
                     ..
                 }
+            );
+        });
+    }
+
+    #[test]
+    fn two_refs_of_one_git_package_are_a_conflict() {
+        block_on(async {
+            let manifest = |key: &str, url: &str, git_ref: &str| -> Manifest {
+                format!(
+                    "[package]\nnamespace = \"acme\"\nname = \"m\"\nversion = \"0.1.0\"\n\n\
+                     [dependencies]\n\"{key}\" = {{ git = \"{url}\", ref = \"{git_ref}\" }}\n"
+                )
+                .parse()
+                .unwrap()
+            };
+            let a = manifest("acme:x", "https://github.com/acme/x", "main");
+            let b = manifest("lib:x", "git@github.com:acme/x.git", "v2");
+            let provider = InMemoryDependencyProvider::new();
+            let err = resolve_together(&[(&a, "a"), (&b, "b")], &provider)
+                .await
+                .unwrap_err();
+            let message = err.to_string();
+            assert!(
+                message.contains("git+github.com/acme/x")
+                    && message.contains("main")
+                    && message.contains("v2"),
+                "{message}"
+            );
+
+            let c = manifest("lib:x", "git@github.com:acme/x.git", "main");
+            let provider = InMemoryDependencyProvider::new();
+            let err = resolve_together(&[(&a, "a"), (&c, "c")], &provider)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(err, ResolveError::Provider(_)),
+                "one ref is no conflict: {err}"
             );
         });
     }
