@@ -162,7 +162,8 @@ pub(crate) async fn resolve_afresh(
     let packages = wado_manifest::resolve_pinned(&without_dev, &lock.pinned(), &provider)
         .await
         .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
-    lock.add_resolved(packages.clone());
+    lock.add_resolved(packages.clone())
+        .map_err(|e| format!("{}: {e}", root.display()))?;
     Ok(packages)
 }
 

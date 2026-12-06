@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use crate::cache::{git_identity, package_directory, registry_cache_relative};
 use crate::{
-    DependencySource, GitPin, LockFile, LockedPackage, Manifest, Package, Version,
-    VersionSpecifier, registry_url,
+    DependencySource, GitPin, LockedPackage, Manifest, Package, Version, VersionSpecifier,
+    registry_url,
 };
 
 /// A registry `[dependencies]` entry resolved to its exact lock-pinned version
@@ -246,10 +246,10 @@ pub fn admits(source: &DependencySource, version: &str) -> bool {
     }
 }
 
-/// `lock id -> version` for every registry `[[package]]`. Keyed by the full id
-/// so distinct registries never collide.
-pub fn registry_pins(lock: &LockFile) -> std::collections::BTreeMap<String, String> {
-    lock.packages
+/// `lock id -> version` for every package of `packages`, a later one replacing
+/// an earlier. Keyed by the full id so distinct registries never collide.
+pub fn registry_pins(packages: &[LockedPackage]) -> std::collections::BTreeMap<String, String> {
+    packages
         .iter()
         .map(|pkg| (pkg.id.clone(), pkg.version.clone()))
         .collect()

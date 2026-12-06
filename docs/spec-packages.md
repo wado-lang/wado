@@ -729,7 +729,10 @@ its reach: a package a `use` reaches by a relative path that no manifest
 declares, or one an inline git source names. Where the lock does not pin a
 package's git or registry dependency, the build resolves that package's
 dependencies, its dev-dependencies aside, afresh, as refreshing a lock would,
-except that each package the lock pins keeps its pin. It adds each package the
+except that each package the lock pins, or the build resolved before, keeps
+its pin. One build takes one version of each package: where two of its
+resolutions select different versions or commits of one, the build fails,
+naming both. It adds each package the
 lock does not pin yet to the lock, and warns that it refreshed the lock. A
 registry dependency the lock does not pin, but whose version the dependency
 cache holds whole (the component and the digest it was pulled by), takes the
@@ -759,8 +762,8 @@ lock the build cannot open is an error.
 
 A workspace has one lock, beside its `wado-workspace.toml`, which pins every
 member as one graph. A member holding a `wado.lock` of its own would pin it
-apart from the others, so a build, `wado update` and `wado fetch` merge that
-lock into the workspace's and remove it, warning that they did. The
+apart from the others, so a build of any member, `wado update` and `wado fetch`
+merge that lock into the workspace's and remove it, warning that they did. The
 workspace's pin wins where both pin a package. A workspace lock that is not a
 lock is first written afresh, as [An Unreadable Lock](#an-unreadable-lock)
 says, and a member's lock is merged into that; until then it is left in place.

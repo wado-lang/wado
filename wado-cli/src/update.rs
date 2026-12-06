@@ -6,14 +6,12 @@ use std::path::Path;
 use std::{fs, io};
 
 use wado_host::atomic_write::write_atomic;
-use wado_lsp::host::discovery::{
-    Disk, RootLock, member_lock, nearest_manifest_dir, unchecked_lock_dir,
-};
+use wado_lsp::host::discovery::{Disk, RootLock, nearest_manifest_dir, unchecked_lock_dir};
 use wado_manifest::{LOCK_FILENAME, LockFile, LockedPackage, Manifest};
 
 use crate::args::{self, CliExit};
 use crate::build_dep::resolve_build_dependencies;
-use crate::manifest::{LockScope, hold_lock_file};
+use crate::manifest::{LockScope, has_member_lock, hold_lock_file};
 use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
 
@@ -280,7 +278,7 @@ pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), Strin
     };
     let lock_dir = unchecked_lock_dir(&root, &Disk);
     refresh_scope_lock(&lock_dir, run).await?;
-    if member_lock(&root, &Disk).is_some() {
+    if has_member_lock(&lock_dir)? {
         absorb_member_locks(&LockScope::at(lock_dir)?, run)?;
     }
     Ok(())

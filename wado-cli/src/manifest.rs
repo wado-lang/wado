@@ -68,6 +68,30 @@ pub fn discover(
     Ok(Some(ProjectManifest { manifest, root }))
 }
 
+/// The directory of each package the lock in `dir` pins: the members of the
+/// workspace there, or the package.
+///
+/// # Errors
+///
+/// The workspace manifest cannot be read.
+fn package_dirs(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    Ok(match workspace_in(dir).map_err(|e| e.to_string())? {
+        Some(workspace) => workspace_member_dirs(dir, &workspace.workspace.members),
+        None => vec![dir.to_path_buf()],
+    })
+}
+
+/// Whether a member of the workspace in `dir` holds a lock of its own.
+///
+/// # Errors
+///
+/// The workspace manifest cannot be read.
+pub(crate) fn has_member_lock(dir: &Path) -> Result<bool, String> {
+    Ok(package_dirs(dir)?
+        .iter()
+        .any(|member_dir| member_lock(member_dir, &Disk).is_some()))
+}
+
 /// The packages one `wado.lock` pins, and the directory it lies in: a
 /// workspace's members, resolved as one graph, or a package in no workspace.
 pub(crate) struct LockScope {
@@ -114,14 +138,13 @@ impl LockScope {
     ///
     /// A manifest of the scope cannot be read.
     pub fn at(dir: PathBuf) -> Result<Self, String> {
-        let member_dirs = match workspace_in(&dir).map_err(|e| e.to_string())? {
-            Some(workspace) => workspace_member_dirs(&dir, &workspace.workspace.members),
-            None => vec![dir.clone()],
-        };
+        let member_dirs = package_dirs(&dir)?;
+        let member_locks = member_dirs
+            .iter()
+            .filter_map(|member_dir| member_lock(member_dir, &Disk))
+            .collect();
         let mut packages = Vec::with_capacity(member_dirs.len());
-        let mut member_locks = Vec::new();
         for member_dir in member_dirs {
-            member_locks.extend(member_lock(&member_dir, &Disk));
             let manifest = manifest_in(&member_dir, &Disk)
                 .map_err(|e| format!("{}: {e}", member_dir.display()))?
                 .expect("a member directory holds a `wado.toml`");

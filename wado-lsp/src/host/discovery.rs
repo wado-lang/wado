@@ -384,15 +384,9 @@ pub fn registry_component_needs(
     manifest: &Manifest,
     lock: &RootLock,
 ) -> Vec<Result<RegistryComponentNeed, (String, String)>> {
-    match lock.get() {
-        Ok(file) => {
-            let root = cache_root();
-            let mut pins = admitted_registry_pins(manifest, file);
-            let cached = cached_pins(manifest, &pins, root.as_deref());
-            pins.extend(cached.iter().map(|p| (p.id.clone(), p.version.clone())));
-            lock.add_resolved(cached);
-            registry_component_needs_locked(manifest, &pins, root.as_deref())
-        }
+    let root = cache_root();
+    match pinned_registry_versions(manifest, lock, root.as_deref()) {
+        Ok(pins) => registry_component_needs_locked(manifest, &pins, root.as_deref()),
         Err(reason) => manifest
             .dependencies
             .iter()
@@ -402,13 +396,34 @@ pub fn registry_component_needs(
     }
 }
 
-/// `lock id -> version` for every registry dependency `wado.lock` pins and the
-/// manifest still admits: a pin the manifest has moved past pins nothing.
+/// `lock id -> version` for each registry dependency of `manifest` the build
+/// pins: by the lock or an earlier resolution of the build, else by the cache
+/// under `cache_root`, which `lock` then records.
+///
+/// # Errors
+///
+/// The reason the lock cannot be read, or a cached version another than the
+/// build resolved before.
+fn pinned_registry_versions(
+    manifest: &Manifest,
+    lock: &RootLock,
+    cache_root: Option<&Path>,
+) -> Result<BTreeMap<String, String>, String> {
+    lock.get()?;
+    let mut pins = admitted_registry_pins(manifest, &lock.pinned());
+    let cached = cached_pins(manifest, &pins, cache_root);
+    pins.extend(cached.iter().map(|p| (p.id.clone(), p.version.clone())));
+    lock.add_resolved(cached)?;
+    Ok(pins)
+}
+
+/// `lock id -> version` for every package of `pinned` the manifest still
+/// admits: a pin the manifest has moved past pins nothing.
 fn admitted_registry_pins(
     manifest: &Manifest,
-    lock: Option<&LockFile>,
+    pinned: &[LockedPackage],
 ) -> BTreeMap<String, String> {
-    let mut locked = lock.map(locked_registry_pins).unwrap_or_default();
+    let mut locked = locked_registry_pins(pinned);
     for dep in manifest.dependencies.values() {
         if let DependencySource::Registry {
             registry, package, ..
@@ -681,16 +696,30 @@ impl RootLock {
         Ok(pins)
     }
 
-    /// Pin `packages`, resolved afresh, where the lock does not. A package
-    /// resolved afresh before keeps that pin, so every worktree of one build
-    /// is one commit.
-    pub fn add_resolved(&self, packages: Vec<LockedPackage>) {
+    /// Pin `packages`, resolved afresh, where the lock does not. A build takes
+    /// one version of each package, so every worktree of it is one commit.
+    ///
+    /// # Errors
+    ///
+    /// A package resolved afresh before at another version or commit, named
+    /// with both.
+    pub fn add_resolved(&self, packages: Vec<LockedPackage>) -> Result<(), String> {
         let mut resolved = self.resolved.lock().expect("never poisoned");
         for package in packages {
-            if !resolved.iter().any(|p| p.id == package.id) {
-                resolved.push(package);
+            match resolved.iter().find(|p| p.id == package.id) {
+                None => resolved.push(package),
+                Some(first) if taken(first) != taken(&package) => {
+                    return Err(format!(
+                        "{} is taken at {} and at {}; one build takes one version",
+                        package.id,
+                        taken(first),
+                        taken(&package)
+                    ));
+                }
+                Some(_) => {}
             }
         }
+        Ok(())
     }
 
     /// Every package the lock pins, then each the build resolved afresh: what
@@ -710,6 +739,14 @@ impl RootLock {
     #[must_use]
     pub fn resolved(&self) -> Vec<LockedPackage> {
         self.resolved.lock().expect("never poisoned").clone()
+    }
+}
+
+/// The version a build takes `package` at, and the commit of a git package.
+fn taken(package: &LockedPackage) -> String {
+    match &package.resolved_ref {
+        Some(sha) => format!("{} ({sha})", package.version),
+        None => package.version.clone(),
     }
 }
 
@@ -1231,9 +1268,52 @@ mod tests {
             deps: Vec::new(),
         };
         let lock = RootLock::new(None, Ok(None));
-        lock.add_resolved(vec![pinned("first")]);
-        lock.add_resolved(vec![pinned("second")]);
+        lock.add_resolved(vec![pinned("first")]).unwrap();
+        lock.add_resolved(vec![pinned("first")]).unwrap();
+        let err = lock.add_resolved(vec![pinned("second")]).unwrap_err();
+        assert!(err.contains("first") && err.contains("second"), "{err}");
         assert_eq!(lock.git_pins().unwrap()["git+github.com/acme/x"].1, "first");
         assert_eq!(lock.resolved().len(), 1);
+    }
+
+    const MARL: &str = "registry+oci://ghcr.io/wado-lang:marl";
+
+    #[test]
+    fn a_version_the_build_resolved_outranks_the_cache() {
+        let cache = cache_with(&["0.1.0", "0.1.2"]);
+        let lock = RootLock::new(None, Ok(None));
+        lock.add_resolved(vec![LockedPackage::registry(
+            MARL.to_string(),
+            "0.1.0".to_string(),
+            "sha256:0.1.0".to_string(),
+        )])
+        .unwrap();
+        let pins = pinned_registry_versions(
+            &manifest_with_registry_dep("^0.1"),
+            &lock,
+            Some(cache.path()),
+        )
+        .unwrap();
+        assert_eq!(pins[MARL], "0.1.0");
+        assert_eq!(lock.resolved().len(), 1);
+    }
+
+    #[test]
+    fn a_build_taking_two_versions_of_one_package_is_an_error() {
+        let cache = cache_with(&["0.1.2"]);
+        let lock = RootLock::new(None, Ok(None));
+        lock.add_resolved(vec![LockedPackage::registry(
+            MARL.to_string(),
+            "0.1.0".to_string(),
+            "sha256:0.1.0".to_string(),
+        )])
+        .unwrap();
+        let err = pinned_registry_versions(
+            &manifest_with_registry_dep("=0.1.2"),
+            &lock,
+            Some(cache.path()),
+        )
+        .unwrap_err();
+        assert!(err.contains("0.1.0") && err.contains("0.1.2"), "{err}");
     }
 }

@@ -364,6 +364,44 @@ fn run_a_member_with_its_own_lock(
     (tmp, workspace, app, locked_sha, run)
 }
 
+/// A member's own lock is merged into the workspace's whichever member a build
+/// starts from, before the build acquires anything the lock pins.
+#[test]
+fn building_another_member_merges_a_members_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from the locked commit");
+    let locked_sha = head(&root.join("greet"));
+    let workspace = root.join("ws");
+    let app = workspace.join("app");
+    write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"main\" }}"));
+    let id = wado_manifest::dependency::git_lock_id(&url, None);
+    fs::write(
+        app.join("wado.lock"),
+        format!(
+            "deps-hash = \"\"\n\n[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
+             url = \"{url}\"\nresolved-ref = \"{locked_sha}\"\ndeps = []\n"
+        ),
+    )
+    .unwrap();
+    let other = workspace.join("other");
+    write_app(&other, "", "export fn run() { }\n");
+    fs::write(
+        workspace.join("wado-workspace.toml"),
+        "[workspace]\nmembers = [\"app\", \"other\"]\n",
+    )
+    .unwrap();
+
+    wado_in(&other)
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .args(["check", "src/main.wado"])
+        .assert()
+        .success();
+    assert!(!app.join("wado.lock").exists());
+    let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
+    assert!(lock.contains(&locked_sha), "{lock}");
+}
+
 /// A package `root/app` that takes `greet_repository`'s `main` without a lock.
 fn greet_consumer(root: &Path) -> PathBuf {
     let url = greet_repository(root, "hello");
