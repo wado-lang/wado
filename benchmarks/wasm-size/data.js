@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796532506776,
+  "lastUpdate": 1796535781203,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88033,6 +88033,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 333553,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "195b3879b816f2022776815de0e8d9ada9240a7b",
+          "message": "Merge pull request #2912 from wado-lang/ccr-019bb214-phxqoq\n\nperf(optimizer): one value-range resolver for trap proofs and narrowing",
+          "timestamp": "2026-12-06T14:25:18+09:00",
+          "tree_id": "159130bc85c15914fa4aa931d4973d562f73c994",
+          "url": "https://github.com/wado-lang/wado/commit/195b3879b816f2022776815de0e8d9ada9240a7b"
+        },
+        "date": 1796535780412,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27555,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333554,
             "unit": "bytes"
           }
         ]
