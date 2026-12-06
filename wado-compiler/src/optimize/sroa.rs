@@ -15,7 +15,8 @@ use std::cell::Cell;
 use cranelift_entity::EntityRef;
 
 use super::arena_query::{
-    MarkerBuiltins, RareRuns, operand_read_locals, rebound_locals, strip_one_value_copy,
+    MarkerBuiltins, RareRuns, operand_read_locals, promoted_local_reads, rebound_locals,
+    strip_one_value_copy,
 };
 use super::gate::{FunctionGate, GatedPass};
 use super::heap_effect::{HeapEffects, HeapEffectsCache};
@@ -196,7 +197,7 @@ fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
     // through a promoted value has no expression to point at a slot.
     let mut candidates = collect_candidates(engine.body);
     let mut promoted = IndexSet::default();
-    engine.body.promoted_local_reads(&mut promoted);
+    promoted_local_reads(engine.body, &mut promoted);
     candidates.retain(|c| !promoted.contains(&c.local_index));
     if candidates.is_empty() {
         return false;
