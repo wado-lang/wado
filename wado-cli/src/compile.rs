@@ -822,43 +822,38 @@ async fn materialize_git_dependencies(
     lock: &RootLock,
 ) -> Result<(), String> {
     lock.declare_git(root, manifest)?;
-    let mut locked = lock.git_pins()?;
-    let unpinned = manifest.dependencies.values().any(|dep| match &dep.source {
-        DependencySource::Git { url, directory, .. } => locked
-            .get(&git_lock_id(url, directory.as_deref()))
-            .is_none_or(|(version, _)| !admits(&dep.source, version)),
-        DependencySource::Path { .. }
-        | DependencySource::Registry { .. }
-        | DependencySource::Workspace => false,
-    });
-    if unpinned {
-        resolve_afresh(manifest, root, lock).await?;
-        locked = lock.git_pins()?;
-    }
-    let git_ids: Vec<String> = manifest
+    let git: Vec<_> = manifest
         .dependencies
-        .values()
-        .filter_map(|dep| match &dep.source {
+        .iter()
+        .filter_map(|(name, dep)| match &dep.source {
             DependencySource::Git { url, directory, .. } => {
-                Some(git_lock_id(url, directory.as_deref()))
+                let id = git_lock_id(url, directory.as_deref());
+                Some((name, dep, url, directory, id))
             }
             DependencySource::Path { .. }
             | DependencySource::Registry { .. }
             | DependencySource::Workspace => None,
         })
         .collect();
+    let mut locked = lock.git_pins()?;
+    let unpinned = git.iter().any(|(_, dep, _, _, id)| {
+        locked
+            .get(id)
+            .is_none_or(|(version, _)| !admits(&dep.source, version))
+    });
+    if unpinned {
+        resolve_afresh(manifest, root, lock).await?;
+        locked = lock.git_pins()?;
+    }
     let taken = lock
         .pinned()
         .into_iter()
-        .filter(|p| git_ids.contains(&p.id))
+        .filter(|p| git.iter().any(|(_, _, _, _, id)| *id == p.id))
         .collect();
-    lock.add_resolved(taken)
+    lock.take(taken)
         .map_err(|e| format!("{}: {e}", root.display()))?;
-    for (name, dep) in &manifest.dependencies {
-        let DependencySource::Git { url, directory, .. } = &dep.source else {
-            continue;
-        };
-        let (version, sha) = &locked[&git_lock_id(url, directory.as_deref())];
+    for (name, _, url, directory, id) in git {
+        let (version, sha) = &locked[&id];
         let (url, version, sha, directory) =
             (url.clone(), version.clone(), sha.clone(), directory.clone());
         joined(

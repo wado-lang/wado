@@ -414,7 +414,7 @@ fn pinned_registry_versions(
     let mut pins = admitted_registry_pins(manifest, &lock.pinned());
     let cached = cached_pins(manifest, &pins, cache_root);
     pins.extend(cached.into_iter().map(|p| (p.id.clone(), p)));
-    lock.add_resolved(pins.values().cloned().collect())?;
+    lock.take(pins.values().cloned().collect())?;
     Ok(pins)
 }
 
@@ -700,14 +700,16 @@ impl RootLock {
         Ok(pins)
     }
 
-    /// Pin `packages`, resolved afresh, where the lock does not. A build takes
-    /// one version of each package, so every worktree of it is one commit.
+    /// Take `packages` at the versions they name, each resolved afresh or a
+    /// lock pin the build uses, for a later resolution to keep and the lock to
+    /// record. A build takes one version of each package, so every worktree of
+    /// it is one commit.
     ///
     /// # Errors
     ///
     /// A package resolved afresh before at another version or commit, named
     /// with both.
-    pub fn add_resolved(&self, packages: Vec<LockedPackage>) -> Result<(), String> {
+    pub fn take(&self, packages: Vec<LockedPackage>) -> Result<(), String> {
         let mut resolved = self.resolved.lock().expect("never poisoned");
         for package in packages {
             match resolved.iter().find(|p| p.id == package.id) {
@@ -1282,9 +1284,9 @@ mod tests {
             deps: Vec::new(),
         };
         let lock = RootLock::new(None, Ok(None));
-        lock.add_resolved(vec![pinned("first")]).unwrap();
-        lock.add_resolved(vec![pinned("first")]).unwrap();
-        let err = lock.add_resolved(vec![pinned("second")]).unwrap_err();
+        lock.take(vec![pinned("first")]).unwrap();
+        lock.take(vec![pinned("first")]).unwrap();
+        let err = lock.take(vec![pinned("second")]).unwrap_err();
         assert!(err.contains("first") && err.contains("second"), "{err}");
         assert_eq!(lock.git_pins().unwrap()["git+github.com/acme/x"].1, "first");
         assert_eq!(lock.resolved().len(), 1);
@@ -1308,7 +1310,7 @@ mod tests {
             pinned_registry_versions(&manifest_with_registry_dep("^0.1"), &lock, None).unwrap();
         assert_eq!(pins[MARL].integrity.as_deref(), Some("sha256:0.1.0"));
         let err = lock
-            .add_resolved(vec![LockedPackage::registry(
+            .take(vec![LockedPackage::registry(
                 MARL.to_string(),
                 "0.2.0".to_string(),
                 "sha256:0.2.0".to_string(),
@@ -1320,7 +1322,7 @@ mod tests {
     #[test]
     fn what_the_build_took_outranks_the_lock() {
         let lock = lock_pinning_marl("0.1.0");
-        lock.add_resolved(vec![LockedPackage::registry(
+        lock.take(vec![LockedPackage::registry(
             MARL.to_string(),
             "0.2.0".to_string(),
             "sha256:0.2.0".to_string(),
@@ -1334,7 +1336,7 @@ mod tests {
     fn a_version_the_build_resolved_outranks_the_cache() {
         let cache = cache_with(&["0.1.0", "0.1.2"]);
         let lock = RootLock::new(None, Ok(None));
-        lock.add_resolved(vec![LockedPackage::registry(
+        lock.take(vec![LockedPackage::registry(
             MARL.to_string(),
             "0.1.0".to_string(),
             "sha256:0.1.0".to_string(),
@@ -1354,7 +1356,7 @@ mod tests {
     fn a_build_taking_two_versions_of_one_package_is_an_error() {
         let cache = cache_with(&["0.1.2"]);
         let lock = RootLock::new(None, Ok(None));
-        lock.add_resolved(vec![LockedPackage::registry(
+        lock.take(vec![LockedPackage::registry(
             MARL.to_string(),
             "0.1.0".to_string(),
             "sha256:0.1.0".to_string(),
