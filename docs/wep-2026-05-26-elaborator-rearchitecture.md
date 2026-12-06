@@ -976,8 +976,10 @@ Three rules hold for every step:
   check walks TIR itself.
 - A step first writes the guarantee it keeps and the conditions it rests on,
   here, and is reviewed against that list.
-- A step changes no rule of the language. A rule the port finds wrong stops the
-  step and becomes its own proposal.
+- A step changes no rule of the language beyond fixing a bug. A plain bug, where
+  the compiler breaks a rule the specification states, is fixed in the step. A
+  fix that is not plain, such as one that picks between readings of a rule,
+  stops the step until the human decides.
 
 - [x] Reify on the language service's path too, and delete `build_tir`.
 - [x] Reify every clean body, live or not, and move the liveness gate to a
