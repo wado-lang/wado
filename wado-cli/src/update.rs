@@ -458,8 +458,9 @@ async fn refresh_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), Strin
 }
 
 /// Record on each git pin of `lock` that records no ref the ref a package of
-/// `scope` declares it by. An older wado recorded none, and kept a ref's pin
-/// whatever the ref; the ref declared now is the one the pin was kept for.
+/// `scope` declares it by, where that ref names the pinned commit itself. An
+/// older wado recorded no ref and kept a pin whatever the ref, so a pin under
+/// any other ref has no known origin, stays unrecorded, and resolves again.
 fn record_declared_refs(lock: &mut LockFile, scope: &LockScope) {
     let declared: BTreeMap<String, &str> = scope
         .packages
@@ -483,9 +484,9 @@ fn record_declared_refs(lock: &mut LockFile, scope: &LockScope) {
         })
         .collect();
     for package in &mut lock.packages {
-        if package.resolved_ref.is_some()
-            && package.git_ref.is_none()
+        if package.git_ref.is_none()
             && let Some(git_ref) = declared.get(&package.id)
+            && package.resolved_ref.as_deref() == Some(*git_ref)
         {
             package.git_ref = Some((*git_ref).to_string());
         }
@@ -536,6 +537,37 @@ mod tests {
         assert!(repaired.is_err());
         let lock = fs::read_to_string(tmp.path().join(LOCK_FILENAME)).unwrap();
         assert_eq!(lock, legacy);
+    }
+
+    // An older wado's git pin records no ref, so only a ref naming the pinned
+    // commit itself vouches for it; any other ref resolves again.
+    #[test]
+    fn an_older_git_pin_is_kept_only_for_a_ref_naming_its_commit() {
+        let migrated_ref = |declared: &str| {
+            let tmp = tempfile::tempdir().unwrap();
+            fs::write(
+                tmp.path().join("wado.toml"),
+                format!(
+                    "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+                     [dependencies]\n\"lib:x\" = {{ git = \"https://github.com/acme/x\", ref = \"{declared}\" }}\n"
+                ),
+            )
+            .unwrap();
+            fs::write(
+                tmp.path().join(LOCK_FILENAME),
+                "version = 1\ndeps-hash = \"\"\n\n[[package]]\nid = \"git+github.com/acme/x\"\n\
+                 version = \"1.0.0\"\nurl = \"https://github.com/acme/x\"\nresolved-ref = \"c1\"\n",
+            )
+            .unwrap();
+            let LockState::Migrated(lock) =
+                read_lock_state(&tmp.path().join(LOCK_FILENAME), &Disk).unwrap()
+            else {
+                panic!("an older wado's lock migrates");
+            };
+            lock.packages[0].git_ref.clone()
+        };
+        assert_eq!(migrated_ref("c1"), Some("c1".to_string()));
+        assert_eq!(migrated_ref("main"), None);
     }
 
     const GALE: &str = "registry+oci://ghcr.io/wado-lang:gale";
