@@ -619,8 +619,9 @@ pub fn path_to_kiln_uri(path: &str) -> String {
     if encoded.starts_with('/') {
         format!("kiln:{encoded}")
     } else {
-        // Keep the URI valid for a non-absolute input; the loader then fails to
-        // find the file — a useful diagnostic shape.
+        // A drive path is rooted under `/`, as a `file:` URI roots it, and
+        // `strip_kiln_scheme` drops that `/` again. A relative input keeps the
+        // URI valid, and the loader then fails to find the file.
         format!("kiln:/{encoded}")
     }
 }
@@ -634,7 +635,13 @@ pub(crate) fn strip_kiln_scheme(uri: &str) -> Option<String> {
     if parsed.scheme()?.as_str() != "kiln" {
         return None;
     }
-    Some(parsed.path().decode().to_string_lossy().into_owned())
+    let path = parsed.path().decode().to_string_lossy().into_owned();
+    Some(match path.strip_prefix('/') {
+        Some(drive_path) if is_absolute(drive_path) && !drive_path.starts_with('/') => {
+            drive_path.to_string()
+        }
+        _ => path,
+    })
 }
 
 /// Extract the wasm-asset kind from a use declaration's `with { ... }`
@@ -1289,6 +1296,21 @@ mod tests {
                 "must be a valid URI: `{uri}`"
             );
             assert_eq!(strip_kiln_scheme(&uri).as_deref(), Some(path));
+        }
+    }
+
+    #[test]
+    fn kiln_uri_round_trips_a_drive_path() {
+        for (path, back) in [
+            ("D:/a/My Project/gen.wado", "D:/a/My Project/gen.wado"),
+            (r"\\?\D:\a\gen.wado", "D:/a/gen.wado"),
+        ] {
+            let uri = path_to_kiln_uri(path);
+            assert!(
+                fluent_uri::UriRef::parse(uri.as_str()).is_ok(),
+                "must be a valid URI: `{uri}`"
+            );
+            assert_eq!(strip_kiln_scheme(&uri).as_deref(), Some(back), "{path:?}");
         }
     }
 

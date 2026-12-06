@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the runtime library for this host, build `wado` embedding it as the
-# release does, link example/hello.wado with `wado exe`, and run the
+# release does, link the examples below with `wado exe`, and run each
 # executable. CI runs it on Linux, macOS and Windows, from Git Bash on Windows,
 # where no mise is installed.
 #
@@ -13,19 +13,30 @@ target_dir="$(tools/cargo-target-dir.sh)"
 embed="$(tools/build-exe-runtime.sh "${target_dir}/exe-runtime" "${target_dir}" dev)"
 WADO_EMBED_RUNTIME_DIR="${embed}" cargo build --locked --bin wado
 wado="${target_dir}/debug/wado"
-exe="${target_dir}/exe-test/hello"
-case "$(uname -s)" in
-MINGW* | MSYS* | CYGWIN*) exe="${exe}.exe" ;;
-esac
-mkdir -p "$(dirname "${exe}")"
 
-# The embedded runtime, not one the environment names, is what links.
-env -u WADO_RUNTIME_DIR "${wado}" exe example/hello.wado -o "${exe}"
+# Link `$1` as `$2` and check that it prints `$3`.
+link_and_run() {
+	local exe="${target_dir}/exe-test/$2"
+	case "$(uname -s)" in
+	MINGW* | MSYS* | CYGWIN*) exe="${exe}.exe" ;;
+	esac
+	mkdir -p "$(dirname "${exe}")"
 
-# An empty environment shows the executable needs nothing from the build
-# machine's. Windows' own libraries read `SystemRoot`, so it keeps the caller's.
-case "${exe}" in
-*.exe) output="$("${exe}")" ;;
-*) output="$(env -i "${exe}")" ;;
-esac
-test "${output}" = "Hello, world!"
+	# The embedded runtime, not one the environment names, is what links.
+	env -u WADO_RUNTIME_DIR "${wado}" exe "$1" -o "${exe}"
+
+	# An empty environment shows the executable needs nothing from the build
+	# machine's. Windows' own libraries read `SystemRoot`, so it keeps the
+	# caller's.
+	local output
+	case "${exe}" in
+	*.exe) output="$("${exe}")" ;;
+	*) output="$(env -i "${exe}")" ;;
+	esac
+	test "${output}" = "$3"
+}
+
+link_and_run example/hello.wado hello "Hello, world!"
+# A Kiln generator's output reaches the compile by the path the host canonicalized,
+# which on Windows carries the verbatim `\\?\` prefix.
+link_and_run example/hello-kiln/src/main.wado hello-kiln "Hello, Kiln!"
