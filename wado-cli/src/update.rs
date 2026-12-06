@@ -1,10 +1,12 @@
 //! `wado update` — resolve the project's dependency graph and write `wado.lock`.
 
 use std::fmt::Write as _;
-use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::{fs, io};
 
-use wado_manifest::{LockFile, LockedPackage, Manifest};
+use wado_host::atomic_write::write_atomic;
+use wado_lsp::host::discovery::{Disk, lock_dir, nearest_manifest_dir};
+use wado_manifest::{LOCK_FILENAME, LockFile, LockedPackage, Manifest};
 
 use crate::args::{self, CliExit};
 use crate::build_dep::resolve_build_dependencies;
@@ -89,8 +91,47 @@ pub(crate) async fn write_lock(scope: &LockScope) -> Result<(PathBuf, usize), St
         remotes: Vec::new(),
     };
     let _held = hold_lock_file(&scope.dir).map_err(|e| format!("holding wado.lock: {e}"))?;
-    fs::write(&lock_path, lock.to_toml()).map_err(|e| format!("writing wado.lock: {e}"))?;
+    write_atomic(&lock_path, lock.to_toml().as_bytes())
+        .map_err(|e| format!("writing wado.lock: {e}"))?;
     Ok((lock_path, count))
+}
+
+/// Write afresh the lock pinning the package that holds `dir` where it cannot
+/// be read, best effort: a merge conflict or a hand edit leaves one, and its
+/// remote pins are recorded again by what the next build reads. Where the
+/// dependencies cannot be resolved, the lock is removed, since it pinned
+/// nothing a build could read.
+///
+/// # Errors
+///
+/// The lock's place or its packages cannot be read, or the lock cannot be
+/// removed.
+pub(crate) async fn refresh_unreadable_lock(dir: &Path) -> Result<(), String> {
+    let Some(root) = nearest_manifest_dir(dir, &Disk) else {
+        return Ok(());
+    };
+    let lock_dir = lock_dir(&root, &Disk)?;
+    let path = lock_dir.join(LOCK_FILENAME);
+    let reason = match fs::read_to_string(&path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => e.to_string(),
+        Ok(text) => match text.parse::<LockFile>() {
+            Ok(_) => return Ok(()),
+            Err(e) => e.to_string(),
+        },
+    };
+    let scope = LockScope::at(lock_dir)?;
+    match write_lock(&scope).await {
+        Ok(_) => eprintln!("warning: refreshed {} ({reason})", path.display()),
+        Err(e) => {
+            fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            eprintln!(
+                "warning: refreshed {} ({reason}) by removing it, as resolving failed: {e}",
+                path.display()
+            );
+        }
+    }
+    Ok(())
 }
 
 /// Resolve every package of `scope` as one graph.

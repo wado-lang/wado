@@ -32,6 +32,7 @@ use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
 use crate::run_cache::RunCache;
+use crate::update::refresh_unreadable_lock;
 use crate::wit::default_interface_name;
 use wado_compiler::world_registry::WorldSurface;
 use wado_host::kiln::driver::{
@@ -583,6 +584,7 @@ async fn manifest_and_component_index(
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, inline ones included, before indexing it, so
     // the offline pass finds their git worktrees warm.
+    refresh_unreadable_lock(project.map_or(base_path, |p| &p.root)).await?;
     let (lock, mut index) = match project {
         Some(project) => {
             let lock = RootLock::of(&project.root, files);

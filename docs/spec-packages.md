@@ -702,6 +702,14 @@ the bytes inside it: content that moved it has changed. Entries are sorted by
 `url`, then by `extent`. `wado update` drops them, so the next build records
 what it reads. That is how a package accepts new content at a URL.
 
+### An Unreadable Lock
+
+A build that finds a lock it cannot read writes it afresh, as `wado update`
+would, and warns that it refreshed the lock. Its remote pins are lost with it,
+so the build records each remote file it reads again. Where the dependencies
+cannot be resolved, the build removes the lock instead, since it pinned
+nothing the build could read.
+
 ## Workspaces
 
 A workspace is a set of packages developed together. It is not a package itself:
