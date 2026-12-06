@@ -55,8 +55,7 @@ use wado_lsp::host::discovery::{Disk, normalize_path, relative_path};
 use wado_manifest::{LOCK_FILENAME, registry_url};
 
 use crate::build_dep::{
-    ResolvedBuildDep, locked_version, parse_requirements, parse_spec, pull_generator,
-    resolve_generator_version,
+    ResolvedBuildDep, parse_requirements, parse_spec, pull_generator, select_generator,
 };
 use crate::compile::{KilnRun, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
@@ -73,7 +72,6 @@ use wado_host::kiln::driver::{
     generator_cycle,
 };
 use wado_host::sync::{joined, lock};
-use wado_manifest::dependency::registry_lock_id;
 
 /// Compiled generator components, each named by the hash of its sources.
 /// Gitignored. A registry (`Spec`) generator is prebuilt and caches in the
@@ -981,28 +979,17 @@ impl CliGeneratorProvider {
         req: &str,
     ) -> Result<ResolvedBuildDep, ProviderError> {
         let unsupported = |message| ProviderError::Unsupported { message };
-        let requirements = parse_requirements(package, &[req]).map_err(unsupported)?;
-        let id = registry_lock_id(&registry_url, package);
-        let locked = locked_version(&self.registry.generators, &id, &requirements);
-        let (version, integrity) = match (pin, locked) {
-            (Some(pin), Some(locked)) if locked.version == pin => {
-                (pin.to_string(), locked.integrity.clone())
-            }
-            (Some(pin), _) => (pin.to_string(), None),
-            (None, Some(locked)) => (locked.version.clone(), locked.integrity.clone()),
-            (None, None) => (
-                resolve_generator_version(&registry_url, package, &requirements)
-                    .await
-                    .map_err(unsupported)?,
-                None,
-            ),
-        };
-        Ok(ResolvedBuildDep {
-            coordinate: package.to_string(),
+        let exact = pin.map(|pin| format!("={pin}"));
+        let requirements =
+            parse_requirements(package, &[exact.as_deref().unwrap_or(req)]).map_err(unsupported)?;
+        select_generator(
             registry_url,
-            version,
-            integrity,
-        })
+            package.to_string(),
+            &requirements,
+            &self.registry.generators,
+        )
+        .await
+        .map_err(unsupported)
     }
 
     /// Resolve a registry alias (`None` → `default`) to its `oci://…` URL.

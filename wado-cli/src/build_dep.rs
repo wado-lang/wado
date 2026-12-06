@@ -197,22 +197,38 @@ pub async fn resolve_build_dependencies(
     let mut out = Vec::new();
     for ((registry_url, coordinate), reqs) in requirements {
         let specs = parse_requirements(&coordinate, &reqs)?;
-        let id = registry_lock_id(&registry_url, &coordinate);
-        let (version, integrity) = match locked_version(locked, &id, &specs) {
-            Some(pin) => (pin.version.clone(), pin.integrity.clone()),
-            None => (
-                resolve_generator_version(&registry_url, &coordinate, &specs).await?,
-                None,
-            ),
-        };
-        out.push(ResolvedBuildDep {
-            coordinate,
-            registry_url,
-            version,
-            integrity,
-        });
+        out.push(select_generator(registry_url, coordinate, &specs, locked).await?);
     }
     Ok(out)
+}
+
+/// The version of `coordinate` meeting every one of `requirements`: the one
+/// `locked` pins, with its digest, where it meets them, else the newest
+/// published one.
+///
+/// # Errors
+///
+/// No pin meets them, and the registry lists no version that does.
+pub async fn select_generator(
+    registry_url: String,
+    coordinate: String,
+    requirements: &[VersionSpecifier],
+    locked: &IndexMap<String, LockedPackage>,
+) -> Result<ResolvedBuildDep, String> {
+    let id = registry_lock_id(&registry_url, &coordinate);
+    let (version, integrity) = match locked_version(locked, &id, requirements) {
+        Some(pin) => (pin.version.clone(), pin.integrity.clone()),
+        None => (
+            resolve_generator_version(&registry_url, &coordinate, requirements).await?,
+            None,
+        ),
+    };
+    Ok(ResolvedBuildDep {
+        coordinate,
+        registry_url,
+        version,
+        integrity,
+    })
 }
 
 /// The lock entries of [`resolve_build_dependencies`]'s selections, each with

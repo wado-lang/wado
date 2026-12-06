@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use wado_manifest::dependency::{admits, git_lock_id, registry_lock_id};
+use wado_manifest::dependency::{admits, git_lock_id};
 use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection, registry_url};
 
 use lexopt::Arg::Value;
@@ -18,9 +18,7 @@ use wado_lsp::host::discovery::{Disk, PackageFiles, RootLock, normalize_path, re
 use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{
-    GENERATOR_WORLD_FQ, locked_version, parse_requirements, resolve_generator_version, spec_key,
-};
+use crate::build_dep::{GENERATOR_WORLD_FQ, parse_requirements, select_generator, spec_key};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
@@ -1325,17 +1323,13 @@ async fn adopt_dependency_invocation(
                     ))
                 })?;
             let requirements = parse_requirements(package, &[version]).map_err(unsupported)?;
-            let id = registry_lock_id(&url, package);
-            let exact = match locked_version(generators, &id, &requirements) {
-                Some(pin) => pin.version.clone(),
-                None => resolve_generator_version(&url, package, &requirements)
-                    .await
-                    .map_err(unsupported)?,
-            };
+            let selected = select_generator(url, package.clone(), &requirements, generators)
+                .await
+                .map_err(unsupported)?;
             GeneratorModule::Spec(GeneratorSpec {
-                spec: package.clone(),
-                version: Some(exact),
-                registry: Some(url),
+                spec: selected.coordinate,
+                version: Some(selected.version),
+                registry: Some(selected.registry_url),
             })
         }
         DependencySource::Git { .. } | DependencySource::Workspace => {
