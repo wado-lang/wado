@@ -108,9 +108,17 @@ each: one dispatch per instruction. Result: `2028822816`.
 | Wado (Wasm)    | 152.64 M instrs/s | 111.370 | 4.99x   |
 
 C dispatches with a `switch` on an `enum` field, Rust and Wado with a `match` on
-an enum with payloads. Wado's `variant` is a GC struct per case, and its `match`
-tests the cases with `ref.test` one after another before casting with
-`ref.cast`. C's `switch` and Rust's `match` are each one `br_table`.
+an enum with payloads. Each instruction reads and writes a 256-slot stack.
+
+Rust checks every index. Natively the checks cost nothing measurable; in Wasm
+each is a `br_if` out of the nested blocks of its `br_table` to the arm's body,
+with the panic on the path that falls through.
+
+Wado's program and stack are GC arrays, so each fetch and each stack access is
+an `array.get` or `array.set` that wasmtime checks. Its `variant` is a GC struct
+per case, told apart by one `ref.test` after another, but this dispatch is the
+smaller part of the gap: the same loop over a C-style `enum` dispatched by
+`br_table` stays far behind C.
 
 ## Summary
 
