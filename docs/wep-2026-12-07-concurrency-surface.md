@@ -163,6 +163,27 @@ handed an `AsyncCall` compiled and ran. With `with Stream` deleted from
 by 'lift_copied'". A caller handed a `FutureReadCopy` was refused for `Future`,
 and one handed a `WriteCopy` compiled.
 
+#### What the Component Model offers that Wado does not
+
+Each of these is available under the features Wado enables, and the surface
+hides or lacks it:
+
+| The Component Model offers                                                 | Wado today                                                                                                                                           |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A `SUBTASK` event for `STARTED`, which says the callee took the arguments  | `WaitableSet::wait` swallows it and keeps waiting (`take_reported`)                                                                                  |
+| An asynchronous `subtask.cancel` and `{stream,future}.cancel-{read,write}` | Every cancel is synchronous (`builder.subtask_cancel(false)` in `codegen/component.rs`)                                                              |
+| A `FUTURE_WRITE` event when a blocked future write completes               | A blocked write returns `FutureWriteResult::Pending` and cannot be waited on (`cm_future_write_result` in `core:rt`)                                 |
+| A waitable that stays joined while copy after copy completes on it         | A member is one copy: each is inserted, handed back, and inserted again                                                                              |
+| `waitable.join` moving one waitable to another set, or out of any, at will | A member leaves only when ready, or with every other member through `drain`                                                                          |
+| `backpressure.inc` and `backpressure.dec`                                  | Not declared                                                                                                                                         |
+| `context.get` and `context.set`, a task's own storage slots                | Not declared                                                                                                                                         |
+| `thread.yield`                                                             | Not declared                                                                                                                                         |
+| `task.cancel`, answering a caller's cancel                                 | Not declared. A stackful export never receives `TASK_CANCELLED` yet: the specification delivers it only to the callback ABI, which Wado does not use |
+
+Two more the specification has are out of reach today: the `thread.*` family,
+gated behind `cm_threading`, which Wado leaves off, and
+`{stream,future}.forward`, which wasmtime 51 refuses.
+
 ### What programs do with it
 
 These are the patterns the repository's own code uses, outside the tests of
