@@ -567,8 +567,11 @@ pub(crate) async fn attach_manifest_and_component_deps(
     tier: Acquisition,
 ) -> Result<FilesystemCompilerHost, String> {
     let run = base_host.run_cache();
-    let index = manifest_and_component_index(project, base_path, sources, tier, &run).await?;
-    Ok(base_host.with_dependency_index(index).acquiring(tier))
+    let (lock, index) =
+        manifest_and_component_index(project, base_path, sources, tier, &run).await?;
+    Ok(base_host
+        .with_dependency_index(index)
+        .acquiring(tier, Arc::new(lock)))
 }
 
 /// Build the [`DependencyIndex`] for `project` (path deps + offline registry
@@ -581,7 +584,7 @@ async fn manifest_and_component_index(
     sources: &[&str],
     tier: Acquisition,
     run: &RunCache,
-) -> Result<wado_compiler::DependencyIndex, String> {
+) -> Result<(RootLock, wado_compiler::DependencyIndex), String> {
     let files: &dyn PackageFiles = run;
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, inline ones included, before indexing it, so
@@ -633,7 +636,7 @@ async fn manifest_and_component_index(
         }
     }
     keep_lock(tier, record_resolved(&lock, run))?;
-    Ok(index)
+    Ok((lock, index))
 }
 
 /// What keeping the lock came to, per `tier`. An analysis reads the lock in
@@ -677,7 +680,7 @@ async fn acquired_index(
 /// that resolved a dependency the walk found unresolved, so the walk saw less
 /// than is there.
 async fn acquire_undeclared_packages(host: &FilesystemCompilerHost) -> Result<bool, String> {
-    let Some((tier, unacquired)) = host.unacquired_packages() else {
+    let Some((tier, lock, unacquired)) = host.unacquired_packages() else {
         return Ok(false);
     };
     let run = host.run_cache();
@@ -687,7 +690,6 @@ async fn acquire_undeclared_packages(host: &FilesystemCompilerHost) -> Result<bo
         // A manifest that cannot be read names nothing to acquire, and its
         // offline index already says why.
         let acquired = if let Ok(Some(manifest)) = manifest_in(root, &*run) {
-            let lock = RootLock::enclosing(&read.base, &*run);
             let acquired = acquired_index(&manifest, root, &read.base, &lock, tier, &*run).await?;
             keep_lock(tier, record_resolved(&lock, &run))?;
             acquired

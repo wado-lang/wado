@@ -453,6 +453,20 @@ fn a_pin_the_manifest_moved_past_is_pinned_again() {
 /// error naming both, however the lock pins it.
 #[test]
 fn two_refs_of_one_git_package_in_a_build_are_an_error() {
+    two_refs_through_mid("\"lib:mid\" = { path = \"../mid\" }\n", "lib:mid");
+}
+
+/// As [`two_refs_of_one_git_package_in_a_build_are_an_error`], with `mid` a
+/// package no manifest declares, which the build acquires after the walk.
+#[test]
+fn two_refs_of_one_git_package_through_an_undeclared_package_are_an_error() {
+    two_refs_through_mid("", "../../mid/src/lib.wado");
+}
+
+/// An app taking `greet` at `v0.2.0` reaches it through `mid` as `specifier`,
+/// its `[dependencies]` ending in `mid_dependency`. A build pins `greet`; `mid`
+/// then moves to `v0.1.0`, which the next build refuses.
+fn two_refs_through_mid(mid_dependency: &str, specifier: &str) {
     let tmp = tempfile::tempdir().unwrap();
     let url = tagged_greet_repository(tmp.path());
     let mid = tmp.path().join("mid");
@@ -471,10 +485,9 @@ fn two_refs_of_one_git_package_in_a_build_are_an_error() {
     write_app(
         &app,
         &format!(
-            "[dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"v0.2.0\" }}\n\
-             \"lib:mid\" = {{ path = \"../mid\" }}\n"
+            "[dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"v0.2.0\" }}\n{mid_dependency}"
         ),
-        &printing_hello_of("lib:mid"),
+        &printing_hello_of(specifier),
     );
     let run = || {
         wado_in(&app)
