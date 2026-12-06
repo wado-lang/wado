@@ -380,7 +380,7 @@ impl PjrtBackend {
 
 /// What `Cpu` computed, held on the host.
 fn hosted<E: Element, Axes>(t: CpuTensor<E, Axes>) -> Located<E, Axes> {
-    return Located::Host(t.into_value());
+    return Located::Host(*t.value());
 }
 
 impl Holds for PjrtBackend {

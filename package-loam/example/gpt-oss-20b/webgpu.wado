@@ -5,6 +5,8 @@
 
 use { eprintln, println, Environment, Stderr, Stdout } from "core:cli";
 use { Preopens } from "core:fs";
+use { Responder } from "core:message";
+use { Worker } from "core:worker";
 use { MonotonicClock } from "wasi:clocks";
 use {
     Webgpu,
@@ -29,12 +31,13 @@ use { WEBGPU_BUDGET, budget_and_steps, checked } from "./model.wado";
 
 global STEPS: i32 = 8;
 
-export fn run() with (Stdout, Stderr, Environment, Preopens, MonotonicClock, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+export fn run() with (Stdout, Stderr, Environment, Preopens, MonotonicClock, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64, Worker, Responder) {
     let [budget, steps] = budget_and_steps(WEBGPU_BUDGET, STEPS);
-    let Some(gpu) = WebGpuBackend::new() else {
+    let Some(mut gpu) = WebGpuBackend::new() else {
         eprintln("no WebGPU adapter");
         return;
     };
+    gpu.spread_experts();
     let Some(mut model) = checked(gpu, budget, steps) else {
         return;
     };

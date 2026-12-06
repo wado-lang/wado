@@ -8,6 +8,7 @@ This document describes how to develop the Wado compiler toolchain.
 - Fix-forward — fix the cause of a defect and move forward; never backtrack.
 - Fix the class — a defect is one instance; fix what admits the class.
 - Design is the user's call — a rule invented to soften a fix's side effect is a design decision: propose it with the trade-off.
+- A settled question is not asked — what a rule here already decides is done, not put to the user.
 
 ## Development
 

@@ -22,6 +22,48 @@ pub fn component_new(mut parser: lexopt::Parser) {
     write(&output.expect(usage), &encode_component(&core));
 }
 
+/// `component-embed --dummy <wit> [-w <world>] -o <core.wasm>`: a core module
+/// whose every function traps, carrying the world's `component-type` section,
+/// for `component-new` to wrap.
+pub fn component_embed(mut parser: lexopt::Parser) {
+    let mut input: Option<PathBuf> = None;
+    let mut world: Option<String> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut dummy = false;
+    while let Some(arg) = parser.next().expect("failed to parse args") {
+        match arg {
+            Long("dummy") => dummy = true,
+            Short('w') | Long("world") => {
+                world = Some(parser.value().unwrap().into_string().unwrap());
+            }
+            Short('o') => output = Some(parser.value().unwrap().into()),
+            Value(v) if input.is_none() => input = Some(v.into()),
+            _ => panic!("unexpected argument: {arg:?}"),
+        }
+    }
+    let usage = "usage: wado-dev-tools component-embed --dummy <wit> [-w <world>] -o <core.wasm>";
+    assert!(dummy, "only `--dummy` is supported; {usage}");
+    let input = input.expect(usage);
+    let mut resolve = wit_parser::Resolve::default();
+    let (package, _) = resolve
+        .push_path(&input)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e:#}", input.display()));
+    let world = resolve
+        .select_world(&[package], world.as_deref())
+        .unwrap_or_else(|e| panic!("failed to select the world: {e:#}"));
+    let mut core =
+        wit_component::dummy_module(&resolve, world, wit_parser::ManglingAndAbi::Standard32);
+    wit_component::embed_component_metadata(
+        &mut core,
+        &resolve,
+        world,
+        wit_component::StringEncoding::UTF8,
+        false,
+    )
+    .expect("failed to embed the component type");
+    write(&output.expect(usage), &core);
+}
+
 /// `compose <component.wasm> -d <definition.wasm>... -o <out.wasm>`
 pub fn compose(mut parser: lexopt::Parser) {
     let mut input: Option<PathBuf> = None;

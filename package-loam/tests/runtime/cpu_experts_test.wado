@@ -3,7 +3,16 @@
 
 use { A, C, experts_case, mixing } from "../../src/runtime/graph_cases.wado";
 use { i32x4 } from "core:simd";
-use { HostExperts, HostProjection, expert_row, f16_widened } from "../../src/runtime/cpu_experts.wado";
+use { Responder } from "core:message";
+use {
+    ExpertsOnHost,
+    HostExperts,
+    HostLayer,
+    HostProjection,
+    expert_row,
+    f16_widened,
+} from "../../src/runtime/cpu_experts.wado";
+use { ProjectionPlaces } from "../../src/runtime/recorded.wado";
 use { Experts, ProjectionShape } from "../../src/runtime/experts.wado";
 use { Quantized } from "../../src/runtime/hlo.wado";
 use { Cpu, Element, Holds, Tensor } from "../../src/runtime/tensor.wado";
@@ -79,6 +88,96 @@ fn computes_as_decomposed<E: Element>() {
         let largest = alone.data.into_iter().map(|v| f32::abs(v)).max().unwrap();
         for let i of 0..<got.len() {
             assert f32::abs(got[i] - alone.data[i]) <= 1e-4 * largest;
+        }
+    }
+}
+
+/// The six weights of the experts' case, its scales and biases f16.
+fn host_weights() -> List<HostWeight> {
+    let c = experts_case(1);
+    return [
+        HostWeight::of(&c.up.0),
+        HostWeight::of(&c.up.1.converted::<f16>()),
+        HostWeight::of(&c.up.2.converted::<f16>()),
+        HostWeight::of(&c.down.0),
+        HostWeight::of(&c.down.1.converted::<f16>()),
+        HostWeight::of(&c.down.2.converted::<f16>()),
+    ];
+}
+
+/// `store` holding `weights` as `layer`'s, then another model's at the same
+/// host step: what it answers for `layer` must stay `weights`'.
+fn held_beside_another(store: &mut ExpertsOnHost, layer: HostLayer, weights: &List<HostWeight>) with Responder {
+    let mut other = host_weights();
+    for let place of [0, 3] {
+        let mut packed = other[place].bytes().duplicate();
+        for let i of 0..<packed.len() {
+            packed[i] = packed[i] ^ 0x5a;
+        }
+        other[place] = HostWeight::stored(other[place].kind, other[place].extents, packed);
+    }
+    for let place of 0..<weights.len() {
+        store.held(layer, place, &weights[place]);
+        store.held(HostLayer { ..layer, pool: layer.pool + 1 }, place, &other[place]);
+    }
+}
+
+test "workers compute the experts bit for bit as one core does, however many" {
+    let c = experts_case(1);
+    let weights = host_weights();
+    let up_at = ProjectionPlaces { packed: 0, scales: 1, bias: Option::Some(2), zero_points: null, end: 3 };
+    let down_at = ProjectionPlaces { packed: 3, scales: 4, bias: Option::Some(5), zero_points: null, end: 6 };
+    let shape = |w: &HostWeight| ProjectionShape { rows: w.extents[1], blocks: 1, blob: w.extents[2], zero_bytes: 0 };
+    let experts = Experts {
+        k: 2,
+        normalized: true,
+        alpha: 1.702,
+        beta: 1.0,
+        limit: 7.0,
+        quantized: Quantized { bits: 4, block: 32 },
+        step: 3,
+    };
+    let rows: List<List<f32>> = [c.x.data, c.x.data.into_iter().map(|v| 0.5 - v).collect(), c.x.data];
+    let picks: List<i32> = [1, 3, 2];
+    let layer = HostLayer { pool: 7, step: experts.step };
+    let mut only = ExpertsOnHost::new();
+    for let place of 0..<weights.len() {
+        only.held(layer, place, &weights[place]);
+    }
+    let expected = only.outputs(
+        layer,
+        &up_at,
+        &down_at,
+        shape(&weights[0]),
+        shape(&weights[3]),
+        &experts,
+        &rows,
+        &picks,
+    );
+    let mut alone = ExpertsOnHost::new();
+    held_beside_another(&mut alone, layer, &weights);
+    let beside = alone.outputs(layer, &up_at, &down_at, shape(&weights[0]), shape(&weights[3]), &experts, &rows, &picks);
+    assert beside == expected;
+    for let count of [1, 2, 3] {
+        let mut spread = ExpertsOnHost::new();
+        spread.spread(count);
+        held_beside_another(&mut spread, layer, &weights);
+        let got = spread.outputs(
+            layer,
+            &up_at,
+            &down_at,
+            shape(&weights[0]),
+            shape(&weights[3]),
+            &experts,
+            &rows,
+            &picks,
+        );
+        assert got.len() == expected.len();
+        for let i of 0..<got.len() {
+            assert got[i].len() == expected[i].len();
+            for let j of 0..<got[i].len() {
+                assert got[i][j].to_bits() == expected[i][j].to_bits();
+            }
         }
     }
 }

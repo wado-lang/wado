@@ -14,7 +14,7 @@ use lexopt::Arg::{Long, Short, Value};
 use wado_compiler::OptLevel;
 
 const COMMANDS: &str = "golden-dump, bundled-asset, const-regions, grammar-corpus, \
-     highlight-corpus, highlight-vocab, component-new, compose, print, objdump, rust-rename, \
+     highlight-corpus, highlight-vocab, component-embed, component-new, compose, print, objdump, rust-rename, \
      rust-move";
 
 fn main() {
@@ -33,6 +33,7 @@ fn main() {
         "grammar-corpus" => grammar_corpus::run(parser),
         "highlight-corpus" => highlight_corpus::run(parser),
         "highlight-vocab" => highlight_vocab::run(parser),
+        "component-embed" => wasm_tools::component_embed(parser),
         "component-new" => wasm_tools::component_new(parser),
         "compose" => wasm_tools::compose(parser),
         "print" => wasm_tools::print(parser),

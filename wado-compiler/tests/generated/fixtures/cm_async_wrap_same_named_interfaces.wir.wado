@@ -497,7 +497,7 @@ type "functype//core:prelude/async.wado/core:prelude/async.wado/$tmpl$ac8fec2d64
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/format.wado//Formatter";  // TypeId(142)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(143)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(bool, ref "core:prelude/string.wado//String", bool);  // TypeId(143)
 
 type "functype//core:prelude/list.wado/core:prelude/list.wado/$tmpl$59e16269228f9c88^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "core:prelude/list.wado//$tmpl$59e16269228f9c88") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(144)
 
@@ -593,9 +593,9 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format
 
 type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>^core:prelude/traits.wado/Drop::drop" = fn(ref null "core:prelude//$Resource", ref null "core:prelude/list.wado//List<core:prelude/async.wado/Subtask>", ref null "core:prelude/list.wado//List<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>");  // TypeId(190)
 
-type "functype//cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_0::$call$dae[self]" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/async.wado//AsyncCall<i32>";  // TypeId(191)
+type "functype//cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_0::$call$dae[self]" = fn(ref Array<u8>, i32) -> ref null "core:prelude/async.wado//AsyncCall<i32>";  // TypeId(191)
 
-type "functype//cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_1::$call$dae[self]" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/async.wado//AsyncCall<i32>";  // TypeId(192)
+type "functype//cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_1::$call$dae[self]" = fn(ref Array<u8>, i32) -> ref null "core:prelude/async.wado//AsyncCall<i32>";  // TypeId(192)
 
 type "functype//cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_2::$call$dae[self]" = fn(i32) -> i32;  // TypeId(193)
 
@@ -1895,14 +1895,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {
     return struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, buf: buf };
 }
 
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {
-    let self_2: ref "core:prelude/string.wado//String";
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"($mv$self$sign_plus, $mv$self$buf, is_negative) {
     if is_negative {
-        is_negative = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(local.tee self_2(self.buf), 1);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self_2, is_negative, 45);
-    } else if self.sign_plus {
-        is_negative = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(local.tee self_2(self.buf), 1);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self_2, is_negative, 43);
+        $mv$self$sign_plus = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"($mv$self$buf, 1);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"($mv$self$buf, $mv$self$sign_plus, 45);
+    } else if $mv$self$sign_plus {
+        $mv$self$sign_plus = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"($mv$self$buf, 1);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"($mv$self$buf, $mv$self$sign_plus, 43);
     }
 }
 
@@ -2603,7 +2602,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     prefix_len = select i32(self.alternate, prefix.end - prefix.start, 0);
     sign_len = (sign_len + prefix_len) + digit_count;
     if (local.tee $load_6(self.width) <= 0) | (sign_len >= $load_6) {
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(self.buf, prefix.repr, prefix.start, prefix.end);
         }
@@ -2611,7 +2610,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
     sign_len = $load_6 - sign_len;
     if self.zero_pad {
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(self.buf, prefix.repr, prefix.start, prefix.end);
         }
@@ -2619,7 +2618,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         return "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self.buf, digit_count);
     }
     if local.tee $load_6(self.align) == 0 {
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(self.buf, prefix.repr, prefix.start, prefix.end);
         }
@@ -2630,7 +2629,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         $load_6 = sign_len / 2;
         sign_len = sign_len - $load_6;
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, self.fill, $load_6);
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(self.buf, prefix.repr, prefix.start, prefix.end);
         }
@@ -2639,7 +2638,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         return is_negative;
     } else {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, self.fill, sign_len);
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(self.buf, prefix.repr, prefix.start, prefix.end);
         }
@@ -3040,12 +3039,12 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     }
 }
 
-fn "cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_0::$call$dae[self]"(url) {
-    return "cm_async_wrap_same_named_interfaces.wado/$cm_wrap_async__example:a/fetch#get"(url.used);
+fn "cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_0::$call$dae[self]"($mv$url$repr, $mv$url$used) {
+    return "cm_async_wrap_same_named_interfaces.wado/$cm_wrap_async__example:a/fetch#get"($mv$url$used);
 }
 
-fn "cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_1::$call$dae[self]"(url) {
-    return "cm_async_wrap_same_named_interfaces.wado/$cm_wrap_async__example:b/fetch#get"(url.used * 10);
+fn "cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_1::$call$dae[self]"($mv$url$repr, $mv$url$used) {
+    return "cm_async_wrap_same_named_interfaces.wado/$cm_wrap_async__example:b/fetch#get"($mv$url$used * 10);
 }
 
 fn "cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_2::$call$dae[self]"($outptr) {
@@ -3192,11 +3191,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$
 }
 
 fn "closure/cm_async_wrap_same_named_interfaces.wado/$closure_wrapper_0"($env, $p_0) {
-    return "cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_0::$call$dae[self]"($p_0);
+    return "cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_0::$call$dae[self]"($p_0.repr, $p_0.used);
 }
 
 fn "closure/cm_async_wrap_same_named_interfaces.wado/$closure_wrapper_1"($env, $p_0) {
-    return "cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_1::$call$dae[self]"($p_0);
+    return "cm_async_wrap_same_named_interfaces.wado/cm_async_wrap_same_named_interfaces.wado/$Closure_1::$call$dae[self]"($p_0.repr, $p_0.used);
 }
 
 fn "closure/cm_async_wrap_same_named_interfaces.wado/$closure_wrapper_2"($env, $p_0) {

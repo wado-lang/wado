@@ -1,0 +1,37 @@
+// A local bound to a `&mut` of a literal and handed only to a `&mut`
+// parameter that takes the multi-value ABI is never built: the call takes the
+// fields straight from the scalars SROA split it into.
+
+struct Weights {
+    a: i32,
+    b: i32,
+}
+
+#[inline(never)]
+fn weigh(w: &mut Weights, n: i32) -> i32 {
+    return (w.a * 31 + w.b * n) % 1009;
+}
+
+#[inline(never)]
+fn total(xs: &List<i32>, k: i32) -> i32 {
+    let mut s = 0;
+    for let i of 0..<xs.len() {
+        let x = xs[i];
+        let held = &mut Weights { a: x, b: x + k };
+        s += weigh(held, 2) + weigh(held, 3);
+    }
+    return s;
+}
+
+export fn run() {
+    let xs: List<i32> = [1, 2, 3];
+    assert total(&builtin::black_box(xs), builtin::black_box(5)) == 477;
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_pass": {"O2": ["nir/sroa"]},
+    "wir_scope": "opt_sroa_multi_value_mut_ref_arg.wado/total",
+    "wir_not_expect:O2": ["struct.new"]
+}
