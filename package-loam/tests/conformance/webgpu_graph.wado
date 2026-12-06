@@ -379,7 +379,9 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     }));
     assert gpu.download(&pooled_halves).data == halves_read;
     assert gpu.read_backs() == reads_before_write, "a write to one pool keeps another's values read";
-    assert gpu.download(&typed::<WebGpuBackend, u8, Untyped>(&gpu, &written_bytes)).data[0..<4].to_list() == [4, 3, 2, 1] as List<u8>;
+    assert gpu.download(&typed::<WebGpuBackend, u8, Untyped>(&gpu, &written_bytes)).data[0..<4].to_list() == [
+        4, 3, 2, 1,
+    ] as List<u8>;
     for let stacking of cases::STACKINGS {
         let [resident, _] = cases::stacked_runs(cpu, 8, stacking, cases::STACKED_RUNS);
         let [runs, counts] = cases::stacked_runs(&mut gpu, 5, stacking, cases::STACKED_RUNS);
