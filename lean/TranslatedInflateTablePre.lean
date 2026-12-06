@@ -380,4 +380,68 @@ theorem kraft_loop_bad (c : Nat → Nat) (F j0 : Nat) (r : Int32 × Int32 × Int
     simp only [↓reduceIte] at this
     exact this
 
+/-! ## Where each length's symbols start -/
+
+/-- How many symbols have a length from 1 below `k`: where the symbols of
+length `k` start in the sorted list. -/
+def offOf (c : Nat → Nat) : Nat → Nat
+  | 0 => 0
+  | k + 1 => offOf c k + if k = 0 then 0 else c k
+
+/-- The offsets once the loop has set them up to length `j`. -/
+def offsAt (c : Nat → Nat) (j : Nat) : Nat → Nat := fun k => if k ≤ j then offOf c k else 0
+
+theorem u16_add (a b : Nat) : UInt16.ofNat a + UInt16.ofNat b = UInt16.ofNat (a + b) :=
+  (UInt16.ofNat_add a b).symm
+
+set_option linter.unusedVariables false in
+/-- One pass of the loop that sets the offsets, at length `j`. -/
+theorem offs_pass_yields (c : Nat → Nat) (j F : Nat) (H : Mem → Prop) (hj1 : 1 ≤ j) (hj : j < 15) :
+    Yields F
+      ((fun ((offs, «clen$21») : L16 × Int32) => do
+        let mut offs := offs
+        let mut «clen$21» := «clen$21»
+        if (!(decide («clen$21» < (← «core:zlib/MAXBITS»)))) then
+          return Step.done 0 (offs, «clen$21»)
+        let («$result_14», «$lent_15») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs («clen$21» + (1 : Int32)) ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs «clen$21») + (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» (cntList c) «clen$21»))
+        offs := «$lent_15»
+        «clen$21» := («clen$21» + (1 : Int32))
+        return Step.next (offs, «clen$21»)) (cntList (offsAt c j), Int32.ofNat j))
+      (.next (cntList (offsAt c (j + 1)), Int32.ofNat (j + 1))) H := by
+  simp only [«core:zlib/MAXBITS», pure_bind, i32_lit, i32_lt j 15 (by omega) (by decide), hj, decide_true,
+    Bool.not_true, Bool.false_eq_true, ↓reduceIte, i32_add]
+  refine Yields.bind (cntList_get _ j F (by omega) H) ?_
+  refine Yields.bind (cntList_get c j F (by omega) H) ?_
+  simp only [u16_add]
+  refine Yields.bind (cntList_set _ (j + 1) _ F (by omega) H) ?_
+  have e : (fun k => if k = j + 1 then offsAt c j j + c j else offsAt c j k) = offsAt c (j + 1) := by
+    funext k
+    simp only [offsAt, ↓reduceIte, Nat.le_refl]
+    by_cases e : k = j + 1
+    · simp [e, offOf, show j ≠ 0 by omega]
+    · simp only [e, ↓reduceIte]
+      by_cases hk : k ≤ j
+      · simp [hk, show k ≤ j + 1 by omega]
+      · simp [hk, show ¬ k ≤ j + 1 by omega]
+  simp only [e]
+  exact Yields.pure _ _ _
+
+set_option linter.unusedVariables false in
+/-- The loop that sets the offsets ends at the longest length. -/
+theorem offs_end_yields (c : Nat → Nat) (o : L16) (F : Nat) (H : Mem → Prop) :
+    Yields F
+      ((fun ((offs, «clen$21») : L16 × Int32) => do
+        let mut offs := offs
+        let mut «clen$21» := «clen$21»
+        if (!(decide («clen$21» < (← «core:zlib/MAXBITS»)))) then
+          return Step.done 0 (offs, «clen$21»)
+        let («$result_14», «$lent_15») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs («clen$21» + (1 : Int32)) ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs «clen$21») + (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» (cntList c) «clen$21»))
+        offs := «$lent_15»
+        «clen$21» := («clen$21» + (1 : Int32))
+        return Step.next (offs, «clen$21»)) (o, Int32.ofNat 15))
+      (.done 0 (o, Int32.ofNat 15)) H := by
+  simp only [«core:zlib/MAXBITS», pure_bind, i32_lit, i32_lt 15 15 (by decide) (by decide),
+    Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
+  exact Yields.pure _ _ _
+
 end TranslatedInflateTablePre
