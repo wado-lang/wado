@@ -4649,10 +4649,20 @@ impl Type {
     /// Whether `name` is spelled anywhere in this type.
     #[must_use]
     pub fn mentions(&self, name: &str) -> bool {
+        self.names(name, Projections::Counted)
+    }
+
+    /// Whether `name` is spelled anywhere in this type. Under
+    /// [`Projections::Exempt`], `name` as the root of a projection
+    /// `name::Assoc` does not count, though the projection's arguments do.
+    #[must_use]
+    pub fn names(&self, name: &str, projections: Projections) -> bool {
         self.any(&mut |ty| match ty {
             Type::Named(n) => n.name == name,
             Type::Generic(g) => g.name == name,
-            Type::NamespacedGeneric(g) => g.namespace == name || g.name == name,
+            Type::NamespacedGeneric(g) => {
+                g.name == name || g.namespace == name && matches!(projections, Projections::Counted)
+            }
             Type::TypePackSpread(spread) => spread.name == name,
             Type::Function(_)
             | Type::Tuple(_)
@@ -4915,13 +4925,28 @@ impl TraitBound {
     /// needs the frame that wrote it. Every position a bound writes a type in,
     /// an `fn` bound's own signature included.
     pub fn writes_self(&self) -> bool {
-        let in_signature = self.fn_signature.as_ref().is_some_and(|sig| {
-            sig.return_type.mentions("Self") || sig.params.iter().any(|ty| ty.mentions("Self"))
-        });
-        in_signature
-            || self.type_args.iter().any(|ty| ty.mentions("Self"))
-            || self.assoc_types.iter().any(|c| c.ty.mentions("Self"))
+        self.names_self(Projections::Counted)
     }
+
+    /// Whether any type the bound writes names `Self`, as [`Type::names`]
+    /// finds it under `projections`.
+    pub fn names_self(&self, projections: Projections) -> bool {
+        let names = |ty: &Type| ty.names("Self", projections);
+        let in_signature = self
+            .fn_signature
+            .as_ref()
+            .is_some_and(|sig| names(&sig.return_type) || sig.params.iter().any(names));
+        in_signature
+            || self.type_args.iter().any(names)
+            || self.assoc_types.iter().any(|c| names(&c.ty))
+    }
+}
+
+/// Whether a projection `T::Assoc` counts as naming its root `T`.
+#[derive(Clone, Copy)]
+pub enum Projections {
+    Counted,
+    Exempt,
 }
 
 /// The most type parameters one list declares, a signature's repeat packs

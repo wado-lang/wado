@@ -18,7 +18,7 @@ use {
     shared,
 } from "./hlo.wado";
 use { Any, Programs, Recorded, Recorder, Untyped, Value, typed } from "./recorded.wado";
-use { Experts, mixture_of_experts } from "./experts.wado";
+use { Experts, Picked, Pool, Routing, mixture_of_experts } from "./experts.wado";
 use { ExpertBytes, ExpertCounts, ExpertLayout, HeldExperts, StoredExperts } from "./held_experts.wado";
 use { HashMap } from "core:collections";
 use { HostWeight, stored_bytes } from "./weight.wado";
@@ -544,6 +544,17 @@ pub fn experts_case(tokens: i32) -> ExpertsCase {
             noisy([experts, hidden], 16),
         ],
     };
+}
+
+/// The routing of 3 of 5 experts for rows whose logits tie, run out of finite
+/// ones, and are all alike.
+pub fn routed<affine G: Graph>(g: &mut G, normalized: bool) -> Routing<G> with _ {
+    let inf = f32::INFINITY;
+    let logits = Tensor::<f32, [Picked, Pool]> {
+        data: [0.5, 2.0, 2.0, -1.0, 0.0, -inf, 3.0, -inf, -inf, -inf, 1.0, 1.0, 1.0, 1.0, 1.0],
+        extents: [3, 5],
+    };
+    return g.routing(&g.upload(&logits), 3, normalized);
 }
 
 /// `x` through the experts `router` picks, as a `QMoE` of `ExpertsCase`'s

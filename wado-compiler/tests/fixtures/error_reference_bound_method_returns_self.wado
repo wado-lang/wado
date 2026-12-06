@@ -1,0 +1,25 @@
+// A reference stands in for its referent only where the referent's method
+// means what the bound says. `dup` gives the referent, an `i64`, where the
+// bound at `T = &i64` promises a `&i64`.
+trait Dup with () {
+    fn dup(&self) -> Self;
+}
+
+impl Dup for i64 {
+    fn dup(&self) -> i64 {
+        return *self + 1;
+    }
+}
+
+fn twice<T: Dup>(t: T) -> T {
+    return t.dup();
+}
+
+export fn run() {
+    let c: i64 = 1;
+    let d = twice(&c);
+    assert *d == 2;
+}
+
+__DATA__
+{ "compile_error": ":20:13: analysis error: type '&i64' does not implement trait 'Dup' required by bound on 'T'" }

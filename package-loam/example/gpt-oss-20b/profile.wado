@@ -59,9 +59,20 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, MonotonicClock, Web
     model.continued(ids, steps);
     let read_before = read_nanoseconds();
     let before = *model.experts().counts();
+    let g = model.backend_mut();
+    let [dispatched, read_back, grouped, replayed] = [
+        g.dispatches(),
+        g.read_backs(),
+        g.bind_groups(),
+        g.replays(),
+    ];
     let began = MonotonicClock::now();
     model.continued(ids, steps);
     let wall = (MonotonicClock::now() - began) as i64;
+    let backend = model.backend_mut();
+    println(
+        `  ${backend.dispatches() - dispatched} dispatches, ${backend.read_backs() - read_back} read backs, ${backend.bind_groups() - grouped} bind groups made, ${backend.replays() - replayed} replays`,
+    );
     let read = (read_nanoseconds() - read_before) as i64;
     let after = model.experts().counts();
     let loaded = after.loaded_bytes - before.loaded_bytes;

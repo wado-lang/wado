@@ -3822,6 +3822,26 @@ impl TypeTable {
             || self.any_constituent(ty, &mut |t| self.mentions_param(t, param))
     }
 
+    /// [`Self::mentions_param`], where an associated type projected off
+    /// `param` itself does not count, though its arguments do.
+    pub fn mentions_param_unprojected(&self, ty: TypeId, param: TypeParamId) -> bool {
+        if let ResolvedType::AssocTypeProjection {
+            param_id,
+            args,
+            trait_args,
+            assoc_type_bindings,
+            ..
+        } = self.get(ty)
+            && self.type_param_id(*param_id) == Some(param)
+        {
+            return projection_arguments(args, trait_args)
+                .chain(assoc_type_bindings.iter().map(|(_, t)| *t))
+                .any(|t| self.mentions_param_unprojected(t, param));
+        }
+        self.type_param_id(ty) == Some(param)
+            || self.any_constituent(ty, &mut |t| self.mentions_param_unprojected(t, param))
+    }
+
     /// Create a mapped type pack: element `i` is `elem[F := F_i]`, where the
     /// pack param may recur in `elem` as a scalar `TypeParam` placeholder.
     /// Drives its arity from pack `id`. See [`ResolvedType::TypePack`].

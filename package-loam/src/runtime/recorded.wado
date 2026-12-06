@@ -4,14 +4,18 @@
 
 use { HashMap } from "core:collections";
 use {
+    ExpertPicks,
     Experts,
     Held,
     Hidden,
     Picked,
+    Pool,
     Projection,
     ProjectionShape,
     Routing,
+    Tokens,
     decomposed_mixture,
+    decomposed_routing,
     runs_by_picks,
 } from "./experts.wado";
 use {
@@ -192,6 +196,10 @@ pub variant Operation {
     /// projection's weight, scales, bias and zero points, the last two where
     /// it has them.
     ExpertMixture(ExpertMixtureNode),
+    /// `Graph::routing` over its logits, by the picks a row makes and whether
+    /// its weights are normalized. Its value is the gates, and its picks and
+    /// weights are the `Part`s that read it.
+    Routing([i32, bool]),
     /// The `k`th value the host gives back at step `step`, `[step, k]`,
     /// having read the operands. A program holds none: [`split`] cuts a
     /// recording at each step.
@@ -750,6 +758,20 @@ impl Graph for Recorder {
         };
         return self.value(Operation::ExpertMixture(node), operands, ElementKind::F32, self.extents(rows.id));
     }
+
+    fn routing(&mut self, logits: &Value<f32, [Picked, Pool]>, k: i32, normalized: bool) -> Routing<Recorder> with _ {
+        if self.decomposes {
+            return decomposed_routing::<Recorder>(self, logits, k, normalized);
+        }
+        let extents = self.extents(logits.id);
+        let gates = self.added(Operation::Routing([k, normalized]), [logits.id], ElementKind::F32, extents);
+        let picked: List<i32> = [extents[0], k];
+        return Routing {
+            gates: Value { id: gates },
+            picks: self.value(Operation::Part(1), [gates], ElementKind::I64, picked),
+            weights: self.value(Operation::Part(2), [gates], ElementKind::F32, picked),
+        };
+    }
 }
 
 /// A quantized composite's attributes, and the nodes it reads: `operands`,
@@ -1273,7 +1295,9 @@ fn weights_only(recorded: &Recorded, arguments: i32) -> List<bool> {
     for let node of &recorded.nodes {
         only.push(match &node.op {
             Parameter(i) => *i >= arguments,
-            Fetched(_) | _::Carried | _::Yield | Repeat(_) | Case(_) | Attention(_) | Part(_) => false,
+            // A node of several outputs, and each `Part` of it, follows its
+            // operands, so the part is computed again where its node is.
+            Fetched(_) | _::Carried | _::Yield | Repeat(_) | Case(_) => false,
             _ => node.operands.into_iter().all(|o| only[o]),
         });
     }
@@ -1597,7 +1621,7 @@ pub fn constants(cpu: &mut Cpu, recorded: &Recorded) -> HashMap<i32, Any<Cpu>> {
     for let id of 0..<recorded.nodes.len() {
         let node = &recorded.nodes[id];
         let reads_none = match &node.op {
-            Parameter(_) | Case(_) | Repeat(_) | _::Carried | _::Yield | Attention(_) | Part(_) => false,
+            Parameter(_) | Case(_) | Repeat(_) | _::Carried | _::Yield | Attention(_) | Routing(_) | Part(_) => false,
             _ => node.operands.into_iter().all(|o| state.values.holds(o)),
         };
         if reads_none {
@@ -1780,7 +1804,7 @@ impl<affine G: Graph> Run<G> {
             ExpertMixture(_) => kind_of(self.operand(node, MIXTURE_PROJECTIONS + 1)),
             _ => node.kind,
         };
-        if node.op matches { Unary(_) | DotGeneral(_) | Convolution(_) | ReduceWindow(_) | ArgMax(_) | Attention(_) | QuantizedProduct(_) | QuantizedGather(_) | ExpertMixture(_) } {
+        if node.op matches { Unary(_) | DotGeneral(_) | Convolution(_) | ReduceWindow(_) | ArgMax(_) | Attention(_) | QuantizedProduct(_) | QuantizedGather(_) | ExpertMixture(_) | Routing(_) } {
             return match over {
                 _::F32 => self.computed_in::<f32>(g, id, node),
                 _::F16 => self.computed_in::<f16>(g, id, node),
@@ -1899,6 +1923,14 @@ impl<affine G: Graph> Run<G> {
                 ),
             ),
             ExpertMixture(m) => Any::F32(self.mixed::<E>(g, node, m)),
+            Routing([k, normalized]) => {
+                let routing = g.routing(&self.at(g, node, 0), *k, *normalized);
+                self.parts[id] = [
+                    Any::I64(g.relabeled::<i64, [Tokens, ExpertPicks], Untyped>(&routing.picks)),
+                    Any::F32(g.relabeled::<f32, [Tokens, ExpertPicks], Untyped>(&routing.weights)),
+                ];
+                Any::F32(g.relabeled::<f32, [Picked, Pool], Untyped>(&routing.gates));
+            },
             _ => unreachable(),
         };
     }

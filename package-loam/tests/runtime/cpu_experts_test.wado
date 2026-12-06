@@ -1,5 +1,5 @@
 //! An expert the host computes from the stored weights matches the one the
-//! decomposition computes, within what a device's product is held to.
+//! decomposition computes, within what its 8-bit activations allow.
 
 use { A, C, experts_case, mixing } from "../../src/runtime/graph_cases.wado";
 use { i32x4 } from "core:simd";
@@ -86,8 +86,11 @@ fn computes_as_decomposed<E: Element>() {
         ]));
         let got = expert_row(&up, &down, e, &c.x.data, &experts);
         let largest = alone.data.into_iter().map(|v| f32::abs(v)).max().unwrap();
+        // The host quantizes the activations to 8 bits a block, as llama.cpp's
+        // CPU products do: each value within 1/254 of its block's largest,
+        // past the 1e-4 a device's product is held to.
         for let i of 0..<got.len() {
-            assert f32::abs(got[i] - alone.data[i]) <= 1e-4 * largest;
+            assert f32::abs(got[i] - alone.data[i]) <= 1e-2 * largest;
         }
     }
 }

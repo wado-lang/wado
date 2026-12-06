@@ -124,7 +124,7 @@ pub fn mixture_of_experts<affine G: Graph, E: Float, In, T, X, S, N, P, Blocks, 
         projection_of::<G, E, S, H, P2, Blocks2, Z2>(g, down, down_scales, down_bias, down_zero_points),
     ];
     let routing = routed::<G, E, T, X>(g, router, experts);
-    let held = held_experts(g, &routing.picks, g.extents_of(up)[0], pool, experts);
+    let held = held_experts(g, &routing, &rows, g.extents_of(up)[0], pool, experts);
     let result = g.expert_mixture::<E>(&rows, &routing, &held, &ffn, experts);
     return g.reshape(&g.convert::<f32, E, [Picked, Hidden]>(&result), extents);
 }
@@ -183,12 +183,15 @@ impl<affine G: Graph> Held<G> {
     }
 }
 
-/// The experts `picks` reach and their slots: each in its own where the pools
-/// are the layer's own, else what the host step `experts.step` answers once it
-/// has put them in.
+/// The experts `routing` picks and their slots: each in its own where the
+/// pools are the layer's own, else what the host step `experts.step` answers
+/// once it has put them in. The step reads the picks, then the `rows` and the
+/// picks' weights that a backend computing an expert on the host reads after
+/// it.
 fn held_experts<affine G: Graph>(
     g: &mut G,
-    picks: &G::Tensor<i64, [Tokens, ExpertPicks]>,
+    routing: &Routing<G>,
+    rows: &G::Tensor<f32, [Picked, Hidden]>,
     slots: i32,
     pool: i32,
     experts: &Experts,
@@ -201,7 +204,11 @@ fn held_experts<affine G: Graph>(
     assert pool < slots, "shared pools hold one layer's experts and more";
     let fetched = g.fetched(
         experts.step,
-        &[Any::I64(g.relabeled::<i64, [Tokens, ExpertPicks], Untyped>(picks))],
+        &[
+            Any::I64(g.relabeled::<i64, [Tokens, ExpertPicks], Untyped>(&routing.picks)),
+            Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(rows)),
+            Any::F32(g.relabeled::<f32, [Tokens, ExpertPicks], Untyped>(&routing.weights)),
+        ],
         &[
             [ElementKind::I64, column],
             [ElementKind::I64, column],
@@ -330,10 +337,20 @@ fn routed<affine G: Graph, E: Float, T, X>(
     experts: &Experts,
 ) -> Routing<G> with _ {
     let logits: G::Tensor<f32, [Picked, Pool]> = g.convert(&g.relabeled::<E, [T, X], [Picked, Pool]>(router));
-    let extents = g.extents_of(&logits);
+    return g.routing(&logits, experts.k, experts.normalized);
+}
+
+/// `Graph::routing`'s decomposition.
+pub fn decomposed_routing<affine G: Graph>(
+    g: &mut G,
+    logits: &G::Tensor<f32, [Picked, Pool]>,
+    k: i32,
+    normalized: bool,
+) -> Routing<G> with _ {
+    let extents = g.extents_of(logits);
     let positions: G::Tensor<i64, [Picked, Pool]> = g.iota(extents, 1);
     let none = full::<G, f32, [Picked, Pool]>(g, 0.0, extents);
-    let mut left = logits;
+    let mut left = *logits;
     let mut chosen = full::<G, bool, [Picked, Pool]>(g, false, extents);
     let mut hits: List<G::Tensor<bool, [Picked, Pool]>> = [];
     let mut picks: Option<G::Tensor<i64, [Tokens, ExpertPicks]>> = null;
@@ -341,7 +358,7 @@ fn routed<affine G: Graph, E: Float, T, X>(
     let unblocked = full::<G, f32, [Picked, Pool]>(g, 1.0, extents);
     let all_chosen = full::<G, bool, [Picked, Pool]>(g, true, extents);
     let row_blocked = full::<G, f32, [Picked, Pool]>(g, f32::NEG_INFINITY, [extents[0], 1]);
-    for let _ of 0..<experts.k {
+    for let _ of 0..<k {
         // Where every expert left has a logit of -inf, the first of them, so
         // that no expert is picked twice.
         let best: G::Tensor<i64, [Picked, Pool]> = g.arg_max(&left, 1);
@@ -363,8 +380,8 @@ fn routed<affine G: Graph, E: Float, T, X>(
         });
         hits.push(hit);
     }
-    let mut gates = g.select(&chosen, &softmax::<G, f32, [Picked, Pool]>(g, &logits, 1), &none);
-    if experts.normalized {
+    let mut gates = g.select(&chosen, &softmax::<G, f32, [Picked, Pool]>(g, logits, 1), &none);
+    if normalized {
         let total: G::Tensor<f32, [Picked]> = g.reduce(&gates, Binary::Add, 0.0, [1]);
         gates = g.binary(Binary::Divide, &gates, &g.broadcast_in_dim(&total, extents, [0]));
     }

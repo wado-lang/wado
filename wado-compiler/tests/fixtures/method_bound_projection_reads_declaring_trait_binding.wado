@@ -1,0 +1,49 @@
+// A method's own bound projecting off `Self` reads the binding of the trait
+// declaring the name, not of another bound that declares it too.
+trait Make<I> with () {
+    fn make(item: I) -> Self;
+}
+
+struct Boxed {
+    v: i64,
+}
+
+impl Make<i64> for Boxed {
+    fn make(item: i64) -> Boxed {
+        return Boxed { v: item };
+    }
+}
+
+trait Source with () {
+    type Item;
+
+    fn gathered<C: Make<Self::Item>>(&self) -> C;
+}
+
+trait Other with () {
+    type Item;
+}
+
+struct Numbers {
+    n: i64,
+}
+
+impl Source for Numbers {
+    type Item = i64;
+
+    fn gathered<C: Make<i64>>(&self) -> C {
+        return C::make(self.n);
+    }
+}
+
+impl Other for Numbers {
+    type Item = i32;
+}
+
+fn gathered_of<T: Source<Item = i64> + Other<Item = i32>>(s: T) -> Boxed {
+    return s.gathered::<Boxed>();
+}
+
+test {
+    assert gathered_of(Numbers { n: 7 }).v == 7;
+}
