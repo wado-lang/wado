@@ -19,6 +19,7 @@ use crate::component_model::{CmInterfaceRegistry, UserCmError, declares_cm_bindi
 use crate::coverage::{CoverageMap, CoverageScope, plan_module, render_plan};
 use crate::defs::DefId;
 use crate::effect_check::BodyFacts;
+use crate::ownership::tir_modes::Consumed;
 use crate::elaborator::Elaborator;
 use crate::elaborator::assert::render_plans;
 use crate::elaborator::liveness::{Liveness, LivenessScope};
@@ -34,7 +35,6 @@ use crate::logger::Logger;
 use crate::marker::write_out_markers;
 use crate::module_path::resolve_import_with_entry;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, ParseModules};
-use crate::ownership::tir_modes::Consumed;
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
 use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};

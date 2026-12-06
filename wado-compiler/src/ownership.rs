@@ -4,7 +4,8 @@
 //! value.
 
 use crate::ast::{
-    AssignTarget, AstId, AstVisitor, Block, Expr, IdentExpr, Literal, MethodCallExpr, Stmt, UnaryOp,
+    AssignTarget, AstId, AstVisitor, Block, Expr, IdentExpr, Literal, MethodCallExpr, Stmt,
+    UnaryOp,
 };
 use crate::hashmap::IndexSet;
 use crate::symbol::{Symbol, SymbolKind};

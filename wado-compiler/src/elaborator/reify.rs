@@ -26,8 +26,8 @@ use crate::name::{
     CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, RefKind, TypeHead,
     contract_owner_name, global_init_function, global_name, unchecked_twin_name,
 };
-use crate::ownership;
 use crate::ownership::tir_modes::{self, Consumed};
+use crate::ownership;
 use crate::symbol::SymbolTable;
 use crate::tir::{
     self as tir, CallArg, GlobalInit, GlobalRole, InstancePattern, LetStorage, LocalFrame,
@@ -618,15 +618,15 @@ pub(crate) struct Reify<'a> {
     pub(crate) consumed: Consumed,
 }
 
-/// What the ownership walks read of the body being reified, through the active
-/// tuple `for-of` overlays: an element's types decide whether a place in the
-/// body moves.
+/// [`ownership::BodyFacts`] as reify reads them, through the active tuple
+/// `for-of` overlays: an element's types decide whether a place in the body
+/// moves.
 struct ReifyFacts<'r, 'a> {
     reify: &'r Reify<'a>,
     affine_params: &'r [tir::TypeId],
 }
 
-impl tir_modes::TirFacts for ReifyFacts<'_, '_> {
+impl ownership::tir_modes::TirFacts for ReifyFacts<'_, '_> {
     fn is_affine(&self, ty: tir::TypeId) -> bool {
         self.reify.tysys.is_affine(ty, self.affine_params)
     }
@@ -654,6 +654,8 @@ impl tir_modes::TirFacts for ReifyFacts<'_, '_> {
     }
 }
 
+// Ownership reads the recorded type itself: a value holding an `Option<!>`
+// moves as the type it widens to does.
 impl ownership::BodyFacts for ReifyFacts<'_, '_> {
     fn indexes_tuple(&self, base: &ast::Expr) -> bool {
         self.reify
@@ -761,15 +763,14 @@ impl<'a> Reify<'a> {
     }
 
     /// Reify a body, a function's or a test's, whose `affine` type parameters
-    /// are `affine_params`, wrap in a `Move` each affine place it consumes,
-    /// and record where it takes a value.
+    /// are `affine_params`, and wrap in a `Move` each affine place it consumes.
     fn reify_owning_body(
         &mut self,
         affine_params: Vec<tir::TypeId>,
         reify: impl FnOnce(&mut Self) -> TirBlock,
     ) -> TirBlock {
         let (mut body, affine_params) = self.with_affine_params(affine_params, reify);
-        let consumed = tir_modes::mark_moves(
+        let consumed = ownership::tir_modes::mark_moves(
             &mut body,
             &ReifyFacts {
                 reify: self,
@@ -784,7 +785,7 @@ impl<'a> Reify<'a> {
     /// default or a global's initializer.
     fn reify_owning_value(&mut self, reify: impl FnOnce(&mut Self) -> TirExpr) -> TirExpr {
         let (mut value, _) = self.with_affine_params(Vec::new(), reify);
-        tir_modes::mark_value_moves(
+        ownership::tir_modes::mark_value_moves(
             &mut value,
             &ReifyFacts {
                 reify: self,
