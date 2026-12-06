@@ -9006,7 +9006,6 @@ impl<'a> Reify<'a> {
                             |r| &mut r.sem,
                             sem,
                             |r| {
-                                // The visit counter indexes one walk's overlays.
                                 let walk = |r: &mut Self| {
                                     util::replaced(
                                         r,
