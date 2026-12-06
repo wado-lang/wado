@@ -20,6 +20,10 @@ WASMTIME_FLAGS="-C cranelift-enable_heap_access_spectre_mitigation=false \
     -W component-model-gc=y,component-model-async=y,component-model-more-async-builtins=y,component-model-async-stackful=y \
     $WASMTIME_EXTRA_FLAGS"
 
+# The C rows both build with clang, so their gap is Wasm and not a compiler
+# change. wasi-sdk's clang, first on the path here, has no native backend.
+NATIVE_CC=${NATIVE_CC:-/usr/bin/clang}
+
 RUST_FLAGS="--edition 2024 -C opt-level=3 -C codegen-units=1 -C panic=abort -C strip=debuginfo"
 
 source ../benchmark/wado.sh
@@ -30,7 +34,7 @@ if [ ! -x "$WASMTIME" ]; then
     exit 1
 fi
 echo "=== Compiling $b ==="
-cc -O3 -o "$BUILD/${b}_c" "$b/$b.c" -lm
+"$NATIVE_CC" -O3 -o "$BUILD/${b}_c" "$b/$b.c" -lm
 rustc $RUST_FLAGS -o "$BUILD/${b}_rs" "$b/$b.rs"
 clang --target=wasm32-wasip1 -O3 -msimd128 -o "$BUILD/${b}_c.wasm" "$b/$b.c"
 rustc $RUST_FLAGS --target wasm32-wasip1 -C target-feature=+simd128 -o "$BUILD/${b}_rs.wasm" "$b/$b.rs"

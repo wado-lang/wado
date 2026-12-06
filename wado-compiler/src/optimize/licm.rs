@@ -92,6 +92,10 @@ struct ModifiedVars {
     field_writes: FieldWrites,
     /// Every direct and indirect call in the loop.
     call_sites: Vec<ExprId>,
+    /// The loop's [`exit_blocks`], which the collection skips: what they write
+    /// reaches no later iteration. A read in one may follow such a write, so
+    /// no hoist serves it.
+    spared: IndexSet<BlockId>,
 }
 
 impl ModifiedVars {
@@ -466,16 +470,14 @@ fn licm_loop(
     let mut nested_aliases: Vec<(u32, u32)> = outer_aliases.to_vec();
     let mut changed = licm_block(engine, loop_body, ctx, &mut nested_aliases);
 
+    let spared = exit_blocks(engine.body, loop_body, ctx.type_table);
+
     // Run LICM iteratively until no more candidates are found (second-level
     // hoisting), bounded to avoid pathological cases.
     const MAX_LICM_ITERATIONS: usize = 10;
     for _iteration in 0..MAX_LICM_ITERATIONS {
-        // Step 1: Collect all variables modified in the loop.
-        let mut modified_vars = ModifiedVars::default();
-        for &(a, b) in outer_aliases {
-            modified_vars.add_alias(a, b);
-        }
-        collect_modified_vars_in_block(engine.body, loop_body, &mut modified_vars, ctx.type_table);
+        // Step 1: Collect the variables an iteration modifies for a later one.
+        let modified_vars = modified_in(engine.body, loop_body, outer_aliases, &spared, ctx);
 
         // Step 2: Collect immutable reference bindings for look-through, then
         // keep only bindings whose local provably holds `&source` at every
@@ -518,8 +520,11 @@ fn licm_loop(
             // pre-header-stable pure-arithmetic subexpressions (e.g. the
             // `$licm_end - $licm_start` a scan loop recomputes in its guard
             // every iteration). Runs here, after field-hoisting, so the
-            // `$licm_*` locals it created are visible as stable operands.
-            if hoist_invariant_arith(engine, loop_body, &modified_vars, &mut all_hoist_stmts, ctx) {
+            // `$licm_*` locals it created are visible as stable operands. It
+            // rewrites every read, so it sees every write.
+            let every_write =
+                modified_in(engine.body, loop_body, outer_aliases, &IndexSet::default(), ctx);
+            if hoist_invariant_arith(engine, loop_body, &every_write, &mut all_hoist_stmts, ctx) {
                 changed = true;
                 continue;
             }
@@ -603,6 +608,7 @@ fn licm_loop(
             NodeRef::Block(loop_body),
             &replacements,
             &ref_bindings,
+            &spared,
         );
     }
 
@@ -784,11 +790,7 @@ fn hoist_reloadable_field_loads(
     outer_aliases: &[(u32, u32)],
     all_hoist_stmts: &mut Vec<StmtId>,
 ) {
-    let mut modified_vars = ModifiedVars::default();
-    for &(a, b) in outer_aliases {
-        modified_vars.add_alias(a, b);
-    }
-    collect_modified_vars_in_block(engine.body, loop_body, &mut modified_vars, ctx.type_table);
+    let modified_vars = modified_in(engine.body, loop_body, outer_aliases, &IndexSet::default(), ctx);
 
     // A loop without a call has nothing to reload after.
     if modified_vars.call_sites.is_empty() {
@@ -944,7 +946,13 @@ fn hoist_reloadable_field_loads(
             name: s.hoist_name.clone(),
         })
         .collect();
-    replace_hoisted(engine, NodeRef::Block(loop_body), &hoisted, &ref_bindings);
+    replace_hoisted(
+        engine,
+        NodeRef::Block(loop_body),
+        &hoisted,
+        &ref_bindings,
+        &modified_vars.spared,
+    );
     insert_reloads(ctx, engine, loop_body, &specs, &clobbers);
 }
 
@@ -1642,12 +1650,116 @@ fn count_genuine_field_reads(
 // Modified-variable collection (special-cased walk)
 // ---------------------------------------------------------------------------
 
+/// What the loop at `loop_body` modifies, outside the `spared` blocks.
+fn modified_in(
+    body: &Body,
+    loop_body: BlockId,
+    outer_aliases: &[(u32, u32)],
+    spared: &IndexSet<BlockId>,
+    ctx: &LicmCtx,
+) -> ModifiedVars {
+    let mut modified = ModifiedVars {
+        aliases: outer_aliases.to_vec(),
+        spared: spared.clone(),
+        ..ModifiedVars::default()
+    };
+    collect_modified_vars_in_block(body, loop_body, &mut modified, ctx.type_table);
+    modified
+}
+
+/// The blocks of `loop_body`, outside its nested loops, that every path leaves
+/// the loop from: each ends in a `return`, a `break` out of the loop or a call
+/// that never returns, and no jump in it lands back inside the loop.
+fn exit_blocks(body: &Body, loop_body: BlockId, type_table: &TypeTable) -> IndexSet<BlockId> {
+    let mut loop_labels = IndexSet::default();
+    collect_block_labels(body, NodeRef::Block(loop_body), &mut loop_labels);
+    let mut exits = IndexSet::default();
+    body.for_each_child(NodeRef::Block(loop_body), |c| {
+        collect_exit_blocks(body, c, &loop_labels, type_table, &mut exits);
+    });
+    exits
+}
+
+fn collect_exit_blocks(
+    body: &Body,
+    node: NodeRef,
+    loop_labels: &IndexSet<String>,
+    type_table: &TypeTable,
+    exits: &mut IndexSet<BlockId>,
+) {
+    if matches!(node, NodeRef::Pat(_)) || is_loop(body, node) {
+        return;
+    }
+    if let NodeRef::Block(b) = node
+        && leaves_loop(body, b, loop_labels, type_table)
+    {
+        exits.insert(b);
+        return;
+    }
+    body.for_each_child(node, |c| {
+        collect_exit_blocks(body, c, loop_labels, type_table, exits);
+    });
+}
+
+/// Whether every path through `block`, which no nested loop holds, leaves the
+/// loop whose body holds the `loop_labels`.
+fn leaves_loop(
+    body: &Body,
+    block: BlockId,
+    loop_labels: &IndexSet<String>,
+    type_table: &TypeTable,
+) -> bool {
+    let mut own_labels = IndexSet::default();
+    collect_block_labels(body, NodeRef::Block(block), &mut own_labels);
+    let outside: IndexSet<String> = loop_labels.difference(&own_labels).cloned().collect();
+    ends_outside(body, block, loop_labels, type_table)
+        && !jumps_within_loop(body, NodeRef::Block(block), 0, &outside)
+}
+
+/// Whether `block`'s last statement transfers control out of the loop.
+fn ends_outside(
+    body: &Body,
+    block: BlockId,
+    loop_labels: &IndexSet<String>,
+    type_table: &TypeTable,
+) -> bool {
+    let Some(&last) = body.blocks[block].stmts.last() else {
+        return false;
+    };
+    match &body.stmts[last].kind {
+        StmtKind::Return { .. } | StmtKind::Break { label: None, .. } => true,
+        StmtKind::Break {
+            label: Some(label), ..
+        } => !loop_labels.contains(label),
+        StmtKind::Expr(e) => e
+            .as_expr()
+            .is_some_and(|e| type_table.is_never(body.exprs[e].type_id)),
+        StmtKind::If {
+            then_block,
+            else_block: Some(else_block),
+            ..
+        } => {
+            ends_outside(body, *then_block, loop_labels, type_table)
+                && ends_outside(body, *else_block, loop_labels, type_table)
+        }
+        StmtKind::If { else_block: None, .. }
+        | StmtKind::Continue
+        | StmtKind::Let { .. }
+        | StmtKind::LetDestructure { .. }
+        | StmtKind::Loop { .. }
+        | StmtKind::LabeledBlock { .. } => false,
+    }
+}
+
 fn collect_modified_vars_in_block(
     body: &Body,
     block: BlockId,
     modified: &mut ModifiedVars,
     type_table: &TypeTable,
 ) {
+    if modified.spared.contains(&block) {
+        return;
+    }
     for s in &body.blocks[block].stmts {
         collect_modified_vars_in_stmt(body, *s, modified, type_table);
     }
@@ -2211,6 +2323,11 @@ fn find_hoist_candidates(
     candidates: &mut Vec<HoistCandidate>,
     seen: &mut IndexSet<(u32, u32)>,
 ) {
+    if let NodeRef::Block(b) = node
+        && modified_vars.spared.contains(&b)
+    {
+        return;
+    }
     // The key pattern: field access on a loop-invariant local.
     if let NodeRef::Expr(e) = node
         && let ExprKind::FieldAccess {
@@ -3076,7 +3193,13 @@ fn replace_hoisted(
     node: NodeRef,
     hoisted: &[HoistedField],
     ref_bindings: &IndexMap<u32, LicmRefBinding>,
+    spared: &IndexSet<BlockId>,
 ) {
+    if let NodeRef::Block(b) = node
+        && spared.contains(&b)
+    {
+        return;
+    }
     // First, check if this expression matches a hoisted access.
     let matched = if let NodeRef::Expr(e) = node
         && let ExprKind::FieldAccess {
@@ -3121,7 +3244,7 @@ fn replace_hoisted(
     // Recurse into sub-expressions / sub-blocks.
     for c in child_nodes(engine.body, node) {
         if !matches!(c, NodeRef::Pat(_)) {
-            replace_hoisted(engine, c, hoisted, ref_bindings);
+            replace_hoisted(engine, c, hoisted, ref_bindings, spared);
         }
     }
 }
