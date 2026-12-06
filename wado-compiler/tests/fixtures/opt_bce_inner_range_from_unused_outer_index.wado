@@ -1,0 +1,35 @@
+// An outer index used only to start the inner range, `i + 1..<n`, keeps its
+// floor. Unused, it is never copied out of the counter: the inner range starts
+// at `next + 1`, read from the counter itself ahead of its step, where the
+// outer guard `next < n` leaves it below `n`. So `cs[j]` needs no check.
+
+use { println, Stdout } from "core:cli";
+
+struct Cell {
+    acc: f64,
+}
+
+#[inline(never)]
+fn bump(cs: &mut List<Cell>) {
+    let n = cs.len();
+    for let i of 0..<n {
+        for let j of i + 1..<n {
+            cs[j].acc += 1.0;
+        }
+    }
+}
+
+export fn run() with Stdout {
+    let mut cs: List<Cell> = [{ acc: 0.0 }, { acc: 0.0 }, { acc: 0.0 }];
+    bump(builtin::black_box(&mut cs));
+    println(`${cs[0].acc} ${cs[1].acc} ${cs[2].acc}`);
+}
+
+__DATA__
+{
+    "stdout": "0 1 2\n",
+    "wir_contrast": {"O2": [
+        {"for let j of i + 1": "for let j of i + 2"}
+    ]},
+    "wir_not_expect:O2": ["index_ref_mut$contract_report0\"(current"]
+}

@@ -29,7 +29,7 @@ use crate::optimize::writes::{
     Stored, Summaries, Summary, Write, for_each_write, is_panic_call, modifies_any_root,
     reachable_elsewhere, read_kinds, subtree_quiet,
 };
-use crate::tir::TypeId;
+use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
 use crate::{hashmap, nir_arena};
 
@@ -138,6 +138,17 @@ impl FieldPath {
             return None;
         }
         Some(FieldPath(self.0 << Self::SLOT_BITS | slot))
+    }
+
+    /// The field indices, outermost first.
+    fn fields(self) -> impl Iterator<Item = u32> {
+        let mut slots = Vec::new();
+        let mut packed = self.0;
+        while packed != 0 {
+            slots.push((packed & ((1 << Self::SLOT_BITS) - 1)) as u32 - 1);
+            packed >>= Self::SLOT_BITS;
+        }
+        slots.into_iter().rev()
     }
 }
 
@@ -1172,14 +1183,6 @@ fn pool_int_const(engine: &Engine, v: ValueId) -> Option<i64> {
     (signed || i64::try_from(val).is_ok()).then_some(val as i64)
 }
 
-/// The local that `BoundKey` reads through, if any (for write-tracking).
-fn bound_root(b: BoundKey) -> Option<u32> {
-    match b {
-        BoundKey::Local(l) | BoundKey::Field(l, _) => Some(l),
-        BoundKey::Const(_) => None,
-    }
-}
-
 /// Conservatively, does statement `s` modify `var` or `bound`'s backing, as
 /// [`modified_root`] counts a modification? Sound
 /// over-approximation: a false "modifies" only forgoes an elimination. The
@@ -1192,20 +1195,51 @@ pub(super) fn stmt_modifies(engine: &Engine, s: StmtId, var: u32, bound: BoundKe
 /// [`stmt_modifies`] over an arbitrary node subtree (e.g. the right operand of a
 /// short-circuit `||`).
 pub(super) fn node_modifies(engine: &Engine, node: NodeRef, var: u32, bound: BoundKey) -> bool {
-    let roots: Vec<u32> = guard_roots(var, bound).collect();
-    modifies_any_root(engine, node, &roots)
+    Summaries::default()
+        .of(engine, node)
+        .modifies_guard(engine, var, bound)
 }
 
-/// The locals a guard `var < bound` reads.
-fn guard_roots(var: u32, bound: BoundKey) -> impl Iterator<Item = u32> {
-    [Some(var), bound_root(bound)].into_iter().flatten()
+/// The kinds of object a read of `root` through `path` passes, as
+/// [`read_kinds`](super::writes::read_kinds) names them: each container on the
+/// way to the field. `None` where a type on the way has no fields registered.
+fn path_read_kinds(engine: &Engine, root: u32, path: FieldPath) -> Option<Vec<TypeId>> {
+    let types = engine.type_table();
+    let mut container = engine.locals()[root as usize].type_id;
+    let mut kinds = Vec::new();
+    for field in path.fields() {
+        kinds.push(types.object_kind(container));
+        let holder = types.peel_refs(container);
+        container = match types.get(holder) {
+            ResolvedType::Struct { .. } => {
+                *types.struct_field_types(holder)?.get(field as usize)?
+            }
+            ResolvedType::Tuple(elements) => *elements.get(field as usize)?,
+            _ => return None,
+        };
+    }
+    Some(kinds)
 }
 
 impl Summary {
     /// Whether the subtree may change `var` or what `bound` reads, as
-    /// [`node_modifies`] answers.
+    /// [`node_modifies`] answers. A store through an alias changes a field
+    /// bound only where it reaches an object the bound's read passes: a write
+    /// to a list's element leaves the list's length.
     fn modifies_guard(&self, engine: &Engine, var: u32, bound: BoundKey) -> bool {
-        guard_roots(var, bound).any(|root| self.modifies(engine, root))
+        self.modifies(engine, var) || self.modifies_bound(engine, bound)
+    }
+
+    /// Whether the subtree may change what `bound` reads.
+    fn modifies_bound(&self, engine: &Engine, bound: BoundKey) -> bool {
+        match bound {
+            BoundKey::Local(local) => self.modifies(engine, local),
+            BoundKey::Field(root, path) => {
+                let kinds = path_read_kinds(engine, root, path);
+                self.modifies_read(engine, root, kinds.as_deref())
+            }
+            BoundKey::Const(_) => false,
+        }
     }
 }
 
@@ -1354,9 +1388,15 @@ fn refute_past_cap(engine: &mut Engine, node: NodeRef, binds: &Binds, var: u32, 
         else {
             return;
         };
-        let (konst, op) = if parse_var_offset(engine, binds, left) == Some((var, 0)) {
+        // A copy `var` the guard covers may itself be bound to the counter it
+        // copies, which a later write leaves behind; a read of `var` is `var`.
+        let reads_var = |op: Operand| {
+            operand_local(engine.body, op) == Some(var)
+                || parse_var_offset(engine, binds, op) == Some((var, 0))
+        };
+        let (konst, op) = if reads_var(left) {
             (right, op)
-        } else if parse_var_offset(engine, binds, right) == Some((var, 0))
+        } else if reads_var(right)
             && let Some(converse) = op.converse()
         {
             (left, converse)
@@ -2674,7 +2714,7 @@ fn invalidate(engine: &Engine, node: NodeRef, facts: &mut Vec<Fact>, summaries: 
         }
         return;
     }
-    let kept = |key: BoundKey| bound_root(key).is_none_or(|root| !summary.modifies(engine, root));
+    let kept = |key: BoundKey| !summary.modifies_bound(engine, key);
     let quiet = !facts.iter().any(|f| matches!(f, Fact::Site(_))) || summary.quiet;
     facts.retain(|f| match *f {
         Fact::Site(Site { var, bound, .. }) => {
@@ -2795,9 +2835,9 @@ pub(super) fn induction_entry(
 }
 
 /// A floor on what a `+ 1` counting loop's variable enters at: the constant
-/// [`induction_entry`] reads, or `copy + k` for `k` of 0 or 1 and a `copy` an
-/// enclosing loop's guard bounds ([`guarded_counter_floor`]). The guard leaves
-/// `copy` below its bound, so the `+ 1` cannot wrap. The caller rules out the
+/// [`induction_entry`] reads, or `counter + k` for `k` of 0 or 1 and a read of
+/// `counter` an enclosing loop's guard bounds ([`guarded_read_floor`]). The
+/// guard leaves the read below its bound, so the `+ 1` cannot wrap. The caller rules out the
 /// wrap of the loop's own steps, as for [`induction_entry`].
 fn induction_floor(
     engine: &Engine,
@@ -2814,7 +2854,7 @@ fn induction_floor(
     let Some(InductionStep::Const(1)) = induction_step(engine, binds, loop_body, var) else {
         return None;
     };
-    let (lo, k) = guarded_copy_offset(engine, binds, entry, 0)?;
+    let (lo, k) = guarded_copy_offset(engine, binds, entry, None, 0)?;
     (0..=1).contains(&k).then_some(lo + k)
 }
 
@@ -2830,25 +2870,28 @@ fn immutable_let_value(engine: &Engine, local: u32) -> Option<Operand> {
     }
 }
 
-/// `op` as `copy + k`, with the floor of a [`guarded_counter_floor`] `copy`.
+/// `op`, read at the statement `at`, as `counter + k` with the floor of a
+/// [`guarded_read_floor`] read of `counter`, through immutable `let`s, each of
+/// whose values is read where it binds.
 fn guarded_copy_offset(
     engine: &Engine,
     binds: &Binds,
     op: Operand,
+    at: Option<StmtId>,
     depth: u32,
 ) -> Option<(i64, i64)> {
     if depth >= VAR_OFFSET_MAX_DEPTH {
         return None;
     }
     if let Some(local) = operand_local(engine.body, op) {
-        if let Some(lo) = guarded_counter_floor(engine, binds, local) {
+        if let Some(lo) = at.and_then(|at| guarded_read_floor(engine, binds, local, at)) {
             return Some((lo, 0));
         }
         let value = binds
             .get(&local)
             .copied()
             .or_else(|| immutable_let_value(engine, local))?;
-        return guarded_copy_offset(engine, binds, value, depth + 1);
+        return guarded_copy_offset(engine, binds, value, engine.local_def(local), depth + 1);
     }
     let Operand::Expr(e) = resolve(engine, binds, op) else {
         return None;
@@ -2862,18 +2905,16 @@ fn guarded_copy_offset(
         return None;
     };
     let c = parse_const_i64(engine, binds, right)?;
-    let (lo, k) = guarded_copy_offset(engine, binds, left, depth + 1)?;
+    let (lo, k) = guarded_copy_offset(engine, binds, left, at, depth + 1)?;
     Some((lo, k.checked_add(c)?))
 }
 
-/// The floor of `copy`, an immutable `let copy = var` in the head of a loop
-/// guarded by `var < bound`, ahead of any write to `var` there, where `var`
-/// counts up by one from a constant: that constant. The guard leaves `copy`
-/// below `bound`, so `copy + 1` cannot wrap.
-fn guarded_counter_floor(engine: &Engine, binds: &Binds, copy: u32) -> Option<i64> {
-    let def = engine.local_def(copy)?;
-    let var = operand_local(engine.body, immutable_let_value(engine, copy)?)?;
-    let Some(NodeRef::Block(head)) = engine.parent_of(NodeRef::Stmt(def)) else {
+/// The floor of `var` read at `at`, a statement in the head of a loop guarded
+/// by `var < bound`, ahead of any write to `var` there, where `var` counts up
+/// by one from a constant: that constant. The guard leaves the read below
+/// `bound`, so adding 1 to it cannot wrap.
+fn guarded_read_floor(engine: &Engine, binds: &Binds, var: u32, at: StmtId) -> Option<i64> {
+    let Some(NodeRef::Block(head)) = engine.parent_of(NodeRef::Stmt(at)) else {
         return None;
     };
     let mut up = NodeRef::Block(head);
@@ -2894,11 +2935,13 @@ fn guarded_counter_floor(engine: &Engine, binds: &Binds, copy: u32) -> Option<i6
     let (gvar, 0, _, NirBinaryOp::Lt) = break_guard_cmp(engine, binds, gcond)? else {
         return None;
     };
-    let def_idx = engine.body.blocks[head]
-        .stmts
-        .iter()
-        .position(|&s| s == def)?;
-    if gvar != var || def_idx < guard_idx || !is_let_before_write(engine, head, copy, var) {
+    let stmts = &engine.body.blocks[head].stmts;
+    let position = |s| stmts.iter().position(|&t| t == s);
+    let at_idx = position(at)?;
+    let before_write = first_write(engine, head, var)
+        .and_then(position)
+        .is_none_or(|write| at_idx < write);
+    if gvar != var || at_idx < guard_idx || !before_write {
         return None;
     }
     let Some(NodeRef::Block(parent)) = engine.parent_of(NodeRef::Stmt(loop_stmt)) else {

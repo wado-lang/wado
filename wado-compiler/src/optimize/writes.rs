@@ -184,7 +184,7 @@ pub(super) enum Write {
 /// it writes ([`TypeTable::object_kind`]). A `&T` is the handle of `T`'s
 /// object, so a store changes a read only through an object of a kind the read
 /// passes.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Stored {
     /// A field or element of a `container`, and, where `value` is of an
     /// in-place type, the leaves of the object the slot held.
@@ -418,11 +418,11 @@ pub(super) fn modifies_any_root(engine: &Engine, node: NodeRef, roots: &[u32]) -
 }
 
 /// What a subtree may do, as [`modifies_any_root`] and [`node_quiet`] read it:
-/// the roots it writes, whether it stores through an alias or calls a callee
-/// that may write, and whether it stays quiet.
+/// the roots it writes, what it stores through an alias, whether it calls a
+/// callee that may write, and whether it stays quiet.
 pub(super) struct Summary {
     roots: hashmap::IndexSet<u32>,
-    aliased: bool,
+    aliased: hashmap::IndexSet<Stored>,
     call: bool,
     pub(super) quiet: bool,
 }
@@ -446,7 +446,7 @@ impl Summaries {
         body.for_each_child(node, |c| children.push(self.of(engine, c)));
         let mut own = Summary {
             roots: hashmap::IndexSet::default(),
-            aliased: false,
+            aliased: hashmap::IndexSet::default(),
             call: false,
             quiet: node_quiet(body, node, |id| engine.is_quiet_callee(id)),
         };
@@ -455,14 +455,16 @@ impl Summaries {
                 Write::Root(r) => {
                     own.roots.insert(r);
                 }
-                Write::Aliased(_) => own.aliased = true,
+                Write::Aliased(stored) => {
+                    own.aliased.insert(stored);
+                }
                 Write::Call => own.call = true,
             });
         }
         for child in &children {
             own.quiet &= child.quiet;
             own.roots.extend(child.roots.iter().copied());
-            own.aliased |= child.aliased;
+            own.aliased.extend(child.aliased.iter().copied());
             own.call |= child.call;
         }
         let summary = Rc::new(own);
@@ -486,14 +488,34 @@ impl Summary {
     /// Whether the subtree may change what `root` holds, as [`write_hits`]
     /// answers for each write it summarizes.
     pub(super) fn modifies(&self, engine: &Engine, root: u32) -> bool {
+        self.modifies_read(engine, root, None)
+    }
+
+    /// [`Self::modifies`] for a read through `root` that passes only objects of
+    /// `kinds`, as [`read_kinds`] names them: a store through an alias changes
+    /// it only where [`Stored::may_change`] says so. `None` reads anything.
+    pub(super) fn modifies_read(
+        &self,
+        engine: &Engine,
+        root: u32,
+        kinds: Option<&[TypeId]>,
+    ) -> bool {
+        let mut reached = hashmap::IndexMap::default();
+        let mut aliased_changes = || match kinds {
+            Some(kinds) => self
+                .aliased
+                .iter()
+                .any(|stored| stored.may_change(engine, kinds, &mut reached)),
+            None => !self.aliased.is_empty(),
+        };
         self.roots.contains(&root)
-            || (self.aliased && write_hits(engine, Write::Aliased(Stored::Unknown), root))
+            || (write_hits(engine, Write::Aliased(Stored::Unknown), root) && aliased_changes())
             || (self.call && write_hits(engine, Write::Call, root))
     }
 
     /// Whether [`Self::modifies`] answers no for every root.
     pub(super) fn writes_nothing(&self) -> bool {
-        self.roots.is_empty() && !self.aliased && !self.call
+        self.roots.is_empty() && self.aliased.is_empty() && !self.call
     }
 }
 
