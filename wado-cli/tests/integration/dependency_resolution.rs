@@ -193,6 +193,17 @@ export fn run() with Stdout {
             assert!(lock.contains(pinned), "{args:?}: {lock}");
         }
     }
+
+    // An older wado cached the component without its digest: the lock's digest
+    // completes it, with no registry to ask.
+    let integrity = cache.join("ghcr.io/acme/demo-lib/0.1.2/integrity");
+    fs::remove_file(&integrity).unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["run", "--no-cache", "src/main.wado"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(&integrity).unwrap(), "sha256:0123");
 }
 
 /// The dependency's own modules resolve relative imports inside the

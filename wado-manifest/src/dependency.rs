@@ -25,6 +25,9 @@ pub struct RegistryComponentNeed {
     pub coordinate: String,
     /// Exact version pinned by `wado.lock`.
     pub version: String,
+    /// The digest of the manifest the version is pulled by, where the pin
+    /// records one.
+    pub integrity: Option<String>,
     /// Absolute path the component occupies in the shared cache.
     pub cache_path: PathBuf,
 }
@@ -34,7 +37,7 @@ pub struct RegistryComponentNeed {
 /// scope, no lock pin, or no cache root).
 pub fn registry_component_needs_locked(
     manifest: &Manifest,
-    locked: &std::collections::BTreeMap<String, String>,
+    locked: &std::collections::BTreeMap<String, LockedPackage>,
     cache_root: Option<&Path>,
 ) -> Vec<Result<RegistryComponentNeed, (String, String)>> {
     manifest
@@ -64,7 +67,7 @@ pub fn registry_component_need(
     name: &str,
     registry: Option<&str>,
     package: &str,
-    locked: &std::collections::BTreeMap<String, String>,
+    locked: &std::collections::BTreeMap<String, LockedPackage>,
     cache_root: Option<&Path>,
 ) -> Result<RegistryComponentNeed, String> {
     let registry_url = registry_url(&manifest.registries, registry).ok_or_else(|| {
@@ -74,7 +77,7 @@ pub fn registry_component_need(
     // Match by the full lock id (`registry+<url>/<coordinate>`), not the bare
     // coordinate, so the same package hosted on two registries stays distinct.
     let id = registry_lock_id(registry_url, package);
-    let version = locked.get(&id).ok_or_else(|| {
+    let pin = locked.get(&id).ok_or_else(|| {
         format!(
             "no version for {package:?}: not pinned by `wado.lock` and not in the cache; \
              run `wado fetch` (or `wado update` to pin it)"
@@ -82,13 +85,14 @@ pub fn registry_component_need(
     })?;
     let cache_root =
         cache_root.ok_or_else(|| format!("no cache root for {package:?}; set `WADO_ROOT`"))?;
-    let relative = registry_cache_relative(registry_url, package, None, version)
+    let relative = registry_cache_relative(registry_url, package, None, &pin.version)
         .ok_or_else(|| format!("cannot place {package:?} in the cache"))?;
     Ok(RegistryComponentNeed {
         name: name.to_string(),
         registry_url: registry_url.clone(),
         coordinate: package.to_string(),
-        version: version.clone(),
+        version: pin.version.clone(),
+        integrity: pin.integrity.clone(),
         cache_path: cache_root.join(relative),
     })
 }
@@ -255,7 +259,7 @@ mod tests {
         RegistryComponentNeed, best_matching_version, check_source_package, git_lock_id,
         key_coordinate, legacy_git_url, registry_component_need,
     };
-    use crate::Manifest;
+    use crate::{LockedPackage, Manifest};
 
     #[test]
     fn a_key_names_a_coordinate_unless_it_is_an_alias() {
@@ -345,15 +349,16 @@ mod tests {
             .unwrap()
     }
 
-    fn locked(version: &str) -> BTreeMap<String, String> {
+    fn locked(version: &str) -> BTreeMap<String, LockedPackage> {
+        let id = "registry+oci://ghcr.io/wado-lang:cm-catalog".to_string();
         BTreeMap::from([(
-            "registry+oci://ghcr.io/wado-lang:cm-catalog".to_string(),
-            version.to_string(),
+            id.clone(),
+            LockedPackage::registry(id, version.to_string(), "sha256:0123".to_string()),
         )])
     }
 
     fn need(
-        locked: &BTreeMap<String, String>,
+        locked: &BTreeMap<String, LockedPackage>,
         cache_root: Option<&Path>,
     ) -> Result<RegistryComponentNeed, String> {
         registry_component_need(
@@ -444,9 +449,10 @@ mod tests {
     #[test]
     fn need_matches_by_full_lock_id_not_bare_coordinate() {
         // A different registry hosting the same coordinate must not match.
+        let id = "registry+oci://other.io/wado-lang:cm-catalog".to_string();
         let other = BTreeMap::from([(
-            "registry+oci://other.io/wado-lang:cm-catalog".to_string(),
-            "9.9.9".to_string(),
+            id.clone(),
+            LockedPackage::registry(id, "9.9.9".to_string(), "sha256:0123".to_string()),
         )]);
         let err = need(&other, Some(Path::new("/cache"))).unwrap_err();
         assert!(err.contains("wado update"), "{err}");

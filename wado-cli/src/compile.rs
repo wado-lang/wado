@@ -835,6 +835,25 @@ async fn materialize_git_dependencies(
         resolve_afresh(manifest, root, lock).await?;
         locked = lock.git_pins()?;
     }
+    let git_ids: Vec<String> = manifest
+        .dependencies
+        .values()
+        .filter_map(|dep| match &dep.source {
+            DependencySource::Git { url, directory, .. } => {
+                Some(git_lock_id(url, directory.as_deref()))
+            }
+            DependencySource::Path { .. }
+            | DependencySource::Registry { .. }
+            | DependencySource::Workspace => None,
+        })
+        .collect();
+    let taken = lock
+        .pinned()
+        .into_iter()
+        .filter(|p| git_ids.contains(&p.id))
+        .collect();
+    lock.add_resolved(taken)
+        .map_err(|e| format!("{}: {e}", root.display()))?;
     for (name, dep) in &manifest.dependencies {
         let DependencySource::Git { url, directory, .. } = &dep.source else {
             continue;

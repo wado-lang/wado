@@ -114,7 +114,13 @@ pub async fn fetch_component_dependencies(
                 continue;
             }
         };
-        let pulled = pull_component(&need.registry_url, &need.coordinate, &need.version).await;
+        let pulled = pull_component(
+            &need.registry_url,
+            &need.coordinate,
+            &need.version,
+            need.integrity.as_deref(),
+        )
+        .await;
         out.add(tier, need.name, pulled)?;
     }
     Ok(out)
@@ -134,7 +140,13 @@ async fn fetch_via_resolve(
     for package in packages.iter().filter(|p| p.integrity.is_some()) {
         let (registry_url, coordinate, _name) = split_registry_id(&package.id)
             .ok_or_else(|| format!("unexpected lock id {:?}", package.id))?;
-        let abs = pull_component(registry_url, coordinate, &package.version).await?;
+        let abs = pull_component(
+            registry_url,
+            coordinate,
+            &package.version,
+            package.integrity.as_deref(),
+        )
+        .await?;
         let specifier = manifest_key_for_coordinate(manifest, coordinate).unwrap_or(coordinate);
         out.push((specifier.to_string(), abs));
     }
@@ -202,7 +214,7 @@ pub async fn resolve_inline_component_dependencies(
                 .push((dep.specifier, path.display().to_string()));
             continue;
         }
-        let pulled = pull_component(&dep.registry_url, &dep.coordinate, &dep.version).await;
+        let pulled = pull_component(&dep.registry_url, &dep.coordinate, &dep.version, None).await;
         out.add(tier, dep.specifier, pulled)?;
     }
     Ok(out)
@@ -457,11 +469,14 @@ fn classify_specifier(spec: &str) -> Option<(&str, &str, Option<&str>)> {
 
 /// Pull `coordinate` @ `version` from `registry_url` into the shared `~/wado/`
 /// cache, returning the absolute path. A present cache file (immutable published
-/// version) is reused without a re-pull.
+/// version) is reused without a re-pull. `integrity` is the digest the pin
+/// records, where it records one: a component an older wado cached without
+/// its digest is completed with it, asking no registry.
 pub async fn pull_component(
     registry_url: &str,
     coordinate: &str,
     version: &str,
+    integrity: Option<&str>,
 ) -> Result<String, String> {
     let out_path = component_path(registry_url, coordinate, version)?;
     let integrity_path = out_path.with_file_name(INTEGRITY_FILE);
@@ -470,7 +485,10 @@ pub async fn pull_component(
         let reference = oci::reference(registry_url, coordinate, version)
             .map_err(|e| format!("{coordinate}@{version}: {e}"))?;
         let fetching = |e: anyhow::Error| format!("fetching {coordinate}@{version}: {e}");
-        let integrity = oci::manifest_digest(&reference).await.map_err(fetching)?;
+        let integrity = match integrity {
+            Some(integrity) => integrity.to_string(),
+            None => oci::manifest_digest(&reference).await.map_err(fetching)?,
+        };
         if !out_path.is_file() {
             let bytes = oci::pull_component(&reference).await.map_err(fetching)?;
             write_atomic(&out_path, &bytes)

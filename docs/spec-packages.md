@@ -729,15 +729,16 @@ its reach: a package a `use` reaches by a relative path that no manifest
 declares, or one an inline git source names. Where the lock does not pin a
 package's git or registry dependency, the build resolves that package's
 dependencies, its dev-dependencies aside, afresh, as refreshing a lock would,
-except that each package the lock pins, or the build resolved before, keeps
-its pin. One build takes one version of each package: where two of its
-resolutions select different versions or commits of one, the build fails,
-naming both. It adds each package the
-lock does not pin yet to the lock, and warns that it refreshed the lock. A
-registry dependency the lock does not pin, but whose version the dependency
-cache holds whole (the component and the digest it was pulled by), takes the
-newest such version its requirement admits, and the lock records it the same
-way.
+except that each package the build took already keeps that version, and
+each other the lock pins keeps its pin. One build takes one version of each
+package, a lock pin it used included: where a later resolution selects
+another version or commit of one, the build fails, naming both. It adds each
+package the lock does not pin yet to the lock, and warns that it refreshed the
+lock. A registry dependency the lock does not pin, but whose version the
+dependency cache holds whole (the component and the digest it was pulled by),
+takes the newest such version its requirement admits, and the lock records it
+the same way. A component cached without its digest, as an older wado left
+it, is completed with the digest the lock records for it.
 
 A pin a manifest's `version` requirement has moved past pins nothing: the build
 resolves that package afresh, replaces the pin, and warns. A `ref` keeps the

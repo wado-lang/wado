@@ -83,7 +83,13 @@ async fn prefetch(mut needs: mpsc::UnboundedReceiver<RegistryComponentNeed>) -> 
             }
         };
         pulls.spawn(async move {
-            let pulled = pull_component(&need.registry_url, &need.coordinate, &need.version).await;
+            let pulled = pull_component(
+                &need.registry_url,
+                &need.coordinate,
+                &need.version,
+                need.integrity.as_deref(),
+            )
+            .await;
             if let Err(e) = pulled {
                 eprintln!(
                     "warning: prefetching {}@{} from {}: {e}",

@@ -63,9 +63,14 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
         if package.integrity.is_some() {
             let (registry_url, coordinate, _name) = split_registry_id(&package.id)
                 .ok_or_else(|| CliExit::error(format!("unexpected lock id {:?}", package.id)))?;
-            let out = pull_component(registry_url, coordinate, &package.version)
-                .await
-                .map_err(CliExit::error)?;
+            let out = pull_component(
+                registry_url,
+                coordinate,
+                &package.version,
+                package.integrity.as_deref(),
+            )
+            .await
+            .map_err(CliExit::error)?;
             eprintln!("Fetched {coordinate}@{} → {out}", package.version);
             count += 1;
         } else if let Some(sha) = &package.resolved_ref {
