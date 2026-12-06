@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796553110548,
+  "lastUpdate": 1796558804578,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88233,6 +88233,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/56fdd1cd13ccb615d67ef4b28f8ab8c1623efa0b"
         },
         "date": 1796553109557,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333554,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9d494c62fbbbd1e57564c65cbe63c90f5ccf6f0d",
+          "message": "Merge pull request #2919 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove inflate_stored and inflate_codes run the spec",
+          "timestamp": "2026-12-06T20:50:44+09:00",
+          "tree_id": "3fc7f3eb78b4c736fa7eba8c3c5038d63f9fc474",
+          "url": "https://github.com/wado-lang/wado/commit/9d494c62fbbbd1e57564c65cbe63c90f5ccf6f0d"
+        },
+        "date": 1796558803674,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
