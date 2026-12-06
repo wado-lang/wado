@@ -506,10 +506,10 @@ mod tests {
         let legacy = "version = 1\ndeps-hash = \"\"\n";
         fs::write(tmp.path().join(LOCK_FILENAME), legacy).unwrap();
         fs::write(tmp.path().join("wado-workspace.toml"), "[workspace\n").unwrap();
-        assert!(matches!(
-            read_lock_state(&tmp.path().join(LOCK_FILENAME)).unwrap(),
-            LockState::Migrated(_)
-        ));
+        assert!(
+            LockFile::parse_migrating(legacy).unwrap().1,
+            "an older wado's lock"
+        );
 
         let repaired = futures::executor::block_on(repair_scope_lock(tmp.path(), &RunCache::new()));
 
