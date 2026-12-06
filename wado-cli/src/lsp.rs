@@ -58,7 +58,7 @@ fn install_prefetcher(pulls: mpsc::UnboundedSender<RegistryComponentNeed>) {
             let entry = (
                 need.registry_url.clone(),
                 need.coordinate.clone(),
-                need.version.clone(),
+                need.pin.version.clone(),
             );
             if lock(&attempted).insert(entry) {
                 pulls
@@ -86,14 +86,14 @@ async fn prefetch(mut needs: mpsc::UnboundedReceiver<RegistryComponentNeed>) -> 
             let pulled = pull_component(
                 &need.registry_url,
                 &need.coordinate,
-                &need.version,
-                need.integrity.as_deref(),
+                &need.pin.version,
+                need.pin.integrity.as_deref(),
             )
             .await;
             if let Err(e) = pulled {
                 eprintln!(
                     "warning: prefetching {}@{} from {}: {e}",
-                    need.coordinate, need.version, need.registry_url
+                    need.coordinate, need.pin.version, need.registry_url
                 );
             }
         });

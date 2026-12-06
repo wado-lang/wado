@@ -23,11 +23,9 @@ pub struct RegistryComponentNeed {
     pub registry_url: String,
     /// `ns:pkg` coordinate.
     pub coordinate: String,
-    /// Exact version pinned by `wado.lock`.
-    pub version: String,
-    /// The digest of the manifest the version is pulled by, where the pin
-    /// records one.
-    pub integrity: Option<String>,
+    /// What pins it: its version, and the digest of the manifest it is pulled
+    /// by where the pin records one.
+    pub pin: LockedPackage,
     /// Absolute path the component occupies in the shared cache.
     pub cache_path: PathBuf,
 }
@@ -91,8 +89,7 @@ pub fn registry_component_need(
         name: name.to_string(),
         registry_url: registry_url.clone(),
         coordinate: package.to_string(),
-        version: pin.version.clone(),
-        integrity: pin.integrity.clone(),
+        pin: pin.clone(),
         cache_path: cache_root.join(relative),
     })
 }
@@ -438,7 +435,7 @@ mod tests {
         let n = need(&locked("0.1.0"), Some(Path::new("/cache"))).unwrap();
         assert_eq!(n.name, "wado-lang:cm-catalog");
         assert_eq!(n.coordinate, "wado-lang:cm-catalog");
-        assert_eq!(n.version, "0.1.0");
+        assert_eq!(n.pin.version, "0.1.0");
         assert_eq!(n.registry_url, "oci://ghcr.io");
         assert_eq!(
             n.cache_path,

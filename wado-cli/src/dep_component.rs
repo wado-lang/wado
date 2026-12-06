@@ -20,7 +20,7 @@
 
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
-use wado_lsp::host::discovery::RootLock;
+use wado_lsp::host::discovery::{RootLock, registry_component_needs, take_needs};
 use wado_manifest::cache::INTEGRITY_FILE;
 use wado_manifest::{LockedPackage, Manifest, check_git_directory};
 
@@ -90,10 +90,11 @@ pub async fn fetch_component_dependencies(
     tier: Acquisition,
     lock: &RootLock,
 ) -> Result<Resolution, String> {
-    let needs = wado_lsp::host::discovery::registry_component_needs(manifest, lock);
+    let needs = registry_component_needs(manifest, lock);
     let mut unpinned_reason = None;
     if !needs.iter().all(Result::is_ok) {
-        match fetch_via_resolve(manifest, manifest_dir, lock).await {
+        let preferred: Vec<LockedPackage> = needs.iter().flatten().map(|n| n.pin.clone()).collect();
+        match fetch_via_resolve(manifest, manifest_dir, lock, &preferred).await {
             Ok(resolved) => {
                 return Ok(Resolution {
                     resolved,
@@ -105,7 +106,7 @@ pub async fn fetch_component_dependencies(
         }
     }
     let mut out = Resolution::default();
-    for need in needs {
+    for need in take_needs(lock, needs) {
         let need = match need {
             Ok(need) => need,
             Err((name, reason)) => {
@@ -117,8 +118,8 @@ pub async fn fetch_component_dependencies(
         let pulled = pull_component(
             &need.registry_url,
             &need.coordinate,
-            &need.version,
-            need.integrity.as_deref(),
+            &need.pin.version,
+            need.pin.integrity.as_deref(),
         )
         .await;
         out.add(tier, need.name, pulled)?;
@@ -128,14 +129,16 @@ pub async fn fetch_component_dependencies(
 
 /// Fallback for a project whose `wado.lock` does not pin every registry dep:
 /// resolve the graph afresh (a network version listing, highest matching
-/// version) and pull each component. Keyed by the manifest specifier so a
-/// `lib:` alias resolves under its nickname.
+/// version, `preferred` first where a solution holds it) and pull each
+/// component. Keyed by the manifest specifier so a `lib:` alias resolves under
+/// its nickname.
 async fn fetch_via_resolve(
     manifest: &Manifest,
     manifest_dir: &std::path::Path,
     lock: &RootLock,
+    preferred: &[LockedPackage],
 ) -> Result<Vec<(String, String)>, String> {
-    let packages = resolve_afresh(manifest, manifest_dir, lock).await?;
+    let packages = resolve_afresh(manifest, manifest_dir, lock, preferred).await?;
     let mut out = Vec::new();
     for package in packages.iter().filter(|p| p.integrity.is_some()) {
         let (registry_url, coordinate, _name) = split_registry_id(&package.id)
@@ -154,9 +157,10 @@ async fn fetch_via_resolve(
 }
 
 /// Resolve the dependencies of the package at `root`, whose manifest is
-/// `manifest`, afresh, keeping what `lock` pins already, and hand what they
-/// resolve to `lock` for the lock file to record. Its dev-dependencies are its
-/// own tests', which no build of another package reaches.
+/// `manifest`, afresh, keeping what `lock` pins already, then what is
+/// `preferred`, where a solution can, and hand what they resolve to `lock` for
+/// the lock file to record. Its dev-dependencies are its own tests', which no
+/// build of another package reaches.
 ///
 /// # Errors
 ///
@@ -165,13 +169,16 @@ pub(crate) async fn resolve_afresh(
     manifest: &Manifest,
     root: &std::path::Path,
     lock: &RootLock,
+    preferred: &[LockedPackage],
 ) -> Result<Vec<LockedPackage>, String> {
     let without_dev = Manifest {
         dev_dependencies: indexmap::IndexMap::new(),
         ..manifest.clone()
     };
     let provider = FilesystemProvider::new(root.to_path_buf());
-    let packages = wado_manifest::resolve_pinned(&without_dev, &lock.pinned(), &provider)
+    let mut pinned = lock.pinned();
+    pinned.extend_from_slice(preferred);
+    let packages = wado_manifest::resolve_pinned(&without_dev, &pinned, &provider)
         .await
         .map_err(|e| format!("{}: resolving dependencies: {e}", root.display()))?;
     lock.take(packages.clone())

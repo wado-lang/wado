@@ -38,7 +38,7 @@ fn a_cold_pin_is_handed_to_the_prefetcher_and_still_reads_unresolved() {
         recorder
             .lock()
             .unwrap()
-            .extend(needs.into_iter().map(|n| (n.coordinate, n.version)));
+            .extend(needs.into_iter().map(|n| (n.coordinate, n.pin.version)));
     });
 
     let manifest = std::fs::read_to_string(project.join("wado.toml")).unwrap();

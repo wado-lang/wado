@@ -842,7 +842,7 @@ async fn materialize_git_dependencies(
             .is_none_or(|(version, _)| !admits(&dep.source, version))
     });
     if unpinned {
-        resolve_afresh(manifest, root, lock).await?;
+        resolve_afresh(manifest, root, lock, &[]).await?;
         locked = lock.git_pins()?;
     }
     let taken = lock

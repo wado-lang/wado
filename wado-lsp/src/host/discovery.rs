@@ -352,7 +352,7 @@ pub fn resolve_all(
 
     let mut cold = Vec::new();
     out.extend(
-        registry_component_needs(manifest, lock)
+        take_needs(lock, registry_component_needs(manifest, lock))
             .into_iter()
             .map(|need| match need {
                 Ok(need) if need.cache_path.is_file() => {
@@ -396,15 +396,39 @@ pub fn registry_component_needs(
     }
 }
 
-/// The pin, by lock id, of each registry dependency of `manifest` the build
-/// takes: what the build took before or the lock pins, else what the cache
-/// under `cache_root` holds. The build takes each, so a later resolution of it
-/// keeps that version and the lock records it.
+/// `needs`, each pin taken by the build, which uses them as they are: a later
+/// resolution keeps that version, and the lock records it. Where the build
+/// took another version of one, every need fails with the reason.
+#[must_use]
+pub fn take_needs(
+    lock: &RootLock,
+    needs: Vec<Result<RegistryComponentNeed, (String, String)>>,
+) -> Vec<Result<RegistryComponentNeed, (String, String)>> {
+    let pins = needs
+        .iter()
+        .flatten()
+        .map(|need| need.pin.clone())
+        .collect();
+    match lock.take(pins) {
+        Ok(()) => needs,
+        Err(reason) => needs
+            .into_iter()
+            .map(|need| match need {
+                Ok(need) => Err((need.name, reason.clone())),
+                Err(unpinned) => Err(unpinned),
+            })
+            .collect(),
+    }
+}
+
+/// The pin, by lock id, of each registry dependency of `manifest`: what the
+/// build took before or the lock pins, else what the cache under `cache_root`
+/// holds. Reading them takes none: a resolution of the whole graph may still
+/// select another version.
 ///
 /// # Errors
 ///
-/// The reason the lock cannot be read, or a cached version that differs from
-/// one the build took before.
+/// The reason the lock cannot be read.
 fn pinned_registry_versions(
     manifest: &Manifest,
     lock: &RootLock,
@@ -414,7 +438,6 @@ fn pinned_registry_versions(
     let mut pins = admitted_registry_pins(manifest, &lock.pinned());
     let cached = cached_pins(manifest, &pins, cache_root);
     pins.extend(cached.into_iter().map(|p| (p.id.clone(), p)));
-    lock.take(pins.values().cloned().collect())?;
     Ok(pins)
 }
 
@@ -1324,20 +1347,25 @@ mod tests {
         RootLock::new(None, Ok(Some(text.parse().unwrap())))
     }
 
+    /// Reading what pins a package takes none of it: a resolution of the
+    /// whole graph may still need another version.
     #[test]
-    fn a_lock_pin_the_build_uses_is_one_it_takes() {
-        let lock = lock_pinning_marl("0.1.0");
-        let pins =
-            pinned_registry_versions(&manifest_with_registry_dep("^0.1"), &lock, None).unwrap();
-        assert_eq!(pins[MARL].integrity.as_deref(), Some("sha256:0.1.0"));
-        let err = lock
-            .take(vec![LockedPackage::registry(
-                MARL.to_string(),
-                "0.2.0".to_string(),
-                "sha256:0.2.0".to_string(),
-            )])
-            .unwrap_err();
-        assert!(err.contains("0.1.0") && err.contains("0.2.0"), "{err}");
+    fn reading_the_pins_takes_none_of_them() {
+        let cache = cache_with(&["0.1.2"]);
+        let lock = RootLock::new(None, Ok(None));
+        let pins = pinned_registry_versions(
+            &manifest_with_registry_dep("^0.1"),
+            &lock,
+            Some(cache.path()),
+        )
+        .unwrap();
+        assert_eq!(pins[MARL].version, "0.1.2");
+        lock.take(vec![LockedPackage::registry(
+            MARL.to_string(),
+            "0.1.0".to_string(),
+            "sha256:0.1.0".to_string(),
+        )])
+        .unwrap();
     }
 
     #[test]
@@ -1383,12 +1411,13 @@ mod tests {
             "sha256:0.1.0".to_string(),
         )])
         .unwrap();
-        let err = pinned_registry_versions(
-            &manifest_with_registry_dep("=0.1.2"),
-            &lock,
-            Some(cache.path()),
-        )
-        .unwrap_err();
+        let manifest = manifest_with_registry_dep("=0.1.2");
+        let pins = pinned_registry_versions(&manifest, &lock, Some(cache.path())).unwrap();
+        let needs = registry_component_needs_locked(&manifest, &pins, Some(cache.path()));
+        let taken = take_needs(&lock, needs);
+        let [Err((_, err))] = taken.as_slice() else {
+            panic!("a need the build cannot take");
+        };
         assert!(err.contains("0.1.0") && err.contains("0.1.2"), "{err}");
     }
 }
