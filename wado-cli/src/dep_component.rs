@@ -31,6 +31,7 @@ use crate::fetch::split_registry_id;
 use crate::git::{fetch_manifest, materialize_entry, resolve_ref};
 use crate::oci;
 use crate::registry::FilesystemProvider;
+use crate::update::remove_if_present;
 use wado_host::atomic_write::write_atomic;
 use wado_host::sync::joined;
 
@@ -543,11 +544,7 @@ pub async fn pull_pinned(
     let bytes = oci::pull_component(&oci::with_digest(&reference, &integrity))
         .await
         .map_err(|e| e.to_string())?;
-    if let Err(e) = std::fs::remove_file(&integrity_path)
-        && e.kind() != std::io::ErrorKind::NotFound
-    {
-        return Err(format!("removing {}: {e}", integrity_path.display()));
-    }
+    remove_if_present(&integrity_path)?;
     write_atomic(out_path, &bytes).map_err(|e| format!("writing {}: {e}", out_path.display()))?;
     write_atomic(&integrity_path, integrity.as_bytes())
         .map_err(|e| format!("writing {}: {e}", integrity_path.display()))?;

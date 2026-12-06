@@ -295,7 +295,7 @@ fn read_lock_state(path: &Path) -> Result<LockState, String> {
 }
 
 /// Remove the file at `path`, which another process may have removed first.
-fn remove_if_present(path: &Path) -> Result<(), String> {
+pub(crate) fn remove_if_present(path: &Path) -> Result<(), String> {
     if let Err(e) = fs::remove_file(path)
         && e.kind() != io::ErrorKind::NotFound
     {
