@@ -86,8 +86,7 @@ impl Walk<'_, '_> {
         }
     }
 
-    /// Whether the place `expr` is reached through a `&`, which lends what it
-    /// reaches as a `&`: a read of it takes nothing.
+    /// Whether the place `expr` is reached through a `&`.
     fn through_shared(&self, expr: &TirExpr) -> bool {
         match &expr.kind {
             TirExprKind::FieldAccess { expr: base, .. } => {
@@ -283,7 +282,12 @@ impl Walk<'_, '_> {
             }
             Some(Bound::Held) => self.expected(expr),
         };
-        let mode = if marks.via_reference || self.through_shared(expr) {
+        // A `&mut` reached through a reference is reborrowed, or read as a `&`.
+        // Anything else affine read there still moves, which the move check
+        // refuses as taken out of a reference.
+        let mode = if (marks.via_reference || self.through_shared(expr))
+            && (self.facts.is_mut_ref)(expr.type_id)
+        {
             Mode::Borrow
         } else {
             mode

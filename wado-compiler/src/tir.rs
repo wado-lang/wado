@@ -1084,8 +1084,7 @@ pub struct ExprMarks {
     /// which drops as the `let`'s scope ends rather than its statement.
     pub extended: bool,
     /// A place the source reaches through a reference it writes, `&mut *r` or
-    /// `(&mut t).f()`, read as the place itself: the read takes nothing from
-    /// it.
+    /// `(&mut t).f()`, read as the place itself: a `&mut` there is reborrowed.
     pub via_reference: bool,
     /// The value of a `let`, whichever statement it reifies to: the temporaries
     /// it borrows live as long as the `let`'s scope.
