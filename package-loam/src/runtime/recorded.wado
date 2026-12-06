@@ -206,6 +206,14 @@ pub variant Operation {
     Fetched([i32, i32]),
 }
 
+impl Operation {
+    /// Whether a run is given the node's value, an argument or what a loop
+    /// carries, rather than computing it.
+    pub fn is_given(&self) -> bool {
+        return self matches { Parameter(_) | _::Carried };
+    }
+}
+
 /// A node: its operation, the nodes it reads, and what it holds.
 pub struct RecordedNode {
     pub op: Operation,
@@ -1235,7 +1243,9 @@ impl Splitting {
             let node = &self.recorded.nodes[id];
             match &node.op {
                 // Every program takes the parameters, and the host sets the rest.
-                Parameter(_) | _::Carried | _::Yield => {
+                op && op.is_given() => {
+                },
+                _::Yield => {
                 },
                 Fetched([step, k]) => {
                     if *k == 0 {
@@ -1750,12 +1760,11 @@ impl<affine G: Graph> Run<G> {
         return region.results.into_iter().map(|r| self.values[r]).collect();
     }
 
-    /// Gives node `id` its value: a parameter's is the argument `values`
-    /// reads, a part's and a yielded one's are read, every other node's
-    /// computed.
+    /// Gives node `id` its value: a given one's is what `values` reads, a
+    /// part's and a yielded one's are read, every other node's computed.
     internal fn ran(&mut self, g: &mut G, id: i32, node: &RecordedNode) with _ {
         match &node.op {
-            Parameter(_) | _::Carried => {
+            op && op.is_given() => {
             },
             Part(k) => {
                 self.values[id] = self.parts[node.operands[0]][*k - 1];

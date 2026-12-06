@@ -1,6 +1,6 @@
 use { Binary, DotDims, Graph, Quantized, Unary } from "../../src/runtime/hlo.wado";
 use { Kernel, Plan, planned, replanned, splats_of } from "../../src/runtime/fusion.wado";
-use { Recorded, Recorder, Untyped, Value, constants } from "../../src/runtime/recorded.wado";
+use { Any, Recorded, Recorder, Untyped, Value, constants, typed } from "../../src/runtime/recorded.wado";
 use {
     BinaryOp,
     Cpu,
@@ -406,4 +406,31 @@ test "only a node that computes from an argument is launched" {
     assert splats_of(&constants(&mut Cpu {}, &recorded))[three.id] == Option::Some(3.0);
     // The kernel writes the splat in, so no launch reads it.
     assert plan.reads(&recorded) == [y.id, x.id] as List<i32>;
+}
+
+/// `count` runs of `tanh` over a parameter of 4 values.
+fn tanh_loop(r: &mut Recorder) -> Recorded {
+    let x = r.parameter::<f32, Untyped>([4]);
+    let count = r.parameter::<i64, []>([]);
+    let last = r.repeated(&count, &[Any::F32(x)], |_, state| {
+        let s = typed::<Recorder, f32, Untyped>(r, &state[0]);
+        return [Any::F32(r.unary(Unary::Tanh, &s))];
+    });
+    return r.finished([typed::<Recorder, f32, Untyped>(r, &last[0]).id]);
+}
+
+test "a loop's step and carried values are given to its body, not launched" {
+    let recorded = tanh_loop(&mut Recorder::new());
+    let plan = plan_of(&recorded);
+    let Repeat([id, body]) = plan.launches[0] else {
+        unreachable();
+    };
+    let Repeat(repeat) = recorded.nodes[id].op else {
+        unreachable();
+    };
+    let launched = spelled(&body);
+    assert !launched.contains(&`node ${repeat.step}`);
+    for let c of repeat.carried {
+        assert !launched.contains(&`node ${c}`);
+    }
 }

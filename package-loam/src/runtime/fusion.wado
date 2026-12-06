@@ -1,7 +1,8 @@
 //! How a device's compiler groups a recorded pass into kernels. A value fuses
 //! into the kernel all its readers are in, a fold along the last axis joins the
 //! row it folds, and a view of a value the kernel computes moves nothing. A node
-//! that reads no argument is computed once, when the pass is compiled. See
+//! that reads no argument is computed once, when the pass is compiled, and a
+//! value a run is given, an argument or what a loop carries, is no launch. See
 //! `package-loam/docs/webgpu.md`.
 
 use { HashMap, HashSet } from "core:collections";
@@ -16,7 +17,8 @@ pub struct Plan {
 }
 
 pub variant Launch {
-    /// A node the device computes as its `Graph` adds it.
+    /// A node the device computes as its `Graph` adds it, which no kernel
+    /// holds and the run is not given.
     Node(i32),
     Kernel(Kernel),
     /// Product kernels of one left matrix, each by a parameter and writing the
@@ -170,9 +172,9 @@ fn splat(values: &List<f32>) -> Option<f32> {
     return if values.into_iter().all(|v| v.to_bits() == first.to_bits()) { Option::Some(first) } else { null };
 }
 
-/// The launches of `recorded`'s body. `splats` holds each node that reads no
-/// argument, which no launch computes, by its one value where it has one,
-/// which a kernel folds in.
+/// The launches of `recorded`'s body. No launch computes a node a run is
+/// given (`Operation::is_given`), nor one `splats` holds: each node that reads
+/// no argument, by its one value where it has one, which a kernel folds in.
 pub fn planned(recorded: &Recorded, splats: &HashMap<i32, Option<f32>>) -> Plan {
     return planned_region(recorded, &recorded.body, splats);
 }
@@ -366,18 +368,17 @@ fn planned_region(recorded: &Recorded, region: &Region, splats: &HashMap<i32, Op
     }
     let mut launches: List<Launch> = [];
     for let id of region.nodes {
-        // A run reads an argument or a carried value where it is given, so
-        // no launch computes one.
-        if splats.contains_key(id) || recorded.nodes[id].op matches { Parameter(_) | _::Carried } {
+        let op = &recorded.nodes[id].op;
+        if splats.contains_key(id) || op.is_given() {
             continue;
         }
-        if let Case([first, second]) = &recorded.nodes[id].op {
+        if let Case([first, second]) = op {
             launches.push(Launch::Case([
                 id,
                 planned_region(recorded, first, splats),
                 planned_region(recorded, second, splats),
             ]));
-        } else if let Repeat(repeat) = &recorded.nodes[id].op {
+        } else if let Repeat(repeat) = op {
             launches.push(Launch::Repeat([id, planned_region(recorded, &repeat.body, splats)]));
         } else if let Some(g) = group_of.get(id) {
             if groups[g].root == id {
