@@ -151,9 +151,9 @@ whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedInflateDecode.lean`, `TranslatedInflateOutput.lean`,
 `TranslatedInflateStored.lean`, `TranslatedInflateSymbol.lean`,
 `TranslatedInflateCodes.lean`, `TranslatedInflateFast.lean`,
-`TranslatedInflateCodesRun.lean` and the `TranslatedInflateDynamic` files,
-whose proofs fail to build if the
-translation stops matching them.
+`TranslatedInflateCodesRun.lean`, the `TranslatedInflateDynamic` files and
+the `TranslatedAllocator` files, whose proofs fail to build if the translation
+stops matching them.
 
 ### What is proved
 
@@ -333,15 +333,17 @@ translation stops matching them.
   `read_dynamic_tables` ends where the spec's `dynamicTables` does
   (`DynPost`). Where the spec errs, it fails. Otherwise it reaches the spec's
   bit position and leaves the spec's two codes: the literal/length table
-  complete at the area's start, and the distance table after it, complete,
-  empty or of one code (`DistTab`). The proof uses only Lean's standard
-  axioms.
+  complete at the area's start, and the distance table after it, complete or
+  empty (`DistTab`). Of a distance table of one code it states only the code
+  counts, not the entries or the root bits. The proof uses only Lean's
+  standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
   `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
   given fuel past the blocks' count and room under 4 GiB past the frontier,
-  are handed out at a new address within memory. `realloc_free_ok`: a block
-  handed out is given back. Each keeps the bytes and written flags of every
-  other block handed out (`Holds`), the cells and the other globals. A
+  are handed out unwritten, within memory and apart from every block handed
+  out. `realloc_free_ok`: a block handed out is given back, its bytes
+  unwritten. Each keeps the bytes and written flags of every other block
+  handed out (`KeepsOthers`), the cells and the other globals. A
   `realloc` that resizes a block is not covered; `core:zlib` calls none.
   `started_heap` and `realloc_first`: the first `realloc` from the memory a
   module starts with runs from a state `Heap` holds of. `allocate_ok` and
@@ -427,7 +429,8 @@ the Lean decoder by a factor of three.
       `ENOUGH_DISTS` to the proved bound
   - [x] `decode` and `Output` equal the spec's decode, emit and copy, over
     complete codes
-  - [ ] `decode` over the one-code distance table fails where the spec does
+  - [ ] What `inflate_table` builds for a one-code distance table, and
+    `decode` over it fails where the spec does
   - [ ] Blocks equal the spec's, given room in the output's block
     - [x] Stored blocks
     - [x] `inflate_codes` and `inflate_fast`

@@ -602,13 +602,15 @@ theorem realloc_fresh (alloc : Int32 → Int32 → Int32 → Int32 → M Int32) 
     ∃ m2, realloc alloc 0 oldSize align newSize mem F = .ok (block, m2) ∧ m2.bytes = m1.bytes ∧
       m2.written.size = m1.written.size ∧ m2.blocks = (address block, address newSize) :: m1.blocks ∧
       m2.globals = m1.globals ∧ m2.cells = m1.cells ∧
-      ∀ j, ¬ (address block ≤ j ∧ j < address block + address newSize) → m2.written[j]! = m1.written[j]! := by
+      (∀ j, ¬ (address block ≤ j ∧ j < address block + address newSize) → m2.written[j]! = m1.written[j]!) ∧
+      ∀ j, address block ≤ j → j < address block + address newSize → j < m1.bytes.size → j < m1.written.size →
+        m2.written[j]! = 0 := by
   have hn : (newSize != 0) = true := by simpa using h0
   let w1 := mark 0 m1.written (address block) (min (address newSize) (m1.bytes.size - min (address block) m1.bytes.size))
   have hw1 := mark_get! 0 m1.written (address block)
     (min (address newSize) (m1.bytes.size - min (address block) m1.bytes.size))
   refine ⟨{ m1 with blocks := (address block, address newSize) :: m1.blocks, written := w1 }, ?_, rfl,
-    (hw1 0).1, rfl, rfl, rfl, fun j hj => ?_⟩
+    (hw1 0).1, rfl, rfl, rfl, fun j hj => ?_, fun j h1 h2 h3 h4 => ?_⟩
   · simp only [realloc, unwrite, show ((0 : Int32) == 0) = true from rfl, ↓reduceIte, hn, bind, StateT.bind,
       ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure,
       Except.pure, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, ha, Option.map_none,
@@ -619,6 +621,11 @@ theorem realloc_fresh (alloc : Int32 → Int32 → Int32 → Int32 → M Int32) 
     split
     · omega
     · rfl
+  · show w1[j]! = _
+    rw [(hw1 j).2]
+    split
+    · rfl
+    · next hc => exact absurd ⟨h1, by omega, h4⟩ hc
 
 /-- What `realloc` leaves where it gives back a block of `size` bytes and
 hands out none: the memory `alloc` left, the block's record dropped, and its
@@ -629,12 +636,14 @@ theorem realloc_free (alloc : Int32 → Int32 → Int32 → Int32 → M Int32) (
     ∃ m2, realloc alloc old oldSize align 0 mem F = .ok (r, m2) ∧ m2.bytes = m1.bytes ∧
       m2.written.size = m1.written.size ∧ m2.blocks = m1.blocks.filter (·.1 != address old) ∧
       m2.globals = m1.globals ∧ m2.cells = m1.cells ∧
-      ∀ j, ¬ (address old ≤ j ∧ j < address old + size) → m2.written[j]! = m1.written[j]! := by
+      (∀ j, ¬ (address old ≤ j ∧ j < address old + size) → m2.written[j]! = m1.written[j]!) ∧
+      ∀ j, address old ≤ j → j < address old + size → j < m1.bytes.size → j < m1.written.size →
+        m2.written[j]! = 0 := by
   have hn : (old == 0) = false := by simpa using h0
   let w1 := mark 0 m1.written (address old) (min size (m1.bytes.size - min (address old) m1.bytes.size))
   have hw1 := mark_get! 0 m1.written (address old) (min size (m1.bytes.size - min (address old) m1.bytes.size))
   refine ⟨{ m1 with blocks := m1.blocks.filter (·.1 != address old), written := w1 }, ?_, rfl,
-    (hw1 0).1, rfl, rfl, rfl, fun j hj => ?_⟩
+    (hw1 0).1, rfl, rfl, rfl, fun j hj => ?_, fun j h1 h2 h3 h4 => ?_⟩
   · simp only [realloc, unwrite, hn, hs, Bool.false_eq_true, ↓reduceIte, show ((0 : Int32) != 0) = false from rfl,
       bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure,
       ReaderT.pure, Except.pure, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, ha]
@@ -644,6 +653,11 @@ theorem realloc_free (alloc : Int32 → Int32 → Int32 → Int32 → M Int32) (
     split
     · omega
     · rfl
+  · show w1[j]! = _
+    rw [(hw1 j).2]
+    split
+    · rfl
+    · next hc => exact absurd ⟨h1, by omega, h4⟩ hc
 
 /-- `n` bytes of `v` from `dst`, leaving what is written as it was. -/
 private def fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do

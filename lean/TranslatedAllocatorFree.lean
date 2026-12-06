@@ -3,8 +3,10 @@ import TranslatedAllocatorAlloc
 /-!
 # The translated allocator takes a block back
 
-`fl_free`, run on a heap the records hold, frees a block in use, merges it with
-the free blocks on either side, and puts the merged block in its bin.
+`fl_free`, run on a heap the records hold, frees a block in use and keeps the
+records, the other blocks in use and their words. The proof follows its merge
+with the free blocks on either side, but the theorem does not state the
+merged layout: the records do not require free blocks to be merged.
 -/
 
 namespace TranslatedAllocator
@@ -266,6 +268,8 @@ theorem cast_i32_u32_bits (n : Nat) : (Wado.cast (Int32.ofNat n) : UInt32) = UIn
     BitVec.toNat_ofNat]
   omega
 
+/-- `fl_free` of a block in use leaves records whose blocks in use are the
+others, and their words as they were. -/
 theorem free_ok {pre post : List Blk} {B : Blk} (mem : Mem) (F : Nat)
     (h : Core (pre ++ B :: post) bins fr [] (wd mem)) (hBu : B.used = true)
     (hoff : mem.globals.lookup "core:allocator/heap_offset" = some (fr : Int)) (hfr : fr ≤ mem.bytes.size)
