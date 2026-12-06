@@ -675,7 +675,7 @@ theorem Linked.push {W : Nat → Nat} {k b : Nat} {l : List Nat} (h : Linked W k
 
 /-- What the allocator's records hold, by the blocks `bs` from the heap's
 start to the frontier `fr` and the free blocks `bins k` of each bin. -/
-structure Core (bs : List Blk) (bins : Nat → List Nat) (fr x : Nat) (W : Nat → Nat) : Prop where
+structure Core (bs : List Blk) (bins : Nat → List Nat) (fr : Nat) (xs : List Nat) (W : Nat → Nat) : Prop where
   tiles : Tiles bs 152 fr
   hfr32 : fr < 2 ^ 32
   tags : ∀ b ∈ bs, W b.addr = b.tag ∧ W (b.addr + b.size - 8) = b.tag
@@ -683,15 +683,15 @@ structure Core (bs : List Blk) (bins : Nat → List Nat) (fr x : Nat) (W : Nat �
   nobin : ∀ k, 33 ≤ k → bins k = []
   nodup : ∀ k, (bins k).Nodup
   binned : ∀ k a, a ∈ bins k → ∃ b ∈ bs, b.addr = a ∧ b.used = false ∧ flBin b.size = k
-  /-- Every free block is in its bin, but the one at `x`, which an allocation
+  /-- Every free block is in its bin, but those at `xs`, which the allocator
   has just taken out. -/
-  free : ∀ b ∈ bs, b.used = false → b.addr ≠ x → b.addr ∈ bins (flBin b.size)
+  free : ∀ b ∈ bs, b.used = false → b.addr ∉ xs → b.addr ∈ bins (flBin b.size)
 
 /-- What the allocator's records hold, by the blocks `bs` from the heap's
 start to the frontier `fr` and the free blocks `bins k` of each bin, and the
 blocks `realloc` has handed out, which are the blocks in use. -/
 structure Heap (bs : List Blk) (bins : Nat → List Nat) (fr : Nat) (mem : Mem) : Prop where
-  core : Core bs bins fr 0 (wd mem)
+  core : Core bs bins fr [] (wd mem)
   hoff : mem.globals.lookup "core:allocator/heap_offset" = some (fr : Int)
   hfr : fr ≤ mem.bytes.size
   hsz : mem.bytes.size ≤ 2 ^ 32
@@ -708,14 +708,15 @@ theorem nth_mem {l : List Nat} {n : Nat} (h : n < l.length) : nth l n ∈ l := b
 
 /-- A block's header lies 8 past a multiple of 16, and its size is a multiple
 of 16. -/
-theorem Core.align {bs : List Blk} {bins : Nat → List Nat} {fr x : Nat} {W : Nat → Nat} (h : Core bs bins fr x W)
+theorem Core.align {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {xs : List Nat} {W : Nat → Nat}
+    (h : Core bs bins fr xs W)
     {b : Blk} (hb : b ∈ bs) : b.addr % 16 = 8 ∧ b.size % 16 = 0 ∧ 32 ≤ b.size ∧ 152 ≤ b.addr ∧
       b.addr + b.size ≤ fr := by
   have := h.tiles.bounds b hb
   omega
 
-theorem Core.spread {bs : List Blk} {bins : Nat → List Nat} {fr x : Nat} {W : Nat → Nat} (h : Core bs bins fr x W)
-    (k : Nat) : Spread (bins k) := by
+theorem Core.spread {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {xs : List Nat} {W : Nat → Nat}
+    (h : Core bs bins fr xs W) (k : Nat) : Spread (bins k) := by
   have blk : ∀ i, i < (bins k).length → ∃ b ∈ bs, b.addr = nth (bins k) i := fun i hi => by
     obtain ⟨b, hb, he, -⟩ := h.binned k _ (nth_mem hi)
     exact ⟨b, hb, he⟩
@@ -735,8 +736,8 @@ theorem Core.spread {bs : List Blk} {bins : Nat → List Nat} {fr x : Nat} {W : 
     · omega
 
 /-- The records are words at multiples of 4, so `Core` reads nothing else. -/
-theorem Core.congr {bs : List Blk} {bins : Nat → List Nat} {fr x : Nat} {W W' : Nat → Nat} (h : Core bs bins fr x W)
-    (hW : ∀ c, c % 4 = 0 → W' c = W c) : Core bs bins fr x W' := by
+theorem Core.congr {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {xs : List Nat} {W W' : Nat → Nat}
+    (h : Core bs bins fr xs W) (hW : ∀ c, c % 4 = 0 → W' c = W c) : Core bs bins fr xs W' := by
   refine ⟨h.tiles, h.hfr32, fun b hb => ?_, fun k hk => ?_, h.nobin, h.nodup, h.binned, h.free⟩
   · have := h.align hb
     rw [hW _ (by omega), hW _ (by omega)]
