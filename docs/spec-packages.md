@@ -685,8 +685,9 @@ there resolve to one entry. The packages a build selects must agree on its
 commit: two `version` requirements must both hold, and a `ref` names the one
 commit it resolves to, which a `version` never selects. Two releases of a
 package that take different commits are alternatives, and the resolver selects
-the one that agrees. Declarations the root packages make that disagree are an
-error naming both. The package is fetched from the URL a manifest writes, which
+the one that agrees. The packages one build compiles are built together, so
+two of them that declare one git package by two different `ref`s, or by a
+`ref` and a `version`, are an error naming both, whatever the lock pins. The package is fetched from the URL a manifest writes, which
 the entry records as `url`.
 
 Entries are sorted by `id`, then by `version`.
@@ -727,7 +728,11 @@ declares, or one an inline git source names. Where the lock does not pin a
 package's git or registry dependency, the build resolves that package's
 dependencies, its dev-dependencies aside, afresh, as refreshing a lock would,
 except that each package the lock pins keeps its pin. It adds each package the
-lock does not pin yet to the lock, and warns that it refreshed the lock. A build in no package has no lock to add them to, and warns
+lock does not pin yet to the lock, and warns that it refreshed the lock.
+
+A pin a manifest's `version` requirement has moved past pins nothing: the build
+resolves that package afresh, replaces the pin, and warns. A `ref` keeps the
+commit the lock pins until `wado update`. A build in no package has no lock to add them to, and warns
 that it resolved them afresh. `wado update` drops these entries, as it drops
 remote pins, and the next build records them again.
 

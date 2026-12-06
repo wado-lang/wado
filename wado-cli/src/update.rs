@@ -103,7 +103,8 @@ fn write_held(path: &Path, lock: &LockFile, run: &RunCache) -> Result<(), String
 }
 
 /// Record in the lock file each package `lock`'s build resolved afresh that it
-/// does not pin yet, and warn that it was refreshed; a build in no package has
+/// does not pin yet, or pins where a manifest has moved past, and warn that
+/// it was refreshed; a build in no package has
 /// no lock file, and only warns. `run` records the lock written, which is what
 /// a later run reads.
 ///
@@ -136,21 +137,41 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
         LockState::Unreadable(reason) => return Err(format!("{}: {reason}", path.display())),
     };
     let mut added = Vec::new();
+    let mut moved = Vec::new();
     for package in resolved {
-        if !file.packages.iter().any(|p| p.id == package.id) {
-            added.push(package.clone());
-            file.packages.push(package);
+        match file.packages.iter_mut().find(|p| p.id == package.id) {
+            None => {
+                added.push(package.clone());
+                file.packages.push(package);
+            }
+            Some(held)
+                if (&held.version, &held.resolved_ref)
+                    != (&package.version, &package.resolved_ref) =>
+            {
+                moved.push(package.clone());
+                *held = package;
+            }
+            Some(_) => {}
         }
     }
-    if added.is_empty() {
+    if added.is_empty() && moved.is_empty() {
         return Ok(());
     }
     write_held(&path, &file, run)?;
-    eprintln!(
-        "warning: refreshed {}: pinned {:?}, which it did not pin yet",
-        path.display(),
-        ids(&added)
-    );
+    if !added.is_empty() {
+        eprintln!(
+            "warning: refreshed {}: pinned {:?}, which it did not pin yet",
+            path.display(),
+            ids(&added)
+        );
+    }
+    if !moved.is_empty() {
+        eprintln!(
+            "warning: refreshed {}: pinned {:?} again, as a manifest moved past its pin",
+            path.display(),
+            ids(&moved)
+        );
+    }
     Ok(())
 }
 

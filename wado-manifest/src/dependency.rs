@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use crate::cache::{git_identity, package_directory, registry_cache_relative};
 use crate::{
-    DependencySource, LockFile, LockedPackage, Manifest, Package, Version, VersionSpecifier,
-    registry_url,
+    DependencySource, GitPin, LockFile, LockedPackage, Manifest, Package, Version,
+    VersionSpecifier, registry_url,
 };
 
 /// A registry `[dependencies]` entry resolved to its exact lock-pinned version
@@ -217,6 +217,31 @@ pub fn git_pins(
             Some((pkg.id.clone(), (pkg.version.clone(), resolved)))
         })
         .collect()
+}
+
+/// Whether a lock's pin at `version` still meets the requirement `source`
+/// declares. A git `ref` takes whatever commit the lock holds, and a version
+/// that is not one meets nothing.
+#[must_use]
+pub fn admits(source: &DependencySource, version: &str) -> bool {
+    let requirement = match source {
+        DependencySource::Registry { version, .. }
+        | DependencySource::Git {
+            pin: GitPin::Version(version),
+            ..
+        } => version,
+        DependencySource::Git {
+            pin: GitPin::Ref(_),
+            ..
+        } => return true,
+        DependencySource::Path { .. } | DependencySource::Workspace => {
+            unreachable!("a path or workspace dependency takes no pin")
+        }
+    };
+    match (VersionSpecifier::parse(requirement), Version::parse(version)) {
+        (Ok(spec), Ok(version)) => spec.matches(&version),
+        (Ok(_) | Err(_), Err(_)) | (Err(_), Ok(_)) => false,
+    }
 }
 
 /// `lock id -> version` for every registry `[[package]]`. Keyed by the full id

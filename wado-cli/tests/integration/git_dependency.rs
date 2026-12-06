@@ -393,6 +393,127 @@ fn a_query_pins_an_unpinned_git_dependency() {
     assert!(lock.contains(&head(&tmp.path().join("greet"))), "{lock}");
 }
 
+/// A `greet` repository under `root` tagged at `v0.1.0` and `v0.2.0`, whose
+/// `hello` returns its version; its URL.
+fn tagged_greet_repository(root: &Path) -> String {
+    let greet = root.join("greet");
+    fs::create_dir_all(&greet).unwrap();
+    git(&greet, &["init", "-q", "-b", "main"]);
+    for version in ["0.1.0", "0.2.0"] {
+        write_library(
+            &greet,
+            "greet",
+            &format!("pub fn hello() -> String {{\n    return \"{version}\";\n}}\n"),
+        );
+        fs::write(
+            greet.join("wado.toml"),
+            format!(
+                "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"{version}\"\nlib = \"src/lib.wado\"\n"
+            ),
+        )
+        .unwrap();
+        git(&greet, &["add", "-A"]);
+        git(&greet, &["commit", "-q", "-m", version]);
+        git(&greet, &["tag", &format!("v{version}")]);
+    }
+    format!("file://{}", greet.display())
+}
+
+/// A package `dir` that takes `greet` as `requirement`, a manifest table's
+/// inline value, and prints its `hello`.
+fn write_greeter(dir: &Path, requirement: &str) {
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(
+        dir.join("wado.toml"),
+        format!(
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [dependencies]\n\"lib:greet\" = {requirement}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("src/main.wado"),
+        "use { println, Stdout } from \"core:cli\";\nuse { hello } from \"lib:greet\";\n\
+         export fn run() with Stdout { println(hello()); }\n",
+    )
+    .unwrap();
+}
+
+/// A lock pin the manifest has moved past is pinned again, not used.
+#[test]
+fn a_pin_the_manifest_moved_past_is_pinned_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let url = tagged_greet_repository(tmp.path());
+    let app = tmp.path().join("app");
+    let run = || {
+        wado_in(&app)
+            .env("WADO_ROOT", tmp.path().join("wado-cache"))
+            .args(["run", "src/main.wado"])
+            .assert()
+            .success()
+    };
+    write_greeter(&app, &format!("{{ git = \"{url}\", version = \"=0.1.0\" }}"));
+    run().stdout("0.1.0\n");
+    write_greeter(&app, &format!("{{ git = \"{url}\", version = \"=0.2.0\" }}"));
+    run()
+        .stdout("0.2.0\n")
+        .stderr(predicate::str::contains("again"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains("version = \"0.2.0\""), "{lock}");
+    assert!(!lock.contains("version = \"0.1.0\"\nurl"), "{lock}");
+}
+
+/// Two packages of one build declaring one git package at two refs are an
+/// error naming both, however the lock pins it.
+#[test]
+fn two_refs_of_one_git_package_in_a_build_are_an_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let url = tagged_greet_repository(tmp.path());
+    let mid = tmp.path().join("mid");
+    write_library(&mid, "mid", "pub use { hello } from \"lib:greet\";\n");
+    let mid_takes = |git_ref: &str| {
+        fs::write(
+            mid.join("wado.toml"),
+            format!(
+                "[package]\nnamespace = \"acme\"\nname = \"mid\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n\n\
+                 [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"{git_ref}\" }}\n"
+            ),
+        )
+        .unwrap();
+    };
+    let app = tmp.path().join("app");
+    write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"v0.2.0\" }}"));
+    let manifest = fs::read_to_string(app.join("wado.toml")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        format!("{manifest}\"lib:mid\" = {{ path = \"../mid\" }}\n"),
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        "use { println, Stdout } from \"core:cli\";\nuse { hello } from \"lib:mid\";\n\
+         export fn run() with Stdout { println(hello()); }\n",
+    )
+    .unwrap();
+    let run = || {
+        wado_in(&app)
+            .env("WADO_ROOT", tmp.path().join("wado-cache"))
+            .args(["run", "src/main.wado"])
+            .assert()
+    };
+    mid_takes("v0.2.0");
+    run().success().stdout("0.2.0\n");
+    // The lock pins `greet` now, so no resolution compares the two.
+    mid_takes("v0.1.0");
+    run()
+        .failure()
+        .stderr(
+            predicate::str::contains("v0.1.0")
+                .and(predicate::str::contains("v0.2.0"))
+                .and(predicate::str::contains("one package takes one pin")),
+        );
+}
+
 /// A workspace file that cannot be read is an error naming it, never a
 /// workspace taken to be absent.
 #[test]

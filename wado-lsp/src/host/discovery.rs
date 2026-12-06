@@ -10,12 +10,12 @@ use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Mutex;
 
 use wado_manifest::dependency::{
-    RegistryComponentNeed, best_matching_version, git_lock_id, git_pins,
+    RegistryComponentNeed, admits, best_matching_version, git_lock_id, git_pins,
     registry_component_needs_locked, registry_lock_id, registry_pins as locked_registry_pins,
 };
 use wado_manifest::workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME, workspace_governs};
 use wado_manifest::{
-    DependencySource, LOCK_FILENAME, LockFile, LockedPackage, Manifest, ManifestError,
+    DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest, ManifestError,
     read_workspace_members, registry_url,
 };
 
@@ -323,6 +323,14 @@ pub fn resolve_all(
                     .as_ref()
                     .map_err(Clone::clone)
                     .and_then(|git| {
+                        if let Some((version, _)) = git.get(&git_lock_id(url, directory.as_deref()))
+                            && !admits(&dep.source, version)
+                        {
+                            return Err(format!(
+                                "the `wado.lock` pin of {name:?}, {version}, no longer meets \
+                                 its requirement; a build pins it again"
+                            ));
+                        }
                         git_dependency_entry(
                             git,
                             name,
@@ -393,7 +401,19 @@ pub fn registry_component_needs(
 /// first, then the warm cache for whatever the lock leaves out, so a project
 /// that ran `wado fetch` and never wrote a lock still resolves (issue #2059).
 fn registry_pins(manifest: &Manifest, lock: Option<&LockFile>) -> BTreeMap<String, String> {
-    let locked = lock.map(locked_registry_pins).unwrap_or_default();
+    let mut locked = lock.map(locked_registry_pins).unwrap_or_default();
+    // A pin the manifest has moved past pins nothing.
+    for dep in manifest.dependencies.values() {
+        if let DependencySource::Registry {
+            registry, package, ..
+        } = &dep.source
+            && let Some(url) = registry_url(&manifest.registries, registry.as_deref())
+            && let id = registry_lock_id(url, package)
+            && locked.get(&id).is_some_and(|version| !admits(&dep.source, version))
+        {
+            locked.remove(&id);
+        }
+    }
     pins_with_cached(manifest, locked, cache_root().as_deref())
 }
 
@@ -505,7 +525,7 @@ pub fn lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> Result<PathBuf
 /// The `wado.lock` a workspace member at `manifest_dir` holds of its own.
 #[must_use]
 pub fn member_lock(manifest_dir: &Path, files: &dyn PackageFiles) -> Option<PathBuf> {
-    governing_workspace(manifest_dir, files)?;
+    let (_, _) = governing_workspace(manifest_dir, files)?;
     let own = manifest_dir.join(LOCK_FILENAME);
     files.find(&own).is_some().then_some(own)
 }
@@ -529,6 +549,8 @@ pub struct RootLock {
     dir: Option<PathBuf>,
     lock: Result<Option<LockFile>, String>,
     resolved: Mutex<Vec<LockedPackage>>,
+    /// Each git package the build declares: the first pin, and its declarer.
+    declared: Mutex<BTreeMap<String, (GitPin, String)>>,
 }
 
 impl RootLock {
@@ -537,7 +559,53 @@ impl RootLock {
             dir,
             lock,
             resolved: Mutex::new(Vec::new()),
+            declared: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    /// Record the git dependencies `manifest`, the package at `declarer`,
+    /// declares. Every package a build reaches is built together, so they
+    /// must agree on each git package's commit: two `version` requirements
+    /// both hold, and a `ref` agrees only with itself.
+    ///
+    /// # Errors
+    ///
+    /// A declaration choosing another commit than an earlier one, named with
+    /// both.
+    pub fn declare_git(&self, declarer: &Path, manifest: &Manifest) -> Result<(), String> {
+        let mut declared = self.declared.lock().expect("never poisoned");
+        for dep in manifest.dependencies.values() {
+            let DependencySource::Git {
+                url,
+                pin,
+                directory,
+            } = &dep.source
+            else {
+                continue;
+            };
+            let id = git_lock_id(url, directory.as_deref());
+            let declarer = declarer.display().to_string();
+            match declared.get(&id) {
+                None => {
+                    declared.insert(id, (pin.clone(), declarer));
+                }
+                Some((first, by)) => {
+                    let agree = match (first, pin) {
+                        (GitPin::Version(_), GitPin::Version(_)) => true,
+                        (GitPin::Ref(a), GitPin::Ref(b)) => a == b,
+                        (GitPin::Version(_), GitPin::Ref(_))
+                        | (GitPin::Ref(_), GitPin::Version(_)) => false,
+                    };
+                    if !agree {
+                        return Err(format!(
+                            "{id} is declared at {first} by {by} and at {pin} by {declarer}; \
+                             one package takes one pin"
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The lock pinning the package at `manifest_dir` and all it reaches. A
@@ -588,16 +656,19 @@ impl RootLock {
 
     /// `lock id -> (version, resolved-ref)` for every git package the lock
     /// pins or the build resolved afresh, so the CLI materializes the same
-    /// worktrees the offline index resolves against. The lock's pin wins.
+    /// worktrees the offline index resolves against. What the build resolved
+    /// afresh wins: it keeps every pin of the lock that still holds, and
+    /// replaces one a manifest has moved past.
     ///
     /// # Errors
     ///
     /// The reason the lock cannot be read.
     pub fn git_pins(&self) -> Result<BTreeMap<String, (String, String)>, String> {
-        let mut pins = git_pins(&self.resolved.lock().expect("never poisoned"));
-        if let Some(lock) = self.get()? {
-            pins.extend(git_pins(&lock.packages));
-        }
+        let mut pins = match self.get()? {
+            Some(lock) => git_pins(&lock.packages),
+            None => BTreeMap::new(),
+        };
+        pins.extend(git_pins(&self.resolved.lock().expect("never poisoned")));
         Ok(pins)
     }
 

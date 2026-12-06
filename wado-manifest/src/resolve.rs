@@ -199,8 +199,8 @@ pub async fn resolve(
 
 /// Resolve `manifest` as [`resolve`] does, keeping each package `pinned` at
 /// the version, and for a git package the commit, it pins: what a lock pins
-/// already, which a build adds to rather than moves. A pin whose version is
-/// not one pins nothing.
+/// already, which a build adds to rather than moves. A pin a requirement has
+/// moved past, or whose version is not one, pins nothing.
 pub async fn resolve_pinned(
     manifest: &Manifest,
     pinned: &[LockedPackage],
@@ -251,6 +251,7 @@ async fn resolve_graph(
         OfflineDependencyProvider::new();
     let mut all_root_edges = root_edges;
     all_root_edges.extend(dev_edges);
+    crawl.keep_pins(&all_root_edges);
     if let Some(conflict) = crawl.git_pin_conflict(&all_root_edges) {
         return Err(conflict);
     }
@@ -459,23 +460,18 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         Ok(())
     }
 
-    /// List a package's candidate versions once, recording git SHAs. A pinned
-    /// package's one candidate is its pin.
+    /// List a package's candidate versions once, recording git SHAs. A pin is
+    /// a candidate at the commit it holds, listed or not.
     async fn ensure_versions(&mut self, id: &str) -> Result<(), ResolveError> {
         if self.versions.contains_key(id) {
             return Ok(());
         }
         let source = self.sources[id].clone();
-        let candidates = match (self.pins.get(id), source) {
-            (Some(pin), Fetch::Registry { .. }) => vec![(pin.version.clone(), None)],
-            (
-                Some(Pin {
-                    version,
-                    sha: Some(sha),
-                }),
-                Fetch::Git { .. },
-            ) => vec![(version.clone(), Some(sha.clone()))],
-            (None, Fetch::Registry { url, package }) => self
+        let pinned = self
+            .holdable_pin(id, &source)
+            .map(|pin| (pin.version.clone(), pin.sha.clone()));
+        let mut candidates = match source {
+            Fetch::Registry { url, package } => self
                 .provider
                 .list_registry_versions(&url, &package)
                 .await
@@ -483,15 +479,19 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 .into_iter()
                 .map(|version| (version, None))
                 .collect(),
-            (None | Some(Pin { sha: None, .. }), Fetch::Git { url, .. }) => self
+            Fetch::Git { url, .. } => self
                 .provider
                 .list_git_tags(&url)
                 .await
                 .map_err(ResolveError::Provider)?
                 .into_iter()
                 .map(|tag| (tag.version, Some(tag.sha)))
-                .collect(),
+                .collect::<Vec<_>>(),
         };
+        if let Some((version, sha)) = pinned {
+            candidates.retain(|(listed, _)| *listed != version);
+            candidates.push((version, sha));
+        }
         let mut versions = Vec::new();
         for (version, sha) in candidates {
             if let Some(sha) = sha {
@@ -504,6 +504,37 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         }
         self.versions.insert(id.to_string(), versions);
         Ok(())
+    }
+
+    /// What the lock pins `id`, from `source`, at: a registry version, or a git
+    /// version at the commit the lock names.
+    fn holdable_pin(&self, id: &str, source: &Fetch) -> Option<&Pin> {
+        let pin = self.pins.get(id)?;
+        match source {
+            Fetch::Registry { .. } => Some(pin),
+            Fetch::Git { .. } => pin.sha.is_some().then_some(pin),
+        }
+    }
+
+    /// Keep each pin every edge to its package admits, `edges` the roots'.
+    /// A pin some edge has moved past is a candidate like any other.
+    fn keep_pins(&mut self, edges: &[Edge]) {
+        let crawled = self
+            .data
+            .values()
+            .flat_map(BTreeMap::values)
+            .flat_map(|data| &data.edges);
+        let mut moved = BTreeSet::new();
+        for (id, want) in edges.iter().chain(crawled) {
+            if let (Want::Version(spec), Some(pin)) = (want, self.pins.get(id))
+                && !spec.matches(&pin.version)
+            {
+                moved.insert(id.clone());
+            }
+        }
+        for id in moved {
+            self.pins.remove(&id);
+        }
     }
 
     /// The candidate `git_ref` of the git package `id` names, recording its
@@ -642,15 +673,18 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     /// against the versions actually available.
     fn range(&self, id: &str, want: &Want) -> Ranges<Version> {
         match want {
-            Want::Version(spec) => self
-                .versions
-                .get(id)
-                .into_iter()
-                .flatten()
-                .filter(|v| spec.matches(v))
-                .cloned()
-                .map(Ranges::singleton)
-                .fold(Ranges::empty(), |acc, r| acc.union(&r)),
+            Want::Version(spec) => match self.holdable_pin(id, &self.sources[id]) {
+                Some(pin) => Ranges::singleton(pin.version.clone()),
+                None => self
+                    .versions
+                    .get(id)
+                    .into_iter()
+                    .flatten()
+                    .filter(|v| spec.matches(v))
+                    .cloned()
+                    .map(Ranges::singleton)
+                    .fold(Ranges::empty(), |acc, r| acc.union(&r)),
+            },
             Want::Ref(git_ref) => {
                 Ranges::singleton(self.refs[&(id.to_string(), git_ref.clone())].clone())
             }
@@ -1451,6 +1485,14 @@ json = { workspace = true }
                 "1.1.0"
             );
             assert_eq!(locked_version_of(&locked, X), ("0.1.0", Some("c1")));
+
+            // A pin the manifest moved past is resolved again.
+            let moved = root(r#""ns:a" = { version = "=1.0.0" }"#);
+            let locked = resolve_pinned(&moved, &pinned, &provider).await.unwrap();
+            assert_eq!(
+                locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
+                "1.0.0"
+            );
 
             let pinned = [pin("registry+https://wa.dev/ns:a", "1.0.0", None)];
             let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();

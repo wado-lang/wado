@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use wado_manifest::dependency::git_lock_id;
+use wado_manifest::dependency::{admits, git_lock_id};
 use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection, registry_url};
 
 use lexopt::Arg::Value;
@@ -819,11 +819,12 @@ async fn materialize_git_dependencies(
     root: &Path,
     lock: &RootLock,
 ) -> Result<(), String> {
+    lock.declare_git(root, manifest)?;
     let mut locked = lock.git_pins()?;
     let unpinned = manifest.dependencies.values().any(|dep| match &dep.source {
-        DependencySource::Git { url, directory, .. } => {
-            !locked.contains_key(&git_lock_id(url, directory.as_deref()))
-        }
+        DependencySource::Git { url, directory, .. } => locked
+            .get(&git_lock_id(url, directory.as_deref()))
+            .is_none_or(|(version, _)| !admits(&dep.source, version)),
         DependencySource::Path { .. }
         | DependencySource::Registry { .. }
         | DependencySource::Workspace => false,
