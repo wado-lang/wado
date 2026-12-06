@@ -54,7 +54,11 @@ use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleD
 use wado_lsp::host::discovery::{Disk, normalize_path, relative_path};
 use wado_manifest::{LOCK_FILENAME, registry_url};
 
-use crate::build_dep::{GENERATOR_WORLD_SEGMENT, parse_spec, resolve_generator_version};
+use crate::build_dep::{
+    GENERATOR_WORLD_SEGMENT, locked_version, parse_requirements, parse_spec,
+    resolve_generator_version,
+};
+use wado_manifest::dependency::registry_lock_id;
 use crate::cache::generator_path;
 use crate::compile::{KilnRun, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
@@ -975,8 +979,9 @@ impl CliGeneratorProvider {
     }
 
     /// Pick the concrete version: an explicit `@version` pin, then the
-    /// `wado.lock` pin, then a live registry listing against the requirement.
-    /// Errors when no source of a version is available.
+    /// `wado.lock` pin where it meets the requirement, then a live registry
+    /// listing against the requirement. Errors when no source of a version is
+    /// available.
     async fn resolve_version(
         &self,
         registry_url: &str,
@@ -984,23 +989,24 @@ impl CliGeneratorProvider {
         pin: Option<&str>,
         req: Option<&str>,
     ) -> Result<String, ProviderError> {
+        let unsupported = |message| ProviderError::Unsupported { message };
         if let Some(p) = pin {
             return Ok(p.to_string());
         }
-        if let Some(v) = self.registry.locked_versions.get(package) {
-            return Ok(v.clone());
+        let requirements = parse_requirements(package, req.as_slice()).map_err(unsupported)?;
+        let id = registry_lock_id(registry_url, package);
+        if let Some(v) = locked_version(&self.registry.locked_versions, &id, &requirements) {
+            return Ok(v);
         }
-        let Some(req) = req else {
-            return Err(ProviderError::Unsupported {
-                message: format!(
-                    "kiln: generator `{package}` has no version; add `@version` to the module, \
-                     an inline `version`, or a [build-dependencies] entry"
-                ),
-            });
-        };
-        resolve_generator_version(registry_url, package, req)
+        if req.is_none() {
+            return Err(unsupported(format!(
+                "kiln: generator `{package}` has no version; add `@version` to the module, \
+                 an inline `version`, or a [build-dependencies] entry"
+            )));
+        }
+        resolve_generator_version(registry_url, package, &requirements)
             .await
-            .map_err(|message| ProviderError::Unsupported { message })
+            .map_err(unsupported)
     }
 
     /// Resolve a registry alias (`None` → `default`) to its `oci://…` URL.

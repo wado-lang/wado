@@ -34,7 +34,7 @@ holds the rest of the invocation.
 | Field        | Required | Meaning                                                                                                                                                                                                                                                            |
 | ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `module`     | yes      | The generator: a `./` / `../` path to its source, or a `<namespace>:<name>[@<version>]` coordinate or `lib:<nick>` alias resolved against `[build-dependencies]`. A bare name is an error.                                                                         |
-| `version`    | no       | Exact version of a coordinate `module`, for a file with no `wado.toml`. An error beside a path `module`, or when the manifest declares the generator.                                                                                                              |
+| `version`    | no       | Version requirement of a coordinate `module`, as a `[build-dependencies]` entry writes one, for a file with no `wado.toml`. An error beside a path `module`, or when the manifest declares the generator.                                                                                                              |
 | `registry`   | no       | Registry of a coordinate `module` (`oci://<host>[/<prefix>]`), under the same conditions as `version`.                                                                                                                                                             |
 | `options`    | no       | Record literal whose shape matches the generator's `export struct Options`. See [Options](#options).                                                                                                                                                               |
 | `inputs`     | no       | Supplementary inputs the generator cannot discover from the primary alone, such as a sibling lexer grammar: each a `./` / `../` path, a URL or an exported file, or `{ path, type, integrity }`. A schema that refers to other files lists every one of them here. |
@@ -331,6 +331,11 @@ used only at build time and apart from the program's `[dependencies]`:
 
 A generator named by a relative path needs no entry. The path names its entry
 module directly.
+
+The members of a workspace run one version of a generator: the newest that
+meets every member's requirement of it, which the workspace's lock pins.
+Requirements no one version meets are an error. A pin that no longer meets a
+requirement is resolved again.
 
 A consumer whose generated code calls the generator's runtime library also lists
 the package under `[dependencies]` ([Runtime Libraries](#runtime-libraries)).

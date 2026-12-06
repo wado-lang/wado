@@ -113,13 +113,14 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     // hard failure that would leave the just-fetched `[dependencies]` orphaned.
     // The `wado.lock` pin is preferred over a live version listing.
     let locked = locked_generator_versions(&scope.dir, &Disk);
-    let mut generators = 0;
-    for (_, manifest) in &scope.packages {
-        match fetch_generators(manifest, &locked).await {
-            Ok(n) => generators += n,
-            Err(e) => eprintln!("warning: skipping build-dependency pre-fetch: {e}"),
+    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
+    let generators = match fetch_generators(&manifests, &locked).await {
+        Ok(n) => n,
+        Err(e) => {
+            eprintln!("warning: skipping build-dependency pre-fetch: {e}");
+            0
         }
-    }
+    };
 
     eprintln!("Fetched {} component(s)", count + generators);
     Ok(())
@@ -129,10 +130,10 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
 /// cache; returns the number pulled. Separated so `run` can treat a failure as a
 /// non-fatal warning.
 async fn fetch_generators(
-    manifest: &Manifest,
+    manifests: &[&Manifest],
     locked: &IndexMap<String, String>,
 ) -> Result<usize, String> {
-    let build_deps = resolve_build_dependencies(manifest, locked).await?;
+    let build_deps = resolve_build_dependencies(manifests, locked).await?;
     let generators = fetch_build_dependencies(&build_deps).await?;
     for dep in &build_deps {
         let path = generator_path(&dep.registry_url, &dep.coordinate, &dep.version)?;

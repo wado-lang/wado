@@ -71,24 +71,17 @@ async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
     let packages = resolve_scope(scope).await?;
     // Build-dependencies resolve fresh (empty lock) so a new published version
     // is picked up, then each is pinned with its integrity digest.
+    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
+    let resolved = resolve_build_dependencies(&manifests, &indexmap::IndexMap::new())
+        .await
+        .map_err(|e| format!("resolving build-dependencies: {e}"))?;
     let mut build_dependencies: Vec<LockedPackage> = Vec::new();
-    for (_, manifest) in &scope.packages {
-        let resolved = resolve_build_dependencies(manifest, &indexmap::IndexMap::new())
+    for dep in &resolved {
+        let integrity = dep
+            .integrity()
             .await
             .map_err(|e| format!("resolving build-dependencies: {e}"))?;
-        for dep in &resolved {
-            let integrity = dep
-                .integrity()
-                .await
-                .map_err(|e| format!("resolving build-dependencies: {e}"))?;
-            let locked = dep.locked_package(integrity);
-            if !build_dependencies
-                .iter()
-                .any(|b| b.id == locked.id && b.version == locked.version)
-            {
-                build_dependencies.push(locked);
-            }
-        }
+        build_dependencies.push(dep.locked_package(integrity));
     }
 
     // A remote pin is dropped: the next build records what it reads then, as
