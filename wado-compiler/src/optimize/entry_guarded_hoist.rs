@@ -26,7 +26,7 @@ use crate::nir_arena::{BlockId, Body, ExprId, ExprKind, NodeRef, Operand, StmtId
 use crate::nir_engine::{Engine, visit_every_body};
 use crate::nir_package::NirPackage;
 use crate::parallel::Executor;
-use crate::tir::{ResolvedType, TypeId};
+use crate::tir::TypeId;
 use crate::type_table::TypeTable;
 
 use super::arena_query::{
@@ -59,7 +59,7 @@ pub(super) fn hoist_entry_guarded_reads(
         value: project.builtin_func_id("array_get_value"),
         ref_mut: project.builtin_func_id("array_get_ref_mut"),
     };
-    if reads.value.is_none() {
+    if reads.value.is_none() && reads.ref_mut.is_none() {
         return false;
     }
     let type_table = project.type_table.borrow();
@@ -91,7 +91,7 @@ fn hoist_from_loop(
     let Some(exit_when) = entry_test(body, test, types) else {
         return false;
     };
-    let Some(slot) = first_effect(body, rest, reads, types) else {
+    let Some(slot) = first_read(body, rest, reads, types) else {
         return false;
     };
     if !fixed_at(engine, reads, slot.array, loop_stmt)
@@ -104,7 +104,7 @@ fn hoist_from_loop(
     else {
         return false;
     };
-    if slot_may_change(body, effects, reads, types, loop_body, array_key) {
+    if slot_may_change(body, effects, reads, loop_body, array_key) {
         return false;
     }
 
@@ -125,18 +125,8 @@ fn hoist_from_loop(
         }
         ControlFlow::Continue(true)
     });
-    // A reference to a struct element is the element itself, so it serves the
-    // value reads too; any other element is held by value.
-    let by_ref = ref_mut_reads
-        .first()
-        .copied()
-        .filter(|&e| heap_element(types, body.exprs[e].type_id));
-    // A slot nothing replaces is read by value or through a struct element's
-    // reference; a reference to any other element would be a store.
-    assert!(
-        by_ref.is_some() || ref_mut_reads.is_empty(),
-        "a reference to a slot nothing replaces is to a struct element"
-    );
+    // A reference to an in-place element serves the value reads too.
+    let by_ref = ref_mut_reads.first().copied();
     let model = by_ref.unwrap_or_else(|| value_reads[0]);
     let held_type = body.exprs[model].type_id;
     let span = body.exprs[model].span;
@@ -175,10 +165,7 @@ fn hoist_from_loop(
         },
         span,
     );
-    let exit_when = match exit_when {
-        Operand::Value(_) => exit_when,
-        Operand::Expr(e) => engine.clone_expr(e).into(),
-    };
+    let exit_when = engine.clone_operand(exit_when);
     let skipped = engine.alloc_block(Vec::new(), span);
     let runs = engine.alloc_block(Vec::new(), span);
     let guard = engine.alloc_stmt(
@@ -277,7 +264,7 @@ impl Step {
 
 /// The element read `stmts` perform first, when they perform it before
 /// anything that can be seen or can trap.
-fn first_effect(
+fn first_read(
     body: &Body,
     stmts: &[StmtId],
     reads: ElementReads,
@@ -356,21 +343,13 @@ fn element_read(body: &Body, e: ExprId, reads: ElementReads) -> Option<Slot> {
     })
 }
 
-/// Whether an element of `ty`, a reference to one, is a heap object: a write
-/// through such a reference changes the element and never the slot.
-fn heap_element(types: &TypeTable, ty: TypeId) -> bool {
-    matches!(
-        types.get_pruned(types.peel_refs(ty)),
-        Some(ResolvedType::Struct { .. } | ResolvedType::Tuple(_))
-    )
-}
-
-/// Whether anything in the loop may store into an array of `array_key`.
+/// Whether anything in the loop may store into an array of `array_key`. A
+/// reference `array_get_ref_mut` hands out is to a `RefMut` element, mutated
+/// in place, so a write through it changes the element and never the slot.
 fn slot_may_change(
     body: &Body,
     effects: &HeapEffects,
     reads: ElementReads,
-    types: &TypeTable,
     loop_body: BlockId,
     array_key: TypeId,
 ) -> bool {
@@ -379,12 +358,7 @@ fn slot_may_change(
             return ControlFlow::Continue(true);
         };
         let stores = match &body.exprs[e].kind {
-            ExprKind::Call { func_id, .. }
-                if Some(*func_id) == reads.ref_mut
-                    && heap_element(types, body.exprs[e].type_id) =>
-            {
-                false
-            }
+            ExprKind::Call { func_id, .. } if Some(*func_id) == reads.ref_mut => false,
             ExprKind::Call { .. } | ExprKind::IndirectCall { .. } => {
                 effects.call_may_write(body, e, array_key)
             }

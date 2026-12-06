@@ -1572,6 +1572,12 @@ impl<'a> Engine<'a> {
         SubtreeCopy::clone_expr(self, id)
     }
 
+    /// [`Engine::clone_expr`] of a skeleton operand; a promoted value is
+    /// immutable and serves both uses as it is.
+    pub fn clone_operand(&mut self, op: Operand) -> Operand {
+        SubtreeCopy::clone_operand(self, op)
+    }
+
     /// Deep-copy the block subtree rooted at `id` into fresh arena nodes,
     /// returning the new root. Every nested node goes through the engine's
     /// `alloc_*`, so the new subtree is fully registered in the parent map and

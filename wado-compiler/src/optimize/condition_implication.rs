@@ -2935,13 +2935,8 @@ fn guarded_read_floor(engine: &Engine, binds: &Binds, var: u32, at: StmtId) -> O
     let (gvar, 0, _, NirBinaryOp::Lt) = break_guard_cmp(engine, binds, gcond)? else {
         return None;
     };
-    let stmts = &engine.body.blocks[head].stmts;
-    let position = |s| stmts.iter().position(|&t| t == s);
-    let at_idx = position(at)?;
-    let before_write = first_write(engine, head, var)
-        .and_then(position)
-        .is_none_or(|write| at_idx < write);
-    if gvar != var || at_idx < guard_idx || !before_write {
+    let at_idx = position_before_write(engine, head, at, var)?;
+    if gvar != var || at_idx < guard_idx {
         return None;
     }
     let Some(NodeRef::Block(parent)) = engine.parent_of(NodeRef::Stmt(loop_stmt)) else {
@@ -3020,14 +3015,22 @@ fn first_write(engine: &Engine, block: BlockId, var: u32) -> Option<StmtId> {
 /// Whether `local`'s `let` is one of `block`'s statements ahead of its first
 /// write to `var`.
 fn is_let_before_write(engine: &Engine, block: BlockId, local: u32, var: u32) -> bool {
+    engine
+        .local_def(local)
+        .and_then(|def| position_before_write(engine, block, def, var))
+        .is_some()
+}
+
+/// Where `stmt` stands among `block`'s statements, when it is one of them ahead
+/// of the first that writes `var`.
+fn position_before_write(engine: &Engine, block: BlockId, stmt: StmtId, var: u32) -> Option<usize> {
     let stmts = &engine.body.blocks[block].stmts;
     let position = |s| stmts.iter().position(|&t| t == s);
-    let Some(def) = engine.local_def(local).and_then(position) else {
-        return false;
-    };
+    let at = position(stmt)?;
     first_write(engine, block, var)
         .and_then(position)
-        .is_none_or(|write| def < write)
+        .is_none_or(|write| at < write)
+        .then_some(at)
 }
 
 /// The operand `block` writes to `var` when exactly one of its own statements
