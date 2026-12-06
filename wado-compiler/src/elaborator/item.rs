@@ -2070,9 +2070,9 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
         }
     }
 
-    /// Record what reify reads to emit `func`, a body `trait_decl` declares,
-    /// in the trait's frame. Its declaration attributes are checked here, once
-    /// for every impl and outside the body, whose faults they are not.
+    /// Record what reify reads to emit `func`, a trait's default body, in the
+    /// trait's frame. Its declaration attributes are checked here, once for
+    /// every impl and outside the body, whose faults they are not.
     fn record_trait_body(&mut self, func: &Function, frame: TraitBodyFrame) {
         self.record_declared_attrs(func, &frame.param_types, frame.return_type);
         let types = &mut self.sem.types;
