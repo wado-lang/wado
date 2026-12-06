@@ -1027,9 +1027,57 @@ The steps, in order:
   extended temporaries there, and port the affine move check to read them.
   `assert` asks the operand's TIR. The step deletes both AST ownership walks,
   `ownership::body_modes` and `ownership::expr_modes`, the
-  `ownership::BodyFacts` reader they share, and the move check's AST walk. It
-  first writes down what a place is (a local, a field path, a cast, a
-  dereference, a borrow) and the order each sugar evaluates its operands in.
+  `ownership::BodyFacts` reader they share, reify's own `handed_on` marks, and
+  the move check's AST walk. The checks on a declaration rather than a body
+  (`affine` declared or not, `Drop` on a copyable type, an affine type
+  implementing an unmarked trait) read no sugar and stay where they are.
+
+  The guarantee: one pass over a body's TIR decides every read that moves and
+  every temporary a `let` keeps borrowed, for the source's places and the
+  locals reify binds alike. Drop elaboration and the move check read only its
+  marks. The emitted code is the same, so the WIR goldens do not move, and the
+  move check reports what the AST walk did, at the same positions. It rests on
+  these:
+  - A place is a local, a capture or a global, read whole or down a path of
+    field reads. A tuple's `t[0]` is already its field `t.0` in TIR. A
+    dereference reads the referent, which no move may leave, and so does a
+    field path through a reference. An element read by `Index` is in the
+    container and moves nowhere. A cast and a spread convert for free, so their
+    operand takes the position the cast stands in. A borrow `&p` or `&mut p`
+    references the place.
+  - Each TIR node gives its operands the mode `ownership::positions` gives the
+    source operand it stands for, in the order the source evaluates them. A
+    position with a stated type reborrows a `&mut` rather than moving it.
+    TIR does not tell an annotated `let`, which reborrows, from an unannotated
+    one, which moves the `&mut`; reify records the difference on the `let`.
+  - Each node reify synthesizes for a sugar reads its operands in the modes the
+    sugar's source operands have, and a local it binds moves exactly where the
+    value it holds moved before. The sugars are `for-of` (by iterator, in
+    place, by index, over a tuple, over a pack, over `!`), `?`, a template's
+    and a tagged template's holes (already borrowed where they are affine),
+    `assert`, `matches`, a comparison chain, a compound assignment, a `let`
+    chain in `if` and `while`, `let ... else`, a destructuring assignment and
+    its fallback, `..base`, a range, a tuple comprehension, `unchecked`, and a
+    parameter default or `contract` clause spliced into its frame.
+  - The facts the AST walk read by `AstId` come from the TIR node: a call's
+    receiver mode, whether it takes `&mut self`, where a borrow it is handed
+    may reach (`Semantics::borrow_reaches`), and the reference a by-value
+    `self` is read out of from its `FunctionRef`; a pattern's destructured
+    type from its node's type; a falling-back destructuring assignment by its
+    span.
+  - A diagnostic is reported at the span of the source node the TIR node
+    stands for: an identifier's for a local read, the whole expression's for a
+    field path, the receiver's for a call.
+  - The check reads the bodies the AST walk read and no others: each function,
+    method, test, interface or resource default, closure, and trait default
+    body, read in the trait's own copy and not in an impl's replay. A tuple
+    `for-of` body is read once per element, and a diagnostic two elements
+    raise at one position is reported once. Code past a diverging statement
+    is checked from the state where control left, and reaches nothing.
+  - A body reify skipped as faulted has no TIR, so the check reports nothing in
+    it. The compile pipeline never reaches the check past such a body; the
+    language service reports the walk's own errors there and no move error.
+
   It is the first to read a trait's copy, which declares only the method's own
   type parameters, not the trait's or its `Self`, and shares its `DefId` with
   each impl's replay. The step settles both before the check reads it.
