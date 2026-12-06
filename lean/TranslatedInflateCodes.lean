@@ -1,7 +1,10 @@
 import TranslatedInflateSymbol
 
 /-!
-# `inflate_codes`, as `wado lean` translates it, is the spec's `codes`
+# A pass of `inflate_codes` past `inflate_fast` reads one of the spec's symbols
+
+Also the state both passes start from: the tables (`Codes`) and the output
+(`Outp`).
 -/
 
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateOutput TranslatedInflateSymbol
@@ -157,15 +160,6 @@ theorem reserve_yields (o : Output) (cap l n F : Nat) (H : Mem → Prop) (hcap :
 
 theorem symbol_room : «core:zlib/SYMBOL_ROOM» = pure (Int32.ofNat 273) := rfl
 
-/-- The bits of an entry's operation the decoder tests. -/
-theorem op_tests : ∀ o, o < 256 →
-    (Int32.ofNat o == Int32.ofNat 0) = (o == 0) ∧
-    ((Int32.ofNat o &&& Int32.ofNat 16) == Int32.ofNat 0) = (o &&& 16 == 0) ∧
-    ((Int32.ofNat o &&& Int32.ofNat 32) == Int32.ofNat 0) = (o &&& 32 == 0) ∧
-    ((Int32.ofNat o &&& Int32.ofNat 64) == Int32.ofNat 0) = (o &&& 64 == 0) ∧
-    (Int32.ofNat o &&& Int32.ofNat 15) = Int32.ofNat (o &&& 15) := by
-  decide +kernel
-
 /-! ## The state a pass runs from -/
 
 open TranslatedInflateDecode TranslatedInflateTableHuffman TranslatedInflateTableMain in
@@ -218,7 +212,6 @@ structure Outp (o : Output) (P cap s mx w : Nat) (Fr : Mem → Prop) : Prop wher
 def outAt (o : Output) (n : Nat) : Output := { o with len := Int32.ofNat n }
 
 @[simp] theorem outAt_len (o : Output) (n : Nat) : (outAt o n).len = Int32.ofNat n := rfl
-@[simp] theorem outAt_outAt (o : Output) (m n : Nat) : outAt (outAt o m) n = outAt o n := rfl
 
 /-- What a pass reading one symbol leaves, by what the spec's `symbol` does. -/
 def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (s mx P cap : Nat)
@@ -232,8 +225,6 @@ def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (
       r = .done 1 (seek st data pos' b', outAt o (s + out.size), .Ok) ∧ Outs P cap s out Fr mem
   | .error _, r, _ => ∃ x e, r = .done 1 x ∧ x.2.2 = .Err e
 
-@[simp] theorem seek_codes (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
-    (seek st data pos b).codes = st.codes := rfl
 @[simp] theorem seek_lencode_off (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
     (seek st data pos b).lencode_off = st.lencode_off := rfl
 @[simp] theorem seek_lenbits (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
@@ -242,16 +233,13 @@ def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (
     (seek st data pos b).distcode_off = st.distcode_off := rfl
 @[simp] theorem seek_distbits (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
     (seek st data pos b).distbits = st.distbits := rfl
-@[simp] theorem seek_seek (st : TranslatedInflateBits.State) (data : ByteArray) (p b q c : Nat) :
-    seek (seek st data p b) data q c = seek st data q c := rfl
 
-/-- The bits a decode leaves held, from `b` held, for a code of `L` bits. -/
-def afterDecode (b L : Nat) : Nat := b + 8 * ((L - b + 7) / 8) - L
-
+/-- What a decode of a code of `L` bits leaves held, from `b` held. -/
 theorem fits_after {data : ByteArray} {pos b L : Nat} (hf : Fits data pos b) (hb : b < 40) (hL : 1 ≤ L)
-    (hin : pos + L ≤ data.size * 8) : Fits data (pos + L) (afterDecode b L) ∧ afterDecode b L < 40 := by
+    (hin : pos + L ≤ data.size * 8) :
+    Fits data (pos + L) (b + 8 * ((L - b + 7) / 8) - L) ∧ b + 8 * ((L - b + 7) / 8) - L < 40 := by
   obtain ⟨h1, h2, h3, h4⟩ := hf
-  simp only [Fits, afterDecode]
+  simp only [Fits]
   omega
 
 /-- What `need_bits` of a few bits leaves held, where the input has them. -/
@@ -312,7 +300,6 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     have hpL : pos + lt.lens[v]! ≤ data.size * 8 := by omega
     generalize lt.lens[v]! = L at hd hL1 hL15 hin hpL ⊢
     obtain ⟨hf1, hb1⟩ := fits_after hf hb hL1 hpL
-    simp only [afterDecode] at hf1 hb1
     generalize b + 8 * ((L - b + 7) / 8) - L = b1 at hf1 hb1 ⊢
     by_cases hlit : v < 256
     · have hse : symEnt 1 v = (0, v) := by simp [symEnt, hlit]
@@ -422,7 +409,6 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         have hpD : pos + L + row.extra + dt.lens[d]! ≤ data.size * 8 := by omega
         generalize dt.lens[d]! = L2 at hdd hD1 hD15 hdin hpD ⊢
         obtain ⟨hf4, hb4⟩ := fits_after hf3 (by omega) hD1 hpD
-        simp only [afterDecode] at hf4 hb4
         generalize b2 - row.extra + 8 * ((L2 - (b2 - row.extra) + 7) / 8) - L2 = b4 at hf4 hb4 ⊢
         by_cases hd30 : d < 30
         · simp only [hd30, ↓reduceIte]

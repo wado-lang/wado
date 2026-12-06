@@ -168,10 +168,6 @@ theorem Runs.reaches {F : Nat} {m : M α} {a : α} {P Q : Mem → Prop} (h : Run
   obtain ⟨mem', e, hq⟩ := h mem hm
   exact ⟨a, mem', e, rfl, hq⟩
 
-theorem Reaches.pure (F : Nat) (a : α) (P : Mem → Prop) :
-    Reaches F (Pure.pure a : M α) P (fun b mem => b = a ∧ P mem) :=
-  (Runs.pure F a P).reaches
-
 theorem Reaches.bind_runs {F : Nat} {m : M α} {f : α → M β} {a : α} {P Q : Mem → Prop} {S : β → Mem → Prop}
     (h1 : Runs F m a P Q) (h2 : Reaches F (f a) Q S) : Reaches F (m >>= f) P S :=
   Reaches.bind h1.reaches fun _ mem h => by obtain ⟨rfl, hq⟩ := h; exact h2 mem hq
