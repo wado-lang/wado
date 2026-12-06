@@ -244,6 +244,27 @@ theorem Complete.kraft {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arr
   have : ((2 ^ L : Nat) : Int) = (2 : Int) ^ L := by simp
   omega
 
+/-- The table ends within the bound `inflate_table` asserts. -/
+theorem Complete.used_le {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16}
+    (h : Complete ct R0 la lo n wa0) (ts : Nat) :
+    (run (paramsOf ct R0 ts (cntOf la lo n) (workArr la lo (cntOf la lo n) wa0 n)) (cntOf la lo n)
+      (offOf (cntOf la lo n) 16)).used ≤ enoughOf ct := by
+  have hc16 := cnt_high la lo n h.hl16
+  have hE := enough_ok ct R0 n _ (offOf_cnt_le la lo n 16) h.hpos hc16 h.hok h.hzero h.hcall
+  have hpos := h.hpos
+  obtain ⟨n', hn'⟩ : ∃ n', offOf (cntOf la lo n) 16 = n' + 1 := ⟨offOf (cntOf la lo n) 16 - 1, by omega⟩
+  have hcodes := blk_codes (cntOf la lo n) (n' + 1) hn'.symm (by omega) hc16 h.hok h.hzero
+    (entOf (workArr la lo (cntOf la lo n) wa0 n) (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.1
+      (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.2 (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).1)
+    (rootOf R0 (cntOf la lo n)) ts
+  have hfull : seqCode (blk (cntOf la lo n)) n' + 1 = 2 ^ down (cntOf la lo n) 15 := by simpa using hcodes.2
+  have hR0' : blk (cntOf la lo n) 0 ≤ rootOf R0 (cntOf la lo n) := by simp only [rootOf]; omega
+  have hRle := h.root_le
+  rw [hn'] at hE ⊢
+  exact Nat.le_trans (TranslatedInflateTableLoop.run_used_le hcodes.1 hfull hR0'
+    (Nat.lt_of_le_of_lt hRle (by decide)) (cntOf la lo n)
+    (blk_rem (cntOf la lo n) (n' + 1) hn'.symm hc16) (n' + 1) (Nat.le_refl _)) hE
+
 /-! ## Decoding -/
 
 /-- A pass of `decode`'s loop with `m` bits held, by the entry of `L` bits the
