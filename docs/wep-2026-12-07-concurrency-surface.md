@@ -348,13 +348,21 @@ Each of these follows from that:
   field of the `AsyncCall` that `MonotonicClock::wait_for` returns. A function
   handed the value declares the resources itself.
 
+### A drop may wait
+
+A drop is ambient by the base rules, and `Drop::drop` is `#[ambient(_)]`, so
+dropping an in-flight call or copy still cancels it and waits for the cancel to
+settle, demanding nothing. Cancellation is cooperative, so that wait has no
+bound.
+
+The alternatives were dearer. A drop that started an asynchronous cancel and
+returned would leave the subtask and its buffer to be reclaimed later, since
+`subtask.drop` traps until the resolution is delivered. Refusing an implicit
+drop of an in-flight value would need a type that must be consumed, which Wado
+does not have.
+
 ## Open questions
 
-- A drop is ambient by the base rules, and `Drop::drop` is
-  `#[ambient(_)]`. Dropping an in-flight call or copy cancels it, and a
-  synchronous cancel blocks until the callee or the other end settles, so a
-  drop waits without demanding anything. Whether a drop may wait, and what it
-  does in place of a cancel where it may not.
 - Whether a set owns its members, or the program keeps them and the set only
   watches.
 - How a program waits on values of different kinds at once.
