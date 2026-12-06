@@ -388,8 +388,11 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
         assert counts.hosted > 0, "a step of one token computes on the host the experts the pools lack";
         for let [k, ran] of runs.into_iter().enumerate() {
             let fetched = typed::<WebGpuBackend, f32, Untyped>(&gpu, &ran);
+            // Only a step of one token leaves experts to the host, whose
+            // 8-bit activations the harness holds to a bound of their own.
+            let kind = if cases::STACKED_RUNS[k].0 == 1 { "hosted" } else { "fetched" };
             println(
-                `experts fetched ${stacking}, run ${k} ${apart(&mut gpu, &fetched, &typed::<Cpu, f32, Untyped>(
+                `experts ${kind} ${stacking}, run ${k} ${apart(&mut gpu, &fetched, &typed::<Cpu, f32, Untyped>(
                     cpu,
                     &resident[k],
                 ))}`,
