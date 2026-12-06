@@ -567,7 +567,7 @@ pub(crate) async fn attach_manifest_and_component_deps(
     tier: Acquisition,
 ) -> Result<FilesystemCompilerHost, String> {
     let run = base_host.run_cache();
-    let index = manifest_and_component_index(project, base_path, sources, tier, &*run).await?;
+    let index = manifest_and_component_index(project, base_path, sources, tier, &run).await?;
     Ok(base_host.with_dependency_index(index).acquiring(tier))
 }
 
