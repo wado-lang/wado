@@ -29,6 +29,40 @@ fn clamped(x: i32) -> u8 {
     return b;
 }
 
+// `!(a && b)` exits where either fails, so each holds past it.
+#[inline("never")]
+fn negated(v: i32) -> i8 {
+    if !(v >= -128 && v <= 127) {
+        return 0;
+    }
+    return v as i8;
+}
+
+// The mask, not a guard, holds the value in range.
+#[inline("never")]
+fn masked(m: i32) -> i8 {
+    return (m & 0x7f) as i8;
+}
+
+#[inline("never")]
+fn ascii(c: char) -> u8 {
+    if c < '\u{80}' {
+        return c as u8;
+    }
+    return 0;
+}
+
+// The loop's counter stays below its bound inside the loop.
+#[inline("never")]
+fn counted(k: i32) -> i8 {
+    for let i of 0..<100 {
+        if builtin::black_box(i) == k {
+            return i as i8;
+        }
+    }
+    return -1;
+}
+
 #[inline("never")]
 fn unproven(arg: u64) -> u8 {
     if arg <= 0x1ff {
@@ -41,18 +75,24 @@ export fn run() with Stdout {
     println(`${proven(builtin::black_box(0xab))}`);
     println(`${proven_signed(builtin::black_box(-5))}`);
     println(`${clamped(builtin::black_box(200))}`);
+    println(`${negated(builtin::black_box(-7))} ${masked(builtin::black_box(0x1ff))}`);
+    println(`${ascii(builtin::black_box('a'))} ${counted(builtin::black_box(42))}`);
     println(`${unproven(builtin::black_box(0x1ab))}`);
 }
 
 __DATA__
 {
-    "stdout": "171\n-5\n200\n171\n",
+    "stdout": "171\n-5\n200\n-7 127\n97 42\n171\n",
     "wir_pass": {"O2": ["nir/exact_narrowing"]},
     "wir_lines": {
         "O2": [
             {"contains": ["return builtin::i32_wrap_i64(arg);"], "count": 1},
             {"contains": ["return x;"], "count": 1},
             {"contains": ["return select u8(x <=u 255, x, 255);"], "count": 1},
+            {"contains": ["return v;"], "count": 1},
+            {"contains": ["return m & 127;"], "count": 1},
+            {"contains": ["return c;"], "count": 1},
+            {"contains": ["return current;"], "count": 1},
             {"contains": ["return builtin::i32_wrap_i64(arg) & 255;"], "count": 1}
         ]
     }

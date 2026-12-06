@@ -350,7 +350,6 @@ pub(super) fn run_peephole(instrs: &mut [WirInstr], null: &Nullability, types: &
         });
         changed |= rewrite_everywhere(instrs, &mut try_fold_branchless_increment);
         changed |= rewrite_everywhere(instrs, &mut try_drop_mask);
-        changed |= rewrite_everywhere(instrs, &mut |instr| try_drop_store_mask(instr, types));
         changed |= rewrite_everywhere(instrs, &mut try_fold_rotate);
         changed |= rewrite_everywhere(instrs, &mut try_fold_vector_const);
         changed |= rewrite_everywhere(instrs, &mut try_fold_sign_extension);
@@ -1261,38 +1260,6 @@ fn try_drop_mask(instr: &mut WirInstr) -> bool {
     }
     *instr = std::mem::replace(value_box.as_mut(), WirInstr::Nop);
     true
-}
-
-/// Remove an `x & mask` stored into packed storage whose width the mask keeps
-/// whole: an 8- or 16-bit array element, struct field or memory store stores
-/// only the low bits, so the mask cannot change what is stored.
-fn try_drop_store_mask(instr: &mut WirInstr, types: &[WirTypeDef]) -> bool {
-    let (storage, value) = match instr {
-        WirInstr::I32Store8 { value, .. } => return drop_low_bits_masks(value, 8),
-        WirInstr::I32Store16 { value, .. } => return drop_low_bits_masks(value, 16),
-        WirInstr::ArraySet { type_id, value, .. } => {
-            let WirTypeDef::Array(arr) = &types[type_id.index() as usize] else {
-                panic!("array.set names a non-array type");
-            };
-            (&arr.element_type, value)
-        }
-        WirInstr::StructSet {
-            type_id,
-            field_name,
-            value,
-            ..
-        } => {
-            let WirTypeDef::Struct(def) = &types[type_id.index() as usize] else {
-                panic!("struct.set names a non-struct type");
-            };
-            (&def.field(field_name).ty, value)
-        }
-        _ => return false,
-    };
-    let Some(width) = storage.packed_bits() else {
-        return false;
-    };
-    drop_low_bits_masks(value, width)
 }
 
 /// If `v` has the form `2^n - 1` with `1 <= n <= 31`, return `n`.

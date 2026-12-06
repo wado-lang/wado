@@ -3084,7 +3084,7 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
                     $cse_533 = 96;
                     work_sym = 0;
                 }
-                work_sym = (($cse_533 & 255) | (($cse_520 & 255) << 8)) | ((work_sym & 65535) << 16);
+                work_sym = (($cse_533 & 255) | (($cse_520 & 255) << 8)) | (work_sym << 16);
                 $cse_520 = 1 << $cse_520;
                 $cse_533 = local.tee $cse_521(1 << $cse_501);
                 $licm_arith_505 = value_183 >>u drop_val;
@@ -3165,7 +3165,7 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
                     }
                     low = $cse_520;
                     $cse_520 = table_start + low;
-                    work_sym = (($cse_501 & 255) | $licm_arith_519) | (((value_275 - table_start) & 65535) << 16);
+                    work_sym = (($cse_501 & 255) | $licm_arith_519) | ((value_275 - table_start) << 16);
                     if @unlikely($cse_520 >=u $mv$table$len) {
                         cold_path;
                         "core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"($cse_520, $mv$table$len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:718"), used: 13 });
@@ -3206,7 +3206,7 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
                     $cse_533 = 96;
                     work_sym = 0;
                 }
-                work_sym = (($cse_533 & 255) | (($cse_520 & 255) << 8)) | ((work_sym & 65535) << 16);
+                work_sym = (($cse_533 & 255) | (($cse_520 & 255) << 8)) | (work_sym << 16);
                 $cse_520 = 1 << $cse_520;
                 $cse_533 = local.tee $cse_521(1 << $cse_501);
                 $licm_arith_505 = value_183 >>u drop_val;
@@ -3287,7 +3287,7 @@ fn "core:zlib/inflate_table"(codetype, $mv$lens$repr, $mv$lens$used, lens_offset
                     }
                     low = $cse_520;
                     $cse_520 = table_start + low;
-                    work_sym = (($cse_501 & 255) | $licm_arith_519) | (((value_275 - table_start) & 65535) << 16);
+                    work_sym = (($cse_501 & 255) | $licm_arith_519) | ((value_275 - table_start) << 16);
                     if @unlikely($cse_520 >=u $mv$table$len) {
                         cold_path;
                         "core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$contract_report0"($cse_520, $mv$table$len, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:718"), used: 13 });
@@ -7811,7 +7811,7 @@ fn "core:zlib/deflate_lowered$unchecked$dae[level]"($mv$input$repr, $mv$input$us
                         $licm_ptr_411 = best_dist_26;
                         strategy = strategy + 1;
                     } else {
-                        $licm_ptr_411 = (((257 + $licm_len_409) - 3) & 65535) | (($licm_ptr_411 & 65535) << 16);
+                        $licm_ptr_411 = (((257 + $licm_len_409) - 3) & 65535) | ($licm_ptr_411 << 16);
                         if @unlikely($v_3_61 >= builtin::array_len($sroa_tokens_repr_736)) {
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $mv_arg_2(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_tokens_repr_736, used: $v_3_61 }));
@@ -7833,7 +7833,7 @@ fn "core:zlib/deflate_lowered$unchecked$dae[level]"($mv$input$repr, $mv$input$us
                         $licm_ptr_411 = best_dist_26;
                         strategy = strategy + 1;
                     } else {
-                        $licm_len_409 = (((257 + best_len_25) - 3) & 65535) | ((best_dist_26 & 65535) << 16);
+                        $licm_len_409 = (((257 + best_len_25) - 3) & 65535) | (best_dist_26 << 16);
                         if @unlikely($v_3_61 >= builtin::array_len($sroa_tokens_repr_736)) {
                             cold_path;
                             "core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow"(local.tee $mv_arg_2(struct.new "core:prelude/list.wado//List<i32>" { repr: $sroa_tokens_repr_736, used: $v_3_61 }));
