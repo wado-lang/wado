@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use wado_manifest::cache::INTEGRITY_FILE;
 use wado_manifest::dependency::{
     RegistryComponentNeed, admits, best_matching_version, git_lock_id, git_pins,
-    registry_component_needs_locked, registry_lock_id, registry_pins as locked_registry_pins,
+    registry_component_needs_locked, registry_lock_id,
 };
 use wado_manifest::workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME, workspace_governs};
 use wado_manifest::{
@@ -402,8 +402,8 @@ pub fn registry_component_needs(
 ///
 /// # Errors
 ///
-/// The reason the lock cannot be read, or a cached version another than the
-/// build resolved before.
+/// The reason the lock cannot be read, or a cached version that differs from
+/// one the build resolved before.
 fn pinned_registry_versions(
     manifest: &Manifest,
     lock: &RootLock,
@@ -417,13 +417,17 @@ fn pinned_registry_versions(
     Ok(pins)
 }
 
-/// `lock id -> version` for every package of `pinned` the manifest still
-/// admits: a pin the manifest has moved past pins nothing.
+/// `lock id -> version` for every package of `pinned`, a later one replacing
+/// an earlier, that the manifest still admits: a pin the manifest has moved
+/// past pins nothing.
 fn admitted_registry_pins(
     manifest: &Manifest,
     pinned: &[LockedPackage],
 ) -> BTreeMap<String, String> {
-    let mut locked = locked_registry_pins(pinned);
+    let mut locked: BTreeMap<String, String> = pinned
+        .iter()
+        .map(|p| (p.id.clone(), p.version.clone()))
+        .collect();
     for dep in manifest.dependencies.values() {
         if let DependencySource::Registry {
             registry, package, ..

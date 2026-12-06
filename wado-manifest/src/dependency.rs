@@ -246,15 +246,6 @@ pub fn admits(source: &DependencySource, version: &str) -> bool {
     }
 }
 
-/// `lock id -> version` for every package of `packages`, a later one replacing
-/// an earlier. Keyed by the full id so distinct registries never collide.
-pub fn registry_pins(packages: &[LockedPackage]) -> std::collections::BTreeMap<String, String> {
-    packages
-        .iter()
-        .map(|pkg| (pkg.id.clone(), pkg.version.clone()))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
