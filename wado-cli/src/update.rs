@@ -139,18 +139,20 @@ impl Section {
             Self::BuildDependencies => &mut lock.build_dependencies,
         }
     }
+}
 
-    /// Whether `held` pins something other than `pin` does.
-    fn moved(self, held: &LockedPackage, pin: &LockedPackage) -> bool {
-        match self {
-            Self::Packages => {
-                (&held.version, &held.resolved_ref, &held.git_ref)
-                    != (&pin.version, &pin.resolved_ref, &pin.git_ref)
-            }
-            Self::BuildDependencies => {
-                (&held.version, &held.integrity) != (&pin.version, &pin.integrity)
-            }
-        }
+/// Whether `held` pins something other than `pin` does: another version,
+/// commit, ref or digest.
+fn pins_otherwise(held: &LockedPackage, pin: &LockedPackage) -> bool {
+    (&held.version, &held.resolved_ref, &held.git_ref, &held.integrity)
+        != (&pin.version, &pin.resolved_ref, &pin.git_ref, &pin.integrity)
+}
+
+/// What `pin` holds, for an error: its version and its commit or digest.
+fn pin_label(pin: &LockedPackage) -> String {
+    match pin.resolved_ref.as_ref().or(pin.integrity.as_ref()) {
+        Some(exact) => format!("{} ({exact})", pin.version),
+        None => pin.version.clone(),
     }
 }
 
@@ -188,18 +190,18 @@ fn record_pins(
                 added.push(pin.clone());
                 held.push(pin);
             }
-            Some(held) if section.moved(held, &pin) => {
+            Some(held) if pins_otherwise(held, &pin) => {
                 let pinned_since = read
                     .iter()
                     .find(|p| p.id == pin.id)
-                    .is_none_or(|was| section.moved(was, held));
+                    .is_none_or(|was| pins_otherwise(was, held));
                 if pinned_since {
                     return Err(format!(
                         "{}: another build pinned {} at {} while this one took {}; build again",
                         path.display(),
                         pin.id,
-                        held.version,
-                        pin.version
+                        pin_label(held),
+                        pin_label(&pin)
                     ));
                 }
                 moved.push(pin.clone());
@@ -560,6 +562,27 @@ mod tests {
         assert!(err.contains("another build pinned"), "{err}");
         let lock = fs::read_to_string(tmp.path().join(LOCK_FILENAME)).unwrap();
         assert!(lock.contains("sha256:one"), "{lock}");
+    }
+
+    #[test]
+    fn a_package_pinned_since_at_another_digest_of_its_version_is_not_overwritten() {
+        let tmp = package_pinning_gale("^1.0.0");
+        let path = tmp.path().join(LOCK_FILENAME);
+        let mut lock: LockFile = fs::read_to_string(&path).unwrap().parse().unwrap();
+        lock.packages.push(gale_pin("1.0.0", "sha256:one"));
+        fs::write(&path, lock.to_toml()).unwrap();
+        let err = record_pins(
+            tmp.path(),
+            &RunCache::new(),
+            Section::Packages,
+            vec![gale_pin("1.0.0", "sha256:two")],
+            &[],
+        )
+        .unwrap_err();
+        assert!(
+            err.contains("1.0.0 (sha256:one) while this one took 1.0.0 (sha256:two)"),
+            "{err}"
+        );
     }
 
     #[test]

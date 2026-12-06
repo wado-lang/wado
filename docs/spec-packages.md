@@ -746,8 +746,11 @@ each other the lock pins keeps its pin. One build takes one version of each
 package, a lock pin it used included: where a later resolution selects
 another version or commit of one, the build fails, naming both. So does a
 build whose pin another build replaced or added since it read the lock, with a
-version or commit it did not take: writing over that pin would leave the lock
-naming what the other build did not build. It adds each
+version, commit or digest it did not take: writing over that pin would leave
+the lock naming what the other build did not build. So does a resolution that
+keeps a registry version the lock pins whose tag names another digest than the
+lock records: the tag was republished, and only `wado update` takes what it
+names now. It adds each
 package the lock does not pin yet to the lock, and warns that it refreshed the
 lock. The dependency cache holds a registry component at a path its version
 and the digest it was pulled by both name, so a build reads only the digest

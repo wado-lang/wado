@@ -68,6 +68,15 @@ pub enum ResolveError {
         first: String,
         second: String,
     },
+    /// The registry tag of a version a lock pins names another manifest than
+    /// the lock records: the tag was republished, and only `wado update` takes
+    /// what it names now.
+    DigestMoved {
+        id: String,
+        version: String,
+        locked: String,
+        now: String,
+    },
 }
 
 impl fmt::Display for ResolveError {
@@ -112,6 +121,16 @@ impl fmt::Display for ResolveError {
                 f,
                 "{package} is declared by {first} and by {second}; one package is one directory"
             ),
+            ResolveError::DigestMoved {
+                id,
+                version,
+                locked,
+                now,
+            } => write!(
+                f,
+                "{id}@{version} names {now} now, but `wado.lock` pins {locked}: the tag was \
+                 republished; run `wado update` to take it"
+            ),
         }
     }
 }
@@ -134,6 +153,7 @@ impl ResolveError {
             | ResolveError::UnsupportedSource { .. }
             | ResolveError::PathCycle { .. }
             | ResolveError::PackageClaimedTwice { .. } => true,
+            ResolveError::DigestMoved { .. } => false,
             ResolveError::NoSolution { .. } | ResolveError::GitPinConflict { .. } => {
                 unreachable!("reading a candidate solves nothing")
             }
@@ -217,6 +237,8 @@ struct Pin {
     sha: Option<String>,
     /// The ref `sha` is the commit of, where a ref made the pin.
     git_ref: Option<String>,
+    /// For a registry package, the digest of the manifest it was pulled by.
+    integrity: Option<String>,
 }
 
 /// Where a manifest was read from, which is what its `path` dependencies are
@@ -381,6 +403,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     version,
                     sha: package.resolved_ref.clone(),
                     git_ref: package.git_ref.clone(),
+                    integrity: package.integrity.clone(),
                 });
             }
         }
@@ -684,6 +707,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
             version,
             sha: Some(sha),
             git_ref: Some(pinned_by),
+            ..
         }) = self.pins.get(id)
             && pinned_by == git_ref
         {
@@ -748,6 +772,21 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     .fetch_registry_package(&url, &package, candidate.version())
                     .await
                     .map_err(ResolveError::Provider)?;
+                if let Some(Pin {
+                    version,
+                    integrity: Some(locked),
+                    ..
+                }) = self.pins.get(id)
+                    && version == candidate.version()
+                    && *locked != info.integrity
+                {
+                    return Err(ResolveError::DigestMoved {
+                        id: id.to_string(),
+                        version: version.to_string(),
+                        locked: locked.clone(),
+                        now: info.integrity,
+                    });
+                }
                 let edges = self
                     .expand(
                         &info.manifest.dependencies,
@@ -1102,6 +1141,36 @@ default = "https://wa.dev"
             assert_eq!(p.integrity.as_deref(), Some("sha256:beef"));
             assert!(!p.dev);
             assert!(p.deps.is_empty(), "{:?}", p.deps);
+        });
+    }
+
+    #[test]
+    fn a_pinned_version_whose_tag_names_another_digest_fails() {
+        block_on(async {
+            let manifest = root(r#""mizchi:brotli" = { version = "^0.2.0" }"#);
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_registry_package(
+                "https://wa.dev",
+                "mizchi:brotli",
+                Version::parse("0.2.0").unwrap(),
+                leaf_info("brotli", "0.2.0", "sha256:beef"),
+            );
+            let id = "registry+https://wa.dev/mizchi:brotli".to_string();
+            let held = LockedPackage::registry(
+                id.clone(),
+                "0.2.0".to_string(),
+                "sha256:beef".to_string(),
+            );
+            let locked = resolve_pinned(&manifest, &[held], &provider)
+                .await
+                .unwrap();
+            assert_eq!(locked[0].integrity.as_deref(), Some("sha256:beef"));
+
+            let moved = LockedPackage::registry(id, "0.2.0".to_string(), "sha256:dead".to_string());
+            let err = resolve_pinned(&manifest, &[moved], &provider)
+                .await
+                .unwrap_err();
+            assert_matches!(err, ResolveError::DigestMoved { .. });
         });
     }
 
