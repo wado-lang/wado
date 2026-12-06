@@ -101,6 +101,14 @@ the RFCs are the standard instead:
   the spec's `dynamicTables`. `TranslatedInflateDynamicLens.lean` proves its
   loop reads the code lengths as `readLengths` does, and
   `TranslatedInflateDynamicRun.lean` runs the whole function.
+- `TranslatedAllocator.lean` states, as `Heap`, what the translated
+  `core:allocator`'s records hold: the blocks from the heap's start to the
+  frontier, each bin's free list, and the blocks `realloc` handed out.
+  `TranslatedAllocatorHeap.lean` proves the record operations keep that state,
+  word by word. `TranslatedAllocatorRun.lean` runs a bin's unlink, the carve of
+  a free block and the hand-out of one. `TranslatedAllocatorAlloc.lean` runs
+  `fl_allocate`, `TranslatedAllocatorFree.lean` runs `fl_free`, and
+  `TranslatedAllocatorRealloc.lean` runs `realloc` over them.
 
 ### Running
 
@@ -328,6 +336,17 @@ translation stops matching them.
   complete at the area's start, and the distance table after it, complete,
   empty or of one code (`DistTab`). The proof uses only Lean's standard
   axioms.
+- `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
+  `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
+  given fuel past the blocks' count and room under 4 GiB past the frontier,
+  are handed out at a new address within memory. `realloc_free_ok`: a block
+  handed out is given back. Each keeps the bytes and written flags of every
+  other block handed out (`Holds`), the cells and the other globals. A
+  `realloc` that resizes a block is not covered; `core:zlib` calls none.
+  `started_heap` and `realloc_first`: the first `realloc` from the memory a
+  module starts with runs from a state `Heap` holds of. `allocate_ok` and
+  `free_ok` state the same of `fl_allocate` and `fl_free` over the words. The
+  proofs use only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -391,6 +410,8 @@ the Lean decoder by a factor of three.
   one held across a write
 - [x] Translate `core:allocator` in place of `Mem`'s own `realloc`, so a
   translation lays blocks out as the Wasm build does
+- [x] Prove the translated allocator hands out and takes back blocks without
+  touching the others
 - [ ] Translate recursion
 - [ ] Prove the translated `inflate` equals `Zlib.decompress .zlib`
   - [x] Its bit buffer reads the spec decoder's bits
