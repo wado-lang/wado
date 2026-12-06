@@ -435,6 +435,12 @@ theorem cast_i32_u32 (n : Nat) (h : n < 2 ^ 31) :
   simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.toInt_ofNat_of_lt h, UInt32.ofInt]
   congr 1; omega
 
+theorem cast_i32_u16 (n : Nat) (h : n < 2 ^ 16) :
+    (Wado.cast (Int32.ofNat n) : UInt16) = UInt16.ofNat n := by
+  have h31 : n < 2 ^ 31 := by omega
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.toInt_ofNat_of_lt h31, UInt16.ofInt]
+  congr 1; omega
+
 theorem cast_u32_u64 (n : Nat) (h : n < 2 ^ 32) :
     (Wado.cast (UInt32.ofNat n) : UInt64) = UInt64.ofNat n := by
   simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt64.ofInt, UInt32.toNat_ofNat']

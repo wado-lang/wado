@@ -444,4 +444,117 @@ theorem offs_end_yields (c : Nat → Nat) (o : L16) (F : Nat) (H : Mem → Prop)
     Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
   exact Yields.pure _ _ _
 
+/-! ## The symbols sorted by length -/
+
+/-- `work` once the sort has placed the first `i` symbols: each symbol of a
+nonzero length goes after its length's offset and the earlier symbols of that
+length. -/
+def workArr (la : Array UInt16) (lo : Nat) (c : Nat → Nat) (wa0 : Array UInt16) : Nat → Array UInt16
+  | 0 => wa0
+  | i + 1 =>
+    if la[lo + i]!.toNat = 0 then workArr la lo c wa0 i
+    else (workArr la lo c wa0 i).set! (offOf c la[lo + i]!.toNat + cntOf la lo i la[lo + i]!.toNat) (UInt16.ofNat i)
+
+theorem workArr_size (la : Array UInt16) (lo : Nat) (c : Nat → Nat) (wa0 : Array UInt16) :
+    ∀ i, (workArr la lo c wa0 i).size = wa0.size
+  | 0 => rfl
+  | i + 1 => by
+    simp only [workArr]
+    split
+    · exact workArr_size la lo c wa0 i
+    · rw [Array.size_set!]; exact workArr_size la lo c wa0 i
+
+/-- The offsets once the sort has placed the first `i` symbols. -/
+def sortOffs (la : Array UInt16) (lo : Nat) (c : Nat → Nat) (i : Nat) : Nat → Nat :=
+  fun k => if k ≤ 15 then offOf c k + (if k = 0 then 0 else cntOf la lo i k) else 0
+
+theorem sortOffs_zero (la : Array UInt16) (lo : Nat) (c : Nat → Nat) :
+    sortOffs la lo c 0 = offsAt c 15 := by
+  funext k
+  simp only [sortOffs, offsAt, cntOf, List.range_zero, List.filter_nil, List.length_nil]
+  split
+  · split
+    · subst_vars; rfl
+    · rfl
+  · rfl
+
+theorem u16_ne_zero (x : UInt16) : (x != 0) = decide (x.toNat ≠ 0) := by
+  by_cases h : x = 0
+  · subst h; rfl
+  · have : x.toNat ≠ 0 := fun e => h (UInt16.toNat_inj.mp (by simpa using e))
+    simp [h, this]
+
+set_option linter.unusedVariables false in
+/-- One pass of the sort, at symbol `i`. -/
+theorem sort_pass_yields (la wa0 : Array UInt16) (nl lo n nw i F : Nat) (c : Nat → Nat) (H : Mem → Prop)
+    (hla : la.size = nl) (hnl : nl < 2 ^ 31) (hwa : wa0.size = nw) (hnw : nw < 2 ^ 31)
+    (hn : n < 2 ^ 16) (hi : i < n) (hin : lo + i < nl) (hl : la[lo + i]!.toNat < 16)
+    (hidx : la[lo + i]!.toNat ≠ 0 →
+      offOf c la[lo + i]!.toNat + cntOf la lo i la[lo + i]!.toNat < nw ∧
+      offOf c la[lo + i]!.toNat + cntOf la lo i la[lo + i]!.toNat + 1 < 2 ^ 16) :
+    Yields F
+      ((fun ((work, offs, «sym$22») : L16 × L16 × Int32) => do
+        let mut work := work
+        let mut offs := offs
+        let mut «sym$22» := «sym$22»
+        if (!(decide («sym$22» < Int32.ofNat n))) then
+          return Step.done 0 (work, offs, «sym$22»)
+        let «l$23» : UInt16 := (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» { repr := la, used := Int32.ofNat nl } (Int32.ofNat lo + «sym$22»))
+        if («l$23» != (0 : UInt16)) then
+          let off : Int32 := (Wado.cast (← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs (Wado.cast «l$23» : Int32)) : Int32)
+          let («$result_17», «$lent_18») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» work off (Wado.cast «sym$22» : UInt16)
+          work := «$lent_18»
+          let «$ca_4» : Int32 := (Wado.cast «l$23» : Int32)
+          let («$result_19», «$lent_20») ← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexAssign<i32>::index_assign» offs «$ca_4» ((← «core:prelude/list.wado/core:prelude/list.wado/List<u16>^core:prelude/traits.wado/IndexValue<i32>::index_value» offs «$ca_4») + (1 : UInt16))
+          offs := «$lent_20»
+          pure ()
+        «sym$22» := («sym$22» + (1 : Int32))
+        return Step.next (work, offs, «sym$22»))
+        ({ repr := workArr la lo c wa0 i, used := Int32.ofNat nw }, cntList (sortOffs la lo c i), Int32.ofNat i))
+      (.next ({ repr := workArr la lo c wa0 (i + 1), used := Int32.ofNat nw }, cntList (sortOffs la lo c (i + 1)),
+        Int32.ofNat (i + 1))) H := by
+  simp only [i32_lt i n (by omega) (by omega), hi, decide_true, Bool.not_true, Bool.false_eq_true,
+    ↓reduceIte, i32_add]
+  refine Yields.bind (get_yields la nl hla hnl (lo + i) F hin H) ?_
+  simp only [u16_ne_zero]
+  by_cases hz : la[lo + i]!.toNat = 0
+  · simp only [hz, ne_eq, not_true_eq_false, decide_false, Bool.false_eq_true, ↓reduceIte,
+      i32_lit, i32_add]
+    have hw : workArr la lo c wa0 (i + 1) = workArr la lo c wa0 i := by simp only [workArr, hz, ↓reduceIte]
+    have ho : sortOffs la lo c (i + 1) = sortOffs la lo c i := by
+      funext k
+      simp only [sortOffs, cntOf_succ, hz]
+      split
+      · split
+        · rfl
+        · simp only [show ¬ (0 = k) by omega, ↓reduceIte, Nat.add_zero]
+      · rfl
+    rw [hw, ho]
+    exact Yields.pure _ _ _
+  · obtain ⟨hix, hv⟩ := hidx hz
+    simp only [hz, ne_eq, not_false_eq_true, decide_true, ↓reduceIte, cast_u16_i32]
+    refine Yields.bind (cntList_get _ _ F hl H) ?_
+    simp only [sortOffs, show la[lo + i]!.toNat ≤ 15 by omega, hz, ↓reduceIte,
+      UInt16.toNat_ofNat', Nat.mod_eq_of_lt (show offOf c la[lo + i]!.toNat + cntOf la lo i la[lo + i]!.toNat < 2 ^ 16 by omega),
+      cast_i32_u16 i (by omega)]
+    refine Yields.bind (set_yields (workArr la lo c wa0 i) nw (by rw [workArr_size, hwa]) hnw _ F
+      (by omega) _ H) ?_
+    refine Yields.bind (cntList_get _ _ F hl H) ?_
+    simp only [sortOffs, show la[lo + i]!.toNat ≤ 15 by omega, hz, ↓reduceIte, u16_succ]
+    refine Yields.bind (cntList_set _ _ _ F hl H) ?_
+    simp only [i32_lit, i32_add]
+    have hw : workArr la lo c wa0 (i + 1) = (workArr la lo c wa0 i).set!
+        (offOf c la[lo + i]!.toNat + cntOf la lo i la[lo + i]!.toNat) (UInt16.ofNat i) := by
+      simp only [workArr, hz, ↓reduceIte]
+    have ho : (fun j => if j = la[lo + i]!.toNat then
+          offOf c la[lo + i]!.toNat + cntOf la lo i la[lo + i]!.toNat + 1 else sortOffs la lo c i j) =
+        sortOffs la lo c (i + 1) := by
+      funext k
+      simp only [sortOffs, cntOf_succ]
+      by_cases e : k = la[lo + i]!.toNat
+      · subst e; simp [show la[lo + i]!.toNat ≤ 15 by omega, hz]; omega
+      · simp only [e, ↓reduceIte, Ne.symm e, Nat.add_zero]
+    rw [hw, ← ho]
+    exact Yields.pure _ _ _
+
 end TranslatedInflateTablePre
