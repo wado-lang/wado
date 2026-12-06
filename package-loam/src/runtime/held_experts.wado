@@ -230,13 +230,7 @@ impl SharedSlots {
     /// already are kept, so no expert this step needs gives way.
     /// `next_use(key)` is when the expert `key` is picked next, which only
     /// `Farthest` reads.
-    pub fn placed(
-        &mut self,
-        layer: i32,
-        picked: &List<i32>,
-        next_use: fn(i32) -> i64,
-        most: i32,
-    ) -> List<[i32, bool]>
+    pub fn placed(&mut self, layer: i32, picked: &List<i32>, next_use: fn(i32) -> i64, most: i32) -> List<[i32, bool]>
         contract 0 <= layer < self.layers
     {
         self.clock += 1;

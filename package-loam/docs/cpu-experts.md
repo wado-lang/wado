@@ -35,20 +35,20 @@ The sources are documents and papers, never code.
 On the RTX 4060 Ti machine, a Ryzen 7 5700X with 8 cores, 32 MiB of L3 and no
 AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 
-| What                                                                  | Figure                                  |
-| --------------------------------------------------------------------- | --------------------------------------- |
-| One guest core, one product of i8 activations alone, DRAM             | 10.84 GB/s of stored bytes              |
-| One guest core, `cpu_experts.wado`'s whole expert, 8-bit activations  | 4.82 GB/s                               |
-| The same over workers, 40 experts each: 1, 4 and 8 workers            | 4.36, 16.52 and 28.71 GB/s              |
-| Host time of a write to a slot, one layer's `gate_up_proj` at once    | 3.96 GB/s                               |
-| A slot's copy out of host memory, the write's first step              | 16.5 GB/s                               |
-| A host step's round trip: a kernel's row of 2880 f32 read, written    | 0.06 times one expert on one core       |
-| GPU pools of 5 GB, `LayerOrder`: a step's experts held                | 80.8% of 1344, 258 MB loaded a token    |
-| The same, a step filling at most 2 slots a layer                      | 80.4%, 0.8% on the host, 253 MB a token |
-| The same, a step filling at most 1                                    | 80.0%, 5.2% on the host, 199 MB a token |
-| The same, a step filling none                                         | 69.0%, 31.0% on the host                |
-| GPU pools of 5 GB, `Farthest` (the bound)                             | 87.1%                                   |
-| GPU pools of 6.3 GB, as llama.cpp's best arm, `Recent`                | 84.7%                                   |
+| What                                                                 | Figure                                  |
+| -------------------------------------------------------------------- | --------------------------------------- |
+| One guest core, one product of i8 activations alone, DRAM            | 10.84 GB/s of stored bytes              |
+| One guest core, `cpu_experts.wado`'s whole expert, 8-bit activations | 4.82 GB/s                               |
+| The same over workers, 40 experts each: 1, 4 and 8 workers           | 4.36, 16.52 and 28.71 GB/s              |
+| Host time of a write to a slot, one layer's `gate_up_proj` at once   | 3.96 GB/s                               |
+| A slot's copy out of host memory, the write's first step             | 16.5 GB/s                               |
+| A host step's round trip: a kernel's row of 2880 f32 read, written   | 0.06 times one expert on one core       |
+| GPU pools of 5 GB, `LayerOrder`: a step's experts held               | 80.8% of 1344, 258 MB loaded a token    |
+| The same, a step filling at most 2 slots a layer                     | 80.4%, 0.8% on the host, 253 MB a token |
+| The same, a step filling at most 1                                   | 80.0%, 5.2% on the host, 199 MB a token |
+| The same, a step filling none                                        | 69.0%, 31.0% on the host                |
+| GPU pools of 5 GB, `Farthest` (the bound)                            | 87.1%                                   |
+| GPU pools of 6.3 GB, as llama.cpp's best arm, `Recent`               | 84.7%                                   |
 
 ```sh
 (cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_speed.wado)

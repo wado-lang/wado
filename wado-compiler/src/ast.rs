@@ -4661,8 +4661,7 @@ impl Type {
             Type::Named(n) => n.name == name,
             Type::Generic(g) => g.name == name,
             Type::NamespacedGeneric(g) => {
-                g.name == name
-                    || g.namespace == name && matches!(projections, Projections::Counted)
+                g.name == name || g.namespace == name && matches!(projections, Projections::Counted)
             }
             Type::TypePackSpread(spread) => spread.name == name,
             Type::Function(_)

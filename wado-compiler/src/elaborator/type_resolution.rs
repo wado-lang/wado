@@ -500,7 +500,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             // projection. Where the bounds declare it, the trait this frame is
             // written in answers first: two of them may each declare the name.
             if let Some(self_type) = self.annotate_ctx.trait_ctx.self_type
-                && let Some(family) = self.frame_projection(BoundsOf::Type(self_type), &namespaced.name)
+                && let Some(family) =
+                    self.frame_projection(BoundsOf::Type(self_type), &namespaced.name)
             {
                 return Some(AssocTarget::Family {
                     owner: declared,

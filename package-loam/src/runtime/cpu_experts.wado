@@ -542,14 +542,7 @@ global ROWS_AT_ONCE: i32 = 4;
 /// Block `block` of `p`'s weight times the block of activations whose values
 /// at even and odd places `x_evens` and `x_odds` hold, `offset` taken off for
 /// the zero point, times `scale`: lanes that sum to it.
-fn block_sum(
-    p: &HostProjection,
-    block: i64,
-    x_evens: i8x16,
-    x_odds: i8x16,
-    offset: i32x4,
-    scale: f32,
-) -> f32x4 {
+fn block_sum(p: &HostProjection, block: i64, x_evens: i8x16, x_odds: i8x16, offset: i32x4, scale: f32) -> f32x4 {
     let packed = unchecked p.packed.load_at::<v128>(BLOB as i64 * block) as u8x16;
     let evens = (packed & u8x16::splat(15)) as i16x8;
     let odds = (packed >> 4) as i16x8;

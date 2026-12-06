@@ -1629,7 +1629,12 @@ impl TypeSystem {
     /// projection off it counted as `projections` says — in a parameter, the
     /// return type, or a bound on one of its own type parameters. Slot 0 of a
     /// trait's frame is `Self`.
-    fn method_names_self(&self, trait_: DefId, sig: &sig::MethodSig, projections: Projections) -> bool {
+    fn method_names_self(
+        &self,
+        trait_: DefId,
+        sig: &sig::MethodSig,
+        projections: Projections,
+    ) -> bool {
         let table = self.type_table.borrow();
         let mentions = match projections {
             Projections::Counted => TypeTable::mentions_param,
