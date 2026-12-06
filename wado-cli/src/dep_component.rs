@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::is_remote;
-use wado_lsp::host::discovery::{RootLock, cached_digests, registry_component_needs, take_needs};
+use wado_lsp::host::discovery::{RootLock, only_digest, registry_component_needs, take_needs};
 use wado_manifest::cache::digest_component_relative;
 use wado_manifest::dependency::registry_lock_id;
 use wado_manifest::{LockedPackage, Manifest, check_git_directory, registry_url};
@@ -506,25 +506,19 @@ pub async fn pull_component(
         oci::reference(registry_url, coordinate, version)
             .map_err(|e| format!("{coordinate}@{version}: {e}"))
     };
-    let pulled = pull_pinned(&version_dir, reference, integrity)
+    let path = pull_pinned(&version_dir, reference, integrity)
         .await
         .map_err(|e| format!("fetching {coordinate}@{version}: {e}"))?;
     // The cache path is already absolute (rooted at $WADO_ROOT/$HOME); no
     // canonicalize needed, which also avoids a syscall on the warm-cache path.
-    Ok(pulled.path.display().to_string())
-}
-
-/// A component in the cache, and the digest of the manifest it was pulled by.
-pub struct Pulled {
-    pub path: PathBuf,
-    pub integrity: String,
+    Ok(path.display().to_string())
 }
 
 /// Make `version_dir` hold the component `reference` names, at the path its
-/// digest names, pulled unless it is there: `integrity` where a pin records
-/// one, else the one digest the cache holds, else the one the tag names now.
-/// One path holds one digest's content, so what is there is what the pin
-/// names, whoever pulled it.
+/// digest names, pulled unless it is there, and return that path: `integrity`
+/// where a pin records one, else the one digest the cache holds, else the one
+/// the tag names now. One path holds one digest's content, so what is there
+/// is what the pin names, whoever pulled it.
 ///
 /// # Errors
 ///
@@ -533,15 +527,15 @@ pub async fn pull_pinned(
     version_dir: &Path,
     reference: impl Fn() -> Result<oci::OciReference, String>,
     integrity: Option<&str>,
-) -> Result<Pulled, String> {
-    let integrity = match integrity {
-        Some(integrity) => integrity.to_string(),
-        None => match <[String; 1]>::try_from(cached_digests(version_dir)) {
-            Ok([only]) => only,
-            Err(_) => oci::manifest_digest(&reference()?)
-                .await
-                .map_err(|e| e.to_string())?,
-        },
+) -> Result<PathBuf, String> {
+    let integrity = match integrity
+        .map(str::to_string)
+        .or_else(|| only_digest(version_dir))
+    {
+        Some(integrity) => integrity,
+        None => oci::manifest_digest(&reference()?)
+            .await
+            .map_err(|e| e.to_string())?,
     };
     let relative = digest_component_relative(&integrity)
         .ok_or_else(|| format!("{integrity:?} is no digest"))?;
@@ -552,7 +546,7 @@ pub async fn pull_pinned(
             .map_err(|e| e.to_string())?;
         write_atomic(&path, &bytes).map_err(|e| format!("writing {}: {e}", path.display()))?;
     }
-    Ok(Pulled { path, integrity })
+    Ok(path)
 }
 
 #[cfg(test)]
@@ -574,7 +568,7 @@ mod tests {
         let pulled = pull_pinned(dir.path(), unreachable_reference, Some("sha256:0b"))
             .await
             .unwrap();
-        assert_eq!(std::fs::read_to_string(&pulled.path).unwrap(), "sha256-0b");
+        assert_eq!(std::fs::read_to_string(pulled).unwrap(), "sha256-0b");
         let err = pull_pinned(dir.path(), unreachable_reference, Some("sha256:0c"))
             .await
             .err()
@@ -599,8 +593,7 @@ mod tests {
         let pulled = pull_pinned(dir.path(), unreachable_reference, None)
             .await
             .unwrap();
-        assert_eq!(pulled.integrity, "sha256:0a");
-        assert_eq!(pulled.path, path);
+        assert_eq!(pulled, path);
     }
 
     fn use_decls(source: &str) -> Vec<wado_compiler::ast::UseDecl> {

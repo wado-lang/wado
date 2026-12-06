@@ -535,35 +535,35 @@ fn cached_pins(
 }
 
 /// `version -> integrity` for the version directories under one artifact's
-/// cache directory that hold one digest. A version holding two, a tag moved
-/// between pulls, says nothing of which one a build should take.
+/// cache directory that hold one digest ([`only_digest`]).
 fn cached_versions(dir: &Path) -> BTreeMap<String, String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return BTreeMap::new();
     };
     entries
         .filter_map(Result::ok)
-        .filter_map(
-            |e| match <[String; 1]>::try_from(cached_digests(&e.path())) {
-                Ok([integrity]) => Some((e.file_name().to_string_lossy().into_owned(), integrity)),
-                Err(_) => None,
-            },
-        )
+        .filter_map(|e| {
+            Some((
+                e.file_name().to_string_lossy().into_owned(),
+                only_digest(&e.path())?,
+            ))
+        })
         .collect()
 }
 
-/// The digests a registry artifact's version directory `dir` holds a
-/// component of.
+/// The digest of the one component a registry artifact's version directory
+/// `dir` holds. A version holding two, a tag moved between pulls, says
+/// nothing of which one to take.
 #[must_use]
-pub fn cached_digests(dir: &Path) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    entries
+pub fn only_digest(dir: &Path) -> Option<String> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let digests: Vec<String> = entries
         .filter_map(Result::ok)
         .filter(|e| e.path().join(COMPONENT_FILE).is_file())
         .filter_map(|e| segment_digest(&e.file_name().to_string_lossy()))
-        .collect()
+        .collect();
+    let [only] = <[String; 1]>::try_from(digests).ok()?;
+    Some(only)
 }
 
 /// The entry module of a git dependency, from `wado.lock` + the warm worktree

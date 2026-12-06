@@ -299,15 +299,14 @@ pub async fn pin_build_dependencies(
 /// The registry or the cache fails.
 pub async fn pull_generator(dep: &ResolvedBuildDep) -> Result<PathBuf, String> {
     let version_dir = generator_dir(&dep.registry_url, &dep.coordinate, &dep.version)?;
-    let pulled = pull_pinned(&version_dir, || dep.reference(), dep.integrity.as_deref())
+    pull_pinned(&version_dir, || dep.reference(), dep.integrity.as_deref())
         .await
         .map_err(|e| {
             format!(
                 "fetching generator `{}@{}`: {e}",
                 dep.coordinate, dep.version
             )
-        })?;
-    Ok(pulled.path)
+        })
 }
 
 /// The generator pins (lock id -> pin) of `lock`; none where it pins nothing
