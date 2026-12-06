@@ -6246,10 +6246,9 @@ fn "core:json/core:json/JsonDeserializer::skip_string"(self) {
     let $load_1: i32;
     let $qm_e: ref "core:serde//DeserializeError";
     let $licm_input_7: ref "core:prelude/slice.wado//Slice<u8>";
-    let $licm_arith_10: i32;
-    let $hfs_call_12: ref null "core:serde//DeserializeError";
+    let $hfs_call_9: ref null "core:serde//DeserializeError";
     self.pos = local.tee $load_1(self.pos + 1);
-    $licm_arith_10 = local.tee $licm_input_7(self.input).end - $licm_input_7.start;
+    $licm_input_7 = self.input;
     block {
         l890: loop {
             let $mv$scan$end: i32;
@@ -6263,23 +6262,23 @@ fn "core:json/core:json/JsonDeserializer::skip_string"(self) {
             $load_1 = $mv$scan$end;
             if $mv$scan$stop == 34 {
                 $load_1 = $load_1 + 1;
-                $hfs_call_12 = ref.null none;
+                $hfs_call_9 = ref.null none;
                 self.pos = $load_1;
-                return $hfs_call_12;
+                return $hfs_call_9;
             }
             if @unlikely($mv$scan$stop != 92) {
                 cold_path;
-                $hfs_call_12 = "core:json/core:json/token_stop_error<core:prelude/string.wado/String>"($load_1, $licm_arith_10, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("unescaped control character in string"), used: 37 });
+                $hfs_call_9 = "core:json/core:json/token_stop_error<core:prelude/string.wado/String>"($load_1, local.tee $licm_input_7(self.input).end - $licm_input_7.start, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("unescaped control character in string"), used: 37 });
                 self.pos = $load_1;
-                return $hfs_call_12;
+                return $hfs_call_9;
             }
             self.pos = $load_1;
-            multivalue_bind [$load_1, $mv$scan$end, $hfs_call_12] = "core:json/core:json/JsonDeserializer::read_escape$sroa[return]"(self);
+            multivalue_bind [$load_1, $mv$scan$end, $hfs_call_9] = "core:json/core:json/JsonDeserializer::read_escape$sroa[return]"(self);
             drop((if @likely($load_1 == 0) -> char {
                 $mv$scan$end;
             } else if @likely($load_1 == 1) -> char {
                 cold_path;
-                $qm_e = ref.as_non_null($hfs_call_12);
+                $qm_e = ref.as_non_null($hfs_call_9);
                 cold_path;
                 return $qm_e;
             } else {

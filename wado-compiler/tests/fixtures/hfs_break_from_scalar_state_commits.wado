@@ -58,8 +58,9 @@ export fn run() with Stdout {
 __DATA__
 {
     "stdout": "1\n",
-    "wir_pass": {"O2": ["nir/licm"]},
+    "wir_pass": {"O2": ["nir/field_scalarize"]},
     "wir_expect:O2": [
-        "self.channel = $licm_base_{};\n                break b{};"
+        "if i == 0 {\n            } else if i == 1 {\n            } else if i == 2 {\n            }",
+        "self.channel = i;\n                break b{};"
     ]
 }

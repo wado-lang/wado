@@ -201,13 +201,15 @@ fn "array_bounds_elim_panic_block_inner_read.wado/sum"(xs) with Stdout {
             break_if b0 i >= $licm_used_26;
             if @unlikely(i == 1) {
                 cold_path;
-                if @unlikely(local.tee i(i + 10) >=u $licm_used_26) {
+                i = i + 10;
+                s = xs.used;
+                if @unlikely(i >=u s) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, $licm_used_26, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_panic_block_inner_read.wado:14"), used: 48 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(i, s, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("array_bounds_elim_panic_block_inner_read.wado:14"), used: 48 });
                     unreachable;
                 }
                 let $mv_repr_1: ref Array<u8>;
-                multivalue_bind [$mv_repr_1, s] = "core:prelude/string.wado/core:prelude/string.wado/String::format<array_bounds_elim_panic_block_inner_read.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]"(builtin::array_get_value<i32>($licm_repr_27, i));
+                multivalue_bind [$mv_repr_1, s] = "core:prelude/string.wado/core:prelude/string.wado/String::format<array_bounds_elim_panic_block_inner_read.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]"(builtin::array_get_value<i32>(xs.repr, i));
                 "core:cli/println"($mv_repr_1, s);
                 cold_path;
                 "core:rt/panic"(array.new_data<u8>("unreachable in this test"), 24);
