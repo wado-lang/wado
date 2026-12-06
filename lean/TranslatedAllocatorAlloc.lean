@@ -4,8 +4,8 @@ import TranslatedAllocatorRun
 # The translated allocator hands out a block
 
 `fl_allocate`, run on a heap the records hold, hands out a block at least as
-big as asked for: from a bin, or from the frontier, growing memory where the
-frontier passes its end.
+big as asked for, apart from every block in use, growing memory where the
+block passes its end.
 -/
 
 namespace TranslatedAllocator
