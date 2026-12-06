@@ -134,18 +134,15 @@ impl ResolvedBuildDep {
     #[must_use]
     pub fn locked_package(&self, integrity: String) -> LockedPackage {
         LockedPackage {
-            id: registry_lock_id(&self.registry_url, &self.coordinate),
-            version: self.version.clone(),
-            url: None,
-            resolved_ref: None,
-            directory: None,
-            integrity: Some(integrity),
-            dev: false,
             // Record which world of the package is pinned; the entry path is
             // empty because a registry generator is a prebuilt component, not a
             // source tree.
             world: IndexMap::from([(GENERATOR_WORLD_FQ.to_string(), String::new())]),
-            deps: Vec::new(),
+            ..LockedPackage::registry(
+                registry_lock_id(&self.registry_url, &self.coordinate),
+                self.version.clone(),
+                integrity,
+            )
         }
     }
 }

@@ -9,7 +9,6 @@ use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Mutex;
 
-use indexmap::IndexMap;
 use wado_manifest::cache::INTEGRITY_FILE;
 use wado_manifest::dependency::{
     RegistryComponentNeed, admits, best_matching_version, git_lock_id, git_pins,
@@ -462,17 +461,7 @@ fn cached_pins(
         let cached = cached_versions(&root.join(dir));
         if let Some(best) = best_matching_version(version, cached.keys().map(String::as_str)) {
             let integrity = cached[&best].clone();
-            cached_pins.push(LockedPackage {
-                id,
-                version: best,
-                url: None,
-                resolved_ref: None,
-                directory: None,
-                integrity: Some(integrity),
-                dev: false,
-                world: IndexMap::new(),
-                deps: Vec::new(),
-            });
+            cached_pins.push(LockedPackage::registry(id, best, integrity));
         }
     }
     cached_pins

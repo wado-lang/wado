@@ -73,6 +73,24 @@ pub struct LockedPackage {
     pub deps: Vec<String>,
 }
 
+impl LockedPackage {
+    /// The entry for a prebuilt registry component, pulled by `integrity`.
+    #[must_use]
+    pub fn registry(id: String, version: String, integrity: String) -> Self {
+        Self {
+            id,
+            version,
+            url: None,
+            resolved_ref: None,
+            directory: None,
+            integrity: Some(integrity),
+            dev: false,
+            world: IndexMap::new(),
+            deps: Vec::new(),
+        }
+    }
+}
+
 impl FromStr for LockFile {
     type Err = LockFileError;
 
