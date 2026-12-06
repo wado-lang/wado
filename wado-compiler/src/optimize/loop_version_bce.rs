@@ -54,7 +54,6 @@ use super::arena_query::{
     MarkerBuiltins, block_contains_loop, has_break_to, is_pure_nontrapping_operand_typed,
     local_read,
 };
-use super::bounds;
 use super::condition_implication::{
     Binds, BoundKey, Conjunct, FieldPath, InductionStep, LeConjunct, VAR_OFFSET_MAX_DEPTH,
     break_guard_cmp, build_copy_bindings, capture_block_binding, check_conjuncts_with_le,
@@ -68,6 +67,7 @@ use super::elide_local::ElideRule;
 use super::field_facts::BindingsMemo;
 use super::heap_effect::{HeapEffectsCache, LazyHeapFrame};
 use super::writes::{EngineFacts, modifies_any_root};
+use super::{bounds, value_range};
 use crate::module_source::ModuleSource;
 use crate::nir::FuncId;
 use crate::nir_arena;
@@ -1146,7 +1146,7 @@ fn lockstep_partners(
             || stmts[first..=last]
                 .iter()
                 // A `continue` would skip one step of the pair and not the other.
-                .any(|&s| bounds::continues_this_loop(engine.body, NodeRef::Stmt(s)))
+                .any(|&s| value_range::continues_this_loop(engine.body, NodeRef::Stmt(s)))
         {
             continue;
         }

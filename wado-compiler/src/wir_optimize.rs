@@ -339,8 +339,8 @@ fn optimize_scoped(
             cleanup(m, exec);
         },
     );
-    wir_pass(scope, "negate_eqz_comparisons", module, profiler, |m| {
-        peephole::negate_eqz_comparisons(m, exec);
+    wir_pass(scope, "fold_forwarded_comparisons", module, profiler, |m| {
+        peephole::fold_forwarded_comparisons(m, exec);
     });
     finalize_locals(module, exec);
 }

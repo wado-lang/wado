@@ -5,15 +5,11 @@
 //! loop that runs out.
 
 use crate::builtin_facts::{Trap, TrapCheck};
-use crate::const_eval;
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::nir::{FuncId, NirBinaryOp, NirUnaryOp};
-use crate::nir_arena::{
-    BlockId, Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind,
-};
-use crate::nir_value_graph::ValueKind;
-use crate::optimize::arena_query::{binary_parts, local_written_by, operand_local, storage_root};
-use crate::primitive::PrimitiveType;
+use crate::nir::{FuncId, NirUnaryOp};
+use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtId, StmtKind};
+use crate::optimize::arena_query::{BodyView, local_written_by, operand_local, storage_root};
+use crate::optimize::value_range::{Binding, RangeEnv, counted_loop, range_at};
 use crate::tir::{BuiltinDeclaration, ResolvedType};
 use crate::type_table::TypeTable;
 
@@ -47,11 +43,7 @@ pub(super) struct Bounds {
     pub writes_shared_heap: bool,
 }
 
-/// Inclusive integer range.
-type Range = (i64, i64);
-
-/// Bind-chain and arithmetic depth cap: exceeding it forgoes a proof, never
-/// makes a wrong one.
+/// Bind-chain depth cap: exceeding it forgoes a proof, never makes a wrong one.
 const MAX_DEPTH: u32 = 16;
 
 pub(super) fn analyze<'b>(
@@ -65,11 +57,24 @@ pub(super) fn analyze<'b>(
         builtin,
         lets: IndexMap::default(),
         writes: IndexMap::default(),
-        counters: Vec::new(),
+        parents: IndexMap::default(),
         out: Bounds::default(),
     };
-    scan.count_writes();
-    scan.walk_block(body.root());
+    let nodes = scan.index();
+    for node in nodes {
+        match node {
+            NodeRef::Expr(e) => {
+                scan.check_call(e);
+                scan.out.writes_shared_heap |= scan.stores_to_shared(e);
+            }
+            NodeRef::Stmt(s) => {
+                if counted_loop(&mut scan, s).is_some_and(|c| c.ends) {
+                    scan.out.counted.insert(s);
+                }
+            }
+            NodeRef::Block(_) | NodeRef::Pat(_) => {}
+        }
+    }
     scan.out
 }
 
@@ -82,12 +87,64 @@ struct Scan<'a, F> {
     /// Every other write of each local: an assignment, a `&mut` escape, a
     /// pattern binding, or a receiver call.
     writes: IndexMap<u32, u32>,
-    /// Counters in scope, each with its range between guard and step.
-    counters: Vec<(u32, Range)>,
+    parents: IndexMap<NodeRef, NodeRef>,
     out: Bounds,
 }
 
+impl<F> BodyView for Scan<'_, F> {
+    fn body(&self) -> &Body {
+        self.body
+    }
+
+    fn types(&self) -> &TypeTable {
+        self.types
+    }
+}
+
+impl<F> RangeEnv for Scan<'_, F> {
+    fn parent(&self, node: NodeRef) -> Option<NodeRef> {
+        self.parents.get(&node).copied()
+    }
+
+    fn binding(&mut self, local: u32) -> Binding {
+        let lets = self.lets.get(&local).map_or(&[][..], Vec::as_slice);
+        match (lets, self.writes.get(&local).copied().unwrap_or(0)) {
+            (&[(def, value)], 0) => Binding::Fixed {
+                def: Some(def),
+                value,
+            },
+            // A pattern binding counts as a write, so this is a parameter.
+            (&[], 0) => Binding::Fixed {
+                def: None,
+                value: None,
+            },
+            (&[(def, Some(entry))], 1) => Binding::SteppedOnce { def, entry },
+            _ => Binding::Other,
+        }
+    }
+
+    fn select(&self) -> Option<FuncId> {
+        None
+    }
+}
+
 impl<'b, F: Fn(FuncId) -> Option<&'b BuiltinDeclaration>> Scan<'_, F> {
+    /// Index the writes and the parent of each node, and return every
+    /// reachable node, each before its children.
+    fn index(&mut self) -> Vec<NodeRef> {
+        self.count_writes();
+        let mut nodes = Vec::new();
+        let mut stack = vec![NodeRef::Block(self.body.root())];
+        while let Some(node) = stack.pop() {
+            nodes.push(node);
+            self.body.for_each_child(node, |c| {
+                self.parents.insert(c, node);
+                stack.push(c);
+            });
+        }
+        nodes
+    }
+
     fn count_writes(&mut self) {
         let body = self.body;
         // A builtin checking an array's bounds does not rebind that array, so
@@ -153,173 +210,9 @@ impl<'b, F: Fn(FuncId) -> Option<&'b BuiltinDeclaration>> Scan<'_, F> {
         }
     }
 
-    fn walk_block(&mut self, block: BlockId) {
-        let stmts = self.body.blocks[block].stmts.clone();
-        self.walk_stmts(&stmts, 0..stmts.len());
-    }
-
-    /// Walk `stmts[at]`, with the whole block at hand for a loop to find its
-    /// counter's `let` in.
-    fn walk_stmts(&mut self, stmts: &[StmtId], at: std::ops::Range<usize>) {
-        for i in at {
-            let s = stmts[i];
-            match &self.body.stmts[s].kind {
-                StmtKind::Loop { body } => self.walk_loop(&stmts[..i], s, *body),
-                _ => self.walk(NodeRef::Stmt(s)),
-            }
-        }
-    }
-
-    fn walk(&mut self, node: NodeRef) {
-        match node {
-            NodeRef::Block(b) => return self.walk_block(b),
-            NodeRef::Expr(e) => {
-                self.check_call(e);
-                self.out.writes_shared_heap |= self.stores_to_shared(e);
-            }
-            NodeRef::Stmt(_) | NodeRef::Pat(_) => {}
-        }
-        let mut children = Vec::new();
-        self.body.for_each_child(node, |c| children.push(c));
-        for c in children {
-            self.walk(c);
-        }
-    }
-
-    fn walk_loop(&mut self, before: &[StmtId], loop_stmt: StmtId, loop_body: BlockId) {
-        let Some((counter, range, ends)) = self.counted_loop(before, loop_body) else {
-            return self.walk_block(loop_body);
-        };
-        if ends {
-            self.out.counted.insert(loop_stmt);
-        }
-        let stmts = self.body.blocks[loop_body].stmts.clone();
-        let last = stmts.len() - 1;
-        self.walk_stmts(&stmts, 0..1);
-        self.counters.push((counter, range));
-        self.walk_stmts(&stmts, 1..last);
-        self.counters.pop();
-        self.walk_stmts(&stmts, last..stmts.len());
-    }
-
-    /// `let x = e; loop { if !(x < N) { break; } ..; x = x + 1; }` with `x`
-    /// written nowhere else: the counter, its range in the interior, and
-    /// whether the loop is sure to end (no `continue` skips the step).
-    fn counted_loop(&self, before: &[StmtId], loop_body: BlockId) -> Option<(u32, Range, bool)> {
-        let stmts = &self.body.blocks[loop_body].stmts;
-        let (&guard, rest) = stmts.split_first()?;
-        let &step = rest.last()?;
-        let (counter, last) = self.exit_guard(guard)?;
-        if !self.increments(step, counter) || self.writes_of(counter) != 1 {
-            return None;
-        }
-        let &[(let_stmt, Some(entry))] = self.lets.get(&counter)?.as_slice() else {
-            return None;
-        };
-        if !before.contains(&let_stmt) {
-            return None;
-        }
-        let (lo, _) = self.range(entry, 0)?;
-        let ends = !rest[..rest.len() - 1]
-            .iter()
-            .any(|&s| continues_this_loop(self.body, NodeRef::Stmt(s)));
-        Some((counter, (lo, last.max(lo)), ends))
-    }
-
-    /// `if !(x < N) { break; }` (or `<=`, or `x >= N` / `x > N`): the counter
-    /// and the last value the interior sees. Refused where the step could wrap.
-    fn exit_guard(&self, guard: StmtId) -> Option<(u32, i64)> {
-        let (cond, then_block, has_else) = match &self.body.stmts[guard].kind {
-            StmtKind::If {
-                condition,
-                then_block,
-                else_block,
-            } => (*condition, *then_block, else_block.is_some()),
-            StmtKind::Expr(Operand::Expr(e)) => match &self.body.exprs[*e].kind {
-                ExprKind::If {
-                    condition,
-                    then_branch,
-                    else_branch,
-                } => (*condition, *then_branch, else_branch.is_some()),
-                _ => return None,
-            },
-            _ => return None,
-        };
-        if has_else || !self.is_bare_break(then_block) {
-            return None;
-        }
-        let (exit, negated) = match self.not_of(cond) {
-            Some(inner) => (inner, true),
-            None => (cond, false),
-        };
-        let (l, op, r) = binary_parts(self.body, exit)?;
-        let counter = operand_local(self.body, l)?;
-        let (n, n_hi) = self.range(r, 0)?;
-        if n != n_hi {
-            return None;
-        }
-        // The last value the interior sees; the step must reach one past it.
-        let last = match (negated, op) {
-            (true, NirBinaryOp::Lt) | (false, NirBinaryOp::GtEq) => n.checked_sub(1)?,
-            (true, NirBinaryOp::LtEq) | (false, NirBinaryOp::Gt) => n,
-            _ => return None,
-        };
-        let (_, max) = prim_range(self.prim(l)?)?;
-        (last < max).then_some((counter, last))
-    }
-
-    fn is_bare_break(&self, block: BlockId) -> bool {
-        matches!(
-            self.body.blocks[block].stmts.as_slice(),
-            &[s] if matches!(
-                self.body.stmts[s].kind,
-                StmtKind::Break { label: None, value: None }
-            )
-        )
-    }
-
-    fn not_of(&self, op: Operand) -> Option<Operand> {
-        match op {
-            Operand::Expr(e) => match &self.body.exprs[e].kind {
-                ExprKind::Unary {
-                    op: NirUnaryOp::Not,
-                    expr,
-                } => Some(*expr),
-                _ => None,
-            },
-            Operand::Value(v) => match self.body.values.kind(v) {
-                ValueKind::Unary {
-                    op: NirUnaryOp::Not,
-                    operand,
-                    ..
-                } => Some(Operand::Value(*operand)),
-                _ => None,
-            },
-        }
-    }
-
-    /// Whether `step` is exactly `counter = counter + 1`.
-    fn increments(&self, step: StmtId, counter: u32) -> bool {
-        let StmtKind::Expr(Operand::Expr(e)) = &self.body.stmts[step].kind else {
-            return false;
-        };
-        let ExprKind::Assign { target, value } = &self.body.exprs[*e].kind else {
-            return false;
-        };
-        if !matches!(&self.body.exprs[*target].kind, ExprKind::Local { index, .. } if *index == counter)
-        {
-            return false;
-        }
-        let Some((l, NirBinaryOp::Add, r)) = binary_parts(self.body, *value) else {
-            return false;
-        };
-        let one = |op| self.range(op, 0) == Some((1, 1));
-        let is_counter = |op| operand_local(self.body, op) == Some(counter);
-        (is_counter(l) && one(r)) || (one(l) && is_counter(r))
-    }
-
     fn check_call(&mut self, e: ExprId) {
-        let ExprKind::Call { func_id, args, .. } = &self.body.exprs[e].kind else {
+        let body = self.body;
+        let ExprKind::Call { func_id, args, .. } = &body.exprs[e].kind else {
             return;
         };
         let Some(builtin) = (self.builtin)(*func_id) else {
@@ -330,21 +223,37 @@ impl<'b, F: Fn(FuncId) -> Option<&'b BuiltinDeclaration>> Scan<'_, F> {
         else {
             return;
         };
-        let arg = |pos: usize| args[pos].expr;
-        let nonneg = |pos: Option<usize>, absent: i64| match pos {
-            Some(pos) => self.range(arg(pos), 0).filter(|r| r.0 >= 0).map(|r| r.1),
+        let args: Vec<Operand> = args.iter().map(|a| a.expr).collect();
+        if checks
+            .iter()
+            .all(|check| self.check_holds(check, &args, NodeRef::Expr(e)))
+        {
+            self.out.proofs.0.insert(e, *func_id);
+        }
+    }
+
+    /// Whether `check` holds of the call `at` with the arguments `args`.
+    fn check_holds(&mut self, check: &TrapCheck<usize>, args: &[Operand], at: NodeRef) -> bool {
+        let mut nonneg = |pos: Option<usize>, absent: i128| match pos {
+            Some(pos) => range_at(self, args[pos], at)
+                .filter(|r| r.0 >= 0)
+                .map(|r| r.1),
             None => Some(absent),
         };
-        let holds = |check: &TrapCheck<usize>| match *check {
+        match *check {
             TrapCheck::Negative(pos) => nonneg(Some(pos), 0).is_some(),
-            TrapCheck::Outside { array, at, count } => matches!(
-                (self.array_len(arg(array), 0), nonneg(at, 0), nonneg(count, 1)),
-                (Some(l), Some(at), Some(n)) if at.checked_add(n).is_some_and(|end| end <= l)
-            ),
-            TrapCheck::Unset(array) => self.elements_never_unset(arg(array)),
-        };
-        if checks.iter().all(holds) {
-            self.out.proofs.0.insert(e, *func_id);
+            TrapCheck::Outside {
+                array,
+                at: start,
+                count,
+            } => {
+                let (start, count) = (nonneg(start, 0), nonneg(count, 1));
+                matches!(
+                    (self.array_len(args[array], 0), start, count),
+                    (Some(l), Some(start), Some(n)) if start + n <= l
+                )
+            }
+            TrapCheck::Unset(array) => self.elements_never_unset(args[array]),
         }
     }
 
@@ -435,48 +344,8 @@ impl<'b, F: Fn(FuncId) -> Option<&'b BuiltinDeclaration>> Scan<'_, F> {
             .map(|f| f.value)
     }
 
-    fn prim(&self, op: Operand) -> Option<PrimitiveType> {
-        const_eval::prim_of(self.body.operand_type(op), self.types)
-    }
-
-    /// The range of an integer operand wherever it is read, or `None`.
-    fn range(&self, op: Operand, depth: u32) -> Option<Range> {
-        if depth > MAX_DEPTH {
-            return None;
-        }
-        if let Operand::Value(v) = op
-            && let Some(const_eval::Value::Int { value, prim }) =
-                self.body.values.const_of(v, self.types)
-        {
-            let c = int_value(value, prim)?;
-            return Some((c, c));
-        }
-        if let Some(local) = operand_local(self.body, op) {
-            if let Some(&(_, r)) = self.counters.iter().rev().find(|(c, _)| *c == local) {
-                return Some(r);
-            }
-            return self.range(self.sole_let(local)?, depth + 1);
-        }
-        if let Some((l, bin, r)) = binary_parts(self.body, op) {
-            let (a, b) = (self.range(l, depth + 1)?, self.range(r, depth + 1)?);
-            let result = binary_range(bin, a, b)?;
-            return fits(result, self.prim(op)?);
-        }
-        let Operand::Expr(e) = op else {
-            return None;
-        };
-        let ExprKind::Cast { expr, .. } = &self.body.exprs[e].kind else {
-            return None;
-        };
-        let source = self.prim(*expr)?;
-        let r = self
-            .range(*expr, depth + 1)
-            .or_else(|| prim_range(source).filter(|_| narrow(source)))?;
-        fits(r, self.prim(op)?)
-    }
-
     /// A lower bound on the length of the GC array `op` names.
-    fn array_len(&self, op: Operand, depth: u32) -> Option<i64> {
+    fn array_len(&mut self, op: Operand, depth: u32) -> Option<i128> {
         if depth > MAX_DEPTH {
             return None;
         }
@@ -493,82 +362,13 @@ impl<'b, F: Fn(FuncId) -> Option<&'b BuiltinDeclaration>> Scan<'_, F> {
             } => self.array_len(*expr, depth + 1),
             ExprKind::Call { func_id, args, .. } => {
                 let pos = (self.builtin)(*func_id)?.facts.len?;
-                let (lo, _) = self.range(args[pos].expr, depth + 1)?;
+                let (lo, _) = range_at(self, args[pos].expr, NodeRef::Expr(e))?;
                 (lo >= 0).then_some(lo)
             }
-            ExprKind::ArrayLiteral { elements } => i64::try_from(elements.len()).ok(),
-            ExprKind::PackedArray(bytes) => i64::try_from(bytes.len()).ok(),
+            ExprKind::ArrayLiteral { elements } => i128::try_from(elements.len()).ok(),
+            ExprKind::PackedArray(bytes) => i128::try_from(bytes.len()).ok(),
             ExprKind::FieldAccess { .. } => self.array_len(self.literal_field(e)?, depth + 1),
             _ => None,
         }
     }
-}
-
-/// Whether `node` holds a `continue` that restarts the loop whose body it sits
-/// in, rather than one of a loop nested inside it.
-pub(super) fn continues_this_loop(body: &Body, node: NodeRef) -> bool {
-    match node {
-        NodeRef::Stmt(s) => match &body.stmts[s].kind {
-            StmtKind::Continue => return true,
-            StmtKind::Loop { .. } => return false,
-            _ => {}
-        },
-        NodeRef::Expr(_) | NodeRef::Block(_) | NodeRef::Pat(_) => {}
-    }
-    let mut found = false;
-    body.for_each_child(node, |c| found |= continues_this_loop(body, c));
-    found
-}
-
-fn binary_range(op: NirBinaryOp, a: Range, b: Range) -> Option<Range> {
-    match op {
-        NirBinaryOp::Add => Some((a.0.checked_add(b.0)?, a.1.checked_add(b.1)?)),
-        NirBinaryOp::Sub => Some((a.0.checked_sub(b.1)?, a.1.checked_sub(b.0)?)),
-        NirBinaryOp::Mul => {
-            let products = [
-                a.0.checked_mul(b.0)?,
-                a.0.checked_mul(b.1)?,
-                a.1.checked_mul(b.0)?,
-                a.1.checked_mul(b.1)?,
-            ];
-            Some((*products.iter().min()?, *products.iter().max()?))
-        }
-        // A non-negative side masks the other into `0..=` its own maximum.
-        NirBinaryOp::BitAnd => match (a.0 >= 0, b.0 >= 0) {
-            (true, true) => Some((0, a.1.min(b.1))),
-            (true, false) => Some((0, a.1)),
-            (false, true) => Some((0, b.1)),
-            (false, false) => None,
-        },
-        NirBinaryOp::Shr if a.0 >= 0 && b.0 == b.1 && (0..32).contains(&b.0) => {
-            Some((a.0 >> b.0, a.1 >> b.0))
-        }
-        _ => None,
-    }
-}
-
-/// `r` when every value in it is representable in `prim`, so nothing wrapped.
-fn fits(r: Range, prim: PrimitiveType) -> Option<Range> {
-    let (min, max) = prim_range(prim)?;
-    (min <= r.0 && r.1 <= max).then_some(r)
-}
-
-/// Whether a cast from `prim` bounds the result by the source type alone.
-fn narrow(prim: PrimitiveType) -> bool {
-    matches!(
-        prim,
-        PrimitiveType::U8 | PrimitiveType::U16 | PrimitiveType::I8 | PrimitiveType::I16
-    )
-}
-
-/// [`PrimitiveType::int_range`] where it fits a [`Range`], which `u64` does not.
-fn prim_range(prim: PrimitiveType) -> Option<Range> {
-    let (min, max) = prim.int_range()?;
-    Some((i64::try_from(min).ok()?, i64::try_from(max).ok()?))
-}
-
-/// A constant's value, from the sign- or zero-extended pattern the pool keeps.
-fn int_value(bits: u64, prim: PrimitiveType) -> Option<i64> {
-    prim_range(prim)?;
-    Some(bits.cast_signed())
 }

@@ -1,0 +1,48 @@
+// Reify emits each trait default body in the trait's frame, a trait nothing
+// implements included. Nothing lowers that copy, so what this holds is that
+// reify emits it for each shape such a body takes: an affine `Self`, a generic
+// method, an associated type, an effect, a parameter default, a contract
+// clause, a local item, and a template whose hole is `Self`.
+
+use { println, Stdout } from "core:cli";
+
+affine trait Keeper {
+    type Item;
+
+    fn keep(self) -> Self {
+        return self;
+    }
+
+    fn item(&self) -> Self::Item;
+
+    fn pair<T: Display>(&self, t: T, times: i32 = 2) -> String
+        contract times > 0
+    {
+        let mut out = "";
+        for let _ of 0..<times {
+            out.push_str(`${t}`);
+        }
+        return out;
+    }
+
+    fn shout(&self) with Stdout {
+        println("keeper");
+    }
+
+    fn boxed(&self) -> i32 {
+        struct Box { n: i32 }
+        let b = Box { n: 1 };
+        return b.n;
+    }
+
+    fn shown(&self) -> String {
+        return `[${self:?}]`;
+    }
+}
+
+export fn run() with Stdout {
+    println("ok");
+}
+
+__DATA__
+{"stdout": "ok\n"}

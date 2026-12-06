@@ -1,0 +1,39 @@
+// A `&mut` parameter only read by field takes the multi-value ABI as a `&` one
+// does. One whose field the body borrows `&mut` keeps the aggregate, so the
+// caller sees the write.
+
+struct Pair {
+    a: i32,
+    b: i32,
+}
+
+#[inline(never)]
+fn product(p: &mut Pair) -> i32 {
+    return p.a * p.b + 1;
+}
+
+#[inline(never)]
+fn bump(x: &mut i32) {
+    *x += 1;
+}
+
+#[inline(never)]
+fn bumped_sum(p: &mut Pair) -> i32 {
+    bump(&mut p.a);
+    return p.a + p.b;
+}
+
+export fn run() {
+    let mut pair = Pair { a: builtin::black_box(3), b: builtin::black_box(4) };
+    assert product(&mut pair) == 13;
+    assert bumped_sum(&mut pair) == 8;
+    assert pair.a == 4;
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_pass": {"O2": ["nir/multi_value_param"]},
+    "wir_scope": "opt_multi_value_mut_ref_param.wado/product",
+    "wir_expect:O2": ["$mv$p$a"]
+}

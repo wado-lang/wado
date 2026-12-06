@@ -911,6 +911,16 @@ impl HeapEffects<'_> {
         })
     }
 
+    /// Whether the function at `index` may write an object it reaches through
+    /// its parameter `param`, at any depth.
+    pub(super) fn writes_through_param(&self, index: usize, param: usize) -> bool {
+        self.cache.summaries[index]
+            .writes
+            .depths(param)
+            .next()
+            .is_some()
+    }
+
     /// Whether `call` may write field `field` of a `key` object it did not
     /// allocate. [`HeapFrame::call_may`] says whether it may write the object.
     pub(super) fn call_may_write_field(

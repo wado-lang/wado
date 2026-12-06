@@ -1,0 +1,64 @@
+//! How `cpu_experts.wado`'s experts scale over workers: each worker computes
+//! 40 experts of gpt-oss-20b's shapes on weights of its own, and a phase asks
+//! that of N workers at once.
+//!
+//!     wado run -O2 --no-spectre-mitigation tools/cpu_expert_scaling.wado
+
+use { println, Stdout } from "core:cli";
+use { Benchmark } from "core:benchmark";
+use { Message, RequestError, Responder, encode, decode } from "core:message";
+use { spawn, Worker } from "core:worker";
+use { MonotonicClock } from "wasi:clocks";
+use { expert_row } from "../src/runtime/cpu_experts.wado";
+use { EXPERT_BYTES, HIDDEN, Weights, activations, gpt_oss, projection, weights } from "./made_up_experts.wado";
+
+global EXPERTS: i32 = 40;
+
+/// A worker's weights, made on its first request.
+global UP: Weights = weights(EXPERTS, 2 * HIDDEN, HIDDEN);
+global DOWN: Weights = weights(EXPERTS, HIDDEN, HIDDEN);
+
+/// Computes the 40 experts on this worker's weights, and answers a checksum.
+fn computed(_request: Message) -> Message {
+    let up = projection(&UP, 2 * HIDDEN, HIDDEN);
+    let down = projection(&DOWN, HIDDEN, HIDDEN);
+    let routing = gpt_oss();
+    let x = activations();
+    let mut checksum: f32 = 0.0;
+    for let e of 0..<EXPERTS {
+        checksum += expert_row(&up, &down, e, &x, &routing)[7];
+    }
+    return encode(&checksum).unwrap();
+}
+
+export fn run() with (Stdout, MonotonicClock, Worker, Responder) {
+    let mut workers: List<Responder> = [];
+    for let _i of 0..<8 {
+        workers.push(spawn(computed).unwrap());
+    }
+    // Every worker makes its weights before any phase is timed.
+    let mut made: List<AsyncCall<Result<Message, RequestError>>> = [];
+    for let i of 0..<8 {
+        made.push(workers[i].request(encode(&0).unwrap()));
+    }
+    for let call of made {
+        let _ = call.wait().unwrap();
+    }
+    let mut bench = Benchmark { name: "gpt-oss-20b experts over workers" };
+    for let n of [1, 2, 3, 4, 5, 6, 7, 8] {
+        bench.work_per_iter = Option::Some(n as f64 * EXPERTS as f64 * EXPERT_BYTES as f64 / 1e9);
+        bench.unit = "GB";
+        bench.run(`${n} workers`, || {
+            let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
+            for let i of 0..<n {
+                pending.push(workers[i].request(encode(&0).unwrap()));
+            }
+            let mut sum: f32 = 0.0;
+            for let call of pending {
+                sum += decode::<f32>(&call.wait().unwrap()).unwrap();
+            }
+            return sum;
+        });
+    }
+    println("done");
+}

@@ -16,8 +16,11 @@
 use { HashMap } from "core:collections";
 use { LinearArray, LinearArray64 } from "core:linear";
 use { f32x4, i16x8, i32x4, i64x2, i8x16, u8x16 } from "core:simd";
+use { Message, RequestError, Responder, SharedBytes, decode, encode } from "core:message";
+use { Worker, spawn } from "core:worker";
 use { Experts, ProjectionShape } from "./experts.wado";
 use { Quantized } from "./hlo.wado";
+use { ProjectionPlaces } from "./recorded.wado";
 use { ElementKind } from "./tensor.wado";
 use { HostWeight, stored_bytes, stored_width } from "./weight.wado";
 
@@ -63,23 +66,181 @@ impl HostExperts {
     }
 }
 
-/// Every expert of each weight of the layers whose pools are shared, by the
-/// layer's host step and the weight's place among the layer's pools.
+/// A layer whose pools are shared: its host step among the layers sharing the
+/// pools whose first is the device's buffer `pool`. Steps count from 0 in each
+/// model, so the step alone does not tell two models' layers apart.
+pub struct HostLayer {
+    pub pool: i32,
+    pub step: i32,
+}
+
+/// A weight of `layer`, by its place among the layer's pools.
+struct HeldAt {
+    layer: HostLayer,
+    place: i32,
+}
+
+/// Every expert of each weight of the layers whose pools are shared; or the
+/// workers that compute them, each holding its share of every expert's rows
+/// and none holding them whole.
 pub affine struct ExpertsOnHost {
     held: List<HostExperts>,
-    at: HashMap<i64, i32>,
+    at: HashMap<HeldAt, i32>,
+    workers: List<Responder>,
 }
 
 impl ExpertsOnHost {
     pub fn new() -> ExpertsOnHost {
-        return ExpertsOnHost { held: [], at: HashMap::new() };
+        return ExpertsOnHost { held: [], at: HashMap::new(), workers: [] };
     }
 
-    /// Holds `experts`, the weight at `place` of the layer whose host step is
-    /// `step`, in place of what it held there.
-    pub fn held(&mut self, step: i32, place: i32, experts: &HostWeight) {
-        let held = HostExperts::of(experts);
-        let key = held_key(step, place);
+    /// Computes the experts on `count` workers from here on, each holding its
+    /// share of the rows of every weight held after.
+    pub fn spread(&mut self, count: i32) with Worker
+        contract self.held.is_empty() && self.workers.is_empty() && count > 0
+    {
+        for let _ of 0..<count {
+            self.workers.push(spawn(answered).unwrap());
+        }
+    }
+
+    /// Whether this holds each expert whole, to write into a slot: only
+    /// without workers.
+    pub fn holds_whole(&self) -> bool {
+        return self.workers.is_empty();
+    }
+
+    /// Holds `experts`, the weight at `place` of `layer`, in place of what it
+    /// held there: whole, or each worker its rows.
+    pub fn held(&mut self, layer: HostLayer, place: i32, experts: &HostWeight) with Responder {
+        if self.holds_whole() {
+            self.kept(layer, place, HostExperts::of(experts));
+            return;
+        }
+        let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
+        for let w of 0..<self.workers.len() {
+            let [first, count] = rows_of(experts.extents[1], self.workers.len(), w);
+            let mut extents = experts.extents;
+            extents[1] = count;
+            let row = stored_bytes(experts.kind, &experts.extents[2..<experts.extents.len()].to_list());
+            let size = count * row;
+            let mut share = LinearArray::<u8>::filled(experts.extents[0] * size, 0);
+            for let e of 0..<experts.extents[0] {
+                share.copy_from(e * size, experts.bytes(), (e * experts.extents[1] + first) * row, size);
+            }
+            let mut message = encode(&Request::Hold(Hold { layer, place, kind: experts.kind, extents })).unwrap();
+            message.buffers.push(SharedBytes::new(&share));
+            pending.push(self.workers[w].request(message));
+        }
+        for let call of pending {
+            let _ = call.wait().unwrap();
+        }
+    }
+
+    /// Each pick's output, `picks[i]` the expert for `rows[i]`, of `layer`:
+    /// `up_at` and `down_at` its projections' places, as [`expert_row`]
+    /// computes it. Each worker computes its rows of `up`'s SwiGLU, then of
+    /// `down`, and their answers join in order, so the outputs are one core's
+    /// whatever the workers.
+    pub fn outputs(
+        &self,
+        layer: HostLayer,
+        up_at: &ProjectionPlaces,
+        down_at: &ProjectionPlaces,
+        up_shape: ProjectionShape,
+        down_shape: ProjectionShape,
+        experts: &Experts,
+        rows: &List<List<f32>>,
+        picks: &List<i32>,
+    ) -> List<List<f32>> with Responder
+        contract rows.len() == picks.len()
+    {
+        if picks.is_empty() {
+            return [];
+        }
+        if self.holds_whole() {
+            let up = self.projection(up_at, up_shape, layer);
+            let down = self.projection(down_at, down_shape, layer);
+            return (0..<picks.len()).into_iter().map(|i| expert_row(&up, &down, picks[i], &rows[i], experts)).collect();
+        }
+        let inner = self.joined(Stage::Gated, layer, up_at, up_shape, experts, rows, picks);
+        return self.joined(Stage::Down, layer, down_at, down_shape, experts, &inner, picks);
+    }
+
+    /// Each worker's values of `stage` for each of `rows`, from its rows of
+    /// `shape`'s product, joined in the workers' order.
+    fn joined(
+        &self,
+        stage: Stage,
+        layer: HostLayer,
+        at: &ProjectionPlaces,
+        shape: ProjectionShape,
+        experts: &Experts,
+        rows: &List<List<f32>>,
+        picks: &List<i32>,
+    ) -> List<List<f32>> with Responder
+        contract !rows.is_empty()
+    {
+        let per_value = match stage {
+            _::Gated => 2,
+            _::Down => 1,
+        };
+        let mut values: List<f32> = [];
+        for let row of rows {
+            values.extend(row);
+        }
+        let flat = LinearArray::from_slice(&values).cast::<u8>();
+        let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
+        for let w of 0..<self.workers.len() {
+            let [_, count] = rows_of(shape.rows, self.workers.len(), w);
+            let work = Work {
+                stage,
+                layer,
+                at: *at,
+                shape: ProjectionShape { ..shape, rows: count },
+                experts: *experts,
+                width: rows[0].len(),
+                picks: *picks,
+            };
+            let mut message = encode(&Request::Work(work)).unwrap();
+            message.buffers.push(SharedBytes::new(&flat));
+            pending.push(self.workers[w].request(message));
+        }
+        let mut joined: List<List<f32>> = (0..<picks.len()).into_iter().map(|_| [] as List<f32>).collect();
+        let mut w = 0;
+        for let call of pending {
+            let answer = floats_of(&call.wait().unwrap().buffers[0]);
+            let share = rows_of(shape.rows, self.workers.len(), w).1 / per_value;
+            for let i of 0..<picks.len() {
+                joined[i].extend(&answer[i * share..<(i + 1) * share].to_list());
+            }
+            w += 1;
+        }
+        return joined;
+    }
+
+    /// A projection of every expert of `layer`, as held at `at` among the
+    /// layer's weights.
+    fn projection(&self, at: &ProjectionPlaces, shape: ProjectionShape, layer: HostLayer) -> HostProjection {
+        let scales = self.of(layer, at.scales);
+        return HostProjection {
+            packed: self.of(layer, at.packed).bytes(),
+            scales: scales.bytes(),
+            bias: match at.bias {
+                Some(b) => Option::Some(self.of(layer, b).bytes()),
+                null => null,
+            },
+            zero_points: match at.zero_points {
+                Some(z) => Option::Some(self.of(layer, z).bytes()),
+                null => null,
+            },
+            kind: scales.kind,
+            shape,
+        };
+    }
+
+    fn kept(&mut self, layer: HostLayer, place: i32, held: HostExperts) {
+        let key = HeldAt { layer, place };
         match self.at.get(key) {
             Some(at) => self.held[at] = held,
             null => {
@@ -89,16 +250,12 @@ impl ExpertsOnHost {
         }
     }
 
-    pub fn of(&self, step: i32, place: i32) -> &HostExperts {
-        let Some(at) = self.at.get(held_key(step, place)) else {
-            panic(`no weight is held at place ${place} for host step ${step}`);
+    pub fn of(&self, layer: HostLayer, place: i32) -> &HostExperts {
+        let Some(at) = self.at.get(HeldAt { layer, place }) else {
+            panic(`no weight is held at place ${place} for host step ${layer.step}`);
         };
         return &self.held[at];
     }
-}
-
-fn held_key(step: i32, place: i32) -> i64 {
-    return step as i64 << 32 | place as i64;
 }
 
 /// One projection of every expert of a layer, each of its weights as a
@@ -124,16 +281,130 @@ pub fn expert_row(
 ) -> List<f32>
     contract computes_on_host(&experts.quantized)
 {
-    let h = product(up, expert, &QuantizedRow::of(x));
+    return product(down, expert, &QuantizedRow::of(&gated(up, expert, &QuantizedRow::of(x), experts)));
+}
+
+/// Expert `expert`'s SwiGLU of each gate and up pair of `up`'s product with
+/// `x`.
+fn gated(up: &HostProjection, expert: i32, x: &QuantizedRow, experts: &Experts) -> List<f32> {
+    let h = product(up, expert, x);
     let inner = up.shape.rows / 2;
-    let mut gated = List::<f32>::filled(inner, 0.0);
+    let mut out = List::<f32>::filled(inner, 0.0);
     for let i of 0..<inner {
         let gate = f32::min(h[2 * i], experts.limit);
         let value = f32::clamp(h[2 * i + 1], -experts.limit, experts.limit);
         let sigmoid = 1.0 / (1.0 + f32::exp(-gate * experts.alpha));
-        gated[i] = gate * sigmoid * (value + experts.beta);
+        out[i] = gate * sigmoid * (value + experts.beta);
     }
-    return product(down, expert, &QuantizedRow::of(&gated));
+    return out;
+}
+
+/// The first of the `rows` a weight's expert has that worker `worker` of
+/// `workers` holds, and how many, whole runs of [`ROWS_AT_ONCE`].
+fn rows_of(rows: i32, workers: i32, worker: i32) -> [i32, i32]
+    contract rows % ROWS_AT_ONCE == 0 && 0 <= worker < workers
+{
+    let runs = rows / ROWS_AT_ONCE;
+    let first = runs * worker / workers;
+    let end = runs * (worker + 1) / workers;
+    return [ROWS_AT_ONCE * first, ROWS_AT_ONCE * (end - first)];
+}
+
+/// What a worker is asked: to hold its rows of a weight, whose bytes the
+/// message's buffer carries, or to compute its rows of a projection.
+variant Request {
+    Hold(Hold),
+    Work(Work),
+}
+
+/// The weight at `place` of `layer`, a worker's rows of each expert: its first
+/// axis the experts, its second their rows.
+struct Hold {
+    layer: HostLayer,
+    place: i32,
+    kind: ElementKind,
+    extents: List<i32>,
+}
+
+/// What a worker's rows of a projection give: `up`'s SwiGLU, or `down`'s
+/// product.
+enum Stage {
+    Gated,
+    Down,
+}
+
+/// `stage` for each of the rows of `width` that the message's buffer carries,
+/// through its expert in `picks`, from the worker's rows of the projection at
+/// `at` of `layer`. The rows, and the values answered, travel as little-endian
+/// f32 in a buffer: encoded as a message's bytes, they cost a round of six
+/// workers ten times as much.
+struct Work {
+    stage: Stage,
+    layer: HostLayer,
+    at: ProjectionPlaces,
+    shape: ProjectionShape,
+    experts: Experts,
+    width: i32,
+    picks: List<i32>,
+}
+
+/// What a worker holds: its rows of every weight handed to it.
+global mut HELD: ExpertsOnHost = ExpertsOnHost::new();
+
+/// A worker's answer to a [`Request`].
+fn answered(request: Message) -> Message with SharedBytes {
+    return match decode::<Request>(&request).unwrap() {
+        Hold(h) => {
+            let stored = copied(&request.buffers[0]);
+            HELD.kept(h.layer, h.place, HostExperts { kind: h.kind, extents: h.extents, stored });
+            encode(&0).unwrap();
+        },
+        Work(w) => {
+            let out = LinearArray::from_slice(&HELD.computed(&w, &floats_of(&request.buffers[0]))).cast::<u8>();
+            Message {
+                bytes: [],
+                buffers: [SharedBytes::new(&out)],
+            };
+        },
+    };
+}
+
+/// The little-endian f32 values `buffer` holds.
+fn floats_of(buffer: &SharedBytes) -> List<f32> with SharedBytes {
+    return List::<f32>::from_le_bytes(buffer.read(0, buffer.len()));
+}
+
+/// The most bytes a worker reads out of a buffer at once. A read answers a
+/// `ByteList`, garbage once copied, so reading a share whole left a copy of it
+/// on each worker's heap.
+global READ_AT_ONCE: i64 = 1 << 20;
+
+/// `buffer`'s bytes, read [`READ_AT_ONCE`] at a time.
+fn copied(buffer: &SharedBytes) -> LinearArray64<u8> with SharedBytes {
+    let len = buffer.len() as i64;
+    let mut stored = LinearArray64::<u8>::filled(len, 0);
+    for let mut from: i64 = 0; from < len; from += READ_AT_ONCE {
+        let n = i64::min(READ_AT_ONCE, len - from) as i32;
+        stored.copy_from(from, &LinearArray::<u8>::of_bytes(&buffer.read(from as u64, n as u64), 0, n), 0, n);
+    }
+    return stored;
+}
+
+impl ExpertsOnHost {
+    /// What `work` asks of the rows held for `rows`, one stretch of values for
+    /// each row.
+    fn computed(&self, work: &Work, rows: &List<f32>) -> List<f32> {
+        let p = self.projection(&work.at, work.shape, work.layer);
+        let mut out: List<f32> = [];
+        for let i of 0..<work.picks.len() {
+            let x = QuantizedRow::of(&rows[i * work.width..<(i + 1) * work.width].to_list());
+            out.extend(&match work.stage {
+                _::Gated => gated(&p, work.picks[i], &x, &work.experts),
+                _::Down => product(&p, work.picks[i], &x),
+            });
+        }
+        return out;
+    }
 }
 
 /// The largest magnitude an activation is quantized to.

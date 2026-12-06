@@ -518,6 +518,69 @@ def memory_copy (dst src n : Int32) : M Unit := do
   let copy (from_ : ByteArray) := from_.copySlice (address src) from_ (address dst) (address n)
   modify fun mem => { mem with bytes := copy mem.bytes, written := copy mem.written }
 
+/-- `n` bytes of `src` from `s` over `dest` from `d`, both within their arrays. -/
+theorem copySlice_get! (src dest : ByteArray) (s d n : Nat) (hs : n = 0 ∨ s + n ≤ src.size)
+    (hd : d + n ≤ dest.size) :
+    (src.copySlice s dest d n).size = dest.size ∧ ∀ j, (src.copySlice s dest d n)[j]! =
+      if d ≤ j ∧ j < d + n then src[s + (j - d)]! else dest[j]! := by
+  rcases src with ⟨a⟩
+  rcases dest with ⟨b⟩
+  simp only [ByteArray.size] at hs hd
+  have hsz : (ByteArray.copySlice ⟨a⟩ s ⟨b⟩ d n).size = b.size := by
+    simp only [ByteArray.copySlice, ByteArray.size, Array.size_append, Array.size_extract]
+    omega
+  refine ⟨hsz, fun j => ?_⟩
+  by_cases hj : j < b.size
+  · rw [getElem!_pos _ j (by rw [hsz]; exact hj)]
+    have m1 : min d b.size = d := Nat.min_eq_left (by omega)
+    have m2 : min (s + n) a.size - s = n := by omega
+    have m3 : min n (a.size - s) = n := by omega
+    simp only [ByteArray.copySlice, ByteArray.getElem_eq_getElem_data, Array.getElem_append, Array.size_append,
+      Array.size_extract, Array.getElem_extract, m1, m2, m3, Nat.sub_zero, Nat.zero_add]
+    by_cases h1 : j < d
+    · simp only [h1, ↓reduceDIte, show j < d + n by omega, and_true, show ¬ d ≤ j by omega, ↓reduceIte]
+      rw [getElem!_pos (⟨b⟩ : ByteArray) j hj]; rfl
+    · by_cases h2 : j < d + n
+      · simp only [h1, h2, ↓reduceDIte, show d ≤ j ∧ j < d + n by omega, and_self, ↓reduceIte]
+        rw [getElem!_pos (⟨a⟩ : ByteArray) (s + (j - d)) (by show _ < a.size; omega)]
+        rfl
+      · simp only [h2, ↓reduceDIte, and_false, ↓reduceIte]
+        rw [getElem!_pos (⟨b⟩ : ByteArray) j hj]
+        show _ = b[j]
+        congr 1; omega
+  · rw [getElem!_neg _ j (by rw [hsz]; exact hj), getElem!_neg (⟨b⟩ : ByteArray) j hj]
+    split
+    · omega
+    · rfl
+
+/-- What `memory_copy` leaves in memory, within it: each byte of the
+destination is the byte the source held before, written as it was. A theorem
+rather than an unfolding, so a proof needs none of `memory_copy`'s private
+helpers. -/
+theorem memory_copy_ok (dst src n : Int32) (mem : Mem) (F : Nat)
+    (hd : address dst + address n ≤ mem.bytes.size) (hs : address src + address n ≤ mem.bytes.size)
+    (hwd : address dst + address n ≤ mem.written.size)
+    (hws : address n = 0 ∨ address src + address n ≤ mem.written.size) :
+    ∃ mem', memory_copy dst src n mem F = .ok ((), mem') ∧
+      mem'.bytes.size = mem.bytes.size ∧ mem'.written.size = mem.written.size ∧
+      mem'.blocks = mem.blocks ∧ mem'.globals = mem.globals ∧ mem'.cells = mem.cells ∧
+      ∀ j, if address dst ≤ j ∧ j < address dst + address n then
+          mem'.bytes[j]! = mem.bytes[address src + (j - address dst)]! ∧
+            mem'.written[j]! = mem.written[address src + (j - address dst)]!
+        else mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]! := by
+  obtain ⟨hbs, hbg⟩ := copySlice_get! mem.bytes mem.bytes _ _ _ (.inr hs) hd
+  obtain ⟨hws', hwg⟩ := copySlice_get! mem.written mem.written _ _ _ hws hwd
+  refine ⟨{ mem with
+      bytes := mem.bytes.copySlice (address src) mem.bytes (address dst) (address n)
+      written := mem.written.copySlice (address src) mem.written (address dst) (address n) },
+    ?_, hbs, hws', rfl, rfl, rfl, fun j => ?_⟩
+  · simp only [memory_copy, inMemory, show ¬ address dst + address n > mem.bytes.size by omega,
+      show ¬ address src + address n > mem.bytes.size by omega, ↓reduceIte, bind, StateT.bind, ReaderT.bind,
+      Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure,
+      modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet]
+  · rw [hbg, hwg]
+    split <;> exact ⟨rfl, rfl⟩
+
 /-- `n` bytes of `v` from `dst`, leaving what is written as it was. -/
 private def fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
   let a := address dst

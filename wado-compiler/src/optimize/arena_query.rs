@@ -31,6 +31,23 @@ use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 
+/// What a read-only query reads: a body, and the type table its type ids
+/// index. An engine session is one; so is a bare body a summary walks.
+pub(super) trait BodyView {
+    fn body(&self) -> &Body;
+    fn types(&self) -> &TypeTable;
+}
+
+impl BodyView for Engine<'_> {
+    fn body(&self) -> &Body {
+        self.body
+    }
+
+    fn types(&self) -> &TypeTable {
+        self.type_table()
+    }
+}
+
 /// Every reachable block, each before the blocks nested under it.
 pub(super) fn reachable_blocks(body: &Body) -> Vec<BlockId> {
     let mut out = Vec::new();
@@ -1906,12 +1923,14 @@ pub(super) fn ancestors<'e>(
     std::iter::successors(Some(node), |&n| engine.parent_of(n))
 }
 
-/// The `let` that binds `local` and the value it binds, where that `let` is the
-/// local's one version.
-pub(super) fn bound_once(engine: &mut Engine, local: u32) -> Option<(StmtId, Operand)> {
-    if !engine.local_has_one_version(local) {
-        return None;
-    }
+/// What `accept` makes of the `let` that binds `local` and the value it binds,
+/// where that `let` is the local's one version. `accept` runs first: asking for
+/// the one version walks the local's reads.
+pub(super) fn bound_once<T>(
+    engine: &mut Engine,
+    local: u32,
+    accept: impl FnOnce(&Engine, StmtId, Operand) -> Option<T>,
+) -> Option<T> {
     let def = engine.local_def(local)?;
     let StmtKind::Let {
         value: Some(value), ..
@@ -1919,7 +1938,8 @@ pub(super) fn bound_once(engine: &mut Engine, local: u32) -> Option<(StmtId, Ope
     else {
         return None;
     };
-    Some((def, value))
+    let accepted = accept(engine, def, value)?;
+    engine.local_has_one_version(local).then_some(accepted)
 }
 
 /// Build a `Local` read expression for `index`.

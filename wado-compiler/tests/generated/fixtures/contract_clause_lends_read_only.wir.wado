@@ -155,7 +155,7 @@ type "functype//contract_clause_lends_read_only.wado/fn(i32)->bool^core:prelude/
 
 type "functype//contract_clause_lends_read_only.wado/contract_clause_lends_read_only.wado/$Closure_0::$call$dae[self]" = fn(i32) -> bool;  // TypeId(56)
 
-type "functype//contract_clause_lends_read_only.wado/contract_clause_lends_read_only.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(ref null "core:prelude/format.wado//Formatter");  // TypeId(57)
+type "functype//contract_clause_lends_read_only.wado/contract_clause_lends_read_only.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(bool, ref "core:prelude/string.wado//String");  // TypeId(57)
 
 type "functype//core:prelude/string.wado/&core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to$sroa[self.value]" = fn(ref "core:prelude/string.wado//StrSlice", ref "core:prelude/string.wado//String");  // TypeId(58)
 
@@ -904,26 +904,24 @@ fn "contract_clause_lends_read_only.wado/contract_clause_lends_read_only.wado/$C
     return x > 0;
 }
 
-fn "contract_clause_lends_read_only.wado/contract_clause_lends_read_only.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(f) {
-    let self_1: ref "core:prelude/string.wado//String";
-    let new_used_13: i32;
+fn "contract_clause_lends_read_only.wado/contract_clause_lends_read_only.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"($mv$f$alternate, $mv$f$buf) {
     let start_14: i32;
-    if f.alternate {
-        if @unlikely(local.tee new_used_13(local.tee self_1(f.buf).used + 16) > builtin::array_len(self_1.repr)) {
+    if $mv$f$alternate {
+        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 16) > builtin::array_len($mv$f$buf.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_1, new_used_13);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
         }
-        start_14 = self_1.used;
-        self_1.used = new_used_13;
-        builtin::array_copy<u8>(self_1.repr, start_14, global:contract_clause_lends_read_only.wado::$const_obj_5, 0, 16);
+        start_14 = $mv$f$buf.used;
+        $mv$f$buf.used = $mv$f$alternate;
+        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:contract_clause_lends_read_only.wado::$const_obj_5, 0, 16);
     } else {
-        if @unlikely(local.tee new_used_13(local.tee self_1(f.buf).used + 13) > builtin::array_len(self_1.repr)) {
+        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 13) > builtin::array_len($mv$f$buf.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_1, new_used_13);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
         }
-        start_14 = self_1.used;
-        self_1.used = new_used_13;
-        builtin::array_copy<u8>(self_1.repr, start_14, global:contract_clause_lends_read_only.wado::$const_obj_4, 0, 13);
+        start_14 = $mv$f$buf.used;
+        $mv$f$buf.used = $mv$f$alternate;
+        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:contract_clause_lends_read_only.wado::$const_obj_4, 0, 13);
     }
 }
 
@@ -1012,7 +1010,8 @@ fn "closure/contract_clause_lends_read_only.wado/$closure_wrapper_0"($env, $p_0)
 }
 
 fn "closure/contract_clause_lends_read_only.wado/$closure_inspect_wrapper_0"($env, $formatter) {
-    "contract_clause_lends_read_only.wado/contract_clause_lends_read_only.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(ref.cast "core:prelude/format.wado//Formatter"($formatter));
+    let $typed_formatter: ref "core:prelude/format.wado//Formatter";
+    "contract_clause_lends_read_only.wado/contract_clause_lends_read_only.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(local.tee $typed_formatter(ref.cast "core:prelude/format.wado//Formatter"($formatter)).alternate, $typed_formatter.buf);
 }
 
 export fn "contract_clause_lends_read_only.wado/$cm_export__run" as "run"

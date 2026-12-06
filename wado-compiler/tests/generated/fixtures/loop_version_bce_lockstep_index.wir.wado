@@ -96,7 +96,7 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(18)
 
-type "functype//loop_version_bce_lockstep_index.wado/copy_back" = fn(ref null "core:linear//LinearArray<u8>", i32, i32, i32);  // TypeId(19)
+type "functype//loop_version_bce_lockstep_index.wado/copy_back" = fn(ref null "core:linear//Block", i32, i32, i32, i32);  // TypeId(19)
 
 type "functype//loop_version_bce_lockstep_index.wado/run" = fn();  // TypeId(20)
 
@@ -136,7 +136,7 @@ type "functype//core:prelude/format.wado/core:prelude/format.wado/pad_text<core:
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]" = fn(ref "core:prelude/string.wado//StrSlice", i32) -> i32;  // TypeId(38)
 
-type "functype//core:linear/core:linear/LinearArray<u8>::at$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(39)
+type "functype//core:linear/core:linear/LinearArray<u8>::set$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(39)
 
 type "functype//core:linear/core:linear/LinearArray<u8>::load_at<u64>$contract_report0" = fn(i32, i32, i32, i32, ref "core:prelude/string.wado//String");  // TypeId(40)
 
@@ -224,17 +224,15 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:loop_version_bce_lockstep_index.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 
-fn "loop_version_bce_lockstep_index.wado/copy_back"(a, start, dist, length) {
+fn "loop_version_bce_lockstep_index.wado/copy_back"($mv$a$block, $mv$a$len, start, dist, length) {
     let $contract_arg_1: u64;
-    let $licm_len_40: i32;
     let $licm_ptr_42: i32;
     let $licm_arith_43: i32;
     let $clamped_bound_44: i32;
     dist = start - dist;
     length = start + length;
-    $licm_len_40 = a.len;
-    $licm_ptr_42 = a.block.ptr;
-    $clamped_bound_44 = (local.tee $licm_arith_43($licm_len_40 - 8) + 1) & (($licm_arith_43 >> 31) ^ -1);
+    $licm_ptr_42 = $mv$a$block.ptr;
+    $clamped_bound_44 = (local.tee $licm_arith_43($mv$a$len - 8) + 1) & (($licm_arith_43 >> 31) ^ -1);
     if (((((builtin::i64_extend_i32_s(length) + -1_i64) <= builtin::i64_extend_i32_s($licm_arith_43)) & (((builtin::i64_extend_i32_s(length) + (builtin::i64_extend_i32_s(dist) - builtin::i64_extend_i32_s(start))) + -1_i64) <= builtin::i64_extend_i32_s($licm_arith_43))) & (dist >= 0)) & (start >= 0)) & (length <= 2147483639) {
         b1: block {
             l2: loop {
@@ -252,13 +250,13 @@ fn "loop_version_bce_lockstep_index.wado/copy_back"(a, start, dist, length) {
                 break_if b3 start >= length;
                 if @unlikely(dist >=u $clamped_bound_44) {
                     cold_path;
-                    "core:linear/core:linear/LinearArray<u8>::load_at<u64>$contract_report0"(dist, $licm_arith_43, $licm_len_40, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("loop_version_bce_lockstep_index.wado:16"), used: 39 });
+                    "core:linear/core:linear/LinearArray<u8>::load_at<u64>$contract_report0"(dist, $licm_arith_43, $mv$a$len, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("loop_version_bce_lockstep_index.wado:16"), used: 39 });
                     unreachable;
                 }
                 $contract_arg_1 = builtin::load_i64($licm_ptr_42 + dist);
                 if @unlikely(start >=u $clamped_bound_44) {
                     cold_path;
-                    "core:linear/core:linear/LinearArray<u8>::store_at<u64>$contract_report0"(start, $licm_arith_43, $licm_len_40, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("loop_version_bce_lockstep_index.wado:16"), used: 39 });
+                    "core:linear/core:linear/LinearArray<u8>::store_at<u64>$contract_report0"(start, $licm_arith_43, $mv$a$len, 8, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("loop_version_bce_lockstep_index.wado:16"), used: 39 });
                     unreachable;
                 }
                 builtin::store_i64($licm_ptr_42 + start, $contract_arg_1);
@@ -306,13 +304,12 @@ fn "loop_version_bce_lockstep_index.wado/run"() with Stdout {
             continue l10;
         };
     };
-    "loop_version_bce_lockstep_index.wado/copy_back"($drop_spill_10, black_box(8), black_box(8), black_box(24));
-    written_245 = $drop_spill_10.len;
-    if @unlikely(31 >= written_245) {
-        cold_path;
-        "core:linear/core:linear/LinearArray<u8>::at$contract_report0"(8, written_245, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("loop_version_bce_lockstep_index.wado:28"), used: 39 });
-        unreachable;
-    }
+    written_245 = black_box(8);
+    $licm_ptr_40 = black_box(8);
+    b = black_box(24);
+    "loop_version_bce_lockstep_index.wado/copy_back"(block, 64, written_245, $licm_ptr_40, b);
+    block {
+    };
     $licm_ptr_40 = builtin::load_u8(local.tee written_245($drop_spill_10.block.ptr) + 8);
     written_245 = builtin::load_u8(written_245 + 31);
     $sroa_out_repr_1074 = builtin::array_new<u8>(33);
@@ -839,8 +836,36 @@ fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core
     return 0;
 }
 
+<<<<<<< HEAD
 fn "core:linear/core:linear/LinearArray<u8>::at$contract_report0"(index, $v_1, $site) {
     "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:linear//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of LinearArray::at failed at "), used: 38 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of LinearArray::at failed at "), used: 38 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+||||||| 3527d5788
+fn "core:linear/core:linear/LinearArray<u8>::at$contract_report0"(index, $v_1, $site) {
+    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:linear//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of LinearArray::at failed at "), used: 38 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of LinearArray::at failed at "), used: 38 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+condition: 0 <= index < self.len()
+index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+condition: 0 <= index < self.len()
+index: "), used: 43 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+self.len(): "), used: 13 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $site.used);
+    unreachable;
+}
+
+fn "core:linear/core:linear/LinearArray<u8>::set$contract_report0"(index, $v_1, $site) {
+    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:linear//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of LinearArray::set failed at "), used: 39 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of LinearArray::set failed at "), used: 39 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+condition: 0 <= index < self.len()
+index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+condition: 0 <= index < self.len()
+index: "), used: 43 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+self.len(): "), used: 13 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+self.len(): "), used: 13 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $site.used);
+    unreachable;
+}
+
+=======
+fn "core:linear/core:linear/LinearArray<u8>::set$contract_report0"(index, $v_1, $site) {
+    "core:rt/panic"(local.tee $site("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "core:linear//$tmpl$59e16269228f9c88" { h0: $site, h1: index, h2: $v_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of LinearArray::set failed at "), used: 39 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Contract of LinearArray::set failed at "), used: 39 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+>>>>>>> origin/main
 condition: 0 <= index < self.len()
 index: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: 0 <= index < self.len()

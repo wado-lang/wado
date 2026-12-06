@@ -232,6 +232,17 @@ theorem bits_run (input : ByteArray) (w : Nat) :
     simp only [lsb_succ, pure, ReaderT.pure, StateT.pure, Except.pure, Nat.add_assoc,
       Nat.add_comm 1 n]
 
+/-- The spec fails where the input holds fewer than `n` bits from the position. -/
+theorem bits_trunc (input : ByteArray) (w : Nat) :
+    ∀ n (s : Zlib.State), s.pos ≤ input.size * 8 → input.size * 8 < s.pos + n →
+      Zlib.bits n ⟨input, w⟩ s = .error .truncated
+  | 0, s, _, h => by omega
+  | n + 1, s, _, h => by
+    by_cases hs : s.pos / 8 < input.size
+    · simp only [Zlib.bits, bind, ReaderT.bind, StateT.bind, Except.bind, bit_run input s hs]
+      rw [bits_trunc input w n _ (by dsimp only; omega) (by dsimp only; omega)]
+    · simp only [Zlib.bits, bind, ReaderT.bind, StateT.bind, Except.bind, bit_trunc input s hs]
+
 /-- info: 'TranslatedInflateBits.need_bits_checked_yields' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms need_bits_checked_yields
 

@@ -39,8 +39,10 @@ AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 | --------------------------------------------------------------------- | --------------------------------------- |
 | One guest core, one product of i8 activations alone, DRAM             | 10.84 GB/s of stored bytes              |
 | One guest core, `cpu_experts.wado`'s whole expert, 15-bit activations | 4.68 GB/s                               |
+| The same over workers, 40 experts each: 1, 4 and 8 workers            | 4.36, 16.52 and 28.71 GB/s              |
 | Host time of a write to a slot, one layer's `gate_up_proj` at once    | 3.96 GB/s                               |
 | A slot's copy out of host memory, the write's first step              | 16.5 GB/s                               |
+| A host step's round trip: a kernel's row of 2880 f32 read, written    | 0.06 times one expert on one core       |
 | GPU pools of 5 GB, `LayerOrder`: a step's experts held                | 80.8% of 1344, 258 MB loaded a token    |
 | The same, a step filling at most 2 slots a layer                      | 80.4%, 0.8% on the host, 253 MB a token |
 | The same, a step filling at most 1                                    | 80.0%, 5.2% on the host, 199 MB a token |
@@ -50,6 +52,7 @@ AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 
 ```sh
 (cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_speed.wado)
+(cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_scaling.wado)
 (cd package-loam && wado run tools/expert_eviction.wado -- \
     example/gpt-oss-20b/build/fetches.json 5000000000 6300000000)
 (cd package-loam/example/gpt-oss-20b && \
@@ -67,12 +70,14 @@ expert once.
 
 The benchmark's 32 tokens, with the GPU's pools at 5 GB:
 
-| Experts the pools lack                                                | Throughput     |
-| --------------------------------------------------------------------- | -------------- |
-| Written into a slot from the files                                    | 1.59 tokens/s  |
-| Computed on one guest core, as `cpu_experts.wado` does                | 5.69 tokens/s  |
-| Written from host memory, at most 2 a layer a step, the rest computed | 9.82 tokens/s  |
-| Not written, nor computed (the bound the pass sets)                   | 24.28 tokens/s |
+| Experts the pools lack                                                 | Throughput     |
+| ---------------------------------------------------------------------- | -------------- |
+| Written into a slot from the files                                     | 1.59 tokens/s  |
+| Computed on one guest core, as `cpu_experts.wado` does                 | 5.69 tokens/s  |
+| Written from host memory, at most 2 a layer a step, the rest computed  | 10.65 tokens/s |
+| Computed on 8 workers, none written in a step                          | 12.43 tokens/s |
+| Computed on 8 workers, at most 2 a layer a step written from the files | 7.01 tokens/s  |
+| Not written, nor computed (the bound the pass sets)                    | 24.28 tokens/s |
 
 ```sh
 (cd package-loam/benchmark && mise run gpt-oss-20b)
@@ -82,7 +87,9 @@ The last row left the call to `written` in `HeldExperts::fetched` out by hand.
 In the second, the decode steps write nothing, so the pools hold what the
 prompt left in them, and the host computes 39% of the picks. In the third, the
 host computes 0.7% of them, and the writes take most of a token's time: the
-32 tokens and their prompt write 9.0 GB.
+32 tokens and their prompt write 9.0 GB. With workers, the host holds no expert
+whole, so a write reads the files, which the fifth row shows costs more than
+computing.
 
 ## The budget
 
@@ -108,13 +115,25 @@ trip per layer.
 ## Design
 
 1. Placement. The GPU pools stay as they are, under the eviction order the
-   replay ranks best. `WebGpuBackend` holds every expert of a shared pool's
-   layers in a `LinearArray64`, which `HeldExperts::pools` hands it at load,
-   and writes a slot from there rather than from the files.
-2. Choice per expert. A write costs the host about what computing the expert
-   does, and the expert then stays for the tokens after. A step of one token
-   writes the first 2 misses of a layer into slots and computes the rest on
-   the CPU; a longer step writes every miss.
+   replay ranks best. Without workers, `WebGpuBackend` holds every expert of a
+   shared pool's layers in a `LinearArray64`, which `HeldExperts::pools` hands
+   it at load, and writes a slot from there rather than from the files. With
+   workers, each holds its share of the rows instead, and a slot is written
+   from the files.
+2. Choice per expert. `HeldExperts::fetched` chooses by where the experts are
+   held. A step longer than one token writes every miss into slots in each
+   case.
+
+   | The experts the pools lack | A step of one token                                       |
+   | -------------------------- | --------------------------------------------------------- |
+   | Held whole by the host     | writes the first 2 of a layer; the host computes the rest |
+   | Held as rows by workers    | writes none; the workers compute them all                 |
+   | Held only in the files     | writes every miss                                         |
+
+   A write from host memory costs the host about what computing the expert
+   does, and the expert then stays for the tokens after. A write from the
+   files costs more than the workers computing it, as the two rows of 8
+   workers in [Measured on gpt-oss-20b](#measured-on-gpt-oss-20b) show.
 3. One layer. The host step answers slot -1 for an expert the pools lack.
    WebGPU's `Graph::expert_mixture` reads the layer's input rows and the
    picks' weights back, queues the held experts' products, computes the rest
@@ -172,16 +191,43 @@ A was built and measured, and it cannot reach the target:
 - A larger pool is not open either: pools of 5.5 GB run the device out of
   memory.
 
-So the decision is B, on every core, through
+So the decision is B, through
 [WEP: Workers and Messages](../../docs/wep-2026-12-04-workers-and-messages.md).
-Each worker reads its share of the experts from the checkpoint as a
-`SharedBytes`, and a layer sends it the rows and picks it computes and gets
-their outputs back.
 
-## To measure
+## Workers
 
-- The round trip of one host step on `wado run-webgpu`: a download of the
-  picks and the rows, then an upload of the outputs.
+`WebGpuBackend::spread_experts` starts one worker for every two hardware
+threads, and none below 4 threads: one worker computes an expert slower than
+the host alone. A layer misses 0.77 experts a token on average, so a worker computing
+whole experts would leave the rest idle. Each worker holds instead a share of
+every expert's rows, whole runs of 4, and every miss runs on all of them in two
+rounds: `up`'s rows through the SwiGLU, then `down`'s. The main instance joins
+the answers in the workers' order, so a token's output is one core's, bit for
+bit, whatever the worker count.
+
+A request carries its rows, and an answer its values, as f32 in a
+`SharedBytes`: encoded as CBOR, a round of 6 workers took ten times as long. A
+worker reads its share of a weight 1 MiB at a time: a whole share read at once
+left a garbage copy of it on each worker's heap.
+
+| One expert of gpt-oss-20b, on the machine above | Time, the host alone's as 1 |
+| ----------------------------------------------- | --------------------------- |
+| On the host alone                               | 1.00                        |
+| 1 worker                                        | 1.16                        |
+| 4 workers                                       | 0.38                        |
+| 8 workers                                       | 0.32                        |
+| 16 workers                                      | 0.40                        |
+
+```sh
+(cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_workers.wado -- 8)
+```
+
+The main instance keeps no copy of what the workers hold:
+
+| `example/gpt-oss-20b/webgpu.wado`'s peak RSS, by `/usr/bin/time -v` | RSS     |
+| ------------------------------------------------------------------- | ------- |
+| Without workers                                                     | 18.0 GB |
+| 8 workers                                                           | 19.9 GB |
 
 ## Where a write's host time goes
 
