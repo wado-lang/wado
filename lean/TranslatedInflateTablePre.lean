@@ -282,14 +282,14 @@ theorem lft_kraft (l : Nat → Nat) (m : Nat) (c : Nat → Nat) (h1 : ∀ i, i <
 
 /-- Lengths the Kraft check accepts give each code room at its length. -/
 theorem fits_of_kraft {l : Nat → Nat} {m : Nat} (hm : Mono l m) (c : Nat → Nat) (h1 : ∀ i, i < m → 1 ≤ l i)
-    (hc : ∀ k, 1 ≤ k → c k = rem l m 0 k) (hok : ∀ D, 0 ≤ lft c D) :
+    (h15 : ∀ i, i < m → l i ≤ 15) (hc : ∀ k, 1 ≤ k → c k = rem l m 0 k) (hok : ∀ D, D ≤ 15 → 0 ≤ lft c D) :
     ∀ i, i < m → seqCode l i < 2 ^ l i := by
   intro i hi
   have ht := kraft_tele hm (l i) i hi (Nat.le_refl _)
   rw [kraft_succ l m i (l i) hi] at ht
   simp only [Nat.le_refl, ↓reduceIte, Nat.sub_self, Nat.pow_zero, Nat.mul_one] at ht
   have hk := lft_kraft l m c h1 hc (l i)
-  have := hok (l i)
+  have := hok (l i) (h15 i hi)
   have hp : ((2 ^ l i : Nat) : Int) = 2 ^ l i := by push_cast; rfl
   omega
 
