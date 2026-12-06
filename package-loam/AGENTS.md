@@ -43,9 +43,7 @@ oracles.
 ## Backends
 
 Each semantics is written once per backend: `Cpu`, `WebGpuBackend`, and
-`PjrtBackend`. `Cpu` is the reference the others are held to, not a backend
-anyone runs a model on, so a simpler design across the three outranks its
-speed.
+`PjrtBackend`. `Cpu` is the reference the others are held to.
 
 ## Testing a change
 
