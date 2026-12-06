@@ -98,12 +98,12 @@ export fn run() with Stdout {
         .success();
 }
 
-/// A registry dependency that `wado fetch` warmed but no `wado.lock` pins is
-/// resolved from the cache by every tier — the build one (`run`, `check`) and
-/// the offline one (`query`) — and the version the cache holds is recorded in
-/// the lock, as a resolution would be (issue #2059).
+/// A registry dependency the lock pins is read from the cache by every tier,
+/// the build one (`run`, `check`) and the offline one (`query`), with no
+/// registry asked. One no lock pins is resolved against the registry, however
+/// the cache holds a version of it.
 #[test]
-fn a_cached_registry_dependency_resolves_without_a_lock() {
+fn a_locked_registry_dependency_resolves_from_the_cache() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("cache");
@@ -162,55 +162,45 @@ export fn run() with Stdout {
 "#,
     )
     .unwrap();
-    let pinned = "version = \"0.1.2\"\nintegrity = \"sha256:0123\"";
+    let pin = |integrity: &str| {
+        fs::write(
+            app.join("wado.lock"),
+            format!(
+                "deps-hash = \"\"\n\n[[package]]\n\
+                 id = \"registry+oci://ghcr.io/acme:demo-lib\"\n\
+                 version = \"0.1.2\"\nintegrity = \"{integrity}\"\ndeps = []\n"
+            ),
+        )
+        .unwrap();
+    };
+    let unreachable = "http://127.0.0.1:1";
+    let offline = |args: &[&str]| {
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .env("HTTPS_PROXY", unreachable)
+            .env("https_proxy", unreachable)
+            .args(args)
+            .assert()
+    };
+    pin("sha256:0123");
     for args in [
-        vec!["run", "src/main.wado"],
-        vec!["check", "src/main.wado"],
-        vec!["query", "diagnostics", "src/main.wado"],
+        ["run", "src/main.wado"].as_slice(),
+        &["check", "src/main.wado"],
+        &["query", "diagnostics", "src/main.wado"],
     ] {
-        // No lock, and a lock pinning a version the requirement moved past.
-        for lock in [None, Some("0.0.9")] {
-            match lock {
-                Some(version) => fs::write(
-                    app.join("wado.lock"),
-                    format!(
-                        "deps-hash = \"\"\n\n[[package]]\n\
-                         id = \"registry+oci://ghcr.io/acme:demo-lib\"\n\
-                         version = \"{version}\"\nintegrity = \"sha256:old\"\ndeps = []\n"
-                    ),
-                )
-                .unwrap(),
-                None => {
-                    let _ = fs::remove_file(app.join("wado.lock"));
-                }
-            }
-            wado_in(&app)
-                .env("WADO_ROOT", &cache)
-                .args(&args)
-                .assert()
-                .success();
-            let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
-            assert!(lock.contains(pinned), "{args:?}: {lock}");
-        }
+        offline(args).success();
     }
+
+    fs::remove_file(app.join("wado.lock")).unwrap();
+    offline(&["run", "--no-cache", "src/main.wado"])
+        .failure()
+        .stderr(predicates::str::contains("acme:demo-lib"));
 
     // The lock pins another digest of the version cached, as a tag republished
     // since leaves it. The cache holds no component of that digest, so it is
     // pulled: with no registry to reach, the run fails rather than run another.
-    fs::write(
-        app.join("wado.lock"),
-        "deps-hash = \"\"\n\n[[package]]\n\
-         id = \"registry+oci://ghcr.io/acme:demo-lib\"\n\
-         version = \"0.1.2\"\nintegrity = \"sha256:0456\"\ndeps = []\n",
-    )
-    .unwrap();
-    let unreachable = "http://127.0.0.1:1";
-    wado_in(&app)
-        .env("WADO_ROOT", &cache)
-        .env("HTTPS_PROXY", unreachable)
-        .env("https_proxy", unreachable)
-        .args(["run", "--no-cache", "src/main.wado"])
-        .assert()
+    pin("sha256:0456");
+    offline(&["run", "--no-cache", "src/main.wado"])
         .failure()
         .stderr(predicates::str::contains("fetching acme:demo-lib@0.1.2"));
 }

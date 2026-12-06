@@ -756,10 +756,9 @@ names now. It adds each
 package the lock does not pin yet to the lock, and warns that it refreshed the
 lock. The dependency cache holds a registry component at a path its version
 and the digest it was pulled by both name, so a build reads only the digest
-the lock records, and a tag republished since caches beside it. A registry
-dependency the lock does not pin, but whose version the cache holds at one
-digest, takes the newest such version its requirement admits, and the lock
-records it the same way.
+the lock records, and a tag republished since caches beside it. What the cache
+holds never selects a version: a registry dependency the lock does not pin is
+resolved, whatever versions the cache holds.
 
 A pin a manifest's `version` requirement has moved past pins nothing: the build
 resolves that package afresh, replaces the pin, and warns. A `ref` keeps the

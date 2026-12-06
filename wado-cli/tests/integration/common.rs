@@ -151,6 +151,20 @@ pub fn cache_registry_component(
     std::fs::copy(component, path).unwrap();
 }
 
+/// Writes a `wado.lock` in `dir` pinning `ghcr.io/acme:{name}@{version}` at
+/// the digest `integrity`, as `wado fetch` leaves it beside
+/// [`cache_registry_component`]'s copy.
+pub fn lock_registry_component(dir: &Path, name: &str, version: &str, integrity: &str) {
+    std::fs::write(
+        dir.join("wado.lock"),
+        format!(
+            "deps-hash = \"\"\n\n[[package]]\nid = \"registry+oci://ghcr.io/acme:{name}\"\n\
+             version = \"{version}\"\nintegrity = \"{integrity}\"\ndeps = []\n"
+        ),
+    )
+    .unwrap();
+}
+
 /// The custom sections `(name, payload)` of a compiled component at `wasm_path`.
 pub fn custom_sections(wasm_path: &Path) -> Vec<(String, Vec<u8>)> {
     let bytes = std::fs::read(wasm_path).unwrap();

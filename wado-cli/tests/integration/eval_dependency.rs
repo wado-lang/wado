@@ -5,7 +5,9 @@
 use std::fs;
 use std::path::Path;
 
-use crate::common::{cache_registry_component, wado_in, write_library};
+use crate::common::{
+    cache_registry_component, lock_registry_component, wado_in, write_library,
+};
 use crate::kiln_build_dep::greeting_generator;
 
 /// `greet`, whose `hello` returns `greeting`, and `app`, whose test evaluates a
@@ -306,6 +308,7 @@ fn an_evaluated_program_imports_a_registry_dependency() {
         "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[registries]\ndefault = \"oci://ghcr.io\"\n\n[dependencies]\n\"acme:demo-lib\" = { version = \"^0.1\" }\n",
     )
     .unwrap();
+    lock_registry_component(&app, "demo-lib", "0.1.2", "sha256:0123");
     fs::write(
         app.join("app_test.wado"),
         r#"use { eval } from "core:eval";
@@ -366,6 +369,7 @@ fn an_evaluated_program_reaches_a_dependencys_registry_dependency() {
         "use { greet } from \"acme:demo-lib\";\npub fn hello() -> String { return greet(); }\n",
     )
     .unwrap();
+    lock_registry_component(&tmp.path().join("app"), "demo-lib", "0.1.2", "sha256:0123");
     wado_in(&tmp.path().join("app"))
         .env("WADO_ROOT", &cache)
         .args(["test", "app_test.wado"])
