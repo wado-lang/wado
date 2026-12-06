@@ -218,10 +218,39 @@ pub async fn resolve_inline_git_dependencies(
     source: &str,
     tier: Acquisition,
 ) -> Result<Resolution, String> {
-    let Ok(parsed) = wado_compiler::parse(source).into_fail_fast() else {
-        return Ok(Resolution::default());
-    };
     let mut out = Resolution::default();
+    for dep in collect_inline_git(source)? {
+        let key = dep.name.clone();
+        let entry = joined(
+            tokio::task::spawn_blocking(move || {
+                resolve_inline_git(&key, &dep.url, &dep.git_ref, dep.directory.as_deref())
+            })
+            .await,
+        );
+        out.add(tier, dep.name, entry)?;
+    }
+    Ok(out)
+}
+
+/// One inline `use … from "<name>" with { git, ref }` clause.
+struct InlineGit {
+    name: String,
+    url: String,
+    git_ref: String,
+    directory: Option<String>,
+}
+
+/// Every inline git clause in `source`, checked; none where it does not parse.
+///
+/// # Errors
+///
+/// A clause with no `ref`, with a `version` range, or with a `directory` that
+/// leaves the repository.
+fn collect_inline_git(source: &str) -> Result<Vec<InlineGit>, String> {
+    let Ok(parsed) = wado_compiler::parse(source).into_fail_fast() else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
     for item in &parsed.ast.items {
         let wado_compiler::ast::Item::Use(use_decl) = item else {
             continue;
@@ -246,14 +275,12 @@ pub async fn resolve_inline_git_dependencies(
         if let Some(directory) = &directory {
             check_git_directory(&name, directory).map_err(|e| e.to_string())?;
         }
-        let key = name.clone();
-        let entry = joined(
-            tokio::task::spawn_blocking(move || {
-                resolve_inline_git(&key, &url, &git_ref, directory.as_deref())
-            })
-            .await,
-        );
-        out.add(tier, name, entry)?;
+        out.push(InlineGit {
+            name,
+            url,
+            git_ref,
+            directory,
+        });
     }
     Ok(out)
 }
@@ -637,17 +664,12 @@ mod tests {
             ]
         );
 
-        let git = futures::executor::block_on(resolve_inline_git_dependencies(
-            INLINE_SOURCES,
-            Acquisition::Analysis,
-        ))
-        .unwrap();
-        let names: Vec<_> = git
-            .unresolved
-            .iter()
-            .map(|(name, _)| name.as_str())
+        let git: Vec<_> = collect_inline_git(INLINE_SOURCES)
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name)
             .collect();
-        assert_eq!(names, ["lib:router"]);
+        assert_eq!(git, ["lib:router"]);
     }
 
     #[test]
