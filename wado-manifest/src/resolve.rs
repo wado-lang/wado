@@ -1236,7 +1236,7 @@ default = "https://wa.dev"
             ] {
                 provider.add_registry_package(
                     "https://wa.dev",
-                    &format!("ns:{name}"),
+                    format!("ns:{name}"),
                     Version::parse(version).unwrap(),
                     release(name, version, deps),
                 );
@@ -2398,7 +2398,7 @@ version = "0.1.0"
                 let manifest = root(&format!(
                     r#""lib:x" = {{ git = "{url}", ref = "{declared}" }}"#
                 ));
-                let locked = resolve_pinned(&manifest, &[pinned.clone()], &provider)
+                let locked = resolve_pinned(&manifest, std::slice::from_ref(&pinned), &provider)
                     .await
                     .unwrap();
                 let x = locked.iter().find(|p| p.id == X).unwrap();
