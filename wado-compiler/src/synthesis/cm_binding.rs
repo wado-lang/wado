@@ -26,7 +26,7 @@ use crate::ast::Type;
 use crate::canonical::{CanonicalIntrinsic, CmPayloadType};
 use crate::compiler_item::CompilerItem;
 use crate::component_model::{
-    CmInterfaceRegistry, CmNameSink, CmTypeGen, cm_payload_type_from_type_id,
+    CmInterfaceRegistry, CmNameSink, CmTypeGen, ResourceExports, cm_payload_type_from_type_id,
     future_payload_rejection, is_cm_record_stream_element, stream_payload_rejection,
 };
 use crate::defs::DefId;
@@ -842,7 +842,7 @@ fn exported_cm_type_names(
         None => CmTypeGen::new(),
     };
     let mut sink = CmNameSink::default();
-    let no_resources = IndexMap::default();
+    let no_resources = ResourceExports::default();
     for ty in export_signature_types(world_info) {
         let resolved = cm_interface_registry.resolve_type_preserving_local_newtypes(ty);
         type_gen.ast_type_to_cm(&mut sink, &resolved, cm_interface_registry, &no_resources);

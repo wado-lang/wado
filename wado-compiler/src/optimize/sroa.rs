@@ -3,16 +3,24 @@
 //! into per-element `$sroa_s_x_N` locals, and copy propagation then removes the
 //! trivial copies. A local bound to `&S { … }` or `&mut S { … }` splits the
 //! same way: the literal is a place only that local reaches.
+//!
+//! A candidate handed whole to a parameter that takes the multi-value ABI
+//! splits too, `&`-bound or not: the call is handed a literal rebuilt from the
+//! slots, which the ABI passes field by field without building it. That ABI is
+//! settled after the optimization loop, so only the run that follows it finds
+//! such a parameter.
 
 use std::cell::Cell;
 
 use cranelift_entity::EntityRef;
 
 use super::arena_query::{
-    MarkerBuiltins, RareRuns, operand_read_locals, rebound_locals, strip_one_value_copy,
+    MarkerBuiltins, RareRuns, operand_read_locals, promoted_local_reads, rebound_locals,
+    strip_one_value_copy,
 };
 use super::gate::{FunctionGate, GatedPass};
 use super::heap_effect::{HeapEffects, HeapEffectsCache};
+use super::multi_value_param::multi_value_params;
 use super::until_quiet;
 use crate::compiler_trace;
 use crate::hashmap::{IndexMap, IndexSet};
@@ -111,6 +119,7 @@ pub fn scalar_replace_aggregates(
     let value_copy_ids = project.value_copy_func_ids();
     let builtins = build_ctfe_builtin_map(project);
     let markers = MarkerBuiltins::of(project);
+    let multi_value_args = multi_value_params(project);
     let type_table = project.type_table.borrow();
     let effects = heap.effects(project, &type_table, gate.exec());
     let type_table = &*type_table;
@@ -126,6 +135,7 @@ pub fn scalar_replace_aggregates(
             builtins: &builtins,
             markers,
             effects: &effects,
+            multi_value_args: &multi_value_args,
             applied: Cell::new(false),
         };
         let FuncParts {
@@ -159,6 +169,8 @@ pub(super) struct SroaRule<'a> {
     markers: MarkerBuiltins,
     /// Which fields a [`WriteBack`]'s call may write, the only ones read back.
     effects: &'a HeapEffects<'a>,
+    /// The parameters taking the multi-value ABI, by callee and position.
+    multi_value_args: &'a IndexSet<(FuncId, usize)>,
     /// Whole-function rewrite: only run once per session. The engine's
     /// re-try-after-success loop and any block re-enqueue triggered by edits
     /// could otherwise call `apply_block` at the root again.
@@ -181,8 +193,12 @@ impl Rule for SroaRule<'_> {
 }
 
 fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
-    // Step 1: identify candidate Let bindings (struct/tuple literals).
-    let candidates = collect_candidates(engine.body);
+    // Step 1: identify candidate Let bindings (struct/tuple literals). A read
+    // through a promoted value has no expression to point at a slot.
+    let mut candidates = collect_candidates(engine.body);
+    let mut promoted = IndexSet::default();
+    promoted_local_reads(engine.body, &mut promoted);
+    candidates.retain(|c| !promoted.contains(&c.local_index));
     if candidates.is_empty() {
         return false;
     }
@@ -217,8 +233,7 @@ fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
         &candidates,
         &whole,
         &uses,
-        rule.stores_lookup,
-        rule.value_copy_ids,
+        rule,
         &write_back_args,
         engine.type_table(),
     );
@@ -232,11 +247,10 @@ fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
         }
         if !uses.escaped.contains(&c.local_index) {
             decomposed.insert(c.local_index);
-        } else if soft_escaped.contains(&c.local_index) && c.kind != AggKind::Array && !c.referenced
-        {
-            // An array's reads are not the shape `reconstruct_aggregate` rebuilds,
-            // and a referenced literal's escape needs the reference, which no
-            // reconstructed literal is; either escape leaves it whole.
+        } else if soft_escaped.contains(&c.local_index) && c.kind != AggKind::Array {
+            // An array's reads are not the shape `reconstruct_aggregate` rebuilds.
+            // A reference-bound literal escapes softly only to a multi-value
+            // parameter, which takes its fields rather than the reference.
             decomposed.insert(c.local_index);
             reconstruct_set.insert(c.local_index);
         } else {
@@ -352,6 +366,8 @@ fn sroa_at_root(engine: &mut Engine, rule: &SroaRule) -> bool {
                     struct_name: candidate.struct_name.clone(),
                     aggregate_type_id: candidate.aggregate_type_id,
                     fields: candidate.fields.clone(),
+                    referenced: candidate.referenced,
+                    is_mut: candidate.is_mut,
                 },
             );
         }
@@ -388,6 +404,10 @@ struct ReconstructInfo {
     struct_name: String,
     aggregate_type_id: TypeId,
     fields: Vec<(String, TypeId)>,
+    /// The candidate's `Let` bound `&Lit` or `&mut Lit`, so a use rebuilds
+    /// the same reference.
+    referenced: bool,
+    is_mut: bool,
 }
 
 // -----------------------------------------------------------------------
@@ -981,8 +1001,7 @@ fn find_soft_escaped_locals(
     candidates: &[SroaCandidate],
     whole: &WholeReads,
     uses: &CandidateUses,
-    stores_lookup: &StoresLookup,
-    value_copy_ids: &IndexSet<FuncId>,
+    rule: &SroaRule,
     write_back_args: &IndexSet<ExprId>,
     type_table: &TypeTable,
 ) -> IndexSet<u32> {
@@ -994,33 +1013,58 @@ fn find_soft_escaped_locals(
     if escaped_candidates.is_empty() {
         return IndexSet::default();
     }
+    let referenced: IndexSet<u32> = candidates
+        .iter()
+        .filter(|c| c.referenced)
+        .map(|c| c.local_index)
+        .collect();
 
     let soft = SoftCtx {
         candidates: &escaped_candidates,
+        referenced: &referenced,
         whole,
-        stores_lookup,
-        value_copy_ids,
+        stores_lookup: rule.stores_lookup,
+        value_copy_ids: rule.value_copy_ids,
+        multi_value_args: rule.multi_value_args,
         write_back_args,
         type_table,
         unseen: None,
     };
-    let mut hard_escaped = IndexSet::default();
-    soft.walk(body, NodeRef::Block(body.root()), &mut hard_escaped);
+    let mut escapes = SoftEscapes::default();
+    soft.walk(body, NodeRef::Block(body.root()), &mut escapes);
 
+    // Rebuilding a literal pays only where a field is read off the slots, or
+    // where the rebuilt literal is never built.
     escaped_candidates
         .into_iter()
-        .filter(|idx| !hard_escaped.contains(idx) && uses.field_accessed.contains(idx))
+        .filter(|idx| {
+            !escapes.hard.contains(idx)
+                && (uses.field_accessed.contains(idx) || escapes.multi_value.contains(idx))
+        })
         .collect()
 }
 
+/// What the soft-escape walk finds of the escaping candidates.
+#[derive(Default)]
+struct SoftEscapes {
+    /// The ones a use needs whole, which no rebuilt literal answers.
+    hard: IndexSet<u32>,
+    /// The ones handed to a parameter taking the multi-value ABI.
+    multi_value: IndexSet<u32>,
+}
+
 /// The shared immutable inputs of the soft-escape walk, bundled so the walk
-/// threads one borrow instead of the former seven positional params.
+/// threads one borrow.
 #[derive(Clone, Copy)]
 struct SoftCtx<'a> {
     candidates: &'a IndexSet<u32>,
+    /// The candidates bound `&Lit`, whose only soft use is a multi-value
+    /// handoff: anywhere else the reference itself is what is used.
+    referenced: &'a IndexSet<u32>,
     whole: &'a WholeReads,
     stores_lookup: &'a StoresLookup,
     value_copy_ids: &'a IndexSet<FuncId>,
+    multi_value_args: &'a IndexSet<(FuncId, usize)>,
     /// The [`WriteBack::arg`]s, which a rebuilt literal answers.
     write_back_args: &'a IndexSet<ExprId>,
     type_table: &'a TypeTable,
@@ -1032,7 +1076,7 @@ struct SoftCtx<'a> {
 }
 
 impl SoftCtx<'_> {
-    fn walk(&self, body: &Body, node: NodeRef, hard_escaped: &mut IndexSet<u32>) {
+    fn walk(&self, body: &Body, node: NodeRef, escapes: &mut SoftEscapes) {
         match node {
             NodeRef::Block(b) if self.unseen.is_none() && body.ends_unseen(b, self.type_table) => {
                 let pinned = candidates_pinned_under(body, b, self.candidates);
@@ -1040,7 +1084,7 @@ impl SoftCtx<'_> {
                     unseen: Some(&pinned),
                     ..*self
                 };
-                body.for_each_child(node, |c| inner.walk(body, c, hard_escaped));
+                body.for_each_child(node, |c| inner.walk(body, c, escapes));
             }
             NodeRef::Stmt(s) => {
                 if let StmtKind::Let { local_index, .. } = &body.stmts[s].kind
@@ -1053,24 +1097,24 @@ impl SoftCtx<'_> {
                 | StmtKind::Break { value: Some(v), .. } = &body.stmts[s].kind
                 {
                     if let Some(ve) = v.as_expr() {
-                        self.expr(body, ve, true, hard_escaped);
+                        self.expr(body, ve, true, escapes);
                     }
                 } else {
-                    body.for_each_child(NodeRef::Stmt(s), |c| self.walk(body, c, hard_escaped));
+                    body.for_each_child(NodeRef::Stmt(s), |c| self.walk(body, c, escapes));
                 }
             }
-            NodeRef::Expr(id) => self.expr(body, id, false, hard_escaped),
-            _ => body.for_each_child(node, |c| self.walk(body, c, hard_escaped)),
+            NodeRef::Expr(id) => self.expr(body, id, false, escapes),
+            _ => body.for_each_child(node, |c| self.walk(body, c, escapes)),
         }
     }
 
-    fn expr_operand(&self, body: &Body, op: Operand, soft: bool, hard_escaped: &mut IndexSet<u32>) {
+    fn expr_operand(&self, body: &Body, op: Operand, soft: bool, escapes: &mut SoftEscapes) {
         if let Some(e) = op.as_expr() {
-            self.expr(body, e, soft, hard_escaped);
+            self.expr(body, e, soft, escapes);
         }
     }
 
-    fn expr(&self, body: &Body, id: ExprId, soft: bool, hard_escaped: &mut IndexSet<u32>) {
+    fn expr(&self, body: &Body, id: ExprId, soft: bool, escapes: &mut SoftEscapes) {
         if self.write_back_args.contains(&id) {
             return;
         }
@@ -1080,7 +1124,7 @@ impl SoftCtx<'_> {
         // `return $value_copy$S(s)`). The rewrite reconstructs the literal inside
         // the copy, which then copies a fresh literal (a redundant, sound no-op).
         if let Some(inner) = strip_one_value_copy(body, id, self.value_copy_ids) {
-            self.expr(body, inner, true, hard_escaped);
+            self.expr(body, inner, true, escapes);
             return;
         }
         match &body.exprs[id].kind {
@@ -1089,13 +1133,13 @@ impl SoftCtx<'_> {
                 if field_access_of_candidate(body, id, self.candidates).is_some() {
                     return;
                 }
-                self.expr_operand(body, inner, false, hard_escaped);
+                self.expr_operand(body, inner, false, escapes);
             }
             ExprKind::Assign { target, value } => {
                 let (target, value) = (*target, *value);
                 if let Some((_, literal)) = whole_literal_assign(body, id, self.candidates) {
                     body.for_each_child(NodeRef::Expr(literal), |c| {
-                        self.walk(body, c, hard_escaped);
+                        self.walk(body, c, escapes);
                     });
                     return;
                 }
@@ -1104,27 +1148,27 @@ impl SoftCtx<'_> {
                 }
                 if field_access_of_candidate(body, target, self.candidates).is_some() {
                     if let Some(ve) = value.as_expr() {
-                        self.expr(body, ve, false, hard_escaped);
+                        self.expr(body, ve, false, escapes);
                     }
                     return;
                 }
-                self.expr(body, target, false, hard_escaped);
+                self.expr(body, target, false, escapes);
                 if let Some(ve) = value.as_expr() {
-                    self.expr(body, ve, false, hard_escaped);
+                    self.expr(body, ve, false, escapes);
                 }
             }
             ExprKind::Local { index, .. } => {
-                if self.candidates.contains(index) && !soft {
-                    hard_escaped.insert(*index);
+                if self.candidates.contains(index) && (!soft || self.referenced.contains(index)) {
+                    escapes.hard.insert(*index);
                 }
             }
             ExprKind::Unary { expr: inner, .. } => {
                 let inner = *inner;
                 if let Some((idx, _)) = ref_to_candidate_local(body, id, self.candidates) {
-                    hard_escaped.insert(idx);
+                    escapes.hard.insert(idx);
                     return;
                 }
-                self.expr_operand(body, inner, false, hard_escaped);
+                self.expr_operand(body, inner, false, escapes);
             }
             ExprKind::Call { func_id, args, .. } => {
                 let callee_id = *func_id;
@@ -1149,10 +1193,23 @@ impl SoftCtx<'_> {
                 }
                 for (i, (arg, is_mut)) in arg_ops.into_iter().enumerate() {
                     let Some(arg) = arg.as_expr() else { continue };
+                    if self.multi_value_args.contains(&(callee_id, i))
+                        && let Some((index, through_ref)) =
+                            self.multi_value_handoff(body, arg, is_mut)
+                    {
+                        // Its fields are read where the argument stands, and
+                        // the callee reads a reference's after every argument.
+                        if through_ref && written_by_later[i].contains(&index) {
+                            escapes.hard.insert(index);
+                        }
+                        escapes.multi_value.insert(index);
+                        continue;
+                    }
                     let handed_candidate = immut_ref_to_candidate(body, arg, self.candidates)
                         .filter(|index| {
-                            self.unseen.is_some_and(|pinned| !pinned.contains(index))
-                                || !callee_stores_param_at(callee_id, i, self.stores_lookup)
+                            !self.referenced.contains(index)
+                                && (self.unseen.is_some_and(|pinned| !pinned.contains(index))
+                                    || !callee_stores_param_at(callee_id, i, self.stores_lookup))
                         })
                         .or_else(|| {
                             // Handed whole where nothing follows: the callee
@@ -1160,20 +1217,38 @@ impl SoftCtx<'_> {
                             let ExprKind::Local { index, .. } = body.exprs[arg].kind else {
                                 return None;
                             };
-                            (self.unseen.is_some() && !is_mut && self.candidates.contains(&index))
-                                .then_some(index)
+                            (self.unseen.is_some()
+                                && !is_mut
+                                && self.candidates.contains(&index)
+                                && !self.referenced.contains(&index))
+                            .then_some(index)
                         });
                     if let Some(index) = handed_candidate {
                         if !handed.insert(index) || written_by_later[i].contains(&index) {
-                            hard_escaped.insert(index);
+                            escapes.hard.insert(index);
                         }
                         continue;
                     }
-                    self.expr(body, arg, false, hard_escaped);
+                    self.expr(body, arg, false, escapes);
                 }
             }
-            _ => body.for_each_child(NodeRef::Expr(id), |c| self.walk(body, c, hard_escaped)),
+            _ => body.for_each_child(NodeRef::Expr(id), |c| self.walk(body, c, escapes)),
         }
+    }
+
+    /// The candidate `arg` hands over whole, through a value copy or not, and
+    /// whether it hands a reference: `c` bound `&Lit`, `&c`, or `c` as a `&mut`
+    /// argument (`is_mut`). A parameter taking the multi-value ABI reads only
+    /// fields, so the callee can tell a rebuilt literal from the candidate by
+    /// neither identity nor a write.
+    fn multi_value_handoff(&self, body: &Body, arg: ExprId, is_mut: bool) -> Option<(u32, bool)> {
+        let arg = strip_one_value_copy(body, arg, self.value_copy_ids).unwrap_or(arg);
+        if let Some(index) = is_candidate_local(body, arg, self.candidates) {
+            return Some((index, is_mut || self.referenced.contains(&index)));
+        }
+        immut_ref_to_candidate(body, arg, self.candidates)
+            .filter(|index| !self.referenced.contains(index))
+            .map(|index| (index, true))
     }
 }
 
@@ -1784,7 +1859,8 @@ fn push_field_let(
 }
 
 /// Build a reconstructed struct or tuple literal from SROA'd scalar locals,
-/// replacing the bare-`Local` node `id` in place (keeping its `type_id` / span).
+/// replacing the bare-`Local` node `id` in place (keeping its `type_id` / span):
+/// with `&` of the literal where the candidate was bound to one.
 fn reconstruct_aggregate(engine: &mut Engine, id: ExprId, local_idx: u32, ctx: &Rewrite) {
     let info = &ctx.reconstruct_info[&local_idx];
     let span = engine.body.exprs[id].span;
@@ -1821,5 +1897,20 @@ fn reconstruct_aggregate(engine: &mut Engine, id: ExprId, local_idx: u32, ctx: &
                 .collect(),
         }
     };
+    if info.referenced {
+        let literal = engine.alloc_expr(kind, struct_type, span);
+        engine.replace_expr_kind(
+            id,
+            ExprKind::Unary {
+                op: if info.is_mut {
+                    NirUnaryOp::MutRef
+                } else {
+                    NirUnaryOp::Ref
+                },
+                expr: literal.into(),
+            },
+        );
+        return;
+    }
     engine.replace_expr_kind(id, kind);
 }

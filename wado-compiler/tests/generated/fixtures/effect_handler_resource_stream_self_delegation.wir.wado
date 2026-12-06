@@ -179,7 +179,7 @@ type "functype//core:rt/write_string_to_stream$spec0$dae[add_newline]" = fn(ref 
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/format.wado//Formatter";  // TypeId(51)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent" = fn(ref null "core:prelude/format.wado//Formatter");  // TypeId(52)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(52)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent" = fn(ref null "core:prelude/format.wado//Formatter");  // TypeId(53)
 
@@ -203,7 +203,7 @@ type "functype//core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow" = 
 
 type "functype//effect_handler_resource_stream_self_delegation.wado/effect_handler_resource_stream_self_delegation.wado/$Closure_0::$call$dae[self]" = fn() -> ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StreamWritable<u8>]";  // TypeId(63)
 
-type "functype//effect_handler_resource_stream_self_delegation.wado/effect_handler_resource_stream_self_delegation.wado/$Closure_6::$call$dae[self#1]" = fn(ref "effect_handler_resource_stream_self_delegation.wado//$Closure_6", ref "core:prelude/slice.wado//Slice<u8>") -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(64)
+type "functype//effect_handler_resource_stream_self_delegation.wado/effect_handler_resource_stream_self_delegation.wado/$Closure_6::$call$dae[self#1]" = fn(ref "effect_handler_resource_stream_self_delegation.wado//$Closure_6", ref Array<u8>, i32, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(64)
 
 type "functype//effect_handler_resource_stream_self_delegation.wado/effect_handler_resource_stream_self_delegation.wado/$Closure_10::$call" = fn(ref "effect_handler_resource_stream_self_delegation.wado//$Closure_10", ref null "core:prelude//$Resource", ref "core:prelude/slice.wado//Slice<u8>") -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(65)
 
@@ -285,7 +285,6 @@ global global:core:prelude/traits.wado::$const_obj_18: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_19: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 111, 109, 112, 108, 101, 116, 101, 100), used: 9 };
 
 fn "effect_handler_resource_stream_self_delegation.wado/run"() with Stdout {
-    let $load_53: ref Array<u8>;
     let base: ref "effect_handler_resource_stream_self_delegation.wado//BaseStream";
     let logger: ref "effect_handler_resource_stream_self_delegation.wado//LoggingStream";
     let rx_2: ref null "core:prelude//$Resource";
@@ -305,6 +304,8 @@ fn "effect_handler_resource_stream_self_delegation.wado/run"() with Stdout {
     let $local_2_235: ref null "tuple//[core:prelude/async.wado/Stream<u8>, core:prelude/async.wado/StreamWritable<u8>]";
     let $cm_pair_5_238: i64;
     let start_420: i32;
+    let $sroa_out_repr_1040: ref Array<u8>;
+    let $sroa_out_used_1041: i32;
     base = struct.new "effect_handler_resource_stream_self_delegation.wado//BaseStream" { buf: struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(), used: 0 } };
     logger = struct.new "effect_handler_resource_stream_self_delegation.wado//LoggingStream" { writes: 0 };
     global:effect_handler_resource_stream_self_delegation.wado::$effect_core:prelude/async.wado/Stream<u8> = struct.new "effect_handler_resource_stream_self_delegation.wado//$Dispatch_core:prelude/async.wado/Stream<u8>" { outer: local.tee $save_core:prelude/async.wado/Stream<u8>(global:effect_handler_resource_stream_self_delegation.wado::$effect_core:prelude/async.wado/Stream<u8>), op_new: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_resource_stream_self_delegation.wado//$Closure_0" { $capture_0: base }, func: ref.func "closure/effect_handler_resource_stream_self_delegation.wado/$closure_wrapper_0" }, op_drop: struct.new "canonical//CanonicalClosure_1" { env: struct.new "effect_handler_resource_stream_self_delegation.wado//$Closure_3" { $capture_0: base }, func: ref.func "closure/effect_handler_resource_stream_self_delegation.wado/$closure_wrapper_1" } };
@@ -433,48 +434,53 @@ CopyResult::Completed: "), used: 24 }, s3: struct.new "core:prelude/string.wado/
     global:effect_handler_resource_stream_self_delegation.wado::$effect_core:prelude/async.wado/Stream<u8> = $save_core:prelude/async.wado/Stream<u8>;
     $local_4 = logger.writes;
     self_78 = base.buf.used;
-    local.tee $mv_arg_3(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(48), used: 0 }).used = 7;
-    builtin::array_copy<u8>(local.tee $load_53($mv_arg_3.repr), 0, global:effect_handler_resource_stream_self_delegation.wado::$const_obj_2, 0, 7);
+    $sroa_out_repr_1040 = builtin::array_new<u8>(48);
+    $sroa_out_used_1041 = 7;
+    builtin::array_copy<u8>($sroa_out_repr_1040, 0, global:effect_handler_resource_stream_self_delegation.wado::$const_obj_2, 0, 7);
     is_negative_120 = $local_4 < 0;
     $local_4 = "core:prelude/numeric.wado/count_digits_u64"(local.tee $cm_pair_5_238($cm_pair_5_238 = builtin::i64_extend_i32_s($local_4); select i64($cm_pair_5_238 < 0_i64, 0_i64 - $cm_pair_5_238, $cm_pair_5_238)));
     if is_negative_120 {
-        $mv_arg_3.used = 8;
-        builtin::array_set_u8($load_53, 7, 45);
+        $sroa_out_used_1041 = 8;
+        builtin::array_set_u8($sroa_out_repr_1040, 7, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_120($mv_arg_3.used + $local_4) > 48) {
+    if @unlikely(local.tee is_negative_120($sroa_out_used_1041 + $local_4) > 48) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv_arg_3, is_negative_120);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_3(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1040, used: $sroa_out_used_1041 }), is_negative_120);
+        $sroa_out_repr_1040 = $mv_arg_3.repr;
     }
-    start_420 = $mv_arg_3.used;
-    $mv_arg_3.used = is_negative_120;
-    "core:prelude/numeric.wado/write_decimal_digits"(local.tee $load_53($mv_arg_3.repr), start_420, $cm_pair_5_238, $local_4);
-    if @unlikely(local.tee $local_4(is_negative_120 + 9) > builtin::array_len($load_53)) {
+    start_420 = $sroa_out_used_1041;
+    $sroa_out_used_1041 = is_negative_120;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1040, start_420, $cm_pair_5_238, $local_4);
+    if @unlikely(local.tee $local_4($sroa_out_used_1041 + 9) > builtin::array_len($sroa_out_repr_1040)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv_arg_3, $local_4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_3(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1040, used: $sroa_out_used_1041 }), $local_4);
+        $sroa_out_repr_1040 = $mv_arg_3.repr;
     }
-    is_negative_120 = $mv_arg_3.used;
-    $mv_arg_3.used = $local_4;
-    builtin::array_copy<u8>(local.tee $load_53($mv_arg_3.repr), is_negative_120, global:effect_handler_resource_stream_self_delegation.wado::$const_obj_1, 0, 9);
-    is_negative_120 = self_78 < 0;
+    is_negative_120 = $sroa_out_used_1041;
+    $sroa_out_used_1041 = $local_4;
+    builtin::array_copy<u8>($sroa_out_repr_1040, is_negative_120, global:effect_handler_resource_stream_self_delegation.wado::$const_obj_1, 0, 9);
+    $local_4 = self_78 < 0;
     self_78 = "core:prelude/numeric.wado/count_digits_u64"(local.tee $cm_pair_5_238($cm_pair_5_238 = builtin::i64_extend_i32_s(self_78); select i64($cm_pair_5_238 < 0_i64, 0_i64 - $cm_pair_5_238, $cm_pair_5_238)));
-    if is_negative_120 {
-        if @unlikely(local.tee $local_4($local_4 + 1) > builtin::array_len($load_53)) {
+    if $local_4 {
+        if @unlikely(local.tee $local_4($sroa_out_used_1041 + 1) > builtin::array_len($sroa_out_repr_1040)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv_arg_3, $local_4);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_3(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1040, used: $sroa_out_used_1041 }), $local_4);
+            $sroa_out_repr_1040 = $mv_arg_3.repr;
         }
-        is_negative_120 = $mv_arg_3.used;
-        $mv_arg_3.used = $local_4;
-        builtin::array_set_u8($mv_arg_3.repr, is_negative_120, 45);
+        is_negative_120 = $sroa_out_used_1041;
+        $sroa_out_used_1041 = $local_4;
+        builtin::array_set_u8($sroa_out_repr_1040, is_negative_120, 45);
     } else {
     }
-    if @unlikely(local.tee $local_4($mv_arg_3.used + self_78) > builtin::array_len($mv_arg_3.repr)) {
+    if @unlikely(local.tee $local_4($sroa_out_used_1041 + self_78) > builtin::array_len($sroa_out_repr_1040)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv_arg_3, $local_4);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_3(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1040, used: $sroa_out_used_1041 }), $local_4);
+        $sroa_out_repr_1040 = $mv_arg_3.repr;
     }
-    is_negative_120 = $mv_arg_3.used;
-    $mv_arg_3.used = $local_4;
-    "core:prelude/numeric.wado/write_decimal_digits"($mv_arg_3.repr, is_negative_120, $cm_pair_5_238, self_78);
+    is_negative_120 = $sroa_out_used_1041;
+    $sroa_out_used_1041 = $local_4;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_1040, is_negative_120, $cm_pair_5_238, self_78);
     $inline_core_prelude_string_wado_String__internal_push_view_71: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_71;
     };
@@ -493,7 +499,7 @@ CopyResult::Completed: "), used: 24 }, s3: struct.new "core:prelude/string.wado/
     }).0;
     tx_3 = $local_2_235.1;
     $local_4 = "effect_handler_resource_stream_self_delegation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(rx_2);
-    "core:rt/write_string_to_stream$spec0$dae[add_newline]"(tx_3, $mv_arg_3.repr, $mv_arg_3.used);
+    "core:rt/write_string_to_stream$spec0$dae[add_newline]"(tx_3, $sroa_out_repr_1040, $sroa_out_used_1041);
     if ref.is_null(ref.null eq) == 0 {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($local_4);
@@ -937,17 +943,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {
     return struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: buf };
 }
 
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"(self) {
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"($mv$self$indent, $mv$self$buf) {
     let i: i32;
-    let $licm_indent_8: i32;
-    let $licm_buf_9: ref "core:prelude/string.wado//String";
     i = 0;
-    $licm_indent_8 = self.indent;
-    $licm_buf_9 = self.buf;
     b101: block {
         l102: loop {
-            break_if b101 i >= $licm_indent_8;
-            "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"($licm_buf_9, global:core:prelude/format.wado::$const_obj_0);
+            break_if b101 i >= $mv$self$indent;
+            "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$spec0"($mv$self$buf, global:core:prelude/format.wado::$const_obj_0);
             i = i + 1;
             continue l102;
         };
@@ -955,8 +957,9 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"(s
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_newline_indent"(self) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(self.buf, 10);
-    "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"(self);
+    let $load_0: ref "core:prelude/string.wado//String";
+    "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(local.tee $load_0(self.buf), 10);
+    "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_indent"(self.indent, $load_0);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($mv$self$repr, $mv$self$used) {
@@ -1091,19 +1094,16 @@ fn "effect_handler_resource_stream_self_delegation.wado/effect_handler_resource_
     };
 }
 
-fn "effect_handler_resource_stream_self_delegation.wado/effect_handler_resource_stream_self_delegation.wado/$Closure_6::$call$dae[self#1]"(self, data) {
+fn "effect_handler_resource_stream_self_delegation.wado/effect_handler_resource_stream_self_delegation.wado/$Closure_6::$call$dae[self#1]"(self, $mv$data$repr, $mv$data$start, $mv$data$end) {
     let self_2: ref "core:prelude/list.wado//List<u8>";
-    let repr: ref Array<u8>;
-    let index_10: i32;
-    let end: i32;
     let item: u8;
     let used: i32;
     let $licm_repr_22: ref Array<u8>;
-    return self_2 = self.$capture_0.buf, repr = data.repr, index_10 = data.start, end = data.end, $licm_repr_22 = self_2.repr, b113: block {
+    return $licm_repr_22 = local.tee self_2(self.$capture_0.buf).repr, b113: block {
         l114: loop {
-            break_if b113 index_10 >= end;
-            item = builtin::array_get_value<u8>(repr, index_10);
-            index_10 = index_10 + 1;
+            break_if b113 $mv$data$start >= $mv$data$end;
+            item = builtin::array_get_value<u8>($mv$data$repr, $mv$data$start);
+            $mv$data$start = $mv$data$start + 1;
             if @unlikely(local.tee used(self_2.used) >= builtin::array_len($licm_repr_22)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow"(self_2);
@@ -1550,7 +1550,7 @@ fn "closure/effect_handler_resource_stream_self_delegation.wado/$closure_wrapper
 }
 
 fn "closure/effect_handler_resource_stream_self_delegation.wado/$closure_wrapper_2"($env, $p_0, $p_1) {
-    return "effect_handler_resource_stream_self_delegation.wado/effect_handler_resource_stream_self_delegation.wado/$Closure_6::$call$dae[self#1]"(ref.cast "effect_handler_resource_stream_self_delegation.wado//$Closure_6"($env), $p_1);
+    return "effect_handler_resource_stream_self_delegation.wado/effect_handler_resource_stream_self_delegation.wado/$Closure_6::$call$dae[self#1]"(ref.cast "effect_handler_resource_stream_self_delegation.wado//$Closure_6"($env), $p_1.repr, $p_1.start, $p_1.end);
 }
 
 fn "closure/effect_handler_resource_stream_self_delegation.wado/$closure_wrapper_3"($env, $p_0) {

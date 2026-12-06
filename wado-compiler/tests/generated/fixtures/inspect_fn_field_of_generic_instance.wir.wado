@@ -252,7 +252,7 @@ type "functype//core:prelude/string.wado/$hole_fmt$core:prelude/string.wado/$tmp
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/format.wado//Formatter";  // TypeId(72)
 
-type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(ref null "core:prelude/format.wado//Formatter", bool);  // TypeId(73)
+type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign" = fn(bool, ref "core:prelude/string.wado//String", bool);  // TypeId(73)
 
 type "functype//core:prelude/primitive.wado/char::is_scalar_value" = fn(u32) -> bool;  // TypeId(74)
 
@@ -330,7 +330,7 @@ type "functype//core:prelude/traits.wado/fn(i32)->i64^core:prelude/traits.wado/I
 
 type "functype//inspect_fn_field_of_generic_instance.wado/inspect_fn_field_of_generic_instance.wado/$Closure_0::$call$dae[self,x]" = fn() -> i64;  // TypeId(111)
 
-type "functype//inspect_fn_field_of_generic_instance.wado/inspect_fn_field_of_generic_instance.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(ref null "core:prelude/format.wado//Formatter");  // TypeId(112)
+type "functype//inspect_fn_field_of_generic_instance.wado/inspect_fn_field_of_generic_instance.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]" = fn(bool, ref "core:prelude/string.wado//String");  // TypeId(112)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]" = fn(ref "core:prelude/string.wado//String", char, i32);  // TypeId(113)
 
@@ -1219,14 +1219,13 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(buf) {
     return struct.new "core:prelude/format.wado//Formatter" { fill: 32, align: 2, sign_plus: 0, alternate: 0, zero_pad: 0, width: -1, precision: -2, indent: 0, buf: buf };
 }
 
-fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative) {
-    let self_2: ref "core:prelude/string.wado//String";
+fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"($mv$self$sign_plus, $mv$self$buf, is_negative) {
     if is_negative {
-        is_negative = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(local.tee self_2(self.buf), 1);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self_2, is_negative, 45);
-    } else if self.sign_plus {
-        is_negative = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(local.tee self_2(self.buf), 1);
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"(self_2, is_negative, 43);
+        $mv$self$sign_plus = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"($mv$self$buf, 1);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"($mv$self$buf, $mv$self$sign_plus, 45);
+    } else if $mv$self$sign_plus {
+        $mv$self$sign_plus = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"($mv$self$buf, 1);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked"($mv$self$buf, $mv$self$sign_plus, 43);
     }
 }
 
@@ -1700,7 +1699,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     prefix_len = select i32(self.alternate, prefix.end - prefix.start, 0);
     sign_len = (sign_len + prefix_len) + digit_count;
     if (local.tee $load_6(self.width) <= 0) | (sign_len >= $load_6) {
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             alt_prefix = self.buf;
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(prefix, alt_prefix);
@@ -1709,7 +1708,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     }
     sign_len = $load_6 - sign_len;
     if self.zero_pad {
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             alt_prefix = self.buf;
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(prefix, alt_prefix);
@@ -1718,7 +1717,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         return "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self.buf, digit_count);
     }
     if local.tee $load_6(self.align) == 0 {
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             alt_prefix = self.buf;
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(prefix, alt_prefix);
@@ -1730,7 +1729,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         $load_6 = sign_len / 2;
         sign_len = sign_len - $load_6;
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, self.fill, $load_6);
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             alt_prefix = self.buf;
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(prefix, alt_prefix);
@@ -1740,7 +1739,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         return is_negative;
     } else {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, self.fill, sign_len);
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self, is_negative);
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             alt_prefix = self.buf;
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice^core:prelude/string.wado/AsStrSlice::internal_append_to"(prefix, alt_prefix);
@@ -2036,26 +2035,24 @@ fn "inspect_fn_field_of_generic_instance.wado/inspect_fn_field_of_generic_instan
     return 0_i64;
 }
 
-fn "inspect_fn_field_of_generic_instance.wado/inspect_fn_field_of_generic_instance.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(f) {
-    let self_1: ref "core:prelude/string.wado//String";
-    let new_used_13: i32;
+fn "inspect_fn_field_of_generic_instance.wado/inspect_fn_field_of_generic_instance.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"($mv$f$alternate, $mv$f$buf) {
     let start_14: i32;
-    if f.alternate {
-        if @unlikely(local.tee new_used_13(local.tee self_1(f.buf).used + 58) > builtin::array_len(self_1.repr)) {
+    if $mv$f$alternate {
+        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 58) > builtin::array_len($mv$f$buf.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_1, new_used_13);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
         }
-        start_14 = self_1.used;
-        self_1.used = new_used_13;
-        builtin::array_copy<u8>(self_1.repr, start_14, global:inspect_fn_field_of_generic_instance.wado::$const_obj_32, 0, 58);
+        start_14 = $mv$f$buf.used;
+        $mv$f$buf.used = $mv$f$alternate;
+        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:inspect_fn_field_of_generic_instance.wado::$const_obj_32, 0, 58);
     } else {
-        if @unlikely(local.tee new_used_13(local.tee self_1(f.buf).used + 12) > builtin::array_len(self_1.repr)) {
+        if @unlikely(local.tee $mv$f$alternate($mv$f$buf.used + 12) > builtin::array_len($mv$f$buf.repr)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(self_1, new_used_13);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"($mv$f$buf, $mv$f$alternate);
         }
-        start_14 = self_1.used;
-        self_1.used = new_used_13;
-        builtin::array_copy<u8>(self_1.repr, start_14, global:inspect_fn_field_of_generic_instance.wado::$const_obj_31, 0, 12);
+        start_14 = $mv$f$buf.used;
+        $mv$f$buf.used = $mv$f$alternate;
+        builtin::array_copy<u8>($mv$f$buf.repr, start_14, global:inspect_fn_field_of_generic_instance.wado::$const_obj_31, 0, 12);
     }
 }
 
@@ -2190,7 +2187,8 @@ fn "closure/inspect_fn_field_of_generic_instance.wado/$closure_wrapper_0"($env, 
 }
 
 fn "closure/inspect_fn_field_of_generic_instance.wado/$closure_inspect_wrapper_0"($env, $formatter) {
-    "inspect_fn_field_of_generic_instance.wado/inspect_fn_field_of_generic_instance.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(ref.cast "core:prelude/format.wado//Formatter"($formatter));
+    let $typed_formatter: ref "core:prelude/format.wado//Formatter";
+    "inspect_fn_field_of_generic_instance.wado/inspect_fn_field_of_generic_instance.wado/$Closure_0^core:prelude/traits.wado/Inspect::inspect$dae[self]"(local.tee $typed_formatter(ref.cast "core:prelude/format.wado//Formatter"($formatter)).alternate, $typed_formatter.buf);
 }
 
 export fn "inspect_fn_field_of_generic_instance.wado/$cm_export__$test_0" as "$test_0"

@@ -325,7 +325,7 @@ of [`cond_impl_post_promote`](#cond_impl_post_promote).
 ### After the Loop
 
 These run once each, in this order. DCE runs again between `clone_forward` and
-`promote_fields`.
+`multi_value_param`.
 
 #### `field_scalarize`
 
@@ -352,6 +352,18 @@ Fold a single-use scalar temp into its use.
 #### `clone_forward`
 
 Collapse a clone of a clone into one.
+
+#### `multi_value_param`
+
+Pass an aggregate read only by field as one parameter per field it reads. A
+closure's `$call` takes its environment this way too, and a `&mut` parameter
+whose fields the body never writes.
+
+#### `sroa`
+
+[`sroa`](#sroa) again, now that a local handed whole to such a parameter
+can be split, `&`-bound or not: the call takes a literal rebuilt from the
+slots, which it is passed field by field without being built.
 
 #### `promote_fields`
 
@@ -389,10 +401,6 @@ branch on `a` is not tested twice.
 #### `multi_value_return`
 
 Return a tuple or struct as one Wasm result per field.
-
-#### `multi_value_param`
-
-Pass an aggregate read only by field as one parameter per field it reads.
 
 #### `freeze_pure_arith`
 

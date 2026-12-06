@@ -1,0 +1,71 @@
+//! How long `ExpertsOnHost` takes over one and two picks of gpt-oss-20b's
+//! shapes, on made-up weights of 32 experts, held by the worker count the
+//! argument gives, or on the host alone at 0.
+//!
+//!     wado run -O2 --no-spectre-mitigation tools/cpu_expert_workers.wado -- 8
+
+use { args, println, Environment, Stdout } from "core:cli";
+use { LinearArray } from "core:linear";
+use { Responder } from "core:message";
+use { Worker } from "core:worker";
+use { MonotonicClock } from "wasi:clocks";
+use { ExpertsOnHost, HostLayer } from "../src/runtime/cpu_experts.wado";
+use { ProjectionPlaces } from "../src/runtime/recorded.wado";
+use { ElementKind } from "../src/runtime/tensor.wado";
+use { HostWeight } from "../src/runtime/weight.wado";
+use { HIDDEN, activations, gpt_oss, shape } from "./made_up_experts.wado";
+
+global EXPERTS: i32 = 32;
+
+/// A weight of `kind` and `extents`, its bytes made up: the scales small f16.
+fn weight(kind: ElementKind, extents: List<i32>) -> HostWeight {
+    let width = if kind matches { _::F16 } { 2 } else { 1 };
+    let n = extents.into_iter().fold(width, |n, e| n * e);
+    let mut bytes = LinearArray::<u8>::filled(n, 0);
+    if kind matches { _::F16 } {
+        for let i of 0..<n / 2 {
+            bytes.store_at::<u16>(2 * i, ((0.001 * (1 + i % 7) as f32) as f16).to_bits());
+        }
+    } else {
+        for let i of 0..<n {
+            bytes[i] = (i * 37 % 251) as u8;
+        }
+    }
+    return HostWeight::stored(kind, extents, bytes);
+}
+
+export fn run() with (Stdout, Environment, MonotonicClock, Worker, Responder) {
+    let workers = i32::from_str(&args()[0]).unwrap();
+    let mut host = ExpertsOnHost::new();
+    if workers > 0 {
+        host.spread(workers);
+    }
+    let blocks = HIDDEN / 32;
+    let layer = HostLayer { pool: 0, step: 0 };
+    let mut place = 0;
+    for let rows of [2 * HIDDEN, HIDDEN] {
+        host.held(layer, place, &weight(ElementKind::U8, [EXPERTS, rows, blocks, 16]));
+        host.held(layer, place + 1, &weight(ElementKind::F16, [EXPERTS, rows, blocks]));
+        host.held(layer, place + 2, &weight(ElementKind::F16, [EXPERTS, rows]));
+        place += 3;
+    }
+    let up_at = ProjectionPlaces { packed: 0, scales: 1, bias: Option::Some(2), zero_points: null, end: 3 };
+    let down_at = ProjectionPlaces { packed: 3, scales: 4, bias: Option::Some(5), zero_points: null, end: 6 };
+    let up = shape(2 * HIDDEN, HIDDEN);
+    let down = shape(HIDDEN, HIDDEN);
+    let routing = gpt_oss();
+    let x = activations();
+    for let picks of [1, 2] {
+        let rows: List<List<f32>> = (0..<picks).into_iter().map(|_| x).collect();
+        let chosen: List<i32> = (0..<picks).into_iter().map(|i| i * 5).collect();
+        let times = 20;
+        // Printed, so that no output is left out as unread.
+        let mut kept: f32 = 0.0;
+        let began = MonotonicClock::now();
+        for let _ of 0..<times {
+            kept += host.outputs(layer, &up_at, &down_at, up, down, &routing, &rows, &chosen)[0][7];
+        }
+        let spent = (MonotonicClock::now() - began) as f64;
+        println(`${workers} workers, ${picks} picks: ${spent / times as f64 / 1e6:.2} ms (${kept})`);
+    }
+}

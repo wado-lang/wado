@@ -3,6 +3,9 @@
 // propagates however many times each is read. The read-count gate used to
 // refuse this for value types, leaving the copy for WIR to remove.
 //
+// `total` reads its argument whole, so a call hands over the aggregate and SROA
+// cannot split `a` and `b` in place of the copy propagation.
+//
 // `mutated` is the guard: there `b` *is* written, so the copy must survive and
 // the two must print different values.
 
@@ -15,7 +18,7 @@ struct Point {
 
 #[inline(never)]
 fn total(p: Point) -> i32 {
-    return p.x + p.y;
+    return p.x + builtin::black_box(p).y;
 }
 
 export fn run() with Stdout {
