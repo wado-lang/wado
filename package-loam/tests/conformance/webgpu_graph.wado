@@ -596,11 +596,12 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     }
 
     // A graph in f16 keeps a matrix bf16 would round as f16s, two to a word:
-    // the embedding's 8 elements, the paired products' 12 and the product
-    // down's 6, beside the normalization's weight and the epsilon in f32.
+    // the paired products' 12 elements and the product down's 6, beside the
+    // normalization's weight and the epsilon in f32. The embedding is read only
+    // by a gather at the arguments, so the host keeps it.
     let before_f16 = gpu.kept_bytes();
     let mut f16_gpu = gated_f16::Model::new(gated_f16::Params::embedded(&mut gpu));
-    assert gpu.kept_bytes() - before_f16 == 2 * 4 + 4 + (8 + 12 + 6) * 2, "a matrix of f16s is kept as f16s";
+    assert gpu.kept_bytes() - before_f16 == 2 * 4 + 4 + (12 + 6) * 2, "a matrix of f16s is kept as f16s";
     let mut f16_cpu = gated_f16::Model::new(gated_f16::Params::embedded(cpu));
     let mut f16_plain = gated_f16::Model::new(gated_f16::Params::embedded(&mut plain));
     for let positions of [3, 9] as List<i32> {
