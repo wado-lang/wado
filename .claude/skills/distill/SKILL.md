@@ -87,13 +87,14 @@ path real. Run only a block without side effects to check it.
 
 A copy does not share a name, so grepping the name finds nothing.
 
-Start with Windrow, which reads the Rust and Wado trees and reports the nodes
-alike up to renamed names and changed literals. `--diff` keeps the groups with
-a member on a line the branch adds:
+Start with [Windrow](https://github.com/wado-lang/windrow), which `mise.toml`
+installs. It reads the Rust and Wado trees and reports the nodes alike up to
+renamed names and changed literals. `--diff` keeps the groups with a member on
+a line the branch adds:
 
 ```sh
 B=$(git merge-base origin/main HEAD)
-git diff "$B" -- $(tools/changed-sources.sh) | wado run -O2 package-windrow/src/main.wado -- --cache build/windrow --diff .
+git diff "$B" -- $(tools/changed-sources.sh) | windrow --cache build/windrow --diff .
 ```
 
 Read every group it reports. A member elsewhere in the tree is a helper to call
