@@ -82,7 +82,7 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(19)
 
-type "functype//opt_bce_loop_bound_through_tuple_field.wado/bump" = fn(ref "tuple//[core:prelude/list.wado/List<opt_bce_loop_bound_through_tuple_field.wado/Cell>, i32]");  // TypeId(20)
+type "functype//opt_bce_loop_bound_through_tuple_field.wado/bump" = fn(ref "core:prelude/list.wado//List<opt_bce_loop_bound_through_tuple_field.wado/Cell>", i32);  // TypeId(20)
 
 type "functype//opt_bce_loop_bound_through_tuple_field.wado/run" = fn();  // TypeId(21)
 
@@ -196,32 +196,29 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:opt_bce_loop_bound_through_tuple_field.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 
-fn "opt_bce_loop_bound_through_tuple_field.wado/bump"(pair) {
-    let $load_0: ref "core:prelude/list.wado//List<opt_bce_loop_bound_through_tuple_field.wado/Cell>";
-    let $load_4: ref "opt_bce_loop_bound_through_tuple_field.wado//Cell";
+fn "opt_bce_loop_bound_through_tuple_field.wado/bump"($mv$pair$0, $mv$pair$1) {
+    let $load_2: ref "opt_bce_loop_bound_through_tuple_field.wado//Cell";
     let self_13: i32;
     let current: i32;
     let $sroa_$iter_0_next_37: i32;
-    let $licm_1_40: i32;
     let $licm_repr_42: ref "Array<opt_bce_loop_bound_through_tuple_field.wado/Cell>";
-    self_13 = local.tee $load_0(pair.0).used;
+    self_13 = $mv$pair$0.used;
     $sroa_$iter_0_next_37 = 0;
-    $licm_1_40 = pair.1;
-    $licm_repr_42 = $load_0.repr;
+    $licm_repr_42 = $mv$pair$0.repr;
     b0: block {
         l1: loop {
             break_if b0 $sroa_$iter_0_next_37 >= self_13;
             $sroa_$iter_0_next_37 = local.tee current($sroa_$iter_0_next_37) + 1;
-            local.tee $load_4(builtin::array_get_value<ref "opt_bce_loop_bound_through_tuple_field.wado//Cell">($licm_repr_42, current)).acc = $load_4.acc + $licm_1_40;
+            local.tee $load_2(builtin::array_get_value<ref "opt_bce_loop_bound_through_tuple_field.wado//Cell">($licm_repr_42, current)).acc = $load_2.acc + $mv$pair$1;
             continue l1;
         };
     };
 }
 
 fn "opt_bce_loop_bound_through_tuple_field.wado/run"() with Stdout {
-    let $load_0: ref "core:prelude/list.wado//List<opt_bce_loop_bound_through_tuple_field.wado/Cell>";
-    let $load_1: i32;
-    let $load_2: ref "Array<opt_bce_loop_bound_through_tuple_field.wado/Cell>";
+    let $load_2: ref "core:prelude/list.wado//List<opt_bce_loop_bound_through_tuple_field.wado/Cell>";
+    let $load_3: i32;
+    let $load_4: ref "Array<opt_bce_loop_bound_through_tuple_field.wado/Cell>";
     let pair: ref "tuple//[core:prelude/list.wado/List<opt_bce_loop_bound_through_tuple_field.wado/Cell>, i32]";
     let is_negative_88: bool;
     let x_92: i64;
@@ -231,70 +228,72 @@ fn "opt_bce_loop_bound_through_tuple_field.wado/run"() with Stdout {
     let $sroa_out_repr_991: ref Array<u8>;
     let $sroa_out_used_992: i32;
     let $sroa_write_back_994: ref "core:prelude/string.wado//String";
-    "opt_bce_loop_bound_through_tuple_field.wado/bump"(black_box(local.tee pair(struct.new "tuple//[core:prelude/list.wado/List<opt_bce_loop_bound_through_tuple_field.wado/Cell>, i32]" { 0: struct.new "core:prelude/list.wado//List<opt_bce_loop_bound_through_tuple_field.wado/Cell>" { repr: array.new_fixed<ref "opt_bce_loop_bound_through_tuple_field.wado//Cell">(struct.new "opt_bce_loop_bound_through_tuple_field.wado//Cell" { acc: 1 }, struct.new "opt_bce_loop_bound_through_tuple_field.wado//Cell" { acc: 2 }), used: 2 }, 1: 10 })));
-    $load_1 = local.tee $load_0(pair.0).used;
-    if @unlikely(1 >= $load_1) {
+    pair = struct.new "tuple//[core:prelude/list.wado/List<opt_bce_loop_bound_through_tuple_field.wado/Cell>, i32]" { 0: struct.new "core:prelude/list.wado//List<opt_bce_loop_bound_through_tuple_field.wado/Cell>" { repr: array.new_fixed<ref "opt_bce_loop_bound_through_tuple_field.wado//Cell">(struct.new "opt_bce_loop_bound_through_tuple_field.wado//Cell" { acc: 1 }, struct.new "opt_bce_loop_bound_through_tuple_field.wado//Cell" { acc: 2 }), used: 2 }, 1: 10 };
+    let $mv_arg_1: ref "tuple//[core:prelude/list.wado/List<opt_bce_loop_bound_through_tuple_field.wado/Cell>, i32]";
+    "opt_bce_loop_bound_through_tuple_field.wado/bump"(local.tee $mv_arg_1(black_box(pair)).0, $mv_arg_1.1);
+    $load_3 = local.tee $load_2(pair.0).used;
+    if @unlikely(1 >= $load_3) {
         cold_path;
-        "core:prelude/list.wado/core:prelude/list.wado/List<opt_bce_loop_bound_through_tuple_field.wado/Cell>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $load_1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_bce_loop_bound_through_tuple_field.wado:21"), used: 46 });
+        "core:prelude/list.wado/core:prelude/list.wado/List<opt_bce_loop_bound_through_tuple_field.wado/Cell>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(0, $load_3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("opt_bce_loop_bound_through_tuple_field.wado:21"), used: 46 });
         unreachable;
     }
-    $load_1 = builtin::array_get_value<ref "opt_bce_loop_bound_through_tuple_field.wado//Cell">(local.tee $load_2($load_0.repr), 0).acc;
-    $sroa_t_h1_245 = builtin::array_get_value<ref "opt_bce_loop_bound_through_tuple_field.wado//Cell">($load_2, 1).acc;
+    $load_3 = builtin::array_get_value<ref "opt_bce_loop_bound_through_tuple_field.wado//Cell">(local.tee $load_4($load_2.repr), 0).acc;
+    $sroa_t_h1_245 = builtin::array_get_value<ref "opt_bce_loop_bound_through_tuple_field.wado//Cell">($load_4, 1).acc;
     $sroa_out_repr_991 = builtin::array_new<u8>(33);
     $sroa_out_used_992 = 0;
     $inline_core_prelude_string_wado_String__internal_push_view_21: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_21;
     };
-    is_negative_88 = $load_1 < 0;
-    $load_1 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_92(x_92 = builtin::i64_extend_i32_s($load_1); select i64(x_92 < 0_i64, 0_i64 - x_92, x_92)));
+    is_negative_88 = $load_3 < 0;
+    $load_3 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_92(x_92 = builtin::i64_extend_i32_s($load_3); select i64(x_92 < 0_i64, 0_i64 - x_92, x_92)));
     if is_negative_88 {
         $sroa_out_used_992 = 1;
         builtin::array_set_u8($sroa_out_repr_991, 0, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_88($sroa_out_used_992 + $load_1) > 33) {
+    if @unlikely(local.tee is_negative_88($sroa_out_used_992 + $load_3) > 33) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_994(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_991, used: $sroa_out_used_992 }), is_negative_88);
         $sroa_out_repr_991 = $sroa_write_back_994.repr;
     }
     start_371 = $sroa_out_used_992;
     $sroa_out_used_992 = is_negative_88;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_991, start_371, x_92, $load_1);
-    if @unlikely(local.tee $load_1($sroa_out_used_992 + 1) > builtin::array_len($sroa_out_repr_991)) {
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_991, start_371, x_92, $load_3);
+    if @unlikely(local.tee $load_3($sroa_out_used_992 + 1) > builtin::array_len($sroa_out_repr_991)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_994(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_991, used: $sroa_out_used_992 }), $load_1);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_994(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_991, used: $sroa_out_used_992 }), $load_3);
         $sroa_out_repr_991 = $sroa_write_back_994.repr;
     }
     is_negative_88 = $sroa_out_used_992;
-    $sroa_out_used_992 = $load_1;
+    $sroa_out_used_992 = $load_3;
     builtin::array_copy<u8>($sroa_out_repr_991, is_negative_88, global:opt_bce_loop_bound_through_tuple_field.wado::$const_obj_0, 0, 1);
-    $load_1 = $sroa_t_h1_245 < 0;
+    $load_3 = $sroa_t_h1_245 < 0;
     $sroa_t_h1_245 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_92(x_92 = builtin::i64_extend_i32_s($sroa_t_h1_245); select i64(x_92 < 0_i64, 0_i64 - x_92, x_92)));
-    if $load_1 {
-        if @unlikely(local.tee $load_1($sroa_out_used_992 + 1) > builtin::array_len($sroa_out_repr_991)) {
+    if $load_3 {
+        if @unlikely(local.tee $load_3($sroa_out_used_992 + 1) > builtin::array_len($sroa_out_repr_991)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_994(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_991, used: $sroa_out_used_992 }), $load_1);
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_994(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_991, used: $sroa_out_used_992 }), $load_3);
             $sroa_out_repr_991 = $sroa_write_back_994.repr;
         }
         is_negative_88 = $sroa_out_used_992;
-        $sroa_out_used_992 = $load_1;
+        $sroa_out_used_992 = $load_3;
         builtin::array_set_u8($sroa_out_repr_991, is_negative_88, 45);
     } else {
     }
-    if @unlikely(local.tee $load_1($sroa_out_used_992 + $sroa_t_h1_245) > builtin::array_len($sroa_out_repr_991)) {
+    if @unlikely(local.tee $load_3($sroa_out_used_992 + $sroa_t_h1_245) > builtin::array_len($sroa_out_repr_991)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_994(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_991, used: $sroa_out_used_992 }), $load_1);
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_994(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_991, used: $sroa_out_used_992 }), $load_3);
         $sroa_out_repr_991 = $sroa_write_back_994.repr;
     }
     is_negative_88 = $sroa_out_used_992;
-    $sroa_out_used_992 = $load_1;
+    $sroa_out_used_992 = $load_3;
     "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_991, is_negative_88, x_92, $sroa_t_h1_245);
     $inline_core_prelude_string_wado_String__internal_push_view_66: block {
         break $inline_core_prelude_string_wado_String__internal_push_view_66;
     };
-    $load_1 = builtin::i32_wrap_i64(local.tee x_92("wasi/stream-new"()));
+    $load_3 = builtin::i32_wrap_i64(local.tee x_92("wasi/stream-new"()));
     $sroa_t_h1_245 = builtin::i32_wrap_i64(x_92 >> 32_i64);
-    $load_1 = "opt_bce_loop_bound_through_tuple_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_1);
+    $load_3 = "opt_bce_loop_bound_through_tuple_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_3);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_out_used_992 + 1)), 0, $sroa_out_repr_991, 0, $sroa_out_used_992);
     builtin::array_set_u8(new_repr, $sroa_out_used_992, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
@@ -310,7 +309,7 @@ fn "opt_bce_loop_bound_through_tuple_field.wado/run"() with Stdout {
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($load_1);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($load_3);
     }
 }
 
