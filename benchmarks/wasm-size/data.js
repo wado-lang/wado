@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796544853573,
+  "lastUpdate": 1796550753618,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88101,6 +88101,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a563ab37e558453b9bcaf0571c7edab4bf9654b0"
         },
         "date": 1796544852569,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333554,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ac3f9506754d3456aaf4e8f46286f7e95efcb0ca",
+          "message": "Merge pull request #2916 from wado-lang/ccr-019bb214-phxqoq\n\nperf(optimizer): compare widened 32-bit values in 32 bits",
+          "timestamp": "2026-12-06T18:36:25+09:00",
+          "tree_id": "9451388bea043f5f1cbfb86cd461e60315c8512f",
+          "url": "https://github.com/wado-lang/wado/commit/ac3f9506754d3456aaf4e8f46286f7e95efcb0ca"
+        },
+        "date": 1796550752612,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
