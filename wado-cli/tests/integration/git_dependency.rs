@@ -95,10 +95,11 @@ fn git_dependency_resolves_fetches_and_runs() {
 }
 
 /// A lock an older wado wrote, with a `version` header and a git id naming the
-/// repository by its URL as written, is migrated and written back, pins kept:
-/// the build stays on the locked commit though the branch moved on.
+/// repository by its URL as written, is migrated and written back. Its pin
+/// records no ref, and a branch does not name the pinned commit, so the build
+/// resolves the branch again and the lock records the commit it names.
 #[test]
-fn a_lock_an_older_wado_wrote_is_migrated_with_its_pins() {
+fn a_lock_an_older_wado_wrote_is_migrated_resolving_its_branch_pins_again() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("wado-cache");
@@ -143,19 +144,20 @@ fn a_lock_an_older_wado_wrote_is_migrated_with_its_pins() {
     )
     .unwrap();
     commit_greeting(&root.join("greet"), "hello from a later commit");
+    let later_sha = head(&root.join("greet"));
 
     wado_in(&app)
         .env("WADO_ROOT", &cache)
         .args(["run", "src/main.wado"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("hello from the locked commit"))
+        .stdout(predicate::str::contains("hello from a later commit"))
         .stderr(predicate::str::contains("migrated from an older wado"));
     let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
     let expected_id = git_lock_id(&url, None);
     assert!(lock.contains(&format!("id = \"{expected_id}\"")), "{lock}");
     assert!(lock.contains(&format!("url = \"{url}\"")), "{lock}");
-    assert!(lock.contains(&locked_sha), "{lock}");
+    assert!(lock.contains(&later_sha), "{lock}");
     assert!(lock.contains("ref = \"main\""), "{lock}");
     assert!(!lock.contains("version = 1"), "{lock}");
 
@@ -164,7 +166,7 @@ fn a_lock_an_older_wado_wrote_is_migrated_with_its_pins() {
         .args(["run", "src/main.wado"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("hello from the locked commit"))
+        .stdout(predicate::str::contains("hello from a later commit"))
         .stderr(predicate::str::contains("warning").not());
 }
 
@@ -339,10 +341,10 @@ fn a_members_own_lock_is_merged_into_the_workspaces() {
     assert!(lock.contains(&locked_sha), "{lock}");
 }
 
-/// A member's own lock an older wado wrote, which records no ref, keeps its
-/// ref pin through the merge: it takes the ref the member declares.
+/// A member's own lock an older wado wrote records no ref, so its pin under a
+/// branch is resolved again through the merge.
 #[test]
-fn a_members_lock_an_older_wado_wrote_is_merged_with_its_ref_pins() {
+fn a_members_lock_an_older_wado_wrote_is_merged_resolving_its_branch_pins_again() {
     let (_tmp, workspace, _app, locked_sha, run) =
         run_a_member_with_its_own_lock(None, |url, sha| {
             format!(
@@ -351,9 +353,9 @@ fn a_members_lock_an_older_wado_wrote_is_merged_with_its_ref_pins() {
                  resolved-ref = \"{sha}\"\ndeps = []\n"
             )
         });
-    run.stdout(predicate::str::contains("hello from the locked commit"));
+    run.stdout(predicate::str::contains("hello from a later commit"));
     let lock = fs::read_to_string(workspace.join("wado.lock")).unwrap();
-    assert!(lock.contains(&locked_sha), "{lock}");
+    assert!(!lock.contains(&locked_sha), "{lock}");
     assert!(lock.contains("ref = \"main\""), "{lock}");
 }
 
