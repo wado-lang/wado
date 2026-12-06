@@ -117,7 +117,12 @@ impl Walk<'_, '_> {
                 ..
             }
             | TirExprKind::Index { .. } => true,
-            TirExprKind::Call { func, .. } => (self.facts.is_index)(func),
+            // An accessor lending the element hands out a fresh reference.
+            TirExprKind::Call { func, .. } => {
+                (self.facts.is_index)(func)
+                    && !(self.facts.is_shared_ref)(expr.type_id)
+                    && !(self.facts.is_mut_ref)(expr.type_id)
+            }
             TirExprKind::FieldAccess { expr: base, .. } => {
                 (self.facts.is_shared_ref)(base.type_id)
                     || (self.facts.is_mut_ref)(base.type_id)
