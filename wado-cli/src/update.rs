@@ -7,7 +7,9 @@ use std::{fs, io};
 
 use indexmap::IndexMap;
 use wado_host::atomic_write::write_atomic;
-use wado_lsp::host::discovery::{Disk, RootLock, nearest_manifest_dir, unchecked_lock_dir};
+use wado_lsp::host::discovery::{
+    Disk, PackageFiles, RootLock, nearest_manifest_dir, unchecked_lock_dir,
+};
 use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest};
 
@@ -186,9 +188,9 @@ fn record_pins(
 ) -> Result<(), String> {
     let _held = hold_lock_file(dir).map_err(|e| format!("holding wado.lock: {e}"))?;
     let path = dir.join(LOCK_FILENAME);
-    let mut file = match read_lock_state(&path)? {
+    let mut file = match read_lock_state(&path, run)? {
         LockState::Current(lock) | LockState::Migrated(lock) => lock,
-        LockState::Absent => LockScope::at(dir.to_path_buf())?.empty_lock(),
+        LockState::Absent => LockScope::at(dir.to_path_buf(), run)?.empty_lock(),
         LockState::Unreadable(reason) => return Err(format!("{}: {reason}", path.display())),
     };
     let mut added = Vec::new();
@@ -263,7 +265,7 @@ pub(crate) async fn keep_generator_pins(
             .get()
             .expect_err("the reason the lock has no directory"));
     };
-    let scope = LockScope::at(dir.clone())?;
+    let scope = LockScope::at(dir.clone(), run)?;
     let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
     let read = locked_generators(&lock);
     let pins = pin_build_dependencies(&manifests, &read, Generators::Only(reached)).await?;
@@ -284,13 +286,14 @@ enum LockState {
 }
 
 /// Read the lock at `path`. One an older wado wrote takes the refs the
-/// manifests of its scope declare, so each of its ref pins holds.
+/// manifests of its scope, read through `files`, declare, so each of its ref
+/// pins holds.
 ///
 /// # Errors
 ///
 /// The file cannot be read for a reason other than its content, or the
 /// manifests of an older lock's scope cannot be read.
-fn read_lock_state(path: &Path) -> Result<LockState, String> {
+fn read_lock_state(path: &Path, files: &dyn PackageFiles) -> Result<LockState, String> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LockState::Absent),
@@ -303,7 +306,7 @@ fn read_lock_state(path: &Path) -> Result<LockState, String> {
         Ok((lock, false)) => LockState::Current(lock),
         Ok((mut lock, true)) => {
             let dir = path.parent().expect("a lock file lies in a directory");
-            record_declared_refs(&mut lock, &LockScope::at(dir.to_path_buf())?);
+            record_declared_refs(&mut lock, &LockScope::at(dir.to_path_buf(), files)?);
             LockState::Migrated(lock)
         }
         Err(e) => LockState::Unreadable(e.to_string()),
@@ -334,14 +337,14 @@ pub(crate) fn absorb_member_locks(scope: &LockScope, run: &RunCache) -> Result<(
     }
     let _held = hold_lock_file(&scope.dir)?;
     let path = scope.dir.join(LOCK_FILENAME);
-    let mut lock = match read_lock_state(&path)? {
+    let mut lock = match read_lock_state(&path, run)? {
         LockState::Current(lock) | LockState::Migrated(lock) => lock,
         LockState::Absent => scope.empty_lock(),
         LockState::Unreadable(_) => return Ok(()),
     };
     let mut merged = Vec::new();
     for own in &scope.member_locks {
-        let outcome = match read_lock_state(own)? {
+        let outcome = match read_lock_state(own, run)? {
             // Another build merged it first.
             LockState::Absent => continue,
             LockState::Current(member) | LockState::Migrated(member) => {
@@ -392,10 +395,10 @@ pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), Strin
 ///
 /// As [`refresh_lock`].
 pub(crate) async fn repair_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), String> {
-    let absorbs = has_member_lock(lock_dir)?;
+    let absorbs = has_member_lock(lock_dir, run)?;
     refresh_scope_lock(lock_dir, run).await?;
     if absorbs {
-        absorb_member_locks(&LockScope::at(lock_dir.to_path_buf())?, run)?;
+        absorb_member_locks(&LockScope::at(lock_dir.to_path_buf(), run)?, run)?;
     }
     Ok(())
 }
@@ -408,7 +411,7 @@ pub(crate) async fn repair_scope_lock(lock_dir: &Path, run: &RunCache) -> Result
 /// The lock cannot be read, or is still not one.
 pub(crate) fn scope_lock_pins(lock_dir: &Path) -> Result<Vec<LockedPackage>, String> {
     let path = lock_dir.join(LOCK_FILENAME);
-    match read_lock_state(&path)? {
+    match read_lock_state(&path, &Disk)? {
         LockState::Current(lock) | LockState::Migrated(lock) => Ok(lock.packages),
         LockState::Absent => Ok(Vec::new()),
         LockState::Unreadable(reason) => Err(format!("{}: {reason}", path.display())),
@@ -420,13 +423,13 @@ pub(crate) fn scope_lock_pins(lock_dir: &Path) -> Result<Vec<LockedPackage>, Str
 async fn refresh_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), String> {
     let path = lock_dir.join(LOCK_FILENAME);
     if matches!(
-        read_lock_state(&path)?,
+        read_lock_state(&path, run)?,
         LockState::Absent | LockState::Current(_)
     ) {
         return Ok(());
     }
     let _held = hold_lock_file(lock_dir)?;
-    let reason = match read_lock_state(&path)? {
+    let reason = match read_lock_state(&path, run)? {
         LockState::Absent | LockState::Current(_) => return Ok(()),
         LockState::Migrated(lock) => {
             write_held(&path, &lock, run)?;
@@ -438,7 +441,7 @@ async fn refresh_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), Strin
         }
         LockState::Unreadable(reason) => reason,
     };
-    match resolve_lock(&LockScope::at(lock_dir.to_path_buf())?).await {
+    match resolve_lock(&LockScope::at(lock_dir.to_path_buf(), run)?).await {
         Ok(lock) => {
             write_held(&path, &lock, run)?;
             eprintln!("warning: refreshed {} ({reason})", path.display());
@@ -513,6 +516,10 @@ pub(crate) async fn resolve_scope(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+
+    use crate::fingerprint::InputKey;
+    use wado_lsp::host::discovery::absolutize;
 
     // A lock is written only once the scope's members are found: a workspace
     // whose members cannot be listed leaves an older wado's lock as it was.
@@ -549,7 +556,7 @@ mod tests {
             ),
         )
         .unwrap();
-        let mut lock = LockScope::at(tmp.path().to_path_buf())
+        let mut lock = LockScope::at(tmp.path().to_path_buf(), &Disk)
             .unwrap()
             .empty_lock();
         lock.build_dependencies
@@ -651,6 +658,38 @@ mod tests {
         ))
         .unwrap();
         assert!(pins.is_empty(), "{pins:?}");
+    }
+
+    #[test]
+    fn a_build_records_reading_every_member_a_generator_pin_answers_to() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ws = tmp.path();
+        fs::write(
+            ws.join("wado-workspace.toml"),
+            "[workspace]\nmembers = [\"*\"]\n",
+        )
+        .unwrap();
+        for member in ["a", "b"] {
+            fs::create_dir(ws.join(member)).unwrap();
+            fs::write(
+                ws.join(member).join("wado.toml"),
+                format!("[package]\nnamespace = \"acme\"\nname = \"{member}\"\nversion = \"0.1.0\"\n"),
+            )
+            .unwrap();
+        }
+        let run = RunCache::new().scoped();
+        futures::executor::block_on(keep_generator_pins(&ws.join("a"), &run, &BTreeSet::new()))
+            .unwrap();
+        let reads = run.reads().expect("tracked");
+        for read in ["wado-workspace.toml", "b/wado.toml"] {
+            let path: PathBuf = absolutize(&ws.join(read)).components().collect();
+            assert!(
+                reads
+                    .iter()
+                    .any(|input| matches!(input.key(), InputKey::File(p, None) if p == path)),
+                "{read} not among {reads:?}"
+            );
+        }
     }
 
     #[test]

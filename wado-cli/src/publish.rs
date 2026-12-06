@@ -114,7 +114,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<PublishOptions, CliExit>
 pub async fn run(opts: PublishOptions) -> Result<(), CliExit> {
     let cwd = std::env::current_dir()
         .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
-    if let Some(workspace) = workspace_in(&cwd).map_err(CliExit::error)? {
+    if let Some(workspace) = workspace_in(&cwd, &Disk).map_err(CliExit::error)? {
         return publish_workspace(&cwd, &workspace, opts.dry_run).await;
     }
     let Some(project) = discover(&cwd, &Disk).map_err(CliExit::error)? else {

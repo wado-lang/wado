@@ -607,7 +607,7 @@ fn record_pin(
 ) -> Result<(), SourceError> {
     let mut lock_file = match lock_file {
         Some(lock_file) => lock_file,
-        None => LockScope::at(root.to_path_buf())
+        None => LockScope::at(root.to_path_buf(), run)
             .map_err(|message| lock_error(root, message))?
             .empty_lock(),
     };
