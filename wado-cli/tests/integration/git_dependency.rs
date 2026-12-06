@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::common::wado_in;
+use crate::common::{wado_in, write_library};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
@@ -270,12 +270,7 @@ fn run_through_mid(
 /// a git repository under `root`, answering its URL.
 fn greet_repository(root: &Path, greeting: &str) -> String {
     let greet = root.join("greet");
-    fs::create_dir_all(greet.join("src")).unwrap();
-    fs::write(
-        greet.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
+    write_library(&greet, "greet", "");
     git(&greet, &["init", "-q", "-b", "main"]);
     commit_greeting(&greet, greeting);
     format!("file://{}", greet.display())

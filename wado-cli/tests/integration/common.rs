@@ -85,6 +85,19 @@ pub fn runtime() -> tokio::runtime::Runtime {
         .unwrap()
 }
 
+/// A library package `acme:{name}` in `dir`, whose `src/lib.wado` is `lib`.
+pub fn write_library(dir: &Path, name: &str, lib: &str) {
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(
+        dir.join("wado.toml"),
+        format!(
+            "[package]\nnamespace = \"acme\"\nname = \"{name}\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(dir.join("src/lib.wado"), lib).unwrap();
+}
+
 /// A one-schema Kiln project under `root`: `generator` turns `src/schema.bin`
 /// into a `hello()` that `src/main.wado` prints.
 pub fn write_kiln_project(root: &Path, package: &str, generator: &str, schema: &[u8]) {

@@ -216,7 +216,11 @@ pub(crate) fn absorb_member_locks(scope: &LockScope, run: &RunCache) -> Result<(
     let path = scope.dir.join(LOCK_FILENAME);
     let mut lock = match read_lock_state(&path)? {
         LockState::Current(lock) | LockState::Migrated(lock) => lock,
-        LockState::Absent | LockState::Unreadable(_) => scope.empty_lock(),
+        LockState::Absent => scope.empty_lock(),
+        LockState::Unreadable(reason) => {
+            eprintln!("warning: refreshed {} ({reason})", path.display());
+            scope.empty_lock()
+        }
     };
     let mut merged = Vec::new();
     for own in &scope.member_locks {
