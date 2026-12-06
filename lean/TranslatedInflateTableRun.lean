@@ -94,13 +94,14 @@ memory past it holds what `Fr` says, which a store into the table keeps. -/
 def Tbl (P N : Nat) (f : Nat → Option Nat) (Fr : Mem → Prop) (mem : Mem) : Prop :=
   P + 4 * N ≤ mem.bytes.size ∧ P + 4 * N ≤ mem.written.size ∧ P + 4 * N ≤ 2 ^ 32 ∧ Words P f mem ∧ Fr mem
 
-/-- `Fr` survives a store into the table. -/
-def Framed (P N : Nat) (Fr : Mem → Prop) : Prop :=
-  ∀ k v mem mem', k < N → Stored (P + 4 * k) 4 v mem mem' → Fr mem → Fr mem'
+/-- `Fr` survives a store into the table at `lo` or past it, so a table built
+from `lo` keeps the entries below it. -/
+def Framed (P lo N : Nat) (Fr : Mem → Prop) : Prop :=
+  ∀ k v mem mem', lo ≤ k → k < N → Stored (P + 4 * k) 4 v mem mem' → Fr mem → Fr mem'
 
-theorem table_set_runs (t : Table) (P N k v F : Nat) (f : Nat → Option Nat) (Fr : Mem → Prop)
-    (hp : t.block.ptr = Int32.ofNat P) (hl : t.len = Int32.ofNat N) (hN : N < 2 ^ 31) (hk : k < N)
-    (hv : v < 2 ^ 31) (hFr : Framed P N Fr) :
+theorem table_set_runs (t : Table) (P lo N k v F : Nat) (f : Nat → Option Nat) (Fr : Mem → Prop)
+    (hp : t.block.ptr = Int32.ofNat P) (hl : t.len = Int32.ofNat N) (hN : N < 2 ^ 31) (hlo : lo ≤ k) (hk : k < N)
+    (hv : v < 2 ^ 31) (hFr : Framed P lo N Fr) :
     Runs F («core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»
         t (Int32.ofNat k) (Int32.ofNat v))
       ((), t) (Tbl P N f Fr) (Tbl P N (fun j => if j = k then some v else f j) Fr) := by
@@ -124,7 +125,7 @@ theorem table_set_runs (t : Table) (P N k v F : Nat) (f : Nat → Option Nat) (F
       Except Trap _) = _
     rw [e]; rfl
   have ⟨s1, s2, _⟩ := hs
-  exact ⟨by omega, by omega, h3, Words.stored hs (by omega) (by omega) hw, hFr k v m0 mem' hk hs hf⟩
+  exact ⟨by omega, by omega, h3, Words.stored hs (by omega) (by omega) hw, hFr k v m0 mem' hlo hk hs hf⟩
 
 theorem Tbl.congr {P N : Nat} {f g : Nat → Option Nat} {Fr : Mem → Prop} (h : ∀ x, f x = g x) :
     Tbl P N f Fr = Tbl P N g Fr := by
@@ -304,9 +305,9 @@ def passBody (table_start : Int32) (work : L16) (match_val : Int32) (extra_table
     return .next (table, count, huff, «sym$30», len, next, curr, drop_val, low, used, done)
 
 /-- Pass `i` of the fill loop writes the entry `2 ^ hb` below the last one. -/
-theorem fill_pass_runs (t : Table) (P N F : Nat) (Fr : Mem → Prop) (tab : Nat → Option Nat)
+theorem fill_pass_runs (t : Table) (P lo N F : Nat) (Fr : Mem → Prop) (tab : Nat → Option Nat)
     (huff len drop curr next here i : Nat) (hp : t.block.ptr = Int32.ofNat P) (hl : t.len = Int32.ofNat N)
-    (hN : N < 2 ^ 31) (hFr : Framed P N Fr) (hlen : len ≤ 15) (hdl : drop ≤ len) (hc : len - drop ≤ curr) (hc15 : curr ≤ 15)
+    (hN : N < 2 ^ 31) (hlo : lo ≤ next) (hFr : Framed P lo N Fr) (hlen : len ≤ 15) (hdl : drop ≤ len) (hc : len - drop ≤ curr) (hc15 : curr ≤ 15)
     (hh : huff < 2 ^ len) (hnN : next + 2 ^ curr ≤ N) (hv : here < 2 ^ 31)
     (hi : i < 2 ^ (curr - (len - drop))) :
     Runs F (do
@@ -348,7 +349,8 @@ theorem fill_pass_runs (t : Table) (P N F : Nat) (Fr : Mem → Prop) (tab : Nat 
   have hsl : (n - (i + 1)) * B + B ≤ C := by rw [← hsub]; omega
   rw [u32_sub _ _ (by omega) hle, hsub, u32_add,
     cast_u32_i32 _ (show huff / 2 ^ drop + (n - (i + 1)) * B < 2 ^ 31 by omega), i32_add]
-  refine Runs.bind (table_set_runs t P N _ here F _ Fr hp hl hN (by omega) hv hFr) ?_
+  refine Runs.bind (table_set_runs t P lo N _ here F _ Fr hp hl hN (Nat.le_trans hlo (Nat.le_add_right _ _))
+    (by omega) hv hFr) ?_
   simp only [u32_lit, u32_beq ((n - (i + 1)) * B) 0 (by omega) (by decide)]
   by_cases e : i + 1 = n
   · simp only [e, Nat.sub_self, Nat.zero_mul, decide_true, ↓reduceIte]
@@ -685,7 +687,8 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
     (hE : (step p s).used ≤ E) (hE31 : E < 2 ^ 31) (hrootN : ts + 2 ^ p.R ≤ N)
     (hnext' : s.Opening p → ts ≤ s.next + 2 ^ s.curr ∧ s.next + 2 ^ s.curr - ts < 2 ^ 15) (hdl : s.drop ≤ s.len) (hcur : s.len - s.drop ≤ s.curr)
     (hc15 : s.curr ≤ 15) (hhuff : s.huff < 2 ^ s.len) (hnN : s.next + 2 ^ s.curr ≤ N) (hN : N < 2 ^ 31)
-    (hop : (p.ent s.sym).1 < 256) (hval : (p.ent s.sym).2 < 2 ^ 15) (hF : 2 ^ 16 < F) (hFr : Framed P N Fr)
+    (hop : (p.ent s.sym).1 < 256) (hval : (p.ent s.sym).2 < 2 ^ 15) (hF : 2 ^ 16 < F) (hnx : ts ≤ s.next)
+    (hFr : Framed P ts N Fr)
     (hcnt16 : ∀ k, s.cnt k < 2 ^ 16) (hcnt1 : 1 ≤ s.cnt s.len)
     (hcnt16' : ∀ k, s.cnt' k < 2 ^ 16) (hla : la.size = nl) (hnl : nl < 2 ^ 31)
     (hnxt : s.cnt' s.len = 0 → s.len ≠ p.M → s.sym + 1 < nw ∧ off + wa[s.sym + 1]!.toNat < nl ∧
@@ -726,15 +729,15 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
     · simp only [table, fill, curr, Nat.sub_zero, hn, cast_i32_u32 s.curr (by omega), u32_lit,
         u32_shl 1 s.curr (by omega), Nat.one_mul]
     · intro i hi
-      have := fill_pass_runs t P N F Fr s.tab s.huff s.len s.drop s.curr s.next
-        (pack (p.ent s.sym).1 hb (p.ent s.sym).2) i htp htl hN hFr hlM hdl (by omega) hc15 hhuff hnN
+      have := fill_pass_runs t P ts N F Fr s.tab s.huff s.len s.drop s.curr s.next
+        (pack (p.ent s.sym).1 hb (p.ent s.sym).2) i htp htl hN hnx hFr hlM hdl (by omega) hc15 hhuff hnN
         (by simp only [pack]; omega) (by rw [hhb]; omega)
       rw [hhb] at this
       simp only [show ¬ (i + 1 = 2 ^ (s.curr - hb)) by omega, ↓reduceIte] at this
       simp only [incr_rep, len, drop_val, huff, next, hhb]
       exact this
-    · have := fill_pass_runs t P N F Fr s.tab s.huff s.len s.drop s.curr s.next
-        (pack (p.ent s.sym).1 hb (p.ent s.sym).2) (2 ^ (s.curr - hb) - 1) htp htl hN hFr hlM hdl (by omega)
+    · have := fill_pass_runs t P ts N F Fr s.tab s.huff s.len s.drop s.curr s.next
+        (pack (p.ent s.sym).1 hb (p.ent s.sym).2) (2 ^ (s.curr - hb) - 1) htp htl hN hnx hFr hlM hdl (by omega)
         hc15 hhuff hnN (by simp only [pack]; omega) (by rw [hhb]; omega)
       rw [hhb] at this
       simp only [show 2 ^ (s.curr - hb) - 1 + 1 = 2 ^ (s.curr - hb) by omega, ↓reduceIte] at this
@@ -852,8 +855,8 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
                 (by omega) _).runs (fun _ h => h)) ?_
               simp only [lowv, u32_and_low _ _ hb32 (show p.R ≤ 32 by omega),
                 cast_u32_i32 _ (show bincr s.huff s.len % 2 ^ p.R < 2 ^ 31 by omega), i32_add]
-              refine Runs.bind (table_set_runs t P N (ts + bincr s.huff s.len % 2 ^ p.R) _ F _ Fr htp htl hN
-                (by omega) (by simp only [pack]; omega) hFr) ?_
+              refine Runs.bind (table_set_runs t P ts N (ts + bincr s.huff s.len % 2 ^ p.R) _ F _ Fr htp htl hN
+                (by omega) (by omega) (by simp only [pack]; omega) hFr) ?_
               simp only [jpF]
               rw [hstep]
               simp only [sym', sym, i32_lit, i32_add]

@@ -581,6 +581,84 @@ theorem memory_copy_ok (dst src n : Int32) (mem : Mem) (F : Nat)
   · rw [hbg, hwg]
     split <;> exact ⟨rfl, rfl⟩
 
+theorem copySlice_zero (src dest : ByteArray) (s d : Nat) (hd : d ≤ dest.size) :
+    src.copySlice s dest d 0 = dest := by
+  rcases dest with ⟨a⟩
+  have : d ≤ a.size := hd
+  simp only [ByteArray.copySlice, Nat.add_zero, Nat.zero_min]
+  congr 1
+  rw [show src.data.extract s s = #[] by simp; omega, Array.append_empty, Array.extract_append_extract]
+  simp [Nat.max_eq_right this]
+
+theorem mark_get! (flag : UInt8) (w : ByteArray) (a n j : Nat) :
+    (mark flag w a n).size = w.size ∧ (mark flag w a n)[j]! = if a ≤ j ∧ j < a + n ∧ j < w.size then flag else w[j]! :=
+  ⟨(foldl_set! a (fun _ => flag) n w).1, (foldl_set! a (fun _ => flag) n w).2 j⟩
+
+/-- What `realloc` leaves where `alloc` hands out a block in place of none: the
+memory `alloc` left, the block recorded, and its bytes unwritten. -/
+theorem realloc_fresh (alloc : Int32 → Int32 → Int32 → Int32 → M Int32) (oldSize align newSize block : Int32)
+    (mem m1 : Mem) (F : Nat) (h0 : newSize ≠ 0) (ha : alloc 0 oldSize align newSize mem F = .ok (block, m1))
+    (hb : address block ≤ m1.written.size) :
+    ∃ m2, realloc alloc 0 oldSize align newSize mem F = .ok (block, m2) ∧ m2.bytes = m1.bytes ∧
+      m2.written.size = m1.written.size ∧ m2.blocks = (address block, address newSize) :: m1.blocks ∧
+      m2.globals = m1.globals ∧ m2.cells = m1.cells ∧
+      (∀ j, ¬ (address block ≤ j ∧ j < address block + address newSize) → m2.written[j]! = m1.written[j]!) ∧
+      ∀ j, address block ≤ j → j < address block + address newSize → j < m1.bytes.size → j < m1.written.size →
+        m2.written[j]! = 0 := by
+  have hn : (newSize != 0) = true := by simpa using h0
+  let w1 := mark 0 m1.written (address block) (min (address newSize) (m1.bytes.size - min (address block) m1.bytes.size))
+  have hw1 := mark_get! 0 m1.written (address block)
+    (min (address newSize) (m1.bytes.size - min (address block) m1.bytes.size))
+  refine ⟨{ m1 with blocks := (address block, address newSize) :: m1.blocks, written := w1 }, ?_, rfl,
+    (hw1 0).1, rfl, rfl, rfl, fun j hj => ?_, fun j h1 h2 h3 h4 => ?_⟩
+  · simp only [realloc, unwrite, show ((0 : Int32) == 0) = true from rfl, ↓reduceIte, hn, bind, StateT.bind,
+      ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure,
+      Except.pure, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, ha, Option.map_none,
+      Option.getD_none]
+    rw [copySlice_zero _ _ _ _ (by rw [(hw1 0).1]; exact hb)]
+  · show w1[j]! = _
+    rw [(hw1 j).2]
+    split
+    · omega
+    · rfl
+  · show w1[j]! = _
+    rw [(hw1 j).2]
+    split
+    · rfl
+    · next hc => exact absurd ⟨h1, by omega, h4⟩ hc
+
+/-- What `realloc` leaves where it gives back a block of `size` bytes and
+hands out none: the memory `alloc` left, the block's record dropped, and its
+bytes unwritten. -/
+theorem realloc_free (alloc : Int32 → Int32 → Int32 → Int32 → M Int32) (old oldSize align r : Int32)
+    (mem m1 : Mem) (F size : Nat) (h0 : old ≠ 0) (hs : mem.blocks.lookup (address old) = some size)
+    (ha : alloc old oldSize align 0 mem F = .ok (r, m1)) :
+    ∃ m2, realloc alloc old oldSize align 0 mem F = .ok (r, m2) ∧ m2.bytes = m1.bytes ∧
+      m2.written.size = m1.written.size ∧ m2.blocks = m1.blocks.filter (·.1 != address old) ∧
+      m2.globals = m1.globals ∧ m2.cells = m1.cells ∧
+      (∀ j, ¬ (address old ≤ j ∧ j < address old + size) → m2.written[j]! = m1.written[j]!) ∧
+      ∀ j, address old ≤ j → j < address old + size → j < m1.bytes.size → j < m1.written.size →
+        m2.written[j]! = 0 := by
+  have hn : (old == 0) = false := by simpa using h0
+  let w1 := mark 0 m1.written (address old) (min size (m1.bytes.size - min (address old) m1.bytes.size))
+  have hw1 := mark_get! 0 m1.written (address old) (min size (m1.bytes.size - min (address old) m1.bytes.size))
+  refine ⟨{ m1 with blocks := m1.blocks.filter (·.1 != address old), written := w1 }, ?_, rfl,
+    (hw1 0).1, rfl, rfl, rfl, fun j hj => ?_, fun j h1 h2 h3 h4 => ?_⟩
+  · simp only [realloc, unwrite, hn, hs, Bool.false_eq_true, ↓reduceIte, show ((0 : Int32) != 0) = false from rfl,
+      bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure,
+      ReaderT.pure, Except.pure, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, ha]
+    rfl
+  · show w1[j]! = _
+    rw [(hw1 j).2]
+    split
+    · omega
+    · rfl
+  · show w1[j]! = _
+    rw [(hw1 j).2]
+    split
+    · rfl
+    · next hc => exact absurd ⟨h1, by omega, h4⟩ hc
+
 /-- `n` bytes of `v` from `dst`, leaving what is written as it was. -/
 private def fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
   let a := address dst
@@ -662,6 +740,40 @@ namespace Allocator
 def i32_load (addr : Int32) : M Int32 := Builtin.peek addr
 def i32_store (addr : Int32) (v : Int32) : M Unit := Builtin.poke addr v
 def memory_fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := Builtin.fill dst v n
+
+/-- What the allocator's load reads from memory that reaches the word, written
+or not. -/
+theorem i32_load_ok (addr : Int32) (mem : Mem) (F : Nat) (hin : address addr + 4 ≤ mem.bytes.size) :
+    i32_load addr mem F = .ok (Bits.ofNat ((List.range 4).foldr
+      (fun k acc => acc * 256 + mem.bytes[address addr + k]!.toNat) 0), mem) := by
+  have hin' : ¬ address addr + Bits.width Int32 > mem.bytes.size := by
+    show ¬ address addr + 4 > mem.bytes.size; omega
+  simp only [i32_load, Builtin.peek, Builtin.inMemory, hin', ↓reduceIte, bind, StateT.bind, ReaderT.bind,
+    Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure]
+  rfl
+
+/-- What the allocator's store leaves: `v`'s bytes from `addr`, and nothing else
+changed, what is written included. -/
+theorem i32_store_ok (addr v : Int32) (mem : Mem) (F : Nat) (hin : address addr + 4 ≤ mem.bytes.size) :
+    ∃ mem', i32_store addr v mem F = .ok ((), mem') ∧
+      mem'.bytes.size = mem.bytes.size ∧ mem'.written = mem.written ∧
+      mem'.blocks = mem.blocks ∧ mem'.globals = mem.globals ∧ mem'.cells = mem.cells ∧
+      ∀ j, mem'.bytes[j]! = if address addr ≤ j ∧ j < address addr + 4 then
+          UInt8.ofNat (v.toBitVec.toNat / 256 ^ (j - address addr)) else mem.bytes[j]! := by
+  have hin' : ¬ address addr + Bits.width Int32 > mem.bytes.size := by
+    show ¬ address addr + 4 > mem.bytes.size; omega
+  obtain ⟨hbs, hbg⟩ := Builtin.foldl_set! (address addr) (fun k => UInt8.ofNat (Bits.toNat v / 256 ^ k)) 4 mem.bytes
+  let b' := (List.range 4).foldl (fun bytes k => bytes.set! (address addr + k) (UInt8.ofNat (Bits.toNat v / 256 ^ k)))
+    mem.bytes
+  refine ⟨{ mem with bytes := b' }, ?_, hbs, rfl, rfl, rfl, rfl, fun j => ?_⟩
+  · simp only [i32_store, Builtin.poke, Builtin.inMemory, hin', ↓reduceIte, bind, StateT.bind, ReaderT.bind,
+      Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure,
+      modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet]
+    rfl
+  · rw [hbg]
+    by_cases h : address addr ≤ j ∧ j < address addr + 4
+    · simp only [h, and_self, ↓reduceIte, show j < mem.bytes.size by omega]; rfl
+    · simp only [h, ↓reduceIte, show ¬ (address addr ≤ j ∧ j < address addr + 4 ∧ j < mem.bytes.size) by omega]
 
 end Allocator
 

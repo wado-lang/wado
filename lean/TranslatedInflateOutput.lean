@@ -92,9 +92,7 @@ theorem store_blk [Bits α] (P cap a : Nat) (v : α) (F : Nat) (Fr : Mem → Pro
       (fun mem => Blk P cap Fr mem ∧ Q mem)
       (fun mem' => ∃ mem, Q mem ∧ Stored (P + a) (Bits.width α) (Bits.toNat v) mem mem' ∧ Blk P cap Fr mem') := by
   intro mem ⟨⟨h1, h2, h3, hf⟩, hq⟩
-  have hA : address (Int32.ofNat (P + a)) = P + a := by
-    show (P + a) % 2 ^ 32 = _
-    exact Nat.mod_eq_of_lt (by omega)
+  have hA : address (Int32.ofNat (P + a)) = P + a := address_ofNat (by omega)
   obtain ⟨mem', e, m0, hm0, hs⟩ := store_runs (Int32.ofNat (P + a)) v F (fun m => m = mem)
     (fun m hm => by subst hm; rw [hA]; exact ⟨by omega, by omega⟩) mem rfl
   rw [hA, hm0] at hs
