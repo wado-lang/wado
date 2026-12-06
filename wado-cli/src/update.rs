@@ -285,8 +285,9 @@ pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), Strin
 ///
 /// As [`refresh_lock`].
 pub(crate) async fn repair_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), String> {
+    let absorbs = has_member_lock(lock_dir)?;
     refresh_scope_lock(lock_dir, run).await?;
-    if has_member_lock(lock_dir)? {
+    if absorbs {
         absorb_member_locks(&LockScope::at(lock_dir.to_path_buf())?, run)?;
     }
     Ok(())
@@ -365,4 +366,29 @@ pub(crate) async fn resolve_scope(
     wado_manifest::resolve_together(&roots, pinned, &provider)
         .await
         .map_err(|e| format!("resolving dependencies: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A lock is written only once the scope's members are found: a workspace
+    // whose members cannot be listed leaves an older wado's lock as it was.
+    #[test]
+    fn a_scope_whose_members_cannot_be_found_keeps_its_lock() {
+        let tmp = tempfile::tempdir().unwrap();
+        let legacy = "version = 1\ndeps-hash = \"\"\n";
+        fs::write(tmp.path().join(LOCK_FILENAME), legacy).unwrap();
+        fs::write(tmp.path().join("wado-workspace.toml"), "[workspace\n").unwrap();
+        assert!(matches!(
+            read_lock_state(&tmp.path().join(LOCK_FILENAME)).unwrap(),
+            LockState::Migrated(_)
+        ));
+
+        let repaired = futures::executor::block_on(repair_scope_lock(tmp.path(), &RunCache::new()));
+
+        assert!(repaired.is_err());
+        let lock = fs::read_to_string(tmp.path().join(LOCK_FILENAME)).unwrap();
+        assert_eq!(lock, legacy);
+    }
 }

@@ -338,8 +338,9 @@ groups the requirements on a package anywhere in the dependency graph by the
 range they fall in. In each group it picks the highest version that meets every
 requirement, and when none does, resolution fails and says which requirements
 conflict. A release its source no longer holds, or whose own dependencies
-cannot resolve, such as a path that leaves its repository, is passed over for
-the others, the one a lock pins included. Where no other meets the
+cannot resolve, such as a path that leaves its repository or a `ref` its
+repository no longer holds, is passed over for the others, the one a lock pins
+included. Where no other meets the
 requirements, resolution fails and says why each was passed over. A source
 that cannot be reached fails resolution: it says nothing of the release. Two
 groups resolve to two versions, which are two packages

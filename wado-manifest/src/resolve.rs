@@ -290,6 +290,8 @@ async fn resolve_graph(
     }
     let nondev_roots: BTreeSet<String> = root_edges.iter().map(|(id, _)| id.clone()).collect();
 
+    crawl.enqueue(&root_edges, Reach::Root);
+    crawl.enqueue(&dev_edges, Reach::Root);
     crawl.run().await?;
 
     let mut all_root_edges = root_edges;
@@ -341,8 +343,16 @@ struct Crawl<'p, P> {
     /// Why each candidate left out of `data` cannot be used, reported when no
     /// solution remains without it.
     unusable: Vec<ResolveError>,
-    /// Pending `(id, requirement)` fetch requests.
-    queue: VecDeque<Edge>,
+    /// Pending `(id, requirement)` fetch requests, and who asks for each.
+    queue: VecDeque<(Edge, Reach)>,
+}
+
+/// Who asks for an edge: what every solution takes, or a candidate the
+/// solver may leave out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    Root,
+    Candidate,
 }
 
 impl<'p, P: DependencyProvider> Crawl<'p, P> {
@@ -370,8 +380,8 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         }
     }
 
-    /// Expand a manifest's dependency table into edges, flattening path deps into
-    /// their declarer and enqueueing registry/git deps for crawling.
+    /// Expand a manifest's dependency table into edges, flattening path deps
+    /// into their declarer.
     async fn expand(
         &mut self,
         deps: &IndexMap<String, Dependency>,
@@ -402,9 +412,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                             url,
                             package: package.clone(),
                         });
-                        let want = Want::Version(spec);
-                        edges.push((id.clone(), want.clone()));
-                        self.queue.push_back((id, want));
+                        edges.push((id, Want::Version(spec)));
                     }
                     DependencySource::Git {
                         url,
@@ -420,8 +428,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                             url: url.clone(),
                             directory: directory.clone(),
                         });
-                        edges.push((id.clone(), want.clone()));
-                        self.queue.push_back((id, want));
+                        edges.push((id, want));
                     }
                     DependencySource::Path { path, .. } => {
                         let Some((m, dep_base)) = self.path_manifest(&base, path).await? else {
@@ -496,23 +503,25 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         }
     }
 
+    fn enqueue(&mut self, edges: &[Edge], reach: Reach) {
+        self.queue
+            .extend(edges.iter().map(|edge| (edge.clone(), reach)));
+    }
+
     /// Drain the queue: fetch the manifest of every candidate an edge asks
-    /// for, listing an id's versions first where it asks for one. A release
-    /// that cannot be used is left out, for the solver to take another; a ref
-    /// names one candidate, so its failure is the resolution's.
+    /// for, listing an id's versions first where it asks for one. What cannot
+    /// be used is left out, for the solver to take another, unless a root
+    /// asks for it and nothing else can stand in: a ref names one candidate.
+    /// A candidate's edges are queued only once it is fetched whole.
     async fn run(&mut self) -> Result<(), ResolveError> {
-        while let Some((id, want)) = self.queue.pop_front() {
-            let in_range: Vec<Candidate> = match &want {
-                Want::Version(spec) => {
-                    self.ensure_versions(&id).await?;
-                    self.versions[&id]
-                        .iter()
-                        .filter(|v| spec.matches(v))
-                        .cloned()
-                        .map(Candidate::Release)
-                        .collect()
+        while let Some(((id, want), reach)) = self.queue.pop_front() {
+            let in_range = match self.candidates(&id, &want).await {
+                Ok(in_range) => in_range,
+                Err(e) if reach == Reach::Candidate && e.unusable_candidate() => {
+                    self.unusable.push(e);
+                    continue;
                 }
-                Want::Ref(git_ref) => vec![self.ensure_ref(&id, git_ref).await?],
+                Err(e) => return Err(e),
             };
             for candidate in in_range {
                 if !self.fetched.insert((id.clone(), candidate.clone())) {
@@ -520,13 +529,16 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 }
                 match self.fetch_verdata(&id, &candidate).await {
                     Ok(data) => {
+                        self.enqueue(&data.edges, Reach::Candidate);
                         self.data
                             .entry(id.clone())
                             .or_default()
                             .insert(candidate, data);
                     }
                     Err(e)
-                        if matches!(candidate, Candidate::Release(_)) && e.unusable_candidate() =>
+                        if (reach == Reach::Candidate
+                            || matches!(candidate, Candidate::Release(_)))
+                            && e.unusable_candidate() =>
                     {
                         self.unusable.push(e);
                     }
@@ -535,6 +547,22 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
             }
         }
         Ok(())
+    }
+
+    /// The candidates `want` admits of `id`.
+    async fn candidates(&mut self, id: &str, want: &Want) -> Result<Vec<Candidate>, ResolveError> {
+        Ok(match want {
+            Want::Version(spec) => {
+                self.ensure_versions(id).await?;
+                self.versions[id]
+                    .iter()
+                    .filter(|v| spec.matches(v))
+                    .cloned()
+                    .map(Candidate::Release)
+                    .collect()
+            }
+            Want::Ref(git_ref) => vec![self.ensure_ref(id, git_ref).await?],
+        })
     }
 
     /// List a package's candidate versions once, recording git SHAs. A pin is
@@ -751,9 +779,12 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 .filter(|v| spec.matches(v))
                 .map(|v| Ranges::singleton(Candidate::Release(v.clone())))
                 .fold(Ranges::empty(), |acc, r| acc.union(&r)),
-            Want::Ref(git_ref) => {
-                Ranges::singleton(self.refs[&(id.to_string(), git_ref.clone())].clone())
-            }
+            Want::Ref(git_ref) => self
+                .refs
+                .get(&(id.to_string(), git_ref.clone()))
+                .map_or_else(Ranges::empty, |candidate| {
+                    Ranges::singleton(candidate.clone())
+                }),
         }
     }
 
@@ -1818,6 +1849,37 @@ json = { workspace = true }
             ));
             let err = resolve(&only, &provider).await.unwrap_err().to_string();
             assert!(err.contains("gone"), "{err}");
+        });
+    }
+
+    // What only a release reaches fails that release, not the resolution: a
+    // ref it declares that no longer resolves, whether the release is
+    // otherwise usable or not.
+    #[test]
+    fn a_ref_only_a_release_declares_fails_that_release_alone() {
+        block_on(async {
+            let url = "https://github.com/acme/x";
+            let missing = r#""lib:lost" = { git = "https://github.com/acme/lost", ref = "main" }"#;
+            for broken in [
+                manifest_with_deps("x", missing),
+                manifest_with_deps(
+                    "x",
+                    &format!("{missing}\n\"lib:gone\" = {{ path = \"../gone\" }}"),
+                ),
+            ] {
+                let provider = tagged_repository(
+                    url,
+                    &[
+                        ("1.0.0", "c1", leaf_manifest("x", "1.0.0")),
+                        ("1.1.0", "c2", broken),
+                    ],
+                );
+                let manifest = root(&format!(
+                    r#""lib:x" = {{ git = "{url}", version = "^1.0.0" }}"#
+                ));
+                let locked = resolve(&manifest, &provider).await.unwrap();
+                assert_eq!(locked_version_of(&locked, X), ("1.0.0", Some("c1")));
+            }
         });
     }
 
