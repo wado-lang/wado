@@ -238,20 +238,26 @@ fn a_fetch_takes_the_pins_no_manifest_declares() {
         .stdout(predicate::str::contains("hello through mid"));
 }
 
-/// Offline, `wado update` keeps what the lock pins, since it can list nothing.
+/// Offline, `wado update` keeps what the lock pins, since it can list nothing:
+/// what a manifest declares and what only a build reached alike.
 #[test]
 fn an_offline_update_keeps_the_lock_pins() {
-    let (_tmp, app, cache, _) = run_through_mid(
-        "\n[dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
-        "lib:mid",
-    );
-    let before = fs::read_to_string(app.join("wado.lock")).unwrap();
-    wado_in(&app)
-        .env("WADO_ROOT", &cache)
-        .args(["update", "--offline"])
-        .assert()
-        .success();
-    assert_eq!(fs::read_to_string(app.join("wado.lock")).unwrap(), before);
+    for (dependencies, specifier) in [
+        (
+            "\n[dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
+            "lib:mid",
+        ),
+        ("", "../../mid/src/lib.wado"),
+    ] {
+        let (_tmp, app, cache, _) = run_through_mid(dependencies, specifier);
+        let before = fs::read_to_string(app.join("wado.lock")).unwrap();
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .args(["update", "--offline"])
+            .assert()
+            .success();
+        assert_eq!(fs::read_to_string(app.join("wado.lock")).unwrap(), before);
+    }
 }
 
 /// An update whose build fails leaves the lock as it was: the fresh lock lacks
@@ -784,6 +790,24 @@ export fn run() with Stdout {
     wado(&["run", "--locked", "src/main.wado"])
         .stdout(predicate::str::contains("hello from greet"));
     wado(&["update", "--locked"]);
+    // Offline, the generator only a build reaches keeps its pin.
+    wado(&["update", "--locked", "--offline"]);
+
+    // A fetch takes that generator too, so a frozen build from a fresh cache
+    // needs nothing more.
+    let fresh = root.join("fresh-cache");
+    wado_in(&app)
+        .env("WADO_ROOT", &fresh)
+        .arg("fetch")
+        .assert()
+        .success();
+    fs::remove_dir_all(app.join("build")).unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", &fresh)
+        .args(["run", "--frozen", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from greet"));
 }
 
 /// A generator's own clause naming a git generator its package declares is

@@ -15,8 +15,8 @@ use indexmap::IndexMap;
 
 use crate::args::CliExit;
 use crate::build_dep::{
-    Generators, locked_generators, pull_generator, resolve_build_dependencies,
-    resolve_source_generators,
+    GENERATOR_WORLD_FQ, Generators, ResolvedBuildDep, locked_generators, pull_generator,
+    resolve_build_dependencies, resolve_source_generators,
 };
 use crate::dep_component::pull_locked;
 use crate::git::materialize_pinned;
@@ -47,13 +47,7 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
         .await
         .map_err(CliExit::error)?;
 
-    // A pin no manifest declares is one a build reached; the lock keeps it, so
-    // what it pins is fetched too.
-    let undeclared: Vec<LockedPackage> = pinned
-        .iter()
-        .filter(|pin| pin.undeclared && !packages.iter().any(|p| p.id == pin.id))
-        .cloned()
-        .collect();
+    let undeclared = kept_undeclared(&pinned, &packages);
     fetch_packages(&packages).await.map_err(CliExit::error)?;
     fetch_packages(&undeclared).await.map_err(CliExit::error)?;
 
@@ -63,13 +57,22 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     // `wado.lock` pin is preferred over a live version listing. What was
     // fetched is recorded before a generator's failure is reported.
     let locked = locked_generators(&RootLock::of(&scope.dir, &Disk));
-    let generators = fetch_generators(&scope, &locked).await;
-    let fetched = generators.as_ref().map_or(0, Vec::len);
+    let read_generators: Vec<LockedPackage> = locked.values().cloned().collect();
+    let generators = async {
+        let pins = fetch_generators(&scope, &locked).await?;
+        let kept = kept_undeclared(&read_generators, &pins);
+        fetch_build_pins(&kept).await?;
+        Ok::<_, String>((pins, kept.len()))
+    }
+    .await;
+    let fetched = generators
+        .as_ref()
+        .map_or(0, |(pins, kept)| pins.len() + kept);
     eprintln!(
         "Fetched {} package(s)",
         packages.len() + undeclared.len() + fetched
     );
-    let read_generators: Vec<LockedPackage> = locked.into_values().collect();
+    let generators = generators.map(|(pins, _)| pins);
     record_fetched(
         &scope.dir,
         packages,
@@ -81,6 +84,43 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     generators
         .map(drop)
         .map_err(|e| CliExit::error(format!("fetching build-dependencies: {e}")))
+}
+
+/// The pins of `read`, a section of the lock, that a build reached through no
+/// manifest and `selected` lacks. The lock keeps each, so a build takes what
+/// it pins, and it is fetched too.
+fn kept_undeclared(read: &[LockedPackage], selected: &[LockedPackage]) -> Vec<LockedPackage> {
+    read.iter()
+        .filter(|pin| pin.undeclared && !selected.iter().any(|p| p.id == pin.id))
+        .cloned()
+        .collect()
+}
+
+/// Fetch each pin of the build-dependency section: a registry generator into
+/// the generator cache, and a git one or a package one depends on as
+/// [`fetch_packages`] does.
+async fn fetch_build_pins(pins: &[LockedPackage]) -> Result<(), String> {
+    for pin in pins {
+        let registry = matches!(pin.source, LockedSource::Registry { .. });
+        if registry && pin.world.contains_key(GENERATOR_WORLD_FQ) {
+            fetch_generator(&ResolvedBuildDep::pinned(pin)).await?;
+        } else {
+            fetch_packages(std::slice::from_ref(pin)).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Pull the registry generator `dep` into the generator cache.
+async fn fetch_generator(dep: &ResolvedBuildDep) -> Result<(), String> {
+    let path = pull_generator(dep).await?;
+    eprintln!(
+        "Fetched {}@{} (generator) → {}",
+        dep.coordinate,
+        dep.version,
+        path.display()
+    );
+    Ok(())
 }
 
 /// Pull each registry package of `packages` by its digest, and check out each
@@ -119,13 +159,7 @@ async fn fetch_generators(
 ) -> Result<Vec<LockedPackage>, String> {
     let mut pins = Vec::new();
     for dep in resolve_build_dependencies(scope, &[], locked, Generators::All).await? {
-        let path = pull_generator(&dep).await?;
-        eprintln!(
-            "Fetched {}@{} (generator) → {}",
-            dep.coordinate,
-            dep.version,
-            path.display()
-        );
+        fetch_generator(&dep).await?;
         pins.push(dep.pin().await?);
     }
     let sources = resolve_source_generators(scope, &[], locked, Generators::All).await?;

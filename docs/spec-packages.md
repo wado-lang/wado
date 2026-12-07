@@ -799,9 +799,9 @@ nothing: the build takes the commit it names, as it does for a pin a `version`
 requirement has moved past. A build in no package has no lock to add them to, and warns
 that it resolved them afresh.
 
-A pin taken for a package out of the lock's reach, or for an inline registry
-source, is marked `undeclared`, unless a manifest of the lock's scope reaches
-that package too. A resolution of every package the lock pins for, which a
+A pin taken for a package out of the lock's reach, for an inline registry
+source, or for a generator only such a package declares, is marked
+`undeclared`, unless a manifest of the lock's scope reaches that package too. A resolution of every package the lock pins for, which a
 build runs as above and `wado fetch` runs always, drops each other pin it does
 not reach, and warns. It keeps a pin marked `undeclared`, since another build
 may reach that package where this one does not, and a pin another build added
@@ -847,7 +847,8 @@ program.
   remote, or a remote file. What the lock pins and the cache holds is read as
   usual. A resolution takes each package the lock pins at its pin, listing no
   other version, and an abbreviated commit is the one the clone holds. So
-  `wado update` keeps each pin a manifest still declares.
+  `wado update` keeps each pin a manifest still declares, and each pin marked
+  `undeclared`, which only the network could take afresh.
 - `--frozen` is `--locked` and `--offline` together.
 
 A run that needs neither succeeds under both, so `--frozen` in CI says that

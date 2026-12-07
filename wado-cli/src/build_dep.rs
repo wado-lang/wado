@@ -329,43 +329,60 @@ pub(crate) async fn resolve_source_generators(
     locked: &IndexMap<String, LockedPackage>,
     generators: Generators<'_>,
 ) -> Result<Vec<LockedPackage>, String> {
-    // Only git sources are taken, which name no directory of their own, so a
-    // package beyond the scope needs none.
-    let declaring = scope
+    let generators_only = |(relative, manifest): (&'_ str, &Manifest)| {
+        let dependencies: IndexMap<_, _> = manifest
+            .build_dependencies
+            .iter()
+            .filter(|(_, dep)| {
+                git_generator_id(&dep.source).is_some_and(|id| generators.takes(&id))
+            })
+            .map(|(key, dep)| (key.clone(), dep.clone()))
+            .collect();
+        (!dependencies.is_empty()).then(|| {
+            let generators_only = Manifest {
+                dependencies,
+                dev_dependencies: IndexMap::new(),
+                build_dependencies: IndexMap::new(),
+                ..manifest.clone()
+            };
+            (generators_only, relative.to_string())
+        })
+    };
+    let mut roots: Vec<(Manifest, String)> = scope
         .packages
         .iter()
         .map(|(relative, manifest)| (relative.as_str(), manifest))
-        .chain(beyond.iter().map(|manifest| ("", *manifest)));
-    let roots: Vec<(Manifest, &str)> = declaring
-        .filter_map(|(relative, manifest)| {
-            let dependencies: IndexMap<_, _> = manifest
-                .build_dependencies
-                .iter()
-                .filter(|(_, dep)| {
-                    git_generator_id(&dep.source).is_some_and(|id| generators.takes(&id))
-                })
-                .map(|(key, dep)| (key.clone(), dep.clone()))
-                .collect();
-            (!dependencies.is_empty()).then(|| {
-                let generators_only = Manifest {
-                    dependencies,
-                    dev_dependencies: IndexMap::new(),
-                    build_dependencies: IndexMap::new(),
-                    ..manifest.clone()
-                };
-                (generators_only, relative)
-            })
-        })
+        .filter_map(generators_only)
         .collect();
+    let declaring = roots.len();
+    // Only git sources are taken, which name no directory of their own, so a
+    // package beyond the scope needs none.
+    roots.extend(
+        beyond
+            .iter()
+            .map(|manifest| ("", *manifest))
+            .filter_map(generators_only),
+    );
     if roots.is_empty() {
         return Ok(Vec::new());
     }
-    let roots: Vec<(&Manifest, &str)> = roots.iter().map(|(m, dir)| (m, *dir)).collect();
+    let roots: Vec<(&Manifest, &str)> = roots.iter().map(|(m, dir)| (m, dir.as_str())).collect();
     let pinned: Vec<LockedPackage> = locked.values().cloned().collect();
     let provider = FilesystemProvider::new(scope.dir.clone());
-    wado_manifest::resolve(&roots, &pinned, &[], &provider)
+    let solution = wado_manifest::resolve_with_beyond(&roots, None, &pinned, &[], &provider)
         .await
-        .map_err(|e| format!("resolving git build-dependencies: {e}"))
+        .map_err(|e| format!("resolving git build-dependencies: {e}"))?;
+    let declared: BTreeSet<&str> = (0..declaring)
+        .flat_map(|root| solution.reached_by(root).map(|p| p.id.as_str()))
+        .collect();
+    Ok(solution
+        .packages
+        .iter()
+        .map(|pin| LockedPackage {
+            undeclared: !declared.contains(pin.id.as_str()),
+            ..pin.clone()
+        })
+        .collect())
 }
 
 /// The lock id of the generator `source` names from git.
@@ -390,10 +407,24 @@ pub(crate) async fn pin_build_dependencies(
     locked: &IndexMap<String, LockedPackage>,
     generators: Generators<'_>,
 ) -> Result<Vec<LockedPackage>, String> {
+    let declared: BTreeSet<String> = scope
+        .packages
+        .iter()
+        .flat_map(|(_, manifest)| {
+            manifest
+                .build_dependencies
+                .keys()
+                .filter_map(|key| generator_id(manifest, key))
+        })
+        .collect();
     let mut pins = Vec::new();
     let resolving = async {
         for dep in resolve_build_dependencies(scope, beyond, locked, generators).await? {
-            pins.push(dep.pin().await?);
+            let pin = dep.pin().await?;
+            pins.push(LockedPackage {
+                undeclared: !declared.contains(&pin.id),
+                ..pin
+            });
         }
         pins.extend(resolve_source_generators(scope, beyond, locked, generators).await?);
         Ok(())

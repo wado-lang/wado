@@ -80,24 +80,36 @@ pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
 }
 
 /// [`run`]'s update of the lock of `scope`, which it answers. Offline, no
-/// version can be listed, so each package the lock pins and a manifest
-/// declares keeps its pin.
+/// version can be listed and no digest asked for, so each pin of the lock
+/// keeps its place: one a manifest declares is held where a solution can, and
+/// one only a build reached stays as it is.
 async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
-    let (pinned, generators) = if offline {
+    let (packages, generators) = if offline {
         let lock = RootLock::of(&scope.dir, &Disk);
-        let declared = |pins: Vec<LockedPackage>| -> Vec<LockedPackage> {
-            pins.into_iter().filter(|p| !p.undeclared).collect()
-        };
         (
-            declared(scope_lock_pins(&scope.dir).map_err(CliExit::error)?),
-            declared(locked_generators(&lock).into_values().collect()),
+            scope_lock_pins(&scope.dir).map_err(CliExit::error)?,
+            locked_generators(&lock).into_values().collect(),
         )
     } else {
         (Vec::new(), Vec::new())
     };
-    let fresh = resolve_lock(scope, &pinned, &generators)
+    let (kept_packages, pinned): (Vec<_>, Vec<_>) =
+        packages.into_iter().partition(|p| p.undeclared);
+    let (kept_generators, generators): (Vec<_>, Vec<_>) =
+        generators.into_iter().partition(|p| p.undeclared);
+    let mut fresh = resolve_lock(scope, &pinned, &generators)
         .await
         .map_err(CliExit::error)?;
+    for (section, kept) in [
+        (&mut fresh.packages, kept_packages),
+        (&mut fresh.build_dependencies, kept_generators),
+    ] {
+        let absent: Vec<_> = kept
+            .into_iter()
+            .filter(|pin| !section.iter().any(|p| p.id == pin.id))
+            .collect();
+        section.extend(absent);
+    }
     {
         let _held = hold_lock_file(&scope.dir)
             .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
