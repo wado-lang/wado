@@ -2689,7 +2689,7 @@ impl ImportAttributes {
     pub const TYPE: &str = "type";
 
     /// Every other key a clause may carry, each taking a string.
-    pub const STRING_KEYS: [&str; 9] = [
+    pub const STRING_KEYS: [&str; 10] = [
         Self::TYPE,
         "provider",
         "git",
@@ -2698,8 +2698,13 @@ impl ImportAttributes {
         "registry",
         "package",
         "version",
+        Self::PATH,
         Self::INTEGRITY,
     ];
+
+    /// The key naming a dependency's directory, relative to the module that
+    /// writes it.
+    pub const PATH: &str = "path";
 
     /// The key pinning a remote file to the digest of its content.
     pub const INTEGRITY: &str = "integrity";
@@ -2752,6 +2757,13 @@ impl ImportAttributes {
     #[must_use]
     pub fn directory(&self) -> Option<String> {
         self.get_str("directory")
+    }
+
+    /// Inline path source: a dependency's directory, relative to the module
+    /// writing the clause (`with { path: "../greet" }`).
+    #[must_use]
+    pub fn path(&self) -> Option<String> {
+        self.get_str(Self::PATH)
     }
 
     #[must_use]

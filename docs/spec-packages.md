@@ -400,6 +400,7 @@ use { Regexp } from "docs:regex@1.0.0"
         integrity: "sha256:9ceb5c04e3b1d3f0a2a8f4f7e0e6a1c5b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2",
     };
 use { Router } from "lib:router" with { git: "https://github.com/user/router.git", ref: "v1.0" };
+use { greet } from "lib:greet" with { path: "../greet" };
 use { Parse } from "lib:rx"
     with {
         registry: "oci://ghcr.io/acme",
@@ -412,6 +413,11 @@ use { Parse } from "lib:rx"
 An inline source takes the same keys as a `[dependencies]` value: `git`, `ref`,
 `directory`, `registry`, `package`, `path`, and an exact `version`. An inline
 source and a `wado.toml` entry for the same specifier are mutually exclusive.
+
+A `path` is relative to the directory of the module that writes it, so two
+modules name one package by different paths. A `path` source takes no other
+source key and no version: it is taken as it is. A remote module cannot write
+one.
 
 A registry source is pinned to the digest of its component, as a
 [remote file](./spec-modules.md#remote-modules) is. The pin comes from one of

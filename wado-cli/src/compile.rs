@@ -8,15 +8,18 @@ use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection, regist
 
 use lexopt::Arg::Value;
 use wado_compiler::WadoHost;
-use wado_compiler::ast::UseDecl;
+use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::codegen_flags::Pgo;
-use wado_compiler::kiln::PackageUseSite;
+use wado_compiler::kiln::{PackageUse, PackageUseSite};
 use wado_compiler::pgo::{self, Profile};
+use wado_compiler::remote::is_remote;
 use wado_compiler::world_registry::TEST_WORLD;
 use wado_compiler::{
     CodegenFlags, CompilerHost as _, Diagnostic, LogLevel, Logger, Severity, wit_bundle,
 };
-use wado_lsp::host::discovery::{Disk, PackageFiles, RootLock, normalize_path, relative_path};
+use wado_lsp::host::discovery::{
+    Disk, PackageFiles, RootLock, keyed_lib_entry, normalize_path, relative_path,
+};
 use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
@@ -27,8 +30,8 @@ use crate::compiler_host::FilesystemCompilerHost;
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
 use crate::dep_component::{
-    Acquisition, Resolution, fetch_component_dependencies, resolve_inline_component_dependencies,
-    resolve_inline_git_dependencies,
+    Acquisition, Resolution, fetch_component_dependencies, inline_path,
+    resolve_inline_component_dependencies, resolve_inline_git_dependencies,
 };
 use crate::fingerprint::Input;
 use crate::git::materialize_package;
@@ -631,16 +634,19 @@ async fn manifest_and_component_index(
 /// it. True when that resolved one, so a walk again reaches what it could not.
 async fn acquire_inline_sources(
     host: &FilesystemCompilerHost,
-    uses: &[(PackageUseSite, UseDecl)],
+    harvested: &Harvested,
 ) -> Result<bool, String> {
     let Some((tier, lock)) = host.acquisition() else {
         return Ok(false);
     };
-    let mut by_site = wado_compiler::hashmap::IndexMap::<_, Vec<(String, &UseDecl)>>::default();
-    for (site, use_decl) in uses {
-        let clause = written_clause(use_decl);
-        if !host.acquired_inline(site, &clause) {
-            by_site.entry(site).or_default().push((clause, use_decl));
+    let mut by_site = wado_compiler::hashmap::IndexMap::<_, Vec<(String, &PackageUse)>>::default();
+    for package_use in &harvested.package_uses {
+        let clause = written_clause(package_use, &harvested.entry_dir);
+        if !host.acquired_inline(&package_use.site, &clause) {
+            by_site
+                .entry(&package_use.site)
+                .or_default()
+                .push((clause, package_use));
         }
     }
     let run = host.run_cache();
@@ -662,8 +668,17 @@ async fn acquire_inline_sources(
             .map_err(|e| e.to_string())?,
             None => None,
         };
-        let (clauses, uses): (Vec<String>, Vec<&UseDecl>) = clauses.into_iter().unzip();
-        let acquired = inline_index(&uses, manifest.as_ref(), base, &lock, tier, files).await?;
+        let (clauses, uses): (Vec<String>, Vec<&PackageUse>) = clauses.into_iter().unzip();
+        let acquired = inline_index(
+            &uses,
+            &harvested.entry_dir,
+            manifest.as_ref(),
+            base,
+            &lock,
+            tier,
+            files,
+        )
+        .await?;
         resolved_more |= !acquired.resolved.is_empty() || !acquired.components.is_empty();
         host.adopt_inline(site.clone(), clauses, acquired)?;
     }
@@ -671,22 +686,46 @@ async fn acquire_inline_sources(
     Ok(resolved_more)
 }
 
-/// `use_decl` as written: its specifier and its `with` clause, whose values a
-/// source dependency's are strings.
-fn written_clause(use_decl: &UseDecl) -> String {
+/// `package_use` as written: its specifier and its `with` clause, whose values
+/// a source dependency's are strings, and for a `path` source the directory of
+/// the module writing it, which the path is relative to.
+fn written_clause(package_use: &PackageUse, entry_dir: &Path) -> String {
+    let use_decl = &package_use.use_decl;
     let mut clause = use_decl.source.value.clone();
     for (key, entry) in use_decl.attributes.iter().flat_map(|a| &a.entries) {
         clause.push_str(&format!(" {key}={:?}", entry.value.as_str()));
     }
+    if use_decl
+        .attributes
+        .as_ref()
+        .and_then(ImportAttributes::path)
+        .is_some()
+    {
+        clause.push_str(&format!(
+            " in {}",
+            writing_dir(package_use, entry_dir).display()
+        ));
+    }
     clause
+}
+
+/// The directory of the module writing `package_use`, whose loader identity
+/// is relative to `entry_dir`.
+fn writing_dir(package_use: &PackageUse, entry_dir: &Path) -> PathBuf {
+    entry_dir
+        .join(&package_use.module)
+        .parent()
+        .expect("a module names a file")
+        .to_path_buf()
 }
 
 /// What the inline sources among `uses`, imports of the modules of the package
 /// whose manifest is `manifest`, resolve to, keyed from `base_path`: each
-/// registry component pulled, and each git package materialized and indexed
-/// with what it depends on.
+/// registry component pulled, and each git or path package materialized and
+/// indexed with what it depends on.
 async fn inline_index(
-    uses: &[&UseDecl],
+    uses: &[&PackageUse],
+    entry_dir: &Path,
     manifest: Option<&wado_manifest::Manifest>,
     base_path: &Path,
     lock: &RootLock,
@@ -694,14 +733,34 @@ async fn inline_index(
     files: &dyn PackageFiles,
 ) -> Result<wado_compiler::DependencyIndex, String> {
     let mut index = wado_compiler::DependencyIndex::default();
-    let components = resolve_inline_component_dependencies(uses, manifest, lock, tier).await?;
+    let mut entries = Vec::new();
+    for package_use in uses {
+        let Some(inline) = inline_path(&package_use.use_decl, manifest)? else {
+            continue;
+        };
+        if is_remote(&package_use.module) {
+            return Err(format!(
+                "dependency {:?}: a remote module names no local `path`",
+                inline.name
+            ));
+        }
+        let dir = writing_dir(package_use, entry_dir).join(&inline.path);
+        let entry = keyed_lib_entry(&inline.name, None, &dir, files)?;
+        bind_once(
+            &mut index.resolved,
+            inline.name,
+            dependency_key(&entry, base_path),
+        )?;
+        entries.push(entry);
+    }
+    let uses: Vec<&UseDecl> = uses.iter().map(|u| &u.use_decl).collect();
+    let components = resolve_inline_component_dependencies(&uses, manifest, lock, tier).await?;
     for (name, path) in components.resolved {
         bind_once(&mut index.components, name, path)?;
     }
     index.unresolved.extend(components.unresolved);
     // A git source is source: its materialized entry compiles in.
-    let git = resolve_inline_git_dependencies(uses, tier).await?;
-    let mut entries = Vec::new();
+    let git = resolve_inline_git_dependencies(&uses, manifest, tier).await?;
     for (name, path) in git.resolved {
         let entry = PathBuf::from(path);
         bind_once(&mut index.resolved, name, dependency_key(&entry, base_path))?;
@@ -1010,7 +1069,7 @@ pub(crate) async fn walk_acquiring(
         let undeclared = acquire_undeclared_packages(host)
             .await
             .map_err(PipelineError::Acquisition)?;
-        let inline = acquire_inline_sources(host, &harvested.package_uses)
+        let inline = acquire_inline_sources(host, &harvested)
             .await
             .map_err(PipelineError::Acquisition)?;
         if !undeclared && !inline {

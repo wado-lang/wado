@@ -314,10 +314,11 @@ async fn pull_inline(dep: &InlineDep, lock: &RootLock) -> Result<String, String>
 /// leaves the clause unresolved, with the reason.
 pub async fn resolve_inline_git_dependencies(
     uses: &[&UseDecl],
+    manifest: Option<&Manifest>,
     tier: Acquisition,
 ) -> Result<Resolution, String> {
     let mut out = Resolution::default();
-    for dep in collect_inline_git(uses)? {
+    for dep in collect_inline_git(uses, manifest)? {
         let key = dep.name.clone();
         let entry = joined(
             tokio::task::spawn_blocking(move || {
@@ -328,6 +329,68 @@ pub async fn resolve_inline_git_dependencies(
         out.add(tier, dep.name, entry)?;
     }
     Ok(out)
+}
+
+/// One inline `use … from "<name>" with { path }` clause.
+pub struct InlinePath {
+    pub name: String,
+    /// The dependency's directory, relative to the module writing the clause.
+    pub path: String,
+}
+
+/// The keys naming where a dependency's source is, other than `path`.
+const SOURCE_KEYS: [&str; 7] = [
+    "git",
+    "ref",
+    "directory",
+    "registry",
+    "package",
+    "version",
+    ImportAttributes::INTEGRITY,
+];
+
+/// The inline path source `use_decl` writes, if it writes one, checked against
+/// `manifest`, the writing module's package's.
+///
+/// # Errors
+///
+/// The clause names another source too, or the manifest declares the same
+/// dependency.
+pub fn inline_path(
+    use_decl: &UseDecl,
+    manifest: Option<&Manifest>,
+) -> Result<Option<InlinePath>, String> {
+    let Some(attrs) = use_decl.attributes.as_ref() else {
+        return Ok(None);
+    };
+    let Some(path) = attrs.path() else {
+        return Ok(None);
+    };
+    let name = use_decl.source.value.clone();
+    if let Some(key) = SOURCE_KEYS.iter().find(|key| attrs.get(key).is_some()) {
+        return Err(format!(
+            "dependency {name:?}: a `path` source takes no `{key}`; it is the source"
+        ));
+    }
+    if name.contains('@') {
+        return Err(format!(
+            "dependency {name:?}: a `path` source is taken as it is, at no version"
+        ));
+    }
+    undeclared_in(&name, manifest)?;
+    Ok(Some(InlinePath { name, path }))
+}
+
+/// Checks that `manifest` does not declare `name`, whose source a clause
+/// writes inline.
+fn undeclared_in(name: &str, manifest: Option<&Manifest>) -> Result<(), String> {
+    if manifest.is_some_and(|m| m.dependencies.contains_key(name)) {
+        return Err(format!(
+            "dependency {name:?}: an inline `with` and a [dependencies] entry \
+             are mutually exclusive"
+        ));
+    }
+    Ok(())
 }
 
 /// One inline `use … from "<name>" with { git, ref }` clause.
@@ -344,7 +407,10 @@ struct InlineGit {
 ///
 /// A clause with no `ref`, with a `version` range, or with a `directory` that
 /// leaves the repository.
-fn collect_inline_git(uses: &[&UseDecl]) -> Result<Vec<InlineGit>, String> {
+fn collect_inline_git(
+    uses: &[&UseDecl],
+    manifest: Option<&Manifest>,
+) -> Result<Vec<InlineGit>, String> {
     let mut out = Vec::new();
     for use_decl in uses {
         let Some(attrs) = use_decl.attributes.as_ref() else {
@@ -354,6 +420,7 @@ fn collect_inline_git(uses: &[&UseDecl]) -> Result<Vec<InlineGit>, String> {
             continue;
         };
         let name = use_decl.source.value.clone();
+        undeclared_in(&name, manifest)?;
         let git_ref = attrs.git_ref().ok_or_else(|| {
             format!("dependency {name:?}: a `git` source needs a `ref` (tag, branch, or SHA)")
         })?;
@@ -472,7 +539,9 @@ fn parse_inline_dep(
     let head = head.to_string();
     let spec_version = spec_version.map(str::to_string);
     let attrs = use_decl.attributes.as_ref();
-    if attrs.and_then(ImportAttributes::git).is_some() {
+    if attrs.and_then(ImportAttributes::git).is_some()
+        || attrs.and_then(ImportAttributes::path).is_some()
+    {
         return Ok(None);
     }
     let inline_registry = attrs.and_then(ImportAttributes::registry);
@@ -496,12 +565,7 @@ fn parse_inline_dep(
         .map_err(|reason| format!("dependency {head:?}: import attribute `integrity` {reason}"))?
         .map(|pin| pin.to_string());
 
-    if manifest.is_some_and(|m| m.dependencies.contains_key(head.as_str())) {
-        return Err(format!(
-            "dependency {head:?}: an inline `with` and a [dependencies] entry \
-             are mutually exclusive"
-        ));
-    }
+    undeclared_in(&head, manifest)?;
 
     let coordinate = if is_alias {
         inline_package.ok_or_else(|| {
@@ -796,6 +860,44 @@ mod tests {
         assert!(err.contains("mutually exclusive"), "{err}");
     }
 
+    /// Every inline source kind excludes a `[dependencies]` entry for its
+    /// specifier.
+    #[test]
+    fn every_inline_kind_excludes_a_manifest_entry() {
+        let m = manifest(
+            "[package]\nnamespace = \"acme\"\nname=\"a\"\nversion=\"0.1.0\"\n\n\
+             [dependencies]\n\"lib:x\" = { path = \"../x\" }\n",
+        );
+        let decls = use_decls(
+            r#"use { X } from "lib:x" with { git: "https://example.com/x.git", ref: "v1" };
+               use { Y } from "lib:x" with { path: "../x" };"#,
+        );
+        let err = collect_inline_git(&[&decls[0]], Some(&m)).err().unwrap();
+        assert!(err.contains("mutually exclusive"), "{err}");
+        let err = inline_path(&decls[1], Some(&m)).err().unwrap();
+        assert!(err.contains("mutually exclusive"), "{err}");
+    }
+
+    #[test]
+    fn a_path_source_takes_no_other_source() {
+        let decls = use_decls(
+            r#"use { X } from "lib:x" with { path: "../x" };
+               use { X } from "lib:x" with { path: "../x", ref: "main" };
+               use { X } from "lib:x@1.0.0" with { path: "../x" };"#,
+        );
+        let path = inline_path(&decls[0], None).unwrap().unwrap();
+        assert_eq!((path.name.as_str(), path.path.as_str()), ("lib:x", "../x"));
+        let err = inline_path(&decls[1], None).err().unwrap();
+        assert!(err.contains("takes no `ref`"), "{err}");
+        let err = inline_path(&decls[2], None).err().unwrap();
+        assert!(err.contains("at no version"), "{err}");
+        assert!(
+            only(r#"use { X } from "lib:x" with { path: "../x" };"#, None)
+                .unwrap()
+                .is_none()
+        );
+    }
+
     #[test]
     fn registry_falls_back_to_manifest_default() {
         let m = manifest(
@@ -876,12 +978,19 @@ mod tests {
             ]
         );
 
-        let git: Vec<_> = collect_inline_git(&uses)
+        let git: Vec<_> = collect_inline_git(&uses, None)
             .unwrap()
             .into_iter()
             .map(|d| d.name)
             .collect();
         assert_eq!(git, ["lib:router"]);
+
+        let paths: Vec<_> = uses
+            .iter()
+            .filter_map(|u| inline_path(u, None).unwrap())
+            .map(|d| [d.name, d.path])
+            .collect();
+        assert_eq!(paths, [["lib:greet", "../greet"]]);
     }
 
     #[test]

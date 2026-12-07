@@ -308,6 +308,54 @@ fn an_inline_source_in_a_module_the_entry_reaches_resolves() {
         .stdout(predicates::str::contains("hi from the registry"));
 }
 
+/// An inline `path` source names a package by its directory, relative to the
+/// module that writes it, as a `use` of `./` resolves.
+#[test]
+fn an_inline_path_source_resolves_against_the_module_writing_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    library(
+        &root.join("greet"),
+        "",
+        "export fn hello() -> String {\n    return \"hello from greet\";\n}\n",
+    );
+    let script = root.join("script");
+    fs::create_dir_all(script.join("sub")).unwrap();
+    fs::write(
+        script.join("sub/mid.wado"),
+        "use { hello } from \"greet\" with { path: \"../../greet\" };\n\n\
+         pub fn mid() -> String {\n    return hello();\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        script.join("main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"greet\" with { path: \"../greet\" };\n\
+         use { mid } from \"./sub/mid.wado\";\n\n\
+         export fn run() with Stdout {\n    println(`${hello()} / ${mid()}`);\n}\n",
+    )
+    .unwrap();
+    wado_in(&script)
+        .args(["run", "main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "hello from greet / hello from greet",
+        ));
+
+    fs::write(
+        script.join("main.wado"),
+        "use { hello } from \"greet\" with { path: \"../greet\", ref: \"main\" };\n\n\
+         export fn run() {\n    hello();\n}\n",
+    )
+    .unwrap();
+    wado_in(&script)
+        .args(["check", "main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("`path`"));
+}
+
 /// Build `acme:demo-lib` 0.1.2 under `root`, a component whose `greet` says
 /// where it came from, and cache it under `cache` at each of `digests`, as a
 /// fetch by each leaves it.

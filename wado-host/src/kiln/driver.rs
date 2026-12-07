@@ -28,7 +28,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use wado_compiler::ast::{AttrValue, UseDecl};
+use wado_compiler::ast::AttrValue;
 use wado_compiler::compiler_host::{
     CompilerHost, DependencyIndex, GeneratorInputFile, GeneratorRequest, GeneratorRunnerError,
     ProbeInput, ProbeRequest, SourceError,
@@ -38,7 +38,7 @@ use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
     FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation, InvocationIndex,
-    InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUseSite, Plan, PlanError,
+    InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
     collect_inline_invocations, content_hash, file_hash, generator_identity, harvest_module_graph,
     has_generated_marker, hex_digest, located_apart_message, parse_header, validate_options,
 };
@@ -1003,7 +1003,10 @@ pub struct Harvested {
     pub packages: IndexMap<String, Option<String>>,
     /// Each `use` of a reached module that may give a package's source inline
     /// ([`wado_compiler::kiln::Harvest::package_uses`]).
-    pub package_uses: Vec<(PackageUseSite, UseDecl)>,
+    pub package_uses: Vec<PackageUse>,
+    /// The directory a loader identity, such as [`PackageUse::module`], is
+    /// relative to.
+    pub entry_dir: PathBuf,
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -1088,6 +1091,7 @@ pub async fn harvest_invocations(
         identities: harvest.identities,
         packages: harvest.packages,
         package_uses: harvest.package_uses,
+        entry_dir,
         diagnostics,
     }
 }

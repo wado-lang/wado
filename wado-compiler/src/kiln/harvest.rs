@@ -29,11 +29,22 @@ pub struct Harvest {
     /// a module in no package. A module of the walk's own package is absent.
     pub packages: IndexMap<String, Option<String>>,
     /// Each `use` of a reached module that names a package and may write an
-    /// inline source for it, with the index it resolves against.
-    pub package_uses: Vec<(PackageUseSite, UseDecl)>,
+    /// inline source for it.
+    pub package_uses: Vec<PackageUse>,
     /// Module path → the module the loader resolves it as.
     sources: IndexMap<String, ModuleSource>,
     interner: ModuleSourceInterner,
+}
+
+/// A `use` naming a package, which may write an inline source for it.
+#[derive(Debug, Clone)]
+pub struct PackageUse {
+    /// The index the import resolves against.
+    pub site: PackageUseSite,
+    /// The loader identity of the module writing it, which an inline `path`
+    /// is relative to.
+    pub module: String,
+    pub use_decl: UseDecl,
 }
 
 /// The dependency index a module's package import resolves against, which an
@@ -185,7 +196,11 @@ where
             if let Some(site) = &site
                 && may_name_inline_source(use_decl)
             {
-                package_uses.push((site.clone(), use_decl.clone()));
+                package_uses.push(PackageUse {
+                    site: site.clone(),
+                    module: decl_file_of(&source).to_string(),
+                    use_decl: use_decl.clone(),
+                });
             }
             let import = use_decl.source.as_str();
             let child = resolve_import_with_entry(&mut interner, &source, import, Some(&entry));
