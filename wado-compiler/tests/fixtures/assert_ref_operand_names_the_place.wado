@@ -24,11 +24,14 @@ test "a reference to a field" {
 }
 
 // The two elements differ, and the difference is read: equal content may be
-// stored once, which would make the two references `ref_eq`.
+// stored once, which would make the two references `ref_eq`. Equal elements
+// return rather than trap, so the expected trap fails to come.
 #[expect_trap]
 test "a failing `ref_eq` still renders" {
     let xs: List<P> = [P { a: 1 }, P { a: 2 }];
-    assert xs[0].a != xs[1].a;
+    if xs[0].a == xs[1].a {
+        return;
+    }
     let r = &xs[0];
     assert ref_eq(r, &xs[1]);
 }
