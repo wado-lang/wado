@@ -85,18 +85,23 @@ pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
 }
 
 /// [`run`]'s update of the lock of `scope`, which it answers. Offline, no
-/// version can be listed and no digest asked for, so each pin of the lock
-/// keeps its place: one a manifest declares is held where a solution can, and
-/// one only a build reached stays as it is.
+/// version can be listed, no digest asked for and no remote file read, so each
+/// pin of the lock keeps its place: one a manifest declares is held where a
+/// solution can, and one only a build reached stays as it is.
 async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
-    let (packages, generators) = if offline {
+    let (packages, generators, remotes) = if offline {
         let lock = RootLock::of(&scope.dir, &Disk);
+        let remotes = match lock.get().map_err(CliExit::error)? {
+            Some(file) => file.remotes.clone(),
+            None => Vec::new(),
+        };
         (
             scope_lock_pins(&scope.dir).map_err(CliExit::error)?,
             lock.in_graph(Graph::Build).pinned(),
+            remotes,
         )
     } else {
-        (Vec::new(), Vec::new())
+        (Vec::new(), Vec::new(), Vec::new())
     };
     let (kept_packages, pinned): (Vec<_>, Vec<_>) =
         packages.into_iter().partition(|p| p.undeclared);
@@ -115,6 +120,7 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
             .collect();
         section.extend(absent);
     }
+    fresh.remotes = remotes;
     {
         let _held = hold_lock_file(&scope.dir)
             .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;

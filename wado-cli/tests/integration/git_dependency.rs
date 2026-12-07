@@ -941,7 +941,7 @@ enum Section {
 #[test]
 fn every_route_to_a_package_is_pinned_by_the_consumers_lock() {
     type Route = fn(&Path, &str) -> PathBuf;
-    let routes: [(&str, Route, Section); 7] = [
+    let routes: [(&str, Route, Section); 8] = [
         (
             "a manifest dependency",
             |root, url| {
@@ -1041,6 +1041,32 @@ fn every_route_to_a_package_is_pinned_by_the_consumers_lock() {
                 app
             },
             Section::Package,
+        ),
+        (
+            "a git generator's inline git source's dependency",
+            |root, url| {
+                greet_through_mid(root, url);
+                let mid_url = commit_repository(&root.join("mid"));
+                let generator = root.join("gen");
+                write_package(
+                    &generator,
+                    "gen",
+                    "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n",
+                    "generator.wado",
+                    &greeting_generator(&format!(
+                        "use {{ hello }} from \"lib:mid\" with {{ git: \"{mid_url}\", ref: \"main\" }};"
+                    )),
+                );
+                let gen_url = commit_repository(&generator);
+                consumer_of_generator(
+                    root,
+                    &format!(
+                        "[build-dependencies]\n\"lib:gen\" = {{ git = \"{gen_url}\", ref = \"main\" }}\n"
+                    ),
+                    "module: \"lib:gen\"",
+                )
+            },
+            Section::BuildDependency,
         ),
     ];
     for (route, build, section) in routes {
@@ -1203,10 +1229,15 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
         ),
     )
     .unwrap();
-    git(&generator, &["init", "-q", "-b", "main"]);
-    git(&generator, &["add", "-A"]);
-    git(&generator, &["commit", "-q", "-m", "gen"]);
-    format!("file://{}", generator.display())
+    commit_repository(&generator)
+}
+
+/// Make `dir` a git repository whose `main` holds what it holds now; its URL.
+fn commit_repository(dir: &Path) -> String {
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "-q", "-m", "init"]);
+    format!("file://{}", dir.display())
 }
 
 /// A `greet` repository under `root` tagged at `v0.1.0` and `v0.2.0`, whose

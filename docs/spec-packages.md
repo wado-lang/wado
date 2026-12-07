@@ -861,8 +861,8 @@ program.
   remote, or a remote file. What the lock pins and the cache holds is read as
   usual. A resolution takes each package the lock pins at its pin, listing no
   other version, and an abbreviated commit is the one the clone holds. So
-  `wado update` keeps each pin a manifest still declares, and each pin marked
-  `undeclared`, which only the network could take afresh.
+  `wado update` keeps each pin a manifest still declares, each pin marked
+  `undeclared`, and each remote pin, which only the network could take afresh.
 - `--frozen` is `--locked` and `--offline` together.
 
 A run that needs neither succeeds under both, so `--frozen` in CI says that

@@ -276,6 +276,36 @@ fn the_lock_pins_a_remote_module_on_its_first_read() {
         .stdout("remote\n");
 }
 
+/// Offline, `wado update` cannot read a remote file afresh, so it keeps the pin
+/// and a frozen build reads it from the cache still.
+#[test]
+fn an_offline_update_keeps_a_remote_pin() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(project.path(), &main_using(&server.url("util.wado"), ""));
+    let run = |flag: &str| {
+        wado(project.path(), wado_root.path())
+            .args(["run", flag, "src/main.wado"])
+            .assert()
+            .success()
+            .stdout("remote!\n");
+    };
+    run("--no-cache");
+
+    wado(project.path(), wado_root.path())
+        .args(["update", "--offline"])
+        .assert()
+        .success();
+    let lock = std::fs::read_to_string(project.path().join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
+    run("--frozen");
+}
+
 /// A pass is keyed by the lock its compile wrote, which is the lock the next
 /// run reads, so that run reuses it, and one without the lock compiles again
 /// to pin the module afresh.
