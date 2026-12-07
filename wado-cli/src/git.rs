@@ -73,10 +73,7 @@ pub fn resolve_ref(url: &str, git_ref: &str) -> Result<String, ProviderError> {
 /// The commit of the clone of `url` that `abbreviated` begins, fetching its
 /// branches and tags where the clone has no such commit yet.
 fn expand_commit(url: &str, abbreviated: &str) -> Result<String, ProviderError> {
-    let repo_rel = repo_relative(url)?;
-    let repo = wado_root()?.join(&repo_rel);
-    let _lock = lock_repo(&repo_rel)?;
-    ensure_repo(url, &repo)?;
+    let (repo, _lock) = held_clone(url)?;
     let commit = format!("{abbreviated}^{{commit}}");
     let parse = || run_git(Some(&repo), &["rev-parse", "--verify", "--quiet", &commit]);
     let full = if let Ok(full) = parse() {
@@ -98,12 +95,19 @@ pub fn fetch_manifest(
     sha: &str,
     directory: Option<&str>,
 ) -> Result<Manifest, ProviderError> {
-    let repo_rel = repo_relative(url)?;
-    let repo = wado_root()?.join(&repo_rel);
-    let _lock = lock_repo(&repo_rel)?;
-    ensure_repo(url, &repo)?;
+    let (repo, _lock) = held_clone(url)?;
     ensure_commit(url, &repo, sha)?;
     manifest_at(&repo, url, sha, directory)
+}
+
+/// The clone of `url`, made where there is none, and the hold on it against
+/// every other run, released where the file drops.
+fn held_clone(url: &str) -> Result<(PathBuf, fs::File), ProviderError> {
+    let repo_rel = repo_relative(url)?;
+    let repo = wado_root()?.join(&repo_rel);
+    let held = lock_repo(&repo_rel)?;
+    ensure_repo(url, &repo)?;
+    Ok((repo, held))
 }
 
 /// The manifest of the package in `directory` of the clone `repo` at `sha`,
