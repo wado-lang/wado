@@ -622,6 +622,8 @@ pub affine struct WebGpuBackend {
     timestamps: bool,
     profiler: Option<Profiler>,
     readback: Option<Readback>,
+    /// Whether a queued read back's map holds `readback`.
+    mapping: bool,
     /// Each host step's slot map on the device, by its `HostLayer`'s pool and
     /// step, and what it holds: rewritten where it changes, so the products
     /// reading it bind the same buffer each time.
@@ -825,6 +827,7 @@ impl WebGpuBackend {
             timestamps,
             profiler: null,
             readback: null,
+            mapping: false,
             slot_maps: HashMap::new(),
             read_backs: 0,
             read: [],
@@ -1361,7 +1364,9 @@ impl WebGpuBackend {
         let key: List<i32> = [layer.pool, layer.step];
         let word = |i: i32| (slots[i] as f32).to_bits();
         let slot = match self.slot_maps.get(key) {
-            Some([held, slot]) && held == *slots => slot,
+            Some([held, slot]) && held == *slots => {
+                return contiguous(slot, 0, [slots.len()]);
+            },
             Some([_, slot]) => {
                 // A write reaches the device ahead of the commands recorded,
                 // which may read the map it replaces.
@@ -1724,7 +1729,9 @@ impl WebGpuBackend {
     internal fn read_queued(
         &mut self,
         ts: &List<DeviceTensor>,
-    ) -> QueuedRead with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    ) -> QueuedRead with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder)
+        contract !self.mapping, "the read back queued before is waited for first: its map holds `readback`"
+    {
         self.taping = null;
         // A copy to make a view whole is a command, which empties `read`, so
         // every copy is made before anything is read. Contiguous halves are
@@ -1805,6 +1812,7 @@ impl WebGpuBackend {
             unreachable();
         };
         queued.mapped = Option::Some(r.buffer.map_async(GpuMapMode::Read, null, Option::Some(at as u64 as GpuSize64)));
+        self.mapping = true;
         return queued;
     }
 
@@ -1833,6 +1841,7 @@ impl WebGpuBackend {
         if r.buffer.unmap().is_err() {
             panic("loam: a read back's buffer did not unmap");
         }
+        self.mapping = false;
         self.submit_at = 1;
         let stored = LinearArray::<u8>::of_bytes(bytes as ByteList, 0, at);
         for let [i, t] of views.into_iter().enumerate() {

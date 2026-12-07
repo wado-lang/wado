@@ -235,13 +235,14 @@ impl SharedSlots {
     {
         self.clock += 1;
         let keys: List<i32> = picked.into_iter().map(|e| layer * self.experts + *e).collect();
-        let mut slots = List::<i32>::filled(keys.len(), -1);
+        let mut slots: List<i32> = [];
         for let [i, key] of keys.into_iter().enumerate() {
             self.picked[key] += 1;
-            if let Some(s) = self.held.into_iter().position(|h| h == key) {
+            let s = self.slot_of(layer, picked[i]);
+            if s >= 0 {
                 self.used[s] = self.clock;
-                slots[i] = s;
             }
+            slots.push(s);
         }
         let mut placed: List<[i32, bool]> = [];
         let mut filled = 0;
@@ -619,12 +620,7 @@ impl HeldExperts {
                 .into_iter()
                 .map(|e| shared.slots.slot_of(layer - shared.run.first, e) as i64)
                 .collect();
-            return [
-                uploaded(g, Tensor::<i64, [Pool, One]> {
-                    data: slot_of,
-                    extents: [experts, 1],
-                }),
-            ];
+            return slots_and_order(g, slot_of, [], experts, true);
         }
         g.reading(if host_may_compute { read } else { &[read[0]] });
         let picks = g.download(&read_picks);
@@ -685,6 +681,10 @@ impl HeldExperts {
     /// Counts the picks of the host steps that answered without reading
     /// them, as the backend read them since.
     pub fn settled<affine G: Backend>(&mut self, g: &mut G) with _ {
+        if self.unread.is_empty() {
+            return;
+        }
+        // A backend holds one store, which each layout it computes for answers.
         for let layout of 0..<self.layouts.len() {
             let Some(host) = g.experts_on_host(&self.layouts[layout].quantized) else {
                 continue;
@@ -700,6 +700,7 @@ impl HeldExperts {
                     self.counts.counted(placed, slot_bytes);
                 }
             }
+            return;
         }
     }
 }

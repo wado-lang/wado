@@ -505,23 +505,24 @@ impl QuantizedRow {
         return unchecked self.bytes.load_at::<v128>(at) as i8x16;
     }
 
-    /// Where block `b`'s sum is, in the first lane of 16 bytes.
-    fn sum_at(&self, b: i32) -> i32 {
-        return BLOCK * self.blocks + 16 * b;
-    }
-
-    /// Where block `b`'s scale is.
-    fn scale_at(&self, b: i32) -> i32 {
-        return BLOCK * self.blocks + 16 * self.blocks + 4 * b;
-    }
-
     fn sums(&self, b: i32) -> i32x4 {
-        return unchecked self.bytes.load_at::<v128>(self.sum_at(b)) as i32x4;
+        return unchecked self.bytes.load_at::<v128>(sum_at(self.blocks, b)) as i32x4;
     }
 
     fn scale(&self, b: i32) -> f32 {
-        return unchecked self.bytes.load_at::<f32>(self.scale_at(b));
+        return unchecked self.bytes.load_at::<f32>(scale_at(self.blocks, b));
     }
+}
+
+/// Where block `b` of a row of `blocks` keeps its sum, in the first lane of 16
+/// bytes.
+fn sum_at(blocks: i32, b: i32) -> i32 {
+    return BLOCK * blocks + 16 * b;
+}
+
+/// Where block `b` of a row of `blocks` keeps its scale.
+fn scale_at(blocks: i32, b: i32) -> i32 {
+    return BLOCK * blocks + 16 * blocks + 4 * b;
 }
 
 /// The `width` f32 values of `values` from byte `from`, quantized as
@@ -547,7 +548,7 @@ fn quantize(values: &LinearArray<u8>, from: i32, width: i32, into: &mut LinearAr
             continue;
         }
         let scale = most / LARGEST;
-        unchecked into.store_at::<f32>(at + BLOCK * blocks + 16 * blocks + 4 * b, scale);
+        unchecked into.store_at::<f32>(at + scale_at(blocks, b), scale);
         let steps = f32x4::splat(scale);
         let q = |k: i32| rounded(v(k) / steps);
         let [q0, q1, q2, q3, q4, q5, q6, q7] = [
@@ -608,7 +609,7 @@ fn quantize(values: &LinearArray<u8>, from: i32, width: i32, into: &mut LinearAr
         unchecked into.store_at::<v128>(at + BLOCK * b + BLOB, odds);
         let sums = q0 + q1 + q2 + q3 + q4 + q5 + q6 + q7;
         let sum = sums.extract_lane(0) + sums.extract_lane(1) + sums.extract_lane(2) + sums.extract_lane(3);
-        unchecked into.store_at::<i32>(at + BLOCK * blocks + 16 * b, sum);
+        unchecked into.store_at::<i32>(at + sum_at(blocks, b), sum);
     }
 }
 
