@@ -12,7 +12,7 @@ typedef struct {
     int max_flips;
 } Result;
 
-static Result fannkuch(int n) {
+BENCH_FN static Result fannkuch(int n) {
     int perm1[MAX_N], perm[MAX_N], count[MAX_N];
     int max_flips = 0, checksum = 0, perm_count = 0;
     int r = n;

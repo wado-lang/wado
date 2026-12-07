@@ -13,7 +13,7 @@ typedef struct {
     int64_t arg;
 } Instr;
 
-static int64_t execute(const Instr *code) {
+BENCH_FN static int64_t execute(const Instr *code) {
     int64_t stack[256], regs[8];
     int sp = 0;
     for (int pc = 0;;) {
