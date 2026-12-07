@@ -2,10 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::{fs, io};
 
 use indexmap::IndexMap;
 use wado_host::atomic_write::write_atomic;
+use wado_host::sync::lock as lock_mutex;
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, RootLock, nearest_manifest_dir, unchecked_lock_dir,
 };
@@ -436,16 +438,19 @@ fn record_pins(
 /// it where a requirement has moved past, a git one with what it depends on.
 /// One version meets every member's requirement, as `wado update` selects it.
 /// A generator the build does not run is left to `wado update`, so its source
-/// is never asked.
+/// is never asked. `taken` holds the pins the build took already, a nested
+/// generator's preparation among them, which each pin must agree with.
 ///
 /// # Errors
 ///
-/// A build-dependency cannot be resolved, or the lock cannot be kept.
+/// A build-dependency cannot be resolved, a pin disagrees with what the build
+/// took, or the lock cannot be kept.
 pub(crate) async fn keep_generator_pins(
     manifest_root: &Path,
     run: &RunCache,
     reached: &BTreeSet<String>,
     beyond: &[&Manifest],
+    taken: &Mutex<IndexMap<String, LockedPackage>>,
 ) -> Result<IndexMap<String, LockedPackage>, String> {
     let lock = RootLock::of(manifest_root, run);
     let Some(dir) = lock.dir().map(Path::to_path_buf) else {
@@ -457,6 +462,23 @@ pub(crate) async fn keep_generator_pins(
     let scope = LockScope::at(dir.clone(), run)?;
     let read = locked_generators(&lock);
     let pins = pin_build_dependencies(&scope, beyond, &read, Generators::Only(reached)).await?;
+    {
+        let mut taken = lock_mutex(taken);
+        for pin in &pins {
+            if let Some(held) = taken.get(&pin.id)
+                && pins_otherwise(held, pin)
+            {
+                return Err(format!(
+                    "this build runs {} at {} and at {}: no one version meets what each \
+                     generator requires of it",
+                    pin.id,
+                    pin_label(held),
+                    pin_label(pin)
+                ));
+            }
+        }
+        taken.extend(pins.iter().map(|pin| (pin.id.clone(), pin.clone())));
+    }
     if !pins.is_empty() {
         let read: Vec<LockedPackage> = read.into_values().collect();
         record_pins(
@@ -989,6 +1011,7 @@ mod tests {
             &RunCache::new(),
             &BTreeSet::new(),
             &[],
+            &Mutex::default(),
         ))
         .unwrap_err();
         assert!(err.contains("pins a member of the workspace"), "{err}");
@@ -1002,11 +1025,37 @@ mod tests {
             &RunCache::new(),
             &BTreeSet::from([GALE.to_string()]),
             &[],
+            &Mutex::default(),
         ))
         .unwrap();
         assert_eq!(
             (pins[GALE].version.as_str(), pins[GALE].integrity()),
             ("1.0.0", Some("sha256:one"))
+        );
+    }
+
+    // A nested generator's preparation that takes another version of a
+    // generator the build ran already fails rather than repin it.
+    #[test]
+    fn a_generator_pin_the_build_took_otherwise_is_refused() {
+        let tmp = package_pinning_gale("^1.0.0");
+        let taken = Mutex::new(IndexMap::from([(
+            GALE.to_string(),
+            gale_pin("2.0.0", "sha256:two"),
+        )]));
+        let err = futures::executor::block_on(keep_generator_pins(
+            tmp.path(),
+            &RunCache::new(),
+            &BTreeSet::from([GALE.to_string()]),
+            &[],
+            &taken,
+        ))
+        .unwrap_err();
+        assert!(err.contains("this build runs"), "{err}");
+        assert!(
+            fs::read_to_string(tmp.path().join(LOCK_FILENAME))
+                .unwrap()
+                .contains("sha256:one")
         );
     }
 
@@ -1019,6 +1068,7 @@ mod tests {
             &RunCache::new(),
             &BTreeSet::new(),
             &[],
+            &Mutex::default(),
         ))
         .unwrap();
         assert!(pins.is_empty(), "{pins:?}");
@@ -1068,6 +1118,7 @@ mod tests {
             &run,
             &BTreeSet::new(),
             &[],
+            &Mutex::default(),
         ))
         .unwrap();
         let reads = run.reads().expect("tracked");

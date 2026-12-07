@@ -1007,6 +1007,8 @@ pub(crate) struct KilnRun {
     /// The root of the package whose lock pins every generator of the run, a
     /// nested one's included; `None` for a build in no package.
     pub lock_root: Option<PathBuf>,
+    /// The generator pins the run took, by lock id, which one lock records.
+    pub generators: Arc<Mutex<indexmap::IndexMap<String, wado_manifest::LockedPackage>>>,
 }
 
 impl KilnRun {
@@ -1016,6 +1018,7 @@ impl KilnRun {
             project,
             no_cache,
             active: Arc::new(Mutex::new(Vec::new())),
+            generators: Arc::default(),
         }
     }
 }
@@ -1078,6 +1081,7 @@ pub(crate) async fn prepare_kiln(
         no_cache,
         active,
         lock_root,
+        generators: taken,
     } = run.clone();
     let entry_dir = entry_file
         .parent()
@@ -1155,7 +1159,9 @@ pub(crate) async fn prepare_kiln(
             .chain(nested_package.then_some(&manifest))
             .collect();
         let pins = match &lock_root {
-            Some(root) => keep_generator_pins(root, &host.run_cache(), &reached, &beyond).await,
+            Some(root) => {
+                keep_generator_pins(root, &host.run_cache(), &reached, &beyond, &taken).await
+            }
             None => unlocked_generator_pins(&manifest_root, &reached, &beyond).await,
         };
         pins.map_err(PipelineError::Acquisition)?
