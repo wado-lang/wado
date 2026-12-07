@@ -555,7 +555,7 @@ abbrev ListRes := «core:prelude/option.wado/Result<core:prelude/list.wado/List<
 /-- `decompress` of a zlib stream, run from a fresh instance after `init`,
 returns what `Zlib.decompress .zlib` does, an output past `max` as
 `OutputExceedsMax`, and an error where the spec errs. -/
-theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 30)
+theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat)
     (hmem : data.size + 8 * mx + 2 ^ 16 < 2 ^ 32) (hF : 2 ^ 30 + data.size * 8 < F) :
     ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input .Zlib
         (Int32.ofNat mx)) default F = .ok (r, mem') ∧
@@ -564,6 +564,7 @@ theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (
           else .Err .OutputExceedsMax
       | .error _ => ∃ e, r = .Err e := by
   have h30 := hr.h30
+  have hmx : mx < 2 ^ 30 := by omega
   have hw : wide data.size ≤ data.size + 31 := by unfold wide; omega
   obtain ⟨p, mem1, bs1, bins1, fr1, hR, hH1, hfr1, hown1, hp32, hpb, hpw, hpos⟩ :=
     first_alloc data.size F (by omega) (by omega) (by omega)

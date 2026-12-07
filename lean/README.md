@@ -149,12 +149,12 @@ mise run lean-translate
 ```
 
 This first writes the words Lean reads as tokens, which `wado lean` quotes in a
-name, to `wado-compiler/src/lean_reserved_words.txt`. It then translates
-`adler32`, `adler32_combine`, `crc32` and `crc32_combine` from `core:zlib`'s
-source, the functions of `harness/loops.wado`, `harness/traps.wado`,
-`harness/globals.wado` and `harness/cells.wado`, and `inflate` and `deflate` of
-`harness/zlib_entry.wado`, into `Translated/`, which `.gitignore` keeps out of
-the repository. Last, it builds `TranslatedLoops.lean`, `TranslatedTraps.lean`,
+name, to `wado-compiler/src/lean_reserved_words.txt`. It then empties
+`Translated/`, which `.gitignore` keeps out of the repository, and translates
+into it the functions of `harness/loops.wado`, `harness/traps.wado`,
+`harness/globals.wado` and `harness/cells.wado`, and `inflate`, `deflate`,
+`combine_adler32` and `combine_crc32` of `harness/zlib_entry.wado`. Every
+`core:zlib` proof reads that last translation, `Translated/Deflate.lean`. Last, it builds `TranslatedLoops.lean`, `TranslatedTraps.lean`,
 `TranslatedGlobals.lean`, `TranslatedCells.lean` and `TranslatedDeflate.lean`,
 whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
@@ -312,7 +312,7 @@ stops matching them.
   with two codes, so the entry `decode` finds among the bits it holds is the
   spec's symbol. `decode` only reads memory. The proof uses only Lean's
   standard axioms.
-- `TranslatedInflateDist.ddecode_yields`: over the distance table of a code
+- `TranslatedInflateDecode.ddecode_yields`, in `TranslatedInflateDist.lean`: over the distance table of a code
   that is complete, empty or of one length-1 code (`DistOk`), `decode` returns
   the spec's symbol where the spec reads one. Where the spec reads none, it
   fails or returns the invalid-code entry, which `inflate_codes` refuses.
@@ -363,18 +363,37 @@ stops matching them.
   for it. `inflate_fast`'s refill ORs a word over bits it already holds, which the input agrees with
   (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use
   only Lean's standard axioms.
-- `TranslatedInflateDynamicRun.dyn_reaches`: from a fitting bit buffer of
-  under 8 bits, a
-  lengths array of 320 entries and a work array of 288, an empty table area of
-  1450 entries whose frame keeps the input in memory, and fuel past
-  `data.size * 8 + 2 ^ 16`, the translated `read_dynamic_tables` ends as the
-  spec's `dynamicTables` does (`DynPost`). Where the spec errs, it fails, at a
-  cursor not stated, with the state's table and the frame kept. Otherwise it reaches the spec's
-  bit position, under 8 bits held, and leaves the spec's two codes: the literal/length table
-  complete at the area's start, and the distance table after it, complete or
-  empty (`DistTab`). Of a distance table of one code it states only the code
-  counts, not the entries or the root bits. The proof uses only Lean's
+- `TranslatedInflateDynamic.dyn_reaches`: from a fitting bit buffer of under
+  8 bits, a lengths array of 320 entries and a work array of 288, an empty
+  table area of 1450 entries whose frame keeps the input in memory, and fuel
+  past `data.size * 8 + 2 ^ 16`, the translated `read_dynamic_tables` ends as
+  the spec's `dynamicTables` does (`DynPost`). Where the spec errs, it fails,
+  at a cursor not stated, with the state's table and the frame kept.
+  Otherwise it reaches the spec's bit position, under 8 bits held, and leaves
+  the spec's two codes: the literal/length table complete at the area's
+  start, and the distance table after it (`DistTab`). That table is of a code
+  complete, empty or of one length-1 code (`DistOk`), with the entries and
+  the root bits `inflate_table` builds for it. The proof uses only Lean's
   standard axioms.
+- `TranslatedInflateDynamic.fixed_reaches`: from a table area of 1450 entries
+  whose writes keep its frame (`Framed`), the translated `load_fixed_tables`
+  leaves complete codes of the lengths it stores (`FixPost`): the
+  literal/length table at the area's start and the distance table after it.
+  `litLa_lens` and `distLa_lens` state that those lengths are section
+  3.2.6's, `fixedLitLengths` and `fixedDistLengths`. The proofs use only
+  Lean's standard axioms.
+- `TranslatedInflateNew.new_ok`: on a heap (`Heap`), given fuel past
+  `bs.length + 33` and 5800, and room for the table block under 4 GiB
+  (`fr + wide 5800 < 2^32`), the translated `InflateState::new` hands out one
+  block of 5800 bytes, apart from every other, and keeps `Heap`, the cells,
+  every global but the heap's offset, and the bytes outside the block. The
+  proof uses only Lean's standard axioms.
+- `TranslatedInflateCopy.to_memory_runs`: `gc_array_to_memory` writes the
+  bytes a GC array holds from `src` to linear memory at `P`, for
+  `src + n < 2^30` and `P + n < 2^32`. `to_list_yields`:
+  `memory_to_byte_list` makes a `List<u8>` of the `n` bytes memory holds at
+  `P`, for `n < 2^30`, and leaves memory as it was. Both need fuel past `n`.
+  The proofs use only Lean's standard axioms.
 - `TranslatedInflateBlocks.raw_runs`: from an output in a block of the heap
   (`OutG`), the input's bytes in a block of their own and a `start` within
   them, the translated `inflate_raw_ex` decodes the blocks from byte `start`
@@ -390,14 +409,16 @@ stops matching them.
   of `B0` bytes (`base + 2 * B0 + 1024 + wide 5800 < 2^32`). The proof uses
   only Lean's standard axioms.
 - `TranslatedInflateZlib.decompress_eq`: run after `init` from a fresh
-  instance, the translated `decompress` of a zlib stream with a `max_output`
-  under 2^30 returns what `Zlib.decompress .zlib` returns, as a `ByteList` of
-  the same bytes. Where the spec's output passes `max_output`, it returns
-  `OutputExceedsMax`; where the spec errs, it returns an error. It needs the
-  input and eight bytes per byte of `max_output` to fit under 4 GiB with 64 KiB
-  to spare (`data.size + 8 * mx + 2^16 < 2^32`). `zlib_at_reaches` states the
-  same of `zlib_at` from an output in a block of the heap (`ZPost`). The proofs
-  use only Lean's standard axioms.
+  instance, the translated `decompress` of a zlib stream returns what
+  `Zlib.decompress .zlib` returns, as a `ByteList` of the same bytes. Where
+  the spec's output passes `max_output`, it returns `OutputExceedsMax`; where
+  the spec errs, it returns an error. It needs an input under 2^30 bytes
+  (`Rep`), fuel past `2^30 + data.size * 8`, and the input and eight bytes
+  per byte of `max_output` to fit under 4 GiB with 64 KiB to spare
+  (`data.size + 8 * mx + 2^16 < 2^32`), which holds only for a `max_output`
+  under `2^29 - 2^13 - data.size / 8`. `zlib_at_reaches` states the same of
+  `zlib_at` from an output in a block of the heap (`ZPost`). The proofs use
+  only Lean's standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
   `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
   given fuel past `bs.length + 33` and room for the rounded block under 4 GiB
@@ -489,7 +510,8 @@ the Lean decoder by a factor of three.
   touching the others
 - [ ] Translate recursion
 - [x] Prove the translated `decompress` of a zlib stream equals
-  `Zlib.decompress .zlib`, for a `max_output` under 2^30
+  `Zlib.decompress .zlib`, for a `max_output` under 2^29 less the input's
+  share (`decompress_eq`)
   - [x] Its bit buffer reads the spec decoder's bits
   - [x] `inflate_table` builds a table that decodes `Huffman.ofLengths`
     - [x] A model of the main loop holds each code's entry where its bits index
