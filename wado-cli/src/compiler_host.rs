@@ -654,6 +654,7 @@ fn span_rss_suffix(rss: Option<RssSample>, start: Option<RssSample>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wado_lsp::host::discovery::Disk;
 
     /// An index is spelled from the base of the host that read it, so a
     /// sibling at another base never answers one acquired at this one.

@@ -323,8 +323,9 @@ pub fn inline_generator(
 /// The git `[build-dependencies]` generators of `scope` and of the packages
 /// `beyond` it that `generators` selects, and every package they depend on,
 /// resolved as one graph by the solver `[dependencies]` are, keeping what
-/// `locked` pins where a solution can. A generator compiles from its source,
-/// so this is its build's lock, whatever lock its repository holds.
+/// `locked` pins where a solution can and holding what the build has `taken`.
+/// A generator compiles from its source, so this is its build's lock,
+/// whatever lock its repository holds.
 ///
 /// # Errors
 ///
@@ -333,6 +334,7 @@ pub(crate) async fn resolve_source_generators(
     scope: &LockScope,
     beyond: &[&Manifest],
     locked: &[LockedPackage],
+    taken: &[LockedPackage],
     generators: Generators<'_>,
 ) -> Result<Vec<LockedPackage>, String> {
     let generators_only = |(relative, manifest): (&'_ str, &Manifest)| {
@@ -379,7 +381,7 @@ pub(crate) async fn resolve_source_generators(
         .cloned()
         .collect();
     let provider = FilesystemProvider::new(scope.dir.clone());
-    let solution = wado_manifest::resolve_with_beyond(&roots, None, &pinned, &[], &provider)
+    let solution = wado_manifest::resolve_with_beyond(&roots, None, &pinned, taken, &provider)
         .await
         .map_err(|e| format!("resolving git build-dependencies: {e}"))?;
     let declared: BTreeSet<&str> = (0..declaring)
@@ -406,7 +408,7 @@ fn git_generator_id(source: &DependencySource) -> Option<String> {
 /// The lock entries of the generators `generators` selects among those of
 /// `scope` and of `beyond`: each registry one with the digest
 /// its pin records, else the one its tag names now, and each git one with what
-/// it depends on.
+/// it depends on, holding the packages the build has `taken`.
 ///
 /// # Errors
 ///
@@ -415,6 +417,7 @@ pub(crate) async fn pin_build_dependencies(
     scope: &LockScope,
     beyond: &[&Manifest],
     locked: &[LockedPackage],
+    taken: &[LockedPackage],
     generators: Generators<'_>,
 ) -> Result<Vec<LockedPackage>, String> {
     let declared: BTreeSet<String> = scope
@@ -436,7 +439,7 @@ pub(crate) async fn pin_build_dependencies(
                 ..pin
             });
         }
-        pins.extend(resolve_source_generators(scope, beyond, locked, generators).await?);
+        pins.extend(resolve_source_generators(scope, beyond, locked, taken, generators).await?);
         Ok(())
     };
     resolving

@@ -178,7 +178,7 @@ async fn resolve_lock(
 ) -> Result<LockFile, String> {
     let packages = resolve_scope(scope, pinned).await?;
     let build_dependencies =
-        pin_build_dependencies(scope, &[], generators, Generators::All).await?;
+        pin_build_dependencies(scope, &[], generators, &[], Generators::All).await?;
 
     // No remote pin: only a build knows how far a Kiln probe reads.
     Ok(LockFile {
@@ -445,6 +445,7 @@ pub(crate) async fn keep_generator_pins(
         &scope,
         beyond,
         &build.pinned_with_components(),
+        &build.resolved(),
         Generators::Only(reached),
     )
     .await?;

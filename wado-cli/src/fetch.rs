@@ -161,7 +161,7 @@ async fn fetch_generators(
         fetch_generator(&pin).await?;
         pins.push(pin);
     }
-    let sources = resolve_source_generators(scope, &[], locked, Generators::All).await?;
+    let sources = resolve_source_generators(scope, &[], locked, &[], Generators::All).await?;
     fetch_packages(&sources).await?;
     pins.extend(sources);
     Ok(pins)
