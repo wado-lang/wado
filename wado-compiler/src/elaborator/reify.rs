@@ -4079,7 +4079,14 @@ impl<'a> Reify<'a> {
                 },
                 span,
             ));
-            TirExpr::new(TirExprKind::Local { index: local_index, name }, type_id, span)
+            TirExpr::new(
+                TirExprKind::Local {
+                    index: local_index,
+                    name,
+                },
+                type_id,
+                span,
+            )
         };
         let sources: Vec<TirExpr> = match iterable.kind {
             TirExprKind::TupleLiteral { elements } if !by_ref => elements
