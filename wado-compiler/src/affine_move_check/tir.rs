@@ -1352,13 +1352,12 @@ impl<'t> MoveWalker<'_, '_, 't> {
 
     fn walk_value(&mut self, expr: &'t TirExpr) {
         if let TirExprKind::Move { expr: moved } = &expr.kind {
-            match self.place(moved) {
-                Some(place) => self.consume(moved, &place),
-                None => {
-                    self.walk(moved);
-                    let type_name = self.type_name(moved.type_id);
-                    self.report(MoveError::MoveOutOfReference { type_name }, moved.span);
-                }
+            if let Some(place) = self.place(moved) {
+                self.consume(moved, &place)
+            } else {
+                self.walk(moved);
+                let type_name = self.type_name(moved.type_id);
+                self.report(MoveError::MoveOutOfReference { type_name }, moved.span);
             }
             return;
         }

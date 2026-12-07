@@ -10949,27 +10949,25 @@ fn adjust_receiver_for_self_kind(
 fn read_out_of(mut written: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
     while written.type_id != target {
         let span = written.span;
-        let (kind, type_id) = match type_table.ref_pointee(written.type_id) {
-            Some(pointee) => (
+        let (kind, type_id) = if let Some(pointee) = type_table.ref_pointee(written.type_id) {
+            (
                 TirExprKind::Unary {
                     op: TirUnaryOp::Deref,
                     expr: Box::new(written),
                 },
                 pointee,
-            ),
-            None => {
-                let ResolvedType::Newtype { base_type, .. } = *type_table.get(written.type_id)
-                else {
-                    unreachable!("a receiver reaches `self` through references and newtypes");
-                };
-                (
-                    TirExprKind::Cast {
-                        expr: Box::new(written),
-                        target_type: base_type,
-                    },
-                    base_type,
-                )
-            }
+            )
+        } else {
+            let ResolvedType::Newtype { base_type, .. } = *type_table.get(written.type_id) else {
+                unreachable!("a receiver reaches `self` through references and newtypes");
+            };
+            (
+                TirExprKind::Cast {
+                    expr: Box::new(written),
+                    target_type: base_type,
+                },
+                base_type,
+            )
         };
         written = TirExpr::new(kind, type_id, span);
     }

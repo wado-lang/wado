@@ -2609,39 +2609,39 @@ fn "core:zlib/adler32$unchecked$dae[adler]"($mv$buf$ptr, $mv$buf$released, offse
     let pairs: v128;
     let v_41: v128;
     let v_59: v128;
-    let $sroa_$iter_16_next_109: i32;
-    let $licm_value_116: bool;
-    let $cse_117: i32;
-    let $licm_arith_124: bool;
+    let $assert_message_10: ref "core:prelude/string.wado//String";
+    let $sroa_$iter_16_next_111: i32;
+    let $licm_value_118: bool;
+    let $cse_119: i32;
+    let $licm_arith_126: bool;
     s1 = 1_i64;
     s2 = 0_i64;
     len = offset + len;
     v_41 = v128.const(46731464021736996680499442666635280);
     v_59 = v128.const(5192455318486707404433266433261576);
     zero = v128.const(0);
-    $licm_arith_124 = (local.tee $licm_value_116($mv$buf$released.value) == 0) == 0;
+    $licm_arith_126 = (local.tee $licm_value_118($mv$buf$released.value) == 0) == 0;
     b302: block {
         l303: loop {
-            break_if b302 local.tee $cse_117(len - offset) < 16;
-            $cse_117 = select i32($cse_117 < 2048, local.tee $cse_117($cse_117 >> 4), 2048);
+            break_if b302 local.tee $cse_119(len - offset) < 16;
+            $cse_119 = select i32($cse_119 < 2048, local.tee $cse_119($cse_119 >> 4), 2048);
             sums = zero;
             prefix_sums = zero;
             weighted = zero;
-            $sroa_$iter_16_next_109 = 0;
+            $sroa_$iter_16_next_111 = 0;
             b304: block {
                 l305: loop {
-                    break_if b304 $sroa_$iter_16_next_109 >= $cse_117;
-                    $sroa_$iter_16_next_109 = $sroa_$iter_16_next_109 + 1;
-                    if @unlikely($licm_arith_124) {
+                    break_if b304 $sroa_$iter_16_next_111 >= $cse_119;
+                    $sroa_$iter_16_next_111 = $sroa_$iter_16_next_111 + 1;
+                    if @unlikely($licm_arith_126) {
                         cold_path;
-                        let $mv_arg_1: ref "core:prelude/string.wado//String";
-                        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$ff532f0ed621aff6,[core:prelude/string.wado/String,Shared<bool>,bool]>"(struct.new "core:linear//$tmpl$ff532f0ed621aff6" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a view is read only while it lives"), used: 34 }, h1: $mv$buf$released, h2: $licm_value_116, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::load_at at core:linear:91: "), used: 57 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::load_at at core:linear:91: "), used: 57 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+                        "core:rt/panic"(local.tee $assert_message_10("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$ff532f0ed621aff6,[core:prelude/string.wado/String,Shared<bool>,bool]>"(struct.new "core:linear//$tmpl$ff532f0ed621aff6" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a view is read only while it lives"), used: 34 }, h1: $mv$buf$released, h2: $licm_value_118, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::load_at at core:linear:91: "), used: 57 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::load_at at core:linear:91: "), used: 57 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !*self.released
 self.released: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !*self.released
 self.released: "), used: 43 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 *self.released: "), used: 17 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-*self.released: "), used: 17 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+*self.released: "), used: 17 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $assert_message_10.used);
                         unreachable;
                     }
                     bytes = builtin::load_v128($mv$buf$ptr + offset);
@@ -2655,24 +2655,24 @@ self.released: "), used: 43 }, s2: struct.new "core:prelude/string.wado//String"
                     continue l305;
                 };
             };
-            s2 = (((s2 + ((16_i64 * builtin::i64_extend_i32_s($cse_117)) * s1)) + (16_i64 * (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, prefix_sums)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, prefix_sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, prefix_sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, prefix_sums))))) + (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, weighted)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, weighted))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, weighted))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, weighted)))) %u 65521_i64;
+            s2 = (((s2 + ((16_i64 * builtin::i64_extend_i32_s($cse_119)) * s1)) + (16_i64 * (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, prefix_sums)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, prefix_sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, prefix_sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, prefix_sums))))) + (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, weighted)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, weighted))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, weighted))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, weighted)))) %u 65521_i64;
             s1 = (s1 + (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, sums)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, sums)))) %u 65521_i64;
             continue l303;
         };
     };
-    $licm_arith_124 = (local.tee $licm_value_116($mv$buf$released.value) == 0) == 0;
+    $licm_arith_126 = (local.tee $licm_value_118($mv$buf$released.value) == 0) == 0;
     b307: block {
         l308: loop {
             break_if b307 offset >= len;
-            s1 = s1 + builtin::i64_extend_i32_u(if @unlikely($licm_arith_124) {
+            s1 = s1 + builtin::i64_extend_i32_u(if @unlikely($licm_arith_126) {
                 cold_path;
-                "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$ff532f0ed621aff6,[core:prelude/string.wado/String,Shared<bool>,bool]>"(struct.new "core:linear//$tmpl$ff532f0ed621aff6" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a view is read only while it lives"), used: 34 }, h1: $mv$buf$released, h2: $licm_value_116, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+                "core:rt/panic"(local.tee $assert_message_10("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$ff532f0ed621aff6,[core:prelude/string.wado/String,Shared<bool>,bool]>"(struct.new "core:linear//$tmpl$ff532f0ed621aff6" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a view is read only while it lives"), used: 34 }, h1: $mv$buf$released, h2: $licm_value_118, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !*self.released
 self.released: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !*self.released
 self.released: "), used: 43 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 *self.released: "), used: 17 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-*self.released: "), used: 17 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+*self.released: "), used: 17 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $assert_message_10.used);
                 unreachable;
             }; builtin::load_u8($mv$buf$ptr + offset));
             s2 = s2 + s1;
@@ -3323,22 +3323,22 @@ fn "core:zlib/inflate_fast$sroa[return]"(state, input, output) {
     let inp: i32;
     let block_ended: bool;
     let whole: i32;
-    let op_57: i32;
-    let root_58: i32;
-    let root_105: i32;
-    let $licm_bytes_139: ref null "core:linear//LinearArray<u8>";
-    let $licm_codes_140: ref null "core:linear//LinearArray<i32>";
-    let $licm_max_141: i32;
-    let $licm_block_142: ref null "core:linear//Block";
-    let $licm_arith_143: u64;
+    let op_58: i32;
+    let root_59: i32;
+    let root_106: i32;
+    let $licm_bytes_140: ref null "core:linear//LinearArray<u8>";
+    let $licm_codes_141: ref null "core:linear//LinearArray<i32>";
+    let $licm_max_142: i32;
+    let $licm_block_143: ref null "core:linear//Block";
     let $licm_arith_144: u64;
-    let $cse_147: u64;
-    let $licm_block_151: ref null "core:linear//Block";
-    let value_167: v128;
-    let $licm_start_235: i32;
-    let $licm_window_236: i32;
-    let $licm_block_237: ref null "core:linear//Block";
-    let $hfs_len_238: i32;
+    let $licm_arith_145: u64;
+    let $cse_148: u64;
+    let $licm_block_152: ref null "core:linear//Block";
+    let value_168: v128;
+    let $licm_start_236: i32;
+    let $licm_window_237: i32;
+    let $licm_block_238: ref null "core:linear//Block";
+    let $hfs_len_239: i32;
     lencode_off = state.lencode_off;
     distcode_off = state.distcode_off;
     lenbits = state.lenbits;
@@ -3352,159 +3352,159 @@ fn "core:zlib/inflate_fast$sroa[return]"(state, input, output) {
     }
     inp = state.next;
     block_ended = 0;
-    $licm_bytes_139 = output.bytes;
-    $licm_codes_140 = state.codes;
-    $licm_max_141 = output.max;
-    $licm_block_142 = $licm_codes_140.block;
-    $licm_arith_143 = (1_i64 << builtin::i64_extend_i32_s(lenbits)) - 1_i64;
-    $licm_arith_144 = (1_i64 << builtin::i64_extend_i32_s(distbits)) - 1_i64;
-    lenbits = $licm_bytes_139.len;
-    $licm_block_151 = input.block;
-    distbits = $licm_block_142.ptr;
-    $licm_start_235 = output.start;
-    $licm_window_236 = output.window;
-    $licm_block_237 = $licm_bytes_139.block;
-    $hfs_len_238 = output.len;
+    $licm_bytes_140 = output.bytes;
+    $licm_codes_141 = state.codes;
+    $licm_max_142 = output.max;
+    $licm_block_143 = $licm_codes_141.block;
+    $licm_arith_144 = (1_i64 << builtin::i64_extend_i32_s(lenbits)) - 1_i64;
+    $licm_arith_145 = (1_i64 << builtin::i64_extend_i32_s(distbits)) - 1_i64;
+    lenbits = $licm_bytes_140.len;
+    $licm_block_152 = input.block;
+    distbits = $licm_block_143.ptr;
+    $licm_start_236 = output.start;
+    $licm_window_237 = output.window;
+    $licm_block_238 = $licm_bytes_140.block;
+    $hfs_len_239 = output.len;
     b432: block {
         l433: loop {
             if (end_8 - inp) < 8 {
-                output.len = $hfs_len_238;
+                output.len = $hfs_len_239;
                 break b432;
             }
-            if @unlikely((lenbits - $hfs_len_238) < 273) {
+            if @unlikely((lenbits - $hfs_len_239) < 273) {
                 cold_path;
-                output.len = $hfs_len_238;
+                output.len = $hfs_len_239;
                 "core:zlib/core:zlib/Output::reserve$cold0"(output, 273);
-                $licm_block_237 = $licm_bytes_139.block;
-                lenbits = $licm_bytes_139.len;
-                $licm_block_151 = input.block;
-                distbits = $licm_block_142.ptr;
+                $licm_block_238 = $licm_bytes_140.block;
+                lenbits = $licm_bytes_140.len;
+                $licm_block_152 = input.block;
+                distbits = $licm_block_143.ptr;
             }
-            hold_9 = hold_9 | (builtin::load_i64($licm_block_151.ptr + inp) << builtin::i64_extend_i32_s(bits));
+            hold_9 = hold_9 | (builtin::load_i64($licm_block_152.ptr + inp) << builtin::i64_extend_i32_s(bits));
             whole = (63 - bits) >> 3;
             inp = inp + whole;
             bits = bits + (whole << 3);
             $inline_decode_entry_sroa_codes_block_ptr__3: block {
-                if @unlikely((local.tee op_57(local.tee whole(builtin::load_i32(distbits + ((lencode_off + builtin::i32_wrap_i64(hold_9 & $licm_arith_143)) * 4))) & 255) != 0) & ((op_57 & 240) == 0)) {
+                if @unlikely((local.tee op_58(local.tee whole(builtin::load_i32(distbits + ((lencode_off + builtin::i32_wrap_i64(hold_9 & $licm_arith_144)) * 4))) & 255) != 0) & ((op_58 & 240) == 0)) {
                     cold_path;
-                    root_58 = (whole >> 8) & 255;
-                    op_57 = local.tee whole(builtin::load_i32(distbits + (((lencode_off + ((whole >> 16) & 65535)) + builtin::i32_wrap_i64((hold_9 >>u builtin::i64_extend_i32_s(root_58)) & ((1_i64 << builtin::i64_extend_i32_s(op_57)) - 1_i64))) * 4)));
-                    whole = root_58 + ((whole >> 8) & 255);
+                    root_59 = (whole >> 8) & 255;
+                    op_58 = local.tee whole(builtin::load_i32(distbits + (((lencode_off + ((whole >> 16) & 65535)) + builtin::i32_wrap_i64((hold_9 >>u builtin::i64_extend_i32_s(root_59)) & ((1_i64 << builtin::i64_extend_i32_s(op_58)) - 1_i64))) * 4)));
+                    whole = root_59 + ((whole >> 8) & 255);
                     break $inline_decode_entry_sroa_codes_block_ptr__3;
                 }
-                op_57 = whole;
+                op_58 = whole;
                 whole = (whole >> 8) & 255;
                 break $inline_decode_entry_sroa_codes_block_ptr__3;
             };
             hold_9 = hold_9 >>u builtin::i64_extend_i32_s(whole);
             bits = bits - whole;
-            whole = op_57 & 255;
-            op_57 = (op_57 >> 16) & 65535;
+            whole = op_58 & 255;
+            op_58 = (op_58 >> 16) & 65535;
             if whole == 0 {
-                if @unlikely($hfs_len_238 == $licm_max_141) {
+                if @unlikely($hfs_len_239 == $licm_max_142) {
                     cold_path;
                     cold_path;
-                    output.len = $hfs_len_238;
+                    output.len = $hfs_len_239;
                     return 1, 0, 11;
                 }
-                builtin::store_u8($licm_block_237.ptr + $hfs_len_238, op_57);
-                $hfs_len_238 = $hfs_len_238 + 1;
+                builtin::store_u8($licm_block_238.ptr + $hfs_len_239, op_58);
+                $hfs_len_239 = $hfs_len_239 + 1;
                 continue l433;
             }
             if (whole & 16) == 0 {
                 if @unlikely((whole & 32) == 0) {
                     cold_path;
-                    output.len = $hfs_len_238;
+                    output.len = $hfs_len_239;
                     return 1, 0, 12;
                 }
                 block_ended = 1;
-                output.len = $hfs_len_238;
+                output.len = $hfs_len_239;
                 break b432;
             }
-            $cse_147 = builtin::i64_extend_i32_s(local.tee whole(whole & 15));
-            if @unlikely((local.tee op_57(op_57 + builtin::i32_wrap_i64(hold_9 & ((1_i64 << $cse_147) - 1_i64))) == 258) & (whole == 5)) {
+            $cse_148 = builtin::i64_extend_i32_s(local.tee whole(whole & 15));
+            if @unlikely((local.tee op_58(op_58 + builtin::i32_wrap_i64(hold_9 & ((1_i64 << $cse_148) - 1_i64))) == 258) & (whole == 5)) {
                 cold_path;
                 cold_path;
-                output.len = $hfs_len_238;
+                output.len = $hfs_len_239;
                 return 1, 0, 12;
             }
-            hold_9 = hold_9 >>u $cse_147;
+            hold_9 = hold_9 >>u $cse_148;
             bits = bits - whole;
             $inline_decode_entry_sroa_codes_block_ptr__20: block {
-                if @unlikely((local.tee root_58(local.tee whole(builtin::load_i32(distbits + ((distcode_off + builtin::i32_wrap_i64(hold_9 & $licm_arith_144)) * 4))) & 255) != 0) & ((root_58 & 240) == 0)) {
+                if @unlikely((local.tee root_59(local.tee whole(builtin::load_i32(distbits + ((distcode_off + builtin::i32_wrap_i64(hold_9 & $licm_arith_145)) * 4))) & 255) != 0) & ((root_59 & 240) == 0)) {
                     cold_path;
-                    root_105 = (whole >> 8) & 255;
-                    root_58 = local.tee whole(builtin::load_i32(distbits + (((distcode_off + ((whole >> 16) & 65535)) + builtin::i32_wrap_i64((hold_9 >>u builtin::i64_extend_i32_s(root_105)) & ((1_i64 << builtin::i64_extend_i32_s(root_58)) - 1_i64))) * 4)));
-                    whole = root_105 + ((whole >> 8) & 255);
+                    root_106 = (whole >> 8) & 255;
+                    root_59 = local.tee whole(builtin::load_i32(distbits + (((distcode_off + ((whole >> 16) & 65535)) + builtin::i32_wrap_i64((hold_9 >>u builtin::i64_extend_i32_s(root_106)) & ((1_i64 << builtin::i64_extend_i32_s(root_59)) - 1_i64))) * 4)));
+                    whole = root_106 + ((whole >> 8) & 255);
                     break $inline_decode_entry_sroa_codes_block_ptr__20;
                 }
-                root_58 = whole;
+                root_59 = whole;
                 whole = (whole >> 8) & 255;
                 break $inline_decode_entry_sroa_codes_block_ptr__20;
             };
             hold_9 = hold_9 >>u builtin::i64_extend_i32_s(whole);
             bits = bits - whole;
-            if @unlikely((root_58 & 64) != 0) {
+            if @unlikely((root_59 & 64) != 0) {
                 cold_path;
-                output.len = $hfs_len_238;
+                output.len = $hfs_len_239;
                 return 1, 0, 12;
             }
-            $cse_147 = builtin::i64_extend_i32_s(local.tee whole(root_58 & 15));
-            root_58 = ((root_58 >> 16) & 65535) + builtin::i32_wrap_i64(hold_9 & ((1_i64 << $cse_147) - 1_i64));
-            hold_9 = hold_9 >>u $cse_147;
+            $cse_148 = builtin::i64_extend_i32_s(local.tee whole(root_59 & 15));
+            root_59 = ((root_59 >> 16) & 65535) + builtin::i32_wrap_i64(hold_9 & ((1_i64 << $cse_148) - 1_i64));
+            hold_9 = hold_9 >>u $cse_148;
             bits = bits - whole;
-            if @unlikely((root_58 > ($hfs_len_238 - $licm_start_235)) | (root_58 > $licm_window_236)) {
+            if @unlikely((root_59 > ($hfs_len_239 - $licm_start_236)) | (root_59 > $licm_window_237)) {
                 cold_path;
                 cold_path;
-                output.len = $hfs_len_238;
+                output.len = $hfs_len_239;
                 return 1, 0, 12;
             }
-            if @unlikely(op_57 > ($licm_max_141 - $hfs_len_238)) {
+            if @unlikely(op_58 > ($licm_max_142 - $hfs_len_239)) {
                 cold_path;
                 cold_path;
-                output.len = $hfs_len_238;
+                output.len = $hfs_len_239;
                 return 1, 0, 11;
             }
-            whole = $hfs_len_238 - root_58;
-            op_57 = $hfs_len_238 + op_57;
-            if root_58 >= 16 {
-                root_58 = $licm_block_237.ptr;
+            whole = $hfs_len_239 - root_59;
+            op_58 = $hfs_len_239 + op_58;
+            if root_59 >= 16 {
+                root_59 = $licm_block_238.ptr;
                 b447: block {
                     l448: loop {
-                        break_if b447 $hfs_len_238 >= op_57;
-                        value_167 = builtin::load_v128(root_58 + whole);
-                        builtin::store_v128(root_58 + $hfs_len_238, value_167);
+                        break_if b447 $hfs_len_239 >= op_58;
+                        value_168 = builtin::load_v128(root_59 + whole);
+                        builtin::store_v128(root_59 + $hfs_len_239, value_168);
                         whole = whole + 16;
-                        $hfs_len_238 = $hfs_len_238 + 16;
+                        $hfs_len_239 = $hfs_len_239 + 16;
                         continue l448;
                     };
                 };
-            } else if root_58 >= 8 {
-                root_58 = $licm_block_237.ptr;
+            } else if root_59 >= 8 {
+                root_59 = $licm_block_238.ptr;
                 b450: block {
                     l451: loop {
-                        break_if b450 $hfs_len_238 >= op_57;
-                        $cse_147 = builtin::load_i64(root_58 + whole);
-                        builtin::store_i64(root_58 + $hfs_len_238, $cse_147);
+                        break_if b450 $hfs_len_239 >= op_58;
+                        $cse_148 = builtin::load_i64(root_59 + whole);
+                        builtin::store_i64(root_59 + $hfs_len_239, $cse_148);
                         whole = whole + 8;
-                        $hfs_len_238 = $hfs_len_238 + 8;
+                        $hfs_len_239 = $hfs_len_239 + 8;
                         continue l451;
                     };
                 };
             } else {
-                root_58 = $licm_block_237.ptr;
+                root_59 = $licm_block_238.ptr;
                 b452: block {
                     l453: loop {
-                        break_if b452 $hfs_len_238 >= op_57;
-                        root_105 = builtin::load_u8(root_58 + whole);
-                        builtin::store_u8(root_58 + $hfs_len_238, root_105);
+                        break_if b452 $hfs_len_239 >= op_58;
+                        root_106 = builtin::load_u8(root_59 + whole);
+                        builtin::store_u8(root_59 + $hfs_len_239, root_106);
                         whole = whole + 1;
-                        $hfs_len_238 = $hfs_len_238 + 1;
+                        $hfs_len_239 = $hfs_len_239 + 1;
                         continue l453;
                     };
                 };
             }
-            $hfs_len_238 = op_57;
+            $hfs_len_239 = op_58;
             continue l433;
         };
     };
@@ -9498,12 +9498,12 @@ fn "core:zlib/core:zlib/Output::reserve$cold0"(self, n) {
 }
 
 fn "core:zlib/inflate_fast$cold0$dae[state,input,output]"(bits) {
-    let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:zlib/$tmpl$f86a99973c5f619d,[core:prelude/string.wado/String,i32]>"(struct.new "core:zlib//$tmpl$f86a99973c5f619d" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a refill shifts by the bits held, which Wasm takes modulo 64"), used: 60 }, h1: bits, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in inflate_fast at core:zlib:1027: "), used: 52 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in inflate_fast at core:zlib:1027: "), used: 52 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+    let $assert_message_1: ref "core:prelude/string.wado//String";
+    "core:rt/panic"(local.tee $assert_message_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:zlib/$tmpl$f86a99973c5f619d,[core:prelude/string.wado/String,i32]>"(struct.new "core:zlib//$tmpl$f86a99973c5f619d" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a refill shifts by the bits held, which Wasm takes modulo 64"), used: 60 }, h1: bits, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in inflate_fast at core:zlib:1027: "), used: 52 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in inflate_fast at core:zlib:1027: "), used: 52 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: bits < 64
 bits: "), used: 28 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: bits < 64
-bits: "), used: 28 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+bits: "), used: 28 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $assert_message_1.used);
     unreachable;
 }
 
@@ -10262,39 +10262,39 @@ fn "core:zlib/adler32$unchecked$dae[adler]$spec0$dae[offset]"($mv$buf$ptr, $mv$b
     let pairs: v128;
     let v_40: v128;
     let v_58: v128;
-    let $sroa_$iter_16_next_109: i32;
-    let $licm_value_116: bool;
-    let $cse_117: i32;
-    let $licm_arith_123: bool;
+    let $assert_message_10: ref "core:prelude/string.wado//String";
+    let $sroa_$iter_16_next_111: i32;
+    let $licm_value_118: bool;
+    let $cse_119: i32;
+    let $licm_arith_125: bool;
     s1 = 1_i64;
     s2 = 0_i64;
     pos = 0;
     v_40 = v128.const(46731464021736996680499442666635280);
     v_58 = v128.const(5192455318486707404433266433261576);
     zero = v128.const(0);
-    $licm_arith_123 = (local.tee $licm_value_116($mv$buf$released.value) == 0) == 0;
+    $licm_arith_125 = (local.tee $licm_value_118($mv$buf$released.value) == 0) == 0;
     b1607: block {
         l1608: loop {
-            break_if b1607 local.tee $cse_117(len - pos) < 16;
-            $cse_117 = select i32($cse_117 < 2048, local.tee $cse_117($cse_117 >> 4), 2048);
+            break_if b1607 local.tee $cse_119(len - pos) < 16;
+            $cse_119 = select i32($cse_119 < 2048, local.tee $cse_119($cse_119 >> 4), 2048);
             sums = zero;
             prefix_sums = zero;
             weighted = zero;
-            $sroa_$iter_16_next_109 = 0;
+            $sroa_$iter_16_next_111 = 0;
             b1609: block {
                 l1610: loop {
-                    break_if b1609 $sroa_$iter_16_next_109 >= $cse_117;
-                    $sroa_$iter_16_next_109 = $sroa_$iter_16_next_109 + 1;
-                    if @unlikely($licm_arith_123) {
+                    break_if b1609 $sroa_$iter_16_next_111 >= $cse_119;
+                    $sroa_$iter_16_next_111 = $sroa_$iter_16_next_111 + 1;
+                    if @unlikely($licm_arith_125) {
                         cold_path;
-                        let $mv_arg_1: ref "core:prelude/string.wado//String";
-                        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$ff532f0ed621aff6,[core:prelude/string.wado/String,Shared<bool>,bool]>"(struct.new "core:linear//$tmpl$ff532f0ed621aff6" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a view is read only while it lives"), used: 34 }, h1: $mv$buf$released, h2: $licm_value_116, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::load_at at core:linear:91: "), used: 57 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::load_at at core:linear:91: "), used: 57 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+                        "core:rt/panic"(local.tee $assert_message_10("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$ff532f0ed621aff6,[core:prelude/string.wado/String,Shared<bool>,bool]>"(struct.new "core:linear//$tmpl$ff532f0ed621aff6" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a view is read only while it lives"), used: 34 }, h1: $mv$buf$released, h2: $licm_value_118, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::load_at at core:linear:91: "), used: 57 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::load_at at core:linear:91: "), used: 57 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !*self.released
 self.released: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !*self.released
 self.released: "), used: 43 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 *self.released: "), used: 17 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-*self.released: "), used: 17 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+*self.released: "), used: 17 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $assert_message_10.used);
                         unreachable;
                     }
                     bytes = builtin::load_v128($mv$buf$ptr + pos);
@@ -10308,24 +10308,24 @@ self.released: "), used: 43 }, s2: struct.new "core:prelude/string.wado//String"
                     continue l1610;
                 };
             };
-            s2 = (((s2 + ((16_i64 * builtin::i64_extend_i32_s($cse_117)) * s1)) + (16_i64 * (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, prefix_sums)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, prefix_sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, prefix_sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, prefix_sums))))) + (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, weighted)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, weighted))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, weighted))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, weighted)))) %u 65521_i64;
+            s2 = (((s2 + ((16_i64 * builtin::i64_extend_i32_s($cse_119)) * s1)) + (16_i64 * (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, prefix_sums)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, prefix_sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, prefix_sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, prefix_sums))))) + (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, weighted)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, weighted))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, weighted))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, weighted)))) %u 65521_i64;
             s1 = (s1 + (((builtin::i64_extend_i32_s(i32x4.extract_lane(0, sums)) + builtin::i64_extend_i32_s(i32x4.extract_lane(1, sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(2, sums))) + builtin::i64_extend_i32_s(i32x4.extract_lane(3, sums)))) %u 65521_i64;
             continue l1608;
         };
     };
-    $licm_arith_123 = (local.tee $licm_value_116($mv$buf$released.value) == 0) == 0;
+    $licm_arith_125 = (local.tee $licm_value_118($mv$buf$released.value) == 0) == 0;
     b1612: block {
         l1613: loop {
             break_if b1612 pos >= len;
-            s1 = s1 + builtin::i64_extend_i32_u(if @unlikely($licm_arith_123) {
+            s1 = s1 + builtin::i64_extend_i32_u(if @unlikely($licm_arith_125) {
                 cold_path;
-                "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$ff532f0ed621aff6,[core:prelude/string.wado/String,Shared<bool>,bool]>"(struct.new "core:linear//$tmpl$ff532f0ed621aff6" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a view is read only while it lives"), used: 34 }, h1: $mv$buf$released, h2: $licm_value_116, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+                "core:rt/panic"(local.tee $assert_message_10("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$ff532f0ed621aff6,[core:prelude/string.wado/String,Shared<bool>,bool]>"(struct.new "core:linear//$tmpl$ff532f0ed621aff6" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a view is read only while it lives"), used: 34 }, h1: $mv$buf$released, h2: $licm_value_118, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !*self.released
 self.released: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !*self.released
 self.released: "), used: 43 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 *self.released: "), used: 17 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-*self.released: "), used: 17 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+*self.released: "), used: 17 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $assert_message_10.used);
                 unreachable;
             }; builtin::load_u8($mv$buf$ptr + pos));
             s2 = s2 + s1;
@@ -10346,9 +10346,9 @@ fn "core:zlib/decode_at$sroa[return]$spec0"($mv$input$repr, $mv$input$end, linea
     let $local_54: ref "tuple//[core:zlib/GzipHeader, i32]";
     let table_141: ref "core:prelude/list.wado//List<u32>";
     let index_144: u32;
-    let $licm_ptr_48: i32;
-    let $licm_used_49: i32;
-    let $licm_repr_50: ref Array<u32>;
+    let $licm_ptr_49: i32;
+    let $licm_used_50: i32;
+    let $licm_repr_51: ref Array<u32>;
     if format == 0 {
         return 0, struct.new "tuple//[i32, core:prelude/option.wado/Option<core:zlib/GzipHeader>]" { 0: start + (if @likely(local.tee $mv$input$end(local.tee $vr_14("core:zlib/inflate_raw_ex$sroa[return]"(linear, start, linear.len - start, output)).0) == 0) -> i32 {
             $vr_14.1;
@@ -10419,17 +10419,17 @@ fn "core:zlib/decode_at$sroa[return]$spec0"($mv$input$repr, $mv$input$end, linea
         $mv$input$end = -1;
         format = 0;
         drop($temp_14.released);
-        $licm_ptr_48 = $temp_14.ptr;
-        $licm_used_49 = table_141.used;
-        $licm_repr_50 = table_141.repr;
+        $licm_ptr_49 = $temp_14.ptr;
+        $licm_used_50 = table_141.used;
+        $licm_repr_51 = table_141.repr;
         b1629: block {
             l1630: loop {
                 break_if b1629 format >= member_len;
-                $mv$input$end = if @unlikely(local.tee index_144(($mv$input$end ^ builtin::load_u8($licm_ptr_48 + ($load_10 + format))) & 255) >=u $licm_used_49) {
+                $mv$input$end = if @unlikely(local.tee index_144(($mv$input$end ^ builtin::load_u8($licm_ptr_49 + ($load_10 + format))) & 255) >=u $licm_used_50) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index_144, $licm_used_49, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:332"), used: 13 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(index_144, $licm_used_50, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:332"), used: 13 });
                     unreachable;
-                }; builtin::array_get_value<u32>($licm_repr_50, index_144) ^ ($mv$input$end >>u 8);
+                }; builtin::array_get_value<u32>($licm_repr_51, index_144) ^ ($mv$input$end >>u 8);
                 format = format + 1;
                 continue l1630;
             };
@@ -10445,9 +10445,9 @@ fn "core:zlib/decode_at$sroa[return]$spec0"($mv$input$repr, $mv$input$end, linea
             cold_path;
             return 1, ref.null none, 6;
         }
-        if @unlikely($load_10 = start + 4; $licm_ptr_48 = $mv$input$end - 4; if @unlikely(((0 <= $load_10) & ($load_10 <= $licm_ptr_48)) == 0) {
+        if @unlikely($load_10 = start + 4; $licm_ptr_49 = $mv$input$end - 4; if @unlikely(((0 <= $load_10) & ($load_10 <= $licm_ptr_49)) == 0) {
             cold_path;
-            "core:linear/core:linear/LinearArray<u8>::load_at<u32>$contract_report0"($load_10, $licm_ptr_48, $mv$input$end, 4, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2867"), used: 14 });
+            "core:linear/core:linear/LinearArray<u8>::load_at<u32>$contract_report0"($load_10, $licm_ptr_49, $mv$input$end, 4, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:zlib:2867"), used: 14 });
             unreachable;
         }; builtin::load_i32(format + $load_10) != member_len) {
             cold_path;

@@ -1112,30 +1112,30 @@ fn "cm_component_import_list_arg.wado/$test_1_a_list_f32__parameter_takes_a_list
     let $temp_6: ref null "core:linear//ListView<f32>";
     let $temp_7: ref null "core:linear//ListView<f32>";
     let $sroa_list_repr_42: ref Array<f32>;
-    let written_100: i32;
-    let block_127: ref null "core:linear//Block";
+    let written_102: i32;
+    let block_129: ref null "core:linear//Block";
     let b: i32;
     $sroa_list_repr_42 = array.new_fixed<f32>(0.5_f32, 1.5_f32);
-    builtin::store_i32(local.tee $load_0(local.tee block_127(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 12), bytes: 12 }).ptr), builtin::i32_reinterpret_f32(0.25_f32));
-    written_100 = 4;
+    builtin::store_i32(local.tee $load_0(local.tee block_129(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 12), bytes: 12 }).ptr), builtin::i32_reinterpret_f32(0.25_f32));
+    written_102 = 4;
     b26: block {
         l27: loop {
-            break_if b26 written_100 >= 12;
-            b = 12 - written_100;
-            b = select i32(written_100 < b, written_100, b);
-            builtin::memory_copy($load_0 + written_100, $load_0, b);
-            written_100 = written_100 + b;
+            break_if b26 written_102 >= 12;
+            b = 12 - written_102;
+            b = select i32(written_102 < b, written_102, b);
+            builtin::memory_copy($load_0 + written_102, $load_0, b);
+            written_102 = written_102 + b;
             continue l27;
         };
     };
-    linear = struct.new "core:linear//LinearArray<f32>" { block: block_127, len: 3 };
+    linear = struct.new "core:linear//LinearArray<f32>" { block: block_129, len: 3 };
     $temp_7 = ref.null none;
     $load_0 = "mem/realloc"(0, 0, 4, 8);
-    written_100 = 0;
+    written_102 = 0;
     b28: block {
         l29: loop {
-            break_if b28 written_100 >= 2;
-            written_100 = local.tee b(written_100) + 1;
+            break_if b28 written_102 >= 2;
+            written_102 = local.tee b(written_102) + 1;
             builtin::store_i32($load_0 + (b * 4), builtin::i32_reinterpret_f32(builtin::array_get_value<f32>($sroa_list_repr_42, b)));
             continue l29;
         };
@@ -1143,7 +1143,7 @@ fn "cm_component_import_list_arg.wado/$test_1_a_list_f32__parameter_takes_a_list
     if @unlikely(local.tee $v_1_2("cm_component_import_list_arg.wado/$cm_binding__dependency081a2c66d224332f-sum-floats"(local.tee $temp_6(struct.new "core:linear//ListView<f32>" { ptr: $load_0, len: 2, owned_bytes: 8, released: struct.new "core:prelude//$Cell<bool>" { value: 0 }, owner: global:core:builtin::$unit_case$core:prelude/option.wado//Option<&core:linear/LinearArray<f32>>$0 }))) != 2_f32) {
         cold_path;
         let $mv_arg_6: ref "core:prelude/string.wado//String";
-        "core:rt/panic"(local.tee $mv_arg_6("core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_list_arg.wado/$tmpl$a262569a11949827,[&core:linear/ListView<f32>,f32]>"(struct.new "cm_component_import_list_arg.wado//$tmpl$a262569a11949827" { h0: let $mv_released_4: ref "core:prelude//$Cell<bool>"; let $mv_owner_5: ref "core:prelude/option.wado//Option<&core:linear/LinearArray<f32>>"; multivalue_bind [$load_0, written_100, b, $mv_released_4, $mv_owner_5] = "core:linear/core:prelude/list.wado/List<f32>^core:linear/ListArg<T#core:linear/309>::lowered$spec0"(struct.new "core:prelude/list.wado//List<f32>" { repr: array.new_fixed<f32>(0.5_f32, 1.5_f32), used: 2 }); struct.new "core:linear//ListView<f32>" { ptr: $load_0, len: written_100, owned_bytes: b, released: $mv_released_4, owner: $mv_owner_5 }, h1: $v_1_2, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_list_f32__parameter_takes_a_list_or_a_lineararray at cm_component_import_list_arg.wado:24
+        "core:rt/panic"(local.tee $mv_arg_6("core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_list_arg.wado/$tmpl$a262569a11949827,[&core:linear/ListView<f32>,f32]>"(struct.new "cm_component_import_list_arg.wado//$tmpl$a262569a11949827" { h0: let $mv_released_4: ref "core:prelude//$Cell<bool>"; let $mv_owner_5: ref "core:prelude/option.wado//Option<&core:linear/LinearArray<f32>>"; multivalue_bind [$load_0, written_102, b, $mv_released_4, $mv_owner_5] = "core:linear/core:prelude/list.wado/List<f32>^core:linear/ListArg<T#core:linear/309>::lowered$spec0"(struct.new "core:prelude/list.wado//List<f32>" { repr: array.new_fixed<f32>(0.5_f32, 1.5_f32), used: 2 }); struct.new "core:linear//ListView<f32>" { ptr: $load_0, len: written_102, owned_bytes: b, released: $mv_released_4, owner: $mv_owner_5 }, h1: $v_1_2, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_list_f32__parameter_takes_a_list_or_a_lineararray at cm_component_import_list_arg.wado:24
 condition: sum_floats(list) == 2.0
 list: "), used: 161 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_list_f32__parameter_takes_a_list_or_a_lineararray at cm_component_import_list_arg.wado:24
 condition: sum_floats(list) == 2.0
@@ -1164,7 +1164,7 @@ sum_floats(list): "), used: 19 }, s2: struct.new "core:prelude/string.wado//Stri
             drop("mem/realloc"($temp_6.ptr, $load_0, 4, 0));
         }
     }
-    $load_0 = block_127.ptr;
+    $load_0 = block_129.ptr;
     $mv_owner_5 = struct.new "core:prelude/option.wado//Option<&core:linear/LinearArray<f32>>::Some" { discriminant: 1, payload_0: linear };
     if @unlikely(local.tee $v_1_2("cm_component_import_list_arg.wado/$cm_binding__dependency081a2c66d224332f-sum-floats"(local.tee $temp_7(struct.new "core:linear//ListView<f32>" { ptr: $load_0, len: 3, owned_bytes: 0, released: struct.new "core:prelude//$Cell<bool>" { value: 0 }, owner: $mv_owner_5 }))) != 0.75_f32) {
         cold_path;
@@ -1188,8 +1188,8 @@ sum_floats(&linear): "), used: 22 }, s2: struct.new "core:prelude/string.wado//S
         }
     }
     if ref.is_null(linear) == 0 {
-        if ref.is_null(local.tee block_127(linear.block)) == 0 {
-            drop("mem/realloc"(block_127.ptr, block_127.bytes, 16, 0));
+        if ref.is_null(local.tee block_129(linear.block)) == 0 {
+            drop("mem/realloc"(block_129.ptr, block_129.bytes, 16, 0));
         }
         linear.block = ref.null none;
     }
@@ -4813,23 +4813,23 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
 fn "cm_component_import_list_arg.wado/cm_component_import_list_arg.wado/$Closure_0::$call$dae[self]"($mv$data$ptr, $mv$data$len, $mv$data$released) {
     let total: u32;
     let current: i32;
-    let $sroa_$iter_0_next_43: i32;
-    let $licm_value_47: bool;
-    let $licm_arith_54: bool;
-    return total = 0, $sroa_$iter_0_next_43 = 0, $licm_arith_54 = (local.tee $licm_value_47($mv$data$released.value) == 0) == 0, b531: block {
+    let $assert_message_8_40: ref "core:prelude/string.wado//String";
+    let $sroa_$iter_0_next_45: i32;
+    let $licm_value_49: bool;
+    let $licm_arith_56: bool;
+    return total = 0, $sroa_$iter_0_next_45 = 0, $licm_arith_56 = (local.tee $licm_value_49($mv$data$released.value) == 0) == 0, b531: block {
         l532: loop {
-            break_if b531 $sroa_$iter_0_next_43 >= $mv$data$len;
-            $sroa_$iter_0_next_43 = local.tee current($sroa_$iter_0_next_43) + 1;
-            total = total + (2 * if @unlikely($licm_arith_54) {
+            break_if b531 $sroa_$iter_0_next_45 >= $mv$data$len;
+            $sroa_$iter_0_next_45 = local.tee current($sroa_$iter_0_next_45) + 1;
+            total = total + (2 * if @unlikely($licm_arith_56) {
                 cold_path;
-                let $mv_arg_1: ref "core:prelude/string.wado//String";
-                "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$ff532f0ed621aff6,[core:prelude/string.wado/String,Shared<bool>,bool]>"(struct.new "core:linear//$tmpl$ff532f0ed621aff6" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a view is read only while it lives"), used: 34 }, h1: $mv$data$released, h2: $licm_value_47, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+                "core:rt/panic"(local.tee $assert_message_8_40("core:prelude/string.wado/core:prelude/string.wado/String::format<core:linear/$tmpl$ff532f0ed621aff6,[core:prelude/string.wado/String,Shared<bool>,bool]>"(struct.new "core:linear//$tmpl$ff532f0ed621aff6" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a view is read only while it lives"), used: 34 }, h1: $mv$data$released, h2: $licm_value_49, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in ListView::at at core:linear:75: "), used: 52 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !*self.released
 self.released: "), used: 43 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !*self.released
 self.released: "), used: 43 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 *self.released: "), used: 17 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-*self.released: "), used: 17 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+*self.released: "), used: 17 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $assert_message_8_40.used);
                 unreachable;
             }; builtin::load_u8($mv$data$ptr + current));
             continue l532;
@@ -5367,20 +5367,20 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
 }
 
 fn "core:linear/core:prelude/slice.wado/Slice<f32>^core:linear/ListArg<T#core:linear/345>::lowered$spec0$sroa[self.repr]"(self) {
-    let ptr_7: i32;
+    let ptr_9: i32;
     let current: i32;
-    let $sroa_$iter_6_next_42: i32;
-    ptr_7 = "mem/realloc"(0, 0, 4, 8);
-    $sroa_$iter_6_next_42 = 0;
+    let $sroa_$iter_7_next_44: i32;
+    ptr_9 = "mem/realloc"(0, 0, 4, 8);
+    $sroa_$iter_7_next_44 = 0;
     b597: block {
         l598: loop {
-            break_if b597 $sroa_$iter_6_next_42 >= 2;
-            $sroa_$iter_6_next_42 = local.tee current($sroa_$iter_6_next_42) + 1;
-            builtin::store_i32(ptr_7 + (current * 4), builtin::i32_reinterpret_f32(builtin::array_get_value<f32>(self, current)));
+            break_if b597 $sroa_$iter_7_next_44 >= 2;
+            $sroa_$iter_7_next_44 = local.tee current($sroa_$iter_7_next_44) + 1;
+            builtin::store_i32(ptr_9 + (current * 4), builtin::i32_reinterpret_f32(builtin::array_get_value<f32>(self, current)));
             continue l598;
         };
     };
-    return ptr_7, 2, 8, struct.new "core:prelude//$Cell<bool>" { value: 0 }, global:core:builtin::$unit_case$core:prelude/option.wado//Option<&core:linear/LinearArray<f32>>$0;
+    return ptr_9, 2, 8, struct.new "core:prelude//$Cell<bool>" { value: 0 }, global:core:builtin::$unit_case$core:prelude/option.wado//Option<&core:linear/LinearArray<f32>>$0;
 }
 
 fn "closure/cm_component_import_list_arg.wado/$closure_wrapper_0"($env, $p_0) {

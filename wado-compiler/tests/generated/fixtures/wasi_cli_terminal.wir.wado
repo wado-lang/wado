@@ -324,10 +324,10 @@ fn "wasi_cli_terminal.wado/run"() with Stdout, TerminalStdin, TerminalStdout, Te
     let stdin_terminal: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>";
     let stdout_terminal: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>";
     let stderr_terminal: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>";
-    let $drop_v_6: ref null "core:prelude//$Resource";
+    let $drop_v_9: ref null "core:prelude//$Resource";
     let $cm_pair_7: i64;
-    let $sroa_$pattern_temp_0_0_22: i32;
-    let $sroa_$pattern_temp_0_1_23: i32;
+    let $sroa_$pattern_temp_0_0_25: i32;
+    let $sroa_$pattern_temp_0_1_26: i32;
     let new_repr: ref Array<u8>;
     if @unlikely((local.tee stdin_terminal("wasi_cli_terminal.wado/$cm_binding__wasi:cli/terminal-stdin@0.3.0#get-terminal-stdin"()).discriminant == 0) == 0) {
         cold_path;
@@ -344,55 +344,55 @@ fn "wasi_cli_terminal.wado/run"() with Stdout, TerminalStdin, TerminalStdout, Te
         "wasi_cli_terminal.wado/run$cold0"(stderr_terminal);
         unreachable;
     }
-    $sroa_$pattern_temp_0_0_22 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_23 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_22 = "wasi_cli_terminal.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_22);
+    $sroa_$pattern_temp_0_0_25 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_26 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$pattern_temp_0_0_25 = "wasi_cli_terminal.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_25);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(26)), 0, global:wasi_cli_terminal.wado::$const_obj_1, 0, 25);
     builtin::array_set_u8(new_repr, 25, 10);
     "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
-    }; $sroa_$pattern_temp_0_1_23, new_repr);
+    }; $sroa_$pattern_temp_0_1_26, new_repr);
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_23);
+        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_26);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_22);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_25);
     }
     if ref.is_null(stderr_terminal) == 0 {
         if stderr_terminal.discriminant == 0 {
         } else {
-            if ref.is_null(local.tee $drop_v_6(ref.cast "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>::Some"(stderr_terminal).payload_0).backing) == 0 {
+            if ref.is_null(local.tee $drop_v_9(ref.cast "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>::Some"(stderr_terminal).payload_0).backing) == 0 {
             } else {
-                $sroa_$pattern_temp_0_0_22 = $drop_v_6.value;
-                $drop_v_6.value = 0;
-                $drop_v_6.backing = ref.null eq;
-                "wasi/resource-drop:wasi:cli/terminal_output.wado#TerminalOutput"($sroa_$pattern_temp_0_0_22);
+                $sroa_$pattern_temp_0_0_25 = $drop_v_9.value;
+                $drop_v_9.value = 0;
+                $drop_v_9.backing = ref.null eq;
+                "wasi/resource-drop:wasi:cli/terminal_output.wado#TerminalOutput"($sroa_$pattern_temp_0_0_25);
             }
         }
     }
     if ref.is_null(stdout_terminal) == 0 {
         if stdout_terminal.discriminant == 0 {
         } else {
-            if ref.is_null(local.tee $drop_v_6(ref.cast "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>::Some"(stdout_terminal).payload_0).backing) == 0 {
+            if ref.is_null(local.tee $drop_v_9(ref.cast "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>::Some"(stdout_terminal).payload_0).backing) == 0 {
             } else {
-                $sroa_$pattern_temp_0_0_22 = $drop_v_6.value;
-                $drop_v_6.value = 0;
-                $drop_v_6.backing = ref.null eq;
-                "wasi/resource-drop:wasi:cli/terminal_output.wado#TerminalOutput"($sroa_$pattern_temp_0_0_22);
+                $sroa_$pattern_temp_0_0_25 = $drop_v_9.value;
+                $drop_v_9.value = 0;
+                $drop_v_9.backing = ref.null eq;
+                "wasi/resource-drop:wasi:cli/terminal_output.wado#TerminalOutput"($sroa_$pattern_temp_0_0_25);
             }
         }
     }
     if ref.is_null(stdin_terminal) == 0 {
         if stdin_terminal.discriminant == 0 {
         } else {
-            if ref.is_null(local.tee $drop_v_6(ref.cast "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>::Some"(stdin_terminal).payload_0).backing) == 0 {
+            if ref.is_null(local.tee $drop_v_9(ref.cast "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>::Some"(stdin_terminal).payload_0).backing) == 0 {
             } else {
-                $sroa_$pattern_temp_0_0_22 = $drop_v_6.value;
-                $drop_v_6.value = 0;
-                $drop_v_6.backing = ref.null eq;
-                "wasi/resource-drop:wasi:cli/terminal_input.wado#TerminalInput"($sroa_$pattern_temp_0_0_22);
+                $sroa_$pattern_temp_0_0_25 = $drop_v_9.value;
+                $drop_v_9.value = 0;
+                $drop_v_9.backing = ref.null eq;
+                "wasi/resource-drop:wasi:cli/terminal_input.wado#TerminalInput"($sroa_$pattern_temp_0_0_25);
             }
         }
     }
@@ -512,32 +512,32 @@ fn "wasi_cli_terminal.wado/$cm_export__run"() {
 }
 
 fn "wasi_cli_terminal.wado/run$cold0"(stderr_terminal) with Stdout, TerminalStdin, TerminalStdout, TerminalStderr {
-    let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<wasi_cli_terminal.wado/$tmpl$d6ae2c7645004a74,[core:prelude/string.wado/String,core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>]>"(struct.new "wasi_cli_terminal.wado//$tmpl$d6ae2c7645004a74" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("stderr terminal should be None"), used: 30 }, h1: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>>" { value: stderr_terminal }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:16: "), used: 54 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:16: "), used: 54 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+    let $assert_message_9: ref "core:prelude/string.wado//String";
+    "core:rt/panic"(local.tee $assert_message_9("core:prelude/string.wado/core:prelude/string.wado/String::format<wasi_cli_terminal.wado/$tmpl$d6ae2c7645004a74,[core:prelude/string.wado/String,core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>]>"(struct.new "wasi_cli_terminal.wado//$tmpl$d6ae2c7645004a74" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("stderr terminal should be None"), used: 30 }, h1: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>>" { value: stderr_terminal }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:16: "), used: 54 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:16: "), used: 54 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: stderr_terminal matches { null }
 stderr_terminal: "), used: 62 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: stderr_terminal matches { null }
-stderr_terminal: "), used: 62 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+stderr_terminal: "), used: 62 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $assert_message_9.used);
     unreachable;
 }
 
 fn "wasi_cli_terminal.wado/run$cold1"(stdout_terminal) with Stdout, TerminalStdin, TerminalStdout, TerminalStderr {
-    let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<wasi_cli_terminal.wado/$tmpl$d6ae2c7645004a74,[core:prelude/string.wado/String,core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>]>"(struct.new "wasi_cli_terminal.wado//$tmpl$d6ae2c7645004a74" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("stdout terminal should be None"), used: 30 }, h1: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>>" { value: stdout_terminal }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:13: "), used: 54 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:13: "), used: 54 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+    let $assert_message_5: ref "core:prelude/string.wado//String";
+    "core:rt/panic"(local.tee $assert_message_5("core:prelude/string.wado/core:prelude/string.wado/String::format<wasi_cli_terminal.wado/$tmpl$d6ae2c7645004a74,[core:prelude/string.wado/String,core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>]>"(struct.new "wasi_cli_terminal.wado//$tmpl$d6ae2c7645004a74" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("stdout terminal should be None"), used: 30 }, h1: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_output.wado/TerminalOutput>>" { value: stdout_terminal }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:13: "), used: 54 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:13: "), used: 54 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: stdout_terminal matches { null }
 stdout_terminal: "), used: 62 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: stdout_terminal matches { null }
-stdout_terminal: "), used: 62 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+stdout_terminal: "), used: 62 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $assert_message_5.used);
     unreachable;
 }
 
 fn "wasi_cli_terminal.wado/run$cold2"(stdin_terminal) with Stdout, TerminalStdin, TerminalStdout, TerminalStderr {
-    let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<wasi_cli_terminal.wado/$tmpl$0cc5a7ed1750caae,[core:prelude/string.wado/String,core:prelude/option.wado/Option<wasi:cli/terminal_input.wado/TerminalInput>]>"(struct.new "wasi_cli_terminal.wado//$tmpl$0cc5a7ed1750caae" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("stdin terminal should be None"), used: 29 }, h1: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_input.wado/TerminalInput>>" { value: stdin_terminal }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:10: "), used: 54 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:10: "), used: 54 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+    let $assert_message_1: ref "core:prelude/string.wado//String";
+    "core:rt/panic"(local.tee $assert_message_1("core:prelude/string.wado/core:prelude/string.wado/String::format<wasi_cli_terminal.wado/$tmpl$0cc5a7ed1750caae,[core:prelude/string.wado/String,core:prelude/option.wado/Option<wasi:cli/terminal_input.wado/TerminalInput>]>"(struct.new "wasi_cli_terminal.wado//$tmpl$0cc5a7ed1750caae" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("stdin terminal should be None"), used: 29 }, h1: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:cli/terminal_input.wado/TerminalInput>>" { value: stdin_terminal }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:10: "), used: 54 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at wasi_cli_terminal.wado:10: "), used: 54 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: stdin_terminal matches { null }
 stdin_terminal: "), used: 60 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: stdin_terminal matches { null }
-stdin_terminal: "), used: 60 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+stdin_terminal: "), used: 60 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $assert_message_1.used);
     unreachable;
 }
 
