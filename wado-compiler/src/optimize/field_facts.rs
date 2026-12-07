@@ -540,10 +540,7 @@ impl Bindings {
         type_table: &TypeTable,
         op: Operand,
     ) -> Option<ValueKind> {
-        if matches!(
-            type_table.get_pruned(operand_type(body, op)),
-            Some(ResolvedType::Ref(_) | ResolvedType::MutRef(_))
-        ) {
+        if type_table.is_reference(operand_type(body, op)) {
             return None;
         }
         let kind = body.values.kind(self.source(body, op).as_value()?);
