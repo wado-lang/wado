@@ -434,6 +434,29 @@ fn a_dependency_generator_requirement_is_resolved() {
 fn the_consumer_lock_pins_a_dependency_registry_generator() {
     let tmp = tempfile::tempdir().unwrap();
     let app = registry_generator_consumer(tmp.path());
+    pins_the_dependency_generator(tmp.path(), &app);
+}
+
+/// A dependency's clause runs the generator its own manifest names, whatever
+/// the consumer declares under the same key.
+#[test]
+fn a_dependency_clause_runs_its_own_generator_beside_a_consumer_entry_of_its_key() {
+    for consumer_tables in [
+        "[build-dependencies]\n\"acme:gen\" = { git = \"file:///nowhere\", ref = \"main\" }\n",
+        "[registries]\ndefault = \"oci://127.0.0.1:2\"\n\n\
+         [build-dependencies]\n\"acme:gen\" = { version = \"^9.0.0\" }\n",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app =
+            registry_generator_consumer_declaring(tmp.path(), &format!("\n{consumer_tables}"));
+        pins_the_dependency_generator(tmp.path(), &app);
+    }
+}
+
+/// Pin the dependency's `acme:gen` at 1.2.0 in `app`'s lock, and check the
+/// build takes that pin: the cache holds no component of its digest, so
+/// pulling it is what fails.
+fn pins_the_dependency_generator(root: &Path, app: &Path) {
     fs::write(
         app.join("wado.lock"),
         "[[build-dependency]]\nid = \"registry+oci://127.0.0.1:1/acme:gen\"\n\
@@ -441,19 +464,25 @@ fn the_consumer_lock_pins_a_dependency_registry_generator() {
          world = { \"core:kiln/generator\" = \"\" }\ndeps = []\n",
     )
     .unwrap();
-    wado_in(&app)
-        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+    wado_in(app)
+        .env("WADO_ROOT", root.join("wado-cache"))
         .args(["compile", "src/main.wado"])
         .assert()
         .failure()
         .stderr(predicate::str::contains("generator `acme:gen@1.2.0`"))
-        .stderr(predicate::str::contains("listing versions").not());
+        .stderr(predicate::str::contains("listing versions").not())
+        .stderr(predicate::str::contains("panicked").not());
 }
 
 /// An app under `root` taking a library whose clause runs `acme:gen`, a
 /// generator it requires at `^1.0.0` from a registry nothing can reach.
 /// Answers the app's directory.
 fn registry_generator_consumer(root: &Path) -> std::path::PathBuf {
+    registry_generator_consumer_declaring(root, "")
+}
+
+/// [`registry_generator_consumer`], whose manifest ends with `tables`.
+fn registry_generator_consumer_declaring(root: &Path, tables: &str) -> std::path::PathBuf {
     let lib = root.join("lib");
     write_package(
         &lib,
@@ -469,8 +498,10 @@ fn registry_generator_consumer(root: &Path) -> std::path::PathBuf {
     let app = root.join("app");
     write_app(
         &app,
-        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
-         [dependencies]\n\"lib:lib\" = { path = \"../lib\" }\n",
+        &format!(
+            "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+             [dependencies]\n\"lib:lib\" = {{ path = \"../lib\" }}\n{tables}"
+        ),
         "use { hello } from \"lib:lib\";\nexport fn run() { let _ = hello(); }\n",
     );
     app

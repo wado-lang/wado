@@ -17,8 +17,7 @@ use crate::remote::{Integrity, is_remote, pin_of, url_fault};
 
 use super::cache::{encode_written_options, hex_digest};
 use super::invocation::{
-    DeclSite, GeneratorModule, GeneratorSpec, Invocation, InvocationInput, InvocationPath,
-    SpecParts, parse_spec,
+    DeclSite, GeneratorModule, Invocation, InvocationInput, InvocationPath, SpecParts, parse_spec,
 };
 use super::options_check::{CanonicalOptions, clause_error};
 
@@ -769,11 +768,7 @@ fn lower_module_specifier(
         && is_package_namespace(name)
         && version.is_none_or(version_chars)
     {
-        return Some(GeneratorModule::Spec(GeneratorSpec {
-            spec: spec.to_string(),
-            version: None,
-            registry: None,
-        }));
+        return Some(GeneratorModule::Spec(spec.into()));
     }
     errors.push(use_error(
         module_path,

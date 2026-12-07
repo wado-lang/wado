@@ -1415,6 +1415,22 @@ pub(crate) fn rewrite_build_dep_modules(
     Ok(())
 }
 
+/// The clause naming `spec` run at the generator `generators` pins as `id`,
+/// whose version or commit is part of the clause's identity.
+fn pinned_spec(
+    spec: &str,
+    id: String,
+    generators: &indexmap::IndexMap<String, wado_manifest::LockedPackage>,
+) -> wado_compiler::kiln::GeneratorModule {
+    let exact = generators[&id].source.exact().to_string();
+    wado_compiler::kiln::GeneratorModule::Spec(wado_compiler::kiln::GeneratorSpec {
+        spec: spec.to_string(),
+        version: Some(exact),
+        registry: None,
+        pin: Some(id),
+    })
+}
+
 /// Make an invocation a source dependency declares this run's own: its
 /// generator resolves through the `[build-dependencies]` of `package`, the
 /// dependency's root and manifest, never the consumer's, and it writes into the
@@ -1426,7 +1442,7 @@ fn adopt_dependency_invocation(
     generators: &indexmap::IndexMap<String, wado_manifest::LockedPackage>,
     files: &dyn PackageFiles,
 ) -> Result<(), PipelineError> {
-    use wado_compiler::kiln::{DeclSite, GeneratorModule, GeneratorSpec};
+    use wado_compiler::kiln::{DeclSite, GeneratorModule};
     let DeclSite {
         module,
         synthetic_id,
@@ -1480,22 +1496,13 @@ fn adopt_dependency_invocation(
                         registry.as_deref().unwrap_or("default")
                     ))
                 })?;
-            let pin = &generators[&registry_lock_id(&url, package)];
-            GeneratorModule::Spec(GeneratorSpec {
-                spec: package.clone(),
-                version: Some(pin.version.clone()),
-                registry: Some(url),
-            })
+            pinned_spec(&spec.spec, registry_lock_id(&url, package), generators)
         }
-        DependencySource::Git { url, directory, .. } => {
-            let id = git_lock_id(url, directory.as_deref());
-            let pin = &generators[&id];
-            GeneratorModule::Spec(GeneratorSpec {
-                spec: spec.spec.clone(),
-                version: Some(pin.source.exact().to_string()),
-                registry: Some(id),
-            })
-        }
+        DependencySource::Git { url, directory, .. } => pinned_spec(
+            &spec.spec,
+            git_lock_id(url, directory.as_deref()),
+            generators,
+        ),
         DependencySource::Workspace => {
             return Err(unsupported(format!(
                 "kiln: build-dependency `{key}` of {declared_in} must be a registry, git or \
@@ -2105,11 +2112,7 @@ mod kiln_dir_module_tests {
             .unwrap();
             let manifest = manifest_in(&app, &Disk).unwrap().unwrap();
             let mut inline = vec![local_invocation("./unused.wado")];
-            inline[0].module = GeneratorModule::Spec(wado_compiler::kiln::GeneratorSpec {
-                spec: "lib:gen".to_string(),
-                version: None,
-                registry: None,
-            });
+            inline[0].module = GeneratorModule::Spec("lib:gen".into());
             rewrite_build_dep_modules(&mut inline, &manifest, &app, &Disk).unwrap();
             match &inline[0].module {
                 GeneratorModule::LocalPath(p) => {

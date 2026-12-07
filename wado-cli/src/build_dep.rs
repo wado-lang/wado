@@ -24,6 +24,7 @@ use wado_manifest::{
 
 use crate::cache::generator_dir;
 use crate::dep_component::pull_pinned;
+use crate::fetch::split_registry_id;
 use crate::manifest::LockScope;
 use crate::oci;
 use crate::registry::FilesystemProvider;
@@ -114,6 +115,19 @@ pub struct ResolvedBuildDep {
 }
 
 impl ResolvedBuildDep {
+    /// The registry generator `pin` pins, at its version and digest.
+    #[must_use]
+    pub fn pinned(pin: &LockedPackage) -> Self {
+        let (registry_url, coordinate, _) =
+            split_registry_id(&pin.id).expect("a registry pin's id names its registry");
+        Self {
+            coordinate: coordinate.to_string(),
+            registry_url: registry_url.to_string(),
+            version: pin.version.clone(),
+            integrity: pin.integrity().map(str::to_string),
+        }
+    }
+
     /// The OCI reference of the generator component (world sub-path).
     pub fn reference(&self) -> Result<oci::OciReference, String> {
         oci::world_reference(

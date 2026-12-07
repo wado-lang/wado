@@ -20,7 +20,8 @@
 //!   build-dependency nor an inline registry surfaces [`ProviderError::Unsupported`].
 //!   A spec naming a *git* `[build-dependencies]` entry compiles from source at
 //!   the commit the build pins, against an index those pins give its
-//!   dependencies.
+//!   dependencies. A spec carrying a `pin`, a dependency's clause resolved
+//!   through that dependency's manifest, runs the pin alone.
 //!
 //! For `LocalPath`, `resolve` consults the cache (gated by `no_cache`) and
 //! falls back to a fresh [`wado_compiler::compile_with_options`] run on miss,
@@ -56,7 +57,7 @@ use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleDir};
 use wado_lsp::host::discovery::{Disk, RootLock, normalize_path, relative_path};
 use wado_manifest::dependency::git_lock_id;
-use wado_manifest::{DependencySource, LOCK_FILENAME, LockedPackage, registry_url};
+use wado_manifest::{DependencySource, LOCK_FILENAME, LockedPackage, LockedSource, registry_url};
 
 use crate::build_dep::{
     GENERATOR_WORLD_FQ, ResolvedBuildDep, inline_generator, parse_requirements, parse_spec,
@@ -890,8 +891,9 @@ pub(crate) fn hex32(bytes: &[u8; 32]) -> String {
 /// The OCI world segment a Kiln generator publishes to (`wado publish` maps
 /// the `core:kiln/generator` world to this repository sub-path).
 impl CliGeneratorProvider {
-    /// Resolve a `module: "ns:name"` / `module: "lib:nick"` generator. A git
-    /// one compiles at the commit the build pins. A registry one: look the
+    /// Resolve a `module: "ns:name"` / `module: "lib:nick"` generator. A spec
+    /// a dependency's clause was resolved to runs its pin. A git one compiles
+    /// at the commit the build pins. A registry one: look the
     /// specifier up in `[build-dependencies]`, pick the version (the
     /// `wado.lock` pin when one exists, else the highest published version
     /// matching the requirement), pull its `core-kiln-generator` component, and
@@ -907,8 +909,17 @@ impl CliGeneratorProvider {
         &self,
         spec: &wado_compiler::kiln::GeneratorSpec,
     ) -> Result<ResolvedGenerator, ProviderError> {
+        if let Some(id) = &spec.pin {
+            let pin = &self.registry.generators[id];
+            return match &pin.source {
+                LockedSource::Git(_) => self.resolve_git(pin).await,
+                LockedSource::Registry { .. } => {
+                    self.resolve_registry(ResolvedBuildDep::pinned(pin)).await
+                }
+            };
+        }
         let parts = parse_spec(&spec.spec);
-        if let Some(pin) = self.git_generator(spec, parts.key) {
+        if let Some(pin) = self.git_generator(parts.key) {
             return self.resolve_git(pin).await;
         }
         // The specifier resolves against a `[build-dependencies]` entry when the
@@ -963,7 +974,14 @@ impl CliGeneratorProvider {
             )?;
             inline_generator(url, package, ver, &self.registry.generators)
         };
+        self.resolve_registry(dep).await
+    }
 
+    /// Pull the registry generator `dep` names by its digest, and read it.
+    async fn resolve_registry(
+        &self,
+        dep: ResolvedBuildDep,
+    ) -> Result<ResolvedGenerator, ProviderError> {
         // Identity is the *resolved* coordinate + version: the shared-cache path
         // keys on both, so a version bump misses and a coordinate and a `lib:`
         // nickname for the same package share one entry (WEP "generator identity").
@@ -981,30 +999,15 @@ impl CliGeneratorProvider {
         })
     }
 
-    /// The pin of the git generator `spec` names, if it names one: by its lock
-    /// id, as a dependency's clause is rewritten to, or by `key`, a git entry
-    /// of the project's `[build-dependencies]`.
-    fn git_generator(
-        &self,
-        spec: &wado_compiler::kiln::GeneratorSpec,
-        key: &str,
-    ) -> Option<&LockedPackage> {
-        let pins = &self.registry.generators;
-        if let Some(pin) = spec.registry.as_ref().and_then(|id| pins.get(id))
-            && pin.git().is_some()
-        {
-            return Some(pin);
-        }
+    /// The pin of the git generator `key` names among the project's own
+    /// `[build-dependencies]`, if it names one.
+    fn git_generator(&self, key: &str) -> Option<&LockedPackage> {
         let DependencySource::Git { url, directory, .. } =
             &self.registry.build_dependencies.get(key)?.source
         else {
             return None;
         };
-        let id = git_lock_id(url, directory.as_deref());
-        Some(
-            pins.get(&id)
-                .expect("the build pins each git generator it reaches"),
-        )
+        Some(&self.registry.generators[&git_lock_id(url, directory.as_deref())])
     }
 
     /// Compile the git generator `pin` pins from its commit, with what it
@@ -1308,6 +1311,7 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
                 spec: spec.to_string(),
                 version: version.map(str::to_string),
                 registry: Some("oci://127.0.0.1:1".to_string()),
+                pin: None,
             });
             let err = runtime().block_on(async { provider.resolve(&module).await.unwrap_err() });
             let ProviderError::Unsupported { message } = err else {
