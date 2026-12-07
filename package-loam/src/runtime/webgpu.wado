@@ -2211,14 +2211,14 @@ impl WebGpuBackend {
         };
         let out_extents = row_extents(&extents, row_axes, reduced);
         let out = self.new_tensor(out_extents, rounds_to_f16(op));
-        let narrow = row <= NARROW_ROW;
-        let [x, y] = if narrow { grid(rows) } else { spread(rows) };
-        let mut params: List<u32> = [rows as u32, (if narrow { x * LANES } else { x }) as u32, row as u32];
+        let serial = row <= SERIAL_ROW;
+        let [x, y] = if serial { grid(rows) } else { spread(rows) };
+        let mut params: List<u32> = [rows as u32, (if serial { x * LANES } else { x }) as u32, row as u32];
         push_all(&mut params, &extents);
         for let o of bound.views {
             push_view(&mut params, o.offset, &stretched(&o, &extents));
         }
-        let key = ShaderKey::Rows([*op, bound.bindings, rank, row_axes, reduced, narrow]);
+        let key = ShaderKey::Rows([*op, bound.bindings, rank, row_axes, reduced, serial]);
         let mut spans = bound.spans;
         spans.push(fresh(&out));
         self.dispatch(key, spans, params, [x, y, 1]);
@@ -4474,13 +4474,13 @@ impl Shader {
         let words = &self.words;
         let source = match &self.key {
             Elementwise([op, bindings, rank]) => elementwise_shader(op, bindings, *rank, words),
-            Rows([op, bindings, rank, row_axes, reduced, narrow]) => row_shader(
+            Rows([op, bindings, rank, row_axes, reduced, serial]) => row_shader(
                 op,
                 bindings,
                 *rank,
                 *row_axes,
                 *reduced,
-                *narrow,
+                *serial,
                 words,
             ),
             Copy(rank) => copy_shader(*rank, words),
@@ -5090,15 +5090,16 @@ ${ELEMENTWISE_OPERATORS}`;
 }
 
 /// The most elements of a row that one invocation folds alone. A workgroup
-/// folding a row of a token's few picks spent its time in the barriers of the
-/// halving: gpt-oss-20b's mixture took 24.5 us a layer that way.
-global NARROW_ROW: i32 = 16;
+/// folding a row of a few elements spends its time in the barriers of the
+/// halving: gpt-oss-20b's 2880 short rows a layer took 8 times as long that
+/// way.
+global SERIAL_ROW: i32 = 16;
 
 /// The WGSL a row kernel runs: one workgroup per row, or one invocation where
-/// `narrow`, a row being the last `row_axes` of `rank` axes. Each `Fold` step
+/// `serial`, a row being the last `row_axes` of `rank` axes. Each `Fold` step
 /// is folded over the row before the steps that read it, which then read it at
 /// every element. Parameters: the rows, the workgroups per row of the grid, or
-/// the invocations where `narrow`, the elements per row, the extents, then
+/// the invocations where `serial`, the elements per row, the extents, then
 /// each operand's offset and strides.
 fn row_shader(
     op: &Expr,
@@ -5106,7 +5107,7 @@ fn row_shader(
     rank: i32,
     row_axes: i32,
     reduced: bool,
-    narrow: bool,
+    serial: bool,
     words: &List<Words>,
 ) -> String {
     let lead = rank - row_axes;
@@ -5133,7 +5134,7 @@ fn row_shader(
             continue;
         };
         let value = `${element(a)}        let v = s${a};\n`;
-        let folded = if narrow {
+        let folded = if serial {
             serial_fold_wgsl(kind, value, `folds[${fold}]`, "        ");
         } else {
             fold_wgsl(kind, value, "e", "len", LANES, `folds[${fold}]`, "        ");
@@ -5142,9 +5143,9 @@ fn row_shader(
         fold += 1;
     }
     let last = op.steps.len() - 1;
-    let [first, step] = if narrow { ["0u", "1u"] } else { ["lid", `${LANES}u`] };
+    let [first, step] = if serial { ["0u", "1u"] } else { ["lid", `${LANES}u`] };
     let write = if reduced {
-        `    if ${first} == 0u {
+        `    ${if serial { "" } else { "if lid == 0u " }}{
         let e = 0u;
 ${element(last)}        put(row, s${last});
     }
@@ -5155,7 +5156,7 @@ ${element(last)}        put(row * len + e, s${last});
     }
 `;
     };
-    if narrow {
+    if serial {
         return `${buffers_wgsl(words)}
 @compute @workgroup_size(${LANES})
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
