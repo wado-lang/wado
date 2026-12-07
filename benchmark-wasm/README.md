@@ -26,11 +26,18 @@ Five rows per benchmark, and a sixth where the data fits a linear array:
 | Rust (native)            | `rustc -C opt-level=3 -C codegen-units=1 -C panic=abort`                    | the host |
 | C (Wasm)                 | wasi-sdk `clang --target=wasm32-wasip1 -O3 -msimd128`                       | wasmtime |
 | Rust (Wasm)              | the same `rustc` flags, `--target wasm32-wasip1 -C target-feature=+simd128` | wasmtime |
-| Wado (Wasm)              | `wado compile -O2`, no profile (no benchmark here records one)              | wasmtime |
+| Wado (Wasm)              | `wado compile -O2 -f bare-asserts -f no-pgo`                                | wasmtime |
 | Wado (Wasm, LinearArray) | the same, over `<benchmark>_linear.wado`                                    | wasmtime |
 
 Both C rows build with clang, so their gap is mostly Wasm rather than a change
 of compiler, though the two clangs are versions 18 and 23.
+
+Wado keeps every check it cannot prove away; `-f bare-asserts` makes a failed
+one trap without a message, as C's code gives none. A failed check's message is
+built and reported by a call, and that call alone slows the loop around it,
+which would measure the message rather than the check: the interpreter's
+section shows by how much. No row uses a profile: `-f no-pgo` for Wado, whose
+effect the section [Wado with a profile](#wado-with-a-profile) shows.
 
 The LinearArray row is the Wado program with each `List` of numbers made a
 `LinearArray`, which lives in linear memory, and is otherwise unchanged, index
@@ -73,11 +80,11 @@ arithmetic over a small array of structs. Result: `-0.169079859`.
 
 | Implementation |      Throughput | ms/iter | vs best |
 | -------------- | --------------: | ------: | ------- |
-| C (native)     | 21.14 M steps/s |   4.731 | 1.41x   |
-| Rust (native)  | 29.75 M steps/s |   3.361 | 1.00x   |
-| C (Wasm)       | 21.02 M steps/s |   4.757 | 1.42x   |
-| Rust (Wasm)    | 29.32 M steps/s |   3.411 | 1.01x   |
-| Wado (Wasm)    | 15.95 M steps/s |   6.268 | 1.86x   |
+| C (native)     | 21.29 M steps/s |   4.697 | 1.46x   |
+| Rust (native)  | 31.11 M steps/s |   3.214 | 1.00x   |
+| C (Wasm)       | 21.71 M steps/s |   4.607 | 1.43x   |
+| Rust (Wasm)    | 29.55 M steps/s |   3.384 | 1.05x   |
+| Wado (Wasm)    | 15.62 M steps/s |   6.400 | 1.99x   |
 
 #### Observed
 
@@ -121,12 +128,12 @@ and short, data-dependent loops. Result: `8629 30`.
 
 | Implementation           |      Throughput | ms/iter | vs best |
 | ------------------------ | --------------: | ------: | ------- |
-| C (native)               | 23.14 M perms/s |  15.685 | 1.00x   |
-| Rust (native)            | 19.55 M perms/s |  18.562 | 1.18x   |
-| C (Wasm)                 | 18.01 M perms/s |  20.145 | 1.28x   |
-| Rust (Wasm)              | 18.45 M perms/s |  19.671 | 1.25x   |
-| Wado (Wasm)              | 11.39 M perms/s |  31.847 | 2.03x   |
-| Wado (Wasm, LinearArray) | 19.14 M perms/s |  18.955 | 1.21x   |
+| C (native)               | 23.41 M perms/s |  15.504 | 1.00x   |
+| Rust (native)            | 19.86 M perms/s |  18.274 | 1.18x   |
+| C (Wasm)                 | 18.82 M perms/s |  19.287 | 1.24x   |
+| Rust (Wasm)              | 19.35 M perms/s |  18.750 | 1.21x   |
+| Wado (Wasm)              | 11.97 M perms/s |  30.310 | 1.95x   |
+| Wado (Wasm, LinearArray) | 20.30 M perms/s |  17.879 | 1.15x   |
 
 #### Observed
 
@@ -163,11 +170,11 @@ Result: `3222190` nodes.
 
 | Implementation |       Throughput | ms/iter | vs best |
 | -------------- | ---------------: | ------: | ------- |
-| C (native)     |  79.23 M nodes/s |  40.670 | 1.43x   |
-| Rust (native)  |  73.92 M nodes/s |  43.591 | 1.53x   |
-| C (Wasm)       |  74.71 M nodes/s |  43.129 | 1.52x   |
-| Rust (Wasm)    |  55.78 M nodes/s |  57.764 | 2.03x   |
-| Wado (Wasm)    | 113.32 M nodes/s |  28.435 | 1.00x   |
+| C (native)     |  80.28 M nodes/s |  40.137 | 1.54x   |
+| Rust (native)  |  72.85 M nodes/s |  44.229 | 1.69x   |
+| C (Wasm)       |  77.08 M nodes/s |  41.805 | 1.60x   |
+| Rust (Wasm)    |  54.80 M nodes/s |  58.803 | 2.25x   |
+| Wado (Wasm)    | 123.29 M nodes/s |  26.134 | 1.00x   |
 
 C calls `malloc` and `free` per node, Rust allocates a `Box` and drops it: glibc
 natively, wasi-libc's dlmalloc and Rust's dlmalloc in Wasm. Wado allocates on
@@ -198,12 +205,12 @@ each: one dispatch per instruction. Result: `2028822816`.
 
 | Implementation           |        Throughput | ms/iter | vs best |
 | ------------------------ | ----------------: | ------: | ------- |
-| C (native)               | 948.56 M instrs/s |  17.922 | 1.00x   |
-| Rust (native)            | 865.64 M instrs/s |  19.639 | 1.10x   |
-| C (Wasm)                 | 914.90 M instrs/s |  18.581 | 1.04x   |
-| Rust (Wasm)              | 415.10 M instrs/s |  40.954 | 2.29x   |
-| Wado (Wasm)              | 190.78 M instrs/s |  89.108 | 4.97x   |
-| Wado (Wasm, LinearArray) | 532.93 M instrs/s |  31.898 | 1.78x   |
+| C (native)               | 968.48 M instrs/s |  17.553 | 1.00x   |
+| Rust (native)            | 875.31 M instrs/s |  19.422 | 1.11x   |
+| C (Wasm)                 | 917.85 M instrs/s |  18.522 | 1.06x   |
+| Rust (Wasm)              | 412.60 M instrs/s |  41.202 | 2.35x   |
+| Wado (Wasm)              | 205.85 M instrs/s |  82.585 | 4.70x   |
+| Wado (Wasm, LinearArray) | 738.13 M instrs/s |  23.031 | 1.31x   |
 
 C dispatches with a `switch` on an `enum` field, Rust and Wado with a `match` on
 an enum with payloads. Each instruction reads and writes a 256-slot stack.
@@ -213,7 +220,8 @@ an enum with payloads. Each instruction reads and writes a 256-slot stack.
 Wado's program and stack are GC arrays, and its `variant` is a GC struct type
 per case. In the WIR, the `match` tells the cases apart by one `ref.test` after
 another. Timed, changing one thing at a time in this order, each row's time
-over that of C (Wasm) beside it:
+over that of C (Wasm) beside it, compiled with failure messages, without
+`-f bare-asserts`:
 
 | Wado interpreter, cumulative                      | vs C (Wasm) |
 | ------------------------------------------------- | ----------: |
@@ -235,11 +243,11 @@ register number, which the program's data sets. Marking those accesses
 Most of what those checks cost is not the tests. Timed, each over the
 LinearArray row with its accesses marked `unchecked`:
 
-| LinearArray row                                                   |  Time |
-| ----------------------------------------------------------------- | ----: |
-| Checked, as in the table above                                    | 1.61x |
-| Checked, a failure trapping without a message (`-f bare-asserts`) | 1.20x |
-| `unchecked`                                                       | 1.00x |
+| LinearArray row                                                            |  Time |
+| -------------------------------------------------------------------------- | ----: |
+| Checked, a failure reporting its message                                   | 1.61x |
+| Checked, a failure trapping without one (`-f bare-asserts`), the row above | 1.20x |
+| `unchecked`                                                                | 1.00x |
 
 In the disassembly, a failing check's path builds its message, a `String` on
 the GC heap, and calls the function that reports it, all inside the
@@ -294,8 +302,8 @@ too, so the rows compare as they are.
 
 Timed: each Wado program given a `#[workload]` test, profiled with
 `wado test --pgo`, and compiled with that profile and without it, the two
-alternated, three runs each. Each figure is the mean time with the profile over
-the mean without:
+alternated, three runs each, both arms with failure messages. Each figure is
+the mean time with the profile over the mean without:
 
 | Program                     | With a profile |
 | --------------------------- | -------------: |
@@ -334,10 +342,10 @@ cost of Wado within Wasm is each Wado row over the faster of C (Wasm) and Rust
 
 | Benchmark      | C: Wasm / native | Rust: Wasm / native | Wado / other Wasm | Wado LinearArray / other Wasm |
 | -------------- | ---------------: | ------------------: | ----------------: | ----------------------------: |
-| N-body         |            1.01x |               1.01x |             1.84x |                             — |
-| Fannkuch-redux |            1.28x |               1.06x |             1.62x |                         0.96x |
-| Binary-trees   |            1.06x |               1.33x |             0.66x |                             — |
-| Interpreter    |            1.04x |               2.09x |             4.80x |                         1.72x |
+| N-body         |            0.98x |               1.05x |             1.89x |                             — |
+| Fannkuch-redux |            1.24x |               1.03x |             1.62x |                         0.95x |
+| Binary-trees   |            1.04x |               1.33x |             0.63x |                             — |
+| Interpreter    |            1.06x |               2.12x |             4.46x |                         1.24x |
 
 ## Running
 
