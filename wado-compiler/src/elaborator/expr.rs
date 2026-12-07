@@ -4438,9 +4438,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let named_spread = struct_lit.spreads.first();
         let spread_base_type: Option<TypeId> =
             named_spread.map(|spread| self.resolve_expr(&spread.expr, ctx, expected_type));
-        if let (Some(spread), Some(base)) = (named_spread, spread_base_type) {
-            self.refuse_drop_spread(base, spread.expr.span());
-        }
 
         // Get expected field types using (name, module_source) lookup.
         //
@@ -4850,6 +4847,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let (Some(base_ty), Some(spread)) = (spread_base_type, named_spread) {
             self.typecheck(base_ty, struct_type, spread.span);
             self.record_widening(spread.expr.id(), base_ty, struct_type);
+            self.refuse_drop_spread(struct_type, spread.expr.span());
         }
 
         // Reify rebuilds the `StructLiteral` (`reify_struct_literal`)

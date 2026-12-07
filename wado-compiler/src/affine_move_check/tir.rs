@@ -2278,12 +2278,15 @@ impl<'t> MoveWalker<'_, '_, 't> {
         let entry = self.flow.clone();
         self.loops.push(LoopJumps::default());
         let reported = self.checker.out.len();
+        let dangled = self.checker.dangled.len();
         let bound_from = self.bound.len();
         self.visit_iteration(head, body);
         self.flow.merge(entry.clone());
         let rebound: IndexSet<Def> = self.bound[bound_from..].iter().copied().collect();
         if !self.flow.settled(&entry, &rebound) {
+            // The second walk reports again what the first did.
             self.checker.out.truncate(reported);
+            self.checker.dangled.truncate(dangled);
             self.visit_iteration(head, body);
         }
         let jumps = self.loops.pop().expect("pushed above");

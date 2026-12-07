@@ -1,0 +1,33 @@
+// `..base` of a type implementing `Drop` is refused when the base's type is
+// inferred from the literal, as it is when the base states it.
+
+affine struct Tok {
+    n: i32,
+    m: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+affine trait Mk with () {
+    fn mk() -> Self;
+}
+
+impl Mk for Tok {
+    fn mk() -> Tok {
+        return Tok { n: 0, m: 0 };
+    }
+}
+
+fn make<affine T: Mk>() -> T {
+    return T::mk();
+}
+
+export fn run() {
+    let b = Tok { ..make(), n: 1 };
+    builtin::drop(b);
+}
+
+__DATA__
+{"compile_error": ":28:21: error: `Tok` implements `Drop`, so `..base` cannot take fields from it"}

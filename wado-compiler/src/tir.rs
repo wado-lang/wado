@@ -991,10 +991,10 @@ impl MarkCell {
     const MOVES: u8 = 2;
     const WRITTEN: u8 = 4;
     const EXTENDED: u8 = 8;
-    const BOUND: u8 = 16 | 32;
     const BOUND_WHOLE: u8 = 16;
     const BOUND_THROUGH: u8 = 32;
-    const BOUND_HELD: u8 = 16 | 32;
+    const BOUND_HELD: u8 = Self::BOUND_WHOLE | Self::BOUND_THROUGH;
+    const BOUND: u8 = Self::BOUND_WHOLE | Self::BOUND_THROUGH;
     const VIA_REFERENCE: u8 = 64;
 
     fn unpack(bits: u8) -> ExprMarks {

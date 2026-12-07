@@ -66,7 +66,7 @@ pub(crate) fn mark_expr(expr: &mut TirExpr, facts: &Facts<'_>) {
 
 /// Whether `expr` names a place: a local, a capture or a global, whole or down
 /// a path of field reads.
-pub(crate) fn is_place(expr: &TirExpr) -> bool {
+fn is_place(expr: &TirExpr) -> bool {
     match &expr.kind {
         TirExprKind::Local { .. }
         | TirExprKind::Capture { .. }

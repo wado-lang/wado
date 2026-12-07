@@ -77,8 +77,8 @@ indexed element, and a `From` call that collapses. A `for` over an iterator
 becomes a `&mut` of its operand or a call of `into_iter`, then a `next` call each
 turn.
 
-The checks that judge what a body does never read what reify emits. They read
-the AST and the facts the walk recorded:
+When this proposal was written, the checks that judge what a body does never
+read what reify emits. They read the AST and the facts the walk recorded:
 
 | Check                                             | Where                    |
 | ------------------------------------------------- | ------------------------ |
@@ -1050,8 +1050,8 @@ The steps, in order:
     container and moves nowhere. A cast and a spread convert for free, so their
     operand takes the position the cast stands in. A borrow `&p` or `&mut p`
     references the place.
-  - Each TIR node gives its operands the mode `ownership::positions` gives the
-    source operand it stands for, in the order the source evaluates them. A
+  - Each TIR node gives its operands the mode the source operand it stands
+    for takes, in the order the source evaluates them (`tir_ownership`). A
     position with a stated type reborrows a `&mut` rather than moving it.
     TIR does not tell an annotated `let`, which reborrows, from an unannotated
     one, which moves the `&mut`; reify records the difference on the `let`.
@@ -1107,8 +1107,7 @@ The steps, in order:
 - [ ] Port the effect and purity checks to TIR.
 - [ ] Decide closure captures from the walk's record, and delete
   `CaptureWritesCollector`.
-- [ ] Delete what read a loop as sugar: `BodyFacts::walks_in_place`, and the
-  `Stmt::ForOf` arms of the checks.
+- [ ] Delete the `Stmt::ForOf` arms of the checks, which read a loop as sugar.
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
 

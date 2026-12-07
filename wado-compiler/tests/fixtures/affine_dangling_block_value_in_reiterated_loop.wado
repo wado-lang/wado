@@ -1,0 +1,35 @@
+// A loop whose first iteration changes the state is walked again, and the
+// dangling block value the first walk refused is refused by the second.
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn peek(_t: &Tok) {}
+
+export fn run() {
+    let keep = Tok { n: 0 };
+    let other = Tok { n: 1 };
+    let mut r: &Tok = &keep;
+    let mut i = 0;
+    loop {
+        let v = blk: {
+            let t = Tok { n: 2 };
+            &t
+        };
+        peek(v);
+        r = &other;
+        i += 1;
+        if i > 2 {
+            break;
+        }
+    }
+    peek(r);
+}
+
+__DATA__
+{"compile_error": ":20:17: error: the value of this labeled block refers into `t`, which dropped as its scope ended"}
