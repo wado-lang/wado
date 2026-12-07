@@ -2454,8 +2454,8 @@ pub struct FieldFacts {
     /// Every `(owner, field)` written only to `null`, after the value it held
     /// moved out: a read of it that does not trap reads the construction value.
     nulled: IndexSet<(TypeId, u32)>,
-    /// Per callee, what each field of its result that some call can see without
-    /// its body holds, every field among them one no assignment writes.
+    /// Per callee, each field of its result that holds an argument or a
+    /// constant, with what it holds; no assignment writes any of them.
     returned_fields: IndexMap<FuncId, Vec<(u32, Returned)>>,
     /// Per function, what every call of it passes.
     passed: IndexMap<FuncId, Passed>,
