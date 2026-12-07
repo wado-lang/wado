@@ -257,8 +257,8 @@ theorem zlibAt_blocks (data : ByteArray) (h2 : 2 ≤ data.size) (h : HdrOk data[
       · cases hz
         exact ⟨st, rfl, rfl⟩
 
-/-- The most output decoding `data` passes through: what `zlibAt` returns, or
-else 258 bytes per bit of input. -/
+/-- A bound on the output decoding `data` passes through: what `zlibAt`
+returns where it succeeds, or else 258 bytes per bit of input. -/
 def peak (data : ByteArray) : Nat :=
   match zlibAt data 0 with
   | .ok (out, _) => out.size
