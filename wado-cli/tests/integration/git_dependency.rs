@@ -1393,6 +1393,32 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         .success();
     assert!(checked_out("pkgs/far/pkgs/outer/vendor/deep"));
     assert!(checked_out("pkgs/greet/vendor/own"));
+
+    // Offline, a submodule the clone lacks is refused rather than cloned, though
+    // the user's configuration lets git reach its remote.
+    let own = entry.join("pkgs/greet/vendor/own");
+    let git_dir = Command::new("git")
+        .current_dir(&entry)
+        .args(["rev-parse", "--absolute-git-dir"])
+        .output()
+        .unwrap();
+    let git_dir = PathBuf::from(String::from_utf8(git_dir.stdout).unwrap().trim());
+    fs::remove_dir_all(git_dir.join("modules/pkgs/greet/vendor/own")).unwrap();
+    fs::remove_dir_all(&own).unwrap();
+    fs::create_dir(&own).unwrap();
+    fs::remove_dir_all(format!("{}.packages", entry.display())).unwrap();
+    let fetch = |flags: &[&str]| {
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .env("GIT_CONFIG_GLOBAL", &gitconfig)
+            .arg("fetch")
+            .args(flags)
+            .assert()
+    };
+    fetch(&["--offline"]).failure();
+    assert!(!checked_out("pkgs/greet/vendor/own"));
+    fetch(&[]).success();
+    assert!(checked_out("pkgs/greet/vendor/own"));
 }
 
 /// An inline `directory` is held to the rule a manifest's is: one climbing out

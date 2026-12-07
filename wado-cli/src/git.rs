@@ -480,13 +480,12 @@ fn submodule_update(cwd: &Path, args: &[&str]) -> Result<String, ProviderError> 
     };
     // What the clone holds checks out with no remote: git is let reach none,
     // and fails only where it would.
-    let local: Vec<&str> = ["-c", "protocol.allow=never"]
+    let local: Vec<&str> = init
         .into_iter()
-        .chain(init)
         .chain(["--no-fetch"])
         .chain(args.iter().copied())
         .collect();
-    run_git(Some(cwd), &local).map_err(|e| ProviderError::Offline {
+    run_git_unreaching(Some(cwd), &local).map_err(|e| ProviderError::Offline {
         message: format!("{offline}: {e}"),
     })
 }
@@ -682,7 +681,23 @@ fn run_git_remote(
 /// Run `git`, returning stdout on success. A missing `git` binary or a non-zero
 /// exit becomes a descriptive [`ProviderError`].
 fn run_git(cwd: Option<&Path>, args: &[&str]) -> Result<String, ProviderError> {
+    run_command(command(), cwd, args)
+}
+
+/// [`run_git`] with every transport refused, a local one included, whatever
+/// the user's configuration allows: `GIT_ALLOW_PROTOCOL` overrides each
+/// `protocol.<name>.allow`, which itself overrides `protocol.allow`.
+fn run_git_unreaching(cwd: Option<&Path>, args: &[&str]) -> Result<String, ProviderError> {
     let mut cmd = command();
+    cmd.env("GIT_ALLOW_PROTOCOL", "");
+    run_command(cmd, cwd, args)
+}
+
+fn run_command(
+    mut cmd: Command,
+    cwd: Option<&Path>,
+    args: &[&str],
+) -> Result<String, ProviderError> {
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
