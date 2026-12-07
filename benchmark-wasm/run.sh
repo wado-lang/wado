@@ -2,7 +2,7 @@
 # One benchmark's rows, each built the way its toolchain would ship it:
 # `bash run.sh <benchmark>`, where the directory `<benchmark>` holds
 # `<benchmark>.c`, `<benchmark>.rs`, `<benchmark>.wado`, and optionally
-# `<benchmark>_linear.wado`.
+# `<benchmark>_linear.wado`. Every Wasm row runs on wasmtime and again on Node.
 
 set -e
 
@@ -50,6 +50,15 @@ LINEAR="$b/${b}_linear.wado"
 if [ -f "$LINEAR" ]; then
     wado compile $WADO_FLAGS -o "$BUILD/${b}_wado_linear.wasm" "$LINEAR"
 fi
+# On Node, Wado runs as JS that jco transpiles the component to, and V8 has no
+# wide-arithmetic, so that build leaves it out.
+SUFFIXES=""
+[ -f "$LINEAR" ] && SUFFIXES="_linear"
+for s in "" $SUFFIXES; do
+    n="${b}_wado${s}_node"
+    wado compile $WADO_FLAGS -f no-wide-arithmetic -o "$BUILD/$n.wasm" "$b/$b$s.wado"
+    node ../tools/jco/transpile-released.mjs "$BUILD/$n.wasm" "$BUILD/$n" > /dev/null
+done
 
 echo "=== C (native) ==="
 "$BUILD/${b}_c"
@@ -64,4 +73,14 @@ $WASMTIME run $WASMTIME_FLAGS "$BUILD/${b}_wado.wasm"
 if [ -f "$LINEAR" ]; then
     echo "=== Wado (Wasm, LinearArray) ==="
     $WASMTIME run $WASMTIME_FLAGS "$BUILD/${b}_wado_linear.wasm"
+fi
+echo "=== C (Node) ==="
+node --no-warnings common/wasi.mjs "$BUILD/${b}_c.wasm"
+echo "=== Rust (Node) ==="
+node --no-warnings common/wasi.mjs "$BUILD/${b}_rs.wasm"
+echo "=== Wado (Node) ==="
+node common/jco.mjs "$BUILD/${b}_wado_node/${b}_wado_node.js"
+if [ -f "$LINEAR" ]; then
+    echo "=== Wado (Node, LinearArray) ==="
+    node common/jco.mjs "$BUILD/${b}_wado_linear_node/${b}_wado_linear_node.js"
 fi
