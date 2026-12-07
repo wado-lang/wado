@@ -345,11 +345,11 @@ fn "allocator_heap_past_2gib.wado/run"() with Stdout {
     let pages: i32;
     let small: i32;
     let $v_0: i32;
-    let $v_8: bool;
-    let $v_9: u32;
-    let $v_9_seen: bool;
-    let $v_10: bool;
+    let $v_9: bool;
+    let $v_10: u32;
     let $v_10_seen: bool;
+    let $v_11: bool;
+    let $v_11_seen: bool;
     let $cm_pair_7: i64;
     let new_repr: ref Array<u8>;
     pages = builtin::memory_size();
@@ -360,24 +360,24 @@ fn "allocator_heap_past_2gib.wado/run"() with Stdout {
         unreachable;
     }
     $v_0 = local.tee pages("mem/realloc"(0, 0, 8, 262144)) + 262144;
-    $v_8 = small <u pages;
-    $v_9_seen = 0;
+    $v_9 = small <u pages;
     $v_10_seen = 0;
-    if @unlikely((if $v_8 -> i32 {
-        $v_10 = $v_9 = $v_0; $v_9_seen = 1; $v_9 >u -2147483648;
-        $v_10_seen = 1;
-        $v_10;
+    $v_11_seen = 0;
+    if @unlikely((if $v_9 -> i32 {
+        $v_11 = $v_10 = $v_0; $v_10_seen = 1; $v_10 >u -2147483648;
+        $v_11_seen = 1;
+        $v_11;
     } else {
         0;
     }) == 0) {
         cold_path;
-        "allocator_heap_past_2gib.wado/run$cold3"(small, pages, small, pages, $v_8, $v_9, $v_9_seen, $v_10, $v_10_seen);
+        "allocator_heap_past_2gib.wado/run$cold3"(small, pages, small, pages, $v_9, $v_10, $v_10_seen, $v_11, $v_11_seen);
         unreachable;
     }
     builtin::memory_fill(pages, 90, 262144);
-    if @unlikely(local.tee $v_9_seen(builtin::load_i32(local.tee $v_8(local.tee small(pages + 262144) - 4))) != 1515870810) {
+    if @unlikely(local.tee $v_10_seen(builtin::load_i32(local.tee $v_9(local.tee small(pages + 262144) - 4))) != 1515870810) {
         cold_path;
-        "allocator_heap_past_2gib.wado/run$cold2$dae[size]"(pages, small, $v_8, $v_9_seen);
+        "allocator_heap_past_2gib.wado/run$cold2$dae[size]"(pages, small, $v_9, $v_10_seen);
         unreachable;
     }
     if @unlikely(local.tee small("mem/realloc"(0, 0, 8, 1024)) <u $v_0) {
@@ -636,9 +636,9 @@ fn "allocator_heap_past_2gib.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "allocator_heap_past_2gib.wado/run$cold0"(again, $v_28) with Stdout {
+fn "allocator_heap_past_2gib.wado/run$cold0"(again, $v_29) with Stdout {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$4432d2d1cbeba55c" { h0: again, h1: $v_28, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:25
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$4432d2d1cbeba55c,[i32,i32]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$4432d2d1cbeba55c" { h0: again, h1: $v_29, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:25
 condition: builtin::i32_load(again) == 7
 again: "), used: 108 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:25
 condition: builtin::i32_load(again) == 7
@@ -648,9 +648,9 @@ builtin::i32_load(again): "), used: 27 }, s2: struct.new "core:prelude/string.wa
     unreachable;
 }
 
-fn "allocator_heap_past_2gib.wado/run$cold1"(end, after, $v_23) with Stdout {
+fn "allocator_heap_past_2gib.wado/run$cold1"(end, after, $v_24) with Stdout {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$63ce689fede03d23,[i32,u32,u32]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$63ce689fede03d23" { h0: after, h1: $v_23, h2: end, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:20
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$63ce689fede03d23,[i32,u32,u32]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$63ce689fede03d23" { h0: after, h1: $v_24, h2: end, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:20
 condition: after as u32 >= end
 after: "), used: 98 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:20
 condition: after as u32 >= end
@@ -662,9 +662,9 @@ end: "), used: 6 }, s3: struct.new "core:prelude/string.wado//String" { repr: ar
     unreachable;
 }
 
-fn "allocator_heap_past_2gib.wado/run$cold2$dae[size]"(large, $v_17, $v_18, $v_19) with Stdout {
+fn "allocator_heap_past_2gib.wado/run$cold2$dae[size]"(large, $v_18, $v_19, $v_20) with Stdout {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$c48168488b44772a,[i32,i32,i32,i32,i32]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$c48168488b44772a" { h0: large, h1: 262144, h2: $v_17, h3: $v_18, h4: $v_19, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:17
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$c48168488b44772a,[i32,i32,i32,i32,i32]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$c48168488b44772a" { h0: large, h1: 262144, h2: $v_18, h3: $v_19, h4: $v_20, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:17
 condition: builtin::i32_load(large + size - 4) == 0x5A5A_5A5A
 large: "), used: 129 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:17
 condition: builtin::i32_load(large + size - 4) == 0x5A5A_5A5A
@@ -680,20 +680,20 @@ builtin::i32_load(large + size - 4): "), used: 38 }, s5: struct.new "core:prelud
     unreachable;
 }
 
-fn "allocator_heap_past_2gib.wado/run$cold3"(small, large, $v_5, $v_7, $v_8, $v_9, $v_9_seen, $v_10, $v_10_seen) with Stdout {
-    let $v_9_text: ref "core:prelude/string.wado//String";
+fn "allocator_heap_past_2gib.wado/run$cold3"(small, large, $v_6, $v_8, $v_9, $v_10, $v_10_seen, $v_11, $v_11_seen) with Stdout {
     let $v_10_text: ref "core:prelude/string.wado//String";
-    $v_9_text = (if $v_9_seen -> ref "core:prelude/string.wado//String" {
-        "core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$96693f35219525e8,[u32]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$96693f35219525e8" { h0: $v_9, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
-    } else {
-        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("<not evaluated>"), used: 15 };
-    });
+    let $v_11_text: ref "core:prelude/string.wado//String";
     $v_10_text = (if $v_10_seen -> ref "core:prelude/string.wado//String" {
-        "core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$ce9bda9252f81986,[bool]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$ce9bda9252f81986" { h0: $v_10, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
+        "core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$96693f35219525e8,[u32]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$96693f35219525e8" { h0: $v_10, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
     } else {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("<not evaluated>"), used: 15 };
     });
-    "core:rt/panic"(local.tee $v_9_text("core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$617ce4c966c08aa7,[i32,u32,i32,u32,bool,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$617ce4c966c08aa7" { h0: small, h1: $v_5, h2: large, h3: $v_7, h4: $v_8, h5: $v_9_text, h6: $v_10_text, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:15
+    $v_11_text = (if $v_11_seen -> ref "core:prelude/string.wado//String" {
+        "core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$ce9bda9252f81986,[bool]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$ce9bda9252f81986" { h0: $v_11, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
+    } else {
+        struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("<not evaluated>"), used: 15 };
+    });
+    "core:rt/panic"(local.tee $v_10_text("core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$617ce4c966c08aa7,[i32,u32,i32,u32,bool,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$617ce4c966c08aa7" { h0: small, h1: $v_6, h2: large, h3: $v_8, h4: $v_9, h5: $v_10_text, h6: $v_11_text, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:15
 condition: (small as u32) < large as u32 && end > 0x8000_0000
 small: "), used: 129 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:15
 condition: (small as u32) < large as u32 && end > 0x8000_0000
@@ -709,19 +709,19 @@ large as u32: "), used: 15 }, s4: struct.new "core:prelude/string.wado//String" 
 end: "), used: 6 }, r5: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 end: "), used: 6 }, s6: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 end > 0x8000_0000: "), used: 20 }, r6: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-end > 0x8000_0000: "), used: 20 }, s7: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r7: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $v_9_text.used);
+end > 0x8000_0000: "), used: 20 }, s7: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r7: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $v_10_text.used);
     unreachable;
 }
 
 fn "allocator_heap_past_2gib.wado/run$cold4"(pages, $v_0) with Stdout {
-    let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$59e16269228f9c88" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a 1 KiB allocation grew the memory"), used: 34 }, h1: $v_0, h2: pages, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:10: "), used: 61 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:10: "), used: 61 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
+    let $assert_message_2: ref "core:prelude/string.wado//String";
+    "core:rt/panic"(local.tee $assert_message_2("core:prelude/string.wado/core:prelude/string.wado/String::format<allocator_heap_past_2gib.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(struct.new "allocator_heap_past_2gib.wado//$tmpl$59e16269228f9c88" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a 1 KiB allocation grew the memory"), used: 34 }, h1: $v_0, h2: pages, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:10: "), used: 61 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at allocator_heap_past_2gib.wado:10: "), used: 61 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: builtin::memory_size() == pages
 builtin::memory_size(): "), used: 68 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: builtin::memory_size() == pages
 builtin::memory_size(): "), used: 68 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 pages: "), used: 8 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
-pages: "), used: 8 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+pages: "), used: 8 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $assert_message_2.used);
     unreachable;
 }
 
