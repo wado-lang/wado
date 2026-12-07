@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796613036005,
+  "lastUpdate": 1796614075778,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88629,6 +88629,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5cad0ce7019fa7cb1d72331871c882722741ef43"
         },
         "date": 1796613034772,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333532,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "82b999bd781f1e578b6f455d64baeb1aee4392e7",
+          "message": "Merge pull request #2929 from wado-lang/loam/lm-head\n\nperf(loam): round a quantized product's f16 weights without a range test",
+          "timestamp": "2026-12-07T11:51:08+09:00",
+          "tree_id": "89ccad904817e9c746a2739c010249c7ce49f6d6",
+          "url": "https://github.com/wado-lang/wado/commit/82b999bd781f1e578b6f455d64baeb1aee4392e7"
+        },
+        "date": 1796614074794,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
