@@ -460,5 +460,7 @@ the Lean decoder by a factor of three.
     - [x] Stored blocks
     - [x] `inflate_codes` and `inflate_fast`
     - [x] Dynamic tables
+    - [x] Fixed tables: `fixed_reaches` builds complete codes of section
+      3.2.6's lengths, which `litLa_lens` and `distLa_lens` state
   - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
