@@ -2123,7 +2123,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::is_char_boundary" = fn(ref Array<u8>, i32, i32, i32) -> bool;  // TypeId(661)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end" = fn(ref Array<u8>, i32, i32, i32) -> i32;  // TypeId(662)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(662)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked" = fn(ref Array<u8>, i32, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(663)
 
@@ -10324,19 +10324,19 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
     }
     view = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(text.repr, text.used);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(f, block -> ref "core:prelude/string.wado//StrSlice" {
-        $load_0 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end"(local.tee $load_3(view.repr), local.tee $load_4(view.start), local.tee $load_5(view.end), $load_0);
-        $v_2 = $load_5 - $load_4;
+        $load_0 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end"(local.tee $load_3(view.repr), local.tee $load_4(view.end), $load_0);
+        $v_2 = $load_4 - local.tee $load_5(view.start);
         if @unlikely(((0 <= $load_0) & ($load_0 <= $v_2)) == 0) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report0"(0, $load_0, $v_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:412"), used: 28 });
             unreachable;
         }
-        if @unlikely("core:prelude/string.wado/core:prelude/string.wado/StrSlice::is_char_boundary"($load_3, $load_4, $load_5, $load_0) == 0) {
+        if @unlikely("core:prelude/string.wado/core:prelude/string.wado/StrSlice::is_char_boundary"($load_3, $load_5, $load_4, $load_0) == 0) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$contract_report1"(1, view, $load_0, 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/format.wado:412"), used: 28 });
             unreachable;
         }
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]"($load_3, $load_4, $load_0);
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]"($load_3, $load_5, $load_0);
     });
 }
 
@@ -12000,8 +12000,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::is_char_boundary
     return "core:prelude/string.wado/boundary_at"($mv$self$repr, $mv$self$start, $mv$self$end - $mv$self$start, index);
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end"($mv$self$repr, $mv$self$start, $mv$self$end, char_count) {
-    return "core:prelude/string.wado/utf8_prefix_end"($mv$self$repr, $mv$self$start, $mv$self$end - $mv$self$start, char_count);
+fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end"($mv$self$repr, $mv$self$end, char_count) {
+    return "core:prelude/string.wado/utf8_prefix_end"($mv$self$repr, 0, $mv$self$end, char_count);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked"($mv$self$repr, $mv$self$start, start, end) {
@@ -12698,65 +12698,65 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$f94cef7611217bec,[core:prelude/option.wado/Option<u32>,[core:prelude/option.wado/Option<u32>,u8],core:prelude/option.wado/Option<u32>]>"(t) {
-    let $load_11: ref "core:prelude/string.wado//String";
+    let $load_10: ref "core:prelude/string.wado//String";
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_f94cef7611217bec_core_prelude_option_wado_Option_u32____fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $load_11 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$f94cef7611217bec^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $load_10 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$f94cef7611217bec^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$f94cef7611217bec,[core:prelude/option.wado/Option<u32>,u8]>::lit$sroa[self.index]"(1, local.tee $mv_arg_1(t.s0), t.r0, t.s1, t.r1, local.tee $load_11(t.s2), t.r2, t.s3, t.r3)).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($load_11.repr, $load_11.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$f94cef7611217bec,[core:prelude/option.wado/Option<u32>,u8]>::lit$sroa[self.index]"(1, local.tee $mv_arg_1(t.s0), t.r0, t.s1, t.r1, local.tee $load_10(t.s2), t.r2, t.s3, t.r3)).end - self_13.start + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($load_10.repr, $load_10.used);
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($mv_arg_1.repr, $mv_arg_1.used);
     };
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_11, self_13.repr, self_13.start, self_13.end);
-    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_f94cef7611217bec_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_11);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_10, self_13.repr, self_13.start, self_13.end);
+    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_f94cef7611217bec_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_10);
     "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$f94cef7611217bec"(t.h0, t.h1, t.h2, 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_f94cef7611217bec_core_prelude_option_wado_Option_u32____fmt_7_0);
     self_13 = "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$f94cef7611217bec,[core:prelude/option.wado/Option<u32>,u8]>::lit$sroa[self.index]"(1, t.s0, t.r0, t.s1, t.r1, t.s2, t.r2, t.s3, t.r3);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_11, self_13.repr, self_13.start, self_13.end);
-    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_f94cef7611217bec_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_11);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_10, self_13.repr, self_13.start, self_13.end);
+    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_f94cef7611217bec_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_10);
     "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$f94cef7611217bec"(t.h0, t.h1, t.h2, 1, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_f94cef7611217bec_core_prelude_option_wado_Option_u32____fmt_7_0);
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
     };
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_11, self_13.repr, self_13.start, self_13.end);
-    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_f94cef7611217bec_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_11);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_10, self_13.repr, self_13.start, self_13.end);
+    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_f94cef7611217bec_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_10);
     "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$f94cef7611217bec"(t.h0, t.h1, t.h2, 2, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_f94cef7611217bec_core_prelude_option_wado_Option_u32____fmt_7_0);
     self_13 = "cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$f94cef7611217bec^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_11, self_13.repr, self_13.start, self_13.end);
-    return $load_11;
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_10, self_13.repr, self_13.start, self_13.end);
+    return $load_10;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$9ee90b47256c34e4,[core:prelude/option.wado/Option<u32>,core:prelude/list.wado/List<core:prelude/option.wado/Option<u32>>,core:prelude/option.wado/Option<u32>]>"(t) {
-    let $load_11: ref "core:prelude/string.wado//String";
+    let $load_10: ref "core:prelude/string.wado//String";
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9ee90b47256c34e4_core_prelude_option_wado_Option_u32____fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $load_11 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$9ee90b47256c34e4^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $load_10 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$9ee90b47256c34e4^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$9ee90b47256c34e4,core:prelude/list.wado/List<core:prelude/option.wado/Option<u32>>>::lit$sroa[self.index]"(1, local.tee $mv_arg_1(t.s0), t.r0, t.s1, t.r1, local.tee $load_11(t.s2), t.r2, t.s3, t.r3)).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($load_11.repr, $load_11.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$9ee90b47256c34e4,core:prelude/list.wado/List<core:prelude/option.wado/Option<u32>>>::lit$sroa[self.index]"(1, local.tee $mv_arg_1(t.s0), t.r0, t.s1, t.r1, local.tee $load_10(t.s2), t.r2, t.s3, t.r3)).end - self_13.start + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($load_10.repr, $load_10.used);
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($mv_arg_1.repr, $mv_arg_1.used);
     };
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_11, self_13.repr, self_13.start, self_13.end);
-    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9ee90b47256c34e4_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_11);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_10, self_13.repr, self_13.start, self_13.end);
+    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9ee90b47256c34e4_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_10);
     "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$9ee90b47256c34e4"(t.h0, t.h1, t.h2, 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9ee90b47256c34e4_core_prelude_option_wado_Option_u32____fmt_7_0);
     self_13 = "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$9ee90b47256c34e4,core:prelude/list.wado/List<core:prelude/option.wado/Option<u32>>>::lit$sroa[self.index]"(1, t.s0, t.r0, t.s1, t.r1, t.s2, t.r2, t.s3, t.r3);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_11, self_13.repr, self_13.start, self_13.end);
-    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9ee90b47256c34e4_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_11);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_10, self_13.repr, self_13.start, self_13.end);
+    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9ee90b47256c34e4_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_10);
     "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$9ee90b47256c34e4"(t.h0, t.h1, t.h2, 1, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9ee90b47256c34e4_core_prelude_option_wado_Option_u32____fmt_7_0);
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
     };
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_11, self_13.repr, self_13.start, self_13.end);
-    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9ee90b47256c34e4_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_11);
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_10, self_13.repr, self_13.start, self_13.end);
+    $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9ee90b47256c34e4_core_prelude_option_wado_Option_u32____fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($load_10);
     "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$9ee90b47256c34e4"(t.h0, t.h1, t.h2, 2, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9ee90b47256c34e4_core_prelude_option_wado_Option_u32____fmt_7_0);
     self_13 = "cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$9ee90b47256c34e4^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_11, self_13.repr, self_13.start, self_13.end);
-    return $load_11;
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_10, self_13.repr, self_13.start, self_13.end);
+    return $load_10;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$cfbbdca5fa133829,[core:prelude/list.wado/List<[core:prelude/string.wado/String,u32]>]>"(t) {
@@ -12798,14 +12798,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$9bf487866a8ef300,[core:prelude/option.wado/Result<core:prelude/list.wado/List<sub/cm-catalog.wasm/Point>,core:prelude/string.wado/String>,core:prelude/option.wado/Result<core:prelude/list.wado/List<sub/cm-catalog.wasm/Point>,core:prelude/string.wado/String>,core:prelude/option.wado/Result<core:prelude/list.wado/List<sub/cm-catalog.wasm/Point>,core:prelude/string.wado/String>]>"(t) {
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9bf487866a8ef300_core_prelude_option_wado_Result_core_prelude_list_wado_List_sub_cm_catalog_wasm_Point__core_prelude_string_wado_String____fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$9bf487866a8ef300^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$9bf487866a8ef300^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_4: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
@@ -12833,14 +12833,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$e768b7eb55e80252,[core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>,core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>,core:prelude/option.wado/Option<core:prelude/list.wado/List<u8>>]>"(t) {
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_e768b7eb55e80252_core_prelude_option_wado_Option_core_prelude_list_wado_List_u8_____fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$e768b7eb55e80252^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$e768b7eb55e80252^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_4: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
@@ -12886,14 +12886,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$ef0e9d5c904815e7,[core:prelude/option.wado/Option<sub/cm-catalog.wasm/Point>,core:prelude/option.wado/Option<sub/cm-catalog.wasm/Point>,core:prelude/option.wado/Option<sub/cm-catalog.wasm/Point>]>"(t) {
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_ef0e9d5c904815e7_core_prelude_option_wado_Option_sub_cm_catalog_wasm_Point____fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$ef0e9d5c904815e7^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$ef0e9d5c904815e7^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_4: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
@@ -13060,12 +13060,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
     let out_3: ref "core:prelude/string.wado//String";
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_694476cf89bd12af_sub_cm_catalog_wasm_Status___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$694476cf89bd12af^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$694476cf89bd12af^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$694476cf89bd12af,core:prelude/list.wado/List<sub/cm-catalog.wasm/Status>>::lit$sroa[self.index]"(2, local.tee $mv_arg_1(t.s0), t.r0, t.s1, t.r1, t.s2, t.r2, t.s3, t.r3)).end - self_13.start + 16)), used: 0 };
+    }.end + 16)) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$694476cf89bd12af,core:prelude/list.wado/List<sub/cm-catalog.wasm/Status>>::lit$sroa[self.index]"(2, local.tee $mv_arg_1(t.s0), t.r0, t.s1, t.r1, t.s2, t.r2, t.s3, t.r3)).end - self_13.start + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($mv_arg_1.repr, $mv_arg_1.used);
     };
@@ -13090,14 +13090,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$1a480d0421bab6b3,[sub/cm-catalog.wasm/Status,core:prelude/option.wado/Option<sub/cm-catalog.wasm/Status>,core:prelude/option.wado/Option<sub/cm-catalog.wasm/Status>,core:prelude/option.wado/Option<sub/cm-catalog.wasm/Status>]>"(t) {
     let self_15: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_1a480d0421bab6b3_sub_cm_catalog_wasm_Status___fmt_8_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((((local.tee self_15("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$1a480d0421bab6b3^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_15.start) + (local.tee self_15("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$1a480d0421bab6b3,sub/cm-catalog.wasm/Status>::lit$sroa[self.index]"(0, t)).end - self_15.start + 16)) + (local.tee self_15(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((((local.tee self_15("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$1a480d0421bab6b3^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_15.start) + (local.tee self_15("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$1a480d0421bab6b3,sub/cm-catalog.wasm/Status>::lit$sroa[self.index]"(0, t)).end - self_15.start + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_15.start + 16)) + (local.tee self_15(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_15.start + 16)) + (local.tee self_15(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s3).repr, $mv_arg_1.used);
-    }).end - self_15.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_15 = "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$1a480d0421bab6b3,sub/cm-catalog.wasm/Status>::lit$sroa[self.index]"(0, t);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_15.repr, self_15.start, self_15.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_1a480d0421bab6b3_sub_cm_catalog_wasm_Status___fmt_8_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
@@ -13127,85 +13127,85 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$9818b6b739b9afa0,[sub/cm-catalog.wasm/Status,sub/cm-catalog.wasm/Status]>"(t) {
-    let $load_18: ref "sub/cm-catalog.wasm//Status";
-    let $load_19: ref "sub/cm-catalog.wasm//Status";
+    let $load_16: ref "sub/cm-catalog.wasm//Status";
+    let $load_17: ref "sub/cm-catalog.wasm//Status";
     let self_11: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9818b6b739b9afa0_sub_cm_catalog_wasm_Status___fmt_8_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((local.tee self_11("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$9818b6b739b9afa0^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_11.start) + (local.tee self_11(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((local.tee self_11("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$9818b6b739b9afa0^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_11.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_11.start + 16)) + (local.tee self_11(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_11.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_11 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_3: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_3(t.s0).repr, $mv_arg_3.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_11.repr, self_11.start, self_11.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9818b6b739b9afa0_sub_cm_catalog_wasm_Status___fmt_8_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
-    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$9818b6b739b9afa0$sroa[f.buf]"(local.tee $load_18(t.h0), local.tee $load_19(t.h1), 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9818b6b739b9afa0_sub_cm_catalog_wasm_Status___fmt_8_0.buf);
+    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$9818b6b739b9afa0$sroa[f.buf]"(local.tee $load_16(t.h0), local.tee $load_17(t.h1), 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9818b6b739b9afa0_sub_cm_catalog_wasm_Status___fmt_8_0.buf);
     self_11 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_3(t.s1).repr, $mv_arg_3.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_11.repr, self_11.start, self_11.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9818b6b739b9afa0_sub_cm_catalog_wasm_Status___fmt_8_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
-    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$9818b6b739b9afa0$sroa[f.buf]"($load_18, $load_19, 1, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9818b6b739b9afa0_sub_cm_catalog_wasm_Status___fmt_8_0.buf);
+    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$9818b6b739b9afa0$sroa[f.buf]"($load_16, $load_17, 1, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9818b6b739b9afa0_sub_cm_catalog_wasm_Status___fmt_8_0.buf);
     self_11 = "cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$9818b6b739b9afa0^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_11.repr, self_11.start, self_11.end);
     return $mv_arg_1;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$c4acc55abc600249,[sub/cm-catalog.wasm/Perms,sub/cm-catalog.wasm/Perms,sub/cm-catalog.wasm/Perms,sub/cm-catalog.wasm/Perms,sub/cm-catalog.wasm/Perms]>"(t) {
-    let $load_33: u32;
-    let $load_34: u32;
-    let $load_35: u32;
-    let $load_36: u32;
-    let $load_37: u32;
+    let $load_28: u32;
+    let $load_29: u32;
+    let $load_30: u32;
+    let $load_31: u32;
+    let $load_32: u32;
     let self_17: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((((local.tee self_17("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$c4acc55abc600249^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_17.start) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((((local.tee self_17("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$c4acc55abc600249^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_17.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s3).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s4).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_17 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_6: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_6(t.s0).repr, $mv_arg_6.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_17.repr, self_17.start, self_17.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
-    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$c4acc55abc600249$sroa[f.buf]"(local.tee $load_33(t.h0), local.tee $load_34(t.h1), local.tee $load_35(t.h2), local.tee $load_36(t.h3), local.tee $load_37(t.h4), 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0.buf);
+    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$c4acc55abc600249$sroa[f.buf]"(local.tee $load_28(t.h0), local.tee $load_29(t.h1), local.tee $load_30(t.h2), local.tee $load_31(t.h3), local.tee $load_32(t.h4), 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0.buf);
     self_17 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_6(t.s1).repr, $mv_arg_6.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_17.repr, self_17.start, self_17.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
-    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$c4acc55abc600249$sroa[f.buf]"($load_33, $load_34, $load_35, $load_36, $load_37, 1, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0.buf);
+    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$c4acc55abc600249$sroa[f.buf]"($load_28, $load_29, $load_30, $load_31, $load_32, 1, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0.buf);
     self_17 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_6(t.s2).repr, $mv_arg_6.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_17.repr, self_17.start, self_17.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
-    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$c4acc55abc600249$sroa[f.buf]"($load_33, $load_34, $load_35, $load_36, $load_37, 2, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0.buf);
+    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$c4acc55abc600249$sroa[f.buf]"($load_28, $load_29, $load_30, $load_31, $load_32, 2, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0.buf);
     self_17 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_6(t.s3).repr, $mv_arg_6.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_17.repr, self_17.start, self_17.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
-    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$c4acc55abc600249$sroa[f.buf]"($load_33, $load_34, $load_35, $load_36, $load_37, 3, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0.buf);
+    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$c4acc55abc600249$sroa[f.buf]"($load_28, $load_29, $load_30, $load_31, $load_32, 3, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0.buf);
     self_17 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_6(t.s4).repr, $mv_arg_6.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_17.repr, self_17.start, self_17.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
-    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$c4acc55abc600249$sroa[f.buf]"($load_33, $load_34, $load_35, $load_36, $load_37, 4, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0.buf);
+    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$c4acc55abc600249$sroa[f.buf]"($load_28, $load_29, $load_30, $load_31, $load_32, 4, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_c4acc55abc600249_sub_cm_catalog_wasm_Perms___fmt_9_0.buf);
     self_17 = "cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$c4acc55abc600249^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_17.repr, self_17.start, self_17.end);
     return $mv_arg_1;
@@ -13214,14 +13214,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$4fff591dfbe90aa5,[sub/cm-catalog.wasm/Mixed,sub/cm-catalog.wasm/Mixed,sub/cm-catalog.wasm/Mixed]>"(t) {
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_4fff591dfbe90aa5_sub_cm_catalog_wasm_Mixed___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$4fff591dfbe90aa5^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$4fff591dfbe90aa5^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_4: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
@@ -13249,12 +13249,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$2729e0d54ce41183,[sub/cm-catalog.wasm/Shape,sub/cm-catalog.wasm/Shape]>"(t) {
     let self_11: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_2729e0d54ce41183_sub_cm_catalog_wasm_Shape___fmt_8_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((local.tee self_11("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$2729e0d54ce41183^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_11.start) + (local.tee self_11(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((local.tee self_11("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$2729e0d54ce41183^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_11.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_11.start + 16)) + (local.tee self_11(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_11.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_11 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_3: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_3(t.s0).repr, $mv_arg_3.used);
@@ -13276,14 +13276,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$9e3f08c07cd1ca21,[sub/cm-catalog.wasm/Shape,sub/cm-catalog.wasm/Shape,sub/cm-catalog.wasm/Shape]>"(t) {
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_9e3f08c07cd1ca21_sub_cm_catalog_wasm_Shape___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$9e3f08c07cd1ca21^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$9e3f08c07cd1ca21^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_4: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
@@ -13347,14 +13347,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$fa9c207abd38f076,[core:prelude/option.wado/Result<f32,u32>,core:prelude/option.wado/Result<f32,u32>,core:prelude/option.wado/Result<f32,u32>]>"(t) {
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_fa9c207abd38f076_core_prelude_option_wado_Result_f32_u32____fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$fa9c207abd38f076^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$fa9c207abd38f076^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_4: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
@@ -13382,14 +13382,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$dd22068ddc0088f1,[core:prelude/option.wado/Result<u32,core:prelude/string.wado/String>,core:prelude/option.wado/Result<u32,core:prelude/string.wado/String>,core:prelude/option.wado/Result<u32,core:prelude/string.wado/String>]>"(t) {
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_dd22068ddc0088f1_core_prelude_option_wado_Result_u32_core_prelude_string_wado_String____fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$dd22068ddc0088f1^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$dd22068ddc0088f1^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_4: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
@@ -13435,14 +13435,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$73d4b9b5e62d6b07,[core:prelude/option.wado/Option<core:prelude/string.wado/String>,core:prelude/option.wado/Option<core:prelude/string.wado/String>,core:prelude/option.wado/Option<core:prelude/string.wado/String>]>"(t) {
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_73d4b9b5e62d6b07_core_prelude_option_wado_Option_core_prelude_string_wado_String____fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$73d4b9b5e62d6b07^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$73d4b9b5e62d6b07^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_4: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
@@ -13488,14 +13488,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$98ddf1da934a30f1,[core:prelude/option.wado/Option<u32>,core:prelude/option.wado/Option<u32>,core:prelude/option.wado/Option<u32>]>"(t) {
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_98ddf1da934a30f1_core_prelude_option_wado_Option_u32____fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$98ddf1da934a30f1^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$98ddf1da934a30f1^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_4: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
@@ -13560,12 +13560,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
     let out_3: ref "core:prelude/string.wado//String";
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_3039942a1e5eb568_sub_cm_catalog_wasm_Meters___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$3039942a1e5eb568^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$3039942a1e5eb568^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_13.start + 16)) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$3039942a1e5eb568,f64>::lit$sroa[self.index]"(2, local.tee $mv_arg_1(t.s0), t.r0, t.s1, t.r1, t.s2, t.r2, t.s3, t.r3)).end - self_13.start + 16)), used: 0 };
+    }.end + 16)) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<cm_component_import_catalog.wado/$tmpl$3039942a1e5eb568,f64>::lit$sroa[self.index]"(2, local.tee $mv_arg_1(t.s0), t.r0, t.s1, t.r1, t.s2, t.r2, t.s3, t.r3)).end - self_13.start + 16)), used: 0 };
     self_13 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($mv_arg_1.repr, $mv_arg_1.used);
     };
@@ -13590,12 +13590,12 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$3c65e93d4890151b,[sub/cm-catalog.wasm/Meters,sub/cm-catalog.wasm/Meters]>"(t) {
     let self_11: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_3c65e93d4890151b_sub_cm_catalog_wasm_Meters___fmt_8_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((local.tee self_11("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$3c65e93d4890151b^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_11.start) + (local.tee self_11(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((local.tee self_11("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$3c65e93d4890151b^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_11.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_11.start + 16)) + (local.tee self_11(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_11.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_11 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_3: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_3(t.s0).repr, $mv_arg_3.used);
@@ -13615,29 +13615,29 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_componen
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<cm_component_import_catalog.wado/$tmpl$ed154fa252b03cf0,[sub/cm-catalog.wasm/Color,sub/cm-catalog.wasm/Color]>"(t) {
-    let $load_18: "sub/cm-catalog.wasm//enum:Color";
-    let $load_19: "sub/cm-catalog.wasm//enum:Color";
+    let $load_16: "sub/cm-catalog.wasm//enum:Color";
+    let $load_17: "sub/cm-catalog.wasm//enum:Color";
     let self_11: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_ed154fa252b03cf0_sub_cm_catalog_wasm_Color___fmt_8_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((local.tee self_11("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$ed154fa252b03cf0^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_11.start) + (local.tee self_11(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((local.tee self_11("cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$ed154fa252b03cf0^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_11.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_11.start + 16)) + (local.tee self_11(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_11.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_11 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_3: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_3(t.s0).repr, $mv_arg_3.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_11.repr, self_11.start, self_11.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_ed154fa252b03cf0_sub_cm_catalog_wasm_Color___fmt_8_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
-    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$ed154fa252b03cf0$sroa[f.buf]"(local.tee $load_18(t.h0), local.tee $load_19(t.h1), 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_ed154fa252b03cf0_sub_cm_catalog_wasm_Color___fmt_8_0.buf);
+    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$ed154fa252b03cf0$sroa[f.buf]"(local.tee $load_16(t.h0), local.tee $load_17(t.h1), 0, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_ed154fa252b03cf0_sub_cm_catalog_wasm_Color___fmt_8_0.buf);
     self_11 = block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_3(t.s1).repr, $mv_arg_3.used);
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_11.repr, self_11.start, self_11.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_ed154fa252b03cf0_sub_cm_catalog_wasm_Color___fmt_8_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
-    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$ed154fa252b03cf0$sroa[f.buf]"($load_18, $load_19, 1, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_ed154fa252b03cf0_sub_cm_catalog_wasm_Color___fmt_8_0.buf);
+    "cm_component_import_catalog.wado/$hole_fmt$cm_component_import_catalog.wado/$tmpl$ed154fa252b03cf0$sroa[f.buf]"($load_16, $load_17, 1, $temp_inline_core_prelude_reflect_wado_TemplateHole_cm_component_import_catalog_wado__tmpl_ed154fa252b03cf0_sub_cm_catalog_wasm_Color___fmt_8_0.buf);
     self_11 = "cm_component_import_catalog.wado/cm_component_import_catalog.wado/$tmpl$ed154fa252b03cf0^core:prelude/reflect.wado/ReflectTemplate::tail"(t);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_11.repr, self_11.start, self_11.end);
     return $mv_arg_1;
@@ -14018,11 +14018,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     let out_3: ref "core:prelude/string.wado//String";
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_core_prelude_list_wado__tmpl_59e16269228f9c88_core_prelude_string_wado_String___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("core:prelude/list.wado/core:prelude/list.wado/$tmpl$59e16269228f9c88^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$59e16269228f9c88,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, local.tee $load_2(t.s0), local.tee $load_3(t.r0), local.tee $load_4(t.s1), local.tee $load_5(t.r1), local.tee $load_6(t.s2), local.tee $load_7(t.r2), local.tee $load_8(t.s3), local.tee $load_9(t.r3))).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("core:prelude/list.wado/core:prelude/list.wado/$tmpl$59e16269228f9c88^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$59e16269228f9c88,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, local.tee $load_2(t.s0), local.tee $load_3(t.r0), local.tee $load_4(t.s1), local.tee $load_5(t.r1), local.tee $load_6(t.s2), local.tee $load_7(t.r2), local.tee $load_8(t.s3), local.tee $load_9(t.r3))).end - self_13.start + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($load_4.repr, $load_4.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($load_6.repr, $load_6.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/list.wado/$tmpl$59e16269228f9c88,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, $load_2, $load_3, $load_4, $load_5, $load_6, $load_7, $load_8, $load_9);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(out_3, self_13.repr, self_13.start, self_13.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_core_prelude_list_wado__tmpl_59e16269228f9c88_core_prelude_string_wado_String___fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(out_3);
@@ -14056,11 +14056,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     let out_3: ref "core:prelude/string.wado//String";
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_core_prelude_string_wado__tmpl_59e16269228f9c88_core_prelude_string_wado_String___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("core:prelude/string.wado/core:prelude/string.wado/$tmpl$59e16269228f9c88^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$59e16269228f9c88,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, local.tee $load_2(t.s0), local.tee $load_3(t.r0), local.tee $load_4(t.s1), local.tee $load_5(t.r1), local.tee $load_6(t.s2), local.tee $load_7(t.r2), local.tee $load_8(t.s3), local.tee $load_9(t.r3))).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("core:prelude/string.wado/core:prelude/string.wado/$tmpl$59e16269228f9c88^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$59e16269228f9c88,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, local.tee $load_2(t.s0), local.tee $load_3(t.r0), local.tee $load_4(t.s1), local.tee $load_5(t.r1), local.tee $load_6(t.s2), local.tee $load_7(t.r2), local.tee $load_8(t.s3), local.tee $load_9(t.r3))).end - self_13.start + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($load_4.repr, $load_4.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($load_6.repr, $load_6.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$59e16269228f9c88,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, $load_2, $load_3, $load_4, $load_5, $load_6, $load_7, $load_8, $load_9);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(out_3, self_13.repr, self_13.start, self_13.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_core_prelude_string_wado__tmpl_59e16269228f9c88_core_prelude_string_wado_String___fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(out_3);
@@ -14511,7 +14511,7 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/R
 }
 
 fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(self, is_negative, alt_prefix, digit_count) {
-    let $load_6: i32;
+    let $load_5: i32;
     let prefix: ref "core:prelude/string.wado//StrSlice";
     let sign_len: i32;
     let prefix_len: i32;
@@ -14521,16 +14521,16 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
     } else {
         self.sign_plus;
     }), 1, 0);
-    prefix_len = select i32(self.alternate, prefix.end - prefix.start, 0);
+    prefix_len = select i32(self.alternate, prefix.end, 0);
     sign_len = (sign_len + prefix_len) + digit_count;
-    if (local.tee $load_6(self.width) <= 0) | (sign_len >= $load_6) {
+    if (local.tee $load_5(self.width) <= 0) | (sign_len >= $load_5) {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(self.buf, prefix.repr, prefix.start, prefix.end);
         }
         return "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self.buf, digit_count);
     }
-    sign_len = $load_6 - sign_len;
+    sign_len = $load_5 - sign_len;
     if self.zero_pad {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
@@ -14539,7 +14539,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, 48, sign_len);
         return "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(self.buf, digit_count);
     }
-    if local.tee $load_6(self.align) == 0 {
+    if local.tee $load_5(self.align) == 0 {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(self.buf, prefix.repr, prefix.start, prefix.end);
@@ -14547,10 +14547,10 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_wri
         is_negative = "core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit"(local.tee alt_prefix(self.buf), digit_count);
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(alt_prefix, self.fill, sign_len);
         return is_negative;
-    } else if $load_6 == 1 {
-        $load_6 = sign_len / 2;
-        sign_len = sign_len - $load_6;
-        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, self.fill, $load_6);
+    } else if $load_5 == 1 {
+        $load_5 = sign_len / 2;
+        sign_len = sign_len - $load_5;
+        "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(self.buf, self.fill, $load_5);
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_sign"(self.sign_plus, self.buf, is_negative);
         if prefix_len > 0 {
             "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(self.buf, prefix.repr, prefix.start, prefix.end);
@@ -14688,18 +14688,18 @@ fn "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:pre
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:collections/hashmap.wado/$tmpl$5b439b523e585149,[core:prelude/string.wado/String,core:prelude/string.wado/String,i32,i32,i32]>"(t) {
     let self_17: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_core_collections_hashmap_wado__tmpl_5b439b523e585149_core_prelude_string_wado_String___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((((local.tee self_17("core:collections/hashmap.wado/core:collections/hashmap.wado/$tmpl$5b439b523e585149^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_17.start) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((((local.tee self_17("core:collections/hashmap.wado/core:collections/hashmap.wado/$tmpl$5b439b523e585149^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_17.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s3).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s4).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_17 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_6: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_6(t.s0).repr, $mv_arg_6.used);
@@ -14755,14 +14755,14 @@ fn "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/C
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/string.wado/$tmpl$b145b32c9a586330,[core:prelude/string.wado/String,i32,bool,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(t) {
     let self_17: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_core_prelude_string_wado__tmpl_b145b32c9a586330_core_prelude_string_wado_String___fmt_9_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((((local.tee self_17("core:prelude/string.wado/core:prelude/string.wado/$tmpl$b145b32c9a586330^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_17.start) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((((local.tee self_17("core:prelude/string.wado/core:prelude/string.wado/$tmpl$b145b32c9a586330^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_17.start) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s0).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)) + (local.tee self_17("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$b145b32c9a586330,i32>::lit$sroa[self.index]"(1, t)).end - self_17.start + 16)) + (local.tee self_17("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$b145b32c9a586330,bool>::lit$sroa[self.index]"(2, t)).end - self_17.start + 16)) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (local.tee self_17("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$b145b32c9a586330,i32>::lit$sroa[self.index]"(1, t)).end - self_17.start + 16)) + (local.tee self_17("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$b145b32c9a586330,bool>::lit$sroa[self.index]"(2, t)).end - self_17.start + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s3).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)) + (local.tee self_17(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s4).repr, $mv_arg_1.used);
-    }).end - self_17.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_17 = block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_4: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_4(t.s0).repr, $mv_arg_4.used);
@@ -14834,14 +14834,14 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/string.wado/$tmpl$afdf3efc359fee73,[core:prelude/string.wado/String,i32,i32,i32]>"(t) {
     let self_15: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_core_prelude_string_wado__tmpl_afdf3efc359fee73_core_prelude_string_wado_String___fmt_8_0: ref null "core:prelude/format.wado//Formatter";
-    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((((local.tee self_15("core:prelude/string.wado/core:prelude/string.wado/$tmpl$afdf3efc359fee73^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_15.start) + (local.tee self_15("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$afdf3efc359fee73,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, t)).end - self_15.start + 16)) + (local.tee self_15(block -> ref "core:prelude/string.wado//StrSlice" {
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(((((local.tee self_15("core:prelude/string.wado/core:prelude/string.wado/$tmpl$afdf3efc359fee73^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_15.start) + (local.tee self_15("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$afdf3efc359fee73,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, t)).end - self_15.start + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s1).repr, $mv_arg_1.used);
-    }).end - self_15.start + 16)) + (local.tee self_15(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s2).repr, $mv_arg_1.used);
-    }).end - self_15.start + 16)) + (local.tee self_15(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(local.tee $mv_arg_1(t.s3).repr, $mv_arg_1.used);
-    }).end - self_15.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_15 = "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/string.wado/$tmpl$afdf3efc359fee73,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, t);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($mv_arg_1, self_15.repr, self_15.start, self_15.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_core_prelude_string_wado__tmpl_afdf3efc359fee73_core_prelude_string_wado_String___fmt_8_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"($mv_arg_1);
@@ -14906,11 +14906,11 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelud
     let out_3: ref "core:prelude/string.wado//String";
     let self_13: ref "core:prelude/string.wado//StrSlice";
     let $temp_inline_core_prelude_reflect_wado_TemplateHole_core_prelude_slice_wado__tmpl_59e16269228f9c88_core_prelude_string_wado_String___fmt_7_0: ref null "core:prelude/format.wado//Formatter";
-    out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("core:prelude/slice.wado/core:prelude/slice.wado/$tmpl$59e16269228f9c88^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/slice.wado/$tmpl$59e16269228f9c88,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, local.tee $load_2(t.s0), local.tee $load_3(t.r0), local.tee $load_4(t.s1), local.tee $load_5(t.r1), local.tee $load_6(t.s2), local.tee $load_7(t.r2), local.tee $load_8(t.s3), local.tee $load_9(t.r3))).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    out_3 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>((((local.tee self_13("core:prelude/slice.wado/core:prelude/slice.wado/$tmpl$59e16269228f9c88^core:prelude/reflect.wado/ReflectTemplate::tail"(t)).end - self_13.start) + (local.tee self_13("core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/slice.wado/$tmpl$59e16269228f9c88,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, local.tee $load_2(t.s0), local.tee $load_3(t.r0), local.tee $load_4(t.s1), local.tee $load_5(t.r1), local.tee $load_6(t.s2), local.tee $load_7(t.r2), local.tee $load_8(t.s3), local.tee $load_9(t.r3))).end - self_13.start + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($load_4.repr, $load_4.used);
-    }).end - self_13.start + 16)) + (local.tee self_13(block -> ref "core:prelude/string.wado//StrSlice" {
+    }.end + 16)) + (block -> ref "core:prelude/string.wado//StrSlice" {
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"($load_6.repr, $load_6.used);
-    }).end - self_13.start + 16)), used: 0 };
+    }.end + 16)), used: 0 };
     self_13 = "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/slice.wado/$tmpl$59e16269228f9c88,core:prelude/string.wado/String>::lit$sroa[self.index]"(0, $load_2, $load_3, $load_4, $load_5, $load_6, $load_7, $load_8, $load_9);
     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(out_3, self_13.repr, self_13.start, self_13.end);
     $temp_inline_core_prelude_reflect_wado_TemplateHole_core_prelude_slice_wado__tmpl_59e16269228f9c88_core_prelude_string_wado_String___fmt_7_0 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::new"(out_3);
