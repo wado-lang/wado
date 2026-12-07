@@ -1731,13 +1731,13 @@ impl<'a> Builder<'a> {
         );
         // The callee built the object, so the frame owns it as it owns a literal.
         self.owned_pointees.insert(recv);
-        for &(field, held) in facts.returned_fields(*func_id) {
+        for (field, held) in facts.returned_fields(*func_id) {
             let value = match held {
-                Returned::Arg(position) => self.walked_value(args[position].expr),
-                Returned::Int(value, ty) => Some(self.pool.int_typed(value, ty)),
+                Returned::Arg(position) => self.walked_value(args[*position].expr),
+                Returned::Const(kind) => Some(reintern_const(&mut self.pool, kind.clone())),
             };
             if let Some(value) = value {
-                self.immutable_fields.insert((recv, field), value);
+                self.immutable_fields.insert((recv, *field), value);
             }
         }
     }
@@ -2434,12 +2434,12 @@ pub struct ParamField {
 }
 
 /// What a field of a callee's result holds, whoever calls it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Returned {
     /// The argument at this parameter position.
     Arg(usize),
-    /// This integer constant, of this type.
-    Int(u64, TypeId),
+    /// This constant, one [`ValueKind::is_operand_constant`] admits.
+    Const(ValueKind),
 }
 
 /// What the whole package says of struct fields, which no one body can: the

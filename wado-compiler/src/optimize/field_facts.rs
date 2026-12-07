@@ -1,7 +1,7 @@
 //! What the whole package says of struct fields ([`FieldFacts`]): the fields no
 //! assignment writes, which keep their construction value for life, and, per
-//! function, the fields of its result that hold an argument it was passed or an
-//! integer constant, which a caller reads without inlining it.
+//! function, the fields of its result that hold an argument it was passed or a
+//! constant, which a caller reads without inlining it.
 //!
 //! Every write of a field is an `Assign` to a `FieldAccess` by the time the NIR
 //! exists: lowering spells a write of a whole in-place aggregate field by field,
@@ -281,8 +281,8 @@ fn operand_type(body: &Body, op: Operand) -> TypeId {
     }
 }
 
-/// The fields of `f`'s result that hold one of its arguments or an integer
-/// constant: those every `return` builds a struct literal with, from the same
+/// The fields of `f`'s result that hold one of its arguments or a constant:
+/// those every `return` builds a struct literal with, from the same
 /// parameter no assignment changes or the same constant, and no assignment
 /// anywhere writes. `None` where there are none.
 fn returned_fields(
@@ -323,8 +323,7 @@ fn returned_fields(
                 let held = match bindings.param_position(body, &f.params, field.value) {
                     Some(position) => Returned::Arg(position),
                     None => {
-                        let (value, ty) = bindings.int(body, field.value)?;
-                        Returned::Int(value, ty)
+                        Returned::Const(bindings.field_constant(body, type_table, field.value)?)
                     }
                 };
                 Some((field.field_index, held))
@@ -532,6 +531,25 @@ impl Bindings {
         }
     }
 
+    /// The constant a field built from `op` holds, one an operand may carry.
+    /// [`Self::source`] looks through a reference, and a field built from one
+    /// holds the reference, not the constant behind it.
+    fn field_constant(
+        &self,
+        body: &Body,
+        type_table: &TypeTable,
+        op: Operand,
+    ) -> Option<ValueKind> {
+        if matches!(
+            type_table.get_pruned(operand_type(body, op)),
+            Some(ResolvedType::Ref(_) | ResolvedType::MutRef(_))
+        ) {
+            return None;
+        }
+        let kind = body.values.kind(self.source(body, op).as_value()?);
+        kind.is_operand_constant().then(|| kind.clone())
+    }
+
     /// The operand an immutable `field` of the object `op` evaluates to was
     /// built with: a struct literal's field, or the argument a call's result
     /// holds there.
@@ -548,7 +566,7 @@ impl Bindings {
             .into_iter()
             .find_map(|(f, held)| match held {
                 Held::Operand(op) if f == field => Some(op),
-                Held::Operand(_) | Held::Int(..) => None,
+                Held::Operand(_) | Held::Const(_) => None,
             })
     }
 
@@ -594,12 +612,14 @@ impl Bindings {
         let owner = body.exprs[object].type_id;
         let mut out = Vec::new();
         for (field, held) in held_fields(body, type_table, facts, object) {
-            let int = match held {
-                Held::Int(value, ty) => Some((value, ty)),
-                Held::Operand(op) => self.int(body, op),
+            let constant = match &held {
+                Held::Const(kind) => Some(kind.clone()),
+                Held::Operand(op) => self.field_constant(body, type_table, *op),
             };
-            if let Some((value, ty)) = int {
-                if facts.is_immutable(type_table, owner, field) {
+            if let Some(constant) = constant {
+                if let ValueKind::Int(value, ty) = constant
+                    && facts.is_immutable(type_table, owner, field)
+                {
                     out.push((vec![field], value, ty));
                 }
             } else if depth > 0
@@ -630,10 +650,9 @@ impl Bindings {
 }
 
 /// What a field of an object holds as built.
-#[derive(Clone, Copy)]
 enum Held {
     Operand(Operand),
-    Int(u64, TypeId),
+    Const(ValueKind),
 }
 
 /// The fields `object`, a struct literal or a summarized call, holds as built,
@@ -656,9 +675,9 @@ fn held_fields(
         ExprKind::Call { func_id, args, .. } => facts
             .returned_fields(*func_id)
             .iter()
-            .map(|&(f, held)| match held {
-                Returned::Arg(position) => (f, Held::Operand(args[position].expr)),
-                Returned::Int(value, ty) => (f, Held::Int(value, ty)),
+            .map(|(f, held)| match held {
+                Returned::Arg(position) => (*f, Held::Operand(args[*position].expr)),
+                Returned::Const(kind) => (*f, Held::Const(kind.clone())),
             })
             .collect(),
         _ => unreachable!("`object` returns a struct literal or a summarized call"),
