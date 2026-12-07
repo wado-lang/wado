@@ -546,9 +546,10 @@ theorem seek_setTabs (st : St) (data : ByteArray) (p b : Nat) (la wr : Array UIn
     ({ withArrs (seek st data p b) la wr with
         lencode_off := Int32.ofNat 0, lenbits := lb, distcode_off := dO, distbits := db } : St) = seek (setTabs st la wr lb dO db) data p b := rfl
 
-theorem seek_seek_setTabs (st : St) (data : ByteArray) (p b p' b' : Nat) (la wr : Array UInt16) (lb dO db : Int32) :
-    ({ seek (withArrs (seek st data p b) la wr) data p' b' with
-        lencode_off := Int32.ofNat 0, lenbits := lb, distcode_off := dO, distbits := db } : St) = seek (setTabs st la wr lb dO db) data p' b' := rfl
+theorem seek_setTabs' (st : St) (data : ByteArray) (p b : Nat) (la wr : Array UInt16) (lb dO db : Int32) :
+    ({ seek (withArrs st la wr) data p b with
+        lencode_off := Int32.ofNat 0, lenbits := lb, distcode_off := dO, distbits := db } : St) =
+      seek (setTabs st la wr lb dO db) data p b := rfl
 
 theorem Base.tabs {st : St} {la wr : Array UInt16} {lb dO db : Int32} (hB : Base st data Q) (hla : la.size = 320)
     (hwr : wr.size = 288) : Base (setTabs st la wr lb dO db) data Q :=
@@ -646,6 +647,52 @@ theorem fixed_tail (L : Loop input data Pi mi Q o base s mx w F) {R : Except Err
   exact codes_tail L hR hn hp hfin hspec (hB.tabs (by rw [distLa_size, hla]) hwr) cc hFc hf hb hs _
     (OutG.imp hT2.2.2.2.2 fun h => ⟨h, by simp only [lt, Tab.words]; exact hW1, hWd⟩)
 
+/-- A dynamic block's codes stage and the pass's tail, from what
+`read_dynamic_tables` leaves. -/
+theorem dyn_tail (L : Loop input data Pi mi Q o base s mx w F) {R : Except Error (Unit × Zlib.State)}
+    {f fin pos pos' b' nlen ndist : Nat} {st : St} {la wl wr : Array UInt16} {dB : Int32} {bytes : Arr}
+    {out : ByteArray} {mem : Mem}
+    (hR : (blockOf 2 >>= fun _ => if fin == 0 then blocks f else pure ()) ⟨data, w⟩ ⟨pos + 3, out⟩ = R)
+    (hn : data.size * 8 - pos < f + 1) (hp : pos + 3 ≤ data.size * 8) (hfin : fin < 2) (hB : Base st data Q)
+    (hRs : dynamicTables ⟨data, w⟩ ⟨pos + 3, out⟩ =
+      .ok ((Huffman.ofLengths (lensOf la 0 nlen), Huffman.ofLengths (lensOf la nlen ndist)), ⟨pos', out⟩))
+    (hf : Fits data pos' b') (hb : b' < 8) (hla : la.size = 320) (hwr : wr.size = 288)
+    (hC : TranslatedInflateDecode.Complete 1 9 la 0 nlen wl) (hWl : Words Q (tabOf 1 9 0 la 0 nlen wl) mem)
+    (hO : OutG base s (blks Pi mi Q) (Holds Pi data 0 data.size) bytes out mem)
+    (hD : DistTab la (workArr la 0 (cntOf la 0 nlen) wl nlen) nlen ndist (litEnd la wl nlen) dB Q mem)
+    (hs : s + out.size ≤ mx) :
+    Reaches F («core:zlib/inflate_codes» (seek (setTabs st la wr (Int32.ofNat (rootOf 9 (cntOf la 0 nlen)))
+        (Int32.ofNat (litEnd la wl nlen)) dB) data pos' b') input (outWith o bytes (s + out.size)) >>= tailOf fin)
+      (fun m => m = mem) (fun r mem => match r with
+        | .next x' => ∃ n', n' < f + 1 ∧ At data Pi mi Q o base s mx w R n' x' mem
+        | .done e z => Done data Pi mi Q o base s mx R (e, z) mem) := by
+  intro m hm
+  subst m
+  obtain ⟨hdc, hdB, hWd⟩ := hD
+  let lt : Tab := ⟨9, la, 0, nlen, wl, 0⟩
+  let dt : Tab := ⟨6, la, nlen, ndist, workArr la 0 (cntOf la 0 nlen) wl nlen, litEnd la wl nlen⟩
+  have hts : litEnd la wl nlen ≤ 852 := by
+    have := hC.used_le 0; simp only [enoughOf, ↓reduceIte] at this; exact this
+  have cc : TranslatedInflateCodes.Codes (setTabs st la wr (Int32.ofNat (rootOf 9 (cntOf la 0 nlen)))
+      (Int32.ofNat (litEnd la wl nlen)) dB) input data Pi Q
+      lt dt (fun m => Holds Pi data 0 data.size m ∧ Words Q (lt.words 1) m ∧ Words Q dt.dwords m) :=
+    hB.codes L.hpi (by simp only [lt]; exact hC) (by simp only [dt]; exact hdc) (by simp only [lt])
+      (by simp only [lt, Tab.root]) (by simp only [dt]) (by simp only [dt, Tab.droot, hdB]) fun _ h => h
+  have hFc : Supported (fun m => Holds Pi data 0 data.size m ∧ Words Q (lt.words 1) m ∧ Words Q dt.dwords m)
+      (blks Pi mi Q) :=
+    Supported.and (Supported.mono (holds_supported Pi mi data L.hdi) (by simp [blks]))
+      (Supported.and (words_supported (by simp [blks]) fun k v hk => by
+          simp only [lt, Tab.words] at hk; have := lit_dom hC k v hk; omega)
+        (words_supported (by simp [blks]) fun k v hk => by
+          simp only [dt, Tab.dwords] at hk; exact dist_dom hdc hts k v hk))
+  have hspec : blockOf 2 ⟨data, w⟩ ⟨pos + 3, out⟩ =
+      codes lt.huff dt.huff (data.size * 8 - pos' + 1) ⟨data, w⟩ ⟨pos', out⟩ := by
+    simp only [blockOf, dec_bind, hRs]
+    rw [show bitsLeft ⟨data, w⟩ ⟨pos', out⟩ = .ok (data.size * 8 - pos', ⟨pos', out⟩) from rfl]
+    simp only [Tab.huff, Tab.lens, lt, dt]
+  exact codes_tail L hR hn hp hfin hspec (hB.tabs hla hwr) cc hFc hf hb hs _
+    (OutG.imp hO fun h => ⟨h, by simp only [lt, Tab.words]; exact hWl, by simp only [dt, Tab.dwords]; exact hWd⟩)
+
 theorem raw_step (L : Loop input data Pi mi Q o base s mx w F) (R : Except Error (Unit × Zlib.State)) (n : Nat)
     (x : Output × St × RI) :
     Reaches F (rawBody input x) (At data Pi mi Q o base s mx w R n x) (fun r mem => match r with
@@ -721,7 +768,24 @@ theorem raw_step (L : Loop input data Pi mi Q o base s mx w F) (R : Except Error
       rintro ⟨u, st'⟩ mem ⟨wr, hwr, rfl, hC1, hC2, hW1, hT2⟩
       rw [seek_setTabs]
       exact fixed_tail L hR hn hp hfin hB hla hwr hC1 hC2 hW1 hT2 hf3 (by omega) hs mem rfl
-    · sorry
+    · simp only [show (Int32.ofNat 2 == 0) = false by decide, show (Int32.ofNat 2 == 1) = false by decide,
+        show (Int32.ofNat 2 == 2) = true by decide, Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨la0, hl, hla⟩ := hB.hl
+      obtain ⟨wa0, hw, hwa⟩ := hB.hw
+      refine Reaches.bind ((dyn_reaches st data w input Pi Q (pos + 3) (b1 - 3) F out _ la0 wa0 hl hla hw hwa
+        (by simp [hB.hc, codesAt]) (by simp [hB.hc, codesAt]) L.hpi hB.he hf3 (by omega)
+        (outG_framed L.hdi L.hPQ) hH L.hFd).mono (fun _ h => tbl_of h) (fun _ _ h => h)) ?_
+      rintro ⟨r, st'⟩ mem hq
+      cases r with
+      | Ok =>
+        obtain ⟨la, wl, wr, nlen, ndist, pos', b', dB, hRs, hf', hb', hla', hwr, rfl, hC, hWl, hO, hD⟩ := hq
+        rw [seek_setTabs']
+        exact dyn_tail L hR hn hp hfin hB hRs hf' hb' hla' hwr hC hWl hO hD hs mem rfl
+      | Err e =>
+        obtain ⟨hc, hm, hO, e', hRs⟩ := hq
+        simp only [hc, hm, hB.hm, hB.hc, codesAt_moved, codesAt_block_moved, Bool.not_false, ↓reduceIte]
+        refine exit_err L _ bytes out e (errOk_stage hR hn hp ?_) mem hO
+        simp only [blockOf, dec_bind, hRs]; trivial
     · simp only [show (Int32.ofNat 3 == 0) = false by decide, show (Int32.ofNat 3 == 1) = false by decide,
         show (Int32.ofNat 3 == 2) = false by decide, Bool.false_eq_true, ↓reduceIte, seek_moved, seek_codes, hB.hm,
         hB.hc, codesAt_moved, codesAt_block_moved, Bool.not_false]
