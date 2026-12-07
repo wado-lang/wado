@@ -24,8 +24,8 @@ use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::{is_remote, pin_of};
 use wado_lsp::host::discovery::{
-    Graph, PackageFiles, RootLock, absolutize, normalize_path, only_digest,
-    registry_component_needs, relative_path, take_needs,
+    Graph, PackageFiles, RootLock, absolutize, normalize_path, registry_component_needs,
+    relative_path, take_needs,
 };
 use wado_manifest::cache::digest_component_relative;
 use wado_manifest::dependency::{git_lock_id, git_package_version, registry_lock_id};
@@ -126,7 +126,7 @@ pub async fn fetch_component_dependencies(
             &need.registry_url,
             &need.coordinate,
             &need.pin.version,
-            need.pin.integrity(),
+            need.pin.integrity().expect("a registry need pins a digest"),
         )
         .await;
         out.add(tier, need.name, pulled)?;
@@ -304,13 +304,7 @@ async fn pull_inline(dep: &InlineDep, lock: &RootLock) -> Result<String, String>
         }
         named.map_err(|e| format!("fetching {}@{}: {e}", dep.coordinate, dep.version))?
     };
-    let path = pull_component(
-        &dep.registry_url,
-        &dep.coordinate,
-        &dep.version,
-        Some(&integrity),
-    )
-    .await?;
+    let path = pull_component(&dep.registry_url, &dep.coordinate, &dep.version, &integrity).await?;
     if lock.dir().is_some() {
         lock.take(vec![LockedPackage {
             undeclared: true,
@@ -693,7 +687,7 @@ pub(crate) async fn pull_locked(
 ) -> Result<(String, Result<String, String>), String> {
     let (registry_url, coordinate, _name) = split_registry_id(&package.id)
         .ok_or_else(|| format!("unexpected lock id {:?}", package.id))?;
-    let pulled = pull_component(registry_url, coordinate, &package.version, Some(integrity)).await;
+    let pulled = pull_component(registry_url, coordinate, &package.version, integrity).await;
     Ok((coordinate.to_string(), pulled))
 }
 
@@ -703,7 +697,7 @@ pub async fn pull_component(
     registry_url: &str,
     coordinate: &str,
     version: &str,
-    integrity: Option<&str>,
+    integrity: &str,
 ) -> Result<String, String> {
     let version_dir = component_dir(registry_url, coordinate, version)?;
     let reference = || {
@@ -718,11 +712,11 @@ pub async fn pull_component(
     Ok(path.display().to_string())
 }
 
-/// Make `version_dir` hold the component `reference` names, at the path its
-/// digest names, pulled unless it is there, and return that path: `integrity`
-/// where a pin records one, else the one digest the cache holds, else the one
-/// the tag names now. One path holds one digest's content, so what is there
-/// is what the pin names, whoever pulled it.
+/// Make `version_dir` hold the component of `reference` whose digest is
+/// `integrity`, at the path that digest names, pulled unless it is there, and
+/// return that path. One path holds one digest's content, so what is there is
+/// what the pin names, whoever pulled it. The digest is the caller's, settled
+/// before the pull, so the pin it records is what was pulled.
 ///
 /// # Errors
 ///
@@ -730,22 +724,13 @@ pub async fn pull_component(
 pub async fn pull_pinned(
     version_dir: &Path,
     reference: impl Fn() -> Result<oci::OciReference, String>,
-    integrity: Option<&str>,
+    integrity: &str,
 ) -> Result<PathBuf, String> {
-    let integrity = match integrity
-        .map(str::to_string)
-        .or_else(|| only_digest(version_dir))
-    {
-        Some(integrity) => integrity,
-        None => oci::manifest_digest(&reference()?)
-            .await
-            .map_err(|e| e.to_string())?,
-    };
-    let relative = digest_component_relative(&integrity)
+    let relative = digest_component_relative(integrity)
         .ok_or_else(|| format!("{integrity:?} is no digest"))?;
     let path = version_dir.join(relative);
     if !path.is_file() {
-        let bytes = oci::pull_component(&oci::with_digest(&reference()?, &integrity))
+        let bytes = oci::pull_component(&oci::with_digest(&reference()?, integrity))
             .await
             .map_err(|e| e.to_string())?;
         write_atomic(&path, &bytes).map_err(|e| format!("writing {}: {e}", path.display()))?;
@@ -769,35 +754,15 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, digest).unwrap();
         }
-        let pulled = pull_pinned(dir.path(), unreachable_reference, Some("sha256:0b"))
+        let pulled = pull_pinned(dir.path(), unreachable_reference, "sha256:0b")
             .await
             .unwrap();
         assert_eq!(std::fs::read_to_string(pulled).unwrap(), "sha256-0b");
-        let err = pull_pinned(dir.path(), unreachable_reference, Some("sha256:0c"))
+        let err = pull_pinned(dir.path(), unreachable_reference, "sha256:0c")
             .await
             .err()
             .unwrap();
         assert_eq!(err, "the registry is not asked");
-        let err = pull_pinned(dir.path(), unreachable_reference, None)
-            .await
-            .err()
-            .unwrap();
-        assert_eq!(
-            err, "the registry is not asked",
-            "two digests: the tag decides"
-        );
-    }
-
-    #[tokio::test]
-    async fn no_pin_takes_the_one_digest_cached() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("sha256-0a/component.wasm");
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, b"").unwrap();
-        let pulled = pull_pinned(dir.path(), unreachable_reference, None)
-            .await
-            .unwrap();
-        assert_eq!(pulled, path);
     }
 
     fn use_decls(source: &str) -> Vec<UseDecl> {

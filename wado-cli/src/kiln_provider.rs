@@ -1017,7 +1017,9 @@ impl CliGeneratorProvider {
         self.resolve_registry(dep).await
     }
 
-    /// Pull the registry generator `dep` names by its digest, and read it.
+    /// Pull the registry generator `dep` names by the digest it pins, else by
+    /// the one its tag names now, which the build takes for the lock to
+    /// record, and read it.
     async fn resolve_registry(
         &self,
         dep: ResolvedBuildDep,
@@ -1028,7 +1030,14 @@ impl CliGeneratorProvider {
         let internal = |message| ProviderError::Internal {
             message: format!("kiln: {message}"),
         };
-        let path = pull_generator(&dep).await.map_err(internal)?;
+        let pin = dep.pin().await.map_err(internal)?;
+        if let Some(kiln) = &self.kiln_run {
+            kiln.lock
+                .in_graph(Graph::Build)
+                .take(vec![pin.clone()])
+                .map_err(internal)?;
+        }
+        let path = pull_generator(&pin).await.map_err(internal)?;
         let wasm = std::fs::read(&path)
             .map_err(|e| internal(format!("reading {}: {e}", path.display())))?;
         resolved_generator_from_wasm(wasm).map_err(|e| ProviderError::Internal {

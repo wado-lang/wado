@@ -10,7 +10,6 @@ use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::{Arc, Mutex};
 
-use wado_manifest::cache::{COMPONENT_FILE, segment_digest};
 use wado_manifest::dependency::{
     RegistryComponentNeed, admits, git_lock_id, git_pins, registry_component_needs_locked,
     registry_lock_id,
@@ -496,21 +495,6 @@ fn admitted_registry_pins(
                 .then(|| (id, pin.clone()))
         })
         .collect()
-}
-
-/// The digest of the one component a registry artifact's version directory
-/// `dir` holds. A version holding two, a tag moved between pulls, says
-/// nothing of which one to take.
-#[must_use]
-pub fn only_digest(dir: &Path) -> Option<String> {
-    let entries = std::fs::read_dir(dir).ok()?;
-    let digests: Vec<String> = entries
-        .filter_map(Result::ok)
-        .filter(|e| e.path().join(COMPONENT_FILE).is_file())
-        .filter_map(|e| segment_digest(&e.file_name().to_string_lossy()))
-        .collect();
-    let [only] = <[String; 1]>::try_from(digests).ok()?;
-    Some(only)
 }
 
 /// The entry module of a git dependency, from `wado.lock` + the warm worktree

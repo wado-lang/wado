@@ -92,7 +92,7 @@ async fn prefetch(mut needs: mpsc::UnboundedReceiver<RegistryComponentNeed>) -> 
                 &need.registry_url,
                 &need.coordinate,
                 &need.pin.version,
-                need.pin.integrity(),
+                need.pin.integrity().expect("a registry need pins a digest"),
             )
             .await;
             if let Err(e) = pulled {

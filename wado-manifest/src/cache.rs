@@ -63,14 +63,6 @@ pub fn digest_segment(integrity: &str) -> Option<String> {
     .then(|| format!("{algorithm}-{hex}"))
 }
 
-/// The digest a [`digest_segment`] names, or `None` for another file name.
-#[must_use]
-pub fn segment_digest(segment: &str) -> Option<String> {
-    let (algorithm, hex) = segment.split_once('-')?;
-    let integrity = format!("{algorithm}:{hex}");
-    (digest_segment(&integrity).as_deref() == Some(segment)).then_some(integrity)
-}
-
 /// The cache-root-relative directory holding every cached version of one
 /// artifact. Listing it is how an offline resolution finds what is cached.
 #[must_use]
@@ -224,10 +216,7 @@ pub fn git_identity(url: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        git_identity, git_repo_relative, git_worktree_relative, registry_cache_relative,
-        segment_digest,
-    };
+    use super::{git_identity, git_repo_relative, git_worktree_relative, registry_cache_relative};
 
     #[test]
     fn git_identity_is_one_across_spellings() {
@@ -315,14 +304,6 @@ mod tests {
                 registry_cache_relative(url, coordinate, None, "1.0.0", integrity).is_none(),
                 "{url} {coordinate} {integrity}"
             );
-        }
-    }
-
-    #[test]
-    fn a_digest_segment_names_its_digest_back() {
-        assert_eq!(segment_digest("sha256-0a").as_deref(), Some("sha256:0a"));
-        for other in ["component.wasm", "sha256-", "-0a", "sha256-0a-1"] {
-            assert_eq!(segment_digest(other), None, "{other}");
         }
     }
 

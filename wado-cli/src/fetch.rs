@@ -13,7 +13,7 @@
 
 use crate::args::CliExit;
 use crate::build_dep::{
-    GENERATOR_WORLD_FQ, Generators, ResolvedBuildDep, pull_generator, resolve_build_dependencies,
+    GENERATOR_WORLD_FQ, Generators, pull_generator, resolve_build_dependencies,
     resolve_source_generators,
 };
 use crate::dep_component::pull_locked;
@@ -101,7 +101,7 @@ fn kept_undeclared(read: &[LockedPackage], selected: &[LockedPackage]) -> Vec<Lo
 async fn fetch_build_pins(pins: &[LockedPackage]) -> Result<(), String> {
     for pin in pins {
         if pin.component() == Some(GENERATOR_WORLD_FQ) {
-            fetch_generator(&ResolvedBuildDep::pinned(pin)).await?;
+            fetch_generator(pin).await?;
         } else {
             fetch_packages(std::slice::from_ref(pin)).await?;
         }
@@ -109,13 +109,13 @@ async fn fetch_build_pins(pins: &[LockedPackage]) -> Result<(), String> {
     Ok(())
 }
 
-/// Pull the registry generator `dep` into the generator cache.
-async fn fetch_generator(dep: &ResolvedBuildDep) -> Result<(), String> {
-    let path = pull_generator(dep).await?;
+/// Pull the registry generator `pin` pins into the generator cache.
+async fn fetch_generator(pin: &LockedPackage) -> Result<(), String> {
+    let path = pull_generator(pin).await?;
     eprintln!(
         "Fetched {}@{} (generator) → {}",
-        dep.coordinate,
-        dep.version,
+        pin.id,
+        pin.version,
         path.display()
     );
     Ok(())
@@ -157,8 +157,9 @@ async fn fetch_generators(
 ) -> Result<Vec<LockedPackage>, String> {
     let mut pins = Vec::new();
     for dep in resolve_build_dependencies(scope, &[], locked, Generators::All).await? {
-        fetch_generator(&dep).await?;
-        pins.push(dep.pin().await?);
+        let pin = dep.pin().await?;
+        fetch_generator(&pin).await?;
+        pins.push(pin);
     }
     let sources = resolve_source_generators(scope, &[], locked, Generators::All).await?;
     fetch_packages(&sources).await?;

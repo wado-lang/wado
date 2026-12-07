@@ -445,16 +445,18 @@ pub(crate) async fn pin_build_dependencies(
     Ok(pins)
 }
 
-/// Make the generator cache hold `dep`'s component, pulled by its digest
-/// unless the cache holds it, and return its path: where the Kiln provider
-/// reads it at compile time.
+/// Make the generator cache hold the component `pin` pins, pulled by its
+/// digest unless the cache holds it, and return its path: where the Kiln
+/// provider reads it at compile time.
 ///
 /// # Errors
 ///
 /// The registry or the cache fails.
-pub async fn pull_generator(dep: &ResolvedBuildDep) -> Result<PathBuf, String> {
+pub async fn pull_generator(pin: &LockedPackage) -> Result<PathBuf, String> {
+    let dep = ResolvedBuildDep::pinned(pin);
+    let integrity = pin.integrity().expect("a registry pin records a digest");
     let version_dir = generator_dir(&dep.registry_url, &dep.coordinate, &dep.version)?;
-    pull_pinned(&version_dir, || dep.reference(), dep.integrity.as_deref())
+    pull_pinned(&version_dir, || dep.reference(), integrity)
         .await
         .map_err(|e| {
             format!(
