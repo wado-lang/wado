@@ -27,7 +27,8 @@
 //! falls back to a fresh [`wado_compiler::compile_with_options`] run on miss,
 //! always rewriting the cache so a subsequent run sees a warm tree.
 //!
-//! A generator's identity is the hash of its source closure, and its component
+//! A generator's identity is the hash of its source closure and of what its
+//! imports resolved to, and its component
 //! is stored under that hash, so a changed generator writes a new name rather
 //! than overwriting one that no longer describes it. [`INDEX_FILE`] records
 //! what the project last built, which is how a later run finds the component
@@ -304,7 +305,8 @@ impl CliGeneratorProvider {
             }
             validated.push((entry.path.clone(), actual));
         }
-        if combined_sources_hash(&validated) != recorded.source_hash {
+        if combined_sources_hash(&validated, &recorded.bindings.resolutions) != recorded.source_hash
+        {
             return None;
         }
         // Whatever reuses the generator depends on what building it read.
@@ -439,7 +441,7 @@ impl CliGeneratorProvider {
         started?.map_err(failed)
     }
 
-    /// Compile the generator, publish the component under its source hash, and
+    /// Compile the generator, publish the component under its identity, and
     /// record that identity in the project index.
     async fn compile_local(
         &self,
@@ -448,7 +450,7 @@ impl CliGeneratorProvider {
         source_str: String,
         invocations: wado_compiler::kiln::InvocationIndex,
         host: &FilesystemCompilerHost,
-    ) -> Result<CompileArtifacts, ProviderError> {
+    ) -> Result<ResolvedGenerator, ProviderError> {
         self.compile_count.fetch_add(1, Ordering::SeqCst);
 
         let base_path = host.base_path().to_path_buf();
@@ -481,7 +483,8 @@ impl CliGeneratorProvider {
         // async compile on a blocking thread with its own current-thread
         // runtime so the multi-thread driver runtime only sees a `Send`-
         // able `spawn_blocking` future.
-        let compiled: Result<(CompileArtifacts, Bindings), ProviderError> = joined(
+        type Compiled = (Vec<u8>, Option<OptionsDescriptor>, Bindings);
+        let compiled: Result<Compiled, ProviderError> = joined(
             tokio::task::spawn_blocking(move || {
                 let host = SilentHost {
                     inner,
@@ -516,13 +519,8 @@ impl CliGeneratorProvider {
                 });
                 match result {
                     Ok(r) => Ok((
-                        CompileArtifacts {
-                            wasm: r.wasm,
-                            descriptor: r.kiln_options_descriptor,
-                            // Filled in by `compile_local` after the recording
-                            // host's `loaded` queue is drained.
-                            source_hash: String::new(),
-                        },
+                        r.wasm,
+                        r.kiln_options_descriptor,
                         bindings_of(&host.inner, std::mem::take(&mut *lock(&host.packages))),
                     )),
                     Err(_) => Err(ProviderError::Internal {
@@ -535,40 +533,45 @@ impl CliGeneratorProvider {
             .await,
         );
 
-        let (mut artifacts, bindings) = compiled?;
+        let (wasm, descriptor, bindings) = compiled?;
         let inputs = reads.reads();
         if let Some(run) = &self.run {
             run.replay(inputs.as_deref());
         }
 
         // Drain the recorded sources, dedup paths (the compiler can request
-        // the same module more than once). The combined hash is what the kiln
-        // driver records in `Metadata::generator_source_hash`.
+        // the same module more than once).
         let mut recorded = std::mem::take(&mut *lock(&loaded));
         // The entry never goes through `load_source`, so the recording host
         // never sees it; without seeding it, editing it would not move the
         // hash.
         recorded.push((entry_name.clone(), sha256_of(&entry_bytes)));
         let sources = dedup_sort_sources(make_relative_sources(&recording_base, recorded));
-        let combined_hash = combined_sources_hash(&sources);
-        artifacts.source_hash.clone_from(&combined_hash);
+        let generator = ResolvedGenerator {
+            wasm,
+            descriptor,
+            source_hash: combined_sources_hash(&sources, &bindings.resolutions),
+        };
 
         // Nothing vouches for a compile whose reads are untracked, so the next
         // run rebuilds it.
         let Some(mut inputs) = inputs else {
-            return Ok(artifacts);
+            return Ok(generator);
         };
         // Each remote source is held to its own entry of the lock, so another
         // entry moving leaves the generator be.
         inputs.retain(|input| !input.is_file_named(LOCK_FILENAME));
         // Best-effort: the caller holds the fresh bytes, so a refusal costs
         // the next run a rebuild.
-        let _ = write_atomic(&self.component_path(&combined_hash), &artifacts.wasm);
+        let _ = write_atomic(
+            &self.component_path(&generator.source_hash),
+            &generator.wasm,
+        );
         self.write_index(
             &path_str_for_index,
             &IndexedGenerator {
-                source_hash: combined_hash,
-                descriptor: artifacts.descriptor.clone(),
+                source_hash: generator.source_hash.clone(),
+                descriptor: generator.descriptor.clone(),
                 sources: sources
                     .iter()
                     .map(|(path, hash)| SourceEntry {
@@ -582,7 +585,7 @@ impl CliGeneratorProvider {
             },
         );
 
-        Ok(artifacts)
+        Ok(generator)
     }
 }
 
@@ -624,20 +627,23 @@ impl Drop for ActiveGenerator {
 /// verbatim: its hash still pins content, so it simply misses elsewhere. A URL
 /// is kept as written.
 fn make_relative_sources(base: &Path, raw: Vec<(String, [u8; 32])>) -> Vec<(String, [u8; 32])> {
-    let base = normalize_path(base);
     raw.into_iter()
-        .map(|(path, hash)| {
-            if is_remote(&path) {
-                return (path, hash);
-            }
-            // `join` replaces on an absolute path, so this lands both kinds
-            // on the same footing. Normalized first: diffing components that
-            // still carry `.`/`..` yields nonsense like `.././foo.wado`, which
-            // resolves to nothing and quietly makes every later run a miss.
-            let target = normalize_path(&base.join(&path));
-            (relative_path(&base, &target), hash)
-        })
+        .map(|(path, hash)| (spelled_from(base, path), hash))
         .collect()
+}
+
+/// `path`, as [`make_relative_sources`] spells a recorded one.
+fn spelled_from(base: &Path, path: String) -> String {
+    if is_remote(&path) {
+        return path;
+    }
+    let base = normalize_path(base);
+    // `join` replaces on an absolute path, so this lands both kinds on the
+    // same footing. Normalized first: diffing components that still carry
+    // `.`/`..` yields nonsense like `.././foo.wado`, which resolves to nothing
+    // and quietly makes every later run a miss.
+    let target = normalize_path(&base.join(&path));
+    relative_path(&base, &target)
 }
 
 /// The digest the lock `host` reads URLs through pins all of `url` to. A
@@ -646,16 +652,6 @@ fn make_relative_sources(base: &Path, raw: Vec<(String, [u8; 32])>) -> Vec<(Stri
 fn locked_digest(host: &FilesystemCompilerHost, url: &str) -> Option<[u8; 32]> {
     let pin = locked_pin(&host.remote_lock_dir().ok()??, url, None).ok()??;
     hex32_to_array(&pin.hex())
-}
-
-/// Provider-internal twin of [`ResolvedGenerator`]. Kept distinct so
-/// `compile_local` can fill `source_hash` after the inner pipeline
-/// returns (the recording host's `loaded` queue isn't drained until
-/// then), without exposing a half-built value to the trait surface.
-struct CompileArtifacts {
-    wasm: Vec<u8>,
-    descriptor: Option<OptionsDescriptor>,
-    source_hash: String,
 }
 
 /// Generator-component ABI generation. A compiled component embeds the
@@ -766,31 +762,53 @@ impl CompilerHost for SilentHost {
 }
 
 /// Build a [`ResolvedGenerator`] from a prebuilt generator component: recover
-/// the options descriptor from its WIT and hash the bytes as the source hash.
+/// the options descriptor from its WIT.
 fn resolved_generator_from_wasm(wasm: Vec<u8>) -> Result<ResolvedGenerator, String> {
     let descriptor = options_descriptor_from_component(&wasm)?;
-    let source_hash = hex32(&sha256_of(&wasm));
-    Ok(ResolvedGenerator {
-        wasm,
-        descriptor,
-        source_hash,
-    })
+    Ok(ResolvedGenerator::new(wasm, descriptor))
 }
 
 /// What `host` binds a generator's imports to: its own index, and that of each
 /// package of `packages`, by root. A lock pins what a package reaches, and the
 /// index says where, so a pin that moves changes this where no source does.
-fn bindings_of(host: &impl CompilerHost, mut packages: Vec<String>) -> Bindings {
+fn bindings_of(host: &FilesystemCompilerHost, mut packages: Vec<String>) -> Bindings {
     packages.sort();
     packages.dedup();
-    let mut text = format!("{:?}", host.dependency_index());
+    let base = host.base_path();
+    let own = host.dependency_index();
+    let mut text = format!("{own:?}");
+    let mut resolutions = resolutions_in(base, "", &own);
     for root in &packages {
-        text.push_str(&format!("\n{root}: {:?}", host.package_index(root)));
+        let index = host.package_index(root);
+        text.push_str(&format!("\n{root}: {index:?}"));
+        let package = spelled_from(base, root.clone());
+        resolutions.extend(resolutions_in(base, &package, &index));
     }
     Bindings {
         packages,
         digest: hex32(&sha256_of(text.as_bytes())),
+        resolutions,
     }
+}
+
+/// Each name `index`, the index of the package at `package`, resolves, and
+/// the file it names, both spelled from `base` as a recorded source is.
+fn resolutions_in(
+    base: &Path,
+    package: &str,
+    index: &wado_compiler::DependencyIndex,
+) -> Vec<(String, String)> {
+    index
+        .resolved
+        .iter()
+        .chain(&index.components)
+        .map(|(name, path)| {
+            (
+                format!("{package}:{name}"),
+                spelled_from(base, path.clone()),
+            )
+        })
+        .collect()
 }
 
 fn sha256_of(bytes: &[u8]) -> [u8; 32] {
@@ -829,8 +847,9 @@ impl GeneratorIndex {
 /// One generator's last known build.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct IndexedGenerator {
-    /// Hash of `sources`; names the component, and is the identity the driver
-    /// records in `Metadata::generator_source_hash`.
+    /// Hash of `sources` and of `bindings.resolutions`; names the component,
+    /// and is the identity the driver records in
+    /// `Metadata::generator_source_hash`.
     source_hash: String,
     /// `null` for a generator with no `export struct Options`.
     descriptor: Option<OptionsDescriptor>,
@@ -867,6 +886,9 @@ struct Bindings {
     packages: Vec<String>,
     /// The hash of every index the compile read.
     digest: String,
+    /// What each name those indexes resolve binds to, spelled as `sources`
+    /// are. Sources alone do not say which file an import compiled against.
+    resolutions: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -878,7 +900,7 @@ struct SourceEntry {
 
 /// Moves with the `combined_sources_hash` magic, so a downgrade is a miss
 /// rather than a silent mix of hash generations.
-const INDEX_VERSION: u32 = 5;
+const INDEX_VERSION: u32 = 6;
 
 fn dedup_sort_sources(mut sources: Vec<(String, [u8; 32])>) -> Vec<(String, [u8; 32])> {
     sources.sort_by(|a, b| a.0.cmp(&b.0));
@@ -886,17 +908,28 @@ fn dedup_sort_sources(mut sources: Vec<(String, [u8; 32])>) -> Vec<(String, [u8;
     sources
 }
 
-fn combined_sources_hash(sources: &[(String, [u8; 32])]) -> String {
+/// The identity of a generator compiled from `sources`, its imports bound as
+/// `resolutions` says.
+fn combined_sources_hash(
+    sources: &[(String, [u8; 32])],
+    resolutions: &[(String, String)],
+) -> String {
     let mut hasher = Sha256::new();
-    // v5: every source hashes as its bytes, and the ABI generation folds in
+    // v6: every source hashes as its bytes, and the ABI generation folds in
     // here because this is a generator's only identity. The magic tracks
     // `INDEX_VERSION`.
-    hasher.update(b"kiln-generator-sources-v5\n");
+    hasher.update(b"kiln-generator-sources-v6\n");
     hasher.update(KILN_GENERATOR_ABI_TAG);
     for (path, hash) in sources {
         hasher.update(path.as_bytes());
         hasher.update(b"\n");
         hasher.update(hash);
+        hasher.update(b"\n");
+    }
+    for (name, path) in resolutions {
+        hasher.update(name.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(path.as_bytes());
         hasher.update(b"\n");
     }
     let digest = hasher.finalize();
@@ -1199,7 +1232,7 @@ impl CliGeneratorProvider {
         {
             return Ok(resolved);
         }
-        let artifacts = self
+        let generator = self
             .compile_local(
                 path.as_str().to_string(),
                 abs,
@@ -1209,11 +1242,7 @@ impl CliGeneratorProvider {
             )
             .await?;
         self.observe_closure(path.as_str(), &host);
-        Ok(ResolvedGenerator {
-            wasm: artifacts.wasm,
-            descriptor: artifacts.descriptor,
-            source_hash: artifacts.source_hash,
-        })
+        Ok(generator)
     }
 }
 

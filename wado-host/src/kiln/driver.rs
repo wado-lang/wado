@@ -469,10 +469,6 @@ pub async fn cache_matches<H: CompilerHost>(
     {
         return CacheCheck::Miss;
     }
-    // Generator source closure must match. An empty `current` means the
-    // provider could not compute one (e.g. spec-form generators in v1);
-    // we only treat this as a match against an equally-empty record so
-    // hashed metadata never silently downgrades to "always hit".
     if metadata.generator_source_hash != current_generator_source_hash {
         return CacheCheck::Miss;
     }
@@ -777,15 +773,26 @@ pub struct ResolvedGenerator {
     /// `None` without an `export struct Options` or, prebuilt, without WIT to read
     /// it from; [`typed_encode_options`] then encodes the provisional TOML.
     pub descriptor: Option<OptionsDescriptor>,
-    /// Hex SHA-256 of the generator's transitive `.wado` closure. The
-    /// empty string is a valid value (providers that can't compute
-    /// one) and is recorded verbatim — so two such generators never
-    /// share a kiln-output cache entry by accident.
+    /// The generator's identity, under which the outputs it generated are
+    /// cached: a hex SHA-256 of what it was compiled from, or of a prebuilt
+    /// component's bytes ([`Self::new`]).
     pub source_hash: String,
 }
 
+impl ResolvedGenerator {
+    #[must_use]
+    pub fn new(wasm: Vec<u8>, descriptor: Option<OptionsDescriptor>) -> Self {
+        let source_hash = hex_digest(&content_hash(&wasm));
+        Self {
+            wasm,
+            descriptor,
+            source_hash,
+        }
+    }
+}
+
 /// Resolves a generator module to its artifacts (component wasm,
-/// typed options descriptor, source-closure hash).
+/// typed options descriptor, identity).
 ///
 /// The trait is deliberately a single method: [`run_pipeline`] calls
 /// it once per unique module up-front (see [`resolve_modules`]) and

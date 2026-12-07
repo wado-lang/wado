@@ -825,3 +825,74 @@ export fn run() with Stdout {
         .success()
         .stdout(predicate::str::contains("from b from b"));
 }
+
+/// A generator whose two imports trade the packages they name reads the same
+/// files as before, and is another generator: what it generated before is not
+/// what it generates now.
+#[test]
+fn a_generator_whose_imports_trade_packages_generates_anew() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    for name in ["a", "b"] {
+        crate::common::write_library(
+            &root.join(name),
+            name,
+            &format!("pub fn word() -> String {{ return \"from {name}\"; }}\n"),
+        );
+    }
+    let gen_pkg = root.join("gen");
+    let bound = |chosen: &str, other: &str| {
+        write_package(
+            &gen_pkg,
+            "gen",
+            &format!(
+                "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
+                 [dependencies]\n\"lib:chosen\" = {{ path = \"../{chosen}\" }}\n\
+                 \"lib:other\" = {{ path = \"../{other}\" }}\n"
+            ),
+            "generator.wado",
+            r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+use { word } from "lib:chosen";
+use { word as unused } from "lib:other";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    let _ = unused();
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "greeting.wado",
+            content: `${req.origin().header()}pub fn greeting() -> String { return "${word()}"; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+        );
+    };
+    bound("a", "b");
+    let app = root.join("app");
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [build-dependencies]\n\"lib:gen\" = { path = \"../gen\" }\n",
+        r#"use { println, Stdout } from "core:cli";
+use { greeting } from "./schema.idl" with { generator: { module: "lib:gen" } };
+
+export fn run() with Stdout {
+    println(greeting());
+}
+"#,
+    );
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    wado_in(&app)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("from a"));
+
+    bound("b", "a");
+    wado_in(&app)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("from b"));
+}
