@@ -11,7 +11,8 @@
 //! provider keeps per-call semantics, which is what a single-file `wado
 //! compile` wants.
 
-use std::ffi::OsString;
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -24,9 +25,11 @@ use wado_lsp::host::discovery::{LockRun, PackageFiles, RootLock, absolutize, sub
 use wado_lsp::host::{is_absent, read_prefix};
 
 use crate::fingerprint::{Input, InputKey};
+use crate::manifest::hold_against_update;
 use wado_host::kiln::component_cache::ComponentCache;
 use wado_host::kiln::driver::ResolvedGenerator;
 use wado_host::sync::lock;
+use wado_manifest::LOCK_FILENAME;
 
 /// Everything one CLI run shares across the files it processes.
 pub struct RunCache {
@@ -34,6 +37,8 @@ pub struct RunCache {
     generators: Arc<GeneratorCache>,
     inputs: Arc<SourceWatch>,
     locks: LockRun,
+    /// The hold against an update of each lock the run read, by its directory.
+    lock_holds: Arc<Mutex<BTreeMap<PathBuf, Option<fs::File>>>>,
     /// What one compile read, in a view [`Self::scoped`] made for it.
     reads: Option<ReadLog>,
 }
@@ -45,6 +50,7 @@ impl Default for RunCache {
             generators: Arc::default(),
             inputs: Arc::default(),
             locks: LockRun::default(),
+            lock_holds: Arc::default(),
             reads: None,
         };
         cache.inputs.observe_dev_stdlib();
@@ -63,6 +69,25 @@ impl RunCache {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Where `path` is a `wado.lock`, hold it against a `wado update` of
+    /// another process until the run ends, from the run's first read of it: a
+    /// run writes back what it read, and an update's lock lacks what only its
+    /// builds record again until they have.
+    fn hold_read_lock(&self, path: &Path) -> io::Result<()> {
+        let Some(dir) = path.parent().filter(|dir| dir.is_dir()) else {
+            return Ok(());
+        };
+        if path.file_name() != Some(OsStr::new(LOCK_FILENAME)) {
+            return Ok(());
+        }
+        let mut held = lock(&self.lock_holds);
+        if !held.contains_key(dir) {
+            let hold = hold_against_update(dir).map_err(io::Error::other)?;
+            held.insert(dir.to_path_buf(), hold);
+        }
+        Ok(())
     }
 
     #[must_use]
@@ -89,6 +114,7 @@ impl RunCache {
             generators: Arc::clone(&self.generators),
             inputs: Arc::clone(&self.inputs),
             locks: self.locks.clone(),
+            lock_holds: Arc::clone(&self.lock_holds),
             reads: Some(ReadLog::default()),
         })
     }
@@ -195,6 +221,7 @@ impl RunCache {
 /// it reads.
 impl PackageFiles for RunCache {
     fn read(&self, path: &Path) -> io::Result<String> {
+        self.hold_read_lock(path)?;
         match &self.reads {
             Some(log) => log.read(path),
             None => fs::read_to_string(path),
