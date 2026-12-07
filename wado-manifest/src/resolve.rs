@@ -291,7 +291,26 @@ pub async fn resolve(
     taken: &[LockedPackage],
     provider: &impl DependencyProvider,
 ) -> Result<Vec<LockedPackage>, ResolveError> {
-    resolve_with_beyond(roots, None, pinned, taken, provider).await
+    Ok(resolve_with_beyond(roots, None, pinned, taken, provider)
+        .await?
+        .packages)
+}
+
+/// What [`resolve_with_beyond`] selected, and what each package it resolved
+/// reaches at run time.
+pub struct Solution {
+    pub packages: Vec<LockedPackage>,
+    /// Per root, then `beyond`: the ids its `[dependencies]` reach.
+    reached: Vec<BTreeSet<String>>,
+}
+
+impl Solution {
+    /// The packages the `[dependencies]` of root `root` reach, `beyond` being
+    /// the one after the last root.
+    pub fn reached_by(&self, root: usize) -> impl Iterator<Item = &LockedPackage> {
+        let reached = &self.reached[root];
+        self.packages.iter().filter(|p| reached.contains(&p.id))
+    }
 }
 
 /// [`resolve`] `roots` with `beyond`, a package outside them that a build of
@@ -303,15 +322,15 @@ pub async fn resolve_with_beyond(
     pinned: &[LockedPackage],
     taken: &[LockedPackage],
     provider: &impl DependencyProvider,
-) -> Result<Vec<LockedPackage>, ResolveError> {
+) -> Result<Solution, ResolveError> {
     let mut crawl = Crawl::new(provider, pinned, taken);
 
     // Root edges: `[dependencies]` are runtime, `[dev-dependencies]` dev-only.
-    let mut root_edges = Vec::new();
+    let mut runtime_edges: Vec<Vec<Edge>> = Vec::new();
     let mut dev_edges = Vec::new();
     for (manifest, dir) in roots {
         let base = Base::Local((*dir).to_string());
-        root_edges.extend(
+        runtime_edges.push(
             crawl
                 .expand(&manifest.dependencies, &manifest.registries, base.clone())
                 .await?,
@@ -322,20 +341,24 @@ pub async fn resolve_with_beyond(
                 .await?,
         );
     }
-    let declared_roots: BTreeSet<String> = root_edges
+    let declared_roots: BTreeSet<String> = runtime_edges
         .iter()
+        .flatten()
         .chain(&dev_edges)
         .map(|(id, _)| id.clone())
         .collect();
     if let Some((manifest, dir)) = beyond {
         let base = Base::Local(dir.to_string());
-        root_edges.extend(
+        runtime_edges.push(
             crawl
                 .expand(&manifest.dependencies, &manifest.registries, base)
                 .await?,
         );
     }
-    let nondev_roots: BTreeSet<String> = root_edges.iter().map(|(id, _)| id.clone()).collect();
+    let ids =
+        |edges: &[Edge]| -> BTreeSet<String> { edges.iter().map(|(id, _)| id.clone()).collect() };
+    let root_edges: Vec<Edge> = runtime_edges.iter().flatten().cloned().collect();
+    let nondev_roots = ids(&root_edges);
 
     crawl.enqueue(&root_edges, Reach::Root);
     crawl.enqueue(&dev_edges, Reach::Root);
@@ -369,7 +392,13 @@ pub async fn resolve_with_beyond(
     if let Some(moved) = crawl.digest_moved(&selected) {
         return Err(moved);
     }
-    Ok(crawl.to_locked(&selected, &nondev_roots, &declared_roots))
+    Ok(Solution {
+        packages: crawl.to_locked(&selected, &nondev_roots, &declared_roots),
+        reached: runtime_edges
+            .iter()
+            .map(|edges| crawl.closure(&selected, &ids(edges)))
+            .collect(),
+    })
 }
 
 struct Crawl<'p, P> {
@@ -1617,6 +1646,7 @@ default = "https://wa.dev"
             .await
             .unwrap();
             let undeclared: Vec<(&str, bool, bool)> = locked
+                .packages
                 .iter()
                 .map(|p| (p.id.as_str(), p.undeclared, p.dev))
                 .collect();
@@ -1627,6 +1657,55 @@ default = "https://wa.dev"
                     ("registry+https://wa.dev/acme:shared", false, false),
                 ]
             );
+        });
+    }
+
+    #[test]
+    fn each_root_reaches_its_own_runtime_dependencies() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            provider.add_registry_package(
+                "https://wa.dev",
+                "acme:mid",
+                Version::parse("1.0.0").unwrap(),
+                RegistryPackageInfo {
+                    manifest: root(r#""acme:leaf" = { version = "^1" }"#),
+                    integrity: "sha256:00".to_string(),
+                },
+            );
+            for name in ["leaf", "test", "own"] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    format!("acme:{name}"),
+                    Version::parse("1.0.0").unwrap(),
+                    leaf_info(name, "1.0.0", "sha256:00"),
+                );
+            }
+            let a = root(r#""acme:mid" = { version = "^1" }"#);
+            let mut b = root("");
+            b.dev_dependencies = root(r#""acme:test" = { version = "^1" }"#).dependencies;
+            let beyond = root(r#""acme:own" = { version = "^1" }"#);
+            let resolved = resolve_with_beyond(
+                &[(&a, "a"), (&b, "b")],
+                Some((&beyond, "../tool")),
+                &[],
+                &[],
+                &provider,
+            )
+            .await
+            .unwrap();
+            let reached = |root: usize| -> Vec<&str> {
+                resolved.reached_by(root).map(|p| p.id.as_str()).collect()
+            };
+            assert_eq!(
+                reached(0),
+                [
+                    "registry+https://wa.dev/acme:leaf",
+                    "registry+https://wa.dev/acme:mid"
+                ]
+            );
+            assert_eq!(reached(1), [] as [&str; 0]);
+            assert_eq!(reached(2), ["registry+https://wa.dev/acme:own"]);
         });
     }
 

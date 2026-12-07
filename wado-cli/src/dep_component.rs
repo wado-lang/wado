@@ -29,7 +29,7 @@ use wado_lsp::host::discovery::{
 };
 use wado_manifest::cache::digest_component_relative;
 use wado_manifest::dependency::{git_package_version, registry_lock_id};
-use wado_manifest::{LockedPackage, Manifest, check_git_directory, registry_url};
+use wado_manifest::{LockedPackage, Manifest, Solution, check_git_directory, registry_url};
 
 use crate::cache::component_dir;
 use crate::fetch::split_registry_id;
@@ -169,7 +169,8 @@ async fn pull_resolved(
 /// where a solution can. What they resolve goes to `lock` for the lock file
 /// to record. A package no lock pins beside it resolves alone, its
 /// dev-dependencies aside: they are its own tests', which no build of another
-/// package reaches.
+/// package reaches. Answers what the package's `[dependencies]` reach, the
+/// rest of the scope's resolution being for the lock alone.
 ///
 /// # Errors
 ///
@@ -189,32 +190,43 @@ pub(crate) async fn resolve_afresh(
     let mut pinned = lock.pinned();
     pinned.extend_from_slice(preferred);
     let taken = lock.resolved();
-    let resolved = if let Some(dir) = lock.dir() {
+    let in_scope = |resolved: Result<Solution, String>, at: usize| {
+        let resolved = resolved.map_err(|e| format!("{}: {e}", root.display()))?;
+        let reached = resolved.reached_by(at).cloned().collect();
+        lock.take_scope_resolution(resolved.packages)
+            .map_err(|e| format!("{}: {e}", root.display()))?;
+        Ok(reached)
+    };
+    if let Some(dir) = lock.dir() {
         let scope = LockScope::at(dir.to_path_buf(), files)?;
         let root = normalize_path(&absolutize(root));
-        let beyond = (!scope
+        let member = scope
             .packages
             .iter()
-            .any(|(relative, _)| normalize_path(&scope.dir.join(relative)) == root))
-        .then(|| relative_path(&scope.dir, &root));
-        resolve_scope_with(
+            .position(|(relative, _)| normalize_path(&scope.dir.join(relative)) == root);
+        let beyond = member.is_none().then(|| relative_path(&scope.dir, &root));
+        let resolved = resolve_scope_with(
             &scope,
             beyond.as_deref().map(|relative| (&without_dev, relative)),
             &pinned,
             &taken,
         )
-        .await
+        .await;
+        in_scope(resolved, member.unwrap_or(scope.packages.len()))
     } else {
         lock.get()?;
         let provider = FilesystemProvider::new(root.to_path_buf());
-        wado_manifest::resolve(&[(&without_dev, "")], &pinned, &taken, &provider)
-            .await
-            .map_err(|e| format!("resolving dependencies: {e}"))
-    };
-    let packages = resolved.map_err(|e| format!("{}: {e}", root.display()))?;
-    lock.take_scope_resolution(packages.clone())
-        .map_err(|e| format!("{}: {e}", root.display()))?;
-    Ok(packages)
+        let resolved = wado_manifest::resolve_with_beyond(
+            &[(&without_dev, "")],
+            None,
+            &pinned,
+            &taken,
+            &provider,
+        )
+        .await
+        .map_err(|e| format!("resolving dependencies: {e}"));
+        in_scope(resolved, 0)
+    }
 }
 
 /// The `[dependencies]` keys declaring the registry package of lock id `id`

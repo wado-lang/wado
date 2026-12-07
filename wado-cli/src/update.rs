@@ -12,6 +12,7 @@ use wado_lsp::host::discovery::{
 use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{
     DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, LockedSource, Manifest,
+    Solution,
 };
 
 use crate::args::CliExit;
@@ -609,7 +610,7 @@ pub(crate) async fn resolve_scope(
     scope: &LockScope,
     pinned: &[LockedPackage],
 ) -> Result<Vec<LockedPackage>, String> {
-    resolve_scope_with(scope, None, pinned, &[]).await
+    Ok(resolve_scope_with(scope, None, pinned, &[]).await?.packages)
 }
 
 /// Resolve every package of `scope` as one graph, with `beyond`, a package
@@ -625,7 +626,7 @@ pub(crate) async fn resolve_scope_with(
     beyond: Option<(&Manifest, &str)>,
     pinned: &[LockedPackage],
     taken: &[LockedPackage],
-) -> Result<Vec<LockedPackage>, String> {
+) -> Result<Solution, String> {
     let provider = FilesystemProvider::new(scope.dir.clone());
     let roots: Vec<(&Manifest, &str)> = scope
         .packages
