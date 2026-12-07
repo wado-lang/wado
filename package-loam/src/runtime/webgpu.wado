@@ -5217,7 +5217,9 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
         }
         let mut sum = `                    let w = ${w};\n`;
         for let r of 0..<rows {
-            sum.push_str(`                    acc[${r}] += xs[${chunk_at}${r * chunk}u + (${k}) * ${lanes}u + lane] * w;\n`);
+            sum.push_str(
+                `                    acc[${r}] += xs[${chunk_at}${r * chunk}u + (${k}) * ${lanes}u + lane] * w;\n`,
+            );
         }
         return sum;
     };
@@ -5238,7 +5240,7 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
     // of its range. Any other scale is rare, so its sums loop rather than
     // unroll, keeping the kernel's code small.
     let rounded_sums = |past_k: bool| {
-        if !(half matches { Some(_::F16) }) {
+        if !half matches { Some(_::F16) } {
             return unrolled_sums(past_k, |w| rounded_wgsl(half, w));
         }
         return `            if scales_finite_f16(scale, ${(1 << bits) - 1}.0) {
