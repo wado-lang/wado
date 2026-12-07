@@ -516,9 +516,10 @@ Give a global whose initializer became constant a Wasm constant initializer.
 
 Normalize global initializers to the form function bodies take.
 
-### `share_unit_cases`
+### `share_constant_objects`
 
-Build each payload-less case of a boxed variant once, as a global.
+Build each constant object of an immutable type once, as a global: a
+payload-less case of a boxed variant, or a closure capturing nothing.
 
 ### `dedupe_const_globals`
 

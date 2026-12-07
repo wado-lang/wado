@@ -27,7 +27,7 @@ mod peephole;
 pub(crate) use peephole::SPECULATED_ARM_NODES;
 mod prune_dead_data;
 mod reuse_loads;
-mod share_unit_cases;
+mod share_constant_objects;
 mod sroa_variant_return;
 mod unbox_handle;
 mod util;
@@ -59,7 +59,7 @@ use loop_unroll::unroll_array_loops;
 use nullable_ref::lower_nullable_refs;
 use peephole::run_peephole;
 use prune_dead_data::prune_dead_data;
-use share_unit_cases::share_unit_cases;
+use share_constant_objects::share_constant_objects;
 use sroa_variant_return::flatten_variant_slots;
 use unbox_handle::unbox_handles;
 
@@ -265,9 +265,9 @@ fn optimize_scoped(
         wir_pass(scope, "cleanup_global_inits", module, profiler, |m| {
             cleanup_global_inits(m);
         });
-        // Before the dedupe, so a user global holding the same case merges in.
-        wir_pass(scope, "share_unit_cases", module, profiler, |m| {
-            share_unit_cases(m);
+        // Before the dedupe, so a user global holding the same object merges in.
+        wir_pass(scope, "share_constant_objects", module, profiler, |m| {
+            share_constant_objects(m);
         });
         // Merge identical immutable const globals now that they are immutable.
         wir_pass(scope, "dedupe_const_globals", module, profiler, |m| {
