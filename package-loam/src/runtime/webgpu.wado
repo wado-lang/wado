@@ -1680,13 +1680,21 @@ impl WebGpuBackend {
         t: &DeviceTensor,
     ) -> List<f32> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         self.taping = null;
-        for let [view, values] of &self.read {
-            if view == t {
-                return *values;
-            }
+        if let Some(values) = self.kept_read(t) {
+            return values;
         }
         self.read_together(&[*t]);
         return self.read[0].1;
+    }
+
+    /// `t`'s values, where a read back since the last command or write read it.
+    fn kept_read(&self, t: &DeviceTensor) -> Option<List<f32>> {
+        for let [view, values] of &self.read {
+            if view == t {
+                return Option::Some(*values);
+            }
+        }
+        return null;
     }
 
     /// Reads `ts` back in one wait, and keeps each view's values in `read`
@@ -1709,15 +1717,16 @@ impl WebGpuBackend {
         contract !self.mapping, "the read back queued before is waited for first: its map holds `readback`"
     {
         self.taping = null;
-        // Views read since the last command or write hold the values read.
-        let mut kept: List<[DeviceTensor, List<f32>]> = [];
-        for let t of *ts {
-            if let Some(r) = self.read.into_iter().find(|r| r.0 == t) {
-                kept.push(r);
-            }
-        }
-        if kept.len() == ts.len() {
-            return QueuedRead { views: *ts, packed: [], counts: [], starts: [], mapped: null, bytes: 0, ready: kept };
+        if (*ts).into_iter().all(|t| self.kept_read(&t) matches { Some(_) }) {
+            return QueuedRead {
+                views: *ts,
+                packed: [],
+                counts: [],
+                starts: [],
+                mapped: null,
+                bytes: 0,
+                ready: self.read,
+            };
         }
         // A copy to make a view whole is a command, which empties `read`, so
         // every copy is made before anything is read. Contiguous halves are

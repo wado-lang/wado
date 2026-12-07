@@ -275,18 +275,16 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
         gpu.dispatches(),
         gpu.read_backs(),
     ];
-    gpu.reading(&[
+    let half_views: List<Any<WebGpuBackend>> = [
         Any::F16(gpu.relabeled::<f16, [Rows, Pair], Untyped>(&odd_half)),
         Any::F16(gpu.relabeled::<f16, [Slots, Pair], Untyped>(&half_slot)),
-    ]);
+    ];
+    gpu.reading(&half_views);
     assert gpu.dispatches() == dispatches_before_read, "halves read back as they are stored";
     assert gpu.download(&odd_half).data == [7.0] as List<f16>;
     assert gpu.download(&half_slot).data == [0.25, 7.0] as List<f16>;
     assert gpu.read_backs() == reads_before_together + 1, "views read together are read in one wait";
-    gpu.reading(&[
-        Any::F16(gpu.relabeled::<f16, [Rows, Pair], Untyped>(&odd_half)),
-        Any::F16(gpu.relabeled::<f16, [Slots, Pair], Untyped>(&half_slot)),
-    ]);
+    gpu.reading(&half_views);
     assert gpu.read_backs() == reads_before_together + 1, "views read since the last command are read once";
     assert gpu.download(&odd_half).data == [7.0] as List<f16>;
 
