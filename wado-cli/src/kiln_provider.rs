@@ -70,7 +70,7 @@ use crate::fingerprint::{Input, compiler_digest};
 use crate::git::materialize_pinned;
 use crate::kiln_wit::options_descriptor_from_component;
 use crate::knobs::cores;
-use crate::manifest::{manifest_in, package_root};
+use crate::manifest::manifest_in;
 use crate::remote::locked_pin;
 use crate::run_cache::RunCache;
 use wado_host::atomic_write::write_atomic;
@@ -292,7 +292,7 @@ impl CliGeneratorProvider {
         let mut validated: Vec<(String, [u8; 32])> = Vec::with_capacity(recorded.sources.len());
         for entry in &recorded.sources {
             let actual = if is_remote(&entry.path) {
-                locked_digest(base, &entry.path)?
+                locked_digest(host, &entry.path)?
             } else {
                 let abs = base.join(&entry.path);
                 let bytes = std::fs::read(&abs).ok()?;
@@ -640,11 +640,11 @@ fn make_relative_sources(base: &Path, raw: Vec<(String, [u8; 32])>) -> Vec<(Stri
         .collect()
 }
 
-/// The digest the `wado.lock` governing `base` pins all of `url` to. A remote
-/// read the lock pinned is recorded by its URL, so only that entry, not the
-/// whole lock, decides whether a generator built on it is current.
-fn locked_digest(base: &Path, url: &str) -> Option<[u8; 32]> {
-    let pin = locked_pin(&package_root(base, &Disk)?, url, None).ok()??;
+/// The digest the lock `host` reads URLs through pins all of `url` to. A
+/// remote read the lock pinned is recorded by its URL, so only that entry, not
+/// the whole lock, decides whether a generator built on it is current.
+fn locked_digest(host: &FilesystemCompilerHost, url: &str) -> Option<[u8; 32]> {
+    let pin = locked_pin(&host.remote_lock_dir().ok()??, url, None).ok()??;
     hex32_to_array(&pin.hex())
 }
 

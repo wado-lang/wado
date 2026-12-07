@@ -25,7 +25,7 @@ use crate::run_cache::RunCache;
 use wado_host::kiln::driver::KilnSpan;
 use wado_host::kiln::runtime::{generate_for, probe_for};
 use wado_host::sync::lock;
-use wado_lsp::host::discovery::{Disk, RootLock};
+use wado_lsp::host::discovery::RootLock;
 
 pub struct FilesystemCompilerHost {
     inner: Arc<wado_lsp::FilesystemCompilerHost>,
@@ -164,6 +164,23 @@ impl FilesystemCompilerHost {
     #[must_use]
     pub fn acquisition(&self) -> Option<(Acquisition, RootLock)> {
         self.acquisition.clone()
+    }
+
+    /// The directory of the lock that pins what this host reads from a URL:
+    /// the lock it acquires for, which a generator compiled from a checkout
+    /// shares with the build running it, else the one of the package holding
+    /// its base. `None` in no package.
+    ///
+    /// # Errors
+    ///
+    /// The package's lock cannot be located.
+    pub fn remote_lock_dir(&self) -> Result<Option<PathBuf>, SourceError> {
+        if let Some((_, lock)) = &self.acquisition {
+            return Ok(lock.dir().map(Path::to_path_buf));
+        }
+        package_root(self.base_path(), &*self.run)
+            .map(|root| remote::lock_dir_of(&root, &*self.run))
+            .transpose()
     }
 
     /// The tier to acquire at, the build's lock, and each undeclared package a
@@ -456,8 +473,8 @@ impl CompilerHost for FilesystemCompilerHost {
         integrity: Option<Integrity>,
     ) -> Result<Arc<dyn SourceReader>, SourceError> {
         if is_remote(path) {
-            let lock_root = package_root(self.base_path(), &Disk);
-            let opened = Box::pin(remote::open(path, integrity, lock_root.as_deref())).await;
+            let lock_dir = self.remote_lock_dir()?;
+            let opened = Box::pin(remote::open(path, integrity, lock_dir.as_deref())).await;
             if opened.is_err() {
                 self.run.observe_untracked();
             }
@@ -496,15 +513,15 @@ impl CompilerHost for FilesystemCompilerHost {
         extent: Option<u64>,
         integrity: Option<Integrity>,
     ) -> Result<Vec<u8>, SourceError> {
-        let lock_root = integrity
-            .is_none()
-            .then(|| package_root(self.base_path(), &*self.run))
-            .flatten();
+        let lock_dir = match integrity {
+            Some(_) => None,
+            None => self.remote_lock_dir()?,
+        };
         let loaded = Box::pin(remote::load(
             url,
             extent,
             integrity,
-            lock_root.as_deref(),
+            lock_dir.as_deref(),
             &self.run,
         ))
         .await;
