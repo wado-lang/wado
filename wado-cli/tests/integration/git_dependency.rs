@@ -1104,6 +1104,38 @@ fn every_route_to_a_package_is_pinned_by_the_consumers_lock() {
     }
 }
 
+/// An inline source moved into `[dependencies]` at the same `ref` keeps its
+/// pin through an offline update, which could not take the ref afresh.
+#[test]
+fn an_offline_update_keeps_the_pin_of_an_inline_source_now_declared() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from greet");
+    let app = root.join("app");
+    write_app(
+        &app,
+        "",
+        &printing_hello(&format!(
+            "use {{ hello }} from \"lib:greet\" with {{ git: \"{url}\", ref: \"main\" }};"
+        )),
+    );
+    let wado = |args: &[&str]| {
+        wado_in(&app)
+            .env("WADO_ROOT", root.join("wado-cache"))
+            .args(args)
+            .assert()
+    };
+    wado(&["run", "src/main.wado"])
+        .success()
+        .stdout(predicate::str::contains("hello from greet"));
+
+    write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"main\" }}"));
+    wado(&["update", "--offline"]).success();
+    wado(&["run", "--frozen", "src/main.wado"])
+        .success()
+        .stdout(predicate::str::contains("hello from greet"));
+}
+
 /// A manifest dependency and an inline source naming one package by two
 /// `ref`s are an error, though both name one commit.
 #[test]

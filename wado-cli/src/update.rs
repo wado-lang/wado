@@ -102,20 +102,18 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
     } else {
         (Vec::new(), Vec::new(), Vec::new())
     };
-    let (kept_packages, pinned): (Vec<_>, Vec<_>) =
-        packages.into_iter().partition(|p| p.undeclared);
-    let (kept_generators, generators): (Vec<_>, Vec<_>) =
-        generators.into_iter().partition(|p| p.undeclared);
-    let mut fresh = resolve_lock(scope, &pinned, &generators)
+    // An undeclared pin is held where a manifest now declares its package,
+    // and kept as it is where none does.
+    let mut fresh = resolve_lock(scope, &packages, &generators)
         .await
         .map_err(CliExit::error)?;
     for (section, kept) in [
-        (&mut fresh.packages, kept_packages),
-        (&mut fresh.build_dependencies, kept_generators),
+        (&mut fresh.packages, packages),
+        (&mut fresh.build_dependencies, generators),
     ] {
         let absent: Vec<_> = kept
             .into_iter()
-            .filter(|pin| !section.iter().any(|p| p.key() == pin.key()))
+            .filter(|pin| pin.undeclared && !section.iter().any(|p| p.key() == pin.key()))
             .collect();
         section.extend(absent);
     }
