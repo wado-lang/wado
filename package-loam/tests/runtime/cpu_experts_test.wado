@@ -2,6 +2,7 @@
 //! decomposition computes, within what its 8-bit activations allow.
 
 use { A, C, experts_case, mixing } from "../../src/runtime/graph_cases.wado";
+use { LinearArray } from "core:linear";
 use { i32x4 } from "core:simd";
 use { Responder } from "core:message";
 use {
@@ -15,7 +16,7 @@ use {
 use { ProjectionPlaces } from "../../src/runtime/recorded.wado";
 use { Experts, ProjectionShape } from "../../src/runtime/experts.wado";
 use { Quantized } from "../../src/runtime/hlo.wado";
-use { Cpu, Element, Holds, Tensor } from "../../src/runtime/tensor.wado";
+use { Cpu, Element, ElementKind, Holds, Tensor } from "../../src/runtime/tensor.wado";
 use { HostWeight } from "../../src/runtime/weight.wado";
 
 test "the host computes each expert as the decomposition does, its scales and biases f32 or f16" {
@@ -93,6 +94,77 @@ fn computes_as_decomposed<E: Element>() {
             assert f32::abs(got[i] - alone.data[i]) <= 1e-2 * largest;
         }
     }
+}
+
+test "a block's zero point takes off what the center does of values shifted by it" {
+    let up = shifted(128, 1);
+    let down = shifted(64, 2);
+    let mut held: List<List<HostExperts>> = [[], []];
+    for let i of 0..<4 {
+        held[0].push(HostExperts::of(&up[i]));
+        held[1].push(HostExperts::of(&down[i]));
+    }
+    let projection = |at: i32, zero_pointed: bool| {
+        let h = &held[at];
+        return HostProjection {
+            packed: if zero_pointed { h[0].bytes() } else { h[2].bytes() },
+            scales: h[3].bytes(),
+            bias: null,
+            zero_points: if zero_pointed { Option::Some(h[1].bytes()) } else { null },
+            kind: ElementKind::F16,
+            shape: ProjectionShape { rows: if at == 0 { 128 } else { 64 }, blocks: 2, blob: 16, zero_bytes: 1 },
+        };
+    };
+    let experts = Experts {
+        k: 2,
+        normalized: true,
+        alpha: 1.702,
+        beta: 1.0,
+        limit: 7.0,
+        quantized: Quantized { bits: 4, block: 32 },
+        step: 0,
+    };
+    let x: List<f32> = (0..<64).into_iter().map(|i| (i * 7 % 11) as f32 * 0.1 - 0.5).collect();
+    for let e of 0..<2 {
+        let pointed = expert_row(&projection(0, true), &projection(1, true), e, &x, &experts);
+        let centered = expert_row(&projection(0, false), &projection(1, false), e, &x, &experts);
+        // The zero point comes off a block's first lane and a shift off each
+        // lane, so the two round apart only as f32 sums do.
+        let largest = centered.into_iter().map(|v| f32::abs(v)).max().unwrap();
+        for let i of 0..<pointed.len() {
+            assert f32::abs(pointed[i] - centered[i]) <= 1e-5 * largest;
+        }
+    }
+}
+
+/// Two experts of a projection of `rows` rows of two blocks, made up from
+/// `seed`: its packed values, its zero points, the values shifted so that the
+/// center takes off what each zero point does, and its scales.
+fn shifted(rows: i32, seed: i32) -> List<HostWeight> {
+    let n = 2 * rows;
+    let mut packed = LinearArray::<u8>::filled(32 * n, 0);
+    let mut centered = LinearArray::<u8>::filled(32 * n, 0);
+    let mut zeros = LinearArray::<u8>::filled(n, 0);
+    let mut scales = LinearArray::<u8>::filled(4 * n, 0);
+    for let r of 0..<n {
+        let z: List<i32> = [5 + (r * 3 + seed) % 7, 5 + (r * 5 + seed) % 7];
+        zeros[r] = (z[0] | z[1] << 4) as u8;
+        for let b of 0..<2 {
+            scales.store_at::<u16>(2 * (2 * r + b), ((0.01 * (1 + (r + b) % 5) as f32) as f16).to_bits());
+            for let i of 0..<16 {
+                let [low, high] = [4 + (r + i + seed) % 8, 4 + (r * 7 + i * 3 + b) % 8];
+                let at = 16 * (2 * r + b) + i;
+                packed[at] = (low | high << 4) as u8;
+                centered[at] = (low - z[b] + 8 | high - z[b] + 8 << 4) as u8;
+            }
+        }
+    }
+    return [
+        HostWeight::stored(ElementKind::U8, [2, rows, 2, 16], packed),
+        HostWeight::stored(ElementKind::U8, [2, rows, 1], zeros),
+        HostWeight::stored(ElementKind::U8, [2, rows, 2, 16], centered),
+        HostWeight::stored(ElementKind::F16, [2, rows, 2], scales),
+    ];
 }
 
 /// The six weights of the experts' case, its scales and biases f16.

@@ -659,8 +659,12 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
             let sums = x.sums(b);
             let x_scale = x.scale(b);
             let block = row * blocks + b as i64;
+            let centered = sums * i32x4::splat(CENTER);
             let scaled = |n: i32| -> f32x4 {
-                let offset = sums * i32x4::splat(zero_point(p, row + n as i64, b));
+                let offset = match p.zero_points {
+                    null => centered,
+                    Some(z) => sums * i32x4::splat(zero_point(z, shape.zero_bytes, row + n as i64, b)),
+                };
                 let scale = unchecked scales.load_at::<f32>(4 * (n * shape.blocks + b)) * x_scale;
                 return block_sum(p, block + n as i64 * blocks, x_evens, x_odds, offset, scale);
             };
@@ -748,13 +752,15 @@ fn value_at(kind: ElementKind, bytes: &LinearArray64<u8>, i: i64) -> f32 {
     };
 }
 
-/// The zero point of block `b` of the weight's row `row`, packed two to a
-/// byte as the values are, or 8 without them.
-fn zero_point(p: &HostProjection, row: i64, b: i32) -> i32 {
-    let Some(z) = p.zero_points else {
-        return 8;
-    };
-    let byte = unchecked z.at(row * p.shape.zero_bytes as i64 + (b / 2) as i64) as i32;
+/// The zero point of a block where a weight has none: the middle of its
+/// values' range.
+global CENTER: i32 = 8;
+
+/// The zero point of block `b` of the weight's row `row`, from its zero
+/// points `z`, `zero_bytes` to a row and packed two to a byte as the values
+/// are.
+fn zero_point(z: &LinearArray64<u8>, zero_bytes: i32, row: i64, b: i32) -> i32 {
+    let byte = unchecked z.at(row * zero_bytes as i64 + (b / 2) as i64) as i32;
     return byte >> b % 2 * 4 & 15;
 }
 
