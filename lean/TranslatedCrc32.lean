@@ -1,4 +1,4 @@
-import Translated.Zlib
+import Translated.Deflate
 import Zlib.Checksum
 import Wado.Lemmas
 import TranslatedListView
@@ -102,8 +102,8 @@ theorem bit_step (c : UInt32) :
   rcases Zlib.and_one_cases c with e | e <;> simp [Zlib.crcBit, e]
 
 theorem table_yields (F : Nat) (hF : 256 < F) (H : Mem → Prop) :
-    Yields F build_crc_table ({ repr := rows 256, used := 256 } : Table) H := by
-  simp only [build_crc_table]
+    Yields F «core:zlib/build_crc_table» ({ repr := rows 256, used := 256 } : Table) H := by
+  simp only [«core:zlib/build_crc_table»]
   refine Yields.bind (filled_yields 256 F (by decide) H) ?_
   refine Yields.bind (loop_yields _ _
     (fun i => (({ repr := rows i, used := 256 } : Table), Int32.ofNat i)) 256 F
@@ -152,10 +152,10 @@ theorem lookup_yields (x : UInt32) (hx : x.toNat < 256) (F : Nat) (H : Mem → P
 
 theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>») (P q len F : Nat)
     (crc : UInt32) (hp : buf.ptr = Int32.ofNat P) (hq : q + len < 2 ^ 31) (hF : max len 256 < F) :
-    Yields F («crc32$unchecked» crc buf (Int32.ofNat q) (Int32.ofNat len))
+    Yields F («core:zlib/crc32$unchecked» crc buf (Int32.ofNat q) (Int32.ofNat len))
       (go Zlib.crcByte data len q (crc ^^^ 0xFFFFFFFF) ^^^ 0xFFFFFFFF)
       (Viewed P data q (q + len) buf.released) := by
-  simp only [«crc32$unchecked», CRC_TABLE, «$init$CRC_TABLE»]
+  simp only [«core:zlib/crc32$unchecked», «core:zlib/CRC_TABLE», «core:zlib/$init$CRC_TABLE»]
   refine Yields.bind (table_yields F (by omega) _) ?_
   refine Yields.bind (loop_yields _ _
     (fun i => (go Zlib.crcByte data i q (crc ^^^ 0xFFFFFFFF), Int32.ofNat i)) len F
@@ -177,10 +177,10 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
 theorem checked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>») (P q len N F : Nat)
     (crc : UInt32) (hp : buf.ptr = Int32.ofNat P) (hl : buf.len = Int32.ofNat N) (hN : N < 2 ^ 31)
     (hqn : q + len ≤ N) (hF : max len 256 < F) :
-    Yields F (crc32 crc buf (Int32.ofNat q) (Int32.ofNat len))
+    Yields F («core:zlib/crc32» crc buf (Int32.ofNat q) (Int32.ofNat len))
       (go Zlib.crcByte data len q (crc ^^^ 0xFFFFFFFF) ^^^ 0xFFFFFFFF)
       (Viewed P data q (q + len) buf.released) := by
-  simp (disch := omega) only [crc32, hl, i32_lit, i32_le, i32_sub, Nat.zero_le, decide_true,
+  simp (disch := omega) only [«core:zlib/crc32», hl, i32_lit, i32_le, i32_sub, Nat.zero_le, decide_true,
     Bool.true_and, show len ≤ N - q by omega, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   exact unchecked_yields data buf P q len F crc hp (by omega) hF
 
@@ -191,7 +191,7 @@ theorem crc32_eq (data : ByteArray) (buf : «core:linear/ListView<u8>») (P F : 
     (hp : buf.ptr = Int32.ofNat P) (hl : buf.len = Int32.ofNat data.size)
     (hs : data.size < 2 ^ 31) (hF : max data.size 256 < F) (mem : Mem)
     (hm : Viewed P data 0 data.size buf.released mem) :
-    crc32 0 buf 0 (Int32.ofNat data.size) mem F = .ok (Zlib.crc32 data, mem) := by
+    «core:zlib/crc32» 0 buf 0 (Int32.ofNat data.size) mem F = .ok (Zlib.crc32 data, mem) := by
   rw [Zlib.crc32, foldl_go, show (0xFFFFFFFF : UInt32) = 0 ^^^ 0xFFFFFFFF from rfl]
   exact checked_yields data buf P 0 data.size data.size F 0 hp hl hs (by omega) hF mem
     (by rw [Nat.zero_add]; exact hm)

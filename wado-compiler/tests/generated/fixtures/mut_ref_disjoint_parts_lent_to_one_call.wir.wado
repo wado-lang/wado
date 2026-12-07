@@ -463,6 +463,8 @@ global global:core:prelude/traits.wado::$const_obj_9: ref "core:prelude/string.w
 global global:core:prelude/traits.wado::$const_obj_10: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 112, 116, 105, 111, 110), used: 6 };
 global global:core:prelude/traits.wado::$const_obj_13: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_14: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 111 };
 
 fn "mut_ref_disjoint_parts_lent_to_one_call.wado/$template_segment$mut_ref_disjoint_parts_lent_to_one_call.wado/$tmpl$ebaa20f4a908b504"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -638,7 +640,7 @@ fn "mut_ref_disjoint_parts_lent_to_one_call.wado/$cm_export__$test_2_two_literal
 fn "mut_ref_disjoint_parts_lent_to_one_call.wado/$cm_export__$test_3_a_closure_called_inside_the_arm_it_captures"() {
     let o: ref "core:prelude/option.wado//Option<i32>";
     let $sroa_$held_1_value_19: i32;
-    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee o(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 })) {
+    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee o(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0)) {
         $sroa_$held_1_value_19 = (ref.cast "core:prelude/option.wado//Option<i32>::Some"(o).payload_0 + 10) + 100;
         o = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $sroa_$held_1_value_19 };
     } else {
@@ -653,7 +655,7 @@ fn "mut_ref_disjoint_parts_lent_to_one_call.wado/$cm_export__$test_3_a_closure_c
     } == 0) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<mut_ref_disjoint_parts_lent_to_one_call.wado/$tmpl$d4320ebd8f0a0a56,[core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>"(struct.new "mut_ref_disjoint_parts_lent_to_one_call.wado//$tmpl$d4320ebd8f0a0a56" { h0: o, h1: struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 111 }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_closure_called_inside_the_arm_it_captures at mut_ref_disjoint_parts_lent_to_one_call.wado:46
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<mut_ref_disjoint_parts_lent_to_one_call.wado/$tmpl$d4320ebd8f0a0a56,[core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>"(struct.new "mut_ref_disjoint_parts_lent_to_one_call.wado//$tmpl$d4320ebd8f0a0a56" { h0: o, h1: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_closure_called_inside_the_arm_it_captures at mut_ref_disjoint_parts_lent_to_one_call.wado:46
 condition: o == Option::Some(111)
 o: "), used: 160 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_closure_called_inside_the_arm_it_captures at mut_ref_disjoint_parts_lent_to_one_call.wado:46
 condition: o == Option::Some(111)

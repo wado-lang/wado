@@ -104,7 +104,7 @@ theorem table_set_runs (t : Table) (P lo N k v F : Nat) (f : Nat → Option Nat)
   simp (disch := omega) only [
     «core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
     «core:linear/core:linear/LinearArray<i32>^core:prelude/traits.wado/IndexAssign<i32>::index_assign$unchecked»,
-    «core:linear/core:linear/LinearArray<i32>::set», «core:linear/core:linear/LinearArray<i32>::set$unchecked»,
+    «core:linear/core:linear/LinearArray<i32>::set$unchecked»,
     «core:linear/core:linear/LinearArray<i32>::len», hl, hp, i32_lit, i32_lt, i32_le, Nat.zero_le, hk,
     decide_true, Bool.and_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind, Builtin.size_of,
     show Bits.width Int32 = 4 from rfl, i32_mul]

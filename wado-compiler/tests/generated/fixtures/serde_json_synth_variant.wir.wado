@@ -1067,9 +1067,9 @@ global global:core:prelude/numeric.wado::$const_obj_24: ref "core:prelude/string
 global global:core:prelude/numeric.wado::$const_obj_26: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 global global:core:prelude/numeric.wado::$const_obj_29: ref Array<u8> = array.new_fixed<u8>(78, 97, 78);
 global global:core:prelude/numeric.wado::$const_obj_36: ref Array<u8> = array.new_fixed<u8>(48);
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<f64>$0: ref "core:prelude/option.wado//Option<f64>" = struct.new "core:prelude/option.wado//Option<f64>" { 0 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0: ref "core:prelude/option.wado//Option<core:json/JsonVariantAccess>" = struct.new "core:prelude/option.wado//Option<core:json/JsonVariantAccess>" { 0 };
-global global:core:builtin::$unit_case$serde_json_synth_variant.wado//Shape$1: ref "serde_json_synth_variant.wado//Shape" = struct.new "serde_json_synth_variant.wado//Shape" { 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<f64>$0: ref "core:prelude/option.wado//Option<f64>" = struct.new "core:prelude/option.wado//Option<f64>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$1: ref "core:prelude/option.wado//Option<core:json/JsonVariantAccess>" = struct.new "core:prelude/option.wado//Option<core:json/JsonVariantAccess>" { 0 };
+global global:core:builtin::$shared$serde_json_synth_variant.wado//Shape$2: ref "serde_json_synth_variant.wado//Shape" = struct.new "serde_json_synth_variant.wado//Shape" { 1 };
 
 fn "serde_json_synth_variant.wado/$test_3_variant_roundtrip_payload_case"() {
     let $load_11: ref Array<u8>;
@@ -3902,7 +3902,7 @@ fn "core:json/core:json/read_number_text<f64>$sroa[return]"(text, offset) {
         break $inline_core_json_JsonDeserializer__peek_3;
     }) != 45 {
         if ((48 <= $load_1) & ($load_1 <= 57)) == 0 {
-            return 0, global:core:builtin::$unit_case$core:prelude/option.wado//Option<f64>$0, ref.null none;
+            return 0, global:core:builtin::$shared$core:prelude/option.wado//Option<f64>$0, ref.null none;
         }
     }
     let $mv$$vr_9$1: f64;
@@ -3912,12 +3912,12 @@ fn "core:json/core:json/read_number_text<f64>$sroa[return]"(text, offset) {
         return 0, (if de.pos == local.tee text(de.input).end - text.start -> ref "core:prelude/option.wado//Option<f64>" {
             struct.new "core:prelude/option.wado//Option<f64>::Some" { discriminant: 1, payload_0: $mv$$vr_9$1 };
         } else {
-            global:core:builtin::$unit_case$core:prelude/option.wado//Option<f64>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<f64>$0;
         }), ref.null none;
     } else if @likely($load_1 == 1) {
         $load_1 = local.tee e(ref.as_non_null($mv$$vr_9$2)).kind;
         if (0 | ($load_1 == 6)) | ($load_1 == 8) {
-            return 0, global:core:builtin::$unit_case$core:prelude/option.wado//Option<f64>$0, ref.null none;
+            return 0, global:core:builtin::$shared$core:prelude/option.wado//Option<f64>$0, ref.null none;
         } else {
             return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: $load_1, message: e.message, offset: offset, path: e.path };
         }
@@ -6612,7 +6612,7 @@ fn "core:serde/serde_json_synth_variant.wado/Shape^core:serde/Deserialize::deser
         $av_263 = d.pos;
         if @unlikely(lead < 0) {
             cold_path;
-            break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($av_263)) };
+            break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$1, 2: "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($av_263)) };
         }
         if local.tee lead(lead & 255) == 34 {
             let $mv$$vr_17$1: ref null "core:prelude/string.wado//String";
@@ -6624,7 +6624,7 @@ fn "core:serde/serde_json_synth_variant.wado/Shape^core:serde/Deserialize::deser
                 cold_path;
                 $qm_e_97 = ref.as_non_null($mv$$vr_17$2);
                 cold_path;
-                break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_97 };
+                break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$1, 2: $qm_e_97 };
             } else {
                 unreachable;
             });
@@ -6640,7 +6640,7 @@ fn "core:serde/serde_json_synth_variant.wado/Shape^core:serde/Deserialize::deser
                     $qm_e_97 = "core:json/core:json/JsonDeserializer::expect_char_error"(d.input, d.pos, 123);
                     cold_path;
                     cold_path;
-                    break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_97 };
+                    break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$1, 2: $qm_e_97 };
                 };
                 d.depth = lead = d.depth; $av_263 = d.max_depth; offset_250 = builtin::i64_extend_i32_s(d.pos); if @unlikely(local.tee lead(lead + 1) > $av_263) {
                     cold_path;
@@ -6648,7 +6648,7 @@ fn "core:serde/serde_json_synth_variant.wado/Shape^core:serde/Deserialize::deser
                     $qm_e_97 = struct.new "core:serde//DeserializeError" { kind: 10, message: name_98, offset: offset_250, path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
                     cold_path;
                     cold_path;
-                    break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_97 };
+                    break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$1, 2: $qm_e_97 };
                 }; lead;
                 d.first_entry = 1;
                 break $thread_$inline_core_json_JsonDeserializer__open_container_0;
@@ -6660,7 +6660,7 @@ fn "core:serde/serde_json_synth_variant.wado/Shape^core:serde/Deserialize::deser
                 cold_path;
                 $qm_e_97 = ref.as_non_null($mv$$vr_17$2);
                 cold_path;
-                break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_97 };
+                break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$1, 2: $qm_e_97 };
             } else {
                 unreachable;
             });
@@ -6672,12 +6672,12 @@ fn "core:serde/serde_json_synth_variant.wado/Shape^core:serde/Deserialize::deser
                 cold_path;
                 $qm_e_97 = "core:json/core:json/JsonDeserializer::expect_char_error"(d.input, d.pos, 58);
                 cold_path;
-                break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: $qm_e_97 };
+                break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$1, 2: $qm_e_97 };
             };
             break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 0, 1: struct.new "core:prelude/option.wado//Option<core:json/JsonVariantAccess>::Some" { discriminant: 1, payload_0: struct.new "core:json//JsonVariantAccess" { de: d, variant: name_98, is_object: 1 } }, 2: ref.null none };
         } else {
             cold_path;
-            break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$0, 2: struct.new "core:serde//DeserializeError" { kind: 0, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected string or object for variant"), used: 37 }, offset: builtin::i64_extend_i32_s($av_263), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } } };
+            break $inline_core_json_JsonDeserializer_core_serde_Deserializer__begin_variant__core_prelude_string_wado_String__sroa_return__1: struct.new "tuple//[i32, core:prelude/option.wado/Option<core:json/JsonVariantAccess>, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<core:json/JsonVariantAccess>$1, 2: struct.new "core:serde//DeserializeError" { kind: 0, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected string or object for variant"), used: 37 }, offset: builtin::i64_extend_i32_s($av_263), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } } };
         }
         unreachable;
     }).0) == 0) -> ref null "core:json//JsonVariantAccess" {
@@ -6830,7 +6830,7 @@ fn "core:serde/serde_json_synth_variant.wado/Shape^core:serde/Deserialize::deser
             }
             break $thread_$inline_core_json_JsonVariantAccess_core_serde_DeserializeVariant__end_33;
         };
-        return 0, global:core:builtin::$unit_case$serde_json_synth_variant.wado//Shape$1, ref.null none;
+        return 0, global:core:builtin::$shared$serde_json_synth_variant.wado//Shape$2, ref.null none;
     }
     return 1, ref.null none, struct.new "core:serde//DeserializeError" { kind: 2, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("unknown variant"), used: 15 }, offset: -1_i64, path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
 }

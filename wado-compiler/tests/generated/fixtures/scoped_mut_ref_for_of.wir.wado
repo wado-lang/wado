@@ -584,7 +584,12 @@ global global:core:prelude/traits.wado::$const_obj_48: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_50: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 112, 116, 105, 111, 110), used: 6 };
 global global:core:prelude/traits.wado::$const_obj_53: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_54: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$3: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 2 };
+global global:core:builtin::$shared$scoped_mut_ref_for_of.wado//Shape::Circle$4: ref "scoped_mut_ref_for_of.wado//Shape::Circle" = struct.new "scoped_mut_ref_for_of.wado//Shape::Circle" { discriminant: 0, payload_0: 1 };
+global global:core:builtin::$shared$scoped_mut_ref_for_of.wado//Shape::Square$5: ref "scoped_mut_ref_for_of.wado//Shape::Square" = struct.new "scoped_mut_ref_for_of.wado//Shape::Square" { discriminant: 1, payload_0: 9 };
 
 fn "scoped_mut_ref_for_of.wado/$test_0_primitives"() {
     let $load_0: ref Array<i32>;
@@ -1053,7 +1058,7 @@ fn "scoped_mut_ref_for_of.wado/$test_4_options__enums_and_variants"() {
     let other_151: ref "core:prelude/option.wado//Option<i32>";
     let $eq_other_Some_3: i32;
     let $sroa_shapes_repr_155: ref "Array<scoped_mut_ref_for_of.wado/Shape>";
-    os = struct.new "core:prelude/list.wado//List<core:prelude/option.wado/Option<i32>>" { repr: array.new_fixed<ref "core:prelude/option.wado//Option<i32>">(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 }, global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0), used: 2 };
+    os = struct.new "core:prelude/list.wado//List<core:prelude/option.wado/Option<i32>>" { repr: array.new_fixed<ref "core:prelude/option.wado//Option<i32>">(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0, global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1), used: 2 };
     $index_2 = 0;
     $load_0 = os.repr;
     b82: block {
@@ -1063,15 +1068,15 @@ fn "scoped_mut_ref_for_of.wado/$test_4_options__enums_and_variants"() {
                 n = ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_$held_3_value_125).payload_0;
                 struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: n * 2 };
             } else {
-                struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 0 };
+                global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2;
             });
             builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($load_0, $index_2, $sroa_$held_3_value_125);
             $index_2 = $index_2 + 1;
             continue l83;
         };
     };
-    $sroa_$held_3_value_125 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 2 };
-    $v_7 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 0 };
+    $sroa_$held_3_value_125 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$3;
+    $v_7 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2;
     elements_62 = array.new_fixed<ref "core:prelude/option.wado//Option<i32>">($sroa_$held_3_value_125, $v_7);
     if @unlikely($inline_core_prelude_array_wado_seq_eq_core_prelude_option_wado_Option_i32___0: block -> bool {
         $index_2 = 0;
@@ -1225,13 +1230,13 @@ Color::Green: "), used: 15 }, r1: struct.new "core:prelude/string.wado//String" 
 Color::Green: "), used: 15 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
         unreachable;
     }
-    $sroa_shapes_repr_155 = array.new_fixed<ref "scoped_mut_ref_for_of.wado//Shape">(struct.new "scoped_mut_ref_for_of.wado//Shape::Circle" { discriminant: 0, payload_0: 1 });
+    $sroa_shapes_repr_155 = array.new_fixed<ref "scoped_mut_ref_for_of.wado//Shape">(global:core:builtin::$shared$scoped_mut_ref_for_of.wado//Shape::Circle$4);
     $index_2 = 0;
     b110: block {
         l111: loop {
             break_if b110 $index_2 >= 1;
             drop(builtin::array_get_value<ref "scoped_mut_ref_for_of.wado//Shape">($sroa_shapes_repr_155, $index_2));
-            $sroa_$held_22_value_131 = struct.new "scoped_mut_ref_for_of.wado//Shape::Square" { discriminant: 1, payload_0: 9 };
+            $sroa_$held_22_value_131 = global:core:builtin::$shared$scoped_mut_ref_for_of.wado//Shape::Square$5;
             builtin::array_set<ref "scoped_mut_ref_for_of.wado//Shape">($sroa_shapes_repr_155, $index_2, $sroa_$held_22_value_131);
             $index_2 = $index_2 + 1;
             continue l111;

@@ -1,4 +1,4 @@
-import TranslatedInflateDecode
+import TranslatedInflateDist
 
 /-!
 # `Output`, as `wado lean` translates it, is the spec's `emit` and `copyBack`

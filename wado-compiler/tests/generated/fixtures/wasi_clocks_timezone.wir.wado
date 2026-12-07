@@ -225,7 +225,7 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0: ref "core:prelude/option.wado//Option<i64>" = struct.new "core:prelude/option.wado//Option<i64>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$0: ref "core:prelude/option.wado//Option<i64>" = struct.new "core:prelude/option.wado//Option<i64>" { 0 };
 
 fn "wasi_clocks_timezone.wado/run"() with SystemClock, Timezone {
     let offset: ref "core:prelude/option.wado//Option<i64>";
@@ -317,7 +317,7 @@ fn "wasi_clocks_timezone.wado/$cm_binding__wasi:clocks/timezone@0.3.0#utc-offset
     $outptr = "mem/realloc"(0, 0, 8, 16);
     "wasi/$wasi:clocks/timezone@0.3.0#utc-offset"(when.seconds, when.nanoseconds, $outptr);
     $disc = builtin::load_u8($outptr);
-    $option_result = global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0;
+    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$0;
     if $disc != 0 {
         $option_result = struct.new "core:prelude/option.wado//Option<i64>::Some" { discriminant: 1, payload_0: builtin::load_i64($outptr + 8) };
     }

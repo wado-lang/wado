@@ -796,6 +796,12 @@ global global:core:prelude/traits.wado::$const_obj_34: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_39: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(76, 105, 110, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_40: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 113, 117, 97, 114, 101), used: 6 };
 global global:core:prelude/traits.wado::$const_obj_41: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 105, 114, 99, 108, 101), used: 6 };
+global global:core:builtin::$shared$spec_control_flow_match.wado//W::A$0: ref "spec_control_flow_match.wado//W::A" = struct.new "spec_control_flow_match.wado//W::A" { discriminant: 0, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Result<i32,!>::Ok$1: ref "core:prelude/option.wado//Result<i32,!>::Ok" = struct.new "core:prelude/option.wado//Result<i32,!>::Ok" { discriminant: 0, payload_0: 2 };
+global global:core:builtin::$shared$spec_control_flow_match.wado//Figure::Square$2: ref "spec_control_flow_match.wado//Figure::Square" = struct.new "spec_control_flow_match.wado//Figure::Square" { discriminant: 1, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$3: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$4: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 2 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$5: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 3 };
 
 fn "spec_control_flow_match.wado/$test_6"() {
     let $v_2_seen: bool;
@@ -1207,8 +1213,8 @@ fn "spec_control_flow_match.wado/$cm_export__$test_2"() {
     let $v_2_seen: bool;
     let $v_3: bool;
     let $v_3_seen: bool;
-    w = struct.new "spec_control_flow_match.wado//W::A" { discriminant: 0, payload_0: 1 };
-    r = struct.new "core:prelude/option.wado//Result<i32,!>::Ok" { discriminant: 0, payload_0: 2 };
+    w = global:core:builtin::$shared$spec_control_flow_match.wado//W::A$0;
+    r = global:core:builtin::$shared$core:prelude/option.wado//Result<i32,!>::Ok$1;
     x = ref.cast "spec_control_flow_match.wado//W::A"(w).payload_0;
     v = ref.cast "core:prelude/option.wado//Result<i32,!>::Ok"(r).payload_0;
     $v_1 = x == 1;
@@ -1251,7 +1257,7 @@ fn "spec_control_flow_match.wado/$cm_export__$test_7_range_patterns"() {
 
 fn "spec_control_flow_match.wado/$cm_export__$test_8_or_patterns"() {
     let shape: ref "spec_control_flow_match.wado//Figure";
-    if @unlikely(ref.test "spec_control_flow_match.wado//Figure::Circle"(local.tee shape(struct.new "spec_control_flow_match.wado//Figure::Square" { discriminant: 1, payload_0: 1 })) | ref.test "spec_control_flow_match.wado//Figure::Square"(shape) == 0) {
+    if @unlikely(ref.test "spec_control_flow_match.wado//Figure::Circle"(local.tee shape(global:core:builtin::$shared$spec_control_flow_match.wado//Figure::Square$2)) | ref.test "spec_control_flow_match.wado//Figure::Square"(shape) == 0) {
         cold_path;
         "spec_control_flow_match.wado/$test_8_or_patterns$cold0"(shape);
         unreachable;
@@ -1266,7 +1272,7 @@ fn "spec_control_flow_match.wado/$cm_export__$test_9_nested_sub_patterns"() {
     let q: i32;
     let p_10: i32;
     let $match_scrut_0: ref "tuple//[core:prelude/option.wado/Option<i32>, core:prelude/option.wado/Option<i32>]";
-    if @unlikely(local.tee p_8((if $load_0 = local.tee $match_scrut_0(struct.new "tuple//[core:prelude/option.wado/Option<i32>, core:prelude/option.wado/Option<i32>]" { 0: struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 }, 1: struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 2 } }).0; $load_1 = $match_scrut_0.1; (if ref.test "core:prelude/option.wado//Option<i32>::Some"($load_0) & ref.test "core:prelude/option.wado//Option<i32>::Some"($load_1) -> i32 {
+    if @unlikely(local.tee p_8((if $load_0 = local.tee $match_scrut_0(struct.new "tuple//[core:prelude/option.wado/Option<i32>, core:prelude/option.wado/Option<i32>]" { 0: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$3, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$4 }).0; $load_1 = $match_scrut_0.1; (if ref.test "core:prelude/option.wado//Option<i32>::Some"($load_0) & ref.test "core:prelude/option.wado//Option<i32>::Some"($load_1) -> i32 {
         p_8 = ref.cast "core:prelude/option.wado//Option<i32>::Some"($load_0).payload_0;
         q = ref.cast "core:prelude/option.wado//Option<i32>::Some"($load_1).payload_0;
         1;
@@ -1299,7 +1305,7 @@ fn "spec_control_flow_match.wado/$cm_export__$test_10_mutable_bindings"() {
 
 fn "spec_control_flow_match.wado/$cm_export__$test_11_matches"() {
     let opt: ref "core:prelude/option.wado//Option<i32>";
-    if @unlikely(ref.cast "core:prelude/option.wado//Option<i32>::Some"(local.tee opt(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 3 })).payload_0 <= 0) {
+    if @unlikely(ref.cast "core:prelude/option.wado//Option<i32>::Some"(local.tee opt(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$5)).payload_0 <= 0) {
         cold_path;
         "spec_control_flow_match.wado/$test_11_matches$cold0"(opt);
         unreachable;

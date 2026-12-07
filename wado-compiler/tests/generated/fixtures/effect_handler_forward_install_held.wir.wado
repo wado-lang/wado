@@ -269,6 +269,8 @@ global global:core:prelude/array.wado::$const_obj_8: ref "core:prelude/string.wa
 global global:core:prelude/array.wado::$const_obj_10: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 };
 global global:core:prelude/array.wado::$const_obj_11: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91, 93), used: 2 };
 global global:core:prelude/numeric.wado::$const_obj_12: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:core:builtin::$shared$effect_handler_forward_install_held.wado//OnlyBytes$0: ref "effect_handler_forward_install_held.wado//OnlyBytes" = struct.new "effect_handler_forward_install_held.wado//OnlyBytes" {};
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_forward_install_held.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/effect_handler_forward_install_held.wado/$closure_wrapper_1") };
 
 fn "effect_handler_forward_install_held.wado/run"() with Random {
     let counting: ref "effect_handler_forward_install_held.wado//Counting";
@@ -283,8 +285,8 @@ fn "effect_handler_forward_install_held.wado/run"() with Random {
     let $local_2_49: u64;
     let $licm_repr_59: ref Array<u8>;
     counting = struct.new "effect_handler_forward_install_held.wado//Counting" { calls: 0 };
-    $h_wasi:random/random.wado/Random = struct.new "effect_handler_forward_install_held.wado//OnlyBytes" {};
-    global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = struct.new "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random" { outer: local.tee $save_wasi:random/random.wado/Random(global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random), op_get_random_bytes: struct.new "canonical//CanonicalClosure_1" { env: struct.new "effect_handler_forward_install_held.wado//$Closure_0" { $capture_0: $h_wasi:random/random.wado/Random }, func: ref.func "closure/effect_handler_forward_install_held.wado/$closure_wrapper_0" }, op_get_random_u64: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_forward_install_held.wado//$Closure_1" {}, func: ref.func "closure/effect_handler_forward_install_held.wado/$closure_wrapper_1" } };
+    $h_wasi:random/random.wado/Random = global:core:builtin::$shared$effect_handler_forward_install_held.wado//OnlyBytes$0;
+    global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = struct.new "effect_handler_forward_install_held.wado//$Dispatch_wasi:random/random.wado/Random" { outer: local.tee $save_wasi:random/random.wado/Random(global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random), op_get_random_bytes: struct.new "canonical//CanonicalClosure_1" { env: struct.new "effect_handler_forward_install_held.wado//$Closure_0" { $capture_0: $h_wasi:random/random.wado/Random }, func: ref.func "closure/effect_handler_forward_install_held.wado/$closure_wrapper_0" }, op_get_random_u64: global:core:builtin::$shared$canonical//CanonicalClosure_0$1 };
     $local_3_18 = $inline__effect_dispatch__wasi_random_random_wado_Random__get_random_bytes_1: block -> ref "core:prelude/list.wado//List<u8>" {
         if ref.is_null(local.tee $local_1_16(global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random)) == 0 {
             global:effect_handler_forward_install_held.wado::$effect_wasi:random/random.wado/Random = local.tee $local_2_17(ref.as_non_null($local_1_16)).outer;

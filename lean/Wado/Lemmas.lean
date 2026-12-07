@@ -277,6 +277,12 @@ theorem i32_sub (a b : Nat) (h : b ≤ a) : Int32.ofNat a - Int32.ofNat b = Int3
 theorem i32_mul (a b : Nat) : Int32.ofNat a * Int32.ofNat b = Int32.ofNat (a * b) :=
   (Int32.ofNat_mul a b).symm
 
+theorem i32_ofNat_inj {a b : Nat} (h : Int32.ofNat a = Int32.ofNat b) (ha : a < 2 ^ 32) (hb : b < 2 ^ 32) :
+    a = b := by
+  have := congrArg (fun x : Int32 => x.toUInt32.toNat) h
+  simp only [Int32.toUInt32_ofNat', UInt32.toNat_ofNat', Nat.reducePow] at this
+  omega
+
 theorem u64_add (a b : Nat) : UInt64.ofNat a + UInt64.ofNat b = UInt64.ofNat (a + b) :=
   (UInt64.ofNat_add a b).symm
 

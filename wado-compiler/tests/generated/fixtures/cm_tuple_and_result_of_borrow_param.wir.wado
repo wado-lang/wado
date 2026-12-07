@@ -55,6 +55,8 @@ import memory (1) from "mem/memory";
 import fn wasi/resource-drop:cm_tuple_and_result_of_borrow_param.wado#Item from "wasi/resource-drop:cm_tuple_and_result_of_borrow_param.wado#Item";
 import fn wasi/task-return from "wasi/task-return";
 
+global global:core:builtin::$shared$core:prelude/option.wado//Result<&cm_tuple_and_result_of_borrow_param.wado/Item,u32>::Err$0: ref "core:prelude/option.wado//Result<&cm_tuple_and_result_of_borrow_param.wado/Item,u32>::Err" = struct.new "core:prelude/option.wado//Result<&cm_tuple_and_result_of_borrow_param.wado/Item,u32>::Err" { discriminant: 1, payload_0: 1 };
+
 fn "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"() with Api {
     return struct.new "core:prelude//$Resource" { value: "wasi/$wasi:demo/gfx@0.1.0#get-item"(), backing: ref.null eq };
 }
@@ -85,7 +87,7 @@ fn "cm_tuple_and_result_of_borrow_param.wado/$cm_export__run"() {
     let a: ref null "core:prelude//$Resource";
     "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#label"(struct.new "tuple//[&cm_tuple_and_result_of_borrow_param.wado/Item, u32]" { 0: ref.as_non_null(local.tee a("cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-item"())), 1: 7 });
     "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(struct.new "core:prelude/option.wado//Result<&cm_tuple_and_result_of_borrow_param.wado/Item,u32>::Ok" { discriminant: 0, payload_0: a });
-    "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(struct.new "core:prelude/option.wado//Result<&cm_tuple_and_result_of_borrow_param.wado/Item,u32>::Err" { discriminant: 1, payload_0: 1 });
+    "cm_tuple_and_result_of_borrow_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:core:builtin::$shared$core:prelude/option.wado//Result<&cm_tuple_and_result_of_borrow_param.wado/Item,u32>::Err$0);
     if ref.is_null(a) == 0 {
         if ref.is_null(a.backing) == 0 {
         } else {

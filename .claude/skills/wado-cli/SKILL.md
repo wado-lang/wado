@@ -278,7 +278,7 @@ the function, what it cannot keep sound, such as a `&mut` place a call also
 reaches through another argument.
 
 ```sh
-wado lean wado-compiler/lib/core/zlib.wado crc32 -o lean/Translated/Zlib.lean
+wado lean wado-compiler/lib/core/zlib.wado crc32 -o scratchpad/Crc32.lean
 ```
 
 ## Query

@@ -327,7 +327,7 @@ and the spec's answer `Rs` that of reading on from `pos` with fuel to spare. -/
 def LInv (st0 : State) (data : ByteArray) (w total : Nat) (out : ByteArray) (dec : Dec Nat)
     (Rs : Except Zlib.Error (Array Nat × Zlib.State)) (n : Nat) : State × Int32 × Unit' → Prop
   | (state, hv, _) => ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat) (f : Nat), n = data.size * 8 - pos ∧ state = seek (stL st0 la) data pos b ∧
-    Fits data pos b ∧ la.size = 320 ∧ hv = Int32.ofNat acc.size ∧ acc.size ≤ total ∧
+    Fits data pos b ∧ b < 8 ∧ la.size = 320 ∧ hv = Int32.ofNat acc.size ∧ acc.size ≤ total ∧
     (∀ k, k < acc.size → la[k]!.toNat = acc[k]! ∧ acc[k]! < 16) ∧ data.size * 8 - pos < f ∧
     Rs = readLens dec total f acc ⟨data, w⟩ ⟨pos, out⟩
 
@@ -335,8 +335,10 @@ def LInv (st0 : State) (data : ByteArray) (w total : Nat) (out : ByteArray) (dec
 `total` lengths the spec reads. -/
 def LOut (st0 : State) (data : ByteArray) (total : Nat) (out : ByteArray)
     (Rs : Except Zlib.Error (Array Nat × Zlib.State)) : Nat × (State × Int32 × Unit') → Prop
-  | (e, (state, _, ret)) => (e = 1 ∧ (∃ err, ret = .Err err) ∧ ∃ err, Rs = .error err) ∨
-    (e = 0 ∧ ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat), state = seek (stL st0 la) data pos b ∧ Fits data pos b ∧ la.size = 320 ∧
+  | (e, (state, _, ret)) => (e = 1 ∧ (∃ err, ret = .Err err) ∧ state.codes = st0.codes ∧
+      state.«$moved» = st0.«$moved» ∧ ∃ err, Rs = .error err) ∨
+    (e = 0 ∧ ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat), state = seek (stL st0 la) data pos b ∧
+      Fits data pos b ∧ b < 8 ∧ la.size = 320 ∧
       acc.size = total ∧ (∀ k, k < total → la[k]!.toNat = acc[k]! ∧ acc[k]! < 16) ∧ Rs = .ok (acc, ⟨pos, out⟩))
 
 
@@ -391,7 +393,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
        | .next s' => ∃ n', n' < n ∧ LInv st0 data w total out dec Rs n' s'
        | .done e z => LOut st0 data total out Rs (e, z)) := by
   obtain ⟨state, hv, ret⟩ := s
-  obtain ⟨pos, b, la, acc, f, rfl, rfl, hf, hla, rfl, hat, hpre, hfuel, hRs⟩ := hI
+  obtain ⟨pos, b, la, acc, f, rfl, rfl, hf, hb8, hla, rfl, hat, hpre, hfuel, hRs⟩ := hI
   obtain ⟨f, rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
   have ht := c.ht
   have hF := c.hF
@@ -400,7 +402,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
   · refine ⟨.done 0 (seek (stL st0 la) data pos b, Int32.ofNat acc.size, ret), ?_, ?_⟩
     · simp only [lensPass, hdone, i32_lt total total ht31 ht31, Nat.lt_irrefl, decide_false, Bool.not_false, ↓reduceIte]
       exact Yields.pure _ _ _
-    · refine .inr ⟨rfl, pos, b, la, acc, rfl, hf, hla, hdone, fun k hk => hpre k (by omega), ?_⟩
+    · refine .inr ⟨rfl, pos, b, la, acc, rfl, hf, hb8, hla, hdone, fun k hk => hpre k (by omega), ?_⟩
       rw [hRs, readLens]
       simp only [show acc.size ≥ total by omega, ↓reduceIte]
       rfl
@@ -412,7 +414,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
   rcases hd : dec ⟨data, w⟩ ⟨pos, out⟩ with e | ⟨sym, st1⟩
   · rw [hd] at hdec hRs
     refine ⟨.done 1 (seek (stL st0 la) data pos (data.size * 8 - pos), Int32.ofNat acc.size,
-      .Err .InvalidDeflateData), Yields.bind hdec (Yields.pure _ _ _), .inl ⟨rfl, ⟨_, rfl⟩, e, hRs⟩⟩
+      .Err .InvalidDeflateData), Yields.bind hdec (Yields.pure _ _ _), .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, e, hRs⟩⟩
   rw [hd] at hdec hRs
   obtain ⟨hout, hpp, hple, hs19⟩ := c.dec_sound pos out sym st1 hd
   have hval := c.val pos out sym st1 hd
@@ -434,7 +436,8 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
       simp only [i32_add]
       rfl
     · refine ⟨data.size * 8 - pos1, by omega, pos1, nb b (pos1 - pos), la.set! acc.size (UInt16.ofNat sym),
-        acc.push sym, f, rfl, rfl, hf1, by simp [hla], by simp, by simp; omega, fun k hk => ?_, by omega, hRs⟩
+        acc.push sym, f, rfl, rfl, hf1, by simp only [nb]; omega, by simp [hla], by simp, by simp; omega,
+        fun k hk => ?_, by omega, hRs⟩
       rw [Array.size_push] at hk
       rw [set!_get! _ _ _ _ (by omega)]
       rw [push_get! acc sym k hk]
@@ -474,7 +477,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
     simp only [i32_add, i32_lt total (acc.size + (mn sym + x)) ht31 (by omega)]
     by_cases hz : sym = 16 ∧ acc.size = 0
     · simp only [hz.1, hz.2, decide_true, ↓reduceIte, and_self] at hRs ⊢
-      exact ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, _, hRs⟩⟩
+      exact ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, _, hRs⟩⟩
     have hcond : (if decide (sym = 16) = true then decide (acc.size = 0) else false) = false := by
       by_cases e : sym = 16
       · simp only [e, decide_true, ↓reduceIte, decide_eq_false_iff_not]; omega
@@ -483,7 +486,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
     simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     by_cases ho : total < acc.size + (mn sym + x)
     · simp only [ho, decide_true, ↓reduceIte] at hRs ⊢
-      exact ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, _, hRs⟩⟩
+      exact ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, _, hRs⟩⟩
     simp only [ho, decide_false, Bool.false_eq_true, ↓reduceIte] at hRs ⊢
     have hr320 : acc.size + (mn sym + x) ≤ 320 := by omega
     have key : ∀ v : UInt16, v.toNat = (if sym = 16 then acc[acc.size - 1]! else 0) →
@@ -494,7 +497,8 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
       refine ⟨data.size * 8 - (pos1 + ext sym), by omega, pos1 + ext sym, b2 - ext sym,
         fillL la acc.size v (mn sym + x),
         acc ++ Array.replicate (mn sym + x) (if sym = 16 then acc[acc.size - 1]! else 0), f, rfl, rfl, ?_,
-        by rw [fillL_size, hla], by simp, by simp; omega, fun k hk => ?_, by omega, hRs⟩
+        by simp only [nb] at hb2; omega, by rw [fillL_size, hla], by simp, by simp; omega, fun k hk => ?_, by omega,
+        hRs⟩
       · obtain ⟨h1, h2, h3, h4⟩ := hf2
         exact ⟨h1, by omega, by omega, by omega⟩
       · simp only [Array.size_append, Array.size_replicate] at hk
@@ -520,7 +524,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
         (b2 - ext sym) la acc.size 0 (mn sym + x) F H hla hr320 (by omega)) (Yields.pure _ _ _)), key 0 ?_⟩
       simp only [e, ↓reduceIte]; rfl
   · simp only [htr, ↓reduceIte]
-    refine ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, ?_⟩⟩
+    refine ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, ?_⟩⟩
     by_cases hz : sym = 16 ∧ acc.size = 0
     · simp only [hz, and_self, ↓reduceIte] at hRs
       exact ⟨_, hRs⟩

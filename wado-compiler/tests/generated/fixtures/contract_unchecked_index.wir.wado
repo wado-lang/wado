@@ -195,6 +195,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 global global:contract_unchecked_index.wado::$const_obj_0: ref "Array<core:prelude/string.wado/String>" = array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 }, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 });
+global global:core:builtin::$shared$contract_unchecked_index.wado//$Closure_0$0: ref "contract_unchecked_index.wado//$Closure_0" = struct.new "contract_unchecked_index.wado//$Closure_0" {};
 
 fn "contract_unchecked_index.wado/run"() with Stdout {
     let index_23: i32;
@@ -234,7 +235,7 @@ fn "contract_unchecked_index.wado/run"() with Stdout {
     index_23 = black_box(1);
     index_23 = local.tee self_30(builtin::array_get_value<ref "core:prelude/string.wado//String">(global:contract_unchecked_index.wado::$const_obj_0, index_23)).used;
     self_43 = struct.new "core:prelude/string.wado//StrCharIter" { repr: self_30.repr, used: index_23, byte_index: 0 };
-    f = struct.new "contract_unchecked_index.wado//$Closure_0" {};
+    f = global:core:builtin::$shared$contract_unchecked_index.wado//$Closure_0$0;
     multivalue_bind [$mv$message_59$repr, index_23] = "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>" { inner: self_43, f: struct.new "canonical//CanonicalClosure_0" { env: f, func: ref.func "closure/contract_unchecked_index.wado/$closure_wrapper_0" } });
     $sroa_$pattern_temp_0_0_13_72 = builtin::i32_wrap_i64(local.tee $cm_pair_7_66("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_73 = builtin::i32_wrap_i64($cm_pair_7_66 >> 32_i64);

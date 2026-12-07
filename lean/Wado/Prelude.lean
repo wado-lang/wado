@@ -671,6 +671,14 @@ def memory_fill (dst : Int32) (v : UInt8) (n : Int32) : M Unit := do
   fill dst v n
   modify fun mem => { mem with written := mark 1 mem.written (address dst) (address n) }
 
+/-- Filling no bytes within memory changes nothing. -/
+theorem memory_fill_none (dst : Int32) (v : UInt8) (mem : Mem) (F : Nat) (hin : address dst ≤ mem.bytes.size) :
+    memory_fill dst v 0 mem F = .ok ((), mem) := by
+  simp only [memory_fill, fill, inMemory, mark, show address 0 = 0 from rfl, List.range_zero, List.foldl_nil,
+    Nat.add_zero, show ¬ address dst > mem.bytes.size by omega, bind, StateT.bind, ReaderT.bind, Except.bind, get,
+    getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, modify, modifyGet,
+    MonadStateOf.modifyGet, StateT.modifyGet, ↓reduceIte]
+
 /-! ### Bits of integers -/
 
 def i32_ctz (x : Int32) : M Int32 :=

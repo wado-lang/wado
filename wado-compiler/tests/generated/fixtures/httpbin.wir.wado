@@ -1184,6 +1184,8 @@ global global:core:value::$const_obj_71: ref Array<u8> = array.new_fixed<u8>(116
 global global:core:value::$const_obj_72: ref Array<u8> = array.new_fixed<u8>(110, 117, 108, 108);
 global global:core:prelude/string.wado::$const_obj_78: ref Array<u8> = array.new_fixed<u8>(46);
 global global:core:prelude/string.wado::$const_obj_79: ref Array<u8> = array.new_fixed<u8>(77, 101, 116, 104, 111, 100, 32, 78, 111, 116, 32, 65, 108, 108, 111, 119, 101, 100, 46, 32, 85, 115, 101, 32);
+global global:core:builtin::$shared$httpbin.wado//$Closure_0$0: ref "httpbin.wado//$Closure_0" = struct.new "httpbin.wado//$Closure_0" {};
+global global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1: ref "core:prelude/numparse.wado//ParseIntError" = struct.new "core:prelude/numparse.wado//ParseIntError" {};
 
 fn "httpbin.wado/parse_query_params"($mv$query$repr, $mv$query$used) {
     let params: ref "core:collections/hashmap.wado//HashMap<core:prelude/string.wado/String,core:value/Value>";
@@ -1541,7 +1543,7 @@ fn "httpbin.wado/route"($mv$request$method, $mv$request$path_with_query, $mv$req
             if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_22: block -> bool {
                 end_101 = $mv_arg_2.used;
                 self_102 = struct.new "core:prelude/string.wado//StrCharIter" { repr: $mv_arg_2.repr, used: end_101, byte_index: 0 };
-                f = struct.new "httpbin.wado//$Closure_0" {};
+                f = global:core:builtin::$shared$httpbin.wado//$Closure_0$0;
                 let $mv_repr_4: ref Array<u8>;
                 multivalue_bind [$mv_repr_4, end_101] = "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>" { inner: self_102, f: struct.new "canonical//CanonicalClosure_0" { env: f, func: ref.func "closure/httpbin.wado/$closure_wrapper_0" } });
                 other_93 = struct.new "core:prelude/string.wado//String" { repr: $mv_repr_4, used: end_101 };
@@ -4360,7 +4362,7 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[radix,
     $load_0 = s.end;
     $load_1 = s.start;
     if local.tee len_26($load_0 - $load_1) == 0 {
-        return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+        return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1;
     }
     $v_1_33 = $load_0 - $load_1;
     if @unlikely(0 >= $v_1_33) {
@@ -4371,7 +4373,7 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[radix,
     is_negative_28 = local.tee $v_1_33(builtin::array_get_value<u8>(local.tee $load_2(s.repr), $load_1)) == 45;
     $v_1_33 = select i32(is_negative_28, 1, $v_1_33 == 43);
     if select i32($v_1_33, len_26 == 1, 0) {
-        return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+        return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1;
     }
     $v_1_33 = select i32($v_1_33, 1, 0);
     $v_2_39 = $load_0 - $load_1;
@@ -4566,17 +4568,17 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[radix,
     if $load_0 == 0 {
         if is_negative_28 {
             if $sroa_slot_142 >u 2147483648_i64 {
-                return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+                return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1;
             } else {
                 return 0, 0_i64 - $sroa_slot_142, ref.null none;
             }
         } else if $sroa_slot_142 >u 2147483647_i64 {
-            return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+            return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1;
         } else {
             return 0, $sroa_slot_142, ref.null none;
         }
     } else if @likely($load_0 == 1) {
-        return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+        return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1;
     } else {
         unreachable;
     }

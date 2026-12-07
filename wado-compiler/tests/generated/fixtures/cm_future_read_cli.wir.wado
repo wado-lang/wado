@@ -100,7 +100,8 @@ import fn wasi/future-write:s32 from "wasi/future-write:s32";
 import fn wasi/future-drop-writable:s32 from "wasi/future-drop-writable:s32";
 
 global global:cm_future_read_cli.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(110, 111, 110, 101);
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$1: ref "core:prelude/async.wado//FutureWrite<i32>" = struct.new "core:prelude/async.wado//FutureWrite<i32>" {};
 
 fn "cm_future_read_cli.wado/run"() with Stdout {
     let result: ref "core:prelude/option.wado//Option<i32>";
@@ -296,7 +297,7 @@ fn "cm_future_read_cli.wado/$cm_future_read_i32"(handle) {
         "wasi/waitable-set-drop"(packed);
         break $inline_cm_await_blocked_0: status_10;
     };
-    result = global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+    result = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
     if (packed & 15) == 0 {
         result = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: builtin::load_i32(ptr) };
     }
@@ -334,7 +335,7 @@ fn "cm_future_read_cli.wado/$cm_future_write_i32"(handle, value) {
         }));
         break $inline_cm_future_write_result_0;
     };
-    return struct.new "core:prelude/async.wado//FutureWrite<i32>" {};
+    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$1;
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {

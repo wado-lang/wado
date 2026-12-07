@@ -865,7 +865,11 @@ global global:core:prelude/traits.wado::$const_obj_217: ref "core:prelude/string
 global global:core:prelude/numeric.wado::$const_obj_218: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:prelude/numeric.wado::$const_obj_221: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 global global:core:prelude/traits.wado::$const_obj_224: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(84, 108, 115, 65, 108, 101, 114, 116, 82, 101, 99, 101, 105, 118, 101, 100, 80, 97, 121, 108, 111, 97, 100), used: 23 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<u16>$0: ref "core:prelude/option.wado//Option<u16>" = struct.new "core:prelude/option.wado//Option<u16>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<u16>::Some$0: ref "core:prelude/option.wado//Option<u16>::Some" = struct.new "core:prelude/option.wado//Option<u16>::Some" { discriminant: 1, payload_0: 3 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<u16>$1: ref "core:prelude/option.wado//Option<u16>" = struct.new "core:prelude/option.wado//Option<u16>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<u8>::Some$2: ref "core:prelude/option.wado//Option<u8>::Some" = struct.new "core:prelude/option.wado//Option<u8>::Some" { discriminant: 1, payload_0: 48 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<u32>::Some$3: ref "core:prelude/option.wado//Option<u32>::Some" = struct.new "core:prelude/option.wado//Option<u32>::Some" { discriminant: 1, payload_0: 1048576 };
+global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>$4: ref "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" = struct.new "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" {};
 
 fn "http_error_code_comprehensive.wado/$template_segment$http_error_code_comprehensive.wado/$tmpl$15d0cd67a88ce9f9"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, $mv$v$s2, $mv$v$r2, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -994,7 +998,7 @@ fn "http_error_code_comprehensive.wado/$cm_task_entry__handle"(request) with Res
     let i_557: i32;
     let $sroa_$pattern_temp_1_0_693: ref null "core:prelude//$Resource";
     let $licm_repr_698: ref Array<u8>;
-    dns_payload = struct.new "wasi:http/types.wado//DnsErrorPayload" { rcode: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("NXDOMAIN"), used: 8 }, info_code: struct.new "core:prelude/option.wado//Option<u16>::Some" { discriminant: 1, payload_0: 3 } };
+    dns_payload = struct.new "wasi:http/types.wado//DnsErrorPayload" { rcode: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("NXDOMAIN"), used: 8 }, info_code: global:core:builtin::$shared$core:prelude/option.wado//Option<u16>::Some$0 };
     if @unlikely(ref.is_null(dns_payload.rcode)) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("Assertion failed in handle at http_error_code_comprehensive.wado:90
@@ -1127,7 +1131,7 @@ code: "), used: 95 }, s1: struct.new "core:prelude/string.wado//String" { repr: 
         }
     } else {
     }
-    dns_payload = struct.new "wasi:http/types.wado//DnsErrorPayload" { rcode: ref.null none, info_code: global:core:builtin::$unit_case$core:prelude/option.wado//Option<u16>$0 };
+    dns_payload = struct.new "wasi:http/types.wado//DnsErrorPayload" { rcode: ref.null none, info_code: global:core:builtin::$shared$core:prelude/option.wado//Option<u16>$1 };
     $v_99 = "http_error_code_comprehensive.wado/error_tag$sroa[e.value]"(local.tee dns_err(struct.new "wasi:http/types.wado//ErrorCode::DnsError" { discriminant: 1, payload_0: dns_payload }));
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_52: block -> bool {
         if local.tee a_end_552($v_99.used) != 9 {
@@ -1179,7 +1183,7 @@ error_tag(&dns_err2): "), used: 23 }, r1: struct.new "core:prelude/string.wado//
 error_tag(&dns_err2): "), used: 23 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $v_99.used);
         unreachable;
     }
-    tls_payload = struct.new "wasi:http/types.wado//TlsAlertReceivedPayload" { alert_id: struct.new "core:prelude/option.wado//Option<u8>::Some" { discriminant: 1, payload_0: 48 }, alert_message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("handshake failure"), used: 17 } };
+    tls_payload = struct.new "wasi:http/types.wado//TlsAlertReceivedPayload" { alert_id: global:core:builtin::$shared$core:prelude/option.wado//Option<u8>::Some$2, alert_message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("handshake failure"), used: 17 } };
     $v_99 = "http_error_code_comprehensive.wado/error_tag$sroa[e.value]"(local.tee dns_err(struct.new "wasi:http/types.wado//ErrorCode::TlsAlertReceived" { discriminant: 14, payload_0: tls_payload }));
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_54: block -> bool {
         if local.tee a_end_552($v_99.used) != 18 {
@@ -1297,7 +1301,7 @@ msg: "), used: 112 }, s1: struct.new "core:prelude/string.wado//String" { repr: 
         }
     } else {
     }
-    field_payload = struct.new "wasi:http/types.wado//FieldSizePayload" { field_name: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("content-length"), used: 14 }, field_size: struct.new "core:prelude/option.wado//Option<u32>::Some" { discriminant: 1, payload_0: 1048576 } };
+    field_payload = struct.new "wasi:http/types.wado//FieldSizePayload" { field_name: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("content-length"), used: 14 }, field_size: global:core:builtin::$shared$core:prelude/option.wado//Option<u32>::Some$3 };
     $v_99 = "http_error_code_comprehensive.wado/error_tag$sroa[e.value]"(local.tee dns_err(struct.new "wasi:http/types.wado//ErrorCode::HttpRequestHeaderSize" { discriminant: 22, payload_0: field_payload }));
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_58: block -> bool {
         if local.tee a_end_552($v_99.used) != 24 {
@@ -1680,7 +1684,7 @@ fn "http_error_code_comprehensive.wado/$cm_future_write_core:prelude/option.wado
         }));
         break $inline_cm_future_write_result_36;
     };
-    return struct.new "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" {};
+    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>$4;
 }
 
 fn "http_error_code_comprehensive.wado/$value_copy$core:prelude/option.wado/Option<wasi:http/types.wado/FieldSizePayload>"(v) {

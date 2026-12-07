@@ -1321,8 +1321,12 @@ global global:core:prelude/traits.wado::$const_obj_148: ref "core:prelude/string
 global global:core:prelude/traits.wado::$const_obj_150: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(80, 111, 105, 110, 116), used: 5 };
 global global:core:prelude/traits.wado::$const_obj_152: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 97, 109, 101, 100), used: 5 };
 global global:core:prelude/traits.wado::$const_obj_154: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(80, 97, 105, 114), used: 4 };
-global global:core:builtin::$unit_case$hash_derived.wado//Shape$2: ref "hash_derived.wado//Shape" = struct.new "hash_derived.wado//Shape" { 2 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$hash_derived.wado//Shape::Circle$0: ref "hash_derived.wado//Shape::Circle" = struct.new "hash_derived.wado//Shape::Circle" { discriminant: 0, payload_0: 5 };
+global global:core:builtin::$shared$hash_derived.wado//Shape$1: ref "hash_derived.wado//Shape" = struct.new "hash_derived.wado//Shape" { 2 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$hash_derived.wado//Shape::Circle$3: ref "hash_derived.wado//Shape::Circle" = struct.new "hash_derived.wado//Shape::Circle" { discriminant: 0, payload_0: 1 };
+global global:core:builtin::$shared$hash_derived.wado//Shape::Circle$4: ref "hash_derived.wado//Shape::Circle" = struct.new "hash_derived.wado//Shape::Circle" { discriminant: 0, payload_0: 2 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$5: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
 
 fn "hash_derived.wado/$test_0_a_struct_feeds_its_fields_in_order"() {
     let $load_0: ref Array<u64>;
@@ -1511,7 +1515,7 @@ fn "hash_derived.wado/$test_1_a_variant_feeds_its_case__then_the_payload"() {
     let $licm_repr_96: ref Array<u64>;
     let self_137: ref "hash_derived.wado//Point";
     let x_154: u64;
-    v_15 = local.tee $v_1(struct.new "core:prelude//$Cell<hash_derived.wado/Shape>" { value: local.tee $v_0(struct.new "hash_derived.wado//Shape::Circle" { discriminant: 0, payload_0: 5 }) }).value;
+    v_15 = local.tee $v_1(struct.new "core:prelude//$Cell<hash_derived.wado/Shape>" { value: local.tee $v_0(global:core:builtin::$shared$hash_derived.wado//Shape::Circle$0) }).value;
     $sroa_r_words_81 = struct.new "core:prelude/list.wado//List<u64>" { repr: array.new_fixed<u64>(), used: 0 };
     "core:prelude/traits.wado/hash_derived.wado/Shape^core:prelude/traits.wado/Hash::hash<hash_derived.wado/Recorder>$sroa[self.value,&mut(h.words)]"(v_15, $sroa_r_words_81);
     if @unlikely($inline_core_prelude_list_wado_List_u64__core_prelude_traits_wado_Eq__eq_2: block -> bool {
@@ -1623,7 +1627,7 @@ fed(&Shape::Rect([2, 3])): "), used: 28 }, s3: struct.new "core:prelude/string.w
         unreachable;
     }
     $sroa_r_words_81 = struct.new "core:prelude/list.wado//List<u64>" { repr: array.new_fixed<u64>(), used: 0 };
-    "core:prelude/traits.wado/hash_derived.wado/Shape^core:prelude/traits.wado/Hash::hash<hash_derived.wado/Recorder>$sroa[self.value,&mut(h.words)]"(global:core:builtin::$unit_case$hash_derived.wado//Shape$2, $sroa_r_words_81);
+    "core:prelude/traits.wado/hash_derived.wado/Shape^core:prelude/traits.wado/Hash::hash<hash_derived.wado/Recorder>$sroa[self.value,&mut(h.words)]"(global:core:builtin::$shared$hash_derived.wado//Shape$1, $sroa_r_words_81);
     if @unlikely($inline_core_prelude_list_wado_List_u64__core_prelude_traits_wado_Eq__eq_12: block -> bool {
         if local.tee a_end_25($sroa_r_words_81.used) != 1 {
             break $inline_core_prelude_list_wado_List_u64__core_prelude_traits_wado_Eq__eq_12: 0;
@@ -1665,7 +1669,7 @@ fed(&Shape::Rect([2, 3])): "), used: 28 }, s3: struct.new "core:prelude/string.w
         break $inline_core_prelude_list_wado_List_u64__core_prelude_traits_wado_Eq__eq_12: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<hash_derived.wado/$tmpl$c51c0bf77ceeb732,[hash_derived.wado/Shape,core:prelude/list.wado/List<u64>]>"(struct.new "hash_derived.wado//$tmpl$c51c0bf77ceeb732" { h0: global:core:builtin::$unit_case$hash_derived.wado//Shape$2, h1: $sroa_r_words_81, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_variant_feeds_its_case__then_the_payload at hash_derived.wado:92
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<hash_derived.wado/$tmpl$c51c0bf77ceeb732,[hash_derived.wado/Shape,core:prelude/list.wado/List<u64>]>"(struct.new "hash_derived.wado//$tmpl$c51c0bf77ceeb732" { h0: global:core:builtin::$shared$hash_derived.wado//Shape$1, h1: $sroa_r_words_81, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_variant_feeds_its_case__then_the_payload at hash_derived.wado:92
 condition: fed(&Shape::Dot) == [2]
 Shape::Dot: "), used: 142 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_variant_feeds_its_case__then_the_payload at hash_derived.wado:92
 condition: fed(&Shape::Dot) == [2]
@@ -1983,7 +1987,7 @@ fed(&(Perm::Read | Perm::Write)): "), used: 35 }, s5: struct.new "core:prelude/s
     };
     if @unlikely($inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__80: block -> bool {
         if local.tee self_182((if mask_299 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: i_71 };
         })).discriminant == 0 {
@@ -1996,7 +2000,7 @@ fed(&(Perm::Read | Perm::Write)): "), used: 35 }, s5: struct.new "core:prelude/s
     } == 0) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<hash_derived.wado/$tmpl$3be67a7db8ef83ac,[hash_derived.wado/Perm,core:prelude/option.wado/Option<i32>]>"(struct.new "hash_derived.wado//$tmpl$3be67a7db8ef83ac" { h0: 1, h1: (if mask_299 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: i_71 };
         }), s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_an_enum_feeds_its_case__a_flags_type_its_bits at hash_derived.wado:108
@@ -2308,7 +2312,7 @@ m[Point { x: 2, y: 1 }]: "), used: 152 }, s1: struct.new "core:prelude/string.wa
     seed_26 = global:core:collections/hashmap.wado::DEFAULT_HASH_SEED;
     $sroa_shapes_inner_211 = struct.new "core:collections/hashmap.wado//HashMap<hash_derived.wado/Shape,()>" { log: struct.new "core:collections/entries.wado//EntryLog<hash_derived.wado/Shape,()>" { keys: builtin::array_new<ref "hash_derived.wado//Shape">(0), values: builtin::array_new<()>(0), alive: builtin::array_new<bool>(0), count: 0 }, fps: builtin::array_new<i32>(0), table: builtin::array_new<i32>(0), shift: 32, seed: seed_26 };
     if @unlikely($inline_core_collections_hashmap_wado_HashSet_hash_derived_wado_Shape___insert_32: block -> bool {
-        $v_9 = struct.new "hash_derived.wado//Shape::Circle" { discriminant: 0, payload_0: 1 };
+        $v_9 = global:core:builtin::$shared$hash_derived.wado//Shape::Circle$3;
         if "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Shape,()>::place$sroa[key.value]"($sroa_shapes_inner_211, ref.as_non_null($v_9)) >= 0 {
             break $inline_core_collections_hashmap_wado_HashSet_hash_derived_wado_Shape___insert_32: 0;
         }
@@ -2331,14 +2335,14 @@ Shape::Circle(1): "), used: 146 }, s1: struct.new "core:prelude/string.wado//Str
         unreachable;
     }
     if @unlikely($inline_core_collections_hashmap_wado_HashSet_hash_derived_wado_Shape___insert_sroa__mut_self_inner___40: block -> bool {
-        if "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Shape,()>::place$sroa[key.value]"($sroa_shapes_inner_211, global:core:builtin::$unit_case$hash_derived.wado//Shape$2) >= 0 {
+        if "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Shape,()>::place$sroa[key.value]"($sroa_shapes_inner_211, global:core:builtin::$shared$hash_derived.wado//Shape$1) >= 0 {
             break $inline_core_collections_hashmap_wado_HashSet_hash_derived_wado_Shape___insert_sroa__mut_self_inner___40: 0;
         }
         if @unlikely(local.tee self_38(local.tee self_88($sroa_shapes_inner_211.log).count) == builtin::array_len(self_88.keys)) {
             cold_path;
             "core:collections/entries.wado/core:collections/entries.wado/EntryLog<hash_derived.wado/Shape,()>::grow"(self_88, i_57 = self_38 * 2; select i32(4 > i_57, 4, i_57));
         }
-        builtin::array_set<ref "hash_derived.wado//Shape">(self_88.keys, self_38, global:core:builtin::$unit_case$hash_derived.wado//Shape$2);
+        builtin::array_set<ref "hash_derived.wado//Shape">(self_88.keys, self_38, global:core:builtin::$shared$hash_derived.wado//Shape$1);
         builtin::array_set<()>(self_88.values, self_38, nop);
         builtin::array_set<bool>(self_88.alive, self_38, 1);
         self_88.count = self_38 + 1;
@@ -2349,7 +2353,7 @@ Shape::Circle(1): "), used: 146 }, s1: struct.new "core:prelude/string.wado//Str
         unreachable;
     }
     if @unlikely((local.tee self_38($inline_core_collections_hashmap_wado_HashSet_hash_derived_wado_Shape___insert_48: block -> bool {
-        $v_9 = struct.new "hash_derived.wado//Shape::Circle" { discriminant: 0, payload_0: 1 };
+        $v_9 = global:core:builtin::$shared$hash_derived.wado//Shape::Circle$3;
         if "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Shape,()>::place$sroa[key.value]"($sroa_shapes_inner_211, ref.as_non_null($v_9)) >= 0 {
             break $inline_core_collections_hashmap_wado_HashSet_hash_derived_wado_Shape___insert_48: 0;
         }
@@ -2375,7 +2379,7 @@ shapes.insert(Shape::Circle(1)): "), used: 34 }, s2: struct.new "core:prelude/st
     }
     if @unlikely(block -> i32 {
         h_154 = struct.new "core:collections/hashmap.wado//SeededHasher" { state: local.tee seed_26($sroa_shapes_inner_211.seed).k0, key: (seed_26.k1 ^ -7046029254386353131_i64) | 1_i64, words: 0 };
-        "core:prelude/traits.wado/hash_derived.wado/Shape^core:prelude/traits.wado/Hash::hash<core:collections/hashmap.wado/SeededHasher>$sroa[self.value]"(global:core:builtin::$unit_case$hash_derived.wado//Shape$2, h_154);
+        "core:prelude/traits.wado/hash_derived.wado/Shape^core:prelude/traits.wado/Hash::hash<core:collections/hashmap.wado/SeededHasher>$sroa[self.value]"(global:core:builtin::$shared$hash_derived.wado//Shape$1, h_154);
         self_38 = builtin::i32_wrap_i64($inline_core_collections_hashmap_wado_SeededHasher__finish_60: block -> u64 {
             if h_154.words == 1 {
                 break $inline_core_collections_hashmap_wado_SeededHasher__finish_60: h_154.state;
@@ -2383,13 +2387,13 @@ shapes.insert(Shape::Circle(1)): "), used: 34 }, s2: struct.new "core:prelude/st
             multivalue_bind [$sroa_h_state_50_331, $sroa_h_key_51_332] = i64.mul_wide_u(h_154.state, -4658895280553007687_i64);
             break $inline_core_collections_hashmap_wado_SeededHasher__finish_60: $sroa_h_state_50_331 ^ $sroa_h_key_51_332;
         } >>u 32_i64);
-        "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Shape,()>::find_entry$$Closure_3$sroa[is_key.$capture_0.value]"($sroa_shapes_inner_211.log, $sroa_shapes_inner_211.fps, $sroa_shapes_inner_211.table, $sroa_shapes_inner_211.shift, self_38, global:core:builtin::$unit_case$hash_derived.wado//Shape$2);
+        "hash_derived.wado/core:collections/hashmap.wado/HashMap<hash_derived.wado/Shape,()>::find_entry$$Closure_3$sroa[is_key.$capture_0.value]"($sroa_shapes_inner_211.log, $sroa_shapes_inner_211.fps, $sroa_shapes_inner_211.table, $sroa_shapes_inner_211.shift, self_38, global:core:builtin::$shared$hash_derived.wado//Shape$1);
     } < 0) {
         cold_path;
         "hash_derived.wado/$test_4_derived_keys_find_their_entries$cold0"();
         unreachable;
     }
-    $v_22 = struct.new "hash_derived.wado//Shape::Circle" { discriminant: 0, payload_0: 2 };
+    $v_22 = global:core:builtin::$shared$hash_derived.wado//Shape::Circle$4;
     if @unlikely((local.tee self_38(block -> i32 {
         h_154 = struct.new "core:collections/hashmap.wado//SeededHasher" { state: local.tee seed_26($sroa_shapes_inner_211.seed).k0, key: (seed_26.k1 ^ -7046029254386353131_i64) | 1_i64, words: 0 };
         "core:prelude/traits.wado/hash_derived.wado/Shape^core:prelude/traits.wado/Hash::hash<core:collections/hashmap.wado/SeededHasher>$sroa[self.value]"($v_22, h_154);
@@ -2551,7 +2555,7 @@ shapes.contains(Shape::Circle(2)): "), used: 36 }, s2: struct.new "core:prelude/
     };
     if @unlikely($inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__81: block -> bool {
         if local.tee self_191((if i_57 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: self_38 };
         })).discriminant == 0 {
@@ -2563,10 +2567,10 @@ shapes.contains(Shape::Circle(2)): "), used: 36 }, s2: struct.new "core:prelude/
     } == 0) {
         cold_path;
         "core:rt/panic"(local.tee $v_3("core:prelude/string.wado/core:prelude/string.wado/String::format<hash_derived.wado/$tmpl$7fbef26b58c2de4c,[hash_derived.wado/Shape,core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>"(struct.new "hash_derived.wado//$tmpl$7fbef26b58c2de4c" { h0: ref.as_non_null($v_9), h1: (if i_57 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: self_38 };
-        }), h2: struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_derived_keys_find_their_entries at hash_derived.wado:135
+        }), h2: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$5, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_derived_keys_find_their_entries at hash_derived.wado:135
 condition: by_name.get(Pair { a: \"x\", b: Shape::Rect([1, 2]) }) == Option::Some(1)
 Shape::Rect([1, 2]): "), used: 189 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_derived_keys_find_their_entries at hash_derived.wado:135
 condition: by_name.get(Pair { a: \"x\", b: Shape::Rect([1, 2]) }) == Option::Some(1)
@@ -2597,7 +2601,7 @@ Option::Some(1): "), used: 18 }, s3: struct.new "core:prelude/string.wado//Strin
     };
     if @unlikely($inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__86: block -> bool {
         if local.tee self_191((if i_57 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: self_38 };
         })).discriminant == 0 {
@@ -2610,7 +2614,7 @@ Option::Some(1): "), used: 18 }, s3: struct.new "core:prelude/string.wado//Strin
     } == 0) {
         cold_path;
         "core:rt/panic"(local.tee $v_3("core:prelude/string.wado/core:prelude/string.wado/String::format<hash_derived.wado/$tmpl$23c1ab46ed9c0bb8,[hash_derived.wado/Shape,core:prelude/option.wado/Option<i32>]>"(struct.new "hash_derived.wado//$tmpl$23c1ab46ed9c0bb8" { h0: ref.as_non_null($v_9), h1: (if i_57 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: self_38 };
         }), s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_derived_keys_find_their_entries at hash_derived.wado:136
@@ -3234,7 +3238,7 @@ condition: tags.contains(Tagged { id: 1, note: \"b\" })
 
 fn "hash_derived.wado/$test_4_derived_keys_find_their_entries$cold0"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<hash_derived.wado/$tmpl$eb27ca9cc571e946,[hash_derived.wado/Shape]>"(struct.new "hash_derived.wado//$tmpl$eb27ca9cc571e946" { h0: global:core:builtin::$unit_case$hash_derived.wado//Shape$2, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_derived_keys_find_their_entries at hash_derived.wado:130
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<hash_derived.wado/$tmpl$eb27ca9cc571e946,[hash_derived.wado/Shape]>"(struct.new "hash_derived.wado//$tmpl$eb27ca9cc571e946" { h0: global:core:builtin::$shared$hash_derived.wado//Shape$1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_derived_keys_find_their_entries at hash_derived.wado:130
 condition: shapes.contains(Shape::Dot)
 Shape::Dot: "), used: 136 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_derived_keys_find_their_entries at hash_derived.wado:130
 condition: shapes.contains(Shape::Dot)
@@ -3244,7 +3248,7 @@ Shape::Dot: "), used: 136 }, s1: struct.new "core:prelude/string.wado//String" {
 
 fn "hash_derived.wado/$test_4_derived_keys_find_their_entries$cold1"() {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<hash_derived.wado/$tmpl$eb27ca9cc571e946,[hash_derived.wado/Shape]>"(struct.new "hash_derived.wado//$tmpl$eb27ca9cc571e946" { h0: global:core:builtin::$unit_case$hash_derived.wado//Shape$2, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_derived_keys_find_their_entries at hash_derived.wado:128
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<hash_derived.wado/$tmpl$eb27ca9cc571e946,[hash_derived.wado/Shape]>"(struct.new "hash_derived.wado//$tmpl$eb27ca9cc571e946" { h0: global:core:builtin::$shared$hash_derived.wado//Shape$1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_derived_keys_find_their_entries at hash_derived.wado:128
 condition: shapes.insert(Shape::Dot)
 Shape::Dot: "), used: 134 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_derived_keys_find_their_entries at hash_derived.wado:128
 condition: shapes.insert(Shape::Dot)

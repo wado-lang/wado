@@ -114,7 +114,8 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:affine_future_writable_unwritten_trap.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(120);
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>" { 0 };
+global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$0: ref "core:prelude/async.wado//FutureWrite<i32>" = struct.new "core:prelude/async.wado//FutureWrite<i32>" {};
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>$1: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>" { 0 };
 
 fn "affine_future_writable_unwritten_trap.wado/$cm_export__run"() {
     let $discarded_0: ref null "tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/Future<i32>>, core:prelude/option.wado/Option<core:prelude/string.wado/String>]";
@@ -165,7 +166,7 @@ fn "affine_future_writable_unwritten_trap.wado/$cm_future_write_i32"(handle, val
         }));
         break $inline_cm_future_write_result_0;
     };
-    return struct.new "core:prelude/async.wado//FutureWrite<i32>" {};
+    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$0;
 }
 
 fn "affine_future_writable_unwritten_trap.wado/produce$sroa[return]$spec0$sroa[text.repr]"(text) with Future {
@@ -194,7 +195,7 @@ fn "affine_future_writable_unwritten_trap.wado/produce$sroa[return]$spec0$sroa[t
         cold_path;
         $qm_e = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("not a number"), used: 12 };
         cold_path;
-        $drop_spill_6 = struct.new "tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/Future<i32>>, core:prelude/option.wado/Option<core:prelude/string.wado/String>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>$0, 2: $qm_e };
+        $drop_spill_6 = struct.new "tuple//[i32, core:prelude/option.wado/Option<core:prelude/async.wado/Future<i32>>, core:prelude/option.wado/Option<core:prelude/string.wado/String>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Future<i32>>$1, 2: $qm_e };
         if @unlikely(($sroa_$pattern_temp_0_1_27 == 0) == 0) {
             "core:rt/panic"(array.new_data<u8>("`FutureWritable<i32>` dropped before its write: its reader would wait forever"), 77);
             unreachable;
