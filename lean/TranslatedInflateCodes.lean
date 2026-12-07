@@ -230,11 +230,11 @@ def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (
     (Fr : Mem → Prop) (ret : Unit') (out : ByteArray) :
     Except Error (Bool × Zlib.State) → Step (TranslatedInflateBits.State × Output × Unit') → Mem → Prop
   | .ok (false, ⟨pos', out'⟩), r, mem =>
-    (s + out'.size ≤ mx → ∃ b', Fits data pos' b' ∧ b' < 40 ∧
+    (s + out'.size ≤ mx → ∃ b', Fits data pos' b' ∧ b' < 8 ∧
       r = .next (seek st data pos' b', outAt o (s + out'.size), ret) ∧ Outs P cap s out' Fr mem) ∧
     (mx < s + out'.size → ∃ x, r = .done 1 x ∧ x.2.2 = .Err .OutputExceedsMax ∧
       Kept st (outAt o (s + out.size)) (x.1, x.2.1) ∧ Outs P cap s out Fr mem)
-  | .ok (true, ⟨pos', out'⟩), r, mem => out' = out ∧ ∃ b', Fits data pos' b' ∧ b' < 40 ∧
+  | .ok (true, ⟨pos', out'⟩), r, mem => out' = out ∧ ∃ b', Fits data pos' b' ∧ b' < 8 ∧
       r = .done 1 (seek st data pos' b', outAt o (s + out.size), .Ok) ∧ Outs P cap s out Fr mem
   | .error _, r, mem => ∃ x e, r = .done 1 x ∧ x.2.2 = .Err e ∧ Kept st (outAt o (s + out.size)) (x.1, x.2.1) ∧
       Outs P cap s out Fr mem
@@ -248,18 +248,20 @@ def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (
 @[simp] theorem seek_distbits (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
     (seek st data pos b).distbits = st.distbits := rfl
 
-/-- What a decode of a code of `L` bits leaves held, from `b` held. -/
-theorem fits_after {data : ByteArray} {pos b L : Nat} (hf : Fits data pos b) (hb : b < 40) (hL : 1 ≤ L)
+/-- What a decode of a code of `L` bits leaves held, from `b` held: under a
+byte, since the decode loads a byte only while it holds too few bits. -/
+theorem fits_after {data : ByteArray} {pos b L : Nat} (hf : Fits data pos b) (hb : b < 8) (hL : 1 ≤ L)
     (hin : pos + L ≤ data.size * 8) :
-    Fits data (pos + L) (b + 8 * ((L - b + 7) / 8) - L) ∧ b + 8 * ((L - b + 7) / 8) - L < 40 := by
+    Fits data (pos + L) (b + 8 * ((L - b + 7) / 8) - L) ∧ b + 8 * ((L - b + 7) / 8) - L < 8 := by
   obtain ⟨h1, h2, h3, h4⟩ := hf
   simp only [Fits]
   omega
 
 /-- What `need_bits` of a few bits leaves held, where the input has them. -/
-theorem fits_need {data : ByteArray} {pos b n : Nat} (hf : Fits data pos b) (hb : b < 40) (hn : n ≤ 13)
+theorem fits_need {data : ByteArray} {pos b n : Nat} (hf : Fits data pos b) (hb : b < 8) (hn : n ≤ 13)
     (hin : pos + n ≤ data.size * 8) :
-    Fits data pos (b + 8 * ((n - b + 7) / 8)) ∧ b + 8 * ((n - b + 7) / 8) < 40 ∧ n ≤ b + 8 * ((n - b + 7) / 8) := by
+    Fits data pos (b + 8 * ((n - b + 7) / 8)) ∧ b + 8 * ((n - b + 7) / 8) - n < 8 ∧
+      n ≤ b + 8 * ((n - b + 7) / 8) := by
   obtain ⟨h1, h2, h3, h4⟩ := hf
   simp only [Fits]
   omega
@@ -274,7 +276,7 @@ theorem extra_ops : ∀ e, e ≤ 13 →
 
 theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
     {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {P cap s mx w : Nat}
-    (oc : Outp o P cap s mx w Fr) (pos b F : Nat) (out : ByteArray) (hf : Fits data pos b) (hb : b < 40)
+    (oc : Outp o P cap s mx w Fr) (pos b F : Nat) (out : ByteArray) (hf : Fits data pos b) (hb : b < 8)
     (hs : s + out.size ≤ mx) (hsr : s + out.size + 273 ≤ cap) (hF : 258 < F) (ret : Unit') :
     Reaches F (slowPass input (seek st data pos b) (outAt o (s + out.size)) ret) (Outs P cap s out Fr)
       (SymPost st data o s mx P cap Fr ret out (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) := by
