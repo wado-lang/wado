@@ -1,0 +1,125 @@
+// interp.wado with its program, stack and registers in linear memory rather
+// than on the GC heap: what WasmGC's array access and variant dispatch cost,
+// against the same interpreter. A linear array holds numbers only, so the
+// program is C's layout, an opcode and an argument per instruction.
+
+use { Stdout } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
+use { Benchmark } from "core:benchmark";
+use { LinearArray } from "core:linear";
+
+global PUSH: i32 = 0;
+global LOAD: i32 = 1;
+global STORE: i32 = 2;
+global ADD: i32 = 3;
+global MUL: i32 = 4;
+global AND: i32 = 5;
+global LT: i32 = 6;
+global JUMP_IF_FALSE: i32 = 7;
+global JUMP: i32 = 8;
+global HALT: i32 = 9;
+
+affine struct Program {
+    ops: LinearArray<i32>,
+    args: LinearArray<i64>,
+}
+
+fn execute(code: &Program) -> i64 {
+    let mut stack = LinearArray::<i64>::filled(256, 0);
+    let mut regs = LinearArray::<i64>::filled(8, 0);
+    let mut sp = 0;
+    let mut pc = 0;
+    loop {
+        let op = code.ops[pc];
+        let arg = code.args[pc];
+        pc += 1;
+        match op {
+            == PUSH => {
+                stack[sp] = arg;
+                sp += 1;
+            },
+            == LOAD => {
+                stack[sp] = regs[arg as i32];
+                sp += 1;
+            },
+            == STORE => {
+                sp -= 1;
+                regs[arg as i32] = stack[sp];
+            },
+            == ADD => {
+                sp -= 1;
+                stack[sp - 1] += stack[sp];
+            },
+            == MUL => {
+                sp -= 1;
+                stack[sp - 1] *= stack[sp];
+            },
+            == AND => {
+                sp -= 1;
+                stack[sp - 1] &= stack[sp];
+            },
+            == LT => {
+                sp -= 1;
+                stack[sp - 1] = (stack[sp - 1] < stack[sp]) as i64;
+            },
+            == JUMP_IF_FALSE => {
+                sp -= 1;
+                if stack[sp] == 0 {
+                    pc = arg as i32;
+                }
+            },
+            == JUMP => pc = arg as i32,
+            _ => {
+                return stack[sp - 1];
+            },
+        }
+    }
+}
+
+/// `i = 0; acc = 0; while i < n { acc = (acc * 31 + i) & 0xFFFFFFFF; i += 1; }`
+fn program(n: i64) -> Program {
+    let code: List<[i32, i64]> = [
+        [PUSH, 0],
+        [STORE, 0],
+        [PUSH, 0],
+        [STORE, 1],
+        [LOAD, 0],
+        [PUSH, n],
+        [LT, 0],
+        [JUMP_IF_FALSE, 21],
+        [LOAD, 1],
+        [PUSH, 31],
+        [MUL, 0],
+        [LOAD, 0],
+        [ADD, 0],
+        [PUSH, 0xFFFFFFFF],
+        [AND, 0],
+        [STORE, 1],
+        [LOAD, 0],
+        [PUSH, 1],
+        [ADD, 0],
+        [STORE, 0],
+        [JUMP, 4],
+        [LOAD, 1],
+        [HALT, 0],
+    ];
+    let mut ops = LinearArray::<i32>::filled(code.len(), 0);
+    let mut args = LinearArray::<i64>::filled(code.len(), 0);
+    for let i of 0..<code.len() {
+        ops[i] = code[i].0;
+        args[i] = code[i].1;
+    }
+    return Program { ops, args };
+}
+
+test "ten iterations" {
+    assert execute(&program(10)) == 165029893;
+}
+
+export fn run() with (Stdout, MonotonicClock) {
+    let n = 1000000 as i64;
+    let code = program(builtin::black_box(n));
+    let mut b = Benchmark { name: "interp", work_per_iter: Option::Some(17.0 * n as f64 + 10.0), unit: "instrs" };
+    let acc = b.run("", || execute(builtin::black_box(&code)));
+    b.println(`result: ${acc}`);
+}

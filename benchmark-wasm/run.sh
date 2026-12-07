@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# One benchmark's five rows, each built the way its toolchain would ship it:
+# One benchmark's rows, each built the way its toolchain would ship it:
 # `bash run.sh <benchmark>`, where the directory `<benchmark>` holds
-# `<benchmark>.c`, `<benchmark>.rs` and `<benchmark>.wado`.
+# `<benchmark>.c`, `<benchmark>.rs`, `<benchmark>.wado`, and optionally
+# `<benchmark>_linear.wado`.
 
 set -e
 
@@ -38,7 +39,17 @@ echo "=== Compiling $b ==="
 rustc $RUST_FLAGS -o "$BUILD/${b}_rs" "$b/$b.rs"
 clang --target=wasm32-wasip1 -O3 -msimd128 -o "$BUILD/${b}_c.wasm" "$b/$b.c"
 rustc $RUST_FLAGS --target wasm32-wasip1 -C target-feature=+simd128 -o "$BUILD/${b}_rs.wasm" "$b/$b.rs"
-wado compile -O2 -o "$BUILD/${b}_wado.wasm" "$b/$b.wado"
+# A failed check traps without a message, as C's code has none to give: the
+# call that reports one makes the loop around it slower, which measures the
+# message rather than the check. No profile, as C and Rust have none.
+WADO_FLAGS="-O2 -f bare-asserts -f no-pgo"
+wado compile $WADO_FLAGS -o "$BUILD/${b}_wado.wasm" "$b/$b.wado"
+# Where the data fits a linear array, a sixth row runs the same Wado program
+# over `LinearArray` in place of `List`.
+LINEAR="$b/${b}_linear.wado"
+if [ -f "$LINEAR" ]; then
+    wado compile $WADO_FLAGS -o "$BUILD/${b}_wado_linear.wasm" "$LINEAR"
+fi
 
 echo "=== C (native) ==="
 "$BUILD/${b}_c"
@@ -50,3 +61,7 @@ echo "=== Rust (Wasm) ==="
 $WASMTIME run $WASMTIME_FLAGS "$BUILD/${b}_rs.wasm"
 echo "=== Wado (Wasm) ==="
 $WASMTIME run $WASMTIME_FLAGS "$BUILD/${b}_wado.wasm"
+if [ -f "$LINEAR" ]; then
+    echo "=== Wado (Wasm, LinearArray) ==="
+    $WASMTIME run $WASMTIME_FLAGS "$BUILD/${b}_wado_linear.wasm"
+fi

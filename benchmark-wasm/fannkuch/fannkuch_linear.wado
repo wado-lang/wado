@@ -1,0 +1,77 @@
+// fannkuch.wado with its three arrays in linear memory rather than on the GC
+// heap: what WasmGC's array access costs, against the same program.
+
+use { Stdout } from "core:cli";
+use { MonotonicClock } from "wasi:clocks";
+use { Benchmark } from "core:benchmark";
+use { LinearArray } from "core:linear";
+
+fn fannkuch(n: i32) -> [i32, i32] {
+    let mut perm1 = LinearArray::<i32>::filled(n, 0);
+    for let i of 0..<n {
+        perm1[i] = i;
+    }
+    let mut perm = LinearArray::<i32>::filled(n, 0);
+    let mut count = LinearArray::<i32>::filled(n, 0);
+    let mut max_flips = 0;
+    let mut checksum = 0;
+    let mut perm_count = 0;
+    let mut r = n;
+    loop {
+        while r != 1 {
+            count[r - 1] = r;
+            r -= 1;
+        }
+        for let i of 0..<n {
+            perm[i] = perm1[i];
+        }
+        let mut flips = 0;
+        let mut k = perm[0];
+        while k != 0 {
+            let mut i = 0;
+            let mut j = k;
+            while i < j {
+                let t = perm[i];
+                perm[i] = perm[j];
+                perm[j] = t;
+                i += 1;
+                j -= 1;
+            }
+            flips += 1;
+            k = perm[0];
+        }
+        max_flips = i32::max(max_flips, flips);
+        checksum += if perm_count % 2 == 0 { flips } else { -flips };
+        loop {
+            if r == n {
+                return [checksum, max_flips];
+            }
+            let first = perm1[0];
+            for let i of 0..<r {
+                perm1[i] = perm1[i + 1];
+            }
+            perm1[r] = first;
+            count[r] -= 1;
+            if count[r] > 0 {
+                break;
+            }
+            r += 1;
+        }
+        perm_count += 1;
+    }
+}
+
+test "n = 7" {
+    assert fannkuch(7) == [228, 16];
+}
+
+export fn run() with (Stdout, MonotonicClock) {
+    let n = 9;
+    let mut perms = 1;
+    for let i of 2..=n {
+        perms *= i;
+    }
+    let mut b = Benchmark { name: "fannkuch", work_per_iter: Option::Some(perms as f64), unit: "perms" };
+    let [checksum, max_flips] = b.run("", || fannkuch(builtin::black_box(n)));
+    b.println(`result: ${checksum} ${max_flips}`);
+}
