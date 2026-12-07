@@ -2211,13 +2211,14 @@ impl WebGpuBackend {
         };
         let out_extents = row_extents(&extents, row_axes, reduced);
         let out = self.new_tensor(out_extents, rounds_to_f16(op));
-        let [x, y] = spread(rows);
-        let mut params: List<u32> = [rows as u32, x as u32, row as u32];
+        let narrow = row <= NARROW_ROW;
+        let [x, y] = if narrow { grid(rows) } else { spread(rows) };
+        let mut params: List<u32> = [rows as u32, (if narrow { x * LANES } else { x }) as u32, row as u32];
         push_all(&mut params, &extents);
         for let o of bound.views {
             push_view(&mut params, o.offset, &stretched(&o, &extents));
         }
-        let key = ShaderKey::Rows([*op, bound.bindings, rank, row_axes, reduced]);
+        let key = ShaderKey::Rows([*op, bound.bindings, rank, row_axes, reduced, narrow]);
         let mut spans = bound.spans;
         spans.push(fresh(&out));
         self.dispatch(key, spans, params, [x, y, 1]);
@@ -3574,11 +3575,11 @@ impl WebGpuBackend {
         }
         let count = rows * (n + 2 * k);
         let out = self.allocated(count, false);
-        let [x, y] = grid(rows);
+        let [x, y] = spread(rows);
         self.dispatch_bound(
             &operands,
             Span { slot: out, first: 0, count },
-            [rows as u32, (x * LANES) as u32, k as u32, normalized as u32],
+            [rows as u32, x as u32, k as u32, normalized as u32],
             |_| ShaderKey::Routing(n),
             [x, y, 1],
         );
@@ -4423,7 +4424,7 @@ variant ShaderKey {
     /// [`elementwise_shader`]'s arguments.
     Elementwise([Expr, List<i32>, i32]),
     /// [`row_shader`]'s arguments.
-    Rows([Expr, List<i32>, i32, i32, bool]),
+    Rows([Expr, List<i32>, i32, i32, bool, bool]),
     /// [`copy_shader`]'s argument.
     Copy(i32),
     /// [`product_shader`]'s arguments.
@@ -4473,7 +4474,15 @@ impl Shader {
         let words = &self.words;
         let source = match &self.key {
             Elementwise([op, bindings, rank]) => elementwise_shader(op, bindings, *rank, words),
-            Rows([op, bindings, rank, row_axes, reduced]) => row_shader(op, bindings, *rank, *row_axes, *reduced, words),
+            Rows([op, bindings, rank, row_axes, reduced, narrow]) => row_shader(
+                op,
+                bindings,
+                *rank,
+                *row_axes,
+                *reduced,
+                *narrow,
+                words,
+            ),
             Copy(rank) => copy_shader(*rank, words),
             Product([op, bindings, batch, continued, across]) => product_shader(
                 op,
@@ -4959,9 +4968,8 @@ ${write}    }
 `;
 }
 
-/// The most experts the routing kernel picks among, which an invocation
-/// holds in its registers.
-global ROUTED_EXPERTS: i32 = 256;
+/// The most experts the routing kernel picks among, a lane each.
+global ROUTED_EXPERTS: i32 = LANES;
 
 /// The WGSL of `before`, the order `arg_max` ranks by: whether `a` at `i`
 /// comes before `b` at `j`, greater or equal and earlier, `NONE` an index
@@ -4988,37 +4996,53 @@ fn before(a: f32, i: u32, b: f32, j: u32) -> bool {
 }
 ";
 
-/// The WGSL routing each row of `[T, N]` logits, one invocation a row: its
-/// `k` picks in the order [`RANKED_WGSL`] ranks them, each among those not
-/// yet picked, then the softmax over the row at the picks, divided by their
-/// sum where normalized. It writes the gates, `[T, N]` with zero but at the
-/// picks, then the picks as f32s, then their weights, each `[T, k]`.
-/// A row's logits and whether each is picked are held in the invocation's
-/// registers, so the shader is made for `n`. Parameters: the rows, the
-/// invocations per row of the grid, `k`, whether normalized, then the view of
-/// the logits.
+/// The WGSL routing each row of `[T, N]` logits, one workgroup a row: its `k`
+/// picks in the order [`RANKED_WGSL`] ranks them, then the softmax over the
+/// row at the picks, divided by their sum where normalized. It writes the
+/// gates, `[T, N]` with zero but at the picks, then the picks as f32s, then
+/// their weights, each `[T, k]`. Each lane ranks one logit by those before
+/// it, which is its place among the picks, as the order is total; one lane
+/// then sums in order. Parameters: the rows, the workgroups per row of the
+/// grid, `k`, whether normalized, then the view of the logits.
 fn routing_shader(n: i32, words: &List<Words>) -> String {
     return `${buffers_wgsl(words)}${RANKED_WGSL}
+var<workgroup> x: array<f32, ${n}>;
+var<workgroup> ranked: array<u32, ${n}>;
+
 @compute @workgroup_size(${LANES})
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-    let row = id.x + id.y * p[1];
+fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) lid: u32) {
+    let row = group.x + group.y * p[1];
     if row >= p[0] {
         return;
     }
     let n = ${n}u;
     let k = p[2];
-    let first = bitcast<i32>(p[4]) + i32(row) * bitcast<i32>(p[5]);
-    let stride = bitcast<i32>(p[6]);
     let gates = row * n;
     let picks = p[0] * n + row * k;
     let weights = p[0] * n + p[0] * k + row * k;
-    var x: array<f32, ${n}>;
-    var taken: array<bool, ${n}>;
+    if lid < n {
+        x[lid] = load0(u32(bitcast<i32>(p[4]) + i32(row) * bitcast<i32>(p[5]) + i32(lid) * bitcast<i32>(p[6])));
+        out[gates + lid] = 0.0;
+    }
+    workgroupBarrier();
+    if lid < n {
+        var rank = 0u;
+        for (var e = 0u; e < n; e++) {
+            if before(x[e], e, x[lid], lid) {
+                rank++;
+            }
+        }
+        if rank < k {
+            ranked[rank] = lid;
+        }
+    }
+    workgroupBarrier();
+    if lid != 0u {
+        return;
+    }
     var top = non_finite(0xff800000u);
     for (var e = 0u; e < n; e++) {
-        x[e] = load0(u32(first + i32(e) * stride));
         top = max(top, x[e]);
-        out[gates + e] = 0.0;
     }
     var sum = 0.0;
     for (var e = 0u; e < n; e++) {
@@ -5026,17 +5050,8 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     var total = 0.0;
     for (var j = 0u; j < k; j++) {
-        var best = 0.0;
-        var at = NONE;
-        for (var e = 0u; e < n; e++) {
-            if !taken[e] && before(x[e], e, best, at) {
-                best = x[e];
-                at = e;
-            }
-        }
-        taken[at] = true;
-        let gate = exp(best - top) / sum;
-        out[picks + j] = f32(at);
+        let gate = exp(x[ranked[j]] - top) / sum;
+        out[picks + j] = f32(ranked[j]);
         out[weights + j] = gate;
         total += gate;
     }
@@ -5044,7 +5059,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         if p[3] != 0u {
             out[weights + j] = out[weights + j] / total;
         }
-        out[gates + u32(out[picks + j])] = out[weights + j];
+        out[gates + ranked[j]] = out[weights + j];
     }
 }
 `;
@@ -5074,12 +5089,26 @@ ${body}    put(i, s${op.steps.len() - 1});
 ${ELEMENTWISE_OPERATORS}`;
 }
 
-/// The WGSL a row kernel runs: one workgroup per row, a row being the last
-/// `row_axes` of `rank` axes. Each `Fold` step is folded over the row by the
-/// workgroup before the steps that read it, which then read it at every
-/// element. Parameters: the rows, the workgroups per row of the grid, the
-/// elements per row, the extents, then each operand's offset and strides.
-fn row_shader(op: &Expr, bindings: &List<i32>, rank: i32, row_axes: i32, reduced: bool, words: &List<Words>) -> String {
+/// The most elements of a row that one invocation folds alone. A workgroup
+/// folding a row of a token's few picks spent its time in the barriers of the
+/// halving: gpt-oss-20b's mixture took 24.5 us a layer that way.
+global NARROW_ROW: i32 = 16;
+
+/// The WGSL a row kernel runs: one workgroup per row, or one invocation where
+/// `narrow`, a row being the last `row_axes` of `rank` axes. Each `Fold` step
+/// is folded over the row before the steps that read it, which then read it at
+/// every element. Parameters: the rows, the workgroups per row of the grid, or
+/// the invocations where `narrow`, the elements per row, the extents, then
+/// each operand's offset and strides.
+fn row_shader(
+    op: &Expr,
+    bindings: &List<i32>,
+    rank: i32,
+    row_axes: i32,
+    reduced: bool,
+    narrow: bool,
+    words: &List<Words>,
+) -> String {
     let lead = rank - row_axes;
     // Each operand's index at the row's start, which every element adds to.
     let mut prelude = coords_wgsl("row", 3, 0, lead, "r", "    ");
@@ -5104,22 +5133,41 @@ fn row_shader(op: &Expr, bindings: &List<i32>, rank: i32, row_axes: i32, reduced
             continue;
         };
         let value = `${element(a)}        let v = s${a};\n`;
-        phases.push_str(`    {\n${fold_wgsl(kind, value, "e", "len", LANES, `folds[${fold}]`, "        ")}    }\n`);
+        let folded = if narrow {
+            serial_fold_wgsl(kind, value, `folds[${fold}]`, "        ");
+        } else {
+            fold_wgsl(kind, value, "e", "len", LANES, `folds[${fold}]`, "        ");
+        };
+        phases.push_str(`    {\n${folded}    }\n`);
         fold += 1;
     }
     let last = op.steps.len() - 1;
+    let [first, step] = if narrow { ["0u", "1u"] } else { ["lid", `${LANES}u`] };
     let write = if reduced {
-        `    if lid == 0u {
+        `    if ${first} == 0u {
         let e = 0u;
 ${element(last)}        put(row, s${last});
     }
 `;
     } else {
-        `    for (var e = lid; e < len; e += ${LANES}u) {
+        `    for (var e = ${first}; e < len; e += ${step}) {
 ${element(last)}        put(row * len + e, s${last});
     }
 `;
     };
+    if narrow {
+        return `${buffers_wgsl(words)}
+@compute @workgroup_size(${LANES})
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let row = id.x + id.y * p[1];
+    if row >= p[0] {
+        return;
+    }
+    let len = p[2];
+    var folds: array<f32, ${fold_slots(op)}>;
+${prelude}${phases}${write}}
+${ELEMENTWISE_OPERATORS}`;
+    }
     return `${buffers_wgsl(words)}
 var<workgroup> partial: array<f32, ${LANES}>;
 var<workgroup> folds: array<f32, ${fold_slots(op)}>;
@@ -5922,6 +5970,26 @@ fn fold_slots(op: &Expr) -> i32 {
     return i32::max(op.fold_count(), 1);
 }
 
+/// Lines folding `kind` over the row's `len` elements in order, `value` being
+/// the lines that bind the value at `e` to `v`, into `target`.
+fn serial_fold_wgsl(kind: RowOp, value: String, target: String, indent: String) -> String {
+    let [init, combine] = fold_combine(kind);
+    return `${indent}var acc = ${init};
+${indent}for (var e = 0u; e < len; e++) {
+${value}${indent}    acc = ${combine};
+${indent}}
+${indent}${target} = acc;
+`;
+}
+
+/// What a fold of `kind` starts from, and how it takes in `v` to `acc`.
+fn fold_combine(kind: RowOp) -> [String, String] {
+    return match kind {
+        _::Sum => ["0.0", "acc + v"],
+        _::Max => ["non_finite(0xff800000u)", "max(acc, v)"],
+    };
+}
+
 /// Lines folding `kind` over `index` from `lid` up to `bound`, `lanes` at a
 /// time, `value` being the lines that bind the value at `index` to `v`. Each
 /// lane folds its part, the parts add in halves through `partial`, and lane 0
@@ -5935,10 +6003,7 @@ fn fold_wgsl(
     target: String,
     indent: String,
 ) -> String {
-    let [init, combine] = match kind {
-        _::Sum => ["0.0", "acc + v"],
-        _::Max => ["non_finite(0xff800000u)", "max(acc, v)"],
-    };
+    let [init, combine] = fold_combine(kind);
     let tree = combine.replace("acc", "partial[lid]").replace("v", "partial[lid + h]");
     return `${indent}var acc = ${init};
 ${indent}for (var ${index} = lid; ${index} < ${bound}; ${index} += ${lanes}u) {
