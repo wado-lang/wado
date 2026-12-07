@@ -176,7 +176,7 @@ impl ExpertsOnHost {
             down_shape,
             experts: *experts,
             picks: *picks,
-            gated: [],
+            first_round: [],
             done: [],
         };
         if picks.is_empty() {
@@ -193,17 +193,17 @@ impl ExpertsOnHost {
         for let [i, row] of rows.into_iter().enumerate() {
             values.copy_from(4 * width * i, &LinearArray::from_slice(row).cast::<u8>(), 0, 4 * width);
         }
-        underway.gated = self.sent(Stage::Gated, layer, up_at, up_shape, experts, values, width, picks);
+        underway.first_round = self.sent(Stage::Gated, layer, up_at, up_shape, experts, values, width, picks);
         return underway;
     }
 
     /// The outputs of what `underway` began.
     pub fn finished(&self, underway: Underway) -> List<List<f32>> with Responder {
-        let Underway { layer, down_at, up_shape, down_shape, experts, picks, gated, done } = underway;
-        if gated.is_empty() {
+        let Underway { layer, down_at, up_shape, down_shape, experts, picks, first_round, done } = underway;
+        if first_round.is_empty() {
             return done;
         }
-        let inner = self.gathered(gated, Stage::Gated, up_shape, picks.len());
+        let inner = self.gathered(first_round, Stage::Gated, up_shape, picks.len());
         let inner_width = up_shape.rows / 2;
         let down = self.sent(Stage::Down, layer, &down_at, down_shape, &experts, inner, inner_width, &picks);
         let out = self.gathered(down, Stage::Down, down_shape, picks.len());
@@ -338,7 +338,7 @@ pub affine struct Underway {
     down_shape: ProjectionShape,
     experts: Experts,
     picks: List<i32>,
-    gated: List<AsyncCall<Result<Message, RequestError>>>,
+    first_round: List<AsyncCall<Result<Message, RequestError>>>,
     done: List<List<f32>>,
 }
 
