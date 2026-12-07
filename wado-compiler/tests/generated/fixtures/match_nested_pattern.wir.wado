@@ -1607,16 +1607,16 @@ fn "match_nested_pattern.wado/$test_10_an_or_pattern_over_nested_variant_cases"(
     let $load_1: ref "Array<core:prelude/string.wado/String>";
     let $load_2: i32;
     let out: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
-    let value_15: ref "core:prelude/string.wado//String";
-    let i_46: i32;
-    let other_48: ref "core:prelude/string.wado//String";
-    let a_end_51: i32;
-    let i_56: i32;
+    let value_17: ref "core:prelude/string.wado//String";
+    let i_48: i32;
+    let other_50: ref "core:prelude/string.wado//String";
+    let a_end_53: i32;
+    let i_58: i32;
+    let $licm_repr_61: ref Array<u8>;
     let $licm_repr_62: ref Array<u8>;
-    let $licm_repr_63: ref Array<u8>;
     out = struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(), used: 0 };
     let $match_scrut_0: ref "match_nested_pattern.wado//Shape";
-    value_15 = (if ref.test "match_nested_pattern.wado//Shape::Circle"(local.tee $match_scrut_0(struct.new "match_nested_pattern.wado//Shape::Circle" { discriminant: 0, payload_0: 1 })) -> ref "core:prelude/string.wado//String" {
+    value_17 = (if ref.test "match_nested_pattern.wado//Shape::Circle"(local.tee $match_scrut_0(struct.new "match_nested_pattern.wado//Shape::Circle" { discriminant: 0, payload_0: 1 })) -> ref "core:prelude/string.wado//String" {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("simple"), used: 6 };
     } else if @likely(ref.test "match_nested_pattern.wado//Shape::Rect"($match_scrut_0) | ref.test "match_nested_pattern.wado//Shape::Labeled"($match_scrut_0)) -> ref "core:prelude/string.wado//String" {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("complex"), used: 7 };
@@ -1627,7 +1627,7 @@ fn "match_nested_pattern.wado/$test_10_an_or_pattern_over_nested_variant_cases"(
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(out);
     }
-    builtin::array_set<ref "core:prelude/string.wado//String">(local.tee $load_1(out.repr), 0, value_15);
+    builtin::array_set<ref "core:prelude/string.wado//String">(local.tee $load_1(out.repr), 0, value_17);
     out.used = local.tee $load_2(0 + 1);
     if @unlikely($load_2 >= builtin::array_len($load_1)) {
         cold_path;
@@ -1635,7 +1635,7 @@ fn "match_nested_pattern.wado/$test_10_an_or_pattern_over_nested_variant_cases"(
     }
     builtin::array_set<ref "core:prelude/string.wado//String">(local.tee $load_1(out.repr), $load_2, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("simple"), used: 6 });
     out.used = local.tee $load_2($load_2 + 1);
-    value_15 = (if ref.test "match_nested_pattern.wado//Shape::Circle"(local.tee $match_scrut_0(struct.new "match_nested_pattern.wado//Shape::Rect" { discriminant: 1, payload_0: struct.new "tuple//[i32, i32]" { 0: 2, 1: 3 } })) -> ref "core:prelude/string.wado//String" {
+    value_17 = (if ref.test "match_nested_pattern.wado//Shape::Circle"(local.tee $match_scrut_0(struct.new "match_nested_pattern.wado//Shape::Rect" { discriminant: 1, payload_0: struct.new "tuple//[i32, i32]" { 0: 2, 1: 3 } })) -> ref "core:prelude/string.wado//String" {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("simple"), used: 6 };
     } else if @likely(ref.test "match_nested_pattern.wado//Shape::Rect"($match_scrut_0) | ref.test "match_nested_pattern.wado//Shape::Labeled"($match_scrut_0)) -> ref "core:prelude/string.wado//String" {
         struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("complex"), used: 7 };
@@ -1646,54 +1646,54 @@ fn "match_nested_pattern.wado/$test_10_an_or_pattern_over_nested_variant_cases"(
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(out);
     }
-    builtin::array_set<ref "core:prelude/string.wado//String">(local.tee $load_1(out.repr), $load_2, value_15);
+    builtin::array_set<ref "core:prelude/string.wado//String">(local.tee $load_1(out.repr), $load_2, value_17);
     out.used = local.tee $load_2($load_2 + 1);
     if @unlikely($inline_core_prelude_list_wado_List_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_10: block -> bool {
         if $load_2 != 3 {
             break $inline_core_prelude_list_wado_List_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_10: 0;
         }
-        i_46 = 0;
+        i_48 = 0;
         b142: block {
             l143: loop {
-                break_if b142 i_46 >= $load_2;
+                break_if b142 i_48 >= $load_2;
                 if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: block -> bool {
-                    value_15 = builtin::array_get_value<ref "core:prelude/string.wado//String">($load_1, i_46);
-                    other_48 = builtin::array_get_value<ref "core:prelude/string.wado//String">(global:match_nested_pattern.wado::$const_obj_16, i_46);
-                    if local.tee a_end_51(value_15.used) != other_48.used {
+                    value_17 = builtin::array_get_value<ref "core:prelude/string.wado//String">($load_1, i_48);
+                    other_50 = builtin::array_get_value<ref "core:prelude/string.wado//String">(global:match_nested_pattern.wado::$const_obj_16, i_48);
+                    if local.tee a_end_53(value_17.used) != other_50.used {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                     }
-                    i_56 = 0;
-                    $licm_repr_62 = value_15.repr;
-                    $licm_repr_63 = other_48.repr;
+                    i_58 = 0;
+                    $licm_repr_61 = value_17.repr;
+                    $licm_repr_62 = other_50.repr;
                     b146: block {
                         l147: loop {
-                            break_if b146 (builtin::i64_extend_i32_s(i_56) + 3_i64) >= builtin::i64_extend_i32_s(a_end_51);
-                            if builtin::array_get_value<u8>($licm_repr_62, i_56) != builtin::array_get_value<u8>($licm_repr_63, i_56) {
+                            break_if b146 (builtin::i64_extend_i32_s(i_58) + 3_i64) >= builtin::i64_extend_i32_s(a_end_53);
+                            if builtin::array_get_value<u8>($licm_repr_61, i_58) != builtin::array_get_value<u8>($licm_repr_62, i_58) {
                                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                             }
-                            i_56 = i_56 + 1;
-                            if builtin::array_get_value<u8>($licm_repr_62, i_56) != builtin::array_get_value<u8>($licm_repr_63, i_56) {
+                            i_58 = i_58 + 1;
+                            if builtin::array_get_value<u8>($licm_repr_61, i_58) != builtin::array_get_value<u8>($licm_repr_62, i_58) {
                                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                             }
-                            i_56 = i_56 + 1;
-                            if builtin::array_get_value<u8>($licm_repr_62, i_56) != builtin::array_get_value<u8>($licm_repr_63, i_56) {
+                            i_58 = i_58 + 1;
+                            if builtin::array_get_value<u8>($licm_repr_61, i_58) != builtin::array_get_value<u8>($licm_repr_62, i_58) {
                                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                             }
-                            i_56 = i_56 + 1;
-                            if builtin::array_get_value<u8>($licm_repr_62, i_56) != builtin::array_get_value<u8>($licm_repr_63, i_56) {
+                            i_58 = i_58 + 1;
+                            if builtin::array_get_value<u8>($licm_repr_61, i_58) != builtin::array_get_value<u8>($licm_repr_62, i_58) {
                                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                             }
-                            i_56 = i_56 + 1;
+                            i_58 = i_58 + 1;
                             continue l147;
                         };
                     };
                     b152: block {
                         l153: loop {
-                            break_if b152 i_56 >= a_end_51;
-                            if builtin::array_get_value<u8>($licm_repr_62, i_56) != builtin::array_get_value<u8>($licm_repr_63, i_56) {
+                            break_if b152 i_58 >= a_end_53;
+                            if builtin::array_get_value<u8>($licm_repr_61, i_58) != builtin::array_get_value<u8>($licm_repr_62, i_58) {
                                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_13: 0;
                             }
-                            i_56 = i_56 + 1;
+                            i_58 = i_58 + 1;
                             continue l153;
                         };
                     };
@@ -1701,18 +1701,18 @@ fn "match_nested_pattern.wado/$test_10_an_or_pattern_over_nested_variant_cases"(
                 } == 0 {
                     break $inline_core_prelude_list_wado_List_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_10: 0;
                 }
-                i_46 = i_46 + 1;
+                i_48 = i_48 + 1;
                 continue l143;
             };
         };
         break $inline_core_prelude_list_wado_List_core_prelude_string_wado_String__core_prelude_traits_wado_Eq__eq_10: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee value_15("core:prelude/string.wado/core:prelude/string.wado/String::format<match_nested_pattern.wado/$tmpl$2e4b604754e48185,[core:prelude/list.wado/List<core:prelude/string.wado/String>]>"(struct.new "match_nested_pattern.wado//$tmpl$2e4b604754e48185" { h0: out, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_10_an_or_pattern_over_nested_variant_cases at match_nested_pattern.wado:213
+        "core:rt/panic"(local.tee value_17("core:prelude/string.wado/core:prelude/string.wado/String::format<match_nested_pattern.wado/$tmpl$2e4b604754e48185,[core:prelude/list.wado/List<core:prelude/string.wado/String>]>"(struct.new "match_nested_pattern.wado//$tmpl$2e4b604754e48185" { h0: out, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_10_an_or_pattern_over_nested_variant_cases at match_nested_pattern.wado:213
 condition: out == [\"simple\", \"simple\", \"complex\"]
 out: "), used: 157 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_10_an_or_pattern_over_nested_variant_cases at match_nested_pattern.wado:213
 condition: out == [\"simple\", \"simple\", \"complex\"]
-out: "), used: 157 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, value_15.used);
+out: "), used: 157 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, value_17.used);
         unreachable;
     }
 }

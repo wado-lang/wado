@@ -1038,8 +1038,8 @@ The steps, in order:
   The guarantee: one pass over a body's TIR decides every read that moves and
   every temporary a `let` keeps borrowed, for the source's places and the
   locals reify binds alike. Drop elaboration and the move check read only its
-  marks. The emitted code is the same, so the WIR goldens do not move, and the
-  move check reports what the AST walk did, at the same positions, in source
+  marks. The emitted code is the same but for a tuple `for-of` over a tuple
+  literal, which no longer builds the tuple, and the move check reports what the AST walk did, at the same positions, in source
   order. The one difference is a false error the AST walk raised on a cast
   through a `&mut` (`cast_through_mut_ref_keeps_reference.wado`). It rests on
   these:
