@@ -1658,8 +1658,9 @@ impl WebGpuBackend {
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         self.taping = null;
         // A copy to make a view whole is a command, which empties `read`, so
-        // every copy is made before anything is read.
-        let wholes: List<DeviceTensor> = (*ts).into_iter().map(|t| self.materialized(&t)).collect();
+        // every copy is made before anything is read. Contiguous halves are
+        // read as stored, and widened here.
+        let wholes: List<DeviceTensor> = (*ts).into_iter().map(|t| if is_contiguous(&t) && t.packed matches { null | Some(_::F16) | Some(_::BF16) } { t } else { self.materialized(&t) }).collect();
         self.flush();
         let counts: List<i32> = (*ts).into_iter().map(|t| element_count(&t.extents)).collect();
         let total = counts.into_iter().fold(0, |n, c| n + c);
@@ -1672,25 +1673,39 @@ impl WebGpuBackend {
             return;
         }
         self.read_backs += 1;
+        // Each view's bytes as stored: from the word its first element is in,
+        // `skips[i]` bytes before it, to the word its last is in.
+        let mut firsts: List<i32> = [];
+        let mut starts: List<i32> = [];
+        let mut skips: List<i32> = [];
+        let mut sizes: List<i32> = [];
+        let mut at = 0;
+        for let [i, whole] of wholes.into_iter().enumerate() {
+            let width = if whole.packed matches { null } { 4 } else { 2 };
+            let first = width * whole.offset;
+            firsts.push(first);
+            starts.push(at);
+            skips.push(first % 4);
+            sizes.push((first % 4 + width * counts[i]).div_ceil(4) * 4);
+            at += sizes[i];
+        }
         let readback = self.device.create_buffer(GpuBufferDescriptor {
-            size: byte_size(total),
+            size: at as u64 as GpuSize64,
             usage: GpuBufferUsage::MapRead | GpuBufferUsage::CopyDst,
             mapped_at_creation: null,
             label: null,
         });
         let encoder = self.device.create_command_encoder(Option::Some(GpuCommandEncoderDescriptor { label: null }));
-        let mut at = 0;
         for let [i, whole] of wholes.into_iter().enumerate() {
             if counts[i] > 0 {
                 encoder.copy_buffer_to_buffer(
                     self.buffer(whole.slot),
-                    Option::Some(bytes_of(whole.offset)),
+                    Option::Some((firsts[i] - skips[i]) as u64 as GpuSize64),
                     &readback,
-                    Option::Some(bytes_of(at)),
-                    Option::Some(byte_size(counts[i])),
+                    Option::Some(starts[i] as u64 as GpuSize64),
+                    Option::Some(sizes[i] as u64 as GpuSize64),
                 );
             }
-            at += counts[i];
         }
         let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
         self.queue.submit([&commands]);
@@ -1705,11 +1720,25 @@ impl WebGpuBackend {
             panic("loam: a mapped device buffer gave no bytes");
         };
         self.submit_at = 1;
-        let values = List::<f32>::from_le_bytes(bytes as ByteList);
-        let mut from = 0;
+        let stored = LinearArray::<u8>::of_bytes(bytes as ByteList, 0, at);
         for let [i, t] of (*ts).into_iter().enumerate() {
-            read.push([t, values[from..<from + counts[i]].to_list()]);
-            from += counts[i];
+            let from = starts[i] + skips[i];
+            let values = match wholes[i].packed {
+                null => stored.to_list_of::<f32>(from, from + 4 * counts[i]),
+                Some(packed) => {
+                    let mut widened = List::<f32>::with_capacity(counts[i]);
+                    for let e of 0..<counts[i] {
+                        let bits = stored.load_at::<u16>(from + 2 * e);
+                        widened.push(match packed {
+                            _::F16 => f16::from_bits(bits) as f32,
+                            _::BF16 => bf16::from_bits(bits) as f32,
+                            _::U8 => unreachable(),
+                        });
+                    }
+                    widened;
+                },
+            };
+            read.push([t, values]);
         }
         self.read = read;
     }

@@ -266,6 +266,21 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     });
     assert gpu.read_backs() == reads_before_halves, "a slot of a pool of halves is a view";
     assert gpu.download(&half_slot).data == [0.25, 7.0] as List<f16>;
+    // Halves read back as they are stored, from whatever word they start in,
+    // in one wait with the views beside them.
+    let odd_half: Placed<f16, [Rows, Pair]> = gpu.slice(&half_pool, [1, 1], [2, 2], [1, 1]);
+    let [dispatches_before_read, reads_before_together] = [
+        gpu.dispatches(),
+        gpu.read_backs(),
+    ];
+    gpu.reading(&[
+        Any::F16(gpu.relabeled::<f16, [Rows, Pair], Untyped>(&odd_half)),
+        Any::F16(gpu.relabeled::<f16, [Slots, Pair], Untyped>(&half_slot)),
+    ]);
+    assert gpu.dispatches() == dispatches_before_read, "halves read back as they are stored";
+    assert gpu.download(&odd_half).data == [7.0] as List<f16>;
+    assert gpu.download(&half_slot).data == [0.25, 7.0] as List<f16>;
+    assert gpu.read_backs() == reads_before_together + 1, "views read together are read in one wait";
 
     // Picks a kernel ranked, joined as a router joins each of its picks, stay
     // on the device: the indices it holds as f32s join as f32s do.
