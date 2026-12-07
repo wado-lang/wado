@@ -115,10 +115,16 @@ Timed: a copy of the Wado program that takes the five bodies out of the `List`
 once per step and passes them to an inlined pair function, leaving no
 `array.get` among the pairs, ran 1.02x the time of C (Wasm).
 
+That copy also unrolls the pairs. Timed, three runs each beside the others,
+all with `-f bare-asserts`: another copy that unrolls the pairs but still
+indexes the `List` in each, `bodies[0]` to `bodies[4]`, ran as fast as the
+first, 0.99x to 1.09x the time of C (Wasm). In its WIR, the optimizer reads
+each of the five bodies from the `List` once per step, whatever the pairs
+index. C's code keeps its loop and runs as fast, so the unrolling is not what
+closes the gap: reading `bodies[j]` once per pair is what Wado's loop pays.
+
 #### Not verified
 
-- That the `array.get` is the whole of Wado's gap. The copy above also unrolls
-  the pairs, which C's code does not, and the two changes were not timed apart.
 - Why LLVM keeps Rust's array out of memory and not C's.
 
 ### Fannkuch-redux
@@ -157,10 +163,8 @@ LLVM for the same loop: it extends each 32-bit address to 64 bits, does not
 rotate loops, and spills more. Each `memory.copy` of a few bytes is a call out
 of the compiled code into wasmtime.
 
-#### Not verified
-
-- In that earlier session, gcc's native code ran fannkuch faster than either
-  clang row. It was not timed again.
+Timed, three runs each beside the other: built with `gcc -O3` (gcc 13), the C
+program ran natively 0.91x the time of the clang build.
 
 ### Binary-trees
 
@@ -188,13 +192,16 @@ a heap that starts at 256 MiB, the size `wado run` sets. The run's resident
 memory peaks at 275 MiB, read from `/proc`. Timed: a 16 MiB initial heap ran
 0.88x the time of 256 MiB, and a 1 MiB one 1.49x.
 
+The same trace log stamps each collection's start and end: in another run, 42
+collections took 50 ms of the 1.73 s the log spans, 2.9%, with the logging
+itself running.
+
 #### Not verified
 
 - Why Wado is fastest. The expected reason: wasmtime's copying collector
   allocates by bumping a pointer and copies only what is live, so each
-  collection touches about a megabyte and a node that died before it costs
-  nothing to free.
-- How much of the time the collections take.
+  collection touches about a megabyte, a node that died before it costs
+  nothing to free, and collecting takes 3% of the time.
 - Why a 16 MiB heap runs faster. A heap that fits in cache is the expected
   reason.
 
@@ -219,21 +226,23 @@ an enum with payloads. Each instruction reads and writes a 256-slot stack.
 
 Wado's program and stack are GC arrays, and its `variant` is a GC struct type
 per case. In the WIR, the `match` tells the cases apart by one `ref.test` after
-another. Timed, changing one thing at a time in this order, each row's time
-over that of C (Wasm) beside it, compiled with failure messages, without
-`-f bare-asserts`:
+another. Timed, changing one thing at a time, each copy's mean time over that
+of C (Wasm), three runs each beside it, all with `-f bare-asserts`:
 
-| Wado interpreter, cumulative                      | vs C (Wasm) |
-| ------------------------------------------------- | ----------: |
-| The Wado row: `List` and `variant`                |       4.40x |
-| Stack and registers in `LinearArray`, `unchecked` |       2.85x |
-| Program a `List` of `enum` opcode and argument    |       1.92x |
-| Program in `LinearArray` too, `unchecked`         |       0.97x |
+| Wado interpreter                                            | vs C (Wasm) |
+| ----------------------------------------------------------- | ----------: |
+| The Wado row: `List` and `variant`                          |       4.30x |
+| Stack and registers in `LinearArray`, `unchecked`           |       2.99x |
+| Instead, the program a `List` of `enum` opcode and argument |       3.23x |
+| Both                                                        |       1.82x |
+| Program in `LinearArray` too, `unchecked`                   |       1.04x |
 
-In that order, of the gap to C, the stack's GC array accounts for 46%,
-telling the variant's cases apart for 27%, and fetching each instruction from
-a GC array of structs for 28%. The first and the last are array access; the
-middle one is dispatch.
+The `enum` opcode beside its argument in a struct is the variant's case as a
+tag field, which the `match` reads as an integer. The two orders of the first
+two changes split the gap to C alike: the stack's GC array accounts for 40%
+or 43% of it, telling the variant's cases apart for 35% or 32%, and fetching
+each instruction from a GC array of structs for 24%. The first and the last
+are array access; the middle one is dispatch.
 
 In the WIR of the LinearArray row, each read of the program and each access to
 the stack and registers tests its index. The indices are `pc`, `sp` and a
@@ -278,20 +287,21 @@ The branch predictor learns the chain over 4,096 opcodes repeated, and not the
 the `br_table` 5.6x. The figures are the mean of three runs of each arm,
 alternated.
 
+Timed, Rust (Wasm), three runs each beside the others: with `#[inline(never)]`
+on the interpreter's function, so the harness does not inline it, 0.78x the
+time of the Rust row; with that and its indexing unchecked (`get_unchecked`),
+1.08x the time of C (Wasm).
+
 #### Not verified
 
-- How another order of the changes would split the gap.
-- Whether a `variant` represented by a tag field, read by a `br_table`, would
-  dispatch faster than the chain of `ref.test`s.
 - Why the optimizer leaves the LinearArray row's checks. The expected reason:
   no loop bound holds `pc` or `sp` in range.
 - Whether a failing check's path kept out of the loop, its message intact,
   would cost what `-f bare-asserts` does.
-- Rust (Wasm)'s gap, measured in an earlier session and not timed again.
-  There, Rust checked every index, each check a `br_if` out of the nested
-  blocks of its `br_table`, and its loop, inlined into the harness, kept less
-  in registers and spilled the stack's base. With `get_unchecked` and
-  `#[inline(never)]` on the loop, Rust (Wasm) ran level with C (Wasm).
+- Why inlining slows Rust's loop. In the disassembly of an earlier session, not
+  read again, the inlined loop kept less in registers and spilled the stack's
+  base, and each index check was a `br_if` out of the nested blocks of its
+  `br_table`.
 
 ### Wado with a profile
 
