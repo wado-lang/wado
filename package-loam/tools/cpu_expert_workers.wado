@@ -69,6 +69,8 @@ export fn run() with (Stdout, Environment, MonotonicClock, Worker, Responder) {
         }
         spent.sort();
         let ms = |ns: u64| ns as f64 / 1e6;
-        println(`${workers} workers, ${picks} picks: median ${ms(spent[50]):.2} ms, best ${ms(spent[0]):.2} ms (${kept})`);
+        println(
+            `${workers} workers, ${picks} picks: median ${ms(spent[50]):.2} ms, best ${ms(spent[0]):.2} ms (${kept})`,
+        );
     }
 }
