@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796642857387,
+  "lastUpdate": 1796646902525,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88805,6 +88805,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/97e530ab60dbda6747b03adce154fc04ef6d8460"
         },
         "date": 1796642856512,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333532,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6bebaa4505c3927a28cabe133b03aebfffcd431a",
+          "message": "Merge pull request #2935 from wado-lang/loam/token-waits\n\nperf(loam): run gpt-oss-20b on WebGPU as fast as llama.cpp",
+          "timestamp": "2026-12-07T21:16:32+09:00",
+          "tree_id": "c13398d538dd74753898c776d1d7c6f2cb5f5af6",
+          "url": "https://github.com/wado-lang/wado/commit/6bebaa4505c3927a28cabe133b03aebfffcd431a"
+        },
+        "date": 1796646901590,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
