@@ -4,8 +4,7 @@
 //! temporary a `let` keeps borrowed is marked `extended`. Drop elaboration and
 //! the move check read these marks and nothing else.
 
-use std::collections::HashMap;
-
+use crate::hashmap::IndexMap;
 use crate::tir::{
     Bound, CallArg, FunctionRef, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp,
     TypeId,
@@ -53,7 +52,7 @@ pub(crate) fn mark_body(body: &mut TirBlock, facts: &Facts<'_>) {
     Walk {
         facts,
         labels: Vec::new(),
-        demands: HashMap::new(),
+        demands: IndexMap::default(),
     }
     .valued_block(body, Mode::Consume);
 }
@@ -64,7 +63,7 @@ pub(crate) fn mark_expr(expr: &mut TirExpr, facts: &Facts<'_>) {
     Walk {
         facts,
         labels: Vec::new(),
-        demands: HashMap::new(),
+        demands: IndexMap::default(),
     }
     .expr(expr, Mode::Consume);
 }
@@ -113,7 +112,7 @@ struct Walk<'f, 't> {
     labels: Vec<(String, Mode)>,
     /// What the reads walked so far ask of each local of the body, by index,
     /// which the operand bound to it is then walked by.
-    demands: HashMap<u32, Demand>,
+    demands: IndexMap<u32, Demand>,
 }
 
 impl Walk<'_, '_> {
@@ -207,7 +206,7 @@ impl Walk<'_, '_> {
         else {
             unreachable!("`binds_operand` holds")
         };
-        let demand = self.demands.remove(local_index).unwrap_or_default();
+        let demand = self.demands.swap_remove(local_index).unwrap_or_default();
         if let Some(place) = demand.extended {
             self.extend(value, place);
         }
