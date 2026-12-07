@@ -150,17 +150,19 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
         r = (.Ok (Int32.ofNat (decEnt 2 (distRoot R0 (cntOf la lo n)) (lensOf la lo n)[s]! s)),
           seek st data (pos + (lensOf la lo n)[s]!) (b + 8 * (((lensOf la lo n)[s]! - b + 7) / 8) - (lensOf la lo n)[s]!))) ∧
       ((∀ s st', (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ ≠ .ok (s, st')) →
-        r.1 = .Err .InvalidDeflateData ∨ r.1 = .Ok (Int32.ofNat invalid)) := by
+        r.1 = .Err .InvalidDeflateData ∨ r.1 = .Ok (Int32.ofNat invalid)) ∧
+      ∃ p c, r.2 = seek st data p c := by
   rcases h with hc | hs
   · obtain ⟨hW, hR⟩ := hc.dist ts
     simp only [hW] at hH
     rw [hR]
     refine ⟨_, decode_yields hc st data input P Q ts pos b F w out H hH hp hq he hf hF, fun s st' hok => ?_,
-      fun hno => ?_⟩
+      fun hno => ?_, ?_⟩
     · rw [hok]
     · cases hr : (Huffman.ofLengths (lensOf la lo n)).decode ⟨data, w⟩ ⟨pos, out⟩ with
       | ok r => exact absurd hr (hno r.1 r.2)
       | error e => exact .inl rfl
+    · split <;> exact ⟨_, _, rfl⟩
   rw [hs.root R0]
   have hHi : ∀ mem, H mem → Holds P data 0 data.size mem := fun mem hm => (hH mem hm).1
   have hHw : ∀ mem, H mem → Words Q (distWords R0 ts la lo n wa0) mem := fun mem hm => (hH mem hm).2
@@ -191,7 +193,8 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
     have := pass 0 default ⟨hs31, ha, hw, hb⟩ ent hy
     simp only [show ¬ 1 ≤ 0 by decide, show ¬ pos + (0 + 1) ≤ data.size * 8 by omega, ↓reduceIte] at this
     refine ⟨_, Yields.bind (loop_leaves (H := H) _ _ (fun _ => (seek st data pos 0, default)) 0 F 1 _ rfl (by omega)
-      (fun _ h => absurd h (Nat.not_lt_zero _)) this) (Yields.pure _ _ _), fun s st' hok => ?_, fun _ => .inl rfl⟩
+      (fun _ h => absurd h (Nat.not_lt_zero _)) this) (Yields.pure _ _ _), fun s st' hok => ?_, fun _ => .inl rfl,
+      _, _, rfl⟩
     obtain ⟨-, hL1, -, -, -, hin'⟩ := decode_sound _ data pos out s st' hok
     omega
   obtain ⟨k, m, hk, hm1, hfm, hmb⟩ : ∃ k m, k ≤ 1 ∧ 1 ≤ m ∧ Fits data pos m ∧ m = b + 8 * k ∧
@@ -205,7 +208,7 @@ theorem ddecode_yields {R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array 
   simp only [hm1, ↓reduceIte] at hdone
   refine ⟨_, Yields.bind (loop_leaves (H := H) _ _ (fun i => (seek st data pos (b + 8 * i), default)) k F 1
     (seek st data (pos + 1) (m - 1), .Ok (Int32.ofNat ent)) (by simp) (by omega) (fun i hi => ?_)
-    (by rw [← hmb]; exact hdone)) (Yields.pure _ _ _), fun s st' hok => ?_, fun hno => ?_⟩
+    (by rw [← hmb]; exact hdone)) (Yields.pure _ _ _), fun s st' hok => ?_, fun hno => ?_, _, _, rfl⟩
   · have hb0 := hkb (by omega)
     subst hb0
     obtain ⟨e0, hy0, -⟩ := entry 0 ⟨hs31, ha, hw, hb⟩

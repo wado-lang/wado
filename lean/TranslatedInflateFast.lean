@@ -257,10 +257,12 @@ def FastPost (data : ByteArray) (o : Output) (s mx P cap : Nat) (Fr : Mem → Pr
   | .ok (false, ⟨pos', out'⟩), r, mem =>
     (s + out'.size ≤ mx → ∃ c' m', Buf data pos' c' m' ∧
       r = .next (fastAt o s out' data pos' c' m' false ret) ∧ Outs P cap s out' Fr mem) ∧
-    (mx < s + out'.size → ∃ x, r = .done 1 x ∧ x.2.2.2.2.2 = .Err .OutputExceedsMax)
+    (mx < s + out'.size → ∃ x, r = .done 1 x ∧ x.2.2.2.2.2 = .Err .OutputExceedsMax ∧
+      x.1 = outAt o (s + out.size) ∧ Outs P cap s out Fr mem)
   | .ok (true, ⟨pos', out'⟩), r, mem => out' = out ∧ ∃ c' m', Buf data pos' c' m' ∧
       r = .done 0 (fastAt o s out data pos' c' m' true ret) ∧ Outs P cap s out Fr mem
-  | .error _, r, _ => ∃ x e, r = .done 1 x ∧ x.2.2.2.2.2 = .Err e
+  | .error _, r, mem => ∃ x e, r = .done 1 x ∧ x.2.2.2.2.2 = .Err e ∧ x.1 = outAt o (s + out.size) ∧
+      Outs P cap s out Fr mem
 
 theorem whole_ops : ∀ c, c < 64 →
     (Int32.ofNat (63 - c) >>> Int32.ofNat 3) = Int32.ofNat ((63 - c) / 8) ∧
@@ -329,7 +331,8 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       · simp only [ByteArray.size_push] at h; omega
     · refine Reaches.bind_yields (literal_full (outAt o (s + out.size)) v F mx (Outs P cap s out Fr)
         (by rw [outAt_len, show s + out.size = mx by omega]) oc.hm) (fun _ h => h) ?_
-      refine Reaches.of_yields (Yields.pure _ _ _) (fun _ h => h) fun mem _ => ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl⟩⟩
+      refine Reaches.of_yields (Yields.pure _ _ _) (fun _ h => h) fun mem hm =>
+        ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl, rfl, hm⟩⟩
       simp only [ByteArray.size_push] at h; omega
   by_cases hend : v = 256
   · subst hend
@@ -353,7 +356,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       show (Int32.ofNat 204 == Int32.ofNat 0) = false by decide,
       show (Int32.ofNat 204 &&& Int32.ofNat 16 == Int32.ofNat 0) = true by decide,
       show (Int32.ofNat 204 &&& Int32.ofNat 32 == Int32.ofNat 0) = true by decide, Bool.false_eq_true, ↓reduceIte] <;>
-    exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+    exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, rfl, hm⟩
   -- A length: its extra bits, then a distance, all from the buffer.
   rw [symbol_len lt.huff dt.huff ⟨data, w⟩ _ _ v hd (by omega) (by omega)]
   obtain ⟨hlx, hlb, he5, hlen258, hhigh⟩ := len_rows (v - 257) (by omega)
@@ -377,9 +380,9 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   · simp only [hbadl, decide_true, ↓reduceIte, pure_bind]
     have hh : row.high < row.low + x := by simpa [hbadl] using hhx
     simp only [hh, ↓reduceIte] at hvr
-    refine Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ?_
+    refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
     simp only [hvr, bind, ReaderT.bind, StateT.bind, Except.bind]
-    exact ⟨_, _, rfl, rfl⟩
+    exact ⟨_, _, rfl, rfl, rfl, hm⟩
   have hok : (if decide (row.low + x = 258) = true then decide (row.extra = 5) else false) = false := by
     by_cases h258 : row.low + x = 258
     · simp only [h258, decide_true, ↓reduceIte, decide_eq_false_iff_not]; omega
@@ -403,7 +406,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       rw [dec_bind, hdd]
       simp only [TranslatedInflateTableEdge.invalid, op_of_pack 64 1 0 (by decide),
         show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
-      exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+      exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, rfl, hm⟩
   change dt.huff.decode _ _ = _ at hdd
   change d < dt.n at hdv
   change 1 ≤ dt.lens[d]! at hD1
@@ -460,7 +463,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         (by omega) hfar
       rw [hcb]
       refine Reaches.bind_yields hy (fun _ h => h) ?_
-      exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+      exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, rfl, hm⟩
     have hcb := copyBack_ok (drow.low + x2) (row.low + x) data w (pos + L + row.extra + L2 + drow.extra) out
       (by omega) (by omega)
     rw [hcb]
@@ -468,7 +471,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     · refine Reaches.bind_yields (copy_match_full (outAt o (s + out.size)) s mx (row.low + x) (drow.low + x2) F
         out w _ oc.hs rfl oc.hm oc.hwin (by omega) (by omega) oc.hw31 hs hmx31 hfull (by omega))
         (fun _ h => h) ?_
-      refine Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl⟩⟩
+      refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl, rfl, hm⟩⟩
       simp only [copied_size] at h; omega
     obtain ⟨-, hr⟩ := copy_match_runs (outAt o (s + out.size)) P cap s mx (row.low + x) (drow.low + x2) F out Fr
       data w (pos + L + row.extra + L2 + drow.extra) oc.hFr oc.hpo oc.hs rfl oc.hm oc.hwin (by omega)
@@ -480,9 +483,9 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   · have hop : (symEnt 2 d).1 = 64 := by
       rcases show d = 30 ∨ d = 31 by omega with rfl | rfl <;> decide +kernel
     simp only [hop, show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
-    refine Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ?_
+    refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
     simp only [hd30, ↓reduceIte]
-    exact ⟨_, _, rfl, rfl⟩
+    exact ⟨_, _, rfl, rfl, rfl, hm⟩
 
 /-- Short of eight bytes of input, the fast loop stops. -/
 theorem fast_stop (input : Input) (codes : «core:linear/LinearArray<i32>») (lo dofs lb db : Int32) (o : Output)
@@ -502,7 +505,8 @@ def FastQ (data : ByteArray) (o : Output) (base s mx : Nat) (S : List (Nat × Na
       Buf data pos c m ∧ pos0 ≤ pos ∧ s + out.size ≤ mx ∧ OutG base s S Fr bytes out mem ∧
       (ended = false → Rel lt dt data w R pos out) ∧
       (ended = true → R = .error .outOfFuel ∨ R = .ok ((), ⟨pos, out⟩))
-  | (1, t), _ => ∃ e, t.2.2.2.2.2 = .Err e ∧ ErrOk R s mx e
+  | (1, t), mem => ∃ e bytes out, t.2.2.2.2.2 = .Err e ∧ ErrOk R s mx e ∧ t.1 = outWith o bytes (s + out.size) ∧
+      OutG base s S Fr bytes out mem
   | _, _ => False
 
 /-- `inflate_fast`'s result: the state and output where the spec is, at the end
@@ -514,7 +518,8 @@ def FastRes (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (
       o' = outWith o bytes (s + out.size) ∧ s + out.size ≤ mx ∧ OutG base s S Fr bytes out mem ∧
       (ended = false → Rel lt dt data w R pos out) ∧
       (ended = true → R = .error .outOfFuel ∨ R = .ok ((), ⟨pos, out⟩))
-  | (.Err e, _, _), _ => ErrOk R s mx e
+  | (.Err e, st', o'), mem => ErrOk R s mx e ∧ ∃ bytes out, Kept st (outWith o bytes (s + out.size)) (st', o') ∧
+      OutG base s S Fr bytes out mem
 
 theorem shl3 : ∀ a, a < 8 → Int32.ofNat a <<< Int32.ofNat 3 = Int32.ofNat (a * 8) := by decide
 
@@ -567,8 +572,8 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     cases hsym : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ with
     | error err =>
       rw [hsym] at hq
-      obtain ⟨x, e', rfl, hx⟩ := hq
-      exact ⟨e', hx, hR.err hsym s mx e'⟩
+      obtain ⟨x, e', rfl, hx, hx1, hO'⟩ := hq
+      exact ⟨e', bytes', out, hx, hR.err hsym s mx e', hx1, P, B, cap, hb, hc, by omega, hcB, hB31, hO'⟩
     | ok r =>
       obtain ⟨ended, ⟨pos', out'⟩⟩ := r
       have hmv := symbol_moves lt.lens dt.lens data w pos out ended _ hsym
@@ -580,8 +585,9 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         · obtain ⟨c', m', hb', rfl, hO'⟩ := hq.1 hmx
           exact ⟨_, by omega, pos', c', m', out', bytes', rfl, hb', by omega, hmx,
             ⟨P, B, cap, hb, hc, by omega, hcB, hB31, hO'⟩, hR.next hsym, rfl⟩
-        · obtain ⟨x, rfl, hx⟩ := hq.2 (by omega)
-          exact ⟨_, hx, (hR.next hsym).full (by simp only; omega)⟩
+        · obtain ⟨x, rfl, hx, hx1, hO'⟩ := hq.2 (by omega)
+          exact ⟨_, bytes', out, hx, (hR.next hsym).full (by simp only; omega), hx1, P, B, cap, hb, hc, by omega, hcB,
+            hB31, hO'⟩
       | true =>
         rw [hsym] at hq
         obtain ⟨rfl, c', m', hb', rfl, hO'⟩ := hq
@@ -618,11 +624,11 @@ theorem fast_runs {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     refine ⟨_, mem, rfl, pos', c - c / 8 * 8, out', bytes', hp, ⟨hsz', by omega, by omega, by omega⟩, by omega, ?_,
       rfl, hs', hO, hA, hB⟩
     simp only [seek, show (pos' + c) / 8 - c / 8 = (pos' + (c - c / 8 * 8)) / 8 by omega]
-  · obtain ⟨err, hr, hok⟩ := hq
+  · obtain ⟨err, bytes', out', hr, hok, ho, hO⟩ := hq
     simp only [show ((0 + 1 : Nat) == 1) = true from rfl, ↓reduceIte]
     refine ⟨_, mem, rfl, ?_⟩
     simp only [FastRes, hr]
-    exact hok
+    exact ⟨hok, bytes', out', ⟨rfl, rfl, ho⟩, hO⟩
   · exact hq.elim
 
 /-- info: 'TranslatedInflateFast.fast_pass' depends on axioms: [propext, Classical.choice, Quot.sound] -/

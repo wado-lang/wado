@@ -22,7 +22,8 @@ def CodesPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output)
   | (.Ok, st', o'), mem => R = .error .outOfFuel ∨ ∃ pos out, R = .ok ((), ⟨pos, out⟩) ∧ s + out.size ≤ mx ∧
       ∃ b bytes, Fits data pos b ∧ b < 40 ∧ st' = seek st data pos b ∧ o' = outWith o bytes (s + out.size) ∧
         OutG base s S Fr bytes out mem
-  | (.Err e, _, _), _ => ErrOk R s mx e
+  | (.Err e, st', o'), mem => ErrOk R s mx e ∧ ∃ bytes out, Kept st (outWith o bytes (s + out.size)) (st', o') ∧
+      OutG base s S Fr bytes out mem
 
 /-- The loop's state: the buffer at `pos`, `out` written, the spec's run ahead
 of it ending in `R`. -/
@@ -65,11 +66,11 @@ theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w) 
   cases hsym : symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩ with
   | error err =>
     rw [hsym] at hq
-    obtain ⟨x, e', rfl, hx⟩ := hq
+    obtain ⟨x, e', rfl, hx, hk, hO'⟩ := hq
     obtain ⟨st', o', r⟩ := x
     simp only at hx
     subst hx
-    exact ⟨rfl, hR.err hsym s mx e'⟩
+    exact ⟨rfl, hR.err hsym s mx e', bytes', out, hk, P, B, cap, hb', hc, by omega, hcB, hB31, hO'⟩
   | ok r =>
     obtain ⟨ended, ⟨pos', out'⟩⟩ := r
     have hmv := symbol_moves lt.lens dt.lens data w pos out ended _ hsym
@@ -81,11 +82,12 @@ theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w) 
       · obtain ⟨b', hf', hb'', rfl, hO'⟩ := hq.1 hmx
         exact ⟨data.size * 8 - pos', by omega, pos', b', out', bytes', rfl, hf', hb'', hmx,
           ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hO'⟩, hR.next hsym, rfl⟩
-      · obtain ⟨x, rfl, hx⟩ := hq.2 (by omega)
+      · obtain ⟨x, rfl, hx, hk, hO'⟩ := hq.2 (by omega)
         obtain ⟨st', o', r⟩ := x
         simp only at hx
         subst hx
-        exact ⟨rfl, (hR.next hsym).full (by simp only; omega)⟩
+        exact ⟨rfl, (hR.next hsym).full (by simp only; omega), bytes', out, hk, P, B, cap, hb', hc, by omega, hcB, hB31,
+          hO'⟩
     | true =>
       obtain ⟨rfl, b', hf', hb'', rfl, hO'⟩ := hq
       rcases hR.stop hsym with h | h

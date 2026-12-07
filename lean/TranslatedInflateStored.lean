@@ -191,7 +191,7 @@ theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «cor
     (hf : Fits data pos b) (hb : b < 40) (hl : o.len = Int32.ofNat (s + out.size)) (hs : s + out.size ≤ mx)
     (hF : 8 < F)
     (hbad : ∀ pos' out', Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos', out'⟩) → mx < s + out'.size) :
-    ∃ e st', Yields F («core:zlib/inflate_stored» (seek st data pos b) input o) (.Err e, st', o)
+    ∃ e p' b', Yields F («core:zlib/inflate_stored» (seek st data pos b) input o) (.Err e, seek st data p' b', o)
         (Holds Pi data 0 data.size) ∧
       (e = .OutputExceedsMax ∨ ∃ e', Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .error e') := by
   obtain ⟨hs31, ha, hw, hb64⟩ := hf
@@ -209,13 +209,12 @@ theorem stored_err {st : TranslatedInflateBits.State} {input : Input} {o : «cor
       (by rw [hspec]; simp only [h1, h2, show ¬ data.size < p / 8 + 4 + L by omega, ↓reduceIte])
     rw [ByteArray.size_append, ByteArray.size_extract] at this
     omega
-  let r : «core:zlib/ZlibError» × TranslatedInflateBits.State :=
-    if data.size * 8 < p + 32 then (.InvalidDeflateData, seek st data p (data.size * 8 - p))
-    else if lsb data (p + 16) 16 ≠ L ^^^ 65535 then (.InvalidDeflateData, seek st data (p + 32) 0)
-    else if mx - (s + out.size) < min L (data.size - (p + 32 + 0) / 8) then
-      (.OutputExceedsMax, seek st data (p + 32) 0)
-    else (.InvalidDeflateData, seek st data (p + 32) 0)
-  refine ⟨r.1, r.2, ?_, ?_⟩
+  let r : «core:zlib/ZlibError» × Nat × Nat :=
+    if data.size * 8 < p + 32 then (.InvalidDeflateData, p, data.size * 8 - p)
+    else if lsb data (p + 16) 16 ≠ L ^^^ 65535 then (.InvalidDeflateData, p + 32, 0)
+    else if mx - (s + out.size) < min L (data.size - (p + 32 + 0) / 8) then (.OutputExceedsMax, p + 32, 0)
+    else (.InvalidDeflateData, p + 32, 0)
+  refine ⟨r.1, r.2.1, r.2.2, ?_, ?_⟩
   · simp only [«core:zlib/inflate_stored»]
     refine Yields.bind (drop_to_byte_boundary_yields st data pos b F _ ⟨hs31, ha, hw, hb64⟩) ?_
     rw [← hp]

@@ -335,7 +335,8 @@ def LInv (st0 : State) (data : ByteArray) (w total : Nat) (out : ByteArray) (dec
 `total` lengths the spec reads. -/
 def LOut (st0 : State) (data : ByteArray) (total : Nat) (out : ByteArray)
     (Rs : Except Zlib.Error (Array Nat × Zlib.State)) : Nat × (State × Int32 × Unit') → Prop
-  | (e, (state, _, ret)) => (e = 1 ∧ (∃ err, ret = .Err err) ∧ ∃ err, Rs = .error err) ∨
+  | (e, (state, _, ret)) => (e = 1 ∧ (∃ err, ret = .Err err) ∧ state.codes = st0.codes ∧
+      state.«$moved» = st0.«$moved» ∧ ∃ err, Rs = .error err) ∨
     (e = 0 ∧ ∃ (pos b : Nat) (la : Array UInt16) (acc : Array Nat), state = seek (stL st0 la) data pos b ∧ Fits data pos b ∧ la.size = 320 ∧
       acc.size = total ∧ (∀ k, k < total → la[k]!.toNat = acc[k]! ∧ acc[k]! < 16) ∧ Rs = .ok (acc, ⟨pos, out⟩))
 
@@ -412,7 +413,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
   rcases hd : dec ⟨data, w⟩ ⟨pos, out⟩ with e | ⟨sym, st1⟩
   · rw [hd] at hdec hRs
     refine ⟨.done 1 (seek (stL st0 la) data pos (data.size * 8 - pos), Int32.ofNat acc.size,
-      .Err .InvalidDeflateData), Yields.bind hdec (Yields.pure _ _ _), .inl ⟨rfl, ⟨_, rfl⟩, e, hRs⟩⟩
+      .Err .InvalidDeflateData), Yields.bind hdec (Yields.pure _ _ _), .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, e, hRs⟩⟩
   rw [hd] at hdec hRs
   obtain ⟨hout, hpp, hple, hs19⟩ := c.dec_sound pos out sym st1 hd
   have hval := c.val pos out sym st1 hd
@@ -474,7 +475,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
     simp only [i32_add, i32_lt total (acc.size + (mn sym + x)) ht31 (by omega)]
     by_cases hz : sym = 16 ∧ acc.size = 0
     · simp only [hz.1, hz.2, decide_true, ↓reduceIte, and_self] at hRs ⊢
-      exact ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, _, hRs⟩⟩
+      exact ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, _, hRs⟩⟩
     have hcond : (if decide (sym = 16) = true then decide (acc.size = 0) else false) = false := by
       by_cases e : sym = 16
       · simp only [e, decide_true, ↓reduceIte, decide_eq_false_iff_not]; omega
@@ -483,7 +484,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
     simp only [hcond, Bool.false_eq_true, ↓reduceIte]
     by_cases ho : total < acc.size + (mn sym + x)
     · simp only [ho, decide_true, ↓reduceIte] at hRs ⊢
-      exact ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, _, hRs⟩⟩
+      exact ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, _, hRs⟩⟩
     simp only [ho, decide_false, Bool.false_eq_true, ↓reduceIte] at hRs ⊢
     have hr320 : acc.size + (mn sym + x) ≤ 320 := by omega
     have key : ∀ v : UInt16, v.toNat = (if sym = 16 then acc[acc.size - 1]! else 0) →
@@ -520,7 +521,7 @@ theorem lens_pass {st0 : State} {data : ByteArray} {w : Nat} {input : Input} {P 
         (b2 - ext sym) la acc.size 0 (mn sym + x) F H hla hr320 (by omega)) (Yields.pure _ _ _)), key 0 ?_⟩
       simp only [e, ↓reduceIte]; rfl
   · simp only [htr, ↓reduceIte]
-    refine ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, ?_⟩⟩
+    refine ⟨_, Yields.pure _ _ _, .inl ⟨rfl, ⟨_, rfl⟩, rfl, rfl, ?_⟩⟩
     by_cases hz : sym = 16 ∧ acc.size = 0
     · simp only [hz, and_self, ↓reduceIte] at hRs
       exact ⟨_, hRs⟩

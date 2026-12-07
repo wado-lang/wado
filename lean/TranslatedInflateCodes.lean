@@ -220,6 +220,11 @@ def outAt (o : Output) (n : Nat) : Output := { o with len := Int32.ofNat n }
 
 @[simp] theorem outAt_len (o : Output) (n : Nat) : (outAt o n).len = Int32.ofNat n := rfl
 
+/-- What an error leaves for the drops after it: the state's table and the
+output `o` as they were. -/
+def Kept (st : TranslatedInflateBits.State) (o : Output) (x : TranslatedInflateBits.State × Output) : Prop :=
+  x.1.codes = st.codes ∧ x.1.«$moved» = st.«$moved» ∧ x.2 = o
+
 /-- What a pass reading one symbol leaves, by what the spec's `symbol` does. -/
 def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (s mx P cap : Nat)
     (Fr : Mem → Prop) (ret : Unit') (out : ByteArray) :
@@ -227,10 +232,12 @@ def SymPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (
   | .ok (false, ⟨pos', out'⟩), r, mem =>
     (s + out'.size ≤ mx → ∃ b', Fits data pos' b' ∧ b' < 40 ∧
       r = .next (seek st data pos' b', outAt o (s + out'.size), ret) ∧ Outs P cap s out' Fr mem) ∧
-    (mx < s + out'.size → ∃ x, r = .done 1 x ∧ x.2.2 = .Err .OutputExceedsMax)
+    (mx < s + out'.size → ∃ x, r = .done 1 x ∧ x.2.2 = .Err .OutputExceedsMax ∧
+      Kept st (outAt o (s + out.size)) (x.1, x.2.1) ∧ Outs P cap s out Fr mem)
   | .ok (true, ⟨pos', out'⟩), r, mem => out' = out ∧ ∃ b', Fits data pos' b' ∧ b' < 40 ∧
       r = .done 1 (seek st data pos' b', outAt o (s + out.size), .Ok) ∧ Outs P cap s out Fr mem
-  | .error _, r, _ => ∃ x e, r = .done 1 x ∧ x.2.2 = .Err e
+  | .error _, r, mem => ∃ x e, r = .done 1 x ∧ x.2.2 = .Err e ∧ Kept st (outAt o (s + out.size)) (x.1, x.2.1) ∧
+      Outs P cap s out Fr mem
 
 @[simp] theorem seek_lencode_off (st : TranslatedInflateBits.State) (data : ByteArray) (pos b : Nat) :
     (seek st data pos b).lencode_off = st.lencode_off := rfl
@@ -287,9 +294,9 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     rw [hd] at hdy
     refine Reaches.bind_yields hdy (fun _ h => h) ?_
     refine Reaches.of_yields (Yields.pure _ _ _) (fun _ h => h) ?_
-    intro mem _
+    intro mem hm
     rw [symbol_dec_err _ _ _ _ e hd]
-    exact ⟨_, _, rfl, rfl⟩
+    exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
   | ok r =>
     obtain ⟨v, st1⟩ := r
     obtain ⟨hv, hL1, hL15, rfl, -, hin⟩ := Zlib.Canonical.decode_sound _ data pos out v st1 hd
@@ -324,7 +331,8 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         · simp only [ByteArray.size_push] at h; omega
       · refine Reaches.bind_yields (literal_full (outAt o (s + out.size)) v F mx (Outs P cap s out Fr)
           (by rw [outAt_len, show s + out.size = mx by omega]) oc.hm) (fun _ h => h) ?_
-        refine Reaches.of_yields (Yields.pure _ _ _) (fun _ h => h) fun mem _ => ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl⟩⟩
+        refine Reaches.of_yields (Yields.pure _ _ _) (fun _ h => h) fun mem hm =>
+          ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩⟩
         simp only [ByteArray.size_push] at h; omega
     by_cases hend : v = 256
     · subst hend
@@ -345,7 +353,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         show (Int32.ofNat 204 == Int32.ofNat 0) = false by decide,
         show (Int32.ofNat 204 &&& Int32.ofNat 32 != Int32.ofNat 0) = false by decide,
         show (Int32.ofNat 204 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, Bool.false_eq_true, ↓reduceIte] <;>
-      exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+      exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
     -- A length: its extra bits, then a distance.
     rw [symbol_len lt.huff dt.huff ⟨data, w⟩ _ _ v hd (by omega) (by omega)]
     obtain ⟨hlx, hlb, he5, hlen258, hhigh⟩ := len_rows (v - 257) (by omega)
@@ -375,9 +383,9 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       · simp only [hbadl, decide_true, ↓reduceIte, pure_bind]
         have hh : row.high < row.low + x := by simpa [hbadl] using hhx
         simp only [hh, ↓reduceIte] at hvr
-        refine Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ?_
+        refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
         simp only [hvr, bind, ReaderT.bind, StateT.bind, Except.bind]
-        exact ⟨_, _, rfl, rfl⟩
+        exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
       have hok : (if decide (row.low + x = 258) = true then decide (row.extra = 5) else false) = false := by
         by_cases h258 : row.low + x = 258
         · simp only [h258, decide_true, ↓reduceIte, decide_eq_false_iff_not]; omega
@@ -389,7 +397,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       simp only [seek_distcode_off, seek_distbits, cc.hdo, cc.hdb, Tab.droot]
       have hf3 : Fits data (pos + L + row.extra) (b2 - row.extra) := by
         obtain ⟨h1, h2, h3, h4⟩ := hf2; exact ⟨h1, by omega, by omega, by omega⟩
-      obtain ⟨rd, hdy, hrok, hrno⟩ := ddecode_yields cc.hdc st data input Pi Q dt.ts (pos + L + row.extra)
+      obtain ⟨rd, hdy, hrok, hrno, pd, cd, hrs⟩ := ddecode_yields cc.hdc st data input Pi Q dt.ts (pos + L + row.extra)
         (b2 - row.extra) F w out (Outs P cap s out Fr) (fun mem h => ⟨(hH mem h).1, (hH mem h).2.2⟩) cc.hpi cc.hq
         cc.he hf3 (by omega)
       rw [show Huffman.ofLengths (lensOf dt.la dt.lo dt.n) = dt.huff from rfl] at hrok hrno
@@ -398,11 +406,11 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       cases hdd : dt.huff.decode ⟨data, w⟩ ⟨pos + L + row.extra, out⟩ with
       | error e =>
         rcases hrno (fun s' st' h => by rw [hdd] at h; cases h) with h1 | h1 <;> obtain ⟨r1, r2⟩ := rd <;>
-          dsimp only at h1 <;> subst h1
-        · exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+          dsimp only at h1 hrs <;> subst h1 hrs
+        · exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
         · simp only [TranslatedInflateTableEdge.invalid, op_of_pack 64 1 0 (by decide),
             show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
-          exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+          exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
       | ok r =>
         obtain ⟨d, st2⟩ := r
         obtain ⟨hdv, hD1, hD15, rfl, -, hdin⟩ := Zlib.Canonical.decode_sound _ data _ out d st2 hdd
@@ -451,7 +459,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
                 (by omega) hfar
               rw [hcb]
               refine Reaches.bind_yields hy (fun _ h => h) ?_
-              exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+              exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
             have hcb := copyBack_ok (drow.low + x2) (row.low + x) data w (pos + L + row.extra + L2 + drow.extra) out
               (by omega) (by omega)
             rw [hcb]
@@ -459,7 +467,8 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
             · refine Reaches.bind_yields (copy_match_full (outAt o (s + out.size)) s mx (row.low + x) (drow.low + x2) F
                 out w _ oc.hs rfl oc.hm oc.hwin (by omega) (by omega) oc.hw31 hs hmx31 hfull (by omega))
                 (fun _ h => h) ?_
-              refine Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl⟩⟩
+              refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm =>
+                ⟨fun h => ?_, fun _ => ⟨_, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩⟩
               simp only [copied_size] at h; omega
             obtain ⟨-, hr⟩ := copy_match_runs (outAt o (s + out.size)) P cap s mx (row.low + x) (drow.low + x2) F out Fr
               data w (pos + L + row.extra + L2 + drow.extra) oc.hFr oc.hpo oc.hs rfl oc.hm oc.hwin (by omega)
@@ -471,17 +480,17 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
             · simp only [copied_size, ← Nat.add_assoc]; rfl
             · simp only [copied_size] at h; omega
           · simp only [ht2, ↓reduceIte, show data.size * 8 < pos + L + row.extra + L2 + drow.extra by omega]
-            exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+            exact Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
         · have hop : (symEnt 2 d).1 = 64 := by
             rcases show d = 30 ∨ d = 31 by omega with rfl | rfl <;> decide +kernel
           simp only [hop, show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
-          refine Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ?_
+          refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
           simp only [hd30, ↓reduceIte]
-          exact ⟨_, _, rfl, rfl⟩
+          exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
     · simp only [ht, ↓reduceIte, show data.size * 8 < pos + L + row.extra by omega] at hvr ⊢
-      refine Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ?_
+      refine Reaches.of_runs (Runs.pure _ _ _) fun _ hm => ?_
       simp only [hvr, bind, ReaderT.bind, StateT.bind, Except.bind]
-      exact ⟨_, _, rfl, rfl⟩
+      exact ⟨_, _, rfl, rfl, ⟨rfl, rfl, rfl⟩, hm⟩
 
 /-- info: 'TranslatedInflateCodes.slow_pass' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms slow_pass

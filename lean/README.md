@@ -332,7 +332,9 @@ stops matching them.
   the spec's `codes` does (`CodesPost`): with its bit position and output,
   within `max`. Otherwise it fails, and only where `ErrOk` allows: where the
   spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.
-  A spec run out of fuel constrains nothing. Each symbol's `reserve` may move
+  It fails with the state's table and an output in a block of the heap as they
+  were (`Kept`), for the drops that follow. A spec run out of fuel constrains
+  nothing. Each symbol's `reserve` may move
   the output to a bigger block (`TranslatedInflateGrow.pass_grows`), given
   room under 4 GiB for the block `SYMBOL_ROOM` past `max` grows to (`Room`:
   `base + 8 * (max + 273) + 1024`), and a frame that reads only blocks apart
@@ -352,7 +354,7 @@ stops matching them.
   1450 entries whose frame keeps the input in memory, and fuel past
   `data.size * 8 + 2 ^ 16`, the translated `read_dynamic_tables` ends as the
   spec's `dynamicTables` does (`DynPost`). Where the spec errs, it fails, at a
-  cursor not stated. Otherwise it reaches the spec's
+  cursor not stated, with the state's table and the frame kept. Otherwise it reaches the spec's
   bit position and leaves the spec's two codes: the literal/length table
   complete at the area's start, and the distance table after it, complete or
   empty (`DistTab`). Of a distance table of one code it states only the code
