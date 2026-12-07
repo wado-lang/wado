@@ -48,33 +48,6 @@ theorem run_dom (p : Params) (cnt : Nat → Nat) : ∀ i,
 
 open TranslatedInflateTablePre TranslatedInflateTableSort TranslatedInflateTableEdge TranslatedInflateDecode
 
-/-- No length at all, as the longest length and as the number of codes say it. -/
-theorem down_zero_iff (c : Nat → Nat) : down c 15 = 0 ↔ offOf c 16 = 0 := by
-  have hoff : ∀ k, k ≤ 15 → (∀ L, 1 ≤ L → L ≤ k → c L = 0) → offOf c (k + 1) = 0 := by
-    intro k
-    induction k with
-    | zero => intro _ _; exact offOf_one c
-    | succ k ih =>
-      intro hk h
-      rw [offOf_succ c (k + 1) (by omega), ih (by omega) (fun L a b => h L a (by omega)), h (k + 1) (by omega)
-        (Nat.le_refl _)]
-  have hdown : ∀ k, (∀ L, 1 ≤ L → L ≤ k → c L = 0) → down c k = 0 := by
-    intro k
-    induction k with
-    | zero => intro _; rfl
-    | succ k ih =>
-      intro h
-      simp only [down, h (k + 1) (by omega) (Nat.le_refl _), ne_eq, not_true_eq_false, ↓reduceIte]
-      exact ih (fun L a b => h L a (by omega))
-  constructor
-  · intro hd
-    exact hoff 15 (Nat.le_refl _) fun L a b => (down_spec c 15).2 L (by omega) b
-  · intro ho
-    refine hdown 15 fun L a b => ?_
-    have e1 := offOf_le c (L + 1) 16 (by omega)
-    rw [offOf_succ c L a] at e1
-    omega
-
 theorem Tbl.forget {P N : Nat} {f : Nat → Option Nat} {Fr : Mem → Prop} {mem : Mem} (h : Tbl P N f Fr mem) :
     Tbl P N (fun _ => none) Fr mem := by
   obtain ⟨h1, h2, h3, -, h5⟩ := h
@@ -99,7 +72,8 @@ def TabOut (ct R0 ts : Nat) (la : Array UInt16) (lo n : Nat) (t : Table) (wa0 : 
         Tbl P N (tabOf ct R0 ts la lo n wa0) Fr mem) ∨
       (offOf (cntOf la lo n) 16 = 0 ∧ r = (0, 1, Int32.ofNat ts + 2) ∧
         Tbl P N (fun j => if j = ts + 1 then some invalid else if j = ts then some invalid else none) Fr mem) ∨
-      (ct = 2 ∧ offOf (cntOf la lo n) 16 = 1 ∧ cntOf la lo n 1 = 1 ∧ r.1 = 0 ∧ Tbl P N (fun _ => none) Fr mem) ∨
+      (ct = 2 ∧ offOf (cntOf la lo n) 16 = 1 ∧ cntOf la lo n 1 = 1 ∧ r = (0, Int32.ofNat 1, Int32.ofNat ts + 2) ∧
+        Tbl P N (fun j => if j = ts + 1 then some invalid else tabOf ct R0 ts la lo n wa0 j) Fr mem) ∨
       (¬ CheckOk (ct = 2) (cntOf la lo n) ∧ 0 < offOf (cntOf la lo n) 16 ∧ r.1 = -1 ∧
         Tbl P N (fun _ => none) Fr mem))
 
@@ -144,7 +118,10 @@ theorem inflate_table_cases (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl 
     refine (inflate_table_one la nl lo n t ts R0 wa0 nw F P N Fr hla hnl hin hn hl16 (by simpa using hsym) hwa hnw
       hnn hR0 hone hc1 htp htl hEN hN hF hFr).reaches.mono (fun _ h => h) ?_
     rintro _ mem ⟨rfl, hm⟩
-    exact ⟨rfl, .inr (.inr (.inl ⟨rfl, hone, hc1, rfl, Tbl.forget hm⟩))⟩
+    refine ⟨rfl, .inr (.inr (.inl ⟨rfl, hone, hc1, rfl, ?_⟩))⟩
+    unfold tabOf
+    rw [hone]
+    exact hm
   · refine (inflate_table_incomplete ct la nl lo n t ts R0 _ F _ hla hnl hin hn hl16 hR0 hpos hok hleft hone
       (by omega) hF).reaches.mono (fun _ h => h) ?_
     rintro _ mem ⟨rfl, hm⟩

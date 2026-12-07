@@ -283,7 +283,7 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   obtain ⟨hsz, h8, hcm, hm64, hc64, hpc⟩ := hbuf
   have hmx31 : mx < 2 ^ 31 := by have := oc.hmx; omega
   have hH : ∀ mem, Outs P cap s out Fr mem →
-      Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q (dt.words 2) mem :=
+      Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem :=
     fun mem h => cc.hW mem h.1.2.2.2
   simp (disch := omega) only [fastBody, fastAt, «core:zlib/FAST_INPUT_MIN», symbol_room, pure_bind, cc.he, i32_lit,
     i32_sub, ge_iff_le, i32_le, show 8 ≤ data.size - (pos + c) / 8 by omega, decide_true, Bool.not_true,
@@ -392,14 +392,30 @@ theorem fast_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   rw [dec_bind, hvr]
   dsimp only
   rw [cc.hdo, cc.hdb]
-  obtain ⟨d, hdv, hD1, hD15, hdd, hdy⟩ := fast_decode cc.hdc st.codes data Q (pos + L + row.extra) (64 - L - row.extra)
-    F w out (Outs P cap s out Fr) (fun mem h => (hH mem h).2.2) cc.hq (by omega) (by omega) (by omega)
+  rcases dfast_decode cc.hdc st.codes data Q dt.ts (pos + L + row.extra) (64 - L - row.extra) F w out
+    (Outs P cap s out Fr) (fun mem h => (hH mem h).2.2) cc.hq (by omega) (by omega) (by omega) with
+    ⟨d, hdv, hD1, hD15, hdd, hdy⟩ | ⟨hno, hdy⟩
+  rotate_left
+  · refine Reaches.bind_yields hdy (fun _ h => h) ?_
+    cases hdd : dt.huff.decode ⟨data, w⟩ ⟨pos + L + row.extra, out⟩ with
+    | ok r => exact absurd hdd (hno r.1 r.2)
+    | error e =>
+      rw [dec_bind, hdd]
+      simp only [TranslatedInflateTableEdge.invalid, op_of_pack 64 1 0 (by decide),
+        show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
+      exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+  change dt.huff.decode _ _ = _ at hdd
+  change d < dt.n at hdv
+  change 1 ≤ dt.lens[d]! at hD1
+  change dt.lens[d]! ≤ 15 at hD15
+  change Yields F _ (Int32.ofNat (decEnt 2 dt.droot dt.lens[d]! d), Int32.ofNat dt.lens[d]!) _ at hdy
+  change dt.huff.decode _ _ = .ok (d, ⟨_ + dt.lens[d]!, out⟩) at hdd
   refine Reaches.bind_yields hdy (fun _ h => h) ?_
   rw [dec_bind, hdd]
   dsimp only
-  have hd32 : d < 32 := by have := cc.hdc.hsym; simp at this; omega
+  have hd32 : d < 32 := by have := cc.hdc.hsym; omega
   obtain ⟨-, hdo2, hdval⟩ := symEnt_ok 2 d (by simpa using hd32)
-  have hdbt : (if dt.lens[d]! ≤ dt.root then dt.lens[d]! else dt.lens[d]! - dt.root) < 256 := by split <;> omega
+  have hdbt : (if dt.lens[d]! ≤ dt.droot then dt.lens[d]! else dt.lens[d]! - dt.droot) < 256 := by split <;> omega
   simp (disch := omega) only [decEnt, op_of_pack _ _ _ hdo2, val_of_pack _ _ _ hdo2 hdbt hdval, cast_i32_u64,
     u64_shr _ _ (lsb_lt_pow data (pos + L + row.extra) (64 - L - row.extra) 64 (by omega))
       (show dt.lens[d]! < 64 by omega),

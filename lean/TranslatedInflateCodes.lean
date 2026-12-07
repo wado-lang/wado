@@ -178,19 +178,21 @@ def Tab.lens (t : Tab) : Array Nat := lensOf t.la t.lo t.n
 def Tab.huff (t : Tab) : Huffman := Huffman.ofLengths t.lens
 def Tab.root (t : Tab) : Nat := rootOf t.R0 (cntOf t.la t.lo t.n)
 def Tab.words (ct : Nat) (t : Tab) : Nat → Option Nat := tabOf ct t.R0 t.ts t.la t.lo t.n t.wa
+def Tab.droot (t : Tab) : Nat := distRoot t.R0 (cntOf t.la t.lo t.n)
+def Tab.dwords (t : Tab) : Nat → Option Nat := distWords t.R0 t.ts t.la t.lo t.n t.wa
 
 /-- The translated state's tables and input, under the frame `Fr`: the
-literal/length table `lt` and the distance table `dt`, both complete codes. -/
+literal/length table `lt`, a complete code, and the distance table `dt`. -/
 structure Codes (st : TranslatedInflateBits.State) (input : Input) (data : ByteArray) (Pi Q : Nat) (lt dt : Tab)
     (Fr : Mem → Prop) : Prop where
   hlc : TranslatedInflateDecode.Complete 1 lt.R0 lt.la lt.lo lt.n lt.wa
-  hdc : TranslatedInflateDecode.Complete 2 dt.R0 dt.la dt.lo dt.n dt.wa
+  hdc : DistOk dt.R0 dt.la dt.lo dt.n dt.wa
   hq : st.codes.block.ptr = Int32.ofNat Q
   hlo : st.lencode_off = Int32.ofNat lt.ts
   hlb : st.lenbits = Int32.ofNat lt.root
   hdo : st.distcode_off = Int32.ofNat dt.ts
-  hdb : st.distbits = Int32.ofNat dt.root
-  hW : ∀ mem, Fr mem → Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q (dt.words 2) mem
+  hdb : st.distbits = Int32.ofNat dt.droot
+  hW : ∀ mem, Fr mem → Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem
   hpi : input.block.ptr = Int32.ofNat Pi
   he : st.«end» = Int32.ofNat data.size
 
@@ -271,7 +273,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       (SymPost st data o s mx P cap Fr ret out (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) := by
   have hmx31 : mx < 2 ^ 31 := by have := oc.hmx; omega
   have hH : ∀ mem, Outs P cap s out Fr mem →
-      Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q (dt.words 2) mem :=
+      Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q dt.dwords mem :=
     fun mem h => cc.hW mem h.1.2.2.2
   simp only [slowPass, symbol_room, pure_bind]
   refine Reaches.bind_yields (reserve_yields _ cap (s + out.size) 273 F _ oc.hcap rfl (by omega)
@@ -384,29 +386,33 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       have hh : ¬ row.high < row.low + x := by simpa [hbadl] using hhx
       simp only [hh, ↓reduceIte] at hvr
       rw [dec_bind, hvr]
-      simp only [seek_distcode_off, seek_distbits, cc.hdo, cc.hdb, Tab.root]
+      simp only [seek_distcode_off, seek_distbits, cc.hdo, cc.hdb, Tab.droot]
       have hf3 : Fits data (pos + L + row.extra) (b2 - row.extra) := by
         obtain ⟨h1, h2, h3, h4⟩ := hf2; exact ⟨h1, by omega, by omega, by omega⟩
-      have hdy := decode_yields cc.hdc st data input Pi Q dt.ts (pos + L + row.extra) (b2 - row.extra) F w out
-        (Outs P cap s out Fr) (fun mem h => ⟨(hH mem h).1, (hH mem h).2.2⟩) cc.hpi cc.hq cc.he hf3 (by omega)
-      rw [show Huffman.ofLengths (lensOf dt.la dt.lo dt.n) = dt.huff from rfl] at hdy
+      obtain ⟨rd, hdy, hrok, hrno⟩ := ddecode_yields cc.hdc st data input Pi Q dt.ts (pos + L + row.extra)
+        (b2 - row.extra) F w out (Outs P cap s out Fr) (fun mem h => ⟨(hH mem h).1, (hH mem h).2.2⟩) cc.hpi cc.hq
+        cc.he hf3 (by omega)
+      rw [show Huffman.ofLengths (lensOf dt.la dt.lo dt.n) = dt.huff from rfl] at hrok hrno
       rw [dec_bind]
+      refine Reaches.bind_yields hdy (fun _ h => h) ?_
       cases hdd : dt.huff.decode ⟨data, w⟩ ⟨pos + L + row.extra, out⟩ with
       | error e =>
-        rw [hdd] at hdy
-        refine Reaches.bind_yields hdy (fun _ h => h) ?_
-        exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+        rcases hrno (fun s' st' h => by rw [hdd] at h; cases h) with h1 | h1 <;> obtain ⟨r1, r2⟩ := rd <;>
+          dsimp only at h1 <;> subst h1
+        · exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
+        · simp only [TranslatedInflateTableEdge.invalid, op_of_pack 64 1 0 (by decide),
+            show (Int32.ofNat 64 &&& Int32.ofNat 64 != Int32.ofNat 0) = true by decide, ↓reduceIte]
+          exact Reaches.of_runs (Runs.pure _ _ _) fun _ _ => ⟨_, _, rfl, rfl⟩
       | ok r =>
         obtain ⟨d, st2⟩ := r
         obtain ⟨hdv, hD1, hD15, rfl, -, hdin⟩ := Zlib.Canonical.decode_sound _ data _ out d st2 hdd
-        rw [hdd] at hdy
-        refine Reaches.bind_yields hdy (fun _ h => h) ?_
+        rw [hrok d _ hdd]
         dsimp only
         have hd32 : d < 32 := by
-          have := cc.hdc.hsym; simp only [Tab.lens, lensOf_size] at hdv; simp at this; omega
+          have := cc.hdc.hsym; simp only [Tab.lens, lensOf_size] at hdv; omega
         obtain ⟨-, hdo2, hdval⟩ := symEnt_ok 2 d (by simpa using hd32)
-        have hdbt : (if dt.lens[d]! ≤ rootOf dt.R0 (cntOf dt.la dt.lo dt.n) then dt.lens[d]!
-            else dt.lens[d]! - rootOf dt.R0 (cntOf dt.la dt.lo dt.n)) < 256 := by
+        have hdbt : (if dt.lens[d]! ≤ distRoot dt.R0 (cntOf dt.la dt.lo dt.n) then dt.lens[d]!
+            else dt.lens[d]! - distRoot dt.R0 (cntOf dt.la dt.lo dt.n)) < 256 := by
           simp only [maxBits] at hD15; split <;> omega
         simp only [decEnt, show lensOf dt.la dt.lo dt.n = dt.lens from rfl, op_of_pack _ _ _ hdo2,
           val_of_pack _ _ _ hdo2 hdbt hdval]

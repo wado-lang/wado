@@ -85,8 +85,9 @@ the RFCs are the standard instead:
   table to `Huffman.ofLengths`, and `TranslatedInflateTableEdge.lean` covers
   the lengths that form no complete code.
 - `TranslatedInflateDecode.lean` proves the translated `InflateState::decode`
-  reads a symbol from that table as `Huffman.decode` does.
-  `TranslatedInflateOutput.lean` proves the translated `Output` appends a
+  reads a symbol from that table as `Huffman.decode` does, and
+  `TranslatedInflateDist.lean` from the table of an empty or one-code distance
+  code. `TranslatedInflateOutput.lean` proves the translated `Output` appends a
   literal as `emit` does and a match as `copyBack` does.
   `TranslatedInflateStored.lean` proves the translated `inflate_stored` is the
   spec's `stored`, from a bit buffer of under 40 bits.
@@ -150,7 +151,8 @@ whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
 `TranslatedCrc32.lean`, `TranslatedCrc32Combine.lean`,
 `TranslatedInflateBits.lean`, the `TranslatedInflateTable` files,
-`TranslatedInflateDecode.lean`, `TranslatedInflateOutput.lean`,
+`TranslatedInflateDecode.lean`, `TranslatedInflateDist.lean`,
+`TranslatedInflateFixed.lean`, `TranslatedInflateOutput.lean`,
 `TranslatedInflateStored.lean`, `TranslatedInflateSymbol.lean`,
 `TranslatedInflateCodes.lean`, `TranslatedInflateFast.lean`,
 `TranslatedInflateCodesRun.lean`, the `TranslatedInflateDynamic` files and
@@ -296,6 +298,12 @@ stops matching them.
   with two codes, so the entry `decode` finds among the bits it holds is the
   spec's symbol. `decode` only reads memory. The proof uses only Lean's
   standard axioms.
+- `TranslatedInflateDist.ddecode_yields`: over the distance table of a code
+  that is complete, empty or of one length-1 code (`DistOk`), `decode` returns
+  the spec's symbol where the spec reads one. Where the spec reads none, it
+  fails or returns the invalid-code entry, which `inflate_codes` refuses.
+  `dfast_decode` is the same for the lookup `inflate_fast` makes. The proofs use
+  only Lean's standard axioms.
 - `TranslatedInflateOutput`: the translated `Output` holds the spec's output
   in linear memory from its `start` (`Outs`). `literal_runs`: a literal below
   `max` appends the byte `emit` does. `copy_match_runs`: a match whose
@@ -317,8 +325,9 @@ stops matching them.
   spec fails, the translation fails before writing; where the spec's output
   passes `max`, it fails with `OutputExceedsMax`. The proofs use only Lean's
   standard axioms.
-- `TranslatedInflateCodesRun.codes_runs`: over complete literal/length and
-  distance codes (`Codes`), from a bit buffer of under 40 bits and an output
+- `TranslatedInflateCodesRun.codes_runs`: over a complete literal/length code
+  and a distance code that is complete, empty or of one length-1 code
+  (`Codes`, `DistOk`), from a bit buffer of under 40 bits and an output
   in a block of the heap (`OutG`), the translated `inflate_codes` ends where
   the spec's `codes` does (`CodesPost`): with its bit position and output,
   within `max`. Otherwise it fails, and only where `ErrOk` allows: where the
@@ -453,8 +462,8 @@ the Lean decoder by a factor of three.
       `ENOUGH_DISTS` to the proved bound
   - [x] `decode` and `Output` equal the spec's decode, emit and copy, over
     complete codes
-  - [ ] What `inflate_table` builds for a one-code distance table, and
-    `decode` over it fails where the spec does
+  - [x] `decode` over an empty or one-code distance table reads what the spec
+    does, and fails where it does: `ddecode_yields` and `dfast_decode`
   - [x] `Output::reserve` grows the output's block, keeping what it holds
   - [x] Blocks equal the spec's over an output whose block `reserve` grows
     - [x] Stored blocks

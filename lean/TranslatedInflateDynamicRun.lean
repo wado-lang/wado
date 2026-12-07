@@ -46,14 +46,10 @@ theorem check_cases (h : Huffman) (d : Bool) (env : Env) (s : Zlib.State) :
     · exact .inl rfl
     · exact .inr ⟨_, rfl⟩
 
-/-- The distance table as `inflate_table` left it at `dts`, by the three
-outcomes that leave a status of 0. -/
+/-- The distance table as `inflate_table` left it at `dts`. -/
 def DistTab (la wd : Array UInt16) (nlen ndist dts : Nat) (dB : Int32) (Q : Nat) (mem : Mem) : Prop :=
-  (Complete 2 6 la nlen ndist wd ∧ dB = Int32.ofNat (rootOf 6 (cntOf la nlen ndist)) ∧
-      Words Q (tabOf 2 6 dts la nlen ndist wd) mem) ∨
-    (offOf (cntOf la nlen ndist) 16 = 0 ∧ dB = Int32.ofNat 1 ∧
-      Words Q (fun j => if j = dts + 1 then some invalid else if j = dts then some invalid else none) mem) ∨
-    (offOf (cntOf la nlen ndist) 16 = 1 ∧ cntOf la nlen ndist 1 = 1)
+  DistOk 6 la nlen ndist wd ∧ dB = Int32.ofNat (distRoot 6 (cntOf la nlen ndist)) ∧
+    Words Q (distWords 6 dts la nlen ndist wd) mem
 
 /-- Where `inflate_table` starts the literal/length table's successor. -/
 def litEnd (la wl : Array UInt16) (nlen : Nat) : Nat :=
@@ -188,7 +184,8 @@ theorem tables_reaches (st0 : State) (data : ByteArray) (w : Nat) (out : ByteArr
   have hlitok : (Huffman.ofLengths (lensOf la 0 nlen)).check false ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos, out⟩) :=
     (check_ok_iff la 0 nlen false _ _).2 ⟨hC.hok, .inl hC.hzero⟩
   simp only [dec_bind, hlitok, used_eq]
-  rcases hcase with ⟨hCd, rfl, rfl, hmd⟩ | ⟨h0, rfl, hmd⟩ | ⟨-, hone, hc1, hr0, hmd⟩ | ⟨hbad, hpos, hr1, -⟩
+  have hwd : ndist ≤ (workArr la 0 (cntOf la 0 nlen) wl nlen).size := by rw [workArr_size, hwl]; omega
+  rcases hcase with ⟨hCd, rfl, rfl, hmd⟩ | ⟨h0, rfl, hmd⟩ | ⟨-, hone, hc1, rfl, hmd⟩ | ⟨hbad, hpos, hr1, -⟩
   · have hdok : (Huffman.ofLengths (lensOf la nlen ndist)).check true ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos, out⟩) :=
       (check_ok_iff la nlen ndist true _ _).2 ⟨hCd.hok, .inl hCd.hzero⟩
     simp only [bne_iff_ne, ne_eq, show ¬ offOf (cntOf la nlen ndist) 16 = 0 by have := hCd.hpos; omega,
@@ -196,18 +193,19 @@ theorem tables_reaches (st0 : State) (data : ByteArray) (w : Nat) (out : ByteArr
     exact ⟨_, mem', rfl, la, wl,
       { repr := workArr la nlen (cntOf la nlen ndist) (workArr la 0 (cntOf la 0 nlen) wl nlen) ndist,
         used := Int32.ofNat 288 }, nlen, ndist, pos, b, _, by rw [dec_bind, hdok]; rfl, hf, rfl, hC,
-      hmd.2.2.2.2.2, hmd.2.2.2.2.1, .inl ⟨hCd, rfl, hmd.2.2.2.1⟩⟩
+      hmd.2.2.2.2.2, hmd.2.2.2.2.1, .inl hCd, by rw [(hCd.dist 0).2],
+      by rw [(hCd.dist (litEnd la wl nlen)).1]; exact hmd.2.2.2.1⟩
   · simp only [h0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    have hsm : Small la nlen ndist (workArr la 0 (cntOf la 0 nlen) wl nlen) := ⟨by omega, hn2', hwd, .inl h0⟩
     exact ⟨_, mem', rfl, la, wl, wa'', nlen, ndist, pos, b, _, rfl, hf, rfl, hC, hmd.2.2.2.2.2, hmd.2.2.2.2.1,
-      .inr (.inl ⟨h0, rfl, hmd.2.2.2.1⟩)⟩
-  · obtain ⟨r1, r2, r3⟩ := r
-    dsimp only at hr0
-    subst hr0
+      .inr hsm, by rw [hsm.root]; rfl, by simp only [distWords, h0, ↓reduceIte]; exact hmd.2.2.2.1⟩
+  · have hsm : Small la nlen ndist (workArr la 0 (cntOf la 0 nlen) wl nlen) := ⟨by omega, hn2', hwd, .inr ⟨hone, hc1⟩⟩
     have hdok : (Huffman.ofLengths (lensOf la nlen ndist)).check true ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos, out⟩) :=
       (check_ok_iff la nlen ndist true _ _).2 ⟨one_lft _ hone hc1, .inr ⟨rfl, hone, hc1⟩⟩
     simp only [hone, show ((1 : Nat) != 0) = true by decide, ↓reduceIte]
-    exact ⟨_, mem', rfl, la, wl, wa'', nlen, ndist, pos, b, r2, by rw [dec_bind, hdok]; rfl, hf, rfl, hC,
-      hmd.2.2.2.2.2, hmd.2.2.2.2.1, .inr (.inr ⟨hone, hc1⟩)⟩
+    exact ⟨_, mem', rfl, la, wl, wa'', nlen, ndist, pos, b, _, by rw [dec_bind, hdok]; rfl, hf, rfl, hC,
+      hmd.2.2.2.2.2, hmd.2.2.2.2.1, .inr hsm, by rw [hsm.root],
+      by simp only [distWords, hone, hc1, Nat.one_ne_zero, and_self, ↓reduceIte]; exact hmd.2.2.2.1⟩
   · obtain ⟨r1, r2, r3⟩ := r
     dsimp only at hr1
     subst hr1

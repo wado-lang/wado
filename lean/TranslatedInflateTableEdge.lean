@@ -210,6 +210,33 @@ theorem offOf_flat (c : Nat → Nat) (hz : ∀ L, 1 < L → L ≤ 15 → c L = 0
     rw [show 2 + (d + 1) = 2 + d + 1 by omega, offOf_succ c _ (by omega), offOf_flat c hz d (by omega),
       hz (2 + d) (by omega) (by omega), Nat.add_zero]
 
+/-- No length at all, as the longest length and as the number of codes say it. -/
+theorem down_zero_iff (c : Nat → Nat) : down c 15 = 0 ↔ offOf c 16 = 0 := by
+  have hoff : ∀ k, k ≤ 15 → (∀ L, 1 ≤ L → L ≤ k → c L = 0) → offOf c (k + 1) = 0 := by
+    intro k
+    induction k with
+    | zero => intro _ _; exact offOf_one c
+    | succ k ih =>
+      intro hk h
+      rw [offOf_succ c (k + 1) (by omega), ih (by omega) (fun L a b => h L a (by omega)), h (k + 1) (by omega)
+        (Nat.le_refl _)]
+  have hdown : ∀ k, (∀ L, 1 ≤ L → L ≤ k → c L = 0) → down c k = 0 := by
+    intro k
+    induction k with
+    | zero => intro _; rfl
+    | succ k ih =>
+      intro h
+      simp only [down, h (k + 1) (by omega) (Nat.le_refl _), ne_eq, not_true_eq_false, ↓reduceIte]
+      exact ih (fun L a b => h L a (by omega))
+  constructor
+  · intro hd
+    exact hoff 15 (Nat.le_refl _) fun L a b => (down_spec c 15).2 L (by omega) b
+  · intro ho
+    refine hdown 15 fun L a b => ?_
+    have e1 := offOf_le c (L + 1) 16 (by omega)
+    rw [offOf_succ c L a] at e1
+    omega
+
 theorem one_facts (c : Nat → Nat) (hone : offOf c 16 = 1) (hc1 : c 1 = 1) :
     (∀ L, 1 < L → L ≤ 15 → c L = 0) ∧ down c 15 = 1 ∧ blk c 0 = 1 ∧ ∀ R0, rootOf R0 c = 1 := by
   have hz : ∀ L, 1 < L → L ≤ 15 → c L = 0 := by
@@ -223,6 +250,20 @@ theorem one_facts (c : Nat → Nat) (hone : offOf c 16 = 1) (hc1 : c 1 = 1) :
   have hb1 : blk c 0 = 1 :=
     blk_eq _ 0 1 (by omega) ⟨by rw [offOf_one]; omega, by rw [offOf_succ _ 1 (Nat.le_refl _), offOf_one]; omega⟩
   exact ⟨hz, hd1, hb1, fun R0 => by simp only [rootOf, hd1, hb1]; omega⟩
+
+/-- One length-1 code asks for no more codes than there are, and leaves some
+unused. -/
+theorem one_left (c : Nat → Nat) (hone : offOf c 16 = 1) (hc1 : c 1 = 1) :
+    (∀ D, D ≤ 15 → 0 ≤ lft c D) ∧ 0 < lft c 15 := by
+  have hz := (one_facts c hone hc1).1
+  have hl1 : lft c 1 = 1 := by simp [lft, hc1]
+  have hlft := lft_flat c 1 hz
+  refine ⟨fun D hD => ?_, ?_⟩
+  · by_cases h0 : D = 0
+    · subst h0; simp [lft]
+    · have := hlft (D - 1) (by omega); rw [show 1 + (D - 1) = D by omega, hl1] at this
+      rw [this]; exact Int.mul_nonneg (Int.pow_nonneg (by decide)) (by decide)
+  · have := hlft 14 (by omega); rw [show 1 + 14 = 15 by omega, hl1] at this; rw [this]; decide
 
 /-- Section 3.2.7's one exception, as the counts say it: a code whose longest
 length is 1 that leaves codes unused has one code. -/
@@ -263,16 +304,7 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
   obtain ⟨hz, hd1, hb1, hroot⟩ := one_facts _ hone hc1
   have hroot := hroot R0
   have hpos : 0 < offOf (cntOf la lo n) 16 := by omega
-  have hl1 : lft (cntOf la lo n) 1 = 1 := by simp [lft, hc1]
-  have hlft := lft_flat (cntOf la lo n) 1 hz
-  have hok : ∀ D, D ≤ 15 → 0 ≤ lft (cntOf la lo n) D := by
-    intro D hD
-    by_cases h0 : D = 0
-    · subst h0; simp [lft]
-    · have := hlft (D - 1) (by omega); rw [show 1 + (D - 1) = D by omega, hl1] at this
-      rw [this]; exact Int.mul_nonneg (Int.pow_nonneg (by decide)) (by decide)
-  have hleft : 0 < lft (cntOf la lo n) 15 := by
-    have := hlft 14 (by omega); rw [show 1 + 14 = 15 by omega, hl1] at this; rw [this]; decide
+  obtain ⟨hok, hleft⟩ := one_left _ hone hc1
   have hmn := offOf_cnt_le la lo n 16
   have hsorted := sorted_at la wa0 lo n 0 (by omega) (by omega) (by rw [hwa]; omega)
   inflate_facts
