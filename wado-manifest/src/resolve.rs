@@ -291,6 +291,19 @@ pub async fn resolve(
     taken: &[LockedPackage],
     provider: &impl DependencyProvider,
 ) -> Result<Vec<LockedPackage>, ResolveError> {
+    resolve_with_beyond(roots, None, pinned, taken, provider).await
+}
+
+/// [`resolve`] `roots` with `beyond`, a package outside them that a build of
+/// it resolves along, its `[dependencies]` alone. What only `beyond` reaches
+/// is marked [`LockedPackage::undeclared`].
+pub async fn resolve_with_beyond(
+    roots: &[(&Manifest, &str)],
+    beyond: Option<(&Manifest, &str)>,
+    pinned: &[LockedPackage],
+    taken: &[LockedPackage],
+    provider: &impl DependencyProvider,
+) -> Result<Vec<LockedPackage>, ResolveError> {
     let mut crawl = Crawl::new(provider, pinned, taken);
 
     // Root edges: `[dependencies]` are runtime, `[dev-dependencies]` dev-only.
@@ -306,6 +319,19 @@ pub async fn resolve(
         dev_edges.extend(
             crawl
                 .expand(&manifest.dev_dependencies, &manifest.registries, base)
+                .await?,
+        );
+    }
+    let declared_roots: BTreeSet<String> = root_edges
+        .iter()
+        .chain(&dev_edges)
+        .map(|(id, _)| id.clone())
+        .collect();
+    if let Some((manifest, dir)) = beyond {
+        let base = Base::Local(dir.to_string());
+        root_edges.extend(
+            crawl
+                .expand(&manifest.dependencies, &manifest.registries, base)
                 .await?,
         );
     }
@@ -343,7 +369,7 @@ pub async fn resolve(
     if let Some(moved) = crawl.digest_moved(&selected) {
         return Err(moved);
     }
-    Ok(crawl.to_locked(&selected, &nondev_roots))
+    Ok(crawl.to_locked(&selected, &nondev_roots, &declared_roots))
 }
 
 struct Crawl<'p, P> {
@@ -909,12 +935,16 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
 
     /// Emit the selected packages as locked entries. `nondev_roots` are the ids
     /// directly required at runtime; a package reachable from one is not dev.
+    /// `declared_roots` are the ids the roots' manifests require; a package
+    /// reachable from none is undeclared.
     fn to_locked(
         &self,
         selected: &BTreeMap<String, Candidate>,
         nondev_roots: &BTreeSet<String>,
+        declared_roots: &BTreeSet<String>,
     ) -> Vec<LockedPackage> {
-        let nondev = self.nondev_closure(selected, nondev_roots);
+        let nondev = self.closure(selected, nondev_roots);
+        let declared = self.closure(selected, declared_roots);
         let mut out: Vec<LockedPackage> = selected
             .iter()
             .map(|(id, candidate)| {
@@ -942,6 +972,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     directory: data.directory.clone(),
                     integrity: data.integrity.clone(),
                     dev: !nondev.contains(id),
+                    undeclared: !declared.contains(id),
                     world: data.world.clone(),
                     deps,
                 }
@@ -954,14 +985,14 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         out
     }
 
-    /// Ids reachable from a runtime root through the selected graph.
-    fn nondev_closure(
+    /// Ids reachable from `roots` through the selected graph.
+    fn closure(
         &self,
         selected: &BTreeMap<String, Candidate>,
-        nondev_roots: &BTreeSet<String>,
+        roots: &BTreeSet<String>,
     ) -> BTreeSet<String> {
         let mut reached = BTreeSet::new();
-        let mut stack: Vec<String> = nondev_roots
+        let mut stack: Vec<String> = roots
             .iter()
             .filter(|id| selected.contains_key(*id))
             .cloned()
@@ -1538,6 +1569,46 @@ default = "https://wa.dev"
     }
 
     #[test]
+    fn what_only_a_package_beyond_the_roots_reaches_is_undeclared() {
+        block_on(async {
+            let mut provider = InMemoryDependencyProvider::new();
+            for name in ["shared", "own"] {
+                provider.add_registry_package(
+                    "https://wa.dev",
+                    format!("acme:{name}"),
+                    Version::parse("1.0.0").unwrap(),
+                    leaf_info(name, "1.0.0", "sha256:00"),
+                );
+            }
+            let member = root(r#""acme:shared" = { version = "^1" }"#);
+            let beyond = root(
+                r#""acme:shared" = { version = "^1" }
+"acme:own" = { version = "^1" }"#,
+            );
+            let locked = resolve_with_beyond(
+                &[(&member, "")],
+                Some((&beyond, "../tool")),
+                &[],
+                &[],
+                &provider,
+            )
+            .await
+            .unwrap();
+            let undeclared: Vec<(&str, bool, bool)> = locked
+                .iter()
+                .map(|p| (p.id.as_str(), p.undeclared, p.dev))
+                .collect();
+            assert_eq!(
+                undeclared,
+                [
+                    ("registry+https://wa.dev/acme:own", true, false),
+                    ("registry+https://wa.dev/acme:shared", false, false),
+                ]
+            );
+        });
+    }
+
+    #[test]
     fn non_dev_requirement_downgrades_dev_mark() {
         block_on(async {
             let manifest: Manifest = r#"
@@ -1983,6 +2054,7 @@ json = { workspace = true }
             directory: None,
             integrity: None,
             dev: false,
+            undeclared: false,
             world: IndexMap::new(),
             deps: Vec::new(),
         }

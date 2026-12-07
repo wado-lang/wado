@@ -124,11 +124,19 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
         Ok(Some(file)) => file.packages.clone(),
         Ok(None) | Err(_) => Vec::new(),
     };
-    record_pins(dir, run, Section::Packages, resolved, &read)
+    record_pins(
+        dir,
+        run,
+        Section::Packages,
+        resolved,
+        &read,
+        lock.reached_by_scope().as_ref(),
+    )
 }
 
-/// Record in the lock in `dir` what `wado fetch` resolved: its `packages`,
-/// read from `read`, and the generators it pinned, read from `read_generators`.
+/// Record in the lock in `dir` what `wado fetch` resolved: its `packages`, a
+/// resolution of the whole scope, read from `read`, and the generators it
+/// pinned, read from `read_generators`.
 ///
 /// # Errors
 ///
@@ -141,13 +149,22 @@ pub(crate) fn record_fetched(
     read_generators: &[LockedPackage],
 ) -> Result<(), String> {
     let run = RunCache::new();
-    record_pins(dir, &run, Section::Packages, packages, read)?;
+    let declared = ids(&packages);
+    record_pins(
+        dir,
+        &run,
+        Section::Packages,
+        packages,
+        read,
+        Some(&declared),
+    )?;
     record_pins(
         dir,
         &run,
         Section::BuildDependencies,
         generators,
         read_generators,
+        None,
     )
 }
 
@@ -201,6 +218,11 @@ fn pin_label(pin: &LockedPackage) -> String {
 /// section as the build read it when it selected `pins`. `run` records the
 /// lock written.
 ///
+/// `declared` is what a resolution of the whole lock scope, where the build
+/// ran one, reached from the scope's manifests. Every other pin of `pins` is
+/// then undeclared, and every other pin of `read` that is not pins nothing and
+/// is dropped.
+///
 /// # Errors
 ///
 /// The lock file cannot be held, read or written, or another build pinned one
@@ -213,6 +235,7 @@ fn record_pins(
     section: Section,
     pins: Vec<LockedPackage>,
     read: &[LockedPackage],
+    declared: Option<&BTreeSet<String>>,
 ) -> Result<(), String> {
     let _held = hold_lock_file(dir).map_err(|e| format!("holding wado.lock: {e}"))?;
     let path = dir.join(LOCK_FILENAME);
@@ -223,9 +246,18 @@ fn record_pins(
     };
     let mut added = Vec::new();
     let mut moved = Vec::new();
+    let mut remarked = Vec::new();
     let held = section.of(&mut file);
-    for pin in pins {
-        match held.iter_mut().find(|p| p.id == pin.id) {
+    for mut pin in pins {
+        let found = held.iter_mut().find(|p| p.id == pin.id);
+        pin.undeclared = match (declared, &found) {
+            (Some(declared), _) => !declared.contains(&pin.id),
+            // A build that resolved no scope knows only that it reached the
+            // package, not that no manifest does.
+            (None, Some(held)) => held.undeclared && pin.undeclared,
+            (None, None) => pin.undeclared,
+        };
+        match found {
             None => {
                 added.push(pin.clone());
                 held.push(pin);
@@ -247,8 +279,25 @@ fn record_pins(
                 moved.push(pin.clone());
                 *held = pin;
             }
-            Some(_) => {}
+            Some(held) => {
+                if held.undeclared != pin.undeclared {
+                    held.undeclared = pin.undeclared;
+                    remarked.push(pin);
+                }
+            }
         }
+    }
+    let mut dropped = Vec::new();
+    if let Some(declared) = declared {
+        held.retain(|pin| {
+            let stale = !pin.undeclared
+                && !declared.contains(&pin.id)
+                && read.iter().any(|was| was.id == pin.id);
+            if stale {
+                dropped.push(pin.clone());
+            }
+            !stale
+        });
     }
     let changes: Vec<String> = [
         (!added.is_empty()).then(|| format!("pinned {:?}, which it did not pin yet", ids(&added))),
@@ -256,6 +305,18 @@ fn record_pins(
             format!(
                 "pinned {:?} again, as a manifest moved past its pin",
                 ids(&moved)
+            )
+        }),
+        (!remarked.is_empty()).then(|| {
+            format!(
+                "marked {:?} anew as declared or not, as what reaches them changed",
+                ids(&remarked)
+            )
+        }),
+        (!dropped.is_empty()).then(|| {
+            format!(
+                "dropped {:?}, which no manifest reaches any more",
+                ids(&dropped)
             )
         }),
     ]
@@ -300,7 +361,14 @@ pub(crate) async fn keep_generator_pins(
     let pins = pin_build_dependencies(&manifests, &read, Generators::Only(reached)).await?;
     if !pins.is_empty() {
         let read: Vec<LockedPackage> = read.into_values().collect();
-        record_pins(&dir, run, Section::BuildDependencies, pins.clone(), &read)?;
+        record_pins(
+            &dir,
+            run,
+            Section::BuildDependencies,
+            pins.clone(),
+            &read,
+            None,
+        )?;
     }
     Ok(pins.into_iter().map(|pin| (pin.id.clone(), pin)).collect())
 }
@@ -544,7 +612,8 @@ pub(crate) async fn resolve_scope(
 
 /// Resolve every package of `scope` as one graph, with `beyond`, a package
 /// at a directory relative to the scope's that no member is, keeping what is
-/// `pinned` where a solution can, and holding what is `taken`.
+/// `pinned` where a solution can, and holding what is `taken`. What only
+/// `beyond` reaches is undeclared.
 ///
 /// # Errors
 ///
@@ -560,9 +629,8 @@ pub(crate) async fn resolve_scope_with(
         .packages
         .iter()
         .map(|(relative, manifest)| (manifest, relative.as_str()))
-        .chain(beyond)
         .collect();
-    wado_manifest::resolve(&roots, pinned, taken, &provider)
+    wado_manifest::resolve_with_beyond(&roots, beyond, pinned, taken, &provider)
         .await
         .map_err(|e| format!("resolving dependencies: {e}"))
 }
@@ -659,6 +727,7 @@ mod tests {
             Section::BuildDependencies,
             vec![gale_pin("2.0.0", "sha256:two")],
             &[],
+            None,
         )
         .unwrap_err();
         assert!(err.contains("another build pinned"), "{err}");
@@ -679,11 +748,70 @@ mod tests {
             Section::Packages,
             vec![gale_pin("1.0.0", "sha256:two")],
             &[],
+            None,
         )
         .unwrap_err();
         assert!(
             err.contains("1.0.0 (sha256:one) while this one took 1.0.0 (sha256:two)"),
             "{err}"
+        );
+    }
+
+    // After a resolution of the whole scope, a pin it did not reach from the
+    // manifests pins nothing: it is dropped, unless a `use` clause or a package
+    // outside the scope reached it, or another build pinned it since this one
+    // read the lock. A pin it reached from the manifests is declared again.
+    #[test]
+    fn a_resolution_of_the_scope_drops_the_pins_it_did_not_reach() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pin = |name: &str, undeclared: bool| LockedPackage {
+            undeclared,
+            ..LockedPackage::registry(
+                format!("registry+oci://ghcr.io/acme:{name}"),
+                "1.0.0".to_string(),
+                "sha256:00".to_string(),
+            )
+        };
+        let read = vec![pin("kept", true), pin("reached", true), pin("stale", false)];
+        let lock = LockFile {
+            packages: [read.clone(), vec![pin("since", false)]].concat(),
+            ..LockFile::default()
+        };
+        fs::write(tmp.path().join(LOCK_FILENAME), lock.to_toml()).unwrap();
+        let declared = BTreeSet::from([pin("reached", false).id]);
+
+        record_pins(
+            tmp.path(),
+            &RunCache::new(),
+            Section::Packages,
+            vec![pin("reached", false)],
+            &read,
+            Some(&declared),
+        )
+        .unwrap();
+
+        let lock: LockFile = fs::read_to_string(tmp.path().join(LOCK_FILENAME))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let mut pins: Vec<(&str, bool)> = lock
+            .packages
+            .iter()
+            .map(|p| {
+                (
+                    p.id.trim_start_matches("registry+oci://ghcr.io/"),
+                    p.undeclared,
+                )
+            })
+            .collect();
+        pins.sort_unstable();
+        assert_eq!(
+            pins,
+            [
+                ("acme:kept", true),
+                ("acme:reached", false),
+                ("acme:since", false)
+            ]
         );
     }
 
@@ -796,6 +924,7 @@ mod tests {
             Section::BuildDependencies,
             vec![gale_pin("2.0.0", "sha256:two")],
             &[gale_pin("1.0.0", "sha256:one")],
+            None,
         )
         .unwrap();
         let lock: LockFile = fs::read_to_string(tmp.path().join(LOCK_FILENAME))

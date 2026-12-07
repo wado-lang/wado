@@ -4,7 +4,7 @@
 //! [`wado_manifest`] says where a dependency *belongs*; opening a file to find
 //! out what is there happens here, inside the host a browser never runs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -597,6 +597,9 @@ pub struct RootLock {
     resolved: Mutex<Vec<LockedPackage>>,
     /// Each git package the build declares: the first pin, and its declarer.
     declared: Mutex<BTreeMap<String, (GitPin, String)>>,
+    /// The lock ids a resolution of the lock's whole scope reached from its
+    /// manifests, where the build ran one.
+    reached_by_scope: Mutex<Option<BTreeSet<String>>>,
 }
 
 impl RootLock {
@@ -606,6 +609,7 @@ impl RootLock {
             lock,
             resolved: Mutex::new(Vec::new()),
             declared: Mutex::new(BTreeMap::new()),
+            reached_by_scope: Mutex::new(None),
         }
     }
 
@@ -764,6 +768,37 @@ impl RootLock {
     #[must_use]
     pub fn resolved(&self) -> Vec<LockedPackage> {
         self.resolved.lock().expect("never poisoned").clone()
+    }
+
+    /// [`Self::take`] `packages`, a resolution of the lock's whole scope, and
+    /// remember what it reached from the scope's manifests.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::take`].
+    pub fn take_scope_resolution(&self, packages: Vec<LockedPackage>) -> Result<(), String> {
+        let declared: Vec<String> = packages
+            .iter()
+            .filter(|p| !p.undeclared)
+            .map(|p| p.id.clone())
+            .collect();
+        self.take(packages)?;
+        self.reached_by_scope
+            .lock()
+            .expect("never poisoned")
+            .get_or_insert_default()
+            .extend(declared);
+        Ok(())
+    }
+
+    /// The lock ids a resolution of the lock's whole scope reached from its
+    /// manifests, where the build ran one.
+    #[must_use]
+    pub fn reached_by_scope(&self) -> Option<BTreeSet<String>> {
+        self.reached_by_scope
+            .lock()
+            .expect("never poisoned")
+            .clone()
     }
 }
 
@@ -1249,6 +1284,7 @@ mod tests {
             directory: None,
             integrity: None,
             dev: false,
+            undeclared: false,
             world: indexmap::IndexMap::new(),
             deps: Vec::new(),
         };

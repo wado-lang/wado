@@ -67,6 +67,10 @@ pub struct LockedPackage {
     pub integrity: Option<String>,
     /// Whether this is a dev-only dependency.
     pub dev: bool,
+    /// Whether no manifest of the lock's scope reaches the package: a `use`
+    /// clause or a package outside the scope did. A build reaching another
+    /// part of the scope does not reach it, so only `wado update` drops it.
+    pub undeclared: bool,
     /// CM world FQ name → entry-point path, mirroring the manifest `[world]`
     /// table. Serialized as a `world = { ... }` inline table.
     pub world: IndexMap<String, String>,
@@ -87,9 +91,17 @@ impl LockedPackage {
             directory: None,
             integrity: Some(integrity),
             dev: false,
+            undeclared: false,
             world: IndexMap::new(),
             deps: Vec::new(),
         }
+    }
+
+    /// Mark this package reached the way `other`, one pin of it, is as well:
+    /// at run time where either is, and from a manifest where either is.
+    pub fn reached_as_well(&mut self, other: &Self) {
+        self.dev &= other.dev;
+        self.undeclared &= other.undeclared;
     }
 }
 
@@ -158,12 +170,11 @@ impl LockFile {
 
     /// Add what `other` pins and this lock does not: a package or a
     /// build-dependency by its id, a remote by its URL and extent. This lock's
-    /// pin wins where both pin one, and the package is dev-only where both say
-    /// so: one that either reaches at run time is reached at run time.
+    /// pin wins where both pin one, reached as both reach it.
     pub fn absorb(&mut self, other: LockFile) {
         for package in other.packages {
             match self.packages.iter_mut().find(|p| p.id == package.id) {
-                Some(held) => held.dev &= package.dev,
+                Some(held) => held.reached_as_well(&package),
                 None => self.packages.push(package),
             }
         }
@@ -243,6 +254,9 @@ fn write_locked_package(out: &mut String, pkg: &LockedPackage, header: &str) {
     }
     if pkg.dev {
         out.push_str("dev = true\n");
+    }
+    if pkg.undeclared {
+        out.push_str("undeclared = true\n");
     }
     if !pkg.world.is_empty() {
         out.push_str("world = { ");
@@ -329,6 +343,7 @@ struct RawLockedPackage {
     directory: Option<String>,
     integrity: Option<String>,
     dev: Option<bool>,
+    undeclared: Option<bool>,
     world: Option<IndexMap<String, String>>,
     deps: Option<Vec<String>>,
 }
@@ -359,14 +374,13 @@ fn migrate_git_ids(packages: &mut Vec<LockedPackage>) -> bool {
             }
         }
     }
-    // A folded entry is dev-only when every alias it folds is.
     let mut folded: Vec<LockedPackage> = Vec::with_capacity(packages.len());
     for package in packages.drain(..) {
         match folded
             .iter_mut()
             .find(|p| p.id == package.id && p.version == package.version)
         {
-            Some(first) => first.dev &= package.dev,
+            Some(first) => first.reached_as_well(&package),
             None => folded.push(package),
         }
     }
@@ -392,6 +406,7 @@ fn convert_locked_package(raw: RawLockedPackage) -> Result<LockedPackage, LockFi
         directory: raw.directory,
         integrity: raw.integrity,
         dev: raw.dev.unwrap_or(false),
+        undeclared: raw.undeclared.unwrap_or(false),
         world: raw.world.unwrap_or_default(),
         deps: raw.deps.unwrap_or_default(),
     })

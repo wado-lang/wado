@@ -214,7 +214,7 @@ pub(crate) async fn resolve_afresh(
             .map_err(|e| format!("resolving dependencies: {e}"))
     };
     let packages = resolved.map_err(|e| format!("{}: {e}", root.display()))?;
-    lock.take(packages.clone())
+    lock.take_scope_resolution(packages.clone())
         .map_err(|e| format!("{}: {e}", root.display()))?;
     Ok(packages)
 }
@@ -298,11 +298,10 @@ async fn pull_inline(dep: &InlineDep, lock: &RootLock) -> Result<String, String>
     )
     .await?;
     if lock.dir().is_some() {
-        lock.take(vec![LockedPackage::registry(
-            id,
-            dep.version.clone(),
-            integrity,
-        )])?;
+        lock.take(vec![LockedPackage {
+            undeclared: true,
+            ..LockedPackage::registry(id, dep.version.clone(), integrity)
+        }])?;
     }
     Ok(path)
 }

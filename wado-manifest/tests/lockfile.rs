@@ -102,6 +102,7 @@ fn roundtrip_preserves_data() {
                 directory: None,
                 integrity: Some("sha256:def456".to_string()),
                 dev: false,
+                undeclared: false,
                 world: world(&[("wasi:http/service", "src/server.wado")]),
                 deps: vec!["registry+https://wa.dev/ns:dep@0.1.0".to_string()],
             },
@@ -114,6 +115,7 @@ fn roundtrip_preserves_data() {
                 directory: Some("packages/tool".to_string()),
                 integrity: None,
                 dev: true,
+                undeclared: true,
                 world: world(&[("wasi:cli/command", "src/main.wado")]),
                 deps: vec![],
             },
@@ -135,6 +137,7 @@ fn roundtrip_preserves_data() {
         .find(|p| p.id.starts_with("git+"))
         .unwrap();
     assert!(git_pkg.dev);
+    assert!(git_pkg.undeclared);
     assert_eq!(
         git_pkg.url.as_deref(),
         Some("https://github.com/user/tool.git")
@@ -159,6 +162,29 @@ fn roundtrip_preserves_data() {
         Some("src/server.wado")
     );
     assert_eq!(reg_pkg.deps.len(), 1);
+}
+
+/// A pin no manifest of the lock's scope reaches says so, and keeps saying so
+/// through a merge only where both locks do.
+#[test]
+fn an_undeclared_pin_round_trips_and_a_declared_one_wins_a_merge() {
+    let lock = |undeclared: &str| -> LockFile {
+        format!(
+            "[[package]]\nid = \"registry+https://wa.dev/ns:pkg\"\nversion = \"1.0.0\"\n\
+             integrity = \"sha256:00\"\n{undeclared}deps = []\n"
+        )
+        .parse()
+        .unwrap()
+    };
+    let marked = lock("undeclared = true\n");
+    assert!(marked.packages[0].undeclared);
+    let reparsed: LockFile = marked.to_toml().parse().unwrap();
+    assert!(reparsed.packages[0].undeclared);
+    assert!(!lock("").packages[0].undeclared);
+
+    let mut merged = lock("undeclared = true\n");
+    merged.absorb(lock(""));
+    assert!(!merged.packages[0].undeclared);
 }
 
 #[test]

@@ -699,6 +699,7 @@ Each `[[package]]` entry is one resolved package, direct or transitive. Each
 | `directory`    | a git package                 | The source's `directory`; absent for the repository's root             |
 | `integrity`    | a registry package            | The digest of the downloaded package, as `sha256:<hex>`                |
 | `dev`          | a development package         | `true` when only `[dev-dependencies]` reach the package                |
+| `undeclared`   | a package no manifest reaches | `true` when only what is out of the lock's reach reaches the package   |
 | `world`        | when it has any               | The package's `[world]` table, as an inline table                      |
 | `deps`         | every entry                   | The entries the package depends on, each as `<id>@<version>`           |
 
@@ -785,8 +786,16 @@ commit the lock pins until `wado update`, while the manifest declares the `ref`
 the lock records. A different `ref`, a commit spelled out included, pins
 nothing: the build takes the commit it names, as it does for a pin a `version`
 requirement has moved past. A build in no package has no lock to add them to, and warns
-that it resolved them afresh. `wado update` drops these entries, as it drops
-remote pins, and the next build records them again.
+that it resolved them afresh.
+
+A pin taken for a package out of the lock's reach, or for an inline registry
+source, is marked `undeclared`, unless a manifest of the lock's scope reaches
+that package too. A resolution of every package the lock pins for, which a
+build runs as above and `wado fetch` runs always, drops each other pin it does
+not reach, and warns. It keeps a pin marked `undeclared`, since another build
+may reach that package where this one does not, and a pin another build added
+since this one read the lock. `wado update` drops the pins marked
+`undeclared`, as it drops remote pins, and the next build records them again.
 
 `wado query` keeps the lock as a build does, everything in this section and the
 two below included. Where that fails, it reports the reason against the
