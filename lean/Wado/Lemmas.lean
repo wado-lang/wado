@@ -530,6 +530,12 @@ theorem cast_u32_u64 (n : Nat) (h : n < 2 ^ 32) :
   simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt64.ofInt, UInt32.toNat_ofNat']
   congr 1; omega
 
+theorem cast_u32_i32 (n : Nat) : (Wado.cast (UInt32.ofNat n) : Int32) = Int32.ofNat n := by
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt32.toNat_ofNat', Int32.ofInt_eq_ofNat]
+  apply Int32.toBitVec_inj.mp
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.toNat_ofNat]
+
 theorem cast_u64_u32 (n : Nat) : (Wado.cast (UInt64.ofNat n) : UInt32) = UInt32.ofNat n := by
   simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt32.ofInt, UInt64.toNat_ofNat']
   apply UInt32.toNat_inj.mp

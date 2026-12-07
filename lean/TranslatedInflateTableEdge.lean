@@ -338,7 +338,7 @@ theorem inflate_table_one (la : Array UInt16) (nl lo n : Nat) (t : Table) (ts R0
   refine Runs.bind (Yields.runs (code_pack_yields 64 1 0 F (by decide) (by decide) (by decide) _)
     (fun _ _ => trivial)) ?_
   have hv : pack 64 1 0 < 2 ^ 31 := by decide
-  rw [cast_u32_i32 1 (by decide), i32_add]
+  rw [cast_u32_i32 1, i32_add]
   refine Runs.bind (table_set_runs t P ts N (ts + 1) (pack 64 1 0) F _ Fr htp htl hN (by omega) (by omega) hv hFr) ?_
   split
   rename_i heq

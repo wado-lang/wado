@@ -45,10 +45,6 @@ theorem set_yields (r : Array UInt16) (n : Nat) (hr : r.size = n) (hn : n < 2 ^ 
 
 /-! ## Entries -/
 
-theorem cast_u32_i32 (n : Nat) (h : n < 2 ^ 31) : (Wado.cast (UInt32.ofNat n) : Int32) = Int32.ofNat n := by
-  simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt32.toNat_ofNat', Int32.ofInt_eq_ofNat]
-  rw [Nat.mod_eq_of_lt (by omega)]
-
 theorem i32_shl (n k : Nat) (hk : k < 32) :
     Int32.ofNat n <<< Int32.ofNat k = Int32.ofNat (n * 2 ^ k) := by
   apply Int32.toBitVec_inj.mp
@@ -348,7 +344,7 @@ theorem fill_pass_runs (t : Table) (P lo N F : Nat) (Fr : Mem → Prop) (tab : N
     rw [show n - (i + 1) = n - i - 1 by omega, Nat.sub_one_mul]
   have hsl : (n - (i + 1)) * B + B ≤ C := by rw [← hsub]; omega
   rw [u32_sub _ _ (by omega) hle, hsub, u32_add,
-    cast_u32_i32 _ (show huff / 2 ^ drop + (n - (i + 1)) * B < 2 ^ 31 by omega), i32_add]
+    cast_u32_i32, i32_add]
   refine Runs.bind (table_set_runs t P lo N _ here F _ Fr hp hl hN (Nat.le_trans hlo (Nat.le_add_right _ _))
     (by omega) hv hFr) ?_
   simp only [u32_lit, u32_beq ((n - (i + 1)) * B) 0 (by omega) (by decide)]
@@ -849,12 +845,12 @@ theorem pass_runs (p : Params) (s : St) (t : Table) (ts : Nat) (wa : Array UInt1
                 i32_le _ _ (show s.used + 2 ^ sb < 2 ^ 31 by omega) (show E < 2 ^ 31 by omega), hused,
                 decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte, next', next, min_save, fill, curr,
                 cast_i32_u32 s.curr (by omega), u32_lit, u32_shl 1 s.curr (by omega),
-                cast_u32_i32 (2 ^ s.curr) (by omega)]
+                cast_u32_i32 (2 ^ s.curr)]
               simp only [i32_sub _ _ (show ts ≤ s.next + 2 ^ s.curr by omega)]
               refine Runs.bind ((code_pack_yields sb p.R (s.next + 2 ^ s.curr - ts) F (by omega) (by omega)
                 (by omega) _).runs (fun _ h => h)) ?_
               simp only [lowv, u32_and_low _ _ hb32 (show p.R ≤ 32 by omega),
-                cast_u32_i32 _ (show bincr s.huff s.len % 2 ^ p.R < 2 ^ 31 by omega), i32_add]
+                cast_u32_i32, i32_add]
               refine Runs.bind (table_set_runs t P ts N (ts + bincr s.huff s.len % 2 ^ p.R) _ F _ Fr htp htl hN
                 (by omega) (by omega) (by simp only [pack]; omega) hFr) ?_
               simp only [jpF]
