@@ -350,13 +350,15 @@ stops matching them.
   were (`Kept`), for the drops that follow. A spec run out of fuel constrains
   nothing. Each symbol's `reserve` may move
   the output to a bigger block (`TranslatedInflateGrow.pass_grows`), given
-  room under 4 GiB for the block `SYMBOL_ROOM` past `max` grows to (`Room`:
-  `base + 8 * (max + 273) + 1024`), and a frame that reads only blocks apart
-  from the output's, in a memory no smaller (`Supported`, which the input's
-  bytes meet: `holds_supported`). `base` is the allocator's frontier before
-  the output's first growth, past the input and the tables. `Room` holds only
-  for a `max` below `2^29 - 401 - base / 8`, so the default `max` of
-  `i32::MAX` is not covered. `OutG` bounds the frontier by `base`, twice the
+  room under 4 GiB for the block `SYMBOL_ROOM` past the output grows to
+  (`Room`: `base + 8 * (min max Lc + 273) + 1024`), and a frame that reads
+  only blocks apart from the output's, in a memory no smaller (`Supported`,
+  which the input's bytes meet: `holds_supported`). `base` is the allocator's
+  frontier before the output's first growth, past the input and the tables.
+  `Lc` bounds every output the spec's run passes through (`CapOk`): its end
+  where it succeeds, or else 258 bytes, a symbol's most, per bit of input.
+  The output never holds more than 258 bytes per bit read (`Rel`), so either
+  bound covers it. `OutG` bounds the frontier by `base`, twice the
   block and 32 bytes for each growth, each at least doubling the block, so
   that room suffices however many times the block grows.
   `slow_pass` and `fast_pass` read one symbol each, from a block with room
@@ -414,11 +416,16 @@ stops matching them.
   `Zlib.decompress .zlib` returns, as a `ByteList` of the same bytes. Where
   the spec's output passes `max_output`, it returns `OutputExceedsMax`; where
   the spec errs, it returns an error. It needs an input under 2^30 bytes
-  (`Rep`), fuel past `2^30 + data.size * 8`, and the input and eight bytes
-  per byte of `max_output` to fit under 4 GiB with 64 KiB to spare
-  (`data.size + 8 * mx + 2^16 < 2^32`), which holds only for a `max_output`
-  under `2^29 - 2^13 - data.size / 8`. It states nothing of the heap it
-  leaves. `zlib_at_reaches` states the same of
+  (`Rep`), a `max_output` of at most `i32::MAX`, fuel past
+  `2^30 + data.size * 8`, and the input and eight bytes per byte of output to
+  fit under 4 GiB with 64 KiB to spare
+  (`data.size + 8 * min mx (peak data) + 2^16 < 2^32`). `peak data` is the
+  spec's output where `zlibAt` succeeds, and 2064 bytes per byte of input
+  where it fails. So under the default `max_output` of `i32::MAX`, it covers
+  a stream the spec decodes to under about 2^29 bytes, and a stream the spec
+  refuses of under about 2^18 bytes. `Output::new` keeps a `max` 273 below
+  `i32::MAX` (`clampMax`), which no output that fits reaches. It states
+  nothing of the heap it leaves. `zlib_at_reaches` states the same of
   `zlib_at` from an output in a block of the heap (`ZPost`). The proofs use
   only Lean's standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
@@ -512,8 +519,8 @@ the Lean decoder by a factor of three.
   touching the others
 - [ ] Translate recursion
 - [x] Prove the translated `decompress` of a zlib stream equals
-  `Zlib.decompress .zlib`, for a `max_output` under 2^29 less the input's
-  share (`decompress_eq`)
+  `Zlib.decompress .zlib`, for an output that fits in memory
+  (`decompress_eq`)
   - [x] Its bit buffer reads the spec decoder's bits
   - [x] `inflate_table` builds a table that decodes `Huffman.ofLengths`
     - [x] A model of the main loop holds each code's entry where its bits index
@@ -539,6 +546,8 @@ the Lean decoder by a factor of three.
       3.2.6's lengths, which `litLa_lens` and `distLa_lens` state
   - [x] `inflate_raw_ex` runs the spec's `blocks`: `raw_runs`
   - [x] The whole `decompress`, from a fresh instance: `decompress_eq`
-- [ ] Lift the bound on `max_output` to `i32::MAX`, which `inflate` passes
+- [x] Lift the bound on `max_output` to `i32::MAX`, which `inflate` passes
+- [ ] Bound a refused stream's output by what the spec writes before it fails,
+  not by 258 bytes per bit, so `decompress_eq` covers one past 2^18 bytes
 - [ ] Prove `decompress` leaves no block it allocated in the heap
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
