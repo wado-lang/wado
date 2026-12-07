@@ -801,9 +801,10 @@ that it resolved them afresh.
 
 A pin taken for a package out of the lock's reach, for an inline registry
 source, or for a generator only such a package declares, is marked
-`undeclared`, unless a manifest of the lock's scope reaches that package too. A resolution of every package the lock pins for, which a
-build runs as above and `wado fetch` runs always, drops each other pin it does
-not reach, and warns. It keeps a pin marked `undeclared`, since another build
+`undeclared`, unless a manifest of the lock's scope reaches that package too.
+A resolution of every package the lock pins for, which a build runs as above
+and `wado fetch` runs always, drops each other pin it does not reach, and
+warns. It keeps a pin marked `undeclared`, since another build
 may reach that package where this one does not, and a pin another build added
 since this one read the lock. `wado update` drops the pins marked
 `undeclared`, as it drops remote pins, and records those its builds of the

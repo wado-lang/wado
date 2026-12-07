@@ -474,20 +474,13 @@ fn a_module_in_no_package_resolves_its_inline_source_under_a_packaged_entry() {
     )
     .unwrap();
     let app = root.join("app");
-    fs::create_dir_all(app.join("src")).unwrap();
-    fs::write(
-        app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        app.join("src/main.wado"),
+    write_app(
+        &app,
+        "",
         "use { println, Stdout } from \"core:cli\";\n\
          use { helper } from \"../../loose/helper.wado\";\n\n\
          export fn run() with Stdout {\n    println(helper());\n}\n",
-    )
-    .unwrap();
+    );
     wado_in(&app)
         .args(["run", "src/main.wado"])
         .assert()
