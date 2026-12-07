@@ -80,10 +80,7 @@ theorem Heap.apart {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : M
   obtain ⟨C, hC, hCu, hCa, hCr⟩ := (h.live q k).mp hqk
   have hreqB := h.req B hB hBu
   have hreqC := h.req C hC hCu
-  rcases h.core.tiles.apart hB hC with rfl | hap | hap
-  · omega
-  · omega
-  · omega
+  rcases h.core.tiles.apart hB hC with rfl | hap | hap <;> omega
 
 /-- The frontier lies past the bins' heads, so `freelist_realloc` sets up
 nothing. -/
