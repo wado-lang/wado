@@ -1063,12 +1063,17 @@ The steps, in order:
     `assert`, `matches`, a comparison chain, a compound assignment, a `let`
     chain in `if` and `while`, `let ... else`, a destructuring assignment and
     its fallback, `..base`, a range, a tuple comprehension, `unchecked`, and a
-    parameter default or `contract` clause spliced into its frame.
+    parameter default or `contract` clause spliced into its frame. A tuple
+    `for-of` over a tuple literal binds each element to a local of its own,
+    so an element one iteration moves is not a move out of a tuple the next
+    iteration reads.
   - The facts the AST walk read by `AstId` come from the TIR node. A call's
     callee is its `FunctionRef`'s template: the declaration, or
     `TemplateId::Bound` for a trait method reached through a bound on a type
-    parameter. Where a borrow the call is handed may reach is
-    `Semantics::borrow_reaches_param` on that callee. A pattern's destructured
+    parameter, a `T::method` call, or a reflection call on a type parameter.
+    Where a borrow the call is handed may reach is `Semantics::borrow_reaches`
+    on that callee, for a `&` and for an index accessor lending an element
+    alike. A pattern's destructured
     type is its node's type, and a falling-back destructuring assignment is
     found by its span.
   - A rule that reads only a call's dispatch or a literal's shape is the
