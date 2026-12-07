@@ -30,13 +30,10 @@ pub(super) fn share_constant_objects(module: &mut WirPackage) {
             sharer.visit_body(body);
         }
     }
-    for (_, (name, init)) in sharer.shared {
-        let WirInstr::StructNew { type_id, .. } = &init else {
-            unreachable!("only a `struct.new` is shared");
-        };
+    for (_, (name, type_id, init)) in sharer.shared {
         module.globals.push(WirGlobal {
             name: WirName { fq: name },
-            ty: WirType::non_null_ref(type_id.clone()),
+            ty: WirType::non_null_ref(type_id),
             mutable: false,
             wado_mutable: false,
             init,
@@ -47,8 +44,9 @@ pub(super) fn share_constant_objects(module: &mut WirPackage) {
 
 struct Sharer<'a> {
     types: &'a [WirTypeDef],
-    /// The global minted for each object, and the `struct.new` it holds.
-    shared: IndexMap<ConstKey, (String, WirInstr)>,
+    /// The global minted for each object, its type, and the `struct.new` it
+    /// holds.
+    shared: IndexMap<ConstKey, (String, WirTypeId, WirInstr)>,
 }
 
 impl Sharer<'_> {
@@ -59,16 +57,9 @@ impl Sharer<'_> {
             WirInstr::StructNew { type_id, fields } => {
                 self.is_immutable(type_id) && fields.iter().all(|f| self.is_constant_object(f))
             }
-            WirInstr::RefAsNonNull(inner) | WirInstr::RefI31(inner) => {
-                self.is_constant_object(inner)
-            }
-            WirInstr::I32Const(_)
-            | WirInstr::I64Const(_)
-            | WirInstr::F32Const(_)
-            | WirInstr::F64Const(_)
-            | WirInstr::RefNull { .. }
-            | WirInstr::RefFunc { .. } => true,
-            _ => false,
+            WirInstr::RefAsNonNull(inner) => self.is_constant_object(inner),
+            WirInstr::ArrayNewFixed { .. } | WirInstr::ArrayNewDefault { .. } => false,
+            other => other.is_const_expressible(),
         }
     }
 
@@ -99,10 +90,13 @@ impl WirMutVisitor for Sharer<'_> {
         }
         let key = const_key(instr).expect("a constant object has a constant key");
         let serial = self.shared.len();
-        let (name, _) = self
-            .shared
-            .entry(key)
-            .or_insert_with(|| (shared_object_global_name(type_id.fq(), serial), instr.clone()));
+        let (name, _, _) = self.shared.entry(key).or_insert_with(|| {
+            (
+                shared_object_global_name(type_id.fq(), serial),
+                type_id.clone(),
+                instr.clone(),
+            )
+        });
         *instr = WirInstr::GlobalGet {
             name: WirName { fq: name.clone() },
             result_ty: WirType::non_null_ref(type_id),
