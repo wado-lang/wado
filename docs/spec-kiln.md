@@ -366,6 +366,11 @@ gives, and the dependency's tree is never written to. A clause in another
 package's file reached by a path is that package's, declared as a dependency or
 not.
 
+The consumer's lock pins these generators as it pins its own, one version
+meeting every requirement of each, whichever package states it. A build in no
+package has no lock, so it resolves them afresh, as it does the dependency's
+`[dependencies]`.
+
 A dependency that commits its output ships it with the `<primary>.kiln.json`
 beside it, and a consuming build uses that output without running the generator
 ([WEP: Package File Exports](./wep-2026-09-06-package-file-exports.md)).

@@ -157,9 +157,10 @@ impl ResolvedBuildDep {
     }
 }
 
-/// Resolve the registry `[build-dependencies]` entries of `scope` to one
-/// version per generator, which meets every manifest's requirement of it: the
-/// members of a workspace run one generator at the version its lock pins.
+/// Resolve the registry `[build-dependencies]` entries of `scope` and of the
+/// packages `beyond` it to one version per generator, which meets every
+/// manifest's requirement of it: the members of a workspace, and the packages
+/// a build of one reaches, run one generator at the version its lock pins.
 /// `locked` (lock id -> pin, from `wado.lock`) pins the version and digest
 /// without a registry listing where it meets them; pass an empty map to always
 /// resolve the highest matching version fresh. A git entry is
@@ -171,11 +172,13 @@ impl ResolvedBuildDep {
 /// A requirement is invalid, or no published version meets them all.
 pub(crate) async fn resolve_build_dependencies(
     scope: &LockScope,
+    beyond: &[&Manifest],
     locked: &IndexMap<String, LockedPackage>,
     generators: Generators<'_>,
 ) -> Result<Vec<ResolvedBuildDep>, String> {
     let mut requirements: IndexMap<(String, String), Vec<&str>> = IndexMap::new();
-    for (_, manifest) in &scope.packages {
+    let declaring = scope.packages.iter().map(|(_, manifest)| manifest);
+    for manifest in declaring.chain(beyond.iter().copied()) {
         for (key, dep) in &manifest.build_dependencies {
             let DependencySource::Registry {
                 registry,
@@ -185,13 +188,18 @@ pub(crate) async fn resolve_build_dependencies(
             else {
                 continue;
             };
-            let registry_url = registry_url(&manifest.registries, registry.as_deref())
-                .cloned()
-                .ok_or_else(|| {
-                    format!(
-                        "build-dependency `{key}`: no registry in scope (set [registries].default)"
-                    )
-                })?;
+            let Some(registry_url) =
+                registry_url(&manifest.registries, registry.as_deref()).cloned()
+            else {
+                // A build reaches a generator by its id, which an entry with
+                // no registry has none of; its own clause reports the entry.
+                if let Generators::Only(_) = generators {
+                    continue;
+                }
+                return Err(format!(
+                    "build-dependency `{key}`: no registry in scope (set [registries].default)"
+                ));
+            };
             if generators.takes(&registry_lock_id(&registry_url, package)) {
                 requirements
                     .entry((registry_url, package.clone()))
@@ -355,7 +363,7 @@ fn git_generator_id(source: &DependencySource) -> Option<String> {
 }
 
 /// The lock entries of the generators `generators` selects among those of
-/// `scope`, and of `beyond` for a git one: each registry one with the digest
+/// `scope` and of `beyond`: each registry one with the digest
 /// its pin records, else the one its tag names now, and each git one with what
 /// it depends on.
 ///
@@ -370,7 +378,7 @@ pub(crate) async fn pin_build_dependencies(
 ) -> Result<Vec<LockedPackage>, String> {
     let mut pins = Vec::new();
     let resolving = async {
-        for dep in resolve_build_dependencies(scope, locked, generators).await? {
+        for dep in resolve_build_dependencies(scope, beyond, locked, generators).await? {
             pins.push(dep.pin().await?);
         }
         pins.extend(resolve_source_generators(scope, beyond, locked, generators).await?);

@@ -110,7 +110,7 @@ async fn fetch_generators(
     locked: &IndexMap<String, LockedPackage>,
 ) -> Result<Vec<LockedPackage>, String> {
     let mut pins = Vec::new();
-    for dep in resolve_build_dependencies(scope, locked, Generators::All).await? {
+    for dep in resolve_build_dependencies(scope, &[], locked, Generators::All).await? {
         let path = pull_generator(&dep).await?;
         eprintln!(
             "Fetched {}@{} (generator) → {}",

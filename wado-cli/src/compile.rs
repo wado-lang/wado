@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use wado_manifest::dependency::{admits, git_lock_id};
+use wado_manifest::dependency::{admits, git_lock_id, registry_lock_id};
 use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection, registry_url};
 
 use lexopt::Arg::Value;
@@ -23,9 +23,7 @@ use wado_lsp::host::discovery::{
 use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{
-    GENERATOR_WORLD_FQ, generator_id, parse_requirements, select_generator, spec_key,
-};
+use crate::build_dep::{GENERATOR_WORLD_FQ, generator_id, spec_key};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
@@ -44,7 +42,7 @@ use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
 use crate::run_cache::RunCache;
-use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
+use crate::update::{keep_generator_pins, record_resolved, refresh_lock, unlocked_generator_pins};
 use crate::wit::default_interface_name;
 use wado_compiler::world_registry::WorldSurface;
 use wado_host::kiln::driver::{
@@ -1137,7 +1135,7 @@ pub(crate) async fn prepare_kiln(
             package_manifests.insert(path, manifest);
         }
     }
-    let generators = if in_project {
+    let generators = {
         let reached = ours
             .iter()
             .map(|inv| (inv, Some(&manifest)))
@@ -1157,11 +1155,12 @@ pub(crate) async fn prepare_kiln(
             .flatten()
             .map(|(_, m)| m)
             .collect();
-        keep_generator_pins(&manifest_root, &host.run_cache(), &reached, &beyond)
-            .await
-            .map_err(PipelineError::Acquisition)?
-    } else {
-        indexmap::IndexMap::new()
+        let pins = if in_project {
+            keep_generator_pins(&manifest_root, &host.run_cache(), &reached, &beyond).await
+        } else {
+            unlocked_generator_pins(&manifest_root, &reached, &beyond).await
+        };
+        pins.map_err(PipelineError::Acquisition)?
     };
     for mut invocation in theirs {
         let path = packages[&invocation.decl_site().module].as_deref();
@@ -1173,8 +1172,7 @@ pub(crate) async fn prepare_kiln(
             &manifest_root,
             &generators,
             &*files,
-        )
-        .await?;
+        )?;
         ours.push(invocation);
     }
     let mut invocations = ours;
@@ -1421,7 +1419,7 @@ pub(crate) fn rewrite_build_dep_modules(
 /// generator resolves through the `[build-dependencies]` of `package`, the
 /// dependency's root and manifest, never the consumer's, and it writes into the
 /// consumer's tree, since a dependency's tree is not this run's to write.
-async fn adopt_dependency_invocation(
+fn adopt_dependency_invocation(
     invocation: &mut wado_compiler::kiln::Invocation,
     package: Option<(&Path, &wado_manifest::Manifest)>,
     manifest_root: &Path,
@@ -1472,9 +1470,7 @@ async fn adopt_dependency_invocation(
             GeneratorModule::LocalPath(local)
         }
         DependencySource::Registry {
-            registry,
-            package,
-            version,
+            registry, package, ..
         } => {
             let url = registry_url(&manifest.registries, registry.as_deref())
                 .cloned()
@@ -1484,24 +1480,16 @@ async fn adopt_dependency_invocation(
                         registry.as_deref().unwrap_or("default")
                     ))
                 })?;
-            let requirements = parse_requirements(package, &[version]).map_err(unsupported)?;
-            let selected = select_generator(url, package.clone(), &requirements, generators)
-                .await
-                .map_err(unsupported)?;
+            let pin = &generators[&registry_lock_id(&url, package)];
             GeneratorModule::Spec(GeneratorSpec {
-                spec: selected.coordinate,
-                version: Some(selected.version),
-                registry: Some(selected.registry_url),
+                spec: package.clone(),
+                version: Some(pin.version.clone()),
+                registry: Some(url),
             })
         }
         DependencySource::Git { url, directory, .. } => {
             let id = git_lock_id(url, directory.as_deref());
-            let pin = generators.get(&id).ok_or_else(|| {
-                unsupported(format!(
-                    "kiln: build-dependency `{key}` of {declared_in} is a git generator, \
-                     which only a package's lock pins; this build is in no package"
-                ))
-            })?;
+            let pin = &generators[&id];
             GeneratorModule::Spec(GeneratorSpec {
                 spec: spec.spec.clone(),
                 version: Some(pin.source.exact().to_string()),

@@ -417,7 +417,43 @@ export fn run() with Stdout {
 #[test]
 fn a_dependency_generator_requirement_is_resolved() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
+    let app = registry_generator_consumer(tmp.path());
+    wado_in(&app)
+        .args(["compile", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("listing versions of `acme:gen`"))
+        .stderr(predicate::str::contains("exact").not());
+}
+
+/// The consumer's lock pins a dependency's registry generator, as it pins the
+/// consumer's own: the build takes the pinned version by its digest, and lists
+/// no versions. Here the cache holds no component of the digest, so pulling it
+/// is what fails.
+#[test]
+fn the_consumer_lock_pins_a_dependency_registry_generator() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = registry_generator_consumer(tmp.path());
+    fs::write(
+        app.join("wado.lock"),
+        "[[build-dependency]]\nid = \"registry+oci://127.0.0.1:1/acme:gen\"\n\
+         version = \"1.2.0\"\nintegrity = \"sha256:00\"\n\
+         world = { \"core:kiln/generator\" = \"\" }\ndeps = []\n",
+    )
+    .unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["compile", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("generator `acme:gen@1.2.0`"))
+        .stderr(predicate::str::contains("listing versions").not());
+}
+
+/// An app under `root` taking a library whose clause runs `acme:gen`, a
+/// generator it requires at `^1.0.0` from a registry nothing can reach.
+/// Answers the app's directory.
+fn registry_generator_consumer(root: &Path) -> std::path::PathBuf {
     let lib = root.join("lib");
     fs::create_dir_all(lib.join("src")).unwrap();
     fs::write(
@@ -448,13 +484,7 @@ fn a_dependency_generator_requirement_is_resolved() {
         "use { hello } from \"lib:lib\";\nexport fn run() { let _ = hello(); }\n",
     )
     .unwrap();
-
-    wado_in(&app)
-        .args(["compile", "src/main.wado"])
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("listing versions of `acme:gen`"))
-        .stderr(predicate::str::contains("exact").not());
+    app
 }
 
 /// A generator package at `dir` whose one output says `greeting`.

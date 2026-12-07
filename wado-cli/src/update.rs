@@ -352,6 +352,28 @@ pub(crate) async fn keep_generator_pins(
     Ok(pins.into_iter().map(|pin| (pin.id.clone(), pin)).collect())
 }
 
+/// [`keep_generator_pins`] for a build in no package, which has no lock to keep
+/// them: each generator `reached` that a package of `beyond` declares,
+/// resolved afresh, as that package's `[dependencies]` are.
+///
+/// # Errors
+///
+/// A build-dependency cannot be resolved.
+pub(crate) async fn unlocked_generator_pins(
+    entry_dir: &Path,
+    reached: &BTreeSet<String>,
+    beyond: &[&Manifest],
+) -> Result<IndexMap<String, LockedPackage>, String> {
+    let scope = LockScope {
+        dir: entry_dir.to_path_buf(),
+        packages: Vec::new(),
+        member_locks: Vec::new(),
+    };
+    let pins =
+        pin_build_dependencies(&scope, beyond, &IndexMap::new(), Generators::Only(reached)).await?;
+    Ok(pins.into_iter().map(|pin| (pin.id.clone(), pin)).collect())
+}
+
 /// What a lock file's text calls for.
 enum LockState {
     Absent,

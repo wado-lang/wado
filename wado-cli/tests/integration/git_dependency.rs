@@ -494,50 +494,7 @@ fn a_git_generator_runs_with_its_dependencies_pinned_by_the_consumer() {
     let root = tmp.path();
     let cache = root.join("wado-cache");
     let greet_url = greet_repository(root, "hello from the pinned greet");
-
-    let generator = root.join("gen");
-    write_package(
-        &generator,
-        "gen",
-        &format!(
-            "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
-             [dependencies]\n\"lib:greet\" = {{ git = \"{greet_url}\", ref = \"main\" }}\n"
-        ),
-        "generator.wado",
-        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
-use { hello } from "lib:greet";
-
-export struct Options {
-    pub verbose: bool,
-}
-
-export fn generate(req: Request<Options>) -> Result<Response, Error> {
-    let _ = req.options.verbose;
-    return Result::Ok(Response {
-        files: [OutputFile {
-            path: "greeting.wado",
-            content: `${req.origin().header()}pub fn greeting() -> String { return "${hello()}"; }`,
-            is_entry: true,
-        }],
-    });
-}
-"#,
-    );
-    // A lock the repository ships pins nothing the consumer's build takes.
-    fs::write(
-        generator.join("wado.lock"),
-        format!(
-            "[[package]]\nid = \"{}\"\nversion = \"0.1.0\"\nurl = \"{greet_url}\"\n\
-             resolved-ref = \"{}\"\nref = \"main\"\ndeps = []\n",
-            git_lock_id(&greet_url, None),
-            "0".repeat(40)
-        ),
-    )
-    .unwrap();
-    git(&generator, &["init", "-q", "-b", "main"]);
-    git(&generator, &["add", "-A"]);
-    git(&generator, &["commit", "-q", "-m", "gen"]);
-    let gen_url = format!("file://{}", generator.display());
+    let gen_url = git_generator(root, &greet_url);
 
     let app = root.join("app");
     write_app(
@@ -591,6 +548,102 @@ export fn run() with Stdout {
     wado(&["run", "src/main.wado"])
         .stdout(predicate::str::contains("hello from a later greet"))
         .stderr(predicate::str::contains("warning").not());
+}
+
+/// A build in no package has no lock, so it resolves a dependency's git
+/// generator, and what that depends on, afresh, as it does the dependency's
+/// own `[dependencies]`.
+#[test]
+fn a_build_in_no_package_resolves_a_dependency_git_generator() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let greet_url = greet_repository(root, "hello from greet");
+    let gen_url = git_generator(root, &greet_url);
+    write_package(
+        &root.join("lib"),
+        "lib",
+        &format!(
+            "lib = \"src/lib.wado\"\n\n\
+             [build-dependencies]\n\"lib:gen\" = {{ git = \"{gen_url}\", ref = \"main\" }}\n"
+        ),
+        "lib.wado",
+        r#"use { greeting } from "./schema.idl"
+    with { generator: { module: "lib:gen", options: { verbose: false } } };
+
+pub fn hello() -> String {
+    return greeting();
+}
+"#,
+    );
+    fs::write(root.join("lib/src/schema.idl"), "anything\n").unwrap();
+    let script = root.join("script");
+    fs::create_dir_all(&script).unwrap();
+    fs::write(
+        script.join("main.wado"),
+        r#"use { println, Stdout } from "core:cli";
+use { hello } from "lib:lib" with { path: "../lib" };
+
+export fn run() with Stdout {
+    println(hello());
+}
+"#,
+    )
+    .unwrap();
+    wado_in(&script)
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .args(["run", "main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from greet"));
+}
+
+/// A git repository under `root` holding `acme:gen`, a generator whose one
+/// output says what `greet_url`'s `hello` does. The lock it ships pins nothing
+/// a consumer takes. Answers its URL.
+fn git_generator(root: &Path, greet_url: &str) -> String {
+    let generator = root.join("gen");
+    write_package(
+        &generator,
+        "gen",
+        &format!(
+            "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{greet_url}\", ref = \"main\" }}\n"
+        ),
+        "generator.wado",
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+use { hello } from "lib:greet";
+
+export struct Options {
+    pub verbose: bool,
+}
+
+export fn generate(req: Request<Options>) -> Result<Response, Error> {
+    let _ = req.options.verbose;
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "greeting.wado",
+            content: `${req.origin().header()}pub fn greeting() -> String { return "${hello()}"; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+    );
+    // A lock the repository ships pins nothing the consumer's build takes.
+    fs::write(
+        generator.join("wado.lock"),
+        format!(
+            "[[package]]\nid = \"{}\"\nversion = \"0.1.0\"\nurl = \"{greet_url}\"\n\
+             resolved-ref = \"{}\"\nref = \"main\"\ndeps = []\n",
+            git_lock_id(greet_url, None),
+            "0".repeat(40)
+        ),
+    )
+    .unwrap();
+    git(&generator, &["init", "-q", "-b", "main"]);
+    git(&generator, &["add", "-A"]);
+    git(&generator, &["commit", "-q", "-m", "gen"]);
+    format!("file://{}", generator.display())
 }
 
 /// A `greet` repository under `root` tagged at `v0.1.0` and `v0.2.0`, whose
