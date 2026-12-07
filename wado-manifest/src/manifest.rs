@@ -11,7 +11,7 @@ use crate::version::VersionSpecifier;
 use wado_path_pattern::{PathPattern, PathPatternError};
 
 /// A parsed `wado.toml` manifest.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Manifest {
     pub package: Option<Package>,
     /// The `[world]` table: CM world FQ name (e.g. `"wasi:cli/command"`,

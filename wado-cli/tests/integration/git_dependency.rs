@@ -300,6 +300,39 @@ fn greet_repository(root: &Path, greeting: &str) -> String {
     format!("file://{}", greet.display())
 }
 
+/// An abbreviated commit the clone holds resolves under `--offline`: what the
+/// cache holds is read as usual.
+#[test]
+fn an_abbreviated_commit_the_clone_holds_resolves_offline() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from the commit");
+    let short = &head(&root.join("greet"))[..7];
+    let script = root.join("script");
+    fs::create_dir_all(&script).unwrap();
+    fs::write(
+        script.join("main.wado"),
+        format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ hello }} from \"lib:greet\" with {{ git: \"{url}\", ref: \"{short}\" }};\n\n\
+             export fn run() with Stdout {{\n    println(hello());\n}}\n"
+        ),
+    )
+    .unwrap();
+    let run = |flags: &[&str]| {
+        wado_in(&script)
+            .env("WADO_ROOT", root.join("wado-cache"))
+            .args(["run", "--no-cache"])
+            .args(flags)
+            .arg("main.wado")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("hello from the commit"))
+    };
+    run(&[]);
+    run(&["--offline"]);
+}
+
 /// Commit a `greet` whose `hello` returns `greeting` to the repository at
 /// `greet`.
 fn commit_greeting(greet: &Path, greeting: &str) {

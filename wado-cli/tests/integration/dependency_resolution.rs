@@ -16,7 +16,9 @@ use predicates::prelude::*;
 use std::fs;
 use std::path::Path;
 
-use crate::common::{cache_registry_component, lock_registry_component, wado_in, write_app};
+use crate::common::{
+    cache_registry_component, lock_registry_component, wado_in, write_app, write_library,
+};
 
 /// Lay out an `app` package that depends, via a relative `path` dependency,
 /// on a sibling `greet` library package, and import `greet`'s exported
@@ -250,6 +252,83 @@ fn the_reproducibility_flags_refuse_what_they_name() {
     run("--offline")
         .failure()
         .stderr(predicates::str::contains("--offline forbids fetching it"));
+}
+
+/// Under `--offline` a resolution takes each package the lock pins at its pin,
+/// asking no registry for versions or digests, and what the cache holds is
+/// read as usual: here a git dependency no lock pins yet, whose commit the
+/// clone holds, resolves beside a registry one the lock pins.
+#[test]
+fn an_offline_resolution_takes_what_the_lock_pins() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("cache");
+    cache_demo_lib(root, &cache, &[PINNED]);
+    let greet = root.join("greet");
+    write_library(
+        &greet,
+        "greet",
+        "pub fn hello() -> String {\n    return \"hi from git\";\n}\n",
+    );
+    let git = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .current_dir(&greet)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "greet"]);
+    let sha = String::from_utf8(
+        std::process::Command::new("git")
+            .current_dir(&greet)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let source = format!(
+        "git = \"file://{}\", ref = \"{}\"",
+        greet.display(),
+        sha.trim()
+    );
+
+    // A script in no package warms the clone.
+    let script = root.join("script");
+    fs::create_dir_all(&script).unwrap();
+    fs::write(
+        script.join("main.wado"),
+        format!(
+            "use {{ hello }} from \"lib:greet\" with {{ {} }};\nexport fn run() {{ hello(); }}\n",
+            source.replace(" = ", ": ")
+        ),
+    )
+    .unwrap();
+    offline_in(&script, &cache, &["run", "main.wado"]).success();
+
+    let app = root.join("app");
+    write_app(
+        &app,
+        &format!(
+            "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+             [registries]\ndefault = \"oci://ghcr.io\"\n\n\
+             [dependencies]\n\"acme:demo-lib\" = {{ version = \"^0.1\" }}\n\
+             \"lib:greet\" = {{ {source} }}\n"
+        ),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { greet } from \"acme:demo-lib\";\nuse { hello } from \"lib:greet\";\n\n\
+         export fn run() with Stdout {\n    println(`${greet()} / ${hello()}`);\n}\n",
+    );
+    lock_registry_component(&app, "demo-lib", "0.1.2", PINNED);
+    offline_in(&app, &cache, &["run", "--offline", "src/main.wado"])
+        .success()
+        .stdout(predicates::str::contains(
+            "hi from the registry / hi from git",
+        ));
 }
 
 /// An inline source resolves in whichever module writes it, not only in the

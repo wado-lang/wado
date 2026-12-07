@@ -842,7 +842,8 @@ program.
   that differs from the lock. The lock is left as it was.
 - `--offline` fails where the run would reach the network: a registry, a git
   remote, or a remote file. What the lock pins and the cache holds is read as
-  usual.
+  usual. A resolution takes each package the lock pins at its pin, listing no
+  other version, and an abbreviated commit is the one the clone holds.
 - `--frozen` is `--locked` and `--offline` together.
 
 A run that needs neither succeeds under both, so `--frozen` in CI says that

@@ -22,7 +22,7 @@ use wado_manifest::{
 
 use crate::cache::{hold, root};
 use crate::discover::checkout_root;
-use crate::graph_access::network_may_be_reached;
+use crate::graph_access::provider_may_reach;
 use crate::registry::parse_version_tag;
 
 /// List a repository's semver tags via `git ls-remote --tags`.
@@ -59,6 +59,11 @@ pub fn list_tags(url: &str) -> Result<Vec<GitTagInfo>, ProviderError> {
 pub fn resolve_ref(url: &str, git_ref: &str) -> Result<String, ProviderError> {
     if is_full_sha(git_ref) {
         return Ok(git_ref.to_ascii_lowercase());
+    }
+    // Offline, an abbreviated commit is what the clone holds; online, a
+    // branch or tag of that name comes first, as git takes it.
+    if is_hex_sha(git_ref) && provider_may_reach(url).is_err() {
+        return expand_commit(url, git_ref);
     }
     let out = run_git_remote(url, None, &["ls-remote", url, git_ref])?;
     if let Some((sha, _)) = out.lines().next().and_then(|l| l.split_once('\t')) {
@@ -539,7 +544,7 @@ fn ensure_commit(url: &str, repo: &Path, sha: &str) -> Result<(), ProviderError>
     if commit_present(repo, sha) {
         return Ok(());
     }
-    may_reach(url)?;
+    provider_may_reach(url)?;
     if run_git(Some(repo), &["fetch", "--depth", "1", "origin", sha]).is_ok()
         && commit_present(repo, sha)
     {
@@ -657,16 +662,8 @@ fn run_git_remote(
     cwd: Option<&Path>,
     args: &[&str],
 ) -> Result<String, ProviderError> {
-    may_reach(remote)?;
+    provider_may_reach(remote)?;
     run_git(cwd, args)
-}
-
-/// Allow reaching `remote` over the network.
-fn may_reach(remote: &str) -> Result<(), ProviderError> {
-    network_may_be_reached(remote).map_err(|message| ProviderError::NetworkError {
-        url: remote.to_string(),
-        message,
-    })
 }
 
 /// Run `git`, returning stdout on success. A missing `git` binary or a non-zero

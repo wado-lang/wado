@@ -229,7 +229,14 @@ async fn check_declared_worlds(
         settled.extend(walked);
     }
     if whole_package && opts.knobs.lints != wado_compiler::Lints::Off {
-        check_package_unused(project, &targets, &entry_runs, settled, opts).await?;
+        Box::pin(check_package_unused(
+            project,
+            &targets,
+            &entry_runs,
+            settled,
+            opts,
+        ))
+        .await?;
     }
     Ok(())
 }

@@ -11,6 +11,7 @@ use wado_manifest::{
 
 use crate::compile::empty_manifest;
 use crate::git::{fetch_manifest, resolve_ref};
+use crate::graph_access::provider_may_reach;
 use crate::{git, oci};
 use wado_host::sync::joined;
 
@@ -70,6 +71,7 @@ impl DependencyProvider for FilesystemProvider {
         let package = package.to_string();
         async move {
             let source = format!("{registry_url}/{package}");
+            provider_may_reach(&source)?;
             let reference =
                 oci::reference(&registry_url, &package, "0.0.0").map_err(|message| {
                     ProviderError::NotFound {
@@ -99,6 +101,7 @@ impl DependencyProvider for FilesystemProvider {
         let version = version.clone();
         async move {
             let source = format!("{registry_url}/{package}@{version}");
+            provider_may_reach(&source)?;
             let reference = oci::reference(&registry_url, &package, &version.to_string()).map_err(
                 |message| ProviderError::NotFound {
                     source: source.clone(),

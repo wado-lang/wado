@@ -8,6 +8,8 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use wado_manifest::ProviderError;
+
 static LOCKED: AtomicBool = AtomicBool::new(false);
 static OFFLINE: AtomicBool = AtomicBool::new(false);
 
@@ -37,6 +39,16 @@ pub fn lock_may_change(change: &str) -> Result<(), String> {
 /// As [`lock_may_change`].
 pub fn lock_at_may_change(path: &Path, change: &str) -> Result<(), String> {
     lock_may_change(change).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// [`network_may_be_reached`] for a dependency provider, whose resolution
+/// takes what the lock pins where it cannot list.
+///
+/// # Errors
+///
+/// [`ProviderError::Offline`] where `--offline` forbids it.
+pub fn provider_may_reach(target: &str) -> Result<(), ProviderError> {
+    network_may_be_reached(target).map_err(|message| ProviderError::Offline { message })
 }
 
 /// Allow reaching `target` over the network.

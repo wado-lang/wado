@@ -28,7 +28,7 @@ use crate::lockfile::{LockedGit, LockedPackage, LockedSource};
 use crate::manifest::{
     Dependency, DependencySource, GitPin, Manifest, Package, is_absolute, registry_url,
 };
-use crate::provider::{DependencyProvider, ProviderError};
+use crate::provider::{DependencyProvider, ProviderError, RegistryPackageInfo};
 use crate::version::{Version, VersionSpecifier};
 
 #[derive(Debug, Clone)]
@@ -148,7 +148,9 @@ impl ResolveError {
         match self {
             ResolveError::Provider(e) => match e {
                 ProviderError::NotFound { .. } | ProviderError::InvalidManifest { .. } => true,
-                ProviderError::NetworkError { .. } | ProviderError::IoError { .. } => false,
+                ProviderError::NetworkError { .. }
+                | ProviderError::Offline { .. }
+                | ProviderError::IoError { .. } => false,
             },
             ResolveError::NoRegistry { .. }
             | ResolveError::InvalidRequirement { .. }
@@ -679,23 +681,28 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         let pinned = self
             .holdable_pin(id, &source)
             .map(|pin| (pin.version.clone(), pin.commit().map(str::to_string)));
-        let mut candidates = match source {
+        let listed = match source {
             Fetch::Registry { url, package } => self
                 .provider
                 .list_registry_versions(&url, &package)
                 .await
-                .map_err(ResolveError::Provider)?
-                .into_iter()
-                .map(|version| (version, None))
-                .collect(),
-            Fetch::Git { url, .. } => self
-                .provider
-                .list_git_tags(&url)
-                .await
-                .map_err(ResolveError::Provider)?
-                .into_iter()
-                .map(|tag| (tag.version, Some(tag.sha)))
-                .collect::<Vec<_>>(),
+                .map(|versions| {
+                    versions
+                        .into_iter()
+                        .map(|version| (version, None))
+                        .collect()
+                }),
+            Fetch::Git { url, .. } => self.provider.list_git_tags(&url).await.map(|tags| {
+                tags.into_iter()
+                    .map(|tag| (tag.version, Some(tag.sha)))
+                    .collect::<Vec<_>>()
+            }),
+        };
+        // Offline, what the lock pins is the one version there is.
+        let mut candidates = match listed {
+            Ok(listed) => listed,
+            Err(ProviderError::Offline { .. }) if pinned.is_some() => Vec::new(),
+            Err(e) => return Err(ResolveError::Provider(e)),
         };
         if let Some((version, sha)) = pinned {
             candidates.retain(|(listed, _)| *listed != version);
@@ -837,11 +844,28 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         let source = self.sources[id].clone();
         match source {
             Fetch::Registry { url, package } => {
-                let info = self
+                let fetched = self
                     .provider
                     .fetch_registry_package(&url, &package, candidate.version())
-                    .await
-                    .map_err(ResolveError::Provider)?;
+                    .await;
+                let info = match fetched {
+                    Ok(info) => info,
+                    // Offline, the lock's pin says the digest: a published
+                    // package is a component, which depends on nothing.
+                    Err(ProviderError::Offline { .. })
+                        if let Some(Pin {
+                            version,
+                            source: LockedSource::Registry { integrity },
+                        }) = self.pins.get(id)
+                            && version == candidate.version() =>
+                    {
+                        RegistryPackageInfo {
+                            manifest: Manifest::default(),
+                            integrity: integrity.clone(),
+                        }
+                    }
+                    Err(e) => return Err(ResolveError::Provider(e)),
+                };
                 let edges = self
                     .expand(
                         &info.manifest.dependencies,
