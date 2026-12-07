@@ -545,10 +545,7 @@ theorem errOk_stage {w pos f bt fin : Nat} {out0 : ByteArray} {R : Except Error 
   · rw [dec_bind, hb] at hR; subst hR; trivial
   rw [hb] at h
   obtain ⟨hmx, rfl⟩ := h
-  dsimp only at hmx
-  match R, stage_grows hR hn hp hb with
-  | .error _, _ => trivial
-  | .ok ((), st), hg => exact ⟨by have := hg st rfl; omega, rfl⟩
+  exact errOk_full (stage_grows hR hn hp hb) hmx
 
 /-- `CapOk`'s bound on the whole run bounds a pass's block. -/
 theorem capOk_stage {w pos f bt fin : Nat} {out0 : ByteArray} {R : Except Error (Unit × Zlib.State)}

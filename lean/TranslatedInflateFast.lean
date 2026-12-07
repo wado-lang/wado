@@ -114,6 +114,14 @@ def ErrOk (R : Except Error (Unit × Zlib.State)) (s mx : Nat) (e : «core:zlib/
   | .ok ((), st) => mx < s + st.out.size ∧ e = .OutputExceedsMax
   | .error _ => True
 
+/-- An output past `max` on the way to `R`'s end is past it at the end. -/
+theorem errOk_full {R : Except Error (Unit × Zlib.State)} {s mx : Nat} {out : ByteArray}
+    (hg : ∀ st, R = .ok ((), st) → out.size ≤ st.out.size) (hmx : mx < s + out.size) :
+    ErrOk R s mx .OutputExceedsMax :=
+  match R, hg with
+  | .error _, _ => trivial
+  | .ok ((), st), hg => ⟨by have := hg st rfl; omega, rfl⟩
+
 section
 variable {lt dt : Tab} {data : ByteArray} {w : Nat} {R : Except Error (Unit × Zlib.State)} {pos : Nat}
   {out : ByteArray}
@@ -157,10 +165,8 @@ theorem Rel.grows (h : Rel lt dt data w R pos out) : ∀ st, R = .ok ((), st) �
   · rw [hst] at hf; exact codes_grows lt.lens dt.lens data w f pos out st hf
 
 theorem Rel.full (h : Rel lt dt data w R pos out) {s mx : Nat} (hmx : mx < s + out.size) :
-    ErrOk R s mx .OutputExceedsMax := by
-  match R, h.grows with
-  | .error _, _ => trivial
-  | .ok ((), st), hg => exact ⟨by have := hg st rfl; omega, rfl⟩
+    ErrOk R s mx .OutputExceedsMax :=
+  errOk_full h.grows hmx
 
 /-- The output on the way to `R`'s end is within `CapOk`'s bound. -/
 theorem Rel.cap (h : Rel lt dt data w R pos out) {s Lc : Nat} (hp : pos ≤ data.size * 8)
