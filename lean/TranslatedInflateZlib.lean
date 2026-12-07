@@ -542,7 +542,7 @@ theorem drops {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (
     ⟨m3, by rw [bind_ok _ _ _ _ _ _ h3]; rfl⟩⟩
 
 /-- Each path through the drops that end `decompress`: the blocks whose flags
-say they were not moved are freed. -/
+say they were not moved are dropped. -/
 local macro "close_drops" d2:ident d1:ident : tactic =>
   `(tactic| ((repeat' split) <;> first | with_reducible exact $d2 | with_reducible exact $d1 | exact ⟨_, rfl⟩))
 

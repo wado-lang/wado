@@ -8,7 +8,7 @@ import Zlib.Fuel
 # `inflate_raw_ex` runs the spec's `blocks`
 
 Each pass of `inflate_raw_ex`'s loop reads a block's header and the block, as a
-pass of the spec's `blocks` does. On every error the loop frees the table
+pass of the spec's `blocks` does. On every error the loop drops the table
 block before it leaves.
 -/
 
@@ -445,7 +445,7 @@ def At (data : ByteArray) (Pi mi Q : Nat) (o : Output) (base s mx w : Nat) (R : 
     blocks n ⟨data, w⟩ ⟨pos, out⟩ = R ∧ data.size * 8 - pos < n
 
 /-- How the loop leaves: with an error `ErrOk` allows and the table block
-freed, or past the final block where the spec ends. -/
+dropped, or past the final block where the spec ends. -/
 def Done (data : ByteArray) (Pi mi Q : Nat) (o : Output) (base s mx : Nat) (R : Except Error (Unit × Zlib.State)) :
     Nat × (Output × St × RI) → Mem → Prop
   | (1, (o', _, ret)), mem => ∃ e, ret = .Err e ∧ ErrOk R s mx e ∧ ∃ bytes out,
@@ -489,7 +489,7 @@ theorem exit_err (L : Loop input data Pi mi Q o base s mx w F) {R : Except Error
     fun _ _ ⟨h1, h2⟩ => by subst h1; exact ⟨e, rfl, he, bytes, out, rfl, h2⟩
 
 /-- What a pass does once its block is read: on to the next pass, out of the
-loop past the final block, or out on an error once the table block is freed. -/
+loop past the final block, or out on an error once the table block is dropped. -/
 def tailOf (fin : Nat) (x : Unit' × St × Output) : Wado.M (Step (Output × St × RI)) :=
   match x.fst with
   | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Ok =>
