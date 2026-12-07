@@ -1,0 +1,57 @@
+// An operand bound where it stood, when it reads a place it does not move,
+// names that place: the place still owns the value and drops it once.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+impl Display for Tok {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`tok${self.n}`);
+    }
+}
+
+impl Eq for Tok {
+    fn eq(&self, other: &Tok) -> bool {
+        return self.n == other.n;
+    }
+}
+
+impl Ord for Tok {
+    fn cmp(&self, other: &Tok) -> Ordering {
+        return self.n.cmp(&other.n);
+    }
+}
+
+impl Tok {
+    fn scaled(&self, a: i32, k: i32 = a + 1) -> i32 {
+        return self.n * k;
+    }
+}
+
+fn message(t: Tok) {
+    assert t.n > 0, t;
+    log_stdout("message");
+}
+
+export fn run() {
+    message(Tok { n: 1 });
+    let a = Tok { n: 2 };
+    let b = Tok { n: 3 };
+    let c = Tok { n: 4 };
+    let ordered = || a < b < c;
+    log_stdout(`chain ${ordered()}`);
+    let scaled = || c.scaled(1);
+    log_stdout(`scaled ${scaled()}`);
+}
+
+__DATA__
+{"stdout": "message\ndrop 1\nchain true\nscaled 8\ndrop 4\ndrop 3\ndrop 2\n"}

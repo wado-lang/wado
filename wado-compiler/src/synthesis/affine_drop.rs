@@ -1382,11 +1382,18 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
         } => {
             let operand = value
                 .as_ref()
-                .is_some_and(|value| value.marks().bound == Some(Bound::Operand));
-            let value = value.map(|value| elab_value_expr(value, cx));
+                .filter(|value| value.marks().bound == Some(Bound::Operand));
             // An operand reify bound where it stood is the temporary it would
-            // have been there, and drops as that one would.
-            if operand && cx.carries_affine(type_id) {
+            // have been there, and drops as that one would. One that reads a
+            // place without moving it names that place, whose owner drops it.
+            let aliases = operand.is_some_and(TirExpr::names_place);
+            let owned = !aliases && cx.carries_affine(type_id);
+            let operand = operand.is_some();
+            let value = value.map(|mut value| {
+                elab_expr(&mut value, !aliases, cx);
+                value
+            });
+            if operand && owned {
                 let value = value.expect("an operand binding has its value");
                 let lifetime = if value.marks().extended {
                     Lifetime::LetScope
@@ -1400,7 +1407,7 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
                 )));
                 return;
             }
-            if cx.carries_affine(type_id) {
+            if owned {
                 cx.declare(Live {
                     local: local_index,
                     name: name.clone(),

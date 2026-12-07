@@ -1141,6 +1141,19 @@ impl TirExpr {
         self.marks.update(set);
     }
 
+    /// Whether this names a place ownership tracks: a local, a capture or a
+    /// global, whole or down a path of field reads.
+    #[must_use]
+    pub fn names_place(&self) -> bool {
+        match &self.kind {
+            TirExprKind::Local { .. }
+            | TirExprKind::Capture { .. }
+            | TirExprKind::GlobalVarGet { .. } => true,
+            TirExprKind::FieldAccess { expr, .. } => expr.names_place(),
+            _ => false,
+        }
+    }
+
     /// Replace `self` with `with`, the same value spelled another way, which
     /// keeps what the ownership walk decided about it.
     pub fn rewrite(&mut self, with: TirExpr) {

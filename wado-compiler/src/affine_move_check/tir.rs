@@ -16,7 +16,7 @@ use crate::module_source::ModuleSource;
 use crate::name::RefKind;
 use crate::semantics::{Destination, Semantics};
 use crate::tir::{
-    CallArg, CaptureSource, FunctionKind, FunctionRef, SourceStmt, TemplateId, TirBlock, TirExpr,
+    Bound, CallArg, CaptureSource, FunctionKind, FunctionRef, SourceStmt, TemplateId, TirBlock, TirExpr,
     TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind,
     TirUnaryOp, TypeId,
 };
@@ -362,6 +362,7 @@ fn join_owners(mut a: Owners, a_flow: &Flow, mut b: Owners, b_flow: &Flow) -> Ow
 }
 
 /// A place a body reads: a def and the field path into it.
+#[derive(Clone)]
 struct Place {
     def: Def,
     name: String,
@@ -457,15 +458,29 @@ pub(super) fn check_bodies(sem: &Semantics, drops: &Drops, out: &mut Vec<AffineM
                         .is_some_and(|owner| defs.kind(owner) == DefKind::Trait),
                     None => tests.contains(func.name.as_str()),
                 },
-                _ => false,
+                FunctionKind::DefaultsHolder { .. } => true,
+                FunctionKind::ValueCopy { .. }
+                | FunctionKind::UncheckedTwin { .. }
+                | FunctionKind::ContractReport
+                | FunctionKind::FnCanonicalDispatch { .. } => false,
             };
             if !read {
                 continue;
             }
-            let affine_params = func
-                .def_id
-                .and_then(|def| sem.affine_params(defs.ast_id(def)))
-                .unwrap_or(&[]);
+            let declaration = match func.kind {
+                FunctionKind::DefaultsHolder { of } => Some(of),
+                _ => func.def_id,
+            };
+            let affine_params = match declaration {
+                Some(def) => {
+                    let Some(affine_params) = sem.affine_params(defs.ast_id(def)) else {
+                        assert!(!sem.is_complete(), "complete semantics walk every body");
+                        continue;
+                    };
+                    affine_params
+                }
+                None => &[],
+            };
             let drop_impl = func
                 .impl_origin
                 .is_some_and(|block| drops.drop_impls.contains(&defs.ast_id(block)));
@@ -584,6 +599,21 @@ impl TirChecker<'_> {
             }
             Some(twin) => walker.visit_contracted(&func.params, body, twin),
         }
+        if matches!(func.kind, FunctionKind::DefaultsHolder { .. }) {
+            // The call the defaults complete passes every parameter on.
+            for param in &func.params {
+                walker.read(&Place {
+                    def: Def::Local {
+                        frame,
+                        index: param.local_index,
+                    },
+                    name: param.name.clone(),
+                    root_span: param.span,
+                    fields: Vec::new(),
+                    through_reference: false,
+                });
+            }
+        }
         walker.refuse_escapes(&outside);
     }
 }
@@ -622,6 +652,12 @@ struct MoveWalker<'a, 'c, 't> {
     own_regions_from: u32,
     /// The parameters of a contracted function's twin, as the function's own.
     aliases: IndexMap<Def, Def>,
+    /// Each [`Bound::Operand`] local holding a place it does not move: the
+    /// place it names.
+    operand_places: IndexMap<Def, Place>,
+    /// Each [`Bound::Operand`] local holding an affine temporary: the
+    /// temporary, which a borrow of the local borrows.
+    operand_temporaries: IndexMap<Def, &'t TirExpr>,
     /// The scope of the source `let` being walked, which the temporaries it
     /// keeps borrowed live as long as, whatever blocks a desugaring adds.
     let_scope: Option<Region>,
@@ -665,6 +701,8 @@ impl<'a, 'c, 't> MoveWalker<'a, 'c, 't> {
             regions: Vec::new(),
             own_regions_from: 0,
             aliases: IndexMap::default(),
+            operand_places: IndexMap::default(),
+            operand_temporaries: IndexMap::default(),
             let_scope: None,
             disturbed_captures: IndexSet::default(),
             loops: Vec::new(),
@@ -693,6 +731,8 @@ impl<'a, 'c, 't> MoveWalker<'a, 'c, 't> {
         inner.own_regions_from = self.own_regions_from;
         inner.let_scope = self.let_scope;
         inner.aliases.clone_from(&self.aliases);
+        inner.operand_places.clone_from(&self.operand_places);
+        inner.operand_temporaries.clone_from(&self.operand_temporaries);
         inner.suppress = self.suppress;
         inner
     }
@@ -826,6 +866,14 @@ impl<'t> MoveWalker<'_, '_, 't> {
     /// The place `expr` names, if it names one.
     fn place(&mut self, expr: &TirExpr) -> Option<Place> {
         let mut place = match &expr.kind {
+            TirExprKind::Local { index, .. }
+                if let Some(named) = self.operand_places.get(&self.local(*index)) =>
+            {
+                Place {
+                    root_span: expr.span,
+                    ..named.clone()
+                }
+            }
             TirExprKind::Local { index, name } => Place {
                 def: self.local(*index),
                 name: name.clone(),
@@ -2052,6 +2100,12 @@ impl<'t> MoveWalker<'_, '_, 't> {
             TirExprKind::Cast { expr: inner, .. } | TirExprKind::Move { expr: inner } => {
                 self.borrow_owners(inner, borrow)
             }
+            TirExprKind::Local { index, .. }
+                if let Some(temporary) =
+                    self.operand_temporaries.get(&self.local(*index)).copied() =>
+            {
+                self.borrow_owners(temporary, borrow)
+            }
             _ => {
                 let Some(place) = self.place(expr) else {
                     // Any other value no place holds is a temporary.
@@ -2373,6 +2427,15 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 }
                 let def = self.local(*local_index);
                 self.bind(def);
+                if let Some(value) = value
+                    && value.marks().bound == Some(Bound::Operand)
+                {
+                    if let Some(place) = self.place(value) {
+                        self.operand_places.insert(def, place);
+                    } else if self.is_affine(value.type_id) {
+                        self.operand_temporaries.insert(def, value);
+                    }
+                }
                 if let Some(value) = value
                     && self
                         .local_type(def)

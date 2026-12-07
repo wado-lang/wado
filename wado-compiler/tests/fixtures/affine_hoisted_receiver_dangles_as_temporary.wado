@@ -1,0 +1,26 @@
+// A receiver hoisted ahead of the arguments a default names is the temporary
+// it would have been, and a borrow of it dangles as one: the error names the
+// temporary, never the binding the compiler made.
+
+affine struct Tok {
+    s: Option<Stream<u8>>,
+    n: i32,
+}
+
+impl Tok {
+    fn get(&self, a: i32, k: i32 = a + 1) -> &i32 {
+        return &self.n;
+    }
+}
+
+fn make() -> Tok {
+    return Tok { s: null, n: 3 };
+}
+
+export fn run() {
+    let r = make().get(1);
+    assert *r == 3;
+}
+
+__DATA__
+{"compile_error": ":22:13: analysis error: `r` refers into the temporary at 21:13, which dropped as its statement ended"}

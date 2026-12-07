@@ -68,17 +68,6 @@ pub(crate) fn mark_expr(expr: &mut TirExpr, facts: &Facts<'_>) {
     .expr(expr, Mode::Consume);
 }
 
-/// Whether `expr` names a place: a local, a capture or a global, whole or down
-/// a path of field reads.
-fn is_place(expr: &TirExpr) -> bool {
-    match &expr.kind {
-        TirExprKind::Local { .. }
-        | TirExprKind::Capture { .. }
-        | TirExprKind::GlobalVarGet { .. } => true,
-        TirExprKind::FieldAccess { expr, .. } => is_place(expr),
-        _ => false,
-    }
-}
 
 /// Whether a call's `args` build a sequence literal: a `from` over the array
 /// of its elements, and only a literal builds an array.
@@ -214,13 +203,6 @@ impl Walk<'_, '_> {
             Some(Mode::Borrow) => Mode::Borrow,
             Some(Mode::Consume) | None => self.expected(value),
         };
-        assert!(
-            !(mode == Mode::Borrow
-                && is_place(value)
-                && self.affine(value)
-                && !(self.facts.is_mut_ref)(value.type_id)),
-            "an operand binding of an affine place must not be read where it is borrowed"
-        );
         self.expr(value, mode);
     }
 
@@ -316,7 +298,7 @@ impl Walk<'_, '_> {
     /// keeps, borrows where the `let` keeps the borrow. `place`: `expr` is a
     /// kept borrow's operand.
     fn extend(&mut self, expr: &mut TirExpr, place: bool) {
-        let names_place = is_place(expr);
+        let names_place = expr.names_place();
         match &mut expr.kind {
             TirExprKind::Unary {
                 op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
@@ -401,7 +383,7 @@ impl Walk<'_, '_> {
         } else {
             mode
         };
-        if is_place(expr) {
+        if expr.names_place() {
             if let TirExprKind::Local { index, .. } = expr.kind {
                 let demand = self.demands.entry(index).or_default();
                 demand.mode = Some(match (demand.mode, mode) {

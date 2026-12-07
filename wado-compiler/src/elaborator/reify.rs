@@ -6247,8 +6247,8 @@ impl<'a> Reify<'a> {
         let cmp0 = &chain.comparisons[0];
         let first_tir = self.reify_expr(&chain.first, ctx, None);
         let right0_tir = self.reify_expr(&cmp0.right, ctx, Some(first_tir.type_id));
-        let first_ref = self.bind_chain_operand(first_tir, &mut stmts, ctx);
-        let right0_ref = self.bind_chain_operand(right0_tir, &mut stmts, ctx);
+        let first_ref = bind_fresh(ctx, "m", first_tir, &mut stmts);
+        let right0_ref = bind_fresh(ctx, "m", right0_tir, &mut stmts);
 
         let mut acc_tir = self.reify_binary_op(
             cmp0.id,
@@ -6267,7 +6267,7 @@ impl<'a> Reify<'a> {
             let right_tir = if idx == last_idx {
                 raw_right
             } else {
-                self.bind_chain_operand(raw_right, &mut stmts, ctx)
+                bind_fresh(ctx, "m", raw_right, &mut stmts)
             };
             let next_prev = right_tir.clone();
             let cmp_tir = self.reify_binary_op(
@@ -6298,21 +6298,6 @@ impl<'a> Reify<'a> {
         )
     }
 
-    /// `let $m_K = value;` pushed onto `stmts`, answered by a read of `$m_K`.
-    /// An affine place is read again where it stands instead: the comparisons
-    /// only borrow it, and a binding would take it.
-    fn bind_chain_operand(
-        &self,
-        value: TirExpr,
-        stmts: &mut Vec<TirStmt>,
-        ctx: &mut FunctionContext,
-    ) -> TirExpr {
-        if is_place(&value) && self.is_affine_type(value.type_id) {
-            return value;
-        }
-        let name = minted_name("m", ctx.fresh_serial());
-        bind_to_local(ctx, name, value, stmts)
-    }
 
     /// Reify an `expr[idx]` index expression into one of three shapes: a tuple
     /// constant index becomes a `FieldAccess`, an `Index` dispatch becomes

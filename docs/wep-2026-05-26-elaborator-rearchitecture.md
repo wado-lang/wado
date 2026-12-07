@@ -1060,11 +1060,12 @@ The steps, in order:
     sugar's source operands have. An operand reify binds to a local where it
     stands, to evaluate it once and in order, is `Bound::Operand`, and the
     binding is transparent: the operand takes the mode its local's reads stand
-    in, a kept borrow reaching a read extends the operand's temporaries, and an
-    affine operand drops as the temporary it would have been, with its
-    statement and in its order. No such binding holds an affine place its reads
-    borrow, which only a reference could stand in for; the ownership pass
-    asserts it. The sugars are `for-of` (by iterator, in
+    in, and a kept borrow reaching a read extends the operand's temporaries.
+    An operand reading a place it does not move names that place: the place
+    keeps owning the value, and the move check reads the local as the place.
+    Any other affine operand is the temporary it would have been: it drops
+    with its statement and in its order, and the move check names it as that
+    temporary, never by the local. The sugars are `for-of` (by iterator, in
     place, by index, over a tuple, over a pack, over `!`), `?`, a template's
     and a tagged template's holes (already borrowed where they are affine),
     `assert`, `matches`, a comparison chain, a compound assignment, a `let`
@@ -1073,8 +1074,11 @@ The steps, in order:
     parameter default or `contract` clause spliced into its frame. A tuple
     `for-of` over a tuple literal binds each element to a local of its own,
     so an element one iteration moves is not a move out of a tuple the next
-    iteration reads. A comparison chain reads an affine place again where it
-    stands rather than binding it, since its comparisons only borrow it.
+    iteration reads.
+  - The move check reads a parameter default in its declaration's holder,
+    then passes every parameter on, as the call the defaults complete does. A
+    default moving an earlier parameter is refused whether or not a call
+    fills it in.
   - A value refers into an owner, a local or a temporary, and spec-affine lists
     when a read of it is refused. The check answers each with one reason the
     owner no longer holds what the value reads. `Ended`: the owner's scope, or
