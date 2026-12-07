@@ -25,6 +25,7 @@ use crate::run_cache::RunCache;
 use wado_host::kiln::driver::KilnSpan;
 use wado_host::kiln::runtime::{generate_for, probe_for};
 use wado_host::sync::lock;
+use wado_lsp::host::dependency_key;
 use wado_lsp::host::discovery::RootLock;
 
 pub struct FilesystemCompilerHost {
@@ -39,8 +40,9 @@ pub struct FilesystemCompilerHost {
     /// returns it instead of having the inner host re-read the manifest —
     /// the caller already parsed it for the Kiln pipeline.
     dep_index: Option<wado_compiler::DependencyIndex>,
-    /// The base the dependency index spells its paths from: this host's, or
-    /// the one a sibling was rebased from.
+    /// The base `dep_index` and `inline` spell their paths from: this host's,
+    /// or the one a sibling was rebased from. The compiler reads a path from
+    /// [`Self::base_path`], so each is [`Self::answered`] from there.
     index_base: PathBuf,
     /// How far a build may go to acquire what the packages it reaches depend
     /// on, and the lock pinning all it acquires. `None` where nothing is to be
@@ -83,6 +85,33 @@ pub(crate) fn two_sources(name: &str, one: &str, other: &str) -> String {
     format!(
         "dependency {name:?} names two sources: {one} and {other}; one specifier resolves to one package"
     )
+}
+
+/// `index`, whose paths are relative to `from`, with each relative to `to`.
+fn rekeyed(index: DependencyIndex, from: &Path, to: &Path) -> DependencyIndex {
+    let DependencyIndex {
+        resolved,
+        components,
+        unresolved,
+        manifest,
+        packages,
+        exports,
+    } = index;
+    let path = |p: String| dependency_key(&from.join(p), to);
+    let paths = |m: hashmap::IndexMap<String, String>| {
+        m.into_iter().map(|(name, p)| (name, path(p))).collect()
+    };
+    DependencyIndex {
+        resolved: paths(resolved),
+        components: paths(components),
+        unresolved,
+        manifest,
+        packages: packages
+            .into_iter()
+            .map(|(entry, package)| (path(entry), rekeyed(package, from, to)))
+            .collect(),
+        exports: paths(exports),
+    }
 }
 
 /// Add to `index` what `acquired` resolves, and its reason for each name it
@@ -164,6 +193,21 @@ impl FilesystemCompilerHost {
     #[must_use]
     pub fn index_base(&self) -> &Path {
         &self.index_base
+    }
+
+    /// `index`, spelled from [`Self::index_base`], as the compiler reads it.
+    fn answered(&self, index: DependencyIndex) -> DependencyIndex {
+        if self.index_base == self.base_path() {
+            return index;
+        }
+        rekeyed(index, &self.index_base, self.base_path())
+    }
+
+    /// What the build acquired for the inline sources written at `site`, as
+    /// the compiler reads it.
+    fn inline_at(&self, site: &PackageUseSite) -> Option<DependencyIndex> {
+        let acquired = lock(&self.inline).get(site)?.index.clone();
+        Some(self.answered(acquired))
     }
 
     /// The tier to acquire at and the build's lock, where the host acquires.
@@ -256,13 +300,13 @@ impl FilesystemCompilerHost {
     /// own, and each of a package it reaches. The packages an inline source
     /// reaches join it, which holds every package flat.
     fn with_inline(&self, mut index: DependencyIndex) -> DependencyIndex {
-        let inline = lock(&self.inline);
+        let inline: Vec<(PackageUseSite, DependencyIndex)> = lock(&self.inline)
+            .iter()
+            .map(|(site, acquired)| (site.clone(), self.answered(acquired.index.clone())))
+            .collect();
         // Every package first, so a site's resolutions reach its package
         // whichever site brought the package in; one package is one entry.
-        for InlineAcquired {
-            index: acquired, ..
-        } in inline.values()
-        {
+        for (_, acquired) in &inline {
             for (lib, package) in &acquired.packages {
                 index
                     .packages
@@ -270,13 +314,7 @@ impl FilesystemCompilerHost {
                     .or_insert_with(|| package.clone());
             }
         }
-        for (
-            site,
-            InlineAcquired {
-                index: acquired, ..
-            },
-        ) in inline.iter()
-        {
+        for (site, acquired) in &inline {
             let into = match site {
                 PackageUseSite::Root => Some(&mut index),
                 PackageUseSite::Manifest(path) => index
@@ -305,11 +343,7 @@ impl FilesystemCompilerHost {
             .manifest
             .as_ref()
             .map(|m| PackageUseSite::Manifest(m.path.clone()));
-        if let Some(acquired) = site.and_then(|site| {
-            lock(&self.inline)
-                .get(&site)
-                .map(|inline| inline.index.clone())
-        }) {
+        if let Some(acquired) = site.and_then(|site| self.inline_at(&site)) {
             add_resolutions(&mut index, acquired);
         }
         index
@@ -572,7 +606,7 @@ impl CompilerHost for FilesystemCompilerHost {
 
     fn dependency_index(&self) -> wado_compiler::DependencyIndex {
         self.with_inline(match &self.dep_index {
-            Some(index) => index.clone(),
+            Some(index) => self.answered(index.clone()),
             None => self.inner.dependency_index_with(&*self.run),
         })
     }
@@ -604,9 +638,7 @@ impl CompilerHost for FilesystemCompilerHost {
     }
 
     fn unpackaged_index(&self) -> DependencyIndex {
-        lock(&self.inline)
-            .get(&PackageUseSite::Unpackaged)
-            .map(|inline| inline.index.clone())
+        self.inline_at(&PackageUseSite::Unpackaged)
             .unwrap_or_default()
     }
 

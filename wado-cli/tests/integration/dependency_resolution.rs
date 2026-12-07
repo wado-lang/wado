@@ -493,6 +493,43 @@ fn a_module_spelled_as_the_entry_resolves_its_inline_path_from_its_own_directory
     }
 }
 
+/// A package-wide check walks a member below the package root from the
+/// member's directory, and still reads each dependency module where the
+/// package root's index places it: the inline source one writes is acquired.
+#[test]
+fn a_package_wide_check_reaches_a_dependency_from_a_member_below_the_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    library(
+        &root.join("base"),
+        "",
+        "pub fn word() -> String {\n    return \"base\";\n}\n",
+    );
+    library(
+        &root.join("greet"),
+        "",
+        "use { word } from \"lib:base\" with { path: \"../../base\" };\n\n\
+         pub fn hello() -> String {\n    return word();\n}\n",
+    );
+    let app = root.join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+         [dependencies]\n\"lib:greet\" = { path = \"../greet\" }\n\n\
+         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"lib:greet\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    )
+    .unwrap();
+    wado_in(&app).args(["check"]).assert().success();
+}
+
 /// One specifier written as a `path` source by one module and a registry
 /// source by another names two packages, which one build cannot take both of.
 #[test]
