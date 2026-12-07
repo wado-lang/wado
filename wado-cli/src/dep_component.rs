@@ -147,13 +147,10 @@ async fn pull_resolved(
         let Some(integrity) = package.integrity() else {
             continue;
         };
-        let (registry_url, coordinate, _name) = split_registry_id(&package.id)
-            .ok_or_else(|| format!("unexpected lock id {:?}", package.id))?;
-        let pulled =
-            pull_component(registry_url, coordinate, &package.version, Some(integrity)).await;
+        let (coordinate, pulled) = pull_locked(package, integrity).await?;
         let mut keys = manifest_keys_of(manifest, &package.id);
         if keys.is_empty() {
-            keys.push(coordinate);
+            keys.push(&coordinate);
         }
         for key in keys {
             out.add(tier, key.to_string(), pulled.clone())?;
@@ -628,6 +625,22 @@ fn classify_specifier(spec: &str) -> Option<(&str, &str, Option<&str>)> {
         return None;
     }
     Some((namespace, head, version))
+}
+
+/// [`pull_component`] for `package`, a registry package a lock pins at
+/// `integrity`. Answers its `ns:pkg` coordinate and the path.
+///
+/// # Errors
+///
+/// The package's id names no registry package, or the pull fails.
+pub(crate) async fn pull_locked(
+    package: &LockedPackage,
+    integrity: &str,
+) -> Result<(String, Result<String, String>), String> {
+    let (registry_url, coordinate, _name) = split_registry_id(&package.id)
+        .ok_or_else(|| format!("unexpected lock id {:?}", package.id))?;
+    let pulled = pull_component(registry_url, coordinate, &package.version, Some(integrity)).await;
+    Ok((coordinate.to_string(), pulled))
 }
 
 /// Pull `coordinate` @ `version` from `registry_url` into the shared `~/wado/`

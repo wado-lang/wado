@@ -296,8 +296,8 @@ pub async fn resolve(
         .packages)
 }
 
-/// What [`resolve_with_beyond`] selected, and what each package it resolved
-/// reaches at run time.
+/// What [`resolve_with_beyond`] selected, and what each root reaches at run
+/// time.
 pub struct Solution {
     pub packages: Vec<LockedPackage>,
     /// Per root, then `beyond`: the ids its `[dependencies]` reach.

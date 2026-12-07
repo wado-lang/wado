@@ -18,7 +18,7 @@ use crate::build_dep::{
     Generators, locked_generators, pull_generator, resolve_build_dependencies,
     resolve_source_generators,
 };
-use crate::dep_component::pull_component;
+use crate::dep_component::pull_locked;
 use crate::git::materialize_pinned;
 use crate::knobs::GraphKnobs;
 use crate::manifest::LockScope;
@@ -78,11 +78,8 @@ async fn fetch_packages(packages: &[LockedPackage]) -> Result<(), String> {
     for package in packages {
         match &package.source {
             LockedSource::Registry { integrity } => {
-                let (registry_url, coordinate, _name) = split_registry_id(&package.id)
-                    .ok_or_else(|| format!("unexpected lock id {:?}", package.id))?;
-                let out =
-                    pull_component(registry_url, coordinate, &package.version, Some(integrity))
-                        .await?;
+                let (coordinate, out) = pull_locked(package, integrity).await?;
+                let out = out?;
                 eprintln!("Fetched {coordinate}@{} → {out}", package.version);
             }
             LockedSource::Git(git) => {

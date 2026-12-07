@@ -972,10 +972,10 @@ The `wado` command edits and reads the manifest and the lock file. `wado update`
 resolves the dependencies afresh and writes `wado.lock`. It then builds each
 entry of each member, every world and every file `wado test` runs, and records
 what those builds reach as any build does. A build of a member after it changes
-nothing in the lock. `wado fetch` downloads what
-the lock file records, resolving what it does not pin as a build does, and
-records that in the lock as a build does. `wado publish` checks the rules in
-[Publishing](#publishing) and uploads each publishable world.
+nothing in the lock. `wado fetch` downloads what the lock file records,
+resolving what it does not pin as a build does, and records that in the lock as
+a build does. `wado publish` checks the rules in [Publishing](#publishing) and
+uploads each publishable world.
 
 These commands create what this chapter describes:
 
