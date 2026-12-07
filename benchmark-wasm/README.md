@@ -317,8 +317,8 @@ held in a register, and `unchecked` 9.
 In the WIR, Wado compiles each of these `match`es, on a `variant`, an `enum`
 or an integer, to a chain of tests, one case after another; `match_to_switch`
 makes a `br_table` only of a match covering 12 values or more, and this one
-covers 10. In the disassembly, C's `switch` becomes a jump table. The last row
-reaches C with the chain in place.
+covers 10. In the disassembly, C's `switch` becomes a jump table. The first
+table's last row runs 1.13x the time of C (native) with the chain in place.
 
 Timed, a compiler with that minimum (`SWITCH_MIN_CASES`) lowered to 4, so these matches become
 `br_table`s, against the chain. The interpreters' times are over C (native)'s;
@@ -442,5 +442,6 @@ mise exec -- node benchmark/pick.ts run1.log run2.log run3.log   # best of three
 installs jco. Running one benchmark alone needs both (`mise run build-wasmtime`,
 `mise run jco-deps`).
 Prerequisites: the system's `clang` (`/usr/bin/clang`, or `NATIVE_CC`), `rustc` with the `wasm32-wasip1` target, and wasi-sdk,
-which `mise install` in this directory provides. `WASMTIME_EXTRA_FLAGS` appends
-flags to every Wasm row.
+which `mise install` in this directory provides, and Node 26, whose stable JSPI
+jco's output needs, which the repository's `mise.toml` pins: run `run.sh`
+under `mise`. `WASMTIME_EXTRA_FLAGS` appends flags to every wasmtime row.

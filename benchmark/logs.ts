@@ -28,7 +28,10 @@ export function parse(text: string, run: number): Row[] {
   const rows: Row[] = [];
   let task = "";
   let impl = "";
-  for (const line of text.split("\n")) {
+  for (const raw of text.split("\n")) {
+    // A task run under another, as `benchmark-wasm-all` runs `all`, carries
+    // the outer tasks' `[name] ` in front of its own lines.
+    const line = raw.replace(/^(\[[\w-]+\] (?!\$))+/, "");
     const taskMarker = line.match(/^\[([\w-]+)\] \$/);
     if (taskMarker) {
       task = taskMarker[1];
