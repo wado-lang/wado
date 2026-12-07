@@ -986,10 +986,10 @@ This enables seamless local development while ensuring published packages are se
   share one `wado.lock` at the workspace root is unchecked.
 - The lock records no `lib` for a package, so it is not self-sufficient: a
   build still reads each dependency's `wado.toml` to find its entry module.
-- The lock's `integrity` is recorded and never verified. `wado fetch` and a
-  build pull a registry package or generator by its version tag, and nothing
-  compares what arrives with the lock, so a tag moved to other content installs
-  without an error. A component already in the shared cache is used unchecked.
+- The lock's `integrity` is not checked against the bytes. `wado fetch` and a
+  build pull a registry package or generator by the digest the lock records, so
+  a tag moved to other content does not reach them, but a component already in
+  the shared cache is used unchecked.
   What the lock records is the digest of the artifact's OCI manifest, not a hash
   of the downloaded bytes as [Integrity Verification](#integrity-verification)
   decides.
