@@ -898,9 +898,15 @@ impl RootLock {
 }
 
 /// The version a build takes `package` at, with the commit of a git package or
-/// the digest of a registry one.
+/// the digest of a registry one, and the `ref` that selected a git one: two
+/// `ref`s never agree, even where they name one commit.
 fn pin_of(package: &LockedPackage) -> String {
-    format!("{} ({})", package.version, package.source.exact())
+    let selected = match package.git().map(|git| git.git_ref.as_deref()) {
+        Some(Some(git_ref)) => format!(", ref {git_ref}"),
+        Some(None) => ", by version".to_string(),
+        None => String::new(),
+    };
+    format!("{} ({}{selected})", package.version, package.source.exact())
 }
 
 /// The Wado root (dependency cache): `$WADO_ROOT`, else `~/wado`. `None` when
@@ -1397,6 +1403,34 @@ mod tests {
             "first"
         );
         assert_eq!(lock.resolved().len(), 1);
+    }
+
+    // Two `ref`s never agree, even where they name one commit, and neither do
+    // a `ref` and a `version`.
+    #[test]
+    fn one_commit_by_two_refs_is_two_packages_taken() {
+        let by = |git_ref: Option<&str>| {
+            LockedPackage::new(
+                "git+github.com/acme/x".to_string(),
+                "0.1.0".to_string(),
+                LockedSource::Git(LockedGit {
+                    url: "https://github.com/acme/x".to_string(),
+                    commit: "c1".to_string(),
+                    git_ref: git_ref.map(str::to_string),
+                    directory: None,
+                }),
+            )
+        };
+        for [first, then] in [
+            [Some("main"), Some("v1")],
+            [Some("v1"), Some("main")],
+            [Some("main"), None],
+            [None, Some("main")],
+        ] {
+            let lock = RootLock::new(None, Ok(None));
+            lock.take(vec![by(first)]).unwrap();
+            lock.take(vec![by(then)]).unwrap_err();
+        }
     }
 
     #[test]

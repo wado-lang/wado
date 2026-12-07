@@ -1078,6 +1078,31 @@ fn every_route_to_a_package_is_pinned_by_the_consumers_lock() {
     }
 }
 
+/// A manifest dependency and an inline source naming one package by two
+/// `ref`s are an error, though both name one commit.
+#[test]
+fn a_manifest_ref_and_an_inline_ref_to_one_commit_are_an_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from greet");
+    git(&root.join("greet"), &["tag", "v1"]);
+    let app = root.join("app");
+    write_app(
+        &app,
+        &format!("[dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"),
+        &printing_hello(&format!(
+            "use {{ hello }} from \"lib:greet\";\n\
+             use {{ hello as again }} from \"lib:other\" with {{ git: \"{url}\", ref: \"v1\" }};"
+        )),
+    );
+    wado_in(&app)
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .args(["run", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("one build takes one version"));
+}
+
 /// A library package `acme:mid` under `root` whose `hello` is greet's, the
 /// `greet` at `url`.
 fn greet_through_mid(root: &Path, url: &str) {
