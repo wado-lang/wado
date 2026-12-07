@@ -1013,11 +1013,15 @@ pub(crate) struct KilnRun {
     /// The generators being compiled, outermost first. A generator whose source
     /// reaches itself has no order to run in, so finding it here is the cycle.
     pub active: Arc<Mutex<Vec<String>>>,
+    /// The root of the package whose lock pins every generator of the run, a
+    /// nested one's included; `None` for a build in no package.
+    pub lock_root: Option<PathBuf>,
 }
 
 impl KilnRun {
     pub(crate) fn entry(project: Option<manifest::ProjectManifest>, no_cache: bool) -> Self {
         Self {
+            lock_root: project.as_ref().map(|p| p.root.clone()),
             project,
             no_cache,
             active: Arc::new(Mutex::new(Vec::new())),
@@ -1082,6 +1086,7 @@ pub(crate) async fn prepare_kiln(
         project,
         no_cache,
         active,
+        lock_root,
     } = run.clone();
     let entry_dir = entry_file
         .parent()
@@ -1113,7 +1118,9 @@ pub(crate) async fn prepare_kiln(
     if invocations.is_empty() {
         return Ok(None);
     }
-    let in_project = project.is_some();
+    // A nested generator's package is a dependency of the package whose lock
+    // pins the run, as a package a path reaches is.
+    let nested_package = project.is_some() && lock_root.as_ref() != Some(&manifest_root);
     let manifest = project.map_or_else(empty_manifest, |p| p.manifest);
     let (theirs, mut ours): (Vec<_>, Vec<_>) = invocations
         .into_iter()
@@ -1154,11 +1161,11 @@ pub(crate) async fn prepare_kiln(
             .values()
             .flatten()
             .map(|(_, m)| m)
+            .chain(nested_package.then_some(&manifest))
             .collect();
-        let pins = if in_project {
-            keep_generator_pins(&manifest_root, &host.run_cache(), &reached, &beyond).await
-        } else {
-            unlocked_generator_pins(&manifest_root, &reached, &beyond).await
+        let pins = match &lock_root {
+            Some(root) => keep_generator_pins(root, &host.run_cache(), &reached, &beyond).await,
+            None => unlocked_generator_pins(&manifest_root, &reached, &beyond).await,
         };
         pins.map_err(PipelineError::Acquisition)?
     };

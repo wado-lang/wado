@@ -829,6 +829,8 @@ use { answer } from "./value.txt"
   output.
 - An inner clause names a generator the way an outer one does. Its name is
   resolved against the `[build-dependencies]` of the generator's own package.
+  The lock of the build's root package pins it, as it pins a dependency's
+  generator, and the generator's package gets no lock of its own.
 - An invocation is placed relative to its package root, however it is reached.
   One schema has one output directory, whether a program or a generator imports
   it.

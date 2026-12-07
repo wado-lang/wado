@@ -815,12 +815,10 @@ impl RootLock {
     }
 }
 
-/// The version a build takes `package` at, and the commit of a git package.
+/// The version a build takes `package` at, with the commit of a git package or
+/// the digest of a registry one.
 fn taken(package: &LockedPackage) -> String {
-    match package.git() {
-        Some(git) => format!("{} ({})", package.version, git.commit),
-        None => package.version.clone(),
-    }
+    format!("{} ({})", package.version, package.source.exact())
 }
 
 /// The Wado root (dependency cache): `$WADO_ROOT`, else `~/wado`. `None` when
@@ -1336,6 +1334,20 @@ mod tests {
         ])
         .unwrap_err();
         assert_eq!(lock.resolved().len(), 1);
+    }
+
+    #[test]
+    fn one_version_at_two_digests_is_two_packages_taken() {
+        let lock = RootLock::new(None, Ok(None));
+        let at = |integrity: &str| {
+            LockedPackage::registry(MARL.to_string(), "0.1.0".to_string(), integrity.to_string())
+        };
+        lock.take(vec![at("sha256:aa")]).unwrap();
+        let err = lock.take(vec![at("sha256:bb")]).unwrap_err();
+        assert!(
+            err.contains("sha256:aa") && err.contains("sha256:bb"),
+            "{err}"
+        );
     }
 
     const MARL: &str = "registry+oci://ghcr.io/wado-lang:marl";

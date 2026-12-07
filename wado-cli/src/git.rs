@@ -22,7 +22,7 @@ use wado_manifest::{
 
 use crate::cache::{hold, root};
 use crate::discover::checkout_root;
-use crate::graph_access::provider_may_reach;
+use crate::graph_access::{network_may_be_reached, provider_may_reach};
 use crate::registry::parse_version_tag;
 
 /// List a repository's semver tags via `git ls-remote --tags`.
@@ -475,7 +475,20 @@ fn check_out_if_submodule(dir: &Path) -> Result<(), ProviderError> {
 fn submodule_update(cwd: &Path, args: &[&str]) -> Result<String, ProviderError> {
     let init = ["-c", LONG_PATHS, "submodule", "update", "--init", "--force"];
     let remote = format!("a submodule of {}", cwd.display());
-    run_git_remote(&remote, Some(cwd), &[&init[..], args].concat())
+    let Err(offline) = network_may_be_reached(&remote) else {
+        return run_git(Some(cwd), &[&init[..], args].concat());
+    };
+    // What the clone holds checks out with no remote: git is let reach none,
+    // and fails only where it would.
+    let local: Vec<&str> = ["-c", "protocol.allow=never"]
+        .into_iter()
+        .chain(init)
+        .chain(["--no-fetch"])
+        .chain(args.iter().copied())
+        .collect();
+    run_git(Some(cwd), &local).map_err(|e| ProviderError::Offline {
+        message: format!("{offline}: {e}"),
+    })
 }
 
 /// Rebuild the worktree from scratch at `sha`: clear any partial leftover and

@@ -326,6 +326,39 @@ fn an_abbreviated_commit_the_clone_holds_resolves_offline() {
     run(&["--offline"]);
 }
 
+/// A commit the clone holds checks its packages out under `--offline`: a
+/// repository with no submodules needs nothing from its remote.
+#[test]
+fn a_package_the_clone_holds_checks_out_offline() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let url = greet_repository(root, "hello from the clone");
+    let app = root.join("app");
+    write_greeter(&app, &format!("{{ git = \"{url}\", ref = \"main\" }}"));
+    let run = |flags: &[&str]| {
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .args(["run", "--no-cache"])
+            .args(flags)
+            .arg("src/main.wado")
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("hello from the clone"))
+    };
+    run(&[]);
+    let worktrees = cache
+        .join(wado_manifest::cache::git_repo_relative(&url).unwrap())
+        .join(".worktrees");
+    for entry in fs::read_dir(&worktrees).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "packages") {
+            fs::remove_dir_all(path).unwrap();
+        }
+    }
+    run(&["--offline"]);
+}
+
 /// Commit a `greet` whose `hello` returns `greeting` to the repository at
 /// `greet`.
 fn commit_greeting(greet: &Path, greeting: &str) {
@@ -671,6 +704,68 @@ export fn run() with Stdout {
     wado(&["run", "--locked", "src/main.wado"])
         .stdout(predicate::str::contains("hello from greet"));
     wado(&["update", "--locked"]);
+}
+
+/// A generator's own clause naming a git generator its package declares is
+/// pinned by the consumer's lock, as a dependency's clause is: the generator's
+/// package gets no lock of its own.
+#[test]
+fn a_nested_git_generator_is_pinned_by_the_consumers_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let greet_url = greet_repository(root, "hello from greet");
+    let gen_url = git_generator(root, &greet_url);
+    let outer = root.join("outer");
+    write_package(
+        &outer,
+        "outer",
+        &format!(
+            "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
+             [build-dependencies]\n\"lib:gen\" = {{ git = \"{gen_url}\", ref = \"main\" }}\n"
+        ),
+        "generator.wado",
+        r#"use { Error, OutputFile, Request, Response } from "core:kiln";
+use { greeting } from "./schema.idl"
+    with { generator: { module: "lib:gen", options: { verbose: false } } };
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "shout.wado",
+            content: `${req.origin().header()}pub fn shout() -> String { return "${greeting()}!"; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+    );
+    fs::write(outer.join("src/schema.idl"), "anything\n").unwrap();
+    let app = root.join("app");
+    write_app(
+        &app,
+        "",
+        r#"use { println, Stdout } from "core:cli";
+use { shout } from "./model.spec"
+    with { generator: { module: "../../outer/src/generator.wado" } };
+
+export fn run() with Stdout {
+    println(shout());
+}
+"#,
+    );
+    fs::write(app.join("src/model.spec"), "anything\n").unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from greet!"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("id = \"{}\"", git_lock_id(&gen_url, None))),
+        "{lock}"
+    );
+    assert!(!outer.join("wado.lock").exists());
 }
 
 /// A git repository under `root` holding `acme:gen`, a generator whose one
