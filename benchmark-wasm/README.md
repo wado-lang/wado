@@ -462,11 +462,21 @@ too, so the rows compare as they are.
 
 #### Observed
 
-Timed: each Wado program given a `#[workload]` test, profiled with
-`wado test --pgo`, and compiled with that profile and without it, both arms
-on wasmtime with failure messages. The first two columns are times
-over C (native)'s; the last is the time with the profile over the time
-without:
+Timed: each Wado program given a `#[workload]` test, profiled, and compiled
+with that profile and without it, both arms on wasmtime with failure messages.
+The workloads are `simulate(20000)`, `fannkuch(8)` (both rows),
+`binary_trees(12)` and `execute(&program(100000))` (both rows). The arms of
+both tables below are built in the program's directory, here the interpreter's
+LinearArray row, and run on wasmtime with `run.sh`'s `WASMTIME_FLAGS`:
+
+```sh
+wado test --pgo interp_linear.wado        # writes pgo/default.pgo
+wado compile -O2 -o with.wasm interp_linear.wado
+wado compile -O2 -f no-pgo -o without.wasm interp_linear.wado
+```
+
+The first two columns are times over C (native)'s; the last is the time with
+the profile over the time without:
 
 | Program                     | Without | With a profile | With / without |
 | --------------------------- | ------: | -------------: | -------------: |
