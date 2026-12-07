@@ -120,7 +120,7 @@ use {
     runs_by_picks,
 } from "./experts.wado";
 use { HostWeight, stored_bytes } from "./weight.wado";
-use { ExpertsOnHost, HostLayer, computes_on_host } from "./cpu_experts.wado";
+use { ExpertsOnHost, HostLayer, Underway, computes_on_host } from "./cpu_experts.wado";
 use { LinearArray } from "core:linear";
 use { Responder } from "core:message";
 
@@ -1000,6 +1000,39 @@ fn by_picks<E: Float>(
         expert_pool(g, &ffn.0),
         expert_pool(g, &ffn.1),
     ];
+    let hidden = x.extents[1];
+    // The picks the host computes, each by its place among the tokens', begun
+    // before the device's products are recorded, so that the workers compute
+    // them while the host records those.
+    let mut computed_picks: List<i32> = [];
+    let mut underway: Option<Underway> = null;
+    if on_host {
+        let up_at = ProjectionNode::of(&ffn.0).places(0);
+        let down_at = ProjectionNode::of(&ffn.1).places(up_at.end);
+        let mut picked_rows: List<List<f32>> = [];
+        let mut chosen: List<i32> = [];
+        for let pick of 0..<tokens * k {
+            if slot_of(pick) < 0 && host_weights[pick] > 0.0 {
+                let t = pick / k;
+                computed_picks.push(pick);
+                picked_rows.push(host_rows[t * hidden..<(t + 1) * hidden].to_list());
+                chosen.push(picks[pick] as i32);
+            }
+        }
+        // `up`'s packed weight is the layer's first pool, as `HeldExperts`
+        // hands `host_layer`.
+        let layer = HostLayer { pool: up.packed.slot, step: experts.step };
+        underway = Option::Some(g.experts_on_host.started(
+            layer,
+            &up_at,
+            &down_at,
+            up.shape,
+            down.shape,
+            experts,
+            &picked_rows,
+            &chosen,
+        ));
+    }
     let mut totals: List<Option<DeviceTensor>> = [];
     for let t of 0..<tokens {
         let at = rows_of(t);
@@ -1034,36 +1067,9 @@ fn by_picks<E: Float>(
         };
         totals.push(Option::Some(total));
     }
-    if on_host {
+    if let Some(begun) = underway {
         g.flush();
-        let up_at = ProjectionNode::of(&ffn.0).places(0);
-        let down_at = ProjectionNode::of(&ffn.1).places(up_at.end);
-        let hidden = x.extents[1];
-        // The picks the host computes, each by its place among the tokens'.
-        let mut computed_picks: List<i32> = [];
-        let mut picked_rows: List<List<f32>> = [];
-        let mut chosen: List<i32> = [];
-        for let pick of 0..<tokens * k {
-            if slot_of(pick) < 0 && host_weights[pick] > 0.0 {
-                let t = pick / k;
-                computed_picks.push(pick);
-                picked_rows.push(host_rows[t * hidden..<(t + 1) * hidden].to_list());
-                chosen.push(picks[pick] as i32);
-            }
-        }
-        // `up`'s packed weight is the layer's first pool, as `HeldExperts`
-        // hands `host_layer`.
-        let layer = HostLayer { pool: up.packed.slot, step: experts.step };
-        let outs = g.experts_on_host.outputs(
-            layer,
-            &up_at,
-            &down_at,
-            up.shape,
-            down.shape,
-            experts,
-            &picked_rows,
-            &chosen,
-        );
+        let outs = g.experts_on_host.finished(begun);
         let mut next = 0;
         for let t of 0..<tokens {
             let mut sum = List::<f32>::filled(hidden, 0.0);
