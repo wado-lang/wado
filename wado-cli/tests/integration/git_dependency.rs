@@ -220,6 +220,86 @@ fn an_undeclared_packages_git_dependency_is_materialized() {
     assert!(lock.contains("/greet\"\n"), "{lock}");
 }
 
+/// `wado fetch` fetches what the lock pins for a package no manifest declares,
+/// so a frozen build from a fresh cache needs nothing more.
+#[test]
+fn a_fetch_takes_the_pins_no_manifest_declares() {
+    let (tmp, app, _, _) = run_through_mid("", "../../mid/src/lib.wado");
+    let cache = tmp.path().join("fresh-cache");
+    let wado = |args: &[&str]| {
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .args(args)
+            .assert()
+            .success()
+    };
+    wado(&["fetch"]);
+    wado(&["run", "--frozen", "src/main.wado"])
+        .stdout(predicate::str::contains("hello through mid"));
+}
+
+/// Offline, `wado update` keeps what the lock pins, since it can list nothing.
+#[test]
+fn an_offline_update_keeps_the_lock_pins() {
+    let (_tmp, app, cache, _) = run_through_mid(
+        "\n[dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
+        "lib:mid",
+    );
+    let before = fs::read_to_string(app.join("wado.lock")).unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["update", "--offline"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(app.join("wado.lock")).unwrap(), before);
+}
+
+/// An update whose build fails leaves the lock as it was: the fresh lock lacks
+/// what only a build records.
+#[test]
+fn a_failed_update_leaves_the_lock_as_it_was() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = greet_consumer(tmp.path());
+    let cache = tmp.path().join("wado-cache");
+    let wado = |args: &[&str]| wado_in(&app).env("WADO_ROOT", &cache).args(args).assert();
+    wado(&["update"]).success();
+    let before = fs::read_to_string(app.join("wado.lock")).unwrap();
+    let gone = tmp.path().join("gone");
+    fs::write(
+        app.join("src/broken.wado"),
+        format!(
+            "use {{ gone }} from \"lib:gone\" with {{ git: \"file://{}\", ref: \"main\" }};\n\
+             test {{ gone(); }}\n",
+            gone.display()
+        ),
+    )
+    .unwrap();
+    wado(&["update"]).failure();
+    assert_eq!(fs::read_to_string(app.join("wado.lock")).unwrap(), before);
+}
+
+/// A build-dependency `wado fetch` cannot fetch fails it.
+#[test]
+fn a_fetch_fails_on_a_generator_it_cannot_fetch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = tmp.path().join("app");
+    let gone = tmp.path().join("gone");
+    write_app(
+        &app,
+        &format!(
+            "[build-dependencies]\n\"lib:gen\" = {{ git = \"file://{}\", ref = \"main\" }}\n",
+            gone.display()
+        ),
+        &printing_hello_of("core:cli"),
+    );
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .arg("fetch")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("build-dependencies"));
+}
+
 /// Run an app that imports `mid` as `specifier`, its manifest ending in
 /// `dependencies`, where `mid` depends on a git package no build has
 /// materialized yet. Answers the directory the run is in, with the app's

@@ -361,6 +361,46 @@ fn an_inline_source_in_a_module_the_entry_reaches_resolves() {
         .stdout(predicates::str::contains("hi from the registry"));
 }
 
+/// A package an inline source reaches from two packages keeps the inline
+/// sources its own modules write, whichever site the build reaches first.
+#[test]
+fn a_package_two_inline_sources_reach_keeps_its_own() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    library(
+        &root.join("x"),
+        "",
+        "pub fn x() -> String {\n    return \"x\";\n}\n",
+    );
+    library(
+        &root.join("c"),
+        "",
+        "use { x } from \"x\" with { path: \"../../x\" };\n\n\
+         pub fn c() -> String {\n    return `c${x()}`;\n}\n",
+    );
+    library(
+        &root.join("d"),
+        "",
+        "use { c } from \"c\" with { path: \"../../c\" };\n\n\
+         pub fn d() -> String {\n    return `d${c()}`;\n}\n",
+    );
+    let script = root.join("script");
+    fs::create_dir_all(&script).unwrap();
+    fs::write(
+        script.join("main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { c } from \"c\" with { path: \"../c\" };\n\
+         use { d } from \"d\" with { path: \"../d\" };\n\n\
+         export fn run() with Stdout {\n    println(`${c()} ${d()}`);\n}\n",
+    )
+    .unwrap();
+    wado_in(&script)
+        .args(["run", "main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("cx dcx"));
+}
+
 /// An inline `path` source names a package by its directory, relative to the
 /// module that writes it, as a `use` of `./` resolves.
 #[test]
@@ -390,6 +430,14 @@ fn an_inline_path_source_resolves_against_the_module_writing_it() {
     .unwrap();
     wado_in(&script)
         .args(["run", "main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "hello from greet / hello from greet",
+        ));
+    // The entry named from another directory writes the same paths.
+    wado_in(root)
+        .args(["run", "script/main.wado"])
         .assert()
         .success()
         .stdout(predicate::str::contains(

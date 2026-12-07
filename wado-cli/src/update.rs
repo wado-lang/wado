@@ -46,23 +46,28 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
 /// member, as `wado build` and `wado test` would, for what only a build reaches
 /// to be recorded as a build records it: a remote file, a package no manifest
 /// declares, a dependency's generator. Under `--locked` the lock is written all
-/// the same and then held to its text before, so the check is the update.
+/// the same and then held to its text before, so the check is the update. An
+/// update that fails leaves the lock as it was: the fresh lock has dropped what
+/// only the builds record again.
 pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
     let scope = LockScope::of_current_dir().await?;
     let lock_path = scope.dir.join(LOCK_FILENAME);
     let before = fs::read_to_string(&lock_path).ok();
     set_graph_access(false, opts.graph.offline);
-    let updated = update(&scope).await;
+    let updated = update(&scope, opts.graph.offline).await;
     set_graph_access(opts.graph.locked, opts.graph.offline);
     let after = fs::read_to_string(&lock_path).ok();
-    if after != before
-        && let Err(e) = lock_at_may_change(&lock_path, "resolving afresh changes it")
-    {
+    let refused = (after != before)
+        .then(|| lock_at_may_change(&lock_path, "resolving afresh changes it").err())
+        .flatten();
+    if updated.is_err() || refused.is_some() {
         match before {
             Some(text) => write_atomic(&lock_path, text.as_bytes())
                 .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?,
             None => remove_if_present(&lock_path).map_err(CliExit::error)?,
         }
+    }
+    if let Some(e) = refused {
         return Err(CliExit::error(e));
     }
     let lock = updated?;
@@ -74,9 +79,25 @@ pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
     Ok(())
 }
 
-/// [`run`]'s update of the lock of `scope`, which it answers.
-async fn update(scope: &LockScope) -> Result<LockFile, CliExit> {
-    let fresh = resolve_lock(scope).await.map_err(CliExit::error)?;
+/// [`run`]'s update of the lock of `scope`, which it answers. Offline, no
+/// version can be listed, so each package the lock pins and a manifest
+/// declares keeps its pin.
+async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
+    let (pinned, generators) = if offline {
+        let lock = RootLock::of(&scope.dir, &Disk);
+        let declared = |pins: Vec<LockedPackage>| -> Vec<LockedPackage> {
+            pins.into_iter().filter(|p| !p.undeclared).collect()
+        };
+        (
+            declared(scope_lock_pins(&scope.dir).map_err(CliExit::error)?),
+            declared(locked_generators(&lock).into_values().collect()),
+        )
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let fresh = resolve_lock(scope, &pinned, &generators)
+        .await
+        .map_err(CliExit::error)?;
     {
         let _held = hold_lock_file(&scope.dir)
             .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
@@ -122,17 +143,24 @@ fn entries(project: &ProjectManifest) -> Result<Vec<PathBuf>, CliExit> {
     Ok(entries)
 }
 
-/// The lock `scope`'s manifests resolve to afresh.
+/// The lock `scope`'s manifests resolve to, keeping what `pinned` and
+/// `generators` pin and resolving the rest afresh.
 ///
 /// # Errors
 ///
 /// What resolving fails with.
-async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
-    let packages = resolve_scope(scope, &[]).await?;
-    // Build-dependencies resolve fresh (empty lock) so a new published version
-    // is picked up, then each is pinned with its integrity digest.
+async fn resolve_lock(
+    scope: &LockScope,
+    pinned: &[LockedPackage],
+    generators: &[LockedPackage],
+) -> Result<LockFile, String> {
+    let packages = resolve_scope(scope, pinned).await?;
+    let generators: IndexMap<String, LockedPackage> = generators
+        .iter()
+        .map(|pin| (pin.id.clone(), pin.clone()))
+        .collect();
     let build_dependencies =
-        pin_build_dependencies(scope, &[], &IndexMap::new(), Generators::All).await?;
+        pin_build_dependencies(scope, &[], &generators, Generators::All).await?;
 
     // No remote pin: only a build knows how far a Kiln probe reads.
     Ok(LockFile {
@@ -290,6 +318,7 @@ fn record_pins(
     let mut added = Vec::new();
     let mut moved = Vec::new();
     let mut remarked = Vec::new();
+    let mut redrawn = Vec::new();
     let held = section.of(&mut file);
     for mut pin in pins {
         let found = held.iter_mut().find(|p| p.id == pin.id);
@@ -322,6 +351,13 @@ fn record_pins(
                 moved.push(pin.clone());
                 *held = pin;
             }
+            // A resolution of the whole scope says what each package depends
+            // on now, whatever pin it keeps.
+            Some(held) if declared.is_some() && held.deps != pin.deps => {
+                held.deps = pin.deps.clone();
+                held.undeclared = pin.undeclared;
+                redrawn.push(pin);
+            }
             Some(held) => {
                 if held.undeclared != pin.undeclared {
                     held.undeclared = pin.undeclared;
@@ -348,6 +384,12 @@ fn record_pins(
             format!(
                 "pinned {:?} again, as a manifest moved past its pin",
                 ids(&moved)
+            )
+        }),
+        (!redrawn.is_empty()).then(|| {
+            format!(
+                "recorded anew what {:?} depend on, as a manifest changed it",
+                ids(&redrawn)
             )
         }),
         (!remarked.is_empty()).then(|| {
@@ -611,7 +653,7 @@ async fn refresh_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), Strin
     };
     let change = format!("it is written afresh ({reason})");
     lock_at_may_change(&path, &change)?;
-    match resolve_lock(&LockScope::at(lock_dir.to_path_buf(), run)?).await {
+    match resolve_lock(&LockScope::at(lock_dir.to_path_buf(), run)?, &[], &[]).await {
         Ok(lock) => {
             write_held(&path, &lock, run, &change)?;
             eprintln!("warning: refreshed {} ({reason})", path.display());
@@ -822,6 +864,37 @@ mod tests {
             err.contains("1.0.0 (sha256:one) while this one took 1.0.0 (sha256:two)"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn a_resolution_of_the_scope_records_what_a_kept_pin_depends_on_now() {
+        let tmp = package_pinning_gale("^1.0.0");
+        let path = tmp.path().join(LOCK_FILENAME);
+        let depending_on = |dep: &str| LockedPackage {
+            deps: vec![dep.to_string()],
+            ..gale_pin("1.0.0", "sha256:one")
+        };
+        let read = vec![depending_on("x@1.0.0")];
+        fs::write(
+            &path,
+            LockFile {
+                packages: read.clone(),
+                ..LockFile::default()
+            }
+            .to_toml(),
+        )
+        .unwrap();
+        record_pins(
+            tmp.path(),
+            &RunCache::new(),
+            Section::Packages,
+            vec![depending_on("x@1.1.0")],
+            &read,
+            Some(&BTreeSet::from([GALE.to_string()])),
+        )
+        .unwrap();
+        let lock: LockFile = fs::read_to_string(&path).unwrap().parse().unwrap();
+        assert_eq!(lock.packages[0].deps, ["x@1.1.0"]);
     }
 
     // After a resolution of the whole scope, a pin it did not reach from the

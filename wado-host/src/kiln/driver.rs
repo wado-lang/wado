@@ -1004,10 +1004,28 @@ pub struct Harvested {
     /// Each `use` of a reached module that may give a package's source inline
     /// ([`wado_compiler::kiln::Harvest::package_uses`]).
     pub package_uses: Vec<PackageUse>,
-    /// The directory a loader identity, such as [`PackageUse::module`], is
-    /// relative to.
+    /// The directory a loader identity other than the entry's, such as
+    /// [`PackageUse::module`], is relative to.
     pub entry_dir: PathBuf,
+    /// The entry's loader identity: the path it was named by, which is not
+    /// relative to [`Self::entry_dir`].
+    pub entry_identity: String,
     pub diagnostics: Vec<Diagnostic>,
+}
+
+impl Harvested {
+    /// The directory of the module whose loader identity is `module`.
+    #[must_use]
+    pub fn module_dir(&self, module: &str) -> PathBuf {
+        if module == self.entry_identity {
+            return self.entry_dir.clone();
+        }
+        self.entry_dir
+            .join(module)
+            .parent()
+            .expect("a module names a file")
+            .to_path_buf()
+    }
 }
 
 /// The inline invocations declared by `entry_source`, the text of `entry_file`
@@ -1092,6 +1110,7 @@ pub async fn harvest_invocations(
         packages: harvest.packages,
         package_uses: harvest.package_uses,
         entry_dir,
+        entry_identity: entry_identity.to_string(),
         diagnostics,
     }
 }

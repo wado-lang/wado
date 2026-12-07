@@ -845,7 +845,8 @@ program.
 - `--offline` fails where the run would reach the network: a registry, a git
   remote, or a remote file. What the lock pins and the cache holds is read as
   usual. A resolution takes each package the lock pins at its pin, listing no
-  other version, and an abbreviated commit is the one the clone holds.
+  other version, and an abbreviated commit is the one the clone holds. So
+  `wado update` keeps each pin a manifest still declares.
 - `--frozen` is `--locked` and `--offline` together.
 
 A run that needs neither succeeds under both, so `--frozen` in CI says that
@@ -972,9 +973,9 @@ The `wado` command edits and reads the manifest and the lock file. `wado update`
 resolves the dependencies afresh and writes `wado.lock`. It then builds each
 entry of each member, every world and every file `wado test` runs, and records
 what those builds reach as any build does. A build of a member after it changes
-nothing in the lock. `wado fetch` downloads what the lock file records,
-resolving what it does not pin as a build does, and records that in the lock as
-a build does. `wado publish` checks the rules in [Publishing](#publishing) and
+nothing in the lock. An update that fails leaves the lock as it was. `wado fetch` downloads what the lock file records, the pins marked `undeclared`
+included, resolving what it does not pin as a build does, and records that in
+the lock as a build does. A dependency or generator it cannot download fails it. `wado publish` checks the rules in [Publishing](#publishing) and
 uploads each publishable world.
 
 These commands create what this chapter describes:

@@ -47,29 +47,40 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
         .await
         .map_err(CliExit::error)?;
 
+    // A pin no manifest declares is one a build reached; the lock keeps it, so
+    // what it pins is fetched too.
+    let undeclared: Vec<LockedPackage> = pinned
+        .iter()
+        .filter(|pin| pin.undeclared && !packages.iter().any(|p| p.id == pin.id))
+        .cloned()
+        .collect();
     fetch_packages(&packages).await.map_err(CliExit::error)?;
+    fetch_packages(&undeclared).await.map_err(CliExit::error)?;
 
     // Build-dependencies are Kiln generators: a registry one published at its
     // package's `core-kiln-generator` world sub-path, pulled into the
-    // generator cache, and a git one checked out with what it depends on. This
-    // is best-effort: the provider still resolves lazily at compile time, so a
-    // build-dependency that cannot be pre-fetched here (offline, missing
-    // registry) is a warning, not a hard failure that would leave the
-    // just-fetched `[dependencies]` orphaned. The `wado.lock` pin is preferred
-    // over a live version listing.
+    // generator cache, and a git one checked out with what it depends on. The
+    // `wado.lock` pin is preferred over a live version listing. What was
+    // fetched is recorded before a generator's failure is reported.
     let locked = locked_generators(&RootLock::of(&scope.dir, &Disk));
-    let generators = match fetch_generators(&scope, &locked).await {
-        Ok(pins) => pins,
-        Err(e) => {
-            eprintln!("warning: skipping build-dependency pre-fetch: {e}");
-            Vec::new()
-        }
-    };
-
-    eprintln!("Fetched {} package(s)", packages.len() + generators.len());
+    let generators = fetch_generators(&scope, &locked).await;
+    let fetched = generators.as_ref().map_or(0, Vec::len);
+    eprintln!(
+        "Fetched {} package(s)",
+        packages.len() + undeclared.len() + fetched
+    );
     let read_generators: Vec<LockedPackage> = locked.into_values().collect();
-    record_fetched(&scope.dir, packages, &pinned, generators, &read_generators)
-        .map_err(CliExit::error)
+    record_fetched(
+        &scope.dir,
+        packages,
+        &pinned,
+        generators.clone().unwrap_or_default(),
+        &read_generators,
+    )
+    .map_err(CliExit::error)?;
+    generators
+        .map(drop)
+        .map_err(|e| CliExit::error(format!("fetching build-dependencies: {e}")))
 }
 
 /// Pull each registry package of `packages` by its digest, and check out each

@@ -638,7 +638,7 @@ async fn acquire_inline_sources(
     };
     let mut by_site = wado_compiler::hashmap::IndexMap::<_, Vec<(String, &PackageUse)>>::default();
     for package_use in &harvested.package_uses {
-        let clause = written_clause(package_use, &harvested.entry_dir);
+        let clause = written_clause(package_use, harvested);
         if !host.acquired_inline(&package_use.site, &clause) {
             by_site
                 .entry(&package_use.site)
@@ -668,7 +668,7 @@ async fn acquire_inline_sources(
         let (clauses, uses): (Vec<String>, Vec<&PackageUse>) = clauses.into_iter().unzip();
         let acquired = inline_index(
             &uses,
-            &harvested.entry_dir,
+            harvested,
             manifest.as_ref(),
             base,
             &lock,
@@ -686,7 +686,7 @@ async fn acquire_inline_sources(
 /// `package_use` as written: its specifier and its `with` clause, whose values
 /// a source dependency's are strings, and for a `path` source the directory of
 /// the module writing it, which the path is relative to.
-fn written_clause(package_use: &PackageUse, entry_dir: &Path) -> String {
+fn written_clause(package_use: &PackageUse, harvested: &Harvested) -> String {
     let use_decl = &package_use.use_decl;
     let mut clause = use_decl.source.value.clone();
     for (key, entry) in use_decl.attributes.iter().flat_map(|a| &a.entries) {
@@ -700,20 +700,10 @@ fn written_clause(package_use: &PackageUse, entry_dir: &Path) -> String {
     {
         clause.push_str(&format!(
             " in {}",
-            writing_dir(package_use, entry_dir).display()
+            harvested.module_dir(&package_use.module).display()
         ));
     }
     clause
-}
-
-/// The directory of the module writing `package_use`, whose loader identity
-/// is relative to `entry_dir`.
-fn writing_dir(package_use: &PackageUse, entry_dir: &Path) -> PathBuf {
-    entry_dir
-        .join(&package_use.module)
-        .parent()
-        .expect("a module names a file")
-        .to_path_buf()
 }
 
 /// What the inline sources among `uses`, imports of the modules of the package
@@ -722,7 +712,7 @@ fn writing_dir(package_use: &PackageUse, entry_dir: &Path) -> PathBuf {
 /// indexed with what it depends on.
 async fn inline_index(
     uses: &[&PackageUse],
-    entry_dir: &Path,
+    harvested: &Harvested,
     manifest: Option<&wado_manifest::Manifest>,
     base_path: &Path,
     lock: &RootLock,
@@ -741,7 +731,7 @@ async fn inline_index(
                 inline.name
             ));
         }
-        let dir = writing_dir(package_use, entry_dir).join(&inline.path);
+        let dir = harvested.module_dir(&package_use.module).join(&inline.path);
         let entry = keyed_lib_entry(&inline.name, None, &dir, files)?;
         bind_once(
             &mut index.resolved,

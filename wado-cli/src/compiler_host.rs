@@ -236,6 +236,19 @@ impl FilesystemCompilerHost {
     /// reaches join it, which holds every package flat.
     fn with_inline(&self, mut index: DependencyIndex) -> DependencyIndex {
         let inline = lock(&self.inline);
+        // Every package first, so a site's resolutions reach its package
+        // whichever site brought the package in; one package is one entry.
+        for InlineAcquired {
+            index: acquired, ..
+        } in inline.values()
+        {
+            for (lib, package) in &acquired.packages {
+                index
+                    .packages
+                    .entry(lib.clone())
+                    .or_insert_with(|| package.clone());
+            }
+        }
         for (
             site,
             InlineAcquired {
@@ -259,7 +272,6 @@ impl FilesystemCompilerHost {
                     },
                 );
             }
-            index.packages.extend(acquired.packages.clone());
         }
         index
     }
