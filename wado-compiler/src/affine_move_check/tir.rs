@@ -13,6 +13,7 @@ use crate::elaborator::sem::types::{DestructuringFallback, FallbackSite};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::place::is_index_accessor;
 use crate::module_source::ModuleSource;
+use crate::name::RefKind;
 use crate::semantics::{Destination, Semantics};
 use crate::tir::{
     CallArg, CaptureSource, FunctionKind, FunctionRef, SourceStmt, TemplateId, TirBlock, TirExpr,
@@ -1059,6 +1060,41 @@ impl<'t> MoveWalker<'_, '_, 't> {
         }
     }
 
+    /// Refuse a by-value `self` copied out of the reference written as the
+    /// call's `receiver`, past a `&mut` at any depth: the call would act on a
+    /// copy where `&mut` names the value itself. A copy out of `&`s alone
+    /// stands, since nothing tells it from the referent, and an affine one is a
+    /// move out of a reference, refused where it is read.
+    fn refuse_self_copied_out_of_mut(&mut self, func: &FunctionRef, receiver: &TirExpr) {
+        let mut written = receiver;
+        while !written.marks().self_out_of_reference {
+            match &written.kind {
+                TirExprKind::Move { expr }
+                | TirExprKind::Cast { expr, .. }
+                | TirExprKind::Unary {
+                    op: TirUnaryOp::Deref,
+                    expr,
+                } => written = expr,
+                _ => return,
+            }
+        }
+        let (kinds, referent) = self.sem().types.reference_path(written.type_id);
+        if self.is_affine(referent) || !kinds.contains(&RefKind::Mut) {
+            return;
+        }
+        let method = func
+            .method_info
+            .as_ref()
+            .expect("a receiver is a method's")
+            .method_name
+            .clone();
+        let receiver = self.type_name(written.type_id);
+        self.report(
+            MoveError::SelfCopiedOutOfMutReference { method, receiver },
+            written.span,
+        );
+    }
+
     /// Whether `ty`, or the type a newtype over it represents, implements
     /// `Drop`: a newtype inherits its base's.
     fn type_implements_drop(&self, ty: TypeId) -> bool {
@@ -1238,12 +1274,6 @@ impl<'t> MoveWalker<'_, '_, 't> {
 
     fn walk_value(&mut self, expr: &'t TirExpr) {
         if let TirExprKind::Move { expr: moved } = &expr.kind {
-            // A by-value `self` read through the reference written as the
-            // receiver: the elaborator refuses it, and it takes nothing.
-            if moved.marks().via_reference {
-                self.walk(moved);
-                return;
-            }
             match self.place(moved) {
                 Some(place) => self.consume(moved, &place),
                 None => {
@@ -1335,6 +1365,9 @@ impl<'t> MoveWalker<'_, '_, 't> {
                     self.visit(&arg.expr);
                 }
                 self.suppress -= u32::from(message);
+                if let Some(receiver) = args.iter().next() {
+                    self.refuse_self_copied_out_of_mut(func, &receiver.expr);
+                }
                 let callee = callee_def(func);
                 let args: Vec<&TirExpr> = args.iter().map(|arg: &CallArg| &arg.expr).collect();
                 self.store_through_call(callee, &args);
@@ -1417,9 +1450,16 @@ impl<'t> MoveWalker<'_, '_, 't> {
                     self.visit(arg);
                 }
             }
-            TirExprKind::StructLiteral { fields, .. } => {
+            TirExprKind::StructLiteral { fields, spread, .. } => {
                 for field in fields {
                     self.visit(&field.value);
+                }
+                // What the literal does not list is read out of `..base`.
+                if let Some(spread) = spread
+                    && self.type_implements_drop(expr.type_id)
+                {
+                    let type_name = self.type_name(expr.type_id);
+                    self.report(MoveError::DropSpread { type_name }, *spread);
                 }
             }
             TirExprKind::VariantConstruct { payload, .. } => {

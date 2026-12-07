@@ -4325,23 +4325,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Some((open, inst))
     }
 
-    /// Refuse a `..base` of a type implementing `Drop`: its `drop` relies on
-    /// the fields the value was built with.
-    fn refuse_drop_spread(&self, base: TypeId, span: Span) {
-        let drop = self
-            .tysys
-            .type_table
-            .borrow()
-            .compiler_trait_fq(CompilerItem::Drop);
-        if self
-            .tysys
-            .type_implements_trait(&self.annotate_ctx, base, &drop)
-        {
-            let type_name = self.tysys.type_table.borrow().name(base);
-            let _ = self.emit(TypeError::DropSpread { type_name, span });
-        }
-    }
-
     pub(super) fn resolve_struct_literal(
         &mut self,
         struct_lit: &ast::StructLiteralExpr,
@@ -4847,7 +4830,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let (Some(base_ty), Some(spread)) = (spread_base_type, named_spread) {
             self.typecheck(base_ty, struct_type, spread.span);
             self.record_widening(spread.expr.id(), base_ty, struct_type);
-            self.refuse_drop_spread(struct_type, spread.expr.span());
         }
 
         // Reify rebuilds the `StructLiteral` (`reify_struct_literal`)

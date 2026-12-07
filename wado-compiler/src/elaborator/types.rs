@@ -950,25 +950,6 @@ pub enum TypeError {
         span: Span,
     },
 
-    /// `..base` over a type implementing `Drop`.
-    DropSpread {
-        type_name: String,
-        span: Span,
-    },
-    /// A by-value `self` read out of the reference the receiver is, where the
-    /// referent is affine: the read would be a second owner.
-    SelfMovedOutOfReference {
-        type_name: String,
-        span: Span,
-    },
-    /// A by-value `self` read out of a reference with a `&mut` on its path,
-    /// where the referent copies: the call would act on a copy, where `&mut`
-    /// names the value itself.
-    SelfCopiedOutOfMutReference {
-        method: String,
-        receiver: String,
-        span: Span,
-    },
     /// The receiver of a qualified call spells its own mode, and the spelled
     /// mode disagrees with the method's `self` parameter. Passing a value
     /// where the method takes `&mut self` would mutate a copy and silently
@@ -2425,30 +2406,6 @@ impl TypeError {
                 Code::ReceiverMismatch,
                 format!(
                     "'{trait_name}::{method}' takes the receiver as its first argument, e.g. '{trait_name}::{method}(&value)'"
-                ),
-                *span,
-            ),
-            TypeError::DropSpread { type_name, span } => (
-                Code::TypeMismatch,
-                format!(
-                    "`{type_name}` implements `Drop`, so `..base` cannot take fields from it: its `drop` relies on the fields it was built with"
-                ),
-                *span,
-            ),
-            TypeError::SelfMovedOutOfReference { type_name, span } => (
-                Code::TypeMismatch,
-                format!("cannot move affine type `{type_name}` out of a reference"),
-                *span,
-            ),
-            TypeError::SelfCopiedOutOfMutReference {
-                method,
-                receiver,
-                span,
-            } => (
-                Code::ReceiverMismatch,
-                format!(
-                    "`{method}` takes `self` by value, and the receiver is `{receiver}`; \
-                     write `*` to copy what it points to"
                 ),
                 *span,
             ),

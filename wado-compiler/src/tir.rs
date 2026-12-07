@@ -996,6 +996,7 @@ impl MarkCell {
     const BOUND_HELD: u8 = Self::BOUND_WHOLE | Self::BOUND_THROUGH;
     const BOUND: u8 = Self::BOUND_WHOLE | Self::BOUND_THROUGH;
     const VIA_REFERENCE: u8 = 64;
+    const SELF_OUT_OF_REFERENCE: u8 = 128;
 
     fn unpack(bits: u8) -> ExprMarks {
         ExprMarks {
@@ -1004,6 +1005,7 @@ impl MarkCell {
             written: bits & Self::WRITTEN != 0,
             extended: bits & Self::EXTENDED != 0,
             via_reference: bits & Self::VIA_REFERENCE != 0,
+            self_out_of_reference: bits & Self::SELF_OUT_OF_REFERENCE != 0,
             bound: match bits & Self::BOUND {
                 0 => None,
                 Self::BOUND_WHOLE => Some(Bound::Whole),
@@ -1021,6 +1023,7 @@ impl MarkCell {
             (marks.written, Self::WRITTEN),
             (marks.extended, Self::EXTENDED),
             (marks.via_reference, Self::VIA_REFERENCE),
+            (marks.self_out_of_reference, Self::SELF_OUT_OF_REFERENCE),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1086,6 +1089,9 @@ pub struct ExprMarks {
     /// A place the source reaches through a reference it writes, `&mut *r` or
     /// `(&mut t).f()`, read as the place itself: a `&mut` there is reborrowed.
     pub via_reference: bool,
+    /// A method's by-value `self`, read out of the reference the source wrote
+    /// as its receiver: what the receiver refers to, not a `*` the source wrote.
+    pub self_out_of_reference: bool,
     /// The value of a `let`, whichever statement it reifies to: the temporaries
     /// it borrows live as long as the `let`'s scope.
     pub bound: Option<Bound>,
@@ -1457,6 +1463,9 @@ pub enum TirExprKind {
         struct_type: TypeId,
         struct_name: String,
         fields: Vec<TirStructField>,
+        /// Where the source wrote `..base`, which the omitted fields are read
+        /// out of.
+        spread: Option<Span>,
     },
     TupleLiteral {
         elements: Vec<TirExpr>,

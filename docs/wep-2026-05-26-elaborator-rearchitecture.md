@@ -1076,10 +1076,13 @@ The steps, in order:
     alike. A pattern's destructured
     type is its node's type, and a falling-back destructuring assignment is
     found by its span.
-  - A rule that reads only a call's dispatch or a literal's shape is the
-    elaborator's, reported where it resolves them, in the same words: a
-    by-value `self` read out of a reference, and `..base` of a type that
-    implements `Drop`.
+  - What the AST walk read off a call's dispatch or a literal's shape is in
+    the TIR. A struct literal keeps where `..base` was written. A by-value
+    `self` read out of the reference written as the receiver keeps that
+    receiver whole, one `*` per reference layer and a cast per newtype over
+    one, and marks it `self_out_of_reference`, so the check names the type
+    the source wrote. An affine `self` read that way is a move out of a
+    reference like any other.
   - A contracted function is read as its clauses, then its `unchecked` twin's
     body, the twin's parameters standing for the wrapper's. A loop whose
     condition is always true is reified as a plain `loop`, so a path past it

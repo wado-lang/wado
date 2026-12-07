@@ -504,6 +504,7 @@ pub trait TirMutVisitor {
                 struct_type,
                 struct_name: _,
                 fields,
+                spread: _,
             } => {
                 self.visit_type_id(struct_type);
                 for field in fields {

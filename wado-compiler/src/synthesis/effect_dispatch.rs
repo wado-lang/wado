@@ -1726,6 +1726,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
                 struct_type: plan.struct_type_id,
                 struct_name: dispatch_struct_name(&label),
                 fields: struct_fields,
+                spread: None,
             },
             plan.struct_type_id,
             span,

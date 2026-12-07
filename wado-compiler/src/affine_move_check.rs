@@ -32,6 +32,9 @@ enum MoveError {
     /// An affine value read by value through a reference, which leaves it with
     /// its owner: the read would be a second owner.
     MoveOutOfReference { type_name: String },
+    /// A by-value `self` copied out of a reference with a `&mut` on its path:
+    /// the call would act on a copy, where `&mut` names the value itself.
+    SelfCopiedOutOfMutReference { method: String, receiver: String },
     /// A closure body moving a binding it captured, by reference.
     CapturedMove { name: String },
     /// A guard moving a binding of its arm, which it sees by reference.
@@ -56,6 +59,8 @@ enum MoveError {
     DropOnCopyable { type_name: String },
     /// A field moved out of a value whose type implements `Drop`.
     DropPartialMove { type_name: String },
+    /// `..base` over a type implementing `Drop`.
+    DropSpread { type_name: String },
     /// The `self` of a `Drop::drop` body moved as a whole.
     DropSelfMove { type_name: String },
     /// A value read after a local it refers into moved, dropped, went to a
@@ -88,6 +93,13 @@ impl From<AffineMoveError> for Diagnostic {
             MoveError::MoveOutOfReference { type_name } => (
                 Code::TypeMismatch,
                 format!("cannot move affine type `{type_name}` out of a reference"),
+            ),
+            MoveError::SelfCopiedOutOfMutReference { method, receiver } => (
+                Code::ReceiverMismatch,
+                format!(
+                    "`{method}` takes `self` by value, and the receiver is `{receiver}`; \
+                     write `*` to copy what it points to"
+                ),
             ),
             MoveError::CapturedMove { name } => (
                 Code::TypeMismatch,
@@ -136,6 +148,12 @@ impl From<AffineMoveError> for Diagnostic {
                 Code::TypeMismatch,
                 format!(
                     "`{type_name}` implements `Drop`, so no field moves out of it: its `drop` relies on the fields it was built with"
+                ),
+            ),
+            MoveError::DropSpread { type_name } => (
+                Code::TypeMismatch,
+                format!(
+                    "`{type_name}` implements `Drop`, so `..base` cannot take fields from it: its `drop` relies on the fields it was built with"
                 ),
             ),
             MoveError::DropSelfMove { type_name } => (

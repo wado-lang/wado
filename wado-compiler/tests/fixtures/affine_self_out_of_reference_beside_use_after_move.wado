@@ -1,0 +1,28 @@
+// A by-value `self` read out of a reference is a move error like the rest, so
+// a use after a move elsewhere in the program is reported beside it.
+
+affine struct Tok {
+    s: Stream<u8>,
+}
+
+impl Tok {
+    fn take(self) -> i32 {
+        builtin::drop(self);
+        return 1;
+    }
+}
+
+fn through(r: &Tok) -> i32 {
+    return r.take();
+}
+
+fn twice(t: Tok) -> i32 {
+    let u = t;
+    builtin::drop(u);
+    return t.take();
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":16:12: analysis error: cannot move affine type `Tok` out of a reference", "compile_errors_contains": ["affine value `t` used after it was moved (moved at 20:13)"]}

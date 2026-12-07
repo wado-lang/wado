@@ -2559,6 +2559,7 @@ impl FunctionTranslator<'_, '_> {
                 struct_type,
                 struct_name,
                 fields,
+                spread: _,
             } => ExprKind::StructLiteral {
                 struct_type: *struct_type,
                 struct_name: struct_name.clone(),

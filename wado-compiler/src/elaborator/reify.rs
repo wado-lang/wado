@@ -5257,6 +5257,7 @@ impl<'a> Reify<'a> {
                 struct_type: template_ty,
                 struct_name,
                 fields,
+                spread: None,
             },
             template_ty,
             span,
@@ -5367,6 +5368,7 @@ impl<'a> Reify<'a> {
                 struct_type,
                 struct_name: mangled_name,
                 fields,
+                spread: None,
             },
             struct_type,
             range.span,
@@ -5620,6 +5622,7 @@ impl<'a> Reify<'a> {
                 struct_type,
                 struct_name: mangled_struct_name,
                 fields,
+                spread: struct_lit.spreads.first().map(|spread| spread.expr.span()),
             },
             struct_type,
             struct_lit.span,
@@ -7416,6 +7419,7 @@ impl<'a> Reify<'a> {
                     struct_type,
                     struct_name,
                     fields,
+                    spread: None,
                 },
                 struct_type,
                 struct_lit.span,
@@ -7492,6 +7496,7 @@ impl<'a> Reify<'a> {
                 struct_type,
                 struct_name,
                 fields,
+                spread: None,
             },
             struct_type,
             struct_lit.span,
@@ -8678,17 +8683,28 @@ impl<'a> Reify<'a> {
             receiver
         };
 
+        let written_receiver = dispatch.self_out_of_reference.then(|| raw_receiver.clone());
         let raw_receiver = if dispatch.through_referent {
             wrapped_reference(raw_receiver, &self.tysys.type_table.borrow())
         } else {
             raw_receiver
         };
-        let adjusted_receiver = self.adjust_receiver_for(
+        let mut adjusted_receiver = self.adjust_receiver_for(
             raw_receiver,
             dispatch.self_kind,
             &dispatch.function_ref,
             ctx,
         );
+        // The receiver as written, every layer kept, so the move check reads
+        // what `self` is read out of.
+        if let Some(written) = written_receiver {
+            written.mark(|marks| marks.self_out_of_reference = true);
+            adjusted_receiver = read_out_of(
+                written,
+                adjusted_receiver.type_id,
+                &self.tysys.type_table.borrow(),
+            );
+        }
 
         // Monomorphization queues instances off exactly what annotate resolved;
         // `monomorph_info.method_type_args` is zeroed for a blanket-impl turbofish.
@@ -10913,6 +10929,38 @@ fn adjust_receiver_for_self_kind(
         return deref_to_layers(receiver, held, &tt);
     }
     to_layers_of(deref_to_layers(receiver, held - 1, &tt), target, &tt)
+}
+
+/// `written` read down to the `target` it refers to, a `*` for each reference
+/// layer and a cast for each newtype over one, folding none away.
+fn read_out_of(mut written: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
+    while written.type_id != target {
+        let span = written.span;
+        let (kind, type_id) = match type_table.ref_pointee(written.type_id) {
+            Some(pointee) => (
+                TirExprKind::Unary {
+                    op: TirUnaryOp::Deref,
+                    expr: Box::new(written),
+                },
+                pointee,
+            ),
+            None => {
+                let ResolvedType::Newtype { base_type, .. } = *type_table.get(written.type_id)
+                else {
+                    unreachable!("a receiver reaches `self` through references and newtypes");
+                };
+                (
+                    TirExprKind::Cast {
+                        expr: Box::new(written),
+                        target_type: base_type,
+                    },
+                    base_type,
+                )
+            }
+        };
+        written = TirExpr::new(kind, type_id, span);
+    }
+    written
 }
 
 /// `receiver` as the receiver of `func`: read through its cells to the `&mut`

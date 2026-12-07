@@ -69,6 +69,9 @@ pub(crate) struct MethodDispatch {
     /// transfers ownership of the receiver. The resource move check reads this
     /// to flag a use of the receiver binding after a consuming call.
     pub(crate) consumes_self: bool,
+    /// The method takes `self` by value and the receiver is a reference to it,
+    /// so the call reads `self` out of that reference.
+    pub(crate) self_out_of_reference: bool,
     /// The pending selection this call waits on, whose dispatch the body's
     /// sweep writes over `method_def` and `function_ref`.
     pub(crate) selection: Option<usize>,

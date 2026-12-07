@@ -659,6 +659,7 @@ pub fn struct_literal<S: Into<String>>(
             struct_type,
             struct_name: name.into(),
             fields,
+            spread: None,
         },
         struct_type,
         synth_span(),
