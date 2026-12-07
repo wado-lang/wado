@@ -84,11 +84,51 @@ pub affine struct ExpertsOnHost {
     held: List<HostExperts>,
     at: HashMap<HeldAt, i32>,
     workers: List<Responder>,
+    /// The layer whose host step answered its slots without reading its
+    /// picks, which the backend reads for it into `seen`, each with its layer.
+    unread: Option<HostLayer>,
+    seen: List<[HostLayer, List<i64>]>,
 }
 
 impl ExpertsOnHost {
     pub fn new() -> ExpertsOnHost {
-        return ExpertsOnHost { held: [], at: HashMap::new(), workers: [] };
+        return ExpertsOnHost { held: [], at: HashMap::new(), workers: [], unread: null, seen: [] };
+    }
+
+    /// `layer`'s host step answered its slots without reading its picks.
+    pub fn unread(&mut self, layer: HostLayer)
+        contract self.unread matches { null }
+    {
+        self.unread = Option::Some(layer);
+    }
+
+    /// Whether `layer`'s picks are for the backend to read.
+    pub fn awaits(&self, layer: HostLayer) -> bool {
+        return self.unread == Option::Some(layer);
+    }
+
+    /// The backend read `picks`, `layer`'s.
+    pub fn seen(&mut self, layer: HostLayer, picks: &List<i64>) {
+        if self.awaits(layer) {
+            self.seen.push([layer, *picks]);
+            self.unread = null;
+        }
+    }
+
+    /// The picks `seen` kept of the layers `mine` names, oldest first, each
+    /// with its layer; it keeps them no longer.
+    pub fn taken_seen(&mut self, mine: fn(HostLayer) -> bool) -> List<[HostLayer, List<i64>]> {
+        let mut taken: List<[HostLayer, List<i64>]> = [];
+        let mut kept: List<[HostLayer, List<i64>]> = [];
+        for let entry of self.seen {
+            if mine(entry.0) {
+                taken.push(entry);
+            } else {
+                kept.push(entry);
+            }
+        }
+        self.seen = kept;
+        return taken;
     }
 
     /// Computes the experts on `count` workers from here on, each holding its
@@ -136,7 +176,9 @@ impl ExpertsOnHost {
 
     /// Each pick's output, `picks[i]` the expert for `rows[i]`, of `layer`:
     /// `up_at` and `down_at` its projections' places, as [`expert_row`]
-    /// computes it.
+    /// computes it. Each worker computes its rows of `up`'s SwiGLU, then of
+    /// `down`, and their answers join in order, so the outputs are one core's
+    /// whatever the workers.
     pub fn outputs(
         &self,
         layer: HostLayer,
@@ -147,68 +189,32 @@ impl ExpertsOnHost {
         experts: &Experts,
         rows: &List<List<f32>>,
         picks: &List<i32>,
-    ) -> List<List<f32>> with Responder {
-        return self.finished(self.started(layer, up_at, down_at, up_shape, down_shape, experts, rows, picks));
-    }
-
-    /// [`Self::outputs`] begun: what the host holds whole is computed here,
-    /// and the workers given their first round, so that the host does other
-    /// work while they compute it. Each worker computes its rows of `up`'s
-    /// SwiGLU, then of `down`, and their answers join in order, so the outputs
-    /// are one core's whatever the workers.
-    pub fn started(
-        &self,
-        layer: HostLayer,
-        up_at: &ProjectionPlaces,
-        down_at: &ProjectionPlaces,
-        up_shape: ProjectionShape,
-        down_shape: ProjectionShape,
-        experts: &Experts,
-        rows: &List<List<f32>>,
-        picks: &List<i32>,
-    ) -> Underway with Responder
+    ) -> List<List<f32>> with Responder
         contract rows.len() == picks.len()
     {
-        let mut underway = Underway {
-            layer,
-            down_at: *down_at,
-            up_shape,
-            down_shape,
-            experts: *experts,
-            picks: *picks,
-            first_round: [],
-            done: [],
-        };
         if picks.is_empty() {
-            return underway;
+            return [];
         }
         if self.holds_whole() {
             let up = self.projection(up_at, up_shape, layer);
             let down = self.projection(down_at, down_shape, layer);
-            underway.done = (0..<picks.len()).into_iter().map(|i| expert_row(&up, &down, picks[i], &rows[i], experts)).collect();
-            return underway;
+            return (0..<picks.len()).into_iter().map(|i| expert_row(&up, &down, picks[i], &rows[i], experts)).collect();
         }
         let width = rows[0].len();
         let mut values = LinearArray::<u8>::filled(4 * width * rows.len(), 0);
         for let [i, row] of rows.into_iter().enumerate() {
             values.copy_from(4 * width * i, &LinearArray::from_slice(row).cast::<u8>(), 0, 4 * width);
         }
-        underway.first_round = self.sent(Stage::Gated, layer, up_at, up_shape, experts, values, width, picks);
-        return underway;
-    }
-
-    /// The outputs of what `underway` began.
-    pub fn finished(&self, underway: Underway) -> List<List<f32>> with Responder {
-        let Underway { layer, down_at, up_shape, down_shape, experts, picks, first_round, done } = underway;
-        if first_round.is_empty() {
-            return done;
-        }
-        let inner = self.gathered(first_round, Stage::Gated, up_shape, picks.len());
+        let first = self.sent(Stage::Gated, layer, up_at, up_shape, experts, values, width, picks);
+        let inner = self.gathered(first, Stage::Gated, up_shape, picks.len());
         let inner_width = up_shape.rows / 2;
-        let down = self.sent(Stage::Down, layer, &down_at, down_shape, &experts, inner, inner_width, &picks);
+        let down = self.sent(Stage::Down, layer, down_at, down_shape, experts, inner, inner_width, picks);
         let out = self.gathered(down, Stage::Down, down_shape, picks.len());
         let hidden = down_shape.rows;
-        return (0..<picks.len()).into_iter().map(|i| out.to_list_of::<f32>(4 * hidden * i, 4 * hidden * (i + 1))).collect();
+        return (0..<picks.len())
+            .into_iter()
+            .map(|i| out.to_list_of::<f32>(4 * hidden * i, 4 * hidden * (i + 1)))
+            .collect();
     }
 
     /// Each worker asked for its values of `stage` for each of the rows of
@@ -327,19 +333,6 @@ pub struct HostProjection {
     pub zero_points: Option<&LinearArray64<u8>>,
     pub kind: ElementKind,
     pub shape: ProjectionShape,
-}
-
-/// A layer's picks [`ExpertsOnHost::started`] began: the workers' first round
-/// asked, or, where the host holds every expert whole, the outputs.
-pub affine struct Underway {
-    layer: HostLayer,
-    down_at: ProjectionPlaces,
-    up_shape: ProjectionShape,
-    down_shape: ProjectionShape,
-    experts: Experts,
-    picks: List<i32>,
-    first_round: List<AsyncCall<Result<Message, RequestError>>>,
-    done: List<List<f32>>,
 }
 
 /// Expert `expert`'s output for the row `x`, of the hidden width: `up`'s
@@ -557,13 +550,60 @@ fn quantize(values: &LinearArray<u8>, from: i32, width: i32, into: &mut LinearAr
         unchecked into.store_at::<f32>(at + BLOCK * blocks + 16 * blocks + 4 * b, scale);
         let steps = f32x4::splat(scale);
         let q = |k: i32| rounded(v(k) / steps);
-        let [q0, q1, q2, q3, q4, q5, q6, q7] = [q(0), q(1), q(2), q(3), q(4), q(5), q(6), q(7)];
+        let [q0, q1, q2, q3, q4, q5, q6, q7] = [
+            q(0),
+            q(1),
+            q(2),
+            q(3),
+            q(4),
+            q(5),
+            q(6),
+            q(7),
+        ];
         let low = (q0 as i16x8).narrow_i32x4_s(&(q1 as i16x8)) as i8x16;
         let low = low.narrow_i16x8_s(&((q2 as i16x8).narrow_i32x4_s(&(q3 as i16x8)) as i8x16));
         let high = (q4 as i16x8).narrow_i32x4_s(&(q5 as i16x8)) as i8x16;
         let high = high.narrow_i16x8_s(&((q6 as i16x8).narrow_i32x4_s(&(q7 as i16x8)) as i8x16));
-        let evens = builtin::i8x16_shuffle(0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, low as v128, high as v128);
-        let odds = builtin::i8x16_shuffle(1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, low as v128, high as v128);
+        let evens = builtin::i8x16_shuffle(
+            0,
+            2,
+            4,
+            6,
+            8,
+            10,
+            12,
+            14,
+            16,
+            18,
+            20,
+            22,
+            24,
+            26,
+            28,
+            30,
+            low as v128,
+            high as v128,
+        );
+        let odds = builtin::i8x16_shuffle(
+            1,
+            3,
+            5,
+            7,
+            9,
+            11,
+            13,
+            15,
+            17,
+            19,
+            21,
+            23,
+            25,
+            27,
+            29,
+            31,
+            low as v128,
+            high as v128,
+        );
         unchecked into.store_at::<v128>(at + BLOCK * b, evens);
         unchecked into.store_at::<v128>(at + BLOCK * b + BLOB, odds);
         let sums = q0 + q1 + q2 + q3 + q4 + q5 + q6 + q7;
@@ -576,7 +616,7 @@ fn quantize(values: &LinearArray<u8>, from: i32, width: i32, into: &mut LinearAr
 /// `f32::round` rounds.
 fn rounded(x: f32x4) -> i32x4 {
     let whole = x.trunc();
-    let away = ((x as i32x4 & i32x4::splat(i32::MIN)) | (f32x4::splat(1.0) as i32x4)) as f32x4;
+    let away = (x as i32x4 & i32x4::splat(i32::MIN) | f32x4::splat(1.0) as i32x4) as f32x4;
     let half = (x - whole).abs().ge(&f32x4::splat(0.5));
     return i32x4::trunc_sat_f32x4_s(whole + away.bitselect(&half, &f32x4::splat(0.0)));
 }
@@ -714,6 +754,16 @@ fn zero_point(p: &HostProjection, row: i64, b: i32) -> i32 {
 test "a quantized lane rounds half away from zero, as f32::round does" {
     let ties = rounded([0.5, -0.5, 2.5, -126.5] as f32x4);
     let others = rounded([0.49999997, -1.25, 126.75, 0.0] as f32x4);
-    assert [ties.extract_lane(0), ties.extract_lane(1), ties.extract_lane(2), ties.extract_lane(3)] == [1, -1, 3, -127];
-    assert [others.extract_lane(0), others.extract_lane(1), others.extract_lane(2), others.extract_lane(3)] == [0, -1, 127, 0];
+    assert [
+        ties.extract_lane(0),
+        ties.extract_lane(1),
+        ties.extract_lane(2),
+        ties.extract_lane(3),
+    ] == [1, -1, 3, -127];
+    assert [
+        others.extract_lane(0),
+        others.extract_lane(1),
+        others.extract_lane(2),
+        others.extract_lane(3),
+    ] == [0, -1, 127, 0];
 }

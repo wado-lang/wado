@@ -6,6 +6,7 @@
 
 use { println, Stdout } from "core:cli";
 use { Responder } from "core:message";
+use { Worker } from "core:worker";
 use {
     Webgpu,
     Gpu,
@@ -89,7 +90,7 @@ use merged from "../models/tiny-gpt2/merged/model.onnx"
         },
     };
 
-export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuQuerySet, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuQuerySet, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let Some(mut gpu) = WebGpuBackend::new() else {
         println("no WebGPU adapter");
         return;
@@ -444,6 +445,38 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
                     cpu,
                     &resident[k],
                 ))}`,
+            );
+        }
+    }
+
+    // Workers hold the experts' rows, so a step fills only the slots no expert
+    // holds: once every one does, a step of one token answers its slots
+    // without reading its picks, which the backend reads once the products
+    // are queued. The last run loops a step of one token over full pools.
+    let mut spread_runs = cases::STACKED_RUNS;
+    spread_runs.push([1, 2]);
+    let Some(mut spread) = WebGpuBackend::new() else {
+        unreachable();
+    };
+    spread.spread_experts_over(2);
+    for let stacking of cases::STACKINGS {
+        let [resident, _] = cases::stacked_runs(cpu, 8, stacking, spread_runs);
+        let [_, alone] = cases::stacked_runs(&mut gpu, 5, stacking, spread_runs);
+        let [runs, counts] = cases::stacked_runs(&mut spread, 5, stacking, spread_runs);
+        assert counts.picked == alone.picked, "a pick read after its step answered is counted all the same";
+        assert counts.hosted > 0, "workers compute the experts the pools lack";
+        for let [k, ran] of runs.into_iter().enumerate() {
+            let fetched = typed::<WebGpuBackend, f32, Untyped>(&spread, &ran);
+            let kind = if spread_runs[k].0 == 1 { "hosted" } else { "fetched" };
+            println(
+                `experts ${kind} by workers ${stacking}, run ${k} ${apart(
+                    &mut spread,
+                    &fetched,
+                    &typed::<Cpu, f32, Untyped>(
+                        cpu,
+                        &resident[k],
+                    ),
+                )}`,
             );
         }
     }

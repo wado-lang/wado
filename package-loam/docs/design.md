@@ -383,8 +383,15 @@ of its layers'.
 The host step of a layer reads its picks back, and loads each picked expert the
 pool does not hold into a slot the eviction order gives up, among those the
 layer does not need. Each backend writes a slot in place, as it laid the weight
-out. It gives the layer each distinct expert it picked and the slot holding it,
-and the layer runs those experts alone.
+out. It gives the layer each expert's slot. Where the layer runs each expert
+rather than each pick, it also gives the distinct experts picked, and the layer
+runs those alone.
+
+Where workers compute the experts the pool lacks and every slot holds one, a
+step of one token writes nothing. It then answers each expert's slot without
+reading its picks. The products look their slots up on the device, and the
+backend reads the picks once it has queued them. `HeldExperts::settled` counts
+them from there.
 
 #### The plan at load
 

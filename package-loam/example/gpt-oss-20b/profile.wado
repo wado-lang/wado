@@ -58,7 +58,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, MonotonicClock, Web
     let ids = &generate[0].ids;
     model.continued(ids, steps);
     let read_before = read_nanoseconds();
-    let before = *model.experts().counts();
+    let before = model.expert_counts();
     let g = model.backend_mut();
     let [dispatched, read_back, grouped, replayed] = [
         g.dispatches(),
@@ -74,7 +74,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens, MonotonicClock, Web
         `  ${backend.dispatches() - dispatched} dispatches, ${backend.read_backs() - read_back} read backs, ${backend.bind_groups() - grouped} bind groups made, ${backend.replays() - replayed} replays`,
     );
     let read = (read_nanoseconds() - read_before) as i64;
-    let after = model.experts().counts();
+    let after = model.expert_counts();
     let loaded = after.loaded_bytes - before.loaded_bytes;
     let [picked, hosted] = [after.picked - before.picked, after.hosted - before.hosted];
     println(

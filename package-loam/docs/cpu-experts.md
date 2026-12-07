@@ -139,9 +139,11 @@ trip per layer.
    write that evicts one is paid again each time the evicted one returns. A
    slot no expert holds yet is written all the same: it costs one read, once.
 3. One layer. The host step answers slot -1 for an expert the pools lack.
-   WebGPU's `Graph::expert_mixture` reads the layer's input rows and the
-   picks' weights back, queues the held experts' products, computes the rest
-   on the host while the device runs them, and adds them.
+   WebGPU's `Graph::expert_mixture` copies the picks, the layer's input rows
+   and the picks' weights out, then queues every pick's products, which look
+   their slots up on the device and leave a pick of slot -1 zero. It waits for
+   the copy alone, computes those picks on the host while the device runs the
+   products, and adds them.
 4. The kernel. It is Wado on `core:simd`, in `cpu_experts.wado`; `Cpu` stays
    the reference and keeps its speed. Activations are quantized to i8 per
    block of 32, once per row for every worker, which `relaxed_dot` multiplies

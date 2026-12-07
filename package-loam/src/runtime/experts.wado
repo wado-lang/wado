@@ -155,8 +155,13 @@ pub fn runs_by_picks<affine G: Graph>(
     routing: &Routing<G>,
     experts: &Experts,
 ) -> bool with _ {
-    let picks = g.extents_of(rows)[0] * experts.k;
-    return 0 < picks < g.extents_of(&routing.gates)[1];
+    return runs_picks(g.extents_of(rows)[0] * experts.k, g.extents_of(&routing.gates)[1]);
+}
+
+/// Whether a mixture runs its `picks` one by one, rather than each of the
+/// `pool`'s experts: [`runs_by_picks`] by the counts.
+internal fn runs_picks(picks: i32, pool: i32) -> bool {
+    return 0 < picks < pool;
 }
 
 /// A layer's routing: each token's weight for each expert, zero where it does
@@ -168,12 +173,13 @@ pub struct Routing<affine G: Graph> {
     pub weights: G::Tensor<f32, [Tokens, ExpertPicks]>,
 }
 
-/// Where the pools hold the experts of one layer: each expert's slot, the
-/// experts the tokens pick in the order they run, and how many of them run.
+/// Where the pools hold the experts of one layer: each expert's slot, and,
+/// where a mixture runs each expert rather than each pick, the experts the
+/// tokens pick in the order they run and how many of them run.
 pub struct Held<affine G: Graph> {
     pub slots: G::Tensor<i64, [Pool, One]>,
-    pub order: G::Tensor<i64, [Pool, One]>,
-    pub count: G::Tensor<i64, []>,
+    pub order: Option<G::Tensor<i64, [Pool, One]>>,
+    pub count: Option<G::Tensor<i64, []>>,
 }
 
 impl<affine G: Graph> Held<G> {
@@ -199,9 +205,21 @@ fn held_experts<affine G: Graph>(
     let column: List<i32> = [pool, 1];
     if slots == pool {
         let order: G::Tensor<i64, [Pool, One]> = g.iota(column, 0);
-        return Held { slots: order, order, count: scalar(g, pool as i64) };
+        return Held {
+            slots: order,
+            order: Option::Some(order),
+            count: Option::Some(scalar(g, pool as i64)),
+        };
     }
     assert pool < slots, "shared pools hold one layer's experts and more";
+    let picked = runs_by_picks(g, rows, routing, experts);
+    let mut answers: List<[ElementKind, List<i32>]> = [
+        [ElementKind::I64, column],
+    ];
+    if !picked {
+        answers.push([ElementKind::I64, column]);
+        answers.push([ElementKind::I64, []]);
+    }
     let fetched = g.fetched(
         experts.step,
         &[
@@ -209,16 +227,16 @@ fn held_experts<affine G: Graph>(
             Any::F32(g.relabeled::<f32, [Picked, Hidden], Untyped>(rows)),
             Any::F32(g.relabeled::<f32, [Tokens, ExpertPicks], Untyped>(&routing.weights)),
         ],
-        &[
-            [ElementKind::I64, column],
-            [ElementKind::I64, column],
-            [ElementKind::I64, []],
-        ],
+        &answers,
     );
+    let held = typed::<G, i64, [Pool, One]>(g, &fetched[0]);
+    if picked {
+        return Held { slots: held, order: null, count: null };
+    }
     return Held {
-        slots: typed::<G, i64, [Pool, One]>(g, &fetched[0]),
-        order: typed::<G, i64, [Pool, One]>(g, &fetched[1]),
-        count: typed::<G, i64, []>(g, &fetched[2]),
+        slots: held,
+        order: Option::Some(typed::<G, i64, [Pool, One]>(g, &fetched[1])),
+        count: Option::Some(typed::<G, i64, []>(g, &fetched[2])),
     };
 }
 
@@ -284,8 +302,11 @@ fn by_experts<affine G: Graph, E: Float>(
     let plane = g.extents_of(rows);
     let columns: G::Tensor<f32, [Pool, Picked]> = g.transpose(gates, [1, 0]);
     let zero = full::<G, f32, [Picked, Hidden]>(g, 0.0, plane);
-    return summed(g, &held.count, &zero, |run| {
-        let expert: G::Tensor<i64, [One]> = g.reshape(&rows_at::<G, i64, Pool, One, One>(g, &held.order, run), [1]);
+    let [Some(count), Some(order)] = [held.count, held.order] else {
+        panic("a mixture run by experts holds their order");
+    };
+    return summed(g, &count, &zero, |run| {
+        let expert: G::Tensor<i64, [One]> = g.reshape(&rows_at::<G, i64, Pool, One, One>(g, &order, run), [1]);
         let out = expert_output(g, ffn, &held.slot_of(g, &expert), rows, experts);
         let column = rows_at::<G, f32, Pool, Picked, One>(g, &columns, &expert);
         let weight: G::Tensor<f32, [Picked, Hidden]> = g.broadcast_in_dim(

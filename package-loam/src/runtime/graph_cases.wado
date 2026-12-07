@@ -734,6 +734,7 @@ pub fn stacked_runs<affine G: Backend>(
         ], || pools, |step, read, weights| store.fetched(g, &files, step, read, weights));
         results.push(got[0]);
     }
+    store.settled(g);
     return [results, *store.counts()];
 }
 
