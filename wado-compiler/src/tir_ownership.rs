@@ -5,7 +5,8 @@
 //! the move check read these marks and nothing else.
 
 use crate::tir::{
-    Bound, CallArg, FunctionRef, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    Bound, CallArg, FunctionRef, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp,
+    TypeId,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
