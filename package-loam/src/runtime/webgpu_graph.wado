@@ -992,10 +992,12 @@ fn by_picks<E: Float>(
     let weights = g.device_view(&routing.weights);
     // Where an expert has no slot, the host computes the picks of it, which
     // the device's products leave zero; and the host step may have left the
-    // picks for this to read. A step of more tokens fills a slot for every
-    // pick. What the host reads is copied out before the products are queued,
-    // so that it waits for the routing alone.
-    let on_host = tokens == 1 && slots.into_iter().any(|s| s < 0);
+    // picks for this to read. The host computes only in a step of one token,
+    // and only experts it holds, as `HeldExperts::fetched` asks; any other
+    // step fills a slot for every pick, so the decomposition runs it where
+    // the products do not bind. What the host reads is copied out before the
+    // products are queued, so that it waits for the routing alone.
+    let on_host = tokens == 1 && computes_on_host(&experts.quantized) && slots.into_iter().any(|s| s < 0);
     let queued = if on_host || g.experts_on_host.awaits(layer) {
         Option::Some(g.read_queued(&[device_picks, x, weights]));
     } else {
