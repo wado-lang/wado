@@ -1,0 +1,16 @@
+// `zip` on a tuple held by value takes its rows, so the `&mut` cells move into
+// the transpose and the tuple is gone after it.
+struct Cell {
+    v: i32,
+}
+
+test {
+    let mut a = Cell { v: 1 };
+    let mut b = Cell { v: 2 };
+    let t = [[&mut a, 1], [&mut b, 2]];
+    let z = t.zip();
+    let w = t;
+}
+
+__DATA__
+{"compile_error": ":12:13: analysis error: affine value `t` used after it was moved (moved at 11:13)"}

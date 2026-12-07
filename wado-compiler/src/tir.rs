@@ -1100,7 +1100,8 @@ pub struct ExprMarks {
 /// How a `let` binds its value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bound {
-    /// One unannotated name takes the whole value.
+    /// One unannotated name takes the whole value, or a part is taken with the
+    /// operand it is read out of ([`TirExpr::taken`]).
     Whole,
     /// The `let` states its type, or its pattern reaches through the value,
     /// so a `&mut` is reborrowed out of it rather than moved.
@@ -1156,6 +1157,15 @@ impl TirExpr {
             type_id,
             span,
         )
+    }
+
+    /// Mark `self`, a part read out of an operand taken whole (a spread's or a
+    /// transpose's), as taken with it: a `&mut` part moves rather than being
+    /// reborrowed.
+    #[must_use]
+    pub fn taken(self) -> Self {
+        self.mark(|marks| marks.bound = Some(Bound::Whole));
+        self
     }
 }
 
@@ -2112,6 +2122,7 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
         "every cell reads the receiver, so reify binds it before either expansion"
     );
     let tuple = type_table.peel_refs(receiver.type_id);
+    let by_value = tuple == receiver.type_id;
     let transposed = type_table
         .transposed_tuple(tuple)
         .expect("method lookup admits `zip` only over rows that transpose");
@@ -2155,7 +2166,11 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
                         cells[col],
                         span,
                     );
-                    if moved { cell.moved() } else { cell }
+                    match (moved, by_value) {
+                        (true, _) => cell.moved(),
+                        (false, true) => cell.taken(),
+                        (false, false) => cell,
+                    }
                 })
                 .collect();
             TirExpr::new(TirExprKind::TupleLiteral { elements }, column_type, span)

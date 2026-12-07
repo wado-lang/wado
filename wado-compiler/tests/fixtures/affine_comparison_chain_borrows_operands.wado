@@ -1,0 +1,30 @@
+// A comparison chain borrows its operands as a single comparison does, so an
+// affine operand is still held after the chain.
+affine struct Tok {
+    id: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+impl Eq for Tok {
+    fn eq(&self, other: &Tok) -> bool {
+        return self.id == other.id;
+    }
+}
+
+impl Ord for Tok {
+    fn cmp(&self, other: &Tok) -> Ordering {
+        return self.id.cmp(&other.id);
+    }
+}
+
+test {
+    let a = Tok { id: 1 };
+    let b = Tok { id: 2 };
+    let c = Tok { id: 3 };
+    assert a < b < c;
+    assert a.id == 1 && b.id == 2;
+}

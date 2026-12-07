@@ -1,0 +1,16 @@
+// A spread takes its operand whole, a `&mut` element included: the element
+// moves with the tuple rather than being reborrowed, so a second spread of it is
+// a use after move.
+struct Cell {
+    v: i32,
+}
+
+test {
+    let mut a = Cell { v: 1 };
+    let t = [&mut a];
+    let u = [..t, 2];
+    let v = [..t, 3];
+}
+
+__DATA__
+{"compile_error": ":12:16: analysis error: affine value `t` used after it was moved (moved at 11:16)"}
