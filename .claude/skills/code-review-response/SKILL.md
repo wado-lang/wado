@@ -12,6 +12,9 @@ Read this file at every invocation. A procedure run from memory drops steps.
 
 ## Steps
 
+Skip no step. A skipped step leads to the wrong fix, and the review never
+converges.
+
 Each step posts its output before the next begins. No code is edited before
 step 4 is posted.
 

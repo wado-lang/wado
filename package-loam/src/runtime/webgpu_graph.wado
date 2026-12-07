@@ -955,8 +955,15 @@ impl Graph for WebGpuBackend {
 
 /// Each token's row through its picks, the picks' two products each in one
 /// dispatch whose rows read their experts where the pools hold them, then
-/// the picks summed: the decomposition's `by_picks`. `None` where a product
-/// does not bind.
+/// the picks summed: the decomposition's `by_picks`.
+///
+/// Every token's sum comes out whole, from four conditions. The host computes
+/// only in a step of one token of experts `computes_on_host` accepts, which is
+/// what `HeldExperts::fetched` asks. Only such a step leaves a pick without a
+/// slot. A product may not bind. The decomposition reads every pick's slot.
+/// So where the host computes, it takes every pick of a token whose products
+/// do not bind; elsewhere every pick has a slot, and such a token answers
+/// `None` for the decomposition to run.
 fn by_picks<E: Float>(
     g: &mut WebGpuBackend,
     rows: &Placed<f32, [Picked, Hidden]>,
