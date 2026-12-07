@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796680051483,
+  "lastUpdate": 1796685814301,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88913,6 +88913,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 333532,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "beb0d3a5eae9502b7fe0b0ce85f129307d22b01b",
+          "message": "Merge pull request #2939 from wado-lang/loam/host-expert-speed\n\nperf(loam): gpt-oss-20b at 44.28 tokens/s, 1.10x llama.cpp on the RTX 4060 Ti",
+          "timestamp": "2026-12-08T08:09:28+09:00",
+          "tree_id": "35adf35d8a6483f71994cbac49982eeb7288acd6",
+          "url": "https://github.com/wado-lang/wado/commit/beb0d3a5eae9502b7fe0b0ce85f129307d22b01b"
+        },
+        "date": 1796685813556,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
             "unit": "bytes"
           }
         ]
