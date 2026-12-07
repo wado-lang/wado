@@ -403,6 +403,7 @@ impl<'a> Checker<'a> {
             );
             return;
         };
+        self.check_defaults(func, scope);
         let drop_self = func
             .params
             .iter()
@@ -415,6 +416,44 @@ impl<'a> Checker<'a> {
             .map(|p| (p.id, p.name.clone()))
             .collect();
         self.check_body(body, scope, drop_self, outside);
+    }
+
+    /// `func`'s parameter defaults, each walked as a call fills it in, with the
+    /// parameters before it bound. The call then passes every parameter on, so
+    /// a default that moves one is refused here, whether or not a call fills
+    /// it in.
+    fn check_defaults(&mut self, func: &Function, affine_params: &'a [TypeId]) {
+        let facts = SemFacts {
+            sem: self.sem,
+            affine_params,
+        };
+        let mut defaults = func
+            .params
+            .iter()
+            .filter_map(|param| param.default.as_ref())
+            .map(|default| (default, Rc::new(ownership::expr_modes(default, &facts))))
+            .collect::<Vec<_>>()
+            .into_iter();
+        let Some((first, modes)) = defaults.next() else {
+            return;
+        };
+        let mut walker = MoveWalker::new(self, modes, affine_params, None);
+        walker.visit(first, OperandMode::Consume);
+        for (default, modes) in defaults {
+            walker.modes = modes;
+            walker.visit(default, OperandMode::Consume);
+        }
+        for param in &func.params {
+            if let Some(moved_at) = walker.moved_overlap(param.id, &[]) {
+                walker.report(
+                    MoveError::UseAfterMove {
+                        name: param.name.clone(),
+                        moved_at,
+                    },
+                    param.name_span,
+                );
+            }
+        }
     }
 
     fn is_mut_ref_local(&self, id: AstId) -> bool {

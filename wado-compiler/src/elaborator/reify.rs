@@ -8060,6 +8060,7 @@ impl<'a> Reify<'a> {
         // A default resolves in the callee's scope, which may name items the caller cannot
         // see. The caller's `ctx` stays, as the frame the walk's locals live in.
         let named = slots_named_by_defaults(args.len(), func_params);
+        let binds_ahead = named.contains(&true);
         let captured = names_captured_by_defaults(args.len(), func_params);
         let mut prelude = Vec::new();
         let mut mut_refs = MutRefPlaces::default();
@@ -8074,7 +8075,7 @@ impl<'a> Reify<'a> {
                             // Every argument binds ahead of the defaults, in call order. A
                             // `&mut` place stays in the call, and a default takes `&mut` of it
                             // again unless captured.
-                            if named.contains(&true) {
+                            if binds_ahead {
                                 for ((arg, (name, _)), named) in
                                     args.iter_mut().zip(func_params).zip(&named)
                                 {
@@ -8128,10 +8129,20 @@ impl<'a> Reify<'a> {
                                     this.settle_packs_in_default(&mut resolved, expected);
                                 }
                                 mut_refs.visit_expr(&mut resolved);
+                                // Where a default names a parameter, each default binds
+                                // ahead of the call too, so it reads the arguments before
+                                // the call takes them.
                                 if *named {
                                     resolved = this.handed_on(bind_param_to_local(
                                         ctx,
                                         name,
+                                        resolved,
+                                        &mut prelude,
+                                    ));
+                                } else if binds_ahead {
+                                    resolved = this.handed_on(bind_fresh(
+                                        ctx,
+                                        "default",
                                         resolved,
                                         &mut prelude,
                                     ));
@@ -11274,14 +11285,16 @@ fn bind_param_to_local(
     read
 }
 
-/// Bind `value` to a new local `name` (the `let` pushed onto `stmts`), and
-/// answer the read of it.
+/// Bind `value`, an operand evaluated where it stands, to a new local `name`
+/// (the `let` pushed onto `stmts`), and answer the read of it. The binding
+/// owns nothing of its own ([`tir::ExprMarks::operand`]).
 fn bind_to_local(
     ctx: &mut FunctionContext,
     name: String,
     value: TirExpr,
     stmts: &mut Vec<TirStmt>,
 ) -> TirExpr {
+    value.mark(|marks| marks.operand = true);
     let (type_id, span) = (value.type_id, value.span);
     let index = ctx.add_local(name.clone(), type_id, false, None);
     stmts.push(TirStmt::new(

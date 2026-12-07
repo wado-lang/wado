@@ -1,0 +1,27 @@
+// A default naming an earlier parameter reads the value the call supplied,
+// before the call takes it, so it may read an affine one.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+fn peek(a: Tok, n: i32 = a.n + 1) -> i32 {
+    builtin::drop(a);
+    return n;
+}
+
+export fn run() {
+    let k = peek(Tok { n: 1 });
+    log_stdout(`peek ${k}`);
+}
+
+__DATA__
+{"stdout": "drop 1\npeek 2\n"}

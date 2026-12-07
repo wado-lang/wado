@@ -536,6 +536,44 @@ operand's span, and a `?`'s early return carries the `?`'s. A diagnostic then
 points where an AST check points, and the `compile_error` fixtures that pin
 positions hold it there.
 
+#### A binding reify makes owns nothing
+
+To evaluate an operand once and in the source's order, reify binds it to a
+local of its own (`let $m = …`). Before affine types no binding needed an
+ownership of its own, since every value was copyable. Now one does, and the
+source gives none: spec-affine's owners are a parameter, a local, a temporary
+and an aggregate, and a local reify mints is none of them.
+
+The guarantee: what a sugar expands to owns, moves and drops each affine value
+as the source does, so a binding reify makes owns nothing of its own. It rests
+on these:
+
+- A place is a variable (a local, a parameter, a capture or a global) or a
+  field path under one, a tuple's constant index among the fields. An index
+  into a container, a dereference and a cast are not: what they read is the
+  container's or the referent's. `ownership::place_path` reads it in the
+  source, and `TirExpr::names_place` in what reify emits.
+- A binding of a place the source does not move names that place. The place
+  keeps owning the value, and drop elaboration does not take it.
+- A binding of any other affine value holds the temporary the source
+  evaluated. It drops as that temporary does: when its statement ends, in the
+  reverse of the order the temporaries began holding, or when the `let`'s
+  scope ends where a `let` keeps it borrowed.
+- A read of a binding in a position the source consumes moves it out.
+- A default naming a parameter reads the value the call supplied, before the
+  call takes it: the arguments and the defaults bind ahead of the call, in call
+  order, and the call moves what they bound. A default that moves a parameter
+  is refused where it is declared, since the call still passes that parameter
+  on.
+- The order each sugar evaluates its operands in is the specification's:
+  arguments and defaults (spec-functions), a comparison chain, a destructuring
+  assignment (spec-expressions), a literal's fields and spread (spec-types,
+  spec-literals), a template's holes (spec-literals), and an index swap
+  (spec-standard-traits).
+
+Reify marks each binding it makes (`ExprMarks::operand`), so drop
+elaboration tells it from a binding the source wrote.
+
 Reify reads no ownership mode. `assert` is the one sugar whose expansion
 depends on one: it binds an affine operand unless the condition takes it. Reify
 asks the ownership walk over the operand's TIR, which it has already emitted.
@@ -1023,6 +1061,12 @@ The steps, in order:
     impl that inherits the body declares and emits its own. Reify reifies the
     copies after every other body of the module, so a template type a lowered
     body uses is minted by that body, and one only a copy mints is not emitted.
+- [x] Give a binding reify makes no ownership of its own, as "A binding reify
+  makes owns nothing" lists. A comparison chain over affine places crashed the
+  compiler, one over temporaries dropped them out of order, a default reading
+  an affine parameter read it after the call moved it, a default moving one
+  went unrefused, and a binding of a closure's capture dropped it twice. The
+  AST check judged the source, so nothing compared it with what reify emitted.
 - [ ] Compute the ownership modes over TIR, after reify, mark the moves and
   extended temporaries there, and port the affine move check to read them.
   `assert` asks the operand's TIR. The step deletes both AST ownership walks,

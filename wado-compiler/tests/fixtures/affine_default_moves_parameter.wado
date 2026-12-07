@@ -1,0 +1,16 @@
+// A default that moves an earlier parameter is refused where it is declared,
+// with or without a call: the call still passes that parameter on.
+
+affine struct Tok {
+    s: Stream<u8>,
+}
+
+fn pair(a: Tok, b: Tok = a) {
+    builtin::drop(a);
+    builtin::drop(b);
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":8:9: analysis error: affine value `a` used after it was moved (moved at 8:26)"}
