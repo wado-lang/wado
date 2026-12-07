@@ -457,6 +457,44 @@ fn an_inline_path_source_resolves_against_the_module_writing_it() {
         .stderr(predicate::str::contains("`path`"));
 }
 
+#[test]
+fn a_module_in_no_package_resolves_its_inline_source_under_a_packaged_entry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    library(
+        &root.join("greet"),
+        "",
+        "export fn hello() -> String {\n    return \"hello from greet\";\n}\n",
+    );
+    fs::create_dir_all(root.join("loose")).unwrap();
+    fs::write(
+        root.join("loose/helper.wado"),
+        "use { hello } from \"lib:greet\" with { path: \"../greet\" };\n\n\
+         pub fn helper() -> String {\n    return hello();\n}\n",
+    )
+    .unwrap();
+    let app = root.join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { helper } from \"../../loose/helper.wado\";\n\n\
+         export fn run() with Stdout {\n    println(helper());\n}\n",
+    )
+    .unwrap();
+    wado_in(&app)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from greet"));
+}
+
 /// A program printing `acme:demo-lib`'s greeting, importing it inline from
 /// `oci://ghcr.io` with `attributes` after the registry.
 fn demo_lib_main(attributes: &str) -> String {

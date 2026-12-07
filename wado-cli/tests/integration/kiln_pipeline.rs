@@ -101,6 +101,10 @@ impl CompilerHost for StubHost {
         unreachable!("no module lies in a package: {root}")
     }
 
+    fn unpackaged_index(&self) -> DependencyIndex {
+        unreachable!("the entry lies in no package")
+    }
+
     async fn run_generator(
         &self,
         _wasm: &[u8],

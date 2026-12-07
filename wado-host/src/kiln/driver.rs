@@ -1704,6 +1704,10 @@ mod tests {
                 unreachable!("no module lies in a package: {root}")
             }
 
+            fn unpackaged_index(&self) -> DependencyIndex {
+                unreachable!("the entry lies in no package")
+            }
+
             async fn run_generator(
                 &self,
                 _wasm: &[u8],
@@ -2026,6 +2030,10 @@ mod tests {
                 unreachable!("no module lies in a package: {root}")
             }
 
+            fn unpackaged_index(&self) -> DependencyIndex {
+                unreachable!("the entry lies in no package")
+            }
+
             async fn probe_generator(
                 &self,
                 _wasm: &[u8],
@@ -2132,6 +2140,10 @@ mod tests {
             fn package_index(&self, root: &str) -> DependencyIndex {
                 unreachable!("no module lies in a package: {root}")
             }
+
+            fn unpackaged_index(&self) -> DependencyIndex {
+                unreachable!("the entry lies in no package")
+            }
         }
 
         fn runtime() -> tokio::runtime::Runtime {
@@ -2191,6 +2203,9 @@ mod tests {
                 }
                 fn package_index(&self, root: &str) -> DependencyIndex {
                     unreachable!("no module lies in a package: {root}")
+                }
+                fn unpackaged_index(&self) -> DependencyIndex {
+                    unreachable!("the entry lies in no package")
                 }
                 async fn run_generator(
                     &self,

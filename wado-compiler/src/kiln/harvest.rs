@@ -55,12 +55,14 @@ pub enum PackageUseSite {
     Root,
     /// Another package, by the path of its `wado.toml`.
     Manifest(String),
+    /// The modules in no package that a packaged entry reaches, which share
+    /// one scope.
+    Unpackaged,
 }
 
 impl PackageUseSite {
-    /// Where `module` resolves a package import, or `None` for a module whose
-    /// imports resolve against no index a host supplies: one in no package
-    /// that a packaged entry reaches, or a single-file dependency.
+    /// Where `module` resolves a package import, or `None` for a single-file
+    /// dependency, whose imports resolve against no index a host supplies.
     fn of(module: &ModuleSource, interner: &ModuleSourceInterner) -> Option<Self> {
         match module.package_id() {
             PackageId::Root | PackageId::Core | PackageId::Binding(_) | PackageId::Remote(_) => {
@@ -69,7 +71,7 @@ impl PackageUseSite {
             PackageId::Dependency(_) | PackageId::Path(_) => interner
                 .dependency_manifest(module)
                 .map(|m| Self::Manifest(m.path.clone())),
-            PackageId::Unpackaged => None,
+            PackageId::Unpackaged => Some(Self::Unpackaged),
         }
     }
 }

@@ -1011,6 +1011,10 @@ mod tests {
         fn package_index(&self, root: &str) -> wado_compiler::DependencyIndex {
             unreachable!("no module lies in a package: {root}")
         }
+
+        fn unpackaged_index(&self) -> wado_compiler::DependencyIndex {
+            unreachable!("the entry lies in no package")
+        }
     }
 
     #[test]

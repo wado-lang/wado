@@ -182,6 +182,10 @@ impl<F: Fn(&str) + Send + Sync> CompilerHost for ProgressHost<F> {
     fn package_index(&self, root: &str) -> DependencyIndex {
         self.inner.package_index(root)
     }
+
+    fn unpackaged_index(&self) -> DependencyIndex {
+        self.inner.unpackaged_index()
+    }
 }
 
 /// Compiler options shared by the browser entry point and the tests, so the

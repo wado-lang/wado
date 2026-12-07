@@ -725,6 +725,10 @@ impl CompilerHost for SilentHost {
         self.inner.package_index(root)
     }
 
+    fn unpackaged_index(&self) -> wado_compiler::DependencyIndex {
+        self.inner.unpackaged_index()
+    }
+
     fn load_remote(
         &self,
         url: &str,

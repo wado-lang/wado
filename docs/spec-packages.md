@@ -413,6 +413,7 @@ use { Parse } from "lib:rx"
 An inline source takes the same keys as a `[dependencies]` value: `git`, `ref`,
 `directory`, `registry`, `package`, `path`, and an exact `version`. An inline
 source and a `wado.toml` entry for the same specifier are mutually exclusive.
+Any module may write one, a module in no package included.
 
 A `path` is relative to the directory of the module that writes it, so two
 modules name one package by different paths. A `path` source takes no other
@@ -428,7 +429,7 @@ two places:
    `[[package]]` entry. Where the lock has none at the version the source
    names, the build takes the digest the tag names and adds the entry.
 
-A file in no package has no `wado.lock`, so its `use` must write the pin. The
+A build in no package has no `wado.lock`, so its `use` must write the pin. The
 error for a missing pin names the digest to write. `wado update` takes each
 entry afresh, as it takes remote pins.
 

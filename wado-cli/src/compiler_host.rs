@@ -262,6 +262,7 @@ impl FilesystemCompilerHost {
                     .packages
                     .values_mut()
                     .find(|package| package.manifest.as_ref().is_some_and(|m| &m.path == path)),
+                PackageUseSite::Unpackaged => None,
             };
             if let Some(into) = into {
                 add_resolutions(
@@ -579,6 +580,13 @@ impl CompilerHost for FilesystemCompilerHost {
             undeclared.insert(read, UndeclaredPackage::Offline(offline.clone()));
         }
         self.with_package_inline(offline)
+    }
+
+    fn unpackaged_index(&self) -> DependencyIndex {
+        lock(&self.inline)
+            .get(&PackageUseSite::Unpackaged)
+            .map(|inline| inline.index.clone())
+            .unwrap_or_default()
     }
 
     fn env_var(&self, name: &str) -> Option<String> {

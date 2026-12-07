@@ -654,6 +654,7 @@ async fn acquire_inline_sources(
         let manifest_path = match site {
             PackageUseSite::Root => host.dependency_index().manifest.map(|m| m.path),
             PackageUseSite::Manifest(path) => Some(path.clone()),
+            PackageUseSite::Unpackaged => None,
         };
         let manifest = match manifest_path {
             Some(path) => manifest_in(

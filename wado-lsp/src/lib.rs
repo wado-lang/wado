@@ -875,6 +875,10 @@ impl<H: CompilerHost> CompilerHost for DiagnosticCollector<'_, H> {
         self.inner.package_index(root)
     }
 
+    fn unpackaged_index(&self) -> wado_compiler::DependencyIndex {
+        self.inner.unpackaged_index()
+    }
+
     fn env_var(&self, name: &str) -> Option<String> {
         self.inner.env_var(name)
     }
