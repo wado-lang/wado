@@ -117,6 +117,10 @@ the RFCs are the standard instead:
   output's block, and `TranslatedInflateGrow.lean` states the output's block
   in the heap as the decoder's passes leave it. `TranslatedInflateNew.lean`
   runs `InflateState::new`, which hands out the table block.
+- `TranslatedInflateCopy.lean` proves the runtime's copies between a GC array
+  and linear memory copy every byte. `TranslatedInflateZlib.lean` runs
+  `zlib_at`, the zlib header and trailer around `inflate_raw_ex`, and the whole
+  `decompress` from a fresh instance.
 
 ### Running
 
@@ -162,7 +166,9 @@ whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedInflateCodes.lean`, `TranslatedInflateFast.lean`,
 `TranslatedInflateCodesRun.lean`, the `TranslatedInflateDynamic` files,
 `TranslatedInflateReserve.lean`, `TranslatedInflateGrow.lean`,
-`TranslatedInflateNew.lean`, `TranslatedInflateBlocks.lean` and the `TranslatedAllocator` files, whose proofs fail to build if the translation
+`TranslatedInflateNew.lean`, `TranslatedInflateBlocks.lean`,
+`TranslatedInflateCopy.lean`, `TranslatedInflateZlib.lean` and the
+`TranslatedAllocator` files, whose proofs fail to build if the translation
 stops matching them.
 
 ### What is proved
@@ -383,6 +389,15 @@ stops matching them.
   `base + wide 5800`, it needs room for the table block beside an output block
   of `B0` bytes (`base + 2 * B0 + 1024 + wide 5800 < 2^32`). The proof uses
   only Lean's standard axioms.
+- `TranslatedInflateZlib.decompress_eq`: run after `init` from a fresh
+  instance, the translated `decompress` of a zlib stream with a `max_output`
+  under 2^30 returns what `Zlib.decompress .zlib` returns, as a `ByteList` of
+  the same bytes. Where the spec's output passes `max_output`, it returns
+  `OutputExceedsMax`; where the spec errs, it returns an error. It needs the
+  input and eight bytes per byte of `max_output` to fit under 4 GiB with 64 KiB
+  to spare (`data.size + 8 * mx + 2^16 < 2^32`). `zlib_at_reaches` states the
+  same of `zlib_at` from an output in a block of the heap (`ZPost`). The proofs
+  use only Lean's standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
   `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
   given fuel past `bs.length + 33` and room for the rounded block under 4 GiB
@@ -473,7 +488,8 @@ the Lean decoder by a factor of three.
 - [x] Prove the translated allocator hands out and takes back blocks without
   touching the others
 - [ ] Translate recursion
-- [ ] Prove the translated `inflate` equals `Zlib.decompress .zlib`
+- [x] Prove the translated `decompress` of a zlib stream equals
+  `Zlib.decompress .zlib`, for a `max_output` under 2^30
   - [x] Its bit buffer reads the spec decoder's bits
   - [x] `inflate_table` builds a table that decodes `Huffman.ofLengths`
     - [x] A model of the main loop holds each code's entry where its bits index
@@ -497,5 +513,6 @@ the Lean decoder by a factor of three.
     - [x] Fixed tables: `fixed_reaches` builds complete codes of section
       3.2.6's lengths, which `litLa_lens` and `distLa_lens` state
   - [x] `inflate_raw_ex` runs the spec's `blocks`: `raw_runs`
-  - [ ] The whole `inflate`, for outputs within its memory bounds
+  - [x] The whole `decompress`, from a fresh instance: `decompress_eq`
+- [ ] Lift the bound on `max_output` to `i32::MAX`, which `inflate` passes
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
