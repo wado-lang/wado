@@ -193,6 +193,20 @@ theorem realloc_first (F : Nat) (old os al ns : Int32) :
   rw [freelist_realloc_first]
   rfl
 
+/-- `realloc` from nothing to nothing changes nothing. -/
+theorem realloc_null_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
+    (h : Heap bs bins fr mem) (os al : Int32) :
+    Builtin.realloc «core:allocator/freelist_realloc» 0 os al 0 mem F = .ok (0, mem) := by
+  have hf : «core:allocator/freelist_realloc» 0 os al 0 mem F = .ok (0, mem) := by
+    simp only [«core:allocator/freelist_realloc», global_get, bind, StateT.bind, ReaderT.bind,
+      Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, h.hoff,
+      WInt.ofInt, u32_ofInt, h.set_up, decide_false, Bool.false_eq_true, ↓reduceIte,
+      show ((0 : Int32) == 0) = true from rfl, show ((0 : Int32) != 0) = false from rfl]
+  simp only [Builtin.realloc, bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get,
+    StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, show ((0 : Int32) == 0) = true from rfl, ↓reduceIte, hf,
+    show ((0 : Int32) != 0) = false from rfl, Bool.false_eq_true]
+  done
+
 /-- Every block handed out in `mem`, other than at `p`, keeps in `mem'` its
 bytes and written flags. -/
 def KeepsOthers (mem mem' : Mem) (p : Nat) : Prop :=
@@ -206,13 +220,13 @@ theorem realloc_alloc_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (h : Heap bs bins fr mem) (os al : Int32) (hn0 : 0 < n) (hn : n < 2 ^ 31) (hF : bs.length + 33 < F)
     (hroom : fr + wide n < 2 ^ 32) :
     ∃ mem' p bs' bins' fr', Builtin.realloc «core:allocator/freelist_realloc» 0 os al (Int32.ofNat n) mem F =
-        .ok (Wado.cast (UInt32.ofNat p), mem') ∧ Heap bs' bins' fr' mem' ∧
+        .ok (Wado.cast (UInt32.ofNat p), mem') ∧ Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide n ∧
       mem'.blocks = (p, n) :: mem.blocks ∧ p + n ≤ mem'.bytes.size ∧ mem.bytes.size ≤ mem'.bytes.size ∧
       (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ p ∨ p + n ≤ q) ∧ (∀ j, p ≤ j → j < p + n → mem'.written[j]! = 0) ∧
       mem'.cells = mem.cells ∧
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
       KeepsOthers mem mem' p := by
-  obtain ⟨m1, a, fr', ha, hk, bs', bins', s', hs, hc, hnew, hiff, hapart, hun⟩ :=
+  obtain ⟨m1, a, fr', ha, hfr', hk, bs', bins', s', hs, hc, hnew, hiff, hapart, hun⟩ :=
     allocate_ok mem F n h.core h.hoff h.hfr h.hsz h.hpage hn0 hn hF hroom
   have hal := hc.align hnew
   simp only at hal
@@ -230,7 +244,7 @@ theorem realloc_alloc_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   have hwd : wd m2 = wd m1 := by funext c; simp only [wd, hb]
   have hkfr := hk.hfr
   refine ⟨m2, a + 8, bs', bins', fr', hr, ⟨hwd ▸ hc, hg ▸ hk.hoff, hb ▸ hk.hfr, hb ▸ hk.hsz, hb ▸ hk.hpage,
-    hb ▸ hws ▸ hwsz, fun b hb' hbu => ?_, fun p m => ?_⟩, hbl ▸ hk.blocks ▸ rfl, by rw [hb]; omega,
+    hb ▸ hws ▸ hwsz, fun b hb' hbu => ?_, fun p m => ?_⟩, hfr', hbl ▸ hk.blocks ▸ rfl, by rw [hb]; omega,
     by rw [hb]; exact hk.size, fun q m hq => ?_, fun j h1 h2 => hw0 j h1 h2 (by omega) (by omega), hce ▸ hk.cells,
     fun g hg' => hg ▸ hk.globals g hg', fun q m hq hqp j hj1 hj2 => ?_⟩
   · rcases (hiff b).mp ⟨hb', hbu⟩ with ⟨hbo, hbu'⟩ | rfl
