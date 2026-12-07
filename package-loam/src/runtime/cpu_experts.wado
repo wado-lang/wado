@@ -477,8 +477,8 @@ global LARGEST: f32 = 127.0;
 /// products quantize theirs: each block's values `v` stand for `v · scale`. A
 /// block's 32 bytes hold the values at its even places, then at its odd ones,
 /// as a weight's byte holds an even place in its low bits and the next in its
-/// high bits. Each block's values summed follow in its first lane of 16 bytes,
-/// then each block's scale. The row is one buffer, so a worker takes it as the
+/// high bits. Each block's values summed follow as an i32, then each block's
+/// scale. The row is one buffer, so a worker takes it as the
 /// host quantized it.
 affine struct QuantizedRow {
     bytes: LinearArray<u8>,
@@ -514,15 +514,14 @@ impl QuantizedRow {
     }
 }
 
-/// Where block `b` of a row of `blocks` keeps its sum, in the first lane of 16
-/// bytes.
+/// Where block `b` of a row of `blocks` keeps its sum.
 fn sum_at(blocks: i32, b: i32) -> i32 {
-    return BLOCK * blocks + 16 * b;
+    return BLOCK * blocks + 4 * b;
 }
 
 /// Where block `b` of a row of `blocks` keeps its scale.
 fn scale_at(blocks: i32, b: i32) -> i32 {
-    return BLOCK * blocks + 16 * blocks + 4 * b;
+    return BLOCK * blocks + 4 * blocks + 4 * b;
 }
 
 /// The `width` f32 values of `values` from byte `from`, quantized as
@@ -630,7 +629,7 @@ fn rounded(x: f32x4) -> i32x4 {
 
 /// The bytes `QuantizedRow::of` lays a row of `width` values in.
 fn row_bytes(width: i32) -> i32 {
-    return width + 20 * (width / BLOCK);
+    return width + 8 * (width / BLOCK);
 }
 
 /// Each row of expert `expert`'s weight in `p` times `x`, plus its bias. Four

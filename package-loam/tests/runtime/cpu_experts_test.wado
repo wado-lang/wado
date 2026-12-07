@@ -128,11 +128,10 @@ test "a block's zero point takes off what the center does of values shifted by i
     for let e of 0..<2 {
         let pointed = expert_row(&projection(0, true), &projection(1, true), e, &x, &experts);
         let centered = expert_row(&projection(0, false), &projection(1, false), e, &x, &experts);
-        // The zero point comes off a block's first lane and a shift off each
-        // lane, so the two round apart only as f32 sums do.
-        let largest = centered.into_iter().map(|v| f32::abs(v)).max().unwrap();
+        // A block's sum is an exact integer before it converts, so the two
+        // agree bit for bit.
         for let i of 0..<pointed.len() {
-            assert f32::abs(pointed[i] - centered[i]) <= 1e-5 * largest;
+            assert pointed[i].to_bits() == centered[i].to_bits();
         }
     }
 }
