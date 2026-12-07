@@ -92,7 +92,7 @@ async fn prefetch(mut needs: mpsc::UnboundedReceiver<RegistryComponentNeed>) -> 
                 &need.registry_url,
                 &need.coordinate,
                 &need.pin.version,
-                need.pin.integrity.as_deref(),
+                need.pin.integrity(),
             )
             .await;
             if let Err(e) = pulled {
@@ -145,7 +145,10 @@ mod tests {
     fn each_digest_of_one_version_is_attempted_once() {
         let attempted = Mutex::new(IndexSet::default());
         let digests = |needs: Vec<RegistryComponentNeed>| -> Vec<String> {
-            needs.into_iter().filter_map(|n| n.pin.integrity).collect()
+            needs
+                .iter()
+                .filter_map(|n| n.pin.integrity().map(str::to_string))
+                .collect()
         };
         assert_eq!(
             digests(first_attempts(&attempted, vec![need("aa"), need("bb")])),

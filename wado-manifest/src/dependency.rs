@@ -83,9 +83,9 @@ pub fn registry_component_need(
     })?;
     let cache_root =
         cache_root.ok_or_else(|| format!("no cache root for {package:?}; set `WADO_ROOT`"))?;
-    let integrity = pin.integrity.as_deref().ok_or_else(|| {
-        format!("the `wado.lock` pin of {package:?} records no digest; run `wado update`")
-    })?;
+    let integrity = pin
+        .integrity()
+        .expect("a lock reads a registry id's pin with its digest");
     let relative = registry_cache_relative(registry_url, package, None, &pin.version, integrity)
         .ok_or_else(|| format!("cannot place {package:?} in the cache"))?;
     Ok(RegistryComponentNeed {
@@ -221,7 +221,7 @@ pub fn git_package_version(
 pub fn git_pins(packages: &[LockedPackage]) -> std::collections::BTreeMap<String, LockedPackage> {
     packages
         .iter()
-        .filter(|pkg| pkg.resolved_ref.is_some())
+        .filter(|pkg| pkg.git().is_some())
         .map(|pkg| (pkg.id.clone(), pkg.clone()))
         .collect()
 }
@@ -231,13 +231,14 @@ pub fn git_pins(packages: &[LockedPackage]) -> std::collections::BTreeMap<String
 /// version meets. A version that is not one meets nothing.
 #[must_use]
 pub fn admits(source: &DependencySource, pin: &LockedPackage) -> bool {
+    let pinned_ref = pin.git().and_then(|git| git.git_ref.as_ref());
     let requirement = match source {
         DependencySource::Registry { version, .. } => version,
         DependencySource::Git {
             pin: GitPin::Version(version),
             ..
         } => {
-            if pin.git_ref.is_some() {
+            if pinned_ref.is_some() {
                 return false;
             }
             version
@@ -245,7 +246,7 @@ pub fn admits(source: &DependencySource, pin: &LockedPackage) -> bool {
         DependencySource::Git {
             pin: GitPin::Ref(git_ref),
             ..
-        } => return pin.git_ref.as_ref() == Some(git_ref),
+        } => return pinned_ref == Some(git_ref),
         DependencySource::Path { .. } | DependencySource::Workspace => {
             unreachable!("a path or workspace dependency takes no pin")
         }
@@ -268,7 +269,7 @@ mod tests {
         RegistryComponentNeed, admits, check_source_package, git_lock_id, key_coordinate,
         legacy_git_url, registry_component_need,
     };
-    use crate::{LockedPackage, Manifest};
+    use crate::{LockedGit, LockedPackage, LockedSource, Manifest};
 
     // A pin holds for the declaration that made it: a ref's commit for that
     // ref, and a release for a version it meets.
@@ -283,10 +284,17 @@ mod tests {
             .unwrap();
             manifest.dependencies["lib:x"].source.clone()
         };
-        let pinned = |git_ref: Option<&str>| LockedPackage {
-            resolved_ref: Some("c1".to_string()),
-            git_ref: git_ref.map(str::to_string),
-            ..LockedPackage::registry(String::new(), "1.2.0".to_string(), String::new())
+        let pinned = |git_ref: Option<&str>| {
+            LockedPackage::new(
+                String::new(),
+                "1.2.0".to_string(),
+                LockedSource::Git(LockedGit {
+                    url: String::new(),
+                    commit: "c1".to_string(),
+                    git_ref: git_ref.map(str::to_string),
+                    directory: None,
+                }),
+            )
         };
         assert!(admits(&source("ref = \"main\""), &pinned(Some("main"))));
         assert!(!admits(&source("ref = \"dev\""), &pinned(Some("main"))));
@@ -491,16 +499,6 @@ mod tests {
             n.cache_path,
             Path::new("/cache/ghcr.io/wado-lang/cm-catalog/0.1.0/sha256-0123/component.wasm")
         );
-    }
-
-    #[test]
-    fn a_need_whose_pin_records_no_digest_asks_for_update() {
-        let mut locked = locked("0.1.0");
-        for pin in locked.values_mut() {
-            pin.integrity = None;
-        }
-        let err = need(&locked, Some(Path::new("/cache"))).unwrap_err();
-        assert!(err.contains("records no digest"), "{err}");
     }
 
     #[test]

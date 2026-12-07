@@ -23,7 +23,7 @@ use crate::manifest::LockScope;
 use crate::update::{record_fetched, resolve_scope, scope_lock_pins};
 use wado_host::sync::joined;
 use wado_lsp::host::discovery::{Disk, RootLock};
-use wado_manifest::{LockedPackage, Manifest};
+use wado_manifest::{LockedPackage, LockedSource, Manifest};
 
 #[derive(Debug)]
 pub struct FetchOptions {
@@ -55,43 +55,41 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
 
     let mut count = 0;
     for package in &packages {
-        // A registry package carries an integrity digest; a git package a
-        // resolved commit. Pull the component or materialize the worktree.
-        if package.integrity.is_some() {
-            let (registry_url, coordinate, _name) = split_registry_id(&package.id)
-                .ok_or_else(|| CliExit::error(format!("unexpected lock id {:?}", package.id)))?;
-            let out = pull_component(
-                registry_url,
-                coordinate,
-                &package.version,
-                package.integrity.as_deref(),
-            )
-            .await
-            .map_err(CliExit::error)?;
-            eprintln!("Fetched {coordinate}@{} → {out}", package.version);
-            count += 1;
-        } else if let Some(sha) = &package.resolved_ref {
-            let url = package
-                .url
-                .clone()
-                .expect("the resolver records a git package's URL");
-            let (version, sha) = (package.version.clone(), sha.clone());
-            let directory = package.directory.clone();
-            let url_for_msg = url.clone();
-            let worktree = joined(
-                tokio::task::spawn_blocking(move || {
-                    materialize_package(&url, &version, &sha, directory.as_deref())
-                })
-                .await,
-            )
-            .map_err(|e| CliExit::error(format!("materializing {}: {e}", package.id)))?;
-            eprintln!(
-                "Fetched {url_for_msg}@{} → {}",
-                package.version,
-                worktree.display()
-            );
-            count += 1;
+        match &package.source {
+            LockedSource::Registry { integrity } => {
+                let (registry_url, coordinate, _name) =
+                    split_registry_id(&package.id).ok_or_else(|| {
+                        CliExit::error(format!("unexpected lock id {:?}", package.id))
+                    })?;
+                let out =
+                    pull_component(registry_url, coordinate, &package.version, Some(integrity))
+                        .await
+                        .map_err(CliExit::error)?;
+                eprintln!("Fetched {coordinate}@{} → {out}", package.version);
+            }
+            LockedSource::Git(git) => {
+                let (version, git_for_task) = (package.version.clone(), git.clone());
+                let worktree = joined(
+                    tokio::task::spawn_blocking(move || {
+                        materialize_package(
+                            &git_for_task.url,
+                            &version,
+                            &git_for_task.commit,
+                            git_for_task.directory.as_deref(),
+                        )
+                    })
+                    .await,
+                )
+                .map_err(|e| CliExit::error(format!("materializing {}: {e}", package.id)))?;
+                eprintln!(
+                    "Fetched {}@{} → {}",
+                    git.url,
+                    package.version,
+                    worktree.display()
+                );
+            }
         }
+        count += 1;
     }
 
     // Build-dependencies are Kiln generators, published at their package's

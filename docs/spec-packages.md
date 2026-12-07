@@ -704,7 +704,9 @@ Each `[[package]]` entry is one resolved package, direct or transitive. Each
 | `deps`         | every entry                   | The entries the package depends on, each as `<id>@<version>`           |
 
 An `id` is `registry+<registry URL>/<coordinate>` for a registry package. The
-same coordinate in two registries is two packages.
+same coordinate in two registries is two packages. An entry whose `id` begins
+with neither `registry+` nor `git+`, or that lacks a field its source is listed
+for above, makes the lock [unreadable](#an-unreadable-lock).
 
 A git package's `id` is `git+<repository>#<directory>`, or `git+<repository>`
 for the package at the repository's root. `<repository>` names the repository

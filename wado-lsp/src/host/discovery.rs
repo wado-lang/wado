@@ -529,9 +529,9 @@ fn git_dependency_entry(
     let pin = locked
         .get(&id)
         .ok_or_else(|| format!("no `wado.lock` entry for {name:?}; run `wado update`"))?;
-    let resolved_ref = pin.resolved_ref.as_ref().expect("a git pin holds a commit");
+    let commit = &pin.git().expect("a git id pins a git package").commit;
     let root = cache_root.ok_or_else(|| format!("no cache root for {name:?}; set `WADO_ROOT`"))?;
-    let relative = wado_manifest::cache::git_worktree_relative(url, &pin.version, resolved_ref)
+    let relative = wado_manifest::cache::git_worktree_relative(url, &pin.version, commit)
         .ok_or_else(|| format!("cannot place {name:?} in the cache (bad git url {url:?})"))?;
     let marker = root.join(wado_manifest::cache::git_package_ready_relative(
         &relative, directory,
@@ -804,8 +804,8 @@ impl RootLock {
 
 /// The version a build takes `package` at, and the commit of a git package.
 fn taken(package: &LockedPackage) -> String {
-    match &package.resolved_ref {
-        Some(sha) => format!("{} ({sha})", package.version),
+    match package.git() {
+        Some(git) => format!("{} ({})", package.version, git.commit),
         None => package.version.clone(),
     }
 }
@@ -899,6 +899,7 @@ pub fn lib_package(entry: &Path, files: &dyn PackageFiles) -> Option<(PathBuf, M
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wado_manifest::{LockedGit, LockedSource};
 
     #[test]
     fn a_git_package_reads_once_its_submodules_are_checked_out() {
@@ -918,12 +919,16 @@ mod tests {
             .join(wado_manifest::cache::git_checkout_ready_relative(&relative));
         std::fs::write(&checkout_marker, "").unwrap();
         let id = git_lock_id(url, Some("pkgs/foo"));
-        let pin = LockedPackage {
-            id: id.clone(),
-            resolved_ref: Some(sha),
-            git_ref: Some("main".to_string()),
-            ..LockedPackage::registry(String::new(), version.to_string(), String::new())
-        };
+        let pin = LockedPackage::new(
+            id.clone(),
+            version.to_string(),
+            LockedSource::Git(LockedGit {
+                url: url.to_string(),
+                commit: sha,
+                git_ref: Some("main".to_string()),
+                directory: Some("pkgs/foo".to_string()),
+            }),
+        );
         let locked = BTreeMap::from([(id, pin)]);
         let source = DependencySource::Git {
             url: url.to_string(),
@@ -1275,18 +1280,17 @@ mod tests {
 
     #[test]
     fn a_package_resolved_afresh_twice_keeps_its_first_pin() {
-        let pinned = |sha: &str| LockedPackage {
-            id: "git+github.com/acme/x".to_string(),
-            version: "0.1.0".to_string(),
-            url: Some("https://github.com/acme/x".to_string()),
-            resolved_ref: Some(sha.to_string()),
-            git_ref: Some("main".to_string()),
-            directory: None,
-            integrity: None,
-            dev: false,
-            undeclared: false,
-            world: indexmap::IndexMap::new(),
-            deps: Vec::new(),
+        let pinned = |sha: &str| {
+            LockedPackage::new(
+                "git+github.com/acme/x".to_string(),
+                "0.1.0".to_string(),
+                LockedSource::Git(LockedGit {
+                    url: "https://github.com/acme/x".to_string(),
+                    commit: sha.to_string(),
+                    git_ref: Some("main".to_string()),
+                    directory: None,
+                }),
+            )
         };
         let lock = RootLock::new(None, Ok(None));
         lock.take(vec![pinned("first")]).unwrap();
@@ -1295,9 +1299,9 @@ mod tests {
         assert!(err.contains("first") && err.contains("second"), "{err}");
         assert_eq!(
             lock.git_pins().unwrap()["git+github.com/acme/x"]
-                .resolved_ref
-                .as_deref(),
-            Some("first")
+                .source
+                .exact(),
+            "first"
         );
         assert_eq!(lock.resolved().len(), 1);
     }

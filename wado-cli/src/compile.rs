@@ -927,7 +927,11 @@ async fn materialize_git_dependencies(
         .map_err(|e| format!("{}: {e}", root.display()))?;
     for (name, _, url, directory, id) in git {
         let pin = &locked[&id];
-        let sha = pin.resolved_ref.clone().expect("a git pin holds a commit");
+        let sha = pin
+            .git()
+            .expect("a git id pins a git package")
+            .commit
+            .clone();
         let (url, version, directory) = (url.clone(), pin.version.clone(), directory.clone());
         joined(
             tokio::task::spawn_blocking(move || {

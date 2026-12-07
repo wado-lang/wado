@@ -1,6 +1,6 @@
 use indexmap::IndexMap;
 use std::assert_matches;
-use wado_manifest::{LockFile, LockFileError, LockedPackage};
+use wado_manifest::{LockFile, LockFileError, LockedGit, LockedPackage, LockedSource};
 
 /// Build a `[world]` map from `(fq, path)` pairs for `LockedPackage` fixtures.
 fn world(entries: &[(&str, &str)]) -> IndexMap<String, String> {
@@ -62,7 +62,7 @@ deps = []
     // Git dependency with multiple deps
     let router = &lock.packages[0];
     assert_eq!(
-        router.url.as_deref(),
+        router.git().map(|git| git.url.as_str()),
         Some("https://github.com/user/router.git")
     );
     assert_eq!(router.deps.len(), 2);
@@ -74,13 +74,12 @@ deps = []
         bench.world.get("wasi:cli/command").map(String::as_str),
         Some("src/main.wado")
     );
-    assert!(bench.resolved_ref.is_some());
-    assert!(bench.integrity.is_none());
+    assert!(bench.git().is_some());
 
     // Registry dependency with transitive dep
     let regex = &lock.packages[2];
     assert!(!regex.dev);
-    assert_eq!(regex.integrity.as_deref(), Some("sha256:a1b2c3d4e5f6"));
+    assert_eq!(regex.integrity(), Some("sha256:a1b2c3d4e5f6"));
     assert!(regex.world.is_empty());
     assert_eq!(regex.deps.len(), 1);
     assert_eq!(
@@ -89,31 +88,32 @@ deps = []
     );
 }
 
+fn tool_source() -> LockedSource {
+    LockedSource::Git(LockedGit {
+        url: "https://github.com/user/tool.git".to_string(),
+        commit: "abcdef1234567890".to_string(),
+        git_ref: Some("main".to_string()),
+        directory: Some("packages/tool".to_string()),
+    })
+}
+
 #[test]
 fn roundtrip_preserves_data() {
     let lock = LockFile {
         packages: vec![
             LockedPackage {
-                id: "registry+https://wa.dev/ns:pkg".to_string(),
-                version: "1.0.0".to_string(),
-                url: None,
-                resolved_ref: None,
-                git_ref: None,
-                directory: None,
-                integrity: Some("sha256:def456".to_string()),
-                dev: false,
-                undeclared: false,
                 world: world(&[("wasi:http/service", "src/server.wado")]),
                 deps: vec!["registry+https://wa.dev/ns:dep@0.1.0".to_string()],
+                ..LockedPackage::registry(
+                    "registry+https://wa.dev/ns:pkg".to_string(),
+                    "1.0.0".to_string(),
+                    "sha256:def456".to_string(),
+                )
             },
             LockedPackage {
                 id: "git+github.com/user/tool#packages/tool".to_string(),
                 version: "2.0.0".to_string(),
-                url: Some("https://github.com/user/tool.git".to_string()),
-                resolved_ref: Some("abcdef1234567890".to_string()),
-                git_ref: Some("main".to_string()),
-                directory: Some("packages/tool".to_string()),
-                integrity: None,
+                source: tool_source(),
                 dev: true,
                 undeclared: true,
                 world: world(&[("wasi:cli/command", "src/main.wado")]),
@@ -138,13 +138,7 @@ fn roundtrip_preserves_data() {
         .unwrap();
     assert!(git_pkg.dev);
     assert!(git_pkg.undeclared);
-    assert_eq!(
-        git_pkg.url.as_deref(),
-        Some("https://github.com/user/tool.git")
-    );
-    assert_eq!(git_pkg.resolved_ref.as_deref(), Some("abcdef1234567890"));
-    assert_eq!(git_pkg.git_ref.as_deref(), Some("main"));
-    assert_eq!(git_pkg.directory.as_deref(), Some("packages/tool"));
+    assert_eq!(git_pkg.source, tool_source());
     assert_eq!(
         git_pkg.world.get("wasi:cli/command").map(String::as_str),
         Some("src/main.wado")
@@ -156,7 +150,7 @@ fn roundtrip_preserves_data() {
         .find(|p| p.id.starts_with("registry+"))
         .unwrap();
     assert!(!reg_pkg.dev);
-    assert_eq!(reg_pkg.integrity.as_deref(), Some("sha256:def456"));
+    assert_eq!(reg_pkg.integrity(), Some("sha256:def456"));
     assert_eq!(
         reg_pkg.world.get("wasi:http/service").map(String::as_str),
         Some("src/server.wado")
@@ -220,6 +214,43 @@ deps = []
 "#;
     let err = toml.parse::<LockFile>().unwrap_err();
     assert_matches!(err, LockFileError::MissingField { .. });
+}
+
+/// An entry holds what its id's source pins it by: a registry package its
+/// digest, a git package its commit.
+#[test]
+fn an_entry_pins_by_what_its_source_takes() {
+    let entry = |id: &str, pin: &str| {
+        format!("[[package]]\nid = \"{id}\"\nversion = \"1.0.0\"\n{pin}deps = []\n")
+            .parse::<LockFile>()
+    };
+    for (id, pin, field) in [
+        (
+            "registry+https://wa.dev/ns:pkg",
+            "resolved-ref = \"c1\"\n",
+            "integrity",
+        ),
+        (
+            "git+github.com/acme/x",
+            "integrity = \"sha256:00\"\n",
+            "url",
+        ),
+        (
+            "git+github.com/acme/x",
+            "url = \"https://github.com/acme/x\"\n",
+            "resolved-ref",
+        ),
+    ] {
+        let err = entry(id, pin).unwrap_err();
+        assert!(
+            matches!(&err, LockFileError::MissingField { field: f, .. } if f == field),
+            "{id}: {err}"
+        );
+    }
+    assert_matches!(
+        entry("ns:pkg", "integrity = \"sha256:00\"\n").unwrap_err(),
+        LockFileError::UnknownSource { .. }
+    );
 }
 
 #[test]

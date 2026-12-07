@@ -24,7 +24,7 @@ use pubgrub::{
 };
 
 use crate::dependency::{git_lock_id, git_package_version, registry_lock_id};
-use crate::lockfile::LockedPackage;
+use crate::lockfile::{LockedGit, LockedPackage, LockedSource};
 use crate::manifest::{
     Dependency, DependencySource, GitPin, Manifest, Package, is_absolute, registry_url,
 };
@@ -232,15 +232,19 @@ enum Fetch {
     },
 }
 
-/// The version an existing lock pins a package at, and for a git package the
-/// commit.
+/// The version an existing lock pins a package at, and where it reads it.
 struct Pin {
     version: Version,
-    sha: Option<String>,
-    /// The ref `sha` is the commit of, where a ref made the pin.
-    git_ref: Option<String>,
-    /// For a registry package, the digest of the manifest it was pulled by.
-    integrity: Option<String>,
+    source: LockedSource,
+}
+
+impl Pin {
+    fn commit(&self) -> Option<&str> {
+        match &self.source {
+            LockedSource::Registry { .. } => None,
+            LockedSource::Git(git) => Some(&git.commit),
+        }
+    }
 }
 
 /// Where a manifest was read from, which is what its `path` dependencies are
@@ -264,14 +268,11 @@ enum Base {
 
 /// A resolved `(id, version)`'s facts, used to emit its [`LockedPackage`] and its
 /// outgoing edges once `PubGrub` selects it.
-#[derive(Default)]
 struct VerData {
     edges: Vec<Edge>,
     world: IndexMap<String, String>,
-    integrity: Option<String>,
-    url: Option<String>,
-    resolved_ref: Option<String>,
-    directory: Option<String>,
+    /// Where it is read from; a git package's `ref` is the candidate's.
+    source: LockedSource,
 }
 
 /// Resolve `roots` as one graph, so every package they reach takes one
@@ -414,7 +415,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
             .map(|package| {
                 let version =
                     Version::parse(&package.version).expect("a package a build took has a version");
-                let candidate = match &package.git_ref {
+                let candidate = match package.git().and_then(|git| git.git_ref.as_ref()) {
                     Some(git_ref) => Candidate::Ref {
                         version,
                         git_ref: git_ref.clone(),
@@ -429,9 +430,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
             if let Ok(version) = Version::parse(&package.version) {
                 pins.entry(package.id.clone()).or_insert(Pin {
                     version,
-                    sha: package.resolved_ref.clone(),
-                    git_ref: package.git_ref.clone(),
-                    integrity: package.integrity.clone(),
+                    source: package.source.clone(),
                 });
             }
         }
@@ -682,7 +681,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         let source = self.sources[id].clone();
         let pinned = self
             .holdable_pin(id, &source)
-            .map(|pin| (pin.version.clone(), pin.sha.clone()));
+            .map(|pin| (pin.version.clone(), pin.commit().map(str::to_string)));
         let mut candidates = match source {
             Fetch::Registry { url, package } => self
                 .provider
@@ -724,9 +723,11 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     /// commit a ref named need not be the one its version's tag names.
     fn holdable_pin(&self, id: &str, source: &Fetch) -> Option<&Pin> {
         let pin = self.pins.get(id)?;
-        match source {
-            Fetch::Registry { .. } => Some(pin),
-            Fetch::Git { .. } => (pin.sha.is_some() && pin.git_ref.is_none()).then_some(pin),
+        match (source, &pin.source) {
+            (Fetch::Registry { .. }, LockedSource::Registry { .. }) => Some(pin),
+            (Fetch::Git { .. }, LockedSource::Git(git)) => git.git_ref.is_none().then_some(pin),
+            (Fetch::Registry { .. }, LockedSource::Git(_))
+            | (Fetch::Git { .. }, LockedSource::Registry { .. }) => None,
         }
     }
 
@@ -754,13 +755,11 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         };
         let (version, sha) = if let Some(Pin {
             version,
-            sha: Some(sha),
-            git_ref: Some(pinned_by),
-            ..
+            source: LockedSource::Git(pinned),
         }) = self.pins.get(id)
-            && pinned_by == git_ref
+            && pinned.git_ref.as_deref() == Some(git_ref)
         {
-            (version.clone(), sha.clone())
+            (version.clone(), pinned.commit.clone())
         } else {
             let sha = self
                 .provider
@@ -815,13 +814,14 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         selected.iter().find_map(|(id, candidate)| {
             let Pin {
                 version,
-                integrity: Some(locked),
-                ..
+                source: LockedSource::Registry { integrity: locked },
             } = self.pins.get(id)?
             else {
                 return None;
             };
-            let now = self.data[id][candidate].integrity.as_ref()?;
+            let LockedSource::Registry { integrity: now } = &self.data[id][candidate].source else {
+                return None;
+            };
             (version == candidate.version() && locked != now).then(|| ResolveError::DigestMoved {
                 id: id.clone(),
                 version: version.to_string(),
@@ -855,10 +855,9 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 Ok(VerData {
                     edges,
                     world: world_of(&info.manifest),
-                    integrity: Some(info.integrity),
-                    url: None,
-                    resolved_ref: None,
-                    directory: None,
+                    source: LockedSource::Registry {
+                        integrity: info.integrity,
+                    },
                 })
             }
             Fetch::Git { url, directory, .. } => {
@@ -880,10 +879,12 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                 Ok(VerData {
                     edges,
                     world: world_of(&manifest),
-                    integrity: None,
-                    url: Some(url),
-                    resolved_ref: Some(sha),
-                    directory,
+                    source: LockedSource::Git(LockedGit {
+                        url,
+                        commit: sha,
+                        git_ref: None,
+                        directory,
+                    }),
                 })
             }
         }
@@ -960,17 +961,17 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     .collect();
                 deps.sort();
                 deps.dedup();
+                let mut source = data.source.clone();
+                if let LockedSource::Git(git) = &mut source {
+                    git.git_ref = match candidate {
+                        Candidate::Release(_) => None,
+                        Candidate::Ref { git_ref, .. } => Some(git_ref.clone()),
+                    };
+                }
                 LockedPackage {
                     id: id.clone(),
                     version: candidate.version().to_string(),
-                    url: data.url.clone(),
-                    resolved_ref: data.resolved_ref.clone(),
-                    git_ref: match candidate {
-                        Candidate::Release(_) => None,
-                        Candidate::Ref { git_ref, .. } => Some(git_ref.clone()),
-                    },
-                    directory: data.directory.clone(),
-                    integrity: data.integrity.clone(),
+                    source,
                     dev: !nondev.contains(id),
                     undeclared: !declared.contains(id),
                     world: data.world.clone(),
@@ -1239,7 +1240,7 @@ default = "https://wa.dev"
             let p = &locked[0];
             assert_eq!(p.id, "registry+https://wa.dev/mizchi:brotli");
             assert_eq!(p.version, "0.2.0");
-            assert_eq!(p.integrity.as_deref(), Some("sha256:beef"));
+            assert_eq!(p.integrity(), Some("sha256:beef"));
             assert!(!p.dev);
             assert!(p.deps.is_empty(), "{:?}", p.deps);
         });
@@ -1336,7 +1337,7 @@ default = "https://wa.dev"
                 .await
                 .unwrap();
             let x = locked.iter().find(|p| p.id.ends_with("acme/x")).unwrap();
-            assert_eq!(x.url.as_deref(), Some(ssh));
+            assert_eq!(x.git().map(|git| git.url.as_str()), Some(ssh));
         });
     }
 
@@ -1355,7 +1356,7 @@ default = "https://wa.dev"
             let held =
                 LockedPackage::registry(id.clone(), "0.2.0".to_string(), "sha256:beef".to_string());
             let locked = resolve_pinned(&manifest, &[held], &provider).await.unwrap();
-            assert_eq!(locked[0].integrity.as_deref(), Some("sha256:beef"));
+            assert_eq!(locked[0].integrity(), Some("sha256:beef"));
 
             let moved = LockedPackage::registry(id, "0.2.0".to_string(), "sha256:dead".to_string());
             let err = resolve_pinned(&manifest, &[moved], &provider)
@@ -2001,7 +2002,7 @@ json = { workspace = true }
                 .unwrap();
             assert_eq!(locked.len(), 1, "one ref is no conflict");
             assert_eq!(locked[0].version, "1.0.0");
-            assert_eq!(locked[0].resolved_ref.as_deref(), Some("c1"));
+            assert_eq!(commit_of(&locked[0]), Some("c1"));
         });
     }
 
@@ -2043,35 +2044,46 @@ json = { workspace = true }
         provider
     }
 
-    /// A lock entry pinning `id` at `version`, and a git package at commit `sha`.
-    fn pin(id: &str, version: &str, sha: Option<&str>) -> LockedPackage {
-        LockedPackage {
-            id: id.to_string(),
-            version: version.to_string(),
-            url: None,
-            resolved_ref: sha.map(str::to_string),
-            git_ref: None,
-            directory: None,
-            integrity: None,
-            dev: false,
-            undeclared: false,
-            world: IndexMap::new(),
-            deps: Vec::new(),
-        }
+    /// A lock entry pinning the registry package `id` at `version`.
+    fn registry_pin(id: &str, version: &str, integrity: &str) -> LockedPackage {
+        LockedPackage::registry(id.to_string(), version.to_string(), integrity.to_string())
+    }
+
+    /// A lock entry pinning the git package `id` at `version` and commit `sha`.
+    fn git_pin(id: &str, version: &str, sha: &str) -> LockedPackage {
+        ref_pin_of(id, version, sha, None)
     }
 
     /// A lock entry pinning the git package `id` at the commit `sha` that
     /// `git_ref` named.
     fn ref_pin(id: &str, version: &str, sha: &str, git_ref: &str) -> LockedPackage {
-        LockedPackage {
-            git_ref: Some(git_ref.to_string()),
-            ..pin(id, version, Some(sha))
-        }
+        ref_pin_of(id, version, sha, Some(git_ref))
+    }
+
+    fn ref_pin_of(id: &str, version: &str, sha: &str, git_ref: Option<&str>) -> LockedPackage {
+        LockedPackage::new(
+            id.to_string(),
+            version.to_string(),
+            LockedSource::Git(LockedGit {
+                url: "https://github.com/acme/x".to_string(),
+                commit: sha.to_string(),
+                git_ref: git_ref.map(str::to_string),
+                directory: None,
+            }),
+        )
+    }
+
+    fn commit_of(p: &LockedPackage) -> Option<&str> {
+        p.git().map(|git| git.commit.as_str())
+    }
+
+    fn ref_of(p: &LockedPackage) -> Option<&str> {
+        p.git().and_then(|git| git.git_ref.as_deref())
     }
 
     fn locked_version_of<'a>(locked: &'a [LockedPackage], id: &str) -> (&'a str, Option<&'a str>) {
         let p = locked.iter().find(|p| p.id == id).unwrap();
-        (&p.version, p.resolved_ref.as_deref())
+        (&p.version, commit_of(p))
     }
 
     #[test]
@@ -2110,8 +2122,8 @@ json = { workspace = true }
             // A lock pinning the release that takes `new` does not make `new`
             // and `old` agree.
             let pinned = [
-                pin("registry+https://wa.dev/ns:a", "1.1.0", None),
-                pin(X, "0.1.0", Some("c1")),
+                registry_pin("registry+https://wa.dev/ns:a", "1.1.0", "sha256:1.1.0"),
+                git_pin(X, "0.1.0", "c1"),
             ];
             let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
             assert_eq!(
@@ -2129,7 +2141,7 @@ json = { workspace = true }
             let provider = two_commits_of_x(url);
             // The lock took `x` at `new` when it named c1, which moved since.
             let pinned = [
-                pin("registry+https://wa.dev/ns:a", "1.1.0", None),
+                registry_pin("registry+https://wa.dev/ns:a", "1.1.0", "sha256:1.1.0"),
                 ref_pin(X, "0.1.0", "c1", "new"),
             ];
             let manifest = root(r#""ns:a" = { version = "^1.0.0" }"#);
@@ -2148,7 +2160,11 @@ json = { workspace = true }
                 "1.0.0"
             );
 
-            let pinned = [pin("registry+https://wa.dev/ns:a", "1.0.0", None)];
+            let pinned = [registry_pin(
+                "registry+https://wa.dev/ns:a",
+                "1.0.0",
+                "sha256:1.0.0",
+            )];
             let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
             assert_eq!(
                 locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
@@ -2160,7 +2176,7 @@ json = { workspace = true }
                 "\"lib:x\" = {{ git = \"{url}\", ref = \"old\" }}\n\
                  \"acme:x\" = {{ git = \"{url}\", ref = \"new\" }}"
             ));
-            let pinned = [pin(X, "0.1.0", Some("c1"))];
+            let pinned = [git_pin(X, "0.1.0", "c1")];
             let err = resolve_pinned(&both, &pinned, &provider).await.unwrap_err();
             assert!(matches!(err, ResolveError::GitPinConflict { .. }), "{err}");
         });
@@ -2201,7 +2217,11 @@ json = { workspace = true }
                 r#""ns:a" = { version = "^1.0.0" }
 "ns:b" = { version = "^1.0.0" }"#,
             );
-            let pinned = [pin("registry+https://wa.dev/ns:a", "1.0.0", None)];
+            let pinned = [registry_pin(
+                "registry+https://wa.dev/ns:a",
+                "1.0.0",
+                "sha256:a",
+            )];
             let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
             assert_eq!(
                 locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
@@ -2225,7 +2245,11 @@ json = { workspace = true }
                 leaf_info("a", "1.1.0", "sha256:a"),
             );
             let manifest = root(r#""ns:a" = { version = "^1.0.0" }"#);
-            let pinned = [pin("registry+https://wa.dev/ns:a", "1.0.0", None)];
+            let pinned = [registry_pin(
+                "registry+https://wa.dev/ns:a",
+                "1.0.0",
+                "sha256:a",
+            )];
             let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
             assert_eq!(
                 locked_version_of(&locked, "registry+https://wa.dev/ns:a").0,
@@ -2263,10 +2287,7 @@ json = { workspace = true }
             let pinned = [ref_pin(X, "1.0.0", "branch", "main")];
             let locked = resolve_pinned(&manifest, &pinned, &provider).await.unwrap();
             let x = locked.iter().find(|p| p.id == X).unwrap();
-            assert_eq!(
-                (x.resolved_ref.as_deref(), x.git_ref.as_deref()),
-                (Some("tag"), None)
-            );
+            assert_eq!((commit_of(x), ref_of(x)), (Some("tag"), None));
         });
     }
 
@@ -2439,10 +2460,12 @@ version = "0.1.0"
             assert_eq!(locked.len(), 1, "{locked:?}");
             let p = &locked[0];
             assert_eq!(p.id, "git+github.com/user/router");
-            assert_eq!(p.url.as_deref(), Some("https://github.com/user/router.git"));
+            assert_eq!(
+                p.git().map(|git| git.url.as_str()),
+                Some("https://github.com/user/router.git")
+            );
             assert_eq!(p.version, "1.2.0");
-            assert_eq!(p.resolved_ref.as_deref(), Some("bbbb2222"));
-            assert!(p.integrity.is_none());
+            assert_eq!(commit_of(p), Some("bbbb2222"));
         });
     }
 
@@ -2464,7 +2487,7 @@ version = "0.1.0"
                 ("main", ref_pin(X, "1.0.0", "a1", "main"), "a1"),
                 ("dev", ref_pin(X, "1.0.0", "a1", "main"), "c1"),
                 ("d1", ref_pin(X, "1.0.0", "a1", "main"), "d1"),
-                ("main", pin(X, "1.0.0", Some("a1")), "b1"),
+                ("main", git_pin(X, "1.0.0", "a1"), "b1"),
             ] {
                 let manifest = root(&format!(
                     r#""lib:x" = {{ git = "{url}", ref = "{declared}" }}"#
@@ -2474,10 +2497,10 @@ version = "0.1.0"
                     .unwrap();
                 let x = locked.iter().find(|p| p.id == X).unwrap();
                 assert_eq!(
-                    (x.resolved_ref.as_deref(), x.git_ref.as_deref()),
+                    (commit_of(x), ref_of(x)),
                     (Some(sha), Some(declared)),
                     "{declared} over a pin made by {:?}",
-                    pinned.git_ref
+                    ref_of(&pinned)
                 );
             }
         });
@@ -2508,7 +2531,7 @@ version = "0.1.0"
             let locked = resolve(&manifest, &provider).await.unwrap();
             assert_eq!(locked.len(), 1, "{locked:?}");
             assert_eq!(locked[0].version, "0.3.1");
-            assert_eq!(locked[0].resolved_ref.as_deref(), Some("deadbeef1234"));
+            assert_eq!(commit_of(&locked[0]), Some("deadbeef1234"));
         });
     }
 

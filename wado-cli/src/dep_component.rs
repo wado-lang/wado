@@ -124,7 +124,7 @@ pub async fn fetch_component_dependencies(
             &need.registry_url,
             &need.coordinate,
             &need.pin.version,
-            need.pin.integrity.as_deref(),
+            need.pin.integrity(),
         )
         .await;
         out.add(tier, need.name, pulled)?;
@@ -143,16 +143,14 @@ async fn pull_resolved(
     tier: Acquisition,
 ) -> Result<Resolution, String> {
     let mut out = Resolution::default();
-    for package in packages.iter().filter(|p| p.integrity.is_some()) {
+    for package in packages {
+        let Some(integrity) = package.integrity() else {
+            continue;
+        };
         let (registry_url, coordinate, _name) = split_registry_id(&package.id)
             .ok_or_else(|| format!("unexpected lock id {:?}", package.id))?;
-        let pulled = pull_component(
-            registry_url,
-            coordinate,
-            &package.version,
-            package.integrity.as_deref(),
-        )
-        .await;
+        let pulled =
+            pull_component(registry_url, coordinate, &package.version, Some(integrity)).await;
         let mut keys = manifest_keys_of(manifest, &package.id);
         if keys.is_empty() {
             keys.push(coordinate);
@@ -271,7 +269,7 @@ async fn pull_inline(dep: &InlineDep, lock: &RootLock) -> Result<String, String>
         lock.pinned()
             .into_iter()
             .find(|p| p.id == id && p.version == dep.version)
-            .and_then(|p| p.integrity)
+            .and_then(|p| p.integrity().map(str::to_string))
     });
     let integrity = if let Some(integrity) = pinned {
         integrity

@@ -44,6 +44,42 @@ pub struct LockedRemote {
     pub integrity: String,
 }
 
+/// Where a locked package is read from, exactly.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LockedSource {
+    /// A component pulled from its registry by the digest of its manifest.
+    Registry { integrity: String },
+    /// A package read from one commit of a git repository.
+    Git(LockedGit),
+}
+
+impl LockedSource {
+    /// What pins the package exactly: a registry package's digest, or a git
+    /// package's commit.
+    #[must_use]
+    pub fn exact(&self) -> &str {
+        match self {
+            Self::Registry { integrity } => integrity,
+            Self::Git(git) => &git.commit,
+        }
+    }
+}
+
+/// Where a locked git package is read from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LockedGit {
+    /// The repository URL as a manifest writes it, which the id, naming the
+    /// repository however it is spelled, cannot fetch from.
+    pub url: String,
+    /// The commit SHA.
+    pub commit: String,
+    /// The `ref` a manifest declared, which `commit` is the commit of; absent
+    /// where a `version` selected the commit.
+    pub git_ref: Option<String>,
+    /// The package's directory inside its repository; the root where absent.
+    pub directory: Option<String>,
+}
+
 /// A single resolved package in the lock file.
 #[derive(Debug, Clone)]
 pub struct LockedPackage {
@@ -51,20 +87,8 @@ pub struct LockedPackage {
     pub id: String,
     /// Exact resolved version.
     pub version: String,
-    /// The repository URL as a manifest writes it (git dependencies only),
-    /// which the id, naming the repository however it is spelled, cannot
-    /// fetch from.
-    pub url: Option<String>,
-    /// Exact commit SHA (git dependencies only).
-    pub resolved_ref: Option<String>,
-    /// The `ref` a manifest declared, which `resolved_ref` is the commit of;
-    /// absent where a `version` selected the commit.
-    pub git_ref: Option<String>,
-    /// The package's directory inside its repository (git dependencies only);
-    /// the root where absent.
-    pub directory: Option<String>,
-    /// Content hash (registry dependencies only).
-    pub integrity: Option<String>,
+    /// Where the package is read from, exactly.
+    pub source: LockedSource,
     /// Whether this is a dev-only dependency.
     pub dev: bool,
     /// Whether no manifest of the lock's scope reaches the package: a `use`
@@ -82,18 +106,39 @@ impl LockedPackage {
     /// The entry for a prebuilt registry component, pulled by `integrity`.
     #[must_use]
     pub fn registry(id: String, version: String, integrity: String) -> Self {
+        Self::new(id, version, LockedSource::Registry { integrity })
+    }
+
+    /// The entry for `id` at `version`, read from `source`, reached at run
+    /// time from a manifest, and depending on nothing.
+    #[must_use]
+    pub fn new(id: String, version: String, source: LockedSource) -> Self {
         Self {
             id,
             version,
-            url: None,
-            resolved_ref: None,
-            git_ref: None,
-            directory: None,
-            integrity: Some(integrity),
+            source,
             dev: false,
             undeclared: false,
             world: IndexMap::new(),
             deps: Vec::new(),
+        }
+    }
+
+    /// The digest a registry package is pulled by.
+    #[must_use]
+    pub fn integrity(&self) -> Option<&str> {
+        match &self.source {
+            LockedSource::Registry { integrity } => Some(integrity),
+            LockedSource::Git(_) => None,
+        }
+    }
+
+    /// Where a git package is read from.
+    #[must_use]
+    pub fn git(&self) -> Option<&LockedGit> {
+        match &self.source {
+            LockedSource::Registry { .. } => None,
+            LockedSource::Git(git) => Some(git),
         }
     }
 
@@ -237,20 +282,20 @@ fn write_locked_package(out: &mut String, pkg: &LockedPackage, header: &str) {
     out.push('\n');
     let _ = writeln!(out, "id = {:?}", pkg.id);
     let _ = writeln!(out, "version = {:?}", pkg.version);
-    if let Some(url) = &pkg.url {
-        let _ = writeln!(out, "url = {url:?}");
-    }
-    if let Some(resolved_ref) = &pkg.resolved_ref {
-        let _ = writeln!(out, "resolved-ref = {resolved_ref:?}");
-    }
-    if let Some(git_ref) = &pkg.git_ref {
-        let _ = writeln!(out, "ref = {git_ref:?}");
-    }
-    if let Some(directory) = &pkg.directory {
-        let _ = writeln!(out, "directory = {directory:?}");
-    }
-    if let Some(integrity) = &pkg.integrity {
-        let _ = writeln!(out, "integrity = {integrity:?}");
+    match &pkg.source {
+        LockedSource::Registry { integrity } => {
+            let _ = writeln!(out, "integrity = {integrity:?}");
+        }
+        LockedSource::Git(git) => {
+            let _ = writeln!(out, "url = {:?}", git.url);
+            let _ = writeln!(out, "resolved-ref = {:?}", git.commit);
+            if let Some(git_ref) = &git.git_ref {
+                let _ = writeln!(out, "ref = {git_ref:?}");
+            }
+            if let Some(directory) = &git.directory {
+                let _ = writeln!(out, "directory = {directory:?}");
+            }
+        }
     }
     if pkg.dev {
         out.push_str("dev = true\n");
@@ -289,6 +334,8 @@ pub enum LockFileError {
     Toml(String),
     /// Missing required field.
     MissingField { package_id: String, field: String },
+    /// An id naming neither a registry nor a git package.
+    UnknownSource { package_id: String },
 }
 
 impl fmt::Display for LockFileError {
@@ -298,6 +345,10 @@ impl fmt::Display for LockFileError {
             LockFileError::MissingField { package_id, field } => {
                 write!(f, "missing field `{field}` in lock file ({package_id})")
             }
+            LockFileError::UnknownSource { package_id } => write!(
+                f,
+                "lock file id {package_id:?} begins with neither `registry+` nor `git+`"
+            ),
         }
     }
 }
@@ -349,16 +400,16 @@ struct RawLockedPackage {
 }
 
 /// Rename each git id of `packages` an older wado wrote to the id it has
-/// today, recording its URL, and every `deps` reference with it. Two old ids
-/// may name one package, whose entries then fold into one. Answers whether
-/// anything was renamed.
+/// today, and every `deps` reference with it. Two old ids may name one
+/// package, whose entries then fold into one. Answers whether anything was
+/// renamed.
 fn migrate_git_ids(packages: &mut Vec<LockedPackage>) -> bool {
     let renamed: BTreeMap<String, String> = packages
         .iter_mut()
         .filter_map(|package| {
-            let url = legacy_git_url(&package.id)?.to_string();
-            let id = git_lock_id(&url, package.directory.as_deref());
-            package.url.get_or_insert(url);
+            let url = legacy_git_url(&package.id)?;
+            let directory = package.git().and_then(|git| git.directory.as_deref());
+            let id = git_lock_id(url, directory);
             Some((std::mem::replace(&mut package.id, id.clone()), id))
         })
         .collect();
@@ -397,14 +448,31 @@ fn convert_locked_package(raw: RawLockedPackage) -> Result<LockedPackage, LockFi
         package_id: id.clone(),
         field: "version".to_string(),
     })?;
+    let missing = |field: &str| LockFileError::MissingField {
+        package_id: id.clone(),
+        field: field.to_string(),
+    };
+    let source = if id.starts_with("git+") {
+        LockedSource::Git(LockedGit {
+            url: raw
+                .url
+                .or_else(|| legacy_git_url(&id).map(str::to_string))
+                .ok_or_else(|| missing("url"))?,
+            commit: raw.resolved_ref.ok_or_else(|| missing("resolved-ref"))?,
+            git_ref: raw.git_ref,
+            directory: raw.directory,
+        })
+    } else if id.starts_with("registry+") {
+        LockedSource::Registry {
+            integrity: raw.integrity.ok_or_else(|| missing("integrity"))?,
+        }
+    } else {
+        return Err(LockFileError::UnknownSource { package_id: id });
+    };
     Ok(LockedPackage {
         id,
         version,
-        url: raw.url,
-        resolved_ref: raw.resolved_ref,
-        git_ref: raw.git_ref,
-        directory: raw.directory,
-        integrity: raw.integrity,
+        source,
         dev: raw.dev.unwrap_or(false),
         undeclared: raw.undeclared.unwrap_or(false),
         world: raw.world.unwrap_or_default(),
@@ -446,7 +514,7 @@ deps = ["registry+https://wa.dev/tools:utils@0.5.1"]
         let regex = &lock.packages[0];
         assert_eq!(regex.id, "registry+https://wa.dev/docs:regex");
         assert_eq!(regex.version, "0.1.2");
-        assert_eq!(regex.integrity.as_deref(), Some("sha256:a1b2c3d4e5f6"));
+        assert_eq!(regex.integrity(), Some("sha256:a1b2c3d4e5f6"));
         assert!(!regex.dev);
         assert_eq!(regex.deps.len(), 1);
         assert_eq!(
@@ -455,8 +523,7 @@ deps = ["registry+https://wa.dev/tools:utils@0.5.1"]
         );
 
         let router = &lock.packages[2];
-        assert!(router.resolved_ref.is_some());
-        assert!(router.integrity.is_none());
+        assert!(router.git().is_some());
         assert!(router.world.is_empty());
     }
 
@@ -506,7 +573,7 @@ deps = ["registry+https://wa.dev/tools:utils@0.5.1"]
             .find(|p| p.id == "git+github.com/user/router")
             .unwrap();
         assert_eq!(
-            router.url.as_deref(),
+            router.git().map(|git| git.url.as_str()),
             Some("https://github.com/user/router.git")
         );
 
@@ -579,7 +646,8 @@ deps = []
     #[test]
     fn absorbing_a_lock_keeps_the_pins_it_already_has() {
         let mut lock: LockFile = "[[package]]\n\
-             id = \"registry+https://wa.dev/docs:regex\"\nversion = \"9.9.9\"\ndeps = []\n"
+             id = \"registry+https://wa.dev/docs:regex\"\nversion = \"9.9.9\"\n\
+             integrity = \"sha256:99\"\ndeps = []\n"
             .parse()
             .unwrap();
         lock.absorb(EXAMPLE_LOCK.parse().unwrap());
@@ -604,7 +672,7 @@ deps = []
             format!(
                 "[[package]]\n\
                  id = \"registry+https://wa.dev/docs:regex\"\nversion = \"1.0.0\"\n\
-                 dev = {dev}\ndeps = []\n"
+                 integrity = \"sha256:10\"\ndev = {dev}\ndeps = []\n"
             )
             .parse()
             .unwrap()

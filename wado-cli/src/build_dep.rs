@@ -252,7 +252,7 @@ pub async fn select_generator(
 ) -> Result<ResolvedBuildDep, String> {
     let id = registry_lock_id(&registry_url, &coordinate);
     let (version, integrity) = match locked_version(locked, &id, requirements) {
-        Some(pin) => (pin.version.clone(), pin.integrity.clone()),
+        Some(pin) => (pin.version.clone(), pin.integrity().map(str::to_string)),
         None => (
             resolve_generator_version(&registry_url, &coordinate, requirements).await?,
             None,
@@ -278,7 +278,7 @@ pub fn inline_generator(
     let integrity = locked
         .get(&registry_lock_id(&registry_url, &coordinate))
         .filter(|pin| pin.version == version)
-        .and_then(|pin| pin.integrity.clone());
+        .and_then(|pin| pin.integrity().map(str::to_string));
     ResolvedBuildDep {
         coordinate,
         registry_url,
@@ -360,7 +360,7 @@ mod tests {
         let pkg = dep.locked_package("sha256:abc".to_string());
         assert_eq!(pkg.id, "registry+oci://ghcr.io/wado-lang:gale");
         assert_eq!(pkg.version, "0.0.9");
-        assert_eq!(pkg.integrity.as_deref(), Some("sha256:abc"));
+        assert_eq!(pkg.integrity(), Some("sha256:abc"));
         assert!(pkg.world.contains_key(GENERATOR_WORLD_FQ));
     }
 
@@ -379,7 +379,7 @@ mod tests {
         let pins = locked_generators(&RootLock::of(dir.path(), &Disk));
         let pin = &pins["registry+oci://ghcr.io/wado-lang:gale"];
         assert_eq!(
-            (pin.version.as_str(), pin.integrity.as_deref()),
+            (pin.version.as_str(), pin.integrity()),
             ("0.0.9", Some("sha256:abc"))
         );
     }

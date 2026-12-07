@@ -11,7 +11,9 @@ use wado_lsp::host::discovery::{
     Disk, PackageFiles, RootLock, nearest_manifest_dir, unchecked_lock_dir,
 };
 use wado_manifest::dependency::git_lock_id;
-use wado_manifest::{DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest};
+use wado_manifest::{
+    DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, LockedSource, Manifest,
+};
 
 use crate::args::CliExit;
 use crate::build_dep::{Generators, locked_generators, pin_build_dependencies};
@@ -192,25 +194,14 @@ impl Section {
 /// Whether `held` pins something other than `pin` does: another version,
 /// commit, ref or digest.
 fn pins_otherwise(held: &LockedPackage, pin: &LockedPackage) -> bool {
-    (
-        &held.version,
-        &held.resolved_ref,
-        &held.git_ref,
-        &held.integrity,
-    ) != (
-        &pin.version,
-        &pin.resolved_ref,
-        &pin.git_ref,
-        &pin.integrity,
-    )
+    let git_ref = |p: &LockedPackage| p.git().and_then(|git| git.git_ref.clone());
+    (&held.version, held.source.exact(), git_ref(held))
+        != (&pin.version, pin.source.exact(), git_ref(pin))
 }
 
 /// What `pin` holds, for an error: its version and its commit or digest.
 fn pin_label(pin: &LockedPackage) -> String {
-    match pin.resolved_ref.as_ref().or(pin.integrity.as_ref()) {
-        Some(exact) => format!("{} ({exact})", pin.version),
-        None => pin.version.clone(),
-    }
+    format!("{} ({})", pin.version, pin.source.exact())
 }
 
 /// Record `pins` in `section` of the lock file in `dir`, each it does not pin
@@ -588,11 +579,12 @@ fn record_declared_refs(lock: &mut LockFile, scope: &LockScope) {
         })
         .collect();
     for package in &mut lock.packages {
-        if package.git_ref.is_none()
+        if let LockedSource::Git(git) = &mut package.source
+            && git.git_ref.is_none()
             && let Some(git_ref) = declared.get(&package.id)
-            && package.resolved_ref.as_deref() == Some(*git_ref)
+            && git.commit == *git_ref
         {
-            package.git_ref = Some((*git_ref).to_string());
+            git.git_ref = Some((*git_ref).to_string());
         }
     }
 }
@@ -685,7 +677,7 @@ mod tests {
             else {
                 panic!("an older wado's lock migrates");
             };
-            lock.packages[0].git_ref.clone()
+            lock.packages[0].git().and_then(|git| git.git_ref.clone())
         };
         assert_eq!(migrated_ref("c1"), Some("c1".to_string()));
         assert_eq!(migrated_ref("main"), None);
@@ -851,7 +843,7 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(
-            (pins[GALE].version.as_str(), pins[GALE].integrity.as_deref()),
+            (pins[GALE].version.as_str(), pins[GALE].integrity()),
             ("1.0.0", Some("sha256:one"))
         );
     }
@@ -935,7 +927,7 @@ mod tests {
             panic!("one generator pin: {lock:?}");
         };
         assert_eq!(
-            (pin.version.as_str(), pin.integrity.as_deref()),
+            (pin.version.as_str(), pin.integrity()),
             ("2.0.0", Some("sha256:two"))
         );
         assert!(lock.packages.is_empty());
