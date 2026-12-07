@@ -1035,14 +1035,16 @@ fn by_picks<E: Float>(
     let picks = g.host(&routing.picks).data;
     let host_rows = g.host(rows).data;
     let host_weights = g.host(&routing.weights).data;
-    // The picks the host computes, each by its place among the tokens'.
+    // The picks the host computes, each by its place among the tokens': those
+    // without a slot, and every one of a token whose products did not bind,
+    // which the decomposition cannot run for want of their slots.
     let mut computed_picks: List<i32> = [];
     let mut picked_rows: List<List<f32>> = [];
     let mut chosen: List<i32> = [];
     for let pick of 0..<tokens * k {
         let expert = picks[pick] as i32;
-        if slots[expert] < 0 && host_weights[pick] > 0.0 {
-            let t = pick / k;
+        let t = pick / k;
+        if (slots[expert] < 0 || totals[t] matches { null }) && host_weights[pick] > 0.0 {
             computed_picks.push(pick);
             picked_rows.push(host_rows[t * hidden..<(t + 1) * hidden].to_list());
             chosen.push(expert);
@@ -1050,7 +1052,6 @@ fn by_picks<E: Float>(
     }
     g.experts_on_host.seen(layer, &picks);
     if !computed_picks.is_empty() {
-        assert totals.into_iter().all(|t| t matches { Some(_) }), "the host's picks have no slot to fall back on";
         let up_at = ProjectionNode::of(&ffn.0).places(0);
         let down_at = ProjectionNode::of(&ffn.1).places(up_at.end);
         let outs = g.experts_on_host.outputs(
@@ -1077,8 +1078,10 @@ fn by_picks<E: Float>(
                 data: sum,
                 extents: [1, hidden],
             });
-            let device = Placed::<f32, [Picked, Hidden]>::Device(totals[t].unwrap());
-            totals[t] = Option::Some(g.device_view(&g.binary(Binary::Add, &device, &computed)));
+            totals[t] = Option::Some(g.device_view(&match totals[t] {
+                Some(d) => g.binary(Binary::Add, &Placed::<f32, [Picked, Hidden]>::Device(d), &computed),
+                null => computed,
+            }));
         }
     }
     return mixed_tokens(g, totals);
