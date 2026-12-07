@@ -493,8 +493,10 @@ global global:core:prelude/traits.wado::$const_obj_22: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_24: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 110, 99, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_27: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(68, 111, 110, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_28: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(82, 101, 97, 100, 121), used: 5 };
-global global:core:builtin::$unit_case$for_of_through_mut_ref_walks_pointee.wado//Once$1: ref "for_of_through_mut_ref_walks_pointee.wado//Once" = struct.new "for_of_through_mut_ref_walks_pointee.wado//Once" { 1 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$for_of_through_mut_ref_walks_pointee.wado//Once::Ready$0: ref "for_of_through_mut_ref_walks_pointee.wado//Once::Ready" = struct.new "for_of_through_mut_ref_walks_pointee.wado//Once::Ready" { discriminant: 0, payload_0: 3 };
+global global:core:builtin::$shared$for_of_through_mut_ref_walks_pointee.wado//Once$1: ref "for_of_through_mut_ref_walks_pointee.wado//Once" = struct.new "for_of_through_mut_ref_walks_pointee.wado//Once" { 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$3: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
 
 fn "for_of_through_mut_ref_walks_pointee.wado/$test_1_an_iterator_replaced_on_assignment"() {
     let seen: ref "core:prelude/list.wado//List<i32>";
@@ -505,7 +507,7 @@ fn "for_of_through_mut_ref_walks_pointee.wado/$test_1_an_iterator_replaced_on_as
     let $sroa_o_value_36: ref "for_of_through_mut_ref_walks_pointee.wado//Once";
     let $sroa_$write_back_6_value_37: ref "for_of_through_mut_ref_walks_pointee.wado//Once";
     let $licm_repr_40: ref Array<i32>;
-    $sroa_o_value_36 = struct.new "for_of_through_mut_ref_walks_pointee.wado//Once::Ready" { discriminant: 0, payload_0: 3 };
+    $sroa_o_value_36 = global:core:builtin::$shared$for_of_through_mut_ref_walks_pointee.wado//Once::Ready$0;
     $licm_repr_40 = local.tee seen(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(), used: 0 }).repr;
     b0: block {
         l1: loop {
@@ -513,7 +515,7 @@ fn "for_of_through_mut_ref_walks_pointee.wado/$test_1_an_iterator_replaced_on_as
             $inline_for_of_through_mut_ref_walks_pointee_wado_Once_core_prelude_iter_wado_Iterator__next_sroa_return__1: block {
                 if ref.test "for_of_through_mut_ref_walks_pointee.wado//Once::Ready"($sroa_$write_back_6_value_37) {
                     n = ref.cast "for_of_through_mut_ref_walks_pointee.wado//Once::Ready"($sroa_$write_back_6_value_37).payload_0;
-                    $sroa_$write_back_6_value_37 = global:core:builtin::$unit_case$for_of_through_mut_ref_walks_pointee.wado//Once$1;
+                    $sroa_$write_back_6_value_37 = global:core:builtin::$shared$for_of_through_mut_ref_walks_pointee.wado//Once$1;
                     break $inline_for_of_through_mut_ref_walks_pointee_wado_Once_core_prelude_iter_wado_Iterator__next_sroa_return__1: $sroa_slot_34 = 1;
                 } else {
                 }
@@ -525,7 +527,7 @@ fn "for_of_through_mut_ref_walks_pointee.wado/$test_1_an_iterator_replaced_on_as
                 $sroa_o_value_36 = $sroa_$write_back_6_value_37;
             }
             if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $match_10((if $sroa_slot_34 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-                global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+                global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2;
             } else {
                 struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: n };
             }))) {
@@ -681,7 +683,7 @@ fn "for_of_through_mut_ref_walks_pointee.wado/$cm_export__$test_0_a_generic_iter
     };
     if @unlikely($inline__test_0_a_generic_iterator_through_a___mut__0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: block -> bool {
         if local.tee self_12((if current_24 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $sroa_r_next_30 };
         })).discriminant == 0 {
@@ -694,10 +696,10 @@ fn "for_of_through_mut_ref_walks_pointee.wado/$cm_export__$test_0_a_generic_iter
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<for_of_through_mut_ref_walks_pointee.wado/$tmpl$d4320ebd8f0a0a56,[core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>"(struct.new "for_of_through_mut_ref_walks_pointee.wado//$tmpl$d4320ebd8f0a0a56" { h0: (if current_24 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-            global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+            global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2;
         } else {
             struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $sroa_r_next_30 };
-        }), h1: struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_generic_iterator_through_a___mut_ at for_of_through_mut_ref_walks_pointee.wado:31
+        }), h1: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$3, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_generic_iterator_through_a___mut_ at for_of_through_mut_ref_walks_pointee.wado:31
 condition: r.next() == Option::Some(1)
 r.next(): "), used: 161 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_generic_iterator_through_a___mut_ at for_of_through_mut_ref_walks_pointee.wado:31
 condition: r.next() == Option::Some(1)

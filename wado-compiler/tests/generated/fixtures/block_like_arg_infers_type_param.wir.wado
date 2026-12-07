@@ -139,8 +139,11 @@ global global:core:prelude/string.wado::$const_obj_8: ref Array<u8> = array.new_
 global global:core:prelude/string.wado::$const_obj_9: ref Array<u8> = array.new_fixed<u8>(79, 112, 116, 105, 111, 110);
 global global:core:prelude/string.wado::$const_obj_12: ref Array<u8> = array.new_fixed<u8>(83, 111, 109, 101);
 global global:core:prelude/string.wado::$const_obj_13: ref Array<u8> = array.new_fixed<u8>(78, 111, 110, 101);
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<char>$0: ref "core:prelude/option.wado//Option<char>" = struct.new "core:prelude/option.wado//Option<char>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 5 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<char>$3: ref "core:prelude/option.wado//Option<char>" = struct.new "core:prelude/option.wado//Option<char>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<char>::Some$4: ref "core:prelude/option.wado//Option<char>::Some" = struct.new "core:prelude/option.wado//Option<char>::Some" { discriminant: 1, payload_0: 122 };
 
 fn "block_like_arg_infers_type_param.wado/run"() with Stdout {
     let c: bool;
@@ -199,22 +202,22 @@ fn "block_like_arg_infers_type_param.wado/run"() with Stdout {
         break $inline_block_like_arg_infers_type_param_wado_inner_core_prelude_string_wado_String__7: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(45), used: 1 };
     };
     t_23 = (if c == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-        global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
     } else {
-        struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
+        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1;
     });
     t_24 = (if c == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-        global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
     } else if @likely(c == 1) -> ref "core:prelude/option.wado//Option<i32>" {
-        struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 5 };
+        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2;
     } else {
         unreachable;
     });
     t_25 = pick: block -> ref "core:prelude/option.wado//Option<char>" {
         if c == 0 {
-            break pick: global:core:builtin::$unit_case$core:prelude/option.wado//Option<char>$0;
+            break pick: global:core:builtin::$shared$core:prelude/option.wado//Option<char>$3;
         }
-        struct.new "core:prelude/option.wado//Option<char>::Some" { discriminant: 1, payload_0: 122 };
+        global:core:builtin::$shared$core:prelude/option.wado//Option<char>::Some$4;
     };
     t_26 = (if c == 1 -> i32 {
         3;

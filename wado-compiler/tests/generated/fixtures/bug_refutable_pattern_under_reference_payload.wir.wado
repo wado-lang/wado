@@ -867,8 +867,10 @@ global global:core:prelude/format.wado::$const_obj_107: ref "core:prelude/string
 global global:core:prelude/traits.wado::$const_obj_128: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 104, 97, 100, 101), used: 5 };
 global global:core:prelude/traits.wado::$const_obj_131: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(76, 105, 103, 104, 116), used: 5 };
 global global:core:prelude/traits.wado::$const_obj_132: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(68, 97, 114, 107), used: 4 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0: ref "core:prelude/option.wado//Option<i64>" = struct.new "core:prelude/option.wado//Option<i64>" { 0 };
-global global:core:builtin::$unit_case$bug_refutable_pattern_under_reference_payload.wado//Shade$1: ref "bug_refutable_pattern_under_reference_payload.wado//Shade" = struct.new "bug_refutable_pattern_under_reference_payload.wado//Shade" { 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i64>::Some$0: ref "core:prelude/option.wado//Option<i64>::Some" = struct.new "core:prelude/option.wado//Option<i64>::Some" { discriminant: 1, payload_0: 3_i64 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$1: ref "core:prelude/option.wado//Option<i64>" = struct.new "core:prelude/option.wado//Option<i64>" { 0 };
+global global:core:builtin::$shared$bug_refutable_pattern_under_reference_payload.wado//Shade::Dark$2: ref "bug_refutable_pattern_under_reference_payload.wado//Shade::Dark" = struct.new "bug_refutable_pattern_under_reference_payload.wado//Shade::Dark" { discriminant: 0, payload_0: 2 };
+global global:core:builtin::$shared$bug_refutable_pattern_under_reference_payload.wado//Shade$3: ref "bug_refutable_pattern_under_reference_payload.wado//Shade" = struct.new "bug_refutable_pattern_under_reference_payload.wado//Shade" { 1 };
 
 fn "bug_refutable_pattern_under_reference_payload.wado/nested_tuple"(pair) {
     let $load_1: ref "tuple//[i32, core:prelude/option.wado/Option<i64>]";
@@ -904,7 +906,7 @@ fn "bug_refutable_pattern_under_reference_payload.wado/$test_0_a_tuple_behind_a_
     let $twin_1_13: ref null "core:prelude//$Cell<i64>";
     let $twin_1_17: ref null "core:prelude//$Cell<i64>";
     if @unlikely(local.tee $v_3($inline_tuple_payload_0: block -> i64 {
-        break $inline_tuple_payload_0: (if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 1, 1: ref.as_non_null(local.tee $v_0(struct.new "core:prelude/option.wado//Option<i64>::Some" { discriminant: 1, payload_0: 3_i64 })) })))) == 0 -> i32 {
+        break $inline_tuple_payload_0: (if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 1, 1: ref.as_non_null(local.tee $v_0(global:core:builtin::$shared$core:prelude/option.wado//Option<i64>::Some$0)) })))) == 0 -> i32 {
             if ref.test "core:prelude/option.wado//Option<i64>::Some"(local.tee $load_1($v_2.1)) -> i32 {
                 $twin_1_13 = struct.new "core:prelude//$Cell<i64>" { value: ref.cast "core:prelude/option.wado//Option<i64>::Some"($load_1).payload_0 };
                 1;
@@ -935,7 +937,7 @@ tuple_payload(Option::Some(&[1, Option::Some(3 as i64)])): "), used: 60 }, s4: s
         unreachable;
     }
     if @unlikely(local.tee $v_3($inline_tuple_payload_1: block -> i64 {
-        break $inline_tuple_payload_1: (if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 1, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0 })))) == 0 -> i32 {
+        break $inline_tuple_payload_1: (if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$1 })))) == 0 -> i32 {
             if ref.test "core:prelude/option.wado//Option<i64>::Some"(local.tee $load_1($v_2.1)) -> i32 {
                 $twin_1_17 = struct.new "core:prelude//$Cell<i64>" { value: ref.cast "core:prelude/option.wado//Option<i64>::Some"($load_1).payload_0 };
                 1;
@@ -976,7 +978,7 @@ fn "bug_refutable_pattern_under_reference_payload.wado/$test_1_a_struct_behind_a
     let $twin_1_19: ref null "core:prelude//$Cell<i32>";
     let $twin_2_20: ref null "core:prelude//$Cell<i64>";
     if @unlikely(local.tee $v_3($inline_struct_payload_0: block -> i64 {
-        if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "bug_refutable_pattern_under_reference_payload.wado//Pair" { id: 2, inner: ref.as_non_null(local.tee $v_0(struct.new "core:prelude/option.wado//Option<i64>::Some" { discriminant: 1, payload_0: 3_i64 })) })))) == 0 -> i32 {
+        if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "bug_refutable_pattern_under_reference_payload.wado//Pair" { id: 2, inner: ref.as_non_null(local.tee $v_0(global:core:builtin::$shared$core:prelude/option.wado//Option<i64>::Some$0)) })))) == 0 -> i32 {
             $twin_1_12 = struct.new "core:prelude//$Cell<i32>" { value: local.tee $local_5_14(ref.as_non_null($v_2)).id };
             if ref.test "core:prelude/option.wado//Option<i64>::Some"(local.tee $load_1($local_5_14.inner)) -> i32 {
                 $twin_2_13 = struct.new "core:prelude//$Cell<i64>" { value: ref.cast "core:prelude/option.wado//Option<i64>::Some"($load_1).payload_0 };
@@ -1008,7 +1010,7 @@ struct_payload(Option::Some(&Pair { id: 2, inner: Option::Some(3) })): "), used:
         unreachable;
     }
     if @unlikely(local.tee $v_3($inline_struct_payload_1: block -> i64 {
-        if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "bug_refutable_pattern_under_reference_payload.wado//Pair" { id: 2, inner: global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0 })))) == 0 -> i32 {
+        if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "bug_refutable_pattern_under_reference_payload.wado//Pair" { id: 2, inner: global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$1 })))) == 0 -> i32 {
             $twin_1_19 = struct.new "core:prelude//$Cell<i32>" { value: local.tee $local_5_14(ref.as_non_null($v_2)).id };
             if ref.test "core:prelude/option.wado//Option<i64>::Some"(local.tee $load_1($local_5_14.inner)) -> i32 {
                 $twin_2_20 = struct.new "core:prelude//$Cell<i64>" { value: ref.cast "core:prelude/option.wado//Option<i64>::Some"($load_1).payload_0 };
@@ -1116,7 +1118,7 @@ fn "bug_refutable_pattern_under_reference_payload.wado/$test_3_a_variant_part"()
     let $sroa_d_value_19: i32;
     let $sroa_v_value_20: i64;
     if @unlikely(local.tee $sroa_v_value_18($inline_variant_part_0: block -> i64 {
-        if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "tuple//[bug_refutable_pattern_under_reference_payload.wado/Shade, i64]" { 0: ref.as_non_null(local.tee $v_0(struct.new "bug_refutable_pattern_under_reference_payload.wado//Shade::Dark" { discriminant: 0, payload_0: 2 })), 1: 4_i64 })))) == 0 -> i32 {
+        if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "tuple//[bug_refutable_pattern_under_reference_payload.wado/Shade, i64]" { 0: ref.as_non_null(local.tee $v_0(global:core:builtin::$shared$bug_refutable_pattern_under_reference_payload.wado//Shade::Dark$2)), 1: 4_i64 })))) == 0 -> i32 {
             if ref.test "bug_refutable_pattern_under_reference_payload.wado//Shade::Dark"(local.tee $load_0(local.tee $local_3_12(ref.as_non_null($v_2)).0)) -> i32 {
                 $sroa_d_value_17 = ref.cast "bug_refutable_pattern_under_reference_payload.wado//Shade::Dark"($load_0).payload_0;
                 $sroa_v_value_18 = $local_3_12.1;
@@ -1148,7 +1150,7 @@ variant_part(Option::Some(&[Shade::Dark(2), 4 as i64])): "), used: 58 }, s4: str
         unreachable;
     }
     if @unlikely(local.tee $sroa_v_value_18($inline_variant_part_1: block -> i64 {
-        if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "tuple//[bug_refutable_pattern_under_reference_payload.wado/Shade, i64]" { 0: global:core:builtin::$unit_case$bug_refutable_pattern_under_reference_payload.wado//Shade$1, 1: 4_i64 })))) == 0 -> i32 {
+        if (if ref.is_null(local.tee $v_2(ref.as_non_null(local.tee $v_1(struct.new "tuple//[bug_refutable_pattern_under_reference_payload.wado/Shade, i64]" { 0: global:core:builtin::$shared$bug_refutable_pattern_under_reference_payload.wado//Shade$3, 1: 4_i64 })))) == 0 -> i32 {
             if ref.test "bug_refutable_pattern_under_reference_payload.wado//Shade::Dark"(local.tee $load_0(local.tee $local_3_12(ref.as_non_null($v_2)).0)) -> i32 {
                 $sroa_d_value_19 = ref.cast "bug_refutable_pattern_under_reference_payload.wado//Shade::Dark"($load_0).payload_0;
                 $sroa_v_value_20 = $local_3_12.1;
@@ -1165,7 +1167,7 @@ variant_part(Option::Some(&[Shade::Dark(2), 4 as i64])): "), used: 58 }, s4: str
         break $inline_variant_part_1: -1_i64;
     }) != -1_i64) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<bug_refutable_pattern_under_reference_payload.wado/$tmpl$1d5ee49cb1522812,[bug_refutable_pattern_under_reference_payload.wado/Shade,&[bug_refutable_pattern_under_reference_payload.wado/Shade,i64],core:prelude/option.wado/Option<&[bug_refutable_pattern_under_reference_payload.wado/Shade,i64]>,i64]>"(struct.new "bug_refutable_pattern_under_reference_payload.wado//$tmpl$1d5ee49cb1522812" { h0: global:core:builtin::$unit_case$bug_refutable_pattern_under_reference_payload.wado//Shade$1, h1: ref.as_non_null($v_1), h2: $v_2, h3: $sroa_v_value_18, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_variant_part at bug_refutable_pattern_under_reference_payload.wado:97
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<bug_refutable_pattern_under_reference_payload.wado/$tmpl$1d5ee49cb1522812,[bug_refutable_pattern_under_reference_payload.wado/Shade,&[bug_refutable_pattern_under_reference_payload.wado/Shade,i64],core:prelude/option.wado/Option<&[bug_refutable_pattern_under_reference_payload.wado/Shade,i64]>,i64]>"(struct.new "bug_refutable_pattern_under_reference_payload.wado//$tmpl$1d5ee49cb1522812" { h0: global:core:builtin::$shared$bug_refutable_pattern_under_reference_payload.wado//Shade$3, h1: ref.as_non_null($v_1), h2: $v_2, h3: $sroa_v_value_18, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_variant_part at bug_refutable_pattern_under_reference_payload.wado:97
 condition: variant_part(Option::Some(&[Shade::Light, 4 as i64])) == -1
 Shade::Light: "), used: 185 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_3_a_variant_part at bug_refutable_pattern_under_reference_payload.wado:97
 condition: variant_part(Option::Some(&[Shade::Light, 4 as i64])) == -1
@@ -1192,7 +1194,7 @@ fn "bug_refutable_pattern_under_reference_payload.wado/$test_6_a_binding_through
     let p_15: ref null "bug_refutable_pattern_under_reference_payload.wado//Pair";
     let holder_19: ref null "bug_refutable_pattern_under_reference_payload.wado//Holder";
     let p_20: ref null "bug_refutable_pattern_under_reference_payload.wado//Pair";
-    if (if ref.is_null(local.tee pair_9(local.tee pair_0(struct.new "tuple//[i32, core:prelude/option.wado/Option<bug_refutable_pattern_under_reference_payload.wado/Pair>]" { 0: 1, 1: struct.new "bug_refutable_pattern_under_reference_payload.wado//Pair" { id: 2, inner: global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0 } }))) == 0 -> i32 {
+    if (if ref.is_null(local.tee pair_9(local.tee pair_0(struct.new "tuple//[i32, core:prelude/option.wado/Option<bug_refutable_pattern_under_reference_payload.wado/Pair>]" { 0: 1, 1: struct.new "bug_refutable_pattern_under_reference_payload.wado//Pair" { id: 2, inner: global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$1 } }))) == 0 -> i32 {
         if ref.is_null(local.tee $load_1(pair_9.1)) == 0 -> i32 {
             p_10 = ref.as_non_null($load_1);
             1;
@@ -1218,7 +1220,7 @@ fn "bug_refutable_pattern_under_reference_payload.wado/$test_6_a_binding_through
         "bug_refutable_pattern_under_reference_payload.wado/$test_6_a_binding_through_a_mutable_reference_writes_the_place$cold2"($v_0);
         unreachable;
     }
-    if (if ref.is_null(local.tee pair_14(local.tee deep(struct.new "tuple//[i32, [i32,core:prelude/option.wado/Option<bug_refutable_pattern_under_reference_payload.wado/Pair>]]" { 0: 1, 1: struct.new "tuple//[i32, core:prelude/option.wado/Option<bug_refutable_pattern_under_reference_payload.wado/Pair>]" { 0: 2, 1: struct.new "bug_refutable_pattern_under_reference_payload.wado//Pair" { id: 2, inner: global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0 } } }))) == 0 -> i32 {
+    if (if ref.is_null(local.tee pair_14(local.tee deep(struct.new "tuple//[i32, [i32,core:prelude/option.wado/Option<bug_refutable_pattern_under_reference_payload.wado/Pair>]]" { 0: 1, 1: struct.new "tuple//[i32, core:prelude/option.wado/Option<bug_refutable_pattern_under_reference_payload.wado/Pair>]" { 0: 2, 1: struct.new "bug_refutable_pattern_under_reference_payload.wado//Pair" { id: 2, inner: global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$1 } } }))) == 0 -> i32 {
         drop(local.tee pair_0(pair_14.1).0);
         if ref.is_null(local.tee $load_1(pair_0.1)) == 0 -> i32 {
             p_15 = ref.as_non_null($load_1);
@@ -1245,7 +1247,7 @@ fn "bug_refutable_pattern_under_reference_payload.wado/$test_6_a_binding_through
         "bug_refutable_pattern_under_reference_payload.wado/$test_6_a_binding_through_a_mutable_reference_writes_the_place$cold1"($v_0);
         unreachable;
     }
-    if (if ref.is_null(local.tee holder_19(local.tee holder_6(struct.new "bug_refutable_pattern_under_reference_payload.wado//Holder" { pair: struct.new "bug_refutable_pattern_under_reference_payload.wado//Pair" { id: 2, inner: global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0 } }))) == 0 -> i32 {
+    if (if ref.is_null(local.tee holder_19(local.tee holder_6(struct.new "bug_refutable_pattern_under_reference_payload.wado//Holder" { pair: struct.new "bug_refutable_pattern_under_reference_payload.wado//Pair" { id: 2, inner: global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$1 } }))) == 0 -> i32 {
         if ref.is_null(local.tee $load_1(holder_19.pair)) == 0 -> i32 {
             p_20 = ref.as_non_null($load_1);
             1;
@@ -1636,7 +1638,7 @@ fn "bug_refutable_pattern_under_reference_payload.wado/$cm_export__$test_4_a_tup
     let $v_1: ref "tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]]";
     let $v_2: ref null "tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]]";
     let $v_3: i64;
-    if @unlikely(local.tee $v_3("bug_refutable_pattern_under_reference_payload.wado/nested_tuple"(local.tee $v_2(local.tee $v_1(struct.new "tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]]" { 0: 1, 1: struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 2, 1: local.tee $v_0(struct.new "core:prelude/option.wado//Option<i64>::Some" { discriminant: 1, payload_0: 3_i64 }) } })))) != 6_i64) {
+    if @unlikely(local.tee $v_3("bug_refutable_pattern_under_reference_payload.wado/nested_tuple"(local.tee $v_2(local.tee $v_1(struct.new "tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]]" { 0: 1, 1: struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 2, 1: local.tee $v_0(global:core:builtin::$shared$core:prelude/option.wado//Option<i64>::Some$0) } })))) != 6_i64) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<bug_refutable_pattern_under_reference_payload.wado/$tmpl$2363b4e0ae33eade,[core:prelude/option.wado/Option<i64>,&[i32,[i32,core:prelude/option.wado/Option<i64>]],core:prelude/option.wado/Option<&[i32,[i32,core:prelude/option.wado/Option<i64>]]>,i64]>"(struct.new "bug_refutable_pattern_under_reference_payload.wado//$tmpl$2363b4e0ae33eade" { h0: $v_0, h1: $v_1, h2: $v_2, h3: $v_3, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_a_tuple_within_the_tuple at bug_refutable_pattern_under_reference_payload.wado:101
@@ -1652,7 +1654,7 @@ nested_tuple(Option::Some(&[ 1, [2, Option::Some(3 as i64)], ])): "), used: 67 }
 nested_tuple(Option::Some(&[ 1, [2, Option::Some(3 as i64)], ])): "), used: 67 }, s4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
         unreachable;
     }
-    if @unlikely(local.tee $v_3("bug_refutable_pattern_under_reference_payload.wado/nested_tuple"(local.tee $v_2(local.tee $v_1(struct.new "tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]]" { 0: 1, 1: struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 2, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0 } })))) != -1_i64) {
+    if @unlikely(local.tee $v_3("bug_refutable_pattern_under_reference_payload.wado/nested_tuple"(local.tee $v_2(local.tee $v_1(struct.new "tuple//[i32, [i32,core:prelude/option.wado/Option<i64>]]" { 0: 1, 1: struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 2, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$1 } })))) != -1_i64) {
         cold_path;
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<bug_refutable_pattern_under_reference_payload.wado/$tmpl$bc8bcebe06e602a0,[&[i32,[i32,core:prelude/option.wado/Option<i64>]],core:prelude/option.wado/Option<&[i32,[i32,core:prelude/option.wado/Option<i64>]]>,i64]>"(struct.new "bug_refutable_pattern_under_reference_payload.wado//$tmpl$bc8bcebe06e602a0" { h0: $v_1, h1: $v_2, h2: $v_3, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_4_a_tuple_within_the_tuple at bug_refutable_pattern_under_reference_payload.wado:102
 condition: nested_tuple(Option::Some(&[ 1, [2, null], ])) == -1
@@ -1678,7 +1680,7 @@ fn "bug_refutable_pattern_under_reference_payload.wado/$cm_export__$test_5_what_
     let $twin_2_54: ref null "core:prelude//$Cell<i64>";
     let $sroa_$temp_inline_core_prelude_slice_wado_SliceRefIter__i32_core_prelude_option_wado_Option_i64____core_prelude_iter_wado_Iterator__findwith____Closure_0_spec0_sroa_pred__capture_0__2_0_repr_72: ref "Array<[i32,core:prelude/option.wado/Option<i64>]>";
     let $sroa_$temp_inline_core_prelude_slice_wado_SliceRefIter__i32_core_prelude_option_wado_Option_i64____core_prelude_iter_wado_Iterator__findwith____Closure_0_spec0_sroa_pred__capture_0__2_0_index_73: i32;
-    pairs_0 = struct.new "core:prelude/list.wado//List<[i32,core:prelude/option.wado/Option<i64>]>" { repr: array.new_fixed<ref "tuple//[i32, core:prelude/option.wado/Option<i64>]">(struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 1, 1: struct.new "core:prelude/option.wado//Option<i64>::Some" { discriminant: 1, payload_0: 3_i64 } }, struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 2, 1: global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0 }), used: 2 };
+    pairs_0 = struct.new "core:prelude/list.wado//List<[i32,core:prelude/option.wado/Option<i64>]>" { repr: array.new_fixed<ref "tuple//[i32, core:prelude/option.wado/Option<i64>]">(struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 1, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<i64>::Some$0 }, struct.new "tuple//[i32, core:prelude/option.wado/Option<i64>]" { 0: 2, 1: global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$1 }), used: 2 };
     if @unlikely(local.tee $v_1($inline_found_spec0_1: block -> i64 {
         let $match_scrut_0: ref null "tuple//[i32, core:prelude/option.wado/Option<i64>]";
         break $inline_found_spec0_1: (if (if ref.is_null(local.tee $match_scrut_0($inline_core_prelude_slice_wado_SliceRefIter__i32_core_prelude_option_wado_Option_i64____core_prelude_iter_wado_Iterator__findwith____Closure_0_spec0_sroa_pred__capture_0__2: block -> ref null "tuple//[i32, core:prelude/option.wado/Option<i64>]" {

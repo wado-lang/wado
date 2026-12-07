@@ -470,6 +470,8 @@ global global:core:prelude/format.wado::$const_obj_4: ref "core:prelude/string.w
 global global:core:prelude/numeric.wado::$const_obj_5: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:prelude/numeric.wado::$const_obj_7: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 global global:core:prelude/format.wado::$const_obj_9: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 };
+global global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1: ref "core:prelude/numparse.wado//ParseIntError" = struct.new "core:prelude/numparse.wado//ParseIntError" {};
 
 fn "spec_control_flow_conditionals.wado/$test_0_if__else_and_else_if_chains"() {
     let sign: ref "core:prelude/string.wado//String";
@@ -639,7 +641,7 @@ fn "spec_control_flow_conditionals.wado/$cm_export__$test_5_match_ergonomics"() 
     let x: ref "core:prelude//$Cell<i32>";
     let $v_1: i32;
     let $match_scrut_0: ref "core:prelude/option.wado//Option<i32>";
-    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $match_scrut_0(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 })) {
+    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $match_scrut_0(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0)) {
         if @unlikely(local.tee $v_1(local.tee x(struct.new "core:prelude//$Cell<i32>" { value: ref.cast "core:prelude/option.wado//Option<i32>::Some"($match_scrut_0).payload_0 }).value) != 42) {
             cold_path;
             let $mv_arg_1: ref "core:prelude/string.wado//String";
@@ -1815,17 +1817,17 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
     if first == 0 {
         if is_negative_28 {
             if $sroa_slot_142 >u 2147483648_i64 {
-                return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+                return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1;
             } else {
                 return 0, 0_i64 - $sroa_slot_142, ref.null none;
             }
         } else if $sroa_slot_142 >u 2147483647_i64 {
-            return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+            return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1;
         } else {
             return 0, $sroa_slot_142, ref.null none;
         }
     } else if @likely(first == 1) {
-        return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+        return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$1;
     } else {
         unreachable;
     }

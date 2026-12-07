@@ -318,8 +318,9 @@ import fn wasi/future-write:val-result<option<own<wasi:http/types.wado#Fields>>,
 import fn wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode> from "wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>";
 
 global global:resource_recursive_holder_dropped.wado::$const_obj_0: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>" { value: struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" { 0 } } };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0: ref "core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>" = struct.new "core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>" { 0 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0: ref "core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>" = struct.new "core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$1: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" { 0 };
+global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>$2: ref "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" = struct.new "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" {};
 
 fn "resource_recursive_holder_dropped.wado/$drop$resource_recursive_holder_dropped.wado/Node"(value) {
     let $load_0: ref null "core:prelude//$Resource";
@@ -350,7 +351,7 @@ fn "resource_recursive_holder_dropped.wado/$drop$resource_recursive_holder_dropp
             "resource_recursive_holder_dropped.wado/$drop$resource_recursive_holder_dropped.wado/Node"(ref.cast "core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>::Some"($match_scrut_0).payload_0);
         }
     }
-    $match_scrut_0 = global:core:builtin::$unit_case$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0;
+    $match_scrut_0 = global:core:builtin::$shared$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0;
     if ref.is_null(local.tee $load_6(value.next)) {
         value.next = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<resource_recursive_holder_dropped.wado/Node>>" { value: $match_scrut_0 };
     } else {
@@ -409,7 +410,7 @@ fn "resource_recursive_holder_dropped.wado/$cm_task_entry__handle"(request) with
     "resource_recursive_holder_dropped.wado/hold$spec1$dae[depth]"();
     $sroa_$pattern_temp_0_0_182 = builtin::i32_wrap_i64(local.tee $cm_pair_179("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
     $sroa_$pattern_temp_0_1_183 = builtin::i32_wrap_i64($cm_pair_179 >> 32_i64);
-    response = local.tee $pattern_temp_1("resource_recursive_holder_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("resource_recursive_holder_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_182)).0;
+    response = local.tee $pattern_temp_1("resource_recursive_holder_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("resource_recursive_holder_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$1, $sroa_$pattern_temp_0_0_182)).0;
     _sent = $pattern_temp_1.1;
     if @unlikely(ref.is_null(local.tee response(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some"(struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some" { discriminant: 1, payload_0: response }).payload_0).backing) == 0) {
         unreachable;
@@ -728,7 +729,7 @@ fn "resource_recursive_holder_dropped.wado/$cm_future_write_core:prelude/option.
         }));
         break $inline_cm_future_write_result_36;
     };
-    return struct.new "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" {};
+    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>$2;
 }
 
 fn "resource_recursive_holder_dropped.wado/hold$spec0$dae[depth]"() with Fields {
@@ -736,7 +737,7 @@ fn "resource_recursive_holder_dropped.wado/hold$spec0$dae[depth]"() with Fields 
     let chain: ref null "resource_recursive_holder_dropped.wado//Node";
     let $sroa_$iter_0_next_18: i32;
     let $sroa_wrapped_inner_19: ref null "core:prelude//$Resource";
-    chain = struct.new "resource_recursive_holder_dropped.wado//Node" { fields: "resource_recursive_holder_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), next: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<resource_recursive_holder_dropped.wado/Node>>" { value: global:core:builtin::$unit_case$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0 } };
+    chain = struct.new "resource_recursive_holder_dropped.wado//Node" { fields: "resource_recursive_holder_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), next: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<resource_recursive_holder_dropped.wado/Node>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0 } };
     $sroa_$iter_0_next_18 = 0;
     b87: block {
         l88: loop {
@@ -781,7 +782,7 @@ fn "resource_recursive_holder_dropped.wado/hold$spec0$dae[depth]"() with Fields 
                 "resource_recursive_holder_dropped.wado/$drop$resource_recursive_holder_dropped.wado/Node"(ref.cast "core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>::Some"($match_scrut_0).payload_0);
             }
         }
-        $match_scrut_0 = global:core:builtin::$unit_case$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0;
+        $match_scrut_0 = global:core:builtin::$shared$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0;
         if ref.is_null(local.tee $load_10(chain.next)) {
             chain.next = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<resource_recursive_holder_dropped.wado/Node>>" { value: $match_scrut_0 };
         } else {
@@ -795,7 +796,7 @@ fn "resource_recursive_holder_dropped.wado/hold$spec1$dae[depth]"() with Fields 
     let chain: ref null "resource_recursive_holder_dropped.wado//Node";
     let $sroa_$iter_0_next_18: i32;
     let $sroa_wrapped_inner_19: ref null "core:prelude//$Resource";
-    chain = struct.new "resource_recursive_holder_dropped.wado//Node" { fields: "resource_recursive_holder_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), next: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<resource_recursive_holder_dropped.wado/Node>>" { value: global:core:builtin::$unit_case$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0 } };
+    chain = struct.new "resource_recursive_holder_dropped.wado//Node" { fields: "resource_recursive_holder_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), next: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<resource_recursive_holder_dropped.wado/Node>>" { value: global:core:builtin::$shared$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0 } };
     $sroa_$iter_0_next_18 = 0;
     b99: block {
         l100: loop {
@@ -840,7 +841,7 @@ fn "resource_recursive_holder_dropped.wado/hold$spec1$dae[depth]"() with Fields 
                 "resource_recursive_holder_dropped.wado/$drop$resource_recursive_holder_dropped.wado/Node"(ref.cast "core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>::Some"($match_scrut_0).payload_0);
             }
         }
-        $match_scrut_0 = global:core:builtin::$unit_case$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0;
+        $match_scrut_0 = global:core:builtin::$shared$core:prelude/option.wado//Option<resource_recursive_holder_dropped.wado/Node>$0;
         if ref.is_null(local.tee $load_10(chain.next)) {
             chain.next = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<resource_recursive_holder_dropped.wado/Node>>" { value: $match_scrut_0 };
         } else {

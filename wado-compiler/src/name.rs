@@ -1345,13 +1345,13 @@ pub fn global_name(module_source: &ModuleSource, name: impl fmt::Display) -> Str
     format!("global:{module_source}::{name}")
 }
 
-/// The global holding the one shared object of a payload-less variant case:
-/// `variant` is the variant's WIR type name, `case` the case's discriminant.
+/// The global holding one shared constant object: `ty` is the object's WIR
+/// type name, `serial` the module's count of such objects before it.
 #[must_use]
-pub fn unit_case_global_name(variant: &str, case: i32) -> String {
+pub fn shared_object_global_name(ty: &str, serial: usize) -> String {
     global_name(
         &ModuleSource::builtin(),
-        format!("{INTERNAL_PREFIX}unit_case{INTERNAL_PREFIX}{variant}{INTERNAL_PREFIX}{case}"),
+        format!("{INTERNAL_PREFIX}shared{INTERNAL_PREFIX}{ty}{INTERNAL_PREFIX}{serial}"),
     )
 }
 

@@ -275,8 +275,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:core:worker::$worker_entry$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "cm_function_interface_exposes_every_resource.wado//$Closure_0" {}, func: ref.func "closure/cm_function_interface_exposes_every_resource.wado/$closure_wrapper_0" };
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:builtin::$unit_case$core:worker/worker.wado//SpawnError$0: ref "core:worker/worker.wado//SpawnError" = struct.new "core:worker/worker.wado//SpawnError" { 0 };
-global global:core:builtin::$unit_case$core:worker/worker.wado//SpawnError$1: ref "core:worker/worker.wado//SpawnError" = struct.new "core:worker/worker.wado//SpawnError" { 1 };
+global global:core:builtin::$shared$core:worker/worker.wado//SpawnError$0: ref "core:worker/worker.wado//SpawnError" = struct.new "core:worker/worker.wado//SpawnError" { 0 };
+global global:core:builtin::$shared$core:worker/worker.wado//SpawnError$1: ref "core:worker/worker.wado//SpawnError" = struct.new "core:worker/worker.wado//SpawnError" { 1 };
 
 fn "cm_function_interface_exposes_every_resource.wado/measured"(request) with SharedBytes {
     let $load_0: ref null "core:prelude/list.wado//List<core:message/types.wado/SharedBytes>";
@@ -340,9 +340,9 @@ fn "cm_function_interface_exposes_every_resource.wado/$cm_binding__core:worker/w
         struct.new "core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
     } else {
         $local_5 = (if local.tee entry(builtin::load_u8($outptr + 4)) == 0 -> ref "core:worker/worker.wado//SpawnError" {
-            global:core:builtin::$unit_case$core:worker/worker.wado//SpawnError$0;
+            global:core:builtin::$shared$core:worker/worker.wado//SpawnError$0;
         } else if entry == 1 -> ref "core:worker/worker.wado//SpawnError" {
-            global:core:builtin::$unit_case$core:worker/worker.wado//SpawnError$1;
+            global:core:builtin::$shared$core:worker/worker.wado//SpawnError$1;
         } else {
             entry = builtin::load_u8(($outptr + 4) + 4);
             $local_7 = ref.null none;

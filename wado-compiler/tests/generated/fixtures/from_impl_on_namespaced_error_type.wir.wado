@@ -388,6 +388,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:from_impl_on_namespaced_error_type.wado::$const_obj_0: ref "core:prelude/string.wado//StrSlice" = struct.new "core:prelude/string.wado//StrSlice" { repr: array.new_fixed<u8>(120), start: 0, end: 1 };
 global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0: ref "core:prelude/numparse.wado//ParseIntError" = struct.new "core:prelude/numparse.wado//ParseIntError" {};
 
 fn "from_impl_on_namespaced_error_type.wado/$test_0_each___picks_the_from_impl_of_its_own_target"() {
     if @unlikely(local.tee $mv$$vr_17_28$0(block -> ref "sub/from_impl_on_namespaced_error_dep.wado//AppError" {
@@ -1220,7 +1221,7 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
     let $sroa_slot_142: u64;
     is_negative_28 = local.tee first(builtin::array_get_value<u8>(local.tee $load_0(s.repr), 0)) == 45;
     if local.tee first(select i32(is_negative_28, 1, first == 43)) {
-        return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+        return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
     }
     if @unlikely(local.tee first(select i32(first, 1, 0)) >u 1) {
         cold_path;
@@ -1497,17 +1498,17 @@ fn "core:prelude/numparse.wado/parse_i64_radix$unchecked$sroa[return]$dae[min_ab
     if first == 0 {
         if is_negative_28 {
             if $sroa_slot_142 >u 2147483648_i64 {
-                return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+                return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
             } else {
                 return 0, 0_i64 - $sroa_slot_142, ref.null none;
             }
         } else if $sroa_slot_142 >u 2147483647_i64 {
-            return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+            return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
         } else {
             return 0, $sroa_slot_142, ref.null none;
         }
     } else if @likely(first == 1) {
-        return 1, 0_i64, struct.new "core:prelude/numparse.wado//ParseIntError" {};
+        return 1, 0_i64, global:core:builtin::$shared$core:prelude/numparse.wado//ParseIntError$0;
     } else {
         unreachable;
     }

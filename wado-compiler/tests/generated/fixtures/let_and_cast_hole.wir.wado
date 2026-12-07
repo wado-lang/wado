@@ -656,7 +656,8 @@ global global:core:prelude/traits.wado::$const_obj_26: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_27: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 112, 116, 105, 111, 110), used: 6 };
 global global:core:prelude/traits.wado::$const_obj_30: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_31: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0: ref "core:prelude/option.wado//Option<i64>" = struct.new "core:prelude/option.wado//Option<i64>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$0: ref "core:prelude/option.wado//Option<i64>" = struct.new "core:prelude/option.wado//Option<i64>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 };
 
 fn "let_and_cast_hole.wado/$test_0_a_let_annotation"() {
     let $v_2: ref null "core:prelude/string.wado//String";
@@ -723,7 +724,7 @@ fn "let_and_cast_hole.wado/$test_0_a_let_annotation"() {
     $v_5_seen = 0;
     $v_6_seen = 0;
     $v_7 = (if i -> i32 {
-        $v_5 = global:core:builtin::$unit_case$core:prelude/option.wado//Option<i64>$0;
+        $v_5 = global:core:builtin::$shared$core:prelude/option.wado//Option<i64>$0;
         $v_5_seen = 1;
         $v_6 = 1;
         $v_6_seen = 1;
@@ -736,9 +737,9 @@ fn "let_and_cast_hole.wado/$test_0_a_let_annotation"() {
     $v_10_seen = 0;
     if @unlikely((if $v_7 -> i32 {
         $eq_other_Some_3_50 = $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__5: block -> bool {
-            $v_8 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 };
+            $v_8 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1;
             $v_8_seen = 1;
-            $v_9 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 };
+            $v_9 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1;
             $v_9_seen = 1;
             block {
                 $v_10_seen = ref.cast "core:prelude/option.wado//Option<i32>::Some"($v_8).payload_0;

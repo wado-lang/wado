@@ -240,6 +240,7 @@ global global:core:prelude/array.wado::$const_obj_16: ref "core:prelude/string.w
 global global:core:prelude/array.wado::$const_obj_18: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 };
 global global:core:prelude/array.wado::$const_obj_19: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91, 93), used: 2 };
 global global:core:prelude/numeric.wado::$const_obj_25: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 };
 
 fn "variant_construct.wado/variant_construct_literal_coercion"() with Stdout {
     let opt_i32: ref "core:prelude/option.wado//Option<i32>";
@@ -248,7 +249,7 @@ fn "variant_construct.wado/variant_construct_literal_coercion"() with Stdout {
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
-    opt_i32 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 };
+    opt_i32 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0;
     opt_arr = struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(1, 2), used: 2 };
     if @unlikely(ref.cast "core:prelude/option.wado//Option<i32>::Some"(opt_i32).payload_0 != 42) {
         cold_path;

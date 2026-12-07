@@ -471,6 +471,7 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:core:builtin::$shared$core:serde//DeserializeError$0: ref "core:serde//DeserializeError" = struct.new "core:serde//DeserializeError" {};
 
 fn "multi_value_return_match_arm_block.wado/$test_0_a_u64_read_back_through_the_cbor_deserializer"() {
     let input_23: ref "core:prelude/list.wado//List<u8>";
@@ -1455,7 +1456,7 @@ fn "core:cbor/core:cbor/CborDeserializer::next_byte$sroa[return]"(self) {
     let $load_3: i32;
     if @unlikely(local.tee $load_0(self.pos) >= (local.tee $load_2(local.tee $load_1(self.input).end) - local.tee $load_3($load_1.start))) {
         cold_path;
-        return 1, 0, struct.new "core:serde//DeserializeError" {};
+        return 1, 0, global:core:builtin::$shared$core:serde//DeserializeError$0;
     }
     $load_2 = $load_2 - $load_3;
     if @unlikely(((0 <= $load_0) & ($load_0 < $load_2)) == 0) {
@@ -1481,7 +1482,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_be$sroa[return]"(self, n) {
     $load_0 = self.pos;
     if @unlikely(n > ((local.tee $load_1(self.input).end - $load_1.start) - $load_0)) {
         cold_path;
-        return 1, 0_i64, struct.new "core:serde//DeserializeError" {};
+        return 1, 0_i64, global:core:builtin::$shared$core:serde//DeserializeError$0;
     }
     v = 0_i64;
     i = 0;
@@ -1628,12 +1629,12 @@ fn "core:cbor/core:cbor/CborDeserializer::read_head$sroa[return]"(self) {
     } else if $mv$$vr_12$0 == 31 {
         if @unlikely((($mv$$vr_12$1 == 0) | ($mv$$vr_12$1 == 1)) | ($mv$$vr_12$1 == 6)) {
             cold_path;
-            return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+            return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
         }
         return 0, struct.new "tuple//[u8, u8, u64, bool]" { 0: $mv$$vr_12$1, 1: $mv$$vr_12$0, 2: 0_i64, 3: 1 }, ref.null none;
     } else if @unlikely(($mv$$vr_12$0 >=u 28) & ($mv$$vr_12$0 <=u 30)) {
         cold_path;
-        return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+        return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
     } else {
         return 0, struct.new "tuple//[u8, u8, u64, bool]" { 0: $mv$$vr_12$1, 1: $mv$$vr_12$0, 2: builtin::i64_extend_i32_u($mv$$vr_12$0), 3: 0 }, ref.null none;
     }
@@ -1661,7 +1662,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
             indef = self.pos;
             if @unlikely(arg >u builtin::i64_extend_i32_s((local.tee $load_2(local.tee $load_1(self.input).end) - local.tee $load_3($load_1.start)) - indef)) {
                 cold_path;
-                $qm_e_5 = struct.new "core:serde//DeserializeError" {};
+                $qm_e_5 = global:core:builtin::$shared$core:serde//DeserializeError$0;
                 cold_path;
                 return 1, ref.null none, $qm_e_5;
             }
@@ -1702,7 +1703,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
         l212: loop {
             if if @unlikely(end_107 >= indef) {
                 cold_path;
-                $qm_e_5 = struct.new "core:serde//DeserializeError" {};
+                $qm_e_5 = global:core:builtin::$shared$core:serde//DeserializeError$0;
                 cold_path;
                 return 1, ref.null none, $qm_e_5;
             }; if @unlikely(end_107 >=u $load_3) {
@@ -1731,13 +1732,13 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, ar
             arg = $pattern_temp_0.2;
             if @unlikely(select i32(end_107 != 2, 1, $pattern_temp_0.3)) {
                 cold_path;
-                return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+                return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
             }
             $thread_$inline_core_cbor_CborDeserializer__append_bytes_1: block {
                 end_107 = self.pos;
                 if @unlikely(arg >u builtin::i64_extend_i32_s(indef - end_107)) {
                     cold_path;
-                    $qm_e_5 = struct.new "core:serde//DeserializeError" {};
+                    $qm_e_5 = global:core:builtin::$shared$core:serde//DeserializeError$0;
                     cold_path;
                     return 1, ref.null none, $qm_e_5;
                 }
@@ -1799,7 +1800,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bignum_mag$sroa[return]"(self) {
     indef = $pattern_temp_0.3;
     if @unlikely($mv$$vr_21$0 != 2) {
         cold_path;
-        return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+        return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
     }
     let $mv$$vr_22$1: ref null "core:prelude/list.wado//List<u8>";
     multivalue_bind [$mv$$vr_21$0, $mv$$vr_22$1, $mv$$vr_21$2] = "core:cbor/core:cbor/CborDeserializer::read_bytes_body$sroa[return]"(self, arg, indef);
@@ -1814,7 +1815,7 @@ fn "core:cbor/core:cbor/CborDeserializer::read_bignum_mag$sroa[return]"(self) {
         unreachable;
     })).used) > 16) {
         cold_path;
-        return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+        return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
     }
     arg = 0_i64;
     lo = 0_i64;
@@ -1896,21 +1897,21 @@ fn "core:cbor/core:cbor/CborDeserializer::read_unsigned_u128$sroa[return]"(self)
                 return 0, struct.new "core:prelude/int128.wado//u128" { low: arg, high: 0_i64 }, ref.null none;
             } else if @unlikely($mv$$vr_8$0 == 1) {
                 cold_path;
-                return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+                return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
             } else if @likely($mv$$vr_8$0 == 6) {
                 continue_if l238 @likely(((((((arg == 0_i64) | (arg == 1_i64)) | (arg == 21_i64)) | (arg == 22_i64)) | (arg == 23_i64)) | (arg == 37_i64)) | (arg == 55799_i64));
                 if arg == 2_i64 {
                     return "core:cbor/core:cbor/CborDeserializer::read_bignum_mag$sroa[return]"(self);
                 } else if @unlikely(arg == 3_i64) {
                     cold_path;
-                    return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+                    return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
                 } else {
                 }
                 cold_path;
-                return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+                return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
             } else {
                 cold_path;
-                return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+                return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
             }
             unreachable;
         };
@@ -1926,7 +1927,7 @@ fn "core:cbor/core:cbor/CborDeserializer^core:serde/Deserializer::deserialize_u6
     let v: ref "core:prelude/int128.wado//u128";
     if @unlikely(local.tee $load_0(self.pos) >= (local.tee $load_2(local.tee $load_1(self.input).end) - local.tee $load_3($load_1.start))) {
         cold_path;
-        $qm_e_3 = struct.new "core:serde//DeserializeError" {};
+        $qm_e_3 = global:core:builtin::$shared$core:serde//DeserializeError$0;
         cold_path;
         return struct.new "tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: 0_i64, 2: $qm_e_3 };
     }
@@ -2000,7 +2001,7 @@ fn "core:cbor/core:cbor/CborDeserializer^core:serde/Deserializer::deserialize_u6
         break $inline_core_prelude_int128_wado_u128_core_prelude_traits_wado_Ord__cmp_0: 1;
     } == 2) {
         cold_path;
-        return struct.new "tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: 0_i64, 2: struct.new "core:serde//DeserializeError" {} };
+        return struct.new "tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 1, 1: 0_i64, 2: global:core:builtin::$shared$core:serde//DeserializeError$0 };
     }
     return struct.new "tuple//[i32, u64, core:prelude/option.wado/Option<core:serde/DeserializeError>]" { 0: 0, 1: v.low, 2: ref.null none };
 }

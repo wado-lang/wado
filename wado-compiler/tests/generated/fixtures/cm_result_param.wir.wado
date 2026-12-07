@@ -42,7 +42,9 @@ import fn wasi/$wasi:demo/gfx@0.1.0#finish from "wasi/$wasi:demo/gfx@0.1.0#finis
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:core:builtin::$unit_case$core:prelude/option.wado//Result<(),()>$0: ref "core:prelude/option.wado//Result<(),()>" = struct.new "core:prelude/option.wado//Result<(),()>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Result<u32,u32>::Ok$0: ref "core:prelude/option.wado//Result<u32,u32>::Ok" = struct.new "core:prelude/option.wado//Result<u32,u32>::Ok" { discriminant: 0, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Result<u32,u32>::Err$1: ref "core:prelude/option.wado//Result<u32,u32>::Err" = struct.new "core:prelude/option.wado//Result<u32,u32>::Err" { discriminant: 1, payload_0: 2 };
+global global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$2: ref "core:prelude/option.wado//Result<(),()>" = struct.new "core:prelude/option.wado//Result<(),()>" { 0 };
 
 fn "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(outcome) with Api {
     let $outcome_disc: i32;
@@ -61,9 +63,9 @@ fn "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#finish"(outcome) with 
 }
 
 fn "cm_result_param.wado/$cm_export__run"() {
-    "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(struct.new "core:prelude/option.wado//Result<u32,u32>::Ok" { discriminant: 0, payload_0: 1 });
-    "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(struct.new "core:prelude/option.wado//Result<u32,u32>::Err" { discriminant: 1, payload_0: 2 });
-    "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#finish"(global:core:builtin::$unit_case$core:prelude/option.wado//Result<(),()>$0);
+    "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:core:builtin::$shared$core:prelude/option.wado//Result<u32,u32>::Ok$0);
+    "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#settle"(global:core:builtin::$shared$core:prelude/option.wado//Result<u32,u32>::Err$1);
+    "cm_result_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#finish"(global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$2);
     "wasi/task-return"(0);
 }
 

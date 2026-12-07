@@ -311,9 +311,10 @@ import fn wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#F
 global global:http_routing.wado::$const_obj_0: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>" { value: struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" { 0 } } };
 global global:http_routing.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(47, 99, 114, 101, 97, 116, 101, 100);
 global global:http_routing.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(47, 110, 111, 116, 45, 102, 111, 117, 110, 100);
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" { 0 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Result<(),()>$0: ref "core:prelude/option.wado//Result<(),()>" = struct.new "core:prelude/option.wado//Result<(),()>" { 0 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Result<(),()>$1: ref "core:prelude/option.wado//Result<(),()>" = struct.new "core:prelude/option.wado//Result<(),()>" { 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" { 0 };
+global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>$1: ref "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" = struct.new "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" {};
+global global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$2: ref "core:prelude/option.wado//Result<(),()>" = struct.new "core:prelude/option.wado//Result<(),()>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$3: ref "core:prelude/option.wado//Result<(),()>" = struct.new "core:prelude/option.wado//Result<(),()>" { 1 };
 
 fn "http_routing.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-path-with-query"(self) with Request {
     let $outptr: i32;
@@ -391,7 +392,7 @@ fn "http_routing.wado/$cm_task_entry__handle"(request) with Request, Response {
     path = "http_routing.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-path-with-query"(request);
     $sroa_$pattern_temp_0_0_206 = builtin::i32_wrap_i64(local.tee $cm_pair_183("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
     $sroa_$pattern_temp_0_1_207 = builtin::i32_wrap_i64($cm_pair_183 >> 32_i64);
-    response = local.tee $local_185("http_routing.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("http_routing.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_206)).0;
+    response = local.tee $local_185("http_routing.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("http_routing.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_206)).0;
     _tx_future = $local_185.1;
     if ref.is_null(path) == 0 {
         p = ref.as_non_null(path);
@@ -797,7 +798,7 @@ fn "http_routing.wado/$cm_future_write_core:prelude/option.wado/Result<core:prel
         }));
         break $inline_cm_future_write_result_36;
     };
-    return struct.new "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" {};
+    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>$1;
 }
 
 fn "http_routing.wado/$cm_binding__wasi:http/types@0.3.0#[method]response.set-status-code$spec0"(self, status_code) with Response {
@@ -805,7 +806,7 @@ fn "http_routing.wado/$cm_binding__wasi:http/types@0.3.0#[method]response.set-st
     $disc = "wasi/$wasi:http/types@0.3.0#[method]response.set-status-code"(if @unlikely(ref.is_null(self.backing) == 0) {
         unreachable;
     }; self.value, 404);
-    return select ref "core:prelude/option.wado//Result<(),()>"($disc == 0, global:core:builtin::$unit_case$core:prelude/option.wado//Result<(),()>$0, global:core:builtin::$unit_case$core:prelude/option.wado//Result<(),()>$1);
+    return select ref "core:prelude/option.wado//Result<(),()>"($disc == 0, global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$2, global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$3);
 }
 
 fn "http_routing.wado/$cm_binding__wasi:http/types@0.3.0#[method]response.set-status-code$spec1"(self, status_code) with Response {
@@ -813,7 +814,7 @@ fn "http_routing.wado/$cm_binding__wasi:http/types@0.3.0#[method]response.set-st
     $disc = "wasi/$wasi:http/types@0.3.0#[method]response.set-status-code"(if @unlikely(ref.is_null(self.backing) == 0) {
         unreachable;
     }; self.value, 201);
-    return select ref "core:prelude/option.wado//Result<(),()>"($disc == 0, global:core:builtin::$unit_case$core:prelude/option.wado//Result<(),()>$0, global:core:builtin::$unit_case$core:prelude/option.wado//Result<(),()>$1);
+    return select ref "core:prelude/option.wado//Result<(),()>"($disc == 0, global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$2, global:core:builtin::$shared$core:prelude/option.wado//Result<(),()>$3);
 }
 
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {
