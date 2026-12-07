@@ -1,4 +1,4 @@
-import TranslatedInflateStored
+import TranslatedInflateOutput
 
 /-!
 # One symbol of the spec's `codes`
@@ -179,18 +179,21 @@ open TranslatedInflateOutput
 
 theorem value_out (r : Row) (data : ByteArray) (w pos : Nat) (out : ByteArray) (hpos : pos ≤ data.size * 8)
     (x : Nat) (st : Zlib.State) (h : r.value ⟨data, w⟩ ⟨pos, out⟩ = .ok (x, st)) :
-    st = ⟨pos + r.extra, out⟩ ∧ pos + r.extra ≤ data.size * 8 := by
+    st = ⟨pos + r.extra, out⟩ ∧ pos + r.extra ≤ data.size * 8 ∧ x ≤ r.high := by
   rw [value_run r data w pos out hpos] at h
   split at h
   · cases h
   split at h
   · cases h
-  cases h; exact ⟨rfl, by omega⟩
+  cases h; exact ⟨rfl, by omega, by omega⟩
 
-/-- A symbol moves forward through the input and only appends to the output. -/
+theorem lengthRows_high : ∀ i, i < 29 → (lengthRows[i]!).high ≤ 258 := by decide
+
+/-- A symbol moves forward through the input and appends at most 258 bytes to
+the output. -/
 theorem symbol_moves (l1 l2 : Array Nat) (data : ByteArray) (w pos : Nat) (out : ByteArray) (b : Bool)
     (st : Zlib.State) (h : symbol (Huffman.ofLengths l1) (Huffman.ofLengths l2) ⟨data, w⟩ ⟨pos, out⟩ = .ok (b, st)) :
-    out.size ≤ st.out.size ∧ pos < st.pos ∧ st.pos ≤ data.size * 8 := by
+    out.size ≤ st.out.size ∧ pos < st.pos ∧ st.pos ≤ data.size * 8 ∧ st.out.size ≤ out.size + 258 := by
   cases hd : (Huffman.ofLengths l1).decode ⟨data, w⟩ ⟨pos, out⟩ with
   | error e => rw [symbol_dec_err _ _ _ _ e hd] at h; cases h
   | ok r =>
@@ -208,7 +211,8 @@ theorem symbol_moves (l1 l2 : Array Nat) (data : ByteArray) (w pos : Nat) (out :
     | ok r1 =>
     obtain ⟨len, st2⟩ := r1
     rw [hr1] at h
-    obtain ⟨rfl, hp2⟩ := value_out _ data w _ out (by omega) _ _ hr1
+    obtain ⟨rfl, hp2, hlen⟩ := value_out _ data w _ out (by omega) _ _ hr1
+    have := lengthRows_high (v - 257) (by omega)
     dsimp only at h
     rw [dec_bind] at h
     cases hr2 : (Huffman.ofLengths l2).decode ⟨data, w⟩ ⟨pos + l1[v]! + (lengthRows[v - 257]!).extra, out⟩ with
@@ -226,7 +230,7 @@ theorem symbol_moves (l1 l2 : Array Nat) (data : ByteArray) (w pos : Nat) (out :
       | ok r4 =>
       obtain ⟨dv, st4⟩ := r4
       rw [hr4] at h
-      obtain ⟨rfl, hp4⟩ := value_out _ data w _ out (by omega) _ _ hr4
+      obtain ⟨rfl, hp4, -⟩ := value_out _ data w _ out (by omega) _ _ hr4
       dsimp only at h
       rw [dec_bind] at h
       by_cases hc : dv ≤ out.size ∧ dv ≤ w

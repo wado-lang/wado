@@ -13,10 +13,44 @@ the blocks `S`.
 
 namespace TranslatedInflateGrow
 
-open Wado Translated TranslatedAllocator TranslatedInflateOutput TranslatedInflateCodes TranslatedInflateReserve
+open Wado Translated TranslatedAllocator TranslatedInflateBits TranslatedInflateOutput TranslatedInflateCodes
+  TranslatedInflateReserve
 
 /-- `o` with the array `bytes`, `n` bytes long. -/
 def outWith (o : Output) (bytes : Arr) (n : Nat) : Output := { o with bytes := bytes, len := Int32.ofNat n }
+
+@[simp] theorem outAt_outWith (o : Output) (bytes : Arr) (k n : Nat) : outAt (outWith o bytes k) n = outWith o bytes n :=
+  rfl
+
+/-- The output's fields that no pass changes: where it starts, its `max` and
+its window. -/
+structure Outq (o : Output) (s mx w : Nat) : Prop where
+  hs : o.start = Int32.ofNat s
+  hm : o.max = Int32.ofNat mx
+  hwin : o.window = Int32.ofNat w
+  hw31 : w < 2 ^ 31
+  hmx : mx + 273 < 2 ^ 31
+
+theorem Outq.outp {o : Output} {s mx w : Nat} (oq : Outq o s mx w) {bytes : Arr} {P B cap n : Nat} {Fr : Mem → Prop}
+    (hb : bytes.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B }) (hc : bytes.len = Int32.ofNat cap)
+    (hcap31 : cap < 2 ^ 31) (hFr : BlkFramed P cap Fr) : Outp (outWith o bytes n) P cap s mx w Fr :=
+  ⟨by simp only [outWith, hb], hc, oq.hs, oq.hm, oq.hwin, oq.hw31, oq.hmx, hcap31, hFr⟩
+
+/-- A step that ends where a second, from where the first left, yields in place
+leaves its continuation running from the same place. -/
+theorem bind_moved {m1 m2 : M α} {k : α → M β} {a : α} {mem1 mem2 : Mem} {F : Nat}
+    (h1 : m1 mem1 F = .ok (a, mem2)) (h2 : m2 mem2 F = .ok (a, mem2)) : (m1 >>= k) mem1 F = (m2 >>= k) mem2 F := by
+  show (do let (a, s) ← m1 mem1 F; k a s F : Except Trap (β × Mem)) = (do let (a, s) ← m2 mem2 F; k a s F)
+  rw [h1, h2]
+
+/-- A slow pass from where its `reserve` moved the output to. -/
+theorem slowPass_moved (input : Input) (st : TranslatedInflateBits.State) (o1 o2 : Output) (ret : Unit')
+    (mem1 mem2 : Mem) (F : Nat)
+    (h1 : «core:zlib/core:zlib/Output::reserve» o1 (Int32.ofNat 273) mem1 F = .ok (((), o2), mem2))
+    (h2 : «core:zlib/core:zlib/Output::reserve» o2 (Int32.ofNat 273) mem2 F = .ok (((), o2), mem2)) :
+    slowPass input st o1 ret mem1 F = slowPass input st o2 ret mem2 F := by
+  simp only [slowPass, symbol_room, pure_bind]
+  exact bind_moved h1 h2
 
 /-- `Fr` reads only the bytes of the blocks `S`. -/
 def Supported (Fr : Mem → Prop) (S : List (Nat × Nat)) : Prop :=
@@ -36,6 +70,14 @@ def OutG (base s : Nat) (S : List (Nat × Nat)) (Fr : Mem → Prop) (bytes : Arr
     Prop :=
   ∃ P B cap, bytes.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧ bytes.len = Int32.ofNat cap ∧
     s + out.size ≤ cap ∧ cap ≤ B ∧ B < 2 ^ 31 ∧ Outs P cap s out (Around base S Fr P B) mem
+
+/-- What a pass needs for its `reserve` to succeed: a frame on the blocks `S`
+alone, room under 4 GiB for the block a symbol past `mx` grows to, and fuel
+for `realloc`. -/
+structure Room (base mx F : Nat) (S : List (Nat × Nat)) (Fr : Mem → Prop) : Prop where
+  hFr : Supported Fr S
+  hmem : base + 8 * (mx + 273) + 1024 < 2 ^ 32
+  hF : 2 ^ 27 + 33 < F
 
 /-- A write within the output's array keeps the heap around it. -/
 theorem Around.framed {base : Nat} {S : List (Nat × Nat)} {Fr : Mem → Prop} {P B cap : Nat} (hFr : Supported Fr S)
@@ -65,7 +107,7 @@ theorem pow_k {k B : Nat} (hk : 2 ^ k ≤ 2 * B) (hB : B < 2 ^ 30) : k < 31 :=
 /-- `reserve` leaves `n` bytes of room past the output, in a block of the
 heap, given room under 4 GiB for the block it may grow to. -/
 theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (S : List (Nat × Nat)) (Fr : Mem → Prop)
-    (out : ByteArray) (mem : Mem) (hFr : Supported Fr S) (hO : OutG base s S Fr bytes out mem) (hn0 : 0 < n)
+    (out : ByteArray) (mem : Mem) (hFr : Supported Fr S) (hO : OutG base s S Fr bytes out mem)
     (hmem : base + 8 * (s + out.size + n) + 1024 < 2 ^ 32) (hF : 2 ^ 27 + 33 < F) :
     ∃ bytes' P B cap mem', «core:zlib/core:zlib/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat n)
         mem F = .ok (((), outWith o bytes' (s + out.size)), mem') ∧
@@ -120,5 +162,49 @@ theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (S : List (Na
     rw [show P' + s + i = P' + (s + i) by omega, (hcp (s + i) (by omega)).1, (hcp (s + i) (by omega)).2,
       show P + (s + i) = P + s + i by omega]
     exact hj i hi1 hi2
+
+theorem reserve_reaches (o : Output) (bytes : Arr) (base s n F : Nat) (S : List (Nat × Nat)) (Fr : Mem → Prop)
+    (out : ByteArray) (hFr : Supported Fr S) (hmem : base + 8 * (s + out.size + n) + 1024 < 2 ^ 32)
+    (hF : 2 ^ 27 + 33 < F) :
+    Reaches F («core:zlib/core:zlib/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat n))
+      (OutG base s S Fr bytes out)
+      (fun r mem => ∃ bytes' P B cap, r = ((), outWith o bytes' (s + out.size)) ∧
+        bytes'.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧ bytes'.len = Int32.ofNat cap ∧
+        s + out.size + n ≤ cap ∧ cap ≤ B ∧ B < 2 ^ 31 ∧ Outs P cap s out (Around base S Fr P B) mem) := by
+  intro mem hO
+  obtain ⟨bytes', P, B, cap, mem', hr, h⟩ := reserve_step o bytes base s n F S Fr out mem hFr hO hmem hF
+  exact ⟨_, mem', hr, bytes', P, B, cap, rfl, h⟩
+
+/-- A pass that starts with `reserve` for a symbol's room runs as it would from
+the block `reserve` leaves, where the room is there. -/
+theorem pass_grows {β : Type} (pass : Output → M β) (o : Output) (bytes : Arr) {base s mx F : Nat}
+    {S : List (Nat × Nat)} {Fr : Mem → Prop} (out : ByteArray) (Post : Arr → Nat → Nat → Nat → β → Mem → Prop)
+    (rm : Room base mx F S Fr) (hs : s + out.size ≤ mx)
+    (moved : ∀ o2 mem1 mem2,
+      «core:zlib/core:zlib/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat 273) mem1 F =
+        .ok (((), o2), mem2) →
+      «core:zlib/core:zlib/Output::reserve» o2 (Int32.ofNat 273) mem2 F = .ok (((), o2), mem2) →
+      pass (outWith o bytes (s + out.size)) mem1 F = pass o2 mem2 F)
+    (hpass : ∀ bytes' P B cap, bytes'.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } →
+      bytes'.len = Int32.ofNat cap → s + out.size + 273 ≤ cap → cap ≤ B → B < 2 ^ 31 →
+      Reaches F (pass (outWith o bytes' (s + out.size))) (Outs P cap s out (Around base S Fr P B))
+        (Post bytes' P B cap)) :
+    Reaches F (pass (outWith o bytes (s + out.size))) (OutG base s S Fr bytes out)
+      (fun r mem => ∃ bytes' P B cap, bytes'.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧
+        bytes'.len = Int32.ofNat cap ∧ s + out.size + 273 ≤ cap ∧ cap ≤ B ∧ B < 2 ^ 31 ∧ Post bytes' P B cap r mem) := by
+  intro mem hO
+  have hm0 : base + 8 * (mx + 273) + 1024 < 2 ^ 32 := rm.hmem
+  have hmem : base + 8 * (s + out.size + 273) + 1024 < 2 ^ 32 :=
+    Nat.lt_of_le_of_lt (by clear moved hpass hO hm0; omega) hm0
+  obtain ⟨bytes', P, B, cap, mem', hr, hb, hc, hroom, hcB, hB31, hO'⟩ :=
+    reserve_step o bytes base s 273 F S Fr out mem rm.hFr hO hmem rm.hF
+  obtain ⟨a, mem'', e, hq⟩ := hpass bytes' P B cap hb hc hroom hcB hB31 mem' hO'
+  refine ⟨a, mem'', (moved _ mem mem' hr (reserve_yields _ cap (s + out.size) 273 F (fun _ => True) hc rfl hroom
+    (by omega) mem' trivial)).trans e, bytes', P, B, cap, hb, hc, hroom, hcB, hB31, hq⟩
+
+/-- info: 'TranslatedInflateGrow.reserve_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms reserve_step
+/-- info: 'TranslatedInflateGrow.pass_grows' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms pass_grows
 
 end TranslatedInflateGrow

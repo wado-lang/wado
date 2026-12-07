@@ -194,8 +194,14 @@ structure Codes (st : TranslatedInflateBits.State) (input : Input) (data : ByteA
   hpi : input.block.ptr = Int32.ofNat Pi
   he : st.«end» = Int32.ofNat data.size
 
-/-- The output `o` and its block of `cap` bytes at `P`, with room past `max`
-for a symbol's writes, so `reserve` never grows it. -/
+/-- `Codes` under a frame that implies `Fr`. -/
+theorem Codes.frame {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
+    {Fr Fr' : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) (h : ∀ mem, Fr' mem → Fr mem) :
+    Codes st input data Pi Q lt dt Fr' :=
+  { cc with hW := fun mem hm => cc.hW mem (h mem hm) }
+
+/-- The output `o` and its array of `cap` bytes at `P`, with `max` far enough
+below `i32::MAX` for a symbol's room past it. -/
 structure Outp (o : Output) (P cap s mx w : Nat) (Fr : Mem → Prop) : Prop where
   hpo : o.bytes.block.ptr = Int32.ofNat P
   hcap : o.bytes.len = Int32.ofNat cap
@@ -203,7 +209,7 @@ structure Outp (o : Output) (P cap s mx w : Nat) (Fr : Mem → Prop) : Prop wher
   hm : o.max = Int32.ofNat mx
   hwin : o.window = Int32.ofNat w
   hw31 : w < 2 ^ 31
-  hroom : mx + 273 ≤ cap
+  hmx : mx + 273 < 2 ^ 31
   hcap31 : cap < 2 ^ 31
   hFr : BlkFramed P cap Fr
 
@@ -260,15 +266,15 @@ theorem extra_ops : ∀ e, e ≤ 13 →
 theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
     {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {P cap s mx w : Nat}
     (oc : Outp o P cap s mx w Fr) (pos b F : Nat) (out : ByteArray) (hf : Fits data pos b) (hb : b < 40)
-    (hs : s + out.size ≤ mx) (hF : 258 < F) (ret : Unit') :
+    (hs : s + out.size ≤ mx) (hsr : s + out.size + 273 ≤ cap) (hF : 258 < F) (ret : Unit') :
     Reaches F (slowPass input (seek st data pos b) (outAt o (s + out.size)) ret) (Outs P cap s out Fr)
       (SymPost st data o s mx P cap Fr ret out (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) := by
-  have hmx31 : mx < 2 ^ 31 := by have := oc.hroom; have := oc.hcap31; omega
+  have hmx31 : mx < 2 ^ 31 := by have := oc.hmx; omega
   have hH : ∀ mem, Outs P cap s out Fr mem →
       Holds Pi data 0 data.size mem ∧ Words Q (lt.words 1) mem ∧ Words Q (dt.words 2) mem :=
     fun mem h => cc.hW mem h.1.2.2.2
   simp only [slowPass, symbol_room, pure_bind]
-  refine Reaches.bind_yields (reserve_yields _ cap (s + out.size) 273 F _ oc.hcap rfl (by have := oc.hroom; omega)
+  refine Reaches.bind_yields (reserve_yields _ cap (s + out.size) 273 F _ oc.hcap rfl (by omega)
     oc.hcap31) (fun _ _ => trivial) ?_
   simp only [seek_lencode_off, seek_lenbits, cc.hlo, cc.hlb, Tab.root]
   have hdy := decode_yields cc.hlc st data input Pi Q lt.ts pos b F w out (Outs P cap s out Fr)
@@ -307,7 +313,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
       rw [hspec]
       by_cases hroom : s + out.size < mx
       · obtain ⟨-, hr⟩ := literal_runs (outAt o (s + out.size)) P cap s mx v F out Fr ⟨data, w⟩ pos oc.hFr oc.hpo
-          rfl oc.hm hroom hmx31 (by have := oc.hroom; omega) hlit
+          rfl oc.hm hroom hmx31 (by omega) hlit
         refine Reaches.bind_runs hr ?_
         simp only
         refine Reaches.of_runs (Runs.pure _ _ _) fun mem hm => ⟨fun _ => ⟨b1, hf1, hb1, ?_, ?_⟩, fun h => ?_⟩
@@ -451,7 +457,7 @@ theorem slow_pass {st : TranslatedInflateBits.State} {input : Input} {data : Byt
               simp only [copied_size] at h; omega
             obtain ⟨-, hr⟩ := copy_match_runs (outAt o (s + out.size)) P cap s mx (row.low + x) (drow.low + x2) F out Fr
               data w (pos + L + row.extra + L2 + drow.extra) oc.hFr oc.hpo oc.hs rfl oc.hm oc.hwin (by omega)
-              (by omega) (by omega) oc.hw31 (by omega) hmx31 (by have := oc.hroom; omega) oc.hcap31 (by omega)
+              (by omega) (by omega) oc.hw31 (by omega) hmx31 (by omega) oc.hcap31 (by omega)
             refine Reaches.bind_runs hr ?_
             refine Reaches.of_runs (Runs.pure _ _ _) fun mem hm =>
               ⟨fun _ => ⟨b5 - drow.extra, ?_, by omega, ?_, hm⟩, fun h => ?_⟩
