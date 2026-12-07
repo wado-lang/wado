@@ -359,26 +359,28 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     let mut first = List::<f16>::filled(32, 0.0);
     first[0] = 1.0;
     first[1] = 1.0;
-    let rounded = gpu.quantized_product::<f16, [cases::A, cases::B], cases::C, cases::Blocks, cases::Blob, cases::Zeros, [cases::A, cases::C]>(
-        &gpu.upload(&Tensor::<f16, [cases::A, cases::B]> {
-            data: first,
-            extents: [1, 32],
-        }),
-        &gpu.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
-            data: sevens,
-            extents: [3, 1, 16],
-        }),
-        &gpu.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
-            data: [10000.0, f16::from_f32(3.0 / 16777216.0), 1.5],
-            extents: [3, 1],
-        }),
-        null,
-        &Quantized { bits: 4, block: 32 },
-    );
-    let weighed = gpu.download(&rounded).data;
-    assert weighed[0].is_nan(), "7 and -7 times 10000 round to infinities";
-    assert weighed[1] == f16::from_f32(21.0 / 16777216.0);
-    assert weighed[2] == 10.5;
+    for let device of [&mut gpu, &mut plain] {
+        let rounded = device.quantized_product::<f16, [cases::A, cases::B], cases::C, cases::Blocks, cases::Blob, cases::Zeros, [cases::A, cases::C]>(
+            &device.upload(&Tensor::<f16, [cases::A, cases::B]> {
+                data: first,
+                extents: [1, 32],
+            }),
+            &device.upload(&Tensor::<u8, [cases::C, cases::Blocks, cases::Blob]> {
+                data: sevens,
+                extents: [3, 1, 16],
+            }),
+            &device.upload(&Tensor::<f16, [cases::C, cases::Blocks]> {
+                data: [10000.0, f16::from_f32(3.0 / 16777216.0), 1.5],
+                extents: [3, 1],
+            }),
+            null,
+            &Quantized { bits: 4, block: 32 },
+        );
+        let weighed = device.download(&rounded).data;
+        assert weighed[0].is_nan(), "7 and -7 times 10000 round to infinities";
+        assert weighed[1] == f16::from_f32(21.0 / 16777216.0);
+        assert weighed[2] == 10.5;
+    }
 
     // The packed weights a model keeps, as it keeps them.
     let packed = gpu.kept_weights(cases::quantized_pass, 2, 5, cases::quantized_weight).unwrap();

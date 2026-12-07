@@ -5201,12 +5201,6 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
 `);
     }
     let chunk_at = if staged > 0 { `c * ${chunk}u + ` } else { "" };
-    // A segment reaching past the inner extent `K` pads with values the
-    // product never reads: one that rounds to an infinity would make the
-    // staged zero it meets a NaN, so each value past `K` weighs zero. Only a
-    // `padded` weight's last block holds one, so the other segments, and every
-    // segment of a weight whose blocks fill `K`, test nothing.
-    //
     // One value's weight added into each row's sum, where `t` names its word
     // and `v` its place there, and `rounded` rounds the weight.
     let summed = |past_k: bool, t: String, v: String, rounded: fn(String) -> String| {
@@ -5253,6 +5247,11 @@ ${summed(past_k, "t", "v", |w| `to_f16(${w})`)}                    }
             }
 `;
     };
+    // A segment reaching past the inner extent `K` pads with values the
+    // product never reads: one that rounds to an infinity would make the
+    // staged zero it meets a NaN, so each value past `K` weighs zero. Only a
+    // `padded` weight's last block holds one, so the other segments, and every
+    // segment of a weight whose blocks fill `K`, test nothing.
     let sums = if padded {
         `            let start = b * ${block}u + s % ${block / segment}u * ${segment}u;
             if start + ${segment}u <= p[3] {
@@ -5989,16 +5988,16 @@ fn to_f16(v: f32) -> f32 {
     if magnitude < 0x38800000u {
         return round(v * 16777216.0) * (1.0 / 16777216.0);
     }
-    let r = (b + 0x0fffu + ((b >> 13u) & 1u)) & 0xffffe000u;
+    let r = bitcast<u32>(to_f16_finite(v));
     if (r & 0x7fffffffu) >= 0x47800000u {
         return bitcast<f32>((b & 0x80000000u) | 0x7f800000u);
     }
     return bitcast<f32>(r);
 }
 
-// The nearest f16 to v, ties to even, as `to_f16` finds it, where v is below
-// 65520 in magnitude, past which it rounds to an infinity, and below 2^-14 is
-// a multiple of 2^-24, already an f16.
+// The nearest f16 to v, ties to even, where v is below 65520 in magnitude,
+// past which it rounds to an infinity, and below 2^-14 is a multiple of 2^-24,
+// already an f16.
 fn to_f16_finite(v: f32) -> f32 {
     let b = bitcast<u32>(v);
     return bitcast<f32>((b + 0x0fffu + ((b >> 13u) & 1u)) & 0xffffe000u);
