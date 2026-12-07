@@ -111,6 +111,12 @@ structure Rep (input : Bytes) (data : ByteArray) : Prop where
   hsz : data.size ≤ input.repr.size
   h30 : data.size < 2 ^ 30
 
+theorem slice_len {input : Bytes} {data : ByteArray} (hr : Rep input data) :
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len» (sliceOf input) =
+      pure (Int32.ofNat data.size) := by
+  simp only [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len», sliceOf, hr.hu]
+  rw [show (Int32.ofNat data.size - 0) = Int32.ofNat data.size from Int32.sub_zero _]
+
 theorem slice_at {input : Bytes} {data : ByteArray} (hr : Rep input data) (k : Nat) (hk : k < data.size) :
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
       (sliceOf input) (Int32.ofNat k) = pure data[k]! := by
@@ -292,10 +298,6 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
   have hst : 2 ≤ data.size := by omega
   have hc := UInt8.toNat_lt data[0]!
   have hf := UInt8.toNat_lt data[1]!
-  have hlen : «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len» (sliceOf inp) =
-      pure (Int32.ofNat data.size) := by
-    simp only [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len», sliceOf, hr.hu]
-    rw [show (Int32.ofNat data.size - 0) = Int32.ofNat data.size from Int32.sub_zero _]
   have hshort : decide (Int32.ofNat data.size - 0 < 6) = false := by
     simp only [decide_eq_false_iff_not]
     rw [Int32.sub_zero, show (6 : Int32) = Int32.ofNat 6 from rfl, i32_lt _ _ (by omega) (by omega)]
@@ -319,7 +321,7 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
   have hgt : decide (Int32.ofNat (data[0]!.toNat / 16) > (7 : Int32)) = decide (data[0]!.toNat / 16 > 7) := by
     simp only [GT.gt, decide_eq_decide]
     rw [show (7 : Int32) = Int32.ofNat 7 from rfl, i32_lt _ _ (by omega) (by omega)]
-  simp only [«core:zlib/zlib_at», hlen, pure_bind]
+  simp only [«core:zlib/zlib_at», slice_len hr, pure_bind]
   simp only [hshort, Bool.false_eq_true, ↓reduceIte, hc0, hc1, pure_bind, hrem, hbad _ (Nat.mod_lt _ (by omega)),
     u8_and_15, hci, hgt, u8_and_32]
   have hO' := OutG.mono (show base ≤ base + wide 5800 by omega) hO
@@ -446,15 +448,11 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
 theorem zlib_at_short (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (linear : Lin) (o : Output) (mem : Mem)
     (F : Nat) (h6 : data.size < 6) :
     «core:zlib/zlib_at» (sliceOf inp) linear 0 o mem F = .ok ((.Err .DataTooShort, o), mem) := by
-  have hlen : «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len» (sliceOf inp) =
-      pure (Int32.ofNat data.size) := by
-    simp only [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len», sliceOf, hr.hu]
-    rw [show (Int32.ofNat data.size - 0) = Int32.ofNat data.size from Int32.sub_zero _]
   have hshort : decide (Int32.ofNat data.size - 0 < 6) = true := by
     simp only [decide_eq_true_iff]
     rw [Int32.sub_zero, show (6 : Int32) = Int32.ofNat 6 from rfl, i32_lt _ _ (by omega) (by omega)]
     exact h6
-  simp only [«core:zlib/zlib_at», hlen, pure_bind, hshort, ↓reduceIte]
+  simp only [«core:zlib/zlib_at», slice_len hr, pure_bind, hshort, ↓reduceIte]
   rfl
 
 /-- A zlib stream the spec accepts ends past its header and trailer, within
@@ -574,15 +572,11 @@ theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (
   have hi : init default F = .ok ((), default) := init_yields F (by omega) default trivial
   show ∃ r mem', (init >>= fun _ => _) default F = _ ∧ _
   rw [bind_ok _ _ _ _ _ _ hi]
-  have hlen : «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len» (sliceOf input) =
-      pure (Int32.ofNat data.size) := by
-    simp only [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len», sliceOf, hr.hu]
-    rw [show (Int32.ofNat data.size - 0) = Int32.ofNat data.size from Int32.sub_zero _]
   simp only [«core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>»,
     «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice»,
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_new», pure_bind]
-  rw [show («core:prelude/slice.wado/Slice<u8>».mk input.repr 0 input.used) = sliceOf input from rfl, hlen,
+  rw [show («core:prelude/slice.wado/Slice<u8>».mk input.repr 0 input.used) = sliceOf input from rfl, slice_len hr,
     pure_bind]
   have hob' : «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>» (sliceOf input)
       0 (Int32.ofNat data.size) 0 default F =
