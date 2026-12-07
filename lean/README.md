@@ -108,7 +108,9 @@ the RFCs are the standard instead:
   word by word. `TranslatedAllocatorRun.lean` runs a bin's unlink, the carve of
   a free block and the hand-out of one. `TranslatedAllocatorAlloc.lean` runs
   `fl_allocate`, `TranslatedAllocatorFree.lean` runs `fl_free`, and
-  `TranslatedAllocatorRealloc.lean` runs `realloc` over them.
+  `TranslatedAllocatorRealloc.lean` runs `realloc` over them, and
+  `TranslatedInflateReserve.lean` runs `Output::reserve` where it grows the
+  output's block.
 
 ### Running
 
@@ -323,8 +325,8 @@ stops matching them.
   `ErrOk` allows: where the spec errs, or with `OutputExceedsMax` where the
   spec's output passes `max`. A spec run out of fuel constrains nothing.
   `Outp` fixes the block for the whole run, so under the default `max` the
-  block must already hold about 2 GiB; the room `reserve` grows is not yet
-  covered. `slow_pass` and `fast_pass` read one symbol each. `inflate_fast`'s
+  block must already hold about 2 GiB; it does not yet use
+  `TranslatedInflateReserve.reserve_grows`. `slow_pass` and `fast_pass` read one symbol each. `inflate_fast`'s
   refill ORs a word over bits it already holds, which the input agrees with
   (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use
   only Lean's standard axioms.
@@ -351,6 +353,16 @@ stops matching them.
   `started_heap` and `realloc_first`: the first `realloc` from the memory a
   module starts with runs from a state `Heap` holds of. `allocate_ok` and
   `free_ok` state the same of `fl_allocate` and `fl_free` over the words. The
+  proofs use only Lean's standard axioms.
+- `TranslatedInflateReserve.reserve_grows`: where the output's array of `cap`
+  bytes, in a block of `B` bytes handed out, lacks the `n` bytes asked for
+  past its length `L`, `reserve` lengthens it to `reserveLen` (at least
+  `L + n`), within a block of the heap that holds the array's `cap` bytes, and
+  `Heap` holds after. Where the old block lacks that length, `grown` hands out
+  a block (`grownSize`), copies the array into it and gives the old one back
+  (`lengthen_grows`), given room for 2 GiB more under 4 GiB
+  (`fr + 2^31 + 16 < 2^32`). Every other block handed out stays, with its
+  bytes and written flags, and so do the cells and the other globals. The
   proofs use only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
@@ -438,6 +450,7 @@ the Lean decoder by a factor of three.
     - [x] Stored blocks
     - [x] `inflate_codes` and `inflate_fast`
     - [x] Dynamic tables
-  - [ ] `Output::reserve` grows the output's block without moving what it holds
+  - [x] `Output::reserve` grows the output's block without moving what it holds
+  - [ ] Blocks equal the spec's over an output whose block `reserve` grows
   - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`

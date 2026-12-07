@@ -62,6 +62,16 @@ theorem Heap.touched {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem m
   simp only [wd]
   exact digits_congr 8 _ _ 4 fun i hi => by rw [(tj (c + i) (by omega)).1]
 
+/-- A block handed out is not empty, and lies within memory, past address 0. -/
+theorem Heap.block {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem)
+    {p m : Nat} (hpm : (p, m) ∈ mem.blocks) : 0 < p ∧ 0 < m ∧ p + m ≤ mem.bytes.size ∧ p + m < 2 ^ 32 := by
+  obtain ⟨B, hB, hBu, hBa, hBr⟩ := (h.live p m).mp hpm
+  have hBal := h.core.align hB
+  have hreq := h.req B hB hBu
+  have hfr := h.hfr
+  have h32 := h.core.hfr32
+  omega
+
 /-- The frontier lies past the bins' heads, so `freelist_realloc` sets up
 nothing. -/
 theorem Heap.set_up {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem) :
@@ -187,7 +197,7 @@ theorem realloc_alloc_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
     (hroom : fr + wide n < 2 ^ 32) :
     ∃ mem' p bs' bins' fr', Builtin.realloc «core:allocator/freelist_realloc» 0 os al (Int32.ofNat n) mem F =
         .ok (Wado.cast (UInt32.ofNat p), mem') ∧ Heap bs' bins' fr' mem' ∧
-      mem'.blocks = (p, n) :: mem.blocks ∧ p + n ≤ mem'.bytes.size ∧
+      mem'.blocks = (p, n) :: mem.blocks ∧ p + n ≤ mem'.bytes.size ∧ mem.bytes.size ≤ mem'.bytes.size ∧
       (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ p ∨ p + n ≤ q) ∧ (∀ j, p ≤ j → j < p + n → mem'.written[j]! = 0) ∧
       mem'.cells = mem.cells ∧
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
@@ -211,7 +221,7 @@ theorem realloc_alloc_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   have hkfr := hk.hfr
   refine ⟨m2, a + 8, bs', bins', fr', hr, ⟨hwd ▸ hc, hg ▸ hk.hoff, hb ▸ hk.hfr, hb ▸ hk.hsz, hb ▸ hk.hpage,
     hb ▸ hws ▸ hwsz, fun b hb' hbu => ?_, fun p m => ?_⟩, hbl ▸ hk.blocks ▸ rfl, by rw [hb]; omega,
-    fun q m hq => ?_, fun j h1 h2 => hw0 j h1 h2 (by omega) (by omega), hce ▸ hk.cells, fun g hg' => hg ▸ hk.globals g hg',
+    by rw [hb]; exact hk.size, fun q m hq => ?_, fun j h1 h2 => hw0 j h1 h2 (by omega) (by omega), hce ▸ hk.cells, fun g hg' => hg ▸ hk.globals g hg',
     fun q m hq hqp j hj1 hj2 => ?_⟩
   · rcases (hiff b).mp ⟨hb', hbu⟩ with ⟨hbo, hbu'⟩ | rfl
     · exact h.req b hbo hbu'
