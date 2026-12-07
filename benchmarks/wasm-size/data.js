@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796601573180,
+  "lastUpdate": 1796602930473,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88541,6 +88541,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/832bae8ec694ef1d3f1e2cb67926d5eacb0c9603"
         },
         "date": 1796601572451,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333532,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a0fc8084e572f929b2455154573bb3940c3127d5",
+          "message": "Merge pull request #2925 from wado-lang/loam/gpt-oss-dispatch\n\nperf(loam): plan no launch for a value a run is given",
+          "timestamp": "2026-12-07T08:46:26+09:00",
+          "tree_id": "a48246825785c5892ce59f1bae79c443edf04409",
+          "url": "https://github.com/wado-lang/wado/commit/a0fc8084e572f929b2455154573bb3940c3127d5"
+        },
+        "date": 1796602929660,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
