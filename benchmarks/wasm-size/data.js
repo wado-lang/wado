@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796646902525,
+  "lastUpdate": 1796680051483,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88849,6 +88849,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6bebaa4505c3927a28cabe133b03aebfffcd431a"
         },
         "date": 1796646901590,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333532,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "59edeb9f84c063d830e31ec214964948945ebb71",
+          "message": "Merge pull request #2938 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove the translated decompress of a zlib stream equals the spec",
+          "timestamp": "2026-12-08T06:30:01+09:00",
+          "tree_id": "6e5dd88ef08e5ee05bd454dfcbc40e62a0ceadc9",
+          "url": "https://github.com/wado-lang/wado/commit/59edeb9f84c063d830e31ec214964948945ebb71"
+        },
+        "date": 1796680050630,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
