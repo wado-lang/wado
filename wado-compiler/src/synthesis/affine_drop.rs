@@ -1380,44 +1380,32 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             value,
             storage,
         } => {
+            // A binding reify made owns nothing: one of a place the source
+            // does not move names that place, and one of anything else holds
+            // the temporary the source evaluated.
             let operand = value
                 .as_ref()
-                .is_some_and(|v| v.marks().operand && cx.carries_affine(type_id));
-            if operand {
-                let mut value = value.expect("an operand binding has its value");
-                // A binding reify made owns nothing: one of a place it does
-                // not move names that place, and one of anything else holds
-                // the temporary the source evaluated.
-                if value.names_place() {
-                    elab_expr(&mut value, false, cx);
-                    out.push(TirStmt::new(
-                        TirStmtKind::Let {
-                            name,
-                            local_index,
-                            is_mut,
-                            type_id,
-                            value: Some(value),
-                            storage,
-                        },
-                        span,
-                    ));
+                .filter(|v| v.marks().operand && cx.carries_affine(type_id));
+            let names_place = operand.is_some_and(TirExpr::names_place);
+            if operand.is_some() && !names_place {
+                let value = elab_value_expr(value.expect("an operand binding has its value"), cx);
+                let lifetime = if value.marks().extended {
+                    Lifetime::LetScope
                 } else {
-                    let value = elab_value_expr(value, cx);
-                    let lifetime = if value.marks().extended {
-                        Lifetime::LetScope
-                    } else {
-                        Lifetime::Owner
-                    };
-                    own_temporary(local_index, &name, type_id, lifetime, cx);
-                    out.push(expr_stmt(assign(
-                        local_ref(local_index, &name, type_id),
-                        value,
-                    )));
-                }
+                    Lifetime::Owner
+                };
+                own_temporary(local_index, &name, type_id, lifetime, cx);
+                out.push(expr_stmt(assign(
+                    local_ref(local_index, &name, type_id),
+                    value,
+                )));
                 return;
             }
-            let value = value.map(|value| elab_value_expr(value, cx));
-            if cx.carries_affine(type_id) {
+            let value = value.map(|mut value| {
+                elab_expr(&mut value, !names_place, cx);
+                value
+            });
+            if cx.carries_affine(type_id) && !names_place {
                 cx.declare(Live {
                     local: local_index,
                     name: name.clone(),
