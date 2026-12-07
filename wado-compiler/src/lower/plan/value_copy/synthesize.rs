@@ -441,16 +441,7 @@ fn build_tuple_copy(
             }
         })
         .collect();
-    TirExpr::new(
-        TirExprKind::StructLiteral {
-            struct_type: type_id,
-            struct_name: mangled_name.to_string(),
-            fields,
-            spread: None,
-        },
-        type_id,
-        span,
-    )
+    TirExpr::struct_literal(type_id, mangled_name, fields, span)
 }
 
 /// Copy the `repr` field of a `List<T>` / `String` right-sized to `used`:
@@ -517,16 +508,7 @@ fn build_struct_copy(
             }
         })
         .collect();
-    TirExpr::new(
-        TirExprKind::StructLiteral {
-            struct_type: type_id,
-            struct_name: struct_name.to_string(),
-            fields,
-            spread: None,
-        },
-        type_id,
-        span,
-    )
+    TirExpr::struct_literal(type_id, struct_name, fields, span)
 }
 
 /// Wrap `expr` in `builtin::copy_value::<type_id>(expr)`. The wrapper

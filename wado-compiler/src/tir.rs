@@ -1159,6 +1159,25 @@ impl TirExpr {
         )
     }
 
+    /// A literal of `struct_type` that the compiler writes, with no `..base`.
+    pub fn struct_literal(
+        struct_type: TypeId,
+        struct_name: impl Into<String>,
+        fields: Vec<TirStructField>,
+        span: Span,
+    ) -> Self {
+        Self::new(
+            TirExprKind::StructLiteral {
+                struct_type,
+                struct_name: struct_name.into(),
+                fields,
+                spread: None,
+            },
+            struct_type,
+            span,
+        )
+    }
+
     /// Mark `self`, a part read out of an operand taken whole (a spread's or a
     /// transpose's), as taken with it: a `&mut` part moves rather than being
     /// reborrowed.

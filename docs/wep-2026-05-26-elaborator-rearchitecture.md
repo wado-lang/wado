@@ -1047,9 +1047,10 @@ The steps, in order:
     field reads. A tuple's `t[0]` is already its field `t.0` in TIR. A
     dereference reads the referent, which no move may leave, and so does a
     field path through a reference. An element read by `Index` is in the
-    container and moves nowhere. A cast and a spread convert for free, so their
-    operand takes the position the cast stands in. A borrow `&p` or `&mut p`
-    references the place.
+    container and moves nowhere. A cast converts for free, so its operand takes
+    the position the cast stands in. A spread, and a `zip` of a tuple held by
+    value, take their operand whole: each part they read out of it moves with
+    it, a `&mut` part included. A borrow `&p` or `&mut p` references the place.
   - Each TIR node gives its operands the mode the source operand it stands
     for takes, in the order the source evaluates them (`tir_ownership`). A
     position with a stated type reborrows a `&mut` rather than moving it.
@@ -1066,7 +1067,8 @@ The steps, in order:
     parameter default or `contract` clause spliced into its frame. A tuple
     `for-of` over a tuple literal binds each element to a local of its own,
     so an element one iteration moves is not a move out of a tuple the next
-    iteration reads.
+    iteration reads. A comparison chain reads an affine place again where it
+    stands rather than binding it, since its comparisons only borrow it.
   - The facts the AST walk read by `AstId` come from the TIR node. A call's
     callee is its `FunctionRef`'s template: the declaration, or
     `TemplateId::Bound` for a trait method reached through a bound on a type

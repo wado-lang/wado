@@ -365,16 +365,7 @@ fn build_formatter_literal(
         })
         .collect();
 
-    TirExpr::new(
-        TirExprKind::StructLiteral {
-            struct_type: formatter_type,
-            struct_name: names.formatter.clone(),
-            fields,
-            spread: None,
-        },
-        formatter_type,
-        span,
-    )
+    TirExpr::struct_literal(formatter_type, names.formatter.clone(), fields, span)
 }
 
 /// The type an interpolation dispatches its format trait on, which the

@@ -253,15 +253,16 @@ impl Flow {
 
     /// What this state says, apart from when each event happened.
     fn facts(&self) -> Facts {
-        let held = |by: &IndexMap<Def, Owners>| -> IndexSet<(Def, Def, Vec<String>, bool)> {
-            by.iter()
-                .flat_map(|(holder, owners)| {
-                    owners.iter().map(|(owner, site)| {
-                        (*holder, owner.def, owner.path.clone(), site.gone.is_some())
-                    })
+        fn held<'f>(
+            by: impl Iterator<Item = (Def, &'f Owners)>,
+        ) -> IndexSet<(Def, Def, Vec<String>, bool)> {
+            by.flat_map(|(holder, owners)| {
+                owners.iter().map(move |(owner, site)| {
+                    (holder, owner.def, owner.path.clone(), site.gone.is_some())
                 })
-                .collect()
-        };
+            })
+            .collect()
+        }
         Facts {
             moved: self.moved.keys().cloned().collect(),
             disturbed: self
@@ -269,13 +270,11 @@ impl Flow {
                 .iter()
                 .flat_map(|(def, uses)| uses.iter().map(|d| (*def, d.via, d.path.clone())))
                 .collect(),
-            held: held(&self.holders),
+            held: held(self.holders.iter().map(|(def, owners)| (*def, owners))),
             formed: held(
-                &self
-                    .formed
+                self.formed
                     .iter()
-                    .map(|(at, owners)| (Def::Temp(*at), owners.clone()))
-                    .collect(),
+                    .map(|(at, owners)| (Def::Temp(*at), owners)),
             ),
         }
     }
@@ -298,7 +297,6 @@ impl Flow {
 }
 
 /// A [`Flow`] without its serials, which each walk of a loop mints afresh.
-#[derive(Default)]
 struct Facts {
     moved: IndexSet<(Def, Vec<String>)>,
     /// Each def a `&mut` use reached, the def it went through, and the path.
@@ -2163,7 +2161,6 @@ impl<'t> MoveWalker<'_, '_, 't> {
         owners
     }
 
-    /// Bind each of `pattern`'s bindings that may hold a reference to `owners`.
     /// Hold each binding of `pattern` to what the part of `value` it takes
     /// refers into: a tuple pattern takes a tuple literal element by element.
     fn hold_parts(&mut self, pattern: &TirPattern, value: &TirExpr) {
@@ -2184,6 +2181,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
         self.hold_bindings(pattern, &owners);
     }
 
+    /// Bind each of `pattern`'s bindings that may hold a reference to `owners`.
     fn hold_bindings(&mut self, pattern: &TirPattern, owners: &Owners) {
         if owners.is_empty() {
             return;

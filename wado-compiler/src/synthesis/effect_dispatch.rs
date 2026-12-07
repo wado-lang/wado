@@ -1721,14 +1721,10 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
         }
         let d_local = ctx.alloc_local(plan.struct_type_id);
         let d_name = minted_name("d", &label);
-        let struct_lit = TirExpr::new(
-            TirExprKind::StructLiteral {
-                struct_type: plan.struct_type_id,
-                struct_name: dispatch_struct_name(&label),
-                fields: struct_fields,
-                spread: None,
-            },
+        let struct_lit = TirExpr::struct_literal(
             plan.struct_type_id,
+            dispatch_struct_name(&label),
+            struct_fields,
             span,
         );
         prelude.push(TirStmt::new(

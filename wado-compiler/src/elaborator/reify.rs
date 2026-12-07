@@ -4107,15 +4107,7 @@ impl<'a> Reify<'a> {
                     .iter()
                     .enumerate()
                     .map(|(i, &elem_type)| {
-                        TirExpr::new(
-                            TirExprKind::FieldAccess {
-                                expr: Box::new(whole.clone()),
-                                field_index: i as u32,
-                                field_name: i.to_string(),
-                            },
-                            elem_type,
-                            span,
-                        )
+                        field_access(whole.clone(), i as u32, i.to_string(), elem_type, span)
                     })
                     .collect()
             }
@@ -5256,16 +5248,7 @@ impl<'a> Reify<'a> {
             });
         }
 
-        let literal = TirExpr::new(
-            TirExprKind::StructLiteral {
-                struct_type: template_ty,
-                struct_name,
-                fields,
-                spread: None,
-            },
-            template_ty,
-            span,
-        );
+        let literal = TirExpr::struct_literal(template_ty, struct_name, fields, span);
         (
             literal,
             HoleBindings {
@@ -5367,16 +5350,7 @@ impl<'a> Reify<'a> {
             .and_then(|gi| gi.mangled_name)
             .expect("resolve_range records a range's instantiation");
 
-        TirExpr::new(
-            TirExprKind::StructLiteral {
-                struct_type,
-                struct_name: mangled_name,
-                fields,
-                spread: None,
-            },
-            struct_type,
-            range.span,
-        )
+        TirExpr::struct_literal(struct_type, mangled_name, fields, range.span)
     }
 
     /// Reify a named struct literal `S { … }`.
@@ -6999,12 +6973,10 @@ impl<'a> Reify<'a> {
                     };
                     for (i, &et) in inner_elems.iter().enumerate() {
                         elements.push(
-                            TirExpr::new(
-                                TirExprKind::FieldAccess {
-                                    expr: Box::new(spread_ref.clone()),
-                                    field_index: i as u32,
-                                    field_name: i.to_string(),
-                                },
+                            field_access(
+                                spread_ref.clone(),
+                                i as u32,
+                                i.to_string(),
                                 et,
                                 elem.span(),
                             )
@@ -7427,16 +7399,7 @@ impl<'a> Reify<'a> {
                     field_index: index as u32,
                 })
                 .collect();
-            return TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type,
-                    struct_name,
-                    fields,
-                    spread: None,
-                },
-                struct_type,
-                struct_lit.span,
-            );
+            return TirExpr::struct_literal(struct_type, struct_name, fields, struct_lit.span);
         }
 
         // Evaluate each member once in source order, hoisting non-trivial ones to
@@ -7504,16 +7467,7 @@ impl<'a> Reify<'a> {
             })
             .collect();
 
-        let literal = TirExpr::new(
-            TirExprKind::StructLiteral {
-                struct_type,
-                struct_name,
-                fields,
-                spread: None,
-            },
-            struct_type,
-            struct_lit.span,
-        );
+        let literal = TirExpr::struct_literal(struct_type, struct_name, fields, struct_lit.span);
 
         Self::hoist_block(literal, stmts)
     }

@@ -853,18 +853,7 @@ fn generate_reflect_member_tuple_fn(
 
     let elements = rows
         .into_iter()
-        .map(|fields| {
-            TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type: member_type,
-                    struct_name: member_struct_name.to_string(),
-                    fields,
-                    spread: None,
-                },
-                member_type,
-                span,
-            )
-        })
+        .map(|fields| TirExpr::struct_literal(member_type, member_struct_name, fields, span))
         .collect();
     let tuple = TirExpr::new(
         TirExprKind::TupleLiteral { elements },
@@ -987,14 +976,10 @@ fn generate_struct_members_fn(
                     field_index: 5,
                 },
             ];
-            TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type: *member_type,
-                    struct_name: env.member_struct_name.clone(),
-                    fields: field_fields,
-                    spread: None,
-                },
+            TirExpr::struct_literal(
                 *member_type,
+                env.member_struct_name.clone(),
+                field_fields,
                 span,
             )
         })
@@ -1202,14 +1187,10 @@ fn generate_struct_from_fields_fn(
         })
         .collect();
 
-    let literal = TirExpr::new(
-        TirExprKind::StructLiteral {
-            struct_type,
-            struct_name: receiver.head().name().to_string(),
-            fields: literal_fields,
-            spread: None,
-        },
+    let literal = TirExpr::struct_literal(
         struct_type,
+        receiver.head().name().to_string(),
+        literal_fields,
         span,
     );
 
@@ -1854,16 +1835,7 @@ fn generate_template_members_fn(
         .into_iter()
         .zip(member_types)
         .map(|(fields, &member_type)| {
-            TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type: member_type,
-                    struct_name: hole_struct_name.to_string(),
-                    fields,
-                    spread: None,
-                },
-                member_type,
-                span,
-            )
+            TirExpr::struct_literal(member_type, hole_struct_name, fields, span)
         })
         .collect();
     let tuple = TirExpr::new(
@@ -2167,14 +2139,10 @@ fn generate_variant_cases_fn(
                     field_index: 4,
                 },
             ];
-            TirExpr::new(
-                TirExprKind::StructLiteral {
-                    struct_type: *member_type,
-                    struct_name: env.member_struct_name.clone(),
-                    fields: case_fields,
-                    spread: None,
-                },
+            TirExpr::struct_literal(
                 *member_type,
+                env.member_struct_name.clone(),
+                case_fields,
                 span,
             )
         })
@@ -4148,14 +4116,10 @@ fn generate_struct_default_fn(
         })
         .collect();
 
-    let literal = TirExpr::new(
-        TirExprKind::StructLiteral {
-            struct_type,
-            struct_name: receiver.head().name().to_string(),
-            fields: struct_fields,
-            spread: None,
-        },
+    let literal = TirExpr::struct_literal(
         struct_type,
+        receiver.head().name().to_string(),
+        struct_fields,
         span,
     );
 

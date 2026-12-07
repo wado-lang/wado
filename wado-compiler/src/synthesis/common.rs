@@ -654,16 +654,7 @@ pub fn struct_literal<S: Into<String>>(
             field_index,
         })
         .collect();
-    TirExpr::new(
-        TirExprKind::StructLiteral {
-            struct_type,
-            struct_name: name.into(),
-            fields,
-            spread: None,
-        },
-        struct_type,
-        synth_span(),
-    )
+    TirExpr::struct_literal(struct_type, name, fields, synth_span())
 }
 
 /// Create an `Option::Some(value)` expression.
