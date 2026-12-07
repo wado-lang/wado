@@ -88,6 +88,29 @@ the RFCs are the standard instead:
   reads a symbol from that table as `Huffman.decode` does.
   `TranslatedInflateOutput.lean` proves the translated `Output` appends a
   literal as `emit` does and a match as `copyBack` does.
+  `TranslatedInflateStored.lean` proves the translated `inflate_stored` is the
+  spec's `stored`, from a bit buffer of under 40 bits.
+- `TranslatedInflateSymbol.lean` splits the spec's `codes` into one `symbol`
+  at a time. `TranslatedInflateCodes.lean` proves a pass of the translated
+  `inflate_codes` past `inflate_fast` reads one, and
+  `TranslatedInflateFast.lean` proves `inflate_fast` reads them while eight
+  bytes of input remain. `TranslatedInflateCodesRun.lean` runs the whole
+  `inflate_codes`.
+- `TranslatedInflateDynamic.lean` ties the translated `read_dynamic_tables` to
+  the spec's `dynamicTables`. `TranslatedInflateDynamicLens.lean` proves its
+  loop reads the code lengths as `readLengths` does, and
+  `TranslatedInflateDynamicRun.lean` runs the whole function.
+- `TranslatedAllocator.lean` states, as `Heap`, what the translated
+  `core:allocator`'s records hold: the blocks from the heap's start to the
+  frontier, each bin's free list, and the blocks `realloc` handed out.
+  `TranslatedAllocatorHeap.lean` proves the record operations keep that state,
+  word by word. `TranslatedAllocatorRun.lean` runs a bin's unlink, the carve of
+  a free block and the hand-out of one. `TranslatedAllocatorAlloc.lean` runs
+  `fl_allocate`, `TranslatedAllocatorFree.lean` runs `fl_free`, and
+  `TranslatedAllocatorRealloc.lean` runs `realloc` over them, and
+  `TranslatedInflateReserve.lean` runs `Output::reserve` where it grows the
+  output's block, and `TranslatedInflateGrow.lean` states the output's block
+  in the heap as the decoder's passes leave it.
 
 ### Running
 
@@ -127,8 +150,12 @@ whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
 `TranslatedCrc32.lean`, `TranslatedCrc32Combine.lean`,
 `TranslatedInflateBits.lean`, the `TranslatedInflateTable` files,
-`TranslatedInflateDecode.lean` and `TranslatedInflateOutput.lean`, whose
-proofs fail to build if the translation stops matching them.
+`TranslatedInflateDecode.lean`, `TranslatedInflateOutput.lean`,
+`TranslatedInflateStored.lean`, `TranslatedInflateSymbol.lean`,
+`TranslatedInflateCodes.lean`, `TranslatedInflateFast.lean`,
+`TranslatedInflateCodesRun.lean`, the `TranslatedInflateDynamic` files and
+the `TranslatedAllocator` files, whose proofs fail to build if the translation
+stops matching them.
 
 ### What is proved
 
@@ -281,6 +308,71 @@ proofs fail to build if the translation stops matching them.
   the window fails in both. `literal_full` and `copy_match_full`: output past
   `max` fails with `OutputExceedsMax`, which the spec has no counterpart of.
   The proofs use only Lean's standard axioms.
+- `TranslatedInflateStored`: from a bit buffer of under 40 bits (`b < 40`, the
+  most `assert state.bits == 0` allows), the translated `inflate_stored` does
+  what `stored` does. `stored_ok`: where the spec appends a block within `max`,
+  the translation copies the same bytes past the output from the input, into
+  the block `reserve` leaves (`OutG`, below), and leaves the bit buffer empty
+  at the spec's position. `stored_err`: where the
+  spec fails, the translation fails before writing; where the spec's output
+  passes `max`, it fails with `OutputExceedsMax`. The proofs use only Lean's
+  standard axioms.
+- `TranslatedInflateCodesRun.codes_runs`: over complete literal/length and
+  distance codes (`Codes`), from a bit buffer of under 40 bits and an output
+  in a block of the heap (`OutG`), the translated `inflate_codes` ends where
+  the spec's `codes` does (`CodesPost`): with its bit position and output,
+  within `max`. Otherwise it fails, and only where `ErrOk` allows: where the
+  spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.
+  A spec run out of fuel constrains nothing. Each symbol's `reserve` may move
+  the output to a bigger block (`TranslatedInflateGrow.pass_grows`), given
+  room under 4 GiB for the block `SYMBOL_ROOM` past `max` grows to (`Room`:
+  `base + 8 * (max + 273) + 1024`), and a frame that reads only blocks apart
+  from the output's, in a memory no smaller (`Supported`, which the input's
+  bytes meet: `holds_supported`). `base` is the allocator's frontier before
+  the output's first growth, past the input and the tables. `Room` holds only
+  for a `max` below `2^29 - 401 - base / 8`, so the default `max` of
+  `i32::MAX` is not covered. `OutG` bounds the frontier by `base`, twice the
+  block and 32 bytes for each growth, each at least doubling the block, so
+  that room suffices however many times the block grows.
+  `slow_pass` and `fast_pass` read one symbol each, from a block with room
+  for it. `inflate_fast`'s refill ORs a word over bits it already holds, which the input agrees with
+  (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use
+  only Lean's standard axioms.
+- `TranslatedInflateDynamicRun.dyn_reaches`: from a fitting bit buffer, a
+  lengths array of 320 entries and a work array of 288, an empty table area of
+  1450 entries whose frame keeps the input in memory, and fuel past
+  `data.size * 8 + 2 ^ 16`, the translated `read_dynamic_tables` ends as the
+  spec's `dynamicTables` does (`DynPost`). Where the spec errs, it fails, at a
+  cursor not stated. Otherwise it reaches the spec's
+  bit position and leaves the spec's two codes: the literal/length table
+  complete at the area's start, and the distance table after it, complete or
+  empty (`DistTab`). Of a distance table of one code it states only the code
+  counts, not the entries or the root bits. The proof uses only Lean's
+  standard axioms.
+- `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
+  `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
+  given fuel past `bs.length + 33` and room for the rounded block under 4 GiB
+  (`fr + wide n < 2^32`, where `wide n` adds the tags and rounds to 16 bytes),
+  are handed out unwritten, within memory and apart from every block handed
+  out. `realloc_free_ok`: a block handed out is given back, its bytes
+  unwritten. Each keeps the bytes and written flags of every other block
+  handed out (`KeepsOthers`), the cells and the other globals. A
+  `realloc` that resizes a block is not covered; `core:zlib` calls none.
+  `started_heap` and `realloc_first`: the first `realloc` from the memory a
+  module starts with runs from a state `Heap` holds of. `allocate_ok` and
+  `free_ok` state the same of `fl_allocate` and `fl_free` over the words. The
+  proofs use only Lean's standard axioms.
+- `TranslatedInflateReserve.reserve_grows`: where the output's array of `cap`
+  bytes, in a block of `B` bytes handed out or empty at address 0, as
+  `Output::new` leaves it (`Owns`), lacks the `n` bytes asked for
+  past its length `L`, `reserve` lengthens it to `reserveLen` (at least
+  `L + n`), within a block of the heap that holds the array's `cap` bytes, and
+  `Heap` holds after. Where the old block lacks that length, `grown` hands out
+  a block (`grownSize`), copies the array into it and gives the old one back
+  (`lengthen_grows`), given room for that block under 4 GiB
+  (`fr + wide (grownSize …) < 2^32`). Every other block handed out stays,
+  apart from the array's block, with its bytes and written flags, and so do
+  the cells and the other globals. The proofs use only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -344,6 +436,8 @@ the Lean decoder by a factor of three.
   one held across a write
 - [x] Translate `core:allocator` in place of `Mem`'s own `realloc`, so a
   translation lays blocks out as the Wasm build does
+- [x] Prove the translated allocator hands out and takes back blocks without
+  touching the others
 - [ ] Translate recursion
 - [ ] Prove the translated `inflate` equals `Zlib.decompress .zlib`
   - [x] Its bit buffer reads the spec decoder's bits
@@ -359,7 +453,12 @@ the Lean decoder by a factor of three.
       `ENOUGH_DISTS` to the proved bound
   - [x] `decode` and `Output` equal the spec's decode, emit and copy, over
     complete codes
-  - [ ] `decode` over the one-code distance table fails where the spec does
-  - [ ] Stored blocks, dynamic tables, `inflate_codes` and `inflate_fast`
+  - [ ] What `inflate_table` builds for a one-code distance table, and
+    `decode` over it fails where the spec does
+  - [x] `Output::reserve` grows the output's block, keeping what it holds
+  - [x] Blocks equal the spec's over an output whose block `reserve` grows
+    - [x] Stored blocks
+    - [x] `inflate_codes` and `inflate_fast`
+    - [x] Dynamic tables
   - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`

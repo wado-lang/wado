@@ -848,25 +848,48 @@ fn a_kiln_input_pinned_by_its_use_is_probed_from_the_cache() {
         .stdout("7\n");
 }
 
-/// A lock that cannot be read is reported, never replaced by one holding only
-/// the new pin.
+/// A lock that cannot be read is written afresh, said aloud, and the remote
+/// files it pinned are pinned again by what the build reads.
 #[test]
-fn an_unreadable_lock_is_an_error_and_kept() {
+fn an_unreadable_lock_is_refreshed() {
     let server = Server::start();
     server.serve("util.wado", UTIL.as_bytes());
     let project = tempfile::tempdir().unwrap();
     write_package(project.path(), &main_using(&server.url("util.wado"), ""));
-    let unreadable = b"version = 1\n\xff\n";
-    std::fs::write(project.path().join("wado.lock"), unreadable).unwrap();
+    std::fs::write(project.path().join("wado.lock"), b"version = 1\n\xff\n").unwrap();
 
     wado(project.path(), tempfile::tempdir().unwrap().path())
         .args(["run", "src/main.wado"])
         .assert()
-        .failure();
-    assert_eq!(
-        std::fs::read(project.path().join("wado.lock")).unwrap(),
-        unreadable
-    );
+        .success()
+        .stderr(predicates::str::contains("warning: refreshed"));
+    let lock: wado_manifest::LockFile = std::fs::read_to_string(project.path().join("wado.lock"))
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(lock.remotes.len(), 1, "{lock:?}");
+}
+
+/// An unreadable lock whose dependencies cannot be resolved is removed.
+#[test]
+fn an_unreadable_lock_that_cannot_be_resolved_is_removed() {
+    let project = tempfile::tempdir().unwrap();
+    write_package(project.path(), "export fn run() {}\n");
+    let manifest = project.path().join("wado.toml");
+    let mut text = std::fs::read_to_string(&manifest).unwrap();
+    let gone = project.path().join("gone.git");
+    text.push_str(&format!(
+        "\n[dependencies]\ngone = {{ git = \"file://{}\", version = \"^1.0\" }}\n",
+        gone.display()
+    ));
+    std::fs::write(&manifest, text).unwrap();
+    std::fs::write(project.path().join("wado.lock"), b"version = 1\n\xff\n").unwrap();
+
+    wado(project.path(), tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .stderr(predicates::str::contains("by removing it"));
+    assert!(!project.path().join("wado.lock").exists());
 }
 
 /// A generated import inside a remote module names its generator by the

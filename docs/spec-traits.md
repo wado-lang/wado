@@ -879,6 +879,9 @@ through its referent:
   out of the reference;
 - a trait with a method that has no receiver and names `Self`, which has
   nothing to read through;
+- a trait with a method that names `Self` past its receiver, other than to
+  project an associated type off it: the referent's method takes and gives the
+  referent where the bound says the reference;
 - `Ord`.
 
 Such a trait is satisfied by the value, or by a reference it is implemented

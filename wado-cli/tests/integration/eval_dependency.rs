@@ -5,24 +5,20 @@
 use std::fs;
 use std::path::Path;
 
-use crate::common::wado_in;
+use crate::common::{cache_registry_component, wado_in, write_library};
 use crate::kiln_build_dep::greeting_generator;
 
 /// `greet`, whose `hello` returns `greeting`, and `app`, whose test evaluates a
 /// program printing `hello()` and asserts it printed `expected`.
 fn write_packages(root: &Path, greeting: &str, expected: &str) {
     let greet = root.join("greet");
-    fs::create_dir_all(greet.join("src")).unwrap();
-    fs::write(
-        greet.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        greet.join("src/lib.wado"),
-        format!("use {{ part }} from \"./part.wado\";\npub fn hello() -> String {{ return part(\"{greeting}\"); }}\n"),
-    )
-    .unwrap();
+    write_library(
+        &greet,
+        "greet",
+        &format!(
+            "use {{ part }} from \"./part.wado\";\npub fn hello() -> String {{ return part(\"{greeting}\"); }}\n"
+        ),
+    );
     fs::write(
         greet.join("src/part.wado"),
         "pub fn part(s: String) -> String { return s; }\n",
@@ -295,9 +291,13 @@ fn an_evaluated_program_imports_a_registry_dependency() {
     )
     .unwrap();
     wado_in(&lib).args(["build", "--lib"]).assert().success();
-    let cached = cache.join("ghcr.io/acme/demo-lib/0.1.2");
-    fs::create_dir_all(&cached).unwrap();
-    fs::copy(lib.join("build/lib.wasm"), cached.join("component.wasm")).unwrap();
+    cache_registry_component(
+        &cache,
+        "demo-lib",
+        "0.1.2",
+        &lib.join("build/lib.wasm"),
+        "sha256:0123",
+    );
 
     let app = tmp.path().join("app");
     fs::create_dir_all(&app).unwrap();
@@ -344,9 +344,13 @@ fn an_evaluated_program_reaches_a_dependencys_registry_dependency() {
     )
     .unwrap();
     wado_in(&lib).args(["build", "--lib"]).assert().success();
-    let cached = cache.join("ghcr.io/acme/demo-lib/0.1.2");
-    fs::create_dir_all(&cached).unwrap();
-    fs::copy(lib.join("build/lib.wasm"), cached.join("component.wasm")).unwrap();
+    cache_registry_component(
+        &cache,
+        "demo-lib",
+        "0.1.2",
+        &lib.join("build/lib.wasm"),
+        "sha256:0123",
+    );
 
     write_packages(tmp.path(), "unused", "hi through greet");
     let greet = tmp.path().join("greet");
@@ -425,18 +429,11 @@ fn rebinding_a_dependencys_dependency_misses_the_cache() {
 /// listing `exports`, and `app`, whose test evaluates `program` and asserts
 /// `check` on the outcome `out`.
 fn write_exporting_packages(root: &Path, exports: &str, program: &str, check: &str) {
-    let leaf = root.join("leaf");
-    fs::create_dir_all(leaf.join("src")).unwrap();
-    fs::write(
-        leaf.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"leaf\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        leaf.join("src/lib.wado"),
+    write_library(
+        &root.join("leaf"),
+        "leaf",
         "pub fn leaf() -> String { return \"leaf\"; }\n",
-    )
-    .unwrap();
+    );
     let greet = root.join("greet");
     fs::create_dir_all(greet.join("src")).unwrap();
     fs::write(

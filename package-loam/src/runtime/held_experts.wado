@@ -225,18 +225,12 @@ impl SharedSlots {
     }
 
     /// The slot holding each of `picked`, distinct experts of the run's layer
-    /// `layer`, and whether it was filled now: the first `most_filled` the
+    /// `layer`, and whether it was filled now: the first `most` the
     /// pool lacks are, and the rest stay without a slot, -1. Those held
     /// already are kept, so no expert this step needs gives way.
     /// `next_use(key)` is when the expert `key` is picked next, which only
     /// `Farthest` reads.
-    pub fn placed(
-        &mut self,
-        layer: i32,
-        picked: &List<i32>,
-        next_use: fn(i32) -> i64,
-        most_filled: i32,
-    ) -> List<[i32, bool]>
+    pub fn placed(&mut self, layer: i32, picked: &List<i32>, next_use: fn(i32) -> i64, most: i32) -> List<[i32, bool]>
         contract 0 <= layer < self.layers
     {
         self.clock += 1;
@@ -252,7 +246,7 @@ impl SharedSlots {
         let mut placed: List<[i32, bool]> = [];
         let mut filled = 0;
         for let [i, key] of keys.into_iter().enumerate() {
-            if slots[i] >= 0 || filled == most_filled {
+            if slots[i] >= 0 || filled == most {
                 placed.push([slots[i], false]);
                 continue;
             }
@@ -263,6 +257,11 @@ impl SharedSlots {
             placed.push([s, true]);
         }
         return placed;
+    }
+
+    /// The slots no expert holds yet.
+    fn empty(&self) -> i32 {
+        return self.held.into_iter().filter(|key| key < 0).count();
     }
 
     /// The slot that gives way: an empty one, else the one the eviction keeps
@@ -568,8 +567,9 @@ impl HeldExperts {
     /// slot, the picked experts in order, and how many they are. Where the
     /// backend has [`Backend::experts_on_host`], a step of one token fills at
     /// most [`Self::limit_step_fills`] slots from what the host holds whole,
-    /// or none where workers hold the rows: the slot of each other expert the
-    /// pools lack is -1. Any other slot is written from `source`.
+    /// or only those no expert holds yet where workers hold the rows: the slot
+    /// of each other expert the pools lack is -1. Any other slot is written
+    /// from `source`.
     pub fn fetched<affine G: Backend, affine Src: WeightSource>(
         &mut self,
         g: &mut G,
@@ -584,7 +584,13 @@ impl HeldExperts {
         let shared = &mut self.runs[r];
         let layout = &self.layouts[shared.layout];
         let experts = layout.experts;
-        let picks = g.download(&typed::<G, i64, [Tokens, Picked]>(g, &read[0]));
+        let on_host = g.experts_on_host(&layout.quantized);
+        // The host computes an expert only in a step of one token, so a longer
+        // step reads its picks alone, not the rows the host would read too.
+        let read_picks = typed::<G, i64, [Tokens, Picked]>(g, &read[0]);
+        let host_may_compute = g.extents_of(&read_picks)[0] == 1 && on_host matches { Some(_) };
+        g.reading(if host_may_compute { read } else { &[read[0]] });
+        let picks = g.download(&read_picks);
         let mut order: List<i64> = [];
         for let pick of picks.data {
             if !order.contains(&pick) {
@@ -599,12 +605,13 @@ impl HeldExperts {
         let slot_bytes = layout.slot_bytes();
         let first = shared.run.first;
         let mut pools: List<Any<G>> = layout.weights[first].into_iter().map(|p| weights[p]).collect();
-        let on_host = g.experts_on_host(&layout.quantized);
         let step_fills = match &on_host {
             Some(host) && host.holds_whole() => self.step_fills,
             // Workers hold only rows, so a fill reads the files: at 2 a step,
-            // gpt-oss-20b's 32 tokens ran 0.57 times as fast as at none.
-            Some(_) => 0,
+            // gpt-oss-20b's 32 tokens ran 0.57 times as fast as at none. A slot
+            // no expert holds yet is filled all the same, which reads the files
+            // once rather than each time an evicted expert returns.
+            Some(_) => shared.slots.empty(),
             null => experts,
         };
         let most = most_filled(picks.extents[0], picked.len(), experts, step_fills);

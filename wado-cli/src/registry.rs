@@ -1,18 +1,16 @@
-//! A [`DependencyProvider`] for `wado update`: path deps from disk and registry
-//! deps from an OCI registry (via [`crate::oci`]). The git backend is not wired
-//! yet.
+//! A [`DependencyProvider`] for `wado update`: path deps from disk, git deps
+//! from their repositories (via [`crate::git`]), and registry deps from an OCI
+//! registry (via [`crate::oci`]).
 
 use std::future::{Future, ready};
 use std::path::PathBuf;
 
-use wado_lsp::host::discovery::Disk;
 use wado_manifest::{
     DependencyProvider, GitTagInfo, Manifest, ProviderError, RegistryPackageInfo, Version,
 };
 
 use crate::compile::empty_manifest;
 use crate::git::{fetch_manifest, resolve_ref};
-use crate::manifest::resolve_manifest;
 use crate::{git, oci};
 use wado_host::sync::joined;
 
@@ -39,31 +37,17 @@ impl FilesystemProvider {
         Self { root }
     }
 
-    fn read_path_manifest(&self, path: &str) -> Result<Manifest, ProviderError> {
+    fn read_path_manifest(&self, path: &str) -> Result<(String, Manifest), ProviderError> {
         let full = self.root.join(path);
-        let toml_path = if full.is_dir() {
-            full.join("wado.toml")
-        } else {
-            full
-        };
+        let place = std::fs::canonicalize(&full).map_err(|e| git::io_err(&full, &e))?;
+        let toml_path = place.join("wado.toml");
         // A single-file path dep (or a dir without a wado.toml) has no transitive deps.
-        if toml_path.file_name().and_then(|n| n.to_str()) != Some("wado.toml")
-            || !toml_path.is_file()
-        {
-            return Ok(empty_manifest());
-        }
-        let text = std::fs::read_to_string(&toml_path).map_err(|e| ProviderError::IoError {
-            path: toml_path.display().to_string(),
-            message: e.to_string(),
-        })?;
-        // Apply `[workspace.package]` inheritance when the path dep is a
-        // workspace member: it force-inherits `version` and would otherwise fail
-        // a standalone parse. Falls back to a standalone parse when it is not.
-        let member_dir = toml_path.parent().unwrap_or(self.root.as_path());
-        resolve_manifest(member_dir, &text, &Disk).map_err(|e| ProviderError::InvalidManifest {
-            source: toml_path.display().to_string(),
-            message: e.to_string(),
-        })
+        let manifest = if toml_path.is_file() {
+            git::read_package_manifest(&place)?
+        } else {
+            empty_manifest()
+        };
+        Ok((place.display().to_string(), manifest))
     }
 }
 
@@ -122,9 +106,14 @@ impl DependencyProvider for FilesystemProvider {
                 },
             )?;
             let integrity = oci::manifest_digest(&reference).await.map_err(|e| {
-                ProviderError::NetworkError {
-                    url: source,
-                    message: e.to_string(),
+                let message = e.to_string();
+                if oci::is_manifest_unknown(&e) {
+                    ProviderError::NotFound { source, message }
+                } else {
+                    ProviderError::NetworkError {
+                        url: source,
+                        message,
+                    }
                 }
             })?;
             // A published Wado package is a standalone Component Model artifact:
@@ -167,10 +156,23 @@ impl DependencyProvider for FilesystemProvider {
         on_blocking(move || fetch_manifest(&url, &sha, directory.as_deref()))
     }
 
+    fn fetch_git_path_manifest(
+        &self,
+        url: &str,
+        version: &Version,
+        sha: &str,
+        directory: &str,
+        path: &str,
+    ) -> impl Future<Output = Result<Option<(String, Manifest)>, ProviderError>> + Send {
+        let (url, version, sha) = (url.to_string(), version.to_string(), sha.to_string());
+        let (directory, path) = (directory.to_string(), path.to_string());
+        on_blocking(move || git::path_manifest(&url, &version, &sha, &directory, &path))
+    }
+
     fn load_path_manifest(
         &self,
         path: &str,
-    ) -> impl Future<Output = Result<Manifest, ProviderError>> + Send {
+    ) -> impl Future<Output = Result<(String, Manifest), ProviderError>> + Send {
         ready(self.read_path_manifest(path))
     }
 }
@@ -181,6 +183,7 @@ mod tests {
     use crate::manifest::resolve_manifest;
     use std::assert_matches;
     use std::future::Future;
+    use wado_lsp::host::discovery::Disk;
 
     fn block_on<F: Future>(future: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()
@@ -220,6 +223,31 @@ version = "0.1.0"
         let provider = FilesystemProvider::new(tmp.path().to_path_buf());
         let locked = block_on(wado_manifest::resolve(&manifest, &provider)).unwrap();
         assert!(locked.is_empty(), "path deps are not locked: {locked:?}");
+    }
+
+    // A directory is one place however a path spells it, and two directories
+    // are two places whatever they declare.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_names_the_directory_it_reaches() {
+        let tmp = tempfile::tempdir().unwrap();
+        for dir in ["a", "b"] {
+            std::fs::create_dir(tmp.path().join(dir)).unwrap();
+            std::fs::write(
+                tmp.path().join(dir).join("wado.toml"),
+                "[package]\nnamespace = \"acme\"\nname = \"c\"\nversion = \"0.1.0\"\n",
+            )
+            .unwrap();
+        }
+        std::os::unix::fs::symlink(tmp.path().join("a"), tmp.path().join("link")).unwrap();
+        let provider = FilesystemProvider::new(tmp.path().to_path_buf());
+        let place = |path| provider.read_path_manifest(path).unwrap().0;
+        assert_eq!(place("a"), place("b/../link"));
+        assert_ne!(place("a"), place("b"));
+        assert_matches!(
+            provider.read_path_manifest("missing"),
+            Err(ProviderError::NotFound { .. })
+        );
     }
 
     #[test]

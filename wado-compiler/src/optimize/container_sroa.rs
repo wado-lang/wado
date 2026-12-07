@@ -1994,7 +1994,7 @@ impl Rewriter<'_, '_> {
         for k in 0..arity {
             let field = ctx.field_map[&(local_index, k as u32)].clone();
             let cap = match &info.init {
-                CandidateInit::Constructor { capacity, .. } => clone_or_dup(engine, *capacity),
+                CandidateInit::Constructor { capacity, .. } => engine.clone_operand(*capacity),
                 CandidateInit::EmptyLiteral => {
                     engine.const_operand(ValueKind::Int(0, TypeTable::I32), TypeTable::I32)
                 }
@@ -2119,7 +2119,7 @@ impl Rewriter<'_, '_> {
                     };
                 for (k, elem_expr) in per_field.into_iter().enumerate() {
                     let field = ctx.field_map[&(rec_local, k as u32)].clone();
-                    let idx_clone = clone_or_dup(engine, idx);
+                    let idx_clone = engine.clone_operand(idx);
                     let call = build_index_writer_call(
                         engine, &field, idx_clone, elem_expr, &sig, span, ceiling, ctx,
                     );
@@ -2175,7 +2175,7 @@ impl Rewriter<'_, '_> {
         out: &mut Vec<StmtId>,
     ) -> Operand {
         let idx_type = engine.body.operand_type(idx);
-        let idx = clone_or_dup(engine, idx);
+        let idx = engine.clone_operand(idx);
         if let Some(e) = idx.as_expr() {
             self.rewrite_expr(engine, e);
         }
@@ -2281,7 +2281,7 @@ impl Rewriter<'_, '_> {
                 // rewritten to propagate nested decomposed reads.
                 let mut out = Vec::with_capacity(expected_arity);
                 for el in elements {
-                    let c = clone_or_dup(engine, el);
+                    let c = engine.clone_operand(el);
                     if let Some(e) = c.as_expr() {
                         self.rewrite_expr(engine, e);
                     }
@@ -2301,7 +2301,7 @@ impl Rewriter<'_, '_> {
                     if out[k].is_some() {
                         return None;
                     }
-                    let c = clone_or_dup(engine, value);
+                    let c = engine.clone_operand(value);
                     if let Some(e) = c.as_expr() {
                         self.rewrite_expr(engine, e);
                     }
@@ -2324,7 +2324,7 @@ impl Rewriter<'_, '_> {
                 let mut fields = Vec::with_capacity(expected_arity);
                 for k in 0..expected_arity {
                     let field = ctx.field_map[&(other, k as u32)].clone();
-                    let idx_clone = clone_or_dup(engine, idx);
+                    let idx_clone = engine.clone_operand(idx);
                     let call = build_index_reader_call(
                         engine, &field, idx_clone, &sig, span, ceiling, ctx,
                     );
@@ -2395,7 +2395,7 @@ impl Rewriter<'_, '_> {
             let k = field_index as usize;
             if k < info.element_types.len() {
                 let field = ctx.field_map[&(rec_local, k as u32)].clone();
-                let idx_clone = clone_or_dup(engine, idx_arg);
+                let idx_clone = engine.clone_operand(idx_arg);
                 if let Some(ie) = idx_clone.as_expr() {
                     self.rewrite_expr(engine, ie);
                 }
@@ -2458,15 +2458,6 @@ impl Rewriter<'_, '_> {
                 NodeRef::Stmt(_) | NodeRef::Pat(_) => self.walk_children(engine, c),
             }
         }
-    }
-}
-
-/// Duplicate an operand for one more per-field use: a skeleton is deep-cloned,
-/// a promoted constant is immutable and reused as is.
-fn clone_or_dup(engine: &mut Engine, op: Operand) -> Operand {
-    match op {
-        Operand::Expr(e) => Operand::Expr(engine.clone_expr(e)),
-        Operand::Value(_) => op,
     }
 }
 

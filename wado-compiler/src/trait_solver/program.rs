@@ -503,8 +503,8 @@ pub enum RefRule {
     Inherits,
     /// `&T` holds it of itself: the `Ref` / `RefMut` markers.
     Always,
-    /// `&T` never inherits it: `Ord`, or a trait whose receiverless method
-    /// names `Self`.
+    /// `&T` never inherits it: `Ord`, or a trait with a method that names
+    /// `Self` where a deref cannot stand in for it.
     Never,
 }
 

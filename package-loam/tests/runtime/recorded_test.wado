@@ -40,6 +40,7 @@ use {
 use { Any, Programs, Recorded, Recorder, Untyped, host_of, run, split, typed } from "../../src/runtime/recorded.wado";
 use { Binary, Graph, Slots, branched } from "../../src/runtime/hlo.wado";
 use { Cpu, CpuTensor, Element, ElementKind, Holds, Tensor } from "../../src/runtime/tensor.wado";
+use { ExpertPicks, Picked, Pool, Tokens } from "../../src/runtime/experts.wado";
 
 /// What `cpu` computed, as a run hands it back.
 fn any_of<E: Element, Axes>(t: &CpuTensor<E, Axes>) -> Any<Cpu> {
@@ -684,6 +685,46 @@ test "the host reads a value of the weights alone as the last host step left the
         host_of(&pred),
     ], || [host_of(&w)], |_, read, weights| ones_written(read, weights));
     assert yielded == [twos] as List<Any<Cpu>>;
+}
+
+/// The routing of a weight's logits, its picks' weights read by the host at
+/// step 7, which writes the weight, and again at step 8.
+fn rewritten_routing(r: &mut Recorder, extents: &List<List<i32>>) -> Recorded {
+    let _ = r.parameter::<f32, [A]>(extents[0]);
+    let logits = r.parameter::<f32, [Picked, Pool]>(extents[1]);
+    let routing = r.routing(&logits, 1, false);
+    let picked = |r: &mut Recorder, step: i32| -> Any<Recorder> {
+        return r.fetched(step, &[Any::F32(r.relabeled::<f32, [Tokens, ExpertPicks], Untyped>(&routing.weights))], &[
+            [
+                ElementKind::F32,
+                [1, 1],
+            ],
+        ])[0];
+    };
+    picked(r, 7);
+    let read = picked(r, 8);
+    return r.finished([typed::<Recorder, f32, [A, B]>(r, &read).id]);
+}
+
+test "the host reads a routing of the weights alone as the last host step left the weights" {
+    let x = Tensor::<f32, [A]> {
+        data: [1.0, 2.0, 3.0],
+        extents: [3],
+    };
+    let logits = |first: f32| host_of(&Tensor::<f32, [Picked, Pool]> {
+        data: [first, 0.0, 0.0, 0.0],
+        extents: [1, 4],
+    });
+    let mut cpu = Cpu {};
+    let got = Programs::<Cpu>::new().run(&mut cpu, [
+        [3],
+    ], rewritten_routing, || [host_of(&x)], || [logits(3.0)], |_, read, weights| {
+        weights[0] = logits(1.0);
+        return [read[0]];
+    });
+    let e = f32::exp(1.0);
+    let weight = cpu.download(&typed::<Cpu, f32, [A, B]>(&cpu, &got[0])).data[0];
+    assert f32::abs(weight - e / (e + 3.0)) < 1e-6;
 }
 
 test "a pass whose parameters alone sit outside its host branch runs no program for them" {

@@ -244,7 +244,69 @@ theorem Complete.kraft {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arr
   have : ((2 ^ L : Nat) : Int) = (2 : Int) ^ L := by simp
   omega
 
+/-- The table ends within the bound `inflate_table` asserts. -/
+theorem Complete.used_le {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16}
+    (h : Complete ct R0 la lo n wa0) (ts : Nat) :
+    (run (paramsOf ct R0 ts (cntOf la lo n) (workArr la lo (cntOf la lo n) wa0 n)) (cntOf la lo n)
+      (offOf (cntOf la lo n) 16)).used ≤ enoughOf ct := by
+  have hc16 := cnt_high la lo n h.hl16
+  have hE := enough_ok ct R0 n _ (offOf_cnt_le la lo n 16) h.hpos hc16 h.hok h.hzero h.hcall
+  have hpos := h.hpos
+  obtain ⟨n', hn'⟩ : ∃ n', offOf (cntOf la lo n) 16 = n' + 1 := ⟨offOf (cntOf la lo n) 16 - 1, by omega⟩
+  have hcodes := blk_codes (cntOf la lo n) (n' + 1) hn'.symm (by omega) hc16 h.hok h.hzero
+    (entOf (workArr la lo (cntOf la lo n) wa0 n) (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.1
+      (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).2.2 (selOf ct (workArr la lo (cntOf la lo n) wa0 n)).1)
+    (rootOf R0 (cntOf la lo n)) ts
+  have hfull : seqCode (blk (cntOf la lo n)) n' + 1 = 2 ^ down (cntOf la lo n) 15 := by simpa using hcodes.2
+  have hR0' : blk (cntOf la lo n) 0 ≤ rootOf R0 (cntOf la lo n) := by simp only [rootOf]; omega
+  have hRle := h.root_le
+  rw [hn'] at hE ⊢
+  exact Nat.le_trans (TranslatedInflateTableLoop.run_used_le hcodes.1 hfull hR0'
+    (Nat.lt_of_le_of_lt hRle (by decide)) (cntOf la lo n)
+    (blk_rem (cntOf la lo n) (n' + 1) hn'.symm hc16) (n' + 1) (Nat.le_refl _)) hE
+
 /-! ## Decoding -/
+
+/-- A pass of `decode`'s loop with `m` bits held, by the entry of `L` bits the
+lookup finds: it takes the code, or pulls a byte, or finds the input ended. -/
+theorem decode_pass (st : TranslatedInflateBits.State) (data : ByteArray) (input : Input) (P ts Rb pos m F : Nat)
+    (H : Mem → Prop) (hHi : ∀ mem, H mem → Holds P data 0 data.size mem) (hp : input.block.ptr = Int32.ofNat P)
+    (he : st.«end» = Int32.ofNat data.size) (hF : 8 < F) (ret : «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>»)
+    (ent L : Nat) (hfm : Fits data pos m) (hL1 : 1 ≤ L) (hL15 : L ≤ 15)
+    (hlook : Yields F («core:zlib/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat Rb)
+      (UInt64.ofNat (lsb data pos m))) (Int32.ofNat ent, Int32.ofNat L) H) :
+    Yields F (do
+        let __do_lift ← «core:zlib/decode_entry» (seek st data pos m, ret).fst.codes (Int32.ofNat ts)
+          (Int32.ofNat Rb) (seek st data pos m, ret).fst.hold
+        if decide (__do_lift.snd ≤ (seek st data pos m, ret).fst.bits) = true then do
+            let __x ← «core:zlib/core:zlib/InflateState::drop_bits» (seek st data pos m, ret).fst __do_lift.snd
+            pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Ok __do_lift.fst))
+          else do
+            let __x ← «core:zlib/core:zlib/InflateState::need_bits» (seek st data pos m, ret).fst input
+              ((seek st data pos m, ret).fst.bits + 1)
+            match __x.fst with
+              | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Ok => pure (Step.next (__x.snd, (seek st data pos m, ret).snd))
+              | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Err «$qm_e» =>
+                pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Err «$qm_e»)))
+      (if L ≤ m then .done 1 (seek st data (pos + L) (m - L), .Ok (Int32.ofNat ent))
+      else if pos + (m + 1) ≤ data.size * 8 then .next (seek st data pos (m + 8), ret)
+      else .done 1 (seek st data pos (data.size * 8 - pos), .Err .InvalidDeflateData)) H := by
+  have hm64 := hfm.2.2.2
+  have hcodes : (seek st data pos m).codes = st.codes := rfl
+  simp only [hcodes, seek_hold, seek_bits]
+  refine Yields.bind hlook ?_
+  by_cases hle : L ≤ m
+  · simp (disch := omega) only [i32_le, hle, decide_true, ↓reduceIte]
+    refine Yields.bind (drop_bits_yields st data pos m _ F H hfm hle (by omega)) ?_
+    exact Yields.pure _ _ _
+  · have hm : m < 15 := by omega
+    simp (disch := omega) only [i32_le, hle, decide_false, Bool.false_eq_true, ↓reduceIte, i32_lit, i32_add]
+    refine Yields.bind ((need_bits_checked_yields st data input P pos m (m + 1) F hp hfm he (by omega) hF).mono hHi) ?_
+    by_cases hin : pos + (m + 1) ≤ data.size * 8
+    · simp only [hin, ↓reduceIte, show m + 8 * ((m + 1 - m + 7) / 8) = m + 8 by omega]
+      exact Yields.pure _ _ _
+    · simp only [hin, ↓reduceIte]
+      exact Yields.pure _ _ _
 
 theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Array UInt16}
     (h : Complete ct R0 la lo n wa0) (st : TranslatedInflateBits.State) (data : ByteArray) (input : Input)
@@ -260,51 +322,13 @@ theorem decode_yields {ct R0 : Nat} {la : Array UInt16} {lo n : Nat} {wa0 : Arra
            seek st data (pos + (lensOf la lo n)[s]!) (b + 8 * (((lensOf la lo n)[s]! - b + 7) / 8) - (lensOf la lo n)[s]!))
        | .error _ => (.Err .InvalidDeflateData, seek st data pos (data.size * 8 - pos))) H := by
   simp only [«core:zlib/core:zlib/InflateState::decode»]
-  have hcodes : ∀ m, (seek st data pos m).codes = st.codes := fun _ => rfl
   have hHi : ∀ mem, H mem → Holds P data 0 data.size mem := fun mem hm => (hH mem hm).1
   have hHw : ∀ mem, H mem → Words Q (tabOf ct R0 ts la lo n wa0) mem := fun mem hm => (hH mem hm).2
   obtain ⟨hs31, ha, hw, hb⟩ := hf
-  -- What a pass of the loop does with `m` bits held, by the entry the lookup finds.
-  have pass : ∀ m (ret : «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>») s',
-      Fits data pos m → s' < n →
-      1 ≤ (lensOf la lo n)[s']! → (lensOf la lo n)[s']! ≤ 15 →
-      Yields F («core:zlib/decode_entry» st.codes (Int32.ofNat ts) (Int32.ofNat (rootOf R0 (cntOf la lo n)))
-        (UInt64.ofNat (lsb data pos m)))
-        (Int32.ofNat (decEnt ct (rootOf R0 (cntOf la lo n)) (lensOf la lo n)[s']! s'), Int32.ofNat (lensOf la lo n)[s']!) H →
-      Yields F (do
-          let __do_lift ← «core:zlib/decode_entry» (seek st data pos m, ret).fst.codes (Int32.ofNat ts)
-            (Int32.ofNat (rootOf R0 (cntOf la lo n))) (seek st data pos m, ret).fst.hold
-          if decide (__do_lift.snd ≤ (seek st data pos m, ret).fst.bits) = true then do
-              let __x ← «core:zlib/core:zlib/InflateState::drop_bits» (seek st data pos m, ret).fst __do_lift.snd
-              pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Ok __do_lift.fst))
-            else do
-              let __x ← «core:zlib/core:zlib/InflateState::need_bits» (seek st data pos m, ret).fst input
-                ((seek st data pos m, ret).fst.bits + 1)
-              match __x.fst with
-                | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Ok => pure (Step.next (__x.snd, (seek st data pos m, ret).snd))
-                | «core:prelude/option.wado/Result<(),core:zlib/ZlibError>».Err «$qm_e» =>
-                  pure (Step.done 1 (__x.snd, «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Err «$qm_e»)))
-        (if (lensOf la lo n)[s']! ≤ m then
-          .done 1 (seek st data (pos + (lensOf la lo n)[s']!) (m - (lensOf la lo n)[s']!),
-            .Ok (Int32.ofNat (decEnt ct (rootOf R0 (cntOf la lo n)) (lensOf la lo n)[s']! s')))
-        else if pos + (m + 1) ≤ data.size * 8 then .next (seek st data pos (m + 8), ret)
-        else .done 1 (seek st data pos (data.size * 8 - pos), .Err .InvalidDeflateData)) H := by
-    intro m ret s' hfm hs' hL1 hL15 hlook
-    have hm64 := hfm.2.2.2
-    simp only [hcodes, seek_hold, seek_bits]
-    refine Yields.bind hlook ?_
-    by_cases hle : (lensOf la lo n)[s']! ≤ m
-    · simp (disch := omega) only [i32_le, hle, decide_true, ↓reduceIte]
-      refine Yields.bind (drop_bits_yields st data pos m _ F H hfm hle (by omega)) ?_
-      exact Yields.pure _ _ _
-    · have hm : m < 15 := by omega
-      simp (disch := omega) only [i32_le, hle, decide_false, Bool.false_eq_true, ↓reduceIte, i32_lit, i32_add]
-      refine Yields.bind ((need_bits_checked_yields st data input P pos m (m + 1) F hp hfm he (by omega) hF).mono hHi) ?_
-      by_cases hin : pos + (m + 1) ≤ data.size * 8
-      · simp only [hin, ↓reduceIte, show m + 8 * ((m + 1 - m + 7) / 8) = m + 8 by omega]
-        exact Yields.pure _ _ _
-      · simp only [hin, ↓reduceIte]
-        exact Yields.pure _ _ _
+  have pass := fun m ret (s' : Nat) (hfm : Fits data pos m) (_ : s' < n) (hL1 : 1 ≤ (lensOf la lo n)[s']!)
+      (hL15 : (lensOf la lo n)[s']! ≤ 15) =>
+    decode_pass st data input P ts (rootOf R0 (cntOf la lo n)) pos m F H hHi hp he hF ret
+      (decEnt ct (rootOf R0 (cntOf la lo n)) (lensOf la lo n)[s']! s') _ hfm hL1 hL15
   have hlsb : ∀ m, Fits data pos m → lsb data pos m < 2 ^ 64 := fun m hfm => lsb_lt_pow data pos m 64 hfm.2.2.2
   have hkr : ∀ L, 1 ≤ L → L ≤ 15 → firstCode (blCount (lensOf la lo n)) L + blCount (lensOf la lo n) L ≤ 2 ^ L :=
     fun L _ h15 => h.kraft L h15

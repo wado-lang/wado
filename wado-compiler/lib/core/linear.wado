@@ -108,7 +108,7 @@ impl<T: AnyBits> IndexValue<i32> for ListView<T> {
     fn index_value(&self, index: i32) -> Self::Output
         contract 0 <= index < self.len
     {
-        return self.at(index);
+        return unchecked self.at(index);
     }
 }
 
@@ -775,7 +775,7 @@ impl<T: AnyBits> IndexValue<i32> for LinearArray<T> {
     fn index_value(&self, index: i32) -> Self::Output
         contract 0 <= index < self.len()
     {
-        return self.at(index);
+        return unchecked self.at(index);
     }
 }
 
@@ -785,6 +785,6 @@ impl<T: AnyBits> IndexAssign<i32> for LinearArray<T> {
     fn index_assign(&mut self, index: i32, value: Self::Output)
         contract 0 <= index < self.len()
     {
-        self.set(index, value);
+        unchecked self.set(index, value);
     }
 }

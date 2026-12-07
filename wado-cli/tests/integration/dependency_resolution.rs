@@ -15,7 +15,7 @@
 use predicates::prelude::*;
 use std::fs;
 
-use crate::common::wado_in;
+use crate::common::{cache_registry_component, wado_in};
 
 /// Lay out an `app` package that depends, via a relative `path` dependency,
 /// on a sibling `greet` library package, and import `greet`'s exported
@@ -100,8 +100,8 @@ export fn run() with Stdout {
 
 /// A registry dependency that `wado fetch` warmed but no `wado.lock` pins is
 /// resolved from the cache by every tier — the build one (`run`, `check`) and
-/// the offline one (`query`). Before, only the build tier resolved it and
-/// `check` reported a lockfile nothing else asked for (issue #2059).
+/// the offline one (`query`) — and the version the cache holds is recorded in
+/// the lock, as a resolution would be (issue #2059).
 #[test]
 fn a_cached_registry_dependency_resolves_without_a_lock() {
     let tmp = tempfile::tempdir().unwrap();
@@ -123,9 +123,13 @@ fn a_cached_registry_dependency_resolves_without_a_lock() {
     .unwrap();
     wado_in(&lib).args(["build", "--lib"]).assert().success();
 
-    let cached = cache.join("ghcr.io/acme/demo-lib/0.1.2");
-    fs::create_dir_all(&cached).unwrap();
-    fs::copy(lib.join("build/lib.wasm"), cached.join("component.wasm")).unwrap();
+    cache_registry_component(
+        &cache,
+        "demo-lib",
+        "0.1.2",
+        &lib.join("build/lib.wasm"),
+        "sha256:0123",
+    );
 
     let app = root.join("app");
     fs::create_dir_all(app.join("src")).unwrap();
@@ -158,19 +162,57 @@ export fn run() with Stdout {
 "#,
     )
     .unwrap();
-    assert!(!app.join("wado.lock").exists());
-
+    let pinned = "version = \"0.1.2\"\nintegrity = \"sha256:0123\"";
     for args in [
         vec!["run", "src/main.wado"],
         vec!["check", "src/main.wado"],
         vec!["query", "diagnostics", "src/main.wado"],
     ] {
-        wado_in(&app)
-            .env("WADO_ROOT", &cache)
-            .args(&args)
-            .assert()
-            .success();
+        // No lock, and a lock pinning a version the requirement moved past.
+        for lock in [None, Some("0.0.9")] {
+            match lock {
+                Some(version) => fs::write(
+                    app.join("wado.lock"),
+                    format!(
+                        "deps-hash = \"\"\n\n[[package]]\n\
+                         id = \"registry+oci://ghcr.io/acme:demo-lib\"\n\
+                         version = \"{version}\"\nintegrity = \"sha256:old\"\ndeps = []\n"
+                    ),
+                )
+                .unwrap(),
+                None => {
+                    let _ = fs::remove_file(app.join("wado.lock"));
+                }
+            }
+            wado_in(&app)
+                .env("WADO_ROOT", &cache)
+                .args(&args)
+                .assert()
+                .success();
+            let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+            assert!(lock.contains(pinned), "{args:?}: {lock}");
+        }
     }
+
+    // The lock pins another digest of the version cached, as a tag republished
+    // since leaves it. The cache holds no component of that digest, so it is
+    // pulled: with no registry to reach, the run fails rather than run another.
+    fs::write(
+        app.join("wado.lock"),
+        "deps-hash = \"\"\n\n[[package]]\n\
+         id = \"registry+oci://ghcr.io/acme:demo-lib\"\n\
+         version = \"0.1.2\"\nintegrity = \"sha256:0456\"\ndeps = []\n",
+    )
+    .unwrap();
+    let unreachable = "http://127.0.0.1:1";
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .env("HTTPS_PROXY", unreachable)
+        .env("https_proxy", unreachable)
+        .args(["run", "--no-cache", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("fetching acme:demo-lib@0.1.2"));
 }
 
 /// The dependency's own modules resolve relative imports inside the

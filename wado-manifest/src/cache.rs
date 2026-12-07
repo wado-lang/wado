@@ -6,23 +6,69 @@
 //! identical path from one place.
 
 /// The cache-root-relative path (forward-slash separated) a registry artifact
-/// occupies: `{host}/{prefix?}/{ns}/{name}/[{world_segment}/]{version}/component.wasm`.
+/// occupies:
+/// `{host}/{prefix?}/{ns}/{name}/[{world_segment}/]{version}/{algorithm}-{hex}/component.wasm`.
 ///
 /// `registry_url` is an `oci://<host>[/<prefix>]` URL; `coordinate` is an
 /// `ns:pkg` package. `world_segment` names a non-library world sub-path (a Kiln
 /// generator publishes to `core-kiln-generator`); `None` is the package's
-/// library component. Returns `None` for a non-`oci://` URL or a bare
-/// coordinate — mirroring `wado publish`'s push layout, so a fetched artifact
-/// caches where it was pulled from.
+/// library component. `integrity` is the `algorithm:hex` digest of the
+/// manifest the artifact is pulled by, so one path holds one content: a tag
+/// moved to another manifest caches beside the first, and two pulls of one
+/// digest write the same bytes. Returns `None` for a non-`oci://` URL, a bare
+/// coordinate or a digest of another shape — mirroring `wado publish`'s push
+/// layout, so a fetched artifact caches where it was pulled from.
 #[must_use]
 pub fn registry_cache_relative(
     registry_url: &str,
     coordinate: &str,
     world_segment: Option<&str>,
     version: &str,
+    integrity: &str,
+) -> Option<String> {
+    let dir = registry_cache_version_relative(registry_url, coordinate, world_segment, version)?;
+    Some(format!("{dir}/{}", digest_component_relative(integrity)?))
+}
+
+/// The cache-root-relative directory holding every cached digest of one
+/// version of an artifact, as [`registry_cache_relative`] lays it out.
+#[must_use]
+pub fn registry_cache_version_relative(
+    registry_url: &str,
+    coordinate: &str,
+    world_segment: Option<&str>,
+    version: &str,
 ) -> Option<String> {
     let dir = registry_cache_dir_relative(registry_url, coordinate, world_segment)?;
-    Some(format!("{dir}/{version}/component.wasm"))
+    Some(format!("{dir}/{version}"))
+}
+
+/// Under a version directory, the path of the component pulled by `integrity`.
+#[must_use]
+pub fn digest_component_relative(integrity: &str) -> Option<String> {
+    Some(format!("{}/{COMPONENT_FILE}", digest_segment(integrity)?))
+}
+
+/// The file a cached registry artifact is.
+pub const COMPONENT_FILE: &str = "component.wasm";
+
+/// The path segment naming the digest `algorithm:hex`: `algorithm-hex`, as a
+/// `:` is no file name on every host.
+#[must_use]
+pub fn digest_segment(integrity: &str) -> Option<String> {
+    let (algorithm, hex) = integrity.split_once(':')?;
+    let plain = |s: &str, ok: fn(char) -> bool| !s.is_empty() && s.chars().all(ok);
+    (plain(algorithm, |c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && plain(hex, |c| c.is_ascii_hexdigit()))
+    .then(|| format!("{algorithm}-{hex}"))
+}
+
+/// The digest a [`digest_segment`] names, or `None` for another file name.
+#[must_use]
+pub fn segment_digest(segment: &str) -> Option<String> {
+    let (algorithm, hex) = segment.split_once('-')?;
+    let integrity = format!("{algorithm}:{hex}");
+    (digest_segment(&integrity).as_deref() == Some(segment)).then_some(integrity)
 }
 
 /// The cache-root-relative directory holding every cached version of one
@@ -97,10 +143,20 @@ pub fn git_package_markers_relative(worktree_relative: &str) -> String {
 #[must_use]
 pub fn git_package_ready_relative(worktree_relative: &str, directory: Option<&str>) -> String {
     let markers = git_package_markers_relative(worktree_relative);
-    match directory.map(|d| d.trim_matches('/')) {
-        Some(dir) if !dir.is_empty() => format!("{markers}/{dir}/.ready"),
-        Some(_) | None => format!("{markers}/.ready"),
+    match package_directory(directory) {
+        Some(dir) => format!("{markers}/{dir}/.ready"),
+        None => format!("{markers}/.ready"),
     }
+}
+
+/// A package's directory in its repository, `None` for the repository root,
+/// each however it is spelled: `.` segments and repeated `/`s name nothing.
+pub(crate) fn package_directory(directory: Option<&str>) -> Option<String> {
+    let segments: Vec<&str> = directory?
+        .split('/')
+        .filter(|segment| !matches!(*segment, "" | "."))
+        .collect();
+    (!segments.is_empty()).then(|| segments.join("/"))
 }
 
 /// Normalize a git URL to `{host}/{owner}/{repo}`, stripping a scheme, an
@@ -143,23 +199,89 @@ fn parse_git_url(url: &str) -> Option<String> {
     }
 }
 
+/// The repository a git URL names, whichever way it is spelled: `host/path`
+/// with the host lowercased, and no scheme, `user@`, trailing `.git` or
+/// trailing slash, so `https://GitHub.com/o/r.git` and `git@github.com:o/r`
+/// name one repository. The path keeps its case, which a host may tell apart.
+/// A local repository (`file://` or an absolute path) keeps its whole path,
+/// `.git` included: on disk `r` and `r.git` are two directories.
+/// `None` for a URL with no `host/path` shape.
+#[must_use]
+pub fn git_identity(url: &str) -> Option<String> {
+    let after_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
+    if url.starts_with("file://") || after_scheme.starts_with('/') {
+        let path: String = after_scheme
+            .split('/')
+            .filter(|segment| !matches!(*segment, "" | "."))
+            .flat_map(|segment| ["/", segment])
+            .collect();
+        return Some(format!("file{path}"));
+    }
+    let relative = parse_git_url(url)?;
+    let (host, path) = relative.split_once('/')?;
+    Some(format!("{}/{path}", host.to_ascii_lowercase()))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{git_repo_relative, git_worktree_relative, registry_cache_relative};
+    use super::{
+        git_identity, git_repo_relative, git_worktree_relative, registry_cache_relative,
+        segment_digest,
+    };
+
+    #[test]
+    fn git_identity_is_one_across_spellings() {
+        for url in [
+            "https://github.com/user/router.git",
+            "https://GitHub.com/user/router/",
+            "git@github.com:user/router.git",
+            "ssh://git@github.com/user/router",
+        ] {
+            assert_eq!(
+                git_identity(url).as_deref(),
+                Some("github.com/user/router"),
+                "{url}"
+            );
+        }
+        assert_eq!(
+            git_identity("https://github.com/User/Router").as_deref(),
+            Some("github.com/User/Router")
+        );
+        // A directory's name is all of it: `greet` and `greet.git` are two.
+        // A `.` segment or a doubled `/` names the directory it stands in.
+        for url in [
+            "file:///tmp/t/acme/greet.git",
+            "/tmp/t/acme/greet.git/",
+            "/tmp/t/./acme//greet.git",
+        ] {
+            assert_eq!(
+                git_identity(url).as_deref(),
+                Some("file/tmp/t/acme/greet.git"),
+                "{url}"
+            );
+        }
+        assert_eq!(git_identity("not a url"), None);
+    }
 
     #[test]
     fn library_component_layout() {
         assert_eq!(
-            registry_cache_relative("oci://ghcr.io", "wado-lang:cm-catalog", None, "0.1.0"),
-            Some("ghcr.io/wado-lang/cm-catalog/0.1.0/component.wasm".to_string())
+            registry_cache_relative(
+                "oci://ghcr.io",
+                "wado-lang:cm-catalog",
+                None,
+                "0.1.0",
+                "sha256:0a"
+            ),
+            Some("ghcr.io/wado-lang/cm-catalog/0.1.0/sha256-0a/component.wasm".to_string())
         );
     }
 
     #[test]
     fn registry_prefix_is_kept() {
         assert_eq!(
-            registry_cache_relative("oci://ghcr.io/acme", "ns:pkg", None, "1.2.3"),
-            Some("ghcr.io/acme/ns/pkg/1.2.3/component.wasm".to_string())
+            registry_cache_relative("oci://ghcr.io/acme", "ns:pkg", None, "1.2.3", "sha256:0a"),
+            Some("ghcr.io/acme/ns/pkg/1.2.3/sha256-0a/component.wasm".to_string())
         );
     }
 
@@ -170,16 +292,38 @@ mod tests {
                 "oci://ghcr.io",
                 "wado-lang:gale",
                 Some("core-kiln-generator"),
-                "0.0.9"
+                "0.0.9",
+                "sha256:0a"
             ),
-            Some("ghcr.io/wado-lang/gale/core-kiln-generator/0.0.9/component.wasm".to_string())
+            Some(
+                "ghcr.io/wado-lang/gale/core-kiln-generator/0.0.9/sha256-0a/component.wasm"
+                    .to_string()
+            )
         );
     }
 
     #[test]
-    fn rejects_non_oci_url_and_bare_coordinate() {
-        assert!(registry_cache_relative("https://wa.dev", "ns:pkg", None, "1.0.0").is_none());
-        assert!(registry_cache_relative("oci://ghcr.io", "pkg", None, "1.0.0").is_none());
+    fn rejects_non_oci_url_bare_coordinate_and_other_digests() {
+        for (url, coordinate, integrity) in [
+            ("https://wa.dev", "ns:pkg", "sha256:0a"),
+            ("oci://ghcr.io", "pkg", "sha256:0a"),
+            ("oci://ghcr.io", "ns:pkg", "0a"),
+            ("oci://ghcr.io", "ns:pkg", "sha256:../x"),
+            ("oci://ghcr.io", "ns:pkg", "SHA:0a"),
+        ] {
+            assert!(
+                registry_cache_relative(url, coordinate, None, "1.0.0", integrity).is_none(),
+                "{url} {coordinate} {integrity}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_digest_segment_names_its_digest_back() {
+        assert_eq!(segment_digest("sha256-0a").as_deref(), Some("sha256:0a"));
+        for other in ["component.wasm", "sha256-", "-0a", "sha256-0a-1"] {
+            assert_eq!(segment_digest(other), None, "{other}");
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # Experts on the CPU
 
-A design sketch for roadmap item 1 of [TODO.md](../TODO.md): gpt-oss-20b at
-1/1.5 of llama.cpp's speed on the RTX 4060 Ti. The GPU holds as many experts as
+A design sketch for roadmap item 1 of [TODO.md](../TODO.md): gpt-oss-20b with
+llama.cpp's latency on the RTX 4060 Ti. The GPU holds as many experts as
 its budget allows. Today an expert it lacks is written into a pool slot before
 the layer runs. Under this design, the CPU computes that expert where the bytes
 already are, and only the expert's input and output cross PCIe.
@@ -35,20 +35,20 @@ The sources are documents and papers, never code.
 On the RTX 4060 Ti machine, a Ryzen 7 5700X with 8 cores, 32 MiB of L3 and no
 AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 
-| What                                                                  | Figure                                  |
-| --------------------------------------------------------------------- | --------------------------------------- |
-| One guest core, one product of i8 activations alone, DRAM             | 10.84 GB/s of stored bytes              |
-| One guest core, `cpu_experts.wado`'s whole expert, 15-bit activations | 4.68 GB/s                               |
-| The same over workers, 40 experts each: 1, 4 and 8 workers            | 4.36, 16.52 and 28.71 GB/s              |
-| Host time of a write to a slot, one layer's `gate_up_proj` at once    | 3.96 GB/s                               |
-| A slot's copy out of host memory, the write's first step              | 16.5 GB/s                               |
-| A host step's round trip: a kernel's row of 2880 f32 read, written    | 0.06 times one expert on one core       |
-| GPU pools of 5 GB, `LayerOrder`: a step's experts held                | 80.8% of 1344, 258 MB loaded a token    |
-| The same, a step filling at most 2 slots a layer                      | 80.4%, 0.8% on the host, 253 MB a token |
-| The same, a step filling at most 1                                    | 80.0%, 5.2% on the host, 199 MB a token |
-| The same, a step filling none                                         | 69.0%, 31.0% on the host                |
-| GPU pools of 5 GB, `Farthest` (the bound)                             | 87.1%                                   |
-| GPU pools of 6.3 GB, as llama.cpp's best arm, `Recent`                | 84.7%                                   |
+| What                                                                 | Figure                                  |
+| -------------------------------------------------------------------- | --------------------------------------- |
+| One guest core, one product of i8 activations alone, DRAM            | 10.84 GB/s of stored bytes              |
+| One guest core, `cpu_experts.wado`'s whole expert, 8-bit activations | 4.82 GB/s                               |
+| The same over workers, 40 experts each: 1, 4 and 8 workers           | 4.36, 16.52 and 28.71 GB/s              |
+| Host time of a write to a slot, one layer's `gate_up_proj` at once   | 3.96 GB/s                               |
+| A slot's copy out of host memory, the write's first step             | 16.5 GB/s                               |
+| A host step's round trip: a kernel's row of 2880 f32 read, written   | 0.06 times one expert on one core       |
+| GPU pools of 5 GB, `LayerOrder`: a step's experts held               | 80.8% of 1344, 258 MB loaded a token    |
+| The same, a step filling at most 2 slots a layer                     | 80.4%, 0.8% on the host, 253 MB a token |
+| The same, a step filling at most 1                                   | 80.0%, 5.2% on the host, 199 MB a token |
+| The same, a step filling none                                        | 69.0%, 31.0% on the host                |
+| GPU pools of 5 GB, `Farthest` (the bound)                            | 87.1%                                   |
+| GPU pools of 6.3 GB, as llama.cpp's best arm, `Recent`               | 84.7%                                   |
 
 ```sh
 (cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_speed.wado)
@@ -60,9 +60,11 @@ AVX-512. One expert is 14,014,080 bytes as the `q4f16` export stores it.
 ```
 
 The replay covers 14 generated tokens. The first row timed one product's i8
-dot alone, without its zero point; i8 activations part from the
-decomposition by 0.9% on `experts_case`, past the 1e-4 a device's product is
-held to, so the kernel quantizes them to 15 bits. It reads the scales as the
+dot alone, without its zero point. The kernel quantizes the activations to 8
+bits a block, as llama.cpp's CPU products do: they part from the decomposition
+by up to 1% of the largest value on `experts_case`, past the 1e-4 a device's
+product is held to, as a batch's placement on a GPU makes an engine's results
+part. It reads the scales as the
 export stores them, f16, and widens them as it goes, as the host holds every
 expert once.
 
@@ -93,10 +95,10 @@ computing.
 
 ## The budget
 
-The target is 1/1.5 of llama.cpp's 40.38 tokens/s, which is 26.9 tokens/s. At
-5 GB the GPU lacks 19.2% of 96 picks, 18.4 experts. At the 4.68 GB/s a whole
-expert runs at, one core computing them all takes 148% of a token's budget at
-that target, so one core cannot compute every miss: a step writes most of them
+The target is llama.cpp's latency. At 5 GB the GPU lacks 19.2% of 96 picks,
+18.4 experts. At the 4.82 GB/s a whole expert runs at, one core computing them
+all takes 2.1 times as long as llama.cpp takes for a token, so one core cannot
+compute every miss: a step writes most of them
 into slots, as the choice per expert below does. The GPU's own work overlaps
 what the host computes, so a token takes the longer of the two plus one round
 trip per layer.
@@ -124,24 +126,26 @@ trip per layer.
    held. A step longer than one token writes every miss into slots in each
    case.
 
-   | The experts the pools lack | A step of one token                                       |
-   | -------------------------- | --------------------------------------------------------- |
-   | Held whole by the host     | writes the first 2 of a layer; the host computes the rest |
-   | Held as rows by workers    | writes none; the workers compute them all                 |
-   | Held only in the files     | writes every miss                                         |
+   | The experts the pools lack | A step of one token                                                      |
+   | -------------------------- | ------------------------------------------------------------------------ |
+   | Held whole by the host     | writes the first 2 of a layer; the host computes the rest                |
+   | Held as rows by workers    | writes only into slots no expert holds yet; the workers compute the rest |
+   | Held only in the files     | writes every miss                                                        |
 
    A write from host memory costs the host about what computing the expert
    does, and the expert then stays for the tokens after. A write from the
    files costs more than the workers computing it, as the two rows of 8
-   workers in [Measured on gpt-oss-20b](#measured-on-gpt-oss-20b) show.
+   workers in [Measured on gpt-oss-20b](#measured-on-gpt-oss-20b) show, so a
+   write that evicts one is paid again each time the evicted one returns. A
+   slot no expert holds yet is written all the same: it costs one read, once.
 3. One layer. The host step answers slot -1 for an expert the pools lack.
    WebGPU's `Graph::expert_mixture` reads the layer's input rows and the
    picks' weights back, queues the held experts' products, computes the rest
    on the host while the device runs them, and adds them.
 4. The kernel. It is Wado on `core:simd`, in `cpu_experts.wado`; `Cpu` stays
-   the reference and keeps its speed. Activations are quantized to 15 bits per
-   block of 32, each split into two i8 halves that `relaxed_dot` multiplies
-   exactly, and four rows share each block's activations.
+   the reference and keeps its speed. Activations are quantized to i8 per
+   block of 32, once per row for every worker, which `relaxed_dot` multiplies
+   with the 4-bit weights, and four rows share each block's activations.
 5. Ahead of time. The TODO item Experts loaded ahead applies the next layer's
    router early. It then also tells the CPU which guest-held experts to warm
    and which file ranges to read.
@@ -188,8 +192,8 @@ A was built and measured, and it cannot reach the target:
 - A write crosses the RTX 4060 Ti's PCIe ×8 as well: the benchmark's 9 GB
   over its 32 tokens add, at best, 0.75 of a token's kernel time to each. So a miss
   must be computed where it is held, on the CPU, rather than written.
-- A larger pool is not open either: pools of 5.5 GB run the device out of
-  memory.
+- A larger pool is not open either: while the device held the 1.16 GB
+  embedding, pools of 5.5 GB ran it out of memory.
 
 So the decision is B, through
 [WEP: Workers and Messages](../../docs/wep-2026-12-04-workers-and-messages.md).

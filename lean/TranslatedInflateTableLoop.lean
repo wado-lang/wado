@@ -71,7 +71,7 @@ theorem main_loop_runs (p : Params) (n : Nat) (h : Codes p (n + 1)) (hfull : seq
     (hop : ∀ i, i ≤ n → (p.ent i).1 < 256) (hval : ∀ i, i ≤ n → (p.ent i).2 < 2 ^ 15)
     (hts : p.ts = ts) (htp : t.block.ptr = Int32.ofNat P) (htl : t.len = Int32.ofNat N)
     (hE : 2 ^ p.R + subSum p.l (n + 1) p.R (n + 1) ≤ E) (hE15 : E < 2 ^ 15) (hEN : ts + E ≤ N)
-    (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hnF : n + 1 < F) (hFr : Framed P N Fr)
+    (hN : N < 2 ^ 31) (hF : 2 ^ 16 < F) (hnF : n + 1 < F) (hFr : Framed P ts N Fr)
     (hla : la.size = nl) (hnl : nl < 2 ^ 31)
     (hlens : ∀ i, i ≤ n → off + wa[i]!.toNat < nl ∧ p.l i = la[off + wa[i]!.toNat]!.toNat) :
     Runs F (Wado.loop (enc t (start p cnt)) (passBody (Int32.ofNat ts) { repr := wa, used := Int32.ofNat nw }
@@ -102,12 +102,13 @@ theorem main_loop_runs (p : Params) (n : Nat) (h : Codes p (n + 1)) (hfull : seq
       · rw [show i = n by omega] at hne; exact absurd hlast hne
     have hu := run_used_le h hfull hR0 hR32 cnt hcnt i (by omega)
     have hu' := run_used_le h hfull hR0 hR32 cnt hcnt (i + 1) (by omega)
-    have hspan : ts ≤ (run p cnt i).next + 2 ^ (run p cnt i).curr ∧
+    have hspan : ts ≤ (run p cnt i).next ∧ ts ≤ (run p cnt i).next + 2 ^ (run p cnt i).curr ∧
         (run p cnt i).next + 2 ^ (run p cnt i).curr ≤ ts + E := by
       by_cases hiR : p.l i ≤ p.R
       · obtain ⟨-, hn, hc', -, -⟩ := ha hiR
         rw [hn, hc']; omega
-      · obtain ⟨-, -, -, -, he, -⟩ := hb (by omega)
+      · obtain ⟨-, -, -, -, he, hnx⟩ := hb (by omega)
+        refine ⟨hts ▸ Nat.le_trans (Nat.le_add_right _ _) hnx, ?_⟩
         rw [he]; omega
     have hlay : (run p cnt i).drop ≤ (run p cnt i).len ∧ (run p cnt i).len - (run p cnt i).drop ≤ (run p cnt i).curr ∧
         (run p cnt i).curr ≤ 15 ∧ (run p cnt i).low < 2 ^ 32 ∧
@@ -143,9 +144,9 @@ theorem main_loop_runs (p : Params) (n : Nat) (h : Codes p (n + 1)) (hfull : seq
     exact pass_runs p (run p cnt i) t ts wa nw mv ea ba la nl off E F P N Fr hd hwa hnw (by omega) hmv
       (by rw [hs]; exact hent i (by omega)) (by rw [hs]; exact hw i (by omega))
       (by rw [hs]; exact heb i (by omega)) hea' hba' (by omega) (by omega) hM15 hR15 hlow32 hlen' hdropR hts htp
-      htl (Nat.le_trans hu' hE) (by omega) (by omega) (fun _ => ⟨hspan.1, by omega⟩) hdl hcur hc15
+      htl (Nat.le_trans hu' hE) (by omega) (by omega) (fun _ => ⟨hspan.2.1, by omega⟩) hdl hcur hc15
       (by rw [hh, hl]; exact rev_lt _ _) (by omega) hN (by rw [hs]; exact hop i (by omega))
-      (by rw [hs]; exact hval i (by omega)) hF hFr hcntS (by rw [hl, hcl]; omega) hcntS' hla hnl
+      (by rw [hs]; exact hval i (by omega)) hF hspan.1 hFr hcntS (by rw [hl, hcl]; omega) hcntS' hla hnl
       (fun h0 hne => by
         rw [hcnt'] at h0
         rw [hl] at hne

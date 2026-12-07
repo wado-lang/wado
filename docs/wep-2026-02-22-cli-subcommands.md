@@ -194,8 +194,9 @@ every document version, and an editor request must never wait on one.
 
 The cache pins what the lock does not. Offline resolution takes the `wado.lock`
 entry where there is one, and otherwise the newest cached version the requirement
-admits. A project that ran `wado fetch` resolves in every tier without ever
-writing a lock.
+admits, held whole: the component and the digest it was pulled by. A project
+that ran `wado fetch` resolves in every tier, and records the version it took
+in the lock.
 
 The language server sits below both tiers. It resolves offline and hands its
 pinned-but-cold dependencies to a prefetcher, which `wado lsp` installs. The
@@ -387,7 +388,7 @@ Dependencies are stored in a structured directory tree under `~/wado/`, mirrorin
 ```
 ~/wado/
 ├── ghcr.io/                          # registry host
-│   └── docs/regex/0.1.2/component.wasm
+│   └── docs/regex/0.1.2/sha256-9ceb…/component.wasm
 └── github.com/                       # git host
     └── user/router/                  # canonical clone (default branch, ghq entry)
         └── .worktrees/
@@ -397,10 +398,10 @@ Dependencies are stored in a structured directory tree under `~/wado/`, mirrorin
 
 #### Path Convention
 
-| Source   | Path pattern                                                  | Example                                             |
-| -------- | ------------------------------------------------------------- | --------------------------------------------------- |
-| Registry | `{registry-host}/{namespace}/{name}/{version}/`               | `ghcr.io/docs/regex/0.1.2/`                         |
-| Git      | `{git-host}/{owner}/{repo}/.worktrees/{version}-{short-ref}/` | `github.com/user/router/.worktrees/1.0.2-abc1234d/` |
+| Source   | Path pattern                                                      | Example                                             |
+| -------- | ----------------------------------------------------------------- | --------------------------------------------------- |
+| Registry | `{registry-host}/{namespace}/{name}/{version}/{algorithm}-{hex}/` | `ghcr.io/docs/regex/0.1.2/sha256-9ceb…/`            |
+| Git      | `{git-host}/{owner}/{repo}/.worktrees/{version}-{short-ref}/`     | `github.com/user/router/.worktrees/1.0.2-abc1234d/` |
 
 A git dependency is source, so it clones to `{host}/{owner}/{repo}` (a real,
 ghq-browsable checkout that hosts the shared object store), and each pinned

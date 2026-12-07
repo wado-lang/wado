@@ -1,6 +1,7 @@
 //! `wado lsp` subcommand — delegates to the stdio LSP server in `wado-lsp`.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::Mutex;
 
@@ -48,25 +49,29 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<LspOptions, CliExit> {
 /// request resolves it while this one answers immediately.
 ///
 /// One attempt per cache entry per process: a pull that fails (offline,
-/// unauthorized) must not be retried on every keystroke. The registry is part of
-/// the identity, as it is of the cache path two registries serving one
-/// `coordinate@version` land on.
+/// unauthorized) must not be retried on every keystroke.
 fn install_prefetcher(pulls: mpsc::UnboundedSender<RegistryComponentNeed>) {
-    let attempted: Mutex<IndexSet<(String, String, String)>> = Mutex::new(IndexSet::default());
+    let attempted = Mutex::new(IndexSet::default());
     wado_lsp::host::prefetch::set_prefetcher(move |needs: Vec<RegistryComponentNeed>| {
-        for need in needs {
-            let entry = (
-                need.registry_url.clone(),
-                need.coordinate.clone(),
-                need.version.clone(),
-            );
-            if lock(&attempted).insert(entry) {
-                pulls
-                    .send(need)
-                    .expect("the prefetch loop outlives the server");
-            }
+        for need in first_attempts(&attempted, needs) {
+            pulls
+                .send(need)
+                .expect("the prefetch loop outlives the server");
         }
     });
+}
+
+/// The `needs` whose cache entry no earlier call was handed. The entry's path
+/// names everything the pull is keyed by: registry, coordinate, version and
+/// digest.
+fn first_attempts(
+    attempted: &Mutex<IndexSet<PathBuf>>,
+    needs: Vec<RegistryComponentNeed>,
+) -> Vec<RegistryComponentNeed> {
+    needs
+        .into_iter()
+        .filter(|need| lock(attempted).insert(need.cache_path.clone()))
+        .collect()
 }
 
 /// Pull each need as it arrives, warning of a pull that fails. A pull's panic
@@ -83,11 +88,17 @@ async fn prefetch(mut needs: mpsc::UnboundedReceiver<RegistryComponentNeed>) -> 
             }
         };
         pulls.spawn(async move {
-            let pulled = pull_component(&need.registry_url, &need.coordinate, &need.version).await;
+            let pulled = pull_component(
+                &need.registry_url,
+                &need.coordinate,
+                &need.pin.version,
+                need.pin.integrity.as_deref(),
+            )
+            .await;
             if let Err(e) = pulled {
                 eprintln!(
                     "warning: prefetching {}@{} from {}: {e}",
-                    need.coordinate, need.version, need.registry_url
+                    need.coordinate, need.pin.version, need.registry_url
                 );
             }
         });
@@ -108,5 +119,38 @@ pub async fn run(_opts: LspOptions) -> Result<(), CliExit> {
     match code {
         0 => Ok(()),
         code => Err(CliExit::silent_failure(code)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wado_manifest::LockedPackage;
+
+    fn need(digest: &str) -> RegistryComponentNeed {
+        RegistryComponentNeed {
+            name: "wado-lang:marl".to_string(),
+            registry_url: "oci://ghcr.io".to_string(),
+            coordinate: "wado-lang:marl".to_string(),
+            pin: LockedPackage::registry(
+                "registry+oci://ghcr.io/wado-lang:marl".to_string(),
+                "0.1.2".to_string(),
+                format!("sha256:{digest}"),
+            ),
+            cache_path: PathBuf::from(format!("/cache/0.1.2/sha256-{digest}/component.wasm")),
+        }
+    }
+
+    #[test]
+    fn each_digest_of_one_version_is_attempted_once() {
+        let attempted = Mutex::new(IndexSet::default());
+        let digests = |needs: Vec<RegistryComponentNeed>| -> Vec<String> {
+            needs.into_iter().filter_map(|n| n.pin.integrity).collect()
+        };
+        assert_eq!(
+            digests(first_attempts(&attempted, vec![need("aa"), need("bb")])),
+            ["sha256:aa", "sha256:bb"]
+        );
+        assert!(first_attempts(&attempted, vec![need("aa"), need("bb")]).is_empty());
     }
 }

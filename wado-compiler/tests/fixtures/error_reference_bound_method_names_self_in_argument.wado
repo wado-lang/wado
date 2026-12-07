@@ -1,0 +1,40 @@
+// `routing` gives the referent's `Routing<Cpu>` where the bound at
+// `G = &mut Cpu` promises a `Routing<&mut Cpu>`, so the reference does not
+// stand in for its referent.
+trait Graph with () {
+    type Tensor;
+
+    fn make(&mut self) -> Self::Tensor;
+
+    fn routing(&mut self) -> Routing<Self> {
+        return Routing { t: self.make() };
+    }
+}
+
+struct Cpu {
+}
+
+impl Graph for Cpu {
+    type Tensor = i32;
+
+    fn make(&mut self) -> i32 {
+        return 1;
+    }
+}
+
+struct Routing<affine G: Graph> {
+    t: G::Tensor,
+}
+
+fn routed<affine G: Graph>(g: &mut G) -> Routing<G> {
+    return g.routing();
+}
+
+export fn run() {
+    let cpu = &mut Cpu {};
+    let r = routed(&mut cpu);
+    assert r.t == 1;
+}
+
+__DATA__
+{ "compile_error": ":35:13: analysis error: type '&mut Cpu' does not implement trait 'Graph' required by bound on 'G'" }

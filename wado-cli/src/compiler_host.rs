@@ -23,7 +23,7 @@ use crate::run_cache::RunCache;
 use wado_host::kiln::driver::KilnSpan;
 use wado_host::kiln::runtime::{generate_for, probe_for};
 use wado_host::sync::lock;
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, RootLock};
 
 pub struct FilesystemCompilerHost {
     inner: Arc<wado_lsp::FilesystemCompilerHost>,
@@ -38,8 +38,9 @@ pub struct FilesystemCompilerHost {
     /// the caller already parsed it for the Kiln pipeline.
     dep_index: Option<wado_compiler::DependencyIndex>,
     /// How far a build may go to acquire what the packages it reaches depend
-    /// on. `None` where nothing is to be acquired, so every index is offline.
-    acquisition: Option<Acquisition>,
+    /// on, and the lock pinning all it acquires. `None` where nothing is to be
+    /// acquired, so every index is offline.
+    acquisition: Option<(Acquisition, Arc<RootLock>)>,
     /// Each package a walk placed modules in that no manifest declares. Shared
     /// with every sibling host, so the compile reads the index the Kiln walk's
     /// acquisition left.
@@ -56,6 +57,13 @@ pub struct PackageRead {
     pub base: PathBuf,
     pub root: String,
 }
+
+/// What [`FilesystemCompilerHost::unacquired_packages`] answers.
+pub type Unacquired = (
+    Acquisition,
+    Arc<RootLock>,
+    Vec<(PackageRead, DependencyIndex)>,
+);
 
 /// The index an undeclared package is answered with: offline until acquired.
 enum UndeclaredPackage {
@@ -104,20 +112,19 @@ impl FilesystemCompilerHost {
     }
 
     /// Acquire per `tier` what an undeclared package a walk reaches depends on,
-    /// as the declared ones were.
+    /// as the declared ones were, under the build's `lock`.
     #[must_use]
-    pub fn acquiring(mut self, tier: Acquisition) -> Self {
-        self.acquisition = Some(tier);
+    pub fn acquiring(mut self, tier: Acquisition, lock: Arc<RootLock>) -> Self {
+        self.acquisition = Some((tier, lock));
         self
     }
 
-    /// The tier to acquire at, and each undeclared package a walk reached that
-    /// is not yet acquired, with the offline index it was answered with.
+    /// The tier to acquire at, the build's lock, and each undeclared package a
+    /// walk reached that is not yet acquired, with the offline index it was
+    /// answered with.
     #[must_use]
-    pub fn unacquired_packages(
-        &self,
-    ) -> Option<(Acquisition, Vec<(PackageRead, DependencyIndex)>)> {
-        let tier = self.acquisition?;
+    pub fn unacquired_packages(&self) -> Option<Unacquired> {
+        let (tier, root_lock) = self.acquisition.clone()?;
         let unacquired = lock(&self.undeclared)
             .iter()
             .filter_map(|(read, package)| match package {
@@ -125,7 +132,7 @@ impl FilesystemCompilerHost {
                 UndeclaredPackage::Acquired(_) => None,
             })
             .collect();
-        Some((tier, unacquired))
+        Some((tier, root_lock, unacquired))
     }
 
     /// Answer `index` for the undeclared package `read` from now on.
@@ -186,7 +193,7 @@ impl FilesystemCompilerHost {
             start_time: self.start_time,
             run: Arc::clone(&self.run),
             dep_index: self.dep_index.clone(),
-            acquisition: self.acquisition,
+            acquisition: self.acquisition.clone(),
             undeclared: Arc::clone(&self.undeclared),
             span_rss: Mutex::default(),
         }
@@ -485,12 +492,14 @@ mod tests {
         )
         .unwrap();
         let root = package.display().to_string();
-        let host =
-            FilesystemCompilerHost::silent(tmp.path().join("a")).acquiring(Acquisition::Build);
+        let host = FilesystemCompilerHost::silent(tmp.path().join("a")).acquiring(
+            Acquisition::Build,
+            Arc::new(RootLock::enclosing(tmp.path(), &Disk)),
+        );
         let sibling = host.rebased(tmp.path().join("b"));
 
         host.package_index(&root);
-        let (_, unacquired) = host.unacquired_packages().unwrap();
+        let (_, _, unacquired) = host.unacquired_packages().unwrap();
         let mut acquired = DependencyIndex::default();
         acquired
             .resolved

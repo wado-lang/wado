@@ -77,9 +77,9 @@ the rest of it. -/
 def Blk (P cap : Nat) (Fr : Mem → Prop) (mem : Mem) : Prop :=
   P + cap ≤ mem.bytes.size ∧ P + cap ≤ mem.written.size ∧ P + cap ≤ 2 ^ 32 ∧ Fr mem
 
-/-- `Fr` survives a store into the block. -/
+/-- `Fr` survives a write into the block. -/
 def BlkFramed (P cap : Nat) (Fr : Mem → Prop) : Prop :=
-  ∀ a w n mem mem', P ≤ a → a + w ≤ P + cap → Stored a w n mem mem' → Fr mem → Fr mem'
+  ∀ a w mem mem', P ≤ a → a + w ≤ P + cap → Touched a w mem mem' → Fr mem → Fr mem'
 
 /-- The block holds the spec's output `out` from `s`, where the output starts. -/
 def Outs (P cap s : Nat) (out : ByteArray) (Fr : Mem → Prop) (mem : Mem) : Prop :=
@@ -92,14 +92,12 @@ theorem store_blk [Bits α] (P cap a : Nat) (v : α) (F : Nat) (Fr : Mem → Pro
       (fun mem => Blk P cap Fr mem ∧ Q mem)
       (fun mem' => ∃ mem, Q mem ∧ Stored (P + a) (Bits.width α) (Bits.toNat v) mem mem' ∧ Blk P cap Fr mem') := by
   intro mem ⟨⟨h1, h2, h3, hf⟩, hq⟩
-  have hA : address (Int32.ofNat (P + a)) = P + a := by
-    show (P + a) % 2 ^ 32 = _
-    exact Nat.mod_eq_of_lt (by omega)
+  have hA : address (Int32.ofNat (P + a)) = P + a := address_ofNat (by omega)
   obtain ⟨mem', e, m0, hm0, hs⟩ := store_runs (Int32.ofNat (P + a)) v F (fun m => m = mem)
     (fun m hm => by subst hm; rw [hA]; exact ⟨by omega, by omega⟩) mem rfl
   rw [hA, hm0] at hs
   have ⟨s1, s2, _⟩ := hs
-  exact ⟨mem', e, mem, hq, hs, by omega, by omega, h3, hFr _ _ _ _ _ (by omega) (by omega) hs hf⟩
+  exact ⟨mem', e, mem, hq, hs, by omega, by omega, h3, hFr _ _ _ _ (by omega) (by omega) hs.touched hf⟩
 
 /-! ## Literals -/
 

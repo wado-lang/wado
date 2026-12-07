@@ -1,0 +1,35 @@
+// A binding on another trait declaring the same name does not answer the
+// declaring trait's projection in a method's own bound.
+trait Make<I> with () {
+    fn make(item: I) -> Self;
+}
+
+struct Boxed {
+    v: i32,
+}
+
+impl Make<i32> for Boxed {
+    fn make(item: i32) -> Boxed {
+        return Boxed { v: item };
+    }
+}
+
+trait Source with () {
+    type Item;
+
+    fn gathered<C: Make<Self::Item>>(&self) -> C;
+}
+
+trait Other with () {
+    type Item;
+}
+
+fn gathered_of<T: Source + Other<Item = i32>>(s: T) -> Boxed {
+    return s.gathered::<Boxed>();
+}
+
+export fn run() {
+}
+
+__DATA__
+{"compile_error": "does not implement trait 'Make<T::Item>' required by bound on 'C'"}

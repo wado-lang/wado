@@ -4,6 +4,7 @@
 //! log, so this installs a logger and reads that text. The workspace pins
 //! wasmtime, and a change to the text panics in `--gc-log`'s integration test.
 
+use std::cell::Cell;
 use std::fmt::{self, Write as _};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -21,18 +22,24 @@ const BYTES_PER_MIB: f64 = 1024.0 * 1024.0;
 
 struct Tally {
     run_started: Instant,
-    collection_started: Option<Instant>,
     collections: u64,
     paused: Duration,
 }
 
 static TALLY: Mutex<Option<Tally>> = Mutex::new(None);
 
+thread_local! {
+    /// When the collection running on this thread began. A store collects on
+    /// the thread that runs it, and a worker's store runs on a thread of its
+    /// own, so a collection's end pairs with the last begin on its thread.
+    static COLLECTION_STARTED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
 struct GcLogger;
 
 /// Starts logging collections. The run must be the only thing in the process
 /// collecting: the log names no store, so a line pairs a collection's end with
-/// the last one that began.
+/// the last one that began on its thread.
 ///
 /// # Panics
 ///
@@ -40,7 +47,6 @@ struct GcLogger;
 pub fn start() {
     *lock(&TALLY) = Some(Tally {
         run_started: Instant::now(),
-        collection_started: None,
         collections: 0,
         paused: Duration::ZERO,
     });
@@ -104,23 +110,24 @@ impl Log for GcLogger {
             return;
         }
         let now = Instant::now();
-        let mut tally = lock(&TALLY);
-        let tally = tally.as_mut().expect("--gc-log started the log");
         if begins {
-            tally.collection_started = Some(now);
+            COLLECTION_STARTED.set(Some(now));
             return;
         }
-        let started = tally
-            .collection_started
+        let started = COLLECTION_STARTED
             .take()
             .expect("a collection ends after it begins");
         let paused = now - started;
+        let mut tally = lock(&TALLY);
+        let tally = tally.as_mut().expect("--gc-log started the log");
         tally.collections += 1;
         tally.paused += paused;
         let (live, capacity) = end_of_gc_sizes(&record.args().to_string());
+        let thread = std::thread::current();
         eprintln!(
-            "gc {} at {:.1} ms: paused {:.2} ms, live {:.1} MiB of {:.1} MiB",
+            "gc {} on {} at {:.1} ms: paused {:.2} ms, live {:.1} MiB of {:.1} MiB",
             tally.collections,
+            thread.name().unwrap_or("a thread"),
             millis(started - tally.run_started),
             millis(paused),
             mib(live),
@@ -174,6 +181,37 @@ mod tests {
                       \tpost-GC live-set size = 0x00768330 bytes\n\
                       \t  GC heap utilization = 2.89%";
         assert_eq!(end_of_gc_sizes(report), (0x0076_8330, 0x1000_0000));
+    }
+
+    fn traced(text: &str) {
+        GcLogger.log(
+            &Record::builder()
+                .target(GC_TARGET)
+                .level(Level::Trace)
+                .args(format_args!("{text}"))
+                .build(),
+        );
+    }
+
+    #[test]
+    fn a_collection_on_another_thread_pairs_with_its_own_begin() {
+        *lock(&TALLY) = Some(Tally {
+            run_started: Instant::now(),
+            collections: 0,
+            paused: Duration::ZERO,
+        });
+        let end = "============ End GC ===========\n\
+                   \t     GC heap capacity = 0x10000000 bytes\n\
+                   \tpost-GC live-set size = 0x00768330 bytes";
+        traced(BEGIN_GC);
+        std::thread::spawn(move || {
+            traced(BEGIN_GC);
+            traced(end);
+        })
+        .join()
+        .unwrap();
+        traced(end);
+        assert_eq!(lock(&TALLY).as_ref().unwrap().collections, 2);
     }
 
     #[test]

@@ -11,6 +11,9 @@ min_version = "2026.11.12"
 node = "26"
 # Node 26 bundles npm 11, and the package.json files require 12.
 npm = "12"
+# `/distill` sweeps the branch for repeated shapes with it. A release of our own
+# needs no cooldown.
+"github:wado-lang/windrow" = { version = "latest", minimum_release_age = "0s" }
 
 [settings]
 auto_install = true
@@ -1030,6 +1033,11 @@ grep -lE '^#!?\\[TODO\\]' wado-compiler/tests/fixtures/*.wado 2>/dev/null | sort
 [tasks.benchmark-all]
 description = "Run all benchmarks"
 run = "mise run -C benchmark all"
+
+[tasks.benchmark-wasm-all]
+description = "Run the benchmarks of what Wasm does well and badly: C, Rust and Wado, native, on wasmtime and on Node"
+depends = ["build-wasmtime", "jco-deps"]
+run = "mise run -C benchmark-wasm all"
 
 [tasks.test-fuel]
 description = "Measure the `test \"fuel\"` regions of benchmark/ at -O2, and fail on any difference from benchmark/fuel.json"
