@@ -2,14 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::{fs, io};
 
 use indexmap::IndexMap;
 use wado_host::atomic_write::write_atomic;
-use wado_host::sync::lock as lock_mutex;
 use wado_lsp::host::discovery::{
-    Disk, PackageFiles, RootLock, nearest_manifest_dir, unchecked_lock_dir,
+    Disk, Graph, PackageFiles, RootLock, nearest_manifest_dir, unchecked_lock_dir,
 };
 use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{
@@ -19,7 +17,7 @@ use wado_manifest::{
 
 use crate::args::CliExit;
 use crate::build;
-use crate::build_dep::{Generators, locked_generators, pin_build_dependencies};
+use crate::build_dep::{Generators, pin_build_dependencies};
 use crate::compile::{Settled, build_load};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::discover;
@@ -95,7 +93,7 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
         let lock = RootLock::of(&scope.dir, &Disk);
         (
             scope_lock_pins(&scope.dir).map_err(CliExit::error)?,
-            locked_generators(&lock).into_values().collect(),
+            lock.in_graph(Graph::Build).pinned(),
         )
     } else {
         (Vec::new(), Vec::new())
@@ -113,7 +111,7 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
     ] {
         let absent: Vec<_> = kept
             .into_iter()
-            .filter(|pin| !section.iter().any(|p| p.id == pin.id))
+            .filter(|pin| !section.iter().any(|p| p.key() == pin.key()))
             .collect();
         section.extend(absent);
     }
@@ -174,12 +172,8 @@ async fn resolve_lock(
     generators: &[LockedPackage],
 ) -> Result<LockFile, String> {
     let packages = resolve_scope(scope, pinned).await?;
-    let generators: IndexMap<String, LockedPackage> = generators
-        .iter()
-        .map(|pin| (pin.id.clone(), pin.clone()))
-        .collect();
     let build_dependencies =
-        pin_build_dependencies(scope, &[], &generators, Generators::All).await?;
+        pin_build_dependencies(scope, &[], generators, Generators::All).await?;
 
     // No remote pin: only a build knows how far a Kiln probe reads.
     Ok(LockFile {
@@ -200,39 +194,41 @@ fn write_held(path: &Path, lock: &LockFile, run: &RunCache, change: &str) -> Res
     Ok(())
 }
 
-/// Record in the lock file each package `lock`'s build resolved afresh that it
-/// does not pin yet, or pins where a manifest has moved past, and warn that
-/// it was refreshed; a build in no package has
-/// no lock file, and only warns. `run` records the lock written, which is what
-/// a later run reads.
+/// Record in the lock file each pin of either graph `lock`'s build took that
+/// it does not pin yet, or pins where a manifest has moved past, and warn that
+/// it was refreshed; a build in no package has no lock file, and only warns.
+/// `run` records the lock written, which is what a later run reads.
 ///
 /// # Errors
 ///
 /// The lock file cannot be held, read or written.
 pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), String> {
-    let resolved = lock.resolved();
-    if resolved.is_empty() {
-        return Ok(());
+    for graph in [Graph::Program, Graph::Build] {
+        let lock = lock.in_graph(graph);
+        let resolved = lock.resolved();
+        if resolved.is_empty() {
+            continue;
+        }
+        let Some(dir) = lock.dir() else {
+            eprintln!(
+                "warning: resolved {:?} afresh, with no wado.lock to pin them",
+                ids(&resolved)
+            );
+            continue;
+        };
+        let read = match lock.get() {
+            Ok(Some(file)) => graph.of(file).to_vec(),
+            Ok(None) | Err(_) => Vec::new(),
+        };
+        // Only a resolution of the scope's programs says what no manifest
+        // reaches; a generator's pin keeps the mark it was taken with.
+        let declared = match graph {
+            Graph::Program => lock.reached_by_scope(),
+            Graph::Build => None,
+        };
+        record_pins(dir, run, graph, resolved, &read, declared.as_ref())?;
     }
-    let Some(dir) = lock.dir() else {
-        eprintln!(
-            "warning: resolved {:?} afresh, with no wado.lock to pin them",
-            ids(&resolved)
-        );
-        return Ok(());
-    };
-    let read = match lock.get() {
-        Ok(Some(file)) => file.packages.clone(),
-        Ok(None) | Err(_) => Vec::new(),
-    };
-    record_pins(
-        dir,
-        run,
-        Section::Packages,
-        resolved,
-        &read,
-        lock.reached_by_scope().as_ref(),
-    )
+    Ok(())
 }
 
 /// Record in the lock in `dir` what `wado fetch` resolved: its `packages`, a
@@ -250,44 +246,14 @@ pub(crate) fn record_fetched(
     read_generators: &[LockedPackage],
 ) -> Result<(), String> {
     let run = RunCache::new();
-    let declared = ids(&packages);
-    record_pins(
-        dir,
-        &run,
-        Section::Packages,
-        packages,
-        read,
-        Some(&declared),
-    )?;
-    record_pins(
-        dir,
-        &run,
-        Section::BuildDependencies,
-        generators,
-        read_generators,
-        None,
-    )
+    let declared = packages.iter().map(|p| p.id.clone()).collect();
+    record_pins(dir, &run, Graph::Program, packages, read, Some(&declared))?;
+    record_pins(dir, &run, Graph::Build, generators, read_generators, None)
 }
 
-/// The lock ids of `packages`, for a warning.
+/// What `packages` are pins of, for a warning.
 fn ids(packages: &[LockedPackage]) -> BTreeSet<String> {
-    packages.iter().map(|p| p.id.clone()).collect()
-}
-
-/// The part of a lock a pin goes in.
-#[derive(Clone, Copy)]
-enum Section {
-    Packages,
-    BuildDependencies,
-}
-
-impl Section {
-    fn of(self, lock: &mut LockFile) -> &mut Vec<LockedPackage> {
-        match self {
-            Self::Packages => &mut lock.packages,
-            Self::BuildDependencies => &mut lock.build_dependencies,
-        }
-    }
+    packages.iter().map(|p| p.key().to_string()).collect()
 }
 
 /// Whether `held` pins something other than `pin` does: another version,
@@ -322,7 +288,7 @@ fn pin_label(pin: &LockedPackage) -> String {
 fn record_pins(
     dir: &Path,
     run: &RunCache,
-    section: Section,
+    graph: Graph,
     pins: Vec<LockedPackage>,
     read: &[LockedPackage],
     declared: Option<&BTreeSet<String>>,
@@ -338,9 +304,9 @@ fn record_pins(
     let mut moved = Vec::new();
     let mut remarked = Vec::new();
     let mut redrawn = Vec::new();
-    let held = section.of(&mut file);
+    let held = graph.of_mut(&mut file);
     for mut pin in pins {
-        let found = held.iter_mut().find(|p| p.id == pin.id);
+        let found = held.iter_mut().find(|p| p.key() == pin.key());
         pin.undeclared = match (declared, &found) {
             (Some(declared), _) => !declared.contains(&pin.id),
             // A build that resolved no scope knows only that it reached the
@@ -356,13 +322,13 @@ fn record_pins(
             Some(held) if pins_otherwise(held, &pin) => {
                 let pinned_since = read
                     .iter()
-                    .find(|p| p.id == pin.id)
+                    .find(|p| p.key() == pin.key())
                     .is_none_or(|was| pins_otherwise(was, held));
                 if pinned_since {
                     return Err(format!(
                         "{}: another build pinned {} at {} while this one took {}; build again",
                         path.display(),
-                        pin.id,
+                        pin.key(),
                         pin_label(held),
                         pin_label(&pin)
                     ));
@@ -390,7 +356,7 @@ fn record_pins(
         held.retain(|pin| {
             let stale = !pin.undeclared
                 && !declared.contains(&pin.id)
-                && read.iter().any(|was| was.id == pin.id);
+                && read.iter().any(|was| was.key() == pin.key());
             if stale {
                 dropped.push(pin.clone());
             }
@@ -437,87 +403,61 @@ fn record_pins(
     Ok(())
 }
 
-/// The pins of the generators `reached` (lock ids) that the lock pinning the
-/// package at `manifest_root` holds, once each its lock scope or a package of
-/// `beyond` declares is recorded where the lock does not pin it yet, or pins
-/// it where a requirement has moved past, a git one with what it depends on.
-/// One version meets every member's requirement, as `wado update` selects it.
-/// A generator the build does not run is left to `wado update`, so its source
-/// is never asked. `taken` holds the pins the build took already, a nested
-/// generator's preparation among them, which each pin must agree with.
+/// The pins of the generators `reached` (lock ids), by id, that `lock`, the
+/// build's, holds in its build graph, once each its lock scope or a package
+/// of `beyond` declares is taken, with what a git one depends on, and
+/// recorded where the lock does not pin it yet, or pins it where a requirement
+/// has moved past. One version meets every member's requirement, as
+/// `wado update` selects it. A generator the build does not run is left to
+/// `wado update`, so its source is never asked. A build in no package, from
+/// `entry_dir`, has no lock file: it resolves what a package of `beyond`
+/// declares afresh, as that package's `[dependencies]` are.
 ///
 /// # Errors
 ///
-/// A build-dependency cannot be resolved, a pin disagrees with what the build
-/// took, or the lock cannot be kept.
+/// A build-dependency cannot be resolved, a pin disagrees with one the build
+/// took already, a nested generator's preparation's among them, or the lock
+/// cannot be kept.
 pub(crate) async fn keep_generator_pins(
-    manifest_root: &Path,
+    lock: &RootLock,
+    entry_dir: &Path,
     run: &RunCache,
     reached: &BTreeSet<String>,
     beyond: &[&Manifest],
-    taken: &Mutex<IndexMap<String, LockedPackage>>,
 ) -> Result<IndexMap<String, LockedPackage>, String> {
-    let lock = RootLock::of(manifest_root, run);
-    let Some(dir) = lock.dir().map(Path::to_path_buf) else {
-        // A package's lock has no directory only where finding it failed.
-        return Err(lock
-            .get()
-            .expect_err("the reason the lock has no directory"));
-    };
-    let scope = LockScope::at(dir.clone(), run)?;
-    let read = locked_generators(&lock);
-    let pins = pin_build_dependencies(&scope, beyond, &read, Generators::Only(reached)).await?;
-    {
-        let mut taken = lock_mutex(taken);
-        for pin in &pins {
-            if let Some(held) = taken.get(&pin.id)
-                && pins_otherwise(held, pin)
-            {
-                return Err(format!(
-                    "this build runs {} at {} and at {}: no one version meets what each \
-                     generator requires of it",
-                    pin.id,
-                    pin_label(held),
-                    pin_label(pin)
-                ));
+    let build = lock.in_graph(Graph::Build);
+    let scope = match build.dir() {
+        Some(dir) => LockScope::at(dir.to_path_buf(), run)?,
+        None => {
+            build.get()?;
+            LockScope {
+                dir: entry_dir.to_path_buf(),
+                packages: Vec::new(),
+                member_locks: Vec::new(),
             }
         }
-        taken.extend(pins.iter().map(|pin| (pin.id.clone(), pin.clone())));
-    }
-    if !pins.is_empty() {
-        let read: Vec<LockedPackage> = read.into_values().collect();
-        record_pins(
-            &dir,
-            run,
-            Section::BuildDependencies,
-            pins.clone(),
-            &read,
-            None,
-        )?;
-    }
-    Ok(pins.into_iter().map(|pin| (pin.id.clone(), pin)).collect())
-}
-
-/// [`keep_generator_pins`] for a build in no package, which has no lock to keep
-/// them: each generator `reached` that a package of `beyond` declares,
-/// resolved afresh, as that package's `[dependencies]` are.
-///
-/// # Errors
-///
-/// A build-dependency cannot be resolved.
-pub(crate) async fn unlocked_generator_pins(
-    entry_dir: &Path,
-    reached: &BTreeSet<String>,
-    beyond: &[&Manifest],
-) -> Result<IndexMap<String, LockedPackage>, String> {
-    let scope = LockScope {
-        dir: entry_dir.to_path_buf(),
-        packages: Vec::new(),
-        member_locks: Vec::new(),
     };
     let pins =
-        pin_build_dependencies(&scope, beyond, &IndexMap::new(), Generators::Only(reached)).await?;
-    Ok(pins.into_iter().map(|pin| (pin.id.clone(), pin)).collect())
+        pin_build_dependencies(&scope, beyond, &build.pinned(), Generators::Only(reached)).await?;
+    build.take(pins.clone())?;
+    record_resolved(lock, run)?;
+    Ok(generators_among(pins, reached))
+}
+
+/// The pins among `pins` of the generators `reached`, by id: a registry
+/// generator's component and a git generator's package, apart from what they
+/// depend on, which may be another pin of one id.
+fn generators_among(
+    pins: Vec<LockedPackage>,
+    reached: &BTreeSet<String>,
+) -> IndexMap<String, LockedPackage> {
+    pins.into_iter()
+        .filter(|pin| match &pin.source {
+            LockedSource::Registry { component, .. } => component.is_some(),
+            LockedSource::Git(_) => reached.contains(&pin.id),
+        })
+        .map(|pin| (pin.id.clone(), pin))
+        .collect()
 }
 
 /// What a lock file's text calls for.
@@ -786,6 +726,7 @@ pub(crate) async fn resolve_scope_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::build_dep::GENERATOR_WORLD_FQ;
     use crate::fingerprint::Input;
 
     // A lock is written only once the scope's members are found: a workspace
@@ -862,8 +803,42 @@ mod tests {
         tmp
     }
 
+    /// The pin of the generator `wado-lang:gale` publishes.
     fn gale_pin(version: &str, integrity: &str) -> LockedPackage {
+        LockedPackage::new(
+            GALE.to_string(),
+            version.to_string(),
+            LockedSource::Registry {
+                integrity: integrity.to_string(),
+                component: Some(GENERATOR_WORLD_FQ.to_string()),
+            },
+        )
+    }
+
+    /// The pin of the package `wado-lang:gale` itself.
+    fn gale_package(version: &str, integrity: &str) -> LockedPackage {
         LockedPackage::registry(GALE.to_string(), version.to_string(), integrity.to_string())
+    }
+
+    /// Keep the generator pins of the package in `dir` that the build reaches
+    /// as `reached`, through `lock`.
+    fn keep_generators(
+        lock: &RootLock,
+        dir: &Path,
+        run: &RunCache,
+        reached: &[&str],
+    ) -> Result<IndexMap<String, LockedPackage>, String> {
+        let reached = reached.iter().map(ToString::to_string).collect();
+        futures::executor::block_on(keep_generator_pins(lock, dir, run, &reached, &[]))
+    }
+
+    /// [`keep_generators`] through a lock of the build of `dir` alone.
+    fn keep_generators_at(
+        dir: &Path,
+        run: &RunCache,
+        reached: &[&str],
+    ) -> Result<IndexMap<String, LockedPackage>, String> {
+        keep_generators(&RootLock::of(dir, run), dir, run, reached)
     }
 
     #[test]
@@ -872,7 +847,7 @@ mod tests {
         let err = record_pins(
             tmp.path(),
             &RunCache::new(),
-            Section::BuildDependencies,
+            Graph::Build,
             vec![gale_pin("2.0.0", "sha256:two")],
             &[],
             None,
@@ -888,13 +863,13 @@ mod tests {
         let tmp = package_pinning_gale("^1.0.0");
         let path = tmp.path().join(LOCK_FILENAME);
         let mut lock: LockFile = fs::read_to_string(&path).unwrap().parse().unwrap();
-        lock.packages.push(gale_pin("1.0.0", "sha256:one"));
+        lock.packages.push(gale_package("1.0.0", "sha256:one"));
         fs::write(&path, lock.to_toml()).unwrap();
         let err = record_pins(
             tmp.path(),
             &RunCache::new(),
-            Section::Packages,
-            vec![gale_pin("1.0.0", "sha256:two")],
+            Graph::Program,
+            vec![gale_package("1.0.0", "sha256:two")],
             &[],
             None,
         )
@@ -911,7 +886,7 @@ mod tests {
         let path = tmp.path().join(LOCK_FILENAME);
         let depending_on = |dep: &str| LockedPackage {
             deps: vec![dep.to_string()],
-            ..gale_pin("1.0.0", "sha256:one")
+            ..gale_package("1.0.0", "sha256:one")
         };
         let read = vec![depending_on("x@1.0.0")];
         fs::write(
@@ -926,7 +901,7 @@ mod tests {
         record_pins(
             tmp.path(),
             &RunCache::new(),
-            Section::Packages,
+            Graph::Program,
             vec![depending_on("x@1.1.0")],
             &read,
             Some(&BTreeSet::from([GALE.to_string()])),
@@ -962,7 +937,7 @@ mod tests {
         record_pins(
             tmp.path(),
             &RunCache::new(),
-            Section::Packages,
+            Graph::Program,
             vec![pin("reached", false)],
             &read,
             Some(&declared),
@@ -1011,71 +986,39 @@ mod tests {
         )
         .unwrap();
         fs::write(member.join(LOCK_FILENAME), "").unwrap();
-        let err = futures::executor::block_on(keep_generator_pins(
-            &member,
-            &RunCache::new(),
-            &BTreeSet::new(),
-            &[],
-            &Mutex::default(),
-        ))
-        .unwrap_err();
+        let err = keep_generators_at(&member, &RunCache::new(), &[]).unwrap_err();
         assert!(err.contains("pins a member of the workspace"), "{err}");
     }
 
     #[test]
     fn a_generator_pin_a_requirement_admits_is_kept_offline() {
         let tmp = package_pinning_gale("^1.0.0");
-        let pins = futures::executor::block_on(keep_generator_pins(
-            tmp.path(),
-            &RunCache::new(),
-            &BTreeSet::from([GALE.to_string()]),
-            &[],
-            &Mutex::default(),
-        ))
-        .unwrap();
+        let pins = keep_generators_at(tmp.path(), &RunCache::new(), &[GALE]).unwrap();
         assert_eq!(
             (pins[GALE].version.as_str(), pins[GALE].integrity()),
             ("1.0.0", Some("sha256:one"))
         );
     }
 
-    // A nested generator's preparation that takes another version of a
-    // generator the build ran already fails rather than repin it.
+    // A nested generator's preparation keeps the generator the build took
+    // already, over what the lock it reads pins, so the build runs one.
     #[test]
-    fn a_generator_pin_the_build_took_otherwise_is_refused() {
-        let tmp = package_pinning_gale("^1.0.0");
-        let taken = Mutex::new(IndexMap::from([(
-            GALE.to_string(),
-            gale_pin("2.0.0", "sha256:two"),
-        )]));
-        let err = futures::executor::block_on(keep_generator_pins(
-            tmp.path(),
-            &RunCache::new(),
-            &BTreeSet::from([GALE.to_string()]),
-            &[],
-            &taken,
-        ))
-        .unwrap_err();
-        assert!(err.contains("this build runs"), "{err}");
-        assert!(
-            fs::read_to_string(tmp.path().join(LOCK_FILENAME))
-                .unwrap()
-                .contains("sha256:one")
-        );
+    fn a_generator_pin_the_build_took_is_kept_over_the_lock() {
+        let tmp = package_pinning_gale("^2.0.0");
+        let run = RunCache::new();
+        let lock = RootLock::of(tmp.path(), &run);
+        lock.in_graph(Graph::Build)
+            .take(vec![gale_pin("2.0.0", "sha256:two")])
+            .unwrap();
+        let pins = keep_generators(&lock, tmp.path(), &run, &[GALE]).unwrap();
+        assert_eq!(pins[GALE].integrity(), Some("sha256:two"));
     }
 
     #[test]
     fn a_generator_the_build_does_not_run_is_not_resolved() {
         // `^2.0.0` moved past the pin: resolving it would list the registry.
         let tmp = package_pinning_gale("^2.0.0");
-        let pins = futures::executor::block_on(keep_generator_pins(
-            tmp.path(),
-            &RunCache::new(),
-            &BTreeSet::new(),
-            &[],
-            &Mutex::default(),
-        ))
-        .unwrap();
+        let pins = keep_generators_at(tmp.path(), &RunCache::new(), &[]).unwrap();
         assert!(pins.is_empty(), "{pins:?}");
     }
 
@@ -1118,14 +1061,7 @@ mod tests {
     /// What keeping member `a`'s generator pins read, each input as it holds now.
     fn generator_pin_reads(ws: &Path) -> Vec<Input> {
         let run = RunCache::new().scoped();
-        futures::executor::block_on(keep_generator_pins(
-            &ws.join("a"),
-            &run,
-            &BTreeSet::new(),
-            &[],
-            &Mutex::default(),
-        ))
-        .unwrap();
+        keep_generators_at(&ws.join("a"), &run, &[]).unwrap();
         let reads = run.reads().expect("tracked");
         assert!(reads.iter().all(Input::unchanged), "{reads:?}");
         reads
@@ -1137,7 +1073,7 @@ mod tests {
         record_pins(
             tmp.path(),
             &RunCache::new(),
-            Section::BuildDependencies,
+            Graph::Build,
             vec![gale_pin("2.0.0", "sha256:two")],
             &[gale_pin("1.0.0", "sha256:one")],
             None,

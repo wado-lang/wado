@@ -15,11 +15,11 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use indexmap::IndexMap;
-use wado_lsp::host::discovery::RootLock;
 
 use wado_manifest::dependency::{git_lock_id, registry_lock_id};
 use wado_manifest::{
-    DependencySource, LockedPackage, Manifest, Version, VersionSpecifier, registry_url,
+    DependencySource, LockedPackage, LockedSource, Manifest, Version, VersionSpecifier,
+    registry_url,
 };
 
 use crate::cache::generator_dir;
@@ -92,17 +92,26 @@ fn newest_matching(
         .max()
 }
 
-/// The pin `locked` holds for `id`, where its version meets every one of
+/// The pin `locked`, a lock's build graph, holds of the generator component
+/// of the registry package `id`, where its version meets every one of
 /// `requirements`; a pin a requirement has moved past pins nothing.
 #[must_use]
 pub fn locked_version<'a>(
-    locked: &'a IndexMap<String, LockedPackage>,
+    locked: &'a [LockedPackage],
     id: &str,
     requirements: &[VersionSpecifier],
 ) -> Option<&'a LockedPackage> {
-    locked.get(id).filter(|pin| {
+    generator_pin(locked, id).filter(|pin| {
         Version::parse(&pin.version).is_ok_and(|v| requirements.iter().all(|r| r.matches(&v)))
     })
+}
+
+/// The pin `locked`, a lock's build graph, holds of the generator component of
+/// the registry package `id`, apart from any pin of the package itself.
+fn generator_pin<'a>(locked: &'a [LockedPackage], id: &str) -> Option<&'a LockedPackage> {
+    locked
+        .iter()
+        .find(|pin| pin.id == id && pin.component() == Some(GENERATOR_WORLD_FQ))
 }
 
 /// A resolved build-dependency: the coordinate, its registry URL, the chosen
@@ -118,6 +127,7 @@ impl ResolvedBuildDep {
     /// The registry generator `pin` pins, at its version and digest.
     #[must_use]
     pub fn pinned(pin: &LockedPackage) -> Self {
+        assert_eq!(pin.component(), Some(GENERATOR_WORLD_FQ));
         let (registry_url, coordinate, _) =
             split_registry_id(&pin.id).expect("a registry pin's id names its registry");
         Self {
@@ -157,17 +167,14 @@ impl ResolvedBuildDep {
     /// The lock entry for this build-dependency, given its integrity digest.
     #[must_use]
     pub fn locked_package(&self, integrity: String) -> LockedPackage {
-        LockedPackage {
-            // Record which world of the package is pinned; the entry path is
-            // empty because a registry generator is a prebuilt component, not a
-            // source tree.
-            world: IndexMap::from([(GENERATOR_WORLD_FQ.to_string(), String::new())]),
-            ..LockedPackage::registry(
-                registry_lock_id(&self.registry_url, &self.coordinate),
-                self.version.clone(),
+        LockedPackage::new(
+            registry_lock_id(&self.registry_url, &self.coordinate),
+            self.version.clone(),
+            LockedSource::Registry {
                 integrity,
-            )
-        }
+                component: Some(GENERATOR_WORLD_FQ.to_string()),
+            },
+        )
     }
 }
 
@@ -175,9 +182,9 @@ impl ResolvedBuildDep {
 /// packages `beyond` it to one version per generator, which meets every
 /// manifest's requirement of it: the members of a workspace, and the packages
 /// a build of one reaches, run one generator at the version its lock pins.
-/// `locked` (lock id -> pin, from `wado.lock`) pins the version and digest
-/// without a registry listing where it meets them; pass an empty map to always
-/// resolve the highest matching version fresh. A git entry is
+/// `locked`, the lock's build graph, pins the version and digest without a
+/// registry listing where it meets them; pass none to always resolve the
+/// highest matching version fresh. A git entry is
 /// [`resolve_source_generators`]'s, and a path one compiles from source, not
 /// pinned, as a path `[dependencies]` entry is not locked.
 ///
@@ -187,7 +194,7 @@ impl ResolvedBuildDep {
 pub(crate) async fn resolve_build_dependencies(
     scope: &LockScope,
     beyond: &[&Manifest],
-    locked: &IndexMap<String, LockedPackage>,
+    locked: &[LockedPackage],
     generators: Generators<'_>,
 ) -> Result<Vec<ResolvedBuildDep>, String> {
     let mut requirements: IndexMap<(String, String), Vec<&str>> = IndexMap::new();
@@ -275,7 +282,7 @@ pub async fn select_generator(
     registry_url: String,
     coordinate: String,
     requirements: &[VersionSpecifier],
-    locked: &IndexMap<String, LockedPackage>,
+    locked: &[LockedPackage],
 ) -> Result<ResolvedBuildDep, String> {
     let id = registry_lock_id(&registry_url, &coordinate);
     let (version, integrity) = match locked_version(locked, &id, requirements) {
@@ -300,10 +307,9 @@ pub fn inline_generator(
     registry_url: String,
     coordinate: String,
     version: String,
-    locked: &IndexMap<String, LockedPackage>,
+    locked: &[LockedPackage],
 ) -> ResolvedBuildDep {
-    let integrity = locked
-        .get(&registry_lock_id(&registry_url, &coordinate))
+    let integrity = generator_pin(locked, &registry_lock_id(&registry_url, &coordinate))
         .filter(|pin| pin.version == version)
         .and_then(|pin| pin.integrity().map(str::to_string));
     ResolvedBuildDep {
@@ -326,7 +332,7 @@ pub fn inline_generator(
 pub(crate) async fn resolve_source_generators(
     scope: &LockScope,
     beyond: &[&Manifest],
-    locked: &IndexMap<String, LockedPackage>,
+    locked: &[LockedPackage],
     generators: Generators<'_>,
 ) -> Result<Vec<LockedPackage>, String> {
     let generators_only = |(relative, manifest): (&'_ str, &Manifest)| {
@@ -367,7 +373,11 @@ pub(crate) async fn resolve_source_generators(
         return Ok(Vec::new());
     }
     let roots: Vec<(&Manifest, &str)> = roots.iter().map(|(m, dir)| (m, dir.as_str())).collect();
-    let pinned: Vec<LockedPackage> = locked.values().cloned().collect();
+    let pinned: Vec<LockedPackage> = locked
+        .iter()
+        .filter(|pin| pin.component().is_none())
+        .cloned()
+        .collect();
     let provider = FilesystemProvider::new(scope.dir.clone());
     let solution = wado_manifest::resolve_with_beyond(&roots, None, &pinned, &[], &provider)
         .await
@@ -404,7 +414,7 @@ fn git_generator_id(source: &DependencySource) -> Option<String> {
 pub(crate) async fn pin_build_dependencies(
     scope: &LockScope,
     beyond: &[&Manifest],
-    locked: &IndexMap<String, LockedPackage>,
+    locked: &[LockedPackage],
     generators: Generators<'_>,
 ) -> Result<Vec<LockedPackage>, String> {
     let declared: BTreeSet<String> = scope
@@ -454,23 +464,10 @@ pub async fn pull_generator(dep: &ResolvedBuildDep) -> Result<PathBuf, String> {
         })
 }
 
-/// The generator pins (lock id -> pin) of `lock`; none where it pins nothing
-/// or cannot be read.
-#[must_use]
-pub fn locked_generators(lock: &RootLock) -> IndexMap<String, LockedPackage> {
-    let Ok(Some(lock)) = lock.get() else {
-        return IndexMap::new();
-    };
-    lock.build_dependencies
-        .iter()
-        .map(|pkg| (pkg.id.clone(), pkg.clone()))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wado_lsp::host::discovery::Disk;
+    use wado_lsp::host::discovery::{Disk, Graph, RootLock};
     use wado_manifest::LOCK_FILENAME;
 
     #[test]
@@ -485,27 +482,38 @@ mod tests {
         assert_eq!(pkg.id, "registry+oci://ghcr.io/wado-lang:gale");
         assert_eq!(pkg.version, "0.0.9");
         assert_eq!(pkg.integrity(), Some("sha256:abc"));
-        assert!(pkg.world.contains_key(GENERATOR_WORLD_FQ));
+        assert_eq!(pkg.component(), Some(GENERATOR_WORLD_FQ));
+    }
+
+    fn gale(version: &str, integrity: &str) -> LockedPackage {
+        ResolvedBuildDep {
+            coordinate: "wado-lang:gale".to_string(),
+            registry_url: "oci://ghcr.io".to_string(),
+            version: version.to_string(),
+            integrity: None,
+        }
+        .locked_package(integrity.to_string())
     }
 
     #[test]
-    fn locked_generators_reads_build_dependency_section() {
+    fn a_generator_pin_is_not_its_packages_pin() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path().join(LOCK_FILENAME),
             "[[build-dependency]]\n\
-             id = \"registry+oci://ghcr.io/wado-lang:gale\"\n\
-             version = \"0.0.9\"\n\
-             integrity = \"sha256:abc\"\n\
+             id = \"registry+oci://ghcr.io/wado-lang:gale\"\nversion = \"0.0.9\"\n\
+             integrity = \"sha256:library\"\ndeps = []\n\
+             [[build-dependency]]\n\
+             id = \"registry+oci://ghcr.io/wado-lang:gale\"\nversion = \"0.0.9\"\n\
+             integrity = \"sha256:generator\"\ncomponent = \"core:kiln/generator\"\n\
              deps = []\n",
         )
         .unwrap();
-        let pins = locked_generators(&RootLock::of(dir.path(), &Disk));
-        let pin = &pins["registry+oci://ghcr.io/wado-lang:gale"];
-        assert_eq!(
-            (pin.version.as_str(), pin.integrity()),
-            ("0.0.9", Some("sha256:abc"))
-        );
+        let locked = RootLock::of(dir.path(), &Disk)
+            .in_graph(Graph::Build)
+            .pinned();
+        let pin = locked_version(&locked, "registry+oci://ghcr.io/wado-lang:gale", &[]).unwrap();
+        assert_eq!(pin.integrity(), Some("sha256:generator"));
     }
 
     fn specs(requirements: &[&str]) -> Vec<VersionSpecifier> {
@@ -515,12 +523,10 @@ mod tests {
     #[test]
     fn an_inline_generator_at_a_locked_version_takes_the_locked_digest() {
         let url = "oci://ghcr.io".to_string();
-        let gale = "wado-lang:gale".to_string();
-        let id = registry_lock_id(&url, &gale);
-        let pin = LockedPackage::registry(id.clone(), "1.0.0".into(), "sha256:locked".into());
-        let locked = IndexMap::from_iter([(id, pin)]);
+        let locked = [gale("1.0.0", "sha256:locked")];
         let digest = |version: &str| {
-            inline_generator(url.clone(), gale.clone(), version.into(), &locked).integrity
+            let coordinate = "wado-lang:gale".to_string();
+            inline_generator(url.clone(), coordinate, version.into(), &locked).integrity
         };
         assert_eq!(digest("1.0.0").as_deref(), Some("sha256:locked"));
         assert_eq!(digest("2.0.0"), None);
@@ -551,8 +557,7 @@ mod tests {
     #[test]
     fn a_pin_a_requirement_moved_past_pins_nothing() {
         let id = "registry+oci://ghcr.io/wado-lang:gale";
-        let pin = LockedPackage::registry(id.to_string(), "1.0.0".to_string(), "sha256:a".into());
-        let locked = IndexMap::from([(id.to_string(), pin)]);
+        let locked = [gale("1.0.0", "sha256:a")];
         let version = |req| locked_version(&locked, id, &specs(&[req])).map(|p| p.version.as_str());
         assert_eq!(version("^1.0.0"), Some("1.0.0"));
         assert_eq!(version("=2.0.0"), None);

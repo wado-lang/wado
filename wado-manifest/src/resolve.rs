@@ -438,6 +438,10 @@ enum Reach {
 
 impl<'p, P: DependencyProvider> Crawl<'p, P> {
     fn new(provider: &'p P, pinned: &[LockedPackage], taken: &[LockedPackage]) -> Self {
+        assert!(
+            pinned.iter().chain(taken).all(|p| p.component().is_none()),
+            "the solver selects packages, never the component a package publishes"
+        );
         let held = taken
             .iter()
             .map(|package| {
@@ -847,12 +851,16 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
         selected.iter().find_map(|(id, candidate)| {
             let Pin {
                 version,
-                source: LockedSource::Registry { integrity: locked },
+                source:
+                    LockedSource::Registry {
+                        integrity: locked, ..
+                    },
             } = self.pins.get(id)?
             else {
                 return None;
             };
-            let LockedSource::Registry { integrity: now } = &self.data[id][candidate].source else {
+            let LockedSource::Registry { integrity: now, .. } = &self.data[id][candidate].source
+            else {
                 return None;
             };
             (version == candidate.version() && locked != now).then(|| ResolveError::DigestMoved {
@@ -884,7 +892,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     Err(ProviderError::Offline { .. })
                         if let Some(Pin {
                             version,
-                            source: LockedSource::Registry { integrity },
+                            source: LockedSource::Registry { integrity, .. },
                         }) = self.pins.get(id)
                             && version == candidate.version() =>
                     {
@@ -907,6 +915,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
                     world: world_of(&info.manifest),
                     source: LockedSource::Registry {
                         integrity: info.integrity,
+                        component: None,
                     },
                 })
             }

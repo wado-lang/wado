@@ -42,7 +42,7 @@ use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
 use crate::run_cache::RunCache;
-use crate::update::{keep_generator_pins, record_resolved, refresh_lock, unlocked_generator_pins};
+use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
 use crate::wit::default_interface_name;
 use wado_compiler::world_registry::WorldSurface;
 use wado_host::kiln::driver::{
@@ -578,9 +578,7 @@ pub(crate) async fn attach_manifest_and_component_deps(
 ) -> Result<FilesystemCompilerHost, String> {
     let run = base_host.run_cache();
     let (lock, index) = manifest_and_component_index(project, base_path, tier, &run).await?;
-    Ok(base_host
-        .with_dependency_index(index)
-        .acquiring(tier, Arc::new(lock)))
+    Ok(base_host.with_dependency_index(index).acquiring(tier, lock))
 }
 
 /// Build the [`DependencyIndex`] for `project` (path deps + offline registry
@@ -1004,21 +1002,39 @@ pub(crate) struct KilnRun {
     /// The generators being compiled, outermost first. A generator whose source
     /// reaches itself has no order to run in, so finding it here is the cycle.
     pub active: Arc<Mutex<Vec<String>>>,
-    /// The root of the package whose lock pins every generator of the run, a
-    /// nested one's included; `None` for a build in no package.
+    /// The root of the package the build starts from, whose generators are
+    /// not nested; `None` for a build in no package.
     pub lock_root: Option<PathBuf>,
-    /// The generator pins the run took, by lock id, which one lock records.
-    pub generators: Arc<Mutex<indexmap::IndexMap<String, wado_manifest::LockedPackage>>>,
+    /// The build's lock, which every generator of the run, and every package
+    /// one depends on, is taken through, so the build takes one pin of each.
+    pub lock: RootLock,
+    /// How far the run acquires what a generator's source depends on.
+    pub tier: Acquisition,
 }
 
 impl KilnRun {
-    pub(crate) fn entry(project: Option<manifest::ProjectManifest>, no_cache: bool) -> Self {
+    /// The run of the generators a build of `project` reaches through `host`,
+    /// under the lock `host` acquires through, else the project's own.
+    pub(crate) fn entry(
+        project: Option<manifest::ProjectManifest>,
+        no_cache: bool,
+        host: &FilesystemCompilerHost,
+    ) -> Self {
+        let (tier, lock) = host.acquisition().unwrap_or_else(|| {
+            let files = &*host.run_cache();
+            let lock = match &project {
+                Some(project) => RootLock::of(&project.root, files),
+                None => RootLock::enclosing(host.index_base(), files),
+            };
+            (Acquisition::Build, lock)
+        });
         Self {
             lock_root: project.as_ref().map(|p| p.root.clone()),
             project,
             no_cache,
             active: Arc::new(Mutex::new(Vec::new())),
-            generators: Arc::default(),
+            lock,
+            tier,
         }
     }
 }
@@ -1081,7 +1097,8 @@ pub(crate) async fn prepare_kiln(
         no_cache,
         active,
         lock_root,
-        generators: taken,
+        lock,
+        tier: _,
     } = run.clone();
     let entry_dir = entry_file
         .parent()
@@ -1158,13 +1175,9 @@ pub(crate) async fn prepare_kiln(
             .map(|(_, m)| m)
             .chain(nested_package.then_some(&manifest))
             .collect();
-        let pins = match &lock_root {
-            Some(root) => {
-                keep_generator_pins(root, &host.run_cache(), &reached, &beyond, &taken).await
-            }
-            None => unlocked_generator_pins(&manifest_root, &reached, &beyond).await,
-        };
-        pins.map_err(PipelineError::Acquisition)?
+        keep_generator_pins(&lock, &manifest_root, &host.run_cache(), &reached, &beyond)
+            .await
+            .map_err(PipelineError::Acquisition)?
     };
     for mut invocation in theirs {
         let path = packages[&invocation.decl_site().module].as_deref();
@@ -1279,7 +1292,7 @@ pub(crate) async fn maybe_run_pipeline_for(
     project: Option<manifest::ProjectManifest>,
     settled: &mut Settled,
 ) -> Result<PipelineOutcome, PipelineError> {
-    let run = KilnRun::entry(project, no_cache);
+    let run = KilnRun::entry(project, no_cache, host);
     let Some(mut kiln) = prepare_kiln(entry_file, entry_identity, host, &run, settled).await?
     else {
         return Ok(PipelineOutcome::default());

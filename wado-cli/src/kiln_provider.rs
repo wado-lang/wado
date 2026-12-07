@@ -55,7 +55,7 @@ use sha2::{Digest, Sha256};
 use wado_compiler::kiln::{GeneratorModule, InvocationPath, OptionsDescriptor};
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleDir};
-use wado_lsp::host::discovery::{Disk, RootLock, normalize_path, relative_path};
+use wado_lsp::host::discovery::{Disk, Graph, normalize_path, relative_path};
 use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{DependencySource, LOCK_FILENAME, LockedPackage, LockedSource, registry_url};
 
@@ -1030,7 +1030,7 @@ impl CliGeneratorProvider {
                     message: format!("kiln: generator {message}"),
                 },
             )?;
-            inline_generator(url, package, ver, &self.registry.generators)
+            inline_generator(url, package, ver, &self.generator_pins())
         };
         self.resolve_registry(dep).await
     }
@@ -1055,6 +1055,10 @@ impl CliGeneratorProvider {
                 dep.coordinate, dep.version
             ),
         })
+    }
+
+    fn generator_pins(&self) -> Vec<LockedPackage> {
+        self.registry.generators.values().cloned().collect()
     }
 
     /// The pin of the git generator `key` names among the project's own
@@ -1086,7 +1090,12 @@ impl CliGeneratorProvider {
             .ok_or_else(|| internal(format!("it declares no `{GENERATOR_WORLD_FQ}` world")))?;
         let entry = normalize_path(&package_dir.join(entry));
         let base = entry.parent().expect("an entry names a file");
-        let lock = RootLock::pinning(self.registry.generators.values().cloned().collect());
+        let lock = self
+            .kiln_run
+            .as_ref()
+            .expect("a provider with build-dependencies runs in a pipeline")
+            .lock
+            .in_graph(Graph::Build);
         let dependencies = acquired_index(
             &manifest,
             &package_dir,
@@ -1119,7 +1128,7 @@ impl CliGeneratorProvider {
             registry_url,
             package.to_string(),
             &requirements,
-            &self.registry.generators,
+            &self.generator_pins(),
         )
         .await
         .map_err(unsupported)

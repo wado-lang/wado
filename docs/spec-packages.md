@@ -685,7 +685,7 @@ deps = []
 id = "registry+oci://ghcr.io/wado-lang:gale"
 version = "0.0.46"
 integrity = "sha256:5490a83294a0f16a0103c627dadeca066f0b26051ad168e20cf1a40dd420bd81"
-world = { "core:kiln/generator" = "" }
+component = "core:kiln/generator"
 deps = []
 ```
 
@@ -697,19 +697,20 @@ Each `[[package]]` entry is one resolved package, direct or transitive. Each
 `[[build-dependency]]` entry is one resolved generator, or a package a git
 generator depends on, in the same form:
 
-| Field          | Present for                   | Meaning                                                                |
-| -------------- | ----------------------------- | ---------------------------------------------------------------------- |
-| `id`           | every entry                   | The package's source and identity                                      |
-| `version`      | every entry                   | The exact version                                                      |
-| `url`          | a git package                 | The repository URL, as a manifest writes it                            |
-| `resolved-ref` | a git package                 | The commit SHA the version resolved to                                 |
-| `ref`          | a git package a `ref` selects | The `ref` the manifest declared, which `resolved-ref` is the commit of |
-| `directory`    | a git package                 | The source's `directory`; absent for the repository's root             |
-| `integrity`    | a registry package            | The digest of the downloaded package, as `sha256:<hex>`                |
-| `dev`          | a development package         | `true` when only `[dev-dependencies]` reach the package                |
-| `undeclared`   | a package no manifest reaches | `true` when only what is out of the lock's reach reaches the package   |
-| `world`        | when it has any               | The package's `[world]` table, as an inline table                      |
-| `deps`         | every entry                   | The entries the package depends on, each as `<id>@<version>`           |
+| Field          | Present for                                 | Meaning                                                                     |
+| -------------- | ------------------------------------------- | --------------------------------------------------------------------------- |
+| `id`           | every entry                                 | The package's source and identity                                           |
+| `version`      | every entry                                 | The exact version                                                           |
+| `url`          | a git package                               | The repository URL, as a manifest writes it                                 |
+| `resolved-ref` | a git package                               | The commit SHA the version resolved to                                      |
+| `ref`          | a git package a `ref` selects               | The `ref` the manifest declared, which `resolved-ref` is the commit of      |
+| `directory`    | a git package                               | The source's `directory`; absent for the repository's root                  |
+| `integrity`    | a registry package                          | The digest of the downloaded package, as `sha256:<hex>`                     |
+| `component`    | a component a package publishes for a world | The world, when the entry pins that component rather than the package's own |
+| `dev`          | a development package                       | `true` when only `[dev-dependencies]` reach the package                     |
+| `undeclared`   | a package no manifest reaches               | `true` when only what is out of the lock's reach reaches the package        |
+| `world`        | when it has any                             | The package's `[world]` table, as an inline table                           |
+| `deps`         | every entry                                 | The entries the package depends on, each as `<id>@<version>`                |
 
 An `id` is `registry+<registry URL>/<coordinate>` for a registry package. The
 same coordinate in two registries is two packages. An entry whose `id` begins
@@ -734,7 +735,14 @@ two of them that declare one git package by two different `ref`s, or by a
 `ref` and a `version`, are an error naming both, whatever the lock pins. The package is fetched from the URL a manifest writes, which
 the entry records as `url`.
 
-Entries are sorted by `id`, then by `version`.
+A registry package publishes a component for each world it declares
+([Registries](#registries)), each with its own digest. So an entry with a
+`component` pins another artifact than the entry of the same `id` without one,
+and the two are two pins: a build that runs a package's generator and links
+its library takes one of each.
+
+Entries are sorted by `id`, then by `component`, an entry without one first,
+then by `version`.
 
 A path dependency has no entry.
 

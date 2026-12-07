@@ -45,7 +45,7 @@ pub struct FilesystemCompilerHost {
     /// How far a build may go to acquire what the packages it reaches depend
     /// on, and the lock pinning all it acquires. `None` where nothing is to be
     /// acquired, so every index is offline.
-    acquisition: Option<(Acquisition, Arc<RootLock>)>,
+    acquisition: Option<(Acquisition, RootLock)>,
     /// Each package a walk placed modules in that no manifest declares. Shared
     /// with every sibling host, so the compile reads the index the Kiln walk's
     /// acquisition left.
@@ -68,11 +68,7 @@ pub struct PackageRead {
 }
 
 /// What [`FilesystemCompilerHost::unacquired_packages`] answers.
-pub type Unacquired = (
-    Acquisition,
-    Arc<RootLock>,
-    Vec<(PackageRead, DependencyIndex)>,
-);
+pub type Unacquired = (Acquisition, RootLock, Vec<(PackageRead, DependencyIndex)>);
 
 /// The inline sources a build acquired for the modules of one package.
 #[derive(Default)]
@@ -153,7 +149,7 @@ impl FilesystemCompilerHost {
     /// Acquire per `tier` what an undeclared package a walk reaches depends on,
     /// as the declared ones were, under the build's `lock`.
     #[must_use]
-    pub fn acquiring(mut self, tier: Acquisition, lock: Arc<RootLock>) -> Self {
+    pub fn acquiring(mut self, tier: Acquisition, lock: RootLock) -> Self {
         self.acquisition = Some((tier, lock));
         self
     }
@@ -166,7 +162,7 @@ impl FilesystemCompilerHost {
 
     /// The tier to acquire at and the build's lock, where the host acquires.
     #[must_use]
-    pub fn acquisition(&self) -> Option<(Acquisition, Arc<RootLock>)> {
+    pub fn acquisition(&self) -> Option<(Acquisition, RootLock)> {
         self.acquisition.clone()
     }
 
@@ -655,10 +651,8 @@ mod tests {
         )
         .unwrap();
         let root = package.display().to_string();
-        let host = FilesystemCompilerHost::silent(tmp.path().join("a")).acquiring(
-            Acquisition::Build,
-            Arc::new(RootLock::enclosing(tmp.path(), &Disk)),
-        );
+        let host = FilesystemCompilerHost::silent(tmp.path().join("a"))
+            .acquiring(Acquisition::Build, RootLock::enclosing(tmp.path(), &Disk));
         let sibling = host.rebased(tmp.path().join("b"));
 
         host.package_index(&root);

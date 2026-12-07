@@ -12,6 +12,7 @@ pub mod workspace;
 pub use dependency::RegistryComponentNeed;
 pub use lockfile::{
     LOCK_FILENAME, LockFile, LockFileError, LockedGit, LockedPackage, LockedRemote, LockedSource,
+    PinKey,
 };
 pub use manifest::{
     Dependency, DependencySource, FormatSettings, GitPin, Manifest, ManifestError, ManifestWarning,

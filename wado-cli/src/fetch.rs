@@ -11,19 +11,17 @@
 //! fetch` is a warm-the-cache convenience that pulls every component into that
 //! same cache ahead of the build.
 
-use indexmap::IndexMap;
-
 use crate::args::CliExit;
 use crate::build_dep::{
-    GENERATOR_WORLD_FQ, Generators, ResolvedBuildDep, locked_generators, pull_generator,
-    resolve_build_dependencies, resolve_source_generators,
+    GENERATOR_WORLD_FQ, Generators, ResolvedBuildDep, pull_generator, resolve_build_dependencies,
+    resolve_source_generators,
 };
 use crate::dep_component::pull_locked;
 use crate::git::materialize_pinned;
 use crate::knobs::GraphKnobs;
 use crate::manifest::LockScope;
 use crate::update::{record_fetched, resolve_scope, scope_lock_pins};
-use wado_lsp::host::discovery::{Disk, RootLock};
+use wado_lsp::host::discovery::{Disk, Graph, RootLock};
 use wado_manifest::{LockedPackage, LockedSource};
 
 #[derive(Debug)]
@@ -56,10 +54,11 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     // generator cache, and a git one checked out with what it depends on. The
     // `wado.lock` pin is preferred over a live version listing. What was
     // fetched is recorded before a generator's failure is reported.
-    let locked = locked_generators(&RootLock::of(&scope.dir, &Disk));
-    let read_generators: Vec<LockedPackage> = locked.values().cloned().collect();
+    let read_generators = RootLock::of(&scope.dir, &Disk)
+        .in_graph(Graph::Build)
+        .pinned();
     let generators = async {
-        let pins = fetch_generators(&scope, &locked).await?;
+        let pins = fetch_generators(&scope, &read_generators).await?;
         let kept = kept_undeclared(&read_generators, &pins);
         fetch_build_pins(&kept).await?;
         Ok::<_, String>((pins, kept.len()))
@@ -91,7 +90,7 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
 /// it pins, and it is fetched too.
 fn kept_undeclared(read: &[LockedPackage], selected: &[LockedPackage]) -> Vec<LockedPackage> {
     read.iter()
-        .filter(|pin| pin.undeclared && !selected.iter().any(|p| p.id == pin.id))
+        .filter(|pin| pin.undeclared && !selected.iter().any(|p| p.key() == pin.key()))
         .cloned()
         .collect()
 }
@@ -101,8 +100,7 @@ fn kept_undeclared(read: &[LockedPackage], selected: &[LockedPackage]) -> Vec<Lo
 /// [`fetch_packages`] does.
 async fn fetch_build_pins(pins: &[LockedPackage]) -> Result<(), String> {
     for pin in pins {
-        let registry = matches!(pin.source, LockedSource::Registry { .. });
-        if registry && pin.world.contains_key(GENERATOR_WORLD_FQ) {
+        if pin.component() == Some(GENERATOR_WORLD_FQ) {
             fetch_generator(&ResolvedBuildDep::pinned(pin)).await?;
         } else {
             fetch_packages(std::slice::from_ref(pin)).await?;
@@ -128,7 +126,7 @@ async fn fetch_generator(dep: &ResolvedBuildDep) -> Result<(), String> {
 async fn fetch_packages(packages: &[LockedPackage]) -> Result<(), String> {
     for package in packages {
         match &package.source {
-            LockedSource::Registry { integrity } => {
+            LockedSource::Registry { integrity, .. } => {
                 let (coordinate, out) = pull_locked(package, integrity).await?;
                 let out = out?;
                 eprintln!("Fetched {coordinate}@{} → {out}", package.version);
@@ -155,7 +153,7 @@ async fn fetch_packages(packages: &[LockedPackage]) -> Result<(), String> {
 /// failure as a non-fatal warning.
 async fn fetch_generators(
     scope: &LockScope,
-    locked: &IndexMap<String, LockedPackage>,
+    locked: &[LockedPackage],
 ) -> Result<Vec<LockedPackage>, String> {
     let mut pins = Vec::new();
     for dep in resolve_build_dependencies(scope, &[], locked, Generators::All).await? {

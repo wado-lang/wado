@@ -47,8 +47,14 @@ pub struct LockedRemote {
 /// Where a locked package is read from, exactly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LockedSource {
-    /// A component pulled from its registry by the digest of its manifest.
-    Registry { integrity: String },
+    /// A component pulled from its registry by the digest of its manifest:
+    /// the package's own, or where `component` names a world, the component
+    /// the package publishes for that world. The two are two artifacts at two
+    /// digests, which one build may both take.
+    Registry {
+        integrity: String,
+        component: Option<String>,
+    },
     /// A package read from one commit of a git repository.
     Git(LockedGit),
 }
@@ -59,7 +65,7 @@ impl LockedSource {
     #[must_use]
     pub fn exact(&self) -> &str {
         match self {
-            Self::Registry { integrity } => integrity,
+            Self::Registry { integrity, .. } => integrity,
             Self::Git(git) => &git.commit,
         }
     }
@@ -89,6 +95,23 @@ pub struct LockedGit {
     pub directory: Option<String>,
 }
 
+/// What one pin is a pin of: a package, or the component a registry package
+/// publishes for a world. One build takes one pin of each.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PinKey {
+    pub id: String,
+    pub component: Option<String>,
+}
+
+impl fmt::Display for PinKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.component {
+            Some(world) => write!(f, "{} ({world} component)", self.id),
+            None => f.write_str(&self.id),
+        }
+    }
+}
+
 /// A single resolved package in the lock file.
 #[derive(Debug, Clone)]
 pub struct LockedPackage {
@@ -115,7 +138,33 @@ impl LockedPackage {
     /// The entry for a prebuilt registry component, pulled by `integrity`.
     #[must_use]
     pub fn registry(id: String, version: String, integrity: String) -> Self {
-        Self::new(id, version, LockedSource::Registry { integrity })
+        Self::new(
+            id,
+            version,
+            LockedSource::Registry {
+                integrity,
+                component: None,
+            },
+        )
+    }
+
+    /// What this pin is a pin of.
+    #[must_use]
+    pub fn key(&self) -> PinKey {
+        PinKey {
+            id: self.id.clone(),
+            component: self.component().map(str::to_string),
+        }
+    }
+
+    /// The world whose component this registry pin pulls, rather than the
+    /// package's own.
+    #[must_use]
+    pub fn component(&self) -> Option<&str> {
+        match &self.source {
+            LockedSource::Registry { component, .. } => component.as_deref(),
+            LockedSource::Git(_) => None,
+        }
     }
 
     /// The entry for `id` at `version`, read from `source`, reached at run
@@ -137,7 +186,7 @@ impl LockedPackage {
     #[must_use]
     pub fn integrity(&self) -> Option<&str> {
         match &self.source {
-            LockedSource::Registry { integrity } => Some(integrity),
+            LockedSource::Registry { integrity, .. } => Some(integrity),
             LockedSource::Git(_) => None,
         }
     }
@@ -179,19 +228,19 @@ impl LockFile {
             .map_err(|e| LockFileError::Toml(e.to_string()))?;
         let had_header = raw.version.is_some() || raw.deps_hash.is_some();
 
-        let mut packages = raw
-            .package
-            .unwrap_or_default()
-            .into_iter()
-            .map(convert_locked_package)
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let mut build_dependencies = raw
-            .build_dependency
-            .unwrap_or_default()
-            .into_iter()
-            .map(convert_locked_package)
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut migrated = had_header;
+        let mut convert = |raws: Option<Vec<RawLockedPackage>>| {
+            raws.unwrap_or_default()
+                .into_iter()
+                .map(|raw| {
+                    let (package, moved) = convert_locked_package(raw)?;
+                    migrated |= moved;
+                    Ok(package)
+                })
+                .collect::<Result<Vec<_>, LockFileError>>()
+        };
+        let mut packages = convert(raw.package)?;
+        let mut build_dependencies = convert(raw.build_dependency)?;
 
         // `[[generator-cache]]` sections from older lockfiles are tolerated
         // but ignored — the new design (WEP M9) records that state in
@@ -215,23 +264,23 @@ impl LockFile {
                 build_dependencies,
                 remotes,
             },
-            had_header || renamed,
+            migrated || renamed,
         ))
     }
 
     /// Add what `other` pins and this lock does not: a package or a
-    /// build-dependency by its id, a remote by its URL and extent. This lock's
-    /// pin wins where both pin one, reached as both reach it.
+    /// build-dependency by its [`PinKey`], a remote by its URL and extent.
+    /// This lock's pin wins where both pin one, reached as both reach it.
     pub fn absorb(&mut self, other: LockFile) {
-        for package in other.packages {
-            match self.packages.iter_mut().find(|p| p.id == package.id) {
-                Some(held) => held.reached_as_well(&package),
-                None => self.packages.push(package),
-            }
-        }
-        for dep in other.build_dependencies {
-            if !self.build_dependencies.iter().any(|d| d.id == dep.id) {
-                self.build_dependencies.push(dep);
+        for (held, theirs) in [
+            (&mut self.packages, other.packages),
+            (&mut self.build_dependencies, other.build_dependencies),
+        ] {
+            for package in theirs {
+                match held.iter_mut().find(|p| p.key() == package.key()) {
+                    Some(held) => held.reached_as_well(&package),
+                    None => held.push(package),
+                }
             }
         }
         for remote in other.remotes {
@@ -247,24 +296,26 @@ impl LockFile {
 
     /// Serialize to deterministic TOML string.
     ///
-    /// Packages are sorted by `id` then `version` for determinism. Build
-    /// dependencies appear as `[[build-dependency]]` sections sorted the same
-    /// way. As of WEP M9 the lockfile carries no Kiln generator-cache state.
+    /// Packages are sorted by their [`PinKey`] then `version` for determinism.
+    /// Build dependencies appear as `[[build-dependency]]` sections sorted the
+    /// same way. As of WEP M9 the lockfile carries no Kiln generator-cache state.
     #[must_use]
     pub fn to_toml(&self) -> String {
         let mut out = String::new();
         out.push_str("# This file is auto-generated by wado. Do not edit manually.\n");
-
-        let mut sorted: Vec<&LockedPackage> = self.packages.iter().collect();
-        sorted.sort_by(|a, b| a.id.cmp(&b.id).then_with(|| a.version.cmp(&b.version)));
-        for pkg in sorted {
-            write_locked_package(&mut out, pkg, "[[package]]");
-        }
-
-        let mut sorted_build: Vec<&LockedPackage> = self.build_dependencies.iter().collect();
-        sorted_build.sort_by(|a, b| a.id.cmp(&b.id).then_with(|| a.version.cmp(&b.version)));
-        for pkg in sorted_build {
-            write_locked_package(&mut out, pkg, "[[build-dependency]]");
+        for (section, header) in [
+            (&self.packages, "[[package]]"),
+            (&self.build_dependencies, "[[build-dependency]]"),
+        ] {
+            let mut sorted: Vec<&LockedPackage> = section.iter().collect();
+            sorted.sort_by(|a, b| {
+                a.key()
+                    .cmp(&b.key())
+                    .then_with(|| a.version.cmp(&b.version))
+            });
+            for pkg in sorted {
+                write_locked_package(&mut out, pkg, header);
+            }
         }
 
         let mut sorted_remotes: Vec<&LockedRemote> = self.remotes.iter().collect();
@@ -289,8 +340,14 @@ fn write_locked_package(out: &mut String, pkg: &LockedPackage, header: &str) {
     let _ = writeln!(out, "id = {:?}", pkg.id);
     let _ = writeln!(out, "version = {:?}", pkg.version);
     match &pkg.source {
-        LockedSource::Registry { integrity } => {
+        LockedSource::Registry {
+            integrity,
+            component,
+        } => {
             let _ = writeln!(out, "integrity = {integrity:?}");
+            if let Some(world) = component {
+                let _ = writeln!(out, "component = {world:?}");
+            }
         }
         LockedSource::Git(git) => {
             let _ = writeln!(out, "url = {:?}", git.url);
@@ -399,6 +456,7 @@ struct RawLockedPackage {
     git_ref: Option<String>,
     directory: Option<String>,
     integrity: Option<String>,
+    component: Option<String>,
     dev: Option<bool>,
     undeclared: Option<bool>,
     world: Option<IndexMap<String, String>>,
@@ -435,7 +493,7 @@ fn migrate_git_ids(packages: &mut Vec<LockedPackage>) -> bool {
     for package in packages.drain(..) {
         match folded
             .iter_mut()
-            .find(|p| p.id == package.id && p.version == package.version)
+            .find(|p| p.key() == package.key() && p.version == package.version)
         {
             Some(first) => first.reached_as_well(&package),
             None => folded.push(package),
@@ -445,7 +503,7 @@ fn migrate_git_ids(packages: &mut Vec<LockedPackage>) -> bool {
     true
 }
 
-fn convert_locked_package(raw: RawLockedPackage) -> Result<LockedPackage, LockFileError> {
+fn convert_locked_package(raw: RawLockedPackage) -> Result<(LockedPackage, bool), LockFileError> {
     let id = raw.id.ok_or_else(|| LockFileError::MissingField {
         package_id: "(unknown)".to_string(),
         field: "id".to_string(),
@@ -471,11 +529,12 @@ fn convert_locked_package(raw: RawLockedPackage) -> Result<LockedPackage, LockFi
     } else if id.starts_with("registry+") {
         LockedSource::Registry {
             integrity: raw.integrity.ok_or_else(|| missing("integrity"))?,
+            component: raw.component,
         }
     } else {
         return Err(LockFileError::UnknownSource { package_id: id });
     };
-    Ok(LockedPackage {
+    let mut package = LockedPackage {
         id,
         version,
         source,
@@ -483,7 +542,31 @@ fn convert_locked_package(raw: RawLockedPackage) -> Result<LockedPackage, LockFi
         undeclared: raw.undeclared.unwrap_or(false),
         world: raw.world.unwrap_or_default(),
         deps: raw.deps.unwrap_or_default(),
-    })
+    };
+    let migrated = migrate_component(&mut package);
+    Ok((package, migrated))
+}
+
+/// Move the component an older wado recorded as a `world` of no entry path
+/// into the source, where it is part of what the pin is a pin of. Answers
+/// whether it moved one.
+fn migrate_component(package: &mut LockedPackage) -> bool {
+    let LockedSource::Registry { component, .. } = &mut package.source else {
+        return false;
+    };
+    if component.is_some() {
+        return false;
+    }
+    let mut worlds = package.world.iter();
+    let (Some((world, entry)), None) = (worlds.next(), worlds.next()) else {
+        return false;
+    };
+    if !entry.is_empty() {
+        return false;
+    }
+    *component = Some(world.clone());
+    package.world.clear();
+    true
 }
 
 #[cfg(test)]
@@ -670,6 +753,50 @@ deps = []
                 ("git+github.com/user/router", "1.0.2"),
             ]
         );
+    }
+
+    const GENERATOR_AND_LIBRARY: &str = "[[build-dependency]]\n\
+         id = \"registry+oci://ghcr.io/w:grog\"\nversion = \"1.0.0\"\n\
+         integrity = \"sha256:01\"\ncomponent = \"core:kiln/generator\"\ndeps = []\n\
+         [[build-dependency]]\n\
+         id = \"registry+oci://ghcr.io/w:grog\"\nversion = \"1.0.0\"\n\
+         integrity = \"sha256:02\"\ndeps = []\n";
+
+    #[test]
+    fn a_component_and_its_package_are_two_pins_of_one_id() {
+        let lock: LockFile = GENERATOR_AND_LIBRARY.parse().unwrap();
+        let keys: Vec<_> = lock
+            .build_dependencies
+            .iter()
+            .map(LockedPackage::key)
+            .collect();
+        assert_eq!(keys.len(), 2);
+        assert_ne!(keys[0], keys[1]);
+        let mut absorbed = LockFile::default();
+        absorbed.absorb(lock.clone());
+        assert_eq!(absorbed.build_dependencies.len(), 2, "absorbing keeps both");
+        let again: LockFile = lock.to_toml().parse().unwrap();
+        let integrity = |l: &LockFile| -> BTreeMap<_, _> {
+            l.build_dependencies
+                .iter()
+                .map(|p| (p.key(), p.integrity().map(str::to_string)))
+                .collect()
+        };
+        assert_eq!(integrity(&again), integrity(&lock));
+    }
+
+    #[test]
+    fn a_component_an_older_wado_wrote_as_a_world_is_migrated() {
+        let (lock, migrated) = LockFile::parse_migrating(
+            "[[build-dependency]]\n\
+             id = \"registry+oci://ghcr.io/w:grog\"\nversion = \"1.0.0\"\n\
+             integrity = \"sha256:01\"\nworld = { \"core:kiln/generator\" = \"\" }\ndeps = []\n",
+        )
+        .unwrap();
+        assert!(migrated);
+        let pin = &lock.build_dependencies[0];
+        assert_eq!(pin.component(), Some("core:kiln/generator"));
+        assert!(pin.world.is_empty());
     }
 
     #[test]
