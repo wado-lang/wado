@@ -191,9 +191,8 @@ theorem distLa_lens (la0 : Array UInt16) (hla : la0.size = 320) : lensOf (distLa
 literal/length table complete at 0 and the distance table after it, under the
 frame `Fr`. -/
 def FixPost (st : State) (la0 wa0 : Array UInt16) (Q : Nat) (Fr : Mem → Prop) : Unit × State → Mem → Prop
-  | (_, st'), mem => ∃ wk : L16,
-      st' = { st with
-        lens := { repr := distLa la0, used := Int32.ofNat 320 }, work := wk,
+  | (_, st'), mem => ∃ wr : Array UInt16, wr.size = 288 ∧
+      st' = { withArrs st (distLa la0) wr with
         lencode_off := Int32.ofNat 0, lenbits := Int32.ofNat (rootOf 9 (cntOf (litLa la0) 0 288)),
         distcode_off := Int32.ofNat (litEnd (litLa la0) wa0 288),
         distbits := Int32.ofNat (rootOf 5 (cntOf (distLa la0) 0 32)) } ∧
@@ -273,7 +272,9 @@ theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Me
   · omega
   · omega
   · exact absurd ⟨hok2, .inl hz2⟩ hbad
-  exact ⟨_, mem', rfl, _, rfl, hC, hCd, hmd.2.2.2.2.2, hmd.1, hmd.2.1, hmd.2.2.1, hmd.2.2.2.1, hmd.2.2.2.2.1⟩
+  exact ⟨_, mem', rfl, workArr (distLa la0) 0 (cntOf (distLa la0) 0 32)
+    (workArr (litLa la0) 0 (cntOf (litLa la0) 0 288) wa0 288) 32, by rw [workArr_size, workArr_size, hwa],
+    by unfold withArrs; rfl, hC, hCd, hmd.2.2.2.2.2, hmd.1, hmd.2.1, hmd.2.2.1, hmd.2.2.2.1, hmd.2.2.2.2.1⟩
 
 /-- info: 'TranslatedInflateDynamic.fixed_reaches' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms fixed_reaches

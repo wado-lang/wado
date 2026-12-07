@@ -111,7 +111,8 @@ the RFCs are the standard instead:
   `TranslatedAllocatorRealloc.lean` runs `realloc` over them, and
   `TranslatedInflateReserve.lean` runs `Output::reserve` where it grows the
   output's block, and `TranslatedInflateGrow.lean` states the output's block
-  in the heap as the decoder's passes leave it.
+  in the heap as the decoder's passes leave it. `TranslatedInflateNew.lean`
+  runs `InflateState::new`, which hands out the table block.
 
 ### Running
 
@@ -155,8 +156,9 @@ whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedInflateFixed.lean`, `TranslatedInflateOutput.lean`,
 `TranslatedInflateStored.lean`, `TranslatedInflateSymbol.lean`,
 `TranslatedInflateCodes.lean`, `TranslatedInflateFast.lean`,
-`TranslatedInflateCodesRun.lean`, the `TranslatedInflateDynamic` files and
-the `TranslatedAllocator` files, whose proofs fail to build if the translation
+`TranslatedInflateCodesRun.lean`, the `TranslatedInflateDynamic` files,
+`TranslatedInflateReserve.lean`, `TranslatedInflateGrow.lean`,
+`TranslatedInflateNew.lean` and the `TranslatedAllocator` files, whose proofs fail to build if the translation
 stops matching them.
 
 ### What is proved

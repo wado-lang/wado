@@ -56,6 +56,10 @@ def litEnd (la wl : Array UInt16) (nlen : Nat) : Nat :=
   (run (paramsOf 1 9 0 (cntOf la 0 nlen) (workArr la 0 (cntOf la 0 nlen) wl nlen)) (cntOf la 0 nlen)
     (offOf (cntOf la 0 nlen) 16)).used
 
+/-- `st` with the lengths `la` and the work array `wr`. -/
+def withArrs (st : State) (la wr : Array UInt16) : State :=
+  { st with lens := { repr := la, used := Int32.ofNat 320 }, work := { repr := wr, used := Int32.ofNat 288 } }
+
 /-- What `read_dynamic_tables` leaves, by the spec's answer `Rs`: an error
 where the spec reports one; otherwise the spec's two codes, the
 literal/length table complete at 0 and the distance table after it, under the
@@ -63,10 +67,10 @@ frame `Fr`. -/
 def DynPost (st : State) (data out : ByteArray) (Q : Nat) (Fr : Mem → Prop)
     (Rs : Except Zlib.Error ((Huffman × Huffman) × Zlib.State)) : Unit' × State → Mem → Prop
   | (.Err _, st'), mem => st'.codes = st.codes ∧ st'.«$moved» = st.«$moved» ∧ Fr mem ∧ ∃ e, Rs = .error e
-  | (.Ok, st'), mem => ∃ (la wl : Array UInt16) (wk : L16) (nlen ndist pos' b' : Nat) (dB : Int32),
+  | (.Ok, st'), mem => ∃ (la wl wr : Array UInt16) (nlen ndist pos' b' : Nat) (dB : Int32),
       Rs = .ok ((Huffman.ofLengths (lensOf la 0 nlen), Huffman.ofLengths (lensOf la nlen ndist)), ⟨pos', out⟩) ∧
-      Fits data pos' b' ∧
-      st' = { seek { st with lens := { repr := la, used := Int32.ofNat 320 }, work := wk } data pos' b' with
+      Fits data pos' b' ∧ la.size = 320 ∧ wr.size = 288 ∧
+      st' = { seek (withArrs st la wr) data pos' b' with
         lencode_off := Int32.ofNat 0, lenbits := Int32.ofNat (rootOf 9 (cntOf la 0 nlen)),
         distcode_off := Int32.ofNat (litEnd la wl nlen), distbits := dB } ∧
       Complete 1 9 la 0 nlen wl ∧ Words Q (tabOf 1 9 0 la 0 nlen wl) mem ∧ Fr mem ∧
@@ -186,25 +190,26 @@ theorem tables_reaches (st0 : State) (data : ByteArray) (w : Nat) (out : ByteArr
     (check_ok_iff la 0 nlen false _ _).2 ⟨hC.hok, .inl hC.hzero⟩
   simp only [dec_bind, hlitok, used_eq]
   have hwd : ndist ≤ (workArr la 0 (cntOf la 0 nlen) wl nlen).size := by rw [workArr_size, hwl]; omega
-  rcases hcase with ⟨hCd, rfl, rfl, hmd⟩ | ⟨h0, rfl, hmd⟩ | ⟨-, hone, hc1, rfl, hmd⟩ | ⟨hbad, hpos, hr1, hm4⟩
+  rcases hcase with ⟨hCd, rfl, rfl, hmd⟩ | ⟨h0, rfl, rfl, hmd⟩ | ⟨-, hone, hc1, rfl, rfl, hmd⟩ | ⟨hbad, hpos, hr1, hm4⟩
   · have hdok : (Huffman.ofLengths (lensOf la nlen ndist)).check true ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos, out⟩) :=
       (check_ok_iff la nlen ndist true _ _).2 ⟨hCd.hok, .inl hCd.hzero⟩
     simp only [bne_iff_ne, ne_eq, show ¬ offOf (cntOf la nlen ndist) 16 = 0 by have := hCd.hpos; omega,
       not_false_eq_true, ↓reduceIte]
-    exact ⟨_, mem', rfl, la, wl,
-      { repr := workArr la nlen (cntOf la nlen ndist) (workArr la 0 (cntOf la 0 nlen) wl nlen) ndist,
-        used := Int32.ofNat 288 }, nlen, ndist, pos, b, _, by rw [dec_bind, hdok]; rfl, hf, rfl, hC,
+    exact ⟨_, mem', rfl, la, wl, workArr la nlen (cntOf la nlen ndist) (workArr la 0 (cntOf la 0 nlen) wl nlen) ndist,
+      nlen, ndist, pos, b, _, by rw [dec_bind, hdok]; rfl, hf, hla, by rw [workArr_size, workArr_size, hwl], rfl, hC,
       hmd.2.2.2.2.2, hmd.2.2.2.2.1, .inl hCd, by rw [(hCd.dist 0).2],
       by rw [(hCd.dist (litEnd la wl nlen)).1]; exact hmd.2.2.2.1⟩
   · simp only [h0, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     have hsm : Small la nlen ndist (workArr la 0 (cntOf la 0 nlen) wl nlen) := ⟨by omega, hn2', hwd, .inl h0⟩
-    exact ⟨_, mem', rfl, la, wl, wa'', nlen, ndist, pos, b, _, rfl, hf, rfl, hC, hmd.2.2.2.2.2, hmd.2.2.2.2.1,
+    exact ⟨_, mem', rfl, la, wl, _, nlen, ndist, pos, b, _, rfl, hf, hla, by rw [workArr_size, hwl], rfl, hC,
+      hmd.2.2.2.2.2, hmd.2.2.2.2.1,
       .inr hsm, by rw [hsm.root]; rfl, by simp only [distWords, h0, ↓reduceIte]; exact hmd.2.2.2.1⟩
   · have hsm : Small la nlen ndist (workArr la 0 (cntOf la 0 nlen) wl nlen) := ⟨by omega, hn2', hwd, .inr ⟨hone, hc1⟩⟩
     have hdok : (Huffman.ofLengths (lensOf la nlen ndist)).check true ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos, out⟩) :=
       (check_ok_iff la nlen ndist true _ _).2 ⟨one_lft _ hone hc1, .inr ⟨rfl, hone, hc1⟩⟩
     simp only [hone, show ((1 : Nat) != 0) = true by decide, ↓reduceIte]
-    exact ⟨_, mem', rfl, la, wl, wa'', nlen, ndist, pos, b, _, by rw [dec_bind, hdok]; rfl, hf, rfl, hC,
+    exact ⟨_, mem', rfl, la, wl, _, nlen, ndist, pos, b, _, by rw [dec_bind, hdok]; rfl, hf, hla,
+      by rw [workArr_size, workArr_size, hwl], rfl, hC,
       hmd.2.2.2.2.2, hmd.2.2.2.2.1, .inr hsm, by rw [hsm.root],
       by simp only [distWords, hone, hc1, Nat.one_ne_zero, and_self, ↓reduceIte]; exact hmd.2.2.2.1⟩
   · obtain ⟨r1, r2, r3⟩ := r
@@ -363,7 +368,7 @@ theorem dyn_reaches (st : State) (data : ByteArray) (w : Nat) (input : Input) (P
     (by decide) (by decide) (.inl ⟨rfl, rfl, down_le7 lc 0 19 hcl8⟩) hq hql (by decide) (by decide) (by omega) hFr) ?_
   rintro ⟨r, t', wa'⟩ mem ⟨rfl, hcase⟩
   rw [dynTail_eq]
-  rcases hcase with ⟨hC, rfl, rfl, hm⟩ | ⟨h0, rfl, hm⟩ | ⟨h02, -⟩ | ⟨hbad, -, hr1, hm4⟩
+  rcases hcase with ⟨hC, rfl, rfl, hm⟩ | ⟨h0, rfl, -, hm⟩ | ⟨h02, -⟩ | ⟨hbad, -, hr1, hm4⟩
   rotate_left 2
   · exact absurd h02 (by decide)
   · obtain ⟨r1, r2, r3⟩ := r

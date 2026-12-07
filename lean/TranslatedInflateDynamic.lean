@@ -71,8 +71,10 @@ def TabOut (ct R0 ts : Nat) (la : Array UInt16) (lo n : Nat) (t : Table) (wa0 : 
         wa' = { repr := workArr la lo (cntOf la lo n) wa0 n, used := Int32.ofNat nw } ∧
         Tbl P N (tabOf ct R0 ts la lo n wa0) Fr mem) ∨
       (offOf (cntOf la lo n) 16 = 0 ∧ r = (0, 1, Int32.ofNat ts + 2) ∧
+        wa' = { repr := wa0, used := Int32.ofNat nw } ∧
         Tbl P N (fun j => if j = ts + 1 then some invalid else if j = ts then some invalid else none) Fr mem) ∨
       (ct = 2 ∧ offOf (cntOf la lo n) 16 = 1 ∧ cntOf la lo n 1 = 1 ∧ r = (0, Int32.ofNat 1, Int32.ofNat ts + 2) ∧
+        wa' = { repr := workArr la lo (cntOf la lo n) wa0 n, used := Int32.ofNat nw } ∧
         Tbl P N (fun j => if j = ts + 1 then some invalid else tabOf ct R0 ts la lo n wa0 j) Fr mem) ∨
       (¬ CheckOk (ct = 2) (cntOf la lo n) ∧ 0 < offOf (cntOf la lo n) 16 ∧ r.1 = -1 ∧
         Tbl P N (fun _ => none) Fr mem))
@@ -95,7 +97,7 @@ theorem inflate_table_cases (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl 
     refine (inflate_table_empty ct la nl lo n t ts R0 wa0 nw F P N Fr (fun _ => none) hla hnl hin hn hl16 hR0 hM0
       htp htl (by omega) hN hF hFr).reaches.mono (fun _ h => h) ?_
     rintro _ mem ⟨rfl, hm⟩
-    exact ⟨rfl, .inr (.inl ⟨h0, rfl, hm⟩)⟩
+    exact ⟨rfl, .inr (.inl ⟨h0, rfl, rfl, hm⟩)⟩
   have hpos : 0 < offOf (cntOf la lo n) 16 := by omega
   by_cases hbad : ∃ D, D ≤ 15 ∧ lft (cntOf la lo n) D < 0
   · obtain ⟨D, hD, hDn⟩ := hbad
@@ -118,7 +120,7 @@ theorem inflate_table_cases (ct : Nat) (hct : ct ≤ 2) (la : Array UInt16) (nl 
     refine (inflate_table_one la nl lo n t ts R0 wa0 nw F P N Fr hla hnl hin hn hl16 (by simpa using hsym) hwa hnw
       hnn hR0 hone hc1 htp htl hEN hN hF hFr).reaches.mono (fun _ h => h) ?_
     rintro _ mem ⟨rfl, hm⟩
-    refine ⟨rfl, .inr (.inr (.inl ⟨rfl, hone, hc1, rfl, ?_⟩))⟩
+    refine ⟨rfl, .inr (.inr (.inl ⟨rfl, hone, hc1, rfl, rfl, ?_⟩))⟩
     unfold tabOf
     rw [hone]
     exact hm
