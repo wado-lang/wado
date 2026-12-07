@@ -25,7 +25,9 @@ use crate::compiler_host::FilesystemCompilerHost;
 use crate::discover;
 use crate::graph_access::{lock_at_may_change, set_graph_access};
 use crate::knobs::GraphKnobs;
-use crate::manifest::{LockScope, ProjectManifest, has_member_lock, hold_lock_file};
+use crate::manifest::{
+    LockScope, ProjectManifest, has_member_lock, hold_lock_file, hold_lock_for_update,
+};
 use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
 use crate::test::test_filters;
@@ -47,12 +49,15 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
 /// Resolve the scope's manifests afresh, then build every entry of every
 /// member, as `wado build` and `wado test` would, for what only a build reaches
 /// to be recorded as a build records it: a remote file, a package no manifest
-/// declares, a dependency's generator. Under `--locked` the lock is written all
+/// declares, a dependency's generator. A build of another process writes the
+/// lock only once the update is done. Under `--locked` the lock is written all
 /// the same and then held to its text before, so the check is the update. An
 /// update that fails leaves the lock as it was: the fresh lock has dropped what
 /// only the builds record again.
 pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
     let scope = LockScope::of_current_dir().await?;
+    let _updating = hold_lock_for_update(&scope.dir)
+        .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
     let lock_path = scope.dir.join(LOCK_FILENAME);
     let before = fs::read_to_string(&lock_path).ok();
     set_graph_access(false, opts.graph.offline);

@@ -42,6 +42,16 @@ pub fn hold(name: &str) -> Result<fs::File, String> {
     wado_host::atomic_write::hold(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Hold `name` as [`hold`] does, alongside every other shared holder.
+///
+/// # Errors
+///
+/// As [`hold`].
+pub fn hold_shared(name: &str) -> Result<fs::File, String> {
+    let path = root()?.join(".locks").join(name);
+    wado_host::atomic_write::hold_shared(&path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// Export the user config's `root` as `$WADO_ROOT` when that env var is unset,
 /// so the shared [`wado_lsp::host::discovery::cache_root`] resolver (and the
 /// embedded LSP server) observe the configured root. Config parsing lives in

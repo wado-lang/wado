@@ -1,7 +1,11 @@
+use std::collections::BTreeSet;
 use std::env;
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Mutex;
 use std::{fs, io};
+
+use wado_host::sync::lock;
 
 use wado_compiler::remote::Integrity;
 use wado_lsp::host::discovery::{
@@ -166,18 +170,78 @@ impl LockScope {
 /// A package's `wado.lock`, held against every other writer until this drops.
 /// A writer relying on its caller to hold the lock takes one, so it cannot be
 /// called unheld.
-pub(crate) struct LockFileHeld(#[expect(dead_code, reason = "held for its drop")] fs::File);
+pub(crate) struct LockFileHeld {
+    _write: fs::File,
+    _update: Option<fs::File>,
+}
 
 /// Hold the `wado.lock` of the package at `root`. A writer replaces the lock
-/// whole, so the hold is on a file of its own, in the cache.
+/// whole, so the hold is on a file of its own, in the cache. While a
+/// `wado update` of another process runs, the hold waits for it: the update
+/// drops every pin only a build records and records them again, so a write
+/// between the two would be lost or would undo the update.
 ///
 /// # Errors
 ///
 /// `root` cannot be resolved, or [`cache::hold`] fails.
 pub(crate) fn hold_lock_file(root: &Path) -> Result<LockFileHeld, String> {
+    let key = lock_key(root)?;
+    let update = if lock(&UPDATING).contains(&key) {
+        None
+    } else {
+        Some(cache::hold_shared(&update_name(&key))?)
+    };
+    Ok(LockFileHeld {
+        _write: cache::hold(&format!("{key}.{LOCK_FILENAME}"))?,
+        _update: update,
+    })
+}
+
+/// The lock keys whose `wado update` this process runs, which its own writes
+/// hold no further.
+static UPDATING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// The `wado update` of the `wado.lock` of the package at `root`, held against
+/// every writer of another process until this drops.
+pub(crate) struct UpdateHeld {
+    key: String,
+    _file: fs::File,
+}
+
+impl Drop for UpdateHeld {
+    fn drop(&mut self) {
+        lock(&UPDATING).remove(&self.key);
+    }
+}
+
+/// Hold the `wado.lock` of the package at `root` for a `wado update`, for the
+/// whole of its run.
+///
+/// # Errors
+///
+/// As [`hold_lock_file`].
+pub(crate) fn hold_lock_for_update(root: &Path) -> Result<UpdateHeld, String> {
+    let key = lock_key(root)?;
+    let file = cache::hold(&update_name(&key))?;
+    assert!(
+        lock(&UPDATING).insert(key.clone()),
+        "one update of a lock at a time"
+    );
+    Ok(UpdateHeld { key, _file: file })
+}
+
+fn lock_key(root: &Path) -> Result<String, String> {
     let root = fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
-    let key = Integrity::of(root.as_os_str().as_encoded_bytes()).hex();
-    cache::hold(&format!("{key}.{LOCK_FILENAME}")).map(LockFileHeld)
+    Ok(Integrity::of(root.as_os_str().as_encoded_bytes()).hex())
+}
+
+fn update_name(key: &str) -> String {
+    format!("{key}.{LOCK_FILENAME}.update")
+}
+
+#[cfg(test)]
+fn update_hold_name(root: &Path) -> Result<String, String> {
+    lock_key(root).map(|key| update_name(&key))
 }
 
 /// The nearest directory at or above `start_dir` holding a `wado.toml`, short
@@ -653,6 +717,37 @@ mod tests {
     use super::*;
     use std::assert_matches;
     use std::fs;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn a_lock_write_waits_for_an_update_running_elsewhere() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_path_buf();
+        // What a `wado update` in another process holds.
+        let elsewhere = cache::hold(&update_hold_name(&root).unwrap()).unwrap();
+        let (sent, received) = mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            let held = hold_lock_file(&root).unwrap();
+            sent.send(()).unwrap();
+            drop(held);
+        });
+        assert!(
+            received.recv_timeout(Duration::from_millis(300)).is_err(),
+            "a write waits while an update runs"
+        );
+        drop(elsewhere);
+        received.recv_timeout(Duration::from_secs(30)).unwrap();
+        writer.join().unwrap();
+    }
+
+    #[test]
+    fn an_update_writes_the_lock_it_holds() {
+        let tmp = tempfile::tempdir().unwrap();
+        let _update = hold_lock_for_update(tmp.path()).unwrap();
+        drop(hold_lock_file(tmp.path()).unwrap());
+        drop(hold_lock_file(tmp.path()).unwrap());
+    }
 
     #[cfg(unix)]
     #[test]

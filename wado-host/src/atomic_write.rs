@@ -61,16 +61,32 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// Fails when the parent directory cannot be created or the file cannot be
 /// opened or held.
 pub fn hold(path: &Path) -> io::Result<std::fs::File> {
+    let file = open_hold(path)?;
+    file.lock()?;
+    Ok(file)
+}
+
+/// Hold the file at `path` alongside every other shared holder, against any
+/// [`hold`] of it, until the returned file drops.
+///
+/// # Errors
+///
+/// As [`hold`].
+pub fn hold_shared(path: &Path) -> io::Result<std::fs::File> {
+    let file = open_hold(path)?;
+    file.lock_shared()?;
+    Ok(file)
+}
+
+fn open_hold(path: &Path) -> io::Result<std::fs::File> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let file = std::fs::OpenOptions::new()
+    std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(path)?;
-    file.lock()?;
-    Ok(file)
+        .open(path)
 }
 
 #[cfg(test)]
