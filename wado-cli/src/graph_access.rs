@@ -32,6 +32,12 @@ pub fn lock_may_change(change: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether `--locked` holds the lock to its text: a run that cannot keep the
+/// lock then fails, even one that degrades past any other failure.
+pub fn lock_is_frozen() -> bool {
+    LOCKED.load(Ordering::Relaxed)
+}
+
 /// [`lock_may_change`] for the lock at `path`, whose error names it.
 ///
 /// # Errors

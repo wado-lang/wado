@@ -826,6 +826,7 @@ update to finish, and then holds its pins to the lock the update wrote.
 `wado query` keeps the lock as a build does, everything in this section and the
 two below included. Where that fails, it reports the reason against the
 dependency rather than failing, and a lock it cannot write it warns about.
+Under `--locked`, a lock it would change fails it, as it fails a build.
 
 ### An Unreadable Lock
 

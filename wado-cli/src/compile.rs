@@ -33,6 +33,7 @@ use crate::dep_component::{
 };
 use crate::fingerprint::Input;
 use crate::git::materialize_pinned;
+use crate::graph_access::lock_is_frozen;
 use crate::kiln_provider::{CliGeneratorProvider, RegistryContext};
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, GraphKnobOpt, GraphKnobs, HostKnobOpt,
@@ -758,15 +759,16 @@ async fn inline_index(
 }
 
 /// What keeping the lock came to, per `tier`. An analysis reads the lock in
-/// memory, so one it cannot write warns rather than stops; one it cannot read
-/// is reported against each dependency it pins.
+/// memory, so one it cannot write warns rather than stops, unless `--locked`
+/// holds it; one it cannot read is reported against each dependency it pins.
 ///
 /// # Errors
 ///
-/// Why the lock could not be kept, on [`Acquisition::Build`].
+/// Why the lock could not be kept, on [`Acquisition::Build`] or under
+/// `--locked`.
 fn keep_lock(tier: Acquisition, kept: Result<(), String>) -> Result<(), String> {
     match kept {
-        Err(e) if tier == Acquisition::Analysis => {
+        Err(e) if tier == Acquisition::Analysis && !lock_is_frozen() => {
             eprintln!("warning: wado.lock not kept: {e}");
             Ok(())
         }

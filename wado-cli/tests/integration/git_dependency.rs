@@ -630,6 +630,21 @@ fn a_query_pins_an_unpinned_git_dependency() {
     assert!(lock.contains(&head(&tmp.path().join("greet"))), "{lock}");
 }
 
+/// Under `--locked`, a query whose answer needs a pin the lock lacks fails, as
+/// a build does, rather than answering from a resolution it cannot record.
+#[test]
+fn a_locked_query_fails_where_the_lock_would_change() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = greet_consumer(tmp.path());
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["query", "diagnostics", "--locked", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--locked forbids"));
+    assert!(!app.join("wado.lock").exists());
+}
+
 /// A git `[build-dependencies]` generator compiles from its commit, its own
 /// dependencies pinned by the consumer's lock beside it, never by a lock the
 /// generator's repository holds. A pin holds until `wado update`.
