@@ -46,7 +46,9 @@ the RFCs are the standard instead:
 - `TranslatedListView.lean` reads a byte of a translated `ListView<u8>`.
 - `TranslatedAdler32.lean` and `TranslatedCrc32.lean` prove the translated
   `adler32` and `crc32`, as `wado lean` translates them into
-  `Translated/Zlib.lean`, equal to `Zlib/Checksum.lean`'s.
+  `Translated/Deflate.lean`, equal to `Zlib/Checksum.lean`'s. Every proof
+  about `core:zlib` reads that one translation, so a proof of a checksum covers
+  the one the decompressor calls.
   `TranslatedAdler32Combine.lean` and `TranslatedCrc32Combine.lean` prove the
   translated `adler32_combine` and `crc32_combine` give the checksum of a
   concatenation.

@@ -1,4 +1,4 @@
-import Translated.Zlib
+import Translated.Deflate
 import Wado.Lemmas
 
 /-!
