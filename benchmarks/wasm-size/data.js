@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796602930473,
+  "lastUpdate": 1796613036005,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88585,6 +88585,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/a0fc8084e572f929b2455154573bb3940c3127d5"
         },
         "date": 1796602929660,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333532,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5cad0ce7019fa7cb1d72331871c882722741ef43",
+          "message": "Merge pull request #2928 from wado-lang/gfx/compassionate-cori-27vbht\n\ndocs(benchmark-wasm): what each Wasm gap is made of, observed apart from guessed",
+          "timestamp": "2026-12-07T11:44:59+09:00",
+          "tree_id": "674cf9632b63f44f2cd09f8bba0dec8e1bb4747d",
+          "url": "https://github.com/wado-lang/wado/commit/5cad0ce7019fa7cb1d72331871c882722741ef43"
+        },
+        "date": 1796613034772,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
