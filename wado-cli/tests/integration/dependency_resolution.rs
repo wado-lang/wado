@@ -233,6 +233,51 @@ fn an_inline_registry_source_is_pinned_by_its_digest() {
         .stdout(predicates::str::contains("hi from the registry"));
 }
 
+/// `--locked` refuses a build that would change the lock, and `--offline` one
+/// that would fetch; `--frozen` is the two. A build that needs neither runs
+/// under both.
+#[test]
+fn the_reproducibility_flags_refuse_what_they_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("cache");
+    cache_demo_lib(root, &cache, &[PINNED]);
+    let app = root.join("app");
+    let main = |integrity: &str| {
+        format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ greet }} from \"acme:demo-lib@0.1.2\" \
+             with {{ registry: \"oci://ghcr.io\"{integrity} }};\n\n\
+             export fn run() with Stdout {{\n    println(greet());\n}}\n"
+        )
+    };
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        &main(&format!(", integrity: \"{PINNED}\"")),
+    );
+    let run = |flag: &str| offline_in(&app, &cache, &["run", "--no-cache", flag, "src/main.wado"]);
+
+    for flag in ["--locked", "--frozen"] {
+        run(flag)
+            .failure()
+            .stderr(predicates::str::contains("which --locked forbids"));
+        assert!(!app.join("wado.lock").exists(), "{flag}");
+    }
+    run("--offline").success();
+    assert!(app.join("wado.lock").exists());
+    run("--frozen")
+        .success()
+        .stdout(predicates::str::contains("hi from the registry"));
+
+    // The lock pins a digest the cache does not hold, so the build would pull it.
+    fs::write(app.join("src/main.wado"), main("")).unwrap();
+    lock_registry_component(&app, "demo-lib", "0.1.2", REPUBLISHED);
+    run("--offline")
+        .failure()
+        .stderr(predicates::str::contains("--offline forbids fetching it"));
+}
+
 /// An inline source resolves in whichever module writes it, not only in the
 /// entry.
 #[test]

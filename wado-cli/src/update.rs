@@ -13,14 +13,18 @@ use wado_lsp::host::discovery::{
 use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest};
 
-use crate::args::{self, CliExit};
+use crate::args::CliExit;
 use crate::build_dep::{Generators, locked_generators, pin_build_dependencies};
+use crate::graph_access::lock_at_may_change;
+use crate::knobs::GraphKnobs;
 use crate::manifest::{LockScope, has_member_lock, hold_lock_file};
 use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
 
 #[derive(Debug)]
-pub struct UpdateOptions {}
+pub struct UpdateOptions {
+    pub graph: GraphKnobs,
+}
 
 fn format_usage() -> String {
     let mut buf = String::new();
@@ -33,19 +37,13 @@ fn format_usage() -> String {
     .unwrap();
     writeln!(buf).unwrap();
     writeln!(buf, "Options:").unwrap();
-    writeln!(buf, "  -h, --help  Show this help message").unwrap();
+    write!(buf, "{}", GraphKnobs::only_options_help()).unwrap();
     buf
 }
 
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> {
-    let usage = format_usage();
-    if let Some(arg) = args::next_arg(&mut parser)? {
-        return match arg {
-            lexopt::Arg::Long("help") | lexopt::Arg::Short('h') => Err(CliExit::help(usage)),
-            other => Err(args::unexpected_arg(other, &usage)),
-        };
-    }
-    Ok(UpdateOptions {})
+    let graph = GraphKnobs::parse_only(&mut parser, &format_usage())?;
+    Ok(UpdateOptions { graph })
 }
 
 pub async fn run(_opts: UpdateOptions) -> Result<(), CliExit> {
@@ -54,8 +52,12 @@ pub async fn run(_opts: UpdateOptions) -> Result<(), CliExit> {
     let lock_path = scope.dir.join(LOCK_FILENAME);
     let _held = hold_lock_file(&scope.dir)
         .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
-    write_atomic(&lock_path, lock.to_toml().as_bytes())
-        .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
+    let text = lock.to_toml();
+    if fs::read_to_string(&lock_path).ok().as_deref() != Some(text.as_str()) {
+        lock_at_may_change(&lock_path, "resolving afresh changes it").map_err(CliExit::error)?;
+        write_atomic(&lock_path, text.as_bytes())
+            .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
+    }
     eprintln!(
         "Locked {} package(s) → {}",
         lock.packages.len() + lock.build_dependencies.len(),
@@ -87,8 +89,10 @@ async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
 }
 
 /// Write `lock` to `path`, which the caller holds, recording it as what `run`
-/// later reads there.
-fn write_held(path: &Path, lock: &LockFile, run: &RunCache) -> Result<(), String> {
+/// later reads there. `change` says what the write changes, for `--locked` to
+/// refuse.
+fn write_held(path: &Path, lock: &LockFile, run: &RunCache, change: &str) -> Result<(), String> {
+    lock_at_may_change(path, change)?;
     let text = lock.to_toml();
     write_atomic(path, text.as_bytes()).map_err(|e| format!("writing {}: {e}", path.display()))?;
     run.observe_written(path, text.as_bytes());
@@ -246,23 +250,24 @@ fn record_pins(
             Some(_) => {}
         }
     }
-    if added.is_empty() && moved.is_empty() {
+    let changes: Vec<String> = [
+        (!added.is_empty()).then(|| format!("pinned {:?}, which it did not pin yet", ids(&added))),
+        (!moved.is_empty()).then(|| {
+            format!(
+                "pinned {:?} again, as a manifest moved past its pin",
+                ids(&moved)
+            )
+        }),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if changes.is_empty() {
         return Ok(());
     }
-    write_held(&path, &file, run)?;
-    if !added.is_empty() {
-        eprintln!(
-            "warning: refreshed {}: pinned {:?}, which it did not pin yet",
-            path.display(),
-            ids(&added)
-        );
-    }
-    if !moved.is_empty() {
-        eprintln!(
-            "warning: refreshed {}: pinned {:?} again, as a manifest moved past its pin",
-            path.display(),
-            ids(&moved)
-        );
+    write_held(&path, &file, run, &changes.join("; "))?;
+    for change in changes {
+        eprintln!("warning: refreshed {}: {change}", path.display());
     }
     Ok(())
 }
@@ -379,7 +384,12 @@ pub(crate) fn absorb_member_locks(scope: &LockScope, run: &RunCache) -> Result<(
         };
         merged.push((own, outcome));
     }
-    write_held(&path, &lock, run)?;
+    write_held(
+        &path,
+        &lock,
+        run,
+        "the locks members hold of their own are merged into it",
+    )?;
     for (own, outcome) in merged {
         remove_if_present(own)?;
         eprintln!(
@@ -456,7 +466,7 @@ async fn refresh_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), Strin
     let reason = match read_lock_state(&path, run)? {
         LockState::Absent | LockState::Current(_) => return Ok(()),
         LockState::Migrated(lock) => {
-            write_held(&path, &lock, run)?;
+            write_held(&path, &lock, run, "it is migrated from an older wado")?;
             eprintln!(
                 "warning: refreshed {} (migrated from an older wado)",
                 path.display()
@@ -465,9 +475,11 @@ async fn refresh_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), Strin
         }
         LockState::Unreadable(reason) => reason,
     };
+    let change = format!("it is written afresh ({reason})");
+    lock_at_may_change(&path, &change)?;
     match resolve_lock(&LockScope::at(lock_dir.to_path_buf(), run)?).await {
         Ok(lock) => {
-            write_held(&path, &lock, run)?;
+            write_held(&path, &lock, run, &change)?;
             eprintln!("warning: refreshed {} ({reason})", path.display());
         }
         Err(e) => {

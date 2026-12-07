@@ -14,10 +14,11 @@ use std::fmt::Write as _;
 
 use indexmap::IndexMap;
 
-use crate::args::{self, CliExit};
+use crate::args::CliExit;
 use crate::build_dep::{Generators, locked_generators, pull_generator, resolve_build_dependencies};
 use crate::dep_component::pull_component;
 use crate::git::materialize_package;
+use crate::knobs::GraphKnobs;
 use crate::manifest::LockScope;
 use crate::update::{record_fetched, resolve_scope, scope_lock_pins};
 use wado_host::sync::joined;
@@ -25,7 +26,9 @@ use wado_lsp::host::discovery::{Disk, RootLock};
 use wado_manifest::{LockedPackage, Manifest};
 
 #[derive(Debug)]
-pub struct FetchOptions {}
+pub struct FetchOptions {
+    pub graph: GraphKnobs,
+}
 
 fn format_usage() -> String {
     let mut buf = String::new();
@@ -34,19 +37,13 @@ fn format_usage() -> String {
     writeln!(buf, "Download the project's registry dependencies.").unwrap();
     writeln!(buf).unwrap();
     writeln!(buf, "Options:").unwrap();
-    writeln!(buf, "  -h, --help  Show this help message").unwrap();
+    write!(buf, "{}", GraphKnobs::only_options_help()).unwrap();
     buf
 }
 
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<FetchOptions, CliExit> {
-    let usage = format_usage();
-    if let Some(arg) = args::next_arg(&mut parser)? {
-        return match arg {
-            lexopt::Arg::Long("help") | lexopt::Arg::Short('h') => Err(CliExit::help(usage)),
-            other => Err(args::unexpected_arg(other, &usage)),
-        };
-    }
-    Ok(FetchOptions {})
+    let graph = GraphKnobs::parse_only(&mut parser, &format_usage())?;
+    Ok(FetchOptions { graph })
 }
 
 pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {

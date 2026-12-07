@@ -632,7 +632,7 @@ wado build --locked                    # ERROR if lock file is stale
 primitive — see the [CLI-subcommands WEP](./wep-2026-02-22-cli-subcommands.md)
 Command Tiers.)
 
-`--locked` is intended for CI environments where reproducibility is critical. When `--locked` is specified, the build fails with an error if `wado.toml` has changed since the last `wado update`, rather than silently re-resolving.
+`--locked` is intended for CI environments where reproducibility is critical. When `--locked` is specified, the build fails wherever it would change the lock, rather than re-resolving: a requirement no pin satisfies, a package the lock does not pin yet, or a lock an older `wado` wrote. [The spec](./spec-packages.md#locked-and-offline-runs) states it with `--offline` and `--frozen`.
 
 A build detects staleness by solving the manifest against the lock's pins, not by a hash of `wado.toml`. A pin that still satisfies its requirement is kept; a requirement no pin satisfies is resolved again, and the lock records the result. A hash would say only that some table changed, while the solve says which pins no longer hold, so an edit that touches no requirement, such as reordering entries, re-resolves nothing.
 
@@ -984,9 +984,8 @@ This enables seamless local development while ensuring published packages are se
   reports "workspace resolution is not yet supported", and the compiler host
   skips such an entry, so a `use` of it is an unknown module. Whether members
   share one `wado.lock` at the workspace root is unchecked.
-- There is no `--locked`. The lock also records no `lib` for a package, so it
-  is not self-sufficient: a build still reads each dependency's `wado.toml` to
-  find its entry module.
+- The lock records no `lib` for a package, so it is not self-sufficient: a
+  build still reads each dependency's `wado.toml` to find its entry module.
 - The lock's `integrity` is recorded and never verified. `wado fetch` and a
   build pull a registry package or generator by its version tag, and nothing
   compares what arrives with the lock, so a tag moved to other content installs

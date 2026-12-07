@@ -367,10 +367,12 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         }
         Cmd::Update => {
             let opts = wado_cli::update::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::update::run(opts)).await
         }
         Cmd::Fetch => {
             let opts = wado_cli::fetch::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::fetch::run(opts)).await
         }
         Cmd::Clean => {
@@ -380,11 +382,13 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         Cmd::Build => {
             let opts = wado_cli::build::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::build::run(opts)).await
         }
         Cmd::Exe => {
             let opts = wado_cli::exe::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::exe::run(opts)).await
         }
         // Each subcommand's future is boxed, or this state machine inlines
@@ -393,26 +397,31 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         Cmd::Compile => {
             let opts = wado_cli::compile::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::compile::run(opts)).await
         }
         Cmd::Check => {
             let opts = wado_cli::check::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::check::run(opts)).await
         }
         Cmd::Run => {
             let opts = wado_cli::run::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::run::run(opts)).await
         }
         Cmd::Serve => {
             let opts = wado_cli::serve::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::serve::run(opts)).await
         }
         Cmd::Test => {
             let opts = wado_cli::test::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::test::run(opts)).await
         }
         Cmd::Format => {
@@ -421,6 +430,7 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         }
         Cmd::Doc => {
             let opts = wado_cli::doc::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::doc::run(opts)).await
         }
         Cmd::Spec => {
@@ -430,14 +440,17 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         Cmd::Dump => {
             let opts = wado_cli::dump::parse_args(parser)?;
             opts.host.install();
+            opts.graph.install();
             Box::pin(wado_cli::dump::run(opts)).await
         }
         Cmd::Lean => {
             let opts = wado_cli::lean::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::lean::run(opts)).await
         }
         Cmd::Wit => {
             let opts = wado_cli::wit::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::wit::run(opts)).await
         }
         Cmd::Syntax => {
@@ -450,10 +463,12 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
         }
         Cmd::Query => {
             let opts = wado_cli::query::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::query::run(opts)).await
         }
         Cmd::Publish => {
             let opts = wado_cli::publish::parse_args(parser)?;
+            opts.graph.install();
             Box::pin(wado_cli::publish::run(opts)).await
         }
         Cmd::Help => Box::pin(run_help(parser)).await,

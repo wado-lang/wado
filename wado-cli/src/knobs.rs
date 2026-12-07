@@ -1,6 +1,7 @@
 //! The knobs shared across subcommands, in `wado`'s own terms: [`CompileKnobs`]
-//! for what the compiler is told and [`HostKnobs`] for how the `wado` process
-//! itself runs. `wado_host::options` declares each option, and the runtime
+//! for what the compiler is told, [`HostKnobs`] for how the `wado` process
+//! itself runs, and [`GraphKnobs`] for what reading the dependency graph may
+//! change and reach. `wado_host::options` declares each option, and the runtime
 //! knobs along with them.
 
 use lexopt::Parser;
@@ -9,10 +10,12 @@ use wado_compiler::param_resolution::ParamInputs;
 use wado_compiler::pgo::{Cutoff, Percent};
 
 use crate::args::{self, CliExit, OptSpec};
+use crate::graph_access::set_graph_access;
 use crate::host_memory::{FreedMemory, set_freed_memory};
 
 pub use wado_host::options::{
-    CompileKnobOpt, HostKnobOpt, OptLevel, RuntimeKnobOpt, RuntimeKnobs, parse_opt_level_arg,
+    CompileKnobOpt, GraphKnobOpt, HostKnobOpt, OptLevel, RuntimeKnobOpt, RuntimeKnobs,
+    parse_opt_level_arg,
 };
 
 /// The cores this process may run on, one where the platform cannot say.
@@ -241,6 +244,61 @@ impl HostKnobs {
     /// Set the process up as the knobs say, before the subcommand runs.
     pub fn install(self) {
         set_freed_memory(self.freed_memory);
+    }
+}
+
+/// Every knob a subcommand that reads the dependency graph parses: whether the
+/// run may change `wado.lock`, and whether it may reach the network.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GraphKnobs {
+    pub locked: bool,
+    pub offline: bool,
+}
+
+impl GraphKnobs {
+    pub fn apply(&mut self, opt: GraphKnobOpt) {
+        match opt {
+            GraphKnobOpt::Locked => self.locked = true,
+            GraphKnobOpt::Offline => self.offline = true,
+            GraphKnobOpt::Frozen => {
+                self.locked = true;
+                self.offline = true;
+            }
+        }
+    }
+
+    /// Set the process up as the knobs say, before the subcommand runs.
+    pub fn install(self) {
+        set_graph_access(self.locked, self.offline);
+    }
+
+    /// The options of a subcommand that takes these knobs alone, rendered for
+    /// its help text.
+    #[must_use]
+    pub fn only_options_help() -> String {
+        args::OptsHelp::default()
+            .add(&[args::HELP_SPEC], |spec| *spec)
+            .add(GraphKnobOpt::ALL, |o| o.spec())
+            .render()
+    }
+
+    /// Parse the command line of a subcommand that takes these knobs alone.
+    ///
+    /// # Errors
+    ///
+    /// `--help`, or anything else the knobs are not.
+    pub fn parse_only(parser: &mut Parser, usage: &str) -> Result<Self, CliExit> {
+        let mut graph = Self::default();
+        while let Some(arg) = args::next_arg(parser)? {
+            if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+                graph.apply(g);
+            } else if args::match_opt(&arg, &[args::HELP_SPEC], |spec| *spec).is_some() {
+                return Err(CliExit::help(usage.to_string()));
+            } else {
+                return Err(args::unexpected_arg(arg, usage));
+            }
+        }
+        Ok(graph)
     }
 }
 

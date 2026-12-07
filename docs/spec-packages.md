@@ -813,6 +813,24 @@ says, and a member's lock is merged into that; until then it is left in place.
 A member's lock whose content is
 not a lock pins nothing to merge, and is removed all the same.
 
+### Locked and Offline Runs
+
+Every command that reads the dependency graph takes three flags: `wado update`,
+`wado fetch`, `wado publish`, and each command that compiles or analyzes a
+program.
+
+- `--locked` fails where the run would change the lock: a pin to add or move, a
+  lock to migrate, merge or write afresh, or, under `wado update`, a resolution
+  that differs from the lock. The lock is left as it was.
+- `--offline` fails where the run would reach the network: a registry, a git
+  remote, or a remote file. What the lock pins and the cache holds is read as
+  usual.
+- `--frozen` is `--locked` and `--offline` together.
+
+A run that needs neither succeeds under both, so `--frozen` in CI says that
+the committed lock and a warm cache build the package. `wado publish` uploads,
+so it takes `--offline` only with `--dry-run`.
+
 ## Workspaces
 
 A workspace is a set of packages developed together. It is not a package itself:

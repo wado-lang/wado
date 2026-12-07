@@ -19,11 +19,12 @@ use wado_manifest::{DependencySource, GitTagInfo, MANIFEST_FILENAME, Manifest, P
 
 use crate::cache::{hold, root};
 use crate::discover::checkout_root;
+use crate::graph_access::network_may_be_reached;
 use crate::registry::parse_version_tag;
 
 /// List a repository's semver tags via `git ls-remote --tags`.
 pub fn list_tags(url: &str) -> Result<Vec<GitTagInfo>, ProviderError> {
-    let out = run_git(None, &["ls-remote", "--tags", url])?;
+    let out = run_git_remote(url, None, &["ls-remote", "--tags", url])?;
     // Prefer an annotated tag's peeled (`^{}`) commit over the tag object.
     let mut by_name: BTreeMap<String, String> = BTreeMap::new();
     for line in out.lines() {
@@ -56,7 +57,7 @@ pub fn resolve_ref(url: &str, git_ref: &str) -> Result<String, ProviderError> {
     if is_full_sha(git_ref) {
         return Ok(git_ref.to_ascii_lowercase());
     }
-    let out = run_git(None, &["ls-remote", url, git_ref])?;
+    let out = run_git_remote(url, None, &["ls-remote", url, git_ref])?;
     if let Some((sha, _)) = out.lines().next().and_then(|l| l.split_once('\t')) {
         return Ok(sha.to_string());
     }
@@ -81,7 +82,7 @@ fn expand_commit(url: &str, abbreviated: &str) -> Result<String, ProviderError> 
     let full = if let Ok(full) = parse() {
         full
     } else {
-        run_git(Some(&repo), &["fetch", "--tags", "--force", "origin"])?;
+        run_git_remote(url, Some(&repo), &["fetch", "--tags", "--force", "origin"])?;
         parse().map_err(|_| ProviderError::NotFound {
             source: format!("{url}#{abbreviated}"),
             message: "no commit of the repository begins so".to_string(),
@@ -439,7 +440,8 @@ fn check_out_if_submodule(dir: &Path) -> Result<(), ProviderError> {
 /// and the package's missing marker brings the walk back to finish it.
 fn submodule_update(cwd: &Path, args: &[&str]) -> Result<String, ProviderError> {
     let init = ["-c", LONG_PATHS, "submodule", "update", "--init", "--force"];
-    run_git(Some(cwd), &[&init[..], args].concat())
+    let remote = format!("a submodule of {}", cwd.display());
+    run_git_remote(&remote, Some(cwd), &[&init[..], args].concat())
 }
 
 /// Rebuild the worktree from scratch at `sha`: clear any partial leftover and
@@ -491,7 +493,7 @@ fn ensure_repo(url: &str, repo: &Path) -> Result<(), ProviderError> {
     if let Some(parent) = repo.parent() {
         fs::create_dir_all(parent).map_err(|e| io_err(parent, &e))?;
     }
-    run_git(None, &["clone", url, &repo.to_string_lossy()])?;
+    run_git_remote(url, None, &["clone", url, &repo.to_string_lossy()])?;
     let exclude = repo.join(".git").join("info").join("exclude");
     if let Ok(text) = fs::read_to_string(&exclude)
         && !text.lines().any(|l| l.trim() == ".worktrees/")
@@ -508,6 +510,7 @@ fn ensure_commit(url: &str, repo: &Path, sha: &str) -> Result<(), ProviderError>
     if commit_present(repo, sha) {
         return Ok(());
     }
+    may_reach(url)?;
     if run_git(Some(repo), &["fetch", "--depth", "1", "origin", sha]).is_ok()
         && commit_present(repo, sha)
     {
@@ -617,6 +620,24 @@ pub(crate) fn ignores(path: &Path) -> Result<bool, String> {
             String::from_utf8_lossy(&output.stderr).trim()
         )),
     }
+}
+
+/// [`run_git`] for a command that reaches `remote` over the network.
+fn run_git_remote(
+    remote: &str,
+    cwd: Option<&Path>,
+    args: &[&str],
+) -> Result<String, ProviderError> {
+    may_reach(remote)?;
+    run_git(cwd, args)
+}
+
+/// Allow reaching `remote` over the network.
+fn may_reach(remote: &str) -> Result<(), ProviderError> {
+    network_may_be_reached(remote).map_err(|message| ProviderError::NetworkError {
+        url: remote.to_string(),
+        message,
+    })
 }
 
 /// Run `git`, returning stdout on success. A missing `git` binary or a non-zero

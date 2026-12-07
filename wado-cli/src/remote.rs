@@ -30,6 +30,7 @@ use wado_lsp::host::discovery::{Disk, PackageFiles, lock_dir};
 use wado_manifest::{LOCK_FILENAME, LockFile, LockFileError, LockedRemote};
 
 use crate::cache;
+use crate::graph_access::{lock_may_change, network_may_be_reached};
 use crate::manifest::{LockFileHeld, hold_lock_file};
 use crate::run_cache::RunCache;
 
@@ -168,6 +169,7 @@ async fn get(url: String, range: Option<Range<u64>>) -> Result<Fetched, SourceEr
         url: url.clone(),
         message,
     };
+    network_may_be_reached(&url).map_err(network)?;
     let task = {
         let url = url.clone();
         let range = range.clone();
@@ -605,13 +607,15 @@ fn record_pin(
     actual: Integrity,
     run: &RunCache,
 ) -> Result<(), SourceError> {
+    let path = root.join(LOCK_FILENAME);
+    lock_may_change(&format!("pinning {url}, which it does not pin yet"))
+        .map_err(|message| lock_error(root, message))?;
     let mut lock_file = lock_file.unwrap_or_default();
     lock_file.remotes.push(LockedRemote {
         url: url.to_string(),
         extent,
         integrity: actual.to_string(),
     });
-    let path = root.join(LOCK_FILENAME);
     let text = lock_file.to_toml();
     write_atomic(&path, text.as_bytes()).map_err(|e| lock_error(root, e.to_string()))?;
     run.observe_written(&path, text.as_bytes());

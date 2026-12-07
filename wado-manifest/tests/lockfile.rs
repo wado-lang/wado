@@ -165,7 +165,13 @@ fn roundtrip_preserves_data() {
 fn empty_lock() {
     let lock: LockFile = "".parse().unwrap();
     assert!(lock.packages.is_empty());
-    assert!(lock.to_toml().parse::<LockFile>().unwrap().packages.is_empty());
+    assert!(
+        lock.to_toml()
+            .parse::<LockFile>()
+            .unwrap()
+            .packages
+            .is_empty()
+    );
 }
 
 #[test]

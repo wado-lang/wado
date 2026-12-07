@@ -16,6 +16,7 @@ use wado_lsp::host::discovery::Disk;
 use crate::args::{self, CliExit};
 use crate::compile::{Settled, build_load, load_nearest_manifest};
 use crate::compiler_host::FilesystemCompilerHost;
+use crate::knobs::{GraphKnobOpt, GraphKnobs};
 use crate::marl;
 use crate::search::{self, Query};
 
@@ -39,6 +40,7 @@ pub struct DocOptions {
     pub all: bool,
     /// List the items matching this query instead of rendering pages.
     pub search: Option<String>,
+    pub graph: GraphKnobs,
 }
 
 #[derive(Clone, Copy)]
@@ -140,7 +142,15 @@ fn format_usage() -> String {
     writeln!(buf, "  json       JSON document model (machine-readable)").unwrap();
     writeln!(buf).unwrap();
     writeln!(buf, "Options:").unwrap();
-    write!(buf, "{}", args::format_opts_help(Opt::ALL, |o| o.spec())).unwrap();
+    write!(
+        buf,
+        "{}",
+        args::OptsHelp::default()
+            .add(Opt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
+            .render()
+    )
+    .unwrap();
     buf
 }
 
@@ -153,9 +163,12 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<DocOptions, CliExit> {
     let mut all = false;
     let mut search: Option<String> = None;
     let mut format_given = false;
+    let mut graph = GraphKnobs::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
-        if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
+        if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
+        } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
             match opt {
                 Opt::Format => {
                     format_given = true;
@@ -201,6 +214,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<DocOptions, CliExit> {
             output,
             all,
             search,
+            graph,
         });
     }
 
@@ -230,6 +244,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<DocOptions, CliExit> {
         output,
         all,
         search,
+        graph,
     })
 }
 
@@ -1058,6 +1073,7 @@ mod format_contract_tests {
             output: None,
             all: false,
             search: None,
+            graph: GraphKnobs::default(),
         };
         let out = render_combined(&docs, opts.title.as_deref(), "markdown", &opts);
         assert_marl_stable(&out, "markdown combined");

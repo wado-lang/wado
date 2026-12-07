@@ -467,8 +467,7 @@ deps = ["registry+https://wa.dev/tools:utils@0.5.1"]
 
     #[test]
     fn a_version_header_is_migrated_away() {
-        let (lock, migrated) =
-            LockFile::parse_migrating("version = 99\n").unwrap();
+        let (lock, migrated) = LockFile::parse_migrating("version = 99\n").unwrap();
         assert!(migrated);
         assert!(!lock.to_toml().contains("version"));
     }

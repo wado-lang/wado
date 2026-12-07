@@ -29,10 +29,10 @@ use crate::guest::create_config;
 use crate::guest::run_config;
 use crate::guest::{GuestState, fuel_spent, host_linker, new_store};
 use crate::options::{
-    CliExit, CompileKnobOpt, DirGrants, HELP_SPEC, HostKnobOpt, LogLevel, NO_DIR_SPEC, OptLevel,
-    OptSpec, OptsHelp, ParamOpt, ProfileMode, RuntimeKnobOpt, RuntimeKnobs, match_opt, next_arg,
-    parse_log_level_arg, parse_opt_level_arg, parse_profile, require_string, require_value,
-    unexpected_arg,
+    CliExit, CompileKnobOpt, DirGrants, GraphKnobOpt, HELP_SPEC, HostKnobOpt, LogLevel,
+    NO_DIR_SPEC, OptLevel, OptSpec, OptsHelp, ParamOpt, ProfileMode, RuntimeKnobOpt, RuntimeKnobs,
+    match_opt, next_arg, parse_log_level_arg, parse_opt_level_arg, parse_profile, require_string,
+    require_value, unexpected_arg,
 };
 use crate::path_search::find_program;
 use crate::process_host::ProcessGrant;
@@ -116,6 +116,7 @@ pub enum CompileOpt {
     Knob(CompileKnobOpt),
     Param(ParamOpt),
     Host(HostKnobOpt),
+    Graph(GraphKnobOpt),
 }
 
 impl CompileOpt {
@@ -124,6 +125,7 @@ impl CompileOpt {
             Self::Knob(knob) => knob.spec(),
             Self::Param(param) => param.spec(),
             Self::Host(host) => host.spec(),
+            Self::Graph(graph) => graph.spec(),
         }
     }
 }
@@ -138,6 +140,7 @@ pub fn run_options_help(extra: &[OptSpec]) -> String {
         .add(RUN_KNOBS, |o| o.spec())
         .add(RuntimeKnobOpt::ALL, |o| o.spec())
         .add(HostKnobOpt::ALL, |o| o.spec())
+        .add(GraphKnobOpt::ALL, |o| o.spec())
         .add(ParamOpt::ALL, |o| o.spec())
         .render()
 }
@@ -203,6 +206,7 @@ pub fn parse_run_command(
         let matched = match_opt(&arg, RUN_KNOBS, |k| k.spec())
             .map(CompileOpt::Knob)
             .or_else(|| match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()).map(CompileOpt::Host))
+            .or_else(|| match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()).map(CompileOpt::Graph))
             .or_else(|| match_opt(&arg, ParamOpt::ALL, |p| p.spec()).map(CompileOpt::Param));
         if let Some(opt) = matched {
             compile(opt, parser)?;
