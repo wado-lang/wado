@@ -28,8 +28,10 @@ use wado_lsp::host::discovery::{
     relative_path, take_needs,
 };
 use wado_manifest::cache::digest_component_relative;
-use wado_manifest::dependency::{git_package_version, registry_lock_id};
-use wado_manifest::{LockedPackage, Manifest, Solution, check_git_directory, registry_url};
+use wado_manifest::dependency::{git_lock_id, git_package_version, registry_lock_id};
+use wado_manifest::{
+    LockedGit, LockedPackage, LockedSource, Manifest, Solution, check_git_directory, registry_url,
+};
 
 use crate::cache::component_dir;
 use crate::fetch::split_registry_id;
@@ -317,27 +319,88 @@ async fn pull_inline(dep: &InlineDep, lock: &RootLock) -> Result<String, String>
 /// `uses`. Unlike an inline registry component, a git dependency is *source*:
 /// its materialized worktree entry compiles into the consumer.
 ///
-/// Each is pinned by an exact `ref` (an inline source has no lock to resolve a
-/// `version` range). The ref is resolved to a commit and the worktree
+/// Each names an exact `ref`. The commit `lock` pins for it is kept while it
+/// records that `ref`; otherwise the ref is resolved to a commit afresh. In a
+/// package, the build takes the pin for the lock to record. The worktree is
 /// materialized under the Wado root; on [`Acquisition::Analysis`] a failure
 /// leaves the clause unresolved, with the reason.
 pub async fn resolve_inline_git_dependencies(
     uses: &[&UseDecl],
     manifest: Option<&Manifest>,
+    lock: &RootLock,
     tier: Acquisition,
 ) -> Result<Resolution, String> {
     let mut out = Resolution::default();
     for dep in collect_inline_git(uses, manifest)? {
-        let key = dep.name.clone();
-        let entry = joined(
-            tokio::task::spawn_blocking(move || {
-                resolve_inline_git(&key, &dep.url, &dep.git_ref, dep.directory.as_deref())
-            })
-            .await,
-        );
+        let entry = take_inline_git(&dep, lock).await;
         out.add(tier, dep.name, entry)?;
     }
     Ok(out)
+}
+
+/// Take the pin of the package `dep` names, and materialize its entry.
+async fn take_inline_git(dep: &InlineGit, lock: &RootLock) -> Result<String, String> {
+    let id = git_lock_id(&dep.url, dep.directory.as_deref());
+    let kept = lock.pinned().into_iter().find(|pin| {
+        pin.id == id
+            && pin
+                .git()
+                .is_some_and(|git| git.git_ref.as_deref() == Some(dep.git_ref.as_str()))
+    });
+    let pin = if let Some(pin) = kept {
+        pin
+    } else {
+        let (url, git_ref, directory) =
+            (dep.url.clone(), dep.git_ref.clone(), dep.directory.clone());
+        joined(
+            tokio::task::spawn_blocking(move || inline_git_pin(id, &url, &git_ref, directory))
+                .await,
+        )?
+    };
+    if lock.dir().is_some() {
+        lock.take(vec![pin.clone()])?;
+    }
+    let (key, url) = (dep.name.clone(), dep.url.clone());
+    joined(
+        tokio::task::spawn_blocking(move || {
+            let git = pin.git().expect("an inline git source pins a commit");
+            materialize_entry(
+                &key,
+                &url,
+                &pin.version,
+                &git.commit,
+                git.directory.as_deref(),
+            )
+            .map_err(|e| e.to_string())
+        })
+        .await,
+    )
+}
+
+/// The pin of package `id`, at `directory` of the repository at `url`, at the
+/// commit `git_ref` names now.
+fn inline_git_pin(
+    id: String,
+    url: &str,
+    git_ref: &str,
+    directory: Option<String>,
+) -> Result<LockedPackage, String> {
+    let sha = resolve_ref(url, git_ref).map_err(|e| e.to_string())?;
+    let manifest = fetch_manifest(url, &sha, directory.as_deref()).map_err(|e| e.to_string())?;
+    let version = git_package_version(&manifest, url, &sha).map_err(|e| e.to_string())?;
+    Ok(LockedPackage {
+        undeclared: true,
+        ..LockedPackage::new(
+            id,
+            version.to_string(),
+            LockedSource::Git(LockedGit {
+                url: url.to_string(),
+                commit: sha,
+                git_ref: Some(git_ref.to_string()),
+                directory,
+            }),
+        )
+    })
 }
 
 /// One inline `use … from "<name>" with { path }` clause.
@@ -451,20 +514,6 @@ fn collect_inline_git(
         });
     }
     Ok(out)
-}
-
-/// Resolve an inline git dependency to its absolute entry `.wado` path, at the
-/// version a manifest's ref to the same commit locks.
-fn resolve_inline_git(
-    key: &str,
-    url: &str,
-    git_ref: &str,
-    directory: Option<&str>,
-) -> Result<String, String> {
-    let sha = resolve_ref(url, git_ref).map_err(|e| e.to_string())?;
-    let manifest = fetch_manifest(url, &sha, directory).map_err(|e| e.to_string())?;
-    let version = git_package_version(&manifest, url, &sha).map_err(|e| e.to_string())?;
-    materialize_entry(key, url, &version.to_string(), &sha, directory).map_err(|e| e.to_string())
 }
 
 /// An inline registry component source declared on a `use … from` clause.

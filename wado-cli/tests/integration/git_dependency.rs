@@ -972,6 +972,46 @@ fn a_generators_inline_source_is_acquired() {
     run_greeting(root, &app);
 }
 
+/// An inline git source is pinned by the lock, marked `undeclared`: a build
+/// keeps the commit it pins until `wado update`, as for a `[dependencies]`
+/// entry.
+#[test]
+fn an_inline_git_source_is_pinned_by_the_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let greet_url = greet_repository(root, "hello from greet");
+    let app = root.join("app");
+    write_app(
+        &app,
+        "",
+        &format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ hello }} from \"lib:greet\" with {{ git: \"{greet_url}\", ref: \"main\" }};\n\n\
+             export fn run() with Stdout {{\n    println(hello());\n}}\n"
+        ),
+    );
+    let wado = |args: &[&str]| {
+        wado_in(&app)
+            .env("WADO_ROOT", root.join("wado-cache"))
+            .args(args)
+            .assert()
+            .success()
+    };
+    wado(&["run", "src/main.wado"]).stdout(predicate::str::contains("hello from greet"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    let pin = lock
+        .split("[[package]]")
+        .find(|entry| entry.contains(&format!("id = \"{}\"", git_lock_id(&greet_url, None))))
+        .unwrap_or_else(|| panic!("no pin of greet:\n{lock}"));
+    assert!(pin.contains("undeclared = true"), "{lock}");
+    assert!(pin.contains("ref = \"main\""), "{lock}");
+
+    commit_greeting(&root.join("greet"), "hello from a later greet");
+    wado(&["run", "src/main.wado"]).stdout(predicate::str::contains("hello from greet"));
+    wado(&["update"]);
+    wado(&["run", "src/main.wado"]).stdout(predicate::str::contains("hello from a later greet"));
+}
+
 /// A generator whose one output's `greeting` says what the `hello` its
 /// `import` brings in does.
 fn greeting_generator(import: &str) -> String {
@@ -1785,8 +1825,8 @@ fn inline_git_source_in_a_package_member_after_a_data_section() {
         .success();
 }
 
-/// Two members naming one inline git specifier at two refs bind it to two
-/// packages, which one package check cannot load both of.
+/// Two members naming one inline git specifier at two refs take two commits of
+/// one package, which one build cannot take both of.
 #[test]
 fn inline_git_specifier_at_two_refs_across_members_is_an_error() {
     let tmp = tempfile::tempdir().unwrap();
@@ -1843,7 +1883,5 @@ fn inline_git_specifier_at_two_refs_across_members_is_an_error() {
         .arg("check")
         .assert()
         .failure()
-        .stderr(predicate::str::contains(
-            "dependency \"greet\" names two sources",
-        ));
+        .stderr(predicate::str::contains("one build takes one version"));
 }

@@ -746,7 +746,7 @@ async fn inline_index(
     }
     index.unresolved.extend(components.unresolved);
     // A git source is source: its materialized entry compiles in.
-    let git = resolve_inline_git_dependencies(&uses, manifest, tier).await?;
+    let git = resolve_inline_git_dependencies(&uses, manifest, lock, tier).await?;
     for (name, path) in git.resolved {
         let entry = PathBuf::from(path);
         bind_once(&mut index.resolved, name, dependency_key(&entry, base_path))?;

@@ -779,7 +779,7 @@ a URL.
 A build reads one lock, its root package's, and it pins every package the
 build reaches. A dependency's own lock is never read. Some packages are out of
 its reach: a package a `use` reaches by a relative path that no manifest
-declares, or one an inline git source names. Where the lock does not pin a
+declares, or one an inline source names. Where the lock does not pin a
 package's git or registry dependency, the build resolves every package the
 lock pins for, as `wado update` would, and with them that package, its
 dev-dependencies aside, where it is none of them. So the one version it locks
@@ -806,11 +806,12 @@ resolves that package afresh, replaces the pin, and warns. A `ref` keeps the
 commit the lock pins until `wado update`, while the manifest declares the `ref`
 the lock records. A different `ref`, a commit spelled out included, pins
 nothing: the build takes the commit it names, as it does for a pin a `version`
-requirement has moved past. A build in no package has no lock to add them to, and warns
+requirement has moved past. An inline git source's `ref` keeps the commit the
+lock pins the same way. A build in no package has no lock to add them to, and warns
 that it resolved them afresh.
 
-A pin taken for a package out of the lock's reach, for an inline registry
-source, or for a generator only such a package declares, is marked
+A pin taken for a package out of the lock's reach, for an inline source, or
+for a generator only such a package declares, is marked
 `undeclared`, unless a manifest of the lock's scope reaches that package too.
 A resolution of every package the lock pins for, which a build runs as above
 and `wado fetch` runs always, drops each other pin it does not reach, and
