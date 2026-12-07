@@ -55,15 +55,14 @@ section shows by how much. No row uses a profile: `-f no-pgo` for Wado, whose
 effect the section [Wado with a profile](#wado-with-a-profile) shows.
 
 The LinearArray row is the Wado program with each `List` of numbers made a
-`LinearArray`, which lives in linear memory, its index checks included. It
-changes what `LinearArray` lacks besides: with no `push`, fannkuch fills its
-first array by index, and with no swap by tuple assignment, it swaps through a
-temporary, two changes its section times on a `List`. A linear array holds
-numbers only, so data that is not numbers becomes numbers: the interpreter's
-program of `variant`s becomes two arrays, one of opcodes and one of arguments,
-the fields of C's `Instr`. For the interpreter, the gap between the two Wado
-rows on one engine holds that change of dispatch, which its section separates. N-body and
-binary-trees have no such row: N-body's bodies are structs, and binary-trees
+`LinearArray`, which lives in linear memory, its index checks included. Where
+the program uses what `LinearArray` lacks, that changes too: fannkuch fills its
+first array by index, there being no `push`, and swaps through a temporary,
+there being no swap by tuple assignment; its section times both on a `List`. A
+linear array holds numbers only, so data that is not numbers becomes numbers:
+the interpreter's program of `variant`s becomes two arrays, one of opcodes and
+one of arguments, the fields of C's `Instr`, a change of dispatch its section
+separates. N-body and binary-trees have no such row: N-body's bodies are structs, and binary-trees
 measures the allocator itself.
 
 Every wasmtime row runs on the `wasmtime` CLI, the version Wado embeds, under one
