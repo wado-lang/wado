@@ -80,7 +80,7 @@ static double energy(const Body *b) {
     return e;
 }
 
-static double simulate(int steps) {
+BENCH_FN static double simulate(int steps) {
     Body b[BODIES];
     init(b);
     for (int s = 0; s < steps; s++) advance(b, 0.01);

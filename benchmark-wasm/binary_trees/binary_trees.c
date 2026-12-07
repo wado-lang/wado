@@ -41,7 +41,7 @@ static long tree_nodes(int depth) {
 }
 
 // Every node allocated, counted by walking the trees.
-static long binary_trees(int max_depth) {
+BENCH_FN static long binary_trees(int max_depth) {
     const int min_depth = 4;
     long total = tree_nodes(max_depth + 1);
     Node *long_lived = create(max_depth);

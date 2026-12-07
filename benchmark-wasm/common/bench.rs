@@ -27,13 +27,21 @@ fn report(work_per_iter: f64, unit: &str, n: u128, elapsed_ns: u128) {
     println!("  {rate:.2} {prefix}{unit}/s   ({per_ms:.3} ms/iter, {n} iter)");
 }
 
+// Each iteration is one call that is never inlined into the timing loop, as in
+// the C and Wado programs: a body inlined into a loop that runs once stays in
+// V8's baseline tier, which measures the harness rather than the body.
+#[inline(never)]
+fn call<T>(f: &mut impl FnMut() -> T) -> T {
+    f()
+}
+
 pub fn run<T>(work_per_iter: f64, unit: &str, mut f: impl FnMut() -> T) -> T {
-    let mut result = black_box(f());
+    let mut result = black_box(call(&mut f));
     let mut n: u128 = 1;
     loop {
         let start = Instant::now();
         for _ in 0..n {
-            result = black_box(f());
+            result = black_box(call(&mut f));
         }
         let elapsed = start.elapsed().as_nanos();
         let next = next_iters(n, elapsed);
