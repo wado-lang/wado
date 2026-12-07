@@ -26,8 +26,8 @@ theorem init_yields (F : Nat) (hF : 256 < F) : Yields F init () := by
     Builtin.array_len, pure_bind]
   exact Yields.bind (TranslatedCrc32.table_yields F hF _) (Yields.pure _ _ _)
 
-/-- Dropping a block the heap owns, or the null one, frees it and keeps every
-other. -/
+/-- Dropping a block the heap owns, or the null one, keeps `Heap` and every
+other block. -/
 theorem drop_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F P B : Nat)
     (h : Heap bs bins fr mem) (ho : Owns mem P B) :
     ∃ mem' bs' bins', «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
@@ -521,8 +521,8 @@ theorem loop_done {σ : Type} (s : σ) (mem : Mem) (F : Nat) (hF : 0 < F) :
   loop_exits (H := fun _ => True) s _ (fun _ => s) 0 F s rfl hF (fun _ h => absurd h (Nat.not_lt_zero _))
     (Yields.pure _ _ _) mem trivial
 
-/-- Dropping the output's block and the input's, or the input's alone, frees
-them. -/
+/-- Dropping the output's block and the input's, or the input's alone,
+returns. -/
 theorem drops {α : Type} {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (v : α) (mem : Mem) (F P B Q C : Nat)
     (h : Heap bs bins fr mem) (hP : Owns mem P B) (hQ : Owns mem Q C) (hPQ : (Q, C) ∈ mem.blocks → Q ≠ P) :
     (∃ mem', («core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»

@@ -461,7 +461,7 @@ def Done (data : ByteArray) (Pi mi Q : Nat) (o : Output) (base s mx : Nat) (R : 
 @[simp] theorem codesAt_moved (Q : Nat) : (codesAt Q).«$moved» = false := rfl
 @[simp] theorem codesAt_block_moved (Q : Nat) : (codesAt Q).block.«$moved» = false := rfl
 
-/-- Dropping the table block frees it and keeps the output. -/
+/-- Dropping the table block keeps the output in a block of the heap. -/
 theorem drop_reaches {X : Type} (v : X) {base s Pi mi Q : Nat} {Fr : Mem → Prop} {bytes : Arr} {out : ByteArray}
     {F : Nat} (hFr : Supported Fr [(Pi, mi)]) (hPQ : Pi ≠ Q) :
     Reaches F (do «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop» (codesAt Q).block; pure v)
@@ -475,7 +475,7 @@ theorem drop_reaches {X : Type} (v : X) {base s Pi mi Q : Nat} {Fr : Mem → Pro
 section
 variable {input : Input} {data : ByteArray} {Pi mi Q : Nat} {o : Output} {base s mx w F : Nat}
 
-/-- An error leaves the loop once the table block is freed. -/
+/-- An error leaves the loop once the table block is dropped. -/
 theorem exit_err (L : Loop input data Pi mi Q o base s mx w F) {R : Except Error (Unit × Zlib.State)}
     {N : Output × St × RI → Mem → Prop} (st' : St) (bytes : Arr) (out : ByteArray) (e : «core:zlib/ZlibError»)
     (he : ErrOk R s mx e) :
@@ -840,7 +840,8 @@ end
 
 /-- What `inflate_raw_ex` returns for the spec's run `R` of the blocks from
 byte `start`: the bytes it read and the output where the spec ends, within
-`max`; or an error `ErrOk` allows. The table block is freed either way. -/
+`max`; or an error `ErrOk` allows. Either way the output and the input stay
+in blocks of the heap. -/
 def RawPost (data : ByteArray) (Pi mi : Nat) (o : Output) (base s mx start : Nat)
     (R : Except Error (Unit × Zlib.State)) : RI × Output → Mem → Prop
   | (.Ok k, o'), mem => ∃ pos out bytes, R = .ok ((), ⟨pos, out⟩) ∧ pos ≤ data.size * 8 ∧ s + out.size ≤ mx ∧

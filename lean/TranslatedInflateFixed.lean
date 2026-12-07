@@ -58,48 +58,24 @@ theorem fixed_eq (self : State) :
       self := { self with distbits := result2.snd.fst }
       return ((), self)) := rfl
 
-/-- `la` with the length `v` at the `k` symbols from `a`. -/
-def fillArr (la : Array UInt16) (a k : Nat) (v : UInt16) : Array UInt16 :=
-  (List.range k).foldl (fun x j => x.set! (a + j) v) la
-
-theorem fillArr_size (la : Array UInt16) (a k : Nat) (v : UInt16) : (fillArr la a k v).size = la.size := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp only [fillArr, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      Array.size_set!] at ih ⊢; exact ih
-
 theorem fill_yields (st : State) (la : Array UInt16) (hl : st.lens = { repr := la, used := Int32.ofNat 320 })
     (hla : la.size = 320) (a k : Nat) (v : UInt16) (hi : Int32) (hhi : hi = Int32.ofNat (a + k)) (hak : a + k ≤ 320)
     (F : Nat) (hF : k < F) (H : Mem → Prop) :
     Yields F (Wado.loop (st, Int32.ofNat a) (fillPass hi v))
-      (0, ({ st with lens := { repr := fillArr la a k v, used := Int32.ofNat 320 } }, Int32.ofNat (a + k))) H := by
+      (0, ({ st with lens := { repr := fillL la a v k, used := Int32.ofNat 320 } }, Int32.ofNat (a + k))) H := by
   subst hhi
-  refine loop_yields _ _ (fun i => ({ st with lens := { repr := fillArr la a i v, used := Int32.ofNat 320 } },
+  refine loop_yields _ _ (fun i => ({ st with lens := { repr := fillL la a v i, used := Int32.ofNat 320 } },
     Int32.ofNat (a + i))) k F ?_ hF ?_ ?_
-  · simp only [fillArr, List.range_zero, List.foldl_nil, Nat.add_zero, ← hl]
+  · simp only [fillL_zero, Nat.add_zero, ← hl]
   · intro i hi
     simp only [fillPass, i32_lt (a + i) (a + k) (by omega) (by omega), show a + i < a + k by omega, decide_true,
       Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-    refine Yields.bind (set_yields _ 320 (by rw [fillArr_size, hla]) (by decide) (a + i) F (by omega) v H) ?_
+    refine Yields.bind (set_yields _ 320 (by rw [fillL_size, hla]) (by decide) (a + i) F (by omega) v H) ?_
     apply Yields.pure_of_eq
-    simp only [i32_lit, i32_add, fillArr, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      Nat.add_assoc]
+    simp only [i32_lit, i32_add, fillL_succ, Nat.add_assoc]
   · simp only [fillPass, i32_lt (a + k) (a + k) (by omega) (by omega), Nat.lt_irrefl, decide_false, Bool.not_false,
       ↓reduceIte]
     exact Yields.pure _ _ _
-
-theorem fillArr_get (la : Array UInt16) (a' k : Nat) (v : UInt16) (s : Nat) (hs : s < la.size) :
-    (fillArr la a' k v)[s]! = if a' ≤ s ∧ s < a' + k then v else la[s]! := by
-  induction k with
-  | zero => simp only [fillArr, List.range_zero, List.foldl_nil]; split <;> first | rfl | omega
-  | succ k ih =>
-    have e : fillArr la a' (k + 1) v = (fillArr la a' k v).set! (a' + k) v := by
-      simp only [fillArr, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    rw [e, set!_get! _ _ _ _ (by rw [fillArr_size]; exact hs), ih]
-    by_cases h : a' + k = s
-    · simp only [h, ↓reduceIte]; split <;> first | rfl | omega
-    · simp only [h, ↓reduceIte]
-      split <;> split <;> first | rfl | omega
 
 theorem cntOf_congr (la lb : Array UInt16) (off i : Nat) (h : ∀ s, s < i → la[off + s]! = lb[off + s]!) :
     cntOf la off i = cntOf lb off i := by
@@ -117,16 +93,16 @@ def distA : Array UInt16 := Array.replicate 32 5
 
 /-- The lengths once the four literal/length loops have run. -/
 def litLa (la0 : Array UInt16) : Array UInt16 :=
-  fillArr (fillArr (fillArr (fillArr la0 0 144 8) 144 112 9) 256 24 7) 280 8 8
+  fillL (fillL (fillL (fillL la0 0 8 144) 144 9 112) 256 7 24) 280 8 8
 
 /-- The lengths once the distance loop has run too. -/
-def distLa (la0 : Array UInt16) : Array UInt16 := fillArr (litLa la0) 0 32 5
+def distLa (la0 : Array UInt16) : Array UInt16 := fillL (litLa la0) 0 5 32
 
 theorem litLa_size (la0 : Array UInt16) : (litLa la0).size = la0.size := by
-  simp only [litLa, fillArr_size]
+  simp only [litLa, fillL_size]
 
 theorem distLa_size (la0 : Array UInt16) : (distLa la0).size = la0.size := by
-  simp only [distLa, fillArr_size, litLa_size]
+  simp only [distLa, fillL_size, litLa_size]
 
 theorem fixA_get (s : Nat) (hs : s < 288) : fixA[s]! = fixU s := by
   rw [getElem!_pos fixA s (by simp [fixA]; omega)]
@@ -135,8 +111,8 @@ theorem fixA_get (s : Nat) (hs : s < 288) : fixA[s]! = fixU s := by
 theorem litLa_get (la0 : Array UInt16) (hla : la0.size = 320) (s : Nat) (hs : s < 288) :
     (litLa la0)[0 + s]! = fixA[0 + s]! := by
   rw [Nat.zero_add, fixA_get s hs, litLa]
-  repeat rw [fillArr_get _ _ _ _ _ (by simp only [fillArr_size]; omega)]
-  rw [fillArr_get la0 0 144 8 s (by omega)]
+  repeat rw [fillL_get _ _ _ _ (by simp only [fillL_size]; omega)]
+  rw [fillL_get la0 0 8 s (by omega) 144]
   simp only [fixU]
   by_cases h1 : s < 144
   · simp only [show ¬(280 ≤ s ∧ s < 280 + 8) by omega, show ¬(256 ≤ s ∧ s < 256 + 24) by omega,
@@ -151,7 +127,7 @@ theorem litLa_get (la0 : Array UInt16) (hla : la0.size = 320) (s : Nat) (hs : s 
 
 theorem distLa_get (la0 : Array UInt16) (hla : la0.size = 320) (s : Nat) (hs : s < 32) :
     (distLa la0)[0 + s]! = distA[0 + s]! := by
-  rw [Nat.zero_add, distLa, fillArr_get _ _ _ _ _ (by simp only [litLa_size]; omega)]
+  rw [Nat.zero_add, distLa, fillL_get _ _ _ _ (by simp only [litLa_size]; omega)]
   simp only [show 0 ≤ s ∧ s < 0 + 32 by omega, and_self, ↓reduceIte]
   rw [getElem!_pos distA s (by simp [distA]; omega)]
   simp [distA]
@@ -211,11 +187,11 @@ theorem fixed_reaches (st : State) (la0 wa0 : Array UInt16) (Q F : Nat) (Fr : Me
       (FixPost st la0 wa0 Q Fr) := by
   rw [fixed_eq]
   refine Reaches.bind_yields (fill_yields st la0 hl hla 0 144 8 _ rfl (by omega) F (by omega) _) (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillArr_size, hla]) 144 112 9 _ rfl (by omega) F (by omega) _)
+  refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillL_size, hla]) 144 112 9 _ rfl (by omega) F (by omega) _)
     (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillArr_size, fillArr_size, hla]) 256 24 7 _ rfl (by omega) F
+  refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillL_size, fillL_size, hla]) 256 24 7 _ rfl (by omega) F
     (by omega) _) (fun _ _ => trivial) ?_
-  refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillArr_size, fillArr_size, fillArr_size, hla]) 280 8 8 _ rfl
+  refine Reaches.bind_yields (fill_yields _ _ rfl (by rw [fillL_size, fillL_size, fillL_size, hla]) 280 8 8 _ rfl
     (by omega) F (by omega) _) (fun _ _ => trivial) ?_
   refine Reaches.bind_yields (fun _ _ => rfl : Yields F «core:zlib/LENS_TYPE» 1 _) (fun _ _ => trivial) ?_
   have hc1 : cntOf (litLa la0) 0 288 = cntOf fixA 0 288 := cntOf_congr _ _ 0 288 (litLa_get la0 hla)

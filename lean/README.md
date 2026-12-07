@@ -196,9 +196,9 @@ stops matching them.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
   `blocks` each get at least one more unit of fuel than there are bits left,
-  and each pass reads a bit before it recurses. No step moves the position
-  back or shortens the output (`SafeAt`), so an output past `max` in one block
-  stays past it however the later blocks end. `Fuel.skip_enough` and
+  and each pass reads a bit before it recurses. A step that succeeds
+  moves the position no earlier and shortens no output (`SafeAt`), so where
+  the later blocks succeed, an output past `max` in one block stays past it. `Fuel.skip_enough` and
   `Fuel.members_enough`: the loops over a zero-terminated gzip field and over
   gzip members get more fuel than any input uses, so more fuel changes nothing.
   The proofs use only Lean's standard axioms.
@@ -400,9 +400,10 @@ stops matching them.
   as the spec's `blocks` does (`RawPost`). It returns the number of bytes
   from `start` through the final block's last byte, `(pos + 7) / 8 - start`
   for the spec's end `pos`, and the spec's output, within `max`. Otherwise it
-  fails, and only where `ErrOk` allows. Either way it gives back the table
-  block `InflateState::new` hands out (`OutG.new`), so the frontier bound
-  `base` grows by `wide 5800`. The bit buffer holds under 8 bits between
+  fails, and only where `ErrOk` allows. Either way it drops the table block
+  `InflateState::new` hands out (`OutG.new`), and the frontier bound `base`
+  grows by `wide 5800`. The statement does not say the heap no longer holds
+  that block. The bit buffer holds under 8 bits between
   blocks, which is what makes the count whole bytes: `inflate_fast` hands back
   whole bytes, and the slow path pulls one at a time. Besides `Room` at
   `base + wide 5800`, it needs room for the table block beside an output block
@@ -416,7 +417,8 @@ stops matching them.
   (`Rep`), fuel past `2^30 + data.size * 8`, and the input and eight bytes
   per byte of `max_output` to fit under 4 GiB with 64 KiB to spare
   (`data.size + 8 * mx + 2^16 < 2^32`), which holds only for a `max_output`
-  under `2^29 - 2^13 - data.size / 8`. `zlib_at_reaches` states the same of
+  under `2^29 - 2^13 - data.size / 8`. It states nothing of the heap it
+  leaves. `zlib_at_reaches` states the same of
   `zlib_at` from an output in a block of the heap (`ZPost`). The proofs use
   only Lean's standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
@@ -526,7 +528,8 @@ the Lean decoder by a factor of three.
   - [x] `decode` and `Output` equal the spec's decode, emit and copy, over
     complete codes
   - [x] `decode` over an empty or one-code distance table reads what the spec
-    does, and fails where it does: `ddecode_yields` and `dfast_decode`
+    does. Where the spec reads no symbol, it fails or returns the invalid-code
+    entry, which `inflate_codes` refuses: `ddecode_yields` and `dfast_decode`
   - [x] `Output::reserve` grows the output's block, keeping what it holds
   - [x] Blocks equal the spec's over an output whose block `reserve` grows
     - [x] Stored blocks
@@ -537,4 +540,5 @@ the Lean decoder by a factor of three.
   - [x] `inflate_raw_ex` runs the spec's `blocks`: `raw_runs`
   - [x] The whole `decompress`, from a fresh instance: `decompress_eq`
 - [ ] Lift the bound on `max_output` to `i32::MAX`, which `inflate` passes
+- [ ] Prove `decompress` leaves no block it allocated in the heap
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
