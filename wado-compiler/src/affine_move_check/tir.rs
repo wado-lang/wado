@@ -251,6 +251,35 @@ impl Flow {
             && self.formed == entry.formed
     }
 
+    /// What this state says, apart from when each event happened.
+    fn facts(&self) -> Facts {
+        let held = |by: &IndexMap<Def, Owners>| -> IndexSet<(Def, Def, Vec<String>, bool)> {
+            by.iter()
+                .flat_map(|(holder, owners)| {
+                    owners.iter().map(|(owner, site)| {
+                        (*holder, owner.def, owner.path.clone(), site.gone.is_some())
+                    })
+                })
+                .collect()
+        };
+        Facts {
+            moved: self.moved.keys().cloned().collect(),
+            disturbed: self
+                .disturbances
+                .iter()
+                .flat_map(|(def, uses)| uses.iter().map(|d| (*def, d.via, d.path.clone())))
+                .collect(),
+            held: held(&self.holders),
+            formed: held(
+                &self
+                    .formed
+                    .iter()
+                    .map(|(at, owners)| (Def::Temp(*at), owners.clone()))
+                    .collect(),
+            ),
+        }
+    }
+
     /// The serials of the moves of `def` and the `&mut` uses of it here.
     fn events(&self, def: Def) -> IndexSet<u32> {
         let moves = self
@@ -265,6 +294,26 @@ impl Flow {
             .flatten()
             .map(|used| used.at.serial);
         moves.chain(uses).collect()
+    }
+}
+
+/// A [`Flow`] without its serials, which each walk of a loop mints afresh.
+#[derive(Default)]
+struct Facts {
+    moved: IndexSet<(Def, Vec<String>)>,
+    /// Each def a `&mut` use reached, the def it went through, and the path.
+    disturbed: IndexSet<(Def, Def, Vec<String>)>,
+    /// Each holder, an owner it refers into, the path, and whether it is gone.
+    held: IndexSet<(Def, Def, Vec<String>, bool)>,
+    formed: IndexSet<(Def, Def, Vec<String>, bool)>,
+}
+
+impl Facts {
+    fn covers(&self, other: &Facts) -> bool {
+        other.moved.is_subset(&self.moved)
+            && other.disturbed.is_subset(&self.disturbed)
+            && other.held.is_subset(&self.held)
+            && other.formed.is_subset(&self.formed)
     }
 }
 
@@ -586,6 +635,8 @@ struct MoveWalker<'a, 'c, 't> {
     /// Each enclosing labeled block, by its label and its block, with the
     /// state its `break`s carry to its end, innermost last.
     labels: Vec<(String, usize, Option<Flow>)>,
+    /// The state each `return` of the body leaves it in.
+    returned: Option<Flow>,
     suppress: u32,
 }
 
@@ -620,6 +671,7 @@ impl<'a, 'c, 't> MoveWalker<'a, 'c, 't> {
             disturbed_captures: IndexSet::default(),
             loops: Vec::new(),
             labels: Vec::new(),
+            returned: None,
             suppress: 0,
         }
     }
@@ -881,7 +933,10 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 expr.span,
             );
             // What holds the value afterwards holds the one error, reported.
-            self.checker.dangled.insert(node(expr));
+            // A probe reports nothing, so the walk after it must report it.
+            if self.suppress == 0 {
+                self.checker.dangled.insert(node(expr));
+            }
         }
     }
 
@@ -914,8 +969,22 @@ impl<'t> MoveWalker<'_, '_, 't> {
         settled
     }
 
-    /// Record on this path what the value of the branch, labeled block or
-    /// closure `id` refers into: `owners`, which reads `id` as not formed yet.
+    /// Visit a call's operands in order. A later one may move or refill what
+    /// an earlier one refers into, so each but the last is formed where it is
+    /// evaluated, as the call reads it.
+    fn visit_operands(&mut self, operands: impl Iterator<Item = &'t TirExpr>) {
+        let mut operands = operands.peekable();
+        while let Some(operand) = operands.next() {
+            self.visit(operand);
+            if operands.peek().is_some() {
+                self.form(node(operand), |walker| walker.owners_of(operand));
+            }
+        }
+    }
+
+    /// Record on this path what the value of the branch, labeled block,
+    /// closure or operand `id` refers into: `owners`, which reads `id` as not
+    /// formed yet.
     fn form(&mut self, id: usize, owners: impl FnOnce(&mut Self) -> Owners) {
         self.flow.formed.shift_remove(&id);
         let owners = owners(self);
@@ -1370,9 +1439,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
                             .compiler_items()
                             .template(CompilerItem::AssertFailed);
                 self.suppress += u32::from(message);
-                for arg in args.iter() {
-                    self.visit(&arg.expr);
-                }
+                self.visit_operands(args.iter().map(|arg: &CallArg| &arg.expr));
                 self.suppress -= u32::from(message);
                 if let Some(receiver) = args.iter().next() {
                     self.refuse_self_copied_out_of_mut(func, &receiver.expr);
@@ -1387,10 +1454,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 self.store_through_call(callee, &args, writes);
             }
             TirExprKind::IndirectCall { callee, args } => {
-                self.visit(callee);
-                for arg in args {
-                    self.visit(arg);
-                }
+                self.visit_operands(std::iter::once(&**callee).chain(args));
                 let args: Vec<&TirExpr> = args.iter().collect();
                 self.store_through_call(None, &args, CallWrites::Through);
                 // A closure writes through to what it captures.
@@ -1742,6 +1806,9 @@ impl<'t> MoveWalker<'_, '_, 't> {
         if !self.may_hold_reference(expr.type_id) || self.checker.dangled.contains(&node(expr)) {
             return Owners::default();
         }
+        if let Some(formed) = self.flow.formed.get(&node(expr)) {
+            return formed.clone();
+        }
         let mut owners = Owners::default();
         match &expr.kind {
             TirExprKind::Local { .. }
@@ -1820,15 +1887,9 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 ..
             } => owners = self.if_owners(then_branch, else_branch.as_deref()),
             TirExprKind::Match { arms, .. } => owners = self.arms_owners(arms),
-            TirExprKind::Closure { .. } => {
-                owners = self
-                    .flow
-                    .formed
-                    .get(&node(expr))
-                    .cloned()
-                    .unwrap_or_default();
-            }
-            TirExprKind::IntLiteral { .. }
+            // A closure's value is formed where it is visited, above.
+            TirExprKind::Closure { .. }
+            | TirExprKind::IntLiteral { .. }
             | TirExprKind::FloatLiteral { .. }
             | TirExprKind::BoolLiteral(_)
             | TirExprKind::CharLiteral(_)
@@ -2069,6 +2130,26 @@ impl<'t> MoveWalker<'_, '_, 't> {
     }
 
     /// Bind each of `pattern`'s bindings that may hold a reference to `owners`.
+    /// Hold each binding of `pattern` to what the part of `value` it takes
+    /// refers into: a tuple pattern takes a tuple literal element by element.
+    fn hold_parts(&mut self, pattern: &TirPattern, value: &TirExpr) {
+        if let (TirPattern::Tuple(parts, false), TirExprKind::TupleLiteral { elements }) =
+            (pattern, &value.unmoved().kind)
+        {
+            assert_eq!(
+                parts.len(),
+                elements.len(),
+                "a tuple pattern without a rest takes each element"
+            );
+            for (part, element) in parts.iter().zip(elements) {
+                self.hold_parts(part, element);
+            }
+            return;
+        }
+        let owners = self.owners_of(value);
+        self.hold_bindings(pattern, &owners);
+    }
+
     fn hold_bindings(&mut self, pattern: &TirPattern, owners: &Owners) {
         if owners.is_empty() {
             return;
@@ -2114,9 +2195,12 @@ impl<'t> MoveWalker<'_, '_, 't> {
             .map(|(_, site)| site.clone())
     }
 
-    /// At the end of the body, refuse each of `outside` that refers into an
-    /// affine local of it.
+    /// At the end of the body, where each `return` lands too, refuse each of
+    /// `outside` that refers into an affine local of it.
     fn refuse_escapes(&mut self, outside: &[(Def, String)]) {
+        if let Some(returned) = self.returned.take() {
+            self.flow.merge(returned);
+        }
         for (holder, holder_name) in outside {
             let Some(owners) = self.flow.holders.get(holder) else {
                 continue;
@@ -2257,8 +2341,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 self.visit(value);
                 self.refuse_destructured_drop(pattern, value, stmt.span);
                 self.bind_pattern(pattern);
-                let owners = self.owners_of(value);
-                self.hold_bindings(pattern, &owners);
+                self.hold_parts(pattern, value);
                 false
             }
             TirStmtKind::Expr(e) => {
@@ -2270,6 +2353,8 @@ impl<'t> MoveWalker<'_, '_, 't> {
                     self.visit(value);
                     self.refuse_returned(value);
                 }
+                let flow = self.flow.clone();
+                reach(&mut self.returned, flow);
                 true
             }
             TirStmtKind::TaskReturn { value } => {
@@ -2325,14 +2410,14 @@ impl<'t> MoveWalker<'_, '_, 't> {
         }
     }
 
-    /// A loop as at most two iterations. The second starts where the loop
-    /// entered or the first left, and its reports replace the first's. Two
-    /// suffice: an iteration's effect on what is moved or held is the same
-    /// from any start, so a third adds nothing the second did not see. A first
-    /// iteration that leaves the state it entered with, apart from what it
-    /// knows of the bindings it bound, is the second already: a second
-    /// rebinds them before reading what is known of them. Walking every level
-    /// of a nest twice would cost two to the power of its depth.
+    /// A loop, walked until an iteration starts where the state it leaves
+    /// adds nothing, apart from serials; that walk's reports replace the
+    /// earlier ones. Each walk starts where the loop entered or an earlier walk
+    /// left. An iteration may hand what one holder refers into to another, one
+    /// step per iteration, so a chain of holders takes a walk per link. A
+    /// first iteration that leaves the state it entered with, apart from what
+    /// it knows of the bindings it bound, needs no second: a second rebinds
+    /// them before reading what is known of them.
     /// A loop whose head can end it may also run no iteration, so it ends
     /// where its head does, in the state it entered with or any an iteration
     /// left; every loop ends where each `break` lands.
@@ -2346,10 +2431,17 @@ impl<'t> MoveWalker<'_, '_, 't> {
         self.flow.merge(entry.clone());
         let rebound: IndexSet<Def> = self.bound[bound_from..].iter().copied().collect();
         if !self.flow.settled(&entry, &rebound) {
-            // The second walk reports again what the first did.
-            self.checker.out.truncate(reported);
-            self.checker.dangled.truncate(dangled);
-            self.visit_iteration(head, body);
+            loop {
+                let start = self.flow.clone();
+                // The walk reports again what the earlier ones did.
+                self.checker.out.truncate(reported);
+                self.checker.dangled.truncate(dangled);
+                self.visit_iteration(head, body);
+                if start.facts().covers(&self.flow.facts()) {
+                    break;
+                }
+                self.flow.merge(start);
+            }
         }
         let jumps = self.loops.pop().expect("pushed above");
         let end = (!head.is_endless()).then(|| {

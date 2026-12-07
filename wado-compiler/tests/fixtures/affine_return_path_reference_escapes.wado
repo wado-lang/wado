@@ -1,0 +1,27 @@
+// A reference stored through a `&mut` parameter is refused on every way out of
+// the body, a `return` on one branch included, not only where the body ends.
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+fn leak(out: &mut &Tok, c: bool) {
+    let t = Tok { n: 1 };
+    if c {
+        *out = &t;
+        return;
+    }
+}
+
+test {
+    let keep = Tok { n: 0 };
+    let mut r = &keep;
+    leak(&mut r, false);
+}
+
+__DATA__
+{"compile_error": ":15:17: analysis error: `out` keeps a reference into `t` past the body, where `t` drops"}

@@ -1,0 +1,41 @@
+// Each iteration hands what `r1` refers into to `r2`, and `r2`'s to `r3`, so
+// `r3` refers into `victim` only from the third iteration on. The check walks
+// the loop until what it knows stops growing, not a fixed number of times.
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+fn eat(_t: Tok) {
+}
+
+fn run(n: i32) -> i32 {
+    let keep = Tok { n: 1 };
+    let victim = Tok { n: 2 };
+    let mut r1 = &keep;
+    let mut r2 = &keep;
+    let mut r3 = &keep;
+    let mut i = 0;
+    loop {
+        r3 = r2;
+        r2 = r1;
+        r1 = &victim;
+        i += 1;
+        if i == n {
+            break;
+        }
+    }
+    eat(victim);
+    return r3.n;
+}
+
+test {
+    run(3);
+}
+
+__DATA__
+{"compile_error": ":33:12: analysis error: `r3` refers into `victim`, which moved at 32:9"}

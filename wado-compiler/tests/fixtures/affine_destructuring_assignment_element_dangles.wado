@@ -1,0 +1,28 @@
+// A destructuring assignment from a tuple literal hands each target what its
+// own element refers into: `y` takes `&t`, so reading it past `t` dangles.
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+fn run() -> i32 {
+    let outer = Tok { n: 1 };
+    let mut x = &outer;
+    let mut y = &outer;
+    blk: {
+        let t = Tok { n: 2 };
+        [x, y] = [&outer, &t];
+    }
+    return x.n + y.n;
+}
+
+test {
+    run();
+}
+
+__DATA__
+{"compile_error": ":20:18: analysis error: `y` refers into `t`, which dropped as its scope ended"}

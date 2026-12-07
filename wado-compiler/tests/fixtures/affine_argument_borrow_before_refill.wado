@@ -1,0 +1,31 @@
+// An argument refers into what it borrowed where it was evaluated. A later
+// argument moving that object and refilling the place does not make the first
+// argument refer into the new one.
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+fn eat(_t: Tok) {
+}
+
+fn keep_first(a: &Tok, _b: i32) -> &Tok {
+    return a;
+}
+
+fn run() -> i32 {
+    let mut x = Tok { n: 1 };
+    let r = keep_first(&x, blk: { eat(x); x = Tok { n: 2 }; 0 });
+    return r.n;
+}
+
+test {
+    run();
+}
+
+__DATA__
+{"compile_error": ":23:12: analysis error: `r` refers into `x`, which moved at 22:39"}

@@ -1,0 +1,27 @@
+// A `let … else` first tries its pattern without consuming the value. That
+// trial reports nothing, so the value of a block referring into a dropped local
+// is still reported where the pattern binds it.
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+    }
+}
+
+fn peek(r: &Tok) -> i32 {
+    return r.n;
+}
+
+fn run() -> i32 {
+    let Option::Some(r) = Option::Some(blk: { let t = Tok { n: 1 }; &t }) else { return 0; };
+    return peek(r);
+}
+
+test {
+    run();
+}
+
+__DATA__
+{"compile_error": ":18:40: analysis error: the value of this labeled block refers into `t`, which dropped as its scope ended"}
