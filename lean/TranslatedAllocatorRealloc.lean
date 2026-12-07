@@ -18,6 +18,50 @@ theorem Untouched.byte {bs : List Blk} {mem mem' : Mem} (hu : Untouched bs (wd m
     (h2 : j + 8 < b.addr + b.size) : mem'.bytes[j]! = mem.bytes[j]! :=
   byte_of_wd j (hu b hb hbu _ (by omega) (by omega) (by omega))
 
+/-- The records read no word inside a block in use, past its header and short
+of its footer. -/
+theorem Core.congr_used {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {xs : List Nat} {W W' : Nat → Nat}
+    (h : Core bs bins fr xs W)
+    (hW : ∀ c, c % 4 = 0 → (∀ b ∈ bs, b.used = true → c < b.addr + 8 ∨ b.addr + b.size - 8 ≤ c) → W' c = W c) :
+    Core bs bins fr xs W' := by
+  -- A tag or a link of the block `C` lies outside every other block in use.
+  have outside : ∀ C ∈ bs, ∀ c, C.addr ≤ c → c + 8 ≤ C.addr + C.size →
+      (C.used = false ∨ c < C.addr + 8 ∨ C.addr + C.size - 8 ≤ c) →
+      ∀ b ∈ bs, b.used = true → c < b.addr + 8 ∨ b.addr + b.size - 8 ≤ c := by
+    intro C hC c h1 h2 hu b hb hbu
+    rcases h.tiles.apart hC hb with rfl | hap | hap
+    · rcases hu with hu | hu
+      · rw [hu] at hbu; cases hbu
+      · exact hu
+    · exact .inl (by omega)
+    · exact .inr (by omega)
+  refine ⟨h.tiles, h.hfr32, fun b hb => ?_, fun k hk => ?_, h.nobin, h.nodup, h.binned, h.free⟩
+  · have := h.align hb
+    rw [hW _ (by omega) (outside b hb _ (by omega) (by omega) (.inr (.inl (by omega)))),
+      hW _ (by omega) (outside b hb _ (by omega) (by omega) (.inr (.inr (by omega))))]
+    exact h.tags b hb
+  · refine (h.linked k hk).frame (hW _ (by simp only [slot]; omega) fun b hb _ => by
+      have := h.align hb; simp only [slot]; omega) fun i hi => ?_
+    obtain ⟨C, hC, hCa, hCu, -⟩ := h.binned k _ (nth_mem hi)
+    have := h.align hC
+    rw [← hCa]
+    exact ⟨hW _ (by omega) (outside C hC _ (by omega) (by omega) (.inl hCu)),
+      hW _ (by omega) (outside C hC _ (by omega) (by omega) (.inl hCu))⟩
+
+/-- A write within a block handed out keeps the heap's records. -/
+theorem Heap.touched {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem mem' : Mem} (h : Heap bs bins fr mem)
+    {a w p m : Nat} (ht : Touched a w mem mem') (hpm : (p, m) ∈ mem.blocks) (h1 : p ≤ a) (h2 : a + w ≤ p + m) :
+    Heap bs bins fr mem' := by
+  obtain ⟨t1, t2, t3, t4, t5, tj⟩ := ht
+  obtain ⟨B, hB, hBu, hBa, hBr⟩ := (h.live p m).mp hpm
+  have hBal := h.core.align hB
+  have hreq := h.req B hB hBu
+  refine ⟨h.core.congr_used fun c hc hout => ?_, t4 ▸ h.hoff, t1 ▸ h.hfr, t1 ▸ h.hsz, t1 ▸ h.hpage,
+    by rw [t2, t1]; exact h.hwsz, h.req, t3 ▸ h.live⟩
+  have hc := hout B hB hBu
+  simp only [wd]
+  exact digits_congr 8 _ _ 4 fun i hi => by rw [(tj (c + i) (by omega)).1]
+
 /-- The frontier lies past the bins' heads, so `freelist_realloc` sets up
 nothing. -/
 theorem Heap.set_up {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem) :
