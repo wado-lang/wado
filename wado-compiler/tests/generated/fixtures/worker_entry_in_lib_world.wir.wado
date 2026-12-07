@@ -521,8 +521,8 @@ global global:core:prelude/traits.wado::$const_obj_82: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_84: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 101, 114, 105, 97, 108, 105, 122, 101, 69, 114, 114, 111, 114, 75, 105, 110, 100), used: 18 };
 global global:core:prelude/traits.wado::$const_obj_88: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(85, 110, 115, 117, 112, 112, 111, 114, 116, 101, 100, 86, 97, 108, 117, 101), used: 16 };
 global global:core:prelude/traits.wado::$const_obj_90: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 101, 114, 105, 97, 108, 105, 122, 101, 69, 114, 114, 111, 114), used: 14 };
-global global:core:builtin::$unit_case$core:worker/worker.wado//SpawnError$0: ref "core:worker/worker.wado//SpawnError" = struct.new "core:worker/worker.wado//SpawnError" { 0 };
-global global:core:builtin::$unit_case$core:worker/worker.wado//SpawnError$1: ref "core:worker/worker.wado//SpawnError" = struct.new "core:worker/worker.wado//SpawnError" { 1 };
+global global:core:builtin::$shared$core:worker/worker.wado//SpawnError$0: ref "core:worker/worker.wado//SpawnError" = struct.new "core:worker/worker.wado//SpawnError" { 0 };
+global global:core:builtin::$shared$core:worker/worker.wado//SpawnError$1: ref "core:worker/worker.wado//SpawnError" = struct.new "core:worker/worker.wado//SpawnError" { 1 };
 
 fn "worker_entry_in_lib_world.wado/doubled"(request) {
     let $load_0: ref "core:prelude/list.wado//List<u8>";
@@ -728,9 +728,9 @@ fn "worker_entry_in_lib_world.wado/$cm_binding__core:worker/worker@0.1.0#spawn"(
         struct.new "core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
     } else {
         $local_5 = (if local.tee entry(builtin::load_u8($outptr + 4)) == 0 -> ref "core:worker/worker.wado//SpawnError" {
-            global:core:builtin::$unit_case$core:worker/worker.wado//SpawnError$0;
+            global:core:builtin::$shared$core:worker/worker.wado//SpawnError$0;
         } else if entry == 1 -> ref "core:worker/worker.wado//SpawnError" {
-            global:core:builtin::$unit_case$core:worker/worker.wado//SpawnError$1;
+            global:core:builtin::$shared$core:worker/worker.wado//SpawnError$1;
         } else {
             entry = builtin::load_u8(($outptr + 4) + 4);
             $local_7 = ref.null none;

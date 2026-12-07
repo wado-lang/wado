@@ -82,9 +82,11 @@ import fn wasi/$core:eval/eval-host@0.1.0#run from "wasi/$core:eval/eval-host@0.
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:core:builtin::$unit_case$core:eval/eval_host.wado//Status$2: ref "core:eval/eval_host.wado//Status" = struct.new "core:eval/eval_host.wado//Status" { 2 };
-global global:core:builtin::$unit_case$core:eval/eval_host.wado//Status$3: ref "core:eval/eval_host.wado//Status" = struct.new "core:eval/eval_host.wado//Status" { 3 };
-global global:core:builtin::$unit_case$core:eval/eval_host.wado//Outcome$2: ref "core:eval/eval_host.wado//Outcome" = struct.new "core:eval/eval_host.wado//Outcome" { 2 };
+global global:core:builtin::$shared$core:eval/eval_host.wado//Status$0: ref "core:eval/eval_host.wado//Status" = struct.new "core:eval/eval_host.wado//Status" { 2 };
+global global:core:builtin::$shared$core:eval/eval_host.wado//Status$1: ref "core:eval/eval_host.wado//Status" = struct.new "core:eval/eval_host.wado//Status" { 3 };
+global global:core:builtin::$shared$core:eval/eval_host.wado//Ran$2: ref "core:eval/eval_host.wado//Ran" = struct.new "core:eval/eval_host.wado//Ran" {};
+global global:core:builtin::$shared$core:eval/eval_host.wado//CompileFailure$3: ref "core:eval/eval_host.wado//CompileFailure" = struct.new "core:eval/eval_host.wado//CompileFailure" {};
+global global:core:builtin::$shared$core:eval/eval_host.wado//Outcome$4: ref "core:eval/eval_host.wado//Outcome" = struct.new "core:eval/eval_host.wado//Outcome" { 2 };
 
 fn "unportable_import_binding.wado/$cm_export__run"() {
     drop("unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$spec0"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("export fn run() {}"), used: 18 }, 1000_i64));
@@ -160,9 +162,9 @@ fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$sp
             });
             struct.new "core:eval/eval_host.wado//Status::Trapped" { discriminant: 1, payload_0: ptr_39 };
         } else {
-            select ref "core:eval/eval_host.wado//Status"(ptr_39 == 2, global:core:builtin::$unit_case$core:eval/eval_host.wado//Status$2, global:core:builtin::$unit_case$core:eval/eval_host.wado//Status$3);
+            select ref "core:eval/eval_host.wado//Status"(ptr_39 == 2, global:core:builtin::$shared$core:eval/eval_host.wado//Status$0, global:core:builtin::$shared$core:eval/eval_host.wado//Status$1);
         }));
-        $local_20 = struct.new "core:eval/eval_host.wado//Ran" {};
+        $local_20 = global:core:builtin::$shared$core:eval/eval_host.wado//Ran$2;
         struct.new "core:eval/eval_host.wado//Outcome::Ran" { discriminant: 0, payload_0: $local_20 };
     } else if ptr_39 == 1 -> ref "core:eval/eval_host.wado//Outcome" {
         ptr_39 = builtin::load_i32($outptr + 4);
@@ -197,10 +199,10 @@ fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$sp
         if $source_owned_1 > 0 {
             drop("mem/realloc"(ptr_39, $source_owned_1 * 8, 4, 0));
         }
-        $local_32 = struct.new "core:eval/eval_host.wado//CompileFailure" {};
+        $local_32 = global:core:builtin::$shared$core:eval/eval_host.wado//CompileFailure$3;
         struct.new "core:eval/eval_host.wado//Outcome::CompileFailed" { discriminant: 1, payload_0: $local_32 };
     } else if ptr_39 == 2 -> ref "core:eval/eval_host.wado//Outcome" {
-        global:core:builtin::$unit_case$core:eval/eval_host.wado//Outcome$2;
+        global:core:builtin::$shared$core:eval/eval_host.wado//Outcome$4;
     } else {
         ptr_39 = builtin::load_i32($outptr + 4);
         "core:rt/memory_into_gc_array$dae[at]"(local.tee arr_72(builtin::array_new<u8>(local.tee $source_owned_1(builtin::load_i32(($outptr + 4) + 4)))), ptr_39, $source_owned_1);

@@ -389,11 +389,11 @@ global global:core:prelude/traits.wado::$const_obj_28: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_29: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 112, 116, 105, 111, 110), used: 6 };
 global global:core:prelude/traits.wado::$const_obj_32: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_33: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
-global global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$0: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 0 };
-global global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$1: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 1 };
-global global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$2: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 2 };
-global global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$3: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 3 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$wasi:http/types.wado//HeaderError$0: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 0 };
+global global:core:builtin::$shared$wasi:http/types.wado//HeaderError$1: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 1 };
+global global:core:builtin::$shared$wasi:http/types.wado//HeaderError$2: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 2 };
+global global:core:builtin::$shared$wasi:http/types.wado//HeaderError$3: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 3 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$4: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
 
 fn "cm_import_byte_list_newtype.wado/run"() with Stdout, Fields {
     let fields: i32;
@@ -546,13 +546,13 @@ fn "cm_import_byte_list_newtype.wado/$cm_binding__wasi:http/types@0.3.0#[method]
     $result_val = (if builtin::load_u8($outptr) == 0 -> ref null "wasi:http/types.wado//HeaderError" {
         ref.null none;
     } else if local.tee self(builtin::load_u8($outptr + 4)) == 0 -> ref "wasi:http/types.wado//HeaderError" {
-        global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$0;
+        global:core:builtin::$shared$wasi:http/types.wado//HeaderError$0;
     } else if self == 1 -> ref "wasi:http/types.wado//HeaderError" {
-        global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$1;
+        global:core:builtin::$shared$wasi:http/types.wado//HeaderError$1;
     } else if self == 2 -> ref "wasi:http/types.wado//HeaderError" {
-        global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$2;
+        global:core:builtin::$shared$wasi:http/types.wado//HeaderError$2;
     } else if self == 3 -> ref "wasi:http/types.wado//HeaderError" {
-        global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$3;
+        global:core:builtin::$shared$wasi:http/types.wado//HeaderError$3;
     } else {
         self = builtin::load_u8(($outptr + 4) + 4);
         $local_19 = ref.null none;
@@ -1419,7 +1419,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked"($mv$bytes$repr, $mv$bytes$start, prefix) {
     if prefix >= 0 {
-        return struct.new "core:prelude/string.wado//Utf8Error" { valid_up_to: prefix, error_len: global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0 };
+        return struct.new "core:prelude/string.wado//Utf8Error" { valid_up_to: prefix, error_len: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$4 };
     }
     prefix = -1 - prefix;
     $mv$bytes$start = "core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len"($mv$bytes$repr, $mv$bytes$start, prefix);

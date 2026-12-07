@@ -73,7 +73,8 @@ import fn wasi/$wasi:demo/gfx@0.1.0#flag from "wasi/$wasi:demo/gfx@0.1.0#flag";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:core:builtin::$unit_case$core:prelude/option.wado//Result<bool,()>$1: ref "core:prelude/option.wado//Result<bool,()>" = struct.new "core:prelude/option.wado//Result<bool,()>" { 1 };
+global global:core:builtin::$shared$core:prelude/string.wado//String$0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" {};
+global global:core:builtin::$shared$core:prelude/option.wado//Result<bool,()>$1: ref "core:prelude/option.wado//Result<bool,()>" = struct.new "core:prelude/option.wado//Result<bool,()>" { 1 };
 
 fn "cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#count"() with Gfx {
     let $outptr: i32;
@@ -98,7 +99,7 @@ fn "cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#name"
     $result_val = (if builtin::load_u8($outptr) == 0 -> ref "core:prelude/option.wado//Result<core:prelude/string.wado/String,core:prelude/string.wado/String>" {
         $local_3 = builtin::load_i32($outptr + 4);
         "core:rt/memory_into_gc_array$dae[at]"(builtin::array_new<u8>(local.tee $local_4(builtin::load_i32(($outptr + 4) + 4))), $local_3, $local_4);
-        $local_5 = struct.new "core:prelude/string.wado//String" {};
+        $local_5 = global:core:builtin::$shared$core:prelude/string.wado//String$0;
         if $local_4 > 0 {
             drop("mem/realloc"($local_3, $local_4, 1, 0));
         }
@@ -106,7 +107,7 @@ fn "cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#name"
     } else {
         $local_3 = builtin::load_i32($outptr + 4);
         "core:rt/memory_into_gc_array$dae[at]"(builtin::array_new<u8>(local.tee $local_4(builtin::load_i32(($outptr + 4) + 4))), $local_3, $local_4);
-        $local_5 = struct.new "core:prelude/string.wado//String" {};
+        $local_5 = global:core:builtin::$shared$core:prelude/string.wado//String$0;
         if $local_4 > 0 {
             drop("mem/realloc"($local_3, $local_4, 1, 0));
         }
@@ -123,7 +124,7 @@ fn "cm_import_user_result_error_type.wado/$cm_binding__wasi:demo/gfx@0.1.0#flag"
     $result_val = (if builtin::load_u8($outptr) == 0 -> ref "core:prelude/option.wado//Result<bool,()>" {
         struct.new "core:prelude/option.wado//Result<bool,()>::Ok" { discriminant: 0, payload_0: builtin::load_u8($outptr + 1) != 0 };
     } else {
-        global:core:builtin::$unit_case$core:prelude/option.wado//Result<bool,()>$1;
+        global:core:builtin::$shared$core:prelude/option.wado//Result<bool,()>$1;
     });
     drop("mem/realloc"($outptr, 2, 1, 0));
     return $result_val;

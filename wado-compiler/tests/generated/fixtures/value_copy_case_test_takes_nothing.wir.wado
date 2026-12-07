@@ -160,6 +160,8 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:core:builtin::$shared$value_copy_case_test_takes_nothing.wado//Tree::Leaf$0: ref "value_copy_case_test_takes_nothing.wado//Tree::Leaf" = struct.new "value_copy_case_test_takes_nothing.wado//Tree::Leaf" { discriminant: 0, payload_0: 10 };
+global global:core:builtin::$shared$value_copy_case_test_takes_nothing.wado//Tree::Leaf$1: ref "value_copy_case_test_takes_nothing.wado//Tree::Leaf" = struct.new "value_copy_case_test_takes_nothing.wado//Tree::Leaf" { discriminant: 0, payload_0: 20 };
 
 fn "value_copy_case_test_takes_nothing.wado/$template_segment$value_copy_case_test_takes_nothing.wado/$tmpl$ebaa20f4a908b504"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -181,7 +183,7 @@ fn "value_copy_case_test_takes_nothing.wado/$cm_export__run"() {
     let b: i32;
     let $local_5: ref "tuple//[value_copy_case_test_takes_nothing.wado/Tree, value_copy_case_test_takes_nothing.wado/Tree]";
     let $sroa_tree_2_8: ref null "tuple//[value_copy_case_test_takes_nothing.wado/Tree, value_copy_case_test_takes_nothing.wado/Tree]";
-    $sroa_tree_2_8 = struct.new "tuple//[value_copy_case_test_takes_nothing.wado/Tree, value_copy_case_test_takes_nothing.wado/Tree]" { 0: struct.new "value_copy_case_test_takes_nothing.wado//Tree::Leaf" { discriminant: 0, payload_0: 10 }, 1: struct.new "value_copy_case_test_takes_nothing.wado//Tree::Leaf" { discriminant: 0, payload_0: 20 } };
+    $sroa_tree_2_8 = struct.new "tuple//[value_copy_case_test_takes_nothing.wado/Tree, value_copy_case_test_takes_nothing.wado/Tree]" { 0: global:core:builtin::$shared$value_copy_case_test_takes_nothing.wado//Tree::Leaf$0, 1: global:core:builtin::$shared$value_copy_case_test_takes_nothing.wado//Tree::Leaf$1 };
     if @unlikely(local.tee a((if block -> i32 {
         if ref.test "value_copy_case_test_takes_nothing.wado//Tree::Leaf"(local.tee $load_0(local.tee $local_5(ref.as_non_null($sroa_tree_2_8)).0)) -> i32 {
             a = ref.cast "value_copy_case_test_takes_nothing.wado//Tree::Leaf"($load_0).payload_0;

@@ -126,7 +126,12 @@ global global:core:prelude/traits.wado::$const_obj_46: ref Array<u8> = array.new
 global global:core:prelude/array.wado::$const_obj_47: ref Array<u8> = array.new_fixed<u8>(46, 46, 46);
 global global:core:prelude/array.wado::$const_obj_48: ref Array<u8> = array.new_fixed<u8>(44, 32, 46, 46, 46);
 global global:core:prelude/array.wado::$const_obj_49: ref Array<u8> = array.new_fixed<u8>(44, 32);
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 2 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$3: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 7 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$4: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 9 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$5: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 5 };
 
 fn "lost_write_lint.wado/run"() with Stdout {
     let $load_17: ref Array<i32>;
@@ -143,13 +148,13 @@ fn "lost_write_lint.wado/run"() with Stdout {
     let new_repr_399: ref Array<u8>;
     let self_401: i32;
     let $sroa_c_count_543: ref "core:prelude/option.wado//Option<i32>";
-    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_c_count_543(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 })) {
+    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_c_count_543(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0)) {
         $sroa_$held_1_value_323 = ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_c_count_543).payload_0 + 1;
         $sroa_c_count_543 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $sroa_$held_1_value_323 };
     } else {
     }
     $hole_0_0 = $sroa_c_count_543;
-    seen = global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+    seen = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1;
     if ref.test "core:prelude/option.wado//Option<i32>::Some"($sroa_c_count_543) {
         $sroa_$held_1_value_323 = ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_c_count_543).payload_0 + 1;
         seen = $sroa_c_count_543;
@@ -278,18 +283,18 @@ fn "lost_write_lint.wado/run"() with Stdout {
     start_81 = start_81 + 10;
     builtin::array_set<i32>($load_17, 0, $sroa_$held_1_value_323);
     builtin::array_set<i32>($load_17, 1, start_81);
-    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_c_count_543(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">(local.tee $load_39(local.tee os(struct.new "core:prelude/list.wado//List<core:prelude/option.wado/Option<i32>>" { repr: array.new_fixed<ref "core:prelude/option.wado//Option<i32>">(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 }, struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 2 }), used: 2 }).repr), 0))) {
+    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $sroa_c_count_543(builtin::array_get_value<ref "core:prelude/option.wado//Option<i32>">(local.tee $load_39(local.tee os(struct.new "core:prelude/list.wado//List<core:prelude/option.wado/Option<i32>>" { repr: array.new_fixed<ref "core:prelude/option.wado//Option<i32>">(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0, global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$2), used: 2 }).repr), 0))) {
         drop(ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_c_count_543).payload_0);
-        builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($load_39, 1, struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 7 });
-        $sroa_c_count_543 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 9 };
+        builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($load_39, 1, global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$3);
+        $sroa_c_count_543 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$4;
     } else {
     }
     builtin::array_set<ref "core:prelude/option.wado//Option<i32>">($load_39, 0, $sroa_c_count_543);
-    $sroa_c_count_543 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
-    $hole_0_0 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 5 };
+    $sroa_c_count_543 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0;
+    $hole_0_0 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$5;
     if ref.test "core:prelude/option.wado//Option<i32>::Some"($sroa_c_count_543) {
         $sroa_$held_1_value_323 = ref.cast "core:prelude/option.wado//Option<i32>::Some"($sroa_c_count_543).payload_0;
-        $hole_0_0 = global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+        $hole_0_0 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1;
         $sroa_$held_1_value_323 = $sroa_$held_1_value_323 + 1;
         $sroa_c_count_543 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $sroa_$held_1_value_323 };
     } else {

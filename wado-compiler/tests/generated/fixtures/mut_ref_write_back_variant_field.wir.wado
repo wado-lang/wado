@@ -612,6 +612,9 @@ global global:core:prelude/format.wado::$const_obj_20: ref "core:prelude/string.
 global global:core:prelude/format.wado::$const_obj_21: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117, 123), used: 3 };
 global global:core:prelude/numeric.wado::$const_obj_22: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 global global:mut_ref_write_back_variant_field.wado::$const_obj_24: ref Array<u8> = array.new_fixed<u8>(33);
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "mut_ref_write_back_variant_field.wado//$Closure_0" {}, func: ref.as_non_null(ref.func "closure/mut_ref_write_back_variant_field.wado/$closure_wrapper_0") };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$1: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "mut_ref_write_back_variant_field.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/mut_ref_write_back_variant_field.wado/$closure_wrapper_1") };
+global global:core:builtin::$shared$mut_ref_write_back_variant_field.wado//$Closure_2$2: ref "mut_ref_write_back_variant_field.wado//$Closure_2" = struct.new "mut_ref_write_back_variant_field.wado//$Closure_2" {};
 
 fn "mut_ref_write_back_variant_field.wado/replace"(p) {
     p.value = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120, 121, 122), used: 3 };
@@ -657,11 +660,11 @@ fn "mut_ref_write_back_variant_field.wado/hoists_a_by_value_arg"(xs, b) {
 
 fn "mut_ref_write_back_variant_field.wado/pick"(b) {
     b.item = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("from_pick"), used: 9 };
-    return struct.new "canonical//CanonicalClosure_0" { env: struct.new "mut_ref_write_back_variant_field.wado//$Closure_0" {}, func: ref.func "closure/mut_ref_write_back_variant_field.wado/$closure_wrapper_0" };
+    return global:core:builtin::$shared$canonical//CanonicalClosure_0$0;
 }
 
 fn "mut_ref_write_back_variant_field.wado/swap_to_appends"(g) {
-    g.value = struct.new "canonical//CanonicalClosure_0" { env: struct.new "mut_ref_write_back_variant_field.wado//$Closure_1" {}, func: ref.func "closure/mut_ref_write_back_variant_field.wado/$closure_wrapper_1" };
+    g.value = global:core:builtin::$shared$canonical//CanonicalClosure_0$1;
     return 0;
 }
 
@@ -1838,7 +1841,7 @@ fn "mut_ref_write_back_variant_field.wado/reads_the_callee_before_the_place$spec
     let $write_back_place_11: ref "mut_ref_write_back_variant_field.wado//Bag";
     let $write_back_12: ref "core:prelude//$Cell<mut_ref_write_back_variant_field.wado/Payload>";
     let $before__14: ref null "core:prelude/string.wado//String";
-    if @unlikely(local.tee $write_back_result_9("mut_ref_write_back_variant_field.wado/swap_to_appends"(struct.new "core:prelude//$Cell<fn(&mut mut_ref_write_back_variant_field.wado/Payload)->()>" { value: struct.new "canonical//CanonicalClosure_0" { env: struct.new "mut_ref_write_back_variant_field.wado//$Closure_2" {}, func: ref.func "closure/mut_ref_write_back_variant_field.wado/$closure_wrapper_2" } })) >=u 1) {
+    if @unlikely(local.tee $write_back_result_9("mut_ref_write_back_variant_field.wado/swap_to_appends"(struct.new "core:prelude//$Cell<fn(&mut mut_ref_write_back_variant_field.wado/Payload)->()>" { value: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$mut_ref_write_back_variant_field.wado//$Closure_2$2, func: ref.func "closure/mut_ref_write_back_variant_field.wado/$closure_wrapper_2" } })) >=u 1) {
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<mut_ref_write_back_variant_field.wado/Bag>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($write_back_result_9, 1, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("mut_ref_write_back_variant_field.wado:97"), used: 40 });
         unreachable;

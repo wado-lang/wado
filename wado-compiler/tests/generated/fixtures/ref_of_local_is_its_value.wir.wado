@@ -449,6 +449,8 @@ global global:core:prelude/traits.wado::$const_obj_12: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_16: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
 global global:core:prelude/format.wado::$const_obj_18: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 2 };
 
 fn "ref_of_local_is_its_value.wado/$test_1_a_____of_a_variant_does_not_see_a_write_to_its_payload"() {
     let opt: ref null "ref_of_local_is_its_value.wado//Point";
@@ -544,7 +546,7 @@ fn "ref_of_local_is_its_value.wado/$cm_export__$test_0_a_later_assignment_to_the
     let o: ref "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>";
     let $v_12: ref "core:prelude/option.wado//Option<i32>";
     let $sroa_$held_10_value_37: i32;
-    o = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>" { value: local.tee opt(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 }) };
+    o = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<i32>>" { value: local.tee opt(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0) };
     if ref.test "core:prelude/option.wado//Option<i32>::Some"(opt) {
         $sroa_$held_10_value_37 = ref.cast "core:prelude/option.wado//Option<i32>::Some"(opt).payload_0 + 1;
         opt = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $sroa_$held_10_value_37 };
@@ -561,7 +563,7 @@ fn "ref_of_local_is_its_value.wado/$cm_export__$test_0_a_later_assignment_to_the
     } == 0) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<ref_of_local_is_its_value.wado/$tmpl$30f5303210c5d496,[&core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>"(struct.new "ref_of_local_is_its_value.wado//$tmpl$30f5303210c5d496" { h0: o, h1: $v_12, h2: struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_later_assignment_to_the_local_does_not_reach_the_reference at ref_of_local_is_its_value.wado:30
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<ref_of_local_is_its_value.wado/$tmpl$30f5303210c5d496,[&core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>"(struct.new "ref_of_local_is_its_value.wado//$tmpl$30f5303210c5d496" { h0: o, h1: $v_12, h2: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_later_assignment_to_the_local_does_not_reach_the_reference at ref_of_local_is_its_value.wado:30
 condition: *o == Option::Some(1)
 o: "), used: 162 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_later_assignment_to_the_local_does_not_reach_the_reference at ref_of_local_is_its_value.wado:30
 condition: *o == Option::Some(1)
@@ -581,7 +583,7 @@ Option::Some(1): "), used: 18 }, s3: struct.new "core:prelude/string.wado//Strin
         unreachable;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<ref_of_local_is_its_value.wado/$tmpl$d4320ebd8f0a0a56,[core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>"(struct.new "ref_of_local_is_its_value.wado//$tmpl$d4320ebd8f0a0a56" { h0: opt, h1: struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 2 }, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_later_assignment_to_the_local_does_not_reach_the_reference at ref_of_local_is_its_value.wado:31
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<ref_of_local_is_its_value.wado/$tmpl$d4320ebd8f0a0a56,[core:prelude/option.wado/Option<i32>,core:prelude/option.wado/Option<i32>]>"(struct.new "ref_of_local_is_its_value.wado//$tmpl$d4320ebd8f0a0a56" { h0: opt, h1: global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_later_assignment_to_the_local_does_not_reach_the_reference at ref_of_local_is_its_value.wado:31
 condition: opt == Option::Some(2)
 opt: "), used: 165 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_0_a_later_assignment_to_the_local_does_not_reach_the_reference at ref_of_local_is_its_value.wado:31
 condition: opt == Option::Some(2)

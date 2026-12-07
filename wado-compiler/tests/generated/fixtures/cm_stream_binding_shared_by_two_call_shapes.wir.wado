@@ -297,7 +297,8 @@ global global:core:prelude/traits.wado::$const_obj_12: ref Array<u8> = array.new
 global global:core:prelude/traits.wado::$const_obj_17: ref Array<u8> = array.new_fixed<u8>(67, 97, 110, 99, 101, 108, 108, 101, 100);
 global global:core:prelude/traits.wado::$const_obj_18: ref Array<u8> = array.new_fixed<u8>(68, 114, 111, 112, 112, 101, 100);
 global global:core:prelude/traits.wado::$const_obj_19: ref Array<u8> = array.new_fixed<u8>(67, 111, 109, 112, 108, 101, 116, 101, 100);
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>$0: ref "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>" = struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>" { 0 };
+global global:core:builtin::$shared$core:prelude/async.wado//ReadInto$0: ref "core:prelude/async.wado//ReadInto" = struct.new "core:prelude/async.wado//ReadInto" {};
+global global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>$1: ref "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>" = struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>" { 0 };
 
 fn "cm_stream_binding_shared_by_two_call_shapes.wado/run"() with Stdout {
     let $load_34: ref Array<u8>;
@@ -327,11 +328,11 @@ fn "cm_stream_binding_shared_by_two_call_shapes.wado/run"() with Stdout {
     }
     started_30 = "cm_stream_binding_shared_by_two_call_shapes.wado/$cm_stream_read_val_u32$spec0"(if @unlikely(ref.is_null($sroa_$pattern_temp_0_0_56.backing) == 0) {
         unreachable;
-    }; $sroa_$pattern_temp_0_0_56.value, 16, struct.new "core:prelude/async.wado//ReadInto" {});
+    }; $sroa_$pattern_temp_0_0_56.value, 16, global:core:builtin::$shared$core:prelude/async.wado//ReadInto$0);
     copy = struct.new "core:prelude/async.wado//ReadCopy<u32>" { copy: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>>" { value: struct.new "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>::Some" { discriminant: 1, payload_0: struct.new "tuple//[core:prelude/async.wado/Stream<u32>, core:prelude/async.wado/StartedRead<u32>]" { 0: $sroa_$pattern_temp_0_0_56, 1: started_30 } } } };
     $sroa_$pattern_temp_0_0_56 = local.tee $pattern_temp_0($inline_core_prelude_option_wado_Option__core_prelude_async_wado_Stream_u32__core_prelude_async_wado_StartedRead_u32_____unwrap_0: block -> ref null "tuple//[core:prelude/async.wado/Stream<u32>, core:prelude/async.wado/StartedRead<u32>]" {
         $replaced_3 = local.tee self_34(copy.copy).value;
-        self_34.value = global:core:builtin::$unit_case$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>$0;
+        self_34.value = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>$1;
         if ref.test "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>::Some"($replaced_3) {
             break $inline_core_prelude_option_wado_Option__core_prelude_async_wado_Stream_u32__core_prelude_async_wado_StartedRead_u32_____unwrap_0: ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>::Some"($replaced_3).payload_0;
         } else {
@@ -1105,7 +1106,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/Stream<u32>::read_to_end_siz
     $licm_arith_10 = self.value;
     block {
         l116: loop {
-            chunk = "core:prelude/async.wado/core:prelude/async.wado/StartedRead<u32>::settle"("cm_stream_binding_shared_by_two_call_shapes.wado/$cm_stream_read_val_u32$spec1"($licm_arith_10, 4096, struct.new "core:prelude/async.wado//ReadInto" {}), self);
+            chunk = "core:prelude/async.wado/core:prelude/async.wado/StartedRead<u32>::settle"("cm_stream_binding_shared_by_two_call_shapes.wado/$cm_stream_read_val_u32$spec1"($licm_arith_10, 4096, global:core:builtin::$shared$core:prelude/async.wado//ReadInto$0), self);
             $inline_core_prelude_list_wado_List_u32___extend_2: block {
                 break_if $inline_core_prelude_list_wado_List_u32___extend_2 local.tee other_len(chunk.items.used) == 0;
                 if @unlikely(local.tee new_used($sroa_all_used_13 + other_len) > builtin::array_len($sroa_all_repr_12)) {
@@ -1283,7 +1284,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/ReadCopy<u32>^core:prelude/t
         let $variant_payload_9: ref null "tuple//[core:prelude/async.wado/Stream<u32>, core:prelude/async.wado/StartedRead<u32>]";
         $twin_1 = local.tee $variant_payload_9(ref.cast "core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>::Some"($match_scrut_0).payload_0).0;
         $twin_2 = $variant_payload_9.1;
-        $match_scrut_0 = global:core:builtin::$unit_case$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>$0;
+        $match_scrut_0 = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>$1;
         if ref.is_null($load_0) {
             self.copy = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>>" { value: $match_scrut_0 };
         } else {
@@ -1326,7 +1327,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/ReadCopy<u32>^core:prelude/t
                     $variant_payload_9.1 = ref.null none;
                 }
             }
-            $match_scrut_0 = global:core:builtin::$unit_case$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>$0;
+            $match_scrut_0 = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>$1;
             if ref.is_null(local.tee $load_0(self.copy)) {
                 self.copy = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>>" { value: $match_scrut_0 };
             } else {
@@ -1436,7 +1437,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/ReadCopy<u32>^core:prelude/t
                 $variant_payload_9.1 = ref.null none;
             }
         }
-        $match_scrut_0 = global:core:builtin::$unit_case$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>$0;
+        $match_scrut_0 = global:core:builtin::$shared$core:prelude/option.wado//Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>$1;
         if ref.is_null(local.tee $load_0(self.copy)) {
             self.copy = struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<[core:prelude/async.wado/Stream<u32>,core:prelude/async.wado/StartedRead<u32>]>>" { value: $match_scrut_0 };
         } else {

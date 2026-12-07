@@ -91,14 +91,15 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 global global:mut_ref_local_lent_through_temp.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
-global global:core:builtin::$unit_case$mut_ref_local_lent_through_temp.wado//Shape$0: ref "mut_ref_local_lent_through_temp.wado//Shape" = struct.new "mut_ref_local_lent_through_temp.wado//Shape" { 0 };
+global global:core:builtin::$shared$mut_ref_local_lent_through_temp.wado//Shape::Circle$0: ref "mut_ref_local_lent_through_temp.wado//Shape::Circle" = struct.new "mut_ref_local_lent_through_temp.wado//Shape::Circle" { discriminant: 1, payload_0: 5 };
+global global:core:builtin::$shared$mut_ref_local_lent_through_temp.wado//Shape$1: ref "mut_ref_local_lent_through_temp.wado//Shape" = struct.new "mut_ref_local_lent_through_temp.wado//Shape" { 0 };
 
 fn "mut_ref_local_lent_through_temp.wado/bump"(r) {
     r.value = r.value + 1;
 }
 
 fn "mut_ref_local_lent_through_temp.wado/grow"(s) {
-    s.value = struct.new "mut_ref_local_lent_through_temp.wado//Shape::Circle" { discriminant: 1, payload_0: 5 };
+    s.value = global:core:builtin::$shared$mut_ref_local_lent_through_temp.wado//Shape::Circle$0;
 }
 
 fn "mut_ref_local_lent_through_temp.wado/run"() with Stdout {
@@ -117,7 +118,7 @@ fn "mut_ref_local_lent_through_temp.wado/run"() with Stdout {
     "mut_ref_local_lent_through_temp.wado/bump"(local.tee $write_back_5(struct.new "core:prelude//$Cell<i32>" { value: black_box(1) }));
     "mut_ref_local_lent_through_temp.wado/bump"(local.tee $write_back_5(struct.new "core:prelude//$Cell<i32>" { value: $write_back_5.value }));
     $write_back_result_12 = "mut_ref_local_lent_through_temp.wado/peek$sroa[r.value]"(local.tee n_0($write_back_5.value));
-    "mut_ref_local_lent_through_temp.wado/grow"(local.tee $write_back_13(struct.new "core:prelude//$Cell<mut_ref_local_lent_through_temp.wado/Shape>" { value: global:core:builtin::$unit_case$mut_ref_local_lent_through_temp.wado//Shape$0 }));
+    "mut_ref_local_lent_through_temp.wado/grow"(local.tee $write_back_13(struct.new "core:prelude//$Cell<mut_ref_local_lent_through_temp.wado/Shape>" { value: global:core:builtin::$shared$mut_ref_local_lent_through_temp.wado//Shape$1 }));
     r = (if ref.test "mut_ref_local_lent_through_temp.wado//Shape::Circle"(local.tee s($write_back_13.value)) -> i32 {
         ref.cast "mut_ref_local_lent_through_temp.wado//Shape::Circle"(s).payload_0;
     } else {

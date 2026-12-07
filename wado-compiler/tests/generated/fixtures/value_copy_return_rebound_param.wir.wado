@@ -88,13 +88,15 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
+global global:core:builtin::$shared$value_copy_return_rebound_param.wado//$Closure_0$0: ref "value_copy_return_rebound_param.wado//$Closure_0" = struct.new "value_copy_return_rebound_param.wado//$Closure_0" {};
+
 fn "value_copy_return_rebound_param.wado/shout"(s) {
     let end: i32;
     let self_8: ref "core:prelude/string.wado//StrCharIter";
     let f: ref "value_copy_return_rebound_param.wado//$Closure_0";
     end = s.used;
     self_8 = struct.new "core:prelude/string.wado//StrCharIter" { repr: s.repr, used: end, byte_index: 0 };
-    f = struct.new "value_copy_return_rebound_param.wado//$Closure_0" {};
+    f = global:core:builtin::$shared$value_copy_return_rebound_param.wado//$Closure_0$0;
     return let $mv_repr_1: ref Array<u8>, multivalue_bind [$mv_repr_1, end] = "core:prelude/string.wado/core:prelude/string.wado/String::from_iter<core:prelude/iter.wado/IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>>with()"(struct.new "core:prelude/iter.wado//IterMap<core:prelude/string.wado/StrCharIter,fn mut(char)->char>" { inner: self_8, f: struct.new "canonical//CanonicalClosure_0" { env: f, func: ref.func "closure/value_copy_return_rebound_param.wado/$closure_wrapper_0" } }), struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: end };
 }
 

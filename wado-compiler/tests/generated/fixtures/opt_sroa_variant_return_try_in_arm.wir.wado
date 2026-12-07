@@ -339,14 +339,15 @@ global global:opt_sroa_variant_return_try_in_arm.wado::$const_obj_2: ref "core:p
 global global:opt_sroa_variant_return_try_in_arm.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(49, 48, 48), used: 3 };
 global global:opt_sroa_variant_return_try_in_arm.wado::$const_obj_4: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(52, 50), used: 2 };
 global global:core:prelude/numeric.wado::$const_obj_5: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:builtin::$unit_case$opt_sroa_variant_return_try_in_arm.wado//NumError$0: ref "opt_sroa_variant_return_try_in_arm.wado//NumError" = struct.new "opt_sroa_variant_return_try_in_arm.wado//NumError" { 0 };
-global global:core:builtin::$unit_case$opt_sroa_variant_return_try_in_arm.wado//NumError$1: ref "opt_sroa_variant_return_try_in_arm.wado//NumError" = struct.new "opt_sroa_variant_return_try_in_arm.wado//NumError" { 1 };
+global global:core:builtin::$shared$opt_sroa_variant_return_try_in_arm.wado//NumError$0: ref "opt_sroa_variant_return_try_in_arm.wado//NumError" = struct.new "opt_sroa_variant_return_try_in_arm.wado//NumError" { 0 };
+global global:core:builtin::$shared$core:prelude/numparse.wado//ParseFloatError$1: ref "core:prelude/numparse.wado//ParseFloatError" = struct.new "core:prelude/numparse.wado//ParseFloatError" {};
+global global:core:builtin::$shared$opt_sroa_variant_return_try_in_arm.wado//NumError$2: ref "opt_sroa_variant_return_try_in_arm.wado//NumError" = struct.new "opt_sroa_variant_return_try_in_arm.wado//NumError" { 1 };
 
 fn "opt_sroa_variant_return_try_in_arm.wado/check_whole$sroa[return]"(v) {
     let $float_cmp_2: f64;
     $float_cmp_2 = builtin::f64_floor(v);
     if ((v == $float_cmp_2) | ((v != v) & ($float_cmp_2 != $float_cmp_2))) == 0 {
-        return 1, 0, global:core:builtin::$unit_case$opt_sroa_variant_return_try_in_arm.wado//NumError$0;
+        return 1, 0, global:core:builtin::$shared$opt_sroa_variant_return_try_in_arm.wado//NumError$0;
     }
     return 0, v, ref.null none;
 }
@@ -559,7 +560,7 @@ fn "opt_sroa_variant_return_try_in_arm.wado/to_i64$sroa[return]$spec0"($mv$text$
         } else if @likely($mv$$vr_3_15$0 == 0) {
             $mv$$vr_3_15$0 = 1;
             $mv$$vr_3_15$1 = 0_i64;
-            $sroa_slot_27 = struct.new "core:prelude/numparse.wado//ParseFloatError" {};
+            $sroa_slot_27 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseFloatError$1;
         } else {
             unreachable;
         }
@@ -569,7 +570,7 @@ fn "opt_sroa_variant_return_try_in_arm.wado/to_i64$sroa[return]$spec0"($mv$text$
             cold_path;
             drop(ref.as_non_null($sroa_slot_27));
             cold_path;
-            return 1, 0_i64, global:core:builtin::$unit_case$opt_sroa_variant_return_try_in_arm.wado//NumError$1;
+            return 1, 0_i64, global:core:builtin::$shared$opt_sroa_variant_return_try_in_arm.wado//NumError$2;
         } else {
             unreachable;
         }));
@@ -585,7 +586,7 @@ fn "opt_sroa_variant_return_try_in_arm.wado/to_i64$sroa[return]$spec0"($mv$text$
         } else {
             unreachable;
         })) < 1000000000000000000) == 0 {
-            return 1, 0_i64, global:core:builtin::$unit_case$opt_sroa_variant_return_try_in_arm.wado//NumError$1;
+            return 1, 0_i64, global:core:builtin::$shared$opt_sroa_variant_return_try_in_arm.wado//NumError$2;
         }
         return 0, builtin::i64_trunc_sat_f64_s($hoisted_value_29), ref.null none;
     };
@@ -607,7 +608,7 @@ fn "opt_sroa_variant_return_try_in_arm.wado/to_i64$sroa[return]$spec1"($mv$text$
         } else if @likely($mv$$vr_3_15$0 == 0) {
             $mv$$vr_3_15$0 = 1;
             $mv$$vr_3_15$1 = 0_i64;
-            $sroa_slot_27 = struct.new "core:prelude/numparse.wado//ParseFloatError" {};
+            $sroa_slot_27 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseFloatError$1;
         } else {
             unreachable;
         }
@@ -617,7 +618,7 @@ fn "opt_sroa_variant_return_try_in_arm.wado/to_i64$sroa[return]$spec1"($mv$text$
             cold_path;
             drop(ref.as_non_null($sroa_slot_27));
             cold_path;
-            return 1, 0_i64, global:core:builtin::$unit_case$opt_sroa_variant_return_try_in_arm.wado//NumError$1;
+            return 1, 0_i64, global:core:builtin::$shared$opt_sroa_variant_return_try_in_arm.wado//NumError$2;
         } else {
             unreachable;
         }));
@@ -633,7 +634,7 @@ fn "opt_sroa_variant_return_try_in_arm.wado/to_i64$sroa[return]$spec1"($mv$text$
         } else {
             unreachable;
         })) < 1000000000000000000) == 0 {
-            return 1, 0_i64, global:core:builtin::$unit_case$opt_sroa_variant_return_try_in_arm.wado//NumError$1;
+            return 1, 0_i64, global:core:builtin::$shared$opt_sroa_variant_return_try_in_arm.wado//NumError$2;
         }
         return 0, builtin::i64_trunc_sat_f64_s($hoisted_value_29), ref.null none;
     };
@@ -655,7 +656,7 @@ fn "opt_sroa_variant_return_try_in_arm.wado/to_i64$sroa[return]$spec2"($mv$text$
         } else if @likely($mv$$vr_3_15$0 == 0) {
             $mv$$vr_3_15$0 = 1;
             $mv$$vr_3_15$1 = 0_i64;
-            $sroa_slot_27 = struct.new "core:prelude/numparse.wado//ParseFloatError" {};
+            $sroa_slot_27 = global:core:builtin::$shared$core:prelude/numparse.wado//ParseFloatError$1;
         } else {
             unreachable;
         }
@@ -665,7 +666,7 @@ fn "opt_sroa_variant_return_try_in_arm.wado/to_i64$sroa[return]$spec2"($mv$text$
             cold_path;
             drop(ref.as_non_null($sroa_slot_27));
             cold_path;
-            return 1, 0_i64, global:core:builtin::$unit_case$opt_sroa_variant_return_try_in_arm.wado//NumError$1;
+            return 1, 0_i64, global:core:builtin::$shared$opt_sroa_variant_return_try_in_arm.wado//NumError$2;
         } else {
             unreachable;
         }));
@@ -681,7 +682,7 @@ fn "opt_sroa_variant_return_try_in_arm.wado/to_i64$sroa[return]$spec2"($mv$text$
         } else {
             unreachable;
         })) < 1000000000000000000) == 0 {
-            return 1, 0_i64, global:core:builtin::$unit_case$opt_sroa_variant_return_try_in_arm.wado//NumError$1;
+            return 1, 0_i64, global:core:builtin::$shared$opt_sroa_variant_return_try_in_arm.wado//NumError$2;
         }
         return 0, builtin::i64_trunc_sat_f64_s($hoisted_value_29), ref.null none;
     };

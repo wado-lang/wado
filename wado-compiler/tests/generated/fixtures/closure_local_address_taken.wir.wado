@@ -177,13 +177,15 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:core:builtin::$shared$closure_local_address_taken.wado//$Closure_0$0: ref "closure_local_address_taken.wado//$Closure_0" = struct.new "closure_local_address_taken.wado//$Closure_0" {};
+global global:core:builtin::$shared$canonical//CanonicalClosure_1$1: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "closure_local_address_taken.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/closure_local_address_taken.wado/$closure_wrapper_1") };
 
 fn "closure_local_address_taken.wado/run"() {
     let $load_1: i32;
     let bump: ref "core:prelude//$Cell<fn(&mut closure_local_address_taken.wado/Pair)->()>";
     let v: ref "closure_local_address_taken.wado//Pair";
-    drop(black_box(struct.new "core:prelude//$Cell<fn(i32)->i32>" { value: struct.new "canonical//CanonicalClosure_0" { env: struct.new "closure_local_address_taken.wado//$Closure_0" {}, func: ref.func "closure/closure_local_address_taken.wado/$closure_wrapper_0" } }));
-    drop(black_box(struct.new "core:prelude//$Cell<fn(&mut closure_local_address_taken.wado/Pair)->()>" { value: local.tee bump(struct.new "core:prelude//$Cell<fn(&mut closure_local_address_taken.wado/Pair)->()>" { value: struct.new "canonical//CanonicalClosure_1" { env: struct.new "closure_local_address_taken.wado//$Closure_1" {}, func: ref.func "closure/closure_local_address_taken.wado/$closure_wrapper_1" } }).value }));
+    drop(black_box(struct.new "core:prelude//$Cell<fn(i32)->i32>" { value: struct.new "canonical//CanonicalClosure_0" { env: global:core:builtin::$shared$closure_local_address_taken.wado//$Closure_0$0, func: ref.func "closure/closure_local_address_taken.wado/$closure_wrapper_0" } }));
+    drop(black_box(struct.new "core:prelude//$Cell<fn(&mut closure_local_address_taken.wado/Pair)->()>" { value: local.tee bump(struct.new "core:prelude//$Cell<fn(&mut closure_local_address_taken.wado/Pair)->()>" { value: global:core:builtin::$shared$canonical//CanonicalClosure_1$1 }).value }));
     v = struct.new "closure_local_address_taken.wado//Pair" { a: 1 };
     drop(black_box(bump));
     v.a = local.tee $load_1(1 + 1000);

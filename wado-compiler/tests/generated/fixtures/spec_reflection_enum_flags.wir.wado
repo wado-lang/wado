@@ -460,6 +460,7 @@ global global:core:prelude/traits.wado::$const_obj_38: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_41: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 112, 116, 105, 111, 110), used: 6 };
 global global:core:prelude/traits.wado::$const_obj_44: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_45: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<u32>::Some$0: ref "core:prelude/option.wado//Option<u32>::Some" = struct.new "core:prelude/option.wado//Option<u32>::Some" { discriminant: 1, payload_0: 3 };
 
 fn "spec_reflection_enum_flags.wado/$test_3_a_flags_bit_handle_holds_its_single_bit_value"() {
     let $load_3: ref Array<u8>;
@@ -566,11 +567,11 @@ fn "spec_reflection_enum_flags.wado/$cm_export__$test_1_an_enum_case_handle_hold
 
 fn "spec_reflection_enum_flags.wado/$cm_export__$test_2_a_flags_value_reads_and_builds_its_bits_as_a_u64"() {
     let $v_8: ref "core:prelude/option.wado//Option<u32>";
-    $v_8 = struct.new "core:prelude/option.wado//Option<u32>::Some" { discriminant: 1, payload_0: 3 };
+    $v_8 = global:core:builtin::$shared$core:prelude/option.wado//Option<u32>::Some$0;
     if @unlikely(3 != ref.cast "core:prelude/option.wado//Option<u32>::Some"($v_8).payload_0) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
-        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<spec_reflection_enum_flags.wado/$tmpl$c5f8b979552cbcc2,[core:prelude/option.wado/Option<spec_reflection_enum_flags.wado/Perm>,spec_reflection_enum_flags.wado/Perm,spec_reflection_enum_flags.wado/Perm,spec_reflection_enum_flags.wado/Perm,core:prelude/option.wado/Option<spec_reflection_enum_flags.wado/Perm>]>"(struct.new "spec_reflection_enum_flags.wado//$tmpl$c5f8b979552cbcc2" { h0: struct.new "core:prelude/option.wado//Option<u32>::Some" { discriminant: 1, payload_0: 3 }, h1: 1, h2: 2, h3: 3, h4: $v_8, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_flags_value_reads_and_builds_its_bits_as_a_u64 at spec_reflection_enum_flags.wado:32
+        "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<spec_reflection_enum_flags.wado/$tmpl$c5f8b979552cbcc2,[core:prelude/option.wado/Option<spec_reflection_enum_flags.wado/Perm>,spec_reflection_enum_flags.wado/Perm,spec_reflection_enum_flags.wado/Perm,spec_reflection_enum_flags.wado/Perm,core:prelude/option.wado/Option<spec_reflection_enum_flags.wado/Perm>]>"(struct.new "spec_reflection_enum_flags.wado//$tmpl$c5f8b979552cbcc2" { h0: global:core:builtin::$shared$core:prelude/option.wado//Option<u32>::Some$0, h1: 1, h2: 2, h3: 3, h4: $v_8, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_flags_value_reads_and_builds_its_bits_as_a_u64 at spec_reflection_enum_flags.wado:32
 condition: ReflectFlags::<Perm>::from_bits(3) == Option::Some(Perm::Read | Perm::Write)
 ReflectFlags::<Perm>::from_bits(3): "), used: 239 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_2_a_flags_value_reads_and_builds_its_bits_as_a_u64 at spec_reflection_enum_flags.wado:32
 condition: ReflectFlags::<Perm>::from_bits(3) == Option::Some(Perm::Read | Perm::Write)

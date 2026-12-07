@@ -317,8 +317,8 @@ global global:core:prelude/traits.wado::$const_obj_14: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(40), used: 1 };
 global global:core:prelude/traits.wado::$const_obj_17: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44), used: 1 };
 global global:core:prelude/numeric.wado::$const_obj_24: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>$0: ref "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>" = struct.new "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>" { 0 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>$0: ref "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>" = struct.new "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>$0: ref "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>" = struct.new "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>$1: ref "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>" = struct.new "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>" { 0 };
 
 fn "wasi_cli_terminal.wado/run"() with Stdout, TerminalStdin, TerminalStdout, TerminalStderr {
     let stdin_terminal: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>";
@@ -470,7 +470,7 @@ fn "wasi_cli_terminal.wado/$cm_binding__wasi:cli/terminal-stdin@0.3.0#get-termin
     let $option_result: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>";
     "wasi/$wasi:cli/terminal-stdin@0.3.0#get-terminal-stdin"(local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
     $disc = builtin::load_u8($outptr);
-    $option_result = global:core:builtin::$unit_case$core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>$0;
+    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>$0;
     if $disc != 0 {
         $option_result = struct.new "core:prelude/option.wado//Option<wasi:cli/terminal_input.wado/TerminalInput>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
     }
@@ -484,7 +484,7 @@ fn "wasi_cli_terminal.wado/$cm_binding__wasi:cli/terminal-stdout@0.3.0#get-termi
     let $option_result: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>";
     "wasi/$wasi:cli/terminal-stdout@0.3.0#get-terminal-stdout"(local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
     $disc = builtin::load_u8($outptr);
-    $option_result = global:core:builtin::$unit_case$core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>$0;
+    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>$1;
     if $disc != 0 {
         $option_result = struct.new "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
     }
@@ -498,7 +498,7 @@ fn "wasi_cli_terminal.wado/$cm_binding__wasi:cli/terminal-stderr@0.3.0#get-termi
     let $option_result: ref null "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>";
     "wasi/$wasi:cli/terminal-stderr@0.3.0#get-terminal-stderr"(local.tee $outptr("mem/realloc"(0, 0, 4, 8)));
     $disc = builtin::load_u8($outptr);
-    $option_result = global:core:builtin::$unit_case$core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>$0;
+    $option_result = global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>$1;
     if $disc != 0 {
         $option_result = struct.new "core:prelude/option.wado//Option<wasi:cli/terminal_output.wado/TerminalOutput>::Some" { discriminant: 1, payload_0: struct.new "core:prelude//$Resource" { value: builtin::load_i32($outptr + 4), backing: ref.null eq } };
     }

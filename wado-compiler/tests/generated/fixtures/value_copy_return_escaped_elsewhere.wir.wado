@@ -300,6 +300,7 @@ import fn wasi/task-return from "wasi/task-return";
 
 global mut global:value_copy_return_escaped_elsewhere.wado::KEPT: ref null "core:prelude/list.wado//List<&core:prelude/list.wado/List<i32>>" = ref.null none;
 global mut global:value_copy_return_escaped_elsewhere.wado::$modules_initialized: bool = 0;
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "value_copy_return_escaped_elsewhere.wado//$Closure_1" {}, func: ref.as_non_null(ref.func "closure/value_copy_return_escaped_elsewhere.wado/$closure_wrapper_1") };
 
 fn "value_copy_return_escaped_elsewhere.wado/into_global"() {
     let n: ref "core:prelude/list.wado//List<i32>";
@@ -325,7 +326,7 @@ fn "value_copy_return_escaped_elsewhere.wado/through_passed_closure"(sink, quiet
     n = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 };
     g = struct.new "canonical//CanonicalClosure_0" { env: struct.new "value_copy_return_escaped_elsewhere.wado//$Closure_0" { $capture_0: sink }, func: ref.func "closure/value_copy_return_escaped_elsewhere.wado/$closure_wrapper_0" };
     if quiet {
-        g = struct.new "canonical//CanonicalClosure_0" { env: struct.new "value_copy_return_escaped_elsewhere.wado//$Closure_1" {}, func: ref.func "closure/value_copy_return_escaped_elsewhere.wado/$closure_wrapper_1" };
+        g = global:core:builtin::$shared$canonical//CanonicalClosure_0$0;
     }
     "value_copy_return_escaped_elsewhere.wado/call_it"(g, n);
     return n;

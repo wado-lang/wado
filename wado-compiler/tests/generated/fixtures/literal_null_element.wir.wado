@@ -763,7 +763,9 @@ global global:core:value::$const_obj_39: ref Array<u8> = array.new_fixed<u8>(48)
 global global:core:value::$const_obj_40: ref Array<u8> = array.new_fixed<u8>(102, 97, 108, 115, 101);
 global global:core:value::$const_obj_41: ref Array<u8> = array.new_fixed<u8>(116, 114, 117, 101);
 global global:core:value::$const_obj_42: ref Array<u8> = array.new_fixed<u8>(110, 117, 108, 108);
-global global:core:builtin::$unit_case$core:value//Value$0: ref "core:value//Value" = struct.new "core:value//Value" { 0 };
+global global:core:builtin::$shared$core:value//Value::Int$0: ref "core:value//Value::Int" = struct.new "core:value//Value::Int" { discriminant: 2, payload_0: 1_i64 };
+global global:core:builtin::$shared$core:value//Value$1: ref "core:value//Value" = struct.new "core:value//Value" { 0 };
+global global:core:builtin::$shared$core:serde//SerializeError$2: ref "core:serde//SerializeError" = struct.new "core:serde//SerializeError" {};
 
 fn "literal_null_element.wado/run"() with Stdout {
     let v_6: ref "core:value//Value";
@@ -780,7 +782,7 @@ fn "literal_null_element.wado/run"() with Stdout {
         cold_path;
         "literal_null_element.wado/$initialize_modules$cold0"();
     };
-    elements_49 = array.new_fixed<ref "core:value//Value">(struct.new "core:value//Value::Int" { discriminant: 2, payload_0: 1_i64 }, global:core:builtin::$unit_case$core:value//Value$0, value_51 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 }; struct.new "core:value//Value::String" { discriminant: 7, payload_0: value_51 });
+    elements_49 = array.new_fixed<ref "core:value//Value">(global:core:builtin::$shared$core:value//Value::Int$0, global:core:builtin::$shared$core:value//Value$1, value_51 = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120), used: 1 }; struct.new "core:value//Value::String" { discriminant: 7, payload_0: value_51 });
     if @unlikely(ref.cast "core:value//Value::List"(local.tee v_6(struct.new "core:value//Value::List" { discriminant: 9, payload_0: struct.new "core:prelude/list.wado//List<core:value/Value>" { repr: elements_49, used: 3 } })).payload_0.used != 3) {
         cold_path;
         "literal_null_element.wado/run$cold2"(v_6);
@@ -798,7 +800,7 @@ fn "literal_null_element.wado/run"() with Stdout {
         "literal_null_element.wado/run$cold1"(v_6);
         unreachable;
     }
-    entries = array.new_fixed<ref "tuple//[core:prelude/string.wado/String, core:value/Value]">(struct.new "tuple//[core:prelude/string.wado/String, core:value/Value]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 97, 109, 101), used: 4 }, 1: value_51 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Alice"), used: 5 }; struct.new "core:value//Value::String" { discriminant: 7, payload_0: value_51 } }, struct.new "tuple//[core:prelude/string.wado/String, core:value/Value]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("nickname"), used: 8 }, 1: global:core:builtin::$unit_case$core:value//Value$0 });
+    entries = array.new_fixed<ref "tuple//[core:prelude/string.wado/String, core:value/Value]">(struct.new "tuple//[core:prelude/string.wado/String, core:value/Value]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 97, 109, 101), used: 4 }, 1: value_51 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Alice"), used: 5 }; struct.new "core:value//Value::String" { discriminant: 7, payload_0: value_51 } }, struct.new "tuple//[core:prelude/string.wado/String, core:value/Value]" { 0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("nickname"), used: 8 }, 1: global:core:builtin::$shared$core:value//Value$1 });
     v_6 = struct.new "core:value//Value::Object" { discriminant: 10, payload_0: "core:collections/hashmap.wado/core:collections/hashmap.wado/HashMap<core:prelude/string.wado/String,core:value/Value>^core:prelude/traits.wado/From<Array<[core:prelude/string.wado/String,V#core:collections/hashmap.wado/1944]>>::from$lend"(entries) };
     if @unlikely($fused_$inline_core_json_to_string_core_value_Value__sroa_value_value_return__17: block -> bool {
         value_51 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(128), used: 0 };
@@ -5703,10 +5705,10 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
         v_366 = ref.cast "core:value//Value::Float"(self).payload_0;
         $inline_write_json_f64_0: block -> ref null "core:serde//SerializeError" {
             if v_366 != v_366 {
-                break $inline_write_json_f64_0: struct.new "core:serde//SerializeError" {};
+                break $inline_write_json_f64_0: global:core:builtin::$shared$core:serde//SerializeError$2;
             }
             if (v_366 - v_366) != 0 {
-                break $inline_write_json_f64_0: struct.new "core:serde//SerializeError" {};
+                break $inline_write_json_f64_0: global:core:builtin::$shared$core:serde//SerializeError$2;
             }
             $inline_f64__fmt_into_sroa_self_value__spec0_sroa_f_buf__0: block {
                 $inline_f64__fmt_into_sroa_self_value__spec0_sroa_f_buf__0__$inline_check_special_0: block {
@@ -5942,9 +5944,9 @@ fn "core:value/core:value/Value^core:serde/Serialize::serialize<core:json/JsonSe
         builtin::array_set_u8(s.repr, $load_1, 125);
         ref.null none;
     } else if $load_1 == 11 -> ref null "core:serde//SerializeError" {
-        struct.new "core:serde//SerializeError" {};
+        global:core:builtin::$shared$core:serde//SerializeError$2;
     } else {
-        struct.new "core:serde//SerializeError" {};
+        global:core:builtin::$shared$core:serde//SerializeError$2;
     });
 }
 

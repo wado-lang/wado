@@ -809,6 +809,11 @@ global global:core:prelude/numeric.wado::$const_obj_43: ref "core:prelude/string
 global global:core:prelude/traits.wado::$const_obj_46: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(77, 97, 116, 99, 104, 83, 104, 97, 112, 101), used: 10 };
 global global:core:prelude/traits.wado::$const_obj_49: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(77, 97, 116, 99, 104, 80, 111, 105, 110, 116), used: 10 };
 global global:core:prelude/traits.wado::$const_obj_50: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 105, 114, 99, 108, 101), used: 6 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 10 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 3 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<char>::Some$2: ref "core:prelude/option.wado//Option<char>::Some" = struct.new "core:prelude/option.wado//Option<char>::Some" { discriminant: 1, payload_0: 46 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<char>::Some$3: ref "core:prelude/option.wado//Option<char>::Some" = struct.new "core:prelude/option.wado//Option<char>::Some" { discriminant: 1, payload_0: 65 };
+global global:core:builtin::$shared$matches_operator.wado//MatchShape::Circle$4: ref "matches_operator.wado//MatchShape::Circle" = struct.new "matches_operator.wado//MatchShape::Circle" { discriminant: 0, payload_0: 5 };
 
 fn "matches_operator.wado/$test_0_deref_scrutinee"() {
     let s: ref "core:prelude/string.wado//String";
@@ -1380,8 +1385,8 @@ fn "matches_operator.wado/$cm_export__$test_11_matches_with_a_guard"() {
     let opt1: ref "core:prelude/option.wado//Option<i32>";
     let opt2: ref "core:prelude/option.wado//Option<i32>";
     let $v_4: bool;
-    opt1 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 10 };
-    opt2 = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 3 };
+    opt1 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0;
+    opt2 = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1;
     if @unlikely(ref.cast "core:prelude/option.wado//Option<i32>::Some"(opt1).payload_0 <= 5) {
         cold_path;
         "matches_operator.wado/$test_11_matches_with_a_guard$cold2"(opt1);
@@ -1398,12 +1403,12 @@ fn "matches_operator.wado/$cm_export__$test_11_matches_with_a_guard"() {
 fn "matches_operator.wado/$cm_export__$test_12_matches_with_a_guard_over_a_char_payload"() {
     let c: ref "core:prelude/option.wado//Option<char>";
     let $v_4_5: bool;
-    if @unlikely(ref.cast "core:prelude/option.wado//Option<char>::Some"(local.tee c(struct.new "core:prelude/option.wado//Option<char>::Some" { discriminant: 1, payload_0: 46 })).payload_0 != 46) {
+    if @unlikely(ref.cast "core:prelude/option.wado//Option<char>::Some"(local.tee c(global:core:builtin::$shared$core:prelude/option.wado//Option<char>::Some$2)).payload_0 != 46) {
         cold_path;
         "matches_operator.wado/$test_12_matches_with_a_guard_over_a_char_payload$cold1"(c);
         unreachable;
     }
-    if @unlikely((local.tee $v_4_5(ref.cast "core:prelude/option.wado//Option<char>::Some"(local.tee c(struct.new "core:prelude/option.wado//Option<char>::Some" { discriminant: 1, payload_0: 65 })).payload_0 == 46) == 0) == 0) {
+    if @unlikely((local.tee $v_4_5(ref.cast "core:prelude/option.wado//Option<char>::Some"(local.tee c(global:core:builtin::$shared$core:prelude/option.wado//Option<char>::Some$3)).payload_0 == 46) == 0) == 0) {
         cold_path;
         "matches_operator.wado/$test_12_matches_with_a_guard_over_a_char_payload$cold0"(c, $v_4_5);
         unreachable;
@@ -1413,7 +1418,7 @@ fn "matches_operator.wado/$cm_export__$test_12_matches_with_a_guard_over_a_char_
 
 fn "matches_operator.wado/$cm_export__$test_13_matches_over_a_variant"() {
     let circle: ref "matches_operator.wado//MatchShape";
-    if @unlikely(ref.cast "matches_operator.wado//MatchShape::Circle"(local.tee circle(struct.new "matches_operator.wado//MatchShape::Circle" { discriminant: 0, payload_0: 5 })).payload_0 <= 3) {
+    if @unlikely(ref.cast "matches_operator.wado//MatchShape::Circle"(local.tee circle(global:core:builtin::$shared$matches_operator.wado//MatchShape::Circle$4)).payload_0 <= 3) {
         cold_path;
         "matches_operator.wado/$test_13_matches_over_a_variant$cold2"(circle);
         unreachable;

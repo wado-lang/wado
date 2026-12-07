@@ -718,7 +718,8 @@ global global:core:prelude/numeric.wado::$const_obj_78: ref Array<u8> = array.ne
 global global:core:prelude/traits.wado::$const_obj_103: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(79, 112, 116, 105, 111, 110), used: 6 };
 global global:core:prelude/traits.wado::$const_obj_106: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_107: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<bool>$0: ref "core:prelude/option.wado//Option<bool>" = struct.new "core:prelude/option.wado//Option<bool>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<bool>::Some$0: ref "core:prelude/option.wado//Option<bool>::Some" = struct.new "core:prelude/option.wado//Option<bool>::Some" { discriminant: 1, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<bool>$1: ref "core:prelude/option.wado//Option<bool>" = struct.new "core:prelude/option.wado//Option<bool>" { 0 };
 
 fn "global_variable.wado/$test_0_literal_initializers"() {
     let a_end: i32;
@@ -1425,7 +1426,7 @@ fn "global_variable.wado/$cm_export__$test_12_an_option_global_declared_null_kee
         "global_variable.wado/$test_12_an_option_global_declared_null_keeps_its_none__whatever_it_wraps$cold6"();
         unreachable;
     }
-    global:global_variable.wado::SCALAR_NONE_MUT = struct.new "core:prelude/option.wado//Option<bool>::Some" { discriminant: 1, payload_0: 1 };
+    global:global_variable.wado::SCALAR_NONE_MUT = global:core:builtin::$shared$core:prelude/option.wado//Option<bool>::Some$0;
     let $match_scrut_1: ref "core:prelude/option.wado//Option<bool>";
     if @unlikely((if ref.test "core:prelude/option.wado//Option<bool>::Some"(local.tee $match_scrut_1(global:global_variable.wado::SCALAR_NONE_MUT)) -> i32 {
         ref.cast "core:prelude/option.wado//Option<bool>::Some"($match_scrut_1).payload_0 == 1;
@@ -1436,7 +1437,7 @@ fn "global_variable.wado/$cm_export__$test_12_an_option_global_declared_null_kee
         "global_variable.wado/$test_12_an_option_global_declared_null_keeps_its_none__whatever_it_wraps$cold1"();
         unreachable;
     }
-    global:global_variable.wado::SCALAR_NONE_MUT = global:core:builtin::$unit_case$core:prelude/option.wado//Option<bool>$0;
+    global:global_variable.wado::SCALAR_NONE_MUT = global:core:builtin::$shared$core:prelude/option.wado//Option<bool>$1;
     if @unlikely((global:global_variable.wado::SCALAR_NONE_MUT.discriminant == 0) == 0) {
         cold_path;
         "global_variable.wado/$test_12_an_option_global_declared_null_keeps_its_none__whatever_it_wraps$cold0"();

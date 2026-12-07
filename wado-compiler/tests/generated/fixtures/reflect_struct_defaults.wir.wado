@@ -377,7 +377,8 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 7 };
 
 fn "reflect_struct_defaults.wado/$cm_export__$test_0_a_slot_carries_its_field_s_declared_default"() {
     "wasi/task-return"(0);
@@ -404,11 +405,11 @@ fn "reflect_struct_defaults.wado/$cm_export__$test_3_only_the_named_field_s_defa
             unreachable;
         }; builtin::array_get_value<i32>(elements, $contract_arg_0) };
     } else {
-        global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
     }), 1: (if index_0 == 1 -> ref "core:prelude/option.wado//Option<i32>" {
-        struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 7 };
+        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1;
     } else {
-        global:core:builtin::$unit_case$core:prelude/option.wado//Option<i32>$0;
+        global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
     }) }.1)) -> i32 {
         ref.cast "core:prelude/option.wado//Option<i32>::Some"($match_scrut_2).payload_0 == 7;
     } else {

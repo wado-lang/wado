@@ -287,7 +287,9 @@ global mut global:core:prelude/async.wado::DELIVERED: ref null "core:prelude/lis
 global mut global:cm_waitable_set_poll.wado::$modules_initialized: bool = 0;
 global global:cm_waitable_set_poll.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(114, 101, 97, 100, 121, 58, 32);
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>" { 0 };
+global global:core:builtin::$shared$core:prelude/async.wado//CopySettlement$1: ref "core:prelude/async.wado//CopySettlement" = struct.new "core:prelude/async.wado//CopySettlement" {};
+global global:core:builtin::$shared$core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>$2: ref "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>" = struct.new "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>" {};
 
 fn "cm_waitable_set_poll.wado/run"() with Stdout {
     let set: ref null "core:prelude/async.wado//WaitableSet<core:prelude/async.wado/Subtask>";
@@ -1049,7 +1051,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
             continue l110;
         };
     };
-    return global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>$0;
+    return global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>$0;
 }
 
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>::take_reported"(self, $mv$reported$handle, $mv$reported$event) {
@@ -1136,7 +1138,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
     if ref.test "core:prelude/async.wado//ReadyEvent::Call"($mv$reported$event) {
         end = ref.cast "core:prelude/async.wado//ReadyEvent::Call"($mv$reported$event).payload_0;
         if (0 | (end == 0)) | (end == 1) {
-            return global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>$0;
+            return global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Ready<core:prelude/async.wado/Subtask>>$0;
         }
         self_86 = global:core:prelude/async.wado::DELIVERED;
         value_11 = struct.new "core:prelude/async.wado//Resolution" { handle: $mv$reported$handle, state: end };
@@ -1151,7 +1153,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/CopySettlement>::grow"(self_17);
         }
-        builtin::array_set<ref "core:prelude/async.wado//CopySettlement">(self_17.repr, end, struct.new "core:prelude/async.wado//CopySettlement" {});
+        builtin::array_set<ref "core:prelude/async.wado//CopySettlement">(self_17.repr, end, global:core:builtin::$shared$core:prelude/async.wado//CopySettlement$1);
         self_17.used = end + 1;
     } else {
         "core:rt/unreachable"();
@@ -1162,7 +1164,7 @@ fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/asy
         cold_path;
         "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/async.wado/Subtask>::remove$contract_report0"(at_36, $mv$reported$handle, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/async.wado:904"), used: 27 });
         unreachable;
-    }; drop(builtin::array_get_value<ref null "core:prelude//$Resource">(local.tee $sroa_$iter_0_repr_22(self_34.repr), at_36)); builtin::array_copy<ref null "core:prelude//$Resource">($sroa_$iter_0_repr_22, at_36, $sroa_$iter_0_repr_22, at_36 + 1, ($mv$reported$handle - 1) - at_36); self_34.used = local.tee $mv$reported$handle($mv$reported$handle - 1); builtin::array_set<ref null "core:prelude//$Resource">($sroa_$iter_0_repr_22, $mv$reported$handle, ref.null none); struct.new "core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>" {} };
+    }; drop(builtin::array_get_value<ref null "core:prelude//$Resource">(local.tee $sroa_$iter_0_repr_22(self_34.repr), at_36)); builtin::array_copy<ref null "core:prelude//$Resource">($sroa_$iter_0_repr_22, at_36, $sroa_$iter_0_repr_22, at_36 + 1, ($mv$reported$handle - 1) - at_36); self_34.used = local.tee $mv$reported$handle($mv$reported$handle - 1); builtin::array_set<ref null "core:prelude//$Resource">($sroa_$iter_0_repr_22, $mv$reported$handle, ref.null none); global:core:builtin::$shared$core:prelude/async.wado//Ready<core:prelude/async.wado/Subtask>$2 };
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/list.wado/$tmpl$59e16269228f9c88,[core:prelude/string.wado/String,i32,i32]>"(t) {

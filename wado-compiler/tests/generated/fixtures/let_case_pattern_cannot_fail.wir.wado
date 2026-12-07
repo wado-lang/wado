@@ -452,6 +452,9 @@ global global:core:prelude/traits.wado::$const_obj_10: ref "core:prelude/string.
 global global:core:prelude/tuple.wado::$const_obj_13: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(44, 32), used: 2 };
 global global:core:prelude/tuple.wado::$const_obj_14: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 };
 global global:core:prelude/numeric.wado::$const_obj_19: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Result<i32,[bool,!]>::Ok$0: ref "core:prelude/option.wado//Result<i32,[bool,!]>::Ok" = struct.new "core:prelude/option.wado//Result<i32,[bool,!]>::Ok" { discriminant: 0, payload_0: 4 };
+global global:core:builtin::$shared$let_case_pattern_cannot_fail.wado//W::A$1: ref "let_case_pattern_cannot_fail.wado//W::A" = struct.new "let_case_pattern_cannot_fail.wado//W::A" { discriminant: 0, payload_0: 1 };
+global global:core:builtin::$shared$let_case_pattern_cannot_fail.wado//W::A$2: ref "let_case_pattern_cannot_fail.wado//W::A" = struct.new "let_case_pattern_cannot_fail.wado//W::A" { discriminant: 0, payload_0: 2 };
 
 fn "let_case_pattern_cannot_fail.wado/$template_segment$let_case_pattern_cannot_fail.wado/$tmpl$ebaa20f4a908b504"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -502,7 +505,7 @@ fn "let_case_pattern_cannot_fail.wado/$cm_export__$test_0_a_one_case_variant"() 
 fn "let_case_pattern_cannot_fail.wado/$cm_export__$test_1_a_variant_whose_other_cases_hold_no_value"() {
     let $v_0: ref "core:prelude/option.wado//Result<i32,[bool,!]>";
     let v: i32;
-    if @unlikely(local.tee v(ref.cast "core:prelude/option.wado//Result<i32,[bool,!]>::Ok"(local.tee $v_0(struct.new "core:prelude/option.wado//Result<i32,[bool,!]>::Ok" { discriminant: 0, payload_0: 4 })).payload_0) != 4) {
+    if @unlikely(local.tee v(ref.cast "core:prelude/option.wado//Result<i32,[bool,!]>::Ok"(local.tee $v_0(global:core:builtin::$shared$core:prelude/option.wado//Result<i32,[bool,!]>::Ok$0)).payload_0) != 4) {
         cold_path;
         let $mv_arg_1: ref "core:prelude/string.wado//String";
         "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<let_case_pattern_cannot_fail.wado/$tmpl$71a593688d1d32eb,[core:prelude/option.wado/Result<i32,[bool,!]>,i32]>"(struct.new "let_case_pattern_cannot_fail.wado//$tmpl$71a593688d1d32eb" { h0: $v_0, h1: v, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_1_a_variant_whose_other_cases_hold_no_value at let_case_pattern_cannot_fail.wado:21
@@ -533,8 +536,8 @@ fn "let_case_pattern_cannot_fail.wado/$cm_export__$test_5_a_for_over_a_tuple_bin
     let total: i32;
     let $sroa_$tuple_0_0_7: ref "let_case_pattern_cannot_fail.wado//W";
     let $sroa_$tuple_0_1_8: ref "let_case_pattern_cannot_fail.wado//W";
-    $sroa_$tuple_0_0_7 = struct.new "let_case_pattern_cannot_fail.wado//W::A" { discriminant: 0, payload_0: 1 };
-    $sroa_$tuple_0_1_8 = struct.new "let_case_pattern_cannot_fail.wado//W::A" { discriminant: 0, payload_0: 2 };
+    $sroa_$tuple_0_0_7 = global:core:builtin::$shared$let_case_pattern_cannot_fail.wado//W::A$1;
+    $sroa_$tuple_0_1_8 = global:core:builtin::$shared$let_case_pattern_cannot_fail.wado//W::A$2;
     if @unlikely(local.tee total(ref.cast "let_case_pattern_cannot_fail.wado//W::A"($sroa_$tuple_0_0_7).payload_0 + ref.cast "let_case_pattern_cannot_fail.wado//W::A"($sroa_$tuple_0_1_8).payload_0) != 3) {
         cold_path;
         "let_case_pattern_cannot_fail.wado/$test_5_a_for_over_a_tuple_binds_through_a_case_pattern$cold0"(total);

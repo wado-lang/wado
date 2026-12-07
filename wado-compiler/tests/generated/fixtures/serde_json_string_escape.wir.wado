@@ -713,6 +713,7 @@ global global:core:prelude/array.wado::$const_obj_13: ref "core:prelude/string.w
 global global:core:prelude/array.wado::$const_obj_14: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91, 93), used: 2 };
 global global:core:prelude/numeric.wado::$const_obj_15: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:prelude/numeric.wado::$const_obj_17: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
+global global:core:builtin::$shared$core:serde//DeserializeError$0: ref "core:serde//DeserializeError" = struct.new "core:serde//DeserializeError" {};
 
 fn "serde_json_string_escape.wado/$test_4_deserialize_string_with_unicode_escape"() {
     let de: ref "core:json//JsonDeserializer";
@@ -3195,11 +3196,11 @@ fn "core:json/core:json/JsonDeserializer::read_json_string$sroa[return]"(self) {
     let $match_7: ref null "core:serde//DeserializeError";
     if @unlikely(local.tee quote("core:json/core:json/JsonDeserializer::peek_after_whitespace"(self)) < 0) {
         cold_path;
-        return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+        return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
     }
     if @unlikely(quote != 34) {
         cold_path;
-        return 1, ref.null none, struct.new "core:serde//DeserializeError" {};
+        return 1, ref.null none, global:core:builtin::$shared$core:serde//DeserializeError$0;
     }
     self.pos = local.tee quote(self.pos + 1);
     let $mv$prefix$end: i32;
@@ -3264,9 +3265,9 @@ fn "core:json/core:json/JsonDeserializer::read_json_string$sroa[return]"(self) {
         cold_path;
         return 1, ref.null none, $inline_core_json_token_stop_error_core_prelude_string_wado_String__1: block -> ref "core:serde//DeserializeError" {
             if quote >= (local.tee self_26(self.input).end - self_26.start) {
-                break $inline_core_json_token_stop_error_core_prelude_string_wado_String__1: struct.new "core:serde//DeserializeError" {};
+                break $inline_core_json_token_stop_error_core_prelude_string_wado_String__1: global:core:builtin::$shared$core:serde//DeserializeError$0;
             }
-            break $inline_core_json_token_stop_error_core_prelude_string_wado_String__1: struct.new "core:serde//DeserializeError" {};
+            break $inline_core_json_token_stop_error_core_prelude_string_wado_String__1: global:core:builtin::$shared$core:serde//DeserializeError$0;
         };
     }
     self.pos = quote + 1;
@@ -3281,7 +3282,7 @@ fn "core:json/core:json/JsonDeserializer::read_escape$sroa[return]"(self) {
     self.pos = local.tee $load_1(self.pos + 1);
     if @unlikely($load_1 >= (local.tee $load_3(local.tee $load_2(self.input).end) - local.tee $load_4($load_2.start))) {
         cold_path;
-        return 1, 0, struct.new "core:serde//DeserializeError" {};
+        return 1, 0, global:core:builtin::$shared$core:serde//DeserializeError$0;
     }
     $load_1 = (if ((local.tee $load_1(block -> u8 {
         $load_3 = $load_3 - $load_4;
@@ -3307,7 +3308,7 @@ fn "core:json/core:json/JsonDeserializer::read_escape$sroa[return]"(self) {
         return "core:json/core:json/JsonDeserializer::read_unicode_escape$sroa[return]"(self);
     } else {
         cold_path;
-        return 1, 0, drop("core:prelude/string.wado/core:prelude/string.wado/String::format<core:json/$tmpl$f4fb5950b15c9edb,[char]>"(struct.new "core:json//$tmpl$f4fb5950b15c9edb" { h0: $load_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("invalid escape '\\"), used: 17 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("invalid escape '\\\\"), used: 18 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(39), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(39), used: 1 } })); struct.new "core:serde//DeserializeError" {};
+        return 1, 0, drop("core:prelude/string.wado/core:prelude/string.wado/String::format<core:json/$tmpl$f4fb5950b15c9edb,[char]>"(struct.new "core:json//$tmpl$f4fb5950b15c9edb" { h0: $load_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("invalid escape '\\"), used: 17 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("invalid escape '\\\\"), used: 18 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(39), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(39), used: 1 } })); global:core:builtin::$shared$core:serde//DeserializeError$0;
     });
     self.pos = self.pos + 1;
     return 0, $load_1, ref.null none;
@@ -3323,7 +3324,7 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
     let $clamped_bound_30: i32;
     if @unlikely((local.tee $load_0(self.pos) + 4) > (local.tee $load_1(self.input).end - $load_1.start)) {
         cold_path;
-        return 1, 0, struct.new "core:serde//DeserializeError" {};
+        return 1, 0, global:core:builtin::$shared$core:serde//DeserializeError$0;
     }
     code = 0;
     i = 0;
@@ -3337,7 +3338,7 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked"($load_1.repr, $load_1.start, $licm_arith_28);
                 })) == 0) {
                     cold_path;
-                    return 1, 0, struct.new "core:serde//DeserializeError" {};
+                    return 1, 0, global:core:builtin::$shared$core:serde//DeserializeError$0;
                 }
                 code = (code * 16) + if @unlikely("core:prelude/primitive.wado/char::is_hexdigit$sroa[self.value]"(c_4) == 0) {
                     cold_path;
@@ -3361,7 +3362,7 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked"($load_1.repr, $load_1.start, $licm_arith_28);
                 })) == 0) {
                     cold_path;
-                    return 1, 0, struct.new "core:serde//DeserializeError" {};
+                    return 1, 0, global:core:builtin::$shared$core:serde//DeserializeError$0;
                 }
                 code = (code * 16) + if @unlikely("core:prelude/primitive.wado/char::is_hexdigit$sroa[self.value]"(c_4) == 0) {
                     cold_path;
@@ -3385,7 +3386,7 @@ fn "core:json/core:json/JsonDeserializer::read_hex4$sroa[return]"(self) {
                     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked"($load_1.repr, $load_1.start, c_4);
                 })) == 0) {
                     cold_path;
-                    return 1, 0, struct.new "core:serde//DeserializeError" {};
+                    return 1, 0, global:core:builtin::$shared$core:serde//DeserializeError$0;
                 }
                 code = (code * 16) + if @unlikely("core:prelude/primitive.wado/char::is_hexdigit$sroa[self.value]"(c_4) == 0) {
                     cold_path;
@@ -3424,7 +3425,7 @@ fn "core:json/core:json/JsonDeserializer::read_unicode_escape$sroa[return]"(self
     });
     if @unlikely((56320 <=u $mv$$vr_26$0) & ($mv$$vr_26$0 <=u 57343)) {
         cold_path;
-        return 1, 0, struct.new "core:serde//DeserializeError" {};
+        return 1, 0, global:core:builtin::$shared$core:serde//DeserializeError$0;
     }
     if (55296 <=u $mv$$vr_26$0) & ($mv$$vr_26$0 <=u 56319) {
         $mv$$vr_26$1 = 0;
@@ -3472,7 +3473,7 @@ fn "core:json/core:json/JsonDeserializer::read_unicode_escape$sroa[return]"(self
             0;
         }) == 0) {
             cold_path;
-            return 1, 0, struct.new "core:serde//DeserializeError" {};
+            return 1, 0, global:core:builtin::$shared$core:serde//DeserializeError$0;
         }
         $mv$$vr_26$0 = (65536 + (($mv$$vr_26$0 - 55296) << 10)) + ($mv$$vr_26$1 - 56320);
     }
@@ -5028,7 +5029,7 @@ fn "core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]"($
     let slice_5: ref "core:prelude/slice.wado//Slice<u8>";
     if @unlikely(valid == 0) {
         cold_path;
-        return cold_path, struct.new "core:serde//DeserializeError" {};
+        return cold_path, global:core:builtin::$shared$core:serde//DeserializeError$0;
     }
     $mv$self$end = $mv$self$end - $mv$self$start;
     if @unlikely(0 > $mv$self$end) {

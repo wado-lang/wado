@@ -295,6 +295,9 @@ global global:core:prelude/format.wado::$const_obj_24: ref "core:prelude/string.
 global global:core:prelude/traits.wado::$const_obj_26: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(77, 97, 121, 98, 101), used: 5 };
 global global:core:prelude/traits.wado::$const_obj_29: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(78, 111, 110, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_30: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 111, 109, 101), used: 4 };
+global global:core:builtin::$shared$variant_qualified_pattern.wado//Op::Token$0: ref "variant_qualified_pattern.wado//Op::Token" = struct.new "variant_qualified_pattern.wado//Op::Token" { discriminant: 2, payload_0: 1 };
+global global:core:builtin::$shared$variant_qualified_pattern.wado//Op::Token$1: ref "variant_qualified_pattern.wado//Op::Token" = struct.new "variant_qualified_pattern.wado//Op::Token" { discriminant: 2, payload_0: 42 };
+global global:core:builtin::$shared$variant_qualified_pattern.wado//Maybe<i32>::Some$2: ref "variant_qualified_pattern.wado//Maybe<i32>::Some" = struct.new "variant_qualified_pattern.wado//Maybe<i32>::Some" { discriminant: 0, payload_0: 8 };
 
 fn "variant_qualified_pattern.wado/run"() {
     let $load_1: i32;
@@ -303,7 +306,7 @@ fn "variant_qualified_pattern.wado/run"() {
     let $v_11: ref null "variant_qualified_pattern.wado//Op";
     let $v_25: ref null "variant_qualified_pattern.wado//Maybe<i32>";
     let op_47: ref "variant_qualified_pattern.wado//Op";
-    $v_7 = struct.new "core:prelude//$Cell<variant_qualified_pattern.wado/Op>" { value: local.tee $v_6(struct.new "variant_qualified_pattern.wado//Op::Token" { discriminant: 2, payload_0: 1 }) };
+    $v_7 = struct.new "core:prelude//$Cell<variant_qualified_pattern.wado/Op>" { value: local.tee $v_6(global:core:builtin::$shared$variant_qualified_pattern.wado//Op::Token$0) };
     if @unlikely((local.tee $load_1($inline_check_sroa_op_value__2: block -> bool {
         if (if local.tee $load_1(local.tee op_47($v_7.value).discriminant) == 0 -> i32 {
             1;
@@ -333,7 +336,7 @@ check(&Op::Token(1)): "), used: 23 }, s3: struct.new "core:prelude/string.wado//
         unreachable;
     }
     if @unlikely(local.tee $load_1($inline_token_value_1: block -> i32 {
-        if ref.test "variant_qualified_pattern.wado//Op::Token"(local.tee $v_11(struct.new "variant_qualified_pattern.wado//Op::Token" { discriminant: 2, payload_0: 42 })) {
+        if ref.test "variant_qualified_pattern.wado//Op::Token"(local.tee $v_11(global:core:builtin::$shared$variant_qualified_pattern.wado//Op::Token$1)) {
             break $inline_token_value_1: ref.cast "variant_qualified_pattern.wado//Op::Token"($v_11).payload_0;
         } else {
         }
@@ -350,7 +353,7 @@ token_value(Op::Token(42)): "), used: 29 }, s2: struct.new "core:prelude/string.
         unreachable;
     }
     if @unlikely(local.tee $load_1($inline_maybe_unwrap_2: block -> i32 {
-        if ref.test "variant_qualified_pattern.wado//Maybe<i32>::Some"(local.tee $v_25(struct.new "variant_qualified_pattern.wado//Maybe<i32>::Some" { discriminant: 0, payload_0: 8 })) {
+        if ref.test "variant_qualified_pattern.wado//Maybe<i32>::Some"(local.tee $v_25(global:core:builtin::$shared$variant_qualified_pattern.wado//Maybe<i32>::Some$2)) {
             break $inline_maybe_unwrap_2: ref.cast "variant_qualified_pattern.wado//Maybe<i32>::Some"($v_25).payload_0;
         } else {
         }

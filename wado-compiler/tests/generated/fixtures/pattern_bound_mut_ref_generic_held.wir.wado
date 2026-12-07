@@ -435,16 +435,18 @@ global global:core:prelude/traits.wado::$const_obj_9: ref "core:prelude/string.w
 global global:core:prelude/traits.wado::$const_obj_10: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 104, 97, 112, 101), used: 5 };
 global global:core:prelude/traits.wado::$const_obj_13: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(68, 111, 116), used: 3 };
 global global:core:prelude/traits.wado::$const_obj_14: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(67, 105, 114, 99, 108, 101), used: 6 };
-global global:core:builtin::$unit_case$pattern_bound_mut_ref_generic_held.wado//Shape$1: ref "pattern_bound_mut_ref_generic_held.wado//Shape" = struct.new "pattern_bound_mut_ref_generic_held.wado//Shape" { 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 5 };
+global global:core:builtin::$shared$pattern_bound_mut_ref_generic_held.wado//Shape$2: ref "pattern_bound_mut_ref_generic_held.wado//Shape" = struct.new "pattern_bound_mut_ref_generic_held.wado//Shape" { 1 };
 
 fn "pattern_bound_mut_ref_generic_held.wado/$test_0_generic_held_binding_replaces_a_primitive_payload"() {
     let o: ref "core:prelude/option.wado//Option<i32>";
     let $v_0: i32;
     let p: ref null "pattern_bound_mut_ref_generic_held.wado//Point";
     let $bound_0_42: ref "pattern_bound_mut_ref_generic_held.wado//Point";
-    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee o(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 })) {
+    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee o(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0)) {
         drop(ref.cast "core:prelude/option.wado//Option<i32>::Some"(o).payload_0);
-        o = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 5 };
+        o = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1;
     } else {
     }
     if @unlikely(local.tee $v_0($inline_core_prelude_option_wado_Option_i32___unwrap_1: block -> i32 {
@@ -472,7 +474,7 @@ fn "pattern_bound_mut_ref_generic_held.wado/$test_0_generic_held_binding_replace
         "pattern_bound_mut_ref_generic_held.wado/$test_0_generic_held_binding_replaces_a_primitive_payload$cold1"($v_0);
         unreachable;
     }
-    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee o(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 1 })) {
+    if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee o(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0)) {
         $v_0 = ref.cast "core:prelude/option.wado//Option<i32>::Some"(o).payload_0 + 1;
         o = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: $v_0 };
     } else {
@@ -527,7 +529,7 @@ fn "pattern_bound_mut_ref_generic_held.wado/$cm_export__$test_0_generic_held_bin
 
 fn "pattern_bound_mut_ref_generic_held.wado/$cm_export__$test_1_a_binding_of_the_whole_scrutinee_replaces_the_local"() {
     let shape: ref "pattern_bound_mut_ref_generic_held.wado//Shape";
-    shape = global:core:builtin::$unit_case$pattern_bound_mut_ref_generic_held.wado//Shape$1;
+    shape = global:core:builtin::$shared$pattern_bound_mut_ref_generic_held.wado//Shape$2;
     if @unlikely(shape.discriminant != 1) {
         cold_path;
         "pattern_bound_mut_ref_generic_held.wado/$test_1_a_binding_of_the_whole_scrutinee_replaces_the_local$cold0"(shape);

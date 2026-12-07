@@ -225,6 +225,7 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:ice_array_iter_into_iterator.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(72, 101, 108, 108, 111);
 global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$0: ref "core:prelude/string.wado//Utf8Error" = struct.new "core:prelude/string.wado//Utf8Error" {};
 
 fn "ice_array_iter_into_iterator.wado/run"() with Stdout {
     let s: ref "core:prelude/string.wado//String";
@@ -838,7 +839,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"(s
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unchecked"($mv$bytes$repr, $mv$bytes$start, prefix) {
     if prefix >= 0 {
-        return struct.new "core:prelude/string.wado//Utf8Error" {};
+        return global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$0;
     }
     $mv$bytes$start = "core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len"($mv$bytes$repr, $mv$bytes$start, -1 - prefix);
     if @unlikely(((1 <= $mv$bytes$start) & ($mv$bytes$start <= 3)) == 0) {
@@ -846,7 +847,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_error_at$unch
         "core:prelude/string.wado/core:prelude/string.wado/Utf8Error::invalid$contract_report0"($mv$bytes$start, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/string.wado:1079"), used: 29 });
         unreachable;
     }
-    return struct.new "core:prelude/string.wado//Utf8Error" {};
+    return global:core:builtin::$shared$core:prelude/string.wado//Utf8Error$0;
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String::utf8_invalid_len"($mv$bytes$repr, $mv$bytes$start, start) {

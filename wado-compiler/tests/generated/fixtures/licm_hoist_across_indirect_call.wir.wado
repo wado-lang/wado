@@ -201,6 +201,7 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:licm_hoist_across_indirect_call.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 global global:licm_hoist_across_indirect_call.wado::$const_obj_1: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, -1, 0, 2), used: 4 };
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "licm_hoist_across_indirect_call.wado//$Closure_0" {}, func: ref.as_non_null(ref.func "closure/licm_hoist_across_indirect_call.wado/$closure_wrapper_0") };
 
 fn "licm_hoist_across_indirect_call.wado/scan"(a, n, f) {
     let sum: i32;
@@ -246,7 +247,7 @@ fn "licm_hoist_across_indirect_call.wado/run"() with Stdout {
     let $sroa_out_used_970: i32;
     let $sroa_write_back_972: ref "core:prelude/string.wado//String";
     a = struct.new "licm_hoist_across_indirect_call.wado//Acc" { items: ref.as_non_null(black_box(global:licm_hoist_across_indirect_call.wado::$const_obj_1)), misses: 0 };
-    f_1 = black_box(struct.new "canonical//CanonicalClosure_0" { env: struct.new "licm_hoist_across_indirect_call.wado//$Closure_0" {}, func: ref.func "closure/licm_hoist_across_indirect_call.wado/$closure_wrapper_0" });
+    f_1 = black_box(global:core:builtin::$shared$canonical//CanonicalClosure_0$0);
     total = "licm_hoist_across_indirect_call.wado/scan"(a, black_box(8), f_1);
     $sroa_t_h1_223 = a.misses;
     $sroa_out_repr_969 = builtin::array_new<u8>(33);

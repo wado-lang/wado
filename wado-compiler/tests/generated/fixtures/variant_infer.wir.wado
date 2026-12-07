@@ -320,6 +320,8 @@ global global:core:prelude/format.wado::$const_obj_20: ref "core:prelude/string.
 global global:core:prelude/format.wado::$const_obj_21: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117, 123), used: 3 };
 global global:core:prelude/numeric.wado::$const_obj_22: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:prelude/numeric.wado::$const_obj_28: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 };
+global global:core:builtin::$shared$core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok$1: ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" = struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" { discriminant: 0, payload_0: 42 };
 
 fn "variant_infer.wado/run"() {
     let a_2: ref null "core:prelude/string.wado//String";
@@ -374,12 +376,12 @@ fn "variant_infer.wado/run"() {
         "variant_infer.wado/variant_infer_option_some$cold1"(a_2);
         unreachable;
     }
-    if @unlikely(ref.cast "core:prelude/option.wado//Option<i32>::Some"(local.tee b_5(struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 42 })).payload_0 != 42) {
+    if @unlikely(ref.cast "core:prelude/option.wado//Option<i32>::Some"(local.tee b_5(global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$0)).payload_0 != 42) {
         cold_path;
         "variant_infer.wado/variant_infer_option_some$cold0"(b_5);
         unreachable;
     }
-    if @unlikely(ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(local.tee a_18(struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" { discriminant: 0, payload_0: 42 })).payload_0 != 42) {
+    if @unlikely(ref.cast "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(local.tee a_18(global:core:builtin::$shared$core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok$1)).payload_0 != 42) {
         cold_path;
         "variant_infer.wado/variant_infer_result_annotated$cold1"(a_18);
         unreachable;

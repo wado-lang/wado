@@ -182,6 +182,9 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+global global:core:builtin::$shared$core:prelude//$BackedHandle$0: ref "core:prelude//$BackedHandle" = struct.new "core:prelude//$BackedHandle" { class: 1, value: ref.as_non_null(struct.new "extern_handle_host_object.wado//Tag" {}) };
+global global:core:builtin::$shared$core:prelude//$BackedHandle$1: ref "core:prelude//$BackedHandle" = struct.new "core:prelude//$BackedHandle" { class: 0, value: ref.as_non_null(struct.new "extern_handle_host_object.wado//Tag" {}) };
+
 fn "extern_handle_host_object.wado/run"() with Dom {
     let $v_0: ref extern;
     let $v_1: bool;
@@ -208,7 +211,7 @@ is_element(Dom::root()): "), used: 26 }, s2: struct.new "core:prelude/string.wad
             unreachable;
         }
     }
-    $v_5 = black_box(local.tee $v_0(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 1, value: struct.new "extern_handle_host_object.wado//Tag" {} })));
+    $v_5 = black_box(local.tee $v_0(extern.externalize(global:core:builtin::$shared$core:prelude//$BackedHandle$0)));
     if @unlikely(($inline_handle_class_5: block -> i32 {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize($v_5)) {
             break $inline_handle_class_5: ref.cast "core:prelude//$BackedHandle"(extern.internalize($v_5)).class;
@@ -225,7 +228,7 @@ builtin::black_box(element): "), used: 30 }, r1: struct.new "core:prelude/string
 builtin::black_box(element): "), used: 30 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
         unreachable;
     }
-    $v_9 = black_box(local.tee $v_5(extern.externalize(struct.new "core:prelude//$BackedHandle" { class: 0, value: struct.new "extern_handle_host_object.wado//Tag" {} })));
+    $v_9 = black_box(local.tee $v_5(extern.externalize(global:core:builtin::$shared$core:prelude//$BackedHandle$1)));
     if @unlikely((local.tee $v_1(($inline_handle_class_8: block -> i32 {
         if ref.test "core:prelude//$BackedHandle"(extern.internalize($v_9)) {
             break $inline_handle_class_8: ref.cast "core:prelude//$BackedHandle"(extern.internalize($v_9)).class;
