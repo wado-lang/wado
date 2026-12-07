@@ -21,7 +21,7 @@ pub use cache::{
     encode_options_canonical, file_hash, gather_file_hashes, generator_identity,
     hash_options_canonical, hex_digest,
 };
-pub use harvest::{Harvest, harvest_module_graph, remap_decl_files};
+pub use harvest::{Harvest, PackageUseSite, harvest_module_graph, remap_decl_files};
 pub use header::{GeneratedHeader, has_generated_marker, parse_header};
 pub use inline::{
     ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations,

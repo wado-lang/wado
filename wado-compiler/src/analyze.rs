@@ -17,8 +17,8 @@ use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::loader::{resolve_use_decl_source, wasm_asset_kind_from_attrs};
 use crate::logger::{Bail, Logger};
-use crate::module_path::{is_package_namespace, validate_module_path};
-use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId, is_bundled_specifier};
+use crate::module_path::{names_package, validate_module_path};
+use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId};
 use crate::name::{interface_basename, mangle_local_method, namespace_member_alias};
 use crate::path::is_cwd_relative;
 use crate::reach::{Reach, Reaches};
@@ -42,17 +42,11 @@ fn is_wasm_asset_use_decl(use_decl: &UseDecl) -> bool {
 }
 
 /// `true` when `source`, imported by `from` with `attrs`, may be pinned by an
-/// `integrity`: a remote file, or a package a registry may serve, which is a
-/// coordinate or a `lib:` alias outside the bundled namespaces with no `git`
-/// source.
+/// `integrity`: a remote file, or a package with no `git` source, which a
+/// registry may serve.
 fn takes_integrity(source: &str, from: &ModuleSource, attrs: &ImportAttributes) -> bool {
     let remote = is_remote(source) || (from.is_remote() && is_cwd_relative(source));
-    let registry_package = source
-        .split_once(':')
-        .is_some_and(|(namespace, _)| is_package_namespace(namespace))
-        && !is_bundled_specifier(source)
-        && attrs.git().is_none();
-    remote || registry_package
+    remote || (names_package(source) && attrs.git().is_none())
 }
 
 /// Every item, type or effect parameter, and enum, variant or flags member `module`

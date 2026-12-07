@@ -18,7 +18,7 @@ use crate::args::{self, CliExit};
 use crate::build;
 use crate::compile::{
     Settled, attach_manifest_and_component_deps, load_nearest_manifest, load_source,
-    maybe_run_pipeline_for, pipeline_exit,
+    maybe_run_pipeline_for, pipeline_exit, walk_acquiring,
 };
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
@@ -285,30 +285,37 @@ async fn check_package_unused(
         FilesystemCompilerHost::with_log_level(root.clone(), opts.knobs.log_level),
         Some(project),
         root,
-        &read
-            .iter()
-            .map(|(_, _, source)| source.as_str())
-            .collect::<Vec<_>>(),
         Acquisition::Build,
     )
     .await
     .map_err(CliExit::error)?;
     let mut invocations = InvocationIndex::default();
     for (file, member, _) in &read {
-        // `check_entry` names its entry by the path as given.
+        // The walk names what the member imports from the member's directory,
+        // so the host placing those modules in packages must stand there too.
+        let member_dir = file.parent().expect("a member names a file");
+        let member_host = host.rebased(member_dir.to_path_buf());
+        // `check_entry` names its entry by the path as given. Its generators
+        // ran there, but what it reaches depends on is acquired for this host.
         if let Some((target, index)) = runs.get(member) {
             let run_name = target.entry.to_string_lossy();
+            walk_acquiring(
+                file,
+                Some(&run_name),
+                root,
+                &member_host,
+                &mut Settled::default(),
+            )
+            .await
+            .map_err(|e| pipeline_exit(e, "check"))?;
             package.adopt_member_invocations(member, &run_name, index, &mut invocations);
             continue;
         }
         let member_identity = package.member_identity(member);
-        // The walk names what the member imports from the member's directory,
-        // so the host placing those modules in packages must stand there too.
-        let member_dir = file.parent().expect("a member names a file");
         let outcome = maybe_run_pipeline_for(
             file,
             Some(&member_identity),
-            &host.rebased(member_dir.to_path_buf()),
+            &member_host,
             opts.knobs.no_cache,
             Some(project.clone()),
             &mut settled,

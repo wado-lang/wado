@@ -8,7 +8,9 @@ use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection, regist
 
 use lexopt::Arg::Value;
 use wado_compiler::WadoHost;
+use wado_compiler::ast::UseDecl;
 use wado_compiler::codegen_flags::Pgo;
+use wado_compiler::kiln::PackageUseSite;
 use wado_compiler::pgo::{self, Profile};
 use wado_compiler::world_registry::TEST_WORLD;
 use wado_compiler::{
@@ -407,7 +409,6 @@ pub async fn try_compile_with_run_cache(
         base_host,
         manifest_pair.as_ref(),
         &base_path,
-        &[&source],
         Acquisition::Build,
     )
     .await
@@ -553,10 +554,8 @@ pub(crate) fn attach_manifest_deps(
 
 /// Like [`attach_manifest_deps`], plus resolving registry dependencies as
 /// prebuilt components so `use { X } from "ns:pkg"` resolves across the CM
-/// boundary. Two sources feed the component map: a manifest `[dependencies]`
-/// table entry (lock-pinned) and an inline
-/// `use … from "ns:pkg@ver" with { registry }` clause parsed from one of
-/// `sources`, each a whole file.
+/// boundary. The inline sources of the modules a build reaches are acquired
+/// as the Kiln walk finds them ([`prepare_kiln`]).
 ///
 /// Either `tier` pulls whatever is missing and resolves an unpinned version
 /// afresh, recording it in the lock; [`Acquisition::Analysis`] degrades a
@@ -565,12 +564,10 @@ pub(crate) async fn attach_manifest_and_component_deps(
     base_host: FilesystemCompilerHost,
     project: Option<&manifest::ProjectManifest>,
     base_path: &Path,
-    sources: &[&str],
     tier: Acquisition,
 ) -> Result<FilesystemCompilerHost, String> {
     let run = base_host.run_cache();
-    let (lock, index) =
-        manifest_and_component_index(project, base_path, sources, tier, &run).await?;
+    let (lock, index) = manifest_and_component_index(project, base_path, tier, &run).await?;
     Ok(base_host
         .with_dependency_index(index)
         .acquiring(tier, Arc::new(lock)))
@@ -583,19 +580,18 @@ pub(crate) async fn attach_manifest_and_component_deps(
 async fn manifest_and_component_index(
     project: Option<&manifest::ProjectManifest>,
     base_path: &Path,
-    sources: &[&str],
     tier: Acquisition,
     run: &RunCache,
 ) -> Result<(RootLock, wado_compiler::DependencyIndex), String> {
     let files: &dyn PackageFiles = run;
     // Acquire for every package of the build, the consumer's and each source
-    // dependency's at any depth, inline ones included, before indexing it, so
-    // the offline pass finds their git worktrees warm.
+    // dependency's at any depth, before indexing it, so the offline pass finds
+    // their git worktrees warm.
     keep_lock(
         tier,
         refresh_lock(project.map_or(base_path, |p| &p.root), run).await,
     )?;
-    let (lock, mut index) = match project {
+    let (lock, index) = match project {
         Some(project) => {
             let lock = RootLock::of(&project.root, files);
             let index = acquired_index(
@@ -615,30 +611,95 @@ async fn manifest_and_component_index(
         ),
     };
 
-    let manifest = project.map(|p| &p.manifest);
-    for source in sources {
-        let inline = resolve_inline_component_dependencies(source, manifest, &lock, tier).await?;
-        for (name, path) in inline.resolved {
-            bind_once(&mut index.components, name, path)?;
-        }
-        index.unresolved.extend(inline.unresolved);
-
-        // Inline git sources (`use … from "<name>" with { git }`) are source
-        // deps: their materialized worktree entry lands in `resolved`, compiled
-        // in.
-        let inline_git = resolve_inline_git_dependencies(source, tier).await?;
-        for (name, path) in inline_git.resolved {
-            index.unresolved.swap_remove(&name);
-            let entry = PathBuf::from(path);
-            bind_once(&mut index.resolved, name, dependency_key(&entry, base_path))?;
-            acquire_and_index(&mut index, vec![entry], base_path, &lock, tier, files).await?;
-        }
-        for (name, reason) in inline_git.unresolved {
-            index.unresolved.insert(name, reason);
-        }
-    }
     keep_lock(tier, record_resolved(&lock, run))?;
     Ok((lock, index))
+}
+
+/// Acquire the inline sources among `uses`, the package imports a walk through
+/// `host` found, that the build has not: each pulled or materialized as its
+/// lock pins it, and answered in the index of the package whose module writes
+/// it. True when that resolved one, so a walk again reaches what it could not.
+async fn acquire_inline_sources(
+    host: &FilesystemCompilerHost,
+    uses: &[(PackageUseSite, UseDecl)],
+) -> Result<bool, String> {
+    let Some((tier, lock)) = host.acquisition() else {
+        return Ok(false);
+    };
+    let mut by_site = wado_compiler::hashmap::IndexMap::<_, Vec<(String, &UseDecl)>>::default();
+    for (site, use_decl) in uses {
+        let clause = written_clause(use_decl);
+        if !host.acquired_inline(site, &clause) {
+            by_site.entry(site).or_default().push((clause, use_decl));
+        }
+    }
+    let run = host.run_cache();
+    let files: &dyn PackageFiles = &*run;
+    let base = host.index_base();
+    let mut resolved_more = false;
+    for (site, clauses) in by_site {
+        let manifest_path = match site {
+            PackageUseSite::Root => host.dependency_index().manifest.map(|m| m.path),
+            PackageUseSite::Manifest(path) => Some(path.clone()),
+        };
+        let manifest = match manifest_path {
+            Some(path) => manifest_in(
+                Path::new(&path)
+                    .parent()
+                    .expect("a manifest is in a directory"),
+                files,
+            )
+            .map_err(|e| e.to_string())?,
+            None => None,
+        };
+        let (clauses, uses): (Vec<String>, Vec<&UseDecl>) = clauses.into_iter().unzip();
+        let acquired = inline_index(&uses, manifest.as_ref(), base, &lock, tier, files).await?;
+        resolved_more |= !acquired.resolved.is_empty() || !acquired.components.is_empty();
+        host.adopt_inline(site.clone(), clauses, acquired)?;
+    }
+    keep_lock(tier, record_resolved(&lock, &run))?;
+    Ok(resolved_more)
+}
+
+/// `use_decl` as written: its specifier and its `with` clause, whose values a
+/// source dependency's are strings.
+fn written_clause(use_decl: &UseDecl) -> String {
+    let mut clause = use_decl.source.value.clone();
+    for (key, entry) in use_decl.attributes.iter().flat_map(|a| &a.entries) {
+        clause.push_str(&format!(" {key}={:?}", entry.value.as_str()));
+    }
+    clause
+}
+
+/// What the inline sources among `uses`, imports of the modules of the package
+/// whose manifest is `manifest`, resolve to, keyed from `base_path`: each
+/// registry component pulled, and each git package materialized and indexed
+/// with what it depends on.
+async fn inline_index(
+    uses: &[&UseDecl],
+    manifest: Option<&wado_manifest::Manifest>,
+    base_path: &Path,
+    lock: &RootLock,
+    tier: Acquisition,
+    files: &dyn PackageFiles,
+) -> Result<wado_compiler::DependencyIndex, String> {
+    let mut index = wado_compiler::DependencyIndex::default();
+    let components = resolve_inline_component_dependencies(uses, manifest, lock, tier).await?;
+    for (name, path) in components.resolved {
+        bind_once(&mut index.components, name, path)?;
+    }
+    index.unresolved.extend(components.unresolved);
+    // A git source is source: its materialized entry compiles in.
+    let git = resolve_inline_git_dependencies(uses, tier).await?;
+    let mut entries = Vec::new();
+    for (name, path) in git.resolved {
+        let entry = PathBuf::from(path);
+        bind_once(&mut index.resolved, name, dependency_key(&entry, base_path))?;
+        entries.push(entry);
+    }
+    index.unresolved.extend(git.unresolved);
+    acquire_and_index(&mut index, entries, base_path, lock, tier, files).await?;
+    Ok(index)
 }
 
 /// What keeping the lock came to, per `tier`. An analysis reads the lock in
@@ -910,6 +971,41 @@ impl KilnRun {
 /// A walk passes over them: their clauses ran with the walk that reached them.
 pub(crate) type Settled = wado_compiler::hashmap::IndexSet<String>;
 
+/// Walk from `entry_file` past the modules in `settled`, which then holds
+/// those the walk reached, acquiring what each package and inline source it
+/// reaches depends on. Acquiring may reach modules the walk could not, so it
+/// walks again until it reaches nothing new.
+pub(crate) async fn walk_acquiring(
+    entry_file: &Path,
+    entry_identity: Option<&str>,
+    manifest_root: &Path,
+    host: &FilesystemCompilerHost,
+    settled: &mut Settled,
+) -> Result<Harvested, PipelineError> {
+    let unwalked = settled.clone();
+    loop {
+        let harvested = collect_inline_invocations_for_entry_with_identities(
+            entry_file,
+            entry_identity,
+            manifest_root,
+            host,
+            &host.dependency_index(),
+            settled,
+        )
+        .await;
+        let undeclared = acquire_undeclared_packages(host)
+            .await
+            .map_err(PipelineError::Acquisition)?;
+        let inline = acquire_inline_sources(host, &harvested.package_uses)
+            .await
+            .map_err(PipelineError::Acquisition)?;
+        if !undeclared && !inline {
+            return Ok(harvested);
+        }
+        settled.clone_from(&unwalked);
+    }
+}
+
 /// Collect the inline `with { generator: { ... } }` clauses `entry_file`
 /// declares and assemble everything the Kiln pipeline needs from them, past
 /// the modules in `settled`, which then holds those the walk reached.
@@ -940,33 +1036,13 @@ pub(crate) async fn prepare_kiln(
         .as_ref()
         .map(|p| p.root.clone())
         .unwrap_or(entry_dir);
-    let dependencies = host.dependency_index();
-    // A walk acquiring an undeclared package's dependencies may reach modules
-    // it could not before, so it walks again until it reaches nothing new.
-    let unwalked = settled.clone();
     let Harvested {
         invocations,
         identities,
         packages,
         diagnostics: inline_diagnostics,
-    } = loop {
-        let harvested = collect_inline_invocations_for_entry_with_identities(
-            entry_file,
-            entry_identity,
-            &manifest_root,
-            host,
-            &dependencies,
-            settled,
-        )
-        .await;
-        if !acquire_undeclared_packages(host)
-            .await
-            .map_err(PipelineError::Acquisition)?
-        {
-            break harvested;
-        }
-        settled.clone_from(&unwalked);
-    };
+        ..
+    } = walk_acquiring(entry_file, entry_identity, &manifest_root, host, settled).await?;
 
     // Fail on a malformed clause here, with its own diagnostics, so the clear
     // error is not buried under the downstream failure of the unredirected
@@ -1152,7 +1228,6 @@ pub(crate) async fn maybe_run_pipeline_for(
 /// gains the modules the Kiln walk reached.
 pub(crate) async fn build_load(
     path: &Path,
-    source: &str,
     project: Option<manifest::ProjectManifest>,
     base_host: FilesystemCompilerHost,
     no_cache: bool,
@@ -1164,7 +1239,6 @@ pub(crate) async fn build_load(
         base_host,
         project.as_ref(),
         &base_path,
-        &[source],
         Acquisition::Build,
     )
     .await
@@ -1198,7 +1272,6 @@ pub(crate) async fn load_source(
     let base_path = path.parent().map(Path::to_path_buf).unwrap_or_default();
     let (host, invocations) = Box::pin(build_load(
         path,
-        &source,
         project,
         FilesystemCompilerHost::with_log_level(base_path, knobs.log_level),
         knobs.no_cache,

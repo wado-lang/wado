@@ -507,7 +507,6 @@ async fn load_doc(input: &str, include_private: bool) -> Result<DocModule, CliEx
     let dir = path.parent().unwrap_or(Path::new(""));
     let (host, invocations) = build_load(
         path,
-        &source,
         project,
         doc_host(dir),
         false,

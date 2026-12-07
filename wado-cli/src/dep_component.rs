@@ -20,7 +20,7 @@
 
 use std::path::{Path, PathBuf};
 
-use wado_compiler::ast::ImportAttributes;
+use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::{is_remote, pin_of};
 use wado_lsp::host::discovery::{
@@ -239,21 +239,22 @@ fn manifest_keys_of<'a>(manifest: &'a Manifest, id: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// Resolve every inline `use … from "ns:pkg@ver" with { registry }` clause in
-/// `source` (the manifest, when present, supplies a default registry and
-/// enforces the inline-vs-`[dependencies]` exclusivity), keyed by the verbatim
-/// specifier the loader looks up, so a `@ver` pin round-trips.
+/// Resolve every inline `use … from "ns:pkg@ver" with { registry }` clause
+/// among `uses`, the imports of one package's modules (its manifest, when
+/// present, supplies a default registry and enforces the inline-vs-
+/// `[dependencies]` exclusivity), keyed by the verbatim specifier the loader
+/// looks up, so a `@ver` pin round-trips.
 ///
 /// Each clause names an exact version, pinned to a digest by its `integrity`,
 /// else by `lock`. In a package, the build takes what it pulls for the lock to
 /// record; a file in no package has no lock, so its clause must write the pin.
 pub async fn resolve_inline_component_dependencies(
-    source: &str,
+    uses: &[&UseDecl],
     manifest: Option<&Manifest>,
     lock: &RootLock,
     tier: Acquisition,
 ) -> Result<Resolution, String> {
-    let deps = collect_inline_deps(source, manifest)?;
+    let deps = collect_inline_deps(uses, manifest)?;
     let mut out = Resolution::default();
     for dep in deps {
         let pulled = pull_inline(&dep, lock).await;
@@ -306,20 +307,20 @@ async fn pull_inline(dep: &InlineDep, lock: &RootLock) -> Result<String, String>
     Ok(path)
 }
 
-/// Resolve every inline `use … from "<name>" with { git }` clause in `source`.
-/// Unlike an inline registry component, a git dependency is *source*: its
-/// materialized worktree entry compiles into the consumer.
+/// Resolve every inline `use … from "<name>" with { git }` clause among
+/// `uses`. Unlike an inline registry component, a git dependency is *source*:
+/// its materialized worktree entry compiles into the consumer.
 ///
-/// Each is pinned by an exact `ref` (single-file mode has no lock, so a
-/// `version` range is rejected). The ref is resolved to a commit and the
-/// worktree materialized under the Wado root; on [`Acquisition::Analysis`] a
-/// failure leaves the clause unresolved, with the reason.
+/// Each is pinned by an exact `ref` (an inline source has no lock to resolve a
+/// `version` range). The ref is resolved to a commit and the worktree
+/// materialized under the Wado root; on [`Acquisition::Analysis`] a failure
+/// leaves the clause unresolved, with the reason.
 pub async fn resolve_inline_git_dependencies(
-    source: &str,
+    uses: &[&UseDecl],
     tier: Acquisition,
 ) -> Result<Resolution, String> {
     let mut out = Resolution::default();
-    for dep in collect_inline_git(source)? {
+    for dep in collect_inline_git(uses)? {
         let key = dep.name.clone();
         let entry = joined(
             tokio::task::spawn_blocking(move || {
@@ -340,20 +341,20 @@ struct InlineGit {
     directory: Option<String>,
 }
 
-/// Every inline git clause in `source`, checked.
+/// Every inline git clause among `uses`, checked.
 ///
 /// # Errors
 ///
 /// A clause with no `ref`, with a `version` range, or with a `directory` that
 /// leaves the repository.
-fn collect_inline_git(source: &str) -> Result<Vec<InlineGit>, String> {
+fn collect_inline_git(uses: &[&UseDecl]) -> Result<Vec<InlineGit>, String> {
     let mut out = Vec::new();
-    for_each_use(source, |use_decl| {
+    for use_decl in uses {
         let Some(attrs) = use_decl.attributes.as_ref() else {
-            return Ok(());
+            continue;
         };
         let Some(url) = attrs.git() else {
-            return Ok(());
+            continue;
         };
         let name = use_decl.source.value.clone();
         let git_ref = attrs.git_ref().ok_or_else(|| {
@@ -375,26 +376,8 @@ fn collect_inline_git(source: &str) -> Result<Vec<InlineGit>, String> {
             git_ref,
             directory,
         });
-        Ok(())
-    })?;
-    Ok(out)
-}
-
-/// Call `f` on each `use` of `source`. A partial parse (mid-edit source) has
-/// none: the real compile reports the syntax error.
-fn for_each_use(
-    source: &str,
-    mut f: impl FnMut(&wado_compiler::ast::UseDecl) -> Result<(), String>,
-) -> Result<(), String> {
-    let Ok(parsed) = wado_compiler::parse(source).into_fail_fast() else {
-        return Ok(());
-    };
-    for item in &parsed.ast.items {
-        if let wado_compiler::ast::Item::Use(use_decl) = item {
-            f(use_decl)?;
-        }
     }
-    Ok(())
+    Ok(out)
 }
 
 /// Resolve an inline git dependency to its absolute entry `.wado` path, at the
@@ -424,16 +407,15 @@ struct InlineDep {
     integrity: Option<String>,
 }
 
-/// The inline registry component dependencies of `source`.
+/// The inline registry component dependencies among `uses`.
 fn collect_inline_deps(
-    source: &str,
+    uses: &[&UseDecl],
     manifest: Option<&Manifest>,
 ) -> Result<Vec<InlineDep>, String> {
     let mut out = Vec::new();
-    for_each_use(source, |use_decl| {
+    for use_decl in uses {
         out.extend(parse_inline_dep(use_decl, manifest)?);
-        Ok(())
-    })?;
+    }
     Ok(out)
 }
 
@@ -482,7 +464,7 @@ pub(crate) fn inline_version_of(
 /// coordinate named by `with { package }` while keeping `lib:nick` as the
 /// loader's lookup key.
 fn parse_inline_dep(
-    use_decl: &wado_compiler::ast::UseDecl,
+    use_decl: &UseDecl,
     manifest: Option<&Manifest>,
 ) -> Result<Option<InlineDep>, String> {
     let specifier = use_decl.source.value.clone();
@@ -678,16 +660,18 @@ mod tests {
         assert_eq!(pulled, path);
     }
 
-    fn use_decls(source: &str) -> Vec<wado_compiler::ast::UseDecl> {
+    fn use_decls(source: &str) -> Vec<UseDecl> {
         wado_compiler::parse(source)
             .into_fail_fast()
             .unwrap()
             .ast
             .items
             .iter()
-            .filter_map(|item| match item {
-                wado_compiler::ast::Item::Use(u) => Some(u.clone()),
-                _ => None,
+            .filter_map(|item| {
+                let wado_compiler::ast::Item::Use(u) = item else {
+                    return None;
+                };
+                Some(u.clone())
             })
             .collect()
     }
@@ -856,7 +840,9 @@ mod tests {
 
     #[test]
     fn the_specification_inline_sources_resolve_as_it_says() {
-        let registry: Vec<_> = collect_inline_deps(INLINE_SOURCES, None)
+        let decls = use_decls(INLINE_SOURCES);
+        let uses: Vec<&UseDecl> = decls.iter().collect();
+        let registry: Vec<_> = collect_inline_deps(&uses, None)
             .unwrap()
             .into_iter()
             .map(|d| {
@@ -893,7 +879,7 @@ mod tests {
             ]
         );
 
-        let git: Vec<_> = collect_inline_git(INLINE_SOURCES)
+        let git: Vec<_> = collect_inline_git(&uses)
             .unwrap()
             .into_iter()
             .map(|d| d.name)

@@ -180,7 +180,7 @@ async fn world_snapshot_and_surface(
 
     let manifest_pair = load_nearest_manifest(path, &Disk).map_err(CliExit::error)?;
     let interface_name = default_interface_name(&input, manifest_pair.as_ref());
-    let host = analysis_host(&base_path, manifest_pair.as_ref(), &source).await?;
+    let host = analysis_host(&base_path, manifest_pair.as_ref()).await?;
     let invocations = run_generators(path, &host, manifest_pair).await?;
 
     let world_fq = world.clone().unwrap_or_else(|| DEFAULT_WORLD.to_string());
@@ -202,13 +202,11 @@ async fn world_snapshot_and_surface(
 async fn analysis_host(
     base_path: &Path,
     project: Option<&manifest::ProjectManifest>,
-    source: &str,
 ) -> Result<FilesystemCompilerHost, CliExit> {
     attach_manifest_and_component_deps(
         FilesystemCompilerHost::new(base_path.to_path_buf()),
         project,
         base_path,
-        &[source],
         Acquisition::Build,
     )
     .await
@@ -243,7 +241,7 @@ async fn lib_snapshot_and_surface(
         .map(Path::to_path_buf)
         .unwrap_or_default();
 
-    let host = analysis_host(&base_path, Some(&project), &source).await?;
+    let host = analysis_host(&base_path, Some(&project)).await?;
     let invocations = run_generators(&target.entry, &host, Some(project)).await?;
 
     let contract = wit_emit::wit_contract(None, Some(&target.interface_fq), None);

@@ -233,6 +233,36 @@ fn an_inline_registry_source_is_pinned_by_its_digest() {
         .stdout(predicates::str::contains("hi from the registry"));
 }
 
+/// An inline source resolves in whichever module writes it, not only in the
+/// entry.
+#[test]
+fn an_inline_source_in_a_module_the_entry_reaches_resolves() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("cache");
+    cache_demo_lib(root, &cache, &[PINNED]);
+    let script = root.join("script");
+    fs::create_dir_all(&script).unwrap();
+    fs::write(
+        script.join("mid.wado"),
+        format!(
+            "use {{ greet }} from \"acme:demo-lib@0.1.2\" \
+             with {{ registry: \"oci://ghcr.io\", integrity: \"{PINNED}\" }};\n\n\
+             pub fn mid() -> String {{\n    return greet();\n}}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        script.join("main.wado"),
+        "use { println, Stdout } from \"core:cli\";\nuse { mid } from \"./mid.wado\";\n\n\
+         export fn run() with Stdout {\n    println(mid());\n}\n",
+    )
+    .unwrap();
+    offline_in(&script, &cache, &["run", "main.wado"])
+        .success()
+        .stdout(predicates::str::contains("hi from the registry"));
+}
+
 /// Build `acme:demo-lib` 0.1.2 under `root`, a component whose `greet` says
 /// where it came from, and cache it under `cache` at each of `digests`, as a
 /// fetch by each leaves it.
