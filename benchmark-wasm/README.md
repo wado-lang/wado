@@ -285,6 +285,47 @@ alternated.
   in registers and spilled the stack's base. With `get_unchecked` and
   `#[inline(never)]` on the loop, Rust (Wasm) ran level with C (Wasm).
 
+### Wado with a profile
+
+The Wado rows above compile without a profile. C and Rust compile without one
+too, so the rows compare as they are.
+
+#### Observed
+
+Timed: each Wado program given a `#[workload]` test, profiled with
+`wado test --pgo`, and compiled with that profile and without it, the two
+alternated, three runs each. Each figure is the mean time with the profile over
+the mean without:
+
+| Program                     | With a profile |
+| --------------------------- | -------------: |
+| N-body                      |          0.98x |
+| Fannkuch-redux              |          0.98x |
+| Fannkuch-redux, LinearArray |          0.95x |
+| Binary-trees                |          0.90x |
+| Interpreter                 |          0.99x |
+| Interpreter, LinearArray    |          1.28x |
+
+The runs of one arm differed by as much as 20%, so only the last row stands
+clear of the noise. In its WIR, the profile leaves `LinearArray::filled`, which
+runs once, out of line: the stack's length reaches the loop as a value rather
+than the constant 256, and each stack check compares against it.
+
+Timed, on the interpreter's LinearArray row, three runs of each beside the
+others, each mean over that of `-f bare-asserts`, whose failure traps without a
+call: the row's own checks ran 1.41x. Checks written in the program instead,
+whose failure calls a function taking the index and the length, ran 1.30x, and
+with a `String` too, 1.26x: what the call takes does not decide its cost. In a trace of
+`cold_outline` (`WADO_TRACE=cold_outline`), none of the interpreter's failure
+paths is moved out of its function.
+
+#### Not verified
+
+- Why a call on a failing check's path, whatever it takes, costs what it does.
+  Its arguments do not decide it.
+- Whether the slower interpreter row is the length alone: the profile also
+  marks other branches likely and unlikely.
+
 ## Summary
 
 The cost of Wasm for one language is its Wasm row over its native row. The
