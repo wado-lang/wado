@@ -38,7 +38,7 @@ theorem grown_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem
     ∃ mem' p bs' bins' fr', «core:linear/grown» { ptr := Int32.ofNat P, bytes := Int32.ofNat B } (Int32.ofNat cap)
         (Int32.ofNat more) mem F = .ok ({ ptr := Int32.ofNat p, bytes := Int32.ofNat (grownSize B (cap + more)) }, mem') ∧
       Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide (grownSize B (cap + more)) ∧
-      mem'.blocks = (p, grownSize B (cap + more)) :: mem.blocks ∧
+      mem.bytes.size ≤ mem'.bytes.size ∧ mem'.blocks = (p, grownSize B (cap + more)) :: mem.blocks ∧
       cap + more ≤ grownSize B (cap + more) ∧ (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ p ∨ p + grownSize B (cap + more) ≤ q) ∧
       (∀ k, k < cap → mem'.bytes[p + k]! = mem.bytes[P + k]! ∧ mem'.written[p + k]! = mem.written[P + k]!) ∧
       mem'.cells = mem.cells ∧
@@ -83,7 +83,7 @@ theorem grown_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem
     simp only [hn, ↓reduceIte] at this
     exact this
   refine ⟨m2, p, bs1, bins1, fr1, ?_, h1.touched ⟨hb2, hw2, hbl2, hg2, hce2, hout⟩ (hbl ▸ List.mem_cons_self ..)
-    (Nat.le_refl p) (by omega), hfr1, hbl2 ▸ hbl, hGn, hap, fun k hk => ?_, hce2 ▸ hce, fun g hg => hg2 ▸ hgl g hg,
+    (Nat.le_refl p) (by omega), hfr1, by omega, hbl2 ▸ hbl, hGn, hap, fun k hk => ?_, hce2 ▸ hce, fun g hg => hg2 ▸ hgl g hg,
     fun q m hq hqp j hj1 hj2 => ?_⟩
   · rw [hgr, bind_ok _ _ _ _ _ _ hr, bind_ok _ _ _ _ _ _ hc]; rfl
   · have := hj (p + k)
@@ -124,7 +124,7 @@ theorem lengthen_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
         .ok (((), { a with
           block := { ptr := Int32.ofNat p, bytes := Int32.ofNat (grownSize B len) }
           len := Int32.ofNat len }), mem') ∧
-      Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide (grownSize B len) ∧
+      Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide (grownSize B len) ∧ mem.bytes.size ≤ mem'.bytes.size ∧
       mem'.blocks = (p, grownSize B len) :: mem.blocks.filter (·.1 != P) ∧
       len ≤ grownSize B len ∧
       (∀ k, k < cap → mem'.bytes[p + k]! = mem.bytes[P + k]! ∧ mem'.written[p + k]! = mem.written[P + k]!) ∧
@@ -132,16 +132,16 @@ theorem lengthen_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
       ∀ q m, (q, m) ∈ mem.blocks → q ≠ P → (q + m ≤ p ∨ p + grownSize B len ≤ q) ∧
         ∀ j, q ≤ j → j < q + m → mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]! := by
-  obtain ⟨m1, p, bs1, bins1, fr1, hg, h1, hfr1, hbl, hGn, hap, hcp, hce, hgl, hko⟩ :=
+  obtain ⟨m1, p, bs1, bins1, fr1, hg, h1, hfr1, hsz1, hbl, hGn, hap, hcp, hce, hgl, hko⟩ :=
     grown_ok mem F P B cap (len - cap) h hown hcap (by omega) (by omega) (by omega) hF
       (by rw [show cap + (len - cap) = len from by omega]; exact hroom)
   rw [show cap + (len - cap) = len from by omega] at hg hfr1 hbl hGn hap
   have hp0 : 0 < p := (h1.block (hbl ▸ List.mem_cons_self ..)).1
   rcases hown with hPB | ⟨rfl, rfl⟩
   · have hpP : p ≠ P := by have := hap P B hPB; have := h.block hPB; omega
-    obtain ⟨m2, bs2, bins2, hf, h2, hbl2, -, hce2, hgl2, -, hko2⟩ :=
+    obtain ⟨m2, bs2, bins2, hf, h2, hbl2, hsz2, hce2, hgl2, -, hko2⟩ :=
       realloc_free_ok m1 F P B h1 (hbl ▸ List.mem_cons_of_mem _ hPB) (Int32.ofNat B) 16
-    refine ⟨m2, p, bs2, bins2, fr1, ?_, h2, hfr1, ?_, hGn, fun k hk => ?_, hce2 ▸ hce,
+    refine ⟨m2, p, bs2, bins2, fr1, ?_, h2, hfr1, by omega, ?_, hGn, fun k hk => ?_, hce2 ▸ hce,
       fun g hg' => by rw [hgl2]; exact hgl g hg', fun q m hq hqP => ⟨hap q m hq, fun j hj1 hj2 => ?_⟩⟩
     · rw [lengthen_eq a P B cap len ha hl (by omega) hB hlen, bind_ok _ _ _ _ _ _ hg, bind_ok _ _ _ _ _ _ hf]; rfl
     · rw [hbl2, hbl]
@@ -154,7 +154,7 @@ theorem lengthen_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
         hko2 q m (hbl ▸ List.mem_cons_of_mem _ hq) hqP j hj1 hj2 |>.2]
       exact hko q m hq (by omega) j hj1 hj2
   · have hf := realloc_null_ok m1 F h1 (Int32.ofNat 0) 16
-    refine ⟨m1, p, bs1, bins1, fr1, ?_, h1, hfr1, ?_, hGn, fun k hk => by omega, hce, hgl,
+    refine ⟨m1, p, bs1, bins1, fr1, ?_, h1, hfr1, hsz1, ?_, hGn, fun k hk => by omega, hce, hgl,
       fun q m hq _ => ⟨hap q m hq, fun j hj1 hj2 =>
         hko q m hq (by have := (h.block hq).2.1; have := hap q m hq; omega) j hj1 hj2⟩⟩
     · rw [lengthen_eq a 0 0 cap len ha hl (by omega) hB hlen, bind_ok _ _ _ _ _ _ hg]
@@ -219,7 +219,8 @@ theorem reserve_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem 
         .ok (((), { o with bytes := { o.bytes with
           block := { ptr := Int32.ofNat P', bytes := Int32.ofNat B' }
           len := Int32.ofNat (reserveLen cap L n) } }), mem') ∧
-      Heap bs' bins' fr' mem' ∧ (P', B') ∈ mem'.blocks ∧ L + n ≤ reserveLen cap L n ∧ reserveLen cap L n ≤ B' ∧
+      Heap bs' bins' fr' mem' ∧ mem.bytes.size ≤ mem'.bytes.size ∧ (P', B') ∈ mem'.blocks ∧
+      L + n ≤ reserveLen cap L n ∧ reserveLen cap L n ≤ B' ∧
       B' < 2 ^ 31 ∧ (B' = B ∧ fr' = fr ∨
         B < reserveLen cap L n ∧ B' = grownSize B (reserveLen cap L n) ∧ fr' ≤ fr + wide B') ∧
       (∀ k, k < cap → mem'.bytes[P' + k]! = mem.bytes[P + k]! ∧ mem'.written[P' + k]! = mem.written[P + k]!) ∧
@@ -231,15 +232,15 @@ theorem reserve_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem 
   rw [reserve_eq o cap L n hcap hl hL (by omega) hn hgrow]
   by_cases hfit : reserveLen cap L n ≤ B
   · have hPB : (P, B) ∈ mem.blocks := hown.resolve_right (by omega)
-    refine ⟨mem, P, B, bs, bins, fr, ?_, h, hPB, hR.1, hfit, hB31, .inl ⟨rfl, rfl⟩, fun k _ => ⟨rfl, rfl⟩, rfl,
+    refine ⟨mem, P, B, bs, bins, fr, ?_, h, Nat.le_refl _, hPB, hR.1, hfit, hB31, .inl ⟨rfl, rfl⟩, fun k _ => ⟨rfl, rfl⟩, rfl,
       fun _ _ => rfl, fun q m hq hqP => ⟨hq, h.apart hq hPB hqP, fun _ _ _ => ⟨rfl, rfl⟩⟩⟩
     rw [bind_ok _ _ _ _ _ _ (lengthen_fits mem F o.bytes P B cap _ hb hcap (by omega) hfit hB31), ← hb]
     rfl
-  · obtain ⟨mem', p, bs', bins', fr', hr, h', hfr', hbl, hGn, hcp, hce, hgl, hko⟩ :=
+  · obtain ⟨mem', p, bs', bins', fr', hr, h', hfr', hsz', hbl, hGn, hcp, hce, hgl, hko⟩ :=
       lengthen_grows mem F o.bytes P B cap (reserveLen cap L n) h hb hcap hown hcB (by omega) hR.2 hF
         (hroom (by omega))
     have hG := (grownSize_bounds B _ hB31 hR.2).2
-    refine ⟨mem', p, grownSize B (reserveLen cap L n), bs', bins', fr', ?_, h', hbl ▸ List.mem_cons_self .., hR.1,
+    refine ⟨mem', p, grownSize B (reserveLen cap L n), bs', bins', fr', ?_, h', hsz', hbl ▸ List.mem_cons_self .., hR.1,
       hGn, hG, .inr ⟨by omega, rfl, hfr'⟩, hcp, hce, hgl,
       fun q m hq hqP => ⟨?_, (hko q m hq hqP).1, (hko q m hq hqP).2⟩⟩
     · rw [bind_ok _ _ _ _ _ _ hr]; rfl

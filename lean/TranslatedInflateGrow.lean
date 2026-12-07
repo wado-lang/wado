@@ -52,10 +52,19 @@ theorem slowPass_moved (input : Input) (st : TranslatedInflateBits.State) (o1 o2
   simp only [slowPass, symbol_room, pure_bind]
   exact bind_moved h1 h2
 
-/-- `Fr` reads only the bytes of the blocks `S`. -/
+/-- `Fr` reads only the bytes of the blocks `S`, in a memory no smaller. -/
 def Supported (Fr : Mem → Prop) (S : List (Nat × Nat)) : Prop :=
-  ∀ mem mem', Fr mem → (∀ x ∈ S, ∀ j, x.1 ≤ j → j < x.1 + x.2 →
+  ∀ mem mem', Fr mem → mem.bytes.size ≤ mem'.bytes.size → (∀ x ∈ S, ∀ j, x.1 ≤ j → j < x.1 + x.2 →
     mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]!) → Fr mem'
+
+/-- The input's bytes, held in a block, are a frame on that block. -/
+theorem holds_supported (P m : Nat) (data : ByteArray) (h : data.size ≤ m) :
+    Supported (Holds P data 0 data.size) [(P, m)] := by
+  intro mem mem' ⟨h1, h2, h3⟩ hsz hS
+  refine ⟨by omega, h2, fun k hk1 hk2 => ?_⟩
+  rw [(hS (P, m) (List.mem_singleton_self _) (P + k) (by simp) (by simp; omega)).1,
+    (hS (P, m) (List.mem_singleton_self _) (P + k) (by simp) (by simp; omega)).2]
+  exact h3 k hk1 hk2
 
 /-- The heap around the output's block of `B` bytes at `P`: the frontier past
 `base` by at most twice the block and 32 bytes for each of `k` growths, each
@@ -95,7 +104,7 @@ theorem Around.framed {base : Nat} {S : List (Nat × Nat)} {Fr : Mem → Prop} {
       simp only at hj1 hj2 hxP this ⊢
       omega
     · omega
-  refine ⟨hFr mem mem' hF fun x hx j hj1 hj2 => tj j (hout x hx j hj1 hj2), by unfold Owns; rw [t3]; exact hown,
+  refine ⟨hFr mem mem' hF (by omega) fun x hx j hj1 hj2 => tj j (hout x hx j hj1 hj2), by unfold Owns; rw [t3]; exact hown,
     fun x hx => t3 ▸ hS x hx, bs, bins, fr, k, ?_, hfr, hk⟩
   rcases hown with hPB | ⟨rfl, rfl⟩
   · exact hh.touched ht hPB h1 (by omega)
@@ -124,7 +133,7 @@ theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (S : List (Na
   have hR : s + out.size + n ≤ reserveLen cap (s + out.size) n ∧
       reserveLen cap (s + out.size) n < 2 * (s + out.size + n) := by
     simp only [reserveLen]; omega
-  obtain ⟨mem', P', B', bs', bins', fr', hr, h', hPB', hLR, hRB, hB'31, hcase, hcp, hce, hgl, hoth⟩ :=
+  obtain ⟨mem', P', B', bs', bins', fr', hr, h', hsz', hPB', hLR, hRB, hB'31, hcase, hcp, hce, hgl, hoth⟩ :=
     reserve_grows mem F (outWith o bytes (s + out.size)) P B cap (s + out.size) n hh hb hc rfl hown hsc hcB hB31
       (by omega) (by omega) (by omega) (fun hBR => by
         have hk31 : k < 31 := by
@@ -142,7 +151,7 @@ theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (S : List (Na
     len := Int32.ofNat (reserveLen cap (s + out.size) n) }, P', B', reserveLen cap (s + out.size) n, mem', hr, rfl, rfl,
     hLR, hRB, hB'31, ⟨by omega, by rw [h'.hwsz]; omega, by omega, ?_, .inl hPB', fun x hx => ?_, bs', bins', fr', ?_⟩,
     ?_⟩
-  · refine hFr mem mem' hF0 fun x hx j hj1 hj2 => ?_
+  · refine hFr mem mem' hF0 hsz' fun x hx j hj1 hj2 => ?_
     obtain ⟨q, m⟩ := x
     exact (hoth q m (hS _ hx).1 (hS _ hx).2).2.2 j hj1 hj2
   · obtain ⟨q, m⟩ := x
@@ -204,6 +213,8 @@ theorem pass_grows {β : Type} (pass : Output → M β) (o : Output) (bytes : Ar
   refine ⟨a, mem'', (moved _ mem mem' hr (reserve_yields _ cap (s + out.size) 273 F (fun _ => True) hc rfl hroom
     (by omega) mem' trivial)).trans e, bytes', P, B, cap, hb, hc, hroom, hcB, hB31, hq⟩
 
+/-- info: 'TranslatedInflateGrow.holds_supported' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in #print axioms holds_supported
 /-- info: 'TranslatedInflateGrow.reserve_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms reserve_step
 /-- info: 'TranslatedInflateGrow.pass_grows' depends on axioms: [propext, Classical.choice, Quot.sound] -/
