@@ -279,8 +279,8 @@ fn pin_label(pin: &LockedPackage) -> String {
 ///
 /// `declared` is what a resolution of the whole lock scope, where the build
 /// ran one, reached from the scope's manifests. Every other pin of `pins` is
-/// then undeclared, and every other pin of `read` that is not pins nothing and
-/// is dropped.
+/// then undeclared, and every other pin of `read` that is not, and that the
+/// lock still holds as read, pins nothing and is dropped.
 ///
 /// # Errors
 ///
@@ -359,7 +359,9 @@ fn record_pins(
         held.retain(|pin| {
             let stale = !pin.undeclared
                 && !declared.contains(&pin.id)
-                && read.iter().any(|was| was.key() == pin.key());
+                && read
+                    .iter()
+                    .any(|was| was.key() == pin.key() && !pins_otherwise(was, pin));
             if stale {
                 dropped.push(pin.clone());
             }
@@ -975,6 +977,41 @@ mod tests {
                 ("acme:since", false)
             ]
         );
+    }
+
+    // A pin another build moved after this one read the lock is that build's,
+    // so a resolution that did not reach it leaves it.
+    #[test]
+    fn a_resolution_drops_no_pin_moved_since_it_read_the_lock() {
+        let tmp = tempfile::tempdir().unwrap();
+        let at = |integrity: &str| {
+            LockedPackage::registry(
+                "registry+oci://ghcr.io/acme:moved".to_string(),
+                "1.0.0".to_string(),
+                integrity.to_string(),
+            )
+        };
+        let lock = LockFile {
+            packages: vec![at("sha256:02")],
+            ..LockFile::default()
+        };
+        fs::write(tmp.path().join(LOCK_FILENAME), lock.to_toml()).unwrap();
+
+        record_pins(
+            tmp.path(),
+            &RunCache::new(),
+            Graph::Program,
+            Vec::new(),
+            &[at("sha256:01")],
+            Some(&BTreeSet::new()),
+        )
+        .unwrap();
+
+        let lock: LockFile = fs::read_to_string(tmp.path().join(LOCK_FILENAME))
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(lock.packages.len(), 1);
     }
 
     #[test]
