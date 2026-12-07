@@ -843,7 +843,7 @@ byte `start`: the bytes it read and the output where the spec ends, within
 `max`; or an error `ErrOk` allows. The table block is freed either way. -/
 def RawPost (data : ByteArray) (Pi mi : Nat) (o : Output) (base s mx start : Nat)
     (R : Except Error (Unit × Zlib.State)) : RI × Output → Mem → Prop
-  | (.Ok k, o'), mem => ∃ pos out bytes, R = .ok ((), ⟨pos, out⟩) ∧ s + out.size ≤ mx ∧
+  | (.Ok k, o'), mem => ∃ pos out bytes, R = .ok ((), ⟨pos, out⟩) ∧ pos ≤ data.size * 8 ∧ s + out.size ≤ mx ∧
       k = Int32.ofNat ((pos + 7) / 8 - start) ∧ o' = outWith o bytes (s + out.size) ∧
       OutG base s [(Pi, mi)] (Holds Pi data 0 data.size) bytes out mem
   | (.Err e, o'), mem => ErrOk R s mx e ∧ ∃ bytes out, o' = outWith o bytes (s + out.size) ∧
@@ -916,7 +916,7 @@ theorem raw_runs (input : Input) (data : ByteArray) (Pi mi start : Nat) (o : Out
       («core:prelude/option.wado/Result<i32,core:zlib/ZlibError>».Ok
         ((seek st data ((pos + 7) / 8 * 8) (b - b % 8)).next - Int32.ofNat start),
         outWith { o with start := o.len } bytes' (s + out.size)) (holds_supported Pi mi data hdi) hPQ m3 hO3
-    refine ⟨_, m4, hr, pos, out, bytes', hR, hs, ?_, rfl, hO4⟩
+    refine ⟨_, m4, hr, pos, out, bytes', hR, by have := hf.2.2.1; omega, hs, ?_, rfl, hO4⟩
     simp only [seek, show (pos + 7) / 8 * 8 + (b - b % 8) = (pos + 7) / 8 * 8 by
       rw [Nat.mod_eq_of_lt hb]; omega]
     rw [show (pos + 7) / 8 * 8 / 8 = (pos + 7) / 8 by omega, i32_sub _ _ (by omega)]
