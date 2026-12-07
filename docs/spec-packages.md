@@ -786,8 +786,10 @@ dev-dependencies aside, where it is none of them. So the one version it locks
 meets every member of a workspace, not only the member the build starts from.
 Each package the build took already keeps that version, and each other the
 lock pins keeps its pin. One build takes one version of each
-package, a lock pin it used included: where a later resolution selects
-another version or commit of one, the build fails, naming both. So does a
+package, a lock pin it used included, and so do the builds of one command
+between them, as `wado update` and `wado test` build each entry: they write one
+lock. Where a later resolution selects another version or commit of one, the
+build fails, naming both. So does a
 build whose pin another build replaced or added since it read the lock, with a
 version, commit or digest it did not take: writing over that pin would leave
 the lock naming what the other build did not build. So does a resolution that
