@@ -211,20 +211,13 @@ fn a_dependencys_git_dependency_is_materialized() {
 
 /// A package a path reaches, which no manifest declares, has its own git
 /// dependency materialized by the consumer's build, as a declared one does.
-/// `wado update` cannot reach it, so the build resolves it afresh and records
-/// it in the consumer's lock, which the next build reads.
+/// `wado update` builds the consumer, so its lock pins that dependency.
 #[test]
 fn an_undeclared_packages_git_dependency_is_materialized() {
-    let (_tmp, app, cache, run) = run_through_mid("", "../../mid/src/lib.wado");
-    run.stderr(predicate::str::contains("warning: refreshed"));
+    let (_tmp, app, _, run) = run_through_mid("", "../../mid/src/lib.wado");
+    run.stderr(predicate::str::contains("warning").not());
     let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
     assert!(lock.contains("/greet\"\n"), "{lock}");
-    wado_in(&app)
-        .env("WADO_ROOT", &cache)
-        .args(["run", "src/main.wado"])
-        .assert()
-        .success()
-        .stderr(predicate::str::contains("warning").not());
 }
 
 /// Run an app that imports `mid` as `specifier`, its manifest ending in
@@ -628,6 +621,56 @@ export fn run() with Stdout {
         .assert()
         .success()
         .stdout(predicate::str::contains("hello from greet"));
+}
+
+/// `wado update` pins what a build reaches, a dependency's generator among
+/// it, so a build after it changes nothing, and neither does it again.
+#[test]
+fn an_update_pins_what_a_build_reaches() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let greet_url = greet_repository(root, "hello from greet");
+    let gen_url = git_generator(root, &greet_url);
+    write_package(
+        &root.join("lib"),
+        "lib",
+        &format!(
+            "lib = \"src/lib.wado\"\n\n\
+             [build-dependencies]\n\"lib:gen\" = {{ git = \"{gen_url}\", ref = \"main\" }}\n"
+        ),
+        "lib.wado",
+        r#"use { greeting } from "./schema.idl"
+    with { generator: { module: "lib:gen", options: { verbose: false } } };
+
+pub fn hello() -> String {
+    return greeting();
+}
+"#,
+    );
+    fs::write(root.join("lib/src/schema.idl"), "anything\n").unwrap();
+    let app = root.join("app");
+    write_app(
+        &app,
+        "[dependencies]\n\"lib:lib\" = { path = \"../lib\" }\n",
+        r#"use { println, Stdout } from "core:cli";
+use { hello } from "lib:lib";
+
+export fn run() with Stdout {
+    println(hello());
+}
+"#,
+    );
+    let wado = |args: &[&str]| {
+        wado_in(&app)
+            .env("WADO_ROOT", root.join("wado-cache"))
+            .args(args)
+            .assert()
+            .success()
+    };
+    wado(&["update"]);
+    wado(&["run", "--locked", "src/main.wado"])
+        .stdout(predicate::str::contains("hello from greet"));
+    wado(&["update", "--locked"]);
 }
 
 /// A git repository under `root` holding `acme:gen`, a generator whose one

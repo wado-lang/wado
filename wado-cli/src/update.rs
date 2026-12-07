@@ -1,7 +1,7 @@
 //! `wado update` — resolve the project's dependency graph and write `wado.lock`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use indexmap::IndexMap;
@@ -16,12 +16,17 @@ use wado_manifest::{
 };
 
 use crate::args::CliExit;
+use crate::build;
 use crate::build_dep::{Generators, locked_generators, pin_build_dependencies};
-use crate::graph_access::lock_at_may_change;
+use crate::compile::{Settled, build_load};
+use crate::compiler_host::FilesystemCompilerHost;
+use crate::discover;
+use crate::graph_access::{lock_at_may_change, set_graph_access};
 use crate::knobs::GraphKnobs;
-use crate::manifest::{LockScope, has_member_lock, hold_lock_file};
+use crate::manifest::{LockScope, ProjectManifest, has_member_lock, hold_lock_file};
 use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
+use crate::test::test_filters;
 
 #[derive(Debug)]
 pub struct UpdateOptions {
@@ -37,18 +42,30 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
     Ok(UpdateOptions { graph })
 }
 
-pub async fn run(_opts: UpdateOptions) -> Result<(), CliExit> {
+/// Resolve the scope's manifests afresh, then build every entry of every
+/// member, as `wado build` and `wado test` would, for what only a build reaches
+/// to be recorded as a build records it: a remote file, a package no manifest
+/// declares, a dependency's generator. Under `--locked` the lock is written all
+/// the same and then held to its text before, so the check is the update.
+pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
     let scope = LockScope::of_current_dir().await?;
-    let lock = resolve_lock(&scope).await.map_err(CliExit::error)?;
     let lock_path = scope.dir.join(LOCK_FILENAME);
-    let _held = hold_lock_file(&scope.dir)
-        .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
-    let text = lock.to_toml();
-    if fs::read_to_string(&lock_path).ok().as_deref() != Some(text.as_str()) {
-        lock_at_may_change(&lock_path, "resolving afresh changes it").map_err(CliExit::error)?;
-        write_atomic(&lock_path, text.as_bytes())
-            .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
+    let before = fs::read_to_string(&lock_path).ok();
+    set_graph_access(false, opts.graph.offline);
+    let updated = update(&scope).await;
+    set_graph_access(opts.graph.locked, opts.graph.offline);
+    let after = fs::read_to_string(&lock_path).ok();
+    if after != before
+        && let Err(e) = lock_at_may_change(&lock_path, "resolving afresh changes it")
+    {
+        match before {
+            Some(text) => write_atomic(&lock_path, text.as_bytes())
+                .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?,
+            None => remove_if_present(&lock_path).map_err(CliExit::error)?,
+        }
+        return Err(CliExit::error(e));
     }
+    let lock = updated?;
     eprintln!(
         "Locked {} package(s) → {}",
         lock.packages.len() + lock.build_dependencies.len(),
@@ -57,7 +74,55 @@ pub async fn run(_opts: UpdateOptions) -> Result<(), CliExit> {
     Ok(())
 }
 
-/// The lock `scope` resolves to afresh.
+/// [`run`]'s update of the lock of `scope`, which it answers.
+async fn update(scope: &LockScope) -> Result<LockFile, CliExit> {
+    let fresh = resolve_lock(scope).await.map_err(CliExit::error)?;
+    {
+        let _held = hold_lock_file(&scope.dir)
+            .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
+        write_atomic(&scope.dir.join(LOCK_FILENAME), fresh.to_toml().as_bytes())
+            .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
+    }
+    for (relative, _) in &scope.packages {
+        let project = build::project_at(&scope.dir.join(relative), "a member is a package")?;
+        let mut settled = Settled::default();
+        for entry in entries(&project)? {
+            let base = entry.parent().map(Path::to_path_buf).unwrap_or_default();
+            Box::pin(build_load(
+                &entry,
+                Some(project.clone()),
+                FilesystemCompilerHost::new(base),
+                false,
+                "update",
+                &mut settled,
+            ))
+            .await?;
+        }
+    }
+    match read_lock_state(&scope.dir.join(LOCK_FILENAME), &Disk).map_err(CliExit::error)? {
+        LockState::Current(lock) => Ok(lock),
+        LockState::Absent | LockState::Migrated(_) | LockState::Unreadable(_) => {
+            unreachable!("the lock update wrote is current")
+        }
+    }
+}
+
+/// The entries a build of `project` starts from: each world it declares, and
+/// each file `wado test` runs.
+fn entries(project: &ProjectManifest) -> Result<Vec<PathBuf>, CliExit> {
+    let mut entries: Vec<PathBuf> = build::declared_worlds(project)?
+        .into_iter()
+        .map(|target| target.entry)
+        .collect();
+    for file in discover::package_files(&project.root, &|pkg| test_filters(pkg, &[]))? {
+        if !entries.contains(&file) {
+            entries.push(file);
+        }
+    }
+    Ok(entries)
+}
+
+/// The lock `scope`'s manifests resolve to afresh.
 ///
 /// # Errors
 ///
@@ -69,8 +134,7 @@ async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
     let build_dependencies =
         pin_build_dependencies(scope, &[], &IndexMap::new(), Generators::All).await?;
 
-    // A remote pin is dropped: the next build records what it reads then, as
-    // only a build knows how far a Kiln probe reads.
+    // No remote pin: only a build knows how far a Kiln probe reads.
     Ok(LockFile {
         packages,
         build_dependencies,

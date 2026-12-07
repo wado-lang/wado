@@ -429,8 +429,8 @@ two places:
    names, the build takes the digest the tag names and adds the entry.
 
 A file in no package has no `wado.lock`, so its `use` must write the pin. The
-error for a missing pin names the digest to write. `wado update` drops these
-entries, as it drops remote pins, and the next build records them again.
+error for a missing pin names the digest to write. `wado update` takes each
+entry afresh, as it takes remote pins.
 
 ## Registries
 
@@ -759,8 +759,9 @@ integrity = "sha256:10159baf262b43a92d95db59dae1f72c645127301661e0a3ce4e38b295a9
 One URL may have several entries, one per extent read. A read of a new extent
 is held to the entries the URL already has, since a probe's extent is decided by
 the bytes inside it: content that moved it has changed. Entries are sorted by
-`url`, then by `extent`. `wado update` drops them, so the next build records
-what it reads. That is how a package accepts new content at a URL.
+`url`, then by `extent`. `wado update` drops them and builds every member, so
+it records what those builds read. That is how a package accepts new content at
+a URL.
 
 ### What the Lock Does Not Pin
 
@@ -804,7 +805,8 @@ build runs as above and `wado fetch` runs always, drops each other pin it does
 not reach, and warns. It keeps a pin marked `undeclared`, since another build
 may reach that package where this one does not, and a pin another build added
 since this one read the lock. `wado update` drops the pins marked
-`undeclared`, as it drops remote pins, and the next build records them again.
+`undeclared`, as it drops remote pins, and records those its builds of the
+members take again. A build of a package outside them records its own again.
 
 `wado query` keeps the lock as a build does, everything in this section and the
 two below included. Where that fails, it reports the reason against the
@@ -967,7 +969,10 @@ error.
 ## Tools
 
 The `wado` command edits and reads the manifest and the lock file. `wado update`
-resolves the dependencies and writes `wado.lock`. `wado fetch` downloads what
+resolves the dependencies afresh and writes `wado.lock`. It then builds each
+entry of each member, every world and every file `wado test` runs, and records
+what those builds reach as any build does. A build of a member after it changes
+nothing in the lock. `wado fetch` downloads what
 the lock file records, resolving what it does not pin as a build does, and
 records that in the lock as a build does. `wado publish` checks the rules in
 [Publishing](#publishing) and uploads each publishable world.
