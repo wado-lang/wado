@@ -62,6 +62,22 @@ theorem Heap.touched {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem m
   simp only [wd]
   exact digits_congr 8 _ _ 4 fun i hi => by rw [(tj (c + i) (by omega)).1]
 
+/-- A write of no bytes keeps the heap's records. -/
+theorem Heap.untouched {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem mem' : Mem} (h : Heap bs bins fr mem)
+    {a : Nat} (ht : Touched a 0 mem mem') : Heap bs bins fr mem' := by
+  obtain ⟨t1, t2, t3, t4, t5, tj⟩ := ht
+  refine ⟨h.core.congr_used fun c _ _ => ?_, t4 ▸ h.hoff, t1 ▸ h.hfr, t1 ▸ h.hsz, t1 ▸ h.hpage,
+    by rw [t2, t1]; exact h.hwsz, h.req, t3 ▸ h.live⟩
+  simp only [wd]
+  exact digits_congr 8 _ _ 4 fun i _ => by rw [(tj (c + i) (by omega)).1]
+
+/-- The records number at most one for each 32 bytes below the frontier. -/
+theorem Heap.length {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem) :
+    bs.length < 2 ^ 27 := by
+  have := h.core.tiles.length
+  have := h.core.hfr32
+  omega
+
 /-- A block handed out is not empty, and lies within memory, past address 0. -/
 theorem Heap.block {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem)
     {p m : Nat} (hpm : (p, m) ∈ mem.blocks) : 0 < p ∧ 0 < m ∧ p + m ≤ mem.bytes.size ∧ p + m < 2 ^ 32 := by
