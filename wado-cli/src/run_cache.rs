@@ -76,12 +76,12 @@ impl RunCache {
     /// run writes back what it read, and an update's lock lacks what only its
     /// builds record again until they have.
     fn hold_read_lock(&self, path: &Path) -> io::Result<()> {
-        let Some(dir) = path.parent().filter(|dir| dir.is_dir()) else {
-            return Ok(());
-        };
         if path.file_name() != Some(OsStr::new(LOCK_FILENAME)) {
             return Ok(());
         }
+        let Some(dir) = path.parent().filter(|dir| dir.is_dir()) else {
+            return Ok(());
+        };
         let mut held = lock(&self.lock_holds);
         if !held.contains_key(dir) {
             let hold = hold_against_update(dir).map_err(io::Error::other)?;
