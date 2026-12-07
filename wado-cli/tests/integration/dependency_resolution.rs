@@ -457,6 +457,39 @@ fn an_inline_path_source_resolves_against_the_module_writing_it() {
         .stderr(predicate::str::contains("`path`"));
 }
 
+/// One specifier written as a `path` source by one module and a registry
+/// source by another names two packages, which one build cannot take both of.
+#[test]
+fn a_path_and_a_registry_source_for_one_specifier_are_an_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let digest = &format!("sha256:{}", "0a".repeat(32));
+    cache_demo_lib(root, &cache, &[digest]);
+    let script = root.join("script");
+    fs::create_dir_all(&script).unwrap();
+    fs::write(
+        script.join("other.wado"),
+        format!(
+            "use {{ greet }} from \"lib:demo\" with {{ registry: \"oci://ghcr.io\", \
+             package: \"acme:demo-lib\", version: \"0.1.2\", integrity: \"{digest}\" }};\n\n\
+             pub fn other() -> String {{\n    return greet();\n}}\n"
+        ),
+    )
+    .unwrap();
+    fs::write(
+        script.join("main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { greet } from \"lib:demo\" with { path: \"../lib\" };\n\
+         use { other } from \"./other.wado\";\n\n\
+         export fn run() with Stdout {\n    println(`${greet()} / ${other()}`);\n}\n",
+    )
+    .unwrap();
+    offline_in(&script, &cache, &["check", "main.wado"])
+        .failure()
+        .stderr(predicate::str::contains("names two sources"));
+}
+
 #[test]
 fn a_module_in_no_package_resolves_its_inline_source_under_a_packaged_entry() {
     let tmp = tempfile::tempdir().unwrap();

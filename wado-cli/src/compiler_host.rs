@@ -79,6 +79,12 @@ struct InlineAcquired {
     index: DependencyIndex,
 }
 
+pub(crate) fn two_sources(name: &str, one: &str, other: &str) -> String {
+    format!(
+        "dependency {name:?} names two sources: {one} and {other}; one specifier resolves to one package"
+    )
+}
+
 /// Add to `index` what `acquired` resolves, and its reason for each name it
 /// does not that `index` resolves no other way.
 fn add_resolutions(index: &mut DependencyIndex, acquired: DependencyIndex) {
@@ -217,9 +223,9 @@ impl FilesystemCompilerHost {
     ///
     /// # Errors
     ///
-    /// A specifier `acquired` resolves to another package than the build
-    /// resolved it to before: every module of a package must agree on what one
-    /// specifier names.
+    /// A specifier `acquired` resolves to two packages, as source and as a
+    /// component, or to another package than the build resolved it to before:
+    /// every module of a package must agree on what one specifier names.
     pub fn adopt_inline(
         &self,
         site: PackageUseSite,
@@ -228,15 +234,17 @@ impl FilesystemCompilerHost {
     ) -> Result<(), String> {
         let mut inline = lock(&self.inline);
         let adopted = inline.entry(site).or_default();
+        let mut bound: IndexMap<&String, &String> = adopted
+            .index
+            .resolved
+            .iter()
+            .chain(&adopted.index.components)
+            .collect();
         for (name, path) in acquired.resolved.iter().chain(&acquired.components) {
-            let bound = adopted.index.resolved.get(name);
-            if let Some(bound) = bound.or_else(|| adopted.index.components.get(name))
-                && bound != path
+            if let Some(earlier) = bound.insert(name, path)
+                && earlier != path
             {
-                return Err(format!(
-                    "dependency {name:?} names two sources: {bound} and {path}; \
-                     one specifier resolves to one package"
-                ));
+                return Err(two_sources(name, earlier, path));
             }
         }
         adopted.clauses.extend(clauses);

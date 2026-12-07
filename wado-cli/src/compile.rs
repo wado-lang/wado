@@ -24,7 +24,7 @@ use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
 use crate::build_dep::{GENERATOR_WORLD_FQ, generator_id, spec_key};
-use crate::compiler_host::FilesystemCompilerHost;
+use crate::compiler_host::{FilesystemCompilerHost, two_sources};
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
 use crate::dep_component::{
@@ -917,10 +917,7 @@ fn bind_once(
     if let Some(bound) = map.get(&name)
         && *bound != path
     {
-        return Err(format!(
-            "dependency {name:?} names two sources: {bound} and {path}; \
-             one specifier resolves to one package"
-        ));
+        return Err(two_sources(&name, bound, &path));
     }
     map.insert(name, path);
     Ok(())
