@@ -11,7 +11,7 @@ use predicates::prelude::*;
 use std::fs;
 use std::path::Path;
 
-use crate::common::wado_in;
+use crate::common::{wado_in, write_app, write_package};
 
 #[test]
 fn generator_resolved_by_build_dependency_nickname() {
@@ -455,35 +455,24 @@ fn the_consumer_lock_pins_a_dependency_registry_generator() {
 /// Answers the app's directory.
 fn registry_generator_consumer(root: &Path) -> std::path::PathBuf {
     let lib = root.join("lib");
-    fs::create_dir_all(lib.join("src")).unwrap();
-    fs::write(
-        lib.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"lib\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n\n\
+    write_package(
+        &lib,
+        "lib",
+        "lib = \"src/lib.wado\"\n\n\
          [registries]\ndefault = \"oci://127.0.0.1:1\"\n\n\
          [build-dependencies]\n\"acme:gen\" = { version = \"^1.0.0\" }\n",
-    )
-    .unwrap();
-    fs::write(lib.join("src/schema.idl"), "anything\n").unwrap();
-    fs::write(
-        lib.join("src/lib.wado"),
+        "lib.wado",
         "use { greeting } from \"./schema.idl\" with { generator: { module: \"acme:gen\" } };\n\
          pub fn hello() -> String { return greeting(); }\n",
-    )
-    .unwrap();
+    );
+    fs::write(lib.join("src/schema.idl"), "anything\n").unwrap();
     let app = root.join("app");
-    fs::create_dir_all(app.join("src")).unwrap();
-    fs::write(
-        app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
-         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
          [dependencies]\n\"lib:lib\" = { path = \"../lib\" }\n",
-    )
-    .unwrap();
-    fs::write(
-        app.join("src/main.wado"),
         "use { hello } from \"lib:lib\";\nexport fn run() { let _ = hello(); }\n",
-    )
-    .unwrap();
+    );
     app
 }
 
