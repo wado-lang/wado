@@ -303,8 +303,8 @@ affine struct Readback {
 
 /// A read back whose copies into the backend's `readback` are submitted: the
 /// views, the halves each holds, its elements, where in the buffer's first
-/// `bytes` each one's start, and the buffer's map, which nothing to read asks
-/// for none.
+/// `bytes` each one's start, and the buffer's map; or, where nothing is left
+/// to copy, no map and the values `ready`.
 internal affine struct QueuedRead {
     views: List<DeviceTensor>,
     packed: List<Option<Packed>>,
@@ -312,6 +312,7 @@ internal affine struct QueuedRead {
     starts: List<i32>,
     mapped: Option<AsyncCall<Result<(), MapAsyncError>>>,
     bytes: i32,
+    ready: List<[DeviceTensor, List<f32>]>,
 }
 
 /// The buffer the pass's dispatches read their parameters from, each at a
@@ -1708,6 +1709,16 @@ impl WebGpuBackend {
         contract !self.mapping, "the read back queued before is waited for first: its map holds `readback`"
     {
         self.taping = null;
+        // Views read since the last command or write hold the values read.
+        let mut kept: List<[DeviceTensor, List<f32>]> = [];
+        for let t of *ts {
+            if let Some(r) = self.read.into_iter().find(|r| r.0 == t) {
+                kept.push(r);
+            }
+        }
+        if kept.len() == ts.len() {
+            return QueuedRead { views: *ts, packed: [], counts: [], starts: [], mapped: null, bytes: 0, ready: kept };
+        }
         // A copy to make a view whole is a command, which empties `read`, so
         // every copy is made before anything is read. Contiguous halves are
         // read as stored, and widened here.
@@ -1728,8 +1739,10 @@ impl WebGpuBackend {
             starts: [],
             mapped: null,
             bytes: 0,
+            ready: [],
         };
         if counts.into_iter().all(|c| c == 0) {
+            queued.ready = (*ts).into_iter().map(|t| [t, []] as [DeviceTensor, List<f32>]).collect();
             return queued;
         }
         self.read_backs += 1;
@@ -1795,15 +1808,12 @@ impl WebGpuBackend {
     /// The values `queued` read, once the commands before its copies have run,
     /// kept in `read` as [`Self::read_together`] keeps them.
     internal fn read_waited(&mut self, queued: QueuedRead) with (GpuDevice, GpuQueue, GpuBuffer) {
-        let QueuedRead { views, packed: halves, counts, starts, mapped, bytes: at } = queued;
-        let mut read: List<[DeviceTensor, List<f32>]> = [];
+        let QueuedRead { views, packed: halves, counts, starts, mapped, bytes: at, ready } = queued;
         let Some(mapped) = mapped else {
-            for let t of views {
-                read.push([t, []]);
-            }
-            self.read = read;
+            self.read = ready;
             return;
         };
+        let mut read: List<[DeviceTensor, List<f32>]> = [];
         self.checked();
         if mapped.wait().is_err() {
             panic("loam: a device buffer did not map for reading");
