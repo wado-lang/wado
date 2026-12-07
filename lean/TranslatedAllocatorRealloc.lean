@@ -221,8 +221,8 @@ theorem realloc_alloc_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (m
   have hkfr := hk.hfr
   refine ⟨m2, a + 8, bs', bins', fr', hr, ⟨hwd ▸ hc, hg ▸ hk.hoff, hb ▸ hk.hfr, hb ▸ hk.hsz, hb ▸ hk.hpage,
     hb ▸ hws ▸ hwsz, fun b hb' hbu => ?_, fun p m => ?_⟩, hbl ▸ hk.blocks ▸ rfl, by rw [hb]; omega,
-    by rw [hb]; exact hk.size, fun q m hq => ?_, fun j h1 h2 => hw0 j h1 h2 (by omega) (by omega), hce ▸ hk.cells, fun g hg' => hg ▸ hk.globals g hg',
-    fun q m hq hqp j hj1 hj2 => ?_⟩
+    by rw [hb]; exact hk.size, fun q m hq => ?_, fun j h1 h2 => hw0 j h1 h2 (by omega) (by omega), hce ▸ hk.cells,
+    fun g hg' => hg ▸ hk.globals g hg', fun q m hq hqp j hj1 hj2 => ?_⟩
   · rcases (hiff b).mp ⟨hb', hbu⟩ with ⟨hbo, hbu'⟩ | rfl
     · exact h.req b hbo hbu'
     · exact ⟨hn0, by simp only; omega⟩

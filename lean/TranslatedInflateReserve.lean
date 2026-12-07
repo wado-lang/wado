@@ -1,5 +1,4 @@
 import TranslatedAllocatorRealloc
-import TranslatedInflateCodes
 
 /-!
 # `Output::reserve` grows the output's block without moving what it holds
@@ -18,6 +17,10 @@ open Wado Translated TranslatedAllocator
 `i32::MAX`. -/
 def grownSize (B need : Nat) : Nat := if 1073741823 < B then 2147483647 else max (B * 2) need
 
+theorem grownSize_bounds (B need : Nat) (hB : B < 2 ^ 31) (hn : need < 2 ^ 31) :
+    need ≤ grownSize B need ∧ grownSize B need < 2 ^ 31 := by
+  simp only [grownSize]; split <;> omega
+
 theorem grown_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F P B cap more : Nat)
     (h : Heap bs bins fr mem) (hPB : (P, B) ∈ mem.blocks) (hcap : cap ≤ B) (hB : B < 2 ^ 31)
     (hmore : cap + more < 2 ^ 31) (h0 : 0 < cap + more) (hF : bs.length + 33 < F) (hroom : fr + 2 ^ 31 + 16 < 2 ^ 32) :
@@ -29,7 +32,7 @@ theorem grown_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem
       mem'.cells = mem.cells ∧
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
       KeepsOthers mem mem' p := by
-  have hG : grownSize B (cap + more) < 2 ^ 31 := by simp only [grownSize]; split <;> omega
+  obtain ⟨hGn, hG⟩ := grownSize_bounds B (cap + more) hB hmore
   have hgr : «core:linear/grown» { ptr := Int32.ofNat P, bytes := Int32.ofNat B } (Int32.ofNat cap)
       (Int32.ofNat more) = (do
         let ptr ← Builtin.realloc «core:allocator/freelist_realloc» 0 0 16 (Int32.ofNat (grownSize B (cap + more)))
@@ -49,7 +52,6 @@ theorem grown_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem
       · simp only [hc, decide_true, ↓reduceIte, show max (B * 2) (cap + more) = B * 2 from by omega]
       · simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte,
           show max (B * 2) (cap + more) = cap + more from by omega]
-  have hGn : cap + more ≤ grownSize B (cap + more) := by simp only [grownSize]; split <;> omega
   have hPB' := h.block hPB
   have hsz0 := h.hsz
   obtain ⟨m1, p, bs1, bins1, fr1, hr, h1, hbl, hpG, hsz1, hap, -, hce, hgl, hko⟩ :=
@@ -207,7 +209,7 @@ theorem reserve_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem 
     rfl
   · obtain ⟨mem', p, bs', bins', fr', hr, h', hbl, hGn, hcp, hce, hgl, hko⟩ :=
       lengthen_grows mem F o.bytes P B cap (reserveLen cap L n) h hb hcap hPB hcB (by omega) hR.2 hF hroom
-    have hG : grownSize B (reserveLen cap L n) < 2 ^ 31 := by simp only [grownSize]; split <;> omega
+    have hG := (grownSize_bounds B _ hB31 hR.2).2
     refine ⟨mem', p, grownSize B (reserveLen cap L n), bs', bins', fr', ?_, h', hbl ▸ List.mem_cons_self .., hR.1,
       hGn, hG, hcp, hce, hgl, fun q m hq hqP => ⟨?_, (hko q m hq hqP).2⟩⟩
     · rw [bind_ok _ _ _ _ _ _ hr]; rfl
