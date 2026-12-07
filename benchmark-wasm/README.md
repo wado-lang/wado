@@ -193,8 +193,8 @@ memory peaks at 275 MiB, read from `/proc`. Timed: a 16 MiB initial heap ran
 0.88x the time of 256 MiB, and a 1 MiB one 1.49x.
 
 The same trace log stamps each collection's start and end: in another run, 42
-collections took 50 ms of the 1.73 s the log spans, 2.9%, with the logging
-itself running.
+collections took 2.9% of the time the log spans, with the logging itself
+running.
 
 #### Not verified
 
