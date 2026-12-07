@@ -1,0 +1,36 @@
+// A `&` read through a captured `&mut` cannot write, so pushing what holds it
+// does not disturb the captured list.
+affine struct Res {
+    v: i32,
+}
+
+impl Drop for Res {
+    fn drop(self) {
+    }
+}
+
+struct Call {
+    r: &Res,
+}
+
+fn call_it(mut f: fn mut() -> i32) -> i32 {
+    return f();
+}
+
+test {
+    let mut rs: List<Res> = [Res { v: 1 }, Res { v: 2 }];
+    let s = call_it(|| {
+        rs[0].v += 0;
+        let mut pending: List<Call> = [];
+        for let i of 0..<2 {
+            pending.push(Call { r: &rs[i] });
+        }
+        let mut sum = 0;
+        for let c of pending {
+            sum += c.r.v;
+        }
+        return sum;
+    });
+    rs.push(Res { v: 3 });
+    assert s == 3;
+}

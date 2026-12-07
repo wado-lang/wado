@@ -1941,6 +1941,15 @@ impl<'t> MoveWalker<'_, '_, 't> {
             | TirExprKind::VariantTag { .. }
             | TirExprKind::VariantTest { .. } => {}
         }
+        // A `&T` refuses a write anywhere along its path, so nothing reached
+        // through one is written, though a `&mut` it was read through could.
+        if self.is_reference(expr.type_id) && !self.is_mut_ref(expr.type_id) {
+            owners = owners
+                .into_iter()
+                .map(|(owner, site)| (owner, OwnerSite { writes: false, ..site }))
+                .filter(|(_, site)| site.matters())
+                .collect();
+        }
         owners
     }
 
