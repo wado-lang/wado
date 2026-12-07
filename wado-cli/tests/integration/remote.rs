@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use predicates::prelude::*;
 use wado_compiler::remote::Integrity;
 
-use crate::common::wado_in;
+use crate::common::{wado_in, write_app, write_package};
 
 /// One request the server answered: its path, its `Range` header, and, once
 /// the answer is written or the client hung up, whether all of it went out.
@@ -316,7 +316,7 @@ fn a_git_generator_s_remote_import_is_pinned_by_the_consumer_s_lock() {
     let root = tempfile::tempdir().unwrap();
     let wado_root = tempfile::tempdir().unwrap();
     let generator = root.path().join("gen");
-    crate::common::write_package(
+    write_package(
         &generator,
         "gen",
         "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n",
@@ -362,7 +362,7 @@ export fn generate(req: Request) -> Result<Response, Error> {{
         );
     }
     let app = root.path().join("app");
-    crate::common::write_app(
+    write_app(
         &app,
         &format!(
             "[build-dependencies]\n\"lib:gen\" = {{ git = \"file://{}\", ref = \"main\" }}\n",

@@ -11,7 +11,7 @@ use predicates::prelude::*;
 use std::fs;
 use std::path::Path;
 
-use crate::common::{wado_in, write_app, write_package};
+use crate::common::{wado_in, write_app, write_library, write_package};
 
 #[test]
 fn generator_resolved_by_build_dependency_nickname() {
@@ -834,7 +834,7 @@ fn a_generator_whose_imports_trade_packages_generates_anew() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     for name in ["a", "b"] {
-        crate::common::write_library(
+        write_library(
             &root.join(name),
             name,
             &format!("pub fn word() -> String {{ return \"from {name}\"; }}\n"),
