@@ -368,7 +368,7 @@ fn record_pins(
             // A resolution of the whole scope says what each package depends
             // on now, whatever pin it keeps.
             Some(held) if declared.is_some() && held.deps != pin.deps => {
-                held.deps = pin.deps.clone();
+                held.deps.clone_from(&pin.deps);
                 held.undeclared = pin.undeclared;
                 redrawn.push(pin);
             }
