@@ -11,7 +11,8 @@ each benchmark lists, so all rows do the same computation.
 compares with the fastest native implementation of a task, library against
 library. Here every Wasm row runs the same algorithm on the same engine, so a
 gap between two Wasm rows is the compiler and the language, and a gap between a
-language's Wasm row and its native row is Wasm. Each Wasm row runs on two
+language's Wasm row and its native row is Wasm, and for C the version of clang
+too. Each Wasm row runs on two
 engines, wasmtime and Node's V8, so a gap between the two is the engine, along
 with the differences of host that [Method](#method) lists.
 
