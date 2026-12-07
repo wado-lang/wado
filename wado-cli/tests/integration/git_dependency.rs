@@ -11,7 +11,7 @@ use std::process::Command;
 
 use wado_manifest::dependency::git_lock_id;
 
-use crate::common::{wado_in, write_app, write_library};
+use crate::common::{wado_in, write_app, write_library, write_package};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
@@ -483,6 +483,114 @@ fn a_query_pins_an_unpinned_git_dependency() {
         .stderr(predicate::str::contains("warning: refreshed"));
     let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
     assert!(lock.contains(&head(&tmp.path().join("greet"))), "{lock}");
+}
+
+/// A git `[build-dependencies]` generator compiles from its commit, its own
+/// dependencies pinned by the consumer's lock beside it, never by a lock the
+/// generator's repository holds. A pin holds until `wado update`.
+#[test]
+fn a_git_generator_runs_with_its_dependencies_pinned_by_the_consumer() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let greet_url = greet_repository(root, "hello from the pinned greet");
+
+    let generator = root.join("gen");
+    write_package(
+        &generator,
+        "gen",
+        &format!(
+            "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{greet_url}\", ref = \"main\" }}\n"
+        ),
+        "generator.wado",
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+use { hello } from "lib:greet";
+
+export struct Options {
+    pub verbose: bool,
+}
+
+export fn generate(req: Request<Options>) -> Result<Response, Error> {
+    let _ = req.options.verbose;
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "greeting.wado",
+            content: `${req.origin().header()}pub fn greeting() -> String { return "${hello()}"; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+    );
+    // A lock the repository ships pins nothing the consumer's build takes.
+    fs::write(
+        generator.join("wado.lock"),
+        format!(
+            "[[package]]\nid = \"{}\"\nversion = \"0.1.0\"\nurl = \"{greet_url}\"\n\
+             resolved-ref = \"{}\"\nref = \"main\"\ndeps = []\n",
+            git_lock_id(&greet_url, None),
+            "0".repeat(40)
+        ),
+    )
+    .unwrap();
+    git(&generator, &["init", "-q", "-b", "main"]);
+    git(&generator, &["add", "-A"]);
+    git(&generator, &["commit", "-q", "-m", "gen"]);
+    let gen_url = format!("file://{}", generator.display());
+
+    let app = root.join("app");
+    write_app(
+        &app,
+        &format!("[build-dependencies]\n\"lib:gen\" = {{ git = \"{gen_url}\", ref = \"main\" }}\n"),
+        r#"use { println, Stdout } from "core:cli";
+use { greeting } from "./schema.idl"
+    with { generator: { module: "lib:gen", options: { verbose: false } } };
+
+export fn run() with Stdout {
+    println(greeting());
+}
+"#,
+    );
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    let run = || {
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .args(["run", "src/main.wado"])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("hello from the pinned greet"))
+    };
+    run().stderr(predicate::str::contains("warning: refreshed"));
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    let build_dependencies = lock
+        .split_once("[[build-dependency]]")
+        .map(|(_, rest)| rest)
+        .unwrap_or_else(|| panic!("no build-dependency pins:\n{lock}"));
+    for id in [git_lock_id(&gen_url, None), git_lock_id(&greet_url, None)] {
+        assert!(
+            build_dependencies.contains(&format!("id = \"{id}\"")),
+            "{lock}"
+        );
+    }
+
+    commit_greeting(&root.join("greet"), "hello from a later greet");
+    fs::remove_dir_all(app.join("build")).unwrap();
+    run().stderr(predicate::str::contains("warning").not());
+
+    let wado = |args: &[&str]| {
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .args(args)
+            .assert()
+            .success()
+    };
+    wado(&["update"]);
+    wado(&["fetch"]);
+    fs::remove_dir_all(app.join("build")).unwrap();
+    wado(&["run", "src/main.wado"])
+        .stdout(predicate::str::contains("hello from a later greet"))
+        .stderr(predicate::str::contains("warning").not());
 }
 
 /// A `greet` repository under `root` tagged at `v0.1.0` and `v0.2.0`, whose

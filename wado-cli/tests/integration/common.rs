@@ -87,7 +87,7 @@ pub fn runtime() -> tokio::runtime::Runtime {
 
 /// A package `acme:{name}` at version 0.1.0 in `dir`, whose `wado.toml` goes
 /// on with `rest` and whose `src/{file}` is `source`.
-fn write_package(dir: &Path, name: &str, rest: &str, file: &str, source: &str) {
+pub fn write_package(dir: &Path, name: &str, rest: &str, file: &str, source: &str) {
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::write(
         dir.join("wado.toml"),

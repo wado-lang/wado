@@ -24,7 +24,7 @@ use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
 use crate::build_dep::{
-    GENERATOR_WORLD_FQ, parse_requirements, registry_generator_id, select_generator, spec_key,
+    GENERATOR_WORLD_FQ, generator_id, parse_requirements, select_generator, spec_key,
 };
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::coverage_host::profile_file;
@@ -791,7 +791,7 @@ fn keep_lock(tier: Acquisition, kept: Result<(), String>) -> Result<(), String> 
 /// The index of the package at `root`, whose manifest is `manifest`, keyed from
 /// `base_path` and pinned by `lock`, with what it and each source dependency it
 /// reaches depend on acquired per `tier`.
-async fn acquired_index(
+pub(crate) async fn acquired_index(
     manifest: &wado_manifest::Manifest,
     root: &Path,
     base_path: &Path,
@@ -1160,12 +1160,17 @@ pub(crate) async fn prepare_kiln(
             }))
             .filter_map(|(inv, manifest)| match &inv.module {
                 wado_compiler::kiln::GeneratorModule::Spec(spec) => {
-                    registry_generator_id(manifest?, spec_key(&spec.spec))
+                    generator_id(manifest?, spec_key(&spec.spec))
                 }
                 wado_compiler::kiln::GeneratorModule::LocalPath(_) => None,
             })
             .collect();
-        keep_generator_pins(&manifest_root, &host.run_cache(), &reached)
+        let beyond: Vec<&wado_manifest::Manifest> = package_manifests
+            .values()
+            .flatten()
+            .map(|(_, m)| m)
+            .collect();
+        keep_generator_pins(&manifest_root, &host.run_cache(), &reached, &beyond)
             .await
             .map_err(PipelineError::Acquisition)?
     } else {
@@ -1401,8 +1406,9 @@ pub(crate) async fn run_nested_pipeline(
 /// specifier on its declared source once, off the already-loaded manifest: a
 /// path build-dependency compiles from source (like any path dep), so the rest
 /// of the pipeline (cache key, generator identity, provider) sees a
-/// path-addressed module; a registry build-dependency is left as `Spec` for the
-/// provider to pull as a prebuilt component.
+/// path-addressed module; a registry or git build-dependency is left as `Spec`
+/// for the provider to pull as a prebuilt component, or compile at its pinned
+/// commit.
 pub(crate) fn rewrite_build_dep_modules(
     inline: &mut [wado_compiler::kiln::Invocation],
     manifest: &wado_manifest::Manifest,
@@ -1501,10 +1507,24 @@ async fn adopt_dependency_invocation(
                 registry: Some(selected.registry_url),
             })
         }
-        DependencySource::Git { .. } | DependencySource::Workspace => {
+        DependencySource::Git { url, directory, .. } => {
+            let id = git_lock_id(url, directory.as_deref());
+            let pin = generators.get(&id).ok_or_else(|| {
+                unsupported(format!(
+                    "kiln: build-dependency `{key}` of {declared_in} is a git generator, \
+                     which only a package's lock pins; this build is in no package"
+                ))
+            })?;
+            GeneratorModule::Spec(GeneratorSpec {
+                spec: spec.spec.clone(),
+                version: Some(pin.source.exact().to_string()),
+                registry: Some(id),
+            })
+        }
+        DependencySource::Workspace => {
             return Err(unsupported(format!(
-                "kiln: build-dependency `{key}` of {declared_in} must be a registry or path \
-                 entry; git and workspace sources are not supported"
+                "kiln: build-dependency `{key}` of {declared_in} must be a registry, git or \
+                 path entry; a workspace source is not supported"
             )));
         }
     };

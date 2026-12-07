@@ -164,14 +164,14 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<CheckOptions, CliExit> {
 pub async fn run(opts: CheckOptions) -> Result<(), CliExit> {
     let Some(input) = opts.input.clone() else {
         let project = build::project_here(NO_PROJECT)?;
-        return check_declared_worlds(&project, &opts).await;
+        return Box::pin(check_declared_worlds(&project, &opts)).await;
     };
     let path = PathBuf::from(&input);
     // A directory names the project to check, as it does for `test` and
     // `format`; `wado.toml` then supplies the entries.
     if path.is_dir() {
         let project = build::project_at(&path, NO_PROJECT)?;
-        return check_declared_worlds(&project, &opts).await;
+        return Box::pin(check_declared_worlds(&project, &opts)).await;
     }
     let project = load_nearest_manifest(&path, &Disk).map_err(CliExit::error)?;
     let world = check_world(opts.target_world.as_deref(), &path, project.as_ref());

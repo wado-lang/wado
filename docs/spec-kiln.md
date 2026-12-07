@@ -332,6 +332,10 @@ used only at build time and apart from the program's `[dependencies]`:
 A generator named by a relative path needs no entry. The path names its entry
 module directly.
 
+An entry takes a registry, git or path source, as a `[dependencies]` entry
+does. A registry generator is a prebuilt component. A git or path generator
+compiles from its source, at the commit the lock pins for a git one.
+
 The members of a workspace run one version of a generator, which the
 workspace's lock pins. A pin that meets every member's requirement of it is
 kept, a newer release notwithstanding, until `wado update`. Where the lock pins
@@ -343,6 +347,11 @@ the lock, as it does for a [package pin](./spec-packages.md#what-the-lock-does-n
 A generator the build does not run is left to `wado update`, so its registry is
 not asked. The generator is pulled by the digest the lock records, so a tag moved to other
 content does not reach the build.
+
+The git generators and every package they depend on form one graph, which the
+solver resolves as it resolves `[dependencies]`. The lock pins all of it in its
+`[[build-dependency]]` entries. A lock the generator's repository holds pins
+nothing, as a dependency's own lock never does.
 
 A consumer whose generated code calls the generator's runtime library also lists
 the package under `[dependencies]` ([Runtime Libraries](#runtime-libraries)).

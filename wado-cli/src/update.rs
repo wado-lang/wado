@@ -77,9 +77,8 @@ async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
     let packages = resolve_scope(scope, &[]).await?;
     // Build-dependencies resolve fresh (empty lock) so a new published version
     // is picked up, then each is pinned with its integrity digest.
-    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
     let build_dependencies =
-        pin_build_dependencies(&manifests, &IndexMap::new(), Generators::All).await?;
+        pin_build_dependencies(scope, &[], &IndexMap::new(), Generators::All).await?;
 
     // A remote pin is dropped: the next build records what it reads then, as
     // only a build knows how far a Kiln probe reads.
@@ -324,12 +323,13 @@ fn record_pins(
     Ok(())
 }
 
-/// The pins of the registry generators `reached` (lock ids) that the lock
-/// pinning the package at `manifest_root` holds, once each its lock scope
-/// declares is recorded where the lock does not pin it yet, or pins it where a
-/// requirement has moved past. One version meets every member's requirement,
-/// as `wado update` selects it. A generator the build does not run is left to
-/// `wado update`, so its registry is never asked.
+/// The pins of the generators `reached` (lock ids) that the lock pinning the
+/// package at `manifest_root` holds, once each its lock scope or a package of
+/// `beyond` declares is recorded where the lock does not pin it yet, or pins
+/// it where a requirement has moved past, a git one with what it depends on.
+/// One version meets every member's requirement, as `wado update` selects it.
+/// A generator the build does not run is left to `wado update`, so its source
+/// is never asked.
 ///
 /// # Errors
 ///
@@ -338,6 +338,7 @@ pub(crate) async fn keep_generator_pins(
     manifest_root: &Path,
     run: &RunCache,
     reached: &BTreeSet<String>,
+    beyond: &[&Manifest],
 ) -> Result<IndexMap<String, LockedPackage>, String> {
     let lock = RootLock::of(manifest_root, run);
     let Some(dir) = lock.dir().map(Path::to_path_buf) else {
@@ -347,9 +348,8 @@ pub(crate) async fn keep_generator_pins(
             .expect_err("the reason the lock has no directory"));
     };
     let scope = LockScope::at(dir.clone(), run)?;
-    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
     let read = locked_generators(&lock);
-    let pins = pin_build_dependencies(&manifests, &read, Generators::Only(reached)).await?;
+    let pins = pin_build_dependencies(&scope, beyond, &read, Generators::Only(reached)).await?;
     if !pins.is_empty() {
         let read: Vec<LockedPackage> = read.into_values().collect();
         record_pins(
@@ -828,6 +828,7 @@ mod tests {
             &member,
             &RunCache::new(),
             &BTreeSet::new(),
+            &[],
         ))
         .unwrap_err();
         assert!(err.contains("pins a member of the workspace"), "{err}");
@@ -840,6 +841,7 @@ mod tests {
             tmp.path(),
             &RunCache::new(),
             &BTreeSet::from([GALE.to_string()]),
+            &[],
         ))
         .unwrap();
         assert_eq!(
@@ -856,6 +858,7 @@ mod tests {
             tmp.path(),
             &RunCache::new(),
             &BTreeSet::new(),
+            &[],
         ))
         .unwrap();
         assert!(pins.is_empty(), "{pins:?}");
@@ -900,8 +903,13 @@ mod tests {
     /// What keeping member `a`'s generator pins read, each input as it holds now.
     fn generator_pin_reads(ws: &Path) -> Vec<Input> {
         let run = RunCache::new().scoped();
-        futures::executor::block_on(keep_generator_pins(&ws.join("a"), &run, &BTreeSet::new()))
-            .unwrap();
+        futures::executor::block_on(keep_generator_pins(
+            &ws.join("a"),
+            &run,
+            &BTreeSet::new(),
+            &[],
+        ))
+        .unwrap();
         let reads = run.reads().expect("tracked");
         assert!(reads.iter().all(Input::unchanged), "{reads:?}");
         reads

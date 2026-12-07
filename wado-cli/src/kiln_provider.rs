@@ -18,6 +18,9 @@
 //!   and its options descriptor is recovered from the component WIT (see
 //!   [`resolve_spec`] and [`crate::kiln_wit`]). A spec with neither a matching
 //!   build-dependency nor an inline registry surfaces [`ProviderError::Unsupported`].
+//!   A spec naming a *git* `[build-dependencies]` entry compiles from source at
+//!   the commit the build pins, against an index those pins give its
+//!   dependencies.
 //!
 //! For `LocalPath`, `resolve` consults the cache (gated by `no_cache`) and
 //! falls back to a fresh [`wado_compiler::compile_with_options`] run on miss,
@@ -51,20 +54,22 @@ use sha2::{Digest, Sha256};
 use wado_compiler::kiln::{GeneratorModule, InvocationPath, OptionsDescriptor};
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleDir};
-use wado_lsp::host::discovery::{Disk, normalize_path, relative_path};
-use wado_manifest::{LOCK_FILENAME, registry_url};
+use wado_lsp::host::discovery::{Disk, RootLock, normalize_path, relative_path};
+use wado_manifest::dependency::git_lock_id;
+use wado_manifest::{DependencySource, LOCK_FILENAME, LockedPackage, registry_url};
 
 use crate::build_dep::{
-    ResolvedBuildDep, inline_generator, parse_requirements, parse_spec, pull_generator,
-    select_generator,
+    GENERATOR_WORLD_FQ, ResolvedBuildDep, inline_generator, parse_requirements, parse_spec,
+    pull_generator, select_generator,
 };
-use crate::compile::{KilnRun, run_nested_pipeline};
+use crate::compile::{KilnRun, acquired_index, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
-use crate::dep_component::inline_version_of;
+use crate::dep_component::{Acquisition, inline_version_of};
 use crate::fingerprint::{Input, compiler_digest};
+use crate::git::materialize_package;
 use crate::kiln_wit::options_descriptor_from_component;
 use crate::knobs::cores;
-use crate::manifest::package_root;
+use crate::manifest::{manifest_in, package_root};
 use crate::remote::locked_pin;
 use crate::run_cache::RunCache;
 use wado_host::atomic_write::write_atomic;
@@ -382,6 +387,7 @@ impl CliGeneratorProvider {
         abs: &Path,
         base_path: &Path,
         entry_name: &str,
+        dependencies: Option<wado_compiler::DependencyIndex>,
     ) -> Result<wado_compiler::kiln::InvocationIndex, ProviderError> {
         let (entry, base) = (abs.to_path_buf(), base_path.to_path_buf());
         let entry_identity = entry_name.to_string();
@@ -405,6 +411,9 @@ impl CliGeneratorProvider {
         let started = joined(
             tokio::task::spawn_blocking(move || {
                 let mut host = FilesystemCompilerHost::with_log_level(base, log_level);
+                if let Some(dependencies) = dependencies {
+                    host = host.with_dependency_index(dependencies);
+                }
                 // The run's own cache, so the generated modules this produces are
                 // marked as its output rather than read as a tree moving under it,
                 // and so the AOT components the outer run holds are reused.
@@ -434,6 +443,7 @@ impl CliGeneratorProvider {
         abs: PathBuf,
         source_str: String,
         invocations: wado_compiler::kiln::InvocationIndex,
+        dependencies: Option<wado_compiler::DependencyIndex>,
     ) -> Result<CompileArtifacts, ProviderError> {
         self.compile_count.fetch_add(1, Ordering::SeqCst);
 
@@ -467,8 +477,11 @@ impl CliGeneratorProvider {
         // able `spawn_blocking` future.
         let artifacts: Result<CompileArtifacts, ProviderError> = joined(
             tokio::task::spawn_blocking(move || {
-                let inner = FilesystemCompilerHost::with_log_level(base_path, log_level)
+                let mut inner = FilesystemCompilerHost::with_log_level(base_path, log_level)
                     .with_shared_run_cache(reads_for_task);
+                if let Some(dependencies) = dependencies {
+                    inner = inner.with_dependency_index(dependencies);
+                }
                 let host = SilentHost {
                     inner,
                     loaded: loaded_for_task,
@@ -877,14 +890,15 @@ pub(crate) fn hex32(bytes: &[u8; 32]) -> String {
 /// The OCI world segment a Kiln generator publishes to (`wado publish` maps
 /// the `core:kiln/generator` world to this repository sub-path).
 impl CliGeneratorProvider {
-    /// Resolve a `module: "ns:name"` / `module: "lib:nick"` registry generator:
-    /// look the specifier up in `[build-dependencies]`, pick the version (the
+    /// Resolve a `module: "ns:name"` / `module: "lib:nick"` generator. A git
+    /// one compiles at the commit the build pins. A registry one: look the
+    /// specifier up in `[build-dependencies]`, pick the version (the
     /// `wado.lock` pin when one exists, else the highest published version
     /// matching the requirement), pull its `core-kiln-generator` component, and
     /// recover its options descriptor from the component WIT.
     ///
     /// A path build-dependency is rewritten to `LocalPath` before it reaches the
-    /// provider, so a `Spec` here is always a registry entry.
+    /// provider.
     ///
     /// The component is pulled by its digest into the generator cache, keyed by
     /// the resolved coordinate and version, which `wado fetch` pre-populates; a
@@ -894,6 +908,9 @@ impl CliGeneratorProvider {
         spec: &wado_compiler::kiln::GeneratorSpec,
     ) -> Result<ResolvedGenerator, ProviderError> {
         let parts = parse_spec(&spec.spec);
+        if let Some(pin) = self.git_generator(spec, parts.key) {
+            return self.resolve_git(pin).await;
+        }
         // The specifier resolves against a `[build-dependencies]` entry when the
         // manifest declares it; otherwise its source is supplied inline at the
         // `use` site (single-file mode).
@@ -964,6 +981,76 @@ impl CliGeneratorProvider {
         })
     }
 
+    /// The pin of the git generator `spec` names, if it names one: by its lock
+    /// id, as a dependency's clause is rewritten to, or by `key`, a git entry
+    /// of the project's `[build-dependencies]`.
+    fn git_generator(
+        &self,
+        spec: &wado_compiler::kiln::GeneratorSpec,
+        key: &str,
+    ) -> Option<&LockedPackage> {
+        let pins = &self.registry.generators;
+        if let Some(pin) = spec.registry.as_ref().and_then(|id| pins.get(id))
+            && pin.git().is_some()
+        {
+            return Some(pin);
+        }
+        let DependencySource::Git { url, directory, .. } =
+            &self.registry.build_dependencies.get(key)?.source
+        else {
+            return None;
+        };
+        let id = git_lock_id(url, directory.as_deref());
+        Some(
+            pins.get(&id)
+                .expect("the build pins each git generator it reaches"),
+        )
+    }
+
+    /// Compile the git generator `pin` pins from its commit, with what it
+    /// depends on pinned by the build's generator pins, whatever lock its
+    /// repository holds.
+    async fn resolve_git(&self, pin: &LockedPackage) -> Result<ResolvedGenerator, ProviderError> {
+        let internal = |message: String| ProviderError::Internal {
+            message: format!("kiln: generator {}: {message}", pin.id),
+        };
+        let git = pin.git().expect("a git generator's pin").clone();
+        let version = pin.version.clone();
+        let directory = git.directory.clone();
+        let worktree = joined(
+            tokio::task::spawn_blocking(move || {
+                materialize_package(&git.url, &version, &git.commit, git.directory.as_deref())
+            })
+            .await,
+        )
+        .map_err(|e| internal(e.to_string()))?;
+        let package_dir = match directory {
+            Some(directory) => worktree.join(directory),
+            None => worktree,
+        };
+        let manifest = manifest_in(&package_dir, &Disk)
+            .map_err(|e| internal(e.to_string()))?
+            .ok_or_else(|| internal("its commit holds no wado.toml".to_string()))?;
+        let entry = manifest
+            .world_entry(GENERATOR_WORLD_FQ)
+            .ok_or_else(|| internal(format!("it declares no `{GENERATOR_WORLD_FQ}` world")))?;
+        let entry = normalize_path(&package_dir.join(entry));
+        let base = entry.parent().expect("an entry names a file");
+        let lock = RootLock::pinning(self.registry.generators.values().cloned().collect());
+        let dependencies = acquired_index(
+            &manifest,
+            &package_dir,
+            base,
+            &lock,
+            Acquisition::Build,
+            &Disk,
+        )
+        .await
+        .map_err(internal)?;
+        let path = InvocationPath::normalize(&relative_path(&self.manifest_root, &entry));
+        self.resolve_local(&path, Some(dependencies)).await
+    }
+
     /// Pick the concrete version: an explicit `@version` pin, then the
     /// `wado.lock` pin where it meets the requirement, then a live registry
     /// listing against the requirement.
@@ -1002,10 +1089,12 @@ impl CliGeneratorProvider {
 
     /// Compile (or read from cache) a generator at a manifest-root-relative
     /// path. Used by `LocalPath` resolution (inline paths and rewritten path
-    /// build-dependencies).
+    /// build-dependencies), and by a git generator's. `dependencies` is the
+    /// index it compiles against, where its own package's lock does not pin it.
     async fn resolve_local(
         &self,
         path: &InvocationPath,
+        dependencies: Option<wado_compiler::DependencyIndex>,
     ) -> Result<ResolvedGenerator, ProviderError> {
         let (abs, _source, source_str) = self.read_local_source(path)?;
         let base = abs.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -1018,7 +1107,9 @@ impl CliGeneratorProvider {
         // input to this generator, so the identity below is only its identity
         // once the module is what the current sources produce.
         let _entered = ActiveGenerator::enter(&self.active, &abs)?;
-        let invocations = self.nested_invocations(&abs, &base, &entry_name).await?;
+        let invocations = self
+            .nested_invocations(&abs, &base, &entry_name, dependencies.clone())
+            .await?;
         if !self.no_cache
             && let Some(resolved) = self.try_read_cache(path.as_str(), &base)
         {
@@ -1039,7 +1130,13 @@ impl CliGeneratorProvider {
             return Ok(resolved);
         }
         let artifacts = self
-            .compile_local(path.as_str().to_string(), abs, source_str, invocations)
+            .compile_local(
+                path.as_str().to_string(),
+                abs,
+                source_str,
+                invocations,
+                dependencies,
+            )
             .await?;
         self.observe_closure(path.as_str(), &base);
         Ok(ResolvedGenerator {
@@ -1079,11 +1176,11 @@ impl CliGeneratorProvider {
         module: &GeneratorModule,
     ) -> Result<ResolvedGenerator, ProviderError> {
         match module {
-            // A `Spec` reaching the provider is a *registry* build-dependency:
-            // a path build-dependency is rewritten to `LocalPath` up front by
-            // `compile::rewrite_build_dep_modules`.
+            // A `Spec` reaching the provider is a registry or git
+            // build-dependency: a path build-dependency is rewritten to
+            // `LocalPath` up front by `compile::rewrite_build_dep_modules`.
             GeneratorModule::Spec(spec) => self.resolve_spec(spec).await,
-            GeneratorModule::LocalPath(path) => self.resolve_local(path).await,
+            GeneratorModule::LocalPath(path) => self.resolve_local(path, None).await,
         }
     }
 }

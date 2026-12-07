@@ -693,7 +693,8 @@ older `wado` wrote migrates it, keeping every pin, writes it back, and warns
 that it refreshed the lock.
 
 Each `[[package]]` entry is one resolved package, direct or transitive. Each
-`[[build-dependency]]` entry is one resolved generator, in the same form:
+`[[build-dependency]]` entry is one resolved generator, or a package a git
+generator depends on, in the same form:
 
 | Field          | Present for                   | Meaning                                                                |
 | -------------- | ----------------------------- | ---------------------------------------------------------------------- |

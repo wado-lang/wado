@@ -17,14 +17,16 @@ use std::path::PathBuf;
 use indexmap::IndexMap;
 use wado_lsp::host::discovery::RootLock;
 
-use wado_manifest::dependency::registry_lock_id;
+use wado_manifest::dependency::{git_lock_id, registry_lock_id};
 use wado_manifest::{
     DependencySource, LockedPackage, Manifest, Version, VersionSpecifier, registry_url,
 };
 
 use crate::cache::generator_dir;
 use crate::dep_component::pull_pinned;
+use crate::manifest::LockScope;
 use crate::oci;
+use crate::registry::FilesystemProvider;
 use crate::registry::parse_version_tag;
 
 /// The specifier grammar lives with [`wado_compiler::kiln::GeneratorSpec`], the
@@ -224,17 +226,20 @@ impl Generators<'_> {
     }
 }
 
-/// The lock id of the registry generator `manifest` declares as `key`.
+/// The lock id of the registry or git generator `manifest` declares as `key`.
 #[must_use]
-pub fn registry_generator_id(manifest: &Manifest, key: &str) -> Option<String> {
-    let DependencySource::Registry {
-        registry, package, ..
-    } = &manifest.build_dependencies.get(key)?.source
-    else {
-        return None;
-    };
-    let url = registry_url(&manifest.registries, registry.as_deref())?;
-    Some(registry_lock_id(url, package))
+pub fn generator_id(manifest: &Manifest, key: &str) -> Option<String> {
+    let source = &manifest.build_dependencies.get(key)?.source;
+    match source {
+        DependencySource::Registry {
+            registry, package, ..
+        } => {
+            let url = registry_url(&manifest.registries, registry.as_deref())?;
+            Some(registry_lock_id(url, package))
+        }
+        DependencySource::Git { .. } => git_generator_id(source),
+        DependencySource::Path { .. } | DependencySource::Workspace => None,
+    }
 }
 
 /// The version of `coordinate` meeting every one of `requirements`: the one
@@ -287,22 +292,89 @@ pub fn inline_generator(
     }
 }
 
-/// The lock entries of [`resolve_build_dependencies`]'s selections, each with
-/// the digest its pin records, else the one its tag names now.
+/// The git `[build-dependencies]` generators of `scope` and of the packages
+/// `beyond` it that `generators` selects, and every package they depend on,
+/// resolved as one graph by the solver `[dependencies]` are, keeping what
+/// `locked` pins where a solution can. A generator compiles from its source,
+/// so this is its build's lock, whatever lock its repository holds.
+///
+/// # Errors
+///
+/// What resolution fails with.
+pub(crate) async fn resolve_source_generators(
+    scope: &LockScope,
+    beyond: &[&Manifest],
+    locked: &IndexMap<String, LockedPackage>,
+    generators: Generators<'_>,
+) -> Result<Vec<LockedPackage>, String> {
+    // Only git sources are taken, which name no directory of their own, so a
+    // package beyond the scope needs none.
+    let declaring = scope
+        .packages
+        .iter()
+        .map(|(relative, manifest)| (relative.as_str(), manifest))
+        .chain(beyond.iter().map(|manifest| ("", *manifest)));
+    let roots: Vec<(Manifest, &str)> = declaring
+        .filter_map(|(relative, manifest)| {
+            let dependencies: IndexMap<_, _> = manifest
+                .build_dependencies
+                .iter()
+                .filter(|(_, dep)| {
+                    git_generator_id(&dep.source).is_some_and(|id| generators.takes(&id))
+                })
+                .map(|(key, dep)| (key.clone(), dep.clone()))
+                .collect();
+            (!dependencies.is_empty()).then(|| {
+                let generators_only = Manifest {
+                    dependencies,
+                    dev_dependencies: IndexMap::new(),
+                    build_dependencies: IndexMap::new(),
+                    ..manifest.clone()
+                };
+                (generators_only, relative)
+            })
+        })
+        .collect();
+    if roots.is_empty() {
+        return Ok(Vec::new());
+    }
+    let roots: Vec<(&Manifest, &str)> = roots.iter().map(|(m, dir)| (m, *dir)).collect();
+    let pinned: Vec<LockedPackage> = locked.values().cloned().collect();
+    let provider = FilesystemProvider::new(scope.dir.clone());
+    wado_manifest::resolve(&roots, &pinned, &[], &provider)
+        .await
+        .map_err(|e| format!("resolving git build-dependencies: {e}"))
+}
+
+/// The lock id of the generator `source` names from git.
+fn git_generator_id(source: &DependencySource) -> Option<String> {
+    let DependencySource::Git { url, directory, .. } = source else {
+        return None;
+    };
+    Some(git_lock_id(url, directory.as_deref()))
+}
+
+/// The lock entries of the generators `generators` selects among those of
+/// `scope`, and of `beyond` for a git one: each registry one with the digest
+/// its pin records, else the one its tag names now, and each git one with what
+/// it depends on.
 ///
 /// # Errors
 ///
 /// A build-dependency cannot be resolved, or the registry cannot say a digest.
-pub async fn pin_build_dependencies(
-    manifests: &[&Manifest],
+pub(crate) async fn pin_build_dependencies(
+    scope: &LockScope,
+    beyond: &[&Manifest],
     locked: &IndexMap<String, LockedPackage>,
     generators: Generators<'_>,
 ) -> Result<Vec<LockedPackage>, String> {
+    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
     let mut pins = Vec::new();
     let resolving = async {
-        for dep in resolve_build_dependencies(manifests, locked, generators).await? {
+        for dep in resolve_build_dependencies(&manifests, locked, generators).await? {
             pins.push(dep.pin().await?);
         }
+        pins.extend(resolve_source_generators(scope, beyond, locked, generators).await?);
         Ok(())
     };
     resolving

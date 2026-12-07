@@ -672,6 +672,19 @@ impl RootLock {
         Self::new(Some(dir), lock)
     }
 
+    /// A lock in no file, pinning `packages`: a graph a build pins apart from
+    /// its packages', as it pins its generators.
+    #[must_use]
+    pub fn pinning(packages: Vec<LockedPackage>) -> Self {
+        Self::new(
+            None,
+            Ok(Some(LockFile {
+                packages,
+                ..LockFile::default()
+            })),
+        )
+    }
+
     /// The lock pinning the package that holds `dir`. A directory in no
     /// package pins nothing.
     #[must_use]
