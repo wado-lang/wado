@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796626484661,
+  "lastUpdate": 1796627913930,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88717,6 +88717,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d33737bc0236969db5d5aef4b522d5bca1ebced7"
         },
         "date": 1796626483641,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333532,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9fe9ca0f15a4855a2e5b99e1a7512f4e1927c2ff",
+          "message": "Merge pull request #2931 from wado-lang/gfx/compassionate-cori-27vbht\n\ndocs(benchmark-wasm): every Wasm row on Node too, every figure against C (native)",
+          "timestamp": "2026-12-07T15:57:35+09:00",
+          "tree_id": "442814f176850f4f8daf5ea07c9bcc1eef4de3b2",
+          "url": "https://github.com/wado-lang/wado/commit/9fe9ca0f15a4855a2e5b99e1a7512f4e1927c2ff"
+        },
+        "date": 1796627913301,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
