@@ -23,9 +23,12 @@ test "a reference to a field" {
     assert ref_eq(r, &h.p);
 }
 
+// The two elements differ, and the difference is read: equal content may be
+// stored once, which would make the two references `ref_eq`.
 #[expect_trap]
 test "a failing `ref_eq` still renders" {
-    let xs: List<P> = [P { a: 1 }, P { a: 1 }];
+    let xs: List<P> = [P { a: 1 }, P { a: 2 }];
+    assert xs[0].a != xs[1].a;
     let r = &xs[0];
     assert ref_eq(r, &xs[1]);
 }
