@@ -232,10 +232,43 @@ the stack and registers tests its index. The indices are `pc`, `sp` and a
 register number, which the program's data sets. Marking those accesses
 `unchecked` brings it to the last row of the table.
 
+Most of what those checks cost is not the tests. Timed, each over the
+LinearArray row with its accesses marked `unchecked`:
+
+| LinearArray row                                                   |  Time |
+| ----------------------------------------------------------------- | ----: |
+| Checked, as in the table above                                    | 1.61x |
+| Checked, a failure trapping without a message (`-f bare-asserts`) | 1.20x |
+| `unchecked`                                                       | 1.00x |
+
+In the disassembly, a failing check's path builds its message, a `String` on
+the GC heap, and calls the function that reports it, all inside the
+interpreter's loop. With that path present, linear memory's base address is
+spilled to the stack and loaded again for each access: the `ADD` instruction's
+arm is about 19 machine instructions. Without the message it is 13, the base
+held in a register, and `unchecked` 9.
+
 In the WIR, Wado compiles each of these `match`es, on a `variant`, an `enum`
-or an integer, to a chain of tests, one case after another. In the
-disassembly, C's `switch` becomes a jump table. The last row reaches C with
-the chain in place.
+or an integer, to a chain of tests, one case after another; `match_to_switch`
+makes a `br_table` only of a match covering 12 values or more, and this one
+covers 10. In the disassembly, C's `switch` becomes a jump table. The last row
+reaches C with the chain in place.
+
+Timed, a compiler with that minimum lowered to 4, so these matches become
+`br_table`s, against the chain, each arm's time over the chain's:
+
+| Ten-way `match`                                        | `br_table` |
+| ------------------------------------------------------ | ---------: |
+| The interpreter, all `LinearArray`, `unchecked`        |      1.07x |
+| The interpreter, a `List` of `enum` opcodes            |      0.93x |
+| Over a million random opcodes, an arithmetic step each |      1.13x |
+| Over opcodes in a cycle of ten                         |      0.93x |
+| Over 4,096 random opcodes, repeated                    |       4.7x |
+
+The branch predictor learns the chain over 4,096 opcodes repeated, and not the
+`br_table`'s one indirect jump: the chain ran 1.12x its time over the cycle,
+the `br_table` 5.6x. The figures are the mean of three runs of each arm,
+alternated.
 
 #### Not verified
 
@@ -244,8 +277,8 @@ the chain in place.
   dispatch faster than the chain of `ref.test`s.
 - Why the optimizer leaves the LinearArray row's checks. The expected reason:
   no loop bound holds `pc` or `sp` in range.
-- What the chain of tests costs where the branch predictor cannot learn the
-  dispatch. This program runs 17 instructions in a fixed order.
+- Whether a failing check's path kept out of the loop, its message intact,
+  would cost what `-f bare-asserts` does.
 - Rust (Wasm)'s gap, measured in an earlier session and not timed again.
   There, Rust checked every index, each check a `br_if` out of the nested
   blocks of its `br_table`, and its loop, inlined into the harness, kept less
