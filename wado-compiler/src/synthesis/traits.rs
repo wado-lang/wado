@@ -939,14 +939,10 @@ fn generate_struct_members_fn(
     members_tuple_type: TypeId,
     span: Span,
 ) -> TirFunction {
-    let method_info = trait_method_info(receiver, reflect_trait_name, &env.members_method);
-    let qualified_name = method_info.to_mangled_name();
-
-    let elements = fields
+    let members = fields
         .iter()
-        .zip(member_types)
-        .map(|(f, member_type)| {
-            let field_fields = vec![
+        .map(|f| {
+            vec![
                 reflect_meta_int_field("index", i64::from(f.index), TypeTable::I32, 0, span),
                 TirStructField {
                     name: "field_name".to_string(),
@@ -975,13 +971,35 @@ fn generate_struct_members_fn(
                     value: env.root.optional_string(type_table, &f.doc, span),
                     field_index: 5,
                 },
-            ];
-            TirExpr::struct_literal(
-                *member_type,
-                env.member_struct_name.clone(),
-                field_fields,
-                span,
-            )
+            ]
+        })
+        .collect();
+    members_method(
+        trait_method_info(receiver, reflect_trait_name, &env.members_method),
+        &env.member_struct_name,
+        members,
+        member_types,
+        members_tuple_type,
+        span,
+    )
+}
+
+/// `return [Member { … }, …];` for the `members()` method `method_info`
+/// names: one literal of `member_struct_name` per member, each typed its
+/// `member_types` entry.
+fn members_method(
+    method_info: LocalMethodName,
+    member_struct_name: &str,
+    members: Vec<Vec<TirStructField>>,
+    member_types: &[TypeId],
+    members_tuple_type: TypeId,
+    span: Span,
+) -> TirFunction {
+    let elements = members
+        .into_iter()
+        .zip(member_types)
+        .map(|(fields, member_type)| {
+            TirExpr::struct_literal(*member_type, member_struct_name, fields, span)
         })
         .collect();
     let tuple = TirExpr::new(
@@ -989,15 +1007,12 @@ fn generate_struct_members_fn(
         members_tuple_type,
         span,
     );
-
-    let body = TirBlock::new(vec![return_stmt(tuple, span)], span);
-
     make_synthetic_method(
-        qualified_name,
+        method_info.to_mangled_name(),
         method_info,
         vec![],
         members_tuple_type,
-        body,
+        TirBlock::new(vec![return_stmt(tuple, span)], span),
         vec![],
     )
 }
@@ -1187,12 +1202,8 @@ fn generate_struct_from_fields_fn(
         })
         .collect();
 
-    let literal = TirExpr::struct_literal(
-        struct_type,
-        receiver.head().name().to_string(),
-        literal_fields,
-        span,
-    );
+    let literal =
+        TirExpr::struct_literal(struct_type, receiver.head().name(), literal_fields, span);
 
     let body = TirBlock::new(vec![return_stmt(literal, span)], span);
 
@@ -2106,15 +2117,11 @@ fn generate_variant_cases_fn(
     members_tuple_type: TypeId,
     span: Span,
 ) -> TirFunction {
-    let method_info = trait_method_info(&target.receiver, variant_trait_name, &env.cases_method);
-    let qualified_name = method_info.to_mangled_name();
-
-    let elements = target
+    let members = target
         .cases
         .iter()
-        .zip(member_types)
-        .map(|(case, member_type)| {
-            let case_fields = vec![
+        .map(|case| {
+            vec![
                 reflect_meta_int_field("index", i64::from(case.index), TypeTable::I32, 0, span),
                 TirStructField {
                     name: "case_name".to_string(),
@@ -2138,30 +2145,16 @@ fn generate_variant_cases_fn(
                     value: env.root.optional_string(type_table, &case.doc, span),
                     field_index: 4,
                 },
-            ];
-            TirExpr::struct_literal(
-                *member_type,
-                env.member_struct_name.clone(),
-                case_fields,
-                span,
-            )
+            ]
         })
         .collect();
-    let tuple = TirExpr::new(
-        TirExprKind::TupleLiteral { elements },
+    members_method(
+        trait_method_info(&target.receiver, variant_trait_name, &env.cases_method),
+        &env.member_struct_name,
+        members,
+        member_types,
         members_tuple_type,
         span,
-    );
-
-    let body = TirBlock::new(vec![return_stmt(tuple, span)], span);
-
-    make_synthetic_method(
-        qualified_name,
-        method_info,
-        vec![],
-        members_tuple_type,
-        body,
-        vec![],
     )
 }
 
@@ -4116,12 +4109,7 @@ fn generate_struct_default_fn(
         })
         .collect();
 
-    let literal = TirExpr::struct_literal(
-        struct_type,
-        receiver.head().name().to_string(),
-        struct_fields,
-        span,
-    );
+    let literal = TirExpr::struct_literal(struct_type, receiver.head().name(), struct_fields, span);
 
     let body = TirBlock::new(vec![return_stmt(literal, span)], span);
 

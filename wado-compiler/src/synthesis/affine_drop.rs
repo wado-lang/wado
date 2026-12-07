@@ -31,9 +31,9 @@ use crate::synthesis::common::{
 };
 use crate::tir;
 use crate::tir::{
-    Bound, FunctionRef, MonomorphInfo, ResolvedType, SourceStmt, StructDef, StructFields, TirBinaryOp,
-    TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeId,
+    Bound, FunctionRef, MonomorphInfo, ResolvedType, SourceStmt, StructDef, StructFields,
+    TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern,
+    TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
