@@ -72,6 +72,19 @@ theorem Heap.block {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : M
   have h32 := h.core.hfr32
   omega
 
+/-- Two blocks handed out at different addresses do not overlap. -/
+theorem Heap.apart {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem)
+    {p m q k : Nat} (hpm : (p, m) ∈ mem.blocks) (hqk : (q, k) ∈ mem.blocks) (hpq : p ≠ q) :
+    p + m ≤ q ∨ q + k ≤ p := by
+  obtain ⟨B, hB, hBu, hBa, hBr⟩ := (h.live p m).mp hpm
+  obtain ⟨C, hC, hCu, hCa, hCr⟩ := (h.live q k).mp hqk
+  have hreqB := h.req B hB hBu
+  have hreqC := h.req C hC hCu
+  rcases h.core.tiles.apart hB hC with rfl | hap | hap
+  · omega
+  · omega
+  · omega
+
 /-- The frontier lies past the bins' heads, so `freelist_realloc` sets up
 nothing. -/
 theorem Heap.set_up {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} {mem : Mem} (h : Heap bs bins fr mem) :

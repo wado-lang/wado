@@ -326,8 +326,8 @@ stops matching them.
   spec's output passes `max`. A spec run out of fuel constrains nothing.
   `Outp` fixes the block for the whole run, so under the default `max` the
   block must already hold about 2 GiB; it does not yet use
-  `TranslatedInflateReserve.reserve_grows`. `slow_pass` and `fast_pass` read one symbol each. `inflate_fast`'s
-  refill ORs a word over bits it already holds, which the input agrees with
+  `TranslatedInflateReserve.reserve_grows`. `slow_pass` and `fast_pass` read
+  one symbol each. `inflate_fast`'s refill ORs a word over bits it already holds, which the input agrees with
   (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use
   only Lean's standard axioms.
 - `TranslatedInflateDynamicRun.dyn_reaches`: from a fitting bit buffer, a
@@ -360,10 +360,10 @@ stops matching them.
   `L + n`), within a block of the heap that holds the array's `cap` bytes, and
   `Heap` holds after. Where the old block lacks that length, `grown` hands out
   a block (`grownSize`), copies the array into it and gives the old one back
-  (`lengthen_grows`), given room for 2 GiB more under 4 GiB
-  (`fr + 2^31 + 16 < 2^32`). Every other block handed out stays, with its
-  bytes and written flags, and so do the cells and the other globals. The
-  proofs use only Lean's standard axioms.
+  (`lengthen_grows`), given room for that block under 4 GiB
+  (`fr + wide (grownSize …) < 2^32`). Every other block handed out stays,
+  apart from the array's block, with its bytes and written flags, and so do
+  the cells and the other globals. The proofs use only Lean's standard axioms.
 
 ### Choices the RFCs leave to a decoder
 
@@ -450,7 +450,7 @@ the Lean decoder by a factor of three.
     - [x] Stored blocks
     - [x] `inflate_codes` and `inflate_fast`
     - [x] Dynamic tables
-  - [x] `Output::reserve` grows the output's block without moving what it holds
+  - [x] `Output::reserve` grows the output's block, keeping what it holds
   - [ ] Blocks equal the spec's over an output whose block `reserve` grows
   - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
