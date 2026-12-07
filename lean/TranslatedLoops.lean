@@ -8,7 +8,7 @@ whose functions leave their loops by `return`, by a `break` past two loops and
 by `continue`, and a `match` through a nested pattern. These checks run the
 translations on the inputs the Wado tests use, and expect what those tests
 assert. The translations define the same
-`core:prelude` functions as `Translated/Zlib.lean`, so the two are checked in
+`core:prelude` functions as `Translated/Deflate.lean`, so the two are checked in
 separate files.
 -/
 

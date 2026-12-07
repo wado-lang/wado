@@ -1,7 +1,7 @@
 //! Monomorphic entry points into `core:zlib` for `wado lean`, which translates
 //! only functions with no type parameters.
 
-use { compress, decompress, Format } from "core:zlib";
+use { adler32_combine, compress, crc32_combine, decompress, Format } from "core:zlib";
 
 /// `input` as a zlib stream at `level`.
 pub fn deflate(input: &ByteList, level: i32) -> ByteList {
@@ -14,6 +14,16 @@ pub fn inflate(input: &ByteList) -> Option<ByteList> {
         Ok(bytes) => Some(bytes),
         Err(_) => null,
     };
+}
+
+/// `adler32_combine`, so the translation holds the one the proofs are about.
+pub fn combine_adler32(adler1: u32, adler2: u32, len2: i32) -> u32 {
+    return adler32_combine(adler1, adler2, len2);
+}
+
+/// `crc32_combine`, so the translation holds the one the proofs are about.
+pub fn combine_crc32(crc1: u32, crc2: u32, len2: i32) -> u32 {
+    return crc32_combine(crc1, crc2, len2);
 }
 
 test {

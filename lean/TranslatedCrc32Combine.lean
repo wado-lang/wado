@@ -1,4 +1,4 @@
-import Translated.Zlib
+import Translated.Deflate
 import Zlib.Checksum
 import Wado.Lemmas
 import TranslatedCrc32
@@ -129,12 +129,12 @@ theorem bitLen_le (n : Nat) (h : n < 2 ^ 32) : bitLen n ≤ 32 := by
   · have := (Nat.log2_lt ‹_›).mpr h; omega
 
 theorem times_yields (f : UInt32 → UInt32) (lin : Linear f) (v : UInt32) (F : Nat) (hF : 32 < F)
-    (H : Mem → Prop) : Yields F (gf2_matrix_times (Mat f) v) (f v) H := by
+    (H : Mem → Prop) : Yields F («core:zlib/gf2_matrix_times» (Mat f) v) (f v) H := by
   have hv := v.toNat_lt
   generalize hN : v.toNat = N at hv
   have hk := bitLen_le N hv
   have hlt := lt_bitLen N
-  simp only [gf2_matrix_times]
+  simp only [«core:zlib/gf2_matrix_times»]
   refine Yields.bind (loop_yields _ _
     (fun i => (f (UInt32.ofNat (N % 2 ^ i)), UInt32.ofNat (N / 2 ^ i), Int32.ofNat i)) (bitLen N) F
     (by simp [← hN]; rw [Nat.mod_one]; exact lin.zero.symm) (by omega) ?_ ?_) ?_
@@ -170,9 +170,9 @@ theorem times_yields (f : UInt32 → UInt32) (lin : Linear f) (v : UInt32) (F : 
 /-- Squaring the matrix of `f` into any list of 32 words gives that of `f ∘ f`. -/
 theorem square_yields (a : Array UInt32) (ha : a.size = 32) (f : UInt32 → UInt32)
     (lin : Linear f) (F : Nat) (hF : 32 < F) (H : Mem → Prop) :
-    Yields F (gf2_matrix_square { repr := a, used := Int32.ofNat 32 } (Mat f))
+    Yields F («core:zlib/gf2_matrix_square» { repr := a, used := Int32.ofNat 32 } (Mat f))
       ((), Mat fun v => f (f v)) H := by
-  simp only [gf2_matrix_square]
+  simp only [«core:zlib/gf2_matrix_square»]
   let part (j : Nat) : Table :=
     { repr := mix a (fun k => f (f (UInt32.ofNat (2 ^ k)))) j, used := Int32.ofNat 32 }
   refine Yields.bind (loop_yields _ _ (fun j => (part j, Int32.ofNat j)) 32 F
@@ -194,7 +194,7 @@ theorem square_yields (a : Array UInt32) (ha : a.size = 32) (f : UInt32 → UInt
 
 theorem square_bits (a : Array UInt32) (ha : a.size = 32) (m F : Nat) (hF : 32 < F)
     (H : Mem → Prop) :
-    Yields F (gf2_matrix_square { repr := a, used := Int32.ofNat 32 } (Mat (bits m)))
+    Yields F («core:zlib/gf2_matrix_square» { repr := a, used := Int32.ofNat 32 } (Mat (bits m)))
       ((), Mat (bits (2 * m))) H := by
   have : (fun v => bits m (bits m v)) = bits (2 * m) := by
     funext v; rw [Nat.two_mul, bits_add]
@@ -230,8 +230,8 @@ macro "steps" : tactic => `(tactic| repeat (first
 /-- What `crc32_combine` computes for a length `L` past zero. -/
 theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 31) (hF : 32 < F)
     (H : Mem → Prop) :
-    Yields F («crc32_combine$unchecked» c1 c2 (Int32.ofNat L)) (bits (8 * L) c1 ^^^ c2) H := by
-  simp (disch := omega) only [«crc32_combine$unchecked», i32_lit, i32_beq,
+    Yields F («core:zlib/crc32_combine$unchecked» c1 c2 (Int32.ofNat L)) (bits (8 * L) c1 ^^^ c2) H := by
+  simp (disch := omega) only [«core:zlib/crc32_combine$unchecked», i32_lit, i32_beq,
     show (L = 0) = False by simp; omega, decide_false, Bool.false_eq_true, ↓reduceIte]
   refine Yields.bind (filled_yields 32 F (by decide) H) ?_
   refine Yields.bind (filled_yields 32 F (by decide) H) ?_
@@ -351,14 +351,14 @@ theorem combine_yields (c1 c2 : UInt32) (L F : Nat) (hL : 0 < L) (hL' : L < 2 ^ 
 length, returns the CRC of `x ++ y`, and leaves memory as it was. -/
 theorem crc32_combine_eq (x y : ByteArray) (hy : y.size < 2 ^ 31) (mem : Mem) (F : Nat)
     (hF : 32 < F) :
-    crc32_combine (Zlib.crc32 x) (Zlib.crc32 y) (Int32.ofNat y.size) mem F
+    «core:zlib/crc32_combine» (Zlib.crc32 x) (Zlib.crc32 y) (Int32.ofNat y.size) mem F
       = .ok (Zlib.crc32 (x ++ y), mem) := by
-  simp (disch := omega) only [crc32_append, crc32_combine, i32_lit, GE.ge, i32_le, Nat.zero_le,
+  simp (disch := omega) only [crc32_append, «core:zlib/crc32_combine», i32_lit, GE.ge, i32_le, Nat.zero_le,
     decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   by_cases h0 : y.size = 0
   · have hy0 : Zlib.crc32 y = 0 := by
       rw [Zlib.crc32_eq_spec, Zlib.crc32Spec, foldl_go, h0, go, UInt32.xor_self]
-    simp only [«crc32_combine$unchecked», h0, hy0, i32_lit, i32_beq 0 0 (by decide) (by decide),
+    simp only [«core:zlib/crc32_combine$unchecked», h0, hy0, i32_lit, i32_beq 0 0 (by decide) (by decide),
       decide_true, ↓reduceIte, Nat.mul_zero, UInt32.xor_zero]
     rfl
   · exact combine_yields _ _ y.size F (by omega) hy hF (fun _ => True) mem trivial

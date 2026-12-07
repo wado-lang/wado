@@ -1,4 +1,4 @@
-import Translated.Zlib
+import Translated.Deflate
 import Zlib.Checksum
 import Wado.Lemmas
 import TranslatedListView
@@ -99,8 +99,8 @@ theorem next_none (n : Nat) (hn : n < 2 ^ 31) :
     iter, GE.ge, i32_le, Nat.le_refl, decide_true, ↓reduceIte]
 
 theorem lane_sum_lanes (x : Nat → Nat) (hx : ∀ i, x i < 2 ^ 31) :
-    lane_sum (V128.ofLanes 32 fun i => (x i : Int)) = pure (UInt64.ofNat (x 0 + x 1 + x 2 + x 3)) := by
-  simp (disch := first | decide | exact hx _) only [lane_sum, i32_lit, i32x4_extract_lanes, pure_bind,
+    «core:zlib/lane_sum» (V128.ofLanes 32 fun i => (x i : Int)) = pure (UInt64.ofNat (x 0 + x 1 + x 2 + x 3)) := by
+  simp (disch := first | decide | exact hx _) only [«core:zlib/lane_sum», i32_lit, i32x4_extract_lanes, pure_bind,
     cast_i32_u64, u64_add]
 
 theorem from_i16x8 (x0 x1 x2 x3 x4 x5 x6 x7 : Int32) :
@@ -271,12 +271,12 @@ theorem bytes_lanes (data : ByteArray) (p j : Nat) :
 theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>») (P a b q len F : Nat)
     (hp : buf.ptr = Int32.ofNat P) (ha : a < 65521) (hb : b < 65521) (hq : q + len < 2 ^ 31)
     (hF : len / 16 + 2049 ≤ F) :
-    Yields F («adler32$unchecked» (UInt32.ofNat (b * 65536 + a)) buf (Int32.ofNat q) (Int32.ofNat len))
+    Yields F («core:zlib/adler32$unchecked» (UInt32.ofNat (b * 65536 + a)) buf (Int32.ofNat q) (Int32.ofNat len))
       (UInt32.ofNat ((G data a b q len).2 * 65536 + (G data a b q len).1))
       (Viewed P data q (q + len) buf.released) := by
   have live : ∀ mem, Viewed P data q (q + len) buf.released mem → mem.cells[buf.released.id]? = some 0 :=
     fun _ h => h.2
-  simp only [«adler32$unchecked», weights_low, weights_high, pure_bind]
+  simp only [«core:zlib/adler32$unchecked», weights_low, weights_high, pure_bind]
   simp (disch := omega) only [low_half, high_half, cast_u32_u64, i32_add, i32_lit, splat32_zero, pure_bind]
   refine Yields.bind (loop_yields _ _ (Rout data a b q len) ((len / 16 + 2047) / 2048) F
     (by simp [Rout, taken, G, go]) (by omega) ?_ ?_) ?_
@@ -287,7 +287,7 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
     simp only [Rout, hc, hc1]
     generalize hk : min ((len - 32768 * g) / 16) 2048 = nb at *
     have hnb : 0 < nb ∧ nb ≤ 2048 ∧ 32768 * g + 16 * nb ≤ len := by omega
-    simp (disch := omega) only [GE.ge, i32_sub, Nat.add_sub_add_left, i32_le, i32_shr, Nat.reducePow, ADLER_BLOCKS,
+    simp (disch := omega) only [GE.ge, i32_sub, Nat.add_sub_add_left, i32_le, i32_shr, Nat.reducePow, «core:zlib/ADLER_BLOCKS»,
       pure_bind, i32_lit, i32_min, hk]
     simp only [show 16 ≤ len - 32768 * g by omega, decide_true, Bool.not_true, Bool.false_eq_true,
       ↓reduceIte, «core:prelude/range.wado/core:prelude/range.wado/RangeExclusive<i32>^core:prelude/iter.wado/IntoIterator::into_iter»,
@@ -400,10 +400,10 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
 theorem checked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>») (P a b q len N F : Nat)
     (hp : buf.ptr = Int32.ofNat P) (hl : buf.len = Int32.ofNat N) (hN : N < 2 ^ 31)
     (hqn : q + len ≤ N) (ha : a < 65521) (hb : b < 65521) (hF : len / 16 + 2049 ≤ F) :
-    Yields F (adler32 (UInt32.ofNat (b * 65536 + a)) buf (Int32.ofNat q) (Int32.ofNat len))
+    Yields F («core:zlib/adler32» (UInt32.ofNat (b * 65536 + a)) buf (Int32.ofNat q) (Int32.ofNat len))
       (UInt32.ofNat ((G data a b q len).2 * 65536 + (G data a b q len).1))
       (Viewed P data q (q + len) buf.released) := by
-  simp (disch := omega) only [adler32, hl, i32_lit, i32_le, i32_sub, Nat.zero_le, decide_true,
+  simp (disch := omega) only [«core:zlib/adler32», hl, i32_lit, i32_le, i32_sub, Nat.zero_le, decide_true,
     Bool.true_and, show len ≤ N - q by omega, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   exact unchecked_yields data buf P a b q len F hp ha hb (by omega) hF
 
@@ -414,7 +414,7 @@ theorem adler32_eq (data : ByteArray) (buf : «core:linear/ListView<u8>») (P F 
     (hp : buf.ptr = Int32.ofNat P) (hl : buf.len = Int32.ofNat data.size)
     (hs : data.size < 2 ^ 31) (hF : data.size / 16 + 2049 ≤ F) (mem : Mem)
     (hm : Viewed P data 0 data.size buf.released mem) :
-    adler32 1 buf 0 (Int32.ofNat data.size) mem F = .ok (Zlib.adler32 data, mem) := by
+    «core:zlib/adler32» 1 buf 0 (Int32.ofNat data.size) mem F = .ok (Zlib.adler32 data, mem) := by
   rw [spec_eq_G]
   exact checked_yields data buf P 1 0 0 data.size data.size F hp hl hs (by omega) (by decide)
     (by decide) hF mem (by rw [Nat.zero_add]; exact hm)
