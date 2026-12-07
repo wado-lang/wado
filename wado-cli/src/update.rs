@@ -93,7 +93,7 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
         let lock = RootLock::of(&scope.dir, &Disk);
         (
             scope_lock_pins(&scope.dir).map_err(CliExit::error)?,
-            lock.in_graph(Graph::Build).pinned(),
+            lock.in_graph(Graph::Build).pinned_with_components(),
             lock.get()
                 .map_err(CliExit::error)?
                 .map(|file| file.remotes.clone())
@@ -210,7 +210,7 @@ fn write_held(path: &Path, lock: &LockFile, run: &RunCache, change: &str) -> Res
 pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), String> {
     for graph in [Graph::Program, Graph::Build] {
         let lock = lock.in_graph(graph);
-        let resolved = lock.resolved();
+        let resolved = lock.resolved_with_components();
         if resolved.is_empty() {
             continue;
         }
@@ -441,8 +441,13 @@ pub(crate) async fn keep_generator_pins(
             member_locks: Vec::new(),
         }
     };
-    let pins =
-        pin_build_dependencies(&scope, beyond, &build.pinned(), Generators::Only(reached)).await?;
+    let pins = pin_build_dependencies(
+        &scope,
+        beyond,
+        &build.pinned_with_components(),
+        Generators::Only(reached),
+    )
+    .await?;
     build.take(pins.clone())?;
     record_resolved(lock, run)?;
     Ok(generators_among(pins, reached))

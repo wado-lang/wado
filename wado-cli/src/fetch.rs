@@ -56,7 +56,7 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     // fetched is recorded before a generator's failure is reported.
     let read_generators = RootLock::of(&scope.dir, &Disk)
         .in_graph(Graph::Build)
-        .pinned();
+        .pinned_with_components();
     let generators = async {
         let pins = fetch_generators(&scope, &read_generators).await?;
         let kept = kept_undeclared(&read_generators, &pins);

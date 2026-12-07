@@ -511,7 +511,7 @@ mod tests {
         .unwrap();
         let locked = RootLock::of(dir.path(), &Disk)
             .in_graph(Graph::Build)
-            .pinned();
+            .pinned_with_components();
         let pin = locked_version(&locked, "registry+oci://ghcr.io/wado-lang:gale", &[]).unwrap();
         assert_eq!(pin.integrity(), Some("sha256:generator"));
     }

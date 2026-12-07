@@ -833,10 +833,18 @@ impl RootLock {
 
     /// Each package of this graph the build took, and each other the lock
     /// pins: what a later resolution of the build keeps. A lock that cannot be
-    /// read pins nothing, and each locked dependency reports why.
+    /// read pins nothing, and each locked dependency reports why. A
+    /// generator's component is no package, so only
+    /// [`Self::pinned_with_components`] answers its pin.
     #[must_use]
     pub fn pinned(&self) -> Vec<LockedPackage> {
-        let taken = self.resolved();
+        packages_only(self.pinned_with_components())
+    }
+
+    /// [`Self::pinned`], with the pin of each generator component besides.
+    #[must_use]
+    pub fn pinned_with_components(&self) -> Vec<LockedPackage> {
+        let taken = self.resolved_with_components();
         let mut pinned: Vec<LockedPackage> = self
             .section()
             .iter()
@@ -847,9 +855,16 @@ impl RootLock {
         pinned
     }
 
-    /// What the build took of this graph, for the lock file to record.
+    /// Each package the build took of this graph.
     #[must_use]
     pub fn resolved(&self) -> Vec<LockedPackage> {
+        packages_only(self.resolved_with_components())
+    }
+
+    /// What the build took of this graph, generator components included, for
+    /// the lock file to record.
+    #[must_use]
+    pub fn resolved_with_components(&self) -> Vec<LockedPackage> {
         self.shared
             .taken
             .lock()
@@ -895,6 +910,12 @@ impl RootLock {
             .expect("never poisoned")
             .clone()
     }
+}
+
+fn packages_only(pins: Vec<LockedPackage>) -> Vec<LockedPackage> {
+    pins.into_iter()
+        .filter(|pin| pin.component().is_none())
+        .collect()
 }
 
 /// The version a build takes `package` at, with the commit of a git package or
@@ -1431,6 +1452,32 @@ mod tests {
             lock.take(vec![by(first)]).unwrap();
             lock.take(vec![by(then)]).unwrap_err();
         }
+    }
+
+    // A generator's component shares its package's id and version, so a
+    // lookup of the package by them must not find the component.
+    #[test]
+    fn a_generator_component_is_no_package_pin() {
+        let id = "registry+oci://ghcr.io/acme:gen";
+        let package = LockedPackage::registry(id.into(), "1.0.0".into(), "sha256:lib".into());
+        let component = LockedPackage::new(
+            id.into(),
+            "1.0.0".into(),
+            LockedSource::Registry {
+                integrity: "sha256:gen".into(),
+                component: Some("core:kiln/generator".into()),
+            },
+        );
+        let lock = RootLock::new(None, Ok(None)).in_graph(Graph::Build);
+        lock.take(vec![package, component]).unwrap();
+        let integrities = |pins: Vec<LockedPackage>| -> Vec<String> {
+            pins.iter()
+                .map(|p| p.integrity().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(integrities(lock.pinned()), ["sha256:lib"]);
+        assert_eq!(integrities(lock.resolved()), ["sha256:lib"]);
+        assert_eq!(lock.pinned_with_components().len(), 2);
     }
 
     #[test]
