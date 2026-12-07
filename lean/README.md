@@ -101,6 +101,8 @@ the RFCs are the standard instead:
   the spec's `dynamicTables`. `TranslatedInflateDynamicLens.lean` proves its
   loop reads the code lengths as `readLengths` does, and
   `TranslatedInflateDynamicRun.lean` runs the whole function.
+- `TranslatedInflateBlocks.lean` runs `inflate_raw_ex`'s loop over the blocks
+  and the whole function.
 - `TranslatedAllocator.lean` states, as `Heap`, what the translated
   `core:allocator`'s records hold: the blocks from the heap's start to the
   frontier, each bin's free list, and the blocks `realloc` handed out.
@@ -158,7 +160,7 @@ whose checks run the translations on the same inputs as the Wado tests, and
 `TranslatedInflateCodes.lean`, `TranslatedInflateFast.lean`,
 `TranslatedInflateCodesRun.lean`, the `TranslatedInflateDynamic` files,
 `TranslatedInflateReserve.lean`, `TranslatedInflateGrow.lean`,
-`TranslatedInflateNew.lean` and the `TranslatedAllocator` files, whose proofs fail to build if the translation
+`TranslatedInflateNew.lean`, `TranslatedInflateBlocks.lean` and the `TranslatedAllocator` files, whose proofs fail to build if the translation
 stops matching them.
 
 ### What is proved
@@ -186,7 +188,9 @@ stops matching them.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
   `blocks` each get at least one more unit of fuel than there are bits left,
-  and each pass reads a bit before it recurses. `Fuel.skip_enough` and
+  and each pass reads a bit before it recurses. No step moves the position
+  back or shortens the output (`SafeAt`), so an output past `max` in one block
+  stays past it however the later blocks end. `Fuel.skip_enough` and
   `Fuel.members_enough`: the loops over a zero-terminated gzip field and over
   gzip members get more fuel than any input uses, so more fuel changes nothing.
   The proofs use only Lean's standard axioms.
@@ -329,10 +333,10 @@ stops matching them.
   standard axioms.
 - `TranslatedInflateCodesRun.codes_runs`: over a complete literal/length code
   and a distance code that is complete, empty or of one length-1 code
-  (`Codes`, `DistOk`), from a bit buffer of under 40 bits and an output
+  (`Codes`, `DistOk`), from a bit buffer of under 8 bits and an output
   in a block of the heap (`OutG`), the translated `inflate_codes` ends where
   the spec's `codes` does (`CodesPost`): with its bit position and output,
-  within `max`. Otherwise it fails, and only where `ErrOk` allows: where the
+  within `max`, and again under 8 bits held. Otherwise it fails, and only where `ErrOk` allows: where the
   spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.
   It fails with the state's table and an output in a block of the heap as they
   were (`Kept`), for the drops that follow. A spec run out of fuel constrains
@@ -351,17 +355,32 @@ stops matching them.
   for it. `inflate_fast`'s refill ORs a word over bits it already holds, which the input agrees with
   (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use
   only Lean's standard axioms.
-- `TranslatedInflateDynamicRun.dyn_reaches`: from a fitting bit buffer, a
+- `TranslatedInflateDynamicRun.dyn_reaches`: from a fitting bit buffer of
+  under 8 bits, a
   lengths array of 320 entries and a work array of 288, an empty table area of
   1450 entries whose frame keeps the input in memory, and fuel past
   `data.size * 8 + 2 ^ 16`, the translated `read_dynamic_tables` ends as the
   spec's `dynamicTables` does (`DynPost`). Where the spec errs, it fails, at a
   cursor not stated, with the state's table and the frame kept. Otherwise it reaches the spec's
-  bit position and leaves the spec's two codes: the literal/length table
+  bit position, under 8 bits held, and leaves the spec's two codes: the literal/length table
   complete at the area's start, and the distance table after it, complete or
   empty (`DistTab`). Of a distance table of one code it states only the code
   counts, not the entries or the root bits. The proof uses only Lean's
   standard axioms.
+- `TranslatedInflateBlocks.raw_runs`: from an output in a block of the heap
+  (`OutG`), the input's bytes in a block of their own and a `start` within
+  them, the translated `inflate_raw_ex` decodes the blocks from byte `start`
+  as the spec's `blocks` does (`RawPost`). It returns the number of bytes
+  from `start` through the final block's last byte, `(pos + 7) / 8 - start`
+  for the spec's end `pos`, and the spec's output, within `max`. Otherwise it
+  fails, and only where `ErrOk` allows. Either way it gives back the table
+  block `InflateState::new` hands out (`OutG.new`), so the frontier bound
+  `base` grows by `wide 5800`. The bit buffer holds under 8 bits between
+  blocks, which is what makes the count whole bytes: `inflate_fast` hands back
+  whole bytes, and the slow path pulls one at a time. Besides `Room` at
+  `base + wide 5800`, it needs room for the table block beside an output block
+  of `B0` bytes (`base + 2 * B0 + 1024 + wide 5800 < 2^32`). The proof uses
+  only Lean's standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
   `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
   given fuel past `bs.length + 33` and room for the rounded block under 4 GiB
@@ -475,5 +494,6 @@ the Lean decoder by a factor of three.
     - [x] Dynamic tables
     - [x] Fixed tables: `fixed_reaches` builds complete codes of section
       3.2.6's lengths, which `litLa_lens` and `distLa_lens` state
+  - [x] `inflate_raw_ex` runs the spec's `blocks`: `raw_runs`
   - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`
