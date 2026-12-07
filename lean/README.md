@@ -89,8 +89,7 @@ the RFCs are the standard instead:
   `TranslatedInflateOutput.lean` proves the translated `Output` appends a
   literal as `emit` does and a match as `copyBack` does.
   `TranslatedInflateStored.lean` proves the translated `inflate_stored` is the
-  spec's `stored`, from a bit buffer of under 40 bits and with room for the
-  block in the output's block.
+  spec's `stored`, from a bit buffer of under 40 bits.
 - `TranslatedInflateSymbol.lean` splits the spec's `codes` into one `symbol`
   at a time. `TranslatedInflateCodes.lean` proves a pass of the translated
   `inflate_codes` past `inflate_fast` reads one, and
@@ -110,7 +109,8 @@ the RFCs are the standard instead:
   `fl_allocate`, `TranslatedAllocatorFree.lean` runs `fl_free`, and
   `TranslatedAllocatorRealloc.lean` runs `realloc` over them, and
   `TranslatedInflateReserve.lean` runs `Output::reserve` where it grows the
-  output's block.
+  output's block, and `TranslatedInflateGrow.lean` states the output's block
+  in the heap as the decoder's passes leave it.
 
 ### Running
 
@@ -311,23 +311,31 @@ stops matching them.
 - `TranslatedInflateStored`: from a bit buffer of under 40 bits (`b < 40`, the
   most `assert state.bits == 0` allows), the translated `inflate_stored` does
   what `stored` does. `stored_ok`: where the spec appends a block within `max`,
-  the translation copies the same bytes past the output from the input, given
-  room for them in the output's block (`reserve` then grows nothing), and
-  leaves the bit buffer empty at the spec's position. `stored_err`: where the
+  the translation copies the same bytes past the output from the input, into
+  the block `reserve` leaves (`OutG`, below), and leaves the bit buffer empty
+  at the spec's position. `stored_err`: where the
   spec fails, the translation fails before writing; where the spec's output
   passes `max`, it fails with `OutputExceedsMax`. The proofs use only Lean's
   standard axioms.
 - `TranslatedInflateCodesRun.codes_runs`: over complete literal/length and
   distance codes (`Codes`), from a bit buffer of under 40 bits and an output
-  whose block has `SYMBOL_ROOM` bytes past `max` (`Outp`), the translated
-  `inflate_codes` ends where the spec's `codes` does (`CodesPost`): with its
-  bit position and output, within `max`. Otherwise it fails, and only where
-  `ErrOk` allows: where the spec errs, or with `OutputExceedsMax` where the
-  spec's output passes `max`. A spec run out of fuel constrains nothing.
-  `Outp` fixes the block for the whole run, so under the default `max` the
-  block must already hold about 2 GiB; it does not yet use
-  `TranslatedInflateReserve.reserve_grows`. `slow_pass` and `fast_pass` read
-  one symbol each. `inflate_fast`'s refill ORs a word over bits it already holds, which the input agrees with
+  in a block of the heap (`OutG`), the translated `inflate_codes` ends where
+  the spec's `codes` does (`CodesPost`): with its bit position and output,
+  within `max`. Otherwise it fails, and only where `ErrOk` allows: where the
+  spec errs, or with `OutputExceedsMax` where the spec's output passes `max`.
+  A spec run out of fuel constrains nothing. Each symbol's `reserve` may move
+  the output to a bigger block (`TranslatedInflateGrow.pass_grows`), given
+  room under 4 GiB for the block `SYMBOL_ROOM` past `max` grows to (`Room`:
+  `base + 8 * (max + 273) + 1024`), and a frame that reads only blocks apart
+  from the output's, in a memory no smaller (`Supported`, which the input's
+  bytes meet: `holds_supported`). `base` is the allocator's frontier before
+  the output's first growth, past the input and the tables. `Room` holds only
+  for a `max` below `2^29 - 401 - base / 8`, so the default `max` of
+  `i32::MAX` is not covered. `OutG` bounds the frontier by `base`, twice the
+  block and 32 bytes for each growth, each at least doubling the block, so
+  that room suffices however many times the block grows.
+  `slow_pass` and `fast_pass` read one symbol each, from a block with room
+  for it. `inflate_fast`'s refill ORs a word over bits it already holds, which the input agrees with
   (`lsb_or_overlap`), so its buffer holds the next 64 bits. The proofs use
   only Lean's standard axioms.
 - `TranslatedInflateDynamicRun.dyn_reaches`: from a fitting bit buffer, a
@@ -355,7 +363,8 @@ stops matching them.
   `free_ok` state the same of `fl_allocate` and `fl_free` over the words. The
   proofs use only Lean's standard axioms.
 - `TranslatedInflateReserve.reserve_grows`: where the output's array of `cap`
-  bytes, in a block of `B` bytes handed out, lacks the `n` bytes asked for
+  bytes, in a block of `B` bytes handed out or empty at address 0, as
+  `Output::new` leaves it (`Owns`), lacks the `n` bytes asked for
   past its length `L`, `reserve` lengthens it to `reserveLen` (at least
   `L + n`), within a block of the heap that holds the array's `cap` bytes, and
   `Heap` holds after. Where the old block lacks that length, `grown` hands out
@@ -446,11 +455,10 @@ the Lean decoder by a factor of three.
     complete codes
   - [ ] What `inflate_table` builds for a one-code distance table, and
     `decode` over it fails where the spec does
-  - [ ] Blocks equal the spec's, given room in the output's block
+  - [x] `Output::reserve` grows the output's block, keeping what it holds
+  - [x] Blocks equal the spec's over an output whose block `reserve` grows
     - [x] Stored blocks
     - [x] `inflate_codes` and `inflate_fast`
     - [x] Dynamic tables
-  - [x] `Output::reserve` grows the output's block, keeping what it holds
-  - [ ] Blocks equal the spec's over an output whose block `reserve` grows
   - [ ] The whole `inflate`, for outputs within its memory bounds
 - [ ] Prove the translated `inflate` inverts the translated `deflate`

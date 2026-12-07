@@ -359,7 +359,7 @@ theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : M
     (hfr : fr ≤ mem.bytes.size) (hsz : mem.bytes.size ≤ 2 ^ 32) (hp : mem.bytes.size % 65536 = 0)
     (hn0 : 0 < n) (hn : n < 2 ^ 31) (hF : bs.length + 33 < F) (hroom : fr + wide n < 2 ^ 32) :
     ∃ mem' a fr', «core:allocator/fl_allocate» (Int32.ofNat n) mem F =
-        .ok (Wado.cast (UInt32.ofNat (a + 8)) , mem') ∧
+        .ok (Wado.cast (UInt32.ofNat (a + 8)) , mem') ∧ fr' ≤ fr + wide n ∧
       Kept mem mem' fr' ∧ Gave bs (wd mem) fr' mem' (wide n) n a := by
   have hw16 : wide n % 16 = 0 := by simp only [wide]; omega
   have hw32 : 32 ≤ wide n := by simp only [wide]; omega
@@ -371,8 +371,8 @@ theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : M
   have hj0 : flBin (wide n) ≤ 32 := Nat.min_le_right _ _
   have h152 : 152 ≤ fr := h.tiles.le
   refine loop_scan _ (fun j => UInt32.ofNat j) 32 (fun j => bins j ≠ []) mem F default _
-    (fun r => ∃ mem' a fr', r = .ok (Wado.cast (UInt32.ofNat (a + 8)), mem') ∧ Kept mem mem' fr' ∧
-      Gave bs (wd mem) fr' mem' (wide n) n a) (flBin (wide n)) hj0 (by omega) ?skip ?stop ?none ?hit
+    (fun r => ∃ mem' a fr', r = .ok (Wado.cast (UInt32.ofNat (a + 8)), mem') ∧ fr' ≤ fr + wide n ∧
+      Kept mem mem' fr' ∧ Gave bs (wd mem) fr' mem' (wide n) n a) (flBin (wide n)) hj0 (by omega) ?skip ?stop ?none ?hit
   case skip =>
     intro i hi hP
     have hP' : bins i = [] := Decidable.byContradiction hP
@@ -397,8 +397,9 @@ theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : M
       exact ⟨B, hB, hBa, hBu, hBk, this⟩
     refine loop_scan _ (fun i => UInt32.ofNat (nth (bins 32) i)) (bins 32).length
       (fun i => wide n ≤ 8 * (wd mem (nth (bins 32) i) / 8)) mem F default _
-      (fun r => ∃ mem' a fr', r = .ok (Wado.cast (UInt32.ofNat (a + 8)), mem') ∧ Kept mem mem' fr' ∧
-        Gave bs (wd mem) fr' mem' (wide n) n a) 0 (Nat.zero_le _) (by omega) ?skip2 ?stop2 ?none2 ?hit2
+      (fun r => ∃ mem' a fr', r = .ok (Wado.cast (UInt32.ofNat (a + 8)), mem') ∧ fr' ≤ fr + wide n ∧
+        Kept mem mem' fr' ∧ Gave bs (wd mem) fr' mem' (wide n) n a) 0 (Nat.zero_le _) (by omega)
+      ?skip2 ?stop2 ?none2 ?hit2
     case skip2 =>
       intro i hi hP
       obtain ⟨B, hB, hBa, -, -, ht⟩ := hpos i hi
@@ -424,8 +425,8 @@ theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : M
         (by omega) (by omega) hk1.hfr hk1.hsz hroom (by omega)
       simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte, bind_ok _ _ _ _ _ _ e1,
         bind_ok _ _ _ _ _ _ e2, u32_add]
-      refine ⟨m2, fr, fr + wide n, rfl, hk1.same hs2, bs ++ [⟨fr, wide n, true, n⟩], bins, wide n, Nat.le_refl _,
-        (h.bump (wide n) n hw16 hw32 hroom).congr hw2, by simp, fun b => ?_,
+      refine ⟨m2, fr, fr + wide n, rfl, Nat.le_refl _, hk1.same hs2, bs ++ [⟨fr, wide n, true, n⟩], bins, wide n,
+        Nat.le_refl _, (h.bump (wide n) n hw16 hw32 hroom).congr hw2, by simp, fun b => ?_,
         fun b hb _ => .inl (h.align hb).2.2.2.2, fun b hb hu c hc h8 he => ?_⟩
       · simp only [List.mem_append, List.mem_singleton]
         constructor
@@ -451,7 +452,7 @@ theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : M
         bind_ok _ _ _ _ _ _ (load_at B.addr mem F (by omega) hsz), ht, fl_size_ok B.size (by omega), pure_bind,
         show 8 * (B.size / 8) = B.size by omega, GE.ge, u32_le (wide n) B.size (by omega) (by omega), hP,
         decide_true, bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ e2, u32_add]
-      exact ⟨m2, B.addr, fr, rfl, Kept.of_same hoff hfr hsz hp hs, hg⟩
+      exact ⟨m2, B.addr, fr, rfl, Nat.le_add_right _ _, Kept.of_same hoff hfr hsz hp hs, hg⟩
   case hit =>
     intro i' m hi' hi'32 hP
     have hlen : 0 < (bins i').length := List.length_pos_iff.mpr hP
@@ -474,6 +475,6 @@ theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : M
       Bool.false_eq_true, ↓reduceIte, bind_ok _ _ _ _ _ _ (fl_bin_head_ok i' mem F (by simp only [slot]; omega) hsz),
       hhead, hne, bind_ok _ _ _ _ _ _ (load_at B.addr mem F (by omega) hsz), ht, fl_size_ok B.size (by omega),
       pure_bind, show 8 * (B.size / 8) = B.size by omega, bind_ok _ _ _ _ _ _ e1, bind_ok _ _ _ _ _ _ e2, u32_add]
-    exact ⟨m2, B.addr, fr, rfl, Kept.of_same hoff hfr hsz hp hs, hg⟩
+    exact ⟨m2, B.addr, fr, rfl, Nat.le_add_right _ _, Kept.of_same hoff hfr hsz hp hs, hg⟩
 
 end TranslatedAllocator
