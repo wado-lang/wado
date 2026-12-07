@@ -443,8 +443,8 @@ too, so the rows compare as they are.
 #### Observed
 
 Timed: each Wado program given a `#[workload]` test, profiled with
-`wado test --pgo`, and compiled with that profile and without it, the two
-both arms on wasmtime with failure messages. The first two columns are times
+`wado test --pgo`, and compiled with that profile and without it, both arms
+on wasmtime with failure messages. The first two columns are times
 over C (native)'s; the last is the time with the profile over the time
 without:
 
@@ -512,7 +512,14 @@ mise exec -- node benchmark/pick.ts run1.log run2.log run3.log   # best of three
 `benchmark-wasm-all` first builds the wasmtime CLI from `vendor/wasmtime` and
 installs jco. Running one benchmark alone needs both (`mise run build-wasmtime`,
 `mise run jco-deps`).
-Prerequisites: the system's `clang` (`/usr/bin/clang`, or `NATIVE_CC`), `rustc` with the `wasm32-wasip1` target, and wasi-sdk,
-which `mise install` in this directory provides, and Node 26, whose stable JSPI
-jco's output needs, which the repository's `mise.toml` pins: run `run.sh`
-under `mise`. `WASMTIME_EXTRA_FLAGS` appends flags to every wasmtime row.
+
+Prerequisites:
+
+- the system's `clang` (`/usr/bin/clang`, or `NATIVE_CC`);
+- `rustc` with the `wasm32-wasip1` target;
+- wasi-sdk, which `mise install` in this directory provides;
+- Node 26, whose stable JSPI jco's output needs, pinned by the repository's
+  `mise.toml`.
+
+Run `run.sh` under `mise`, so it finds wasi-sdk and Node.
+`WASMTIME_EXTRA_FLAGS` appends flags to every wasmtime row.
