@@ -40,10 +40,10 @@ static inline void bench_escape(void *p) {
     __asm__ volatile("" : : "r"(p) : "memory");
 }
 
-// Marks the function a benchmark's `body` calls. Each iteration is then one
-// call that is never inlined into the timing loop, as `core:benchmark` calls
-// its closure: a body inlined into a loop that runs once stays in V8's
-// baseline tier, which measures the harness rather than the body.
+// Marks the function a benchmark's `body` calls, as the Rust and Wado programs
+// mark theirs. Each iteration is then one call that is never inlined into the
+// timing loop: a body inlined into a loop that runs once stays in V8's baseline
+// tier, which measures the harness rather than the body.
 #define BENCH_FN __attribute__((noinline))
 
 // Runs `body` once to warm up, then in batches until one takes the target

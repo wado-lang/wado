@@ -43,7 +43,7 @@ jco transpiles Wado's into core modules and the JS that links them, with its
 WASI shim ([`common/jco.mjs`](./common/jco.mjs)). V8 has no wide-arithmetic,
 which `-f no-wide-arithmetic` keeps Wado from emitting. Each Wasm row's two
 engines run one module, except Wado's, whose Node build leaves wide-arithmetic
-out. Every engine runs with its defaults.
+out. Node runs with its defaults, and wasmtime with the flags below.
 
 Every C row builds with clang, but not one version: 18 natively and 23 for
 Wasm. Timed, each C module built by both on wasmtime, each time over C
@@ -85,8 +85,9 @@ GC heap. No row runs `wasm-opt`.
 Each program times itself with one harness ([`common/`](./common/), and
 `core:benchmark` for Wado): one warmup, then batches calibrated to about one
 second. Each iteration is one call of the body that is not inlined into the
-timing loop: `BENCH_FN` in C, a call marked `#[inline(never)]` in Rust, and
-`core:benchmark`'s call of its closure. Each figure in a results table is the
+timing loop: the body's function is marked `BENCH_FN` in C and
+`#[inline(never)]` in Wado, and Rust's harness calls the body through a function
+marked `#[inline(never)]`. Each figure in a results table is the
 best of three runs. `vs C (native)` is this row's time over C (native)'s
 (below 1.00x = faster).
 
@@ -99,8 +100,8 @@ observation checked, and the questions left open.
 
 A timed experiment in the prose, such as a changed copy of a program, is the
 median of its rounds, each running every arm of the experiment once beside C
-(native): six rounds for the copies of N-body's, binary-trees' and the
-interpreter's programs and for the profiles, three for the others. Its figure
+(native): six rounds for the copies in the sections of N-body, binary-trees and
+the interpreter and for the profiles, three for the others. Its figure
 is its time over C (native)'s in those rounds. The copies are not in this
 directory. One arm's rounds differ by as much as a third, and the VM's speed
 differs between days by as much as a quarter, so only figures from one session
@@ -110,9 +111,9 @@ compare.
 
 V8 compiles each Wasm function first with Liftoff, its baseline compiler, and
 compiles a function that runs much again with TurboFan, its optimizing
-compiler. Timed on Node, the C programs with the body inlined into `main`, so
+compiler. Timed on Node, three C programs with the body inlined into `main`, so
 that the timing loop runs in one call, against the harness above, each time
-over C (native)'s:
+over C (native)'s. N-body's was not timed this way:
 
 | C (Node)     | Body inlined | Body called each iteration | Inlined, `--no-liftoff` | Called, `--no-liftoff` |
 | ------------ | -----------: | -------------------------: | ----------------------: | ---------------------: |
@@ -123,6 +124,15 @@ over C (native)'s:
 With `--trace-wasm-compilation-times`, the inlined interpreter's `main` is
 compiled with TurboFan while it runs, and the batch after that runs as slow as
 before.
+
+#### Not verified
+
+- Why V8 keeps running the inlined loop's Liftoff code once TurboFan has
+  compiled it. The expected reason: V8 does not replace a Wasm function's code
+  while a call of it is running.
+- Why, under `--no-liftoff`, each program runs slower called each iteration
+  than inlined, although one call per iteration of 20 ms or more costs too
+  little to explain it.
 
 ## Results
 
@@ -151,7 +161,8 @@ numbers of the five bodies stay in registers and the native stack. In that of
 C (wasmtime), `advance` is a loop over pairs, one at a time, over the bodies in
 linear memory, with 38 memory accesses in its loops.
 
-In LLVM's remarks (`-Rpass=loop-unroll`), rustc unrolls the loops over pairs
+In LLVM's remarks (`-C remark=loop-unroll` for rustc, `-Rpass=loop-unroll`
+for clang), rustc unrolls the loops over pairs
 completely, and clang does not unroll `advance`'s two loops over pairs.
 
 Timed, each copy's time over C (native)'s:
@@ -175,7 +186,7 @@ each time over C (native)'s:
 | C, `#pragma unroll` on those loops |  0.53x |    0.68x |
 | Rust                               |  0.60x |    0.66x |
 
-Unrolled, C runs as fast as Rust, natively and on wasmtime.
+Unrolled, C runs ahead of Rust natively and level with it on wasmtime.
 
 Wado's bodies are a `List` of GC structs. In the WIR, Wado's own index checks
 are gone: the optimizer proves each index in range, and moves the read of
@@ -236,14 +247,15 @@ The LinearArray row's two changes besides the arrays make little difference,
 so on wasmtime the GC arrays are the Wado row's gap. On Node, the two Wado rows
 run closer.
 
-In the disassembly of the Wado row, an `array.get` in the loop that copies
-`perm1` into `perm` is about 24 instructions: the array reloaded from the stack,
-its null test, its length loaded from the GC heap, the index test, and an
-address computed in the GC heap with overflow tests. The null test and the
-length load repeat in each iteration. In the code V8 emits for the same
-program, the loop that swaps elements tests the index (`cmp`, `jnc`), extends
-it, and loads: three instructions an access, the length held in a register and
-the null test outside the loop.
+Read in the machine code of the Wado row, an `array.get` on each engine, from
+a different loop on each:
+
+| Engine   | Loop read                  | Instructions | What they do                                                                                                                                                |
+| -------- | -------------------------- | -----------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| wasmtime | copies `perm1` into `perm` |     about 24 | reload the array from the stack, test it for null, load its length from the GC heap, test the index, compute the address in the GC heap with overflow tests |
+| V8       | swaps elements             |            3 | test the index (`cmp`, `jnc`), extend it, load; the length is held in a register, and the null test is outside the loop                                     |
+
+On wasmtime, the null test and the length load repeat in each iteration.
 
 In the disassembly of C (wasmtime), an access of linear memory is a plain load
 or store, with no test: a guard region of virtual memory catches one out of
@@ -264,6 +276,13 @@ of the compiled code into wasmtime.
 
 Timed: built with `gcc -O3` (gcc 13), the C program ran natively 0.93x the
 time of C (native), the clang build.
+
+#### Not verified
+
+- Whether each engine compiles the other's loop as it does its own. The two
+  `array.get`s above come from different loops.
+- Whether the cost of `array.get` is the whole gap between the Wado row on
+  wasmtime and on Node.
 
 ### Binary-trees
 
@@ -341,9 +360,12 @@ an enum with payloads. Each instruction reads and writes a 256-slot stack.
 
 Wado's program and stack are GC arrays, and its `variant` is a GC struct type
 per case. In the WIR, the `match` tells the cases apart by one `ref.test` after
-another. In the disassembly, each `ref.test` is about nine instructions, and
-each loads the type from the object's header again. In the code V8 emits, the
-type is loaded once and each `ref.test` is a compare with memory and a branch.
+another. Read in the machine code, each `ref.test` of that chain:
+
+| Engine   | Instructions | What they do                                                          |
+| -------- | -----------: | --------------------------------------------------------------------- |
+| wasmtime |      about 9 | load the type from the object's header again, then test it            |
+| V8       |            2 | compare with memory and branch; the type is loaded once for the chain |
 
 Timed on wasmtime, changing one thing at a time, each copy's time over C
 (native)'s. The last column is the share of the gap between the first row and
