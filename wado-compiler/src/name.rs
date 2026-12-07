@@ -364,7 +364,22 @@ fn as_declared(name: &str) -> String {
 /// ordinal among that callee's specializations. Unique package-wide, since the
 /// original's name already is.
 pub fn param_spec_name(original: &str, ordinal: usize) -> String {
-    format!("{original}$spec{ordinal}")
+    format!("{original}{PARAM_SPEC_MARKER}{ordinal}")
+}
+
+const PARAM_SPEC_MARKER: &str = "$spec";
+
+/// The function a chain of [`param_spec_name`] clones started from: `name`
+/// with every `$specN` ending it peeled.
+fn before_param_spec(mut name: &str) -> &str {
+    while let Some(at) = name.rfind(PARAM_SPEC_MARKER) {
+        let ordinal = &name[at + PARAM_SPEC_MARKER.len()..];
+        if ordinal.is_empty() || !ordinal.bytes().all(|b| b.is_ascii_digit()) {
+            break;
+        }
+        name = &name[..at];
+    }
+    name
 }
 
 /// `{base}{marker}[a,b]`: a transformation's suffix, its arguments grouped so
@@ -1491,6 +1506,14 @@ mod tests {
         assert_eq!(to_cm_name("HTTPServer"), "http-server");
         assert_eq!(to_cm_name("parse2html"), "parse2html");
         assert_eq!(to_cm_name("a_1"), "a-1");
+    }
+
+    #[test]
+    fn before_param_spec_peels_every_clone_ordinal() {
+        let twice = param_spec_name(&param_spec_name("$call", 0), 12);
+        assert_eq!(before_param_spec(&twice), "$call");
+        assert_eq!(before_param_spec("$call"), "$call");
+        assert_eq!(before_param_spec("$call$special"), "$call$special");
     }
 
     #[test]

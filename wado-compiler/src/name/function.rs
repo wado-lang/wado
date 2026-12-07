@@ -3,7 +3,8 @@
 
 use super::type_name::{DeclName, DeclaredHead, FqTraitName, FqTypeName, MangledName, TypeHead};
 use super::{
-    CLOSURE_CALL_METHOD, CLOSURE_STRUCT_PREFIX, UNCHECKED_TWIN_SUFFIX, before_dae, checked_name,
+    CLOSURE_CALL_METHOD, CLOSURE_STRUCT_PREFIX, UNCHECKED_TWIN_SUFFIX, before_dae, before_param_spec,
+    checked_name,
     mangle_generic_name, unchecked_twin_name,
 };
 use crate::defs::DefId;
@@ -792,12 +793,21 @@ impl LocalMethodName {
     /// that reshapes ABIs must filter them out or the signature will no longer
     /// match the vtable slot they are installed into.
     pub fn is_closure_call(&self) -> bool {
-        before_dae(&self.method_name) == CLOSURE_CALL_METHOD
-            && self
-                .fq_struct_name()
-                .decl_name()
-                .as_decl_str()
-                .starts_with(CLOSURE_STRUCT_PREFIX)
+        before_dae(&self.method_name) == CLOSURE_CALL_METHOD && self.is_on_closure()
+    }
+
+    /// [`Self::is_closure_call`], or a `param_spec` clone of one: a closure
+    /// literal's body, though a clone is installed in no vtable slot.
+    pub fn is_closure_body(&self) -> bool {
+        before_param_spec(before_dae(&self.method_name)) == CLOSURE_CALL_METHOD
+            && self.is_on_closure()
+    }
+
+    fn is_on_closure(&self) -> bool {
+        self.fq_struct_name()
+            .decl_name()
+            .as_decl_str()
+            .starts_with(CLOSURE_STRUCT_PREFIX)
     }
 }
 
