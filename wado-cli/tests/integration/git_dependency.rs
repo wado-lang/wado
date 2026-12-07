@@ -11,7 +11,7 @@ use std::process::Command;
 
 use wado_manifest::dependency::git_lock_id;
 
-use crate::common::{wado_in, write_app, write_library, write_package};
+use crate::common::{wado_in, wado_process, write_app, write_library, write_package};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
@@ -235,6 +235,35 @@ fn a_fetch_takes_the_pins_no_manifest_declares() {
     };
     wado(&["fetch"]);
     wado(&["run", "--frozen", "src/main.wado"])
+        .stdout(predicate::str::contains("hello through mid"));
+}
+
+/// While a `wado update` of another process runs, the lock it has written
+/// lacks what only its builds record again, so `wado fetch` reads the lock once
+/// the update is done.
+#[test]
+fn a_fetch_reads_the_lock_an_update_running_elsewhere_leaves() {
+    let (tmp, app, _, _) = run_through_mid("", "../../mid/src/lib.wado");
+    let cache = tmp.path().join("fresh-cache");
+    let updated = fs::read(app.join("wado.lock")).unwrap();
+    fs::remove_file(app.join("wado.lock")).unwrap();
+    fs::create_dir_all(app.join("build")).unwrap();
+    let update = fs::File::create(app.join("build/wado.lock.update")).unwrap();
+    update.lock().unwrap();
+    let mut fetch = wado_process(&app)
+        .env("WADO_ROOT", &cache)
+        .arg("fetch")
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    fs::write(app.join("wado.lock"), updated).unwrap();
+    drop(update);
+    assert!(fetch.wait().unwrap().success());
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["run", "--frozen", "src/main.wado"])
+        .assert()
+        .success()
         .stdout(predicate::str::contains("hello through mid"));
 }
 
@@ -2018,7 +2047,40 @@ fn inline_git_source_in_a_package_member_after_a_data_section() {
 #[test]
 fn inline_git_specifier_at_two_refs_across_members_is_an_error() {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
+    let (app, cache) = members_at_two_refs(tmp.path());
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .arg("check")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("one build takes one version"));
+}
+
+/// Each entry of a run writes the one lock, which pins one commit of a package,
+/// so entries built apart still take one pin of it.
+#[test]
+fn inline_git_specifier_at_two_refs_across_entries_of_one_run_is_an_error() {
+    for command in [&["update"][..], &["test"]] {
+        let tmp = tempfile::tempdir().unwrap();
+        let (app, cache) = members_at_two_refs(tmp.path());
+        let lib = fs::read_to_string(app.join("lib.wado")).unwrap();
+        fs::write(
+            app.join("a_test.wado"),
+            format!("{lib}\ntest {{ assert one() == 1; }}\n"),
+        )
+        .unwrap();
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .args(command)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("one build takes one version"));
+    }
+}
+
+/// A package whose `lib.wado` takes `greet` at `v0.1.0` and whose
+/// `b_test.wado` takes it at `v0.2.0`, and the cache to build it with.
+fn members_at_two_refs(root: &Path) -> (PathBuf, PathBuf) {
     let cache = root.join("wado-cache");
 
     let greet = root.join("greet");
@@ -2065,11 +2127,5 @@ fn inline_git_specifier_at_two_refs_across_members_is_an_error() {
         member("v0.2.0", "test { assert hello() == 1; }\n"),
     )
     .unwrap();
-
-    wado_in(&app)
-        .env("WADO_ROOT", &cache)
-        .arg("check")
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("one build takes one version"));
+    (app, cache)
 }

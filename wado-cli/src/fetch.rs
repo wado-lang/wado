@@ -19,7 +19,7 @@ use crate::build_dep::{
 use crate::dep_component::pull_locked;
 use crate::git::materialize_pinned;
 use crate::knobs::GraphKnobs;
-use crate::manifest::LockScope;
+use crate::manifest::{LockScope, hold_against_update};
 use crate::update::{record_fetched, resolve_scope, scope_lock_pins};
 use wado_lsp::host::discovery::{Disk, Graph, RootLock};
 use wado_manifest::{LockedPackage, LockedSource};
@@ -40,6 +40,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<FetchOptions, CliExit> {
 
 pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     let scope = LockScope::of_current_dir().await?;
+    let _reading = hold_against_update(&scope.dir)
+        .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
     let pinned = scope_lock_pins(&scope.dir).map_err(CliExit::error)?;
     let packages = resolve_scope(&scope, &pinned)
         .await

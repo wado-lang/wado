@@ -602,7 +602,7 @@ async fn manifest_and_component_index(
     )?;
     let (lock, index) = match project {
         Some(project) => {
-            let lock = RootLock::of(&project.root, files);
+            let lock = run.root_lock(&project.root);
             let index = acquired_index(
                 &project.manifest,
                 &project.root,
@@ -615,7 +615,7 @@ async fn manifest_and_component_index(
             (lock, index)
         }
         None => (
-            RootLock::enclosing(base_path, files),
+            run.enclosing_lock(base_path),
             wado_compiler::DependencyIndex::default(),
         ),
     };
@@ -1022,10 +1022,10 @@ impl KilnRun {
         host: &FilesystemCompilerHost,
     ) -> Self {
         let (tier, lock) = host.acquisition().unwrap_or_else(|| {
-            let files = &*host.run_cache();
+            let run = host.run_cache();
             let lock = match &project {
-                Some(project) => RootLock::of(&project.root, files),
-                None => RootLock::enclosing(host.index_base(), files),
+                Some(project) => run.root_lock(&project.root),
+                None => run.enclosing_lock(host.index_base()),
             };
             (Acquisition::Build, lock)
         });

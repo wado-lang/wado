@@ -20,7 +20,7 @@ use std::{fs, io};
 use indexmap::map::Entry;
 use sha2::{Digest, Sha256};
 use wado_compiler::hashmap::IndexMap;
-use wado_lsp::host::discovery::{PackageFiles, absolutize, subdirs_of};
+use wado_lsp::host::discovery::{LockRun, PackageFiles, RootLock, absolutize, subdirs_of};
 use wado_lsp::host::{is_absent, read_prefix};
 
 use crate::fingerprint::{Input, InputKey};
@@ -33,6 +33,7 @@ pub struct RunCache {
     components: Arc<ComponentCache>,
     generators: Arc<GeneratorCache>,
     inputs: Arc<SourceWatch>,
+    locks: LockRun,
     /// What one compile read, in a view [`Self::scoped`] made for it.
     reads: Option<ReadLog>,
 }
@@ -43,6 +44,7 @@ impl Default for RunCache {
             components: Arc::default(),
             generators: Arc::default(),
             inputs: Arc::default(),
+            locks: LockRun::default(),
             reads: None,
         };
         cache.inputs.observe_dev_stdlib();
@@ -86,8 +88,23 @@ impl RunCache {
             components: Arc::clone(&self.components),
             generators: Arc::clone(&self.generators),
             inputs: Arc::clone(&self.inputs),
+            locks: self.locks.clone(),
             reads: Some(ReadLog::default()),
         })
+    }
+
+    /// The lock pinning the package at `manifest_dir`, for a build of this
+    /// run: [`RootLock::of_in_run`].
+    #[must_use]
+    pub fn root_lock(&self, manifest_dir: &Path) -> RootLock {
+        RootLock::of_in_run(manifest_dir, self, &self.locks)
+    }
+
+    /// The lock pinning the package that holds `dir`, for a build of this run:
+    /// [`RootLock::enclosing_in_run`].
+    #[must_use]
+    pub fn enclosing_lock(&self, dir: &Path) -> RootLock {
+        RootLock::enclosing_in_run(dir, self, &self.locks)
     }
 
     /// Record that `path` held `bytes`, or began with them where they are its

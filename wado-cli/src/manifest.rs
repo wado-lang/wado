@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::sync::Mutex;
 use std::{fs, io};
 
+use wado_host::atomic_write;
 use wado_host::sync::lock;
 
 use wado_compiler::remote::Integrity;
@@ -13,13 +14,12 @@ use wado_lsp::host::discovery::{
     resolve_member_manifest, slash_separated, unchecked_lock_dir,
 };
 use wado_manifest::{
-    LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
-    WorkspaceManifest,
+    MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME, WorkspaceManifest,
 };
 use wado_path_pattern::PathPattern;
 
 use crate::args::CliExit;
-use crate::cache;
+use crate::compile::build_dir;
 use crate::run_cache::RunCache;
 use crate::update::repair_scope_lock;
 
@@ -194,25 +194,49 @@ pub(crate) struct LockFileHeld {
 }
 
 /// Hold the `wado.lock` of the package at `root`. A writer replaces the lock
-/// whole, so the hold is on a file of its own, in the cache. While a
-/// `wado update` of another process runs, the hold waits for it: the update
-/// drops every pin only a build records and records them again, so a write
-/// between the two would be lost or would undo the update.
+/// whole, which a hold on the lock itself would not survive, so the hold is on
+/// a file of its own beside it, in the package's build directory: every writer
+/// of one lock meets there, whatever cache it uses. While a `wado update` of
+/// another process runs, the hold waits for it: the update drops every pin
+/// only a build records and records them again, so a write between the two
+/// would be lost or would undo the update.
 ///
 /// # Errors
 ///
-/// `root` cannot be resolved, or [`cache::hold`] fails.
+/// `root` cannot be resolved, or the hold file cannot be opened or held.
 pub(crate) fn hold_lock_file(root: &Path) -> Result<LockFileHeld, String> {
-    let key = lock_key(root)?;
-    let update = if lock(&UPDATING).contains(&key) {
-        None
-    } else {
-        Some(cache::hold_shared(&update_name(&key))?)
-    };
     Ok(LockFileHeld {
-        _write: cache::hold(&format!("{key}.{LOCK_FILENAME}"))?,
-        _update: update,
+        _update: hold_against_update(root)?,
+        _write: hold_beside(root, WRITE_HOLD, atomic_write::hold)?,
     })
+}
+
+/// Hold the `wado.lock` of the package at `root` against a `wado update` of
+/// another process, waiting for one that runs, until this drops. A reader that
+/// writes back what it read holds it from the read: an update's lock lacks
+/// what only its builds record again until they have. `None` where this
+/// process runs the update.
+///
+/// # Errors
+///
+/// As [`hold_lock_file`].
+pub(crate) fn hold_against_update(root: &Path) -> Result<Option<fs::File>, String> {
+    if lock(&UPDATING).contains(&lock_key(root)?) {
+        return Ok(None);
+    }
+    hold_beside(root, UPDATE_HOLD, atomic_write::hold_shared).map(Some)
+}
+
+const WRITE_HOLD: &str = "wado.lock.hold";
+const UPDATE_HOLD: &str = "wado.lock.update";
+
+fn hold_beside(
+    root: &Path,
+    name: &str,
+    hold: fn(&Path) -> std::io::Result<fs::File>,
+) -> Result<fs::File, String> {
+    let path = build_dir(root).join(name);
+    hold(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The lock keys whose `wado update` this process runs, which its own writes
@@ -240,7 +264,7 @@ impl Drop for UpdateHeld {
 /// As [`hold_lock_file`].
 pub(crate) fn hold_lock_for_update(root: &Path) -> Result<UpdateHeld, String> {
     let key = lock_key(root)?;
-    let file = cache::hold(&update_name(&key))?;
+    let file = hold_beside(root, UPDATE_HOLD, atomic_write::hold)?;
     assert!(
         lock(&UPDATING).insert(key.clone()),
         "one update of a lock at a time"
@@ -251,15 +275,6 @@ pub(crate) fn hold_lock_for_update(root: &Path) -> Result<UpdateHeld, String> {
 fn lock_key(root: &Path) -> Result<String, String> {
     let root = fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     Ok(Integrity::of(root.as_os_str().as_encoded_bytes()).hex())
-}
-
-fn update_name(key: &str) -> String {
-    format!("{key}.{LOCK_FILENAME}.update")
-}
-
-#[cfg(test)]
-fn update_hold_name(root: &Path) -> Result<String, String> {
-    lock_key(root).map(|key| update_name(&key))
 }
 
 /// The nearest directory at or above `start_dir` holding a `wado.toml`, short
@@ -742,8 +757,9 @@ mod tests {
     fn a_lock_write_waits_for_an_update_running_elsewhere() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().to_path_buf();
-        // What a `wado update` in another process holds.
-        let elsewhere = cache::hold(&update_hold_name(&root).unwrap()).unwrap();
+        // What a `wado update` in another process holds, whatever its
+        // `WADO_ROOT`.
+        let elsewhere = atomic_write::hold(&root.join("build/wado.lock.update")).unwrap();
         let (sent, received) = mpsc::channel();
         let writer = std::thread::spawn(move || {
             let held = hold_lock_file(&root).unwrap();

@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::{fs, io};
 
 use indexmap::IndexMap;
@@ -173,6 +174,9 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
         write_atomic(&scope.dir.join(LOCK_FILENAME), fresh.to_toml().as_bytes())
             .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
     }
+    // One run builds every entry, so the entries take one pin of each package
+    // in the one lock they write.
+    let run = Arc::new(RunCache::new());
     for (relative, _) in &scope.packages {
         let project = build::project_at(&scope.dir.join(relative), "a member is a package")?;
         let mut settled = Settled::default();
@@ -181,7 +185,7 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
             Box::pin(build_load(
                 &entry,
                 Some(project.clone()),
-                FilesystemCompilerHost::new(base),
+                FilesystemCompilerHost::new(base).with_shared_run_cache(Arc::clone(&run)),
                 false,
                 "update",
                 &mut settled,

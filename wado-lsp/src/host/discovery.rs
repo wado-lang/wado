@@ -618,13 +618,33 @@ struct SharedLock {
     /// The directory the lock is in, `None` for a build in no package.
     dir: Option<PathBuf>,
     lock: Result<Option<LockFile>, String>,
-    taken: Mutex<Taken>,
-    /// Each git package the build declares in each graph: the first pin, and
-    /// its declarer.
-    declared: Mutex<BTreeMap<(Graph, String), (GitPin, String)>>,
+    pins: Arc<RunPins>,
     /// The lock ids a resolution of the lock's whole scope reached from its
     /// manifests, where the build ran one.
     reached_by_scope: Mutex<Option<BTreeSet<String>>>,
+}
+
+/// What the builds of one run took of one lock. Every build of a run writes
+/// the lock it builds under, which pins one version of each package, so the
+/// run's builds take one between them.
+#[derive(Debug, Default)]
+struct RunPins {
+    taken: Mutex<Taken>,
+    /// Each git package the run declares in each graph: the first pin, and its
+    /// declarer.
+    declared: Mutex<BTreeMap<(Graph, String), (GitPin, String)>>,
+}
+
+/// One run's builds, which take one pin of each package in each lock they
+/// build under ([`RootLock::of_in_run`]).
+#[derive(Debug, Default, Clone)]
+pub struct LockRun(Arc<Mutex<BTreeMap<PathBuf, Arc<RunPins>>>>);
+
+impl LockRun {
+    fn pins(&self, dir: &Path) -> Arc<RunPins> {
+        let mut locks = self.0.lock().expect("never poisoned");
+        Arc::clone(locks.entry(dir.to_path_buf()).or_default())
+    }
 }
 
 /// What a build took of each graph.
@@ -644,13 +664,21 @@ impl Taken {
 }
 
 impl RootLock {
+    /// A lock no other build takes through.
     fn new(dir: Option<PathBuf>, lock: Result<Option<LockFile>, String>) -> Self {
+        Self::with_pins(dir, lock, Arc::default())
+    }
+
+    fn with_pins(
+        dir: Option<PathBuf>,
+        lock: Result<Option<LockFile>, String>,
+        pins: Arc<RunPins>,
+    ) -> Self {
         Self {
             shared: Arc::new(SharedLock {
                 dir,
                 lock,
-                taken: Mutex::new(Taken::default()),
-                declared: Mutex::new(BTreeMap::new()),
+                pins,
                 reached_by_scope: Mutex::new(None),
             }),
             graph: Graph::Program,
@@ -690,7 +718,7 @@ impl RootLock {
     /// A declaration choosing another commit than an earlier one, named with
     /// both.
     pub fn declare_git(&self, declarer: &Path, manifest: &Manifest) -> Result<(), String> {
-        let mut declared = self.shared.declared.lock().expect("never poisoned");
+        let mut declared = self.shared.pins.declared.lock().expect("never poisoned");
         for dep in manifest.dependencies.values() {
             let DependencySource::Git {
                 url,
@@ -719,11 +747,18 @@ impl RootLock {
         Ok(())
     }
 
-    /// The lock pinning the package at `manifest_dir` and all it reaches. A
-    /// lock that is absent pins nothing; one that cannot be read is an error
-    /// each locked dependency reports.
+    /// The lock pinning the package at `manifest_dir` and all it reaches, for
+    /// a build that is a run of its own. A lock that is absent pins nothing;
+    /// one that cannot be read is an error each locked dependency reports.
     #[must_use]
     pub fn of(manifest_dir: &Path, files: &dyn PackageFiles) -> Self {
+        Self::of_in_run(manifest_dir, files, &LockRun::default())
+    }
+
+    /// [`Self::of`], for a build of `run`: it takes what the run's other
+    /// builds took.
+    #[must_use]
+    pub fn of_in_run(manifest_dir: &Path, files: &dyn PackageFiles, run: &LockRun) -> Self {
         let dir = match lock_dir(manifest_dir, files) {
             Ok(dir) => dir,
             Err(reason) => return Self::new(None, Err(reason)),
@@ -737,15 +772,22 @@ impl RootLock {
                 .map(Some)
                 .map_err(|e| unreadable(&e))
         });
-        Self::new(Some(dir), lock)
+        let pins = run.pins(&dir);
+        Self::with_pins(Some(dir), lock, pins)
     }
 
     /// The lock pinning the package that holds `dir`. A directory in no
     /// package pins nothing.
     #[must_use]
     pub fn enclosing(dir: &Path, files: &dyn PackageFiles) -> Self {
+        Self::enclosing_in_run(dir, files, &LockRun::default())
+    }
+
+    /// [`Self::enclosing`], for a build of `run`.
+    #[must_use]
+    pub fn enclosing_in_run(dir: &Path, files: &dyn PackageFiles, run: &LockRun) -> Self {
         match nearest_manifest_dir(dir, files) {
-            Some(root) => Self::of(&root, files),
+            Some(root) => Self::of_in_run(&root, files, run),
             None => Self::new(None, Ok(None)),
         }
     }
@@ -787,15 +829,16 @@ impl RootLock {
 
     /// Take `packages` at the versions they name, each resolved afresh or a
     /// lock pin the build uses, for a later resolution to keep and the lock to
-    /// record. A build takes one pin of each [`wado_manifest::PinKey`] in each graph, so
-    /// every worktree of it is one commit and every component one digest.
+    /// record. The builds of a run take one pin of each [`wado_manifest::PinKey`] in
+    /// each graph, so every worktree of it is one commit and every component
+    /// one digest.
     ///
     /// # Errors
     ///
     /// A package taken before at another version, commit or digest, named
     /// with both; then none of `packages` is taken.
     pub fn take(&self, packages: Vec<LockedPackage>) -> Result<(), String> {
-        let mut taken = self.shared.taken.lock().expect("never poisoned");
+        let mut taken = self.shared.pins.taken.lock().expect("never poisoned");
         let mut taking = taken.of(self.graph).clone();
         for package in packages {
             match taking.iter().find(|p| p.key() == package.key()) {
@@ -850,6 +893,7 @@ impl RootLock {
     #[must_use]
     pub fn resolved_with_components(&self) -> Vec<LockedPackage> {
         self.shared
+            .pins
             .taken
             .lock()
             .expect("never poisoned")
