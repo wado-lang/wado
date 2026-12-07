@@ -260,28 +260,36 @@ fn an_offline_update_keeps_the_lock_pins() {
     }
 }
 
-/// An update whose build fails leaves the lock as it was: the fresh lock lacks
-/// what only a build records.
+/// An update whose build fails leaves the lock as it was, byte for byte, though
+/// it wrote a moved pin first and repaired a lock that was not one: the fresh
+/// lock lacks what only a build records.
 #[test]
 fn a_failed_update_leaves_the_lock_as_it_was() {
-    let tmp = tempfile::tempdir().unwrap();
-    let app = greet_consumer(tmp.path());
-    let cache = tmp.path().join("wado-cache");
-    let wado = |args: &[&str]| wado_in(&app).env("WADO_ROOT", &cache).args(args).assert();
-    wado(&["update"]).success();
-    let before = fs::read_to_string(app.join("wado.lock")).unwrap();
-    let gone = tmp.path().join("gone");
-    fs::write(
-        app.join("src/broken.wado"),
-        format!(
-            "use {{ gone }} from \"lib:gone\" with {{ git: \"file://{}\", ref: \"main\" }};\n\
-             test {{ gone(); }}\n",
-            gone.display()
-        ),
-    )
-    .unwrap();
-    wado(&["update"]).failure();
-    assert_eq!(fs::read_to_string(app.join("wado.lock")).unwrap(), before);
+    let unreadable: &[u8] = b"\xff not a lock\n";
+    for unreadable in [None, Some(unreadable)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = greet_consumer(tmp.path());
+        let cache = tmp.path().join("wado-cache");
+        let wado = |args: &[&str]| wado_in(&app).env("WADO_ROOT", &cache).args(args).assert();
+        wado(&["update"]).success();
+        if let Some(bytes) = unreadable {
+            fs::write(app.join("wado.lock"), bytes).unwrap();
+        }
+        let before = fs::read(app.join("wado.lock")).unwrap();
+        commit_greeting(&tmp.path().join("greet"), "hello from a later greet");
+        let gone = tmp.path().join("gone");
+        fs::write(
+            app.join("src/broken.wado"),
+            format!(
+                "use {{ gone }} from \"lib:gone\" with {{ git: \"file://{}\", ref: \"main\" }};\n\
+                 test {{ gone(); }}\n",
+                gone.display()
+            ),
+        )
+        .unwrap();
+        wado(&["update"]).failure();
+        assert_eq!(fs::read(app.join("wado.lock")).unwrap(), before);
+    }
 }
 
 /// A build-dependency `wado fetch` cannot fetch fails it.

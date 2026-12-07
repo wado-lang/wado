@@ -118,9 +118,19 @@ impl LockScope {
     /// Neither holds the current directory, a manifest of the scope cannot be
     /// read, or the lock cannot be repaired.
     pub async fn of_current_dir() -> Result<Self, CliExit> {
+        Self::repaired(Self::current_dir()?).await
+    }
+
+    /// The directory of the lock the current directory's scope shares, its
+    /// lock as it is.
+    ///
+    /// # Errors
+    ///
+    /// No package or workspace holds the current directory.
+    pub fn current_dir() -> Result<PathBuf, CliExit> {
         let cwd = env::current_dir()
             .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
-        let dir = match discover(&cwd, &Disk).map_err(CliExit::error)? {
+        Ok(match discover(&cwd, &Disk).map_err(CliExit::error)? {
             Some(project) => {
                 emit_manifest_warnings(&project);
                 unchecked_lock_dir(&project.root, &Disk)
@@ -130,7 +140,15 @@ impl LockScope {
                 .find(|dir| dir.join(WORKSPACE_FILENAME).is_file())
                 .ok_or_else(|| CliExit::error("no wado.toml or wado-workspace.toml found"))?
                 .to_path_buf(),
-        };
+        })
+    }
+
+    /// The scope of the lock in `dir`, once the lock is repaired.
+    ///
+    /// # Errors
+    ///
+    /// The lock cannot be repaired, or a manifest of the scope read.
+    pub async fn repaired(dir: PathBuf) -> Result<Self, CliExit> {
         repair_scope_lock(&dir, &RunCache::new())
             .await
             .map_err(CliExit::error)?;

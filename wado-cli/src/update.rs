@@ -51,26 +51,32 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
 /// lock only once the update is done. Under `--locked` the lock is written all
 /// the same and then held to its text before, so the check is the update. An
 /// update that fails leaves the lock as it was: the fresh lock has dropped what
-/// only the builds record again.
+/// only the builds record again. The lock's repair, and the member locks it
+/// merges away, are part of the update, and so undone with it.
 pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
-    let scope = LockScope::of_current_dir().await?;
-    let _updating = hold_lock_for_update(&scope.dir)
+    let dir = LockScope::current_dir()?;
+    let _updating = hold_lock_for_update(&dir)
         .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
-    let lock_path = scope.dir.join(LOCK_FILENAME);
-    let before = fs::read_to_string(&lock_path).ok();
+    let lock_path = dir.join(LOCK_FILENAME);
+    let member_locks = LockScope::at(dir.clone(), &Disk)
+        .map_err(CliExit::error)?
+        .member_locks;
+    let before = Snapshot::of([lock_path.clone()].into_iter().chain(member_locks))
+        .map_err(CliExit::error)?;
     set_graph_access(false, opts.graph.offline);
-    let updated = update(&scope, opts.graph.offline).await;
+    let updated = async {
+        let scope = LockScope::repaired(dir).await?;
+        update(&scope, opts.graph.offline).await
+    }
+    .await;
     set_graph_access(opts.graph.locked, opts.graph.offline);
-    let after = fs::read_to_string(&lock_path).ok();
-    let refused = (after != before)
+    let refused = before
+        .changed(&lock_path)
+        .map_err(CliExit::error)?
         .then(|| lock_at_may_change(&lock_path, "resolving afresh changes it").err())
         .flatten();
     if updated.is_err() || refused.is_some() {
-        match before {
-            Some(text) => write_atomic(&lock_path, text.as_bytes())
-                .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?,
-            None => remove_if_present(&lock_path).map_err(CliExit::error)?,
-        }
+        before.restore().map_err(CliExit::error)?;
     }
     if let Some(e) = refused {
         return Err(CliExit::error(e));
@@ -82,6 +88,49 @@ pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
         lock_path.display()
     );
     Ok(())
+}
+
+/// The bytes of each of some files, or that it is absent, to put back.
+struct Snapshot(Vec<(PathBuf, Option<Vec<u8>>)>);
+
+impl Snapshot {
+    fn of(paths: impl IntoIterator<Item = PathBuf>) -> Result<Self, String> {
+        let mut held = Vec::new();
+        for path in paths {
+            let bytes = read_if_present(&path)?;
+            held.push((path, bytes));
+        }
+        Ok(Self(held))
+    }
+
+    /// Whether the file at `path`, which the snapshot holds, has changed.
+    fn changed(&self, path: &Path) -> Result<bool, String> {
+        let (_, was) = self
+            .0
+            .iter()
+            .find(|(held, _)| held == path)
+            .expect("the snapshot holds the path asked about");
+        Ok(read_if_present(path)? != *was)
+    }
+
+    fn restore(&self) -> Result<(), String> {
+        for (path, bytes) in &self.0 {
+            match bytes {
+                Some(bytes) => write_atomic(path, bytes)
+                    .map_err(|e| format!("writing {}: {e}", path.display()))?,
+                None => remove_if_present(path)?,
+            }
+        }
+        Ok(())
+    }
+}
+
+fn read_if_present(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("reading {}: {e}", path.display())),
+    }
 }
 
 /// [`run`]'s update of the lock of `scope`, which it answers. Offline, no
