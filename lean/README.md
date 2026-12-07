@@ -326,7 +326,9 @@ stops matching them.
   A spec run out of fuel constrains nothing. Each symbol's `reserve` may move
   the output to a bigger block (`TranslatedInflateGrow.pass_grows`), given
   room under 4 GiB for the block `SYMBOL_ROOM` past `max` grows to (`Room`:
-  the heap's start plus `8 * (max + 273) + 1024`). `OutG` bounds the frontier
+  the heap's start plus `8 * (max + 273) + 1024`). `Room` holds only for a
+  `max` below `2^29 - 401` less an eighth of the heap's start, so the default
+  `max` of `i32::MAX` is not covered. `OutG` bounds the frontier
   by twice the block and 32 bytes for each growth, each at least doubling the
   block, so that room suffices however many times the block grows.
   `slow_pass` and `fast_pass` read one symbol each, from a block with room
@@ -358,7 +360,8 @@ stops matching them.
   `free_ok` state the same of `fl_allocate` and `fl_free` over the words. The
   proofs use only Lean's standard axioms.
 - `TranslatedInflateReserve.reserve_grows`: where the output's array of `cap`
-  bytes, in a block of `B` bytes handed out, lacks the `n` bytes asked for
+  bytes, in a block of `B` bytes handed out or empty at address 0, as
+  `Output::new` leaves it (`Owns`), lacks the `n` bytes asked for
   past its length `L`, `reserve` lengthens it to `reserveLen` (at least
   `L + n`), within a block of the heap that holds the array's `cap` bytes, and
   `Heap` holds after. Where the old block lacks that length, `grown` hands out
