@@ -5165,12 +5165,12 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
     } else {
         `p[${weight_at}] + n * p[${weight_at + 1}]`;
     };
-    let [unit, read]: [i32, fn(i32) -> String] = if aligned
+    let [unit, read]: [i32, fn(String) -> String] = if aligned
         && words[weight] matches { _::Bytes }
         && segment_bytes % 4 == 0 {
-        [4, |t| `o${weight}[(${row_start} + b * p[6] + within) / 4u + ${t}u]`];
+        [4, |t| `o${weight}[(${row_start} + b * p[6] + within) / 4u + ${t}]`];
     } else {
-        [1, |t| `u32(${view_load_wgsl(weight, weight_at, &in_slot(slotted_at(1), ["n", "b", `within + ${t}u`]))})`];
+        [1, |t| `u32(${view_load_wgsl(weight, weight_at, &in_slot(slotted_at(1), ["n", "b", `within + ${t}`]))})`];
     };
     let scale = view_load_wgsl(bindings[2], at[2], &in_slot(slotted_at(2), ["n", "b"]));
     let weights = if zero_points { 4 } else { 3 };
@@ -5201,40 +5201,65 @@ fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedSh
 `);
     }
     let chunk_at = if staged > 0 { `c * ${chunk}u + ` } else { "" };
+    // One value's weight added into each row's sum, where `t` names its word
+    // and `v` its place there, and `rounded` rounds the weight.
+    let summed = |past_k: bool, t: String, v: String, rounded: fn(String) -> String| {
+        let k = `${t} * ${unit * per}u + ${v}`;
+        let mut w = rounded(`(f32((packed >> (${v} * ${bits}u)) & MASK) - center) * scale`);
+        if past_k {
+            w = `select(0.0, ${w}, start + ${k} < p[3])`;
+        }
+        let mut sum = `                    let w = ${w};\n`;
+        for let r of 0..<rows {
+            sum.push_str(
+                `                    acc[${r}] += xs[${chunk_at}${r * chunk}u + (${k}) * ${lanes}u + lane] * w;\n`,
+            );
+        }
+        return sum;
+    };
+    let unrolled_sums = |past_k: bool, rounded: fn(String) -> String| {
+        let mut sums = "";
+        for let t of 0..<segment_bytes / unit {
+            sums.push_str(`                {\n                let packed = ${read(`${t}u`)};\n`);
+            for let v of 0..<unit * per {
+                sums.push_str(`                {\n${summed(past_k, `${t}u`, `${v}u`, rounded)}                }\n`);
+            }
+            sums.push_str("                }\n");
+        }
+        return sums;
+    };
+    // A weight is the f32 product of a value less its zero, both below
+    // `1 << bits`, and an f16 scale, which is exact. Where the scale keeps
+    // every such product short of f16's infinities, rounding it takes no test
+    // of its range. Any other scale is rare, so its sums loop rather than
+    // unroll, keeping the kernel's code small.
+    let rounded_sums = |past_k: bool| {
+        if !half matches { Some(_::F16) } {
+            return unrolled_sums(past_k, |w| rounded_wgsl(half, w));
+        }
+        return `            if scales_finite_f16(scale, ${(1 << bits) - 1}.0) {
+${unrolled_sums(past_k, |w| `to_f16_finite(${w})`)}            } else {
+                for (var t = 0u; t < ${segment_bytes / unit}u; t++) {
+                    let packed = ${read("t")};
+                    for (var v = 0u; v < ${unit * per}u; v++) {
+${summed(past_k, "t", "v", |w| `to_f16(${w})`)}                    }
+                }
+            }
+`;
+    };
     // A segment reaching past the inner extent `K` pads with values the
     // product never reads: one that rounds to an infinity would make the
     // staged zero it meets a NaN, so each value past `K` weighs zero. Only a
     // `padded` weight's last block holds one, so the other segments, and every
     // segment of a weight whose blocks fill `K`, test nothing.
-    let segment_sums = |past_k: bool| {
-        let mut sums = "";
-        for let t of 0..<segment_bytes / unit {
-            sums.push_str(`                let packed${t} = ${read(t)};\n`);
-            for let v of 0..<unit * per {
-                let k = t * unit * per + v;
-                let mut w = rounded_wgsl(half, `(f32((packed${t} >> ${v * bits}u) & MASK) - center) * scale`);
-                if past_k {
-                    w = `select(0.0, ${w}, start + ${k}u < p[3])`;
-                }
-                sums.push_str(`                {\n                    let w = ${w};\n`);
-                for let r of 0..<rows {
-                    sums.push_str(
-                        `                    acc[${r}] += xs[${chunk_at}${r * chunk + k * lanes}u + lane] * w;\n`,
-                    );
-                }
-                sums.push_str("                }\n");
-            }
-        }
-        return sums;
-    };
     let sums = if padded {
         `            let start = b * ${block}u + s % ${block / segment}u * ${segment}u;
             if start + ${segment}u <= p[3] {
-${segment_sums(false)}            } else {
-${segment_sums(true)}            }
+${rounded_sums(false)}            } else {
+${rounded_sums(true)}            }
 `;
     } else {
-        segment_sums(false);
+        rounded_sums(false);
     };
     assert !paired || QUANTIZED_COLUMNS % 2 == 0, "a pair's columns sum in one workgroup";
     // Where `paired`, the odd column's lanes follow the even one's.
@@ -5963,10 +5988,25 @@ fn to_f16(v: f32) -> f32 {
     if magnitude < 0x38800000u {
         return round(v * 16777216.0) * (1.0 / 16777216.0);
     }
-    let r = (b + 0x0fffu + ((b >> 13u) & 1u)) & 0xffffe000u;
+    let r = bitcast<u32>(to_f16_finite(v));
     if (r & 0x7fffffffu) >= 0x47800000u {
         return bitcast<f32>((b & 0x80000000u) | 0x7f800000u);
     }
     return bitcast<f32>(r);
+}
+
+// The nearest f16 to v, ties to even, where v is below 65520 in magnitude,
+// past which it rounds to an infinity, and below 2^-14 is a multiple of 2^-24,
+// already an f16.
+fn to_f16_finite(v: f32) -> f32 {
+    let b = bitcast<u32>(v);
+    return bitcast<f32>((b + 0x0fffu + ((b >> 13u) & 1u)) & 0xffffe000u);
+}
+
+// Whether every product of the f16 `scale` and an integer of at most `largest`
+// in magnitude is one `to_f16_finite` rounds. Each is a multiple of 2^-24, as
+// the scale is.
+fn scales_finite_f16(scale: f32, largest: f32) -> bool {
+    return abs(scale) * largest < 65520.0;
 }
 ";

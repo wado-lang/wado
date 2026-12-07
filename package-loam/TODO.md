@@ -141,7 +141,8 @@ Work no roadmap item holds yet. It is unordered.
   pass's own buffers take at a prompt's length. Loading grows the pools until
   an `OutOfMemory` error scope reports the device full. A pass short of a
   buffer drops the spares first, then gives back pool slots, whose experts the
-  host computes. Finished when gpt-oss-20b runs with no budget named, at
+  host computes. At 6.6 GB the benchmark ran 1.05 times as fast as at 6.2 GB,
+  and the second prompt of `generate.json` ran out of the device. Finished when gpt-oss-20b runs with no budget named, at
   prompts of 5 and of 4096 tokens, and the RTX 4060 Ti's peak is within 5% of
   its memory at each.
 - [ ] The StableHLO front end. Finished when the MLP exported from JAX checks
