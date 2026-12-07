@@ -130,7 +130,7 @@ impl Cmd {
             Self::New => "Create a directory and a package in it",
             Self::Workspace => "Create a workspace, or add a package to its members",
             Self::Update => "Resolve dependencies and write wado.lock",
-            Self::Fetch => "Download the project's registry dependencies",
+            Self::Fetch => "Download the project's dependencies and build-dependencies",
             Self::Clean => "Evict derived cache state (git worktrees)",
             Self::Build => "Build the project's worlds from wado.toml",
             Self::Exe => "Link a Wado CLI program into a native executable",

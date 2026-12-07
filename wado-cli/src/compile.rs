@@ -34,7 +34,7 @@ use crate::dep_component::{
     resolve_inline_component_dependencies, resolve_inline_git_dependencies,
 };
 use crate::fingerprint::Input;
-use crate::git::materialize_package;
+use crate::git::materialize_pinned;
 use crate::kiln_provider::{CliGeneratorProvider, RegistryContext};
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, GraphKnobOpt, GraphKnobs, HostKnobOpt,
@@ -51,7 +51,6 @@ use wado_host::kiln::driver::{
     Harvested, PipelineError, PipelineOutcome, ProviderError, emit_counting_errors,
     harvest_invocations, merge_across_packages, run_pipeline,
 };
-use wado_host::sync::joined;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum OutputFormat {
@@ -941,7 +940,7 @@ fn bind_once(
 /// Materialize the worktree of every git dependency of the package at `root`,
 /// whose manifest is `manifest`, so the build path reads a git dep straight
 /// from the warm cache — no separate `wado fetch`; a warm package is a fast
-/// no-op inside [`crate::git::materialize_package`]. Where `lock` pins one
+/// no-op inside [`materialize_pinned`]. Where `lock` pins one
 /// of them not, the package's dependencies are resolved afresh, for
 /// [`record_resolved`] to write down.
 ///
@@ -961,8 +960,7 @@ async fn materialize_git_dependencies(
         .iter()
         .filter_map(|(name, dep)| match &dep.source {
             DependencySource::Git { url, directory, .. } => {
-                let id = git_lock_id(url, directory.as_deref());
-                Some((name, dep, url, directory, id))
+                Some((name, dep, git_lock_id(url, directory.as_deref())))
             }
             DependencySource::Path { .. }
             | DependencySource::Registry { .. }
@@ -972,7 +970,7 @@ async fn materialize_git_dependencies(
     let mut locked = lock.git_pins()?;
     let unpinned = git
         .iter()
-        .any(|(_, dep, _, _, id)| locked.get(id).is_none_or(|pin| !admits(&dep.source, pin)));
+        .any(|(_, dep, id)| locked.get(id).is_none_or(|pin| !admits(&dep.source, pin)));
     if unpinned {
         resolve_afresh(manifest, root, lock, &[], files).await?;
         locked = lock.git_pins()?;
@@ -980,25 +978,14 @@ async fn materialize_git_dependencies(
     let taken = lock
         .pinned()
         .into_iter()
-        .filter(|p| git.iter().any(|(_, _, _, _, id)| *id == p.id))
+        .filter(|p| git.iter().any(|(_, _, id)| *id == p.id))
         .collect();
     lock.take(taken)
         .map_err(|e| format!("{}: {e}", root.display()))?;
-    for (name, _, url, directory, id) in git {
-        let pin = &locked[&id];
-        let sha = pin
-            .git()
-            .expect("a git id pins a git package")
-            .commit
-            .clone();
-        let (url, version, directory) = (url.clone(), pin.version.clone(), directory.clone());
-        joined(
-            tokio::task::spawn_blocking(move || {
-                materialize_package(&url, &version, &sha, directory.as_deref())
-            })
-            .await,
-        )
-        .map_err(|e| format!("materializing git dependency {name:?}: {e}"))?;
+    for (name, _, id) in git {
+        materialize_pinned(&locked[&id])
+            .await
+            .map_err(|e| format!("materializing git dependency {name:?}: {e}"))?;
     }
     Ok(())
 }

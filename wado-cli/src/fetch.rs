@@ -1,16 +1,15 @@
-//! `wado fetch` — download the project's dependencies.
+//! `wado fetch` — download the project's dependencies and build-dependencies.
 //!
 //! Resolves the dependency graph, keeping what the lock pins as a build keeps
 //! it, pulls each registry package's Component Model artifact, and checks out
-//! each git package with the submodules it reads.
+//! each git package with the submodules it reads. Generators are fetched as
+//! [`fetch_generators`] says.
 //!
 //! A registry dependency is a prebuilt component. At compile time the compiler
 //! resolves `use … from "ns:pkg"` to a fetched component and composes it in
 //! (see `dep_component`, which caches under the shared `~/wado/` tree). `wado
 //! fetch` is a warm-the-cache convenience that pulls every component into that
 //! same cache ahead of the build.
-
-use std::fmt::Write as _;
 
 use indexmap::IndexMap;
 
@@ -20,32 +19,24 @@ use crate::build_dep::{
     resolve_source_generators,
 };
 use crate::dep_component::pull_component;
-use crate::git::materialize_package;
+use crate::git::materialize_pinned;
 use crate::knobs::GraphKnobs;
 use crate::manifest::LockScope;
 use crate::update::{record_fetched, resolve_scope, scope_lock_pins};
-use wado_host::sync::joined;
 use wado_lsp::host::discovery::{Disk, RootLock};
-use wado_manifest::{LockedPackage, LockedSource, Manifest};
+use wado_manifest::{LockedPackage, LockedSource};
 
 #[derive(Debug)]
 pub struct FetchOptions {
     pub graph: GraphKnobs,
 }
 
-fn format_usage() -> String {
-    let mut buf = String::new();
-    writeln!(buf, "Usage: wado fetch [options]").unwrap();
-    writeln!(buf).unwrap();
-    writeln!(buf, "Download the project's registry dependencies.").unwrap();
-    writeln!(buf).unwrap();
-    writeln!(buf, "Options:").unwrap();
-    write!(buf, "{}", GraphKnobs::only_options_help()).unwrap();
-    buf
-}
-
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<FetchOptions, CliExit> {
-    let graph = GraphKnobs::parse_only(&mut parser, &format_usage())?;
+    let graph = GraphKnobs::parse_only(
+        &mut parser,
+        "fetch",
+        "Download the project's dependencies and build-dependencies.",
+    )?;
     Ok(FetchOptions { graph })
 }
 
@@ -95,24 +86,14 @@ async fn fetch_packages(packages: &[LockedPackage]) -> Result<(), String> {
                 eprintln!("Fetched {coordinate}@{} → {out}", package.version);
             }
             LockedSource::Git(git) => {
-                let (version, git_for_task) = (package.version.clone(), git.clone());
-                let worktree = joined(
-                    tokio::task::spawn_blocking(move || {
-                        materialize_package(
-                            &git_for_task.url,
-                            &version,
-                            &git_for_task.commit,
-                            git_for_task.directory.as_deref(),
-                        )
-                    })
-                    .await,
-                )
-                .map_err(|e| format!("materializing {}: {e}", package.id))?;
+                let dir = materialize_pinned(package)
+                    .await
+                    .map_err(|e| format!("materializing {}: {e}", package.id))?;
                 eprintln!(
                     "Fetched {}@{} → {}",
                     git.url,
                     package.version,
-                    worktree.display()
+                    dir.display()
                 );
             }
         }
@@ -128,9 +109,8 @@ async fn fetch_generators(
     scope: &LockScope,
     locked: &IndexMap<String, LockedPackage>,
 ) -> Result<Vec<LockedPackage>, String> {
-    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
     let mut pins = Vec::new();
-    for dep in resolve_build_dependencies(&manifests, locked, Generators::All).await? {
+    for dep in resolve_build_dependencies(scope, locked, Generators::All).await? {
         let path = pull_generator(&dep).await?;
         eprintln!(
             "Fetched {}@{} (generator) → {}",

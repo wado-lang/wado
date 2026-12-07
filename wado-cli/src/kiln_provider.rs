@@ -66,7 +66,7 @@ use crate::compile::{KilnRun, acquired_index, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::{Acquisition, inline_version_of};
 use crate::fingerprint::{Input, compiler_digest};
-use crate::git::materialize_package;
+use crate::git::materialize_pinned;
 use crate::kiln_wit::options_descriptor_from_component;
 use crate::knobs::cores;
 use crate::manifest::{manifest_in, package_root};
@@ -1014,20 +1014,9 @@ impl CliGeneratorProvider {
         let internal = |message: String| ProviderError::Internal {
             message: format!("kiln: generator {}: {message}", pin.id),
         };
-        let git = pin.git().expect("a git generator's pin").clone();
-        let version = pin.version.clone();
-        let directory = git.directory.clone();
-        let worktree = joined(
-            tokio::task::spawn_blocking(move || {
-                materialize_package(&git.url, &version, &git.commit, git.directory.as_deref())
-            })
-            .await,
-        )
-        .map_err(|e| internal(e.to_string()))?;
-        let package_dir = match directory {
-            Some(directory) => worktree.join(directory),
-            None => worktree,
-        };
+        let package_dir = materialize_pinned(pin)
+            .await
+            .map_err(|e| internal(e.to_string()))?;
         let manifest = manifest_in(&package_dir, &Disk)
             .map_err(|e| internal(e.to_string()))?
             .ok_or_else(|| internal("its commit holds no wado.toml".to_string()))?;

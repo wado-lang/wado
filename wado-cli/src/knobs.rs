@@ -272,22 +272,19 @@ impl GraphKnobs {
         set_graph_access(self.locked, self.offline);
     }
 
-    /// The options of a subcommand that takes these knobs alone, rendered for
-    /// its help text.
-    #[must_use]
-    pub fn only_options_help() -> String {
-        args::OptsHelp::default()
-            .add(&[args::HELP_SPEC], |spec| *spec)
-            .add(GraphKnobOpt::ALL, |o| o.spec())
-            .render()
-    }
-
-    /// Parse the command line of a subcommand that takes these knobs alone.
+    /// Parse the command line of `wado <command>`, a subcommand that takes
+    /// these knobs alone and does what `summary` says.
     ///
     /// # Errors
     ///
     /// `--help`, or anything else the knobs are not.
-    pub fn parse_only(parser: &mut Parser, usage: &str) -> Result<Self, CliExit> {
+    pub fn parse_only(parser: &mut Parser, command: &str, summary: &str) -> Result<Self, CliExit> {
+        let options = args::OptsHelp::default()
+            .add(&[args::HELP_SPEC], |spec| *spec)
+            .add(GraphKnobOpt::ALL, |o| o.spec())
+            .render();
+        let usage = format!("Usage: wado {command} [options]\n\n{summary}\n\nOptions:\n{options}");
+        let usage = usage.as_str();
         let mut graph = Self::default();
         while let Some(arg) = args::next_arg(parser)? {
             if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {

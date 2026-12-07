@@ -63,6 +63,15 @@ impl LockedSource {
             Self::Git(git) => &git.commit,
         }
     }
+
+    /// Where a git package is read from.
+    #[must_use]
+    pub fn git(&self) -> Option<&LockedGit> {
+        match self {
+            Self::Registry { .. } => None,
+            Self::Git(git) => Some(git),
+        }
+    }
 }
 
 /// Where a locked git package is read from.
@@ -136,10 +145,7 @@ impl LockedPackage {
     /// Where a git package is read from.
     #[must_use]
     pub fn git(&self) -> Option<&LockedGit> {
-        match &self.source {
-            LockedSource::Registry { .. } => None,
-            LockedSource::Git(git) => Some(git),
-        }
+        self.source.git()
     }
 
     /// Mark this package reached the way `other`, one pin of it, is as well:

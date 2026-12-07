@@ -11,11 +11,14 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
+use wado_host::sync::joined;
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, keyed_lib_entry, resolve_member_manifest, slash_separated,
 };
 use wado_lsp::host::physical;
-use wado_manifest::{DependencySource, GitTagInfo, MANIFEST_FILENAME, Manifest, ProviderError};
+use wado_manifest::{
+    DependencySource, GitTagInfo, LockedPackage, MANIFEST_FILENAME, Manifest, ProviderError,
+};
 
 use crate::cache::{hold, root};
 use crate::discover::checkout_root;
@@ -234,6 +237,28 @@ fn check_out(url: &str, version: &str, sha: &str) -> Result<Checkout, ProviderEr
         }
     }
     Ok(checkout)
+}
+
+/// [`materialize_package`] the git package `pin` pins, on a blocking thread,
+/// answering the package's directory in its worktree.
+///
+/// # Errors
+///
+/// As [`materialize_package`].
+pub async fn materialize_pinned(pin: &LockedPackage) -> Result<PathBuf, ProviderError> {
+    let git = pin.git().expect("a git package's pin").clone();
+    let version = pin.version.clone();
+    joined(
+        tokio::task::spawn_blocking(move || {
+            let worktree =
+                materialize_package(&git.url, &version, &git.commit, git.directory.as_deref())?;
+            Ok(match &git.directory {
+                Some(directory) => worktree.join(directory),
+                None => worktree,
+            })
+        })
+        .await,
+    )
 }
 
 /// [`check_out`], then check out the submodules the package in `directory`

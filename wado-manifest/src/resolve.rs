@@ -240,10 +240,7 @@ struct Pin {
 
 impl Pin {
     fn commit(&self) -> Option<&str> {
-        match &self.source {
-            LockedSource::Registry { .. } => None,
-            LockedSource::Git(git) => Some(&git.commit),
-        }
+        self.source.git().map(|git| git.commit.as_str())
     }
 }
 

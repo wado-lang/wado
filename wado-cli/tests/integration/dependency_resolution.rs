@@ -141,17 +141,7 @@ export fn run() with Stdout {
 "#,
     )
     .unwrap();
-    let pin = |integrity: &str| {
-        fs::write(
-            app.join("wado.lock"),
-            format!(
-                "[[package]]\n\
-                 id = \"registry+oci://ghcr.io/acme:demo-lib\"\n\
-                 version = \"0.1.2\"\nintegrity = \"{integrity}\"\ndeps = []\n"
-            ),
-        )
-        .unwrap();
-    };
+    let pin = |integrity: &str| lock_registry_component(&app, "demo-lib", "0.1.2", integrity);
     let offline = |args: &[&str]| offline_in(&app, &cache, args);
     pin("sha256:0123");
     for args in [
@@ -191,16 +181,8 @@ fn an_inline_registry_source_is_pinned_by_its_digest() {
     // Two digests of one version, as a tag republished leaves them: what the
     // cache holds says nothing of which one to take.
     cache_demo_lib(root, &cache, &[PINNED, REPUBLISHED]);
-    let main = |integrity: &str| {
-        format!(
-            "use {{ println, Stdout }} from \"core:cli\";\n\
-             use {{ greet }} from \"acme:demo-lib@0.1.2\" \
-             with {{ registry: \"oci://ghcr.io\"{integrity} }};\n\n\
-             export fn run() with Stdout {{\n    println(greet());\n}}\n"
-        )
-    };
-    let written = main(&format!(", integrity: \"{PINNED}\""));
-    let unwritten = main("");
+    let written = demo_lib_main(&format!(", integrity: \"{PINNED}\""));
+    let unwritten = demo_lib_main("");
 
     let script = root.join("script");
     fs::create_dir_all(&script).unwrap();
@@ -243,18 +225,10 @@ fn the_reproducibility_flags_refuse_what_they_name() {
     let cache = root.join("cache");
     cache_demo_lib(root, &cache, &[PINNED]);
     let app = root.join("app");
-    let main = |integrity: &str| {
-        format!(
-            "use {{ println, Stdout }} from \"core:cli\";\n\
-             use {{ greet }} from \"acme:demo-lib@0.1.2\" \
-             with {{ registry: \"oci://ghcr.io\"{integrity} }};\n\n\
-             export fn run() with Stdout {{\n    println(greet());\n}}\n"
-        )
-    };
     write_app(
         &app,
         "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
-        &main(&format!(", integrity: \"{PINNED}\"")),
+        &demo_lib_main(&format!(", integrity: \"{PINNED}\"")),
     );
     let run = |flag: &str| offline_in(&app, &cache, &["run", "--no-cache", flag, "src/main.wado"]);
 
@@ -271,7 +245,7 @@ fn the_reproducibility_flags_refuse_what_they_name() {
         .stdout(predicates::str::contains("hi from the registry"));
 
     // The lock pins a digest the cache does not hold, so the build would pull it.
-    fs::write(app.join("src/main.wado"), main("")).unwrap();
+    fs::write(app.join("src/main.wado"), demo_lib_main("")).unwrap();
     lock_registry_component(&app, "demo-lib", "0.1.2", REPUBLISHED);
     run("--offline")
         .failure()
@@ -354,6 +328,17 @@ fn an_inline_path_source_resolves_against_the_module_writing_it() {
         .assert()
         .failure()
         .stderr(predicate::str::contains("`path`"));
+}
+
+/// A program printing `acme:demo-lib`'s greeting, importing it inline from
+/// `oci://ghcr.io` with `attributes` after the registry.
+fn demo_lib_main(attributes: &str) -> String {
+    format!(
+        "use {{ println, Stdout }} from \"core:cli\";\n\
+         use {{ greet }} from \"acme:demo-lib@0.1.2\" \
+         with {{ registry: \"oci://ghcr.io\"{attributes} }};\n\n\
+         export fn run() with Stdout {{\n    println(greet());\n}}\n"
+    )
 }
 
 /// Build `acme:demo-lib` 0.1.2 under `root`, a component whose `greet` says

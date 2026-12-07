@@ -1,7 +1,6 @@
 //! `wado update` — resolve the project's dependency graph and write `wado.lock`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 use std::path::Path;
 use std::{fs, io};
 
@@ -28,23 +27,12 @@ pub struct UpdateOptions {
     pub graph: GraphKnobs,
 }
 
-fn format_usage() -> String {
-    let mut buf = String::new();
-    writeln!(buf, "Usage: wado update [options]").unwrap();
-    writeln!(buf).unwrap();
-    writeln!(
-        buf,
-        "Resolve the project's dependencies and write wado.lock."
-    )
-    .unwrap();
-    writeln!(buf).unwrap();
-    writeln!(buf, "Options:").unwrap();
-    write!(buf, "{}", GraphKnobs::only_options_help()).unwrap();
-    buf
-}
-
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> {
-    let graph = GraphKnobs::parse_only(&mut parser, &format_usage())?;
+    let graph = GraphKnobs::parse_only(
+        &mut parser,
+        "update",
+        "Resolve the project's dependencies and write wado.lock.",
+    )?;
     Ok(UpdateOptions { graph })
 }
 

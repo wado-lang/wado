@@ -157,25 +157,25 @@ impl ResolvedBuildDep {
     }
 }
 
-/// Resolve the registry `[build-dependencies]` entries of `manifests` to one
+/// Resolve the registry `[build-dependencies]` entries of `scope` to one
 /// version per generator, which meets every manifest's requirement of it: the
 /// members of a workspace run one generator at the version its lock pins.
 /// `locked` (lock id -> pin, from `wado.lock`) pins the version and digest
 /// without a registry listing where it meets them; pass an empty map to always
-/// resolve the highest matching version fresh. Path/git/workspace build-deps are
-/// skipped (path generators are compiled from source, not pinned, mirroring
-/// how path `[dependencies]` are not locked).
+/// resolve the highest matching version fresh. A git entry is
+/// [`resolve_source_generators`]'s, and a path one compiles from source, not
+/// pinned, as a path `[dependencies]` entry is not locked.
 ///
 /// # Errors
 ///
 /// A requirement is invalid, or no published version meets them all.
-pub async fn resolve_build_dependencies(
-    manifests: &[&Manifest],
+pub(crate) async fn resolve_build_dependencies(
+    scope: &LockScope,
     locked: &IndexMap<String, LockedPackage>,
     generators: Generators<'_>,
 ) -> Result<Vec<ResolvedBuildDep>, String> {
     let mut requirements: IndexMap<(String, String), Vec<&str>> = IndexMap::new();
-    for manifest in manifests {
+    for (_, manifest) in &scope.packages {
         for (key, dep) in &manifest.build_dependencies {
             let DependencySource::Registry {
                 registry,
@@ -368,10 +368,9 @@ pub(crate) async fn pin_build_dependencies(
     locked: &IndexMap<String, LockedPackage>,
     generators: Generators<'_>,
 ) -> Result<Vec<LockedPackage>, String> {
-    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
     let mut pins = Vec::new();
     let resolving = async {
-        for dep in resolve_build_dependencies(&manifests, locked, generators).await? {
+        for dep in resolve_build_dependencies(scope, locked, generators).await? {
             pins.push(dep.pin().await?);
         }
         pins.extend(resolve_source_generators(scope, beyond, locked, generators).await?);
