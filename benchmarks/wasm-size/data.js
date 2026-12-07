@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796614075778,
+  "lastUpdate": 1796626484661,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88673,6 +88673,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/82b999bd781f1e578b6f455d64baeb1aee4392e7"
         },
         "date": 1796614074794,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333532,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d33737bc0236969db5d5aef4b522d5bca1ebced7",
+          "message": "Merge pull request #2930 from wado-lang/claude/lean-outp-grow-1796614629\n\nfeat(lean): prove the block decoders over an output whose block reserve grows",
+          "timestamp": "2026-12-07T15:39:02+09:00",
+          "tree_id": "a0b1c6c246905fa97e7a8f08553a3ea5ca2d7b04",
+          "url": "https://github.com/wado-lang/wado/commit/d33737bc0236969db5d5aef4b522d5bca1ebced7"
+        },
+        "date": 1796626483641,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
