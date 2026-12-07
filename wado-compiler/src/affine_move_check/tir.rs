@@ -16,9 +16,9 @@ use crate::module_source::ModuleSource;
 use crate::name::RefKind;
 use crate::semantics::{Destination, Semantics};
 use crate::tir::{
-    Bound, CallArg, CaptureSource, FunctionKind, FunctionRef, SourceStmt, TemplateId, TirBlock, TirExpr,
-    TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind,
-    TirUnaryOp, TypeId,
+    Bound, CallArg, CaptureSource, FunctionKind, FunctionRef, SourceStmt, TemplateId, TirBlock,
+    TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt,
+    TirStmtKind, TirUnaryOp, TypeId,
 };
 use crate::token::Span;
 
@@ -732,7 +732,9 @@ impl<'a, 'c, 't> MoveWalker<'a, 'c, 't> {
         inner.let_scope = self.let_scope;
         inner.aliases.clone_from(&self.aliases);
         inner.operand_places.clone_from(&self.operand_places);
-        inner.operand_temporaries.clone_from(&self.operand_temporaries);
+        inner
+            .operand_temporaries
+            .clone_from(&self.operand_temporaries);
         inner.suppress = self.suppress;
         inner
     }

@@ -6298,7 +6298,6 @@ impl<'a> Reify<'a> {
         )
     }
 
-
     /// Reify an `expr[idx]` index expression into one of three shapes: a tuple
     /// constant index becomes a `FieldAccess`, an `Index` dispatch becomes
     /// `*receiver.index(idx)` (the record's `Ref(Output)` return type is what

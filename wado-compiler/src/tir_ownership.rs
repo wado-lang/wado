@@ -68,7 +68,6 @@ pub(crate) fn mark_expr(expr: &mut TirExpr, facts: &Facts<'_>) {
     .expr(expr, Mode::Consume);
 }
 
-
 /// Whether a call's `args` build a sequence literal: a `from` over the array
 /// of its elements, and only a literal builds an array.
 fn builds_sequence(args: &[CallArg]) -> bool {

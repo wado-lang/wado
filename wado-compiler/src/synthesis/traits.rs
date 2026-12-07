@@ -1007,14 +1007,7 @@ fn members_method(
         members_tuple_type,
         span,
     );
-    make_synthetic_method(
-        method_info.to_mangled_name(),
-        method_info,
-        vec![],
-        members_tuple_type,
-        TirBlock::new(vec![return_stmt(tuple, span)], span),
-        vec![],
-    )
+    constant_method(method_info, tuple)
 }
 
 /// Build `S^ReflectStruct::default_slot(index) -> [Option<F_0>, …]`:
