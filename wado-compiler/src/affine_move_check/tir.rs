@@ -971,14 +971,47 @@ impl<'t> MoveWalker<'_, '_, 't> {
 
     /// Visit a call's operands in order. A later one may move or refill what
     /// an earlier one refers into, so each but the last is formed where it is
-    /// evaluated, as the call reads it.
-    fn visit_operands(&mut self, operands: impl Iterator<Item = &'t TirExpr>) {
+    /// evaluated, and settled once the last is: the call reads each as it was.
+    /// Answers the operands formed, for [`Self::past_call`].
+    fn visit_operands(&mut self, operands: impl Iterator<Item = &'t TirExpr>) -> Vec<usize> {
+        let mut formed = Vec::new();
         let mut operands = operands.peekable();
         while let Some(operand) = operands.next() {
             self.visit(operand);
             if operands.peek().is_some() {
-                self.form(node(operand), |walker| walker.owners_of(operand));
+                let id = node(operand);
+                self.form(id, |walker| walker.owners_of(operand));
+                formed.push(id);
             }
+        }
+        for &id in &formed {
+            let owners = self.flow.formed.shift_remove(&id).expect("formed above");
+            let settled = self.settle(owners, Def::Temp(id));
+            self.flow.formed.insert(id, settled);
+        }
+        formed
+    }
+
+    /// The operands `formed` past their call's own `&mut` uses, which are
+    /// the borrows they make rather than uses disturbing them.
+    fn past_call(&mut self, formed: &[usize]) {
+        let now = self.checker.events;
+        for id in formed {
+            let owners = self
+                .flow
+                .formed
+                .shift_remove(id)
+                .expect("`visit_operands` formed it");
+            let advanced = owners
+                .into_iter()
+                .map(|(mut owner, site)| {
+                    if site.gone.is_none() {
+                        owner.since = now;
+                    }
+                    (owner, site)
+                })
+                .collect();
+            self.flow.formed.insert(*id, advanced);
         }
     }
 
@@ -1353,7 +1386,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
     fn walk_value(&mut self, expr: &'t TirExpr) {
         if let TirExprKind::Move { expr: moved } = &expr.kind {
             if let Some(place) = self.place(moved) {
-                self.consume(moved, &place)
+                self.consume(moved, &place);
             } else {
                 self.walk(moved);
                 let type_name = self.type_name(moved.type_id);
@@ -1438,7 +1471,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
                             .compiler_items()
                             .template(CompilerItem::AssertFailed);
                 self.suppress += u32::from(message);
-                self.visit_operands(args.iter().map(|arg: &CallArg| &arg.expr));
+                let formed = self.visit_operands(args.iter().map(|arg: &CallArg| &arg.expr));
                 self.suppress -= u32::from(message);
                 if let Some(receiver) = args.iter().next() {
                     self.refuse_self_copied_out_of_mut(func, &receiver.expr);
@@ -1451,13 +1484,15 @@ impl<'t> MoveWalker<'_, '_, 't> {
                     CallWrites::Through
                 };
                 self.store_through_call(callee, &args, writes);
+                self.past_call(&formed);
             }
             TirExprKind::IndirectCall { callee, args } => {
-                self.visit_operands(std::iter::once(&**callee).chain(args));
+                let formed = self.visit_operands(std::iter::once(&**callee).chain(args));
                 let args: Vec<&TirExpr> = args.iter().collect();
                 self.store_through_call(None, &args, CallWrites::Through);
                 // A closure writes through to what it captures.
                 self.disturb(callee);
+                self.past_call(&formed);
             }
             TirExprKind::WithHandler { bindings, body, .. } => {
                 let mut bundles = IndexSet::default();
