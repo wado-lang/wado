@@ -145,7 +145,7 @@ export fn run() with Stdout {
         fs::write(
             app.join("wado.lock"),
             format!(
-                "deps-hash = \"\"\n\n[[package]]\n\
+                "[[package]]\n\
                  id = \"registry+oci://ghcr.io/acme:demo-lib\"\n\
                  version = \"0.1.2\"\nintegrity = \"{integrity}\"\ndeps = []\n"
             ),

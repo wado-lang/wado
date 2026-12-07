@@ -129,15 +129,10 @@ fn a_lock_an_older_wado_wrote_is_migrated_resolving_its_branch_pins_again() {
         .arg("update")
         .assert()
         .success();
-    let deps_hash = fs::read_to_string(app.join("wado.lock"))
-        .unwrap()
-        .parse::<wado_manifest::LockFile>()
-        .unwrap()
-        .deps_hash;
     fs::write(
         app.join("wado.lock"),
         format!(
-            "version = 1\ndeps-hash = \"{deps_hash}\"\n\n[[package]]\n\
+            "version = 1\ndeps-hash = \"\"\n\n[[package]]\n\
              id = \"git+{url}/lib:greet\"\nversion = \"0.1.0\"\n\
              resolved-ref = \"{locked_sha}\"\ndeps = []\n"
         ),
@@ -363,7 +358,7 @@ fn a_members_lock_an_older_wado_wrote_is_merged_resolving_its_branch_pins_again(
 fn current_member_lock(url: &str, sha: &str) -> String {
     let id = git_lock_id(url, None);
     format!(
-        "deps-hash = \"\"\n\n[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
+        "[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
          url = \"{url}\"\nresolved-ref = \"{sha}\"\nref = \"main\"\ndeps = []\n"
     )
 }
@@ -439,7 +434,7 @@ fn building_another_member_merges_a_members_lock() {
     fs::write(
         app.join("wado.lock"),
         format!(
-            "deps-hash = \"\"\n\n[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
+            "[[package]]\nid = \"{id}\"\nversion = \"0.1.0\"\n\
              url = \"{url}\"\nresolved-ref = \"{locked_sha}\"\nref = \"main\"\ndeps = []\n"
         ),
     )

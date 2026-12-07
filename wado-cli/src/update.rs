@@ -82,7 +82,7 @@ async fn resolve_lock(scope: &LockScope) -> Result<LockFile, String> {
     Ok(LockFile {
         packages,
         build_dependencies,
-        ..scope.empty_lock()
+        ..LockFile::default()
     })
 }
 
@@ -214,7 +214,7 @@ fn record_pins(
     let path = dir.join(LOCK_FILENAME);
     let mut file = match read_lock_state(&path, run)? {
         LockState::Current(lock) | LockState::Migrated(lock) => lock,
-        LockState::Absent => LockScope::at(dir.to_path_buf(), run)?.empty_lock(),
+        LockState::Absent => LockFile::default(),
         LockState::Unreadable(reason) => return Err(format!("{}: {reason}", path.display())),
     };
     let mut added = Vec::new();
@@ -363,7 +363,7 @@ pub(crate) fn absorb_member_locks(scope: &LockScope, run: &RunCache) -> Result<(
     let path = scope.dir.join(LOCK_FILENAME);
     let mut lock = match read_lock_state(&path, run)? {
         LockState::Current(lock) | LockState::Migrated(lock) => lock,
-        LockState::Absent => scope.empty_lock(),
+        LockState::Absent => LockFile::default(),
         LockState::Unreadable(_) => return Ok(()),
     };
     let mut merged = Vec::new();
@@ -626,11 +626,10 @@ mod tests {
             ),
         )
         .unwrap();
-        let mut lock = LockScope::at(tmp.path().to_path_buf(), &Disk)
-            .unwrap()
-            .empty_lock();
-        lock.build_dependencies
-            .push(gale_pin("1.0.0", "sha256:one"));
+        let lock = LockFile {
+            build_dependencies: vec![gale_pin("1.0.0", "sha256:one")],
+            ..LockFile::default()
+        };
         fs::write(tmp.path().join(LOCK_FILENAME), lock.to_toml()).unwrap();
         tmp
     }
@@ -692,7 +691,7 @@ mod tests {
             "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n",
         )
         .unwrap();
-        fs::write(member.join(LOCK_FILENAME), "deps-hash = \"\"\n").unwrap();
+        fs::write(member.join(LOCK_FILENAME), "").unwrap();
         let err = futures::executor::block_on(keep_generator_pins(
             &member,
             &RunCache::new(),

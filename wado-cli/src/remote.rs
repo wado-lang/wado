@@ -30,7 +30,7 @@ use wado_lsp::host::discovery::{Disk, PackageFiles, lock_dir};
 use wado_manifest::{LOCK_FILENAME, LockFile, LockFileError, LockedRemote};
 
 use crate::cache;
-use crate::manifest::{LockFileHeld, LockScope, hold_lock_file};
+use crate::manifest::{LockFileHeld, hold_lock_file};
 use crate::run_cache::RunCache;
 
 /// How much a [`RemoteReader`] fetches at once: a probe reads a header a few
@@ -605,12 +605,7 @@ fn record_pin(
     actual: Integrity,
     run: &RunCache,
 ) -> Result<(), SourceError> {
-    let mut lock_file = match lock_file {
-        Some(lock_file) => lock_file,
-        None => LockScope::at(root.to_path_buf(), run)
-            .map_err(|message| lock_error(root, message))?
-            .empty_lock(),
-    };
+    let mut lock_file = lock_file.unwrap_or_default();
     lock_file.remotes.push(LockedRemote {
         url: url.to_string(),
         extent,

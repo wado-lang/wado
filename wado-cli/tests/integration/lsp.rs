@@ -556,7 +556,7 @@ fn lsp_warns_when_a_prefetch_fails() {
     .unwrap();
     std::fs::write(
         project.join("wado.lock"),
-        "version = 1\ndeps-hash = \"sha256:00\"\n\n[[package]]\nid = \"registry+oci://127.0.0.1:9/acme:demo\"\nversion = \"0.1.0\"\nintegrity = \"sha256:00\"\ndeps = []\n",
+        "[[package]]\nid = \"registry+oci://127.0.0.1:9/acme:demo\"\nversion = \"0.1.0\"\nintegrity = \"sha256:00\"\ndeps = []\n",
     )
     .unwrap();
     let main_path = project.join("main.wado");

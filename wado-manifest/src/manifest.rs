@@ -113,39 +113,6 @@ impl Manifest {
         self.world.get(world_fq).map(|w| w.entry.as_str())
     }
 
-    /// Deterministic `sha256:` hash of `[dependencies]` + `[dev-dependencies]` +
-    /// `[build-dependencies]` for lock staleness. Sources are normalized so equal
-    /// manifests hash equally.
-    #[must_use]
-    pub fn deps_hash(&self) -> String {
-        use sha2::{Digest, Sha256};
-        let mut hasher = Sha256::new();
-        for (label, deps) in [
-            ("deps", &self.dependencies),
-            ("dev", &self.dev_dependencies),
-            ("build", &self.build_dependencies),
-        ] {
-            let mut keys: Vec<&String> = deps.keys().collect();
-            keys.sort();
-            for key in keys {
-                hasher.update(label.as_bytes());
-                hasher.update(b"\0");
-                hasher.update(key.as_bytes());
-                hasher.update(b"\0");
-                hasher.update(source_fingerprint(&deps[key].source).as_bytes());
-                hasher.update(b"\n");
-            }
-        }
-        let digest = hasher.finalize();
-        let mut out = String::with_capacity(7 + 64);
-        out.push_str("sha256:");
-        for byte in digest {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-        }
-        out
-    }
-
     #[must_use]
     pub fn warnings(&self) -> Vec<ManifestWarning> {
         let keys = self
@@ -1068,42 +1035,6 @@ pub fn registry_url<'a>(
     registries.get(alias.unwrap_or("default"))
 }
 
-// Normalized rendering for `deps_hash`: an omitted registry renders as `default`.
-fn source_fingerprint(source: &DependencySource) -> String {
-    match source {
-        DependencySource::Registry {
-            registry,
-            package,
-            version,
-        } => format!(
-            "registry|{}|{package}|{version}",
-            registry.as_deref().unwrap_or("default")
-        ),
-        DependencySource::Git {
-            url,
-            pin,
-            directory,
-        } => {
-            let dir = directory.as_deref().unwrap_or("");
-            match pin {
-                GitPin::Version(v) => format!("git|{url}|version|{v}|dir={dir}"),
-                GitPin::Ref(r) => format!("git|{url}|ref|{r}|dir={dir}"),
-            }
-        }
-        DependencySource::Path {
-            path,
-            publish_source,
-        } => {
-            let pubsrc = publish_source
-                .as_deref()
-                .map(source_fingerprint)
-                .unwrap_or_default();
-            format!("path|{path}|{pubsrc}")
-        }
-        DependencySource::Workspace => "workspace".to_string(),
-    }
-}
-
 // An open coordinate `ns:pkg` (two non-empty, non-reserved segments) is its own
 // registry identity, so `package` may be omitted.
 fn is_open_coordinate(key: &str) -> bool {
@@ -1375,18 +1306,6 @@ version = "0.1.0"
     }
 
     #[test]
-    fn deps_hash_changes_with_git_directory() {
-        let mk = |dir: &str| -> Manifest {
-            format!(
-                "[package]\nnamespace=\"acme\"\nname=\"a\"\nversion=\"0.1.0\"\n\n[dependencies]\n\"org:foo\" = {{ git = \"https://x/r.git\", version = \"^1.0.0\", directory = \"{dir}\" }}\n"
-            )
-            .parse()
-            .unwrap()
-        };
-        assert_ne!(mk("packages/a").deps_hash(), mk("packages/b").deps_hash());
-    }
-
-    #[test]
     fn parse_open_coordinate_registry_dep() {
         let toml = r#"
 [package]
@@ -1438,52 +1357,6 @@ default = "https://wa.dev"
             &warnings[0],
             ManifestWarning::BareDependencyKey { key } if key == "router"
         );
-    }
-
-    #[test]
-    fn deps_hash_normalizes_default_registry() {
-        let implicit = r#"
-[package]
-namespace = "acme"
-name = "app"
-version = "0.1.0"
-
-[registries]
-default = "oci://ghcr.io/acme"
-
-[dependencies]
-"ns:pkg" = { version = "^1.0.0" }
-"#
-        .parse::<Manifest>()
-        .unwrap();
-        let explicit = r#"
-[package]
-namespace = "acme"
-name = "app"
-version = "0.1.0"
-
-[registries]
-default = "oci://ghcr.io/acme"
-
-[dependencies]
-"ns:pkg" = { registry = "default", package = "ns:pkg", version = "^1.0.0" }
-"#
-        .parse::<Manifest>()
-        .unwrap();
-        assert_eq!(implicit.deps_hash(), explicit.deps_hash());
-        assert!(implicit.deps_hash().starts_with("sha256:"));
-    }
-
-    #[test]
-    fn deps_hash_changes_with_version() {
-        let mk = |ver: &str| -> Manifest {
-            format!(
-                "[package]\nnamespace=\"acme\"\nname=\"a\"\nversion=\"0.1.0\"\n\n[registries]\ndefault=\"oci://ghcr.io/acme\"\n\n[dependencies]\n\"ns:pkg\" = {{ version = \"{ver}\" }}\n"
-            )
-            .parse()
-            .unwrap()
-        };
-        assert_ne!(mk("^1.0.0").deps_hash(), mk("^2.0.0").deps_hash());
     }
 
     #[test]

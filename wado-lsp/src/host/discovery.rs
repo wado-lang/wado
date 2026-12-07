@@ -977,8 +977,6 @@ mod tests {
         drop(tmp);
     }
 
-    const LOCK_TEXT: &str = "deps-hash = \"\"\n";
-
     #[test]
     fn a_member_locks_in_its_workspace() {
         let (tmp, member_dir) = workspace_with_member("member");
@@ -988,7 +986,7 @@ mod tests {
     #[test]
     fn a_member_with_a_lock_of_its_own_is_an_error() {
         let (_tmp, member_dir) = workspace_with_member("member");
-        std::fs::write(member_dir.join(LOCK_FILENAME), LOCK_TEXT).unwrap();
+        std::fs::write(member_dir.join(LOCK_FILENAME), "").unwrap();
         let reason = lock_dir(&member_dir, &Disk).unwrap_err();
         assert!(reason.contains("workspace"), "{reason}");
     }
@@ -1292,7 +1290,7 @@ mod tests {
     /// A root lock whose file pins `wado-lang:marl` at `version`.
     fn lock_pinning_marl(version: &str) -> RootLock {
         let text = format!(
-            "deps-hash = \"\"\n\n[[package]]\nid = \"{MARL}\"\nversion = \"{version}\"\n\
+            "[[package]]\nid = \"{MARL}\"\nversion = \"{version}\"\n\
              integrity = \"sha256:{version}\"\ndeps = []\n"
         );
         RootLock::new(None, Ok(Some(text.parse().unwrap())))

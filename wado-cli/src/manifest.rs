@@ -9,7 +9,7 @@ use wado_lsp::host::discovery::{
     resolve_member_manifest, slash_separated, unchecked_lock_dir,
 };
 use wado_manifest::{
-    LOCK_FILENAME, LockFile, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
+    LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
     WorkspaceManifest,
 };
 use wado_path_pattern::PathPattern;
@@ -160,31 +160,6 @@ impl LockScope {
             packages,
             member_locks,
         })
-    }
-
-    /// What the lock's `deps-hash` records: one package's dependency tables,
-    /// or each member's, named by its directory.
-    pub fn deps_hash(&self) -> String {
-        if let [(relative, manifest)] = self.packages.as_slice()
-            && relative.is_empty()
-        {
-            return manifest.deps_hash();
-        }
-        let mut lines = String::new();
-        for (relative, manifest) in &self.packages {
-            lines.push_str(&format!("{relative}\0{}\n", manifest.deps_hash()));
-        }
-        Integrity::of(lines.as_bytes()).to_string()
-    }
-
-    /// A lock for this scope that pins nothing yet.
-    pub fn empty_lock(&self) -> LockFile {
-        LockFile {
-            deps_hash: self.deps_hash(),
-            packages: Vec::new(),
-            build_dependencies: Vec::new(),
-            remotes: Vec::new(),
-        }
     }
 }
 

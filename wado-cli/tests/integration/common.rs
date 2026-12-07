@@ -158,7 +158,7 @@ pub fn lock_registry_component(dir: &Path, name: &str, version: &str, integrity:
     std::fs::write(
         dir.join("wado.lock"),
         format!(
-            "deps-hash = \"\"\n\n[[package]]\nid = \"registry+oci://ghcr.io/acme:{name}\"\n\
+            "[[package]]\nid = \"registry+oci://ghcr.io/acme:{name}\"\n\
              version = \"{version}\"\nintegrity = \"{integrity}\"\ndeps = []\n"
         ),
     )

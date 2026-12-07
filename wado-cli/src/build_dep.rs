@@ -369,8 +369,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path().join(LOCK_FILENAME),
-            "version = 1\ndeps-hash = \"sha256:x\"\n\n\
-             [[build-dependency]]\n\
+            "[[build-dependency]]\n\
              id = \"registry+oci://ghcr.io/wado-lang:gale\"\n\
              version = \"0.0.9\"\n\
              integrity = \"sha256:abc\"\n\
