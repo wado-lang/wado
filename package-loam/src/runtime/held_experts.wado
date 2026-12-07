@@ -3,10 +3,10 @@
 //! Otherwise runs of its layers share pools of fewer slots than their experts,
 //! which each host step fills with the experts the tokens pick.
 
-use { HashMap } from "core:collections";
+use { HashMap, HashSet } from "core:collections";
 use { LoadError, WeightSource } from "./checkpoint.wado";
 use { HostLayer } from "./cpu_experts.wado";
-use { Picked, Pool, Tokens } from "./experts.wado";
+use { Picked, Pool, Tokens, runs_picks } from "./experts.wado";
 use { Backend, One, Quantized } from "./hlo.wado";
 use { Any, Untyped, typed } from "./recorded.wado";
 use { ElementKind, Tensor } from "./tensor.wado";
@@ -235,13 +235,14 @@ impl SharedSlots {
     {
         self.clock += 1;
         let keys: List<i32> = picked.into_iter().map(|e| layer * self.experts + *e).collect();
-        let mut slots = List::<i32>::filled(keys.len(), -1);
+        let mut slots: List<i32> = [];
         for let [i, key] of keys.into_iter().enumerate() {
             self.picked[key] += 1;
-            if let Some(s) = self.held.into_iter().position(|h| h == key) {
+            let s = self.slot_of(layer, picked[i]);
+            if s >= 0 {
                 self.used[s] = self.clock;
-                slots[i] = s;
             }
+            slots.push(s);
         }
         let mut placed: List<[i32, bool]> = [];
         let mut filled = 0;
@@ -257,6 +258,12 @@ impl SharedSlots {
             placed.push([s, true]);
         }
         return placed;
+    }
+
+    /// The slot holding `expert` of the run's layer `layer`, or -1.
+    fn slot_of(&self, layer: i32, expert: i32) -> i32 {
+        let key = layer * self.experts + expert;
+        return self.held.into_iter().position(|h| h == key).unwrap_or(-1);
     }
 
     /// The slots no expert holds yet.
@@ -447,6 +454,8 @@ pub struct HeldExperts {
     recording: bool,
     fetches: List<Fetch>,
     step_fills: i32,
+    /// The layers whose host steps answered without reading their picks.
+    unread: HashSet<HostLayer>,
 }
 
 /// The order in which a shared pool's experts give way.
@@ -485,12 +494,13 @@ impl HeldExperts {
             recording: false,
             fetches: [],
             step_fills: STEP_FILLS,
+            unread: HashSet::new(),
         };
     }
 
     /// Fills at most `most` slots a layer in a step of one token, on a
     /// backend that computes misses from experts the host holds whole. Where
-    /// workers hold them, such a step fills none.
+    /// workers hold them, such a step fills only the slots no expert holds.
     pub fn limit_step_fills(&mut self, most: i32) {
         self.step_fills = most;
     }
@@ -578,17 +588,40 @@ impl HeldExperts {
         read: &List<Any<G>>,
         weights: &mut List<Any<G>>,
     ) -> List<Any<G>> with _ {
+        self.settled(g);
         let Some([r, layer]) = self.of_step.get(step) else {
             panic(`no shared pool's experts are fetched at host step ${step}`);
         };
         let shared = &mut self.runs[r];
         let layout = &self.layouts[shared.layout];
         let experts = layout.experts;
-        let on_host = g.experts_on_host(&layout.quantized);
+        let read_picks = typed::<G, i64, [Tokens, Picked]>(g, &read[0]);
+        let extents = g.extents_of(&read_picks);
+        let tokens = extents[0];
+        let by_picks = runs_picks(tokens * extents[1], experts);
+        let mut on_host = g.experts_on_host(&layout.quantized);
         // The host computes an expert only in a step of one token, so a longer
         // step reads its picks alone, not the rows the host would read too.
-        let read_picks = typed::<G, i64, [Tokens, Picked]>(g, &read[0]);
-        let host_may_compute = g.extents_of(&read_picks)[0] == 1 && on_host matches { Some(_) };
+        let host_may_compute = tokens == 1 && on_host matches { Some(_) };
+        // Workers' pools fill only slots no expert holds, so once every slot
+        // holds one, which slot holds each expert stays: the step answers
+        // without reading its picks, which the backend reads once it has
+        // queued the products, for `settled` to count.
+        if host_may_compute
+            && by_picks
+            && !self.recording
+            && shared.slots.empty() == 0
+            && let Some(host) = &mut on_host
+            && !host.holds_whole() {
+            let host_layer = g.host_layer(&weights[layout.weights[shared.run.first][0]], step);
+            host.unread(host_layer);
+            self.unread.insert(host_layer);
+            let slot_of: List<i64> = (0..<experts)
+                .into_iter()
+                .map(|e| shared.slots.slot_of(layer - shared.run.first, e) as i64)
+                .collect();
+            return slots_and_order(g, slot_of, [], experts, true);
+        }
         g.reading(if host_may_compute { read } else { &[read[0]] });
         let picks = g.download(&read_picks);
         let mut order: List<i64> = [];
@@ -642,26 +675,58 @@ impl HeldExperts {
                 weights[layout.weights[l][w]] = pool;
             }
         }
-        return slots_and_order(g, slot_of, order, experts);
+        return slots_and_order(g, slot_of, order, experts, by_picks);
+    }
+
+    /// Counts the picks of the host steps that answered without reading
+    /// them, as the backend read them since.
+    pub fn settled<affine G: Backend>(&mut self, g: &mut G) with _ {
+        if self.unread.is_empty() {
+            return;
+        }
+        // A backend holds one store, which each layout it computes for answers.
+        for let layout of 0..<self.layouts.len() {
+            let Some(host) = g.experts_on_host(&self.layouts[layout].quantized) else {
+                continue;
+            };
+            for let [host_layer, picks] of host.taken_seen(|l| self.unread.contains(l)) {
+                let Some([r, layer]) = self.of_step.get(host_layer.step) else {
+                    unreachable();
+                };
+                let shared = &mut self.runs[r];
+                let picked: List<i32> = picks.into_iter().map(|e| e as i32).collect();
+                let slot_bytes = self.layouts[shared.layout].slot_bytes();
+                for let placed of shared.slots.placed(layer - shared.run.first, &picked, |_| unreachable(), 0) {
+                    self.counts.counted(placed, slot_bytes);
+                }
+            }
+            return;
+        }
     }
 }
 
-/// What a host step answers: each of the `experts`' slot, the picked ones in
-/// `order` padded to them all, and how many were picked.
+/// What a host step answers: each of the `experts`' slot, and, unless the
+/// mixture runs `by_picks`, the picked ones in `order` padded to them all, and
+/// how many were picked.
 fn slots_and_order<affine G: Backend>(
     g: &mut G,
     slot_of: List<i64>,
     order: List<i64>,
     experts: i32,
+    by_picks: bool,
 ) -> List<Any<G>> with _ {
+    let column: List<i32> = [experts, 1];
+    let slots = uploaded(g, Tensor::<i64, [Pool, One]> { data: slot_of, extents: column });
+    if by_picks {
+        return [slots];
+    }
     let count = order.len();
     let mut padded = order;
     while padded.len() < experts {
         padded.push(0);
     }
-    let column: List<i32> = [experts, 1];
     return [
-        uploaded(g, Tensor::<i64, [Pool, One]> { data: slot_of, extents: column }),
+        slots,
         uploaded(g, Tensor::<i64, [Pool, One]> { data: padded, extents: column }),
         uploaded(g, Tensor::<i64, []> {
             data: [count as i64],

@@ -86,6 +86,7 @@ use {
     GpuProgrammableStage,
     GpuLayoutMode,
     GpuMapMode,
+    MapAsyncError,
     GpuErrorFilter,
     GpuIndex32,
     GpuSize32,
@@ -291,6 +292,27 @@ global PROFILED_DISPATCHES: i32 = 2048;
 affine struct Recording {
     encoder: GpuCommandEncoder,
     pass: GpuComputePassEncoder,
+}
+
+/// The buffer read backs copy into, which the backend holds so that a queued
+/// read's map may borrow it, and keeps for the next read back.
+affine struct Readback {
+    buffer: GpuBuffer,
+    bytes: i64,
+}
+
+/// A read back whose copies into the backend's `readback` are submitted: the
+/// views, the halves each holds, its elements, where in the buffer's first
+/// `bytes` each one's start, and the buffer's map; or, where nothing is left
+/// to copy, no map and the values `ready`.
+internal affine struct QueuedRead {
+    views: List<DeviceTensor>,
+    packed: List<Option<Packed>>,
+    counts: List<i32>,
+    starts: List<i32>,
+    mapped: Option<AsyncCall<Result<(), MapAsyncError>>>,
+    bytes: i32,
+    ready: List<[DeviceTensor, List<f32>]>,
 }
 
 /// The buffer the pass's dispatches read their parameters from, each at a
@@ -600,6 +622,9 @@ pub affine struct WebGpuBackend {
     /// Whether the device grants `timestamp-query`, which `profile` needs.
     timestamps: bool,
     profiler: Option<Profiler>,
+    readback: Option<Readback>,
+    /// Whether a queued read back's map holds `readback`.
+    mapping: bool,
     read_backs: i32,
     /// What the last read back read, each view's values, until a command or a
     /// write may change them: a host step reads its operands in one wait, and
@@ -639,6 +664,12 @@ global MAX_GROUPS: i32 = 65535;
 
 /// The bytes one write to the device copies at most.
 global WRITE_BYTES: i32 = 16_777_216;
+
+/// What a read back's buffer grows by, so that a read a little longer than
+/// the last takes the same buffer. Device limits come in whole mebibytes, so
+/// the buffer stays within one the read itself meets, which a power of two
+/// may pass.
+global READBACK_GRAIN: i64 = 1_048_576;
 
 /// The words one buffer of dispatch parameters holds.
 global PARAMETER_WORDS: i32 = 65536;
@@ -798,6 +829,8 @@ impl WebGpuBackend {
             f16: shader_f16,
             timestamps,
             profiler: null,
+            readback: null,
+            mapping: false,
             read_backs: 0,
             read: [],
             dispatches: 0,
@@ -817,8 +850,14 @@ impl WebGpuBackend {
     pub fn spread_experts(&mut self) with Worker {
         let workers = available_parallelism() / 2;
         if workers > 1 {
-            self.experts_on_host.spread(workers);
+            self.spread_experts_over(workers);
         }
+    }
+
+    /// Computes the experts the pools lack on `workers` workers, as
+    /// [`Self::spread_experts`] does on as many as suit the host.
+    pub fn spread_experts_over(&mut self, workers: i32) with Worker {
+        self.experts_on_host.spread(workers);
     }
 
     /// The device's storage buffer offset alignment, in f32 elements: where a
@@ -1341,7 +1380,7 @@ impl WebGpuBackend {
             for let i of at..<end {
                 words[i - at] = word(i);
             }
-            self.written_bytes(slot, at * 4, &words.cast::<u8>());
+            self.written_bytes(slot, 4 * at as i64, &words.cast::<u8>());
         }
     }
 
@@ -1349,7 +1388,7 @@ impl WebGpuBackend {
     /// four to a word, little-endian, the last word padded with zeros. The
     /// host copies the whole of what it is lent, so a write past `WRITE_BYTES`
     /// is lent a piece at a time.
-    internal fn write_linear(&self, slot: i32, from: i32, bytes: &LinearArray<u8>) with (GpuQueue, GpuBuffer)
+    internal fn write_linear(&self, slot: i32, from: i64, bytes: &LinearArray<u8>) with (GpuQueue, GpuBuffer)
         contract from % 4 == 0
     {
         if bytes.len() <= WRITE_BYTES && bytes.len() % 4 == 0 {
@@ -1360,11 +1399,11 @@ impl WebGpuBackend {
             let size = i32::min(WRITE_BYTES, bytes.len() - at);
             let mut piece = LinearArray::<u8>::filled(4 * size.div_ceil(4), 0);
             piece.copy_from(0, bytes, at, size);
-            self.written_bytes(slot, from + at, &piece);
+            self.written_bytes(slot, from + at as i64, &piece);
         }
     }
 
-    fn written_bytes(&self, slot: i32, from: i32, bytes: &LinearArray<u8>) with (GpuQueue, GpuBuffer) {
+    fn written_bytes(&self, slot: i32, from: i64, bytes: &LinearArray<u8>) with (GpuQueue, GpuBuffer) {
         if self.queue.write_buffer_with_copy(self.buffer(slot), from as u64 as GpuSize64, bytes, null, null).is_err() {
             panic("loam: a host tensor did not write to the device");
         }
@@ -1532,9 +1571,9 @@ impl WebGpuBackend {
         match pool.packed {
             Some(_::U8) => {
                 assert width % 4 == 0, "a slot of bytes fills whole words";
-                self.write_linear(pool.slot, start, row.bytes());
+                self.write_linear(pool.slot, start as i64, row.bytes());
             },
-            Some(_::F16 | _::BF16) => self.write_linear(pool.slot, 2 * start, row.bytes()),
+            Some(_::F16 | _::BF16) => self.write_linear(pool.slot, 2 * start as i64, row.bytes()),
             null => self.write_values(pool.slot, start, row),
         }
     }
@@ -1545,7 +1584,7 @@ impl WebGpuBackend {
         let per_write = WRITE_BYTES / 4;
         for let mut at = 0; at < row.count(); at += per_write {
             let end = i32::min(at + per_write, row.count());
-            self.written_bytes(slot, 4 * (from + at), &row.f32_bits(at, end));
+            self.written_bytes(slot, 4 * (from + at) as i64, &row.f32_bits(at, end));
         }
     }
 
@@ -1641,13 +1680,21 @@ impl WebGpuBackend {
         t: &DeviceTensor,
     ) -> List<f32> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         self.taping = null;
-        for let [view, values] of &self.read {
-            if view == t {
-                return *values;
-            }
+        if let Some(values) = self.kept_read(t) {
+            return values;
         }
         self.read_together(&[*t]);
         return self.read[0].1;
+    }
+
+    /// `t`'s values, where a read back since the last command or write read it.
+    fn kept_read(&self, t: &DeviceTensor) -> Option<List<f32>> {
+        for let [view, values] of &self.read {
+            if view == t {
+                return Option::Some(*values);
+            }
+        }
+        return null;
     }
 
     /// Reads `ts` back in one wait, and keeps each view's values in `read`
@@ -1656,60 +1703,160 @@ impl WebGpuBackend {
         &mut self,
         ts: &List<DeviceTensor>,
     ) with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let queued = self.read_queued(ts);
+        self.read_waited(queued);
+    }
+
+    /// [`Self::read_together`] begun: everything recorded submitted, then the
+    /// copies of `ts` into a buffer to map. The commands recorded after it run
+    /// while [`Self::read_waited`] waits only for those before, and must write
+    /// none of `ts`: their values are kept in `read` after those commands.
+    /// Views read since the last command are answered as read, with no copy.
+    internal fn read_queued(
+        &mut self,
+        ts: &List<DeviceTensor>,
+    ) -> QueuedRead with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder)
+        contract !self.mapping, "the read back queued before is waited for first: its map holds `readback`"
+    {
         self.taping = null;
+        let mut kept: List<[DeviceTensor, List<f32>]> = [];
+        for let t of *ts {
+            if let Some(values) = self.kept_read(&t) {
+                kept.push([t, values]);
+            }
+        }
+        if kept.len() == ts.len() {
+            return QueuedRead { views: *ts, packed: [], counts: [], starts: [], mapped: null, bytes: 0, ready: kept };
+        }
         // A copy to make a view whole is a command, which empties `read`, so
-        // every copy is made before anything is read.
-        let wholes: List<DeviceTensor> = (*ts).into_iter().map(|t| self.materialized(&t)).collect();
+        // every copy is made before anything is read. Contiguous halves are
+        // read as stored, and widened here.
+        let wholes: List<DeviceTensor> = (*ts)
+            .into_iter()
+            .map(|t| if is_contiguous(&t) && t.packed matches { null | Some(_::F16) | Some(_::BF16) } {
+                t;
+            } else {
+                self.materialized(&t);
+            })
+            .collect();
         self.flush();
         let counts: List<i32> = (*ts).into_iter().map(|t| element_count(&t.extents)).collect();
-        let total = counts.into_iter().fold(0, |n, c| n + c);
-        let mut read: List<[DeviceTensor, List<f32>]> = [];
-        if total == 0 {
-            for let t of *ts {
-                read.push([t, []]);
-            }
-            self.read = read;
-            return;
+        let mut queued = QueuedRead {
+            views: *ts,
+            packed: wholes.into_iter().map(|w| w.packed).collect(),
+            counts,
+            starts: [],
+            mapped: null,
+            bytes: 0,
+            ready: [],
+        };
+        if counts.into_iter().all(|c| c == 0) {
+            queued.ready = (*ts).into_iter().map(|t| [t, []] as [DeviceTensor, List<f32>]).collect();
+            return queued;
         }
         self.read_backs += 1;
-        let readback = self.device.create_buffer(GpuBufferDescriptor {
-            size: byte_size(total),
-            usage: GpuBufferUsage::MapRead | GpuBufferUsage::CopyDst,
-            mapped_at_creation: null,
-            label: null,
-        });
-        let encoder = self.device.create_command_encoder(Option::Some(GpuCommandEncoderDescriptor { label: null }));
+        // Each view's bytes as stored: from the word its first element is in,
+        // `skips[i]` bytes before it, to the word its last is in.
+        let mut firsts: List<i64> = [];
+        let mut starts: List<i32> = [];
+        let mut skips: List<i32> = [];
+        let mut sizes: List<i32> = [];
         let mut at = 0;
+        for let [i, whole] of wholes.into_iter().enumerate() {
+            let width = if whole.packed matches { null } { 4 } else { 2 };
+            let first = width as i64 * whole.offset as i64;
+            let skip = (first % 4) as i32;
+            firsts.push(first);
+            starts.push(at);
+            skips.push(skip);
+            sizes.push((skip + width * counts[i]).div_ceil(4) * 4);
+            at += sizes[i];
+        }
+        let Readback { buffer: readback, bytes: held } = match self.readback.take() {
+            Some(r) && r.bytes >= at as i64 => r,
+            _ => {
+                let bytes = (at as i64).div_ceil(READBACK_GRAIN) * READBACK_GRAIN;
+                Readback {
+                    buffer: self.device.create_buffer(GpuBufferDescriptor {
+                        size: bytes as u64 as GpuSize64,
+                        usage: GpuBufferUsage::MapRead | GpuBufferUsage::CopyDst,
+                        mapped_at_creation: null,
+                        label: null,
+                    }),
+                    bytes,
+                };
+            },
+        };
+        let encoder = self.device.create_command_encoder(Option::Some(GpuCommandEncoderDescriptor { label: null }));
         for let [i, whole] of wholes.into_iter().enumerate() {
             if counts[i] > 0 {
                 encoder.copy_buffer_to_buffer(
                     self.buffer(whole.slot),
-                    Option::Some(bytes_of(whole.offset)),
+                    Option::Some((firsts[i] - skips[i] as i64) as u64 as GpuSize64),
                     &readback,
-                    Option::Some(bytes_of(at)),
-                    Option::Some(byte_size(counts[i])),
+                    Option::Some(starts[i] as u64 as GpuSize64),
+                    Option::Some(sizes[i] as u64 as GpuSize64),
                 );
             }
-            at += counts[i];
         }
         let commands = encoder.finish(Option::Some(GpuCommandBufferDescriptor { label: null }));
         self.queue.submit([&commands]);
-        // The map resolves once the copy's submission has finished, and with
-        // it every one before it.
-        let mapped = readback.map_async(GpuMapMode::Read, null, null);
+        queued.starts = (0..<starts.len()).into_iter().map(|i| starts[i] + skips[i]).collect();
+        queued.bytes = at;
+        self.readback = Option::Some(Readback { buffer: readback, bytes: held });
+        // Asked now, the map waits for the copies' submission alone, not for
+        // what is submitted while it waits.
+        let Some(r) = &self.readback else {
+            unreachable();
+        };
+        queued.mapped = Option::Some(r.buffer.map_async(GpuMapMode::Read, null, Option::Some(at as u64 as GpuSize64)));
+        self.mapping = true;
+        return queued;
+    }
+
+    /// The values `queued` read, once the commands before its copies have run,
+    /// kept in `read` as [`Self::read_together`] keeps them.
+    internal fn read_waited(&mut self, queued: QueuedRead) with (GpuDevice, GpuQueue, GpuBuffer) {
+        let QueuedRead { views, packed: halves, counts, starts, mapped, bytes: at, ready } = queued;
+        let Some(mapped) = mapped else {
+            self.read = ready;
+            return;
+        };
+        let mut read: List<[DeviceTensor, List<f32>]> = [];
         self.checked();
         if mapped.wait().is_err() {
             panic("loam: a device buffer did not map for reading");
         }
-        let Ok(bytes) = readback.get_mapped_range_get_with_copy(null, null) else {
+        let Some(r) = &self.readback else {
+            unreachable();
+        };
+        let Ok(bytes) = r.buffer.get_mapped_range_get_with_copy(null, Option::Some(at as u64 as GpuSize64)) else {
             panic("loam: a mapped device buffer gave no bytes");
         };
+        if r.buffer.unmap().is_err() {
+            panic("loam: a read back's buffer did not unmap");
+        }
+        self.mapping = false;
         self.submit_at = 1;
-        let values = List::<f32>::from_le_bytes(bytes as ByteList);
-        let mut from = 0;
-        for let [i, t] of (*ts).into_iter().enumerate() {
-            read.push([t, values[from..<from + counts[i]].to_list()]);
-            from += counts[i];
+        let stored = LinearArray::<u8>::of_bytes(bytes as ByteList, 0, at);
+        for let [i, t] of views.into_iter().enumerate() {
+            let from = starts[i];
+            let values = match halves[i] {
+                null => stored.to_list_of::<f32>(from, from + 4 * counts[i]),
+                Some(packed) => {
+                    let mut widened = List::<f32>::with_capacity(counts[i]);
+                    for let e of 0..<counts[i] {
+                        let bits = stored.load_at::<u16>(from + 2 * e);
+                        widened.push(match packed {
+                            _::F16 => f16::from_bits(bits) as f32,
+                            _::BF16 => bf16::from_bits(bits) as f32,
+                            _::U8 => unreachable(),
+                        });
+                    }
+                    widened;
+                },
+            };
+            read.push([t, values]);
         }
         self.read = read;
     }
@@ -2090,8 +2237,7 @@ impl WebGpuBackend {
         let total = packed_count(operands);
         if total > self.max_binding {
             return null;
-        }
-        // Each operand is copied to its own place in one buffer, in order.
+        }  // Each operand is copied to its own place in one buffer, in order.
         let pack = self.allocated(total, false);
         let mut views: List<DeviceTensor> = [];
         let mut at = 0;
@@ -3500,10 +3646,11 @@ impl WebGpuBackend {
                 all.push(p);
                 Option::Some(SlotsFrom::Picks);
             },
-            Some(Slots(slots)) => {
-                assert slots.len() == m, "a slot for each row";
+            Some(Mapped([p, slots])) => {
+                assert p.extents == [m], "a pick for each row";
+                all.push(p);
                 tail = slots.into_iter().map(|s| s as u32).collect();
-                Option::Some(SlotsFrom::Parameters);
+                Option::Some(SlotsFrom::Mapped);
             },
             null => {
                 slotted = [];
@@ -3862,18 +4009,18 @@ impl ExpertPool {
     }
 }
 
-/// The slot of a pool that holds each row's expert: one the host knows, or -1
-/// for an expert the host computes itself, or the one each pick on the device
-/// holds, a `[M]` view.
+/// The slot of a pool that holds each row's expert, from a `[M]` view of the
+/// picks on the device: the pick itself, or its expert's slot of every
+/// expert's, -1 where none holds it.
 internal variant ExpertRows {
-    Slots(List<i32>),
     Picks(DeviceTensor),
+    Mapped([DeviceTensor, List<i64>]),
 }
 
 /// What a quantized product's shader reads a row's slot from.
 enum SlotsFrom {
-    Parameters,
     Picks,
+    Mapped,
 }
 
 /// Every slot of `pool`, each slot's elements laid flat as `extents`
@@ -5125,12 +5272,12 @@ fn quantized_chunk(block: i32) -> i32 {
 /// `N`, the blocks, the bytes of a block, then the views of the input
 /// `[M, K]`, the packed weight, the scales, any zero points and the epilogue's
 /// operands over `[M, N]`, or `[M, N / 2]` where `paired`, then any picks',
-/// then any rows' slots.
+/// then any experts' slots.
 fn quantized_product_shader(op: &Expr, bindings: &List<i32>, shape: &QuantizedShape, words: &List<Words>) -> String {
     let QuantizedShape { bits, block, zero_points, half, rows, aligned, paired, padded, staged, slotted, slots_from } = *shape;
     let picked = !slotted.is_empty();
     assert picked == slots_from matches { Some(_) }, "a slotted view reads each row's slot";
-    let operands = if slots_from matches { Some(_::Picks) } { bindings.len() - 1 } else { bindings.len() };
+    let operands = if picked { bindings.len() - 1 } else { bindings.len() };
     let slotted_at = |i: i32| picked && slotted[i];
     // Each view's parameters: its offset, then a stride for each axis.
     let mut at: List<i32> = [];
@@ -5291,9 +5438,10 @@ ${rounded_sums(true)}            }
         ];
     };
     let writes = `lane < rows && n < p[4]${if paired { " && n % 2u == 0u" } else { "" }}`;
+    let pick = || `u32(${view_load_wgsl(bindings[operands], at[operands], &(["m0"] as List<String>))})`;
     let slot_of_row = match slots_from {
-        Some(_::Picks) => `u32(${view_load_wgsl(bindings[operands], at[operands], &(["m0"] as List<String>))})`,
-        Some(_::Parameters) => `p[${next}u + m0]`,
+        Some(_::Picks) => pick(),
+        Some(_::Mapped) => `p[${next}u + ${pick()}]`,
         null => "",
     };
     // A row's slot is the workgroup's, so the whole workgroup leaves alike.

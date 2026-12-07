@@ -6,6 +6,7 @@
 
 use { println, Stdout } from "core:cli";
 use { Responder } from "core:message";
+use { Worker } from "core:worker";
 use {
     Webgpu,
     Gpu,
@@ -27,6 +28,7 @@ use {
 } from "wasi:webgpu";
 use {
     Any,
+    ExpertCounts,
     Backend,
     Binary,
     Comparison,
@@ -89,7 +91,7 @@ use merged from "../models/tiny-gpt2/merged/model.onnx"
         },
     };
 
-export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuQuerySet, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
+export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder, GpuQuerySet, GpuSupportedFeatures, GpuSupportedLimits, RecordOptionGpuSize64) {
     let Some(mut gpu) = WebGpuBackend::new() else {
         println("no WebGPU adapter");
         return;
@@ -266,6 +268,25 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     });
     assert gpu.read_backs() == reads_before_halves, "a slot of a pool of halves is a view";
     assert gpu.download(&half_slot).data == [0.25, 7.0] as List<f16>;
+    // Halves read back as they are stored, from whatever word they start in,
+    // in one wait with the views beside them.
+    let odd_half: Placed<f16, [Rows, Pair]> = gpu.slice(&half_pool, [1, 1], [2, 2], [1, 1]);
+    let [dispatches_before_read, reads_before_together] = [
+        gpu.dispatches(),
+        gpu.read_backs(),
+    ];
+    let half_views: List<Any<WebGpuBackend>> = [
+        Any::F16(gpu.relabeled::<f16, [Rows, Pair], Untyped>(&odd_half)),
+        Any::F16(gpu.relabeled::<f16, [Slots, Pair], Untyped>(&half_slot)),
+    ];
+    gpu.reading(&half_views);
+    assert gpu.dispatches() == dispatches_before_read, "halves read back as they are stored";
+    assert gpu.download(&odd_half).data == [7.0] as List<f16>;
+    assert gpu.download(&half_slot).data == [0.25, 7.0] as List<f16>;
+    assert gpu.read_backs() == reads_before_together + 1, "views read together are read in one wait";
+    gpu.reading(&half_views);
+    assert gpu.read_backs() == reads_before_together + 1, "views read since the last command are read once";
+    assert gpu.download(&odd_half).data == [7.0] as List<f16>;
 
     // Picks a kernel ranked, joined as a router joins each of its picks, stay
     // on the device: the indices it holds as f32s join as f32s do.
@@ -415,22 +436,23 @@ export fn run() with (Stdout, Responder, Webgpu, Gpu, GpuAdapter, GpuDevice, Gpu
     assert gpu.download(&typed::<WebGpuBackend, u8, Untyped>(&gpu, &written_bytes)).data[0..<4].to_list() == [
         4, 3, 2, 1,
     ] as List<u8>;
+    // Workers hold the experts' rows, so a step fills only the slots no expert
+    // holds: once every one does, a step of one token answers its slots
+    // without reading its picks, which the backend reads once the products
+    // are queued. The last run loops a step of one token over full pools.
+    let mut stacked = cases::STACKED_RUNS;
+    stacked.push([1, 2]);
+    let Some(mut spread) = WebGpuBackend::new() else {
+        unreachable();
+    };
+    spread.spread_experts_over(2);
     for let stacking of cases::STACKINGS {
-        let [resident, _] = cases::stacked_runs(cpu, 8, stacking, cases::STACKED_RUNS);
-        let [runs, counts] = cases::stacked_runs(&mut gpu, 5, stacking, cases::STACKED_RUNS);
-        assert counts.hosted > 0, "a step of one token computes on the host the experts the pools lack";
-        for let [k, ran] of runs.into_iter().enumerate() {
-            let fetched = typed::<WebGpuBackend, f32, Untyped>(&gpu, &ran);
-            // Only a step of one token leaves experts to the host, whose
-            // 8-bit activations the harness holds to a bound of their own.
-            let kind = if cases::STACKED_RUNS[k].0 == 1 { "hosted" } else { "fetched" };
-            println(
-                `experts ${kind} ${stacking}, run ${k} ${apart(&mut gpu, &fetched, &typed::<Cpu, f32, Untyped>(
-                    cpu,
-                    &resident[k],
-                ))}`,
-            );
-        }
+        let [resident, _] = cases::stacked_runs(cpu, 8, stacking, stacked);
+        let whole = stacked_apart(&mut gpu, cpu, "", stacking, &stacked, &resident);
+        assert whole.hosted > 0, "a step of one token computes on the host the experts the pools lack";
+        let shared = stacked_apart(&mut spread, cpu, " by workers", stacking, &stacked, &resident);
+        assert shared.picked == whole.picked, "a pick read after its step answered is counted all the same";
+        assert shared.hosted > 0, "workers compute the experts the pools lack";
     }
 
     // A quantized product computes what follows it in its own dispatch.
@@ -1132,6 +1154,28 @@ fn apart<E: Element, Axes>(
     want: &CpuTensor<E, Axes>,
 ) -> f32 with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
     return apart_from(gpu, got, &want.value().converted::<f32>());
+}
+
+/// `cases::stacked_runs` of `runs` on `gpu` within 5 experts, a line for how
+/// far each run sits from `resident`'s, and how the host steps held the
+/// experts. Only a step of one token leaves experts to the host, whose 8-bit
+/// activations the harness holds to a bound of their own.
+fn stacked_apart(
+    gpu: &mut WebGpuBackend,
+    cpu: &mut Cpu,
+    by: String,
+    stacking: cases::Stacking,
+    runs: &List<[i32, i64]>,
+    resident: &List<Any<Cpu>>,
+) -> ExpertCounts with (Stdout, Responder, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    let [ran, counts] = cases::stacked_runs(gpu, 5, stacking, *runs);
+    for let [k, result] of ran.into_iter().enumerate() {
+        let fetched = typed::<WebGpuBackend, f32, Untyped>(gpu, &result);
+        let want = typed::<Cpu, f32, Untyped>(cpu, &resident[k]);
+        let kind = if runs[k].0 == 1 { "hosted" } else { "fetched" };
+        println(`experts ${kind}${by} ${stacking}, run ${k} ${apart(gpu, &fetched, &want)}`);
+    }
+    return counts;
 }
 
 /// How far `got` sits from `want`, NaN where their extents differ.

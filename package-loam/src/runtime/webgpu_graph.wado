@@ -955,8 +955,15 @@ impl Graph for WebGpuBackend {
 
 /// Each token's row through its picks, the picks' two products each in one
 /// dispatch whose rows read their experts where the pools hold them, then
-/// the picks summed: the decomposition's `by_picks`. `None` where a product
-/// does not bind.
+/// the picks summed: the decomposition's `by_picks`.
+///
+/// Every token's sum comes out whole, from four conditions. The host computes
+/// only in a step of one token of experts `computes_on_host` accepts, which is
+/// what `HeldExperts::fetched` asks. Only such a step leaves a pick without a
+/// slot. A product may not bind. The decomposition reads every pick's slot.
+/// So where the host computes, it takes every pick of a token whose products
+/// do not bind; elsewhere every pick has a slot, and such a token answers
+/// `None` for the decomposition to run.
 fn by_picks<E: Float>(
     g: &mut WebGpuBackend,
     rows: &Placed<f32, [Picked, Hidden]>,
@@ -968,45 +975,45 @@ fn by_picks<E: Float>(
     let slots = g.host(&held.slots).data;
     let k = experts.k;
     let tokens = g.extents_of(rows)[0];
-    // Where each expert is in its own slot, a product reads its pick on the
-    // device, so the host reads none back.
-    let own = (0..<slots.len()).into_iter().all(|e| slots[e] == e as i64);
-    let picks: List<i64> = if own { [] } else { g.host(&routing.picks).data };
-    let slot_of = |pick: i32| slots[picks[pick] as i32] as i32;
-    let device_picks = g.device_view(&routing.picks);
-    let rows_of = |t: i32| -> ExpertRows {
-        if !own {
-            return ExpertRows::Slots((0..<k).into_iter().map(|j| slot_of(t * k + j)).collect());
-        }
-        return ExpertRows::Picks(DeviceTensor {
-            ..device_picks,
-            offset: device_picks.offset + t * device_picks.strides[0],
-            extents: [k],
-            strides: [device_picks.strides[1]],
-        });
-    };
-    let on_host = !own && (0..<tokens * k).into_iter().any(|pick| slot_of(pick) < 0);
-    // What the host reads is read back before the device's products are
-    // queued, so that the host computes its picks while the device runs them.
-    let mut host_rows: List<f32> = [];
-    let mut host_weights: List<f32> = [];
-    if on_host {
-        host_rows = g.host(rows).data;
-        host_weights = g.host(&routing.weights).data;
-    }
-    let x = g.device_view(rows);
-    let weights = g.device_view(&routing.weights);
+    // Where each expert is in its own slot, a product reads its pick as its
+    // slot; otherwise its expert's slot in `held.slots`, among its parameters.
     let [up, down] = [
         expert_pool(g, &ffn.0),
         expert_pool(g, &ffn.1),
     ];
+    // `up`'s packed weight is the layer's first pool, as `HeldExperts` hands
+    // `host_layer`.
+    let layer = HostLayer { pool: up.packed.slot, step: experts.step };
+    let own = (0..<slots.len()).into_iter().all(|e| slots[e] == e as i64);
+    let device_picks = g.device_view(&routing.picks);
+    let rows_of = |t: i32| -> ExpertRows {
+        let token_picks = DeviceTensor {
+            ..device_picks,
+            offset: device_picks.offset + t * device_picks.strides[0],
+            extents: [k],
+            strides: [device_picks.strides[1]],
+        };
+        return if own { ExpertRows::Picks(token_picks) } else { ExpertRows::Mapped([token_picks, slots]) };
+    };
+    let x = g.device_view(rows);
+    let weights = g.device_view(&routing.weights);
+    // Where an expert has no slot, the host computes the picks of it, which
+    // the device's products leave zero; and the host step may have left the
+    // picks for this to read. The host computes only in a step of one token,
+    // and only experts it holds, as `HeldExperts::fetched` asks; any other
+    // step fills a slot for every pick, so the decomposition runs it where
+    // the products do not bind. What the host reads is copied out before the
+    // products are queued, so that it waits for the routing alone.
+    let on_host = tokens == 1 && computes_on_host(&experts.quantized) && slots.into_iter().any(|s| s < 0);
+    let queued = if on_host || g.experts_on_host.awaits(layer) {
+        Option::Some(g.read_queued(&[device_picks, x, weights]));
+    } else {
+        null;
+    };
+    let hidden = x.extents[1];
     let mut totals: List<Option<DeviceTensor>> = [];
     for let t of 0..<tokens {
         let at = rows_of(t);
-        if at matches { Slots(s) && s.into_iter().all(|slot| slot < 0) } {
-            totals.push(null);
-            continue;
-        }
         // The token's row, once for each of its picks.
         let row = DeviceTensor {
             ..x,
@@ -1014,46 +1021,48 @@ fn by_picks<E: Float>(
             extents: [k, x.extents[1]],
             strides: [0, x.strides[1]],
         };
-        let Some(inner) = g.gated_up(&row, &up, &at, experts) else {
-            assert !on_host, "the host's picks have no slot to fall back on";
-            return null;
-        };
         let picked_weights = DeviceTensor {
             ..weights,
             offset: weights.offset + t * weights.strides[0],
             extents: [k, 1],
             strides: [weights.strides[1], 0],
         };
-        let Some(weighed) = g.weighed_down(&inner, &down, &at, &picked_weights, &experts.quantized) else {
-            assert !on_host, "the host's picks have no slot to fall back on";
-            return null;
+        let total = match g.gated_up(&row, &up, &at, experts) {
+            Some(inner) => match g.weighed_down(&inner, &down, &at, &picked_weights, &experts.quantized) {
+                Some(weighed) => g.reduced(&weighed, &[0], &operand(0).row_sum(null)),
+                null => null,
+            },
+            null => null,
         };
-        let Some(total) = g.reduced(&weighed, &[0], &operand(0).row_sum(null)) else {
-            assert !on_host, "the host's picks have no slot to fall back on";
-            return null;
-        };
-        totals.push(Option::Some(total));
+        totals.push(total);
     }
-    if on_host {
-        g.flush();
+    let Some(queued) = queued else {
+        return mixed_tokens(g, totals);
+    };
+    g.flush();
+    g.read_waited(queued);
+    let picks = g.host(&routing.picks).data;
+    let host_rows = g.host(rows).data;
+    let host_weights = g.host(&routing.weights).data;
+    // The picks the host computes, each by its place among the tokens': those
+    // without a slot, and every one of a token whose products did not bind,
+    // which the decomposition cannot run for want of their slots.
+    let mut computed_picks: List<i32> = [];
+    let mut picked_rows: List<List<f32>> = [];
+    let mut chosen: List<i32> = [];
+    for let pick of 0..<tokens * k {
+        let expert = picks[pick] as i32;
+        let t = pick / k;
+        if (slots[expert] < 0 || totals[t] matches { null }) && host_weights[pick] > 0.0 {
+            computed_picks.push(pick);
+            picked_rows.push(host_rows[t * hidden..<(t + 1) * hidden].to_list());
+            chosen.push(expert);
+        }
+    }
+    g.experts_on_host.seen(layer, &picks);
+    if !computed_picks.is_empty() {
         let up_at = ProjectionNode::of(&ffn.0).places(0);
         let down_at = ProjectionNode::of(&ffn.1).places(up_at.end);
-        let hidden = x.extents[1];
-        // The picks the host computes, each by its place among the tokens'.
-        let mut computed_picks: List<i32> = [];
-        let mut picked_rows: List<List<f32>> = [];
-        let mut chosen: List<i32> = [];
-        for let pick of 0..<tokens * k {
-            if slot_of(pick) < 0 && host_weights[pick] > 0.0 {
-                let t = pick / k;
-                computed_picks.push(pick);
-                picked_rows.push(host_rows[t * hidden..<(t + 1) * hidden].to_list());
-                chosen.push(picks[pick] as i32);
-            }
-        }
-        // `up`'s packed weight is the layer's first pool, as `HeldExperts`
-        // hands `host_layer`.
-        let layer = HostLayer { pool: up.packed.slot, step: experts.step };
         let outs = g.experts_on_host.outputs(
             layer,
             &up_at,
@@ -1078,15 +1087,27 @@ fn by_picks<E: Float>(
                 data: sum,
                 extents: [1, hidden],
             });
-            totals[t] = Option::Some(g.device_view(&match &totals[t] {
-                Some(d) => g.binary(Binary::Add, &Placed::<f32, [Picked, Hidden]>::Device(*d), &computed),
+            totals[t] = Option::Some(g.device_view(&match totals[t] {
+                Some(d) => g.binary(Binary::Add, &Placed::<f32, [Picked, Hidden]>::Device(d), &computed),
                 null => computed,
             }));
         }
     }
+    return mixed_tokens(g, totals);
+}
+
+/// Each token's mixture of `totals` in order as one tensor, or `None` where
+/// one did not bind.
+fn mixed_tokens(
+    g: &mut WebGpuBackend,
+    totals: List<Option<DeviceTensor>>,
+) -> Option<DeviceTensor> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
     let mut mixed: Option<Placed<f32, [Picked, Hidden]>> = null;
     for let total of totals {
-        let done = Placed::<f32, [Picked, Hidden]>::Device(total.unwrap());
+        let Some(total) = total else {
+            return null;
+        };
+        let done = Placed::<f32, [Picked, Hidden]>::Device(total);
         mixed = Option::Some(match &mixed {
             Some(before) => g.concatenate(before, &done, 0),
             null => done,

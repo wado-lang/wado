@@ -88,7 +88,7 @@ pub struct QuantizedNode {
 }
 
 /// The operands an expert mixture node reads before its projections'.
-global MIXTURE_PROJECTIONS: i32 = 7;
+global MIXTURE_PROJECTIONS: i32 = 5;
 
 /// What an expert mixture takes beside its operands: the experts' attributes,
 /// and its two projections'.
@@ -744,9 +744,7 @@ impl Graph for Recorder {
         if self.decomposes || !runs_by_picks(self, rows, routing, experts) {
             return decomposed_mixture::<Recorder, E>(self, rows, routing, held, ffn, experts);
         }
-        let mut operands: List<i32> = [
-            rows.id, routing.gates.id, routing.picks.id, routing.weights.id, held.slots.id, held.order.id, held.count.id,
-        ];
+        let mut operands: List<i32> = [rows.id, routing.gates.id, routing.picks.id, routing.weights.id, held.slots.id];
         for let p of [ffn.0, ffn.1] {
             operands.push(p.packed.id);
             operands.push(p.scales.id);
@@ -1956,11 +1954,7 @@ impl<affine G: Graph> Run<G> {
             picks: self.at(g, node, 2),
             weights: self.at(g, node, 3),
         };
-        let held = Held::<G> {
-            slots: self.at(g, node, 4),
-            order: self.at(g, node, 5),
-            count: self.at(g, node, 6),
-        };
+        let held = Held::<G> { slots: self.at(g, node, 4), order: null, count: null };
         let up = m.projections[0].places(MIXTURE_PROJECTIONS);
         let first = self.projection_at::<E>(g, node, &up, &m.projections[0]);
         let second = self.projection_at::<E>(g, node, &m.projections[1].places(up.end), &m.projections[1]);

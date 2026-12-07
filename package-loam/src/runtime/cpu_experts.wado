@@ -84,11 +84,51 @@ pub affine struct ExpertsOnHost {
     held: List<HostExperts>,
     at: HashMap<HeldAt, i32>,
     workers: List<Responder>,
+    /// The layer whose host step answered its slots without reading its
+    /// picks, which the backend reads for it into `seen`, each with its layer.
+    unread: Option<HostLayer>,
+    seen: List<[HostLayer, List<i64>]>,
 }
 
 impl ExpertsOnHost {
     pub fn new() -> ExpertsOnHost {
-        return ExpertsOnHost { held: [], at: HashMap::new(), workers: [] };
+        return ExpertsOnHost { held: [], at: HashMap::new(), workers: [], unread: null, seen: [] };
+    }
+
+    /// `layer`'s host step answered its slots without reading its picks.
+    pub fn unread(&mut self, layer: HostLayer)
+        contract self.unread matches { null }
+    {
+        self.unread = Option::Some(layer);
+    }
+
+    /// Whether `layer`'s picks are for the backend to read.
+    pub fn awaits(&self, layer: HostLayer) -> bool {
+        return self.unread == Option::Some(layer);
+    }
+
+    /// The backend read `picks`, `layer`'s.
+    pub fn seen(&mut self, layer: HostLayer, picks: &List<i64>) {
+        if self.awaits(layer) {
+            self.seen.push([layer, *picks]);
+            self.unread = null;
+        }
+    }
+
+    /// The picks `seen` kept of the layers `mine` names, oldest first, each
+    /// with its layer; it keeps them no longer.
+    pub fn taken_seen(&mut self, mine: fn(HostLayer) -> bool) -> List<[HostLayer, List<i64>]> {
+        let mut taken: List<[HostLayer, List<i64>]> = [];
+        let mut kept: List<[HostLayer, List<i64>]> = [];
+        for let entry of self.seen {
+            if mine(entry.0) {
+                taken.push(entry);
+            } else {
+                kept.push(entry);
+            }
+        }
+        self.seen = kept;
+        return taken;
     }
 
     /// Computes the experts on `count` workers from here on, each holding its
@@ -160,33 +200,40 @@ impl ExpertsOnHost {
             let down = self.projection(down_at, down_shape, layer);
             return (0..<picks.len()).into_iter().map(|i| expert_row(&up, &down, picks[i], &rows[i], experts)).collect();
         }
-        let inner = self.joined(Stage::Gated, layer, up_at, up_shape, experts, rows, picks);
-        return self.joined(Stage::Down, layer, down_at, down_shape, experts, &inner, picks);
+        let width = rows[0].len();
+        let mut values = LinearArray::<u8>::filled(4 * width * rows.len(), 0);
+        for let [i, row] of rows.into_iter().enumerate() {
+            values.copy_from(4 * width * i, &LinearArray::from_slice(row).cast::<u8>(), 0, 4 * width);
+        }
+        let first = self.sent(Stage::Gated, layer, up_at, up_shape, experts, values, width, picks);
+        let inner = self.gathered(first, Stage::Gated, up_shape, picks.len());
+        let inner_width = up_shape.rows / 2;
+        let down = self.sent(Stage::Down, layer, down_at, down_shape, experts, inner, inner_width, picks);
+        let out = self.gathered(down, Stage::Down, down_shape, picks.len());
+        let hidden = down_shape.rows;
+        return (0..<picks.len())
+            .into_iter()
+            .map(|i| out.to_list_of::<f32>(4 * hidden * i, 4 * hidden * (i + 1)))
+            .collect();
     }
 
-    /// Each worker's values of `stage` for each of `rows`, from its rows of
-    /// `shape`'s product, joined in the workers' order.
-    fn joined(
+    /// Each worker asked for its values of `stage` for each of the rows of
+    /// `width` that `values` holds as f32, from its rows of `shape`'s product.
+    fn sent(
         &self,
         stage: Stage,
         layer: HostLayer,
         at: &ProjectionPlaces,
         shape: ProjectionShape,
         experts: &Experts,
-        rows: &List<List<f32>>,
+        values: LinearArray<u8>,
+        width: i32,
         picks: &List<i32>,
-    ) -> List<List<f32>> with Responder
-        contract !rows.is_empty()
-    {
-        let per_value = match stage {
-            _::Gated => 2,
-            _::Down => 1,
-        };
-        let width = rows[0].len();
+    ) -> List<AsyncCall<Result<Message, RequestError>>> with Responder {
         let each = row_bytes(width);
-        let mut flat = LinearArray::<u8>::filled(each * rows.len(), 0);
-        for let [i, row] of rows.into_iter().enumerate() {
-            flat.copy_from(i * each, &QuantizedRow::of(row).bytes, 0, each);
+        let mut flat = LinearArray::<u8>::filled(each * picks.len(), 0);
+        for let i of 0..<picks.len() {
+            quantize(&values, 4 * width * i, width, &mut flat, each * i);
         }
         let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
         for let w of 0..<self.workers.len() {
@@ -204,13 +251,33 @@ impl ExpertsOnHost {
             message.buffers.push(SharedBytes::new(&flat));
             pending.push(self.workers[w].request(message));
         }
-        let mut joined: List<List<f32>> = (0..<picks.len()).into_iter().map(|_| [] as List<f32>).collect();
+        return pending;
+    }
+
+    /// The answers to `pending`, what [`Self::sent`] asked for `stage` of
+    /// `shape` over `rows` rows, joined in the workers' order as f32.
+    fn gathered(
+        &self,
+        pending: List<AsyncCall<Result<Message, RequestError>>>,
+        stage: Stage,
+        shape: ProjectionShape,
+        rows: i32,
+    ) -> LinearArray<u8> with Responder {
+        let per_value = match stage {
+            _::Gated => 2,
+            _::Down => 1,
+        };
+        let out_width = shape.rows / per_value;
+        let mut joined = LinearArray::<u8>::filled(4 * out_width * rows, 0);
         let mut w = 0;
         for let call of pending {
-            let answer = floats_of(&call.wait().unwrap().buffers[0]);
-            let share = rows_of(shape.rows, self.workers.len(), w).1 / per_value;
-            for let i of 0..<picks.len() {
-                joined[i].extend(&answer[i * share..<(i + 1) * share].to_list());
+            let answer = call.wait().unwrap();
+            let shared = &answer.buffers[0];
+            let part = LinearArray::<u8>::of_bytes(&shared.read(0, shared.len()), 0, shared.len() as i32);
+            let [first, count] = rows_of(shape.rows, self.workers.len(), w);
+            let [start, share] = [first / per_value, count / per_value];
+            for let i of 0..<rows {
+                joined.copy_from(4 * (out_width * i + start), &part, 4 * share * i, 4 * share);
             }
             w += 1;
         }
@@ -369,11 +436,6 @@ fn answered(request: Message) -> Message with SharedBytes {
     };
 }
 
-/// The little-endian f32 values `buffer` holds.
-fn floats_of(buffer: &SharedBytes) -> List<f32> with SharedBytes {
-    return List::<f32>::from_le_bytes(buffer.read(0, buffer.len()));
-}
-
 /// The most bytes a worker reads out of a buffer at once. A read answers a
 /// `ByteList`, garbage once copied, so reading a share whole left a copy of it
 /// on each worker's heap.
@@ -424,32 +486,10 @@ affine struct QuantizedRow {
 }
 
 impl QuantizedRow {
-    fn of(x: &List<f32>) -> QuantizedRow
-        contract x.len() % BLOCK == 0, "a row spans whole blocks"
-    {
-        let blocks = x.len() / BLOCK;
-        let mut row = QuantizedRow { bytes: LinearArray::<u8>::filled(row_bytes(x.len()), 0), blocks };
-        for let b of 0..<blocks {
-            let first = b * BLOCK;
-            let mut largest: f32 = 0.0;
-            for let i of first..<first + BLOCK {
-                largest = f32::max(largest, f32::abs(x[i]));
-            }
-            if largest == 0.0 {
-                continue;
-            }
-            let scale = largest / LARGEST;
-            row.bytes.store_at::<f32>(row.scale_at(b), scale);
-            let mut sum = 0;
-            for let i of 0..<BLOCK {
-                let v = f32::round(x[first + i] / scale) as i32;
-                let place = first + if i % 2 == 0 { i / 2 } else { BLOB + i / 2 };
-                row.bytes[place] = (v & 255) as u8;
-                sum += v;
-            }
-            row.bytes.store_at::<i32>(row.sum_at(b), sum);
-        }
-        return row;
+    fn of(x: &List<f32>) -> QuantizedRow {
+        let mut bytes = LinearArray::<u8>::filled(row_bytes(x.len()), 0);
+        quantize(&LinearArray::from_slice(x).cast::<u8>(), 0, x.len(), &mut bytes, 0);
+        return QuantizedRow { bytes, blocks: x.len() / BLOCK };
     }
 
     /// The row of `width` values `bytes` holds from `from`, as `of` lays one.
@@ -465,23 +505,127 @@ impl QuantizedRow {
         return unchecked self.bytes.load_at::<v128>(at) as i8x16;
     }
 
-    /// Where block `b`'s sum is, in the first lane of 16 bytes.
-    fn sum_at(&self, b: i32) -> i32 {
-        return BLOCK * self.blocks + 16 * b;
-    }
-
-    /// Where block `b`'s scale is.
-    fn scale_at(&self, b: i32) -> i32 {
-        return BLOCK * self.blocks + 16 * self.blocks + 4 * b;
-    }
-
     fn sums(&self, b: i32) -> i32x4 {
-        return unchecked self.bytes.load_at::<v128>(self.sum_at(b)) as i32x4;
+        return unchecked self.bytes.load_at::<v128>(sum_at(self.blocks, b)) as i32x4;
     }
 
     fn scale(&self, b: i32) -> f32 {
-        return unchecked self.bytes.load_at::<f32>(self.scale_at(b));
+        return unchecked self.bytes.load_at::<f32>(scale_at(self.blocks, b));
     }
+}
+
+/// Where block `b` of a row of `blocks` keeps its sum, in the first lane of 16
+/// bytes.
+fn sum_at(blocks: i32, b: i32) -> i32 {
+    return BLOCK * blocks + 16 * b;
+}
+
+/// Where block `b` of a row of `blocks` keeps its scale.
+fn scale_at(blocks: i32, b: i32) -> i32 {
+    return BLOCK * blocks + 16 * blocks + 4 * b;
+}
+
+/// The `width` f32 values of `values` from byte `from`, quantized as
+/// `QuantizedRow` lays them, into `into` from byte `at`, whose bytes there are
+/// zero.
+fn quantize(values: &LinearArray<u8>, from: i32, width: i32, into: &mut LinearArray<u8>, at: i32)
+    contract width % BLOCK == 0, "a row spans whole blocks"
+    contract 0 <= from <= values.len() - 4 * width && 0 <= at <= into.len() - row_bytes(width)
+{
+    let blocks = width / BLOCK;
+    for let b of 0..<blocks {
+        let first = from + 4 * BLOCK * b;
+        let v = |k: i32| unchecked values.load_at::<v128>(first + 16 * k) as f32x4;
+        let mut largest = f32x4::splat(0.0);
+        for let k of 0..<8 {
+            largest = largest.max(&v(k).abs());
+        }
+        let most = f32::max(
+            f32::max(largest.extract_lane(0), largest.extract_lane(1)),
+            f32::max(largest.extract_lane(2), largest.extract_lane(3)),
+        );
+        if most == 0.0 {
+            continue;
+        }
+        let scale = most / LARGEST;
+        unchecked into.store_at::<f32>(at + scale_at(blocks, b), scale);
+        let steps = f32x4::splat(scale);
+        let q = |k: i32| rounded(v(k) / steps);
+        let [q0, q1, q2, q3, q4, q5, q6, q7] = [
+            q(0),
+            q(1),
+            q(2),
+            q(3),
+            q(4),
+            q(5),
+            q(6),
+            q(7),
+        ];
+        let [low, high] = [
+            narrowed(q0, q1, q2, q3),
+            narrowed(q4, q5, q6, q7),
+        ];
+        let evens = builtin::i8x16_shuffle(
+            0,
+            2,
+            4,
+            6,
+            8,
+            10,
+            12,
+            14,
+            16,
+            18,
+            20,
+            22,
+            24,
+            26,
+            28,
+            30,
+            low as v128,
+            high as v128,
+        );
+        let odds = builtin::i8x16_shuffle(
+            1,
+            3,
+            5,
+            7,
+            9,
+            11,
+            13,
+            15,
+            17,
+            19,
+            21,
+            23,
+            25,
+            27,
+            29,
+            31,
+            low as v128,
+            high as v128,
+        );
+        unchecked into.store_at::<v128>(at + BLOCK * b, evens);
+        unchecked into.store_at::<v128>(at + BLOCK * b + BLOB, odds);
+        let sums = q0 + q1 + q2 + q3 + q4 + q5 + q6 + q7;
+        let sum = sums.extract_lane(0) + sums.extract_lane(1) + sums.extract_lane(2) + sums.extract_lane(3);
+        unchecked into.store_at::<i32>(at + sum_at(blocks, b), sum);
+    }
+}
+
+/// The lanes of `a`, `b`, `c` and `d` in order as bytes, each saturated.
+fn narrowed(a: i32x4, b: i32x4, c: i32x4, d: i32x4) -> i8x16 {
+    let first = (a as i16x8).narrow_i32x4_s(&(b as i16x8)) as i8x16;
+    return first.narrow_i16x8_s(&((c as i16x8).narrow_i32x4_s(&(d as i16x8)) as i8x16));
+}
+
+/// Each lane of `x` rounded to the nearest integer, half away from zero, as
+/// `f32::round` rounds.
+fn rounded(x: f32x4) -> i32x4 {
+    let whole = x.trunc();
+    let away = (x as i32x4 & i32x4::splat(i32::MIN) | f32x4::splat(1.0) as i32x4) as f32x4;
+    let half = (x - whole).abs().ge(&f32x4::splat(0.5));
+    return i32x4::trunc_sat_f32x4_s(whole + away.bitselect(&half, &f32x4::splat(0.0)));
 }
 
 /// The bytes `QuantizedRow::of` lays a row of `width` values in.
@@ -525,7 +669,7 @@ fn product(p: &HostProjection, expert: i32, x: &QuantizedRow) -> List<f32> {
             s2 = s2 + scaled(2);
             s3 = s3 + scaled(3);
         }
-        for let [n, s] of ([s0, s1, s2, s3] as List<f32x4>).into_iter().enumerate() {
+        for let [n, s] of [s0, s1, s2, s3].enumerate() {
             let mut value = s.extract_lane(0) + s.extract_lane(1) + s.extract_lane(2) + s.extract_lane(3);
             if let Some(bias) = p.bias {
                 value += value_at(p.kind, bias, row + n as i64);
@@ -612,4 +756,21 @@ fn zero_point(p: &HostProjection, row: i64, b: i32) -> i32 {
     };
     let byte = unchecked z.at(row * p.shape.zero_bytes as i64 + (b / 2) as i64) as i32;
     return byte >> b % 2 * 4 & 15;
+}
+
+test "a quantized lane rounds half away from zero, as f32::round does" {
+    let ties = rounded([0.5, -0.5, 2.5, -126.5] as f32x4);
+    let others = rounded([0.49999997, -1.25, 126.75, 0.0] as f32x4);
+    assert [
+        ties.extract_lane(0),
+        ties.extract_lane(1),
+        ties.extract_lane(2),
+        ties.extract_lane(3),
+    ] == [1, -1, 3, -127];
+    assert [
+        others.extract_lane(0),
+        others.extract_lane(1),
+        others.extract_lane(2),
+        others.extract_lane(3),
+    ] == [0, -1, 127, 0];
 }

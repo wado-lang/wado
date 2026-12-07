@@ -7,7 +7,7 @@ use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { to_string } from "core:json";
 use { MonotonicClock } from "wasi:clocks";
-use { Backend, FileSource, HeldExperts, LoadError, Sampling, Tensor, WeightSource } from "wado-lang:loam";
+use { Backend, ExpertCounts, FileSource, HeldExperts, LoadError, Sampling, Tensor, WeightSource } from "wado-lang:loam";
 use { LinearArray } from "core:linear";
 use { deviation, recorded, reported } from "../checks.wado";
 /// gpt-oss's byte-level BPE, split by o200k's pattern.
@@ -102,6 +102,12 @@ impl<affine Bk: Backend> Model<Bk> {
         return self.model.experts();
     }
 
+    /// What the experts' counts hold once every pick read is counted.
+    pub fn expert_counts(&mut self) -> ExpertCounts with _ {
+        self.model.experts_mut().settled(&mut self.on);
+        return *self.model.experts().counts();
+    }
+
     /// The `steps` tokens greedy decoding picks after `ids` from an empty
     /// cache, and the logits it picks the first from: the prompt in one pass,
     /// then every token after its first in one call.
@@ -190,7 +196,7 @@ pub fn checked<affine Bk: Backend>(
         reported(g, &generated, deviation(&logits, &expected, p));
         println(`  ${took:.1} s for the prompt of ${g.ids.len()} and ${count} tokens`);
     }
-    let counts = loaded.experts().counts();
+    let counts = loaded.expert_counts();
     println(
         `the pools held ${counts.held} of the ${counts.picked} experts the steps picked, and loaded ${counts.loaded_bytes} bytes`,
     );
