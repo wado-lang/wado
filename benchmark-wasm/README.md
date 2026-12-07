@@ -42,8 +42,8 @@ effect the section [Wado with a profile](#wado-with-a-profile) shows.
 The LinearArray row is the Wado program with each `List` of numbers made a
 `LinearArray`, which lives in linear memory, and is otherwise unchanged, index
 checks included. A linear array holds numbers only, so data that is not
-numbers becomes numbers: the interpreter's program of `variant`s becomes an
-opcode and an argument per instruction, C's layout. For fannkuch, the gap
+numbers becomes numbers: the interpreter's program of `variant`s becomes two
+arrays, one of opcodes and one of arguments, the fields of C's `Instr`. For fannkuch, the gap
 between the two Wado rows is what the WasmGC heap costs; for the interpreter
 it also holds that change of dispatch, which its section separates. N-body and
 binary-trees have no such row: N-body's bodies are structs, and binary-trees
@@ -67,7 +67,7 @@ log. Not verified holds the explanations no observation checked, and the
 questions left open.
 
 A timed experiment in the prose, such as a changed copy of a program, is one
-run, compared with a row run in the same session; those copies are not in this
+run unless it says how many, compared with a row run in the same session; those copies are not in this
 directory. The VM's speed differs between days by as much as a quarter, so
 only figures from one session compare.
 
@@ -120,11 +120,14 @@ all with `-f bare-asserts`: another copy that unrolls the pairs but still
 indexes the `List` in each, `bodies[0]` to `bodies[4]`, ran as fast as the
 first, 0.99x to 1.09x the time of C (Wasm). In its WIR, the optimizer reads
 each of the five bodies from the `List` once per step, whatever the pairs
-index. C's code keeps its loop and runs as fast, so the unrolling is not what
-closes the gap: reading `bodies[j]` once per pair is what Wado's loop pays.
+index.
 
 #### Not verified
 
+- Whether the `array.get` of `bodies[j]` in each pair, rather than the loop
+  around it, is what Wado pays. Both copies above remove the two together. The
+  expected reason is the `array.get`, as C's code keeps its loop and runs as
+  fast.
 - Why LLVM keeps Rust's array out of memory and not C's.
 
 ### Fannkuch-redux
@@ -271,7 +274,7 @@ makes a `br_table` only of a match covering 12 values or more, and this one
 covers 10. In the disassembly, C's `switch` becomes a jump table. The last row
 reaches C with the chain in place.
 
-Timed, a compiler with that minimum lowered to 4, so these matches become
+Timed, a compiler with that minimum (`SWITCH_MIN_CASES`) lowered to 4, so these matches become
 `br_table`s, against the chain, each arm's time over the chain's:
 
 | Ten-way `match`                                        | `br_table` |
@@ -282,9 +285,8 @@ Timed, a compiler with that minimum lowered to 4, so these matches become
 | Over opcodes in a cycle of ten                         |      0.93x |
 | Over 4,096 random opcodes, repeated                    |       4.7x |
 
-The branch predictor learns the chain over 4,096 opcodes repeated, and not the
-`br_table`'s one indirect jump: the chain ran 1.12x its time over the cycle,
-the `br_table` 5.6x. The figures are the mean of three runs of each arm,
+Over 4,096 opcodes repeated, the chain ran 1.12x its time over the cycle, the
+`br_table` 5.6x. The figures are the mean of three runs of each arm,
 alternated.
 
 Timed, Rust (Wasm), three runs each beside the others: with `#[inline(never)]`
@@ -298,6 +300,9 @@ time of the Rust row; with that and its indexing unchecked (`get_unchecked`),
   no loop bound holds `pc` or `sp` in range.
 - Whether a failing check's path kept out of the loop, its message intact,
   would cost what `-f bare-asserts` does.
+- Why the `br_table` slows over 4,096 opcodes repeated and the chain does not.
+  The expected reason: the branch predictor learns the chain's branches, and
+  not the `br_table`'s one indirect jump.
 - Why inlining slows Rust's loop. In the disassembly of an earlier session, not
   read again, the inlined loop kept less in registers and spilled the stack's
   base, and each index check was a `br_if` out of the nested blocks of its
