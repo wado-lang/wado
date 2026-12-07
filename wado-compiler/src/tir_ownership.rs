@@ -4,6 +4,8 @@
 //! temporary a `let` keeps borrowed is marked `extended`. Drop elaboration and
 //! the move check read these marks and nothing else.
 
+use std::collections::HashMap;
+
 use crate::tir::{
     Bound, CallArg, FunctionRef, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp,
     TypeId,
@@ -51,6 +53,7 @@ pub(crate) fn mark_body(body: &mut TirBlock, facts: &Facts<'_>) {
     Walk {
         facts,
         labels: Vec::new(),
+        demands: HashMap::new(),
     }
     .valued_block(body, Mode::Consume);
 }
@@ -61,6 +64,7 @@ pub(crate) fn mark_expr(expr: &mut TirExpr, facts: &Facts<'_>) {
     Walk {
         facts,
         labels: Vec::new(),
+        demands: HashMap::new(),
     }
     .expr(expr, Mode::Consume);
 }
@@ -84,16 +88,22 @@ fn builds_sequence(args: &[CallArg]) -> bool {
         .any(|arg| matches!(arg.expr.kind, TirExprKind::ArrayLiteral { .. }))
 }
 
-/// Whether the value `expr` builds keeps what its operands borrow: a literal.
-fn keeps_operands(expr: &TirExpr) -> bool {
-    match &expr.kind {
-        TirExprKind::StructLiteral { .. }
-        | TirExprKind::TupleLiteral { .. }
-        | TirExprKind::ArrayLiteral { .. } => true,
-        TirExprKind::Call { args, .. } => builds_sequence(args),
-        TirExprKind::Cast { expr, .. } => keeps_operands(expr),
-        _ => false,
-    }
+fn binds_operand(stmt: &TirStmt) -> bool {
+    matches!(
+        &stmt.kind,
+        TirStmtKind::Let { value: Some(value), .. } if value.marks().bound == Some(Bound::Operand)
+    )
+}
+
+/// What the reads of a [`Bound::Operand`] local ask of the operand bound to it.
+#[derive(Default, Clone, Copy)]
+struct Demand {
+    /// The mode the reads take it in: `Consume` where any read does, `None`
+    /// where nothing reads it.
+    mode: Option<Mode>,
+    /// Whether a kept borrow reaches a read, and with what `place`
+    /// ([`Walk::extend`]).
+    extended: Option<bool>,
 }
 
 struct Walk<'f, 't> {
@@ -101,6 +111,9 @@ struct Walk<'f, 't> {
     /// The labeled blocks around the walk, innermost last, each with the mode
     /// its value is evaluated in, which a `break` to it yields in.
     labels: Vec<(String, Mode)>,
+    /// What the reads walked so far ask of each local of the body, by index,
+    /// which the operand bound to it is then walked by.
+    demands: HashMap<u32, Demand>,
 }
 
 impl Walk<'_, '_> {
@@ -168,9 +181,51 @@ impl Walk<'_, '_> {
         let Some((tail, init)) = block.stmts.split_last_mut() else {
             return;
         };
-        for stmt in init {
-            self.stmt(stmt);
+        // An operand is walked once every read of its local is, last first,
+        // as a later operand may read an earlier one.
+        let mut operands = Vec::new();
+        for (at, stmt) in init.iter_mut().enumerate() {
+            if binds_operand(stmt) {
+                operands.push(at);
+            } else {
+                self.stmt(stmt);
+            }
         }
+        self.block_tail(tail, mode, yields);
+        for at in operands.into_iter().rev() {
+            self.operand(&mut init[at]);
+        }
+    }
+
+    /// The `let` binding an operand where it stood, walked as its reads ask.
+    fn operand(&mut self, stmt: &mut TirStmt) {
+        let TirStmtKind::Let {
+            local_index,
+            value: Some(value),
+            ..
+        } = &mut stmt.kind
+        else {
+            unreachable!("`binds_operand` holds")
+        };
+        let demand = self.demands.remove(local_index).unwrap_or_default();
+        if let Some(place) = demand.extended {
+            self.extend(value, place);
+        }
+        let mode = match demand.mode {
+            Some(Mode::Borrow) => Mode::Borrow,
+            Some(Mode::Consume) | None => self.expected(value),
+        };
+        assert!(
+            !(mode == Mode::Borrow
+                && is_place(value)
+                && self.affine(value)
+                && !(self.facts.is_mut_ref)(value.type_id)),
+            "an operand binding of an affine place must not be read where it is borrowed"
+        );
+        self.expr(value, mode);
+    }
+
+    fn block_tail(&mut self, tail: &mut TirStmt, mode: Mode, yields: Yield) {
         match &mut tail.kind {
             TirStmtKind::Expr(e) => {
                 let mode = match yields {
@@ -298,28 +353,21 @@ impl Walk<'_, '_> {
                     expr.mark(|marks| marks.extended = true);
                 }
             }
-            // Only reify builds an unlabeled block in value position, around a
-            // literal or a call whose operands it binds first to keep their
-            // order. A literal keeps its operands; a call keeps none, so a
-            // temporary they borrow ends with the statement.
+            // Only reify builds an unlabeled block in value position, around
+            // an operand whose own operands it binds first; a kept borrow
+            // reaches those through the reads of their locals.
             TirExprKind::Block(block) => {
-                let (tail, init) = block
+                let tail = block
                     .stmts
-                    .split_last_mut()
+                    .last_mut()
                     .expect("a valued block ends in its value");
-                let kept = matches!(&tail.kind, TirStmtKind::Expr(value) if keeps_operands(value));
-                for stmt in init {
-                    if kept
-                        && let TirStmtKind::Let {
-                            value: Some(value), ..
-                        } = &mut stmt.kind
-                    {
-                        self.extend(value, false);
-                    }
-                }
                 if let TirStmtKind::Expr(value) = &mut tail.kind {
                     self.extend(value, place);
                 }
+            }
+            TirExprKind::Local { index, .. } => {
+                let demand = self.demands.entry(*index).or_default();
+                demand.extended = Some(demand.extended.unwrap_or(false) || place);
             }
             // An element is a place in what it is read from, not a temporary.
             TirExprKind::Index { .. } => {}
@@ -342,6 +390,7 @@ impl Walk<'_, '_> {
                 self.expected(expr)
             }
             Some(Bound::Held) => self.expected(expr),
+            Some(Bound::Operand) => mode,
         };
         // A `&mut` reached through a reference is reborrowed, or read as a `&`.
         // Anything else affine read there still moves, which the move check
@@ -354,6 +403,13 @@ impl Walk<'_, '_> {
             mode
         };
         if is_place(expr) {
+            if let TirExprKind::Local { index, .. } = expr.kind {
+                let demand = self.demands.entry(index).or_default();
+                demand.mode = Some(match (demand.mode, mode) {
+                    (Some(Mode::Consume), _) | (_, Mode::Consume) => Mode::Consume,
+                    _ => Mode::Borrow,
+                });
+            }
             if mode == Mode::Consume && self.affine(expr) {
                 wrap_moved(expr);
             }
@@ -491,7 +547,12 @@ impl Walk<'_, '_> {
                 self.expr(iterable, Mode::Consume);
                 self.expr(body, Mode::Consume);
             }
-            TirExprKind::Closure { body, .. } => self.expr(body, Mode::Consume),
+            // A closure body numbers its own locals.
+            TirExprKind::Closure { body, .. } => {
+                let outer = std::mem::take(&mut self.demands);
+                self.expr(body, Mode::Consume);
+                self.demands = outer;
+            }
             TirExprKind::VariantConstruct { payload, .. } => {
                 if let Some(payload) = payload {
                     let mode = self.expected(payload);

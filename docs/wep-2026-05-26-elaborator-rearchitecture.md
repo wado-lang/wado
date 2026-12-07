@@ -1057,8 +1057,14 @@ The steps, in order:
     TIR does not tell an annotated `let`, which reborrows, from an unannotated
     one, which moves the `&mut`; reify records the difference on the `let`.
   - Each node reify synthesizes for a sugar reads its operands in the modes the
-    sugar's source operands have, and a local it binds moves exactly where the
-    value it holds moved before. The sugars are `for-of` (by iterator, in
+    sugar's source operands have. An operand reify binds to a local where it
+    stands, to evaluate it once and in order, is `Bound::Operand`, and the
+    binding is transparent: the operand takes the mode its local's reads stand
+    in, a kept borrow reaching a read extends the operand's temporaries, and an
+    affine operand drops as the temporary it would have been, with its
+    statement and in its order. No such binding holds an affine place its reads
+    borrow, which only a reference could stand in for; the ownership pass
+    asserts it. The sugars are `for-of` (by iterator, in
     place, by index, over a tuple, over a pack, over `!`), `?`, a template's
     and a tagged template's holes (already borrowed where they are affine),
     `assert`, `matches`, a comparison chain, a compound assignment, a `let`
@@ -1069,6 +1075,17 @@ The steps, in order:
     so an element one iteration moves is not a move out of a tuple the next
     iteration reads. A comparison chain reads an affine place again where it
     stands rather than binding it, since its comparisons only borrow it.
+  - A value refers into an owner, a local or a temporary, and spec-affine lists
+    when a read of it is refused. The check answers each with one reason the
+    owner no longer holds what the value reads. `Ended`: the owner's scope, or
+    a temporary's statement or iteration, ended. `Moved`: a move overlapping
+    the path the value reads, on a path the value came by. `Disturbed`: a
+    `&mut` use of the owner, overlapping that path, since the value took the
+    reference, made other than through the value's own holder. A `&mut` use of
+    a holder is one of each owner it holds writably: through a `&mut` or a
+    closure writing its capture, never past a `&`, which refuses a write
+    anywhere along its path. An assignment to a place holding what the value
+    reads records why on the value itself.
   - The facts the AST walk read by `AstId` come from the TIR node. A call's
     callee is its `FunctionRef`'s template: the declaration, or
     `TemplateId::Bound` for a trait method reached through a bound on a type

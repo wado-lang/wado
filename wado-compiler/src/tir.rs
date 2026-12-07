@@ -982,23 +982,24 @@ pub struct TirExpr {
     marks: MarkCell,
 }
 
-/// An [`ExprMarks`] packed into one atomic byte.
+/// An [`ExprMarks`] packed into one atomic word.
 #[derive(Default)]
-struct MarkCell(std::sync::atomic::AtomicU8);
+struct MarkCell(std::sync::atomic::AtomicU16);
 
 impl MarkCell {
-    const IN_PLACE: u8 = 1;
-    const MOVES: u8 = 2;
-    const WRITTEN: u8 = 4;
-    const EXTENDED: u8 = 8;
-    const BOUND_WHOLE: u8 = 16;
-    const BOUND_THROUGH: u8 = 32;
-    const BOUND_HELD: u8 = Self::BOUND_WHOLE | Self::BOUND_THROUGH;
-    const BOUND: u8 = Self::BOUND_WHOLE | Self::BOUND_THROUGH;
-    const VIA_REFERENCE: u8 = 64;
-    const SELF_OUT_OF_REFERENCE: u8 = 128;
+    const IN_PLACE: u16 = 1;
+    const MOVES: u16 = 2;
+    const WRITTEN: u16 = 4;
+    const EXTENDED: u16 = 8;
+    const VIA_REFERENCE: u16 = 16;
+    const SELF_OUT_OF_REFERENCE: u16 = 32;
+    const BOUND_WHOLE: u16 = 64;
+    const BOUND_THROUGH: u16 = 128;
+    const BOUND_HELD: u16 = Self::BOUND_WHOLE | Self::BOUND_THROUGH;
+    const BOUND_OPERAND: u16 = 256;
+    const BOUND: u16 = Self::BOUND_HELD | Self::BOUND_OPERAND;
 
-    fn unpack(bits: u8) -> ExprMarks {
+    fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
             in_place: bits & Self::IN_PLACE != 0,
             moves: bits & Self::MOVES != 0,
@@ -1011,12 +1012,13 @@ impl MarkCell {
                 Self::BOUND_WHOLE => Some(Bound::Whole),
                 Self::BOUND_THROUGH => Some(Bound::Through),
                 Self::BOUND_HELD => Some(Bound::Held),
-                _ => unreachable!("BOUND holds two bits"),
+                Self::BOUND_OPERAND => Some(Bound::Operand),
+                _ => unreachable!("BOUND holds one of four values"),
             },
         }
     }
 
-    fn pack(marks: ExprMarks) -> u8 {
+    fn pack(marks: ExprMarks) -> u16 {
         [
             (marks.in_place, Self::IN_PLACE),
             (marks.moves, Self::MOVES),
@@ -1033,6 +1035,7 @@ impl MarkCell {
                 Some(Bound::Whole) => Self::BOUND_WHOLE,
                 Some(Bound::Through) => Self::BOUND_THROUGH,
                 Some(Bound::Held) => Self::BOUND_HELD,
+                Some(Bound::Operand) => Self::BOUND_OPERAND,
             }
     }
 
@@ -1106,10 +1109,17 @@ pub enum Bound {
     /// The `let` states its type, or its pattern reaches through the value,
     /// so a `&mut` is reborrowed out of it rather than moved.
     Through,
-    /// An operand reify binds to a local where it stands, or a `for`'s
-    /// iterable: a `&mut` is reborrowed, and nothing it borrows outlives the
+    /// A `for`'s iterable, which the loop takes though `into_iter` only
+    /// borrows it: a `&mut` is reborrowed, and nothing it borrows outlives the
     /// statement holding it.
     Held,
+    /// An operand reify binds to a local where it stands, to evaluate it
+    /// once and in order. The binding is transparent: the operand takes the
+    /// mode its local's reads stand in, and its temporaries live as long as
+    /// they would where those reads stand. Reify binds no affine place but a
+    /// `&mut`, which is reborrowed, read where it is borrowed: only a
+    /// reference could stand in for it.
+    Operand,
 }
 
 impl TirExpr {

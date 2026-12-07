@@ -31,7 +31,7 @@ use crate::synthesis::common::{
 };
 use crate::tir;
 use crate::tir::{
-    FunctionRef, MonomorphInfo, ResolvedType, SourceStmt, StructDef, StructFields, TirBinaryOp,
+    Bound, FunctionRef, MonomorphInfo, ResolvedType, SourceStmt, StructDef, StructFields, TirBinaryOp,
     TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId,
 };
@@ -1380,7 +1380,26 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             value,
             storage,
         } => {
+            let operand = value
+                .as_ref()
+                .is_some_and(|value| value.marks().bound == Some(Bound::Operand));
             let value = value.map(|value| elab_value_expr(value, cx));
+            // An operand reify bound where it stood is the temporary it would
+            // have been there, and drops as that one would.
+            if operand && cx.carries_affine(type_id) {
+                let value = value.expect("an operand binding has its value");
+                let lifetime = if value.marks().extended {
+                    Lifetime::LetScope
+                } else {
+                    Lifetime::Owner
+                };
+                own_temporary(local_index, &name, type_id, lifetime, cx);
+                out.push(expr_stmt(assign(
+                    local_ref(local_index, &name, type_id),
+                    value,
+                )));
+                return;
+            }
             if cx.carries_affine(type_id) {
                 cx.declare(Live {
                     local: local_index,
@@ -2301,12 +2320,19 @@ fn spill_temporary(expr: &mut TirExpr, lifetime: Lifetime, cx: &mut Cx) -> TirEx
 /// `expr` evaluates to; the caller assigns it. It is declared empty ahead of
 /// its owner (see [`Cx::declarations`]).
 fn spill_as_local(expr: &TirExpr, lifetime: Lifetime, cx: &mut Cx) -> (u32, String) {
-    let type_id = expr.type_id;
-    let (local, name) = cx.alloc_local(type_id, "temp");
+    let (local, name) = cx.alloc_local(expr.type_id, "temp");
+    own_temporary(local, &name, expr.type_id, lifetime, cx);
+    (local, name)
+}
+
+/// Make the local `local` the slot of a temporary living as long as
+/// `lifetime` says, declared empty ahead of its owner (see
+/// [`Cx::declarations`]); the caller assigns it.
+fn own_temporary(local: u32, name: &str, type_id: TypeId, lifetime: Lifetime, cx: &mut Cx) {
     cx.locals[(local - cx.local_base) as usize].is_mut = true;
     let empty = TirExpr::new(TirExprKind::Null, type_id, synth_span());
     cx.declarations
-        .push(let_mut_stmt(&name, local, type_id, empty));
+        .push(let_mut_stmt(name, local, type_id, empty));
     let owner = *cx
         .owners
         .last()
@@ -2332,11 +2358,10 @@ fn spill_as_local(expr: &TirExpr, lifetime: Lifetime, cx: &mut Cx) -> (u32, Stri
     };
     cx.scopes[scope].lives.push(Live {
         local,
-        name: name.clone(),
+        name: name.to_string(),
         type_id,
         origin,
     });
-    (local, name)
 }
 
 /// Elaborate the store `expr` of an affine value. What the place held drops

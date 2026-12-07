@@ -1,0 +1,65 @@
+// Reify binds an operand to a local where it stands, to evaluate it once and
+// in order. A temporary such an operand borrows drops where it would have
+// dropped had the operand stood inline: at the end of its statement.
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+impl Eq for Tok {
+    fn eq(&self, other: &Tok) -> bool {
+        return self.n == other.n;
+    }
+}
+
+impl Ord for Tok {
+    fn cmp(&self, other: &Tok) -> Ordering {
+        return self.n.cmp(&other.n);
+    }
+}
+
+fn make(n: i32) -> Tok {
+    return Tok { n };
+}
+
+fn peek(t: &Tok) -> i32 {
+    return t.n;
+}
+
+fn first(t: &Tok, _u: &mut i32) -> i32 {
+    return t.n;
+}
+
+struct Pair {
+    a: i32,
+    b: i32,
+}
+
+export fn run() with Stdout {
+    // A comparison chain binds its middle operand.
+    let chained = make(1) < make(2) < make(3);
+    println(`chain ${chained}`);
+
+    // A struct literal binds the fields written ahead of the field order.
+    let pair = Pair { b: peek(&make(4)), a: peek(&make(5)) };
+    println(`pair ${pair.a} ${pair.b}`);
+
+    // A scoped `&mut` element binds the arguments ahead of it.
+    let mut xs: List<i32> = [0];
+    let scoped = first(&make(6), &mut xs[0]);
+    println(`scoped ${scoped}`);
+
+    // A compound assignment binds the index it reads and writes.
+    xs[peek(&make(7)) - 7] += 1;
+    println(`compound ${xs[0]}`);
+}
+
+__DATA__
+{"stdout": "drop 3\ndrop 2\ndrop 1\nchain true\ndrop 5\ndrop 4\npair 5 4\ndrop 6\nscoped 6\ndrop 7\ncompound 1\n"}

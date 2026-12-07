@@ -11139,7 +11139,7 @@ fn bind_to_local(
     stmts: &mut Vec<TirStmt>,
 ) -> TirExpr {
     value.mark(|marks| {
-        marks.bound.get_or_insert(Bound::Held);
+        marks.bound.get_or_insert(Bound::Operand);
     });
     let (type_id, span) = (value.type_id, value.span);
     let index = ctx.add_local(name.clone(), type_id, false, None);
