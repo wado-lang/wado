@@ -457,6 +457,42 @@ fn an_inline_path_source_resolves_against_the_module_writing_it() {
         .stderr(predicate::str::contains("`path`"));
 }
 
+/// A module whose path from the entry's directory spells the entry as named
+/// on the command line is still not the entry: its inline `path` joins its own
+/// directory.
+#[test]
+fn a_module_spelled_as_the_entry_resolves_its_inline_path_from_its_own_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    library(
+        &root.join("greet"),
+        "",
+        "export fn hello() -> String {\n    return \"hello from greet\";\n}\n",
+    );
+    let script = root.join("script");
+    fs::create_dir_all(script.join("script")).unwrap();
+    fs::write(
+        script.join("script/main.wado"),
+        "use { hello } from \"greet\" with { path: \"../../greet\" };\n\n\
+         pub fn inner() -> String {\n    return hello();\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        script.join("main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { inner } from \"./script/main.wado\";\n\n\
+         export fn run() with Stdout {\n    println(inner());\n}\n",
+    )
+    .unwrap();
+    for entry in ["./script/main.wado", "script/main.wado"] {
+        wado_in(root)
+            .args(["run", entry])
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("hello from greet"));
+    }
+}
+
 /// One specifier written as a `path` source by one module and a registry
 /// source by another names two packages, which one build cannot take both of.
 #[test]

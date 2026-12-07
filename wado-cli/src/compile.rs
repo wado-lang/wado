@@ -10,7 +10,7 @@ use lexopt::Arg::Value;
 use wado_compiler::WadoHost;
 use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::codegen_flags::Pgo;
-use wado_compiler::kiln::{PackageUse, PackageUseSite};
+use wado_compiler::kiln::{DeclaringModule, PackageUse, PackageUseSite};
 use wado_compiler::pgo::{self, Profile};
 use wado_compiler::remote::is_remote;
 use wado_compiler::world_registry::TEST_WORLD;
@@ -725,7 +725,9 @@ async fn inline_index(
         let Some(inline) = inline_path(&package_use.use_decl, manifest)? else {
             continue;
         };
-        if is_remote(&package_use.module) {
+        if let DeclaringModule::Reached(identity) = &package_use.module
+            && is_remote(identity)
+        {
             return Err(format!(
                 "dependency {:?}: a remote module names no local `path`",
                 inline.name

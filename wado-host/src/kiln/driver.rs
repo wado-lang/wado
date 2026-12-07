@@ -37,8 +37,8 @@ use wado_compiler::hashmap::{IndexMap, IndexSet};
 #[cfg(test)]
 use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
-    FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation, InvocationIndex,
-    InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
+    DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation,
+    InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
     collect_inline_invocations, content_hash, file_hash, generator_identity, harvest_module_graph,
     has_generated_marker, hex_digest, located_apart_message, parse_header, validate_options,
 };
@@ -1004,27 +1004,25 @@ pub struct Harvested {
     /// Each `use` of a reached module that may give a package's source inline
     /// ([`wado_compiler::kiln::Harvest::package_uses`]).
     pub package_uses: Vec<PackageUse>,
-    /// The directory a loader identity other than the entry's, such as
-    /// [`PackageUse::module`], is relative to.
+    /// The entry's directory, which the loader identity of every other module
+    /// is relative to.
     pub entry_dir: PathBuf,
-    /// The entry's loader identity: the path it was named by, which is not
-    /// relative to [`Self::entry_dir`].
-    pub entry_identity: String,
     pub diagnostics: Vec<Diagnostic>,
 }
 
 impl Harvested {
-    /// The directory of the module whose loader identity is `module`.
+    /// The directory of `module`.
     #[must_use]
-    pub fn module_dir(&self, module: &str) -> PathBuf {
-        if module == self.entry_identity {
-            return self.entry_dir.clone();
+    pub fn module_dir(&self, module: &DeclaringModule) -> PathBuf {
+        match module {
+            DeclaringModule::Entry => self.entry_dir.clone(),
+            DeclaringModule::Reached(identity) => self
+                .entry_dir
+                .join(identity)
+                .parent()
+                .expect("a module names a file")
+                .to_path_buf(),
         }
-        self.entry_dir
-            .join(module)
-            .parent()
-            .expect("a module names a file")
-            .to_path_buf()
     }
 }
 
@@ -1110,7 +1108,6 @@ pub async fn harvest_invocations(
         packages: harvest.packages,
         package_uses: harvest.package_uses,
         entry_dir,
-        entry_identity: entry_identity.to_string(),
         diagnostics,
     }
 }

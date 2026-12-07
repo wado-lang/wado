@@ -41,10 +41,19 @@ pub struct Harvest {
 pub struct PackageUse {
     /// The index the import resolves against.
     pub site: PackageUseSite,
-    /// The loader identity of the module writing it, which an inline `path`
-    /// is relative to.
-    pub module: String,
+    /// The module writing it, whose directory an inline `path` is relative to.
+    pub module: DeclaringModule,
     pub use_decl: UseDecl,
+}
+
+/// The module a [`PackageUse`] is written in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeclaringModule {
+    /// The entry, named as the command line names it: no spelling of another
+    /// module's identity can stand for it, since the two have different bases.
+    Entry,
+    /// Another module, by its loader identity.
+    Reached(String),
 }
 
 /// The dependency index a module's package import resolves against, which an
@@ -200,7 +209,19 @@ where
             {
                 package_uses.push(PackageUse {
                     site: site.clone(),
-                    module: decl_file_of(&source).to_string(),
+                    module: match source {
+                        ModuleSource::EntryPoint { .. } => DeclaringModule::Entry,
+                        ModuleSource::Local { .. }
+                        | ModuleSource::Dependency { .. }
+                        | ModuleSource::Remote { .. }
+                        | ModuleSource::Redirected { .. }
+                        | ModuleSource::Core { .. }
+                        | ModuleSource::Binding { .. }
+                        | ModuleSource::Wasm { .. }
+                        | ModuleSource::Effect(_) => {
+                            DeclaringModule::Reached(decl_file_of(&source).to_string())
+                        }
+                    },
                     use_decl: use_decl.clone(),
                 });
             }
