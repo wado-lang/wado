@@ -91,14 +91,13 @@ pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
 async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
     let (packages, generators, remotes) = if offline {
         let lock = RootLock::of(&scope.dir, &Disk);
-        let remotes = match lock.get().map_err(CliExit::error)? {
-            Some(file) => file.remotes.clone(),
-            None => Vec::new(),
-        };
         (
             scope_lock_pins(&scope.dir).map_err(CliExit::error)?,
             lock.in_graph(Graph::Build).pinned(),
-            remotes,
+            lock.get()
+                .map_err(CliExit::error)?
+                .map(|file| file.remotes.clone())
+                .unwrap_or_default(),
         )
     } else {
         (Vec::new(), Vec::new(), Vec::new())

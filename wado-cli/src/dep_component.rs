@@ -168,8 +168,9 @@ async fn pull_resolved(
 /// where a solution can. What they resolve goes to `lock` for the lock file
 /// to record. A package no lock pins beside it, or one in a generator's graph,
 /// resolves alone, its dev-dependencies aside: they are its own tests', which
-/// no build of another package reaches. Answers what the package's `[dependencies]` reach, the
-/// rest of the scope's resolution being for the lock alone.
+/// no build of another package reaches. Answers what the package's
+/// `[dependencies]` reach, the rest of the scope's resolution being for the
+/// lock alone.
 ///
 /// # Errors
 ///
