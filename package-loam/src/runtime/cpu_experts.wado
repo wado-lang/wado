@@ -560,10 +560,10 @@ fn quantize(values: &LinearArray<u8>, from: i32, width: i32, into: &mut LinearAr
             q(6),
             q(7),
         ];
-        let low = (q0 as i16x8).narrow_i32x4_s(&(q1 as i16x8)) as i8x16;
-        let low = low.narrow_i16x8_s(&((q2 as i16x8).narrow_i32x4_s(&(q3 as i16x8)) as i8x16));
-        let high = (q4 as i16x8).narrow_i32x4_s(&(q5 as i16x8)) as i8x16;
-        let high = high.narrow_i16x8_s(&((q6 as i16x8).narrow_i32x4_s(&(q7 as i16x8)) as i8x16));
+        let [low, high] = [
+            narrowed(q0, q1, q2, q3),
+            narrowed(q4, q5, q6, q7),
+        ];
         let evens = builtin::i8x16_shuffle(
             0,
             2,
@@ -610,6 +610,12 @@ fn quantize(values: &LinearArray<u8>, from: i32, width: i32, into: &mut LinearAr
         let sum = sums.extract_lane(0) + sums.extract_lane(1) + sums.extract_lane(2) + sums.extract_lane(3);
         unchecked into.store_at::<i32>(at + BLOCK * blocks + 16 * b, sum);
     }
+}
+
+/// The lanes of `a`, `b`, `c` and `d` in order as bytes, each saturated.
+fn narrowed(a: i32x4, b: i32x4, c: i32x4, d: i32x4) -> i8x16 {
+    let first = (a as i16x8).narrow_i32x4_s(&(b as i16x8)) as i8x16;
+    return first.narrow_i16x8_s(&((c as i16x8).narrow_i32x4_s(&(d as i16x8)) as i8x16));
 }
 
 /// Each lane of `x` rounded to the nearest integer, half away from zero, as
