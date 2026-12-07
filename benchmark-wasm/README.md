@@ -71,8 +71,7 @@ GC heap. No row runs `wasm-opt`.
 
 Each program times itself with one harness ([`common/`](./common/), and
 `core:benchmark` for Wado): one warmup, then batches calibrated to about one
-second. Each figure in a results table is the best of three runs. `vs best` is
-the fastest row's throughput over this row's (1.00x = fastest).
+second. Each figure in a results table is the best of three runs. `vs C (native)` is this row's time over C (native)'s (below 1.00x = faster).
 
 Each benchmark's prose is in two parts. Observed holds what was seen, each
 sentence naming how: timed, read from the disassembly wasmtime emits
@@ -92,16 +91,16 @@ only figures from one session compare.
 Five planets under gravity, 100,000 steps per iteration: scalar `f64`
 arithmetic over a small array of structs. Result: `-0.169079859`.
 
-| Implementation  |      Throughput | ms/iter | vs best |
-| --------------- | --------------: | ------: | ------- |
-| C (native)      | 19.74 M steps/s |   5.065 | 1.53x   |
-| Rust (native)   | 30.19 M steps/s |   3.312 | 1.00x   |
-| C (wasmtime)    | 20.61 M steps/s |   4.853 | 1.47x   |
-| Rust (wasmtime) | 28.20 M steps/s |   3.546 | 1.07x   |
-| Wado (wasmtime) | 15.97 M steps/s |   6.262 | 1.89x   |
-| C (Node)        | 19.58 M steps/s |   5.106 | 1.54x   |
-| Rust (Node)     | 28.34 M steps/s |   3.529 | 1.07x   |
-| Wado (Node)     | 19.22 M steps/s |   5.204 | 1.57x   |
+| Implementation  |      Throughput | ms/iter | vs C (native) |
+| --------------- | --------------: | ------: | ------------: |
+| C (native)      | 19.74 M steps/s |   5.065 |         1.00x |
+| Rust (native)   | 30.19 M steps/s |   3.312 |         0.65x |
+| C (wasmtime)    | 20.61 M steps/s |   4.853 |         0.96x |
+| Rust (wasmtime) | 28.20 M steps/s |   3.546 |         0.70x |
+| Wado (wasmtime) | 15.97 M steps/s |   6.262 |         1.24x |
+| C (Node)        | 19.58 M steps/s |   5.106 |         1.01x |
+| Rust (Node)     | 28.34 M steps/s |   3.529 |         0.70x |
+| Wado (Node)     | 19.22 M steps/s |   5.204 |         1.03x |
 
 #### Observed
 
@@ -152,18 +151,18 @@ index.
 Every permutation of 1..9, each flipped until 1 is first: small integer arrays
 and short, data-dependent loops. Result: `8629 30`.
 
-| Implementation               |      Throughput | ms/iter | vs best |
-| ---------------------------- | --------------: | ------: | ------- |
-| C (native)                   | 22.67 M perms/s |  16.006 | 1.00x   |
-| Rust (native)                | 18.93 M perms/s |  19.170 | 1.20x   |
-| C (wasmtime)                 | 17.46 M perms/s |  20.785 | 1.30x   |
-| Rust (wasmtime)              | 18.38 M perms/s |  19.744 | 1.23x   |
-| Wado (wasmtime)              | 11.39 M perms/s |  31.865 | 1.99x   |
-| Wado (wasmtime, LinearArray) | 19.68 M perms/s |  18.435 | 1.15x   |
-| C (Node)                     | 12.53 M perms/s |  28.959 | 1.81x   |
-| Rust (Node)                  | 17.93 M perms/s |  20.239 | 1.26x   |
-| Wado (Node)                  | 19.96 M perms/s |  18.184 | 1.14x   |
-| Wado (Node, LinearArray)     | 20.97 M perms/s |  17.304 | 1.08x   |
+| Implementation               |      Throughput | ms/iter | vs C (native) |
+| ---------------------------- | --------------: | ------: | ------------: |
+| C (native)                   | 22.67 M perms/s |  16.006 |         1.00x |
+| Rust (native)                | 18.93 M perms/s |  19.170 |         1.20x |
+| C (wasmtime)                 | 17.46 M perms/s |  20.785 |         1.30x |
+| Rust (wasmtime)              | 18.38 M perms/s |  19.744 |         1.23x |
+| Wado (wasmtime)              | 11.39 M perms/s |  31.865 |         1.99x |
+| Wado (wasmtime, LinearArray) | 19.68 M perms/s |  18.435 |         1.15x |
+| C (Node)                     | 12.53 M perms/s |  28.959 |         1.81x |
+| Rust (Node)                  | 17.93 M perms/s |  20.239 |         1.26x |
+| Wado (Node)                  | 19.96 M perms/s |  18.184 |         1.14x |
+| Wado (Node, LinearArray)     | 20.97 M perms/s |  17.304 |         1.08x |
 
 #### Observed
 
@@ -203,16 +202,16 @@ Builds and walks one tree of depth 15, then many of depth 4 to 14 beside one
 long-lived tree of depth 14: one allocation per node, most dying young.
 Result: `3222190` nodes.
 
-| Implementation  |       Throughput | ms/iter | vs best |
-| --------------- | ---------------: | ------: | ------- |
-| C (native)      |  68.55 M nodes/s |  47.003 | 1.81x   |
-| Rust (native)   |  71.06 M nodes/s |  45.343 | 1.74x   |
-| C (wasmtime)    |  71.91 M nodes/s |  44.809 | 1.72x   |
-| Rust (wasmtime) |  53.74 M nodes/s |  59.958 | 2.30x   |
-| Wado (wasmtime) | 123.87 M nodes/s |  26.013 | 1.00x   |
-| C (Node)        |  88.11 M nodes/s |  36.571 | 1.41x   |
-| Rust (Node)     |  73.38 M nodes/s |  43.909 | 1.69x   |
-| Wado (Node)     | 110.96 M nodes/s |  29.040 | 1.12x   |
+| Implementation  |       Throughput | ms/iter | vs C (native) |
+| --------------- | ---------------: | ------: | ------------: |
+| C (native)      |  68.55 M nodes/s |  47.003 |         1.00x |
+| Rust (native)   |  71.06 M nodes/s |  45.343 |         0.96x |
+| C (wasmtime)    |  71.91 M nodes/s |  44.809 |         0.95x |
+| Rust (wasmtime) |  53.74 M nodes/s |  59.958 |         1.28x |
+| Wado (wasmtime) | 123.87 M nodes/s |  26.013 |         0.55x |
+| C (Node)        |  88.11 M nodes/s |  36.571 |         0.78x |
+| Rust (Node)     |  73.38 M nodes/s |  43.909 |         0.93x |
+| Wado (Node)     | 110.96 M nodes/s |  29.040 |         0.62x |
 
 C calls `malloc` and `free` per node, Rust allocates a `Box` and drops it: glibc
 natively, wasi-libc's dlmalloc and Rust's dlmalloc in Wasm. Wado allocates on
@@ -244,18 +243,18 @@ running.
 A stack machine running a counted loop of 1,000,000 iterations, 17 instructions
 each: one dispatch per instruction. Result: `2028822816`.
 
-| Implementation               |        Throughput | ms/iter | vs best |
-| ---------------------------- | ----------------: | ------: | ------- |
-| C (native)                   | 928.10 M instrs/s |  18.317 | 1.00x   |
-| Rust (native)                | 812.00 M instrs/s |  20.936 | 1.14x   |
-| C (wasmtime)                 | 870.99 M instrs/s |  19.518 | 1.07x   |
-| Rust (wasmtime)              | 394.94 M instrs/s |  43.044 | 2.35x   |
-| Wado (wasmtime)              | 192.74 M instrs/s |  88.202 | 4.82x   |
-| Wado (wasmtime, LinearArray) | 714.47 M instrs/s |  23.794 | 1.30x   |
-| C (Node)                     | 439.80 M instrs/s |  38.654 | 2.11x   |
-| Rust (Node)                  | 688.87 M instrs/s |  24.678 | 1.35x   |
-| Wado (Node)                  | 671.54 M instrs/s |  25.315 | 1.38x   |
-| Wado (Node, LinearArray)     | 640.42 M instrs/s |  26.545 | 1.45x   |
+| Implementation               |        Throughput | ms/iter | vs C (native) |
+| ---------------------------- | ----------------: | ------: | ------------: |
+| C (native)                   | 928.10 M instrs/s |  18.317 |         1.00x |
+| Rust (native)                | 812.00 M instrs/s |  20.936 |         1.14x |
+| C (wasmtime)                 | 870.99 M instrs/s |  19.518 |         1.07x |
+| Rust (wasmtime)              | 394.94 M instrs/s |  43.044 |         2.35x |
+| Wado (wasmtime)              | 192.74 M instrs/s |  88.202 |         4.82x |
+| Wado (wasmtime, LinearArray) | 714.47 M instrs/s |  23.794 |         1.30x |
+| C (Node)                     | 439.80 M instrs/s |  38.654 |         2.11x |
+| Rust (Node)                  | 688.87 M instrs/s |  24.678 |         1.35x |
+| Wado (Node)                  | 671.54 M instrs/s |  25.315 |         1.38x |
+| Wado (Node, LinearArray)     | 640.42 M instrs/s |  26.545 |         1.45x |
 
 C dispatches with a `switch` on an `enum` field, Rust and Wado with a `match` on
 an enum with payloads. Each instruction reads and writes a 256-slot stack.
@@ -393,25 +392,20 @@ paths is moved out of its function.
 
 ## Summary
 
-The cost of Wasm for one language is its time on an engine over its native
-time:
+Each row's time over C (native)'s, from the results tables:
 
-| Benchmark      | C: wasmtime | C: Node | Rust: wasmtime | Rust: Node |
-| -------------- | ----------: | ------: | -------------: | ---------: |
-| N-body         |       0.96x |   1.01x |          1.07x |      1.07x |
-| Fannkuch-redux |       1.30x |   1.81x |          1.03x |      1.06x |
-| Binary-trees   |       0.95x |   0.78x |          1.32x |      0.97x |
-| Interpreter    |       1.07x |   2.11x |          2.06x |      1.18x |
-
-The cost of Wado within Wasm is its time on an engine over the faster of C and
-Rust on the same engine:
-
-| Benchmark      | Wado: wasmtime | Wado: Node | LinearArray: wasmtime | LinearArray: Node |
-| -------------- | -------------: | ---------: | --------------------: | ----------------: |
-| N-body         |          1.77x |      1.47x |                     — |                 — |
-| Fannkuch-redux |          1.61x |      0.90x |                 0.93x |             0.85x |
-| Binary-trees   |          0.58x |      0.79x |                     — |                 — |
-| Interpreter    |          4.52x |      1.03x |                 1.22x |             1.08x |
+| Implementation               | N-body | Fannkuch-redux | Binary-trees | Interpreter |
+| ---------------------------- | -----: | -------------: | -----------: | ----------: |
+| C (native)                   |  1.00x |          1.00x |        1.00x |       1.00x |
+| Rust (native)                |  0.65x |          1.20x |        0.96x |       1.14x |
+| C (wasmtime)                 |  0.96x |          1.30x |        0.95x |       1.07x |
+| Rust (wasmtime)              |  0.70x |          1.23x |        1.28x |       2.35x |
+| Wado (wasmtime)              |  1.24x |          1.99x |        0.55x |       4.82x |
+| Wado (wasmtime, LinearArray) |      — |          1.15x |            — |       1.30x |
+| C (Node)                     |  1.01x |          1.81x |        0.78x |       2.11x |
+| Rust (Node)                  |  0.70x |          1.26x |        0.93x |       1.35x |
+| Wado (Node)                  |  1.03x |          1.14x |        0.62x |       1.38x |
+| Wado (Node, LinearArray)     |      — |          1.08x |            — |       1.45x |
 
 ## Running
 
