@@ -926,90 +926,171 @@ export fn run() with Stdout {
     assert!(!outer.join("wado.lock").exists());
 }
 
-/// What a path generator's package depends on is acquired and pinned by the
-/// consumer's lock, as a package a path reaches is.
+/// The lock section a route's pin of `greet` is in.
+#[derive(Clone, Copy, Debug)]
+enum Section {
+    Package,
+    BuildDependency,
+}
+
+/// Every route a build reaches a git package by keeps one guarantee: the
+/// consumer's lock pins it, in the graph the route is in, and no other lock is
+/// written; a build keeps that commit while the repository moves on; and
+/// `wado update` takes the commit its `ref` names now. Each route builds `app`
+/// under `root`, which prints what the `greet` at the URL it is given says.
 #[test]
-fn a_path_generators_own_dependencies_are_pinned_by_the_consumers_lock() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
-    let greet_url = greet_repository(root, "hello from greet");
-    let outer = root.join("outer");
+fn every_route_to_a_package_is_pinned_by_the_consumers_lock() {
+    type Route = fn(&Path, &str) -> PathBuf;
+    let routes: [(&str, Route, Section); 7] = [
+        (
+            "a manifest dependency",
+            |root, url| {
+                let app = root.join("app");
+                write_app(
+                    &app,
+                    &format!(
+                        "[dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
+                    ),
+                    &printing_hello_of("lib:greet"),
+                );
+                app
+            },
+            Section::Package,
+        ),
+        (
+            "a path dependency's dependency",
+            |root, url| {
+                greet_through_mid(root, url);
+                let app = root.join("app");
+                write_app(
+                    &app,
+                    "[dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
+                    &printing_hello_of("lib:mid"),
+                );
+                app
+            },
+            Section::Package,
+        ),
+        (
+            "an undeclared package's dependency",
+            |root, url| {
+                greet_through_mid(root, url);
+                let app = root.join("app");
+                write_app(&app, "", &printing_hello_of("../../mid/src/lib.wado"));
+                app
+            },
+            Section::Package,
+        ),
+        (
+            "an inline git source",
+            |root, url| {
+                let app = root.join("app");
+                write_app(
+                    &app,
+                    "",
+                    &printing_hello(&format!(
+                        "use {{ hello }} from \"lib:greet\" with {{ git: \"{url}\", ref: \"main\" }};"
+                    )),
+                );
+                app
+            },
+            Section::Package,
+        ),
+        (
+            "a git generator's dependency",
+            |root, url| {
+                let gen_url = git_generator(root, url);
+                consumer_of_generator(
+                    root,
+                    &format!(
+                        "[build-dependencies]\n\"lib:gen\" = {{ git = \"{gen_url}\", ref = \"main\" }}\n"
+                    ),
+                    "module: \"lib:gen\", options: { verbose: false }",
+                )
+            },
+            Section::BuildDependency,
+        ),
+        (
+            "a path generator's dependency",
+            |root, url| {
+                write_package(
+                    &root.join("mid"),
+                    "outer",
+                    &format!(
+                        "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
+                     [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
+                    ),
+                    "generator.wado",
+                    &greeting_generator("use { hello } from \"lib:greet\";"),
+                );
+                consumer_of_generator(root, "", "module: \"../../mid/src/generator.wado\"")
+            },
+            Section::Package,
+        ),
+        (
+            "an inline git source of a generator",
+            |root, url| {
+                let app = consumer_of_generator(root, "", "module: \"./generator.wado\"");
+                fs::write(
+                app.join("src/generator.wado"),
+                greeting_generator(&format!(
+                    "use {{ hello }} from \"lib:greet\" with {{ git: \"{url}\", ref: \"main\" }};"
+                )),
+            )
+            .unwrap();
+                app
+            },
+            Section::Package,
+        ),
+    ];
+    for (route, build, section) in routes {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let url = greet_repository(root, "hello from greet");
+        let app = build(root, &url);
+        let wado = |args: &[&str], says: &str| {
+            wado_in(&app)
+                .env("WADO_ROOT", root.join("wado-cache"))
+                .args(args)
+                .assert()
+                .success()
+                .stdout(predicate::str::contains(says));
+        };
+        wado(&["run", "src/main.wado"], "hello from greet");
+        let lock = fs::read_to_string(app.join("wado.lock"))
+            .unwrap_or_else(|e| panic!("{route}: no lock: {e}"));
+        let header = match section {
+            Section::Package => "[[package]]",
+            Section::BuildDependency => "[[build-dependency]]",
+        };
+        let id = format!("id = \"{}\"", git_lock_id(&url, None));
+        assert!(
+            lock.split("\n\n")
+                .any(|entry| entry.starts_with(header) && entry.contains(&id)),
+            "{route}: no {header} pin of greet:\n{lock}"
+        );
+        assert!(!root.join("mid/wado.lock").exists(), "{route}");
+
+        commit_greeting(&root.join("greet"), "hello from a later greet");
+        wado(&["run", "src/main.wado"], "hello from greet");
+        wado(&["update"], "");
+        wado(&["run", "src/main.wado"], "hello from a later greet");
+    }
+}
+
+/// A library package `acme:mid` under `root` whose `hello` is greet's, the
+/// `greet` at `url`.
+fn greet_through_mid(root: &Path, url: &str) {
     write_package(
-        &outer,
-        "outer",
+        &root.join("mid"),
+        "mid",
         &format!(
-            "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
-             [dependencies]\n\"lib:greet\" = {{ git = \"{greet_url}\", ref = \"main\" }}\n"
+            "lib = \"src/lib.wado\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
         ),
-        "generator.wado",
-        &greeting_generator("use { hello } from \"lib:greet\";"),
+        "lib.wado",
+        "use { hello as greet } from \"lib:greet\";\npub fn hello() -> String { return greet(); }\n",
     );
-    let app = consumer_of_generator(root, "../../outer/src/generator.wado");
-    run_greeting(root, &app);
-    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
-    assert!(
-        lock.contains(&format!("id = \"{}\"", git_lock_id(&greet_url, None))),
-        "{lock}"
-    );
-    assert!(!outer.join("wado.lock").exists());
-}
-
-/// An inline source a generator's own source writes is acquired, as the
-/// entry's is.
-#[test]
-fn a_generators_inline_source_is_acquired() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
-    let greet_url = greet_repository(root, "hello from greet");
-    let app = consumer_of_generator(root, "./generator.wado");
-    fs::write(
-        app.join("src/generator.wado"),
-        greeting_generator(&format!(
-            "use {{ hello }} from \"lib:greet\" with {{ git: \"{greet_url}\", ref: \"main\" }};"
-        )),
-    )
-    .unwrap();
-    run_greeting(root, &app);
-}
-
-/// An inline git source is pinned by the lock, marked `undeclared`: a build
-/// keeps the commit it pins until `wado update`, as for a `[dependencies]`
-/// entry.
-#[test]
-fn an_inline_git_source_is_pinned_by_the_lock() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
-    let greet_url = greet_repository(root, "hello from greet");
-    let app = root.join("app");
-    write_app(
-        &app,
-        "",
-        &format!(
-            "use {{ println, Stdout }} from \"core:cli\";\n\
-             use {{ hello }} from \"lib:greet\" with {{ git: \"{greet_url}\", ref: \"main\" }};\n\n\
-             export fn run() with Stdout {{\n    println(hello());\n}}\n"
-        ),
-    );
-    let wado = |args: &[&str]| {
-        wado_in(&app)
-            .env("WADO_ROOT", root.join("wado-cache"))
-            .args(args)
-            .assert()
-            .success()
-    };
-    wado(&["run", "src/main.wado"]).stdout(predicate::str::contains("hello from greet"));
-    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
-    let pin = lock
-        .split("[[package]]")
-        .find(|entry| entry.contains(&format!("id = \"{}\"", git_lock_id(&greet_url, None))))
-        .unwrap_or_else(|| panic!("no pin of greet:\n{lock}"));
-    assert!(pin.contains("undeclared = true"), "{lock}");
-    assert!(pin.contains("ref = \"main\""), "{lock}");
-
-    commit_greeting(&root.join("greet"), "hello from a later greet");
-    wado(&["run", "src/main.wado"]).stdout(predicate::str::contains("hello from greet"));
-    wado(&["update"]);
-    wado(&["run", "src/main.wado"]).stdout(predicate::str::contains("hello from a later greet"));
 }
 
 /// A generator whose one output's `greeting` says what the `hello` its
@@ -1032,16 +1113,17 @@ export fn generate(req: Request) -> Result<Response, Error> {{
     )
 }
 
-/// A package `app` under `root` printing the `greeting` the generator at
-/// `module` makes; its directory.
-fn consumer_of_generator(root: &Path, module: &str) -> PathBuf {
+/// A package `app` under `root`, its manifest ending in `tables`, printing the
+/// `greeting` the generator `generator` (the clause's fields) makes; its
+/// directory.
+fn consumer_of_generator(root: &Path, tables: &str, generator: &str) -> PathBuf {
     let app = root.join("app");
     write_app(
         &app,
-        "",
+        tables,
         &format!(
             r#"use {{ println, Stdout }} from "core:cli";
-use {{ greeting }} from "./schema.idl" with {{ generator: {{ module: "{module}" }} }};
+use {{ greeting }} from "./schema.idl" with {{ generator: {{ {generator} }} }};
 
 export fn run() with Stdout {{
     println(greeting());
@@ -1051,16 +1133,6 @@ export fn run() with Stdout {{
     );
     fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
     app
-}
-
-/// Run `app` and see it print what `greet_repository` says.
-fn run_greeting(root: &Path, app: &Path) {
-    wado_in(app)
-        .env("WADO_ROOT", root.join("wado-cache"))
-        .args(["run", "src/main.wado"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("hello from greet"));
 }
 
 /// A git repository under `root` holding `acme:gen`, a generator whose one
@@ -1150,8 +1222,13 @@ fn write_greeter(dir: &Path, requirement: &str) {
 
 /// A `main.wado` that prints the `hello` of `specifier`.
 fn printing_hello_of(specifier: &str) -> String {
+    printing_hello(&format!("use {{ hello }} from \"{specifier}\";"))
+}
+
+/// A `main.wado` that prints the `hello` that `import` brings in.
+fn printing_hello(import: &str) -> String {
     format!(
-        "use {{ println, Stdout }} from \"core:cli\";\nuse {{ hello }} from \"{specifier}\";\n\
+        "use {{ println, Stdout }} from \"core:cli\";\n{import}\n\
          export fn run() with Stdout {{ println(hello()); }}\n"
     )
 }
