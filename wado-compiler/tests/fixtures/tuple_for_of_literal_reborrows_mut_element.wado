@@ -1,0 +1,17 @@
+// A `&mut` written as an element of a tuple literal a `for-of` walks is
+// reborrowed, as the element of any tuple literal is: it stays usable after.
+
+struct P {
+    x: i32,
+}
+
+test {
+    let mut p = P { x: 0 };
+    let r = &mut p;
+    for let v of [r, 1] {
+        builtin::black_box(v);
+    }
+    let q = r;
+    q.x = 2;
+    assert p.x == 2;
+}

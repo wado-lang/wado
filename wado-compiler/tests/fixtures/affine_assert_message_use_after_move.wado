@@ -1,0 +1,21 @@
+// An `assert` message is source the user wrote: a move in it is checked like
+// any other, though the failure message around it is the compiler's.
+
+affine struct Tok {
+    s: Stream<u8>,
+}
+
+fn consume(t: Tok) -> String {
+    builtin::drop(t);
+    return "gone";
+}
+
+fn check(t: Tok) {
+    builtin::drop(t);
+    assert false, consume(t);
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":15:27: analysis error: affine value `t` used after it was moved (moved at 14:19)"}

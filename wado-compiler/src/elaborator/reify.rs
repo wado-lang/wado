@@ -3595,10 +3595,14 @@ impl<'a> Reify<'a> {
             let function = &ctx.function_name;
             pieces.literal(&format!("Assertion failed in {function} at {file}:{line}"));
         }
+        // The message is the source's own, so it is bound ahead of the failure
+        // call, whose reads are the compiler's, and is checked as written.
+        let mut message_let = Vec::new();
         if let Some(msg) = &assert_stmt.message {
             pieces.literal(": ");
             let msg_tir = self.reify_expr(msg, ctx, None);
-            pieces.hole(msg_tir, None);
+            let message = bind_fresh(ctx, "assert_message", msg_tir, &mut message_let);
+            pieces.hole(message, None);
         }
 
         let condition_source = info.as_ref().map_or_else(
@@ -3674,9 +3678,10 @@ impl<'a> Reify<'a> {
             span,
         );
 
-        let mut then_stmts = Vec::with_capacity(text_lets.len() + 2);
+        let mut then_stmts = Vec::with_capacity(text_lets.len() + message_let.len() + 2);
         then_stmts.push(cold_path_stmt(span));
         then_stmts.extend(text_lets);
+        then_stmts.extend(message_let);
         then_stmts.push(TirStmt::new(TirStmtKind::Expr(panic_call), span));
         let then_block = TirBlock::new(then_stmts, span);
         inner_stmts.push(TirStmt::new(
@@ -4066,39 +4071,38 @@ impl<'a> Reify<'a> {
         // A literal's elements are each bound where it stands, so an element
         // refers into only what it was built from, not what its siblings were.
         let mut outer_stmts = Vec::new();
-        let mut bind = |name: String, type_id: TypeId, value: TirExpr| {
-            let local_index = ctx.add_local(name.clone(), type_id, false, None);
-            outer_stmts.push(TirStmt::new(
-                TirStmtKind::Let {
-                    name: name.clone(),
-                    local_index,
-                    is_mut: false,
-                    type_id,
-                    value: Some(value),
-                    storage: LetStorage::Planned,
-                },
-                span,
-            ));
-            TirExpr::new(
-                TirExprKind::Local {
-                    index: local_index,
-                    name,
-                },
-                type_id,
-                span,
-            )
-        };
         let sources: Vec<TirExpr> = match iterable.kind {
+            // Each is read as the literal's element is.
             TirExprKind::TupleLiteral { elements } if !by_ref => elements
                 .into_iter()
                 .enumerate()
                 .map(|(i, element)| {
                     let name = minted_name(&minted_what("tuple", unique_id), i);
-                    bind(name, element.type_id, element)
+                    bind_to_local(ctx, name, element, &mut outer_stmts)
                 })
                 .collect(),
             _ => {
-                let whole = bind(minted_name("tuple", unique_id), tuple_type_id, iterable);
+                let name = minted_name("tuple", unique_id);
+                let local_index = ctx.add_local(name.clone(), tuple_type_id, false, None);
+                outer_stmts.push(TirStmt::new(
+                    TirStmtKind::Let {
+                        name: name.clone(),
+                        local_index,
+                        is_mut: false,
+                        type_id: tuple_type_id,
+                        value: Some(iterable),
+                        storage: LetStorage::Planned,
+                    },
+                    span,
+                ));
+                let whole = TirExpr::new(
+                    TirExprKind::Local {
+                        index: local_index,
+                        name,
+                    },
+                    tuple_type_id,
+                    span,
+                );
                 elems
                     .iter()
                     .enumerate()
