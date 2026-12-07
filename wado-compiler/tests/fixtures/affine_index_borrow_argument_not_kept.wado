@@ -1,0 +1,30 @@
+// `&xs[i]` lent to a `&mut self` method that cannot keep it: the borrow is an
+// index accessor's result, judged by where the callee may put it as a `&` is.
+
+affine struct A {
+    s: Stream<u8>,
+}
+
+affine struct Store {
+    streams: List<Stream<u8>>,
+    seen: i32,
+}
+
+impl Store {
+    fn held(&mut self, _a: &A) {
+        self.seen += 1;
+    }
+}
+
+fn hold(store: &mut Store) {
+    let others: List<A> = [];
+    for let i of 0..<others.len() {
+        store.held(&others[i]);
+    }
+}
+
+test {
+    let mut store = Store { streams: [], seen: 0 };
+    hold(&mut store);
+    assert store.seen == 0;
+}

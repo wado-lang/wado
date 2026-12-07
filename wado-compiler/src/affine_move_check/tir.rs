@@ -11,6 +11,7 @@ use crate::defs::{DefId, DefKind};
 use crate::divergence::tir_stmt_always_exits;
 use crate::elaborator::sem::types::{DestructuringFallback, FallbackSite};
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::lower::plan::value_copy::place::is_index_accessor;
 use crate::module_source::ModuleSource;
 use crate::semantics::{Destination, Semantics};
 use crate::tir::{
@@ -1815,18 +1816,41 @@ impl<'t> MoveWalker<'_, '_, 't> {
     ) -> Owners {
         let mut owners = Owners::default();
         for (at, arg) in args.iter().enumerate() {
-            let held = match &arg.kind {
-                TirExprKind::Unary {
-                    op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                    expr: inner,
-                } if !self.sem().borrow_reaches(callee, at, destination) => {
-                    self.contents_owners(inner)
-                }
-                _ => self.owners_of(arg),
+            let held = if self.sem().borrow_reaches(callee, at, destination) {
+                self.owners_of(arg)
+            } else {
+                self.referent_contents(arg)
             };
             merge_owners(&mut owners, held);
         }
         owners
+    }
+
+    /// What the referent of `expr` holds references into, where `expr` is a
+    /// borrow written in place: a `&`, or an index accessor lending an element.
+    /// Any other operand is what it is.
+    fn referent_contents(&mut self, expr: &TirExpr) -> Owners {
+        match &expr.kind {
+            TirExprKind::Unary {
+                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+                expr: inner,
+            } => self.contents_owners(inner),
+            TirExprKind::Call { func, args, .. }
+                if self.is_reference(expr.type_id)
+                    && is_index_accessor(func, self.sem().types.compiler_items()) =>
+            {
+                let (container, subscripts) = args
+                    .split_first()
+                    .expect("an index accessor takes its container first");
+                let mut owners = self.referent_contents(&container.expr);
+                for subscript in subscripts {
+                    let held = self.owners_of(&subscript.expr);
+                    merge_owners(&mut owners, held);
+                }
+                owners
+            }
+            _ => self.owners_of(expr),
+        }
     }
 
     /// What a reference to the place or temporary `expr` refers into; `writes`
@@ -1868,12 +1892,11 @@ impl<'t> MoveWalker<'_, '_, 't> {
                     }
                     return owners;
                 };
-                let mut owners = self
-                    .flow
-                    .holders
-                    .get(&place.def)
-                    .cloned()
-                    .unwrap_or_default();
+                // What the place refers into is read here, as a read of it is.
+                let mut owners = match self.flow.holders.get(&place.def) {
+                    Some(held) => self.settle(held.clone(), place.def),
+                    None => Owners::default(),
+                };
                 if let Some(writes) = borrow
                     && matches!(place.def, Def::Local { .. })
                 {

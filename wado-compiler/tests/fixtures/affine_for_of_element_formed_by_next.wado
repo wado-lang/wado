@@ -1,0 +1,44 @@
+// A `for` over a borrow reached through a `&mut` call: each element refers into
+// what the iterator refers into, and the `next` call that forms it is a `&mut`
+// use of the iterator that does not disturb the element it returns.
+
+affine struct A {
+    s: Stream<u8>,
+}
+
+affine struct Inner {
+    xs: List<A>,
+}
+
+impl Inner {
+    fn items(&self) -> &List<A> {
+        return &self.xs;
+    }
+}
+
+affine struct Store {
+    inner: Inner,
+}
+
+impl Store {
+    fn inner_mut(&mut self) -> &mut Inner {
+        return &mut self.inner;
+    }
+}
+
+fn count(_a: &A) -> i32 {
+    return 1;
+}
+
+fn total(mut s: Store) -> i32 {
+    let mut sum = 0;
+    for let x of s.inner_mut().items() {
+        sum += count(x);
+    }
+    return sum;
+}
+
+test {
+    let s = Store { inner: Inner { xs: [] } };
+    assert total(s) == 0;
+}

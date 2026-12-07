@@ -4063,21 +4063,52 @@ impl<'a> Reify<'a> {
             self.skip_for_of_body(for_of.id);
         }
 
-        let temp_name = minted_name("tuple", unique_id);
-        let temp_local = ctx.add_local(temp_name.clone(), tuple_type_id, false, None);
-        let temp_let = TirStmt::new(
-            TirStmtKind::Let {
-                name: temp_name.clone(),
-                local_index: temp_local,
-                is_mut: false,
-                type_id: tuple_type_id,
-                value: Some(iterable),
-                storage: LetStorage::Planned,
-            },
-            span,
-        );
-
-        let mut outer_stmts = vec![temp_let];
+        // A literal's elements are each bound where it stands, so an element
+        // refers into only what it was built from, not what its siblings were.
+        let mut outer_stmts = Vec::new();
+        let mut bind = |name: String, type_id: TypeId, value: TirExpr| {
+            let local_index = ctx.add_local(name.clone(), type_id, false, None);
+            outer_stmts.push(TirStmt::new(
+                TirStmtKind::Let {
+                    name: name.clone(),
+                    local_index,
+                    is_mut: false,
+                    type_id,
+                    value: Some(value),
+                    storage: LetStorage::Planned,
+                },
+                span,
+            ));
+            TirExpr::new(TirExprKind::Local { index: local_index, name }, type_id, span)
+        };
+        let sources: Vec<TirExpr> = match iterable.kind {
+            TirExprKind::TupleLiteral { elements } if !by_ref => elements
+                .into_iter()
+                .enumerate()
+                .map(|(i, element)| {
+                    let name = minted_name(&minted_what("tuple", unique_id), i);
+                    bind(name, element.type_id, element)
+                })
+                .collect(),
+            _ => {
+                let whole = bind(minted_name("tuple", unique_id), tuple_type_id, iterable);
+                elems
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &elem_type)| {
+                        TirExpr::new(
+                            TirExprKind::FieldAccess {
+                                expr: Box::new(whole.clone()),
+                                field_index: i as u32,
+                                field_name: i.to_string(),
+                            },
+                            elem_type,
+                            span,
+                        )
+                    })
+                    .collect()
+            }
+        };
 
         // Annotate recorded one overlay set per instantiation in walk order, and a
         // nested for-of is instantiated once per outer element, so a visit counter picks it.
@@ -4094,26 +4125,9 @@ impl<'a> Reify<'a> {
                 .map_or(&[], Vec::as_slice)
         };
 
-        for (i, &elem_type) in elems.iter().enumerate() {
+        for (i, (&elem_type, field_access)) in elems.iter().zip(sources).enumerate() {
             let ctx = &mut ctx.enter_scope();
             let block_stmts = self.with_overlay(instantiation.get(i), |this| {
-                let temp_ref = TirExpr::new(
-                    TirExprKind::Local {
-                        index: temp_local,
-                        name: temp_name.clone(),
-                    },
-                    tuple_type_id,
-                    span,
-                );
-                let field_access = TirExpr::new(
-                    TirExprKind::FieldAccess {
-                        expr: Box::new(temp_ref),
-                        field_index: i as u32,
-                        field_name: i.to_string(),
-                    },
-                    elem_type,
-                    span,
-                );
                 // By reference (`for v of &tuple`), bind `&T_k` to a fresh copy of
                 // the field, matching `for v of &list` refiter semantics.
                 let (bind_elem_type, bind_value) = this
