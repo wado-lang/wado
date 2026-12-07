@@ -285,7 +285,9 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
 
 /// Record in the lock in `dir` what `wado fetch` resolved: its `packages`, a
 /// resolution of the whole scope, read from `read`, and the generators it
-/// pinned, read from `read_generators`.
+/// pinned, read from `read_generators`, where it resolved them: each is a
+/// resolution of everything its graph reaches, so a pin it did not reach is
+/// dropped.
 ///
 /// # Errors
 ///
@@ -294,13 +296,28 @@ pub(crate) fn record_fetched(
     dir: &Path,
     packages: Vec<LockedPackage>,
     read: &[LockedPackage],
-    generators: Vec<LockedPackage>,
+    generators: Option<Vec<LockedPackage>>,
     read_generators: &[LockedPackage],
 ) -> Result<(), String> {
     let run = RunCache::new();
     let declared = packages.iter().map(|p| p.id.clone()).collect();
     record_pins(dir, &run, Graph::Program, packages, read, Some(&declared))?;
-    record_pins(dir, &run, Graph::Build, generators, read_generators, None)
+    let Some(generators) = generators else {
+        return Ok(());
+    };
+    let declared = generators
+        .iter()
+        .filter(|p| !p.undeclared)
+        .map(|p| p.id.clone())
+        .collect();
+    record_pins(
+        dir,
+        &run,
+        Graph::Build,
+        generators,
+        read_generators,
+        Some(&declared),
+    )
 }
 
 /// What `packages` are pins of, for a warning.
@@ -1026,6 +1043,40 @@ mod tests {
                 ("acme:since", false)
             ]
         );
+    }
+
+    // A fetch that resolved its generators drops a declared generator pin it
+    // no longer reached; one whose generators failed drops none.
+    #[test]
+    fn a_fetch_drops_a_generator_pin_only_once_it_resolved_them() {
+        let pin = LockedPackage::registry(
+            "registry+oci://ghcr.io/acme:gone".to_string(),
+            "1.0.0".to_string(),
+            "sha256:00".to_string(),
+        );
+        for (generators, kept) in [(Some(Vec::new()), 0), (None, 1)] {
+            let tmp = tempfile::tempdir().unwrap();
+            let lock = LockFile {
+                build_dependencies: vec![pin.clone()],
+                ..LockFile::default()
+            };
+            fs::write(tmp.path().join(LOCK_FILENAME), lock.to_toml()).unwrap();
+
+            record_fetched(
+                tmp.path(),
+                Vec::new(),
+                &[],
+                generators,
+                std::slice::from_ref(&pin),
+            )
+            .unwrap();
+
+            let lock: LockFile = fs::read_to_string(tmp.path().join(LOCK_FILENAME))
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(lock.build_dependencies.len(), kept);
+        }
     }
 
     // A pin another build moved after this one read the lock is that build's,

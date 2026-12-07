@@ -76,7 +76,7 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
         &scope.dir,
         packages,
         &pinned,
-        generators.clone().unwrap_or_default(),
+        generators.clone().ok(),
         &read_generators,
     )
     .map_err(CliExit::error)?;
