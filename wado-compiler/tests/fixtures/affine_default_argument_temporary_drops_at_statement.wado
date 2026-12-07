@@ -1,0 +1,32 @@
+// Filling a default that names a parameter binds the arguments first. A
+// temporary borrowed by such an argument still drops at the end of the call's
+// statement, as it does when every argument is written.
+use { println, log_stdout, Stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+fn make(n: i32) -> Tok {
+    return Tok { n };
+}
+
+fn g(t: &Tok, b: i32 = t.n + 1) -> i32 {
+    return t.n + b;
+}
+
+export fn run() with Stdout {
+    let x = g(&make(1));
+    println(`after ${x}`);
+    let y = g(&make(2), 0);
+    println(`after ${y}`);
+}
+
+__DATA__
+{"stdout": "drop 1\nafter 3\ndrop 2\nafter 2\n"}

@@ -5,7 +5,7 @@
 //! the move check read these marks and nothing else.
 
 use crate::tir::{
-    Bound, FunctionRef, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    Bound, CallArg, FunctionRef, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +72,25 @@ fn is_place(expr: &TirExpr) -> bool {
         | TirExprKind::Capture { .. }
         | TirExprKind::GlobalVarGet { .. } => true,
         TirExprKind::FieldAccess { expr, .. } => is_place(expr),
+        _ => false,
+    }
+}
+
+/// Whether a call's `args` build a sequence literal: a `from` over the array
+/// of its elements, and only a literal builds an array.
+fn builds_sequence(args: &[CallArg]) -> bool {
+    args.iter()
+        .any(|arg| matches!(arg.expr.kind, TirExprKind::ArrayLiteral { .. }))
+}
+
+/// Whether the value `expr` builds keeps what its operands borrow: a literal.
+fn keeps_operands(expr: &TirExpr) -> bool {
+    match &expr.kind {
+        TirExprKind::StructLiteral { .. }
+        | TirExprKind::TupleLiteral { .. }
+        | TirExprKind::ArrayLiteral { .. } => true,
+        TirExprKind::Call { args, .. } => builds_sequence(args),
+        TirExprKind::Cast { expr, .. } => keeps_operands(expr),
         _ => false,
     }
 }
@@ -270,13 +289,7 @@ impl Walk<'_, '_> {
                     expr.mark(|marks| marks.extended = true);
                 }
             }
-            // A sequence literal is a `from` over the array of its elements,
-            // and only a literal builds an array.
-            TirExprKind::Call { args, .. }
-                if args
-                    .iter()
-                    .any(|arg| matches!(arg.expr.kind, TirExprKind::ArrayLiteral { .. })) =>
-            {
+            TirExprKind::Call { args, .. } if builds_sequence(args) => {
                 for arg in args.iter_mut() {
                     self.extend(&mut arg.expr, false);
                 }
@@ -285,16 +298,20 @@ impl Walk<'_, '_> {
                 }
             }
             // Only reify builds an unlabeled block in value position, around a
-            // literal whose operands it binds first to keep their order.
+            // literal or a call whose operands it binds first to keep their
+            // order. A literal keeps its operands; a call keeps none, so a
+            // temporary they borrow ends with the statement.
             TirExprKind::Block(block) => {
                 let (tail, init) = block
                     .stmts
                     .split_last_mut()
                     .expect("a valued block ends in its value");
+                let kept = matches!(&tail.kind, TirStmtKind::Expr(value) if keeps_operands(value));
                 for stmt in init {
-                    if let TirStmtKind::Let {
-                        value: Some(value), ..
-                    } = &mut stmt.kind
+                    if kept
+                        && let TirStmtKind::Let {
+                            value: Some(value), ..
+                        } = &mut stmt.kind
                     {
                         self.extend(value, false);
                     }
