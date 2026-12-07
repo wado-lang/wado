@@ -1,0 +1,32 @@
+// `a[i] = v` through an `IndexAssign` impl writes the element in place, as an
+// assignment does: a view into `a` taken before it still reads `a`.
+
+affine struct Cells {
+    s: Stream<u8>,
+    n: List<i32>,
+}
+
+impl IndexAssign<i32> for Cells {
+    type Output = i32;
+
+    fn index_assign(&mut self, index: i32, value: i32) {
+        self.n[index] = value;
+    }
+}
+
+struct View {
+    cells: &Cells,
+}
+
+impl Cells {
+    fn view(&self) -> View {
+        return View { cells: self };
+    }
+}
+
+test {
+    let mut cells = Cells { s: Stream::<u8>::new().0, n: [1, 2, 3] };
+    let view = (&cells).view();
+    cells[1] = 9;
+    assert view.cells.n[1] == 9;
+}

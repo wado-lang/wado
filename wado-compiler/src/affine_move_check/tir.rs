@@ -11,7 +11,7 @@ use crate::defs::{DefId, DefKind};
 use crate::divergence::tir_stmt_always_exits;
 use crate::elaborator::sem::types::{DestructuringFallback, FallbackSite};
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::lower::plan::value_copy::place::is_index_accessor;
+use crate::lower::plan::value_copy::place::{is_index_accessor, is_index_assign};
 use crate::module_source::ModuleSource;
 use crate::name::RefKind;
 use crate::semantics::{Destination, Semantics};
@@ -132,6 +132,15 @@ struct Owner {
     path: Vec<String>,
     instance: u32,
     since: u32,
+}
+
+/// How a call writes through its `&mut` operands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CallWrites {
+    /// Each is a `&mut` use, which may move out of what it reaches.
+    Through,
+    /// The receiver takes an element in place, as `a[i] = v` does.
+    ElementOfReceiver,
 }
 
 /// A `&mut` use of a place: `via` is the def it went through.
@@ -1370,7 +1379,12 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 }
                 let callee = callee_def(func);
                 let args: Vec<&TirExpr> = args.iter().map(|arg: &CallArg| &arg.expr).collect();
-                self.store_through_call(callee, &args);
+                let writes = if is_index_assign(func, self.sem().types.compiler_items()) {
+                    CallWrites::ElementOfReceiver
+                } else {
+                    CallWrites::Through
+                };
+                self.store_through_call(callee, &args, writes);
             }
             TirExprKind::IndirectCall { callee, args } => {
                 self.visit(callee);
@@ -1378,7 +1392,7 @@ impl<'t> MoveWalker<'_, '_, 't> {
                     self.visit(arg);
                 }
                 let args: Vec<&TirExpr> = args.iter().collect();
-                self.store_through_call(None, &args);
+                self.store_through_call(None, &args, CallWrites::Through);
                 // A closure writes through to what it captures.
                 self.disturb(callee);
             }
@@ -1686,7 +1700,12 @@ impl<'t> MoveWalker<'_, '_, 't> {
 
     /// A call may store what its operands hand it through each `&mut` it
     /// takes.
-    fn store_through_call(&mut self, callee: Option<DefId>, args: &[&'t TirExpr]) {
+    fn store_through_call(
+        &mut self,
+        callee: Option<DefId>,
+        args: &[&'t TirExpr],
+        writes: CallWrites,
+    ) {
         let through: Vec<(usize, &TirExpr)> = args
             .iter()
             .enumerate()
@@ -1700,8 +1719,11 @@ impl<'t> MoveWalker<'_, '_, 't> {
                 (self.write_targets(target), owners)
             })
             .collect();
-        for (_, target) in &through {
-            self.disturb(target);
+        for &(at, target) in &through {
+            // `a[i] = v` replaces an element in place, as an assignment does.
+            if !(at == 0 && writes == CallWrites::ElementOfReceiver) {
+                self.disturb(target);
+            }
         }
         for (targets, owners) in stores {
             for def in targets {
