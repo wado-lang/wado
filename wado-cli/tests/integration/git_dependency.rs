@@ -687,12 +687,66 @@ export fn run() with Stdout {
             .assert()
             .success()
     };
+    // The generator's own commit stays, so only what its imports bind to says
+    // it must compile again.
     wado(&["update"]);
     wado(&["fetch"]);
-    fs::remove_dir_all(app.join("build")).unwrap();
     wado(&["run", "src/main.wado"])
         .stdout(predicate::str::contains("hello from a later greet"))
         .stderr(predicate::str::contains("warning").not());
+}
+
+/// A generator compiled against what the lock pins is compiled again once the
+/// lock pins another commit, though none of its own sources changed.
+#[test]
+fn a_generator_follows_the_lock_moving_what_it_imports() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let greet_url = greet_repository(root, "hello from the first greet");
+    let app = root.join("app");
+    write_app(
+        &app,
+        &format!("[dependencies]\n\"lib:greet\" = {{ git = \"{greet_url}\", ref = \"main\" }}\n"),
+        r#"use { println, Stdout } from "core:cli";
+use { greeting } from "./schema.idl"
+    with { generator: { module: "./generator.wado" } };
+
+export fn run() with Stdout {
+    println(greeting());
+}
+"#,
+    );
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    fs::write(
+        app.join("src/generator.wado"),
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+use { hello } from "lib:greet";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "greeting.wado",
+            content: `${req.origin().header()}pub fn greeting() -> String { return "${hello()}"; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+    )
+    .unwrap();
+    let wado = |args: &[&str]| {
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .args(args)
+            .assert()
+            .success()
+    };
+    wado(&["run", "src/main.wado"]).stdout(predicate::str::contains("hello from the first greet"));
+
+    commit_greeting(&root.join("greet"), "hello from a later greet");
+    wado(&["update"]);
+    wado(&["run", "src/main.wado"]).stdout(predicate::str::contains("hello from a later greet"));
 }
 
 /// A build in no package has no lock, so it resolves a dependency's git

@@ -250,9 +250,14 @@ impl CliGeneratorProvider {
     /// Walk the recorded closure for its side effects on the run: the index is
     /// the only place that closure is enumerated, and a freshly compiled
     /// generator has just written it.
-    fn observe_closure(&self, module_path: &str, base: &Path) {
+    fn observe_closure(
+        &self,
+        module_path: &str,
+        base: &Path,
+        dependencies: Option<&wado_compiler::DependencyIndex>,
+    ) {
         if self.run.is_some() {
-            let _ = self.indexed_identity(module_path, base);
+            let _ = self.indexed_identity(module_path, base, dependencies);
         }
     }
 
@@ -267,17 +272,30 @@ impl CliGeneratorProvider {
             .join(format!("{source_hash}.wasm"))
     }
 
-    /// The indexed identity of the generator at `module_path`, while the
-    /// sources it records still hash the same. `None` otherwise — the caller
-    /// rebuilds and rewrites.
+    /// The indexed identity of the generator at `module_path`, compiled at
+    /// `base` against `dependencies` or the index its package declares, while
+    /// the sources it records still hash the same and its imports bind as
+    /// they did. `None` otherwise — the caller rebuilds and rewrites.
     ///
     /// The hash is recomputed from the validated entries rather than read back,
     /// so a hand-edited index cannot pin an identity its own source list
     /// contradicts.
-    fn indexed_identity(&self, module_path: &str, base: &Path) -> Option<IndexedGenerator> {
+    fn indexed_identity(
+        &self,
+        module_path: &str,
+        base: &Path,
+        dependencies: Option<&wado_compiler::DependencyIndex>,
+    ) -> Option<IndexedGenerator> {
         let index = GeneratorIndex::load(&self.index_path())?;
         let recorded = index.generators.get(module_path)?;
         if recorded.compiler != compiler_id() || !recorded.inputs.iter().all(Input::unchanged) {
+            return None;
+        }
+        let mut host = FilesystemCompilerHost::with_log_level(base.to_path_buf(), self.log_level);
+        if let Some(dependencies) = dependencies {
+            host = host.with_dependency_index(dependencies.clone());
+        }
+        if bindings_of(&host, recorded.bindings.packages.clone()) != recorded.bindings {
             return None;
         }
         let mut validated: Vec<(String, [u8; 32])> = Vec::with_capacity(recorded.sources.len());
@@ -476,7 +494,7 @@ impl CliGeneratorProvider {
         // async compile on a blocking thread with its own current-thread
         // runtime so the multi-thread driver runtime only sees a `Send`-
         // able `spawn_blocking` future.
-        let artifacts: Result<CompileArtifacts, ProviderError> = joined(
+        let compiled: Result<(CompileArtifacts, Bindings), ProviderError> = joined(
             tokio::task::spawn_blocking(move || {
                 let mut inner = FilesystemCompilerHost::with_log_level(base_path, log_level)
                     .with_shared_run_cache(reads_for_task);
@@ -486,6 +504,7 @@ impl CliGeneratorProvider {
                 let host = SilentHost {
                     inner,
                     loaded: loaded_for_task,
+                    packages: Arc::default(),
                 };
                 let options = CompilerOptions {
                     log_level: Some(log_level),
@@ -514,13 +533,16 @@ impl CliGeneratorProvider {
                     .await
                 });
                 match result {
-                    Ok(r) => Ok(CompileArtifacts {
-                        wasm: r.wasm,
-                        descriptor: r.kiln_options_descriptor,
-                        // Filled in by `compile_local` after the recording
-                        // host's `loaded` queue is drained.
-                        source_hash: String::new(),
-                    }),
+                    Ok(r) => Ok((
+                        CompileArtifacts {
+                            wasm: r.wasm,
+                            descriptor: r.kiln_options_descriptor,
+                            // Filled in by `compile_local` after the recording
+                            // host's `loaded` queue is drained.
+                            source_hash: String::new(),
+                        },
+                        bindings_of(&host.inner, std::mem::take(&mut *lock(&host.packages))),
+                    )),
                     Err(_) => Err(ProviderError::Internal {
                         message: format!(
                             "kiln: failed to compile generator `{path_str}` to component"
@@ -531,7 +553,7 @@ impl CliGeneratorProvider {
             .await,
         );
 
-        let mut artifacts = artifacts?;
+        let (mut artifacts, bindings) = compiled?;
         let inputs = reads.reads();
         if let Some(run) = &self.run {
             run.replay(inputs.as_deref());
@@ -573,6 +595,7 @@ impl CliGeneratorProvider {
                     })
                     .collect(),
                 inputs,
+                bindings,
                 compiler: compiler_id().to_string(),
             },
         );
@@ -675,6 +698,8 @@ const KILN_GENERATOR_ABI_TAG: &[u8] = b"kiln-generator-v4\n";
 struct SilentHost {
     inner: FilesystemCompilerHost,
     loaded: Arc<Mutex<Vec<(String, [u8; 32])>>>,
+    /// The root of each package the compile asked the index of.
+    packages: Arc<Mutex<Vec<String>>>,
 }
 
 impl CompilerHost for SilentHost {
@@ -722,6 +747,7 @@ impl CompilerHost for SilentHost {
     }
 
     fn package_index(&self, root: &str) -> wado_compiler::DependencyIndex {
+        lock(&self.packages).push(root.to_string());
         self.inner.package_index(root)
     }
 
@@ -767,6 +793,22 @@ fn resolved_generator_from_wasm(wasm: Vec<u8>) -> Result<ResolvedGenerator, Stri
         descriptor,
         source_hash,
     })
+}
+
+/// What `host` binds a generator's imports to: its own index, and that of each
+/// package of `packages`, by root. A lock pins what a package reaches, and the
+/// index says where, so a pin that moves changes this where no source does.
+fn bindings_of(host: &impl CompilerHost, mut packages: Vec<String>) -> Bindings {
+    packages.sort();
+    packages.dedup();
+    let mut text = format!("{:?}", host.dependency_index());
+    for root in &packages {
+        text.push_str(&format!("\n{root}: {:?}", host.package_index(root)));
+    }
+    Bindings {
+        packages,
+        digest: hex32(&sha256_of(text.as_bytes())),
+    }
 }
 
 fn sha256_of(bytes: &[u8]) -> [u8; 32] {
@@ -820,6 +862,9 @@ struct IndexedGenerator {
     /// package files that bound its imports, the environment variables it
     /// read, and the files it looked for and did not find.
     inputs: Vec<Input>,
+    /// What the compile bound its imports to, which the lock moves while every
+    /// source stays as it was.
+    bindings: Bindings,
     /// The `compiler_id` of the `wado` that built the component. Another
     /// compiler builds other bytes from the same sources, and a fix to a
     /// miscompile would otherwise never reach the generator.
@@ -831,6 +876,15 @@ static COMPILER_ID: LazyLock<String> = LazyLock::new(|| hex32(&compiler_digest()
 
 fn compiler_id() -> &'static str {
     &COMPILER_ID
+}
+
+/// [`bindings_of`]'s answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Bindings {
+    /// The root of each package whose index the compile asked for.
+    packages: Vec<String>,
+    /// The hash of every index the compile read.
+    digest: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1107,7 +1161,7 @@ impl CliGeneratorProvider {
             .nested_invocations(&abs, &base, &entry_name, dependencies.clone())
             .await?;
         if !self.no_cache
-            && let Some(resolved) = self.try_read_cache(path.as_str(), &base)
+            && let Some(resolved) = self.try_read_cache(path.as_str(), &base, dependencies.as_ref())
         {
             return Ok(resolved);
         }
@@ -1121,7 +1175,7 @@ impl CliGeneratorProvider {
             None => None,
         };
         if !self.no_cache
-            && let Some(resolved) = self.try_read_cache(path.as_str(), &base)
+            && let Some(resolved) = self.try_read_cache(path.as_str(), &base, dependencies.as_ref())
         {
             return Ok(resolved);
         }
@@ -1131,10 +1185,10 @@ impl CliGeneratorProvider {
                 abs,
                 source_str,
                 invocations,
-                dependencies,
+                dependencies.clone(),
             )
             .await?;
-        self.observe_closure(path.as_str(), &base);
+        self.observe_closure(path.as_str(), &base, dependencies.as_ref());
         Ok(ResolvedGenerator {
             wasm: artifacts.wasm,
             descriptor: artifacts.descriptor,
@@ -1206,8 +1260,13 @@ impl CliGeneratorProvider {
     /// `None` on a miss or staleness — the caller recompiles. The component is
     /// content-addressed, so once [`Self::indexed_identity`] vouches for the
     /// hash there is nothing further to validate.
-    fn try_read_cache(&self, module_path: &str, base: &Path) -> Option<ResolvedGenerator> {
-        let identity = self.indexed_identity(module_path, base)?;
+    fn try_read_cache(
+        &self,
+        module_path: &str,
+        base: &Path,
+        dependencies: Option<&wado_compiler::DependencyIndex>,
+    ) -> Option<ResolvedGenerator> {
+        let identity = self.indexed_identity(module_path, base, dependencies)?;
         Some(ResolvedGenerator {
             wasm: std::fs::read(self.component_path(&identity.source_hash)).ok()?,
             descriptor: identity.descriptor,
