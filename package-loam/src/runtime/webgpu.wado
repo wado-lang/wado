@@ -1709,7 +1709,9 @@ impl WebGpuBackend {
 
     /// [`Self::read_together`] begun: everything recorded submitted, then the
     /// copies of `ts` into a buffer to map. The commands recorded after it run
-    /// while [`Self::read_waited`] waits only for those before.
+    /// while [`Self::read_waited`] waits only for those before, and must write
+    /// none of `ts`: their values are kept in `read` after those commands.
+    /// Views read since the last command are answered as read, with no copy.
     internal fn read_queued(
         &mut self,
         ts: &List<DeviceTensor>,
@@ -1717,16 +1719,14 @@ impl WebGpuBackend {
         contract !self.mapping, "the read back queued before is waited for first: its map holds `readback`"
     {
         self.taping = null;
-        if (*ts).into_iter().all(|t| self.kept_read(&t) matches { Some(_) }) {
-            return QueuedRead {
-                views: *ts,
-                packed: [],
-                counts: [],
-                starts: [],
-                mapped: null,
-                bytes: 0,
-                ready: self.read,
-            };
+        let mut kept: List<[DeviceTensor, List<f32>]> = [];
+        for let t of *ts {
+            if let Some(values) = self.kept_read(&t) {
+                kept.push([t, values]);
+            }
+        }
+        if kept.len() == ts.len() {
+            return QueuedRead { views: *ts, packed: [], counts: [], starts: [], mapped: null, bytes: 0, ready: kept };
         }
         // A copy to make a view whole is a command, which empties `read`, so
         // every copy is made before anything is read. Contiguous halves are
