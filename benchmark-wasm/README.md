@@ -250,12 +250,10 @@ run closer.
 Read in the machine code of the Wado row, an `array.get` on each engine, from
 a different loop on each:
 
-| Engine   | Loop read                  | Instructions | What they do                                                                                                                                                |
-| -------- | -------------------------- | -----------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| wasmtime | copies `perm1` into `perm` |     about 24 | reload the array from the stack, test it for null, load its length from the GC heap, test the index, compute the address in the GC heap with overflow tests |
-| V8       | swaps elements             |            3 | test the index (`cmp`, `jnc`), extend it, load; the length is held in a register, and the null test is outside the loop                                     |
-
-On wasmtime, the null test and the length load repeat in each iteration.
+| Engine   | Loop read                  | Instructions | What they do                                                                                                                                                                             |
+| -------- | -------------------------- | -----------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| wasmtime | copies `perm1` into `perm` |     about 24 | reload the array from the stack, test it for null, load its length from the GC heap, test the index, compute the address in the GC heap with overflow tests; all of it in each iteration |
+| V8       | swaps elements             |            3 | test the index (`cmp`, `jnc`), extend it, load; the length is held in a register, and the null test is outside the loop                                                                  |
 
 In the disassembly of C (wasmtime), an access of linear memory is a plain load
 or store, with no test: a guard region of virtual memory catches one out of
