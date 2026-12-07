@@ -247,24 +247,40 @@ fn a_fetch_reads_the_lock_an_update_running_elsewhere_leaves() {
     let cache = tmp.path().join("fresh-cache");
     let updated = fs::read(app.join("wado.lock")).unwrap();
     fs::remove_file(app.join("wado.lock")).unwrap();
-    fs::create_dir_all(app.join("build")).unwrap();
-    let update = fs::File::create(app.join("build/wado.lock.update")).unwrap();
-    update.lock().unwrap();
-    let mut fetch = wado_process(&app)
-        .env("WADO_ROOT", &cache)
-        .arg("fetch")
-        .spawn()
-        .unwrap();
-    std::thread::sleep(std::time::Duration::from_secs(2));
-    fs::write(app.join("wado.lock"), updated).unwrap();
-    drop(update);
-    assert!(fetch.wait().unwrap().success());
+    assert!(fetch_while_updating(&app, &cache, &updated));
     wado_in(&app)
         .env("WADO_ROOT", &cache)
         .args(["run", "--frozen", "src/main.wado"])
         .assert()
         .success()
         .stdout(predicate::str::contains("hello through mid"));
+}
+
+/// An update that fails puts back the lock it found, which may be one only a
+/// repair reads: `wado fetch` repairs the lock it finds once the update is
+/// done, not the one the update had written.
+#[test]
+fn a_fetch_repairs_the_lock_a_failed_update_elsewhere_restores() {
+    let (tmp, app, _, _) = run_through_mid("", "../../mid/src/lib.wado");
+    let cache = tmp.path().join("fresh-cache");
+    assert!(fetch_while_updating(&app, &cache, b"\xff not a lock\n"));
+}
+
+/// Run `wado fetch` in `app` while a `wado update` of another process holds
+/// its lock, which leaves `lock` there; whether the fetch succeeded.
+fn fetch_while_updating(app: &Path, cache: &Path, lock: &[u8]) -> bool {
+    fs::create_dir_all(app.join("build")).unwrap();
+    let update = fs::File::create(app.join("build/wado.lock.update")).unwrap();
+    update.lock().unwrap();
+    let mut fetch = wado_process(app)
+        .env("WADO_ROOT", cache)
+        .arg("fetch")
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    fs::write(app.join("wado.lock"), lock).unwrap();
+    drop(update);
+    fetch.wait().unwrap().success()
 }
 
 /// Offline, `wado update` keeps what the lock pins, since it can list nothing:

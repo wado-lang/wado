@@ -39,9 +39,12 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<FetchOptions, CliExit> {
 }
 
 pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
-    let scope = LockScope::of_current_dir().await?;
-    let _reading = hold_against_update(&scope.dir)
-        .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
+    // Every read of the lock, its repair's included, comes after this hold, so
+    // none sees a lock an update of another process has yet to complete.
+    let dir = LockScope::current_dir()?;
+    let _reading =
+        hold_against_update(&dir).map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
+    let scope = LockScope::repaired(dir).await?;
     let pinned = scope_lock_pins(&scope.dir).map_err(CliExit::error)?;
     let packages = resolve_scope(&scope, &pinned)
         .await

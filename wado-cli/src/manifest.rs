@@ -108,21 +108,10 @@ pub(crate) struct LockScope {
 }
 
 impl LockScope {
-    /// The scope of the lock pinning the current directory, for a command that
-    /// resolves it: its package's, warned about as any command warns, or, in a
-    /// workspace outside every member, the workspace's. Its lock is repaired
-    /// as a build repairs it, a member's own merged in.
-    ///
-    /// # Errors
-    ///
-    /// Neither holds the current directory, a manifest of the scope cannot be
-    /// read, or the lock cannot be repaired.
-    pub async fn of_current_dir() -> Result<Self, CliExit> {
-        Self::repaired(Self::current_dir()?).await
-    }
-
-    /// The directory of the lock the current directory's scope shares, its
-    /// lock as it is.
+    /// The directory of the lock pinning the current directory, for a command
+    /// that resolves it: its package's, warned about as any command warns, or,
+    /// in a workspace outside every member, the workspace's. Its lock is as it
+    /// is; [`Self::repaired`] repairs it.
     ///
     /// # Errors
     ///
@@ -143,7 +132,8 @@ impl LockScope {
         })
     }
 
-    /// The scope of the lock in `dir`, once the lock is repaired.
+    /// The scope of the lock in `dir`, once the lock is repaired as a build
+    /// repairs it, a member's own merged in.
     ///
     /// # Errors
     ///
