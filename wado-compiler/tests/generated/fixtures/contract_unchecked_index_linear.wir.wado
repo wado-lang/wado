@@ -87,41 +87,41 @@ import fn wasi/task-return from "wasi/task-return";
 fn "contract_unchecked_index_linear.wado/run"() with Stdout {
     let $load_0: i32;
     let $temp_1: ref null "core:linear//ListView<i32>";
-    let written_62: i32;
+    let written_63: i32;
     let block: ref null "core:linear//Block";
     let $drop_spill_10: ref null "core:linear//LinearArray<i32>";
     let b: i32;
     let $licm_ptr_40: i32;
-    let $cm_pair_7_100: i64;
-    let new_repr_112: ref Array<u8>;
+    let $cm_pair_7_101: i64;
+    let new_repr_113: ref Array<u8>;
     $drop_spill_10 = struct.new "core:linear//LinearArray<i32>" { block: local.tee block(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 16), bytes: 16 }), len: 4 };
     builtin::store_i32(local.tee $load_0(block.ptr), 7);
-    written_62 = 4;
+    written_63 = 4;
     $licm_ptr_40 = block.ptr;
     b0: block {
         l1: loop {
-            break_if b0 written_62 >= 16;
-            b = 16 - written_62;
-            b = select i32(written_62 < b, written_62, b);
-            builtin::memory_copy($licm_ptr_40 + written_62, $licm_ptr_40, b);
-            written_62 = written_62 + b;
+            break_if b0 written_63 >= 16;
+            b = 16 - written_63;
+            b = select i32(written_63 < b, written_63, b);
+            builtin::memory_copy($licm_ptr_40 + written_63, $licm_ptr_40, b);
+            written_63 = written_63 + b;
             continue l1;
         };
     };
-    written_62 = black_box(1);
-    let $mv$message_93$repr: ref Array<u8>;
-    multivalue_bind [$mv$message_93$repr, $load_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<contract_unchecked_index_linear.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]"(builtin::load_i32($load_0 + (written_62 * 4)));
-    written_62 = builtin::i32_wrap_i64(local.tee $cm_pair_7_100("wasi/stream-new"()));
-    $licm_ptr_40 = builtin::i32_wrap_i64($cm_pair_7_100 >> 32_i64);
-    written_62 = "contract_unchecked_index_linear.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(written_62);
-    builtin::array_copy<u8>(local.tee new_repr_112(builtin::array_new<u8>($load_0 + 1)), 0, $mv$message_93$repr, 0, $load_0);
-    builtin::array_set_u8(new_repr_112, $load_0, 10);
+    written_63 = black_box(1);
+    let $mv$message_94$repr: ref Array<u8>;
+    multivalue_bind [$mv$message_94$repr, $load_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<contract_unchecked_index_linear.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]"(builtin::load_i32($load_0 + (written_63 * 4)));
+    written_63 = builtin::i32_wrap_i64(local.tee $cm_pair_7_101("wasi/stream-new"()));
+    $licm_ptr_40 = builtin::i32_wrap_i64($cm_pair_7_101 >> 32_i64);
+    written_63 = "contract_unchecked_index_linear.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(written_63);
+    builtin::array_copy<u8>(local.tee new_repr_113(builtin::array_new<u8>($load_0 + 1)), 0, $mv$message_94$repr, 0, $load_0);
+    builtin::array_set_u8(new_repr_113, $load_0, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         $load_0 = $load_0 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($licm_ptr_40, new_repr_112, $load_0);
+        "core:rt/cm_stream_write_raw_all_u8"($licm_ptr_40, new_repr_113, $load_0);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -129,23 +129,23 @@ fn "contract_unchecked_index_linear.wado/run"() with Stdout {
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(written_62);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(written_63);
     }
     $temp_1 = struct.new "core:linear//ListView<i32>" { ptr: block.ptr, owned_bytes: 0, released: struct.new "core:prelude//$Cell<bool>" { value: 0 } };
     $load_0 = black_box(2);
     drop($temp_1.released);
-    multivalue_bind [$mv$message_93$repr, $load_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<contract_unchecked_index_linear.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]"(builtin::load_i32($temp_1.ptr + ($load_0 * 4)));
-    written_62 = builtin::i32_wrap_i64(local.tee $cm_pair_7_100("wasi/stream-new"()));
-    $licm_ptr_40 = builtin::i32_wrap_i64($cm_pair_7_100 >> 32_i64);
-    written_62 = "contract_unchecked_index_linear.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(written_62);
-    builtin::array_copy<u8>(local.tee new_repr_112(builtin::array_new<u8>($load_0 + 1)), 0, $mv$message_93$repr, 0, $load_0);
-    builtin::array_set_u8(new_repr_112, $load_0, 10);
+    multivalue_bind [$mv$message_94$repr, $load_0] = "core:prelude/string.wado/core:prelude/string.wado/String::format<contract_unchecked_index_linear.wado/$tmpl$fb51c04d54491732,[i32]>$spec0$spec0$sroa[t.h0]"(builtin::load_i32($temp_1.ptr + ($load_0 * 4)));
+    written_63 = builtin::i32_wrap_i64(local.tee $cm_pair_7_101("wasi/stream-new"()));
+    $licm_ptr_40 = builtin::i32_wrap_i64($cm_pair_7_101 >> 32_i64);
+    written_63 = "contract_unchecked_index_linear.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(written_63);
+    builtin::array_copy<u8>(local.tee new_repr_113(builtin::array_new<u8>($load_0 + 1)), 0, $mv$message_94$repr, 0, $load_0);
+    builtin::array_set_u8(new_repr_113, $load_0, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         $load_0 = $load_0 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($licm_ptr_40, new_repr_112, $load_0);
+        "core:rt/cm_stream_write_raw_all_u8"($licm_ptr_40, new_repr_113, $load_0);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -153,7 +153,7 @@ fn "contract_unchecked_index_linear.wado/run"() with Stdout {
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(written_62);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(written_63);
     }
     if ref.is_null($temp_1) == 0 {
         $temp_1.released.value = 1;
