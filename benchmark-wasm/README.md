@@ -12,7 +12,8 @@ compares with the fastest native implementation of a task, library against
 library. Here every Wasm row runs the same algorithm on the same engine, so a
 gap between two Wasm rows is the compiler and the language, and a gap between a
 language's Wasm row and its native row is Wasm. Each Wasm row runs on two
-engines, wasmtime and Node's V8, so a gap between the two is the engine.
+engines, wasmtime and Node's V8, so a gap between the two is the engine, along
+with the differences of host that [Method](#method) lists.
 
 Environment: Wado 2026-12-07, wasmtime 51.0.0, Node 26.13.0 (V8 14.6), jco
 1.43.0, clang 18.1.3, wasi-sdk 34 (clang 23.1.0), rustc 1.100.1, Ubuntu 24.04
@@ -41,9 +42,9 @@ jco transpiles Wado's into core modules and the JS that links them, with its
 WASI shim ([`common/jco.mjs`](./common/jco.mjs)). V8 has no wide-arithmetic,
 which `-f no-wide-arithmetic` keeps Wado from emitting.
 
-Every C row builds with clang, so the gap between native and Wasm is mostly
-Wasm rather than a change of compiler, though the two clangs are versions 18
-and 23. Each Wasm row's two engines run one module, except Wado's, whose Node
+Every C row builds with clang, but not one version: 18 natively and 23 for
+Wasm. How much of the gap between native and Wasm the version makes was not
+measured. Each Wasm row's two engines run one module, except Wado's, whose Node
 build leaves wide-arithmetic out.
 
 Wado keeps every check it cannot prove away; `-f bare-asserts` makes a failed
@@ -54,12 +55,14 @@ section shows by how much. No row uses a profile: `-f no-pgo` for Wado, whose
 effect the section [Wado with a profile](#wado-with-a-profile) shows.
 
 The LinearArray row is the Wado program with each `List` of numbers made a
-`LinearArray`, which lives in linear memory, and is otherwise unchanged, index
-checks included. A linear array holds numbers only, so data that is not
-numbers becomes numbers: the interpreter's program of `variant`s becomes two
-arrays, one of opcodes and one of arguments, the fields of C's `Instr`. For fannkuch, the gap
-between the two Wado rows on one engine is what its WasmGC heap costs; for the interpreter
-it also holds that change of dispatch, which its section separates. N-body and
+`LinearArray`, which lives in linear memory, its index checks included. It
+changes what `LinearArray` lacks besides: with no `push`, fannkuch fills its
+first array by index, and with no swap by tuple assignment, it swaps through a
+temporary, two changes its section times on a `List`. A linear array holds
+numbers only, so data that is not numbers becomes numbers: the interpreter's
+program of `variant`s becomes two arrays, one of opcodes and one of arguments,
+the fields of C's `Instr`. For the interpreter, the gap between the two Wado
+rows on one engine holds that change of dispatch, which its section separates. N-body and
 binary-trees have no such row: N-body's bodies are structs, and binary-trees
 measures the allocator itself.
 
@@ -172,9 +175,17 @@ and short, data-dependent loops. Result: `8629 30`.
 
 #### Observed
 
-Timed: on wasmtime, the LinearArray row, its index checks still in place, runs
-ahead of both other Wasm rows, so the GC arrays are the whole of the Wado row's
-gap. On Node, the two Wado rows run nearly level. In
+Timed on wasmtime, each time over C (native)'s:
+
+| Wado fannkuch                                                                       |  Time |
+| ----------------------------------------------------------------------------------- | ----: |
+| The Wado row                                                                        | 1.97x |
+| `List`, filled by index and swapping through a temporary, as the LinearArray row is | 1.96x |
+| The LinearArray row                                                                 | 1.19x |
+
+The LinearArray row's two changes besides the arrays make no difference, so on
+wasmtime the GC arrays are the Wado row's gap. On Node, the two Wado rows run
+nearly level. In
 the disassembly of the Wado row, wasmtime tests the null and the index of the
 GC arrays' accesses. In that of C (wasmtime), an access of linear memory is a
 plain load or store, with no test: a guard region of virtual memory catches
@@ -276,22 +287,22 @@ an enum with payloads. Each instruction reads and writes a 256-slot stack.
 Wado's program and stack are GC arrays, and its `variant` is a GC struct type
 per case. In the WIR, the `match` tells the cases apart by one `ref.test` after
 another. Timed on wasmtime, changing one thing at a time, each copy's time
-over C (native)'s:
+over C (native)'s. The last column is the share of the gap between the first
+row and the last that the row's change closes, from the first row for the
+second and third, and from either of them for the fourth:
 
-| Wado interpreter                                            | vs C (native) |
-| ----------------------------------------------------------- | ------------: |
-| The Wado row: `List` and `variant`                          |         4.78x |
-| Stack and registers in `LinearArray`, `unchecked`           |         3.33x |
-| Instead, the program a `List` of `enum` opcode and argument |         3.73x |
-| Both                                                        |         2.02x |
-| Program in `LinearArray` too, `unchecked`                   |         1.13x |
+| Wado interpreter                                            | vs C (native) |                        Share of the gap |
+| ----------------------------------------------------------- | ------------: | --------------------------------------: |
+| The Wado row: `List` and `variant`                          |         4.78x |                                       — |
+| Stack and registers in `LinearArray`, `unchecked`           |         3.33x |                                     40% |
+| Instead, the program a `List` of `enum` opcode and argument |         3.73x |                                     29% |
+| Both                                                        |         2.02x | 36% from the second, 47% from the third |
+| Program in `LinearArray` too, `unchecked`                   |         1.13x |                                     24% |
 
 The `enum` opcode beside its argument in a struct is the variant's case as a
-tag field, which the `match` reads as an integer. Of the gap between the first
-row and the last, the stack's GC array accounts for 40% or 47%, telling the
-variant's cases apart for 36% or 29%, as the one or the other change comes
-first, and fetching each instruction from a GC array of structs for 24%. The
-first and the last are array access; the middle one is dispatch.
+tag field, which the `match` reads as an integer. Moving the stack out of a GC
+array, and the program out of a GC array of structs, are array access; the
+`enum` is dispatch.
 
 In the WIR of the LinearArray row, each read of the program and each access to
 the stack and registers tests its index. The indices are `pc`, `sp` and a
@@ -318,7 +329,7 @@ In the WIR, Wado compiles each of these `match`es, on a `variant`, an `enum`
 or an integer, to a chain of tests, one case after another; `match_to_switch`
 makes a `br_table` only of a match covering 12 values or more, and this one
 covers 10. In the disassembly, C's `switch` becomes a jump table. The first
-table's last row runs 1.13x the time of C (native) with the chain in place.
+table's last row ran with the chain in place.
 
 Timed, a compiler with that minimum (`SWITCH_MIN_CASES`) lowered to 4, so these matches become
 `br_table`s, against the chain. The interpreters' times are over C (native)'s;
@@ -332,8 +343,13 @@ the last column is the `br_table`'s time over the chain's:
 | Over opcodes in a cycle of ten                         |     — |          — |              0.89x |
 | Over 4,096 random opcodes, repeated                    |     — |          — |              4.36x |
 
-Over 4,096 opcodes repeated, the chain ran 1.28x its time over the cycle, the
-`br_table` 6.24x.
+Timed, over 4,096 random opcodes repeated, each lowering's time over its own
+over the cycle of ten:
+
+| Ten-way `match` | Over the cycle |
+| --------------- | -------------: |
+| Chain           |          1.28x |
+| `br_table`      |          6.24x |
 
 Timed, Rust on wasmtime, each time over C (native)'s:
 
