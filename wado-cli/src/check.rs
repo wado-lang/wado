@@ -327,14 +327,14 @@ async fn check_package_unused(
             continue;
         }
         let member_identity = package.member_identity(member);
-        let outcome = maybe_run_pipeline_for(
+        let outcome = Box::pin(maybe_run_pipeline_for(
             file,
             Some(&member_identity),
             &member_host,
             opts.knobs.no_cache,
             Some(project.clone()),
             &mut settled,
-        )
+        ))
         .await
         .map_err(|e| pipeline_exit(e, "check"))?;
         package.adopt_member_invocations(

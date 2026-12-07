@@ -426,8 +426,10 @@ two places:
 
 1. The `use` writes it as `integrity: "sha256:<64 lowercase hex digits>"`.
 2. The `wado.lock` of the package that builds the program records it as a
-   `[[package]]` entry. Where the lock has none at the version the source
-   names, the build takes the digest the tag names and adds the entry.
+   `[[package]]` entry, or a `[[build-dependency]]` entry for a module of a
+   git generator ([Kiln](./spec-kiln.md#manifest)). Where the lock
+   has none at the version the source names, the build takes the digest the
+   tag names and adds the entry.
 
 A build in no package has no `wado.lock`, so its `use` must write the pin. The
 error for a missing pin names the digest to write. `wado update` takes each

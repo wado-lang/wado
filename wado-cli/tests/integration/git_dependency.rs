@@ -926,6 +926,103 @@ export fn run() with Stdout {
     assert!(!outer.join("wado.lock").exists());
 }
 
+/// What a path generator's package depends on is acquired and pinned by the
+/// consumer's lock, as a package a path reaches is.
+#[test]
+fn a_path_generators_own_dependencies_are_pinned_by_the_consumers_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let greet_url = greet_repository(root, "hello from greet");
+    let outer = root.join("outer");
+    write_package(
+        &outer,
+        "outer",
+        &format!(
+            "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{greet_url}\", ref = \"main\" }}\n"
+        ),
+        "generator.wado",
+        &greeting_generator("use { hello } from \"lib:greet\";"),
+    );
+    let app = consumer_of_generator(root, "../../outer/src/generator.wado");
+    run_greeting(root, &app);
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("id = \"{}\"", git_lock_id(&greet_url, None))),
+        "{lock}"
+    );
+    assert!(!outer.join("wado.lock").exists());
+}
+
+/// An inline source a generator's own source writes is acquired, as the
+/// entry's is.
+#[test]
+fn a_generators_inline_source_is_acquired() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let greet_url = greet_repository(root, "hello from greet");
+    let app = consumer_of_generator(root, "./generator.wado");
+    fs::write(
+        app.join("src/generator.wado"),
+        greeting_generator(&format!(
+            "use {{ hello }} from \"lib:greet\" with {{ git: \"{greet_url}\", ref: \"main\" }};"
+        )),
+    )
+    .unwrap();
+    run_greeting(root, &app);
+}
+
+/// A generator whose one output's `greeting` says what the `hello` its
+/// `import` brings in does.
+fn greeting_generator(import: &str) -> String {
+    format!(
+        r#"use {{ Request, Response, OutputFile, Error }} from "core:kiln";
+{import}
+
+export fn generate(req: Request) -> Result<Response, Error> {{
+    return Result::Ok(Response {{
+        files: [OutputFile {{
+            path: "greeting.wado",
+            content: `${{req.origin().header()}}pub fn greeting() -> String {{ return "${{hello()}}"; }}`,
+            is_entry: true,
+        }}],
+    }});
+}}
+"#
+    )
+}
+
+/// A package `app` under `root` printing the `greeting` the generator at
+/// `module` makes; its directory.
+fn consumer_of_generator(root: &Path, module: &str) -> PathBuf {
+    let app = root.join("app");
+    write_app(
+        &app,
+        "",
+        &format!(
+            r#"use {{ println, Stdout }} from "core:cli";
+use {{ greeting }} from "./schema.idl" with {{ generator: {{ module: "{module}" }} }};
+
+export fn run() with Stdout {{
+    println(greeting());
+}}
+"#
+        ),
+    );
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    app
+}
+
+/// Run `app` and see it print what `greet_repository` says.
+fn run_greeting(root: &Path, app: &Path) {
+    wado_in(app)
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from greet"));
+}
+
 /// A git repository under `root` holding `acme:gen`, a generator whose one
 /// output says what `greet_url`'s `hello` does. The lock it ships pins nothing
 /// a consumer takes. Answers its URL.

@@ -426,15 +426,14 @@ pub(crate) async fn keep_generator_pins(
     beyond: &[&Manifest],
 ) -> Result<IndexMap<String, LockedPackage>, String> {
     let build = lock.in_graph(Graph::Build);
-    let scope = match build.dir() {
-        Some(dir) => LockScope::at(dir.to_path_buf(), run)?,
-        None => {
-            build.get()?;
-            LockScope {
-                dir: entry_dir.to_path_buf(),
-                packages: Vec::new(),
-                member_locks: Vec::new(),
-            }
+    let scope = if let Some(dir) = build.dir() {
+        LockScope::at(dir.to_path_buf(), run)?
+    } else {
+        build.get()?;
+        LockScope {
+            dir: entry_dir.to_path_buf(),
+            packages: Vec::new(),
+            member_locks: Vec::new(),
         }
     };
     let pins =

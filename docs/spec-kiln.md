@@ -351,7 +351,11 @@ content does not reach the build.
 The git generators and every package they depend on form one graph, which the
 solver resolves as it resolves `[dependencies]`. The lock pins all of it in its
 `[[build-dependency]]` entries. A lock the generator's repository holds pins
-nothing, as a dependency's own lock never does.
+nothing, as a dependency's own lock never does. A path generator is part of
+the program's graph, as a package a path reaches is: what its package depends
+on is pinned in the `[[package]]` entries. Either way, what the generator's
+source reaches, an undeclared package or an inline source among it, is
+acquired and pinned as the entry's is.
 
 A consumer whose generated code calls the generator's runtime library also lists
 the package under `[dependencies]` ([Runtime Libraries](#runtime-libraries)).

@@ -55,7 +55,7 @@ use sha2::{Digest, Sha256};
 use wado_compiler::kiln::{GeneratorModule, InvocationPath, OptionsDescriptor};
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleDir};
-use wado_lsp::host::discovery::{Disk, Graph, normalize_path, relative_path};
+use wado_lsp::host::discovery::{Disk, Graph, nearest_manifest_dir, normalize_path, relative_path};
 use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{DependencySource, LOCK_FILENAME, LockedPackage, LockedSource, registry_url};
 
@@ -65,7 +65,7 @@ use crate::build_dep::{
 };
 use crate::compile::{KilnRun, acquired_index, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
-use crate::dep_component::{Acquisition, inline_version_of};
+use crate::dep_component::inline_version_of;
 use crate::fingerprint::{Input, compiler_digest};
 use crate::git::materialize_pinned;
 use crate::kiln_wit::options_descriptor_from_component;
@@ -250,14 +250,9 @@ impl CliGeneratorProvider {
     /// Walk the recorded closure for its side effects on the run: the index is
     /// the only place that closure is enumerated, and a freshly compiled
     /// generator has just written it.
-    fn observe_closure(
-        &self,
-        module_path: &str,
-        base: &Path,
-        dependencies: Option<&wado_compiler::DependencyIndex>,
-    ) {
+    fn observe_closure(&self, module_path: &str, host: &FilesystemCompilerHost) {
         if self.run.is_some() {
-            let _ = self.indexed_identity(module_path, base, dependencies);
+            let _ = self.indexed_identity(module_path, host);
         }
     }
 
@@ -272,10 +267,10 @@ impl CliGeneratorProvider {
             .join(format!("{source_hash}.wasm"))
     }
 
-    /// The indexed identity of the generator at `module_path`, compiled at
-    /// `base` against `dependencies` or the index its package declares, while
-    /// the sources it records still hash the same and its imports bind as
-    /// they did. `None` otherwise — the caller rebuilds and rewrites.
+    /// The indexed identity of the generator at `module_path`, compiled through
+    /// `host`, while the sources it records still hash the same and its
+    /// imports bind as they did. `None` otherwise — the caller rebuilds and
+    /// rewrites.
     ///
     /// The hash is recomputed from the validated entries rather than read back,
     /// so a hand-edited index cannot pin an identity its own source list
@@ -283,19 +278,15 @@ impl CliGeneratorProvider {
     fn indexed_identity(
         &self,
         module_path: &str,
-        base: &Path,
-        dependencies: Option<&wado_compiler::DependencyIndex>,
+        host: &FilesystemCompilerHost,
     ) -> Option<IndexedGenerator> {
         let index = GeneratorIndex::load(&self.index_path())?;
         let recorded = index.generators.get(module_path)?;
         if recorded.compiler != compiler_id() || !recorded.inputs.iter().all(Input::unchanged) {
             return None;
         }
-        let mut host = FilesystemCompilerHost::with_log_level(base.to_path_buf(), self.log_level);
-        if let Some(dependencies) = dependencies {
-            host = host.with_dependency_index(dependencies.clone());
-        }
-        if bindings_of(&host, recorded.bindings.packages.clone()) != recorded.bindings {
+        let base = host.base_path();
+        if bindings_of(host, recorded.bindings.packages.clone()) != recorded.bindings {
             return None;
         }
         let mut validated: Vec<(String, [u8; 32])> = Vec::with_capacity(recorded.sources.len());
@@ -399,16 +390,17 @@ impl CliGeneratorProvider {
         Ok((abs, source, source_str))
     }
 
-    /// The invocations the generator at `abs` declares in its own source, run.
-    /// Anchored at the generator's own package, whose manifest names them.
+    /// The invocations the generator at `abs` declares in its own source, run
+    /// through `host`, the one it compiles through. Anchored at the
+    /// generator's own package, whose manifest names them.
     async fn nested_invocations(
         &self,
         abs: &Path,
-        base_path: &Path,
         entry_name: &str,
-        dependencies: Option<wado_compiler::DependencyIndex>,
+        host: &FilesystemCompilerHost,
     ) -> Result<wado_compiler::kiln::InvocationIndex, ProviderError> {
-        let (entry, base) = (abs.to_path_buf(), base_path.to_path_buf());
+        let entry = abs.to_path_buf();
+        let host = host.rebased(host.base_path().to_path_buf());
         let entry_identity = entry_name.to_string();
         // A provider with no run context was not built by a pipeline, so the
         // generator it resolves has no outer invocation to nest under.
@@ -416,8 +408,11 @@ impl CliGeneratorProvider {
             return Ok(wado_compiler::kiln::InvocationIndex::default());
         };
         run.active = self.active.clone();
-        let shared_cache = self.run.clone();
-        let log_level = self.log_level;
+        // A generator's own generators are pinned in the graph it is.
+        let (_, lock) = host
+            .acquisition()
+            .expect("a pipeline's generator host acquires");
+        run.lock = lock;
         let failed = |e: PipelineError| ProviderError::Internal {
             message: format!(
                 "kiln: generator `{}` declares an invocation that failed: {e}",
@@ -429,16 +424,6 @@ impl CliGeneratorProvider {
         // is `!Send`, and the driver's runtime is multi-threaded.
         let started = joined(
             tokio::task::spawn_blocking(move || {
-                let mut host = FilesystemCompilerHost::with_log_level(base, log_level);
-                if let Some(dependencies) = dependencies {
-                    host = host.with_dependency_index(dependencies);
-                }
-                // The run's own cache, so the generated modules this produces are
-                // marked as its output rather than read as a tree moving under it,
-                // and so the AOT components the outer run holds are reused.
-                if let Some(cache) = shared_cache {
-                    host = host.with_shared_run_cache(cache);
-                }
                 let rt = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()
@@ -462,11 +447,11 @@ impl CliGeneratorProvider {
         abs: PathBuf,
         source_str: String,
         invocations: wado_compiler::kiln::InvocationIndex,
-        dependencies: Option<wado_compiler::DependencyIndex>,
+        host: &FilesystemCompilerHost,
     ) -> Result<CompileArtifacts, ProviderError> {
         self.compile_count.fetch_add(1, Ordering::SeqCst);
 
-        let base_path = abs.parent().map(Path::to_path_buf).unwrap_or_default();
+        let base_path = host.base_path().to_path_buf();
         let abs_str = abs.to_string_lossy().to_string();
         // The compiler embeds this, and the source closure records the entry
         // by its bare name — so anything else would let two copies of one
@@ -487,7 +472,9 @@ impl CliGeneratorProvider {
             .run
             .as_ref()
             .map_or_else(|| RunCache::new().scoped(), |run| run.scoped());
-        let reads_for_task = Arc::clone(&reads);
+        let inner = host
+            .rebased(base_path.clone())
+            .with_shared_run_cache(Arc::clone(&reads));
 
         // `compile_with_options` captures a `Logger<H>` whose internal
         // `Cell<usize>` makes the returned future `!Send`. Run the whole
@@ -496,11 +483,6 @@ impl CliGeneratorProvider {
         // able `spawn_blocking` future.
         let compiled: Result<(CompileArtifacts, Bindings), ProviderError> = joined(
             tokio::task::spawn_blocking(move || {
-                let mut inner = FilesystemCompilerHost::with_log_level(base_path, log_level)
-                    .with_shared_run_cache(reads_for_task);
-                if let Some(dependencies) = dependencies {
-                    inner = inner.with_dependency_index(dependencies);
-                }
                 let host = SilentHost {
                     inner,
                     loaded: loaded_for_task,
@@ -1089,25 +1071,47 @@ impl CliGeneratorProvider {
             .world_entry(GENERATOR_WORLD_FQ)
             .ok_or_else(|| internal(format!("it declares no `{GENERATOR_WORLD_FQ}` world")))?;
         let entry = normalize_path(&package_dir.join(entry));
-        let base = entry.parent().expect("an entry names a file");
-        let lock = self
-            .kiln_run
-            .as_ref()
-            .expect("a provider with build-dependencies runs in a pipeline")
-            .lock
-            .in_graph(Graph::Build);
-        let dependencies = acquired_index(
-            &manifest,
-            &package_dir,
-            base,
-            &lock,
-            Acquisition::Build,
-            &Disk,
-        )
-        .await
-        .map_err(internal)?;
         let path = InvocationPath::normalize(&relative_path(&self.manifest_root, &entry));
-        self.resolve_local(&path, Some(dependencies)).await
+        self.resolve_local(&path, Graph::Build).await
+    }
+
+    /// The host the generator at `abs` compiles through. Within a pipeline, it
+    /// acquires per the run's tier what the generator's package and the
+    /// packages and inline sources its source reaches depend on, pinned in
+    /// `graph` of the build's lock: the programs' graph for a generator in a
+    /// package the lock's scope reaches by path, the build graph for one it
+    /// runs from a pinned commit.
+    async fn generator_host(
+        &self,
+        abs: &Path,
+        graph: Graph,
+    ) -> Result<FilesystemCompilerHost, ProviderError> {
+        let base = abs.parent().expect("a generator is a file").to_path_buf();
+        let mut host = FilesystemCompilerHost::with_log_level(base.clone(), self.log_level);
+        // The run's own cache, so the generated modules a nested pipeline
+        // produces are marked as its output rather than read as a tree moving
+        // under it, and so the AOT components the outer run holds are reused.
+        if let Some(run) = &self.run {
+            host = host.with_shared_run_cache(Arc::clone(run));
+        }
+        let Some(kiln) = &self.kiln_run else {
+            return Ok(host);
+        };
+        let internal = |message: String| ProviderError::Internal {
+            message: format!("kiln: generator {}: {message}", abs.display()),
+        };
+        let lock = kiln.lock.in_graph(graph);
+        let files = host.run_cache();
+        if let Some(root) = nearest_manifest_dir(&base, &*files)
+            && let Some(manifest) =
+                manifest_in(&root, &*files).map_err(|e| internal(e.to_string()))?
+        {
+            let index = acquired_index(&manifest, &root, &base, &lock, kiln.tier, &*files)
+                .await
+                .map_err(internal)?;
+            host = host.with_dependency_index(index);
+        }
+        Ok(host.acquiring(kiln.tier, lock))
     }
 
     /// Pick the concrete version: an explicit `@version` pin, then the
@@ -1153,10 +1157,10 @@ impl CliGeneratorProvider {
     async fn resolve_local(
         &self,
         path: &InvocationPath,
-        dependencies: Option<wado_compiler::DependencyIndex>,
+        graph: Graph,
     ) -> Result<ResolvedGenerator, ProviderError> {
         let (abs, _source, source_str) = self.read_local_source(path)?;
-        let base = abs.parent().map(Path::to_path_buf).unwrap_or_default();
+        let host = self.generator_host(&abs, graph).await?;
         let entry_name = abs
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -1166,11 +1170,9 @@ impl CliGeneratorProvider {
         // input to this generator, so the identity below is only its identity
         // once the module is what the current sources produce.
         let _entered = ActiveGenerator::enter(&self.active, &abs)?;
-        let invocations = self
-            .nested_invocations(&abs, &base, &entry_name, dependencies.clone())
-            .await?;
+        let invocations = self.nested_invocations(&abs, &entry_name, &host).await?;
         if !self.no_cache
-            && let Some(resolved) = self.try_read_cache(path.as_str(), &base, dependencies.as_ref())
+            && let Some(resolved) = self.try_read_cache(path.as_str(), &host)
         {
             return Ok(resolved);
         }
@@ -1184,7 +1186,7 @@ impl CliGeneratorProvider {
             None => None,
         };
         if !self.no_cache
-            && let Some(resolved) = self.try_read_cache(path.as_str(), &base, dependencies.as_ref())
+            && let Some(resolved) = self.try_read_cache(path.as_str(), &host)
         {
             return Ok(resolved);
         }
@@ -1194,10 +1196,10 @@ impl CliGeneratorProvider {
                 abs,
                 source_str,
                 invocations,
-                dependencies.clone(),
+                &host,
             )
             .await?;
-        self.observe_closure(path.as_str(), &base, dependencies.as_ref());
+        self.observe_closure(path.as_str(), &host);
         Ok(ResolvedGenerator {
             wasm: artifacts.wasm,
             descriptor: artifacts.descriptor,
@@ -1239,7 +1241,13 @@ impl CliGeneratorProvider {
             // build-dependency: a path build-dependency is rewritten to
             // `LocalPath` up front by `compile::rewrite_build_dep_modules`.
             GeneratorModule::Spec(spec) => self.resolve_spec(spec).await,
-            GeneratorModule::LocalPath(path) => self.resolve_local(path, None).await,
+            GeneratorModule::LocalPath(path) => {
+                let graph = self
+                    .kiln_run
+                    .as_ref()
+                    .map_or(Graph::Program, |run| run.lock.graph());
+                self.resolve_local(path, graph).await
+            }
         }
     }
 }
@@ -1272,10 +1280,9 @@ impl CliGeneratorProvider {
     fn try_read_cache(
         &self,
         module_path: &str,
-        base: &Path,
-        dependencies: Option<&wado_compiler::DependencyIndex>,
+        host: &FilesystemCompilerHost,
     ) -> Option<ResolvedGenerator> {
-        let identity = self.indexed_identity(module_path, base, dependencies)?;
+        let identity = self.indexed_identity(module_path, host)?;
         Some(ResolvedGenerator {
             wasm: std::fs::read(self.component_path(&identity.source_hash)).ok()?,
             descriptor: identity.descriptor,
