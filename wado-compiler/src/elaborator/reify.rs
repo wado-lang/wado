@@ -7868,6 +7868,7 @@ impl<'a> Reify<'a> {
         // A default resolves in the callee's scope, which may name items the caller cannot
         // see. The caller's `ctx` stays, as the frame the walk's locals live in.
         let named = slots_named_by_defaults(args.len(), func_params);
+        let binds_ahead = named.contains(&true);
         let captured = names_captured_by_defaults(args.len(), func_params);
         let mut prelude = Vec::new();
         let mut mut_refs = MutRefPlaces::default();
@@ -7882,7 +7883,7 @@ impl<'a> Reify<'a> {
                             // Every argument binds ahead of the defaults, in call order. A
                             // `&mut` place stays in the call, and a default takes `&mut` of it
                             // again unless captured.
-                            if named.contains(&true) {
+                            if binds_ahead {
                                 for ((arg, (name, _)), named) in
                                     args.iter_mut().zip(func_params).zip(&named)
                                 {
@@ -7929,9 +7930,14 @@ impl<'a> Reify<'a> {
                                     this.settle_packs_in_default(&mut resolved, expected);
                                 }
                                 mut_refs.visit_expr(&mut resolved);
+                                // Where a default names a parameter, the arguments are bound
+                                // ahead, and so is each default: it reads them before the call
+                                // takes them.
                                 if *named {
                                     resolved =
                                         bind_param_to_local(ctx, name, resolved, &mut prelude);
+                                } else if binds_ahead {
+                                    resolved = bind_fresh(ctx, "default", resolved, &mut prelude);
                                 }
                                 // A default is a value synthesized here, with no caller storage
                                 // behind it for the callee to write.

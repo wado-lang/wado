@@ -1078,7 +1078,9 @@ The steps, in order:
   - The move check reads a parameter default in its declaration's holder,
     then passes every parameter on, as the call the defaults complete does. A
     default moving an earlier parameter is refused whether or not a call
-    fills it in.
+    fills it in. Where a default names a parameter, reify binds every argument
+    and every default ahead of the call, in call order, so a default reads the
+    value supplied before the call takes it.
   - A value refers into an owner, a local or a temporary, and spec-affine lists
     when a read of it is refused. The check answers each with one reason the
     owner no longer holds what the value reads. `Ended`: the owner's scope, or

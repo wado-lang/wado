@@ -1,0 +1,28 @@
+// A default reads the value the call supplied for an earlier parameter before
+// the call takes it, so reading an affine one, by value or by reference, is
+// no use after a move.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+fn peek(a: Tok, n: i32 = a.n + 1, r: &Tok = &a) -> i32 {
+    let total = n + r.n;
+    builtin::drop(a);
+    return total;
+}
+
+export fn run() {
+    log_stdout(`peek ${peek(Tok { n: 1 })}`);
+}
+
+__DATA__
+{"stdout": "drop 1\npeek 3\n"}
