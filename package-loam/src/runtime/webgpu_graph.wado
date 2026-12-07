@@ -969,7 +969,7 @@ fn by_picks<E: Float>(
     let k = experts.k;
     let tokens = g.extents_of(rows)[0];
     // Where each expert is in its own slot, a product reads its pick as its
-    // slot; otherwise its expert's slot in `held.slots`, on the device too.
+    // slot; otherwise its expert's slot in `held.slots`, among its parameters.
     let [up, down] = [
         expert_pool(g, &ffn.0),
         expert_pool(g, &ffn.1),
@@ -978,7 +978,6 @@ fn by_picks<E: Float>(
     // `host_layer`.
     let layer = HostLayer { pool: up.packed.slot, step: experts.step };
     let own = (0..<slots.len()).into_iter().all(|e| slots[e] == e as i64);
-    let map = if own { null } else { Option::Some(g.slot_map(layer, &slots)) };
     let device_picks = g.device_view(&routing.picks);
     let rows_of = |t: i32| -> ExpertRows {
         let token_picks = DeviceTensor {
@@ -987,10 +986,7 @@ fn by_picks<E: Float>(
             extents: [k],
             strides: [device_picks.strides[1]],
         };
-        return match map {
-            Some(m) => ExpertRows::Mapped([token_picks, m]),
-            null => ExpertRows::Picks(token_picks),
-        };
+        return if own { ExpertRows::Picks(token_picks) } else { ExpertRows::Mapped([token_picks, slots]) };
     };
     let x = g.device_view(rows);
     let weights = g.device_view(&routing.weights);
