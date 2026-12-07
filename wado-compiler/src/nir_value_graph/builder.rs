@@ -61,8 +61,8 @@ enum Holder {
 enum FieldSource {
     /// A struct literal, by its expression.
     Literal(ExprId),
-    /// A call whose result holds some of its arguments
-    /// ([`FieldFacts::returned_args`]), by its expression.
+    /// A call whose result holds an argument or a constant in some field
+    /// ([`FieldFacts::returned_fields`]), by its expression.
     Call(ExprId),
     /// Another local's value, by the expression reading it and its index.
     Local(ExprId, u32),
@@ -1645,7 +1645,7 @@ impl<'a> Builder<'a> {
                 return;
             }
             Some(FieldSource::Call(call)) => {
-                self.seed_returned_args(recv, call);
+                self.seed_returned_fields(recv, call);
                 return;
             }
             None => return,
@@ -1718,9 +1718,9 @@ impl<'a> Builder<'a> {
     }
 
     /// Seed the fields of `call`'s result, `recv`, that hold one of its
-    /// arguments. Each is one no assignment writes, so the argument is what
-    /// every later read of it sees.
-    fn seed_returned_args(&mut self, recv: ValueId, call: ExprId) {
+    /// arguments or a constant. Each is one no assignment writes, so that value
+    /// is what every later read of it sees.
+    fn seed_returned_fields(&mut self, recv: ValueId, call: ExprId) {
         let ExprKind::Call { func_id, args, .. } = &self.body.exprs[call].kind else {
             unreachable!("`field_source` names a call");
         };
@@ -1731,8 +1731,12 @@ impl<'a> Builder<'a> {
         );
         // The callee built the object, so the frame owns it as it owns a literal.
         self.owned_pointees.insert(recv);
-        for &(field, position) in facts.returned_args(*func_id) {
-            if let Some(value) = self.walked_value(args[position].expr) {
+        for &(field, held) in facts.returned_fields(*func_id) {
+            let value = match held {
+                Returned::Arg(position) => self.walked_value(args[position].expr),
+                Returned::Int(value, ty) => Some(self.pool.int_typed(value, ty)),
+            };
+            if let Some(value) = value {
                 self.immutable_fields.insert((recv, field), value);
             }
         }
@@ -1752,7 +1756,7 @@ impl<'a> Builder<'a> {
                     if self
                         .field_facts
                         .as_ref()
-                        .is_some_and(|f| !f.returned_args(*func_id).is_empty()) =>
+                        .is_some_and(|f| !f.returned_fields(*func_id).is_empty()) =>
                 {
                     return Some(FieldSource::Call(producer));
                 }
@@ -2429,9 +2433,18 @@ pub struct ParamField {
     pub ty: TypeId,
 }
 
+/// What a field of a callee's result holds, whoever calls it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Returned {
+    /// The argument at this parameter position.
+    Arg(usize),
+    /// This integer constant, of this type.
+    Int(u64, TypeId),
+}
+
 /// What the whole package says of struct fields, which no one body can: the
 /// fields no assignment writes, and the fields of a callee's result that hold
-/// one of its arguments.
+/// one of its arguments or a constant.
 #[derive(Debug, Default)]
 pub struct FieldFacts {
     /// Every `(owner, field)` some assignment writes, the owner by
@@ -2441,10 +2454,9 @@ pub struct FieldFacts {
     /// Every `(owner, field)` written only to `null`, after the value it held
     /// moved out: a read of it that does not trap reads the construction value.
     nulled: IndexSet<(TypeId, u32)>,
-    /// Per callee, `(field, parameter position)` for each field of its result
-    /// that holds the argument at that position, every field among them one no
-    /// assignment writes.
-    returned_args: IndexMap<FuncId, Vec<(u32, usize)>>,
+    /// Per callee, what each field of its result that some call can see without
+    /// its body holds, every field among them one no assignment writes.
+    returned_fields: IndexMap<FuncId, Vec<(u32, Returned)>>,
     /// Per function, what every call of it passes.
     passed: IndexMap<FuncId, Passed>,
 }
@@ -2463,7 +2475,7 @@ impl FieldFacts {
         Self {
             written,
             nulled,
-            returned_args: IndexMap::default(),
+            returned_fields: IndexMap::default(),
             passed: IndexMap::default(),
         }
     }
@@ -2480,10 +2492,9 @@ impl FieldFacts {
         self.passed.get(&func).map_or(&[], |p| p.masks.as_slice())
     }
 
-    /// Record that `callee`'s result holds the argument at `position` in each
-    /// `(field, position)`.
-    pub fn set_returned_args(&mut self, callee: FuncId, fields: Vec<(u32, usize)>) {
-        self.returned_args.insert(callee, fields);
+    /// Record what `callee`'s result holds in each of `fields`.
+    pub fn set_returned_fields(&mut self, callee: FuncId, fields: Vec<(u32, Returned)>) {
+        self.returned_fields.insert(callee, fields);
     }
 
     /// Whether `field` of an object of type `owner` keeps its construction
@@ -2503,9 +2514,9 @@ impl FieldFacts {
         !self.written.contains(&(owner, Some(field))) && !self.written.contains(&(owner, None))
     }
 
-    /// The fields of `callee`'s result that hold an argument, by its position.
-    pub fn returned_args(&self, callee: FuncId) -> &[(u32, usize)] {
-        self.returned_args.get(&callee).map_or(&[], Vec::as_slice)
+    /// The fields of `callee`'s result that hold an argument or a constant.
+    pub fn returned_fields(&self, callee: FuncId) -> &[(u32, Returned)] {
+        self.returned_fields.get(&callee).map_or(&[], Vec::as_slice)
     }
 }
 
