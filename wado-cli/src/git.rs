@@ -78,15 +78,14 @@ fn expand_commit(url: &str, abbreviated: &str) -> Result<String, ProviderError> 
     ensure_repo(url, &repo)?;
     let commit = format!("{abbreviated}^{{commit}}");
     let parse = || run_git(Some(&repo), &["rev-parse", "--verify", "--quiet", &commit]);
-    let full = match parse() {
-        Ok(full) => full,
-        Err(_) => {
-            run_git(Some(&repo), &["fetch", "--tags", "--force", "origin"])?;
-            parse().map_err(|_| ProviderError::NotFound {
-                source: format!("{url}#{abbreviated}"),
-                message: "no commit of the repository begins so".to_string(),
-            })?
-        }
+    let full = if let Ok(full) = parse() {
+        full
+    } else {
+        run_git(Some(&repo), &["fetch", "--tags", "--force", "origin"])?;
+        parse().map_err(|_| ProviderError::NotFound {
+            source: format!("{url}#{abbreviated}"),
+            message: "no commit of the repository begins so".to_string(),
+        })?
     };
     Ok(full.trim().to_string())
 }

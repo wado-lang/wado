@@ -617,7 +617,7 @@ async fn manifest_and_component_index(
 
     let manifest = project.map(|p| &p.manifest);
     for source in sources {
-        let inline = resolve_inline_component_dependencies(source, manifest, tier).await?;
+        let inline = resolve_inline_component_dependencies(source, manifest, &lock, tier).await?;
         for (name, path) in inline.resolved {
             bind_once(&mut index.components, name, path)?;
         }

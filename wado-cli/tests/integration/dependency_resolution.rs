@@ -14,8 +14,9 @@
 
 use predicates::prelude::*;
 use std::fs;
+use std::path::Path;
 
-use crate::common::{cache_registry_component, wado_in};
+use crate::common::{cache_registry_component, lock_registry_component, wado_in, write_app};
 
 /// Lay out an `app` package that depends, via a relative `path` dependency,
 /// on a sibling `greet` library package, and import `greet`'s exported
@@ -107,29 +108,7 @@ fn a_locked_registry_dependency_resolves_from_the_cache() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let cache = root.join("cache");
-
-    // The published component: built here, then placed where a fetch caches it.
-    let lib = root.join("lib");
-    fs::create_dir_all(lib.join("src")).unwrap();
-    fs::write(
-        lib.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"demo-lib\"\nversion = \"0.1.2\"\nlib = \"src/lib.wado\"\n",
-    )
-    .unwrap();
-    fs::write(
-        lib.join("src/lib.wado"),
-        "export fn greet() -> String {\n    return \"hi from the registry\";\n}\n",
-    )
-    .unwrap();
-    wado_in(&lib).args(["build", "--lib"]).assert().success();
-
-    cache_registry_component(
-        &cache,
-        "demo-lib",
-        "0.1.2",
-        &lib.join("build/lib.wasm"),
-        "sha256:0123",
-    );
+    cache_demo_lib(root, &cache, &["sha256:0123"]);
 
     let app = root.join("app");
     fs::create_dir_all(app.join("src")).unwrap();
@@ -173,15 +152,7 @@ export fn run() with Stdout {
         )
         .unwrap();
     };
-    let unreachable = "http://127.0.0.1:1";
-    let offline = |args: &[&str]| {
-        wado_in(&app)
-            .env("WADO_ROOT", &cache)
-            .env("HTTPS_PROXY", unreachable)
-            .env("https_proxy", unreachable)
-            .args(args)
-            .assert()
-    };
+    let offline = |args: &[&str]| offline_in(&app, &cache, args);
     pin("sha256:0123");
     for args in [
         ["run", "src/main.wado"].as_slice(),
@@ -203,6 +174,103 @@ export fn run() with Stdout {
     offline(&["run", "--no-cache", "src/main.wado"])
         .failure()
         .stderr(predicates::str::contains("fetching acme:demo-lib@0.1.2"));
+}
+
+const PINNED: &str = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
+const REPUBLISHED: &str = "sha256:2222222222222222222222222222222222222222222222222222222222222222";
+
+/// An inline registry source is pinned by the digest its `use` writes, or else
+/// by the one the package's lock records, which a build records where the
+/// `use` writes it. A file in no package has no lock, so its `use` must write
+/// the pin.
+#[test]
+fn an_inline_registry_source_is_pinned_by_its_digest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("cache");
+    // Two digests of one version, as a tag republished leaves them: what the
+    // cache holds says nothing of which one to take.
+    cache_demo_lib(root, &cache, &[PINNED, REPUBLISHED]);
+    let main = |integrity: &str| {
+        format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ greet }} from \"acme:demo-lib@0.1.2\" \
+             with {{ registry: \"oci://ghcr.io\"{integrity} }};\n\n\
+             export fn run() with Stdout {{\n    println(greet());\n}}\n"
+        )
+    };
+    let written = main(&format!(", integrity: \"{PINNED}\""));
+    let unwritten = main("");
+
+    let script = root.join("script");
+    fs::create_dir_all(&script).unwrap();
+    fs::write(script.join("main.wado"), &written).unwrap();
+    offline_in(&script, &cache, &["run", "main.wado"])
+        .success()
+        .stdout(predicates::str::contains("hi from the registry"));
+    fs::write(script.join("main.wado"), &unwritten).unwrap();
+    offline_in(&script, &cache, &["run", "--no-cache", "main.wado"])
+        .failure()
+        .stderr(predicates::str::contains("write its `integrity`"));
+
+    let app = root.join("app");
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        &written,
+    );
+    offline_in(&app, &cache, &["run", "src/main.wado"]).success();
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains("registry+oci://ghcr.io/acme:demo-lib") && lock.contains(PINNED),
+        "{lock}"
+    );
+
+    fs::write(app.join("src/main.wado"), &unwritten).unwrap();
+    lock_registry_component(&app, "demo-lib", "0.1.2", PINNED);
+    offline_in(&app, &cache, &["run", "--no-cache", "src/main.wado"])
+        .success()
+        .stdout(predicates::str::contains("hi from the registry"));
+}
+
+/// Build `acme:demo-lib` 0.1.2 under `root`, a component whose `greet` says
+/// where it came from, and cache it under `cache` at each of `digests`, as a
+/// fetch by each leaves it.
+fn cache_demo_lib(root: &Path, cache: &Path, digests: &[&str]) {
+    let lib = root.join("lib");
+    fs::create_dir_all(lib.join("src")).unwrap();
+    fs::write(
+        lib.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"demo-lib\"\nversion = \"0.1.2\"\nlib = \"src/lib.wado\"\n",
+    )
+    .unwrap();
+    fs::write(
+        lib.join("src/lib.wado"),
+        "export fn greet() -> String {\n    return \"hi from the registry\";\n}\n",
+    )
+    .unwrap();
+    wado_in(&lib).args(["build", "--lib"]).assert().success();
+    for digest in digests {
+        cache_registry_component(
+            cache,
+            "demo-lib",
+            "0.1.2",
+            &lib.join("build/lib.wasm"),
+            digest,
+        );
+    }
+}
+
+/// `wado` in `dir`, with `cache` as its dependency cache and no registry it
+/// can reach.
+fn offline_in(dir: &Path, cache: &Path, args: &[&str]) -> assert_cmd::assert::Assert {
+    let unreachable = "http://127.0.0.1:1";
+    wado_in(dir)
+        .env("WADO_ROOT", cache)
+        .env("HTTPS_PROXY", unreachable)
+        .env("https_proxy", unreachable)
+        .args(args)
+        .assert()
 }
 
 /// The dependency's own modules resolve relative imports inside the

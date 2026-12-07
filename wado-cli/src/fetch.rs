@@ -116,14 +116,8 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
 
     eprintln!("Fetched {} component(s)", count + generators.len());
     let read_generators: Vec<LockedPackage> = locked.into_values().collect();
-    record_fetched(
-        &scope.dir,
-        packages,
-        &pinned,
-        generators,
-        &read_generators,
-    )
-    .map_err(CliExit::error)
+    record_fetched(&scope.dir, packages, &pinned, generators, &read_generators)
+        .map_err(CliExit::error)
 }
 
 /// Resolve and pull the project's registry build-dependencies into the generator

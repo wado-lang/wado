@@ -5,9 +5,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::common::{
-    cache_registry_component, lock_registry_component, wado_in, write_library,
-};
+use crate::common::{cache_registry_component, lock_registry_component, wado_in, write_library};
 use crate::kiln_build_dep::greeting_generator;
 
 /// `greet`, whose `hello` returns `greeting`, and `app`, whose test evaluates a

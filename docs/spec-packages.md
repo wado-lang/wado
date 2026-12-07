@@ -394,14 +394,37 @@ An inline dependency source lets a single-file script name a dependency with no
 <!-- {"source": "wado-cli/tests/fixtures/inline_dependencies.wado"} -->
 
 ```wado
-use { Regexp } from "docs:regex@1.0.0" with { registry: "oci://ghcr.io/acme" };  // exact pin via the specifier
+use { Regexp } from "docs:regex@1.0.0"
+    with {
+        registry: "oci://ghcr.io/acme",
+        integrity: "sha256:9ceb5c04e3b1d3f0a2a8f4f7e0e6a1c5b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2",
+    };
 use { Router } from "lib:router" with { git: "https://github.com/user/router.git", ref: "v1.0" };
-use { Parse } from "lib:rx" with { registry: "oci://ghcr.io/acme", package: "docs:regex", version: "1.0.0" };
+use { Parse } from "lib:rx"
+    with {
+        registry: "oci://ghcr.io/acme",
+        package: "docs:regex",
+        version: "1.0.0",
+        integrity: "sha256:9ceb5c04e3b1d3f0a2a8f4f7e0e6a1c5b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2",
+    };
 ```
 
 An inline source takes the same keys as a `[dependencies]` value: `git`, `ref`,
 `directory`, `registry`, `package`, `path`, and an exact `version`. An inline
 source and a `wado.toml` entry for the same specifier are mutually exclusive.
+
+A registry source is pinned to the digest of its component, as a
+[remote file](./spec-modules.md#remote-modules) is. The pin comes from one of
+two places:
+
+1. The `use` writes it as `integrity: "sha256:<64 lowercase hex digits>"`.
+2. The `wado.lock` of the package that builds the program records it as a
+   `[[package]]` entry. Where the lock has none at the version the source
+   names, the build takes the digest the tag names and adds the entry.
+
+A file in no package has no `wado.lock`, so its `use` must write the pin. The
+error for a missing pin names the digest to write. `wado update` drops these
+entries, as it drops remote pins, and the next build records them again.
 
 ## Registries
 

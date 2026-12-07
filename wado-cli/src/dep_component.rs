@@ -10,9 +10,9 @@
 //! - A `[dependencies]` table entry ([`fetch_component_dependencies`]) —
 //!   lock-pinned via [`wado_lsp::host::discovery::registry_component_needs`],
 //!   keyed by the manifest specifier.
-//! - A single-file inline `use … from "ns:pkg@ver" with { registry }` clause
-//!   ([`resolve_inline_component_dependencies`]) — no lock, an exact pin, keyed by
-//!   the verbatim specifier.
+//! - An inline `use … from "ns:pkg@ver" with { registry }` clause
+//!   ([`resolve_inline_component_dependencies`]) — an exact version, its
+//!   digest pinned by the clause or the lock, keyed by the verbatim specifier.
 //!
 //! Components land in the shared `~/wado/` cache (see [`crate::cache`]) at the
 //! path their digest names, so a present cache file is reused without a
@@ -20,8 +20,9 @@
 
 use std::path::{Path, PathBuf};
 
+use wado_compiler::ast::ImportAttributes;
 use wado_compiler::path::is_cwd_relative;
-use wado_compiler::remote::is_remote;
+use wado_compiler::remote::{is_remote, pin_of};
 use wado_lsp::host::discovery::{
     PackageFiles, RootLock, absolutize, normalize_path, only_digest, registry_component_needs,
     relative_path, take_needs,
@@ -190,30 +191,27 @@ pub(crate) async fn resolve_afresh(
     let mut pinned = lock.pinned();
     pinned.extend_from_slice(preferred);
     let taken = lock.resolved();
-    let resolved = match lock.dir() {
-        Some(dir) => {
-            let scope = LockScope::at(dir.to_path_buf(), files)?;
-            let root = normalize_path(&absolutize(root));
-            let beyond = (!scope
-                .packages
-                .iter()
-                .any(|(relative, _)| normalize_path(&scope.dir.join(relative)) == root))
-            .then(|| relative_path(&scope.dir, &root));
-            resolve_scope_with(
-                &scope,
-                beyond.as_deref().map(|relative| (&without_dev, relative)),
-                &pinned,
-                &taken,
-            )
+    let resolved = if let Some(dir) = lock.dir() {
+        let scope = LockScope::at(dir.to_path_buf(), files)?;
+        let root = normalize_path(&absolutize(root));
+        let beyond = (!scope
+            .packages
+            .iter()
+            .any(|(relative, _)| normalize_path(&scope.dir.join(relative)) == root))
+        .then(|| relative_path(&scope.dir, &root));
+        resolve_scope_with(
+            &scope,
+            beyond.as_deref().map(|relative| (&without_dev, relative)),
+            &pinned,
+            &taken,
+        )
+        .await
+    } else {
+        lock.get()?;
+        let provider = FilesystemProvider::new(root.to_path_buf());
+        wado_manifest::resolve(&[(&without_dev, "")], &pinned, &taken, &provider)
             .await
-        }
-        None => {
-            lock.get()?;
-            let provider = FilesystemProvider::new(root.to_path_buf());
-            wado_manifest::resolve(&[(&without_dev, "")], &pinned, &taken, &provider)
-                .await
-                .map_err(|e| format!("resolving dependencies: {e}"))
-        }
+            .map_err(|e| format!("resolving dependencies: {e}"))
     };
     let packages = resolved.map_err(|e| format!("{}: {e}", root.display()))?;
     lock.take(packages.clone())
@@ -242,24 +240,70 @@ fn manifest_keys_of<'a>(manifest: &'a Manifest, id: &str) -> Vec<&'a str> {
 }
 
 /// Resolve every inline `use … from "ns:pkg@ver" with { registry }` clause in
-/// `source` (single-file mode; the manifest, when present, supplies a default
-/// registry and enforces the inline-vs-`[dependencies]` exclusivity), keyed by
-/// the verbatim specifier the loader looks up, so a `@ver` pin round-trips.
+/// `source` (the manifest, when present, supplies a default registry and
+/// enforces the inline-vs-`[dependencies]` exclusivity), keyed by the verbatim
+/// specifier the loader looks up, so a `@ver` pin round-trips.
 ///
-/// Each clause carries an exact pin, so a present cache file resolves offline
-/// and a cold one is pulled.
+/// Each clause names an exact version, pinned to a digest by its `integrity`,
+/// else by `lock`. In a package, the build takes what it pulls for the lock to
+/// record; a file in no package has no lock, so its clause must write the pin.
 pub async fn resolve_inline_component_dependencies(
     source: &str,
     manifest: Option<&Manifest>,
+    lock: &RootLock,
     tier: Acquisition,
 ) -> Result<Resolution, String> {
     let deps = collect_inline_deps(source, manifest)?;
     let mut out = Resolution::default();
     for dep in deps {
-        let pulled = pull_component(&dep.registry_url, &dep.coordinate, &dep.version, None).await;
+        let pulled = pull_inline(&dep, lock).await;
         out.add(tier, dep.specifier, pulled)?;
     }
     Ok(out)
+}
+
+/// Pull the component `dep` names, by the digest its pin records, else by the
+/// one its tag names now, and take that pin.
+async fn pull_inline(dep: &InlineDep, lock: &RootLock) -> Result<String, String> {
+    let id = registry_lock_id(&dep.registry_url, &dep.coordinate);
+    let pinned = dep.integrity.clone().or_else(|| {
+        lock.pinned()
+            .into_iter()
+            .find(|p| p.id == id && p.version == dep.version)
+            .and_then(|p| p.integrity)
+    });
+    let integrity = if let Some(integrity) = pinned {
+        integrity
+    } else {
+        let reference = oci::reference(&dep.registry_url, &dep.coordinate, &dep.version)?;
+        let named = oci::manifest_digest(&reference).await;
+        if lock.dir().is_none() {
+            let write = match named {
+                Ok(digest) => format!("`integrity: \"{digest}\"`"),
+                Err(e) => format!("`integrity` (its tag's digest cannot be read: {e})"),
+            };
+            return Err(format!(
+                "{:?} is in no package, whose lock would pin it: write its {write}",
+                dep.specifier
+            ));
+        }
+        named.map_err(|e| format!("fetching {}@{}: {e}", dep.coordinate, dep.version))?
+    };
+    let path = pull_component(
+        &dep.registry_url,
+        &dep.coordinate,
+        &dep.version,
+        Some(&integrity),
+    )
+    .await?;
+    if lock.dir().is_some() {
+        lock.take(vec![LockedPackage::registry(
+            id,
+            dep.version.clone(),
+            integrity,
+        )])?;
+    }
+    Ok(path)
 }
 
 /// Resolve every inline `use … from "<name>" with { git }` clause in `source`.
@@ -376,6 +420,8 @@ struct InlineDep {
     coordinate: String,
     registry_url: String,
     version: String,
+    /// The digest the clause pins the component to, where it writes one.
+    integrity: Option<String>,
 }
 
 /// The inline registry component dependencies of `source`.
@@ -447,9 +493,13 @@ fn parse_inline_dep(
     let head = head.to_string();
     let spec_version = spec_version.map(str::to_string);
     let attrs = use_decl.attributes.as_ref();
-    let inline_registry = attrs.and_then(wado_compiler::ast::ImportAttributes::registry);
-    let inline_version = attrs.and_then(wado_compiler::ast::ImportAttributes::version);
-    let inline_package = attrs.and_then(wado_compiler::ast::ImportAttributes::package);
+    if attrs.and_then(ImportAttributes::git).is_some() {
+        return Ok(None);
+    }
+    let inline_registry = attrs.and_then(ImportAttributes::registry);
+    let inline_version = attrs.and_then(ImportAttributes::version);
+    let inline_package = attrs.and_then(ImportAttributes::package);
+    let integrity = attrs.and_then(ImportAttributes::integrity);
 
     // No inline source (`package` is a source marker for an alias) → resolved
     // through the manifest, or a resolution-time error — not our concern.
@@ -457,9 +507,15 @@ fn parse_inline_dep(
         && inline_registry.is_none()
         && inline_version.is_none()
         && inline_package.is_none()
+        && integrity.is_none()
     {
         return Ok(None);
     }
+    let integrity = integrity
+        .map(|entry| pin_of(&entry.value))
+        .transpose()
+        .map_err(|reason| format!("dependency {head:?}: import attribute `integrity` {reason}"))?
+        .map(|pin| pin.to_string());
 
     if manifest.is_some_and(|m| m.dependencies.contains_key(head.as_str())) {
         return Err(format!(
@@ -495,6 +551,7 @@ fn parse_inline_dep(
         coordinate,
         registry_url,
         version,
+        integrity,
     }))
 }
 
@@ -714,6 +771,16 @@ mod tests {
     }
 
     #[test]
+    fn rejects_an_integrity_that_pins_nothing() {
+        let err = only(
+            r#"use { X } from "ns:pkg@1.0.0" with { registry: "oci://ghcr.io", integrity: "sha256:0b" };"#,
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("import attribute `integrity` is"), "{err}");
+    }
+
+    #[test]
     fn requires_a_registry() {
         let err = only(r#"use { X } from "ns:pkg@1.2.3";"#, None).unwrap_err();
         assert!(err.contains("needs a registry"), "{err}");
@@ -792,9 +859,20 @@ mod tests {
         let registry: Vec<_> = collect_inline_deps(INLINE_SOURCES, None)
             .unwrap()
             .into_iter()
-            .map(|d| (d.specifier, d.coordinate, d.registry_url, d.version))
+            .map(|d| {
+                (
+                    d.specifier,
+                    d.coordinate,
+                    d.registry_url,
+                    d.version,
+                    d.integrity,
+                )
+            })
             .collect();
         let acme = "oci://ghcr.io/acme".to_string();
+        let pin = Some(
+            "sha256:9ceb5c04e3b1d3f0a2a8f4f7e0e6a1c5b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2".to_string(),
+        );
         assert_eq!(
             registry,
             [
@@ -802,9 +880,16 @@ mod tests {
                     "docs:regex@1.0.0".into(),
                     "docs:regex".into(),
                     acme.clone(),
-                    "1.0.0".into()
+                    "1.0.0".into(),
+                    pin.clone()
                 ),
-                ("lib:rx".into(), "docs:regex".into(), acme, "1.0.0".into()),
+                (
+                    "lib:rx".into(),
+                    "docs:regex".into(),
+                    acme,
+                    "1.0.0".into(),
+                    pin
+                ),
             ]
         );
 

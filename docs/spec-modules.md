@@ -448,7 +448,7 @@ test {
 The other keys have sections of their own. The dependency source keys give a
 dependency its source with no `wado.toml`
 ([Inline Sources](./spec-packages.md#inline-sources)). `integrity` pins a
-[remote module](#remote-modules). `generator` makes the
+[remote module](#remote-modules) or an inline registry source. `generator` makes the
 import a [generated import](./spec-kiln.md), and `provider` satisfies a
 component's guest effect ([Wasm Module and Component Imports](#wasm-module-and-component-imports)).
 
