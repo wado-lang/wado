@@ -37,7 +37,8 @@ theorem grown_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem
     (hroom : fr + wide (grownSize B (cap + more)) < 2 ^ 32) :
     ∃ mem' p bs' bins' fr', «core:linear/grown» { ptr := Int32.ofNat P, bytes := Int32.ofNat B } (Int32.ofNat cap)
         (Int32.ofNat more) mem F = .ok ({ ptr := Int32.ofNat p, bytes := Int32.ofNat (grownSize B (cap + more)) }, mem') ∧
-      Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide (grownSize B (cap + more)) ∧ mem'.blocks = (p, grownSize B (cap + more)) :: mem.blocks ∧
+      Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide (grownSize B (cap + more)) ∧
+      mem'.blocks = (p, grownSize B (cap + more)) :: mem.blocks ∧
       cap + more ≤ grownSize B (cap + more) ∧ (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ p ∨ p + grownSize B (cap + more) ≤ q) ∧
       (∀ k, k < cap → mem'.bytes[p + k]! = mem.bytes[P + k]! ∧ mem'.written[p + k]! = mem.written[P + k]!) ∧
       mem'.cells = mem.cells ∧
@@ -154,7 +155,8 @@ theorem lengthen_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
       exact hko q m hq (by omega) j hj1 hj2
   · have hf := realloc_null_ok m1 F h1 (Int32.ofNat 0) 16
     refine ⟨m1, p, bs1, bins1, fr1, ?_, h1, hfr1, ?_, hGn, fun k hk => by omega, hce, hgl,
-      fun q m hq _ => ⟨hap q m hq, fun j hj1 hj2 => hko q m hq (by have := (h.block hq).2.1; have := hap q m hq; omega) j hj1 hj2⟩⟩
+      fun q m hq _ => ⟨hap q m hq, fun j hj1 hj2 =>
+        hko q m hq (by have := (h.block hq).2.1; have := hap q m hq; omega) j hj1 hj2⟩⟩
     · rw [lengthen_eq a 0 0 cap len ha hl (by omega) hB hlen, bind_ok _ _ _ _ _ _ hg]
       exact bind_ok _ _ _ _ _ _ hf
     · rw [hbl, List.filter_eq_self.mpr fun x hx => by have := (h.block hx).1; simp; omega]
@@ -238,7 +240,8 @@ theorem reserve_grows {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem 
         (hroom (by omega))
     have hG := (grownSize_bounds B _ hB31 hR.2).2
     refine ⟨mem', p, grownSize B (reserveLen cap L n), bs', bins', fr', ?_, h', hbl ▸ List.mem_cons_self .., hR.1,
-      hGn, hG, .inr ⟨by omega, rfl, hfr'⟩, hcp, hce, hgl, fun q m hq hqP => ⟨?_, (hko q m hq hqP).1, (hko q m hq hqP).2⟩⟩
+      hGn, hG, .inr ⟨by omega, rfl, hfr'⟩, hcp, hce, hgl,
+      fun q m hq hqP => ⟨?_, (hko q m hq hqP).1, (hko q m hq hqP).2⟩⟩
     · rw [bind_ok _ _ _ _ _ _ hr]; rfl
     · rw [hbl]
       simp [hq, hqP]

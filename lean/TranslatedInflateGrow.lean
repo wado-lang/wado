@@ -19,8 +19,8 @@ open Wado Translated TranslatedAllocator TranslatedInflateBits TranslatedInflate
 /-- `o` with the array `bytes`, `n` bytes long. -/
 def outWith (o : Output) (bytes : Arr) (n : Nat) : Output := { o with bytes := bytes, len := Int32.ofNat n }
 
-@[simp] theorem outAt_outWith (o : Output) (bytes : Arr) (k n : Nat) : outAt (outWith o bytes k) n = outWith o bytes n :=
-  rfl
+@[simp] theorem outAt_outWith (o : Output) (bytes : Arr) (k n : Nat) :
+    outAt (outWith o bytes k) n = outWith o bytes n := rfl
 
 /-- The output's fields that no pass changes: where it starts, its `max` and
 its window. -/
@@ -121,8 +121,9 @@ theorem reserve_step (o : Output) (bytes : Arr) (base s n F : Nat) (S : List (Na
       hroom (by omega) mem trivial, hb, hc, hroom, hcB, hB31,
       ⟨hb1, hb2, hb3, hF0, hown, hS, bs, bins, fr, k, hh, hfr, hk⟩, hhold⟩
   have hlen := hh.length
-  have hR : s + out.size + n ≤ reserveLen cap (s + out.size) n ∧ reserveLen cap (s + out.size) n < 2 * (s + out.size + n) :=
-    by simp only [reserveLen]; omega
+  have hR : s + out.size + n ≤ reserveLen cap (s + out.size) n ∧
+      reserveLen cap (s + out.size) n < 2 * (s + out.size + n) := by
+    simp only [reserveLen]; omega
   obtain ⟨mem', P', B', bs', bins', fr', hr, h', hPB', hLR, hRB, hB'31, hcase, hcp, hce, hgl, hoth⟩ :=
     reserve_grows mem F (outWith o bytes (s + out.size)) P B cap (s + out.size) n hh hb hc rfl hown hsc hcB hB31
       (by omega) (by omega) (by omega) (fun hBR => by
@@ -191,7 +192,8 @@ theorem pass_grows {β : Type} (pass : Output → M β) (o : Output) (bytes : Ar
         (Post bytes' P B cap)) :
     Reaches F (pass (outWith o bytes (s + out.size))) (OutG base s S Fr bytes out)
       (fun r mem => ∃ bytes' P B cap, bytes'.block = { ptr := Int32.ofNat P, bytes := Int32.ofNat B } ∧
-        bytes'.len = Int32.ofNat cap ∧ s + out.size + 273 ≤ cap ∧ cap ≤ B ∧ B < 2 ^ 31 ∧ Post bytes' P B cap r mem) := by
+        bytes'.len = Int32.ofNat cap ∧ s + out.size + 273 ≤ cap ∧ cap ≤ B ∧ B < 2 ^ 31 ∧
+        Post bytes' P B cap r mem) := by
   intro mem hO
   have hm0 : base + 8 * (mx + 273) + 1024 < 2 ^ 32 := rm.hmem
   have hmem : base + 8 * (s + out.size + 273) + 1024 < 2 ^ 32 :=

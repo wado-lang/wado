@@ -221,7 +221,6 @@ theorem realloc_null_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (me
   simp only [Builtin.realloc, bind, StateT.bind, ReaderT.bind, Except.bind, get, getThe, MonadStateOf.get,
     StateT.get, pure, StateT.pure, ReaderT.pure, Except.pure, show ((0 : Int32) == 0) = true from rfl, ↓reduceIte, hf,
     show ((0 : Int32) != 0) = false from rfl, Bool.false_eq_true]
-  done
 
 /-- Every block handed out in `mem`, other than at `p`, keeps in `mem'` its
 bytes and written flags. -/

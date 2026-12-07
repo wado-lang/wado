@@ -398,7 +398,8 @@ theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : M
     refine loop_scan _ (fun i => UInt32.ofNat (nth (bins 32) i)) (bins 32).length
       (fun i => wide n ≤ 8 * (wd mem (nth (bins 32) i) / 8)) mem F default _
       (fun r => ∃ mem' a fr', r = .ok (Wado.cast (UInt32.ofNat (a + 8)), mem') ∧ fr' ≤ fr + wide n ∧
-        Kept mem mem' fr' ∧ Gave bs (wd mem) fr' mem' (wide n) n a) 0 (Nat.zero_le _) (by omega) ?skip2 ?stop2 ?none2 ?hit2
+        Kept mem mem' fr' ∧ Gave bs (wd mem) fr' mem' (wide n) n a) 0 (Nat.zero_le _) (by omega)
+      ?skip2 ?stop2 ?none2 ?hit2
     case skip2 =>
       intro i hi hP
       obtain ⟨B, hB, hBa, -, -, ht⟩ := hpos i hi
@@ -424,8 +425,8 @@ theorem allocate_ok{bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : M
         (by omega) (by omega) hk1.hfr hk1.hsz hroom (by omega)
       simp only [show ((0 : Nat) == 1) = false from rfl, Bool.false_eq_true, ↓reduceIte, bind_ok _ _ _ _ _ _ e1,
         bind_ok _ _ _ _ _ _ e2, u32_add]
-      refine ⟨m2, fr, fr + wide n, rfl, Nat.le_refl _, hk1.same hs2, bs ++ [⟨fr, wide n, true, n⟩], bins, wide n, Nat.le_refl _,
-        (h.bump (wide n) n hw16 hw32 hroom).congr hw2, by simp, fun b => ?_,
+      refine ⟨m2, fr, fr + wide n, rfl, Nat.le_refl _, hk1.same hs2, bs ++ [⟨fr, wide n, true, n⟩], bins, wide n,
+        Nat.le_refl _, (h.bump (wide n) n hw16 hw32 hroom).congr hw2, by simp, fun b => ?_,
         fun b hb _ => .inl (h.align hb).2.2.2.2, fun b hb hu c hc h8 he => ?_⟩
       · simp only [List.mem_append, List.mem_singleton]
         constructor

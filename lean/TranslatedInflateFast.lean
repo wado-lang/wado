@@ -510,7 +510,8 @@ theorem fastBody_moved (input : Input) (codes : «core:linear/LinearArray<i32>»
     (h1 : «core:zlib/core:zlib/Output::reserve» o1 (Int32.ofNat 273) mem1 F = .ok (((), o2), mem2))
     (h2 : «core:zlib/core:zlib/Output::reserve» o2 (Int32.ofNat 273) mem2 F = .ok (((), o2), mem2)) :
     fastBody input codes lo dofs lb db (Int32.ofNat data.size) (o1, hold, bits, Int32.ofNat inp, ended, ret) mem1 F =
-      fastBody input codes lo dofs lb db (Int32.ofNat data.size) (o2, hold, bits, Int32.ofNat inp, ended, ret) mem2 F := by
+      fastBody input codes lo dofs lb db (Int32.ofNat data.size) (o2, hold, bits, Int32.ofNat inp, ended, ret)
+        mem2 F := by
   have hc : decide (Int32.ofNat data.size - Int32.ofNat inp ≥ Int32.ofNat 8) = true := by
     simp (disch := omega) only [i32_sub, ge_iff_le, i32_le, show 8 ≤ data.size - inp by omega, decide_true]
   simp only [fastBody, «core:zlib/FAST_INPUT_MIN», symbol_room, i32_lit, pure_bind, hc, Bool.not_true,
