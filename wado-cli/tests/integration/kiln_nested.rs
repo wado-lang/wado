@@ -140,12 +140,7 @@ fn a_nested_invocation_writes_into_the_one_package_tree() {
 fn a_generator_beside_a_relatively_named_entry_keeps_its_output_dir() {
     let project = fixture("kiln_nested");
     std::fs::remove_file(project.path().join("wado.toml")).unwrap();
-    let outer = project.path().join("src/outer.wado");
-    let source = std::fs::read_to_string(&outer).unwrap().replace(
-        "generator: { module: \"./inner.wado\" },",
-        "generator: { module: \"./inner.wado\", output_dir: \"./gen\" },",
-    );
-    std::fs::write(&outer, source).unwrap();
+    write_inner_output_into_gen(project.path());
 
     let src = project.path().join("src");
     wado_in(&src).args(["run", "main.wado"]).assert().success();
@@ -162,12 +157,7 @@ fn a_package_reached_through_a_symlink_keeps_its_generator_s_output_dir() {
         &project_root().join("wado-cli/tests/fixtures/kiln_nested"),
         &tmp.path().join("real"),
     );
-    let outer = tmp.path().join("real/src/outer.wado");
-    let source = std::fs::read_to_string(&outer).unwrap().replace(
-        "generator: { module: \"./inner.wado\" },",
-        "generator: { module: \"./inner.wado\", output_dir: \"./gen\" },",
-    );
-    std::fs::write(&outer, source).unwrap();
+    write_inner_output_into_gen(&tmp.path().join("real"));
     std::os::unix::fs::symlink(tmp.path().join("real"), tmp.path().join("link")).unwrap();
 
     wado_in(tmp.path())
@@ -175,6 +165,16 @@ fn a_package_reached_through_a_symlink_keeps_its_generator_s_output_dir() {
         .assert()
         .success();
     assert!(tmp.path().join("real/src/gen/value.wado").exists());
+}
+
+/// Gives the `kiln_nested` fixture's generator clause an `output_dir` of `./gen`.
+fn write_inner_output_into_gen(project: &Path) {
+    let outer = project.join("src/outer.wado");
+    let source = std::fs::read_to_string(&outer).unwrap().replace(
+        "generator: { module: \"./inner.wado\" },",
+        "generator: { module: \"./inner.wado\", output_dir: \"./gen\" },",
+    );
+    std::fs::write(&outer, source).unwrap();
 }
 
 fn collect_kiln_trees(root: &Path, dir: &Path, out: &mut Vec<String>) {
