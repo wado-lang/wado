@@ -8162,9 +8162,10 @@ impl<'a> Reify<'a> {
                                 // A trait method's default has no body for annotate to walk, so
                                 // without the parameter's type here it reifies untyped.
                                 let expected = param_types.get(i).copied();
-                                let mut resolved = this.with_default_ownership(default_ast, |this| {
-                                    this.reify_expr(default_ast, ctx, expected)
-                                });
+                                let mut resolved = this
+                                    .with_default_ownership(default_ast, |this| {
+                                        this.reify_expr(default_ast, ctx, expected)
+                                    });
                                 if let Some(expected) = expected {
                                     this.settle_packs_in_default(&mut resolved, expected);
                                 }
