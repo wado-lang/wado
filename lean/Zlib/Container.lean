@@ -76,13 +76,13 @@ where
       if (← byteAt input i "unterminated string") == 0 then return i + 1
       go (i + 1) fuel
 
-/-- One member at `start` (RFC 1952 section 2.3), read as section 2.3.1.2
-requires: "A compliant decompressor must check ID1, ID2, and CM", "must examine
-FEXTRA/XLEN, FNAME, FCOMMENT and FHCRC at least so it can skip over the
-optional fields", and "must give an error indication if any reserved bit is
-non-zero". It "need not examine any other part of the header or trailer"; what
-this decoder does with the rest is listed in `lean/README.md`. -/
-def gzipAt (input : ByteArray) (start : Nat) : Except Error (ByteArray × Nat) := do
+/-- Where the header of the member at `start` ends (RFC 1952 section 2.3), read
+as section 2.3.1.2 requires: "A compliant decompressor must check ID1, ID2, and
+CM", "must examine FEXTRA/XLEN, FNAME, FCOMMENT and FHCRC at least so it can
+skip over the optional fields", and "must give an error indication if any
+reserved bit is non-zero". It "need not examine any other part of the header or
+trailer"; what this decoder does with the rest is listed in `lean/README.md`. -/
+def gzipHeaderEnd (input : ByteArray) (start : Nat) : Except Error Nat := do
   -- "ID1 = 31 (0x1f, \037), ID2 = 139 (0x8b, \213)"
   if (← byteAt input start "truncated header") != 31 then throw (.header "magic")
   if (← byteAt input (start + 1) "truncated header") != 139 then throw (.header "magic")
@@ -102,6 +102,12 @@ def gzipAt (input : ByteArray) (start : Nat) : Except Error (ByteArray × Nat) :
   if flg &&& 0x10 != 0 then i ← skipZeroTerminated input i
   -- FHCRC: the CRC16, skipped.
   if flg &&& 0x02 != 0 then i := i + 2
+  return i
+
+/-- One member at `start`: its header, its compressed blocks, then their CRC-32
+and size. -/
+def gzipAt (input : ByteArray) (start : Nat) : Except Error (ByteArray × Nat) := do
+  let i ← gzipHeaderEnd input start
   if i > input.size then throw (.header "header extends past the end")
   let (out, trailer) ← rawAt input i
   -- CRC32 "of the uncompressed data", then ISIZE, "the size of the original

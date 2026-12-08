@@ -2,6 +2,7 @@ import Translated.Deflate
 import Zlib.Checksum
 import Wado.Lemmas
 import TranslatedListView
+import TranslatedStep
 
 /-!
 # `core:zlib`'s `adler32`, as `wado lean` translates it, equals `Zlib.adler32`
@@ -71,13 +72,6 @@ theorem spec_eq_G (bytes : ByteArray) :
 
 /-! ## The translated functions `adler32` calls -/
 
-theorem i32_min (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
-    «core:prelude/numeric.wado/i32::min» (Int32.ofNat a) (Int32.ofNat b)
-      = pure (Int32.ofNat (min a b)) := by
-  simp only [«core:prelude/numeric.wado/i32::min», Builtin.select, Int32.ofNat_lt_iff_lt ha hb]
-  by_cases h : a < b
-  · simp [h, Nat.min_eq_left (Nat.le_of_lt h)]
-  · simp [h, Nat.min_eq_right (Nat.le_of_not_lt h)]
 
 abbrev Iter := «core:prelude/range.wado/RangeExclusiveIter<i32>»
 
@@ -288,7 +282,7 @@ theorem unchecked_yields (data : ByteArray) (buf : «core:linear/ListView<u8>»)
     generalize hk : min ((len - 32768 * g) / 16) 2048 = nb at *
     have hnb : 0 < nb ∧ nb ≤ 2048 ∧ 32768 * g + 16 * nb ≤ len := by omega
     simp (disch := omega) only [GE.ge, i32_sub, Nat.add_sub_add_left, i32_le, i32_shr, Nat.reducePow, «core:zlib/ADLER_BLOCKS»,
-      pure_bind, i32_lit, i32_min, hk]
+      pure_bind, i32_lit, TranslatedStep.i32_min, hk]
     simp only [show 16 ≤ len - 32768 * g by omega, decide_true, Bool.not_true, Bool.false_eq_true,
       ↓reduceIte, «core:prelude/range.wado/core:prelude/range.wado/RangeExclusive<i32>^core:prelude/iter.wado/IntoIterator::into_iter»,
       pure_bind]

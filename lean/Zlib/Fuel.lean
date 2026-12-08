@@ -413,7 +413,7 @@ theorem rawAt_nofuel (input : ByteArray) (start window : Nat) : NoFuel (rawAt in
 macro_rules | `(tactic| nofuel_step) => `(tactic| exact rawAt_nofuel _ _ _)
 
 theorem gzipAt_nofuel (input : ByteArray) (start : Nat) : NoFuel (gzipAt input start) := by
-  unfold gzipAt; nofuel
+  unfold gzipAt gzipHeaderEnd; nofuel
 
 theorem decodeAt_nofuel (format : Format) (input : ByteArray) (start : Nat) :
     NoFuel (decodeAt format input start) := by
@@ -500,8 +500,33 @@ theorem After.bind_raw {f : ByteArray × Nat → Except Error (α × Nat)}
     · have := (inflateAt_fuel input start window).2 o e hi
       cases hs; omega
 
+/-- `skipZeroTerminated input j = .ok k`, under a name `simp` does not rewrite. -/
+def SkipOk (input : ByteArray) (j k : Nat) : Prop := skipZeroTerminated input j = .ok k
+
+/-- What `omega` needs of a field's end, put beside each hypothesis that it is one. -/
+theorem skip_ok (input : ByteArray) (j k : Nat) :
+    (skipZeroTerminated input j = .ok k) = (SkipOk input j k ∧ j < k) :=
+  propext ⟨fun h => ⟨h, skip_gt input _ j k h⟩, And.left⟩
+
+/-- A gzip header ends past its fixed ten bytes. -/
+theorem header_ge (input : ByteArray) (start i : Nat) (h : gzipHeaderEnd input start = .ok i) : start + 10 ≤ i := by
+  unfold gzipHeaderEnd at h
+  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+  repeat' split at h
+  all_goals first
+    | (cases h; done)
+    | (injection h with h; (try simp only [skip_ok] at *); omega)
+
+theorem After.bind_header {f : Nat → Except Error (α × Nat)} (h : ∀ v, start < v → After (f v) b) :
+    After (gzipHeaderEnd input start >>= f) b := by
+  intro a n hr
+  rcases hs : gzipHeaderEnd input start with err | v <;> rw [hs] at hr
+  · cases hr
+  · exact h v (by have := header_ge input start v hs; omega) a n hr
+
 theorem gzipAt_after (input : ByteArray) (start : Nat) : After (gzipAt input start) (start + 1) := by
   unfold gzipAt
+  refine After.bind_header fun _ _ => ?_
   repeat' first
     | with_reducible exact After.throw_bind _
     | with_reducible exact After.pure _ (by omega)

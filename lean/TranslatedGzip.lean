@@ -1,0 +1,652 @@
+import TranslatedUtf8
+import TranslatedInflateZlib
+
+/-!
+# gzip members, as `wado lean` translates them, are the spec's `gzipAt`
+-/
+
+open Wado Translated Zlib TranslatedInflateZlib TranslatedStep TranslatedUtf8
+
+namespace TranslatedGzip
+
+theorem starts_eq {input : Bytes} {data : ByteArray} (hr : Rep input data) (i : Nat) (hi : i + 2 < 2 ^ 31) :
+    «core:zlib/starts_gzip_member» (sliceOf input) (Int32.ofNat i) = pure (startsGzipMember data i) := by
+  have := hr.hsz
+  have := hr.h30
+  by_cases h : i + 1 < data.size
+  · wado_step [«core:zlib/starts_gzip_member», sliceOf, hr.hu, hr.hd, Nat.zero_add, startsGzipMember, h,
+      TranslatedInflateBits.get!_eq]
+  · wado_step [«core:zlib/starts_gzip_member», sliceOf, hr.hu, startsGzipMember, h]
+
+/-! ## A zero-terminated header field -/
+
+theorem skip_go (data : ByteArray) :
+    ∀ n i fuel, (∀ t, i ≤ t → t < i + n → data[t]!.toNat ≠ 0) → i + n ≤ data.size → n < fuel →
+      skipZeroTerminated.go data i fuel = skipZeroTerminated.go data (i + n) (fuel - n) := by
+  intro n
+  induction n with
+  | zero => intro i fuel _ _ _; rfl
+  | succ n ih =>
+    intro i fuel hz hs hf
+    obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
+    have hi : i < data.size := by omega
+    have h0 := hz i (Nat.le_refl _) (by omega)
+    rw [getElem!_pos data i hi] at h0
+    simp only [skipZeroTerminated.go, byteAt, hi, dite_true, bind, Except.bind, beq_iff_eq, h0, ↓reduceIte]
+    rw [ih (i + 1) f (fun t h1 h2 => hz t (by omega) (by omega)) (by omega) (by omega)]
+    congr 1 <;> omega
+
+/-- Where the field at `i` ends, as the spec reads it: past its zero byte, or
+an error where it has none. -/
+theorem skip_eq (data : ByteArray) (i k : Nat) (hik : i ≤ k) (hk : k ≤ data.size)
+    (hz : ∀ t, i ≤ t → t < k → data[t]!.toNat ≠ 0) (hend : k < data.size → data[k]!.toNat = 0) :
+    (k < data.size → skipZeroTerminated data i = .ok (k + 1)) ∧
+      (k = data.size → ∃ e, skipZeroTerminated data i = .error e) := by
+  unfold skipZeroTerminated
+  rw [skip_go data (k - i) i _ (fun t h1 h2 => hz t h1 (by omega)) (by omega) (by omega),
+    show i + (k - i) = k by omega, show data.size - i + 1 - (k - i) = (data.size - k) + 1 by omega]
+  refine ⟨fun hlt => ?_, fun heq => ?_⟩
+  · have h0 := hend hlt
+    rw [getElem!_pos data k hlt] at h0
+    simp [skipZeroTerminated.go, byteAt, hlt, bind, Except.bind, pure, Except.pure, h0]
+  · subst heq
+    exact ⟨.header "unterminated string", by simp [skipZeroTerminated.go, byteAt, bind, Except.bind]⟩
+
+/-- Where `read_header_string` leaves the reader: where the spec's
+`skipZeroTerminated` does, or at the end where the spec finds no zero byte. -/
+def FieldEnd (data : ByteArray) (pos q : Nat) : Prop :=
+  skipZeroTerminated data pos = .ok q ∨ q = data.size ∧ ∃ e, skipZeroTerminated data pos = .error e
+
+theorem read_field_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep input data) (pos : Nat)
+    (hpos : pos ≤ data.size) (hd : 4 * data.size + 8 < 2 ^ 30) (hF : data.size + 4 < F) :
+    Keeps F («core:zlib/read_header_string» (sl input.repr 0 data.size) (Int32.ofNat pos))
+      fun res => ∃ q, res.2 = Int32.ofNat q ∧ FieldEnd data pos q := by
+  have := hr.hsz
+  rw [«core:zlib/read_header_string»]
+  wado_step
+  refine Keeps.bind (Keeps.loop (fun m (e : Int32) => ∃ k, e = Int32.ofNat k ∧ pos ≤ k ∧ k ≤ data.size ∧
+      (∀ t, pos ≤ t → t < k → data[t]!.toNat ≠ 0) ∧ m = data.size - k)
+    (fun r => ∃ k, r.2 = Int32.ofNat k ∧ pos ≤ k ∧ k ≤ data.size ∧ (∀ t, pos ≤ t → t < k → data[t]!.toNat ≠ 0) ∧
+      (k < data.size → data[k]!.toNat = 0)) ?_
+    ⟨pos, rfl, Nat.le_refl _, hpos, fun t h1 h2 => absurd h2 (by omega), rfl⟩ (by omega)) ?_
+  · rintro m _ ⟨k, rfl, h1, h2, hz, rfl⟩
+    obtain h | h : k = data.size ∨ k < data.size := by omega
+    · wado_step
+      exact Keeps.pure ⟨k, rfl, h1, h2, hz, fun h' => absurd h' (by omega)⟩
+    · wado_cases [hr.hd]
+      · exact Keeps.pure ⟨k, rfl, h1, h2, hz, fun _ => by assumption⟩
+      · exact Keeps.pure ⟨data.size - (k + 1), by omega, k + 1, rfl, by omega, by omega,
+          fun t ht1 ht2 => if htk : t = k then htk ▸ by assumption else hz t ht1 (by omega), rfl⟩
+  · rintro ⟨_, _⟩ ⟨k, rfl, h1, h2, hz, hend⟩
+    wado_step
+    refine Keeps.bind (from_utf8_lossy_ok F input.repr pos k (by omega) h1 (by omega) (by omega)) fun _ _ => ?_
+    obtain ⟨hok, herr⟩ := skip_eq data pos k h1 h2 hz hend
+    obtain h | h : k < data.size ∨ k = data.size := by omega
+    · wado_step
+      exact Keeps.pure ⟨k + 1, rfl, .inl (hok h)⟩
+    · subst h
+      wado_step
+      exact Keeps.pure ⟨_, rfl, .inr ⟨rfl, herr rfl⟩⟩
+
+theorem skip_le (data : ByteArray) : ∀ fuel i j, skipZeroTerminated.go data i fuel = .ok j → j ≤ data.size
+  | 0, _, _, h => by cases h
+  | fuel + 1, i, j, h => by
+    rw [skipZeroTerminated.go] at h
+    by_cases hi : i < data.size
+    · simp only [byteAt, hi, dite_true, bind, Except.bind] at h
+      split at h
+      · obtain rfl := Except.ok.inj h; omega
+      · exact skip_le data fuel (i + 1) j h
+    · simp [byteAt, hi, bind, Except.bind] at h
+
+theorem FieldEnd.le {data : ByteArray} {p q : Nat} (h : FieldEnd data p q) : q ≤ data.size := by
+  rcases h with h | ⟨rfl, _⟩
+  · exact skip_le data _ p q h
+  · exact Nat.le_refl _
+
+theorem i32_or_byte (a b : Nat) (ha : a < 2 ^ 8) :
+    Int32.ofNat a ||| Int32.ofNat (b * 256) = Int32.ofNat (a + b * 256) :=
+  TranslatedInflateTableRun.i32_or_add a b 8 ha
+
+/-! ## The spec's header end, piece by piece -/
+
+def fixedPart (data : ByteArray) (start : Nat) : Except Error Nat := do
+  if (← byteAt data start "truncated header") != 31 then throw (.header "magic")
+  if (← byteAt data (start + 1) "truncated header") != 139 then throw (.header "magic")
+  if (← byteAt data (start + 2) "truncated header") != 8 then throw (.header "compression method")
+  let flg ← byteAt data (start + 3) "truncated header"
+  if flg &&& 0xE0 != 0 then throw (.header "reserved flags")
+  return flg
+
+def extraEnd (data : ByteArray) (flg i : Nat) : Except Error Nat :=
+  if flg &&& 0x04 != 0 then do
+    let xlen := (← byteAt data i "extra field") + (← byteAt data (i + 1) "extra field") * 256
+    return i + 2 + xlen
+  else pure i
+
+def fieldEnd (data : ByteArray) (on : Bool) (i : Nat) : Except Error Nat :=
+  if on then skipZeroTerminated data i else pure i
+
+theorem header_eq (data : ByteArray) (start : Nat) : gzipHeaderEnd data start =
+    fixedPart data start >>= fun flg => extraEnd data flg (start + 10) >>= fieldEnd data (flg &&& 0x08 != 0) >>=
+      fieldEnd data (flg &&& 0x10 != 0) >>= fun i => pure (if flg &&& 0x02 != 0 then i + 2 else i) := by
+  unfold gzipHeaderEnd fixedPart extraEnd fieldEnd
+  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+  repeat' split
+  all_goals first | rfl | simp_all
+
+/-- Where Wado's reader ends against the spec's: at the same place, or both
+past the input, where the spec has failed or will. -/
+def Tracks (data : ByteArray) (x : Except Error Nat) (p : Nat) : Prop :=
+  x = .ok p ∨ data.size ≤ p ∧ ∀ i, x = .ok i → data.size ≤ i
+
+theorem byteAt_ok (data : ByteArray) (k : Nat) (w : String) (h : k < data.size) :
+    byteAt data k w = .ok data[k]!.toNat := by
+  simp [byteAt, h]
+
+theorem skip_past (data : ByteArray) (i : Nat) (h : data.size ≤ i) : ∃ e, skipZeroTerminated data i = .error e := by
+  unfold skipZeroTerminated
+  rw [show data.size - i + 1 = 0 + 1 by omega]
+  exact ⟨.header "unterminated string", by simp [skipZeroTerminated.go, byteAt, Nat.not_lt.mpr h, bind, Except.bind]⟩
+
+theorem bind_ok {x : Except Error Nat} {f : Nat → Except Error Nat} {i : Nat} (h : (x >>= f) = .ok i) :
+    ∃ j, x = .ok j ∧ f j = .ok i := by
+  cases x with
+  | error e => cases h
+  | ok j => exact ⟨j, rfl, h⟩
+
+theorem bind_ok' {x : Except Error α} {f : α → Except Error β} {i : β} (h : (x >>= f) = .ok i) :
+    ∃ j, x = .ok j ∧ f j = .ok i := by
+  cases x with
+  | error e => cases h
+  | ok j => exact ⟨j, rfl, h⟩
+
+theorem Tracks.field {data : ByteArray} {x : Except Error Nat} {p q : Nat} (on : Bool) (ht : Tracks data x p)
+    (hq : if on then FieldEnd data p q else q = p) : Tracks data (x >>= fieldEnd data on) q := by
+  cases on
+  · simp only [Bool.false_eq_true, ↓reduceIte] at hq
+    subst hq
+    rcases ht with h | ⟨h1, h2⟩
+    · exact .inl (by rw [h]; rfl)
+    · refine .inr ⟨h1, fun i hi => ?_⟩
+      obtain ⟨j, hj, hf⟩ := bind_ok hi
+      obtain rfl : j = i := Except.ok.inj hf
+      exact h2 j hj
+  · simp only [↓reduceIte] at hq
+    rcases ht with h | ⟨h1, h2⟩
+    · rw [h]
+      rcases hq with hq | ⟨rfl, e, he⟩
+      · exact .inl hq
+      · refine .inr ⟨Nat.le_refl _, fun i hi => ?_⟩
+        change skipZeroTerminated data p = _ at hi
+        rw [he] at hi; cases hi
+    · obtain ⟨e, he⟩ := skip_past data p h1
+      have hq : q = data.size := by
+        rcases hq with hq | ⟨hq, _⟩
+        · rw [he] at hq; cases hq
+        · exact hq
+      refine .inr ⟨by omega, fun i hi => ?_⟩
+      obtain ⟨j, hj, hf⟩ := bind_ok hi
+      obtain ⟨e', he'⟩ := skip_past data j (h2 j hj)
+      change skipZeroTerminated data j = _ at hf
+      rw [he'] at hf; cases hf
+
+theorem header_tracks (data : ByteArray) (start flg p1 p2 p3 q : Nat) (hfix : fixedPart data start = .ok flg)
+    (h1 : Tracks data (extraEnd data flg (start + 10)) p1)
+    (hq : q = if flg &&& 0x02 != 0 then p3 + 2 else p3)
+    (h3 : if flg &&& 0x10 != 0 then FieldEnd data p2 p3 else p3 = p2)
+    (h2 : if flg &&& 0x08 != 0 then FieldEnd data p1 p2 else p2 = p1) :
+    Tracks data (gzipHeaderEnd data start) q := by
+  subst hq
+  rw [header_eq, hfix]
+  have h := (h1.field _ h2).field _ h3
+  change Tracks data ((extraEnd data flg (start + 10) >>= fieldEnd data (flg &&& 8 != 0) >>=
+    fieldEnd data (flg &&& 16 != 0)) >>= fun i => pure (if (flg &&& 2 != 0) = true then i + 2 else i)) _
+  generalize (extraEnd data flg (start + 10) >>= fieldEnd data (flg &&& 8 != 0) >>= fieldEnd data (flg &&& 16 != 0)) = x
+    at h ⊢
+  rcases h with h | ⟨h1, h2⟩
+  · exact .inl (by rw [h]; rfl)
+  · refine .inr ⟨by split <;> omega, fun i hi => ?_⟩
+    obtain ⟨j, hj, hf⟩ := bind_ok hi
+    have := h2 j hj
+    obtain rfl := Except.ok.inj hf
+    split <;> omega
+
+theorem fixed_ok (data : ByteArray) (start : Nat) (h : start + 3 < data.size) (h0 : data[start]!.toNat = 31)
+    (h1 : data[start + 1]!.toNat = 139) (h2 : data[start + 2]!.toNat = 8) (h3 : data[start + 3]!.toNat &&& 224 = 0) :
+    fixedPart data start = .ok data[start + 3]!.toNat := by
+  simp [fixedPart, byteAt_ok data _ _ (show start < data.size by omega), byteAt_ok data _ _ (show start + 1 < data.size by omega),
+    byteAt_ok data _ _ (show start + 2 < data.size by omega), byteAt_ok data _ _ h, h0, h1, h2, h3, bind, Except.bind, pure,
+    Except.pure]
+
+theorem fixed_err (data : ByteArray) (start : Nat) (h : start + 3 < data.size)
+    (hbad : ¬(data[start]!.toNat = 31 ∧ data[start + 1]!.toNat = 139 ∧ data[start + 2]!.toNat = 8 ∧
+      data[start + 3]!.toNat &&& 224 = 0)) :
+    ∀ i, gzipHeaderEnd data start = .ok i → data.size ≤ i := by
+  intro i hi
+  rw [header_eq] at hi
+  obtain ⟨flg, hf, -⟩ := bind_ok' hi
+  simp only [fixedPart, byteAt_ok data _ _ (show start < data.size by omega),
+    byteAt_ok data _ _ (show start + 1 < data.size by omega), byteAt_ok data _ _ (show start + 2 < data.size by omega),
+    byteAt_ok data _ _ h, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hf
+  repeat' split at hf
+  all_goals first | (cases hf; done) | simp_all [bne_iff_ne]
+
+theorem extra_none (data : ByteArray) (flg i : Nat) (h : flg &&& 4 = 0) : Tracks data (extraEnd data flg i) i :=
+  .inl (by simp [extraEnd, h]; rfl)
+
+theorem extra_some (data : ByteArray) (flg i : Nat) (h : ¬flg &&& 4 = 0) (hi : i + 2 ≤ data.size) :
+    Tracks data (extraEnd data flg i) (min (i + 2 + (data[i]!.toNat + data[i + 1]!.toNat * 256)) data.size) := by
+  have e : extraEnd data flg i = .ok (i + 2 + (data[i]!.toNat + data[i + 1]!.toNat * 256)) := by
+    simp [extraEnd, h, byteAt_ok data _ _ (show i < data.size by omega), byteAt_ok data _ _ (show i + 1 < data.size by omega),
+      bind, Except.bind, pure, Except.pure]
+  rw [e]
+  by_cases hm : i + 2 + (data[i]!.toNat + data[i + 1]!.toNat * 256) ≤ data.size
+  · exact .inl (by rw [Nat.min_eq_left hm])
+  · refine .inr ⟨by omega, fun j hj => ?_⟩
+    obtain rfl := Except.ok.inj hj
+    omega
+
+theorem extra_short (data : ByteArray) (start : Nat) (h3 : start + 3 < data.size)
+    (hfix : fixedPart data start = .ok data[start + 3]!.toNat) (h : ¬data[start + 3]!.toNat &&& 4 = 0)
+    (hi : data.size < start + 10 + 2) : ∀ i, gzipHeaderEnd data start = .ok i → data.size ≤ i := by
+  intro i hi'
+  rw [header_eq, hfix] at hi'
+  obtain ⟨j, hj, -⟩ := bind_ok' (show ((extraEnd data _ (start + 10) >>= _) >>= _) >>= _ = _ from hi')
+  obtain ⟨k, hk, -⟩ := bind_ok' hj
+  obtain ⟨l, hl, -⟩ := bind_ok' hk
+  have he : extraEnd data data[start + 3]!.toNat (start + 10) = .error (.header "extra field") := by
+    by_cases h10 : start + 10 < data.size
+    · simp [extraEnd, h, byteAt, h10, show ¬start + 10 + 1 < data.size by omega, bind, Except.bind]
+    · simp [extraEnd, h, byteAt, h10, bind, Except.bind]
+  rw [he] at hl
+  cases hl
+
+/-! ## The fixed header -/
+
+theorem div_32_8 : Wado.WDiv.div (32 : Int32) (8 : Int32) = (pure 4 : M Int32) := rfl
+
+theorem zero_sub_one : Int32.ofNat 0 - Int32.ofNat 1 = -Int32.ofNat 1 := by decide
+
+/-- MTIME, which nothing reads. -/
+theorem from_le_at_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep input data) (k : Nat)
+    (hk : k + 4 ≤ data.size) (hF : 4 < F) :
+    Keeps F («core:prelude/bytes.wado/u32^core:prelude/bytes.wado/FromLeBytes::from_le_at» (sliceOf input)
+      (Int32.ofNat k)) fun _ => True := by
+  have := hr.h30
+  have := hr.hsz
+  rw [«core:prelude/bytes.wado/u32^core:prelude/bytes.wado/FromLeBytes::from_le_at», div_32_8]
+  wado_step [«core:prelude/bytes.wado/le_bits», «core:prelude/bytes.wado/le_bits$unchecked»,
+    TranslatedInflateZlib.slice_len hr, Nat.reduceSub]
+  refine Keeps.bind (Keeps.loop (fun m (s : UInt64 × Int32) => m ≤ 4 ∧ s.2 = Int32.ofNat m - Int32.ofNat 1)
+    (fun _ => True) ?_ (n := 4) ⟨Nat.le_refl _, by decide⟩ hF) fun _ _ => Keeps.pure trivial
+  rintro m ⟨bits, _⟩ ⟨hm, rfl⟩
+  obtain rfl | ⟨j, rfl⟩ : m = 0 ∨ ∃ j, m = j + 1 := by cases m <;> simp
+  · wado_step [zero_sub_one]
+    exact Keeps.pure trivial
+  · wado_step [sliceOf, hr.hu, TranslatedStep.slice_at_unchecked, Nat.add_sub_cancel]
+    exact Keeps.pure (by exact ⟨j, by omega, by omega, rfl⟩)
+
+/-- FEXTRA's bytes, which nothing reads. -/
+theorem to_list_ok (F : Nat) (r : Array UInt8) (a b : Nat) (hab : a ≤ b) (hb : b ≤ r.size) (h31 : b < 2 ^ 31) :
+    Keeps F («core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_list» (sl r a b)) fun _ => True := by
+  wado_cases [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_list»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_array»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_from_raw»]
+  all_goals exact Keeps.pure trivial
+
+abbrev HeaderResult := «core:prelude/option.wado/Result<[core:zlib/GzipHeader,i32],core:zlib/ZlibError>»
+
+/-- What `gzip_parse_header` answers, against `gzipHeaderEnd`: an end that
+tracks the spec's, or an error where the spec fails or ends past the input. -/
+def HeaderRes (data : ByteArray) (start : Nat) : HeaderResult → Prop
+  | .Ok (_, p) => ∃ q, p = Int32.ofNat q ∧ q ≤ data.size + 2 ∧ Tracks data (gzipHeaderEnd data start) q
+  | .Err _ => ∀ i, gzipHeaderEnd data start = .ok i → data.size ≤ i
+
+theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep input data) (start : Nat)
+    (hs : start ≤ data.size) (hd : 4 * data.size + 8 < 2 ^ 30) (hF : data.size + 4 < F) :
+    Keeps F («core:zlib/gzip_parse_header» (sliceOf input) (Int32.ofNat start)) (HeaderRes data start) := by
+  have := hr.h30
+  have := hr.hsz
+  rw [«core:zlib/gzip_parse_header»]
+  wado_cases [TranslatedInflateZlib.slice_len hr, TranslatedInflateZlib.slice_at hr, UInt8.toNat_and,
+    «core:zlib/core:zlib/GzipHeader::new»,
+    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/traits.wado/From<Array<T#core:prelude/list.wado/2514>>::from»,
+    Builtin.array_len]
+  all_goals first
+    | exact Keeps.pure (fun i hi => by have := Zlib.Fuel.header_ge data start i hi; omega)
+    | exact Keeps.pure (fixed_err data start (by omega) (by simp_all))
+    | refine Keeps.bind (from_le_at_ok F hr (start + 4) (by omega) (by omega)) fun _ _ => ?_
+  all_goals have b10 := (data[start + 10]!).toNat_lt
+  all_goals have b11 := (data[start + 10 + 1]!).toNat_lt
+  all_goals try wado_step [sliceOf, hr.hu, TranslatedInflateCopy.cast_u8_i32, TranslatedInflateTableRun.i32_shl, i32_or_byte, Nat.reducePow]
+  all_goals simp only [Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, Decidable.not_not] at *
+  -- Each step below is tried on every case; at reducible transparency a
+  -- mismatch fails at once instead of unfolding the program to compare.
+  all_goals try (with_reducible apply Keeps.pure
+                 exact extra_short data start (by omega) (fixed_ok data start (by omega) ‹_› ‹_› ‹_› ‹_›) ‹_› (by omega))
+  all_goals try with_reducible
+    refine Keeps.bind (to_list_ok F input.repr _ _ (by omega) (by omega) (by omega)) fun _ _ => ?_
+  all_goals try (with_reducible refine Keeps.bind (read_field_ok F hr _ (by omega) hd hF) fun r1 ⟨q1, hq1, hf1⟩ => ?_
+                 have := hf1.le
+                 simp only [hq1, i32_add])
+  all_goals try (with_reducible refine Keeps.bind (read_field_ok F hr _ (by omega) hd hF) fun r2 ⟨q2, hq2, hf2⟩ => ?_
+                 have := hf2.le
+                 simp only [hq2, i32_add])
+  all_goals
+    apply Keeps.pure
+    simp only [HeaderRes]
+    refine ⟨_, rfl, ?_, header_tracks data start _ ?_ ?_ ?_ _
+      (fixed_ok data start (by omega) ‹_› ‹_› ‹_› ‹_›) ?_ ?_ ?_ ?_⟩
+    rotate_left 4
+    · first | exact extra_none data _ _ ‹_› | exact extra_some data _ (start + 10) ‹_› (by omega)
+    iterate 3
+      split <;> rename_i hb <;> simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hb <;>
+        first | exact absurd hb ‹_› | exact absurd ‹_› hb | rfl | assumption
+    · omega
+
+/-! ## The spec's member -/
+
+theorem rawAt_past (data : ByteArray) (i w : Nat) (h : data.size ≤ i) : ∃ e, rawAt data i w = .error e :=
+  ⟨.truncated, by
+    simp [rawAt, inflateAt, blocks, bit, ReaderT.run, StateT.run, bind, ReaderT.bind, StateT.bind, Except.bind,
+      read, readThe, MonadReaderOf.read, ReaderT.read, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
+      MonadLift.monadLift, liftM, monadLift, StateT.lift, throw, throwThe, MonadExceptOf.throw, pure, StateT.pure,
+      Except.pure, Nat.mul_div_cancel i (show 0 < 8 by decide), Nat.not_lt.mpr h]⟩
+
+/-- Where the spec's header ends at all, the member ends past the input. -/
+theorem gzipAt_past (data : ByteArray) (start : Nat) (h : ∀ i, gzipHeaderEnd data start = .ok i → data.size ≤ i) (r) :
+    gzipAt data start ≠ .ok r := by
+  intro hg
+  simp only [gzipAt, bind, Except.bind] at hg
+  rcases hh : gzipHeaderEnd data start with e | i <;> rw [hh] at hg
+  · cases hg
+  · have := h i hh
+    by_cases hgt : i > data.size
+    · simp [hgt, throw, throwThe, MonadExceptOf.throw] at hg
+    · obtain ⟨e, he⟩ := rawAt_past data i 32768 this
+      simp only [hgt, ↓reduceIte, he] at hg
+      cases hg
+
+/-- The spec's member past a header that ends inside the input: the blocks
+from there, then the trailer. -/
+theorem gzipAt_run (data : ByteArray) (start p : Nat) (hh : gzipHeaderEnd data start = .ok p) (hp : p < data.size) :
+    gzipAt data start = (do
+      let ((), st) ← blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩
+      if (← u32le data ((st.pos + 7) / 8)) != crc32 st.out then throw .checksumMismatch
+      if (← u32le data ((st.pos + 7) / 8 + 4)) != st.out.size.toUInt32 then throw .sizeMismatch
+      return (st.out, (st.pos + 7) / 8 + 8)) := by
+  simp only [gzipAt, hh, rawAt, inflateAt, ReaderT.run, StateT.run, bind, Except.bind, pure, Except.pure,
+    show ¬p > data.size by omega, ↓reduceIte]
+  rcases blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ with e | ⟨⟨⟩, st⟩ <;> rfl
+
+/-- What `gzipAt` returns is what its blocks decode. -/
+theorem gzipAt_blocks (data : ByteArray) (start p : Nat) (hh : gzipHeaderEnd data start = .ok p) (hp : p < data.size)
+    (r : ByteArray × Nat) (hz : gzipAt data start = .ok r) :
+    ∃ st, blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ = .ok ((), st) ∧ st.out = r.1 := by
+  rw [gzipAt_run data start p hh hp] at hz
+  rcases hR : blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ with _ | ⟨⟨⟩, st⟩ <;> rw [hR] at hz
+  · cases hz
+  · simp only [bind, Except.bind] at hz
+    repeat' split at hz
+    all_goals first | (cases hz; done) | (cases hz; exact ⟨st, rfl, rfl⟩)
+
+/-! ## The trailer -/
+
+/-- The number RFC 1952 stores at `t`, least significant byte first. -/
+abbrev u32lev (data : ByteArray) (t : Nat) : Nat := digits 8 (fun k => data[t + k]!.toNat) 4
+
+theorem u32le_ok (data : ByteArray) (t : Nat) (h : t + 4 ≤ data.size) :
+    u32le data t = .ok (UInt32.ofNat (u32lev data t)) := by
+  simp only [u32le, byteAt, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, List.range',
+    List.forIn_cons, List.forIn_nil, Nat.zero_add, Nat.add_zero,
+    show t < data.size by omega, show t + 1 < data.size by omega, show t + (1 + 1) < data.size by omega,
+    show t + (1 + 1 + 1) < data.size by omega, dite_true]
+  simp only [bind, Except.bind, pure, Except.pure, u32lev, digits_succ, Nat.reducePow, Nat.reduceMul, Nat.reduceAdd,
+    Nat.add_zero, getElem!_pos data t (by omega), getElem!_pos data (t + 1) (by omega),
+    getElem!_pos data (t + 2) (by omega), getElem!_pos data (t + 3) (by omega),
+    show digits 8 (fun k => data[t + k]!.toNat) 0 = 0 from rfl, Nat.zero_add]
+
+theorem u32le_short (data : ByteArray) (t : Nat) (h : data.size < t + 4) (v) : u32le data t ≠ .ok v := by
+  have : ¬ t < data.size ∨ (t < data.size ∧ ¬ t + 1 < data.size) ∨ (t + 1 < data.size ∧ ¬ t + (1 + 1) < data.size) ∨
+      (t + (1 + 1) < data.size ∧ ¬ t + (1 + 1 + 1) < data.size) := by omega
+  simp only [u32le, byteAt, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, List.range',
+    List.forIn_cons]
+  rcases this with h0 | ⟨h0, h1⟩ | ⟨h0, h1⟩ | ⟨h0, h1⟩
+  · simp [h0, bind, Except.bind]
+  · simp [h0, h1, bind, Except.bind, pure, Except.pure]
+  · simp [h0, h1, show t < data.size by omega, bind, Except.bind, pure, Except.pure]
+  · simp [h0, h1, show t < data.size by omega, show t + 1 < data.size by omega, bind, Except.bind, pure, Except.pure]
+
+/-- A member the spec accepts ends within the input. -/
+theorem gzipAt_end (data : ByteArray) (start : Nat) (r : ByteArray × Nat) (hz : gzipAt data start = .ok r) :
+    r.2 ≤ data.size := by
+  rcases hh : gzipHeaderEnd data start with e | p
+  · simp [gzipAt, hh, bind, Except.bind] at hz
+  by_cases hp : p < data.size
+  · rw [gzipAt_run data start p hh hp] at hz
+    rcases hR : blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ with _ | ⟨⟨⟩, st⟩ <;> rw [hR] at hz
+    · cases hz
+    · simp only [bind, Except.bind] at hz
+      repeat' split at hz
+      all_goals first
+        | (cases hz; done)
+        | (cases hz
+           by_cases ht : (st.pos + 7) / 8 + 4 + 4 ≤ data.size
+           · exact ht
+           · exact absurd ‹u32le data ((st.pos + 7) / 8 + 4) = _› (u32le_short data _ (by omega) _))
+  · exact absurd hz (gzipAt_past data start (fun i hi => by rw [hh] at hi; cases hi; omega) r)
+
+/-- A trailer word, read from the input's linear copy. -/
+theorem load_at_yields (linear : Lin) (data : ByteArray) (Pi t F : Nat) (hlb : linear.block.ptr = Int32.ofNat Pi)
+    (hll : linear.len = Int32.ofNat data.size) (h : t + 4 ≤ data.size) (hd : data.size < 2 ^ 31) :
+    Yields F («core:linear/core:linear/LinearArray<u8>::load_at<u32>» linear (Int32.ofNat t))
+      (UInt32.ofNat (u32lev data t)) (Holds Pi data 0 data.size) := by
+  have e : «core:linear/core:linear/LinearArray<u8>::load_at<u32>» linear (Int32.ofNat t) =
+      Builtin.load (Int32.ofNat Pi + Int32.ofNat t) := by
+    wado_step [«core:linear/core:linear/LinearArray<u8>::load_at<u32>»,
+      «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u32>», «core:linear/core:linear/LinearArray<u8>::len»,
+      Builtin.size_of, hll, hlb, show Bits.width UInt32 = 4 from rfl]
+  rw [e]
+  exact load_yields (α := UInt32) Pi t data 0 data.size F (Nat.zero_le _) h (by decide)
+
+section Member
+
+open TranslatedInflateBits TranslatedInflateCodes TranslatedAllocator TranslatedInflateReserve TranslatedInflateGrow
+  TranslatedInflateBlocks TranslatedInflateCopy Zlib.Fuel TranslatedInflateFast
+
+abbrev GRes := HeaderResult × Output
+
+/-- What `gzip_member_at` returns for the gzip member at `start` in `data`. -/
+def GPost (data : ByteArray) (start Pi mx base : Nat) : GRes → Mem → Prop
+  | (.Ok (_, k), o), mem => MemberOk (gzipAt data start) data Pi mx base k o mem
+  | (.Err e, o), mem => MemberErr (gzipAt data start) data Pi mx base e o mem
+
+/-- `gzip_member_at` decodes the gzip member at `start` as `gzipAt` does, into
+a fresh output. -/
+theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (linear : Lin)
+    (Pi mx base F start : Nat)
+    (hlb : linear.block.ptr = Int32.ofNat Pi) (hll : linear.len = Int32.ofNat data.size) (hs : start ≤ data.size)
+    (hPi : Pi + data.size < 2 ^ 32) (hmx : mx + 273 < 2 ^ 31)
+    (hmem : base + wide 5800 + 8 * (min mx (peakOf (gzipAt data start) data) + 273) + 1024 < 2 ^ 32)
+    (hd : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 28 < F) (hFd : data.size * 8 + 2 ^ 16 < F) (hFo : max mx 256 < F) :
+    Reaches F («core:zlib/gzip_member_at» (sliceOf inp) linear (Int32.ofNat start) (newOut mx))
+      (OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty)
+      (GPost data start Pi mx (base + wide 5800)) := by
+  intro mem hO
+  have := hr.h30
+  have hO' := OutG.mono (show base ≤ base + wide 5800 by omega) hO
+  obtain ⟨res, _, hrun, rfl, hres⟩ := parse_header_ok F hr start hs hd (by omega) mem mem rfl
+  simp only [«core:zlib/gzip_member_at»]
+  rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hrun]
+  rcases res with ⟨h, p⟩ | e
+  · obtain ⟨q, rfl, hq2, ht⟩ := hres
+    wado_step [TranslatedInflateZlib.slice_len hr]
+    by_cases hq : data.size ≤ q
+    · simp only [hq, decide_true, ↓reduceIte]
+      refine ⟨_, _, rfl, fun r hz => absurd hz (gzipAt_past data start ?_ r), _, hO'⟩
+      rcases ht with h1 | ⟨_, h2⟩
+      · intro i hi; rw [h1] at hi; obtain rfl := Except.ok.inj hi; exact hq
+      · exact h2
+    have hspec : gzipHeaderEnd data start = .ok q := by
+      rcases ht with h1 | ⟨h1, _⟩
+      · exact h1
+      · omega
+    have hz := gzipAt_run data start q hspec (by omega)
+    simp only [hq, decide_false, Bool.false_eq_true, ↓reduceIte]
+    rw [i32_sub _ _ (by omega)]
+    have oq : Outq { newOut mx with start := (newOut mx).len } 0 mx 32768 := ⟨rfl, rfl, rfl, by decide, hmx⟩
+    -- `omega` exceeds the recursion depth on these.
+    have hds : data.size < 2 ^ 31 := Nat.lt_trans this (by decide)
+    have hroom : base + 2 * 0 + 1024 + wide 5800 < 2 ^ 32 := Nat.lt_of_le_of_lt (by omega) hmem
+    have hF' : 2 ^ 27 + 33 < F := Nat.lt_of_le_of_lt (by decide) hF
+    have hzb := gzipAt_blocks data start q hspec (by omega)
+    have hraw := raw_runs linear data Pi data.size q (newOut mx) (newOut mx).bytes base 0 mx _ 32768 F 0 hlb hll
+      (Nat.le_refl _) hPi hds (Nat.le_of_lt (Nat.lt_of_not_le hq)) rfl rfl oq (Nat.zero_le _) rfl hroom hmem hF' hFd
+      (capOk_peak data hzb)
+    refine (?_ : Reaches F _ (OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty) _)
+      _ hO
+    refine Reaches.bind hraw ?_
+    rintro ⟨r, o2⟩
+    rcases r with k | e
+    · intro m hD
+      obtain ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO2⟩ := hD
+      have h16 := ((blocks_within (data.size * 8 + 1) ⟨data, 32768⟩ ⟨q * 8, .empty⟩
+        (by unfold left; dsimp only; omega)).2 () ⟨pos, out⟩ hR).1
+      dsimp only at h16
+      have hk : Int32.ofNat q + Int32.ofNat ((pos + 7) / 8 - q) = Int32.ofNat ((pos + 7) / 8) := by
+        rw [i32_add]; congr 1; omega
+      have hzo := hz
+      rw [hR] at hzo
+      simp only [bind, Except.bind] at hzo
+      dsimp only
+      rw [hk]
+      have htn : (pos + 7) / 8 ≤ data.size := by omega
+      generalize (pos + 7) / 8 = t at htn hzo ⊢
+      wado_step [outWith, show (newOut mx).len = Int32.ofNat 0 from rfl]
+      by_cases h8 : data.size < t + 8
+      · simp only [h8, decide_true, ↓reduceIte]
+        refine ⟨_, m, rfl, fun r hzr => ?_, out, hO2⟩
+        rw [hzo] at hzr
+        exfalso
+        repeat' split at hzr
+        all_goals first
+          | (cases hzr; done)
+          | exact absurd ‹u32le data (t + 4) = _› (u32le_short data (t + 4) (by omega) _)
+      simp only [h8, decide_false, Bool.false_eq_true, ↓reduceIte, «core:zlib/crc32_init», pure_bind]
+      obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, ⟨-, -, -, hHm, -⟩, hhold⟩ := id hO2
+      rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (lowered_eq bytes m F)]
+      generalize hv : («core:linear/ListView<u8>».mk bytes.block.ptr bytes.len 0 ⟨m.cells.size⟩ (.Some bytes)
+        false) = view
+      have hcrc := TranslatedCrc32.checked_yields out view P 0 out.size cap F 0 (by rw [← hv, hb1])
+        (by rw [← hv, hb2]) (by omega) (by omega) (by omega) { m with cells := m.cells.push 0 }
+        ⟨by simp only [Nat.add_zero, Nat.zero_add] at hhold ⊢; exact hhold, by rw [← hv]; simp⟩
+      rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hcrc]
+      have hmv : view.«$moved» = false := by rw [← hv]
+      have hdrop := drop_view_eq view { m with cells := m.cells.push 0 } F (by rw [← hv]) (by rw [← hv]; simp)
+      simp only [hmv, Bool.not_false, ↓reduceIte]
+      let m4 : Mem := { { m with cells := m.cells.push 0 } with cells := (m.cells.push 0).set! view.released.id 1 }
+      rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hdrop,
+        TranslatedAllocator.bind_ok _ _ _ _ _ _ (load_at_yields linear data Pi t F hlb hll (by omega) hds m4 hHm)]
+      have hcv : go crcByte out out.size 0 (0 ^^^ 4294967295) ^^^ 4294967295 = crc32 out := by
+        rw [Zlib.crc32, foldl_go]; rfl
+      rw [hcv]
+      rw [u32le_ok data t (by omega)] at hzo
+      have hO3 := OutG.recell (OutG.recell hO2 (m.cells.push 0)) ((m.cells.push 0).set! view.released.id 1)
+      by_cases hc1 : crc32 out = UInt32.ofNat (u32lev data t)
+      · simp only [hc1, bne_self_eq_false, beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hzo ⊢
+        rw [TranslatedAllocator.bind_ok _ _ _ _ _ _
+          (load_at_yields linear data Pi (t + 4) F hlb hll (by omega) hds m4 hHm)]
+        rw [u32le_ok data (t + 4) (by omega)] at hzo
+        by_cases hc2 : UInt32.ofNat (u32lev data (t + 4)) = UInt32.ofNat out.size
+        · simp only [hc2, bne_self_eq_false, beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hzo ⊢
+          exact ⟨_, _, rfl, out, t + 8, by rw [hzo]; rfl, rfl, by omega, rfl, hO3⟩
+        · have hne := bne_iff_ne.mpr hc2
+          simp only [Nat.toUInt32, hne, ne_eq, hc2, not_false_eq_true, ↓reduceIte, Bool.not_eq_true',
+            beq_eq_false_iff_ne] at hzo ⊢
+          refine ⟨_, _, rfl, ?_⟩
+          exact ⟨fun r hzr => (by rw [hzo] at hzr; cases hzr), out, hO3⟩
+      · have hc1' := Ne.symm hc1
+        simp only [bne_iff_ne, ne_eq, hc1, hc1', not_false_eq_true, ↓reduceIte, Bool.not_eq_true',
+          beq_eq_false_iff_ne] at hzo ⊢
+        refine ⟨_, _, rfl, ?_⟩
+        exact ⟨fun r hzr => (by rw [hzo] at hzr; cases hzr), out, hO3⟩
+    · intro m hD
+      obtain ⟨hE, bytes, out, rfl, hO2⟩ := hD
+      refine ⟨_, m, rfl, ?_⟩
+      refine ⟨fun r hzr => ?_, out, hO2⟩
+      obtain ⟨st, hst, heq⟩ := hzb r hzr
+      rw [hst] at hE
+      obtain ⟨hlt, rfl⟩ := hE
+      exact ⟨by rw [← heq]; simpa using hlt, rfl⟩
+  · refine ⟨_, _, rfl, ?_⟩
+    exact ⟨fun r hz => absurd hz (gzipAt_past data start hres r), _, hO'⟩
+
+/-- info: 'TranslatedGzip.gzip_member_reaches' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms gzip_member_reaches
+
+/-- The spec's `decompress .gzip` of an input whose first member no member
+follows. -/
+theorem decompress_gzip (data : ByteArray)
+    (hone : ∀ r, gzipAt data 0 = .ok r → startsGzipMember data r.2 = false) :
+    Zlib.decompress .gzip data = match gzipAt data 0 with
+      | .ok (out, t) => if t != data.size then .error .trailingData else .ok out
+      | .error e => .error e := by
+  simp only [Zlib.decompress, decodeAt, bind, Except.bind, show (Format.gzip == Format.gzip) = true from rfl,
+    ↓reduceIte]
+  rcases hz : gzipAt data 0 with e | ⟨out, t⟩
+  · rfl
+  · have hs := hone _ hz
+    have hm : ∀ n, Zlib.decompress.members data out t n = .ok (out, t) := by
+      intro n; cases n <;> simp only [Zlib.decompress.members, hs, Bool.false_eq_true, ↓reduceIte]
+    simp only [hm]
+    by_cases h : t = data.size
+    · simp [h, pure, Except.pure]
+    · simp [h, throw, throwThe, MonadExceptOf.throw]
+
+/-- `decompress` of a gzip member that no member follows, run from a fresh
+instance after `init`, returns what `Zlib.decompress .gzip` does, an output
+past `max` as `OutputExceedsMax`, and an error where the spec errs. -/
+theorem decompress_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
+    (hd : 4 * data.size + 8 < 2 ^ 30) (hmem : data.size + 8 * min mx (peakOf (gzipAt data 0) data) + 2 ^ 16 < 2 ^ 32)
+    (hF : 2 ^ 31 + data.size * 8 < F) (hone : ∀ r, gzipAt data 0 = .ok r → startsGzipMember data r.2 = false) :
+    ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input .Gzip
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
+      match Zlib.decompress .gzip data with
+      | .ok out => r = if out.size ≤ mx then .Ok { repr := out.data, used := Int32.ofNat out.size }
+          else .Err .OutputExceedsMax
+      | .error _ => ∃ e, r = .Err e := by
+  have h30 := hr.h30
+  have hcm : clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
+  -- `omega` exceeds the recursion depth on these.
+  have hF1 : 2 ^ 28 < F := Nat.lt_of_le_of_lt (show 2 ^ 28 ≤ 2 ^ 31 + data.size * 8 by omega) hF
+  have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF
+  have hF3 : max (clampMax mx) 256 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by
+    unfold clampMax; omega) hF
+  refine decompress_of input data hr .Gzip (gzipAt data 0) _ mx F hmx hmem
+    (Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF) (decompress_gzip data hone)
+    (fun out t hz => ⟨gzipAt_end data 0 _ hz, fun _ m _ => by
+      have := gzipAt_end data 0 _ hz
+      rw [starts_eq hr t (by omega), hone _ hz]; rfl⟩)
+    (fun h0 => ⟨fun r hz => gzipAt_past data 0 (fun i _ => by omega) r hz, fun p mem => ?_⟩)
+    (fun p fr _ hp32 hroom => ?_)
+  · obtain ⟨res, _, hrun, rfl, hres⟩ := parse_header_ok F hr 0 (by omega) hd (by omega) mem mem rfl
+    simp only [«core:zlib/decode_at», «core:zlib/gzip_member_at», bind_assoc]
+    rw [show (0 : Int32) = Int32.ofNat 0 from rfl, TranslatedAllocator.bind_ok _ _ _ _ _ _ hrun]
+    rcases res with ⟨h, q⟩ | e
+    · obtain ⟨q, rfl, hq, -⟩ := hres
+      wado_step [TranslatedInflateZlib.slice_len hr, h0]
+      exact ⟨_, rfl⟩
+    · exact ⟨e, rfl⟩
+  · simp only [«core:zlib/decode_at»]
+    refine Reaches.bind (gzip_member_reaches input data hr (linAt p data.size) p (clampMax mx) fr F 0 rfl rfl
+      (Nat.zero_le _) hp32 hcm hroom hd hF1 hF2 hF3) ?_
+    rintro ⟨r, o⟩
+    rcases r with ⟨h, k⟩ | e <;> exact fun m h => ⟨_, m, rfl, h⟩
+
+/-- info: 'TranslatedGzip.decompress_gzip_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms decompress_gzip_eq
+
+end Member
+
+end TranslatedGzip

@@ -1,4 +1,5 @@
 import TranslatedInflateGrow
+import TranslatedStep
 
 /-!
 # `inflate_stored`, as `wado lean` translates it, is the spec's `stored`
@@ -8,6 +9,7 @@ From a bit buffer of under 40 bits, with the output in a block of the heap that
 -/
 
 open Wado Translated Zlib TranslatedInflateBits TranslatedInflateOutput TranslatedInflateReserve TranslatedInflateGrow
+  TranslatedStep
 
 namespace TranslatedInflateStored
 
@@ -51,13 +53,6 @@ theorem stored_spec (data : ByteArray) (w pos : Nat) (out : ByteArray) (hpos : p
             Except.bind, pure, Except.pure, liftM, monadLift, MonadLift.monadLift]
 
 /-! ## The translation -/
-
-theorem i32_min (a b : Nat) (ha : a < 2 ^ 31) (hb : b < 2 ^ 31) :
-    «core:prelude/numeric.wado/i32::min» (Int32.ofNat a) (Int32.ofNat b) = pure (Int32.ofNat (min a b)) := by
-  simp only [«core:prelude/numeric.wado/i32::min», Builtin.select, i32_lt a b ha hb]
-  by_cases h : a < b
-  · simp only [h, decide_true, ↓reduceIte, Nat.min_eq_left (Nat.le_of_lt h)]
-  · simp only [h, decide_false, Bool.false_eq_true, ↓reduceIte, Nat.min_eq_right (Nat.le_of_not_lt h)]
 
 /-- LEN against NLEN, both 16 bits, as the translation compares them. -/
 theorem nlen_ne (a b : Nat) (ha : a < 2 ^ 16) (hb : b < 2 ^ 16) :
