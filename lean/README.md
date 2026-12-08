@@ -128,7 +128,8 @@ the RFCs are the standard instead:
   `TranslatedStep.lean` holds their lemmas over the prelude's arrays and
   slices.
 - `TranslatedUtf8.lean` proves `String::push` and `String::from_utf8_lossy`
-  never trap.
+  return without trapping, on strings and slices within a bound on their
+  length.
 - `TranslatedGzip.lean` runs `gzip_parse_header`, `gzip_member_at`, the gzip
   header and trailer around `inflate_raw_ex`, and `decompress` of one gzip
   member.
@@ -438,21 +439,22 @@ stops matching them.
   about 2^18 bytes on which `zlibAt` fails. `Output::new` keeps a `max` 273 below
   `i32::MAX` (`clampMax`), which no output that fits reaches. It states
   nothing of the heap it leaves. `zlib_at_reaches` states the same of
-  `zlib_at` from an output in a block of the heap (`ZPost`). Both are
-  instances of `decompress_of`, which takes a member's spec result and what
-  `decode_at` reaches for it. The proofs use only Lean's standard axioms.
+  `zlib_at` from an output in a block of the heap (`ZPost`). `decompress_eq`
+  is an instance of `decompress_of`, which takes a member's spec result and
+  what `decode_at` reaches for it. The proofs use only Lean's standard axioms.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input whose
   first member no member follows (`startsGzipMember` is false at its end),
-  against `Zlib.decompress .gzip`. It needs an input under 2^28 bytes and fuel
-  past `2^31 + data.size * 8`. `gzip_member_reaches` states the same of
-  `gzip_member_at` at any `start`, into a fresh output (`GPost`), and
-  `parse_header_ok` that `gzip_parse_header` leaves memory as it was and ends
-  where `gzipHeaderEnd` does (`HeaderRes`). The proofs use only Lean's
-  standard axioms.
+  against `Zlib.decompress .gzip`, as the other instance of `decompress_of`.
+  It needs `4 * data.size + 8 < 2^30` and fuel past `2^31 + data.size * 8`.
+  `gzip_member_reaches` states the same of `gzip_member_at` at any `start`
+  within the input, into a fresh output (`GPost`). `parse_header_ok` states
+  that `gzip_parse_header` leaves memory as it was and ends where
+  `gzipHeaderEnd` does, or with both past the input (`HeaderRes`). The proofs
+  use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
-  `String::from_utf8_lossy` of a slice that ends under 2^28 bytes into its
-  array, given fuel past its end, returns and leaves memory as it was. The
-  proof uses only Lean's standard axioms.
+  `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
+  `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
+  was. The proof uses only Lean's standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
   `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
   given fuel past `bs.length + 33` and room for the rounded block under 4 GiB
