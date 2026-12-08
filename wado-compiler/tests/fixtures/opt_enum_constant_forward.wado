@@ -1,7 +1,7 @@
 // An `enum` case is a compile-time constant, so a local bound to one forwards
 // into its uses like any other scalar literal: the second call below must not
 // read `k2` back. The struct literal carrying it is a constant for `kind`, so
-// `param_spec` folds the discriminant into a clone that takes only `at`.
+// `param_specialize` folds the discriminant into a clone that takes only `at`.
 //
 // The first call keeps a genuinely runtime-dependent `kind`, so it must *not*
 // fold — the guard against a forward that ignores the branch.
@@ -40,6 +40,6 @@ export fn run() with Stdout {
 __DATA__
 {
     "stdout": "11\n11\n",
-    "wir_pass": {"O2": ["nir/multi_value_param", "nir/param_spec"]},
-    "wir_expect:O2": ["describe$spec0$sroa[e.at]\"(at)", "describe\"(kind, at)"]
+    "wir_pass": {"O2": ["nir/multi_value_param", "nir/param_specialize"]},
+    "wir_expect:O2": ["describe$specialized0$sroa[e.at]\"(at)", "describe\"(kind, at)"]
 }

@@ -2,7 +2,7 @@
 // original took its address.
 //
 // `tag` reads its segments through `&t`, so `t` is address-taken there.
-// param_spec substitutes every segment read with its constant, which leaves
+// param_specialize substitutes every segment read with its constant, which leaves
 // the clone reading `t` nowhere. `dae` refused it anyway, on the clone's copy
 // of the original's address-taken set, so each call still built and passed
 // every segment `String` the clone never looks at. With `t` gone each clone
@@ -44,7 +44,7 @@ export fn run() {
 __DATA__
 {
     "stdout": "",
-    "wir_pass": {"O2": ["nir/param_spec"]},
+    "wir_pass": {"O2": ["nir/param_specialize"]},
     "wir_expect:O2": [
         "s = s + 10;"
     ],

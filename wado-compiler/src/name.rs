@@ -360,20 +360,20 @@ fn as_declared(name: &str) -> String {
     out
 }
 
-/// The name of a `param_spec` clone: the original's name plus the clone's
-/// ordinal among that callee's specializations. Unique package-wide, since the
-/// original's name already is.
-pub fn param_spec_name(original: &str, ordinal: usize) -> String {
-    format!("{original}{PARAM_SPEC_MARKER}{ordinal}")
+/// The name of a `param_specialize` clone: the original's name plus the
+/// clone's ordinal among that callee's specializations. Unique package-wide,
+/// since the original's name already is.
+pub fn param_specialized_name(original: &str, ordinal: usize) -> String {
+    format!("{original}{PARAM_SPECIALIZED_MARKER}{ordinal}")
 }
 
-const PARAM_SPEC_MARKER: &str = "$spec";
+const PARAM_SPECIALIZED_MARKER: &str = "$specialized";
 
-/// The function a chain of [`param_spec_name`] clones started from: `name`
-/// with every `$specN` ending it peeled.
-fn before_param_spec(mut name: &str) -> &str {
-    while let Some(at) = name.rfind(PARAM_SPEC_MARKER) {
-        let ordinal = &name[at + PARAM_SPEC_MARKER.len()..];
+/// The function a chain of [`param_specialized_name`] clones started from:
+/// `name` with every `$specializedN` ending it peeled.
+fn before_param_specialized(mut name: &str) -> &str {
+    while let Some(at) = name.rfind(PARAM_SPECIALIZED_MARKER) {
+        let ordinal = &name[at + PARAM_SPECIALIZED_MARKER.len()..];
         if ordinal.is_empty() || !ordinal.bytes().all(|b| b.is_ascii_digit()) {
             break;
         }
@@ -1509,11 +1509,14 @@ mod tests {
     }
 
     #[test]
-    fn before_param_spec_peels_every_clone_ordinal() {
-        let twice = param_spec_name(&param_spec_name("$call", 0), 12);
-        assert_eq!(before_param_spec(&twice), "$call");
-        assert_eq!(before_param_spec("$call"), "$call");
-        assert_eq!(before_param_spec("$call$special"), "$call$special");
+    fn before_param_specialized_peels_every_clone_ordinal() {
+        let twice = param_specialized_name(&param_specialized_name("$call", 0), 12);
+        assert_eq!(before_param_specialized(&twice), "$call");
+        assert_eq!(before_param_specialized("$call"), "$call");
+        assert_eq!(
+            before_param_specialized("$call$specialized"),
+            "$call$specialized"
+        );
     }
 
     #[test]
@@ -1560,7 +1563,7 @@ mod tests {
         assert_eq!(
             named(
                 &interner.local("./src (old)/my lib.wado"),
-                "follow<core:prelude/string.wado/String>$spec0"
+                "follow<core:prelude/string.wado/String>$specialized0"
             ),
             "follow<String>"
         );
@@ -1611,7 +1614,7 @@ mod tests {
         let method = LocalMethodName::with_method_type_args(
             FqTypeName::builtin("Box"),
             None,
-            "transform$spec0".into(),
+            "transform$specialized0".into(),
             vec![FqTypeName::builtin("i64")],
         );
         assert_eq!(

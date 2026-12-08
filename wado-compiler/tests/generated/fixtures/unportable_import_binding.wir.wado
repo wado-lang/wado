@@ -67,7 +67,7 @@ type "functype//wasi/$core:eval/eval-host@0.1.0#run" = fn(i32, i32, i64, i32);  
 
 type "functype//unportable_import_binding.wado/$cm_export__run" = fn();  // TypeId(16)
 
-type "functype//unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$spec0" = fn(ref "core:prelude/string.wado//String", i64) -> ref "core:eval/eval_host.wado//Outcome";  // TypeId(17)
+type "functype//unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0" = fn(ref "core:prelude/string.wado//String", i64) -> ref "core:eval/eval_host.wado//Outcome";  // TypeId(17)
 
 type "functype//core:rt/memory_into_gc_array$dae[at]" = fn(ref Array<u8>, i32, i32);  // TypeId(18)
 
@@ -89,11 +89,11 @@ global global:core:builtin::$shared$core:eval/eval_host.wado//CompileFailure$3: 
 global global:core:builtin::$shared$core:eval/eval_host.wado//Outcome$4: ref "core:eval/eval_host.wado//Outcome" = struct.new "core:eval/eval_host.wado//Outcome" { 2 };
 
 fn "unportable_import_binding.wado/$cm_export__run"() {
-    drop("unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$spec0"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("export fn run() {}"), used: 18 }, 1000_i64));
+    drop("unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("export fn run() {}"), used: 18 }, 1000_i64));
     "wasi/task-return"(0);
 }
 
-fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$spec0"(source, fuel) with EvalHost {
+fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0"(source, fuel) with EvalHost {
     let $source_packed: i64;
     let $source_owned_1: i32;
     let $outptr: i32;
