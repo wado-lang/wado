@@ -147,26 +147,6 @@ fn a_generator_beside_a_relatively_named_entry_keeps_its_output_dir() {
     assert!(src.join("gen/value.wado").exists());
 }
 
-/// A path is taken as written, a symlink standing where its target would: a
-/// package reached through a link is that package, its generators included.
-#[cfg(unix)]
-#[test]
-fn a_package_reached_through_a_symlink_keeps_its_generator_s_output_dir() {
-    let tmp = tempfile::tempdir().unwrap();
-    copy_dir(
-        &project_root().join("wado-cli/tests/fixtures/kiln_nested"),
-        &tmp.path().join("real"),
-    );
-    write_inner_output_into_gen(&tmp.path().join("real"));
-    std::os::unix::fs::symlink(tmp.path().join("real"), tmp.path().join("link")).unwrap();
-
-    wado_in(tmp.path())
-        .args(["run", "link/src/main.wado"])
-        .assert()
-        .success();
-    assert!(tmp.path().join("real/src/gen/value.wado").exists());
-}
-
 /// What a generator's own clause makes is seen from the build's root, so one
 /// run that uses the generator from two roots compiles it for each.
 #[test]

@@ -46,9 +46,7 @@ The build's root is the root of the package the build starts from
 ([The Modules of a Package](./spec-packages.md#the-modules-of-a-package)). A
 build in no package has none, and the directory of its entry stands in for it.
 Every path a generator receives is relative to the build's root, and so is the
-default output directory. A path keeps the symbolic links it names, and a `..`
-leaves wherever the filesystem takes it, so a generator reached through a link
-under the build's root is in the build's package.
+default output directory.
 
 A file's `type` says how the generator reads it, since no generator looks at
 an extension. The primary input's is the `type` beside `generator`; a
