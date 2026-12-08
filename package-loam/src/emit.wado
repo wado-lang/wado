@@ -509,41 +509,28 @@ fn emit_weights(
     for let vi of &graph.initializers {
         hosts[vi.name] = `HostWeight::of(&self.${names.get(&vi.name)})`;
     }
-    ImplSpec::new("Weights").emit(
-        w,
-        |w| {
-            FnSpec::new("params", Vis::Pub)
-                .set_doc("These weights as tensors of the graph `backend` builds.")
-                .add_generic(BACKEND_BOUND)
-                .set_receiver("&self")
-                .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
-                .set_return_type(PARAMS_TYPE)
-                .add_effect("_")
-                .emit(
-                    w,
-                    |w| {
-                        let pools: Option<fn(&mut CodeWriter)> = if experts.groups.is_empty() {
-                            null;
-                        } else {
-                            Option::Some(
-                                |w: &mut CodeWriter| {
-                                    w.begin(
-                                        "let pools = HeldExperts::resident(expert_layouts(|at| Result::Ok(ExpertBytes::Held(match at",
-                                    );
-                                    for let [at, vi] of pooled_initializers(graph, experts) {
-                                        w.line(`${at} => ${hosts[vi.name]}.stored_bytes(),`);
-                                    }
-                                    w.line("_ => unreachable(),");
-                                    w.end_with("))).unwrap(), backend).pools(backend, &Unread {});");
-                                },
-                            );
-                        };
-                        emit_held_call(w, graph, experts, &hosts, false, pools);
-                        w.line("return weights;");
-                    },
-                );
-        },
-    );
+    let resident = |w: &mut CodeWriter| {
+        w.begin("let pools = HeldExperts::resident(expert_layouts(|at| Result::Ok(ExpertBytes::Held(match at");
+        for let [at, vi] of pooled_initializers(graph, experts) {
+            w.line(`${at} => ${hosts[vi.name]}.stored_bytes(),`);
+        }
+        w.line("_ => unreachable(),");
+        w.end_with("))).unwrap(), backend).pools(backend, &Unread {});");
+    };
+    let pools: Option<fn(&mut CodeWriter)> = if experts.groups.is_empty() { null } else { Option::Some(resident) };
+    ImplSpec::new("Weights").emit(w, |w| {
+        FnSpec::new("params", Vis::Pub)
+            .set_doc("These weights as tensors of the graph `backend` builds.")
+            .add_generic(BACKEND_BOUND)
+            .set_receiver("&self")
+            .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
+            .set_return_type(PARAMS_TYPE)
+            .add_effect("_")
+            .emit(w, |w| {
+                emit_held_call(w, graph, experts, &hosts, false, pools);
+                w.line("return weights;");
+            });
+    });
     w.blank();
     params.set_doc("The graph's initializers as tensors of the graph `build` adds operations to.").emit(w);
     emit_constructor(w, graph, checked, placement, experts);
