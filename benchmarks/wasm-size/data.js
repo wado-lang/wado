@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796693629430,
+  "lastUpdate": 1796694739090,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88996,6 +88996,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "zlib",
             "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "798368b04b2d1c81a6ba1b3d9bec620030d92ab9",
+          "message": "Merge pull request #2940 from wado-lang/gfx/compassionate-cori-27vbht\n\nperf(optimizer): a call left out of line still tells its caller the constants its result holds",
+          "timestamp": "2026-12-08T10:25:25+09:00",
+          "tree_id": "9693d07caa703a0ca3e3e6c8c7f71408e9e5c4c0",
+          "url": "https://github.com/wado-lang/wado/commit/798368b04b2d1c81a6ba1b3d9bec620030d92ab9"
+        },
+        "date": 1796694738019,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27543,
             "unit": "bytes"
           },
           {
