@@ -662,7 +662,9 @@ impl NirPackage {
             .iter()
             .map(|f| {
                 let f = f.borrow();
-                f.is_value_copy() || f.id.is_some_and(|id| self.shallow_copy_clones.contains(&id))
+                f.is_value_copy()
+                    || f.id
+                        .is_some_and(|id| self.shallow_copy_clones.contains(&id))
             })
             .collect()
     }
