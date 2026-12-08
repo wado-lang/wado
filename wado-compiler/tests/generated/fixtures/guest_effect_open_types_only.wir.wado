@@ -27,9 +27,9 @@ type "functype//wasi/$test:lvl/tag@0.1.0#tag" = fn(i32) -> i32;  // TypeId(9)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//guest_effect_open_types_only.wado/$cm_binding__test:lvl/tag@0.1.0#tag" = fn(i32) -> u32;  // TypeId(11)
+type "functype//guest_effect_open_types_only.wado/$cm_export__run" = fn();  // TypeId(11)
 
-type "functype//guest_effect_open_types_only.wado/$cm_export__run" = fn();  // TypeId(12)
+type "functype//guest_effect_open_types_only.wado/$cm_binding__test:lvl/tag@0.1.0#tag$specialized0" = fn(i32) -> u32;  // TypeId(12)
 
 type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(13)
 
@@ -71,10 +71,6 @@ fn "guest_effect_open_types_only.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-v
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
-fn "guest_effect_open_types_only.wado/$cm_binding__test:lvl/tag@0.1.0#tag"(l) with Tag {
-    return "wasi/$test:lvl/tag@0.1.0#tag"(l);
-}
-
 fn "guest_effect_open_types_only.wado/$cm_export__run"() {
     let value: u64;
     let new_repr: ref Array<u8>;
@@ -85,7 +81,7 @@ fn "guest_effect_open_types_only.wado/$cm_export__run"() {
     let tens: i32;
     let $sroa_out_repr_301: ref Array<u8>;
     let $sroa_write_back_303: ref "core:prelude/string.wado//String";
-    $sroa_t_h0_127 = "guest_effect_open_types_only.wado/$cm_binding__test:lvl/tag@0.1.0#tag"(1);
+    $sroa_t_h0_127 = "guest_effect_open_types_only.wado/$cm_binding__test:lvl/tag@0.1.0#tag$specialized0"(1);
     $sroa_out_repr_301 = builtin::array_new<u8>(16);
     $inline_core_prelude_string_wado_String__format_guest_effect_open_types_only_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format_guest_effect_open_types_only_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
@@ -195,6 +191,10 @@ fn "guest_effect_open_types_only.wado/$cm_export__run"() {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(pos);
     }
     "wasi/task-return"(0);
+}
+
+fn "guest_effect_open_types_only.wado/$cm_binding__test:lvl/tag@0.1.0#tag$specialized0"(l) with Tag {
+    return "wasi/$test:lvl/tag@0.1.0#tag"(1);
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {

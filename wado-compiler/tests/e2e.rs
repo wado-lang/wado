@@ -707,6 +707,12 @@ fn wir_scope_names_one_function_whatever_the_order() {
     assert_eq!(body("export"), Some("a;"));
     assert_eq!(body("missing"), None);
     assert_eq!(body("fn"), None);
+    let spliced = "fn \"m/a.wado/$cm_export__run\"() {\n    a;\n}\n";
+    assert_eq!(
+        scope_to_function(spliced, "m/a.wado/run")
+            .map(|b| b.lines().nth(1).unwrap().trim()),
+        Some("a;")
+    );
 }
 
 /// The body of the function in `wir` that `scope` names, from its `fn` line to

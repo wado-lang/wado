@@ -31,5 +31,9 @@ __DATA__
 {
     "stdout": "",
     "wir_pass": {"O2": ["nir/inline", "nir/const_fold", "nir/store_load_forward_post_scalarize", "nir/const_fold_post_global", "nir/copy_elision"]},
+    "wir_contrast": {"O2": [
+        {"pick(100, &f)": "pick(builtin::black_box(100), &f)"}
+    ]},
+    "wir_expect:O2": ["sink\"(global:niri_seq_literal_materialize.wado::$const_obj_"],
     "wir_not_expect:O2": ["$array_clone_dst"]
 }
