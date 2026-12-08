@@ -451,8 +451,9 @@ stops matching them.
   each member's blocks are freed, but the proof does not show the allocator
   hands them out again. `gzTail` counts those members and bounds the output
   while one decodes. `member_step` states one pass of the loop over them
-  (`MInv`). `gzip_member_reaches` states the same of `gzip_member_at` at any
-  `start` within the input, onto an output that holds `pre` (`GPost`). `parse_header_ok` states
+  (`MInv`). `gzip_member_reaches` states that `gzip_member_at` decodes the
+  member at any `start` within the input as `gzipAt` does, onto an output that
+  holds `pre` (`GPost`). `parse_header_ok` states
   that `gzip_parse_header` leaves memory as it was and ends where
   `gzipHeaderEnd` does, or with both past the input (`HeaderRes`). The proofs
   use only Lean's standard axioms.

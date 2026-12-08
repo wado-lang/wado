@@ -647,7 +647,7 @@ def memberPass (bytes : «core:prelude/slice.wado/Slice<u8>») (format : «core:
 
 /-- How `decompress`'s loop leaves for the spec's result `W` before its check
 for trailing data: where the spec ends, its output in the output's array; or
-with an error `OutputExceedsMax` where the spec succeeds, the blocks dropped. -/
+with an error, `OutputExceedsMax` where the spec succeeds. -/
 def LPost (W : Except Error (ByteArray × Nat)) (data : ByteArray) (p mx : Nat) : Nat × LoopSt → Mem → Prop
   | (0, (lin, o, k, _)), mem => lin = linAt p data.size ∧ ∃ out t base, W = .ok (out, t) ∧ k = Int32.ofNat t ∧
       t ≤ data.size ∧ out.size ≤ mx ∧ o.len = Int32.ofNat out.size ∧
@@ -745,7 +745,6 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
       rw [show wide 5800 = 5824 from rfl]; omega) hmem
   obtain ⟨res, mem3, hz3, hpost⟩ := hreach p fr1 (by omega) hp32 hroom mem2 hO
   rw [bind_ok _ _ _ _ _ _ hz3]
-  -- An error past the spec's success is `OutputExceedsMax`, whatever `S` is.
   have hexceeds : ∀ e, (∀ r, W = .ok r → clampMax mx < r.1.size ∧ e = .OutputExceedsMax) →
       match S with
       | .ok out => (.Err e : ListRes) = if out.size ≤ mx then .Ok { repr := out.data, used := Int32.ofNat out.size }
