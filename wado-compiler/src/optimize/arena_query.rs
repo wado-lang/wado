@@ -477,7 +477,7 @@ fn node_mentions_local(body: &Body, node: NodeRef, idx: u32) -> bool {
 }
 
 /// Whether `idx` appears anywhere under `node` outside the `skip` subtree.
-pub(super) fn mentions_local_except(
+pub(crate) fn mentions_local_except(
     body: &Body,
     node: NodeRef,
     skip: Option<NodeRef>,

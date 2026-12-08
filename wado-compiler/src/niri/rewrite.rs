@@ -13,7 +13,9 @@ use crate::nir_arena::{
 };
 use crate::nir_value_graph::{Side, ValueKind, constant_kind, neutral_int};
 use crate::nir_visitor::NirRefVisitor;
-use crate::optimize::arena_query::{shed_marker_calls, unconditional_markers};
+use crate::optimize::arena_query::{
+    mentions_local_except, shed_marker_calls, unconditional_markers,
+};
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
@@ -116,7 +118,7 @@ impl Interpreter<'_> {
     /// a fresh literal where the program yields an alias, which `ref.eq` can tell
     /// apart — and so is a leaf under it.
     fn commit_fold<S: EditSink>(&mut self, sink: &mut S, e: ExprId, value: Value) -> bool {
-        if self.holds_rarity_marker(sink.body(), e) {
+        if self.holds_rarity_marker(sink.body(), e) || binds_local_read_outside(sink.body(), e) {
             return false;
         }
         let node_type = sink.body().exprs[e].type_id;
@@ -1467,6 +1469,34 @@ fn existing_fields(
 
 /// Whether anything inside `block` binds `local` — storage the block opened, as
 /// against a local it read from outside.
+/// Whether `e` declares a local that something outside `e` reads. Folding `e`
+/// drops the declaration, and drop elaboration reads a block's locals after
+/// the block it binds ahead.
+fn binds_local_read_outside(body: &Body, e: ExprId) -> bool {
+    let mut declared = Vec::new();
+    body.for_each_node_under(NodeRef::Expr(e), |node| match node {
+        NodeRef::Stmt(s) => {
+            if let StmtKind::Let { local_index, .. } = &body.stmts[s].kind {
+                declared.push(*local_index);
+            }
+        }
+        NodeRef::Pat(p) => {
+            if let PatKind::Binding { local_index, .. } = &body.pats[p].kind {
+                declared.push(*local_index);
+            }
+        }
+        NodeRef::Expr(_) | NodeRef::Block(_) => {}
+    });
+    declared.into_iter().any(|local| {
+        mentions_local_except(
+            body,
+            NodeRef::Block(body.root()),
+            Some(NodeRef::Expr(e)),
+            local,
+        )
+    })
+}
+
 fn block_binds_local(body: &Body, block: BlockId, local: u32) -> bool {
     body.find_in_nodes_under(NodeRef::Block(block), |node| {
         body.binds_local(node, local).then_some(())
