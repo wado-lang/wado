@@ -113,7 +113,7 @@ impl fmt::Display for PinKey {
 }
 
 /// A single resolved package in the lock file.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LockedPackage {
     /// Resolved package id (e.g., `"registry+https://wa.dev/docs:regex"`).
     pub id: String,

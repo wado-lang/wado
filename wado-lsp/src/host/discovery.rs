@@ -17,7 +17,7 @@ use wado_manifest::dependency::{
 use wado_manifest::workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME, workspace_governs};
 use wado_manifest::{
     DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest, ManifestError,
-    read_workspace_members, registry_url,
+    PinKey, read_workspace_members, registry_url,
 };
 
 use crate::host::{is_absent, prefetch};
@@ -621,7 +621,7 @@ struct SharedLock {
     pins: Arc<RunPins>,
     /// The lock ids a resolution of the lock's whole scope reached from its
     /// manifests, where the build ran one.
-    reached_by_scope: Mutex<Option<BTreeSet<String>>>,
+    reached_by_scope: Mutex<Option<BTreeSet<PinKey>>>,
 }
 
 /// What the builds of one run took of one lock. Every build of a run writes
@@ -913,10 +913,10 @@ impl RootLock {
             Graph::Program,
             "a scope resolution resolves what its programs link"
         );
-        let declared: Vec<String> = packages
+        let declared: Vec<PinKey> = packages
             .iter()
             .filter(|p| !p.undeclared)
-            .map(|p| p.id.clone())
+            .map(LockedPackage::key)
             .collect();
         self.take(packages)?;
         self.shared
@@ -928,10 +928,10 @@ impl RootLock {
         Ok(())
     }
 
-    /// The lock ids a resolution of the lock's whole scope reached from its
+    /// The pins a resolution of the lock's whole scope reached from its
     /// manifests, where the build ran one.
     #[must_use]
-    pub fn reached_by_scope(&self) -> Option<BTreeSet<String>> {
+    pub fn reached_by_scope(&self) -> Option<BTreeSet<PinKey>> {
         self.shared
             .reached_by_scope
             .lock()

@@ -14,7 +14,7 @@ use wado_lsp::host::discovery::{
 use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{
     DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, LockedSource, Manifest,
-    Solution,
+    PinKey, Solution,
 };
 
 use crate::args::CliExit;
@@ -305,7 +305,7 @@ pub(crate) fn record_fetched(
     read_generators: &[LockedPackage],
 ) -> Result<(), String> {
     let run = RunCache::new();
-    let declared = packages.iter().map(|p| p.id.clone()).collect();
+    let declared = packages.iter().map(LockedPackage::key).collect();
     record_pins(dir, &run, Graph::Program, packages, read, Some(&declared))?;
     let Some(generators) = generators else {
         return Ok(());
@@ -313,7 +313,7 @@ pub(crate) fn record_fetched(
     let declared = generators
         .iter()
         .filter(|p| !p.undeclared)
-        .map(|p| p.id.clone())
+        .map(LockedPackage::key)
         .collect();
     record_pins(
         dir,
@@ -365,7 +365,7 @@ fn record_pins(
     graph: Graph,
     pins: Vec<LockedPackage>,
     read: &[LockedPackage],
-    declared: Option<&BTreeSet<String>>,
+    declared: Option<&BTreeSet<PinKey>>,
 ) -> Result<(), String> {
     let _held = hold_lock_file(dir).map_err(|e| format!("holding wado.lock: {e}"))?;
     let path = dir.join(LOCK_FILENAME);
@@ -382,7 +382,7 @@ fn record_pins(
     for mut pin in pins {
         let found = held.iter_mut().find(|p| p.key() == pin.key());
         pin.undeclared = match (declared, &found) {
-            (Some(declared), _) => !declared.contains(&pin.id),
+            (Some(declared), _) => !declared.contains(&pin.key()),
             // A build that resolved no scope knows only that it reached the
             // package, not that no manifest does.
             (None, Some(held)) => held.undeclared && pin.undeclared,
@@ -410,11 +410,10 @@ fn record_pins(
                 moved.push(pin.clone());
                 *held = pin;
             }
-            // A resolution of the whole scope says what each package depends
-            // on now, whatever pin it keeps.
-            Some(held) if declared.is_some() && held.deps != pin.deps => {
-                held.deps.clone_from(&pin.deps);
-                held.undeclared = pin.undeclared;
+            // A resolution of the whole scope says all it records of each
+            // package now, whatever pin it keeps.
+            Some(held) if declared.is_some() && *held != pin => {
+                *held = pin.clone();
                 redrawn.push(pin);
             }
             Some(held) => {
@@ -429,10 +428,8 @@ fn record_pins(
     if let Some(declared) = declared {
         held.retain(|pin| {
             let stale = !pin.undeclared
-                && !declared.contains(&pin.id)
-                && read
-                    .iter()
-                    .any(|was| was.key() == pin.key() && !pins_otherwise(was, pin));
+                && !declared.contains(&pin.key())
+                && read.iter().any(|was| was == pin);
             if stale {
                 dropped.push(pin.clone());
             }
@@ -449,7 +446,7 @@ fn record_pins(
         }),
         (!redrawn.is_empty()).then(|| {
             format!(
-                "recorded anew what {:?} depend on, as a manifest changed it",
+                "recorded anew what {:?} depend on and how, as a manifest changed it",
                 ids(&redrawn)
             )
         }),
@@ -1005,7 +1002,7 @@ mod tests {
             Graph::Program,
             vec![depending_on("x@1.1.0")],
             &read,
-            Some(&BTreeSet::from([GALE.to_string()])),
+            Some(&BTreeSet::from([gale_package("1.0.0", "sha256:one").key()])),
         )
         .unwrap();
         let lock: LockFile = fs::read_to_string(&path).unwrap().parse().unwrap();
@@ -1033,7 +1030,7 @@ mod tests {
             ..LockFile::default()
         };
         fs::write(tmp.path().join(LOCK_FILENAME), lock.to_toml()).unwrap();
-        let declared = BTreeSet::from([pin("reached", false).id]);
+        let declared = BTreeSet::from([pin("reached", false).key()]);
 
         record_pins(
             tmp.path(),
@@ -1102,6 +1099,80 @@ mod tests {
                 .unwrap();
             assert_eq!(lock.build_dependencies.len(), kept);
         }
+    }
+
+    // A resolution of the scope writes each pin it reached as it reached it,
+    // whatever part changed, and drops only what it did not reach under the
+    // key the lock holds it by, and as it read it.
+    #[test]
+    fn a_resolution_of_the_scope_keeps_whole_entries_by_their_key() {
+        let tmp = tempfile::tempdir().unwrap();
+        let id = |name: &str| format!("registry+oci://ghcr.io/acme:{name}");
+        let library = |name: &str| {
+            LockedPackage::registry(id(name), "1.0.0".to_string(), "sha256:00".to_string())
+        };
+        let component = |name: &str| LockedPackage {
+            source: LockedSource::Registry {
+                integrity: "sha256:01".to_string(),
+                component: Some(GENERATOR_WORLD_FQ.to_string()),
+            },
+            ..library(name)
+        };
+        let dev = LockedPackage {
+            dev: true,
+            ..library("dev")
+        };
+        let marked = LockedPackage {
+            undeclared: true,
+            ..library("marked")
+        };
+        let read = vec![
+            dev.clone(),
+            marked.clone(),
+            library("shared"),
+            component("shared"),
+        ];
+        let live = LockFile {
+            build_dependencies: vec![
+                dev.clone(),
+                library("marked"),
+                library("shared"),
+                component("shared"),
+            ],
+            ..LockFile::default()
+        };
+        fs::write(tmp.path().join(LOCK_FILENAME), live.to_toml()).unwrap();
+        let reached = vec![library("dev"), library("shared")];
+        let declared = reached.iter().map(LockedPackage::key).collect();
+
+        record_pins(
+            tmp.path(),
+            &RunCache::new(),
+            Graph::Build,
+            reached,
+            &read,
+            Some(&declared),
+        )
+        .unwrap();
+
+        let lock: LockFile = fs::read_to_string(tmp.path().join(LOCK_FILENAME))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let mut held: Vec<(String, bool, bool)> = lock
+            .build_dependencies
+            .iter()
+            .map(|p| (p.key().to_string(), p.dev, p.undeclared))
+            .collect();
+        held.sort_unstable();
+        assert_eq!(
+            held,
+            [
+                (id("dev"), false, false),
+                (id("marked"), false, false),
+                (id("shared"), false, false),
+            ]
+        );
     }
 
     // A pin another build moved after this one read the lock is that build's,
