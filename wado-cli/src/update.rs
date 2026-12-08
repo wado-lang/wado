@@ -176,9 +176,9 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
             .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
     }
     // One run builds every entry, so the entries take one pin of each package
-    // in the one lock they write. Each is compiled as far as a build reads, so
-    // what only the compiler loads, a remote Wasm asset or include, is pinned.
-    // Each compiles from its own walk, which the shared run acquires once.
+    // in the one lock they write, and acquire once what their walks share. Each
+    // compiles from its own walk as far as a build reads, so what only the
+    // compiler loads, a remote Wasm asset or include, is pinned.
     let run = Arc::new(RunCache::new());
     for (relative, _) in &scope.packages {
         let project = build::project_at(&scope.dir.join(relative), "a member is a package")?;
