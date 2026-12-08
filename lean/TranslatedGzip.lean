@@ -928,6 +928,22 @@ theorem decompress_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input da
 /-- info: 'TranslatedGzip.decompress_gzip_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms decompress_gzip_eq
 
+/-- `decode` of a gzip member, run from a fresh instance after `init`, returns
+what `Zlib.decode .gzip` does, as `Decodes` says. -/
+theorem decode_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
+    (hd : 4 * data.size + 8 < 2 ^ 30)
+    (hmem : data.size + 8 * min mx (peakOf (gzipAt data 0) data) + 2 ^ 16 < 2 ^ 32)
+    (hF : 2 ^ 31 + data.size * 8 < F) :
+    ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Gzip
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ Decodes input data mx (Zlib.decode .gzip data) r :=
+  decode_of input data hr .Gzip (gzipAt data 0) _ mx F (peakOf (gzipAt data 0) data) hmx hmem
+    (Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF) (decode_spec .gzip data)
+    (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _) (gzip_none data)
+    (gzip_empty_fails input data hr mx F hd hF) _ (gzip_first input data hr mx F 0 _ (Nat.le_refl _) hd hF)
+
+/-- info: 'TranslatedGzip.decode_gzip_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms decode_gzip_eq
+
 end Member
 
 end TranslatedGzip

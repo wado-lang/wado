@@ -165,24 +165,14 @@ This first writes the words Lean reads as tokens, which `wado lean` quotes in a
 name, to `wado-compiler/src/lean_reserved_words.txt`. It then empties
 `Translated/`, which `.gitignore` keeps out of the repository, and translates
 into it the functions of `harness/loops.wado`, `harness/traps.wado`,
-`harness/globals.wado` and `harness/cells.wado`, and `inflate`, `deflate`,
-`combine_adler32` and `combine_crc32` of `harness/zlib_entry.wado`. Every
-`core:zlib` proof reads that last translation, `Translated/Deflate.lean`. Last, it builds `TranslatedLoops.lean`, `TranslatedTraps.lean`,
-`TranslatedGlobals.lean`, `TranslatedCells.lean` and `TranslatedDeflate.lean`,
-whose checks run the translations on the same inputs as the Wado tests, and
-`TranslatedAdler32.lean`, `TranslatedAdler32Combine.lean`,
-`TranslatedCrc32.lean`, `TranslatedCrc32Combine.lean`,
-`TranslatedInflateBits.lean`, the `TranslatedInflateTable` files,
-`TranslatedInflateDecode.lean`, `TranslatedInflateDist.lean`,
-`TranslatedInflateFixed.lean`, `TranslatedInflateOutput.lean`,
-`TranslatedInflateStored.lean`, `TranslatedInflateSymbol.lean`,
-`TranslatedInflateCodes.lean`, `TranslatedInflateFast.lean`,
-`TranslatedInflateCodesRun.lean`, the `TranslatedInflateDynamic` files,
-`TranslatedInflateReserve.lean`, `TranslatedInflateGrow.lean`,
-`TranslatedInflateNew.lean`, `TranslatedInflateBlocks.lean`,
-`TranslatedInflateCopy.lean`, `TranslatedInflateZlib.lean` and the
-`TranslatedAllocator` files, whose proofs fail to build if the translation
-stops matching them.
+`harness/globals.wado` and `harness/cells.wado`, and `inflate`, `decode_list`,
+`deflate`, `combine_adler32` and `combine_crc32` of `harness/zlib_entry.wado`. Every
+`core:zlib` proof reads that last translation, `Translated/Deflate.lean`. Last,
+it builds every file `lakefile.toml` lists in the `Translated` library:
+`TranslatedLoops.lean`, `TranslatedTraps.lean`, `TranslatedGlobals.lean`,
+`TranslatedCells.lean` and `TranslatedDeflate.lean`, whose checks run the
+translations on the same inputs as the Wado tests, and the proofs, which fail
+to build if the translation stops matching them.
 
 ### What is proved
 
@@ -449,6 +439,16 @@ stops matching them.
   place of `peak data`. On an empty input `inflate_raw_ex` takes the table
   block before it fails, so `decompress_of` lets `decode_at` there change the
   heap (`raw_empty`).
+- `decode_zlib_eq`, `decode_raw_eq` and `decode_gzip_eq`: run after `init`
+  from a fresh instance, the translated `decode` returns what `Zlib.decode`
+  returns, as `Decodes` states: the output as a `ByteList` of the same bytes,
+  and the input after the stream as a view of the input's last bytes. Past
+  `max_output` it returns `OutputExceedsMax`, and where the spec errs, an
+  error. It states nothing of a gzip member's header, which the spec does not
+  read. Each needs what its `decompress` counterpart needs, the output bounded
+  by the first stream's alone. Both functions are instances of the same
+  lemmas: `FirstReaches` states what `decode_at` reaches for the first stream
+  (`DPost`), and `EmptyFails` what it does on an empty input.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
   number of members, against `Zlib.decompress .gzip`, as another instance of
   `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
@@ -591,7 +591,8 @@ the Lean decoder by a factor of three.
   `Zlib.decompress .gzip` (`decompress_gzip_eq`), every member included
 - [x] Prove the translated `decompress` of a raw stream equals
   `Zlib.decompress .raw` (`decompress_raw_eq`)
-- [ ] Prove the translated `decode` equals `Zlib.decode` for each format
+- [x] Prove the translated `decode` equals `Zlib.decode` for each format
+  (`decode_zlib_eq`, `decode_raw_eq`, `decode_gzip_eq`)
 - [ ] Prove the allocator reuses a member's freed blocks for the next, so
   `decompress_gzip_eq` needs no heap per member
 - [x] Lift the bound on `max_output` to `i32::MAX`, which `inflate` passes
