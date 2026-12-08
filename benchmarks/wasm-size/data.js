@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796733003331,
+  "lastUpdate": 1796740990277,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89333,6 +89333,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c837f70132939a3b8840b556d0722560c803eb3f"
         },
         "date": 1796733002573,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27543,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "26b42f3976ba256a90c953d22548d6e82145422f",
+          "message": "Merge pull request #2947 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove gzip decompress over every member",
+          "timestamp": "2026-12-08T23:28:30+09:00",
+          "tree_id": "43083e9943f2f88ac21a2d6b6db863b9af112334",
+          "url": "https://github.com/wado-lang/wado/commit/26b42f3976ba256a90c953d22548d6e82145422f"
+        },
+        "date": 1796740989551,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
