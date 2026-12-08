@@ -182,7 +182,8 @@ fn an_inline_registry_source_is_pinned_by_its_digest() {
     let cache = root.join("cache");
     // Two digests of one version, as a tag republished leaves them: what the
     // cache holds says nothing of which one to take.
-    cache_demo_lib(root, &cache, &[PINNED, REPUBLISHED]);
+    cache_demo_lib(root, &cache, &[PINNED]);
+    cache_demo_lib_saying(root, &cache, &[REPUBLISHED], "hi from a republished tag");
     let written = demo_lib_main(&format!(", integrity: \"{PINNED}\""));
     let unwritten = demo_lib_main("");
 
@@ -676,6 +677,11 @@ fn demo_lib_main(attributes: &str) -> String {
 /// where it came from, and cache it under `cache` at each of `digests`, as a
 /// fetch by each leaves it.
 fn cache_demo_lib(root: &Path, cache: &Path, digests: &[&str]) {
+    cache_demo_lib_saying(root, cache, digests, "hi from the registry");
+}
+
+/// [`cache_demo_lib`], whose `greet` returns `greeting`.
+fn cache_demo_lib_saying(root: &Path, cache: &Path, digests: &[&str], greeting: &str) {
     let lib = root.join("lib");
     fs::create_dir_all(lib.join("src")).unwrap();
     fs::write(
@@ -685,7 +691,7 @@ fn cache_demo_lib(root: &Path, cache: &Path, digests: &[&str]) {
     .unwrap();
     fs::write(
         lib.join("src/lib.wado"),
-        "export fn greet() -> String {\n    return \"hi from the registry\";\n}\n",
+        format!("export fn greet() -> String {{\n    return \"{greeting}\";\n}}\n"),
     )
     .unwrap();
     wado_in(&lib).args(["build", "--lib"]).assert().success();
