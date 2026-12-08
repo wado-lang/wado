@@ -28,7 +28,7 @@ use decisions::{CalleeEntry, Round, SiteEntry};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{inline_block_label, inline_temp_name};
-use crate::nir::{FunctionRef, InlineHint, NirFunction, NirLocal, NirUnaryOp};
+use crate::nir::{FunctionRef, InlineHint, NirBinaryOp, NirFunction, NirLocal, NirUnaryOp};
 use crate::nir_arena::{
     ArenaCallArg, ArenaStructField, ArenaStructPatternField, ArmData, BlockId, BlockNode, Body,
     ExprId, ExprKind, ExprNode, NodeRef, Operand, PatId, PatKind, PatNode, StmtId, StmtKind,
@@ -169,7 +169,8 @@ struct CostWalk<'a> {
     /// written. See [`ConstView`].
     consts: Option<&'a ConstView<'a>>,
     /// Per-callee price to charge a call, indexed by `FuncId`; `0` for one this
-    /// pass will leave as a call. See [`CostWalk::splicing`].
+    /// pass will leave as a call, or one charged as a call because its loops
+    /// run [fixed counts](loops_run_fixed_counts). See [`CostWalk::splicing`].
     spliced: &'a [usize],
 }
 
@@ -228,7 +229,9 @@ impl<'a> CostWalk<'a> {
     /// A site handing the callee *any* constant is charged the edge regardless,
     /// because the constant may unroll the loop the table priced:
     /// `push_be(buf, bits, 8)` in `CborSerializer::serialize_f64` is that shape,
-    /// and charging it costs cbor-canada serialize 24%. The precise question —
+    /// and charging it costs cbor-canada serialize 24%. A callee whose own
+    /// constants fix its loops' counts is that call with the argument baked in,
+    /// and the table charges it the same way. The precise question —
     /// does the fold this constant licenses delete a loop — is
     /// [`fold_drops_loop`], but it reads a [`ConstView`] over the *callee's*
     /// parameters, not one site's arguments, so `null`, `false` and a radix
@@ -771,6 +774,101 @@ impl InlineLabels {
                 return label;
             }
         }
+    }
+}
+
+/// Whether `body` has a loop and every one counts a local from a constant to a
+/// constant by a constant: `let mut i = C; loop { if !(i op N) { break; } ..;
+/// i = i ± S; .. }`, `i` written nowhere else. Such a body is what a callee
+/// handed its count as a constant argument becomes, with the constant baked in
+/// by monomorphization instead (`ByteList::push_be<u16>`), so the lookahead
+/// charges it as [`CostWalk::call_price`] charges that call.
+fn loops_run_fixed_counts(body: &Body) -> bool {
+    let nodes = arena_query::reachable_nodes(body);
+    let constant = |op: Operand| matches!(op, Operand::Value(v) if body.values.kind(v).is_operand_constant());
+    let fixed_count = |loop_body: BlockId| {
+        let Some(&guard) = body.blocks[loop_body].stmts.first() else {
+            return false;
+        };
+        let StmtKind::If {
+            condition,
+            then_block,
+            else_block: None,
+        } = body.stmts[guard].kind
+        else {
+            return false;
+        };
+        let bare_break = matches!(
+            body.blocks[then_block].stmts.as_slice(),
+            &[s] if matches!(body.stmts[s].kind, StmtKind::Break { label: None, value: None })
+        );
+        let exit = negated_operand(body, condition).unwrap_or(condition);
+        let Some((left, op, right)) = arena_query::binary_parts(body, exit) else {
+            return false;
+        };
+        let Some(counter) = arena_query::operand_local(body, left) else {
+            return false;
+        };
+        let comparison = matches!(
+            op,
+            NirBinaryOp::Lt | NirBinaryOp::LtEq | NirBinaryOp::Gt | NirBinaryOp::GtEq
+        );
+        let mut lets = 0;
+        let writes_fixed = nodes.iter().all(|&node| match node {
+            NodeRef::Stmt(s) => match body.stmts[s].kind {
+                StmtKind::Let {
+                    local_index, value, ..
+                } if local_index == counter => {
+                    lets += 1;
+                    value.is_some_and(constant)
+                }
+                _ => true,
+            },
+            NodeRef::Expr(e) if arena_query::local_written_by(body, node) == Some(counter) => {
+                let ExprKind::Assign { value, .. } = body.exprs[e].kind else {
+                    return false;
+                };
+                matches!(
+                    arena_query::binary_parts(body, value),
+                    Some((l, NirBinaryOp::Add | NirBinaryOp::Sub, r))
+                        if arena_query::operand_local(body, l) == Some(counter) && constant(r)
+                )
+            }
+            NodeRef::Expr(_) | NodeRef::Block(_) | NodeRef::Pat(_) => true,
+        });
+        bare_break && comparison && constant(right) && writes_fixed && lets == 1
+    };
+    let loops: Vec<BlockId> = nodes
+        .iter()
+        .filter_map(|&node| match node {
+            NodeRef::Stmt(s) => match body.stmts[s].kind {
+                StmtKind::Loop { body: loop_body } => Some(loop_body),
+                _ => None,
+            },
+            NodeRef::Expr(_) | NodeRef::Block(_) | NodeRef::Pat(_) => None,
+        })
+        .collect();
+    !loops.is_empty() && loops.into_iter().all(fixed_count)
+}
+
+/// The operand under a logical `!`, skeleton or promoted.
+fn negated_operand(body: &Body, op: Operand) -> Option<Operand> {
+    match op {
+        Operand::Expr(e) => match body.exprs[e].kind {
+            ExprKind::Unary {
+                op: NirUnaryOp::Not,
+                expr,
+            } => Some(expr),
+            _ => None,
+        },
+        Operand::Value(v) => match *body.values.kind(v) {
+            ValueKind::Unary {
+                op: NirUnaryOp::Not,
+                operand,
+                ..
+            } => Some(Operand::Value(operand)),
+            _ => None,
+        },
     }
 }
 
@@ -2948,7 +3046,7 @@ fn inline_round(
         let Some(body) = func.body.as_ref() else {
             return 0;
         };
-        if splice_barred(&func, cycle_cuts, type_table).is_some() {
+        if splice_barred(&func, cycle_cuts, type_table).is_some() || loops_run_fixed_counts(body) {
             return 0;
         }
         let gross = inline_cost(body, type_table, &cold_runs[i], &[]);

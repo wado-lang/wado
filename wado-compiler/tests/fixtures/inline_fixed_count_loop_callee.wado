@@ -1,0 +1,47 @@
+// A callee whose loop runs a count its own constants fix is charged to its
+// caller as the call, as one handed the count as a constant argument is.
+// `put_be16` is the shape a monomorphized `ByteList::push_be<u16>` takes:
+// charging its loop priced `write_head` in `core:cbor` out of its hot sites,
+// for -29% on cbor-catalog serialize under PGO.
+
+fn put_be16(buf: &mut List<u8>, v: u64) {
+    for let mut shift = 8; shift >= 0; shift -= 8 {
+        buf.push((v >> shift as u64) as u8);
+    }
+}
+
+fn head(buf: &mut List<u8>, arg: u64) {
+    if arg < 24 {
+        buf.push(arg as u8);
+    } else {
+        put_be16(buf, arg);
+    }
+}
+
+#[inline(never)]
+fn write(buf: &mut List<u8>, arg: u64) {
+    head(buf, arg);
+}
+
+#[inline(never)]
+fn write_twice(buf: &mut List<u8>, arg: u64) {
+    head(buf, arg);
+    head(buf, arg);
+}
+
+export fn run() {
+    let mut buf: List<u8> = [];
+    write(&mut buf, builtin::black_box(5 as u64));
+    write_twice(&mut buf, builtin::black_box(0x0102 as u64));
+    assert buf.len() == 5;
+    assert buf[1] == 1 && buf[2] == 2 && buf[3] == 1 && buf[4] == 2;
+}
+
+__DATA__
+{
+    "stdout": "",
+    "wir_scope": "inline_fixed_count_loop_callee.wado/write",
+    "wir_not_expect:O2": [
+        "head\"("
+    ]
+}
