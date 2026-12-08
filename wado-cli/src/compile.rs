@@ -1172,18 +1172,15 @@ pub(crate) async fn prepare_kiln(
     // build's tree, since that package's tree is not this run's to write.
     let mut sited = Vec::with_capacity(invocations.len());
     for mut invocation in invocations {
-        let package = match packages.get(&invocation.decl_site().module) {
-            Some(path) => {
+        let package = if let Some(path) = packages.get(&invocation.decl_site().module) {
+            invocation.write_into_consumer();
+            let package = package_manifests[&path.as_deref()].as_ref();
+            package.map(|(root, m)| (root.as_path(), m))
+        } else {
+            if foreign {
                 invocation.write_into_consumer();
-                let package = package_manifests[&path.as_deref()].as_ref();
-                package.map(|(root, m)| (root.as_path(), m))
             }
-            None => {
-                if foreign {
-                    invocation.write_into_consumer();
-                }
-                own_package
-            }
+            own_package
         };
         compile_path_generator(&mut invocation, package, &manifest_root, &*files)
             .map_err(manifest_error)?;
