@@ -81,11 +81,11 @@ def OutG (base s : Nat) (S : List (Nat × Nat)) (Fr : Mem → Prop) (bytes : Arr
     s + out.size ≤ cap ∧ cap ≤ B ∧ B < 2 ^ 31 ∧ Outs P cap s out (Around base S Fr P B) mem
 
 /-- What a pass needs for its `reserve` to succeed: a frame on the blocks `S`
-alone, room under 4 GiB for the block a symbol past `mx` grows to, and fuel
-for `realloc`. -/
-structure Room (base mx F : Nat) (S : List (Nat × Nat)) (Fr : Mem → Prop) : Prop where
+alone, room under 4 GiB for the block a symbol past an output of `M` bytes
+grows to, and fuel for `realloc`. -/
+structure Room (base M F : Nat) (S : List (Nat × Nat)) (Fr : Mem → Prop) : Prop where
   hFr : Supported Fr S
-  hmem : base + 8 * (mx + 273) + 1024 < 2 ^ 32
+  hmem : base + 8 * (M + 273) + 1024 < 2 ^ 32
   hF : 2 ^ 27 + 33 < F
 
 /-- A write within the output's array keeps the heap around it. -/
@@ -187,9 +187,9 @@ theorem reserve_reaches (o : Output) (bytes : Arr) (base s n F : Nat) (S : List 
 
 /-- A pass that starts with `reserve` for a symbol's room runs as it would from
 the block `reserve` leaves, where the room is there. -/
-theorem pass_grows {β : Type} (pass : Output → M β) (o : Output) (bytes : Arr) {base s mx F : Nat}
+theorem pass_grows {β : Type} (pass : Output → M β) (o : Output) (bytes : Arr) {base s L F : Nat}
     {S : List (Nat × Nat)} {Fr : Mem → Prop} (out : ByteArray) (Post : Arr → Nat → Nat → Nat → β → Mem → Prop)
-    (rm : Room base mx F S Fr) (hs : s + out.size ≤ mx)
+    (rm : Room base L F S Fr) (hs : s + out.size ≤ L)
     (moved : ∀ o2 mem1 mem2,
       «core:zlib/core:zlib/Output::reserve» (outWith o bytes (s + out.size)) (Int32.ofNat 273) mem1 F =
         .ok (((), o2), mem2) →
@@ -204,7 +204,7 @@ theorem pass_grows {β : Type} (pass : Output → M β) (o : Output) (bytes : Ar
         bytes'.len = Int32.ofNat cap ∧ s + out.size + 273 ≤ cap ∧ cap ≤ B ∧ B < 2 ^ 31 ∧
         Post bytes' P B cap r mem) := by
   intro mem hO
-  have hm0 : base + 8 * (mx + 273) + 1024 < 2 ^ 32 := rm.hmem
+  have hm0 : base + 8 * (L + 273) + 1024 < 2 ^ 32 := rm.hmem
   have hmem : base + 8 * (s + out.size + 273) + 1024 < 2 ^ 32 :=
     Nat.lt_of_le_of_lt (by clear moved hpass hO hm0; omega) hm0
   obtain ⟨bytes', P, B, cap, mem', hr, hb, hc, hroom, hcB, hB31, hO'⟩ :=

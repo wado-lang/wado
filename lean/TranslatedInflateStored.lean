@@ -108,10 +108,11 @@ structure Ctx (st : TranslatedInflateBits.State) (input : Input) (o : «core:zli
   hPi : Pi + data.size < 2 ^ 32
 
 theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core:zlib/Output»} {data : ByteArray}
-    {Pi base s mx F : Nat} {S : List (Nat × Nat)} {Fr : Mem → Prop} (c : Ctx st input o data Pi mx Fr)
-    (rm : Room base mx F S Fr) (w pos b : Nat) (bytes : Arr) (out out' : ByteArray) (pos' : Nat)
+    {Pi base s mx M F : Nat} {S : List (Nat × Nat)} {Fr : Mem → Prop} (c : Ctx st input o data Pi mx Fr)
+    (rm : Room base M F S Fr) (w pos b : Nat) (bytes : Arr) (out out' : ByteArray) (pos' : Nat)
     (hf : Fits data pos b) (hb : b < 40)
-    (hok : Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos', out'⟩)) (hmx : s + out'.size ≤ mx) :
+    (hok : Zlib.stored ⟨data, w⟩ ⟨pos, out⟩ = .ok ((), ⟨pos', out'⟩)) (hmx : s + out'.size ≤ mx)
+    (hM : s + out'.size ≤ M) :
     Reaches F («core:zlib/inflate_stored» (seek st data pos b) input (outWith o bytes (s + out.size)))
       (OutG base s S Fr bytes out)
       (fun r mem => ∃ bytes', r = (.Ok, seek st data pos' 0, outWith o bytes' (s + out'.size)) ∧
@@ -134,7 +135,7 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
   have hL16 : L < 2 ^ 16 := hL ▸ lsb_lt data p 16
   have hsz : (data.extract (p / 8 + 4) (p / 8 + 4 + L)).size = L := by
     rw [ByteArray.size_extract]; omega
-  rw [ByteArray.size_append, hsz] at hmx ⊢
+  rw [ByteArray.size_append, hsz] at hmx hM ⊢
   have hfit : Fits data p (b - b % 8) := ⟨hs31, by omega, by omega, by omega⟩
   have hH : ∀ mem, OutG base s S Fr bytes out mem → Holds Pi data 0 data.size mem :=
     fun mem ⟨_, _, _, _, _, _, _, _, h, _⟩ => c.hFi mem h.2.2.2.1
@@ -160,7 +161,7 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
   have hmx31 := c.hmx
   simp (disch := omega) only [i32_lt, show ¬ mx - (s + out.size) < L by omega, decide_false, Bool.false_eq_true,
     ↓reduceIte]
-  have hm0 : base + 8 * (mx + 273) + 1024 < 2 ^ 32 := rm.hmem
+  have hm0 : base + 8 * (M + 273) + 1024 < 2 ^ 32 := rm.hmem
   refine Reaches.bind (reserve_reaches o bytes base s L F S Fr out rm.hFr (by omega) hF) ?_
   rintro r mem ⟨bytes', P, B, cap, rfl, hb', hc, hroom, hcB, hB31, hO⟩
   have hP : P + B < 2 ^ 32 := by
