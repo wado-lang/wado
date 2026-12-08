@@ -514,6 +514,10 @@ struct Signature {
     /// decides nothing about, and cloning one member splits a cycle the
     /// return-ABI analysis reasons about whole.
     on_cycle: bool,
+    /// Whether a constant every caller agrees on is propagated in place: the
+    /// calls in the package are all the function will have. A clone a later
+    /// pass may point more calls at takes the constant in a clone of its own.
+    propagates_in_place: bool,
 }
 
 impl Signatures {
@@ -525,6 +529,10 @@ impl Signatures {
         exec: &Executor,
     ) -> Self {
         let functions = &project.functions;
+        let in_place: Vec<bool> = functions
+            .iter()
+            .map(|f| callers_are_contract(project, &f.borrow()))
+            .collect();
         let of = exec.map_indices(functions.len(), |index| {
             let func = functions[index].borrow();
             Signature {
@@ -552,6 +560,7 @@ impl Signatures {
                     .enumerate()
                     .any(|(i, p)| p.is_mut_ref && effects.writes_through_param(index, i)),
                 on_cycle: recursive.contains(&FuncId::new(index)),
+                propagates_in_place: in_place[index],
             }
         });
         Signatures {
@@ -1488,13 +1497,17 @@ fn select_sites(
                     arg,
                     &mut bindings,
                 ),
-                // A scalar every caller agrees on is propagated in place, so
-                // only a position they disagree on is worth a clone.
+                // A scalar every caller agrees on is propagated in place where
+                // the callee [allows it](Signature::propagates_in_place), so
+                // only a position they disagree on is worth a clone there.
                 None => {
                     if !is_mut
                         && !signature.on_cycle
                         && signature.param_fixed[position]
-                        && unanimous.is_some_and(|u| u.get(position).is_some_and(Option::is_none))
+                        && unanimous.is_some_and(|u| {
+                            u.get(position).is_some_and(Option::is_none)
+                                || !signature.propagates_in_place
+                        })
                         && let Some(value) = FieldConst::of_scalar(body, arg)
                             .filter(|_| signature.literal_specializable)
                             .or_else(|| constant_field_read(body, roots, arg))
