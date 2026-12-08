@@ -601,11 +601,6 @@ abbrev DRes :=
   «core:prelude/option.wado/Result<[i32,core:prelude/option.wado/Option<core:zlib/GzipHeader>],core:zlib/ZlibError>» ×
     Output
 
-/-- What `decode_at` returns for the member whose spec result is `R`. -/
-def DPost (R : Except Error (ByteArray × Nat)) (data : ByteArray) (Pi mx base : Nat) : DRes → Mem → Prop
-  | (.Ok (k, _), o), mem => MemberOk R data Pi mx base k o mem
-  | (.Err e, o), mem => MemberErr R data Pi mx base e o mem
-
 /-- The linear copy `decompress` makes of an input of `n` bytes at `p`. -/
 abbrev linAt (p n : Nat) : Lin :=
   { block := { ptr := Int32.ofNat p, bytes := Int32.ofNat n }, len := Int32.ofNat n }

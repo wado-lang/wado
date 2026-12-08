@@ -250,6 +250,19 @@ theorem OutG.imp {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr Fr
   obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨b1, b2, b3, hF0, hA⟩, hH⟩ := h
   exact ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨b1, b2, b3, hF hF0, hA⟩, hH⟩
 
+/-- What the output's block holds survives where the block's bytes do. -/
+theorem Holds.kept {Q n P B : Nat} {d : ByteArray} {mem mem' : Mem} (h : Holds Q d 0 n mem)
+    (hsz : Q + n ≤ mem'.bytes.size) (hP : P ≤ Q) (hB : Q + n ≤ P + B) (hown : Owns mem P B)
+    (hko : (P, B) ∈ mem.blocks → ∀ j, P ≤ j → j < P + B →
+      mem'.bytes[j]! = mem.bytes[j]! ∧ mem'.written[j]! = mem.written[j]!) : Holds Q d 0 n mem' := by
+  obtain ⟨-, g2, g3⟩ := h
+  refine ⟨hsz, g2, fun j hj1 hj2 => ?_⟩
+  rcases hown with hPB | ⟨rfl, rfl⟩
+  · have hj := hko hPB (Q + j) (by omega) (by omega)
+    rw [hj.1, hj.2]
+    exact g3 j hj1 hj2
+  · omega
+
 /-- A write within another block of `S` keeps the output. -/
 theorem OutG.touched {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr Fr' : Mem → Prop} {bytes : Arr}
     {out : ByteArray} {mem mem' : Mem} {a w q m : Nat} (hpre : pre.size ≤ s) (h : OutG base s pre S Fr bytes out mem)
@@ -284,23 +297,11 @@ theorem OutG.free {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr :
     fun x hx j hj1 hj2 => hko x.1 x.2 (hS x (List.mem_cons_of_mem _ hx)).1 (hqS x hx) j hj1 hj2, ?_, ?_,
     fun x hx => ⟨hin x (hS x (List.mem_cons_of_mem _ hx)).1 (hqS x hx), (hS x (List.mem_cons_of_mem _ hx)).2⟩,
     bs', bins', fr, k, hh', hfr, hk⟩, ?_⟩
-  · obtain ⟨g1, g2, g3⟩ := hpr
-    refine ⟨by omega, g2, fun j hj1 hj2 => ?_⟩
-    rcases hown with hPB | ⟨rfl, rfl⟩
-    · have hj := hko P B hPB (Ne.symm hqP) (P + j) (by omega) (by omega)
-      rw [hj.1, hj.2]
-      exact g3 j hj1 hj2
-    · omega
+  · exact Holds.kept hpr (by omega) (Nat.le_refl _) (by omega) hown fun hPB => hko P B hPB (Ne.symm hqP)
   · rcases hown with hPB | hPB
     · exact .inl (hin _ hPB (Ne.symm hqP))
     · exact .inr hPB
-  · obtain ⟨g1, g2, g3⟩ := hH
-    refine ⟨by omega, g2, fun j hj1 hj2 => ?_⟩
-    rcases hown with hPB | ⟨rfl, rfl⟩
-    · have hj := hko P B hPB (Ne.symm hqP) (P + s + j) (by omega) (by omega)
-      rw [hj.1, hj.2]
-      exact g3 j hj1 hj2
-    · omega
+  · exact Holds.kept hH (by omega) (Nat.le_add_right _ _) (by omega) hown fun hPB => hko P B hPB (Ne.symm hqP)
 
 /-- `InflateState::new` hands out the table block apart from the output's
 and the blocks `S`, and keeps them. -/
@@ -332,13 +333,7 @@ theorem OutG.new {base s B0 : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr
     ⟨by omega, by omega, b3, hFr mem mem' hF0 hsz
       fun x hx j hj1 hj2 => hko x.1 x.2 (hS x hx).1 (hne x.1 x.2 (hS x hx).1) j hj1 hj2, ?_, ?_, ?_,
     bs', bins', fr', k, hh', by omega, hk⟩, ?_⟩
-  · obtain ⟨g1, g2, g3⟩ := hpr
-    refine ⟨by omega, g2, fun j hj1 hj2 => ?_⟩
-    rcases hown with hPB | ⟨rfl, rfl⟩
-    · have hj := hko P B hPB (hne P B hPB) (P + j) (by omega) (by omega)
-      rw [hj.1, hj.2]
-      exact g3 j hj1 hj2
-    · omega
+  · exact Holds.kept hpr (by omega) (Nat.le_refl _) (by omega) hown fun hPB => hko P B hPB (hne P B hPB)
   · rcases hown with hPB | hPB
     · exact .inl (by rw [hbl]; exact List.mem_cons_of_mem _ hPB)
     · exact .inr hPB
@@ -349,13 +344,7 @@ theorem OutG.new {base s B0 : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr
       · exact hne P B hPB e.symm
       · dsimp only at e; omega
     · exact ⟨by rw [hbl]; exact List.mem_cons_of_mem _ (hS x hx).1, (hS x hx).2⟩
-  · obtain ⟨g1, g2, g3⟩ := hH
-    refine ⟨by omega, g2, fun j hj1 hj2 => ?_⟩
-    rcases hown with hPB | ⟨rfl, rfl⟩
-    · have hj := hko P B hPB (hne P B hPB) (P + s + j) (by omega) (by omega)
-      rw [hj.1, hj.2]
-      exact g3 j hj1 hj2
-    · omega
+  · exact Holds.kept hH (by omega) (Nat.le_add_right _ _) (by omega) hown fun hPB => hko P B hPB (hne P B hPB)
 
 /-! ## Where the tables lie -/
 
