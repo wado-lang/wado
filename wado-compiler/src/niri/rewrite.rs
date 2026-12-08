@@ -12,7 +12,6 @@ use crate::nir_arena::{
     PackedData, PatId, PatKind, StmtId, StmtKind,
 };
 use crate::nir_value_graph::{Side, ValueKind, constant_kind, neutral_int};
-use crate::nir_visitor::NirRefVisitor;
 use crate::optimize::arena_query::{shed_marker_calls, unconditional_markers};
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, TypeId};
@@ -1178,42 +1177,39 @@ pub(super) fn operand_reads_any_local(body: &Body, op: Operand, binds: &PatBindi
 /// Whether the subtree under `op` reads any of `locals`, in either form: a
 /// skeleton `Local` node, or a promoted operand that extracts back to one.
 fn operand_reads_any_of(body: &Body, op: Operand, locals: &LocalIndexSet) -> bool {
-    struct Reads<'a> {
-        locals: &'a LocalIndexSet,
-        found: bool,
-    }
-    impl Reads<'_> {
-        fn read_value(&mut self, body: &Body, op: Operand) {
-            let Some(v) = op.as_value() else {
-                return;
-            };
-            let mut opaque = LocalIndexSet::default();
-            body.values.collect_opaque_locals(v, &mut opaque);
-            self.found |= opaque.iter().any(|l| self.locals.contains(l));
-        }
-    }
-    impl NirRefVisitor for Reads<'_> {
-        fn visit_node(&mut self, body: &Body, node: NodeRef) {
-            if let NodeRef::Expr(e) = node
-                && let ExprKind::Local { index, .. } = &body.exprs[e].kind
-                && self.locals.contains(index)
-            {
-                self.found = true;
-            }
-            // A promoted operand reads its local just as a skeleton `Local` does.
-            body.for_each_operand(node, |op| self.read_value(body, op));
-            self.walk_node(body, node);
-        }
-    }
-    let mut reads = Reads {
-        locals,
-        found: false,
-    };
     match op {
-        Operand::Expr(e) => reads.visit_node(body, NodeRef::Expr(e)),
-        Operand::Value(_) => reads.read_value(body, op),
+        Operand::Expr(e) => body
+            .find_in_nodes_under(NodeRef::Expr(e), |node| {
+                node_reads_any_of(body, node, locals).then_some(())
+            })
+            .is_some(),
+        Operand::Value(_) => value_reads_any_of(body, op, locals),
     }
-    reads.found
+}
+
+/// Whether `node` itself, its children aside, reads any of `locals`. A promoted
+/// operand reads its local just as a skeleton `Local` does.
+fn node_reads_any_of(body: &Body, node: NodeRef, locals: &LocalIndexSet) -> bool {
+    if let NodeRef::Expr(e) = node
+        && let ExprKind::Local { index, .. } = &body.exprs[e].kind
+        && locals.contains(index)
+    {
+        return true;
+    }
+    let mut found = false;
+    body.for_each_operand(node, |op| {
+        found = found || value_reads_any_of(body, op, locals);
+    });
+    found
+}
+
+fn value_reads_any_of(body: &Body, op: Operand, locals: &LocalIndexSet) -> bool {
+    let Some(v) = op.as_value() else {
+        return false;
+    };
+    let mut opaque = LocalIndexSet::default();
+    body.values.collect_opaque_locals(v, &mut opaque);
+    opaque.iter().any(|l| locals.contains(l))
 }
 
 /// Simplify a short-circuit one operand already decides. The neutral element
@@ -1536,20 +1532,7 @@ fn reads_declared_outside(
         }
         return false;
     }
-    if let NodeRef::Expr(id) = node
-        && let ExprKind::Local { index, .. } = &body.exprs[id].kind
-        && live.contains(index)
-    {
-        return true;
-    }
-    let mut found = false;
-    body.for_each_operand(node, |op| {
-        if !found && let Some(v) = op.as_value() {
-            let mut opaque = LocalIndexSet::default();
-            body.values.collect_opaque_locals(v, &mut opaque);
-            found = opaque.iter().any(|l| live.contains(l));
-        }
-    });
+    let mut found = node_reads_any_of(body, node, live);
     body.for_each_child(node, |c| {
         found = found || reads_declared_outside(body, c, skip, path, live);
     });
