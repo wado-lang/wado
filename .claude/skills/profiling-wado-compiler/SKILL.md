@@ -58,7 +58,9 @@ SAMPLY_PID=$!
 
 # 3. Stop: SIGTERM the CHILD, not samply. samply finalizes on child exit;
 #    signalling samply leaves the child running and the recording hangs.
-kill -TERM "$(pgrep -P "$SAMPLY_PID" | head -1)"; wait "$SAMPLY_PID"
+#    BSD ps has no --ppid, so the child is picked from every process's ppid.
+CHILD=$(ps -A -o pid=,ppid= | grep -E "[[:space:]]$SAMPLY_PID\$" | { read -r pid _; echo "$pid"; })
+kill -TERM "$CHILD"; wait "$SAMPLY_PID"
 
 # 4. Analyze
 node .claude/skills/profiling-wado-compiler/scripts/analyze_native_profile.ts scratchpad/prof.json
