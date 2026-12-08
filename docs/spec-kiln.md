@@ -42,10 +42,11 @@ holds the rest of the invocation.
 
 Each field has one type, and any other key or type is an error at the use site.
 
-The package root is the directory of the `wado.toml` that governs the
-declaring file. A file outside any package has none, and the directory of the
-file being compiled stands in for it. Every path a generator receives is
-relative to the package root, and so is the default output directory.
+The build's root is the root of the package the build starts from
+([The Modules of a Package](./spec-packages.md#the-modules-of-a-package)). A
+build in no package has none, and the directory of its entry stands in for it.
+Every path a generator receives is relative to the build's root, and so is the
+default output directory.
 
 A file's `type` says how the generator reads it, since no generator looks at
 an extension. The primary input's is the `type` beside `generator`; a
@@ -494,7 +495,7 @@ pub affine struct Request<T = NoOptions> {
     pub primary: InputFile,
     pub inputs: List<InputFile>,
     /// How the use site named this generator: its `module:` specifier as
-    /// written, or for a path, that path from the package root.
+    /// written, or for a path, that path from the build's root.
     pub module: String,
     pub options: T,
 }
@@ -503,10 +504,10 @@ pub affine struct Request<T = NoOptions> {
 - `primary` is the input after `from`. `inputs` are the `inputs` of the clause,
   in the order written.
 - `module` is how the use site named the generator: the `module:` specifier as
-  written, or for a relative path, that path from the package root.
+  written, or for a relative path, that path from the build's root.
 - `options` is the use site's options, with defaults filled in.
 
-An input file carries its path from the package root, normalized, the content
+An input file carries its path from the build's root, normalized, the content
 as a byte stream, and the `type` the use site gave it. So `./sub/../sub/v.txt`
 written in `src/main.wado` arrives as `src/sub/v.txt`. A file a dependency
 exports arrives as the dependency's coordinate and the exported path,
@@ -605,7 +606,7 @@ Outputs are written to the invocation's output directory. Each opens with a
 and Kiln checks: a run that returns a file without one fails, and writes
 nothing. `req.origin().header()` is that line, newline included. It names the
 generator as the use site named it (`Request.module`), and its inputs from the
-package root, the primary first:
+build's root, the primary first:
 
 <!-- {"source": "package-gale/tests/generated/cst_calc/calc_ll.wado"} -->
 
@@ -836,9 +837,8 @@ use { answer } from "./value.txt"
   resolved against the `[build-dependencies]` of the generator's own package.
   The lock of the build's root package pins it, as it pins a dependency's
   generator, and the generator's package gets no lock of its own.
-- An invocation is placed relative to the build's root: the root of the package
-  the build starts from, or its entry's directory for a build in no package. A
-  clause in another package's generator writes into that build's
+- An invocation is placed relative to the build's root. A clause in another
+  package's generator writes into that build's
   `build/kiln`, whatever `output_dir` it gives, as a dependency's clause does,
   so a generator's package is never written to. Two builds whose locks pin the
   inner generator's dependencies apart each get their own output. Within one
