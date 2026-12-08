@@ -35,13 +35,20 @@ theorem slice_len (r : Array UInt8) (a b : Nat) (_hab : a ≤ b) (_hb : b < 2 ^ 
       ({ repr := r, start := Int32.ofNat a, «end» := Int32.ofNat b } : Slice8) = pure (Int32.ofNat (b - a)) := by
   simp (disch := omega) only [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::len», i32_sub]
 
+/-- An unchecked read, which only the array's own bounds stop. -/
+@[wado_step]
+theorem slice_at_unchecked (r : Array UInt8) (a b k : Nat) (hk : a + k < r.size) (hk31 : a + k < 2 ^ 31) :
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»
+      ({ repr := r, start := Int32.ofNat a, «end» := Int32.ofNat b } : Slice8) (Int32.ofNat k) = pure r[a + k]! := by
+  wado_step [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
+    get_u8]
+
 @[wado_step]
 theorem slice_at (r : Array UInt8) (a b k : Nat) (hk : k < b - a) (hb : b ≤ r.size) (hb31 : b < 2 ^ 31) :
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»
       ({ repr := r, start := Int32.ofNat a, «end» := Int32.ofNat b } : Slice8) (Int32.ofNat k) = pure r[a + k]! := by
   wado_step [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value»,
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»,
-    slice_len, get_u8, Nat.zero_le]
+    slice_len, slice_at_unchecked]
 
 attribute [wado_step] «core:zlib/GZIP_MAGIC1» «core:zlib/GZIP_MAGIC2» «core:zlib/GZIP_FRESERVED» «core:zlib/GZIP_FTEXT»
   «core:zlib/GZIP_FHCRC» «core:zlib/GZIP_FEXTRA» «core:zlib/GZIP_FNAME» «core:zlib/GZIP_FCOMMENT»
