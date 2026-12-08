@@ -66,7 +66,6 @@ use crate::build_dep::{
 };
 use crate::compile::{KilnRun, acquired_index, run_nested_pipeline};
 use crate::compiler_host::FilesystemCompilerHost;
-use crate::dep_component::inline_version_of;
 use crate::fingerprint::{Input, compiler_digest};
 use crate::git::materialize_pinned;
 use crate::kiln_wit::options_descriptor_from_component;
@@ -1026,26 +1025,11 @@ impl CliGeneratorProvider {
             self.resolve_version(url, package, parts.version, version)
                 .await?
         } else {
-            // Single-file / inline mode: the coordinate is the key, and the
-            // registry + version come from the inline `generator` fields.
-            let package = parts.key.to_string();
-            let url = spec
-                .registry
-                .clone()
-                .or_else(|| self.registry.registries.get("default").cloned())
-                .ok_or_else(|| ProviderError::Unsupported {
-                    message: format!(
-                        "kiln: generator `{}` is not in [build-dependencies]; supply an inline \
-                         `registry: \"oci://…\"` (single-file) or declare it in a wado.toml",
-                        spec.spec
-                    ),
-                })?;
-            let ver = inline_version_of(&package, parts.version, spec.version.as_deref()).map_err(
+            inline_generator(spec, &self.registry.registries, &self.generator_pins()).map_err(
                 |message| ProviderError::Unsupported {
-                    message: format!("kiln: generator {message}"),
+                    message: format!("kiln: {message}"),
                 },
-            )?;
-            inline_generator(url, package, ver, &self.generator_pins())
+            )?
         };
         self.resolve_registry(dep).await
     }

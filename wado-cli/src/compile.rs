@@ -1170,15 +1170,35 @@ pub(crate) async fn prepare_kiln(
                 wado_compiler::kiln::GeneratorModule::LocalPath(_) => None,
             })
             .collect();
+        let inline: Vec<_> = ours
+            .iter()
+            .filter_map(|inv| match &inv.module {
+                wado_compiler::kiln::GeneratorModule::Spec(spec) => {
+                    let declared = manifest
+                        .build_dependencies
+                        .contains_key(spec_key(&spec.spec));
+                    (!declared).then_some(spec)
+                }
+                wado_compiler::kiln::GeneratorModule::LocalPath(_) => None,
+            })
+            .collect();
         let beyond: Vec<&wado_manifest::Manifest> = package_manifests
             .values()
             .flatten()
             .map(|(_, m)| m)
             .chain(nested_package.then_some(&manifest))
             .collect();
-        keep_generator_pins(&lock, &manifest_root, &host.run_cache(), &reached, &beyond)
-            .await
-            .map_err(PipelineError::Acquisition)?
+        keep_generator_pins(
+            &lock,
+            &manifest_root,
+            &host.run_cache(),
+            &reached,
+            &inline,
+            &manifest.registries,
+            &beyond,
+        )
+        .await
+        .map_err(PipelineError::Acquisition)?
     };
     for mut invocation in theirs {
         let path = packages[&invocation.decl_site().module].as_deref();

@@ -16,6 +16,7 @@ use std::path::PathBuf;
 
 use indexmap::IndexMap;
 
+use wado_compiler::kiln::GeneratorSpec;
 use wado_manifest::dependency::{git_lock_id, registry_lock_id};
 use wado_manifest::{
     DependencySource, LockedPackage, LockedSource, Manifest, Version, VersionSpecifier,
@@ -23,7 +24,7 @@ use wado_manifest::{
 };
 
 use crate::cache::generator_dir;
-use crate::dep_component::pull_pinned;
+use crate::dep_component::{inline_version_of, pull_pinned};
 use crate::fetch::split_registry_id;
 use crate::manifest::LockScope;
 use crate::oci;
@@ -300,24 +301,42 @@ pub async fn select_generator(
     })
 }
 
-/// `coordinate` at exactly `version`, as a `use` site names it inline, with
+/// The generator a `use` site names inline as `spec`, at exactly the version it
+/// names, from the registry it names, else the `default` of `registries`, with
 /// the digest `locked` pins for that version: the one a lock records is what
 /// runs, whoever named the version.
+///
+/// # Errors
+///
+/// No registry is in reach, or the version is missing or not exact.
 pub fn inline_generator(
-    registry_url: String,
-    coordinate: String,
-    version: String,
+    spec: &GeneratorSpec,
+    registries: &IndexMap<String, String>,
     locked: &[LockedPackage],
-) -> ResolvedBuildDep {
-    let integrity = generator_pin(locked, &registry_lock_id(&registry_url, &coordinate))
+) -> Result<ResolvedBuildDep, String> {
+    let parts = parse_spec(&spec.spec);
+    let registry_url = spec
+        .registry
+        .clone()
+        .or_else(|| registries.get("default").cloned())
+        .ok_or_else(|| {
+            format!(
+                "generator `{}` is not in [build-dependencies]; supply an inline \
+                 `registry: \"oci://…\"` (single-file) or declare it in a wado.toml",
+                spec.spec
+            )
+        })?;
+    let version = inline_version_of(parts.key, parts.version, spec.version.as_deref())
+        .map_err(|message| format!("generator {message}"))?;
+    let integrity = generator_pin(locked, &registry_lock_id(&registry_url, parts.key))
         .filter(|pin| pin.version == version)
         .and_then(|pin| pin.integrity().map(str::to_string));
-    ResolvedBuildDep {
-        coordinate,
+    Ok(ResolvedBuildDep {
+        coordinate: parts.key.to_string(),
         registry_url,
         version,
         integrity,
-    }
+    })
 }
 
 /// The git `[build-dependencies]` generators of `scope` and of the packages
@@ -527,11 +546,17 @@ mod tests {
 
     #[test]
     fn an_inline_generator_at_a_locked_version_takes_the_locked_digest() {
-        let url = "oci://ghcr.io".to_string();
         let locked = [gale("1.0.0", "sha256:locked")];
         let digest = |version: &str| {
-            let coordinate = "wado-lang:gale".to_string();
-            inline_generator(url.clone(), coordinate, version.into(), &locked).integrity
+            let spec = GeneratorSpec {
+                spec: "wado-lang:gale".to_string(),
+                version: Some(version.to_string()),
+                registry: Some("oci://ghcr.io".to_string()),
+                pin: None,
+            };
+            inline_generator(&spec, &IndexMap::new(), &locked)
+                .unwrap()
+                .integrity
         };
         assert_eq!(digest("1.0.0").as_deref(), Some("sha256:locked"));
         assert_eq!(digest("2.0.0"), None);

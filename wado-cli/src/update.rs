@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::{fs, io};
 
 use indexmap::IndexMap;
+use wado_compiler::kiln::GeneratorSpec;
 use wado_host::atomic_write::write_atomic;
 use wado_lsp::host::discovery::{
     Disk, Graph, PackageFiles, RootLock, nearest_manifest_dir, unchecked_lock_dir,
@@ -18,7 +19,7 @@ use wado_manifest::{
 
 use crate::args::CliExit;
 use crate::build;
-use crate::build_dep::{Generators, pin_build_dependencies};
+use crate::build_dep::{Generators, inline_generator, pin_build_dependencies};
 use crate::compile::{Settled, build_load};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::discover;
@@ -486,7 +487,9 @@ fn record_pins(
 /// `wado update` selects it. A generator the build does not run is left to
 /// `wado update`, so its source is never asked. A build in no package, from
 /// `entry_dir`, has no lock file: it resolves what a package of `beyond`
-/// declares afresh, as that package's `[dependencies]` are.
+/// declares afresh, as that package's `[dependencies]` are. A generator a `use`
+/// names `inline`, at the version it names, from the registry it names or the
+/// default of `registries`, is pinned as one no manifest declares.
 ///
 /// # Errors
 ///
@@ -498,6 +501,8 @@ pub(crate) async fn keep_generator_pins(
     entry_dir: &Path,
     run: &RunCache,
     reached: &BTreeSet<String>,
+    inline: &[&GeneratorSpec],
+    registries: &IndexMap<String, String>,
     beyond: &[&Manifest],
 ) -> Result<IndexMap<String, LockedPackage>, String> {
     let build = lock.in_graph(Graph::Build);
@@ -511,14 +516,22 @@ pub(crate) async fn keep_generator_pins(
             member_locks: Vec::new(),
         }
     };
-    let pins = pin_build_dependencies(
+    let locked = build.pinned_with_components();
+    let mut pins = pin_build_dependencies(
         &scope,
         beyond,
-        &build.pinned_with_components(),
+        &locked,
         &build.resolved(),
         Generators::Only(reached),
     )
     .await?;
+    for spec in inline {
+        let pin = inline_generator(spec, registries, &locked)?.pin().await?;
+        pins.push(LockedPackage {
+            undeclared: true,
+            ..pin
+        });
+    }
     build.take(pins.clone())?;
     record_resolved(lock, run)?;
     Ok(generators_among(pins, reached))
@@ -909,7 +922,15 @@ mod tests {
         reached: &[&str],
     ) -> Result<IndexMap<String, LockedPackage>, String> {
         let reached = reached.iter().map(ToString::to_string).collect();
-        futures::executor::block_on(keep_generator_pins(lock, dir, run, &reached, &[]))
+        futures::executor::block_on(keep_generator_pins(
+            lock,
+            dir,
+            run,
+            &reached,
+            &[],
+            &IndexMap::new(),
+            &[],
+        ))
     }
 
     /// [`keep_generators`] through a lock of the build of `dir` alone.

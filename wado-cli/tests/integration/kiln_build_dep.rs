@@ -437,6 +437,28 @@ fn the_consumer_lock_pins_a_dependency_registry_generator() {
     pins_the_dependency_generator(tmp.path(), &app);
 }
 
+/// A lock pins a generator a `use` names inline as it pins a declared one: the
+/// build takes the pin, which stays recorded, and asks the registry nothing.
+#[test]
+fn the_lock_pins_an_inline_registry_generator() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        "use { greeting } from \"./schema.idl\" with { generator: { module: \"acme:gen\", \
+         version: \"1.2.0\", registry: \"oci://127.0.0.1:1\" } };\n\
+         export fn run() { let _ = greeting(); }\n",
+    );
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    pins_the_dependency_generator(tmp.path(), &app);
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains("registry+oci://127.0.0.1:1/acme:gen"),
+        "the pin stays recorded:\n{lock}"
+    );
+}
+
 /// A dependency's clause runs the generator its own manifest names, whatever
 /// the consumer declares under the same key.
 #[test]
