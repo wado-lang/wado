@@ -38,7 +38,6 @@ use super::gate::{FunctionGate, GatedPass};
 use super::heap_effect::{HeapEffects, HeapEffectsCache};
 use super::inline::{body_callees, recursive_functions};
 use super::until_quiet;
-use crate::ast::Visibility;
 use crate::compiler_trace;
 use crate::module_source::ModuleSource;
 use crate::name::param_specialized_name;
@@ -113,10 +112,10 @@ impl FieldConst {
         immutable: &IndexSet<GlobalKey>,
         op: Operand,
     ) -> Option<Self> {
-        match op {
-            Operand::Value(_) => Self::of_scalar(body, op),
-            Operand::Expr(expr) => Self::of_literal(body, types, immutable, expr),
-        }
+        Self::of_scalar(body, op).or_else(|| {
+            op.as_expr()
+                .and_then(|expr| Self::of_literal(body, types, immutable, expr))
+        })
     }
 
     /// The scalar constant an operand holds. Only a scalar may stand for a
@@ -514,10 +513,10 @@ struct Signature {
     /// decides nothing about, and cloning one member splits a cycle the
     /// return-ABI analysis reasons about whole.
     on_cycle: bool,
-    /// Whether a constant every caller agrees on is propagated in place: the
-    /// calls in the package are all the function will have. A clone a later
-    /// pass may point more calls at takes the constant in a clone of its own.
-    propagates_in_place: bool,
+    /// Whether a later pass may point more calls at the function, so a
+    /// constant every caller agrees on cannot be propagated in place and takes
+    /// a clone of its own. See [`NirPackage::may_gain_callers`].
+    may_gain_callers: bool,
 }
 
 impl Signatures {
@@ -529,9 +528,8 @@ impl Signatures {
         exec: &Executor,
     ) -> Self {
         let functions = &project.functions;
-        let in_place: Vec<bool> = functions
-            .iter()
-            .map(|f| callers_are_contract(project, &f.borrow()))
+        let gains: Vec<bool> = (0..functions.len())
+            .map(|i| project.may_gain_callers(FuncId::new(i)))
             .collect();
         let of = exec.map_indices(functions.len(), |index| {
             let func = functions[index].borrow();
@@ -560,7 +558,7 @@ impl Signatures {
                     .enumerate()
                     .any(|(i, p)| p.is_mut_ref && effects.writes_through_param(index, i)),
                 on_cycle: recursive.contains(&FuncId::new(index)),
-                propagates_in_place: in_place[index],
+                may_gain_callers: gains[index],
             }
         });
         Signatures {
@@ -1497,16 +1495,17 @@ fn select_sites(
                     arg,
                     &mut bindings,
                 ),
-                // A scalar every caller agrees on is propagated in place where
-                // the callee [allows it](Signature::propagates_in_place), so
-                // only a position they disagree on is worth a clone there.
+                // A scalar every caller agrees on is propagated in place unless
+                // the callee [may gain callers](Signature::may_gain_callers),
+                // so otherwise only a position they disagree on is worth a
+                // clone.
                 None => {
                     if !is_mut
                         && !signature.on_cycle
                         && signature.param_fixed[position]
                         && unanimous.is_some_and(|u| {
                             u.get(position).is_some_and(Option::is_none)
-                                || !signature.propagates_in_place
+                                || signature.may_gain_callers
                         })
                         && let Some(value) = FieldConst::of_scalar(body, arg)
                             .filter(|_| signature.literal_specializable)
@@ -2150,12 +2149,7 @@ fn build_clone(
         info.method_name = param_specialized_name(&info.method_name, ordinal);
     }
     clone.id = Some(id);
-    clone.visibility = Visibility::Private;
-    clone.is_export = false;
-    // The marker names the one canonical function behind a compiler item, and
-    // that stays the original, which the passes resolving the item synthesize
-    // calls to.
-    clone.compiler_item = None;
+    clone.make_internal();
 
     let mut bound: IndexMap<u32, FieldConsts> = IndexMap::default();
     let mut whole: IndexMap<u32, FieldConst> = IndexMap::default();
