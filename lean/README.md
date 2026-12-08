@@ -440,14 +440,19 @@ stops matching them.
   `i32::MAX` (`clampMax`), which no output that fits reaches. It states
   nothing of the heap it leaves. `zlib_at_reaches` states the same of
   `zlib_at` from an output in a block of the heap (`ZPost`). `decompress_eq`
-  is an instance of `decompress_of`, which takes a member's spec result and
-  what `decode_at` reaches for it. The proofs use only Lean's standard axioms.
-- `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input whose
-  first member no member follows (`startsGzipMember` is false at its end),
-  against `Zlib.decompress .gzip`, as the other instance of `decompress_of`.
-  It needs `4 * data.size + 8 < 2^30` and fuel past `2^31 + data.size * 8`.
-  `gzip_member_reaches` states the same of `gzip_member_at` at any `start`
-  within the input, into a fresh output (`GPost`). `parse_header_ok` states
+  is an instance of `decompress_of`, which takes the spec's result before the
+  check for trailing data and what `decode_at` and the loop over the members
+  after it reach for it (`Cont`). The proofs use only Lean's standard axioms.
+- `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
+  number of members, against `Zlib.decompress .gzip`, as the other instance of
+  `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
+  `2^31 + data.size * 8`, and 5824 more bytes of heap for each member after the
+  first (`data.size + 5824 * (gzTail data).1 + 8 * min mx (gzTail data).2 + 2^16 < 2^32`):
+  each member's blocks are freed, but the proof does not show the allocator
+  hands them out again. `gzTail` counts those members and bounds the output
+  while one decodes. `member_step` states one pass of the loop over them
+  (`MInv`). `gzip_member_reaches` states the same of `gzip_member_at` at any
+  `start` within the input, onto an output that holds `pre` (`GPost`). `parse_header_ok` states
   that `gzip_parse_header` leaves memory as it was and ends where
   `gzipHeaderEnd` does, or with both past the input (`HeaderRes`). The proofs
   use only Lean's standard axioms.
@@ -573,10 +578,10 @@ the Lean decoder by a factor of three.
       3.2.6's lengths, which `litLa_lens` and `distLa_lens` state
   - [x] `inflate_raw_ex` runs the spec's `blocks`: `raw_runs`
   - [x] The whole `decompress`, from a fresh instance: `decompress_eq`
-- [x] Prove the translated `decompress` of one gzip member equals
-  `Zlib.decompress .gzip` (`decompress_gzip_eq`)
-- [ ] Cover gzip members after the first, which `gzip_member_at` decodes onto
-  an output that already holds bytes
+- [x] Prove the translated `decompress` of a gzip input equals
+  `Zlib.decompress .gzip` (`decompress_gzip_eq`), every member included
+- [ ] Prove the allocator reuses a member's freed blocks for the next, so
+  `decompress_gzip_eq` needs no heap per member
 - [x] Lift the bound on `max_output` to `i32::MAX`, which `inflate` passes
 - [ ] Where `zlibAt` fails, bound the output by what it writes before failing,
   not by 258 bytes per bit, so `decompress_eq` covers such an input past 2^18
