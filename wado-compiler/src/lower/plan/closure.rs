@@ -275,7 +275,7 @@ struct FuncSig {
 /// 2.5) and call-site lookup key (Phase 3). The module qualifies the name so
 /// same-named functions from different modules don't collide.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct FnParamSpecKey {
+struct FnParamSpecializationKey {
     callee_module: ModuleSource,
     callee_name: String,
     functor_types: Vec<(u32, TypeId)>,
@@ -285,7 +285,7 @@ struct FnParamSpecKey {
 /// method holding the transformed body, so the literal becomes a `StructLiteral`,
 /// a `Capture` becomes a field access on `self`, and a known `IndirectCall`
 /// becomes `callee.$call(args)`. Applied only to closures bound to a local and
-/// called directly; one passed as an argument goes through fn-param spec.
+/// called directly; one passed as an argument goes through fn-param specialization.
 struct ClosureLowerer {
     /// Counter for the Phase 1 walk. Each visited `Closure` has its
     /// `functor_id` populated from this — that ID is the stable index
@@ -311,7 +311,7 @@ struct ClosureLowerer {
     specializable: IndexSet<u32>,
     generated_structs: Vec<TirStruct>,
     generated_functions: Vec<Rc<RefCell<TirFunction>>>,
-    fn_param_specializations: IndexMap<FnParamSpecKey, String>,
+    fn_param_specializations: IndexMap<FnParamSpecializationKey, String>,
     /// For each synthesized fn-param-specialized callee, the locals
     /// that were re-bound from `fn(...)` to functor types. The
     /// translator consumes this map via `ClosurePlan::specialized_locals`
@@ -921,8 +921,8 @@ impl ClosureLowerer {
             )
         };
         // `if f.alternate { <source> } else { <signature> }`. The branch is on a
-        // field the template synthesiser fills with a constant, so `param_spec`
-        // and constant folding leave one arm behind.
+        // field the template synthesiser fills with a constant, so
+        // `param_specialize` and constant folding leave one arm behind.
         let alternate_field = TirExpr::new(
             TirExprKind::FieldAccess {
                 expr: Box::new(fmt_local.clone()),
@@ -1064,15 +1064,16 @@ impl ClosureLowerer {
                 );
             }
         }
-        let mut spec_requests: Vec<(FnParamSpecKey, Rc<RefCell<TirFunction>>)> = Vec::new();
-        let mut unspecializable: IndexSet<FnParamSpecKey> = IndexSet::default();
+        let mut specialization_requests: Vec<(FnParamSpecializationKey, Rc<RefCell<TirFunction>>)> =
+            Vec::new();
+        let mut unspecializable: IndexSet<FnParamSpecializationKey> = IndexSet::default();
 
-        let mut collector = FnParamSpecCollector {
+        let mut collector = FnParamSpecializationCollector {
             func_by_name: &func_by_name,
             type_table,
             functor_infos: &self.functor_infos,
             forwarded: IndexMap::default(),
-            requests: &mut spec_requests,
+            requests: &mut specialization_requests,
         };
         for func_rc in func_refs {
             let func = func_rc.borrow();
@@ -1084,7 +1085,7 @@ impl ClosureLowerer {
         // A request can add more: a clone passing a functor param on asks for
         // its callee to be specialized in turn.
         let mut next = 0;
-        while let Some((key, callee_rc)) = spec_requests.get(next).cloned() {
+        while let Some((key, callee_rc)) = specialization_requests.get(next).cloned() {
             next += 1;
             if self.fn_param_specializations.contains_key(&key) || unspecializable.contains(&key) {
                 continue;
@@ -1119,7 +1120,7 @@ impl ClosureLowerer {
                 continue;
             }
             // The clone's body is the callee's, so what it passes on is read here.
-            FnParamSpecCollector {
+            FnParamSpecializationCollector {
                 func_by_name: &func_by_name,
                 type_table,
                 functor_infos: &self.functor_infos,
@@ -1128,7 +1129,7 @@ impl ClosureLowerer {
                     .zip(&key.functor_types)
                     .map(|(&local, &(_, functor_type))| (local, functor_type))
                     .collect(),
-                requests: &mut spec_requests,
+                requests: &mut specialization_requests,
             }
             .visit_block(body);
             drop(callee);
@@ -1141,7 +1142,7 @@ impl ClosureLowerer {
     /// Generate a specialized function where fn-type params become functor struct types
     fn generate_specialized_function(
         &mut self,
-        key: &FnParamSpecKey,
+        key: &FnParamSpecializationKey,
         callee_rc: &Rc<RefCell<TirFunction>>,
         type_table: &mut TypeTable,
     ) -> String {
@@ -1160,7 +1161,7 @@ impl ClosureLowerer {
         let mut new_locals = callee.locals.clone();
         // Record per-local metadata for the translator and apply the
         // type rewrite to the param / local decls.
-        let mut spec_locals: Vec<SpecializedLocal> = Vec::new();
+        let mut specialized_locals: Vec<SpecializedLocal> = Vec::new();
         for (arg_idx, &functor_type) in &arg_to_functor {
             let slot = (*arg_idx + param_offset) as usize;
             let functor = self
@@ -1176,7 +1177,7 @@ impl ClosureLowerer {
             if slot < new_locals.len() {
                 new_locals[slot].type_id = functor_ref_type;
             }
-            spec_locals.push(SpecializedLocal {
+            specialized_locals.push(SpecializedLocal {
                 local_index: slot as u32,
                 functor_id: functor.id,
                 functor_ref_type,
@@ -1236,10 +1237,10 @@ impl ClosureLowerer {
 
         self.generated_functions
             .push(Rc::new(RefCell::new(specialized_func)));
-        if !spec_locals.is_empty() {
+        if !specialized_locals.is_empty() {
             self.specialized_locals.insert(
                 (self.module_source.clone(), specialized_name.clone()),
-                spec_locals,
+                specialized_locals,
             );
         }
         specialized_name
@@ -1618,7 +1619,7 @@ struct ClosureCallSiteLowerer<'a> {
     specializable: &'a IndexSet<u32>,
     functor_param_locals: &'a IndexSet<u32>,
     functor_infos: &'a [ClosureFunctor],
-    fn_param_specializations: &'a IndexMap<FnParamSpecKey, String>,
+    fn_param_specializations: &'a IndexMap<FnParamSpecializationKey, String>,
     module_source: &'a ModuleSource,
     type_table: &'a mut TypeTable,
     /// 1 for each callee whose first param is `self`, so the `Call` arm can
@@ -1706,7 +1707,7 @@ impl ClosureCallSiteLowerer<'_> {
             return;
         }
 
-        let key = FnParamSpecKey {
+        let key = FnParamSpecializationKey {
             callee_module: func.module_source.clone(),
             callee_name: func.name.clone(),
             functor_types: functor_types.clone(),
@@ -1975,7 +1976,7 @@ impl TirMutVisitor for CaptureRewriter<'_> {
 /// call whose closure args want a specialised
 /// callee. Closures embed their `functor_id` from Phase 1, so the key
 /// is reconstructible without any traversal-order counter.
-struct FnParamSpecCollector<'a> {
+struct FnParamSpecializationCollector<'a> {
     func_by_name: &'a IndexMap<(ModuleSource, String), Rc<RefCell<TirFunction>>>,
     type_table: &'a TypeTable,
     functor_infos: &'a [ClosureFunctor],
@@ -1983,16 +1984,16 @@ struct FnParamSpecCollector<'a> {
     /// type each holds: a call passing one on is specialized as a call passing
     /// that closure literal would be. Empty in a body that is no clone.
     forwarded: IndexMap<u32, TypeId>,
-    requests: &'a mut Vec<(FnParamSpecKey, Rc<RefCell<TirFunction>>)>,
+    requests: &'a mut Vec<(FnParamSpecializationKey, Rc<RefCell<TirFunction>>)>,
 }
 
-impl FnParamSpecCollector<'_> {
+impl FnParamSpecializationCollector<'_> {
     fn create_key(
         &self,
         callee: &TirFunction,
         params: &[TirParam],
         args: &[CallArg],
-    ) -> Option<FnParamSpecKey> {
+    ) -> Option<FnParamSpecializationKey> {
         let mut functor_types = Vec::new();
         for (i, (param, arg)) in params.iter().zip(args.iter()).enumerate() {
             if let ResolvedType::Function { .. } = self.type_table.get(param.type_id)
@@ -2006,7 +2007,7 @@ impl FnParamSpecCollector<'_> {
         if functor_types.is_empty() {
             return None;
         }
-        Some(FnParamSpecKey {
+        Some(FnParamSpecializationKey {
             callee_module: callee.module_source.clone(),
             callee_name: callee.name.clone(),
             functor_types,
@@ -2014,7 +2015,7 @@ impl FnParamSpecCollector<'_> {
     }
 }
 
-impl TirRefVisitor for FnParamSpecCollector<'_> {
+impl TirRefVisitor for FnParamSpecializationCollector<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
         match &expr.kind {
             TirExprKind::Call { func, args, .. } => {

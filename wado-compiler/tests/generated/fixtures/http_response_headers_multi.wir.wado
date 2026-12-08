@@ -282,11 +282,11 @@ type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(55)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]$spec0$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(56)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]$specialized0$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(56)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]$spec1$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(57)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]$specialized1$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(57)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]$spec2$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(58)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]$specialized2$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(58)
 
 type "functype//wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>" = fn() -> i64;  // TypeId(59)
 
@@ -306,9 +306,9 @@ type "functype//http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.
 
 type "functype//http_response_headers_multi.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(67)
 
-type "functype//http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$spec0" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/list.wado//List<u8>") -> ref null "wasi:http/types.wado//HeaderError";  // TypeId(68)
+type "functype//http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/list.wado//List<u8>") -> ref null "wasi:http/types.wado//HeaderError";  // TypeId(68)
 
-type "functype//http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$spec1" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/list.wado//List<u8>") -> ref null "wasi:http/types.wado//HeaderError";  // TypeId(69)
+type "functype//http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized1" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/list.wado//List<u8>") -> ref null "wasi:http/types.wado//HeaderError";  // TypeId(69)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:http/types@0.3.0#[constructor]fields from "wasi/$wasi:http/types@0.3.0#[constructor]fields";
@@ -381,8 +381,8 @@ fn "http_response_headers_multi.wado/$cm_task_entry__handle"(request) with Respo
     let $sroa_$pattern_temp_0_1_191: i32;
     $sroa_$pattern_temp_0_0_190 = builtin::i32_wrap_i64(local.tee $cm_pair_183("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
     $sroa_$pattern_temp_0_1_191 = builtin::i32_wrap_i64($cm_pair_183 >> 32_i64);
-    drop("http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$spec0"(local.tee headers("http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"()), global:http_response_headers_multi.wado::$const_obj_3, global:http_response_headers_multi.wado::$const_obj_4));
-    drop("http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$spec1"(headers, global:http_response_headers_multi.wado::$const_obj_1, global:http_response_headers_multi.wado::$const_obj_2));
+    drop("http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0"(local.tee headers("http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"()), global:http_response_headers_multi.wado::$const_obj_3, global:http_response_headers_multi.wado::$const_obj_4));
+    drop("http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized1"(headers, global:http_response_headers_multi.wado::$const_obj_1, global:http_response_headers_multi.wado::$const_obj_2));
     response = local.tee $pattern_temp_1("http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(headers, global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_190)).0;
     _tx_future = $pattern_temp_1.1;
     if @unlikely(ref.is_null(local.tee response(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some"(struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some" { discriminant: 1, payload_0: response }).payload_0).backing) == 0) {
@@ -705,7 +705,7 @@ fn "http_response_headers_multi.wado/$cm_future_write_core:prelude/option.wado/R
     return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>$1;
 }
 
-fn "http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$spec0"(self, name, value) with Fields {
+fn "http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0"(self, name, value) with Fields {
     let $name_packed: i64;
     let $value_packed: i64;
     let $name_owned_1: i32;
@@ -717,10 +717,10 @@ fn "http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]
     let ptr_26: i32;
     let arr_46: ref Array<u8>;
     ptr_26 = "mem/realloc"(0, 0, 1, 7);
-    "core:rt/gc_array_to_memory$dae[src_start]$spec0$dae[len]"(name.repr, ptr_26);
+    "core:rt/gc_array_to_memory$dae[src_start]$specialized0$dae[len]"(name.repr, ptr_26);
     $name_packed = builtin::i64_extend_i32_u(ptr_26) | 30064771072_i64;
     ptr_26 = "mem/realloc"(0, 0, 1, 5);
-    "core:rt/gc_array_to_memory$dae[src_start]$spec1$dae[len]"(value.repr, ptr_26);
+    "core:rt/gc_array_to_memory$dae[src_start]$specialized1$dae[len]"(value.repr, ptr_26);
     $value_packed = builtin::i64_extend_i32_u(ptr_26) | 21474836480_i64;
     ptr_26 = builtin::i32_wrap_i64($name_packed);
     $name_owned_1 = builtin::i32_wrap_i64($name_packed >> 32_i64);
@@ -764,7 +764,7 @@ fn "http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]
     return $result_val;
 }
 
-fn "http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$spec1"(self, name, value) with Fields {
+fn "http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized1"(self, name, value) with Fields {
     let $name_packed: i64;
     let $value_packed: i64;
     let $name_owned_1: i32;
@@ -776,10 +776,10 @@ fn "http_response_headers_multi.wado/$cm_binding__wasi:http/types@0.3.0#[method]
     let ptr_26: i32;
     let arr_46: ref Array<u8>;
     ptr_26 = "mem/realloc"(0, 0, 1, 8);
-    "core:rt/gc_array_to_memory$dae[src_start]$spec2$dae[len]"(name.repr, ptr_26);
+    "core:rt/gc_array_to_memory$dae[src_start]$specialized2$dae[len]"(name.repr, ptr_26);
     $name_packed = builtin::i64_extend_i32_u(ptr_26) | 34359738368_i64;
     ptr_26 = "mem/realloc"(0, 0, 1, 5);
-    "core:rt/gc_array_to_memory$dae[src_start]$spec1$dae[len]"(value.repr, ptr_26);
+    "core:rt/gc_array_to_memory$dae[src_start]$specialized1$dae[len]"(value.repr, ptr_26);
     $value_packed = builtin::i64_extend_i32_u(ptr_26) | 21474836480_i64;
     ptr_26 = builtin::i32_wrap_i64($name_packed);
     $name_owned_1 = builtin::i32_wrap_i64($name_packed >> 32_i64);
@@ -905,7 +905,7 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "core:rt/gc_array_to_memory$dae[src_start]$spec0$dae[len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$dae[src_start]$specialized0$dae[len]"(arr, ptr) {
     let i: i32;
     let v: v128;
     let w: i64;
@@ -948,7 +948,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]$spec0$dae[len]"(arr, ptr) {
     };
 }
 
-fn "core:rt/gc_array_to_memory$dae[src_start]$spec1$dae[len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$dae[src_start]$specialized1$dae[len]"(arr, ptr) {
     let i: i32;
     let v: v128;
     let w: i64;
@@ -991,7 +991,7 @@ fn "core:rt/gc_array_to_memory$dae[src_start]$spec1$dae[len]"(arr, ptr) {
     };
 }
 
-fn "core:rt/gc_array_to_memory$dae[src_start]$spec2$dae[len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$dae[src_start]$specialized2$dae[len]"(arr, ptr) {
     let i: i32;
     let v: v128;
     let w: i64;

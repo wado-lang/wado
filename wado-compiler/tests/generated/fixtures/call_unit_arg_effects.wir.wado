@@ -73,9 +73,9 @@ type "functype//call_unit_arg_effects.wado/run$cold2" = fn();  // TypeId(23)
 
 type "functype//call_unit_arg_effects.wado/$hole_fmt$call_unit_arg_effects.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(24)
 
-type "functype//call_unit_arg_effects.wado/mark$spec0$dae[step]" = fn() -> i32;  // TypeId(25)
+type "functype//call_unit_arg_effects.wado/mark$specialized0$dae[step]" = fn() -> i32;  // TypeId(25)
 
-type "functype//call_unit_arg_effects.wado/mark$spec1$dae[step]" = fn() -> i32;  // TypeId(26)
+type "functype//call_unit_arg_effects.wado/mark$specialized1$dae[step]" = fn() -> i32;  // TypeId(26)
 
 type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(27)
 
@@ -95,9 +95,9 @@ type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(35)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(36)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(36)
 
-type "functype//core:rt/gc_array_to_memory$spec0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(37)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(37)
 
 type "functype//call_unit_arg_effects.wado/call_unit_arg_effects.wado/$tmpl$ebaa20f4a908b504^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "call_unit_arg_effects.wado//$tmpl$ebaa20f4a908b504") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(38)
 
@@ -183,9 +183,9 @@ fn "call_unit_arg_effects.wado/run"() with Stdout {
         unreachable;
     }
     global:call_unit_arg_effects.wado::LOG = 0;
-    $dae_arg_23 = "call_unit_arg_effects.wado/mark$spec0$dae[step]"();
+    $dae_arg_23 = "call_unit_arg_effects.wado/mark$specialized0$dae[step]"();
     "call_unit_arg_effects.wado/mark_unit$dae[step]"();
-    if @unlikely(local.tee $dae_arg_23("call_unit_arg_effects.wado/mixed$dae[u]"($dae_arg_23, "call_unit_arg_effects.wado/mark$spec1$dae[step]"())) != 4) {
+    if @unlikely(local.tee $dae_arg_23("call_unit_arg_effects.wado/mixed$dae[u]"($dae_arg_23, "call_unit_arg_effects.wado/mark$specialized1$dae[step]"())) != 4) {
         cold_path;
         "call_unit_arg_effects.wado/run$cold1"($dae_arg_23);
         unreachable;
@@ -200,7 +200,7 @@ fn "call_unit_arg_effects.wado/run"() with Stdout {
     $dae_arg_23 = "call_unit_arg_effects.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($dae_arg_23);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, global:call_unit_arg_effects.wado::$const_obj_0, 0, 2);
     builtin::array_set_u8(new_repr, 2, 10);
-    "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_1_22, new_repr);
     if ref.is_null(ref.null eq) == 0 {
@@ -276,12 +276,12 @@ fn "call_unit_arg_effects.wado/$hole_fmt$call_unit_arg_effects.wado/$tmpl$ebaa20
     }
 }
 
-fn "call_unit_arg_effects.wado/mark$spec0$dae[step]"() {
+fn "call_unit_arg_effects.wado/mark$specialized0$dae[step]"() {
     global:call_unit_arg_effects.wado::LOG = (global:call_unit_arg_effects.wado::LOG * 10) + 1;
     return 1;
 }
 
-fn "call_unit_arg_effects.wado/mark$spec1$dae[step]"() {
+fn "call_unit_arg_effects.wado/mark$specialized1$dae[step]"() {
     global:call_unit_arg_effects.wado::LOG = (global:call_unit_arg_effects.wado::LOG * 10) + 3;
     return 3;
 }
@@ -538,13 +538,13 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(handle, data) {
+fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) {
     let taken: i32;
     let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
     let status: i32;
-    ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 3); "core:rt/gc_array_to_memory$spec0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 12884901888_i64);
+    ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 3); "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 12884901888_i64);
     taken = 0;
     block {
         l58: loop {
@@ -584,7 +584,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(handle
     };
 }
 
-fn "core:rt/gc_array_to_memory$spec0$dae[src_start,len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
     let i: i32;
     let v: v128;
     let w: i64;

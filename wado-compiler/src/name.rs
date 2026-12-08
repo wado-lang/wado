@@ -360,11 +360,11 @@ fn as_declared(name: &str) -> String {
     out
 }
 
-/// The name of a `param_spec` clone: the original's name plus the clone's
-/// ordinal among that callee's specializations. Unique package-wide, since the
-/// original's name already is.
-pub fn param_spec_name(original: &str, ordinal: usize) -> String {
-    format!("{original}$spec{ordinal}")
+/// The name of a `param_specialize` clone: the original's name plus the
+/// clone's ordinal among that callee's specializations. Unique package-wide,
+/// since the original's name already is.
+pub fn param_specialized_name(original: &str, ordinal: usize) -> String {
+    format!("{original}$specialized{ordinal}")
 }
 
 /// `{base}{marker}[a,b]`: a transformation's suffix, its arguments grouped so
@@ -1494,6 +1494,26 @@ mod tests {
     }
 
     #[test]
+    fn a_closure_body_is_its_call_cloned_in_either_order() {
+        let mut interner = ModuleSourceInterner::new();
+        let entry = interner.entry_point("main.wado");
+        let body = |method: String| LocalMethodName {
+            method_name: method,
+            ..closure_call_method_info(&entry, 0)
+        };
+        let dropped = reshaped_name("$call", &[], &["self", "x"], ReturnShape::Kept);
+        let specialized = param_specialized_name("$call", 0);
+        for method in [
+            param_specialized_name(&dropped, 0),
+            reshaped_name(&specialized, &[], &["y"], ReturnShape::Kept),
+        ] {
+            assert!(body(method.clone()).is_closure_body(), "{method}");
+            assert!(!body(method).is_closure_call());
+        }
+        assert!(body("$call".into()).is_closure_call());
+    }
+
+    #[test]
     fn before_dae_peels_only_the_dropped_parameters() {
         let x = NarrowedParam {
             param: "self",
@@ -1537,7 +1557,7 @@ mod tests {
         assert_eq!(
             named(
                 &interner.local("./src (old)/my lib.wado"),
-                "follow<core:prelude/string.wado/String>$spec0"
+                "follow<core:prelude/string.wado/String>$specialized0"
             ),
             "follow<String>"
         );
@@ -1588,7 +1608,7 @@ mod tests {
         let method = LocalMethodName::with_method_type_args(
             FqTypeName::builtin("Box"),
             None,
-            "transform$spec0".into(),
+            "transform$specialized0".into(),
             vec![FqTypeName::builtin("i64")],
         );
         assert_eq!(

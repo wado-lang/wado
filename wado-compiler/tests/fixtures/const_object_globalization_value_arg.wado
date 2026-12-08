@@ -21,7 +21,7 @@ use { println, Stdout } from "core:cli";
 // `bias` is opaque at the call site, so the call survives to the pass with its
 // literal argument intact — folding `head_len` away would leave nothing to
 // hoist. It indexes `s` too: a body reading only the constant length lets
-// `param_spec` fold the whole literal into a clone.
+// `param_specialize` fold the whole literal into a clone.
 #[inline(never)]
 fn head_len(s: List<u8>, bias: i32) -> i32 {
     return s.len() + s[bias] as i32;

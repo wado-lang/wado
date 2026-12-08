@@ -24,13 +24,13 @@ type "functype//task_return_twice_traps_at_boundary.wado/$cm_export__run" = fn()
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(10)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(11)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(11)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$spec1$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(12)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(12)
 
-type "functype//core:rt/gc_array_to_memory$spec0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(13)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(13)
 
-type "functype//core:rt/gc_array_to_memory$spec1$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(14)
+type "functype//core:rt/gc_array_to_memory$specialized1$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(14)
 
 type "functype//wasi/task-return:run" = fn(i32);  // TypeId(15)
 
@@ -74,7 +74,7 @@ fn "task_return_twice_traps_at_boundary.wado/$cm_export__run"() {
     $sroa_$pattern_temp_0_0_13_14 = "task_return_twice_traps_at_boundary.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_14);
     builtin::array_copy<u8>(local.tee new_repr_20(builtin::array_new<u8>(10)), 0, $sroa_message_repr_59, 0, 9);
     builtin::array_set_u8(new_repr_20, 9, 10);
-    "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_1_14_15, new_repr_20);
     if ref.is_null(ref.null eq) == 0 {
@@ -92,7 +92,7 @@ fn "task_return_twice_traps_at_boundary.wado/$cm_export__run"() {
     $sroa_$pattern_temp_0_0_13_14 = "task_return_twice_traps_at_boundary.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_14);
     builtin::array_copy<u8>(local.tee new_repr_20(builtin::array_new<u8>(12)), 0, $sroa_message_repr_59, 0, 11);
     builtin::array_set_u8(new_repr_20, 11, 10);
-    "core:rt/cm_stream_write_raw_all_u8$spec1$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+    "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_1_14_15, new_repr_20);
     if ref.is_null(ref.null eq) == 0 {
@@ -110,13 +110,13 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(handle, data) {
+fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) {
     let taken: i32;
     let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
     let status: i32;
-    ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 10); "core:rt/gc_array_to_memory$spec0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 42949672960_i64);
+    ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 10); "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 42949672960_i64);
     taken = 0;
     block {
         l8: loop {
@@ -156,13 +156,13 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec0$sroa[data.repr]$dae[return]"(handle
     };
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8$spec1$sroa[data.repr]$dae[return]"(handle, data) {
+fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"(handle, data) {
     let taken: i32;
     let ptr_13: i32;
     let ptr_18: i32;
     let count_19: i32;
     let status: i32;
-    ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 12); "core:rt/gc_array_to_memory$spec1$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 51539607552_i64);
+    ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 12); "core:rt/gc_array_to_memory$specialized1$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 51539607552_i64);
     taken = 0;
     block {
         l15: loop {
@@ -202,7 +202,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$spec1$sroa[data.repr]$dae[return]"(handle
     };
 }
 
-fn "core:rt/gc_array_to_memory$spec0$dae[src_start,len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
     let i: i32;
     let v: v128;
     let w: i64;
@@ -245,7 +245,7 @@ fn "core:rt/gc_array_to_memory$spec0$dae[src_start,len]"(arr, ptr) {
     };
 }
 
-fn "core:rt/gc_array_to_memory$spec1$dae[src_start,len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$specialized1$dae[src_start,len]"(arr, ptr) {
     let i: i32;
     let v: v128;
     let w: i64;

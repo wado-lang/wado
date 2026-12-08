@@ -77,7 +77,7 @@ type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(29)
 
-type "functype//core:rt/gc_array_to_memory$spec0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(30)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(30)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(31)
 
@@ -138,7 +138,7 @@ fn "cm_option_of_own_param.wado/$cm_binding__wasi:demo/gfx@0.1.0#pick"(d, label,
     if ref.is_null(label) == 0 {
         $label_inner_0 = local.tee $local_11(ref.as_non_null(label)).used;
         $label_inner_1 = "mem/realloc"(0, 0, 1, $label_inner_0);
-        "core:rt/gc_array_to_memory$spec0$dae[src_start]"($local_11.repr, $label_inner_1, $label_inner_0);
+        "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_11.repr, $label_inner_1, $label_inner_0);
         $label_inner_0 = builtin::i32_wrap_i64(local.tee $local_12(builtin::i64_extend_i32_u($label_inner_1) | (builtin::i64_extend_i32_s($label_inner_0) << 32_i64)));
         $label_inner_1 = builtin::i32_wrap_i64($local_12 >> 32_i64);
     } else {
@@ -381,7 +381,7 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:rt/gc_array_to_memory$spec0$dae[src_start]"(arr, ptr, len) {
+fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
     let i: i32;
     let v: v128;
     let w: i64;

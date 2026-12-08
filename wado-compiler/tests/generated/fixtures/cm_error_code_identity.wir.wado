@@ -355,7 +355,7 @@ type "functype//cm_error_code_identity.wado/$cm_export__run" = fn();  // TypeId(
 
 type "functype//cm_error_code_identity.wado/$initialize_modules$cold0" = fn();  // TypeId(77)
 
-type "functype//cm_error_code_identity.wado/$cm_binding__wasi:sockets/ip-name-lookup@0.3.0#resolve-addresses$spec0" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:prelude/list.wado/List<wasi:sockets/types.wado/IpAddress>,wasi:sockets/ip_name_lookup.wado/ErrorCode>>";  // TypeId(78)
+type "functype//cm_error_code_identity.wado/$cm_binding__wasi:sockets/ip-name-lookup@0.3.0#resolve-addresses$specialized0" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:prelude/list.wado/List<wasi:sockets/types.wado/IpAddress>,wasi:sockets/ip_name_lookup.wado/ErrorCode>>";  // TypeId(78)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(79)
 
@@ -423,7 +423,7 @@ type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(110)
 
 type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>::wait$cold0$dae[self]" = fn(bool);  // TypeId(111)
 
-type "functype//core:rt/gc_array_to_memory$spec0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(112)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(112)
 
 type "functype//core:prelude/async.wado/core:prelude/async.wado/$tmpl$ac8fec2d6428d13b^core:prelude/reflect.wado/ReflectTemplate::tail" = fn(ref "core:prelude/async.wado//$tmpl$ac8fec2d6428d13b") -> ref "core:prelude/string.wado//StrSlice";  // TypeId(113)
 
@@ -507,9 +507,9 @@ type "functype//core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole
 
 type "functype//core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]" = fn(bool, ref null "core:prelude/format.wado//Formatter");  // TypeId(153)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(154)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$specialized0$dae[start]" = fn(ref Array<u8>, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(154)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$spec0$dae[index]" = fn(ref Array<u8>, i32) -> u8;  // TypeId(155)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$specialized0$dae[index]" = fn(ref Array<u8>, i32) -> u8;  // TypeId(155)
 
 type "functype//wasi/resource-drop:wasi:sockets/types.wado#TcpSocket" = fn(i32);  // TypeId(156)
 
@@ -586,7 +586,7 @@ fn "cm_error_code_identity.wado/run"() with TcpSocket, IpNameLookup {
         "cm_error_code_identity.wado/$initialize_modules$cold0"();
     };
     socket = "cm_error_code_identity.wado/$cm_binding__wasi:sockets/types@0.3.0#[static]tcp-socket.create"(0);
-    drop("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<core:prelude/list.wado/List<wasi:sockets/types.wado/IpAddress>,wasi:sockets/ip_name_lookup.wado/ErrorCode>>::wait"("cm_error_code_identity.wado/$cm_binding__wasi:sockets/ip-name-lookup@0.3.0#resolve-addresses$spec0"(global:cm_error_code_identity.wado::$const_obj_0)));
+    drop("core:prelude/async.wado/core:prelude/async.wado/AsyncCall<core:prelude/option.wado/Result<core:prelude/list.wado/List<wasi:sockets/types.wado/IpAddress>,wasi:sockets/ip_name_lookup.wado/ErrorCode>>::wait"("cm_error_code_identity.wado/$cm_binding__wasi:sockets/ip-name-lookup@0.3.0#resolve-addresses$specialized0"(global:cm_error_code_identity.wado::$const_obj_0)));
     if ref.is_null(socket) == 0 {
         if ref.test "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok"(socket) {
             if ref.is_null(local.tee $drop_v_2(ref.cast "core:prelude/option.wado//Result<wasi:sockets/types.wado/TcpSocket,wasi:sockets/types.wado/ErrorCode>::Ok"(socket).payload_0).backing) == 0 {
@@ -777,7 +777,7 @@ fn "cm_error_code_identity.wado/$initialize_modules$cold0"() {
     global:cm_error_code_identity.wado::$modules_initialized = 1;
 }
 
-fn "cm_error_code_identity.wado/$cm_binding__wasi:sockets/ip-name-lookup@0.3.0#resolve-addresses$spec0"(name) with IpNameLookup {
+fn "cm_error_code_identity.wado/$cm_binding__wasi:sockets/ip-name-lookup@0.3.0#resolve-addresses$specialized0"(name) with IpNameLookup {
     let $name_packed: i64;
     let $name_owned_0: i32;
     let $name_owned_1: i32;
@@ -785,7 +785,7 @@ fn "cm_error_code_identity.wado/$cm_binding__wasi:sockets/ip-name-lookup@0.3.0#r
     let $subtask: ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Subtask>";
     let ptr_12: i32;
     ptr_12 = "mem/realloc"(0, 0, 1, 11);
-    "core:rt/gc_array_to_memory$spec0$dae[src_start]"(name.repr, ptr_12, 11);
+    "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(name.repr, ptr_12, 11);
     $name_packed = builtin::i64_extend_i32_u(ptr_12) | 47244640256_i64;
     ptr_12 = "mem/realloc"(0, 0, 4, 20);
     $name_owned_0 = builtin::i32_wrap_i64($name_packed);
@@ -1353,7 +1353,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
     view = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(text.repr, text.used);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(f, block -> ref "core:prelude/string.wado//StrSlice" {
         $load_0 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end"(local.tee $load_3(view.repr), view.end, $load_0);
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]"($load_3, view.start, $load_0);
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$specialized0$dae[start]"($load_3, view.start, $load_0);
     });
 }
 
@@ -1361,7 +1361,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core
     if len == 0 {
         return 0;
     }
-    if (local.tee len("core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$spec0$dae[index]"(s.repr, s.start)) == 45) | (len == 43) {
+    if (local.tee len("core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$specialized0$dae[index]"(s.repr, s.start)) == 45) | (len == 43) {
         return 1;
     }
     return 0;
@@ -1436,7 +1436,7 @@ self.is_empty(): "), used: 46 }, s2: struct.new "core:prelude/string.wado//Strin
     unreachable;
 }
 
-fn "core:rt/gc_array_to_memory$spec0$dae[src_start]"(arr, ptr, len) {
+fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
     let i: i32;
     let v: v128;
     let w: i64;
@@ -2093,7 +2093,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
     if self.zero_pad {
         $mv_used_2 = "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]"(content, $load_7 - $load_6);
         $load_10 = self.buf;
-        other_16 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]"($load_5, $load_6, $mv_used_2);
+        other_16 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$specialized0$dae[start]"($load_5, $load_6, $mv_used_2);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"($load_10, other_16.repr, other_16.start, other_16.end);
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"($load_10, 48, $av_54);
         content = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked"(content.repr, $load_6, $mv_used_2, $load_7 - $load_6);
@@ -2137,7 +2137,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelud
     if self.zero_pad {
         $mv_used_2 = "core:prelude/format.wado/core:prelude/format.wado/leading_sign_byte_len<core:prelude/string.wado/StrSlice>$dae[at]"(view_2, $load_6 - $load_5);
         content = self.buf;
-        other_18 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]"($load_4, $load_5, $mv_used_2);
+        other_18 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$specialized0$dae[start]"($load_4, $load_5, $mv_used_2);
         "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_view"(content, other_18.repr, other_18.start, other_18.end);
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::write_char_n$sroa[self.buf]"(content, 48, $av_52);
         view_2 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked"(view_2.repr, $load_5, $mv_used_2, $load_6 - $load_5);
@@ -2358,11 +2358,11 @@ fn "core:prelude/primitive.wado/bool::fmt_into$sroa[self.value]"(self, f) {
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text);
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]"($mv$self$repr, $mv$self$start, end) {
+fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$specialized0$dae[start]"($mv$self$repr, $mv$self$start, end) {
     return struct.new "core:prelude/string.wado//StrSlice" { repr: $mv$self$repr, start: $mv$self$start, end: $mv$self$start + end };
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$spec0$dae[index]"($mv$self$repr, $mv$self$start) {
+fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::byte_at$unchecked$specialized0$dae[index]"($mv$self$repr, $mv$self$start) {
     return builtin::array_get_value<u8>($mv$self$repr, $mv$self$start);
 }
 

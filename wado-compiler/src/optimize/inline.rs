@@ -2127,7 +2127,7 @@ fn classify_callee(
         Basis::OverPayback
     } else if has_safepoint(body, type_table, cold, safepoint_calls, written) {
         let sole_and_loop_free = sites == 1 && !arena_query::block_contains_loop(body, body.root());
-        if sole_and_loop_free && func.is_closure_call() {
+        if sole_and_loop_free && func.is_closure_body() {
             Basis::SoleClosure
         } else {
             Basis::Safepoint { sole_and_loop_free }

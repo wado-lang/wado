@@ -311,7 +311,7 @@ Partial evaluation: constant arithmetic, compile-time calls, constant globals,
 and constant aggregates
 ([WEP: NIR Interpreter](./wep-2026-04-27-nir-interpreter.md)).
 
-#### `param_spec`
+#### `param_specialize`
 
 Specialize a callee on the constant arguments its callers pass, and on the
 constant fields of a struct they pass by reference.
@@ -664,7 +664,7 @@ Architectural work is tracked in
 - [ ] Sinking a pure definition into the branch that uses it.
 - [ ] Forwarding a local bound to a global read.
 - [ ] Devirtualizing effect dispatch.
-- [ ] Specializing in `param_spec` only where a constant decides a branch.
+- [ ] Specializing in `param_specialize` only where a constant decides a branch.
 - [ ] Compile-time evaluation through a `&mut` held in a struct field.
 - [ ] Argument promotion: passing a by-reference parameter's fields by value.
 - [ ] Factoring a conjunctive `if` chain into a decision tree.
@@ -681,7 +681,7 @@ Architectural work is tracked in
 - [ ] Dropping the code pointer from a closure no call reaches indirectly.
 - [ ] Merging functions that differ only in a constant, a type index or a
   callee, such as the `next_field<T>` of each derived `Deserialize` or the
-  clones `param_spec` makes on one constant.
+  clones `param_specialize` makes on one constant.
 
 ## Tried and Found Ineffective
 

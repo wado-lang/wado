@@ -257,7 +257,7 @@ pub fn translate(
             })
         }),
         sroa_param_clones: IndexSet::default(),
-        param_spec_clones: IndexSet::default(),
+        param_specialized_clones: IndexSet::default(),
         shallow_copy_clones: IndexSet::default(),
         lending_clones: IndexMap::default(),
         reshapes: IndexMap::default(),
@@ -2319,23 +2319,23 @@ impl FunctionTranslator<'_, '_> {
             );
         }
         if let TirExprKind::Local { index, name } = &expr.kind
-            && let Some(spec) = self.specialized_for_local(*index)
+            && let Some(specialized) = self.specialized_for_local(*index)
         {
-            return self.read_specialized_local(*index, name, spec, expr.type_id, expr.span);
+            return self.read_specialized_local(*index, name, specialized, expr.type_id, expr.span);
         }
         // `IndirectCall` whose callee resolves to a specialized
         // fn-param `Local` is dispatched directly to the functor's
         // `$call` method.
         if let TirExprKind::IndirectCall { callee, args } = &expr.kind
             && let TirExprKind::Local { index, name } = &callee.kind
-            && let Some(spec) = self.specialized_for_local(*index)
+            && let Some(specialized) = self.specialized_for_local(*index)
             && let Some(functor) = self
                 .base
                 .closure
                 .functor_infos
-                .get(spec.functor_id as usize)
+                .get(specialized.functor_id as usize)
         {
-            let nir_receiver = self.specialized_local(*index, name, spec, callee.span);
+            let nir_receiver = self.specialized_local(*index, name, specialized, callee.span);
             let call_method_borrow = functor.call_method.borrow();
             // `ArenaCallArg::is_mut` means "the callee may write the caller's
             // storage through this slot", which is a `&mut` parameter — the
@@ -2390,7 +2390,7 @@ impl FunctionTranslator<'_, '_> {
         &self,
         index: u32,
         name: &str,
-        spec: &closure::SpecializedLocal,
+        specialized: &closure::SpecializedLocal,
         span: Span,
     ) -> ExprId {
         self.alloc_expr(
@@ -2398,7 +2398,7 @@ impl FunctionTranslator<'_, '_> {
                 index,
                 name: name.to_string(),
             },
-            spec.functor_ref_type,
+            specialized.functor_ref_type,
             span,
         )
     }
@@ -2409,23 +2409,23 @@ impl FunctionTranslator<'_, '_> {
         &self,
         index: u32,
         name: &str,
-        spec: &closure::SpecializedLocal,
+        specialized: &closure::SpecializedLocal,
         site_type: tir::TypeId,
         span: Span,
     ) -> ExprId {
-        let functor = self.specialized_local(index, name, spec, span);
+        let functor = self.specialized_local(index, name, specialized, span);
         if !matches!(
             self.base.type_table.borrow().get(site_type),
             tir::ResolvedType::Function { .. }
         ) {
             return functor;
         }
-        let info = &self.base.closure.functor_infos[spec.functor_id as usize];
+        let info = &self.base.closure.functor_infos[specialized.functor_id as usize];
         assert_canonical_target(&self.base.type_table.borrow(), info, site_type);
         self.alloc_expr(
             ExprKind::ClosureToCanonical {
                 functor: functor.into(),
-                functor_id: spec.functor_id,
+                functor_id: specialized.functor_id,
                 target_fn_type: site_type,
                 closure_module: info.module_source.clone(),
             },
@@ -3079,9 +3079,13 @@ impl FunctionTranslator<'_, '_> {
             .map(|(i, cap)| {
                 let value = match cap.source {
                     CaptureSource::Local(index) => match self.specialized_for_local(index) {
-                        Some(spec) => {
-                            self.read_specialized_local(index, &cap.name, spec, cap.type_id, span)
-                        }
+                        Some(specialized) => self.read_specialized_local(
+                            index,
+                            &cap.name,
+                            specialized,
+                            cap.type_id,
+                            span,
+                        ),
                         None => self.read_local(index, &cap.name, cap.type_id, span),
                     },
                     CaptureSource::Capture(slot) => self.read_enclosing_capture(cap, slot, span),

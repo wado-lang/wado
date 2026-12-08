@@ -304,19 +304,16 @@ impl Backend for WebGpuBackend {
         arguments: &List<Any<WebGpuBackend>>,
         weights: &List<Any<WebGpuBackend>>,
     ) -> List<Any<WebGpuBackend>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let first = self.next_pass_slot();
         let mut state = Run::<WebGpuBackend>::new(&program.recorded, arguments, weights, &program.constants);
         let results = launched(self, &mut state, program, &program.plan);
-        let mut returned: List<i32> = [];
-        for let r of &results {
-            if let Some(d) = on_device(r) {
-                returned.push(d.slot);
-            }
-        }
-        let moved = self.ran_program(program.serial, &returned);
-        return results.into_iter().map(|r| match on_device(&r) {
+        let moved = self.ran_program(program.serial, &device_slots(&results));
+        let given: List<Any<WebGpuBackend>> = results.into_iter().map(|r| match on_device(&r) {
             Some(d) && moved.contains_key(d.slot) => at_slot(&r, moved[d.slot]),
             _ => r,
         }).collect();
+        self.released_after(first, &device_slots(&given));
+        return given;
     }
 
     fn pool(
@@ -1801,6 +1798,17 @@ fn on_device(value: &Any<WebGpuBackend>) -> Option<&DeviceTensor> {
 }
 
 /// `value`, a view on the device, of the buffer at `slot`.
+/// The slots of the buffers the values of `values` on the device are in.
+fn device_slots(values: &List<Any<WebGpuBackend>>) -> List<i32> {
+    let mut slots: List<i32> = [];
+    for let v of values {
+        if let Some(d) = on_device(v) {
+            slots.push(d.slot);
+        }
+    }
+    return slots;
+}
+
 fn at_slot(value: &Any<WebGpuBackend>, slot: i32) -> Any<WebGpuBackend> {
     return viewing(value, DeviceTensor { ..*on_device(value).unwrap(), slot });
 }

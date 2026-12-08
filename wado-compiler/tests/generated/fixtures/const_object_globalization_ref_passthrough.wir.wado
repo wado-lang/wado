@@ -31,9 +31,9 @@ type "functype//const_object_globalization_ref_passthrough.wado/run" = fn();  //
 
 type "functype//const_object_globalization_ref_passthrough.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//const_object_globalization_ref_passthrough.wado/relay$spec0" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> i32;  // TypeId(13)
+type "functype//const_object_globalization_ref_passthrough.wado/relay$specialized0" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String") -> i32;  // TypeId(13)
 
-type "functype//const_object_globalization_ref_passthrough.wado/total$spec0$sroa[s.repr]" = fn(ref Array<u8>) -> i32;  // TypeId(14)
+type "functype//const_object_globalization_ref_passthrough.wado/total$specialized0$sroa[s.repr]" = fn(ref Array<u8>) -> i32;  // TypeId(14)
 
 type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(15)
 
@@ -76,7 +76,7 @@ global global:const_object_globalization_ref_passthrough.wado::$const_obj_0: ref
 global global:const_object_globalization_ref_passthrough.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(32);
 
 fn "const_object_globalization_ref_passthrough.wado/emit"(out) {
-    return "const_object_globalization_ref_passthrough.wado/relay$spec0"(global:const_object_globalization_ref_passthrough.wado::$const_obj_0, out);
+    return "const_object_globalization_ref_passthrough.wado/relay$specialized0"(global:const_object_globalization_ref_passthrough.wado::$const_obj_0, out);
 }
 
 fn "const_object_globalization_ref_passthrough.wado/run"() with Stdout {
@@ -186,7 +186,7 @@ fn "const_object_globalization_ref_passthrough.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
-fn "const_object_globalization_ref_passthrough.wado/relay$spec0"(s, out) {
+fn "const_object_globalization_ref_passthrough.wado/relay$specialized0"(s, out) {
     let $load_5: ref Array<u8>;
     let new_used: i32;
     let start_15: i32;
@@ -197,10 +197,10 @@ fn "const_object_globalization_ref_passthrough.wado/relay$spec0"(s, out) {
     start_15 = out.used;
     out.used = new_used;
     builtin::array_copy<u8>(out.repr, start_15, local.tee $load_5(s.repr), 0, 10);
-    return "const_object_globalization_ref_passthrough.wado/total$spec0$sroa[s.repr]"($load_5);
+    return "const_object_globalization_ref_passthrough.wado/total$specialized0$sroa[s.repr]"($load_5);
 }
 
-fn "const_object_globalization_ref_passthrough.wado/total$spec0$sroa[s.repr]"(s) {
+fn "const_object_globalization_ref_passthrough.wado/total$specialized0$sroa[s.repr]"(s) {
     let sum: i32;
     let i: i32;
     sum = 0;

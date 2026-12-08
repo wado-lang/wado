@@ -129,7 +129,7 @@ What wasm-opt removes, as open codegen targets:
   copies of the outlined `$cold0` bounds-check path of `List<T>::index_value`
   and `index_assign`, one per element type, and `i32`'s `Display::fmt` equals
   its `Inspect::inspect`. `--duplicate-function-elimination` saves 4,722 bytes
-  there. Two `param_spec` clones whose bindings differ can fold to one body
+  there. Two `param_specialize` clones whose bindings differ can fold to one body
   (`fmt_float_special$spec0` and `$spec1` in json_twitter).
 - [x] Empty functions: a module whose globals all become constants keeps an
   empty `$initialize_module`. `wir_optimize/empty_work.rs` removes the calls
