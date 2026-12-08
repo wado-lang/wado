@@ -856,11 +856,15 @@ theorem decompress_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input da
     unfold clampMax; omega) hF
   refine decompress_of input data hr .Gzip (gzWhole data) _ mx F (5824 * (gzTail data).1) (gzTail data).2 hmx hmem
     (Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF) (decompress_gzip data) (gzWhole_peak data)
-    (fun h0 => ⟨fun r hW => ?_, fun p mem => ?_⟩) (fun p fr _ hp32 hroom => ?_)
+    (fun h0 => ⟨fun r hW => ?_, fun mem ⟨bins, fr, hh, _⟩ => ?_⟩) (fun p fr _ hp32 hroom => ?_)
   · rcases hg : gzipAt data 0 with e | r0 <;> simp only [gzWhole, hg, bind, Except.bind] at hW
     · cases hW
     · exact gzipAt_past data 0 (fun i _ => by omega) r0 hg
-  · obtain ⟨res, _, hrun, rfl, hres⟩ := parse_header_ok F hr 0 (by omega) hd (by omega) mem mem rfl
+  · suffices h : ∃ e, «core:zlib/decode_at» (sliceOf input) (linAt 0 0) 0 .Gzip (newOut (clampMax mx)) mem F =
+        .ok ((.Err e, newOut (clampMax mx)), mem) by
+      obtain ⟨e, h⟩ := h
+      exact ⟨_, mem, h, e, rfl, _, bins, fr, hh⟩
+    obtain ⟨res, _, hrun, rfl, hres⟩ := parse_header_ok F hr 0 (by omega) hd (by omega) mem mem rfl
     simp only [«core:zlib/decode_at», «core:zlib/gzip_member_at», bind_assoc]
     rw [show (0 : Int32) = Int32.ofNat 0 from rfl, TranslatedAllocator.bind_ok _ _ _ _ _ _ hrun]
     rcases res with ⟨h, q⟩ | e

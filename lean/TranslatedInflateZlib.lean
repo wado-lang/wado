@@ -553,18 +553,19 @@ theorem first_alloc (n F : Nat) (hn : n < 2 ^ 31) (hF : 33 < F) (hroom : 152 + w
     ∃ p mem1 bs bins fr, Builtin.realloc «core:allocator/freelist_realloc» (Int32.ofNat 0) (Int32.ofNat 0)
         (Int32.ofNat 16) (Int32.ofNat n) default F = .ok (Wado.cast (UInt32.ofNat p), mem1) ∧
       Heap bs bins fr mem1 ∧ fr ≤ 152 + wide n ∧ Owns mem1 p n ∧ p + n < 2 ^ 32 ∧ p + n ≤ mem1.bytes.size ∧
-      p + n ≤ mem1.written.size ∧ (0 < n → (p, n) ∈ mem1.blocks ∧ p ≠ 0) := by
+      p + n ≤ mem1.written.size ∧ (0 < n → (p, n) ∈ mem1.blocks ∧ p ≠ 0) ∧ (n = 0 → p = 0 ∧ bs = []) := by
   rw [realloc_first]
   by_cases hn0 : n = 0
   · subst hn0
     refine ⟨0, started, [], fun _ => [], 152, realloc_null_ok started F started_heap _ _, started_heap, by omega,
-      Or.inr ⟨rfl, rfl⟩, by decide, Nat.zero_le _, Nat.zero_le _, fun h => absurd h (Nat.lt_irrefl _)⟩
+      Or.inr ⟨rfl, rfl⟩, by decide, Nat.zero_le _, Nat.zero_le _, fun h => absurd h (Nat.lt_irrefl _),
+      fun _ => ⟨rfl, rfl⟩⟩
   · obtain ⟨mem1, p, bs, bins, fr, hr, hh, hfr, hbl, hpb, -, -, -, -, -, -⟩ :=
       realloc_alloc_ok started F n started_heap _ _ (by omega) hn (by simp; omega) hroom
     have hin : (p, n) ∈ mem1.blocks := by rw [hbl]; exact List.mem_cons_self
     have hb := hh.block hin
     exact ⟨p, mem1, bs, bins, fr, hr, hh, hfr, Or.inl hin, hb.2.2.2, hb.2.2.1, by rw [hh.hwsz]; exact hb.2.2.1,
-      fun _ => ⟨hin, by omega⟩⟩
+      fun _ => ⟨hin, by omega⟩, fun h => absurd h hn0⟩
 
 /-- Dropping the output's block and the input's, or the input's alone,
 returns. -/
@@ -678,8 +679,9 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
       | .error e => .error e)
     (hL : ∀ r, W = .ok r → r.1.size ≤ L)
     (hempty : data.size = 0 → (∀ r, W ≠ .ok r) ∧
-      ∀ p mem, ∃ e, «core:zlib/decode_at» (sliceOf input) (linAt p 0) 0 fmt (newOut (clampMax mx)) mem F =
-        .ok ((.Err e, newOut (clampMax mx)), mem))
+      Reaches F («core:zlib/decode_at» (sliceOf input) (linAt 0 0) 0 fmt (newOut (clampMax mx)))
+        (fun m => ∃ bins fr, Heap [] bins fr m ∧ fr + wide 5800 < 2 ^ 32)
+        (fun r m => ∃ e, r = (.Err e, newOut (clampMax mx)) ∧ ∃ bs bins fr, Heap bs bins fr m))
     (hreach : ∀ p fr, 0 < data.size → p + data.size < 2 ^ 32 →
       fr + K + wide 5800 + 8 * (min (clampMax mx) L + 273) + 1024 < 2 ^ 32 →
       Reaches F («core:zlib/decode_at» (sliceOf input) (linAt p data.size) 0 fmt (newOut (clampMax mx)))
@@ -694,7 +696,7 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
   have h30 := hr.h30
   have hcm : clampMax mx ≤ mx ∧ clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
   have hw : wide data.size ≤ data.size + 31 := by unfold wide; omega
-  obtain ⟨p, mem1, bs1, bins1, fr1, hR, hH1, hfr1, hown1, hp32, hpb, hpw, hpos⟩ :=
+  obtain ⟨p, mem1, bs1, bins1, fr1, hR, hH1, hfr1, hown1, hp32, hpb, hpw, hpos, hzero⟩ :=
     first_alloc data.size F (by omega) (by omega) (by omega)
   obtain ⟨mem2, hob, hhold, htch, -, -⟩ :=
     of_bytes_ok input data hr.hu hr.hd hr.hsz hr.h30 default mem1 p F hR hp32 hpb hpw (by omega)
@@ -718,14 +720,16 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
   have hown2 : Owns mem2 p data.size := by unfold Owns; rw [htch.2.2.1]; exact hown1
   by_cases hn0 : data.size = 0
   · obtain ⟨hRe, hsh⟩ := hempty hn0
-    obtain ⟨e, he⟩ := hsh p mem2
-    rw [show linAt p data.size = linAt p 0 by rw [hn0], bind_ok _ _ _ _ _ _ he]
+    obtain ⟨rfl, rfl⟩ := hzero hn0
+    obtain ⟨_, mem3, he, e, rfl, bs3, bins3, fr3, hH3⟩ :=
+      hsh mem2 ⟨bins1, fr1, hH2, by rw [hn0] at hfr1; unfold wide at hfr1 ⊢; omega⟩
+    rw [show linAt 0 data.size = linAt 0 0 by rw [hn0], bind_ok _ _ _ _ _ _ he]
     simp only [show (newOut (clampMax mx)).«$moved» = false from rfl,
       show (newOut (clampMax mx)).bytes.«$moved» = false from rfl,
       show (newOut (clampMax mx)).bytes.block.«$moved» = false from rfl,
       Bool.not_false, ↓reduceIte]
-    obtain ⟨⟨m', hm'⟩, -⟩ := drops (.Err e : ListRes) mem2 F 0 0 p 0 hH2 (Or.inr ⟨rfl, rfl⟩)
-      (hn0 ▸ hown2) (fun h => Nat.pos_iff_ne_zero.mp (hH2.block h).1)
+    obtain ⟨⟨m', hm'⟩, -⟩ := drops (.Err e : ListRes) mem3 F 0 0 0 0 hH3 (Or.inr ⟨rfl, rfl⟩)
+      (Or.inr ⟨rfl, rfl⟩) (fun h => absurd (hH3.block h).1 (Nat.lt_irrefl 0))
     refine ⟨_, m', hm', ?_⟩
     rw [hS]
     rcases hz : W with e | ⟨out, t⟩
@@ -845,7 +849,7 @@ theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     hF (decompress_zlib data) (fun ⟨out, t⟩ hz => by
       show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _)
     (fun h0 => ⟨fun r hz => by have := zlibAt_bounds data r.1 r.2 hz; omega,
-      fun p mem => ⟨_, hshort _ _ mem (by omega)⟩⟩)
+      fun m ⟨bins, fr, hh, _⟩ => ⟨_, m, hshort _ _ m (by omega), _, rfl, _, bins, fr, hh⟩⟩)
     (fun p fr _ hp32 hroom => ?_)
   rw [Nat.add_zero] at hroom
   by_cases h6 : data.size < 6

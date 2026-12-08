@@ -133,6 +133,7 @@ the RFCs are the standard instead:
 - `TranslatedGzip.lean` runs `gzip_parse_header`, then `gzip_member_at`, the
   gzip header and trailer around `inflate_raw_ex`, and `decompress` of one
   gzip member.
+- `TranslatedInflateRaw.lean` runs `decompress` of a raw DEFLATE stream.
 
 ### Running
 
@@ -443,8 +444,13 @@ stops matching them.
   is an instance of `decompress_of`, which takes the spec's result before the
   check for trailing data and what `decode_at` and the loop over the members
   after it reach for it (`Cont`). The proofs use only Lean's standard axioms.
+- `TranslatedInflateRaw.decompress_raw_eq`: `decompress_eq` for a raw DEFLATE
+  stream, against `Zlib.decompress .raw`, with `peakOf (rawAt data 0) data` in
+  place of `peak data`. On an empty input `inflate_raw_ex` takes the table
+  block before it fails, so `decompress_of` lets `decode_at` there change the
+  heap (`raw_empty`).
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
-  number of members, against `Zlib.decompress .gzip`, as the other instance of
+  number of members, against `Zlib.decompress .gzip`, as another instance of
   `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
   `2^31 + data.size * 8`, and room for 5824 more bytes of heap for each
   member after the first that `gzTail` counts
@@ -583,6 +589,9 @@ the Lean decoder by a factor of three.
   - [x] The whole `decompress`, from a fresh instance: `decompress_eq`
 - [x] Prove the translated `decompress` of a gzip input equals
   `Zlib.decompress .gzip` (`decompress_gzip_eq`), every member included
+- [x] Prove the translated `decompress` of a raw stream equals
+  `Zlib.decompress .raw` (`decompress_raw_eq`)
+- [ ] Prove the translated `decode` equals `Zlib.decode` for each format
 - [ ] Prove the allocator reuses a member's freed blocks for the next, so
   `decompress_gzip_eq` needs no heap per member
 - [x] Lift the bound on `max_output` to `i32::MAX`, which `inflate` passes

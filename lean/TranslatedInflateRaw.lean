@@ -1,0 +1,142 @@
+import TranslatedInflateZlib
+
+/-!
+# `decompress` of a raw DEFLATE stream
+
+`decode_at` reads a raw stream with `inflate_raw_ex` alone, so `decompress`
+returns what `Zlib.decompress .raw` does.
+-/
+
+open Wado Translated Zlib TranslatedInflateZlib TranslatedInflateBits TranslatedInflateCodes TranslatedAllocator
+  TranslatedInflateBlocks
+
+namespace TranslatedInflateRaw
+
+/-- On an empty input `inflate_raw_ex` fails reading the first block's header,
+once it has dropped the table block it took. -/
+theorem raw_empty (input : Input) (o : Output) {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
+    (hpi : input.block.ptr = Int32.ofNat 0) (h : Heap [] bins fr mem) (hF : 2 ^ 16 < F)
+    (hroom : fr + wide 5800 < 2 ^ 32) :
+    ∃ e mem' bs' bins' fr', «core:zlib/inflate_raw_ex» input (Int32.ofNat 0) (Int32.ofNat 0) o mem F =
+      .ok ((.Err e, { o with start := o.len }), mem') ∧ Heap bs' bins' fr' mem' := by
+  obtain ⟨mem1, Q, bs1, bins1, fr1, hnew, hh1, -, hbl, -⟩ := TranslatedInflateNew.new_ok mem F (Int32.ofNat 0)
+    (Int32.ofNat 0 + Int32.ofNat 0) h (by simp; omega) (by omega) hroom
+  obtain ⟨mem2, bs2, bins2, hfree, hh2, -⟩ :=
+    realloc_free_ok mem1 F Q 5800 hh1 (by rw [hbl]; exact List.mem_cons_self) (Int32.ofNat 5800) 16
+  refine ⟨.InvalidDeflateData, mem2, bs2, bins2, fr1, ?_, hh2⟩
+  rw [raw_eq, bind_ok _ _ _ _ _ _ hnew]
+  let st := TranslatedInflateNew.newState (Int32.ofNat 0) (Int32.ofNat 0 + Int32.ofNat 0) Q
+  have hy := need_bits_checked_yields st .empty input 0 0 0 3 F hpi ⟨by decide, rfl, Nat.le_refl _, by decide⟩
+    (by simp only [st, TranslatedInflateNew.newState, i32_add]; rfl) (by decide) (by omega) mem1
+    ⟨Nat.zero_le _, by decide, fun k _ hk => absurd hk (Nat.not_lt_zero _)⟩
+  rw [← show st = seek st .empty (0 * 8) 0 from newState_seek _ 0 _ Q] at hy
+  have hdone : Runs F (rawBody input ({ o with start := o.len }, st, default))
+      (.done 1 ({ o with start := o.len },
+        { seek st .empty 0 0 with codes := { (default : «core:linear/LinearArray<i32>») with «$moved» := true } },
+        .Err .InvalidDeflateData)) (fun m => m = mem1) (fun m => m = mem2) := by
+    rintro m rfl
+    refine ⟨mem2, ?_, rfl⟩
+    simp only [rawBody]
+    rw [show (3 : Int32) = Int32.ofNat 3 from rfl, bind_ok _ _ _ _ _ _ hy]
+    simp only [show ¬ (0 + 3 ≤ ByteArray.empty.size * 8) by decide, ↓reduceIte, seek_moved, seek_codes, st,
+      TranslatedInflateNew.newState, codesAt_moved, codesAt_block_moved, Bool.not_false]
+    simp only [«core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop», «core:linear/ALIGN»,
+      TranslatedInflateNew.codesAt]
+    simp only [bind, StateT.bind, ReaderT.bind, Except.bind, pure, StateT.pure, ReaderT.pure, Except.pure, hfree]
+    rfl
+  obtain ⟨_, hl, rfl⟩ := loop_runs _ (rawBody input) (fun _ => _) (fun _ m => m = mem1) (fun m => m = mem2) 0 F 1 _
+    rfl (by omega) (fun _ h => absurd h (Nat.not_lt_zero _)) hdone mem1 rfl
+  rw [bind_ok _ _ _ _ _ _ hl]
+  simp only [show ((1 : Nat) == 1) = true from rfl, ↓reduceIte]
+  rfl
+
+/-! ## The spec's raw stream -/
+
+theorem rawAt_run (data : ByteArray) :
+    rawAt data 0 = (do
+      let ((), st) ← blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨0 * 8, .empty⟩
+      return (st.out, (st.pos + 7) / 8)) := by
+  simp only [rawAt, inflateAt, ReaderT.run, StateT.run, bind, Except.bind, pure, Except.pure]
+  rcases blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨0 * 8, .empty⟩ with e | ⟨⟨⟩, st⟩ <;> rfl
+
+theorem rawAt_blocks (data : ByteArray) (r : ByteArray × Nat) (hz : rawAt data 0 = .ok r) :
+    ∃ st, blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨0 * 8, .empty⟩ = .ok ((), st) ∧ st.out = r.1 := by
+  rw [rawAt_run] at hz
+  rcases hR : blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨0 * 8, .empty⟩ with err | ⟨⟨⟩, st⟩
+  · rw [hR] at hz; cases hz
+  · rw [hR] at hz; cases hz; exact ⟨st, rfl, rfl⟩
+
+theorem decompress_raw (data : ByteArray) :
+    Zlib.decompress .raw data = match rawAt data 0 with
+      | .ok (out, t) => if t != data.size then .error .trailingData else .ok out
+      | .error e => .error e := by
+  simp only [Zlib.decompress, decodeAt, bind, Except.bind, show (Format.raw == Format.gzip) = false from rfl,
+    Bool.false_eq_true, ↓reduceIte]
+  rcases rawAt data 0 with e | ⟨out, t⟩
+  · rfl
+  · by_cases h : t = data.size
+    · simp [h, pure, Except.pure]
+    · simp [h, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+
+/-! ## `decompress` -/
+
+/-- `decompress` of a raw DEFLATE stream, run from a fresh instance after
+`init`, returns what `Zlib.decompress .raw` does, an output past `max` as
+`OutputExceedsMax`, and an error where the spec errs. -/
+theorem decompress_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
+    (hmem : data.size + 8 * min mx (peakOf (rawAt data 0) data) + 2 ^ 16 < 2 ^ 32)
+    (hF : 2 ^ 30 + data.size * 8 < F) :
+    ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input .Raw
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
+      match Zlib.decompress .raw data with
+      | .ok out => r = if out.size ≤ mx then .Ok { repr := out.data, used := Int32.ofNat out.size }
+          else .Err .OutputExceedsMax
+      | .error _ => ∃ e, r = .Err e := by
+  have h30 := hr.h30
+  have hcm : clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
+  -- `omega` exceeds the recursion depth on these two.
+  have hF1 : 2 ^ 27 + 33 < F := Nat.lt_of_le_of_lt (show 2 ^ 27 + 33 ≤ 2 ^ 30 + data.size * 8 by omega) hF
+  have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 30 + data.size * 8 by omega) hF
+  have hlen : ∀ p n, «core:linear/core:linear/LinearArray<u8>::len» (linAt p n) = pure (Int32.ofNat n) :=
+    fun _ _ => rfl
+  refine decompress_of input data hr .Raw (rawAt data 0) _ mx F 0 (peakOf (rawAt data 0) data) hmx
+    (by rw [Nat.add_zero]; exact hmem) hF (decompress_raw data)
+    (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _)
+    (fun h0 => ⟨fun r hz => ?_, fun m ⟨bins, fr, hh, hroom⟩ => ?_⟩) (fun p fr _ hp32 hroom => ?_)
+  · obtain ⟨e, he⟩ := blocks_short data 32768 (0 * 8) (data.size * 8) .empty (by omega)
+    rw [rawAt_run, he] at hz
+    cases hz
+  · obtain ⟨e, m', bs', bins', fr', he, hh'⟩ := raw_empty (linAt 0 0) (newOut (clampMax mx)) m F rfl hh
+      (by omega) hroom
+    refine ⟨_, m', ?_, e, rfl, bs', bins', fr', hh'⟩
+    simp only [«core:zlib/decode_at», hlen, pure_bind]
+    rw [show (0 : Int32) = Int32.ofNat 0 from rfl, i32_sub _ _ (Nat.le_refl _), bind_ok _ _ _ _ _ _ he]
+    rfl
+  · rw [Nat.add_zero] at hroom
+    have hc := capOk_peak data 0 (rawAt_blocks data)
+    rw [Nat.zero_add] at hc
+    have hraw := raw_runs (linAt p data.size) data p data.size 0 (newOut (clampMax mx)) (newOut (clampMax mx)).bytes
+      fr 0 (clampMax mx) (peakOf (rawAt data 0) data) 32768 F 0 .empty rfl rfl (Nat.le_refl _) hp32 (by omega)
+      (Nat.zero_le _) rfl rfl ⟨rfl, Nat.le_refl _, rfl, rfl, by decide, hcm⟩ (Nat.zero_le _) rfl
+      (Nat.lt_of_le_of_lt (by omega) hroom) hroom hF1 hF2 hc
+    simp only [«core:zlib/decode_at», hlen, pure_bind]
+    rw [show (0 : Int32) = Int32.ofNat 0 from rfl, i32_sub _ _ (Nat.zero_le _)]
+    refine Reaches.bind hraw ?_
+    rintro ⟨r, o2⟩
+    rcases r with k | e
+    · rintro m ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO⟩
+      refine ⟨_, m, rfl, _, m, loop_exits (H := fun _ => True) _ _ (fun _ => _) 0 F _ rfl (by omega)
+        (fun _ h => absurd h (Nat.not_lt_zero _)) (fun _ _ => rfl) m trivial, rfl, out, (pos + 7) / 8, _,
+        by rw [rawAt_run, hR]; rfl, by dsimp only; rw [i32_add, Nat.sub_zero, Nat.zero_add], by omega, by omega,
+        by simp only [TranslatedInflateGrow.outWith, Nat.zero_add], hO⟩
+    · rintro m ⟨hE, bytes, out, rfl, hO⟩
+      refine ⟨_, m, rfl, fun r hzr => ?_, _, out, hO⟩
+      obtain ⟨st, hst, heq⟩ := rawAt_blocks data r hzr
+      rw [hst] at hE
+      obtain ⟨hlt, rfl⟩ := hE
+      exact ⟨by rw [← heq]; simpa using hlt, rfl⟩
+
+/-- info: 'TranslatedInflateRaw.decompress_raw_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms decompress_raw_eq
+
+end TranslatedInflateRaw
