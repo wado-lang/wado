@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796685814301,
+  "lastUpdate": 1796693629430,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -88937,6 +88937,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/beb0d3a5eae9502b7fe0b0ce85f129307d22b01b"
         },
         "date": 1796685813556,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27551,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c0dd0957270ba2cc9b722a8fc8d5526c1121c58d",
+          "message": "Merge pull request #2941 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove decompress_eq up to the default max_output of i32::MAX",
+          "timestamp": "2026-12-08T10:15:13+09:00",
+          "tree_id": "d94f51202f17465bb8443bbfbddeb63a7d67af11",
+          "url": "https://github.com/wado-lang/wado/commit/c0dd0957270ba2cc9b722a8fc8d5526c1121c58d"
+        },
+        "date": 1796693628513,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
