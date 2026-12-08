@@ -24,10 +24,15 @@ step 4 is posted.
    not a source. A finding without a quote is reported as unverified.
 3. Verdict. Act on a finding where it gains something on a path a caller
    reaches, or where the code breaks a project rule, cited. Skip any other,
-   with the reason. Who introduced the defect does not enter into it.
-4. Classes. Group what survives by what admits it. For each class, post the
-   findings in it, what admits it, and the one change that closes it. This is
-   the plan, not a request: then start.
+   with the reason. Who introduced the defect does not enter into it. A finding
+   is weighed against the guarantee it tests, not the site it names. Where
+   keeping the guarantee costs more than it is worth, narrowing it is a design
+   decision for the user.
+4. Classes. State each class as a rule the code must obey, then find every
+   place the rule governs: the findings are a sample of it, not its extent. For
+   each class, post the rule, the places, and the one change that closes it,
+   made where the rule can be broken, so that no caller can break it again.
+   This is the plan, not a request: then start.
 5. Fix. Change what admits each class, not the sites named. A fix is itself
    unreviewed: check what it breaks before committing it.
 6. Commit, invoke `/distill`, test.
@@ -35,6 +40,9 @@ step 4 is posted.
    user the same account, skips included.
 
 ## Repeats
+
+A first finding in a unit already calls for this: write the guarantee and its
+conditions then, not after the second.
 
 A finding that returns to a unit already answered means one of two things.
 
