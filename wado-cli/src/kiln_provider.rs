@@ -1153,9 +1153,9 @@ impl CliGeneratorProvider {
 
 impl CliGeneratorProvider {
     /// Run-cache key. A run can span projects: a spec means what the project's
-    /// manifest and lock say, so its key carries the root. A local generator
-    /// compiles from its own file alone, so every project reaching that file
-    /// shares one key.
+    /// manifest and lock say, so its key carries the root. A local generator's
+    /// dependencies are acquired through the consumer's lock, so its key
+    /// carries that lock: two projects reaching one file may pin them apart.
     fn run_key(&self, module: &GeneratorModule) -> String {
         match module {
             GeneratorModule::Spec(spec) => format!(
@@ -1164,7 +1164,14 @@ impl CliGeneratorProvider {
                 spec.identity()
             ),
             GeneratorModule::LocalPath(path) => {
-                format!("path:{}", self.resolve_path(path.as_str()).display())
+                let lock = self
+                    .kiln_run
+                    .as_ref()
+                    .map(|kiln| (kiln.lock.dir().map(Path::to_path_buf), kiln.lock.graph()));
+                format!(
+                    "{lock:?}\u{1}path:{}",
+                    self.resolve_path(path.as_str()).display()
+                )
             }
         }
     }

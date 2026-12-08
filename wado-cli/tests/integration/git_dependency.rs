@@ -1357,6 +1357,54 @@ export fn generate(req: Request) -> Result<Response, Error> {{
     )
 }
 
+/// One run over two packages whose locks pin a path generator's git dependency
+/// at different commits runs the generator as each lock pins it.
+#[test]
+fn a_path_generator_runs_as_each_consumer_s_lock_pins_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from the first commit");
+    write_package(
+        &root.join("mid"),
+        "mid",
+        &format!(
+            "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
+        ),
+        "generator.wado",
+        &greeting_generator("use { hello } from \"lib:greet\";"),
+    );
+    let consumer = |name: &str, says: &str| {
+        let app = root.join("apps").join(name);
+        write_package(
+            &app,
+            name,
+            "",
+            "greeting_test.wado",
+            &format!(
+                "use {{ greeting }} from \"./schema.idl\" \
+                 with {{ generator: {{ module: \"../../../mid/src/generator.wado\" }} }};\n\
+                 test {{ assert greeting() == \"{says}\"; }}\n"
+            ),
+        );
+        fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+        wado_in(&app)
+            .env("WADO_ROOT", root.join("wado-cache"))
+            .arg("test")
+            .assert()
+            .success();
+    };
+    consumer("one", "hello from the first commit");
+    commit_greeting(&root.join("greet"), "hello from the second commit");
+    consumer("two", "hello from the second commit");
+
+    wado_in(&root.join("apps"))
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .arg("test")
+        .assert()
+        .success();
+}
+
 /// A package `app` under `root`, its manifest ending in `tables`, printing the
 /// `greeting` the generator `generator` (the clause's fields) makes; its
 /// directory.
