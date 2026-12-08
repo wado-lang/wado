@@ -1,0 +1,36 @@
+// The arguments bind ahead of the defaults, in call order, so a `&mut xs[i]`
+// selects its element before a default that writes `i` runs, whether the
+// element is held for the call and stored back or borrowed in place.
+
+use { log_stdout } from "core:cli";
+
+struct P {
+    v: i32,
+}
+
+fn bump(i: &mut i32) -> i32 {
+    *i += 1;
+    return 0;
+}
+
+fn set_held(slot: &mut i32, idx: &mut i32, _n: i32 = bump(idx)) {
+    *slot = 9;
+}
+
+fn set_in_place(slot: &mut P, idx: &mut i32, _n: i32 = bump(idx)) {
+    slot.v = 9;
+}
+
+export fn run() {
+    let mut xs: List<i32> = [0, 0];
+    let mut i = 0;
+    set_held(&mut xs[i], &mut i);
+    log_stdout(`held ${xs[0]} ${xs[1]} ${i}`);
+    let mut ps: List<P> = [P { v: 0 }, P { v: 0 }];
+    let mut j = 0;
+    set_in_place(&mut ps[j], &mut j);
+    log_stdout(`in place ${ps[0].v} ${ps[1].v} ${j}`);
+}
+
+__DATA__
+{"stdout": "held 9 0 1\nin place 9 0 1\n"}

@@ -548,19 +548,19 @@ The guarantee: what a sugar expands to owns, moves and drops each affine value
 as the source does, so a binding reify makes owns nothing of its own. It rests
 on these:
 
-- A binding of a value the source takes holds it: a temporary the source
-  evaluated, a value it moves out of a place, or a field or payload taken out
-  of either, under any cast, which keeps the ownership of what it casts. It
-  drops as that temporary
-  does: when its statement ends, in the reverse of the order the temporaries
-  began holding, or when the `let`'s scope ends where a `let` keeps it
-  borrowed. A read of it in a position that consumes moves it out.
-- A binding of anything else reads what owns the value: a place, or what an
-  index, a dereference or a cast reads through. That owner keeps the value,
-  and drop elaboration does not take it.
+- A binding of a read of a variable or of a referent (a dereference, an
+  index's element), or of a field, payload or cast of one, reads what owns the
+  value. That owner keeps it, and drop elaboration does not take it.
+- A binding of any other value holds it: a temporary, a value moved out of a
+  place, a widening, or a field, payload or cast of one of these. It drops as
+  a temporary does: when its statement ends, in the reverse of the order the
+  temporaries began holding, or when the `let`'s scope ends where a `let`
+  keeps it borrowed. A read of it in a position that consumes moves it out.
 - A default naming a parameter reads the value the call supplied, before the
   call takes it: the arguments and the defaults bind ahead of the call, in call
-  order, and the call moves what they bound. A default is evaluated as a
+  order, and the call moves what they bound. A `&mut xs[i]` that holds its
+  element for the call reads `i` and the element in its own place in that
+  order. A default is evaluated as a
   position of its stated type is, so one naming a `&mut` reborrows it, and as
   a statement of its own, so the move check refuses in it what it refuses in a
   body. A default that moves a parameter, or leaves a `&mut` parameter a
@@ -572,8 +572,10 @@ on these:
   spec-literals), a template's holes (spec-literals), and an index swap
   (spec-standard-traits).
 
-Reify marks each binding it makes (`ExprMarks::operand`), so drop
-elaboration tells it from a binding the source wrote.
+Reify marks each binding it makes of an operand (`ExprMarks::operand`), so
+drop elaboration tells it from a binding the source wrote. A mutable binding
+reify makes (`bind_mut`: a loop's index, or the element an indexed compound
+assignment holds until it stores it back) is no operand and carries no mark.
 
 Reify reads no ownership mode. `assert` is the one sugar whose expansion
 depends on one: it binds an affine operand unless the condition takes it. Reify

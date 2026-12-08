@@ -8085,6 +8085,14 @@ impl<'a> Reify<'a> {
                                         arg.expr.span,
                                     );
                                     let value = std::mem::replace(&mut arg.expr, unbound);
+                                    // A `&mut xs[i]` held for the call reads its key and
+                                    // element here, in call order, not after the defaults.
+                                    if let Some(temp) = scoped_temp(&value)
+                                        && let Some(element) =
+                                            this.scoped_elements.iter_mut().find(|e| e.temp == temp)
+                                    {
+                                        prelude.append(&mut element.prefix);
+                                    }
                                     arg.expr = if name == RECEIVER {
                                         this.bind_receiver_ahead(ctx, value, &mut prelude)
                                     } else if is_mut_ref(&value)
