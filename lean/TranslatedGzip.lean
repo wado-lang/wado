@@ -830,10 +830,13 @@ theorem member_step (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (p mx L
       | (refine ⟨_, _, (d _).2.choose_spec, ?_⟩; exact ⟨e, rfl, hE'⟩)
       | exact ⟨_, _, rfl, e, rfl, hE'⟩
 
+/-- info: 'TranslatedGzip.member_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms member_step
+
 /-- `decompress` of a gzip input, run from a fresh instance after `init`,
 returns what `Zlib.decompress .gzip` does, an output past `max` as
-`OutputExceedsMax`, and an error where the spec errs. Each member after the
-first takes 5824 bytes of the heap. -/
+`OutputExceedsMax`, and an error where the spec errs. It allows 5824 bytes of
+heap for each member after the first that `gzTail` counts. -/
 theorem decompress_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
     (hd : 4 * data.size + 8 < 2 ^ 30)
     (hmem : data.size + 5824 * (gzTail data).1 + 8 * min mx (gzTail data).2 + 2 ^ 16 < 2 ^ 32)

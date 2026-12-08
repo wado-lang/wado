@@ -446,11 +446,13 @@ stops matching them.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
   number of members, against `Zlib.decompress .gzip`, as the other instance of
   `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
-  `2^31 + data.size * 8`, and 5824 more bytes of heap for each member after the
-  first (`data.size + 5824 * (gzTail data).1 + 8 * min mx (gzTail data).2 + 2^16 < 2^32`):
-  each member's blocks are freed, but the proof does not show the allocator
-  hands them out again. `gzTail` counts those members and bounds the output
-  while one decodes. `member_step` states one pass of the loop over them
+  `2^31 + data.size * 8`, and room for 5824 more bytes of heap for each
+  member after the first that `gzTail` counts
+  (`data.size + 5824 * (gzTail data).1 + 8 * min mx (gzTail data).2 + 2^16 < 2^32`).
+  That is an allowance, not what `decompress` takes: each member's blocks are
+  freed, but the proof does not show the allocator hands them out again, and a
+  member that fails before it allocates is counted too. `gzTail` also bounds
+  the output while a member decodes. `member_step` states one pass of the loop over them
   (`MInv`). `gzip_member_reaches` states that `gzip_member_at` decodes the
   member at any `start` within the input as `gzipAt` does, onto an output that
   holds `pre` (`GPost`). `parse_header_ok` states

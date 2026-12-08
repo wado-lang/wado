@@ -816,6 +816,9 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     obtain ⟨d2, d1⟩ := drops (.Err e : ListRes) mem3 F P B p data.size hH3 hoP (Or.inl hp3) (fun _ => hpP)
     exact exists_split (.Err e) (by rw [hb1]; close_drops d2 d1) (hexceeds e hE)
 
+/-- info: 'TranslatedInflateZlib.decompress_of' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms decompress_of
+
 /-- `decompress` of a zlib stream, run from a fresh instance after `init`,
 returns what `Zlib.decompress .zlib` does, an output past `max` as
 `OutputExceedsMax`, and an error where the spec errs. -/
