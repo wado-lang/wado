@@ -549,9 +549,9 @@ as the source does, so a binding reify makes owns nothing of its own. It rests
 on these:
 
 - Reify hands a binding's read on (`Move`) exactly where the position reading
-  it takes the value. A binding whose read is handed on, or whose value is
-  moved out of a place where it binds (a functional update's base), holds the
-  value, and a read handed on moves it out. Drop elaboration asks for this answer, and guesses
+  it takes the value. A binding whose read is handed on holds the value, and
+  that read moves it out. A functional update's base is no operand: the
+  source takes it where it binds, so its binding owns it as a `let` does. Drop elaboration asks for this answer, and guesses
   nothing from the shape of the bound value.
 - Any other binding holds nothing: its value is evaluated as the position
   reading it would evaluate it. A place stays with what owns it. A temporary

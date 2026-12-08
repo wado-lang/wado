@@ -1,6 +1,6 @@
-// A functional update moves its base even where it overrides every affine
-// field, so no read of the bound base takes one: the binding holds the moved
-// base, and the field it does not forward drops with it.
+// A functional update takes its base, whatever expression it is, even where it
+// overrides every affine field and no read of the bound base takes one: the
+// binding owns the base, and the field it does not forward drops with it.
 
 use { log_stdout } from "core:cli";
 
@@ -23,7 +23,10 @@ export fn run() {
     let c = Pair { a: Tok { n: 1 }, n: 5 };
     let d = Pair { ..c, a: Tok { n: 2 } };
     log_stdout(`d ${d.a.n} ${d.n}`);
+    let e = Pair { a: Tok { n: 3 }, n: 6 };
+    let f = Pair { ..(if d.n > 0 { e } else { e }), a: Tok { n: 4 } };
+    log_stdout(`f ${f.a.n} ${f.n}`);
 }
 
 __DATA__
-{"stdout": "drop 1\nd 2 5\ndrop 2\n"}
+{"stdout": "drop 1\nd 2 5\ndrop 3\nf 4 6\ndrop 4\ndrop 2\n"}

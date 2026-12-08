@@ -5648,13 +5648,17 @@ impl<'a> Reify<'a> {
             tir::is_constant_initializer(e, &this.tysys.type_table.borrow())
         };
         let mut base_binding = Vec::new();
+        // A functional update takes its base, so the binding owns it; the
+        // fields it does not forward drop with it.
         let base_ref = struct_lit.spreads.first().map(|spread| {
             let base_expr = self.reify_expr(&spread.expr, ctx, Some(struct_type));
-            if fields.iter().all(|f| constant(self, &f.value)) {
-                return Self::hoist_once(ctx, base_expr, "base", &mut base_binding);
+            if matches!(base_expr.kind, TirExprKind::Local { .. })
+                && fields.iter().all(|f| constant(self, &f.value))
+            {
+                return base_expr;
             }
             let name = minted_name("base", ctx.fresh_serial());
-            bind_to_local(ctx, name, base_expr, &mut base_binding)
+            bind_taken(ctx, name, base_expr, &mut base_binding)
         });
         let ordered: Vec<usize> = (0..fields.len())
             .filter(|&i| !constant(self, &fields[i].value))
@@ -11348,6 +11352,17 @@ fn bind_to_local(
     stmts: &mut Vec<TirStmt>,
 ) -> TirExpr {
     value.mark(|marks| marks.operand = true);
+    bind_taken(ctx, name, value, stmts)
+}
+
+/// Bind `value`, which the source takes where it is evaluated, to a new local
+/// `name` that owns it as a `let` does, and answer the read of it.
+fn bind_taken(
+    ctx: &mut FunctionContext,
+    name: String,
+    value: TirExpr,
+    stmts: &mut Vec<TirStmt>,
+) -> TirExpr {
     let (type_id, span) = (value.type_id, value.span);
     let index = ctx.add_local(name.clone(), type_id, false, None);
     stmts.push(TirStmt::new(
