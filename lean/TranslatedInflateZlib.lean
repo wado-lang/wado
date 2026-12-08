@@ -921,8 +921,8 @@ theorem decode_spec (fmt : Format) (data : ByteArray) :
 
 abbrev DecRes := «core:prelude/option.wado/Result<core:zlib/Decoded,core:zlib/ZlibError>»
 
-/-- What `decode` of `input`, whose bytes are `data`, returns for the spec's
-result `S`: the output, and the input after the stream as a view of the
+/-- What `decode` of `input`, whose bytes are `data`, returns for each result of
+the spec: the output, and the input after the stream as a view of the
 input's last bytes; an output past `max` as `OutputExceedsMax`; and an error
 where the spec errs. It states nothing of a gzip member's header. -/
 def Decodes (input : Bytes) (data : ByteArray) (mx : Nat) : Except Error (ByteArray × ByteArray) → DecRes → Prop
@@ -1029,7 +1029,7 @@ theorem zlib_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx 
   intro p fr _ hp32 hroom
   have h30 := hr.h30
   have hcm : clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
-  -- `omega` exceeds the recursion depth on these three.
+  -- `omega` exceeds the recursion depth on these two.
   have hF1 : 2 ^ 28 < F := Nat.lt_of_le_of_lt (show 2 ^ 28 ≤ 2 ^ 30 + data.size * 8 by omega) hF
   have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 30 + data.size * 8 by omega) hF
   have hroom' : fr + wide 5800 + 8 * (min (clampMax mx) (peak data) + 273) + 1024 < 2 ^ 32 :=

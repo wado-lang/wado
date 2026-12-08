@@ -120,8 +120,8 @@ the RFCs are the standard instead:
 - `TranslatedInflateCopy.lean` proves the runtime's copies between a GC array
   and linear memory copy every byte. `TranslatedInflateZlib.lean` runs
   `zlib_at`, the zlib header and trailer around `inflate_raw_ex`, and the whole
-  `decompress` from a fresh instance for any format whose member decoder is
-  proved.
+  `decompress` and `decode` from a fresh instance for any format whose member
+  decoder is proved.
 - `Wado/Step.lean` is `wado_step` and `wado_cases`, tactics that run a
   translation by rewriting each operation to its result and each decided `if`
   to its branch, splitting the goal where a branch stays undecided.
@@ -131,9 +131,10 @@ the RFCs are the standard instead:
   return without trapping, on strings and slices within a bound on their
   length.
 - `TranslatedGzip.lean` runs `gzip_parse_header`, then `gzip_member_at`, the
-  gzip header and trailer around `inflate_raw_ex`, and `decompress` of one
-  gzip member.
-- `TranslatedInflateRaw.lean` runs `decompress` of a raw DEFLATE stream.
+  gzip header and trailer around `inflate_raw_ex`, `decompress` of every gzip
+  member, and `decode` of the first.
+- `TranslatedInflateRaw.lean` runs `decompress` and `decode` of a raw DEFLATE
+  stream.
 
 ### Running
 
@@ -439,15 +440,17 @@ to build if the translation stops matching them.
   place of `peak data`. On an empty input `inflate_raw_ex` takes the table
   block before it fails, so `decompress_of` lets `decode_at` there change the
   heap (`raw_empty`).
-- `decode_zlib_eq`, `decode_raw_eq` and `decode_gzip_eq`: run after `init`
+- `TranslatedInflateZlib.decode_zlib_eq`,
+  `TranslatedInflateRaw.decode_raw_eq` and `TranslatedGzip.decode_gzip_eq`:
+  run after `init`
   from a fresh instance, the translated `decode` returns what `Zlib.decode`
   returns, as `Decodes` states: the output as a `ByteList` of the same bytes,
   and the input after the stream as a view of the input's last bytes. Past
   `max_output` it returns `OutputExceedsMax`, and where the spec errs, an
   error. It states nothing of a gzip member's header, which the spec does not
   read. Each needs what its `decompress` counterpart needs, the output bounded
-  by the first stream's alone. Both functions are instances of the same
-  lemmas: `FirstReaches` states what `decode_at` reaches for the first stream
+  by the first stream's alone. `decode_of` and `decompress_of` take the same
+  premises, as definitions: `FirstReaches` states what `decode_at` reaches for the first stream
   (`DPost`), and `EmptyFails` what it does on an empty input.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
   number of members, against `Zlib.decompress .gzip`, as another instance of

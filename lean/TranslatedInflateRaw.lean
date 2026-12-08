@@ -105,7 +105,7 @@ theorem raw_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F
   intro p fr _ hp32 hroom
   have h30 := hr.h30
   have hcm : clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
-  -- `omega` exceeds the recursion depth on these three.
+  -- `omega` exceeds the recursion depth on these two.
   have hF1 : 2 ^ 27 + 33 < F := Nat.lt_of_le_of_lt (show 2 ^ 27 + 33 ≤ 2 ^ 30 + data.size * 8 by omega) hF
   have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 30 + data.size * 8 by omega) hF
   have hroom' : fr + wide 5800 + 8 * (min (clampMax mx) (peakOf (rawAt data 0) data) + 273) + 1024 < 2 ^ 32 :=

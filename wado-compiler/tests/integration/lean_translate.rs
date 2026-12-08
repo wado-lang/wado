@@ -288,6 +288,29 @@ pub fn run() -> i32 {
 }
 
 #[test]
+fn a_reference_returned_through_a_struct_passed_by_value_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+fn own(p: P) -> &P { return &p; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; let r = own(p); p.x = 2; return r.x; }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`r`"), "{error}");
+}
+
+#[test]
+fn a_struct_lent_and_passed_by_value_to_one_call_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+fn own(p: P) -> &P { return &p; }
+fn lend(a: &mut P, b: &P) -> i32 { a.x = 9; return b.x; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; return lend(&mut p, own(p)); }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("lends `p`"), "{error}");
+}
+
+#[test]
 fn a_copy_of_a_reference_read_after_its_place_is_written_is_refused() {
     let source = r#"
 struct P { x: i32 }

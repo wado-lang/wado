@@ -2650,7 +2650,7 @@ struct Holder {
     /// The outermost loop around the binding, by index into `Events::loops`:
     /// the reference can live into any later pass of it.
     within: Option<usize>,
-    /// The locals its value is built from.
+    /// The locals its value can carry a reference out of ([`carried_locals`]).
     sources: IndexSet<u32>,
     reaches: IndexSet<Path>,
 }
@@ -3028,7 +3028,9 @@ fn is_param(func: &TirFunction, index: u32) -> bool {
 }
 
 /// The locals `source` reads, or takes a reference into, where it can carry a
-/// reference out: a part whose type holds none carries none, whatever it reads.
+/// reference out. A part whose type holds none carries none, whatever it reads,
+/// save a place of a type mutated in place: a call takes that without a copy,
+/// so the callee can hand back a `&` into it.
 fn carried_locals(tr: &Translator<'_>, source: &TirExpr) -> IndexSet<u32> {
     struct Carried<'w, 'a> {
         tr: &'w Translator<'a>,
@@ -3039,6 +3041,11 @@ fn carried_locals(tr: &Translator<'_>, source: &TirExpr) -> IndexSet<u32> {
             if referent(self.tr.tt, expr.type_id).is_none()
                 && !self.tr.holds_shared_reference(expr.type_id)
             {
+                if !self.tr.tt.may_replace_on_assign(expr.type_id)
+                    && let Some((root, _)) = place_path(expr)
+                {
+                    self.locals.insert(root);
+                }
                 return;
             }
             if let Some((root, _)) = place_path(expr) {
