@@ -822,8 +822,10 @@ may reach that package where this one does not, and a pin another build added
 since this one read the lock. `wado update` drops the pins marked
 `undeclared`, as it drops remote pins, and records those its builds of the
 members take again. A build of a package outside them records its own again.
-A build that writes the lock while `wado update` runs on it waits for the
-update to finish, and then holds its pins to the lock the update wrote.
+A build or a `wado fetch` that reads the lock while `wado update` runs on it
+waits for the update to finish, and reads the lock the update wrote; while it
+runs, an update waits for it. A lock in a directory no process can write is read
+without waiting.
 
 `wado query` keeps the lock as a build does, everything in this section and the
 two below included. Where that fails, it reports the reason against the

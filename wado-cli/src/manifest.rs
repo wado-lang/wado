@@ -205,7 +205,8 @@ pub(crate) fn hold_lock_file(root: &Path) -> Result<LockFileHeld, String> {
 /// another process, waiting for one that runs, until this drops. A reader that
 /// writes back what it read holds it from the read: an update's lock lacks
 /// what only its builds record again until they have. `None` where this
-/// process runs the update.
+/// process runs the update, or where `root` cannot be written: no process
+/// writes a lock there, so none is to be waited for.
 ///
 /// # Errors
 ///
@@ -214,7 +215,19 @@ pub(crate) fn hold_against_update(root: &Path) -> Result<Option<fs::File>, Strin
     if lock(&UPDATING).contains(&lock_key(root)?) {
         return Ok(None);
     }
-    hold_beside(root, UPDATE_HOLD, atomic_write::hold_shared).map(Some)
+    let path = build_dir(root).join(UPDATE_HOLD);
+    match atomic_write::hold_shared(&path) {
+        Ok(file) => Ok(Some(file)),
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
 }
 
 const WRITE_HOLD: &str = "wado.lock.hold";
@@ -223,7 +236,7 @@ const UPDATE_HOLD: &str = "wado.lock.update";
 fn hold_beside(
     root: &Path,
     name: &str,
-    hold: fn(&Path) -> std::io::Result<fs::File>,
+    hold: fn(&Path) -> io::Result<fs::File>,
 ) -> Result<fs::File, String> {
     let path = build_dir(root).join(name);
     hold(&path).map_err(|e| format!("{}: {e}", path.display()))
