@@ -384,6 +384,17 @@ theorem gzipAt_run (data : ByteArray) (start p : Nat) (hh : gzipHeaderEnd data s
     show ¬p > data.size by omega, ↓reduceIte]
   rcases blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ with e | ⟨⟨⟩, st⟩ <;> rfl
 
+/-- What `gzipAt` returns is what its blocks decode. -/
+theorem gzipAt_blocks (data : ByteArray) (start p : Nat) (hh : gzipHeaderEnd data start = .ok p) (hp : p < data.size)
+    (r : ByteArray × Nat) (hz : gzipAt data start = .ok r) :
+    ∃ st, blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ = .ok ((), st) ∧ st.out = r.1 := by
+  rw [gzipAt_run data start p hh hp] at hz
+  rcases hR : blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ with _ | ⟨⟨⟩, st⟩ <;> rw [hR] at hz
+  · cases hz
+  · simp only [bind, Except.bind] at hz
+    repeat' split at hz
+    all_goals first | (cases hz; done) | (cases hz; exact ⟨st, rfl, rfl⟩)
+
 /-! ## The trailer -/
 
 /-- The number RFC 1952 stores at `t`, least significant byte first. -/
@@ -439,11 +450,10 @@ def GPost (data : ByteArray) (start Pi mx base : Nat) : GRes → Mem → Prop
 /-- `gzip_member_at` decodes the gzip member at `start` as `gzipAt` does, into
 a fresh output. -/
 theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (linear : Lin)
-    (Pi mx base F start Lc : Nat)
+    (Pi mx base F start : Nat)
     (hlb : linear.block.ptr = Int32.ofNat Pi) (hll : linear.len = Int32.ofNat data.size) (hs : start ≤ data.size)
     (hPi : Pi + data.size < 2 ^ 32) (hmx : mx + 273 < 2 ^ 31)
-    (hmem : base + wide 5800 + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32)
-    (hc : ∀ p, CapOk (blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩) 0 Lc data)
+    (hmem : base + wide 5800 + 8 * (min mx (peakOf (gzipAt data start) data) + 273) + 1024 < 2 ^ 32)
     (hd : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 28 < F) (hFd : data.size * 8 + 2 ^ 16 < F) (hFo : max mx 256 < F) :
     Reaches F («core:zlib/gzip_member_at» (sliceOf inp) linear (Int32.ofNat start) (newOut mx))
       (OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty)
@@ -475,9 +485,10 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
     have hds : data.size < 2 ^ 31 := Nat.lt_trans this (by decide)
     have hroom : base + 2 * 0 + 1024 + wide 5800 < 2 ^ 32 := Nat.lt_of_le_of_lt (by omega) hmem
     have hF' : 2 ^ 27 + 33 < F := Nat.lt_of_le_of_lt (by decide) hF
-    have hraw := raw_runs linear data Pi data.size q (newOut mx) (newOut mx).bytes base 0 mx Lc 32768 F 0 hlb hll
+    have hzb := gzipAt_blocks data start q hspec (by omega)
+    have hraw := raw_runs linear data Pi data.size q (newOut mx) (newOut mx).bytes base 0 mx _ 32768 F 0 hlb hll
       (Nat.le_refl _) hPi hds (Nat.le_of_lt (Nat.lt_of_not_le hq)) rfl rfl oq (Nat.zero_le _) rfl hroom hmem hF' hFd
-      (hc q)
+      (capOk_peak data hzb)
     refine (?_ : Reaches F _ (OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty) _)
       _ hO
     refine Reaches.bind hraw ?_
@@ -549,16 +560,10 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
       obtain ⟨hE, bytes, out, rfl, hO2⟩ := hD
       refine ⟨_, m, rfl, ?_⟩
       refine ⟨fun r hzr => ?_, out, hO2⟩
-      rw [hz] at hzr
-      revert hE hzr
-      generalize blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨q * 8, .empty⟩ = R
-      intro hE hzr
-      rcases R with _ | ⟨⟨⟩, st⟩
-      · cases hzr
-      · obtain ⟨hlt, rfl⟩ := hE
-        simp only [bind, Except.bind] at hzr
-        repeat' split at hzr
-        all_goals first | (cases hzr; done) | (cases hzr; exact ⟨by simpa using hlt, rfl⟩)
+      obtain ⟨st, hst, heq⟩ := hzb r hzr
+      rw [hst] at hE
+      obtain ⟨hlt, rfl⟩ := hE
+      exact ⟨by rw [← heq]; simpa using hlt, rfl⟩
   · refine ⟨_, _, rfl, ?_⟩
     exact ⟨fun r hz => absurd hz (gzipAt_past data start hres r), _, hO'⟩
 

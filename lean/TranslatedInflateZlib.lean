@@ -257,20 +257,22 @@ theorem zlibAt_blocks (data : ByteArray) (h2 : 2 ≤ data.size) (h : HdrOk data[
       · cases hz
         exact ⟨st, rfl, rfl⟩
 
-/-- A bound on the output decoding `data` passes through: what `zlibAt`
-returns where it succeeds, or else 258 bytes per bit of input. -/
-def peak (data : ByteArray) : Nat :=
-  match zlibAt data 0 with
+/-- A bound on the output decoding `data` passes through: what the member's
+spec result `M` holds where it succeeds, or else 258 bytes per bit of input. -/
+def peakOf (M : Except Error (ByteArray × Nat)) (data : ByteArray) : Nat :=
+  match M with
   | .ok (out, _) => out.size
   | .error _ => 258 * (data.size * 8)
 
-theorem capOk_peak {data : ByteArray} {R : Except Error (Unit × Zlib.State)}
-    (h : ∀ r, zlibAt data 0 = .ok r → ∃ st, R = .ok ((), st) ∧ st.out = r.1) :
-    TranslatedInflateFast.CapOk R 0 (peak data) data := by
-  rcases hz : zlibAt data 0 with e | ⟨out, t⟩
-  · exact .inr (by simp only [peak, hz, Nat.zero_add, Nat.le_refl])
+abbrev peak (data : ByteArray) : Nat := peakOf (zlibAt data 0) data
+
+theorem capOk_peak (data : ByteArray) {M : Except Error (ByteArray × Nat)} {R : Except Error (Unit × Zlib.State)}
+    (h : ∀ r, M = .ok r → ∃ st, R = .ok ((), st) ∧ st.out = r.1) :
+    TranslatedInflateFast.CapOk R 0 (peakOf M data) data := by
+  rcases hz : M with e | ⟨out, t⟩
+  · exact .inr (by simp only [peakOf, Nat.zero_add, Nat.le_refl])
   · obtain ⟨st, hst, heq⟩ := h _ hz
-    exact .inl ⟨st, hst, by simp only [peak, hz, heq, Nat.zero_add, Nat.le_refl]⟩
+    exact .inl ⟨st, hst, by simp only [peakOf, heq, Nat.zero_add, Nat.le_refl]⟩
 
 /-! ## The checksum over the output -/
 
@@ -381,7 +383,7 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
   · obtain ⟨h1, h2, h3, h4⟩ := hh
     have hz := zlibAt_run data (by omega) ⟨h1, h2, h3, h4⟩
     have hzb := zlibAt_blocks data (by omega) ⟨h1, h2, h3, h4⟩
-    have hc := capOk_peak hzb
+    have hc := capOk_peak data hzb
     have hw15 := Nat.pow_le_pow_right (n := 2) (by decide) (show data[0]!.toNat / 16 + 8 ≤ 15 by omega)
     have hwin : (1 : Int32) <<< (Int32.ofNat (data[0]!.toNat / 16) + 8) =
         Int32.ofNat (2 ^ (data[0]!.toNat / 16 + 8)) := by
@@ -673,7 +675,7 @@ theorem decompress_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (
   have hz3' : «core:zlib/zlib_at» (sliceOf input)
       { block := { ptr := Int32.ofNat p, bytes := Int32.ofNat data.size }, len := Int32.ofNat data.size } 0
       (newOut (clampMax mx)) mem2 F = .ok (res, mem3) := hz3
-  have hpk : ∀ out t, zlibAt data 0 = .ok (out, t) → peak data = out.size := fun out t h => by simp only [peak, h]
+  have hpk : ∀ out t, zlibAt data 0 = .ok (out, t) → peak data = out.size := fun out t h => by simp only [peak, peakOf, h]
   rw [bind_ok _ _ _ _ _ _ hz3']
   obtain ⟨r0, o⟩ := res
   rcases r0 with k | e
