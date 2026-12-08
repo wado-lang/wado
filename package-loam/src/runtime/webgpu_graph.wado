@@ -93,7 +93,9 @@ use {
     bools,
     carried_starts,
     constants,
+    extents_of_any,
     kept_any,
+    kind_of,
 } from "./recorded.wado";
 use {
     DeviceTensor,
@@ -187,7 +189,10 @@ impl Backend for WebGpuBackend {
         let mut kept = HashMap::<i32, Any<WebGpuBackend>>::new();
         for let id of plan.reads(&recorded) {
             if let Some(value) = folded.get(id) && !kept.contains_key(id) {
-                kept[id] = kept_any(self, &value);
+                kept[id] = match splats[id] {
+                    Some(splat) => kept_splat(self, splat, &value),
+                    null => kept_any(self, &value),
+                };
             }
         }
         let mut replays = HashMap::<i32, Replay>::new();
@@ -1377,9 +1382,22 @@ fn weight_rows(
     return runs;
 }
 
-/// `parts`, weights of one kind whose extents differ along the first axis
-/// alone, as one: their rows one after another, or alternating between the
-/// two where `paired`.
+/// `value`, of `splat` in every element, as `g` keeps it: what it keeps of an
+/// earlier one of the same element and extents.
+fn kept_splat(
+    g: &mut WebGpuBackend,
+    splat: f32,
+    value: &Any<Cpu>,
+) -> Any<WebGpuBackend> with (_, GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+    let key = `${kind_of(value)} ${splat.to_bits()} ${extents_of_any(&g.cpu, value):?}`;
+    if let Some(kept) = g.kept_splats.get(key) {
+        return kept;
+    }
+    let kept = kept_any(g, value);
+    g.kept_splats[key] = kept;
+    return kept;
+}
+
 /// `w` on the device: a float or bool one in f32 words, a `u8` one four bytes
 /// to a word, and an `i64` one as `kept_any` keeps it.
 fn kept_plain(g: &mut WebGpuBackend, w: &HostWeight) -> Any<WebGpuBackend> with (GpuDevice, GpuQueue, GpuBuffer) {

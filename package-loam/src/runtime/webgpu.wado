@@ -48,7 +48,7 @@ use { HostWeight } from "./weight.wado";
 use { ExpertsOnHost } from "./cpu_experts.wado";
 use { Experts, ProjectionShape } from "./experts.wado";
 use { Quantized } from "./hlo.wado";
-use { Untyped } from "./recorded.wado";
+use { Any, Untyped } from "./recorded.wado";
 use {
     Webgpu,
     Gpu,
@@ -662,6 +662,10 @@ pub affine struct WebGpuBackend {
     bind_groups: i32,
     replays: i32,
     internal cpu: Cpu,
+    /// The constants of one value in every element a program keeps, by that
+    /// value, its element and its extents: one held for every program reading
+    /// it, since a program of each layer and shape class keeps its own.
+    internal kept_splats: HashMap<String, Any<WebGpuBackend>>,
     /// What `Backend::experts_on_host` answers for every run of shared layers,
     /// each layer's weights by its host step.
     internal experts_on_host: ExpertsOnHost,
@@ -874,6 +878,7 @@ impl WebGpuBackend {
             bind_groups: 0,
             replays: 0,
             cpu: Cpu {},
+            kept_splats: HashMap::new(),
             experts_on_host: ExpertsOnHost::new(),
         });
     }
