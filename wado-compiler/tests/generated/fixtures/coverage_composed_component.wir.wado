@@ -102,7 +102,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global mut global:core:rt::COVERAGE_COUNTS: ref null Array<i64> = ref.null none;
 global mut global:coverage_composed_component.wado::$modules_initialized: bool = 0;
-global global:core:builtin::$unit_case$core:prelude/option.wado//Result<u32,()>$1: ref "core:prelude/option.wado//Result<u32,()>" = struct.new "core:prelude/option.wado//Result<u32,()>" { 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Result<u32,()>$0: ref "core:prelude/option.wado//Result<u32,()>" = struct.new "core:prelude/option.wado//Result<u32,()>" { 1 };
+global global:core:builtin::$shared$core:prelude/option.wado//Result<u32,()>::Ok$1: ref "core:prelude/option.wado//Result<u32,()>::Ok" = struct.new "core:prelude/option.wado//Result<u32,()>::Ok" { discriminant: 0, payload_0: 7 };
 
 fn "coverage_composed_component.wado/$cm_binding__core:coverage/coverage-host@0.1.0#hit"(id) with CoverageHost {
     "wasi/$core:coverage/coverage-host@0.1.0#hit"(id);
@@ -127,7 +128,7 @@ fn "coverage_composed_component.wado/$cm_binding__wado-lang:cm-catalog-dependenc
     v = (if builtin::load_u8($outptr) == 0 -> ref "core:prelude/option.wado//Result<u32,()>" {
         struct.new "core:prelude/option.wado//Result<u32,()>::Ok" { discriminant: 0, payload_0: builtin::load_i32($outptr + 4) };
     } else {
-        global:core:builtin::$unit_case$core:prelude/option.wado//Result<u32,()>$1;
+        global:core:builtin::$shared$core:prelude/option.wado//Result<u32,()>$0;
     });
     drop("mem/realloc"($outptr, 8, 4, 0));
     return v;
@@ -146,7 +147,7 @@ fn "coverage_composed_component.wado/$cm_export__$test_0"() {
     };
     "core:rt/coverage_probe$spec0$dae[id]"();
     if @unlikely($inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: block -> bool {
-        if ref.test "core:prelude/option.wado//Result<u32,()>::Ok"(local.tee self_2("coverage_composed_component.wado/$cm_binding__wado-lang:cm-catalog-dependency87fe9fd7abf0efac/cm-catalog@0.0.36#id-result-ok"(struct.new "core:prelude/option.wado//Result<u32,()>::Ok" { discriminant: 0, payload_0: 7 }))) {
+        if ref.test "core:prelude/option.wado//Result<u32,()>::Ok"(local.tee self_2("coverage_composed_component.wado/$cm_binding__wado-lang:cm-catalog-dependency87fe9fd7abf0efac/cm-catalog@0.0.36#id-result-ok"(global:core:builtin::$shared$core:prelude/option.wado//Result<u32,()>::Ok$1))) {
             break $inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: ref.cast "core:prelude/option.wado//Result<u32,()>::Ok"(self_2).payload_0 == 7;
         } else {
             break $inline_core_prelude_option_wado_Result_u32_____core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__3: 0;

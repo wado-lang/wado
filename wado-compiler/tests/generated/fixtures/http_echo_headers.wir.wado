@@ -348,11 +348,12 @@ import fn wasi/future-drop-writable:val-result<option<own<wasi:http/types.wado#F
 global global:http_echo_headers.wado::$const_obj_0: ref "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>::Ok" { discriminant: 0, payload_0: struct.new "core:prelude//$Cell<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>>" { value: struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Fields>" { 0 } } };
 global global:http_echo_headers.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120, 45, 101, 99, 104, 111, 101, 100), used: 8 };
 global global:http_echo_headers.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120, 45, 101, 99, 104, 111), used: 6 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" { 0 };
-global global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$0: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 0 };
-global global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$1: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 1 };
-global global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$2: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 2 };
-global global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$3: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 3 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0: ref "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" = struct.new "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>" { 0 };
+global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>$1: ref "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" = struct.new "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" {};
+global global:core:builtin::$shared$wasi:http/types.wado//HeaderError$2: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 0 };
+global global:core:builtin::$shared$wasi:http/types.wado//HeaderError$3: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 1 };
+global global:core:builtin::$shared$wasi:http/types.wado//HeaderError$4: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 2 };
+global global:core:builtin::$shared$wasi:http/types.wado//HeaderError$5: ref "wasi:http/types.wado//HeaderError" = struct.new "wasi:http/types.wado//HeaderError" { 3 };
 
 fn "http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-headers"(self) with Request {
     return "wasi/$wasi:http/types@0.3.0#[method]request.get-headers"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -416,7 +417,7 @@ fn "http_echo_headers.wado/$cm_task_entry__handle"(request) with Request, Respon
             drop("http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$spec0"(resp_headers, global:http_echo_headers.wado::$const_obj_1, builtin::array_get_value<ref "core:prelude/list.wado//List<u8>">(values.repr, 0)));
         }
     }
-    response = local.tee $pattern_temp_1("http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(resp_headers, global:core:builtin::$unit_case$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_199)).0;
+    response = local.tee $pattern_temp_1("http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"(resp_headers, global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_199)).0;
     _tx_future = $pattern_temp_1.1;
     if @unlikely(ref.is_null(local.tee response(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some"(struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some" { discriminant: 1, payload_0: response }).payload_0).backing) == 0) {
         unreachable;
@@ -741,7 +742,7 @@ fn "http_echo_headers.wado/$cm_future_write_core:prelude/option.wado/Result<core
         }));
         break $inline_cm_future_write_result_36;
     };
-    return struct.new "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>" {};
+    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>$1;
 }
 
 fn "http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$spec0"(self, name) with Fields {
@@ -850,13 +851,13 @@ fn "http_echo_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.app
     $result_val = (if builtin::load_u8($outptr) == 0 -> ref null "wasi:http/types.wado//HeaderError" {
         ref.null none;
     } else if local.tee self(builtin::load_u8($outptr + 4)) == 0 -> ref "wasi:http/types.wado//HeaderError" {
-        global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$0;
+        global:core:builtin::$shared$wasi:http/types.wado//HeaderError$2;
     } else if self == 1 -> ref "wasi:http/types.wado//HeaderError" {
-        global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$1;
+        global:core:builtin::$shared$wasi:http/types.wado//HeaderError$3;
     } else if self == 2 -> ref "wasi:http/types.wado//HeaderError" {
-        global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$2;
+        global:core:builtin::$shared$wasi:http/types.wado//HeaderError$4;
     } else if self == 3 -> ref "wasi:http/types.wado//HeaderError" {
-        global:core:builtin::$unit_case$wasi:http/types.wado//HeaderError$3;
+        global:core:builtin::$shared$wasi:http/types.wado//HeaderError$5;
     } else {
         self = builtin::load_u8(($outptr + 4) + 4);
         $local_19 = ref.null none;

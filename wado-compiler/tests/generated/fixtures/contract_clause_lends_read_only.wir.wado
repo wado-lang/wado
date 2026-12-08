@@ -137,7 +137,7 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" 
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(47)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end" = fn(ref Array<u8>, i32, i32, i32) -> i32;  // TypeId(48)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end" = fn(ref Array<u8>, i32, i32) -> i32;  // TypeId(48)
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked" = fn(ref Array<u8>, i32, i32, i32) -> ref "core:prelude/string.wado//StrSlice";  // TypeId(49)
 
@@ -199,6 +199,7 @@ global global:contract_clause_lends_read_only.wado::$const_obj_0: ref Array<u8> 
 global global:contract_clause_lends_read_only.wado::$const_obj_2: ref Array<i32> = array.new_fixed<i32>(1, 2);
 global global:contract_clause_lends_read_only.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(124, 105, 51, 50, 124, 32, 45, 62, 32, 98, 111, 111, 108);
 global global:contract_clause_lends_read_only.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(124, 120, 58, 32, 105, 51, 50, 124, 32, 40, 120, 32, 62, 32, 48, 41);
+global global:core:builtin::$shared$canonical//CanonicalClosure_0$0: ref "canonical//CanonicalClosure_0" = struct.new "canonical//CanonicalClosure_0" { env: struct.new "contract_clause_lends_read_only.wado//$Closure_0" {}, inspect: ref.as_non_null(ref.func "closure/contract_clause_lends_read_only.wado/$closure_inspect_wrapper_0"), func: ref.as_non_null(ref.func "closure/contract_clause_lends_read_only.wado/$closure_wrapper_0") };
 
 fn "contract_clause_lends_read_only.wado/run"() with Stdout {
     let $load_7: ref Array<u8>;
@@ -209,7 +210,7 @@ fn "contract_clause_lends_read_only.wado/run"() with Stdout {
     let x_332: i64;
     if @unlikely($inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__allwith___8: block -> bool {
         $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__allwith___8_0_index_86 = 0;
-        $v_0_41 = struct.new "canonical//CanonicalClosure_0" { env: struct.new "contract_clause_lends_read_only.wado//$Closure_0" {}, inspect: ref.func "closure/contract_clause_lends_read_only.wado/$closure_inspect_wrapper_0", func: ref.func "closure/contract_clause_lends_read_only.wado/$closure_wrapper_0" };
+        $v_0_41 = global:core:builtin::$shared$canonical//CanonicalClosure_0$0;
         b1: block {
             l2: loop {
                 break_if b1 $sroa_$temp_inline_core_prelude_slice_wado_SliceValueIter_i32__core_prelude_iter_wado_Iterator__allwith___8_0_index_86 >= 2;
@@ -655,7 +656,6 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
 fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/string.wado/String>"(f, text) {
     let $load_0: i32;
     let $load_3: ref Array<u8>;
-    let $load_4: i32;
     let view: ref "core:prelude/string.wado//StrSlice";
     if local.tee $load_0(f.precision) < 0 {
         "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/String>"(f, text);
@@ -663,8 +663,8 @@ fn "core:prelude/format.wado/core:prelude/format.wado/pad_text<core:prelude/stri
     }
     view = "core:prelude/string.wado/core:prelude/string.wado/String::internal_view"(text.repr, text.used);
     "core:prelude/format.wado/core:prelude/format.wado/Formatter::pad<core:prelude/string.wado/StrSlice>"(f, block -> ref "core:prelude/string.wado//StrSlice" {
-        $load_0 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end"(local.tee $load_3(view.repr), local.tee $load_4(view.start), view.end, $load_0);
-        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]"($load_3, $load_4, $load_0);
+        $load_0 = "core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end"(local.tee $load_3(view.repr), view.end, $load_0);
+        "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked$spec0$dae[start]"($load_3, view.start, $load_0);
     });
 }
 
@@ -760,8 +760,8 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
     builtin::array_copy<u8>(self.repr, start_7, other.repr, 0, n_2);
 }
 
-fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end"($mv$self$repr, $mv$self$start, $mv$self$end, char_count) {
-    return "core:prelude/string.wado/utf8_prefix_end"($mv$self$repr, $mv$self$start, $mv$self$end - $mv$self$start, char_count);
+fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::char_prefix_end"($mv$self$repr, $mv$self$end, char_count) {
+    return "core:prelude/string.wado/utf8_prefix_end"($mv$self$repr, 0, $mv$self$end, char_count);
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/StrSlice::slice$unchecked"($mv$self$repr, $mv$self$start, start, end) {

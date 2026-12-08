@@ -1,0 +1,30 @@
+// A call left out of line still says what its result holds: `stack()` returns
+// a `LinearArray` of 256 elements, so `read` checks its index against 256, as
+// it would had the call been spliced. A profile that marks such a call cold
+// keeps it out of line, and the bound must not be lost with it.
+use { println, Stdout } from "core:cli";
+use { LinearArray } from "core:linear";
+
+#[inline(never)]
+fn stack() -> LinearArray<i64> {
+    return LinearArray::<i64>::filled(256, 7);
+}
+
+#[inline(never)]
+fn read(i: i32) -> i64 {
+    let s = stack();
+    return s[i];
+}
+
+export fn run() with Stdout {
+    println(`${read(builtin::black_box(255))}`);
+}
+
+__DATA__
+{
+  "stdout": "7\n",
+  "wir_pass": {"O2": ["nir/peephole"]},
+  "wir_scope":"field_facts_returned_constant_length.wado/read",
+  "wir_expect:O2": ["i >=u 256"],
+  "wir_not_expect:O2": [".len"]
+}

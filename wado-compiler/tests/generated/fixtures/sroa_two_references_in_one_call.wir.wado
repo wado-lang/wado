@@ -81,6 +81,8 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
+global global:core:builtin::$shared$sroa_two_references_in_one_call.wado//P$0: ref "sroa_two_references_in_one_call.wado//P" = struct.new "sroa_two_references_in_one_call.wado//P" {};
+
 fn "sroa_two_references_in_one_call.wado/same"(p, q, n) {
     if n > 0 {
         return "sroa_two_references_in_one_call.wado/same"(p, q, n - 1);
@@ -91,7 +93,7 @@ fn "sroa_two_references_in_one_call.wado/same"(p, q, n) {
 fn "sroa_two_references_in_one_call.wado/$cm_export__$test_0_the_builtin_handed_one_local_twice"() {
     let x: ref "sroa_two_references_in_one_call.wado//P";
     drop(black_box(2));
-    if @unlikely(ref.eq(local.tee x(struct.new "sroa_two_references_in_one_call.wado//P" {}), x) == 0) {
+    if @unlikely(ref.eq(local.tee x(global:core:builtin::$shared$sroa_two_references_in_one_call.wado//P$0), x) == 0) {
         cold_path;
         "sroa_two_references_in_one_call.wado/$test_0_the_builtin_handed_one_local_twice$cold0"();
         unreachable;
@@ -102,7 +104,7 @@ fn "sroa_two_references_in_one_call.wado/$cm_export__$test_0_the_builtin_handed_
 fn "sroa_two_references_in_one_call.wado/$cm_export__$test_1_a_callee_comparing_what_it_was_handed"() {
     let x: ref "sroa_two_references_in_one_call.wado//P";
     drop(black_box(2));
-    if @unlikely("sroa_two_references_in_one_call.wado/same"(local.tee x(struct.new "sroa_two_references_in_one_call.wado//P" {}), x, black_box(3)) == 0) {
+    if @unlikely("sroa_two_references_in_one_call.wado/same"(local.tee x(global:core:builtin::$shared$sroa_two_references_in_one_call.wado//P$0), x, black_box(3)) == 0) {
         cold_path;
         "sroa_two_references_in_one_call.wado/$test_1_a_callee_comparing_what_it_was_handed$cold0"();
         unreachable;
@@ -112,7 +114,7 @@ fn "sroa_two_references_in_one_call.wado/$cm_export__$test_1_a_callee_comparing_
 
 fn "sroa_two_references_in_one_call.wado/$cm_export__$test_2_a_reference_reaching_the_comparison_through_a_binding"() {
     let x: ref "sroa_two_references_in_one_call.wado//P";
-    x = struct.new "sroa_two_references_in_one_call.wado//P" {};
+    x = global:core:builtin::$shared$sroa_two_references_in_one_call.wado//P$0;
     drop(black_box(8));
     if @unlikely(ref.eq(x, x) == 0) {
         cold_path;

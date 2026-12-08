@@ -462,11 +462,21 @@ too, so the rows compare as they are.
 
 #### Observed
 
-Timed: each Wado program given a `#[workload]` test, profiled with
-`wado test --pgo`, and compiled with that profile and without it, both arms
-on wasmtime with failure messages. The first two columns are times
-over C (native)'s; the last is the time with the profile over the time
-without:
+Timed: each Wado program given a `#[workload]` test, profiled, and compiled
+with that profile and without it, both arms on wasmtime with failure messages.
+The workloads are `simulate(20000)`, `fannkuch(8)` (both rows),
+`binary_trees(12)` and `execute(&program(100000))` (both rows). The arms of
+both tables below are built in the program's directory, here the interpreter's
+LinearArray row, and run on wasmtime with `run.sh`'s `WASMTIME_FLAGS`:
+
+```sh
+wado test --pgo interp_linear.wado        # writes pgo/default.pgo
+wado compile -O2 -o with.wasm interp_linear.wado
+wado compile -O2 -f no-pgo -o without.wasm interp_linear.wado
+```
+
+The first two columns are times over C (native)'s; the last is the time with
+the profile over the time without:
 
 | Program                     | Without | With a profile | With / without |
 | --------------------------- | ------: | -------------: | -------------: |
@@ -479,9 +489,18 @@ without:
 
 The rounds of the N-body and interpreter arms differed by as much as half,
 those of the others by less. In the WIR of the interpreter's LinearArray row,
-the profile leaves `LinearArray::filled`, which runs once, out of line: the
-stack's length reaches the loop as a value rather than the constant 256, and
-each stack check compares against it.
+the profile leaves `LinearArray::filled`, which runs once, out of line. The
+call's result still says its length is the constant 256, so each stack check
+compares against 256. In the Wasm, the interpreter's loop with the profile is
+the loop without it, but for two branch hints.
+
+Timed on wasmtime, the interpreter's LinearArray row with and without the
+profile, its time in milliseconds per iteration, the median of six rounds:
+
+| Interpreter, LinearArray | Branch hints read | Branch hints ignored (`-W branch-hinting=n`) |
+| ------------------------ | ----------------: | -------------------------------------------: |
+| Without a profile        |              48.4 |                                         45.5 |
+| With a profile           |              60.0 |                                         59.1 |
 
 Timed on wasmtime, the interpreter's LinearArray row with its checks failing
 in three ways, each time over C (native)'s:
@@ -501,8 +520,10 @@ paths is moved out of its function.
 
 - Why a call on a failing check's path, whatever it takes, costs what it does.
   Its arguments do not decide it.
-- Whether the slower interpreter row is the length alone: the profile also
-  marks other branches likely and unlikely.
+- Why the interpreter's LinearArray row runs slower with the profile. Its loop
+  is the same Wasm but for two branch hints, and the gap stays with the hints
+  ignored. The code around the loop and the function's locals differ, and
+  wasmtime's machine code for the loop differs with them.
 
 ## Summary
 

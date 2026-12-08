@@ -109,8 +109,10 @@ import fn wasi/task-return from "wasi/task-return";
 global mut global:effect_handler_continue_cross.wado::$effect_effect_handler_continue_cross.wado/Counter: ref null "effect_handler_continue_cross.wado//$Dispatch_effect_handler_continue_cross.wado/Counter" = ref.null none;
 global global:effect_handler_continue_cross.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 32, 104, 97, 110, 100, 108, 101, 114, 32, 105, 110, 115, 116, 97, 108, 108, 101, 100, 32, 102, 111, 114, 32, 96, 67, 111, 117, 110, 116, 101, 114, 58, 58, 110, 101, 120, 116, 96), used: 40 };
 global global:effect_handler_continue_cross.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(114, 61);
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<()>$0: ref "core:prelude/option.wado//Option<()>" = struct.new "core:prelude/option.wado//Option<()>" { 0 };
-global global:core:builtin::$unit_case$core:prelude/option.wado//Option<()>$1: ref "core:prelude/option.wado//Option<()>" = struct.new "core:prelude/option.wado//Option<()>" { 1 };
+global global:core:builtin::$shared$effect_handler_continue_cross.wado//Inner$0: ref "effect_handler_continue_cross.wado//Inner" = struct.new "effect_handler_continue_cross.wado//Inner" {};
+global global:core:builtin::$shared$core:prelude/option.wado//Option<()>$1: ref "core:prelude/option.wado//Option<()>" = struct.new "core:prelude/option.wado//Option<()>" { 0 };
+global global:core:builtin::$shared$core:prelude/option.wado//Option<()>$2: ref "core:prelude/option.wado//Option<()>" = struct.new "core:prelude/option.wado//Option<()>" { 1 };
+global global:core:builtin::$shared$effect_handler_continue_cross.wado//Outer$3: ref "effect_handler_continue_cross.wado//Outer" = struct.new "effect_handler_continue_cross.wado//Outer" {};
 
 fn "effect_handler_continue_cross.wado/helper"() with Counter {
     let inner: ref "effect_handler_continue_cross.wado//Inner";
@@ -120,7 +122,7 @@ fn "effect_handler_continue_cross.wado/helper"() with Counter {
     let $exit_7: ref "core:prelude/option.wado//Option<()>";
     let $local_0_8: ref null "effect_handler_continue_cross.wado//$Dispatch_effect_handler_continue_cross.wado/Counter";
     let $local_1_9: ref "effect_handler_continue_cross.wado//$Dispatch_effect_handler_continue_cross.wado/Counter";
-    inner = struct.new "effect_handler_continue_cross.wado//Inner" {};
+    inner = global:core:builtin::$shared$effect_handler_continue_cross.wado//Inner$0;
     sum = 0;
     iters = 0;
     b0: block {
@@ -128,10 +130,10 @@ fn "effect_handler_continue_cross.wado/helper"() with Counter {
             break_if b0 iters >= 3;
             iters = iters + 1;
             global:effect_handler_continue_cross.wado::$effect_effect_handler_continue_cross.wado/Counter = struct.new "effect_handler_continue_cross.wado//$Dispatch_effect_handler_continue_cross.wado/Counter" { outer: local.tee $save_effect_handler_continue_cross.wado/Counter(global:effect_handler_continue_cross.wado::$effect_effect_handler_continue_cross.wado/Counter), op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_continue_cross.wado//$Closure_0" { $capture_0: inner }, func: ref.func "closure/effect_handler_continue_cross.wado/$closure_wrapper_0" } };
-            $exit_7 = global:core:builtin::$unit_case$core:prelude/option.wado//Option<()>$0;
+            $exit_7 = global:core:builtin::$shared$core:prelude/option.wado//Option<()>$1;
             $with_0: block {
                 if iters == 2 {
-                    $exit_7 = global:core:builtin::$unit_case$core:prelude/option.wado//Option<()>$1;
+                    $exit_7 = global:core:builtin::$shared$core:prelude/option.wado//Option<()>$2;
                     break $with_0;
                 }
                 sum = sum + $inline__effect_dispatch__effect_handler_continue_cross_wado_Counter__next_0: block -> i32 {
@@ -183,7 +185,7 @@ fn "effect_handler_continue_cross.wado/run"() with Stdout {
     let x: i64;
     let q: u64;
     let tens: i32;
-    outer = struct.new "effect_handler_continue_cross.wado//Outer" {};
+    outer = global:core:builtin::$shared$effect_handler_continue_cross.wado//Outer$3;
     global:effect_handler_continue_cross.wado::$effect_effect_handler_continue_cross.wado/Counter = struct.new "effect_handler_continue_cross.wado//$Dispatch_effect_handler_continue_cross.wado/Counter" { outer: local.tee $save_effect_handler_continue_cross.wado/Counter(global:effect_handler_continue_cross.wado::$effect_effect_handler_continue_cross.wado/Counter), op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_continue_cross.wado//$Closure_1" { $capture_0: outer }, func: ref.func "closure/effect_handler_continue_cross.wado/$closure_wrapper_1" } };
     r = "effect_handler_continue_cross.wado/helper"();
     local.tee out_17(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(18), used: 0 }).used = local.tee $load_0(2);

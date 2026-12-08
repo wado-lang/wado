@@ -1,6 +1,7 @@
 //! What the whole package says of struct fields ([`FieldFacts`]): the fields no
 //! assignment writes, which keep their construction value for life, and, per
-//! function, the fields of its result that hold an argument it was passed.
+//! function, the fields of its result that hold an argument it was passed or a
+//! constant, which a caller reads without inlining it.
 //!
 //! Every write of a field is an `Assign` to a `FieldAccess` by the time the NIR
 //! exists: lowering spells a write of a whole in-place aggregate field by field,
@@ -19,7 +20,7 @@ use crate::nir::{FuncId, NirBinaryOp, NirFunction, NirParam, NirUnaryOp};
 use crate::nir_arena::{Body, ExprId, ExprKind, NodeRef, Operand, PatKind, StmtKind};
 use crate::nir_package::NirPackage;
 use crate::nir_value_graph::ValueKind;
-use crate::nir_value_graph::builder::{FieldFacts, ParamField, Passed, field_owner};
+use crate::nir_value_graph::builder::{FieldFacts, ParamField, Passed, Returned, field_owner};
 use crate::parallel::Executor;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
@@ -57,16 +58,16 @@ pub(super) fn field_facts(
         let f = functions[i].borrow();
         Some((
             f.id?,
-            returned_args(&f, bindings[i].as_ref()?, type_table, &facts)?,
+            returned_fields(&f, bindings[i].as_ref()?, type_table, &facts)?,
         ))
     });
     for (id, fields) in returned.into_iter().flatten() {
         compiler_trace!(
             "field_facts",
-            "{} returns its arguments in {fields:?}",
+            "{} returns {fields:?}",
             project.functions[id.index()].borrow().name
         );
-        facts.set_returned_args(id, fields);
+        facts.set_returned_fields(id, fields);
     }
     for (id, passed) in passed_args(project, type_table, &facts, bindings, exec) {
         facts.set_passed(id, passed);
@@ -280,16 +281,16 @@ fn operand_type(body: &Body, op: Operand) -> TypeId {
     }
 }
 
-/// The fields of `f`'s result that hold one of its arguments, by parameter
-/// position: those every `return` builds a struct literal with, from a
-/// parameter no assignment changes, and no assignment anywhere writes. `None`
-/// where there are none.
-fn returned_args(
+/// The fields of `f`'s result that hold one of its arguments or a constant:
+/// those every `return` builds a struct literal with, from the same
+/// parameter no assignment changes or the same constant, and no assignment
+/// anywhere writes. `None` where there are none.
+fn returned_fields(
     f: &NirFunction,
     bindings: &Bindings,
     type_table: &TypeTable,
     facts: &FieldFacts,
-) -> Option<Vec<(u32, usize)>> {
+) -> Option<Vec<(u32, Returned)>> {
     let body = f.body.as_ref()?;
     if f.is_async || body.falls_through(body.root()) {
         return None;
@@ -309,18 +310,23 @@ fn returned_args(
             returns.push(value);
         }
     });
-    let mut common: Option<Vec<(u32, usize)>> = None;
+    let mut common: Option<Vec<(u32, Returned)>> = None;
     for value in returns {
         let literal = bindings.literal(body, value?.as_expr()?)?;
         let ExprKind::StructLiteral { fields, .. } = &body.exprs[literal].kind else {
             unreachable!("`Bindings::literal` peels to a struct literal");
         };
-        let held: Vec<(u32, usize)> = fields
+        let held: Vec<(u32, Returned)> = fields
             .iter()
             .filter(|field| facts.is_immutable(type_table, owner, field.field_index))
             .filter_map(|field| {
-                let position = bindings.param_position(body, &f.params, field.value)?;
-                Some((field.field_index, position))
+                let held = match bindings.param_position(body, &f.params, field.value) {
+                    Some(position) => Returned::Arg(position),
+                    None => {
+                        Returned::Const(bindings.field_constant(body, type_table, field.value)?)
+                    }
+                };
+                Some((field.field_index, held))
             })
             .collect();
         common = Some(match common {
@@ -525,6 +531,22 @@ impl Bindings {
         }
     }
 
+    /// The constant a field built from `op` holds, one an operand may carry.
+    /// [`Self::source`] looks through a reference, and a field built from one
+    /// holds the reference, not the constant behind it.
+    fn field_constant(
+        &self,
+        body: &Body,
+        type_table: &TypeTable,
+        op: Operand,
+    ) -> Option<ValueKind> {
+        if type_table.is_reference(operand_type(body, op)) {
+            return None;
+        }
+        let kind = body.values.kind(self.source(body, op).as_value()?);
+        kind.is_operand_constant().then(|| kind.clone())
+    }
+
     /// The operand an immutable `field` of the object `op` evaluates to was
     /// built with: a struct literal's field, or the argument a call's result
     /// holds there.
@@ -539,8 +561,10 @@ impl Bindings {
         let object = self.object(body, type_table, facts, op)?;
         held_fields(body, type_table, facts, object)
             .into_iter()
-            .find(|&(f, _)| f == field)
-            .map(|(_, held)| held)
+            .find_map(|(f, held)| match held {
+                Held::Operand(op) if f == field => Some(op),
+                Held::Operand(_) | Held::Const(_) => None,
+            })
     }
 
     /// The struct literal or summarized call that built the object `op`
@@ -556,7 +580,7 @@ impl Bindings {
         match &body.exprs[source].kind {
             ExprKind::StructLiteral { .. } => Some(source),
             ExprKind::Call { func_id, .. } => {
-                (!facts.returned_args(*func_id).is_empty()).then_some(source)
+                (!facts.returned_fields(*func_id).is_empty()).then_some(source)
             }
             ExprKind::FieldAccess {
                 expr, field_index, ..
@@ -585,11 +609,19 @@ impl Bindings {
         let owner = body.exprs[object].type_id;
         let mut out = Vec::new();
         for (field, held) in held_fields(body, type_table, facts, object) {
-            if let Some((value, ty)) = self.int(body, held) {
-                if facts.is_immutable(type_table, owner, field) {
+            let constant = match &held {
+                Held::Const(kind) => Some(kind.clone()),
+                Held::Operand(op) => self.field_constant(body, type_table, *op),
+            };
+            if let Some(constant) = constant {
+                if let ValueKind::Int(value, ty) = constant
+                    && facts.is_immutable(type_table, owner, field)
+                {
                     out.push((vec![field], value, ty));
                 }
-            } else if depth > 0 {
+            } else if depth > 0
+                && let Held::Operand(held) = held
+            {
                 for (mut path, value, ty) in
                     self.const_fields(body, type_table, facts, held, depth - 1)
                 {
@@ -614,27 +646,36 @@ impl Bindings {
     }
 }
 
+/// What a field of an object holds as built.
+enum Held {
+    Operand(Operand),
+    Const(ValueKind),
+}
+
 /// The fields `object`, a struct literal or a summarized call, holds as built,
-/// with the operand each holds.
+/// with what each holds.
 fn held_fields(
     body: &Body,
     type_table: &TypeTable,
     facts: &FieldFacts,
     object: ExprId,
-) -> Vec<(u32, Operand)> {
+) -> Vec<(u32, Held)> {
     match &body.exprs[object].kind {
         ExprKind::StructLiteral { fields, .. } => {
             let ty = body.exprs[object].type_id;
             fields
                 .iter()
                 .filter(|f| facts.holds_built_or_null(type_table, ty, f.field_index))
-                .map(|f| (f.field_index, f.value))
+                .map(|f| (f.field_index, Held::Operand(f.value)))
                 .collect()
         }
         ExprKind::Call { func_id, args, .. } => facts
-            .returned_args(*func_id)
+            .returned_fields(*func_id)
             .iter()
-            .map(|&(f, position)| (f, args[position].expr))
+            .map(|(f, held)| match held {
+                Returned::Arg(position) => (*f, Held::Operand(args[*position].expr)),
+                Returned::Const(kind) => (*f, Held::Const(kind.clone())),
+            })
             .collect(),
         _ => unreachable!("`object` returns a struct literal or a summarized call"),
     }
