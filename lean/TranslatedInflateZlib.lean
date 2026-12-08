@@ -739,8 +739,8 @@ theorem cont_single {W : Except Error (ByteArray × Nat)} {data : ByteArray} {p 
       rfl, out, t, base, hz, rfl, ht, hsz, hol, hO⟩
   · exact ⟨h.1, base, h.2⟩
 
-/-- A fresh instance, once `init` has run and the input is copied to linear
-memory at `p`, before `Output::new`. -/
+/-- A fresh instance, once `init` has run, the input is copied to linear memory
+at `p`, and `Output::new` has made the output. -/
 theorem fresh_input (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
     (hF : 2 ^ 30 < F) :
     init default F = .ok ((), default) ∧ ∃ p mem2 bs bins fr,
@@ -787,6 +787,10 @@ theorem to_list_ok {base : Nat} {S : List (Nat × Nat)} {Fr : Mem → Prop} (o :
     hol, hb2, hb1, hassert, Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_bind]
   exact to_list_yields out P F hsz hF mem (by simpa using hhold)
 
+theorem input_slice (input : Bytes) :
+    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»
+      input = pure (sliceOf input) := rfl
+
 /-- The room `FirstReaches` asks for, from a fresh instance's. -/
 theorem fresh_room {n K L mx fr : Nat} (hfr : fr ≤ n + 183) (hmem : n + K + 8 * min mx L + 2 ^ 16 < 2 ^ 32) :
     fr + K + wide 5800 + 8 * (min (clampMax mx) L + 273) + 1024 < 2 ^ 32 := by
@@ -826,12 +830,8 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     fresh_input input data hr mx F hmx (by omega)
   show ∃ r mem', (init >>= fun _ => _) default F = _ ∧ _
   rw [bind_ok _ _ _ _ _ _ hi]
-  simp only [«core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>»,
-    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice»,
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_new», pure_bind]
-  rw [show («core:prelude/slice.wado/Slice<u8>».mk input.repr 0 input.used) = sliceOf input from rfl, slice_len hr,
-    pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
+  simp only [«core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind]
+  rw [slice_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
   by_cases hn0 : data.size = 0
   · obtain ⟨rfl, rfl⟩ := hzero hn0
     obtain ⟨_, mem3, he, e, rfl, bs3, bins3, fr3, hH3⟩ :=
@@ -954,12 +954,8 @@ theorem decode_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (fmt 
     fresh_input input data hr mx F hmx (by omega)
   show ∃ r mem', (init >>= fun _ => _) default F = _ ∧ _
   rw [bind_ok _ _ _ _ _ _ hi]
-  simp only [«core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>»,
-    «core:prelude/bytes.wado/core:prelude/bytes.wado/ByteList^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
-    «core:prelude/list.wado/core:prelude/list.wado/List<u8>^core:prelude/slice.wado/AsSlice::as_slice»,
-    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::internal_new», pure_bind]
-  rw [show («core:prelude/slice.wado/Slice<u8>».mk input.repr 0 input.used) = sliceOf input from rfl, slice_len hr,
-    pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
+  simp only [«core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>», input_slice, pure_bind]
+  rw [slice_len hr, pure_bind, bind_ok _ _ _ _ _ _ hob, bind_ok _ _ _ _ _ _ hnew]
   have hexceeds : ∀ e, (∀ r, M = .ok r → clampMax mx < r.1.size ∧ e = .OutputExceedsMax) →
       Decodes input data mx (match M with
         | .ok (out, t) => .ok (out, data.extract t data.size)
