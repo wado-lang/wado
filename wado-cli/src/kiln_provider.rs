@@ -1143,24 +1143,24 @@ impl CliGeneratorProvider {
     /// Run-cache key. A run can span projects, and every generator resolves
     /// through the consumer's lock, which acquires what it depends on and
     /// records its pin: two projects reaching one generator may pin it apart,
-    /// so every key carries that lock. A spec also means what the project's
-    /// manifest says, so its key carries the root.
+    /// so every key carries that lock. Every key carries the build's root too:
+    /// a spec means what that root's manifest says, and a generator's own
+    /// clauses are placed and named from it.
     fn run_key(&self, module: &GeneratorModule) -> String {
         let lock = self
             .kiln_run
             .as_ref()
             .map(|kiln| (kiln.lock.dir().map(Path::to_path_buf), kiln.lock.graph()));
-        match module {
-            GeneratorModule::Spec(spec) => format!(
-                "{lock:?}\u{1}{}\u{1}spec:{}",
-                self.manifest_root.display(),
-                spec.identity()
-            ),
-            GeneratorModule::LocalPath(path) => format!(
-                "{lock:?}\u{1}path:{}",
-                self.resolve_path(path.as_str()).display()
-            ),
-        }
+        let generator = match module {
+            GeneratorModule::Spec(spec) => format!("spec:{}", spec.identity()),
+            GeneratorModule::LocalPath(path) => {
+                format!("path:{}", self.resolve_path(path.as_str()).display())
+            }
+        };
+        format!(
+            "{lock:?}\u{1}{}\u{1}{generator}",
+            self.manifest_root.display()
+        )
     }
 }
 
@@ -1521,9 +1521,10 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
     }
 
     /// A generator two packages of one run reach by their own relative paths
-    /// is one file, and compiles once.
+    /// is one file, compiled once for each, since its own clauses are placed
+    /// from the build's root. A package reaching it again reuses its compile.
     #[test]
-    fn one_run_compiles_a_generator_once_for_every_consumer() {
+    fn one_run_compiles_a_generator_once_for_each_consumer() {
         let tmp = tempfile::tempdir().unwrap();
         let generator = tmp.path().join("gen");
         std::fs::create_dir(&generator).unwrap();
@@ -1536,12 +1537,12 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
         };
         let [a, b] = [consumer("a"), consumer("b")];
         let module = GeneratorModule::LocalPath(InvocationPath::normalize("../gen/generator.wado"));
-        for provider in [&a, &b] {
+        for provider in [&a, &b, &a] {
             runtime()
                 .block_on(async { provider.resolve(&module).await })
                 .unwrap_or_else(|e| panic!("resolve: {e:?}"));
         }
-        assert_eq!(a.compile_count() + b.compile_count(), 1);
+        assert_eq!([a.compile_count(), b.compile_count()], [1, 1]);
     }
 
     /// Which file a dependency's module names is the dependency's manifest's
