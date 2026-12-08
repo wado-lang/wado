@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796728078580,
+  "lastUpdate": 1796729074378,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89201,6 +89201,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8ccedcd637af4f672fe07053e7a73a8949817d75"
         },
         "date": 1796728077684,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27543,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "db9a5f507a6743d6cf68d28c00ed1f95bf3cdd6d",
+          "message": "Merge pull request #2946 from wado-lang/loam/device-sized-pools\n\nperf(loam): size gpt-oss-20b's expert pools to the device",
+          "timestamp": "2026-12-08T20:01:30+09:00",
+          "tree_id": "12dd60cba4f14fef9563e682763c249d7fb5f58c",
+          "url": "https://github.com/wado-lang/wado/commit/db9a5f507a6743d6cf68d28c00ed1f95bf3cdd6d"
+        },
+        "date": 1796729073517,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
