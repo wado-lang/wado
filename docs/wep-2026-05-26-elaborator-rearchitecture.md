@@ -561,9 +561,10 @@ on these:
   call takes it: the arguments and the defaults bind ahead of the call, in call
   order, and the call moves what they bound. A `&mut xs[i]` that holds its
   element for the call reads `i` and the element in its own place in that
-  order. A default is evaluated as the value of a `let` of the parameter's
-  type, in a statement of its own: one naming a `&mut` reborrows it, and the
-  move check refuses in it what it refuses in a body. Reify and the move check
+  order. A default is evaluated as a position of the parameter's type, so one
+  naming a `&mut` reborrows it. A temporary it borrows drops as the call's
+  statement ends. The move check walks it as a statement of its own, and
+  refuses in it what it refuses in a body. Reify and the move check
   read one answer for it (`ownership::default_modes`). A default that moves a
   parameter, or leaves a `&mut` parameter a
   reference into its temporary, is refused where it is declared, a trait's
