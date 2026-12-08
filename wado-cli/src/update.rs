@@ -73,10 +73,9 @@ pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
     .await;
     set_graph_access(opts.graph.locked, opts.graph.offline);
     let refused = before
-        .changed(&lock_path)
+        .first_changed()
         .map_err(CliExit::error)?
-        .then(|| lock_at_may_change(&lock_path, "resolving afresh changes it").err())
-        .flatten();
+        .and_then(|path| lock_at_may_change(path, "resolving afresh changes it").err());
     if updated.is_err() || refused.is_some() {
         before.restore().map_err(CliExit::error)?;
     }
@@ -105,14 +104,14 @@ impl Snapshot {
         Ok(Self(held))
     }
 
-    /// Whether the file at `path`, which the snapshot holds, has changed.
-    fn changed(&self, path: &Path) -> Result<bool, String> {
-        let (_, was) = self
-            .0
-            .iter()
-            .find(|(held, _)| held == path)
-            .expect("the snapshot holds the path asked about");
-        Ok(read_if_present(path)? != *was)
+    /// The first file the snapshot holds that has changed since.
+    fn first_changed(&self) -> Result<Option<&Path>, String> {
+        for (path, was) in &self.0 {
+            if read_if_present(path)? != *was {
+                return Ok(Some(path));
+            }
+        }
+        Ok(None)
     }
 
     fn restore(&self) -> Result<(), String> {

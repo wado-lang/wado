@@ -624,6 +624,44 @@ fn a_members_lock_an_older_wado_wrote_is_merged_resolving_its_branch_pins_again(
     assert!(lock.contains("ref = \"main\""), "{lock}");
 }
 
+/// `wado update --locked` refuses to merge a member's lock away, even one that
+/// leaves the workspace's lock as it was, and leaves both in place.
+#[test]
+fn a_locked_update_refuses_to_merge_a_members_lock_away() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace = tmp.path().join("ws");
+    let app = workspace.join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/lib.wado"),
+        "pub fn one() -> i32 { return 1; }\n",
+    )
+    .unwrap();
+    fs::write(
+        workspace.join("wado-workspace.toml"),
+        "[workspace]\nmembers = [\"app\"]\n",
+    )
+    .unwrap();
+    let update = |args: &[&str]| {
+        wado_in(&workspace)
+            .env("WADO_ROOT", tmp.path().join("wado-cache"))
+            .args(args)
+            .assert()
+    };
+    update(&["update"]).success();
+    let lock = fs::read(workspace.join("wado.lock")).unwrap();
+    fs::write(app.join("wado.lock"), &lock).unwrap();
+    update(&["update", "--locked"])
+        .failure()
+        .stderr(predicate::str::contains("--locked forbids"));
+    assert_eq!(fs::read(app.join("wado.lock")).unwrap(), lock);
+}
+
 /// A member's lock in the current format, pinning `greet` at `sha` by `main`.
 fn current_member_lock(url: &str, sha: &str) -> String {
     let id = git_lock_id(url, None);
