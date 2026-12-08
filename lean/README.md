@@ -130,9 +130,9 @@ the RFCs are the standard instead:
 - `TranslatedUtf8.lean` proves `String::push` and `String::from_utf8_lossy`
   return without trapping, on strings and slices within a bound on their
   length.
-- `TranslatedGzip.lean` runs `gzip_parse_header`, `gzip_member_at`, the gzip
-  header and trailer around `inflate_raw_ex`, and `decompress` of one gzip
-  member.
+- `TranslatedGzip.lean` runs `gzip_parse_header`, then `gzip_member_at`, the
+  gzip header and trailer around `inflate_raw_ex`, and `decompress` of one
+  gzip member.
 
 ### Running
 
