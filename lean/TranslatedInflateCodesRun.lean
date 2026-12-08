@@ -20,7 +20,7 @@ def CodesPost (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output)
     (S : List (Nat × Nat)) (Fr : Mem → Prop) (R : Except Error (Unit × Zlib.State)) :
     Unit' × TranslatedInflateBits.State × Output → Mem → Prop
   | (.Ok, st', o'), mem => R = .error .outOfFuel ∨ ∃ pos out, R = .ok ((), ⟨pos, out⟩) ∧ s + out.size ≤ mx ∧
-      ∃ b bytes, Fits data pos b ∧ b < 8 ∧ st' = seek st data pos b ∧ o' = outWith o bytes (s + out.size) ∧
+      out.size ≤ 258 * pos ∧ ∃ b bytes, Fits data pos b ∧ b < 8 ∧ st' = seek st data pos b ∧ o' = outWith o bytes (s + out.size) ∧
         OutG base s S Fr bytes out mem
   | (.Err e, st', o'), mem => ErrOk R s mx e ∧ ∃ bytes out, Kept st (outWith o bytes (s + out.size)) (st', o') ∧
       OutG base s S Fr bytes out mem
@@ -41,11 +41,11 @@ def Exit (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (bas
 
 section
 variable {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
-  {Fr : Mem → Prop} {o : Output} {base s mx w F : Nat} {S : List (Nat × Nat)}
+  {Fr : Mem → Prop} {o : Output} {base s mx Lc w F : Nat} {S : List (Nat × Nat)}
 
 /-- A slow pass from `pos` lowers the measure below `n`, or leaves. -/
-theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w) (rm : Room base mx F S Fr)
-    (R : Except Error (Unit × Zlib.State)) (n pos b : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b)
+theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w)
+    (rm : Room base (min mx Lc) F S Fr) (R : Except Error (Unit × Zlib.State)) (hc : CapOk R s Lc data) (n pos b : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b)
     (hb : b < 8) (hs : s + out.size ≤ mx) (hR : Rel lt dt data w R pos out) (hn : data.size * 8 - pos ≤ n) :
     Reaches F (slowPass input (seek st data pos b) (outWith o bytes (s + out.size)) default)
       (OutG base s S Fr bytes out)
@@ -56,7 +56,8 @@ theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w) 
   obtain ⟨a, mem', e, bytes', P, B, cap, hb', hc, hroom, hcB, hB31, hq⟩ :=
     pass_grows (fun o' => slowPass input (seek st data pos b) o' default) o bytes out
       (fun bytes' P B cap => SymPost st data (outWith o bytes' 0) s mx P cap (Around base S Fr P B) default out
-        (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm hs
+        (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm
+      (Nat.le_min.mpr ⟨hs, hR.cap (by have := hf.2.2.1; omega) hc⟩)
       (fun o2 mem1 mem2 h1 h2 => slowPass_moved input _ _ o2 default mem1 mem2 F h1 h2)
       (fun bytes' P B cap hb' hc hroom hcB hB31 => slow_pass (cc.frame fun _ h => h.1)
         (oq.outp hb' hc (by omega) (Around.framed rm.hFr hcB)) pos b F out hf hb hs hroom
@@ -90,14 +91,14 @@ theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w) 
           hO'⟩
     | true =>
       obtain ⟨rfl, b', hf', hb'', rfl, hO'⟩ := hq
-      rcases hR.stop hsym with h | h
+      obtain ⟨ht, h | h⟩ := hR.stop hsym
       · exact ⟨rfl, .inl h⟩
-      · exact ⟨rfl, .inr ⟨pos', out', h, hs, b', bytes', hf', hb'', rfl, rfl,
+      · exact ⟨rfl, .inr ⟨pos', out', h, hs, ht, b', bytes', hf', hb'', rfl, rfl,
           ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hO'⟩⟩⟩
 
 /-- A pass of `inflate_codes`' loop. -/
-theorem codes_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w) (rm : Room base mx F S Fr)
-    (R : Except Error (Unit × Zlib.State)) (hF : data.size * 8 + 258 < F) (n : Nat)
+theorem codes_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w)
+    (rm : Room base (min mx Lc) F S Fr) (R : Except Error (Unit × Zlib.State)) (hc : CapOk R s Lc data) (hF : data.size * 8 + 258 < F) (n : Nat)
     (x : TranslatedInflateBits.State × Output × TranslatedInflateBits.Unit') :
     Reaches F (codesPass input x) (Inv st data o base s mx S Fr lt dt w R n x)
       (fun r mem => match r with
@@ -113,7 +114,7 @@ theorem codes_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w)
     ge_iff_le, i32_le, pure_bind]
   by_cases hin : 8 ≤ data.size - (pos + b) / 8
   · simp only [hin, decide_true, ↓reduceIte]
-    refine Reaches.bind (fast_runs cc oq rm R pos b bytes out hf (by omega) hs hF hR) ?_
+    refine Reaches.bind (fast_runs cc oq rm R hc pos b bytes out hf (by omega) hs hF hR) ?_
     intro ⟨r1, st1, o1⟩ mem1 hq1
     cases r1 with
     | Err err =>
@@ -123,29 +124,30 @@ theorem codes_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w)
       cases ended with
       | true =>
         refine ⟨_, mem1, rfl, rfl, ?_⟩
-        rcases hB rfl with h | h
+        obtain ⟨ht, h | h⟩ := hB rfl
         · exact .inl h
-        · exact .inr ⟨pos', out', h, hs1, b', bytes', hf1, by omega, rfl, rfl, hO1⟩
+        · exact .inr ⟨pos', out', h, hs1, ht, b', bytes', hf1, by omega, rfl, rfl, hO1⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        exact slow_step cc oq rm R _ pos' b' bytes' out' hf1 (by omega) hs1 (hA rfl) (by omega) mem1 hO1
+        exact slow_step cc oq rm R hc _ pos' b' bytes' out' hf1 (by omega) hs1 (hA rfl) (by omega) mem1 hO1
   · simp only [hin, decide_false, Bool.false_eq_true, ↓reduceIte]
-    exact slow_step cc oq rm R _ pos b bytes out hf hb hs hR (Nat.le_refl _)
+    exact slow_step cc oq rm R hc _ pos b bytes out hf hb hs hR (Nat.le_refl _)
 
 /-- `inflate_codes`, from a held bit buffer and an output in a block of the
 heap, ends where the spec's `codes` does, or fails where `ErrOk` allows. -/
-theorem codes_runs (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w) (rm : Room base mx F S Fr)
-    (pos b fuel : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b) (hb : b < 8) (hs : s + out.size ≤ mx)
-    (hF : data.size * 8 + 258 < F) :
+theorem codes_runs (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o s mx w)
+    (rm : Room base (min mx Lc) F S Fr) (pos b fuel : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b)
+    (hb : b < 8) (hs : s + out.size ≤ mx) (ht : out.size ≤ 258 * pos)
+    (hc : CapOk (codes lt.huff dt.huff fuel ⟨data, w⟩ ⟨pos, out⟩) s Lc data) (hF : data.size * 8 + 258 < F) :
     Reaches F («core:zlib/inflate_codes» (seek st data pos b) input (outWith o bytes (s + out.size)))
       (OutG base s S Fr bytes out)
       (fun r => CodesPost st data o base s mx S Fr (codes lt.huff dt.huff fuel ⟨data, w⟩ ⟨pos, out⟩) r) := by
   rw [codes_eq]
   let R := codes lt.huff dt.huff fuel ⟨data, w⟩ ⟨pos, out⟩
   refine Reaches.bind ((loop_measure (codesPass input) (Inv st data o base s mx S Fr lt dt w R)
-    (Exit st data o base s mx S Fr R) F (fun n x => (codes_step cc oq rm R hF n x).mono (fun _ h => h)
+    (Exit st data o base s mx S Fr R) F (fun n x => (codes_step cc oq rm R hc hF n x).mono (fun _ h => h)
       (fun r _ h => by cases r <;> exact h)) (data.size * 8 - pos) _ (by omega)).mono
-    (fun mem h => ⟨pos, b, out, bytes, rfl, hf, hb, hs, h, .inr ⟨fuel, rfl⟩, rfl⟩) (fun _ _ h => h)) ?_
+    (fun mem h => ⟨pos, b, out, bytes, rfl, hf, hb, hs, h, ⟨ht, .inr ⟨fuel, rfl⟩⟩, rfl⟩) (fun _ _ h => h)) ?_
   intro ⟨e, z⟩ mem ⟨he, hq⟩
   simp only at he
   subst he
