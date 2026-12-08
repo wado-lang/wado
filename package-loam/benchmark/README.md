@@ -173,7 +173,7 @@ llama.cpp is the arm to reach. It keeps the experts of the first layers on the
 CPU, as its `--n-cpu-moe` does, and the rest on the device; with none on the
 CPU, the device runs out of memory. Its release reads ggml-org's MXFP4 GGUF,
 the precision OpenAI released the experts in. Loam reads the `q4f16` export
-`example/gpt-oss-20b/fetch.sh` downloads and holds 6.2 GB of its experts on the
+`example/gpt-oss-20b/fetch.sh` downloads and holds 6.5 GB of its experts on the
 device, and the embedding on the host. The prompt writes the experts it picks
 to the device from the files. A generated token writes a pick only into an
 empty slot, and computes the rest on workers, one for every two hardware

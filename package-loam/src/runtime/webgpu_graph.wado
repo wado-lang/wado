@@ -304,6 +304,7 @@ impl Backend for WebGpuBackend {
         arguments: &List<Any<WebGpuBackend>>,
         weights: &List<Any<WebGpuBackend>>,
     ) -> List<Any<WebGpuBackend>> with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
+        let first = self.next_pass_slot();
         let mut state = Run::<WebGpuBackend>::new(&program.recorded, arguments, weights, &program.constants);
         let results = launched(self, &mut state, program, &program.plan);
         let mut returned: List<i32> = [];
@@ -313,10 +314,18 @@ impl Backend for WebGpuBackend {
             }
         }
         let moved = self.ran_program(program.serial, &returned);
-        return results.into_iter().map(|r| match on_device(&r) {
+        let given: List<Any<WebGpuBackend>> = results.into_iter().map(|r| match on_device(&r) {
             Some(d) && moved.contains_key(d.slot) => at_slot(&r, moved[d.slot]),
             _ => r,
         }).collect();
+        let mut kept: List<i32> = [];
+        for let r of &given {
+            if let Some(d) = on_device(r) {
+                kept.push(d.slot);
+            }
+        }
+        self.released_after(first, &kept);
+        return given;
     }
 
     fn pool(

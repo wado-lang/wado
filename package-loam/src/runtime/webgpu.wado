@@ -181,11 +181,22 @@ struct Filled {
 }
 
 /// A buffer no tensor holds, at its place in `buffers`, since the pass
-/// `freed`.
+/// `freed`. The commands that read it last go out with the submit `submit`
+/// counts: a write through the queue reaches the device ahead of those, so it
+/// takes the buffer only once they went.
 struct Spare {
     at: i32,
     words: i32,
     freed: i32,
+    submit: i32,
+}
+
+/// What first writes a buffer of the pass: a recorded command, which the
+/// device runs after those recorded before it, or the queue, whose write
+/// reaches the device ahead of the commands not yet submitted.
+enum Writer {
+    Command,
+    Queue,
 }
 
 /// The passes a spare buffer is kept for, untaken. A step alternates passes
@@ -597,6 +608,9 @@ pub affine struct WebGpuBackend {
     /// The buffers each launch of a program makes, by its `launch_key`, in
     /// the order a launch makes them.
     owned: HashMap<i64, List<Owned>>,
+    /// The buffers each launch made once, in the pass, by the same key: each
+    /// one's words and how many of those words the launch made before it.
+    made_once: HashMap<i64, List<List<i32>>>,
     /// The slots of those a launch still makes its next ones in.
     remade_slots: HashSet<i32>,
     /// The parameters of each launch of a program, by the same key.
@@ -697,6 +711,9 @@ global SWEEP_PASSES: i32 = 32;
 /// The slot of a buffer not allocated yet, which `binds` reads a view of
 /// before the buffer exists. No buffer is ever at it.
 global PENDING: i32 = i32::MAX;
+
+/// What `pass` holds at a slot whose buffer `released_after` made a spare.
+global RELEASED: i32 = -1;
 
 /// The side of a matrix product's tile, which `product_shader` spells as `16u`.
 global TILE: i32 = 16;
@@ -816,6 +833,7 @@ impl WebGpuBackend {
             programs: HashMap::new(),
             signatures: HashMap::new(),
             owned: HashMap::new(),
+            made_once: HashMap::new(),
             remade_slots: HashSet::new(),
             launch_parameters: HashMap::new(),
             carved: [],
@@ -1040,7 +1058,9 @@ impl WebGpuBackend {
             return self.held[slot];
         }
         if slot >= self.pass_start {
-            return self.pass[slot - self.pass_start];
+            let at = self.pass[slot - self.pass_start];
+            assert at != RELEASED, "a tensor is read after the program that made it ended without returning it";
+            return at;
         }
         for let c of &self.carried {
             if c.slot == slot {
@@ -1058,7 +1078,7 @@ impl WebGpuBackend {
         }
         let slot = match self.owned_buffer(count) {
             Some(s) => s,
-            null => self.pass_buffer(count),
+            null => self.pass_buffer(count, Writer::Command),
         };
         if let Some(commands) = &mut self.taping {
             commands.push(Command::Allocated([count, slot]));
@@ -1066,15 +1086,17 @@ impl WebGpuBackend {
         return slot;
     }
 
-    /// The buffer the running launch makes its next one in, made where no
-    /// call made that one yet: `None` where no program runs, or where its
-    /// calls make that one in the pass.
+    /// The buffer the running launch makes its next one in, made where a call
+    /// made that one before: `None` where no program runs, where its calls
+    /// make that one in the pass, or where this call is the first to make it,
+    /// which a launch run once, as a prompt's are, then makes in the pass.
     fn owned_buffer(&mut self, count: i32) -> Option<i32> with (GpuDevice, GpuBuffer) {
         let Some(r) = &mut self.running else {
             return null;
         };
         let key = r.launch;
-        let mut nth = occurrence(&mut r.made, count);
+        let made = occurrence(&mut r.made, count);
+        let mut nth = made;
         if !self.owned.contains_key(key) {
             self.owned[key] = [];
         }
@@ -1086,6 +1108,14 @@ impl WebGpuBackend {
                 return if o.returned { null } else { Option::Some(o.slot) };
             }
             nth -= 1;
+        }
+        if !self.made_once.contains_key(key) {
+            self.made_once[key] = [];
+        }
+        let once: List<i32> = [count, made];
+        if !self.made_once[key].contains(&once) {
+            self.made_once[key].push(once);
+            return null;
         }
         let slot = self.held_buffer(count);
         self.owned[key].push(Owned { slot, words: count, returned: false });
@@ -1302,6 +1332,7 @@ impl WebGpuBackend {
                 }
                 self.owned.remove(key);
             }
+            self.made_once.remove(key);
             for let s of self.launch_parameters[key].spans {
                 self.uncarved(s.slot, dropped);
             }
@@ -1315,11 +1346,12 @@ impl WebGpuBackend {
     }
 
     /// A buffer of the pass of `count` 32-bit words, and its slot, which no
-    /// launch records: a spare of that size, or a new one.
-    fn pass_buffer(&mut self, count: i32) -> i32 with (GpuDevice, GpuBuffer) {
+    /// launch records: a spare of that size `first` may write, or a new one.
+    fn pass_buffer(&mut self, count: i32, first: Writer) -> i32 with (GpuDevice, GpuBuffer) {
         let mut at = -1;
         for let i of 0..<self.spare.len() {
-            if self.spare[i].words == count {
+            let s = &self.spare[i];
+            if s.words == count && (first matches { _::Command } || s.submit < self.submits) {
                 at = self.spare.remove(i).at;
                 break;
             }
@@ -1343,8 +1375,32 @@ impl WebGpuBackend {
     }
 
     /// Makes the buffer at `at` in `buffers` a spare.
+    /// The slot the pass's next buffer takes.
+    internal fn next_pass_slot(&self) -> i32 {
+        return self.pass_start + self.pass.len();
+    }
+
+    /// Makes a spare of each buffer the pass made from the slot `first` on,
+    /// but for those at the slots `kept`, those retained and the pass's
+    /// parameters: a program's buffers that its results do not hold, once it
+    /// ends, so the next program of the pass makes its own in them.
+    internal fn released_after(&mut self, first: i32, kept: &List<i32>) {
+        let parameters = match &self.parameters {
+            Some(p) => p.slot,
+            null => RELEASED,
+        };
+        for let slot of first..<self.next_pass_slot() {
+            let at = self.pass[slot - self.pass_start];
+            if at != RELEASED && slot != parameters && !kept.contains(&slot) && !self.retaining.contains(slot) {
+                self.release(at);
+                self.pass[slot - self.pass_start] = RELEASED;
+            }
+        }
+    }
+
     fn release(&mut self, at: i32) {
-        self.spare.push(Spare { at, words: self.buffers.get(at).words, freed: self.passes });
+        let submit = if self.recording.is_empty() { self.submits - 1 } else { self.submits };
+        self.spare.push(Spare { at, words: self.buffers.get(at).words, freed: self.passes, submit });
     }
 
     /// A new buffer of `count` 32-bit words, `word(i)` the `i`th, and its
@@ -1365,7 +1421,7 @@ impl WebGpuBackend {
         self.read = [];
         // A write reaches the device ahead of the commands not yet submitted,
         // which may read a buffer a program's calls own.
-        return if kept { self.allocated(count, true) } else { self.pass_buffer(count) };
+        return if kept { self.allocated(count, true) } else { self.pass_buffer(count, Writer::Queue) };
     }
 
     /// Writes the words `word(i)` for `i` in `from..<to` to the buffer at
@@ -1420,7 +1476,7 @@ impl WebGpuBackend {
         };
         if at + params.len() > PARAMETER_WORDS {
             self.write_parameters();
-            let slot = self.pass_buffer(PARAMETER_WORDS);
+            let slot = self.pass_buffer(PARAMETER_WORDS, Writer::Queue);
             self.parameters = Option::Some(Parameters { slot, words: [], written: 0 });
             return self.parameter_span(params);
         }
@@ -3429,6 +3485,9 @@ impl Holds for WebGpuBackend {
         let start = self.pass_start;
         self.pass_start += self.pass.len();
         for let i of 0..<self.pass.len() {
+            if self.pass[i] == RELEASED {
+                continue;
+            }
             if self.retaining.contains(start + i) {
                 carried.push(Carried { slot: start + i, at: self.pass[i] });
             } else {
@@ -3831,7 +3890,7 @@ impl WebGpuBackend {
         t: &DeviceTensor,
     ) -> DeviceTensor with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         self.running = null;
-        let to = contiguous(self.pass_buffer(element_count(&t.extents)), 0, t.extents);
+        let to = contiguous(self.pass_buffer(element_count(&t.extents), Writer::Command), 0, t.extents);
         self.copy(t, &to);
         return to;
     }

@@ -619,27 +619,31 @@ export fn run() with (Stdout, Responder, Worker, Webgpu, Gpu, GpuAdapter, GpuDev
     // after passes of another program. A later call binds the buffers the
     // first made, so it makes a bind group only for the dispatches reading the
     // input it uploads and writing the value it returns, which the pass holds.
+    // A launch keeps the buffers it makes from its second run on, so a call
+    // run once, as a prompt's is, leaves its own to the next.
     let kept = gpu.kept_bytes();
     let mut on_gpu = gated::Model::new(gated::Params::embedded(&mut gpu));
     // The normalization's weight and the folded epsilon in f32, and the
     // products' three in bf16: 2 * 4 + 4 + 3 * 6 * 2 bytes.
     assert gpu.kept_bytes() - kept == 48, "a weight only products read is kept in bf16";
     let mut on_cpu = gated::Model::new(gated::Params::embedded(cpu));
-    for let [positions, programs, replays, groups] of [
-        [5, 1, 0, 2],
-        [6, 1, 2, 2],
-        [7, 2, 0, 2],
-        [7, 2, 2, 2],
-        [5, 2, 2, 2],
-        [9, 3, 0, 4],
-    ] as List<[i32, i32, i32, i32]> {
+    for let [positions, programs, replays, groups, owned] of [
+        [5, 1, 0, 2, 0],
+        [6, 1, 2, 2, 72],
+        [7, 2, 0, 2, 0],
+        [7, 2, 2, 2, 96],
+        [5, 2, 2, 2, 0],
+        [9, 3, 0, 4, 0],
+    ] as List<[i32, i32, i32, i32, u64]> {
         let input = rows_of::<[gated::N, gated::S, gated::X2]>(1, positions);
-        let [before, replayed, grouped] = [
+        let [before, replayed, grouped, held] = [
             gpu.dispatches(),
             gpu.replays(),
             gpu.bind_groups(),
+            gpu.kept_bytes(),
         ];
         let on_device = gated::compute(&mut gpu, &input, &mut on_gpu);
+        assert gpu.kept_bytes() - held == owned, "a launch keeps what it makes from its second run on";
         // The gate's and the value's products of the normalization, as one by
         // their weights interleaved, computing the normalization row by row as
         // they read it, and the product down. Over more rows than one dispatch
