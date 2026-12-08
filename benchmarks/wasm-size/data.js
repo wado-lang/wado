@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796740990277,
+  "lastUpdate": 1796771409680,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89377,6 +89377,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/26b42f3976ba256a90c953d22548d6e82145422f"
         },
         "date": 1796740989551,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27543,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4bc72e84cf40a64c6c3d1378fe128299c0f32180",
+          "message": "Merge pull request #2950 from wado-lang/claude/const-fold-block-local-179673334713905\n\nfix(optimizer): constant folding keeps a declaration a later drop reads",
+          "timestamp": "2026-12-09T07:52:09+09:00",
+          "tree_id": "87c6ce529dd5f3e7457104c7cda26ba2c6a2900d",
+          "url": "https://github.com/wado-lang/wado/commit/4bc72e84cf40a64c6c3d1378fe128299c0f32180"
+        },
+        "date": 1796771408617,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
