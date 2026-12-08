@@ -14,7 +14,7 @@ use crate::nir_arena::{
 use crate::nir_value_graph::{Side, ValueKind, constant_kind, neutral_int};
 use crate::nir_visitor::NirRefVisitor;
 use crate::optimize::arena_query::{
-    mentions_local_except, shed_marker_calls, unconditional_markers,
+    mentions_local_unrebound_except, shed_marker_calls, unconditional_markers,
 };
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, TypeId};
@@ -1478,7 +1478,7 @@ fn binds_local_read_outside(body: &Body, e: ExprId) -> bool {
         declared.extend(body.bound_local(node))
     });
     declared.into_iter().any(|local| {
-        mentions_local_except(
+        mentions_local_unrebound_except(
             body,
             NodeRef::Block(body.root()),
             Some(NodeRef::Expr(e)),

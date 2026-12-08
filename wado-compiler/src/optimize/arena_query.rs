@@ -477,13 +477,52 @@ fn node_mentions_local(body: &Body, node: NodeRef, idx: u32) -> bool {
 }
 
 /// Whether `idx` appears anywhere under `node` outside the `skip` subtree.
-pub(crate) fn mentions_local_except(
+pub(super) fn mentions_local_except(
     body: &Body,
     node: NodeRef,
     skip: Option<NodeRef>,
     idx: u32,
 ) -> bool {
+    mentions_local_in(body, node, skip, idx, Rebinding::Ignored)
+}
+
+/// [`mentions_local_except`] for the mentions that can still read what was
+/// bound before them: a mention after a `let` of `idx` in its own block reads
+/// that `let`.
+pub(crate) fn mentions_local_unrebound_except(
+    body: &Body,
+    node: NodeRef,
+    skip: Option<NodeRef>,
+    idx: u32,
+) -> bool {
+    mentions_local_in(body, node, skip, idx, Rebinding::Hides)
+}
+
+#[derive(Clone, Copy)]
+enum Rebinding {
+    Ignored,
+    Hides,
+}
+
+fn mentions_local_in(
+    body: &Body,
+    node: NodeRef,
+    skip: Option<NodeRef>,
+    idx: u32,
+    rebinding: Rebinding,
+) -> bool {
     if Some(node) == skip {
+        return false;
+    }
+    if let (NodeRef::Block(block), Rebinding::Hides) = (node, rebinding) {
+        for &s in &body.blocks[block].stmts {
+            if mentions_local_in(body, NodeRef::Stmt(s), skip, idx, rebinding) {
+                return true;
+            }
+            if body.binds_local(NodeRef::Stmt(s), idx) {
+                return false;
+            }
+        }
         return false;
     }
     if let NodeRef::Expr(id) = node
@@ -502,7 +541,7 @@ pub(crate) fn mentions_local_except(
     }
     body.for_each_child(node, |c| {
         if !found {
-            found = mentions_local_except(body, c, skip, idx);
+            found = mentions_local_in(body, c, skip, idx, rebinding);
         }
     });
     found
