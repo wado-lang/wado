@@ -285,14 +285,16 @@ fn an_offline_update_keeps_a_remote_pin() {
     let project = tempfile::tempdir().unwrap();
     let wado_root = tempfile::tempdir().unwrap();
     write_package(project.path(), &main_using(&server.url("util.wado"), ""));
-    let run = |flag: &str| {
+    let run = |flags: &[&str]| {
         wado(project.path(), wado_root.path())
-            .args(["run", flag, "src/main.wado"])
+            .arg("run")
+            .args(flags)
+            .arg("src/main.wado")
             .assert()
             .success()
             .stdout("remote!\n");
     };
-    run("--no-cache");
+    run(&["--no-cache"]);
 
     wado(project.path(), wado_root.path())
         .args(["update", "--offline"])
@@ -303,7 +305,32 @@ fn an_offline_update_keeps_a_remote_pin() {
         lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
         "{lock}"
     );
-    run("--frozen");
+    run(&["--frozen", "--no-cache"]);
+}
+
+/// `wado fetch` reads each remote file the lock pins into the cache, so a
+/// frozen build finds it there.
+#[test]
+fn a_fetch_reads_what_the_lock_pins_remotely() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let project = tempfile::tempdir().unwrap();
+    write_package(project.path(), &main_using(&server.url("util.wado"), ""));
+    wado(project.path(), tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success();
+
+    let cold_root = tempfile::tempdir().unwrap();
+    wado(project.path(), cold_root.path())
+        .arg("fetch")
+        .assert()
+        .success();
+    wado(project.path(), cold_root.path())
+        .args(["run", "--frozen", "--no-cache", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("remote!\n");
 }
 
 /// A generator compiled from a git checkout reads a URL under the consumer's

@@ -2,8 +2,8 @@
 //!
 //! Resolves the dependency graph, keeping what the lock pins as a build keeps
 //! it, pulls each registry package's Component Model artifact, and checks out
-//! each git package with the submodules it reads. Generators are fetched as
-//! [`fetch_generators`] says.
+//! each git package with the submodules it reads, and reads each remote file
+//! the lock pins. Generators are fetched as [`fetch_generators`] says.
 //!
 //! A registry dependency is a prebuilt component. At compile time the compiler
 //! resolves `use … from "ns:pkg"` to a fetched component and composes it in
@@ -20,7 +20,10 @@ use crate::dep_component::pull_locked;
 use crate::git::materialize_pinned;
 use crate::knobs::GraphKnobs;
 use crate::manifest::{LockScope, hold_against_update};
+use crate::remote;
+use crate::run_cache::RunCache;
 use crate::update::{record_fetched, resolve_scope, scope_lock_pins};
+use std::path::Path;
 use wado_lsp::host::discovery::{Disk, Graph, RootLock};
 use wado_manifest::{LockedPackage, LockedSource};
 
@@ -53,15 +56,17 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     let undeclared = kept_undeclared(&pinned, &packages);
     fetch_packages(&packages).await.map_err(CliExit::error)?;
     fetch_packages(&undeclared).await.map_err(CliExit::error)?;
+    let read_lock = RootLock::of(&scope.dir, &Disk);
+    fetch_remotes(&scope.dir, &read_lock)
+        .await
+        .map_err(CliExit::error)?;
 
     // Build-dependencies are Kiln generators: a registry one published at its
     // package's `core-kiln-generator` world sub-path, pulled into the
     // generator cache, and a git one checked out with what it depends on. The
     // `wado.lock` pin is preferred over a live version listing. What was
     // fetched is recorded before a generator's failure is reported.
-    let read_generators = RootLock::of(&scope.dir, &Disk)
-        .in_graph(Graph::Build)
-        .pinned_with_components();
+    let read_generators = read_lock.in_graph(Graph::Build).pinned_with_components();
     let generators = async {
         let pins = fetch_generators(&scope, &read_generators).await?;
         let kept = kept_undeclared(&read_generators, &pins);
@@ -88,6 +93,22 @@ pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
     generators
         .map(drop)
         .map_err(|e| CliExit::error(format!("fetching build-dependencies: {e}")))
+}
+
+/// Read each remote file `lock`, the lock in `lock_dir`, pins into the cache,
+/// held to its pin.
+async fn fetch_remotes(lock_dir: &Path, lock: &RootLock) -> Result<(), String> {
+    let run = RunCache::new();
+    for pin in lock
+        .get()?
+        .map(|file| file.remotes.clone())
+        .unwrap_or_default()
+    {
+        remote::load(&pin.url, pin.extent, None, Some(lock_dir), &run)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// The pins of `read`, a section of the lock, that a build reached through no
