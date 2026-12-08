@@ -988,6 +988,7 @@ impl MarkCell {
     const MOVES: u8 = 2;
     const WRITTEN: u8 = 4;
     const EXTENDED: u8 = 8;
+    const OPERAND: u8 = 16;
 
     fn unpack(bits: u8) -> ExprMarks {
         ExprMarks {
@@ -995,6 +996,7 @@ impl MarkCell {
             moves: bits & Self::MOVES != 0,
             written: bits & Self::WRITTEN != 0,
             extended: bits & Self::EXTENDED != 0,
+            operand: bits & Self::OPERAND != 0,
         }
     }
 
@@ -1004,6 +1006,7 @@ impl MarkCell {
             (marks.moves, Self::MOVES),
             (marks.written, Self::WRITTEN),
             (marks.extended, Self::EXTENDED),
+            (marks.operand, Self::OPERAND),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1060,6 +1063,10 @@ pub struct ExprMarks {
     /// A temporary a `let` keeps borrowed ([`crate::ownership::Modes::extended`]),
     /// which drops as the `let`'s scope ends rather than its statement.
     pub extended: bool,
+    /// The value of a binding reify made to evaluate an operand once and in
+    /// order, which owns nothing of its own (WEP 2026-05-26, "A binding reify
+    /// makes owns nothing").
+    pub operand: bool,
 }
 
 impl TirExpr {

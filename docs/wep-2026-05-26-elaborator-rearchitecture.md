@@ -536,6 +536,51 @@ operand's span, and a `?`'s early return carries the `?`'s. A diagnostic then
 points where an AST check points, and the `compile_error` fixtures that pin
 positions hold it there.
 
+#### A binding reify makes owns nothing
+
+To evaluate an operand once and in the source's order, reify binds it to a
+local of its own (`let $m = …`). Before affine types no binding needed an
+ownership of its own, since every value was copyable. Now one does, and the
+source gives none: spec-affine's owners are a parameter, a local, a temporary
+and an aggregate, and a local reify mints is none of them.
+
+The guarantee: what a sugar expands to owns, moves and drops each affine value
+as the source does, so a binding reify makes owns nothing of its own. It rests
+on these:
+
+- Reify hands a binding's read on (`Move`) exactly where the position reading
+  it takes the value. A binding whose read is handed on holds the value, and
+  that read moves it out. A functional update's base is no operand: the
+  source takes it where it binds, so its binding owns it as a `let` does. Drop elaboration asks for this answer, and guesses
+  nothing from the shape of the bound value.
+- Any other binding holds nothing: its value is evaluated as the position
+  reading it would evaluate it. A place stays with what owns it. A temporary
+  drops as a temporary does: when its statement ends, in the reverse of the
+  order the temporaries began holding, or when the `let`'s scope ends where a
+  `let` keeps it borrowed.
+- A default naming a parameter reads the value the call supplied, before the
+  call takes it: the arguments and the defaults bind ahead of the call, in call
+  order, and the call moves what they bound. A `&mut xs[i]` that holds its
+  element for the call reads `i` and the element in its own place in that
+  order. A default is evaluated as a position of the parameter's type, so one
+  naming a `&mut` reborrows it. A temporary it borrows drops as the call's
+  statement ends. The move check walks it as a statement of its own, and
+  refuses in it what it refuses in a body. Reify and the move check
+  read one answer for it (`ownership::default_modes`). A default that moves a
+  parameter, or leaves a `&mut` parameter a
+  reference into its temporary, is refused where it is declared, a trait's
+  with or without a body, since the call still passes that parameter on.
+- The order each sugar evaluates its operands in is the specification's:
+  arguments and defaults (spec-functions), a comparison chain, a destructuring
+  assignment (spec-expressions), a literal's fields and spread (spec-types,
+  spec-literals), a template's holes (spec-literals), and an index swap
+  (spec-standard-traits).
+
+Reify marks each binding it makes of an operand (`ExprMarks::operand`), so
+drop elaboration tells it from a binding the source wrote. A mutable binding
+reify makes (`bind_mut`: a loop's index, or the element an indexed compound
+assignment holds until it stores it back) is no operand and carries no mark.
+
 Reify reads no ownership mode. `assert` is the one sugar whose expansion
 depends on one: it binds an affine operand unless the condition takes it. Reify
 asks the ownership walk over the operand's TIR, which it has already emitted.
@@ -1023,6 +1068,12 @@ The steps, in order:
     impl that inherits the body declares and emits its own. Reify reifies the
     copies after every other body of the module, so a template type a lowered
     body uses is minted by that body, and one only a copy mints is not emitted.
+- [x] Give a binding reify makes no ownership of its own, as "A binding reify
+  makes owns nothing" lists. A comparison chain over affine places crashed the
+  compiler, one over temporaries dropped them out of order, a default reading
+  an affine parameter read it after the call moved it, a default moving one
+  went unrefused, and a binding of a closure's capture dropped it twice. The
+  AST check judged the source, so nothing compared it with what reify emitted.
 - [ ] Compute the ownership modes over TIR, after reify, mark the moves and
   extended temporaries there, and port the affine move check to read them.
   `assert` asks the operand's TIR. The step deletes both AST ownership walks,
@@ -1041,6 +1092,20 @@ The steps, in order:
   `Stmt::ForOf` arms of the checks.
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
+
+### A default's reference is not traced into a later default
+
+The move check walks a function's defaults on the AST, apart from the
+bindings reify makes of them, and a parameter a default fills holds no owner
+there. So a later default that stores that parameter through a `&mut`
+parameter escapes the check. This declaration is accepted, and a call to it
+reads `t`'s temporary after it drops:
+
+```text
+fn keep(out: &mut &Tok, t: &Tok = &make(), _x: () = replace(out, t)) {}
+```
+
+A default storing `&make()` through `out` directly is refused.
 
 ### A data declaration admits an effect parameter it then ignores
 

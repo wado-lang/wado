@@ -178,19 +178,33 @@ pub(crate) fn body_modes(body: &Block, facts: &impl BodyFacts) -> Modes {
     }
 }
 
-/// The modes of `expr`, evaluated where no body walk reaches it: a default, a
-/// global's initializer, an associated constant.
+/// The modes of `expr`, evaluated where no body walk reaches it: a field's
+/// default, a global's initializer, an associated constant.
 pub(crate) fn expr_modes(expr: &Expr, facts: &impl BodyFacts) -> Modes {
-    let mut walk = ModeWalk {
+    expression_modes(facts, |walk| walk.expr(expr, OperandMode::Consume))
+}
+
+/// The modes of a parameter's default, a position of the parameter's type: a
+/// `&mut` reborrows. No `let` keeps a temporary it borrows, which drops as the
+/// call's statement ends.
+pub(crate) fn default_modes(default: &Expr, facts: &impl BodyFacts) -> Modes {
+    expression_modes(facts, |walk| {
+        let mode = walk.expected(default);
+        walk.expr(default, mode);
+    })
+}
+
+fn expression_modes<F: BodyFacts>(facts: &F, walk: impl FnOnce(&mut ModeWalk<'_, F>)) -> Modes {
+    let mut modes = ModeWalk {
         facts,
         modes: IndexMap::default(),
         extended: IndexSet::default(),
         labels: Vec::new(),
     };
-    walk.expr(expr, OperandMode::Consume);
+    walk(&mut modes);
     Modes {
-        modes: walk.modes,
-        extended: walk.extended,
+        modes: modes.modes,
+        extended: modes.extended,
     }
 }
 

@@ -533,27 +533,27 @@ theorem fast_stop (input : Input) (codes : «core:linear/LinearArray<i32>») (lo
 
 /-- How the fast loop leaves: at the end of the block or short of input, with
 the buffer and output where the spec is; or with an error `ErrOk` allows. -/
-def FastQ (data : ByteArray) (o : Output) (base s mx : Nat) (S : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab)
+def FastQ (data : ByteArray) (o : Output) (base s mx : Nat) (pre : ByteArray) (S : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab)
     (w : Nat) (R : Except Error (Unit × Zlib.State)) (pos0 : Nat) : Nat × FT → Mem → Prop
   | (0, t), mem => ∃ pos c m out ended bytes, t = fastAt (outWith o bytes 0) s out data pos c m ended default ∧
-      Buf data pos c m ∧ pos0 ≤ pos ∧ s + out.size ≤ mx ∧ OutG base s S Fr bytes out mem ∧
+      Buf data pos c m ∧ pos0 ≤ pos ∧ s + out.size ≤ mx ∧ OutG base s pre S Fr bytes out mem ∧
       (ended = false → Rel lt dt data w R pos out) ∧
       (ended = true → out.size ≤ 258 * pos ∧ (R = .error .outOfFuel ∨ R = .ok ((), ⟨pos, out⟩)))
   | (1, t), mem => ∃ e bytes out, t.2.2.2.2.2 = .Err e ∧ ErrOk R s mx e ∧ t.1 = outWith o bytes (s + out.size) ∧
-      OutG base s S Fr bytes out mem
+      OutG base s pre S Fr bytes out mem
   | _, _ => False
 
 /-- `inflate_fast`'s result: the state and output where the spec is, at the end
 of the block or short of input; or an error `ErrOk` allows. -/
-def FastRes (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (base s mx : Nat)
+def FastRes (st : TranslatedInflateBits.State) (data : ByteArray) (o : Output) (base s mx : Nat) (pre : ByteArray)
     (S : List (Nat × Nat)) (Fr : Mem → Prop) (lt dt : Tab) (w : Nat) (R : Except Error (Unit × Zlib.State))
     (pos0 : Nat) : Bool' × TranslatedInflateBits.State × Output → Mem → Prop
   | (.Ok ended, st', o'), mem => ∃ pos b out bytes, pos0 ≤ pos ∧ Fits data pos b ∧ b < 8 ∧ st' = seek st data pos b ∧
-      o' = outWith o bytes (s + out.size) ∧ s + out.size ≤ mx ∧ OutG base s S Fr bytes out mem ∧
+      o' = outWith o bytes (s + out.size) ∧ s + out.size ≤ mx ∧ OutG base s pre S Fr bytes out mem ∧
       (ended = false → Rel lt dt data w R pos out) ∧
       (ended = true → out.size ≤ 258 * pos ∧ (R = .error .outOfFuel ∨ R = .ok ((), ⟨pos, out⟩)))
   | (.Err e, st', o'), mem => ErrOk R s mx e ∧ ∃ bytes out, Kept st (outWith o bytes (s + out.size)) (st', o') ∧
-      OutG base s S Fr bytes out mem
+      OutG base s pre S Fr bytes out mem
 
 theorem shl3 : ∀ a, a < 8 → Int32.ofNat a <<< Int32.ofNat 3 = Int32.ofNat (a * 8) := by decide
 
@@ -575,28 +575,28 @@ theorem fastBody_moved (input : Input) (codes : «core:linear/LinearArray<i32>»
 
 theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
     {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {base s mx Lc w F : Nat}
-    {S : List (Nat × Nat)} (oq : Outq o s mx w) (rm : Room base (min mx Lc) F S Fr)
+    {pre : ByteArray} {S : List (Nat × Nat)} (oq : Outq o pre s mx w) (rm : Room base (min mx Lc) F S Fr)
     (R : Except Error (Unit × Zlib.State)) (hc : CapOk R s Lc data) (pos0 : Nat) (hF : data.size * 8 + 258 < F) :
     ∀ n t, n < F → Reaches F (Wado.loop t (fastBody input st.codes st.lencode_off st.distcode_off st.lenbits
         st.distbits st.«end»))
       (fun mem => ∃ pos c m out bytes, t = fastAt (outWith o bytes 0) s out data pos c m false default ∧
-        Buf data pos c m ∧ pos0 ≤ pos ∧ s + out.size ≤ mx ∧ OutG base s S Fr bytes out mem ∧
+        Buf data pos c m ∧ pos0 ≤ pos ∧ s + out.size ≤ mx ∧ OutG base s pre S Fr bytes out mem ∧
         Rel lt dt data w R pos out ∧ n = data.size * 8 - pos)
-      (FastQ data o base s mx S Fr lt dt w R pos0) := by
+      (FastQ data o base s mx pre S Fr lt dt w R pos0) := by
   intro n t hn
   refine loop_measure _ (fun n t mem => ∃ pos c m out bytes, t = fastAt (outWith o bytes 0) s out data pos c m false
-    default ∧ Buf data pos c m ∧ pos0 ≤ pos ∧ s + out.size ≤ mx ∧ OutG base s S Fr bytes out mem ∧
+    default ∧ Buf data pos c m ∧ pos0 ≤ pos ∧ s + out.size ≤ mx ∧ OutG base s pre S Fr bytes out mem ∧
     Rel lt dt data w R pos out ∧ n = data.size * 8 - pos) _ F ?_ n t hn
   intro n t mem hI
   obtain ⟨pos, c, m, out, bytes, rfl, hbuf, hp0, hs, hO, hR, rfl⟩ := hI
   have hbuf' := hbuf
   obtain ⟨hsz, h8, hcm, hm64, hc64, hpc⟩ := hbuf'
   by_cases hin : (pos + c) / 8 + 8 ≤ data.size
-  · obtain ⟨a, mem', e, bytes', P, B, cap, hb, hc, hroom, hcB, hB31, hq⟩ :=
+  · obtain ⟨a, mem', e, bytes', P, B, cap, hb, hc, hroom, hcB, hB31, hB4, hq⟩ :=
       pass_grows (fun o' => fastBody input st.codes st.lencode_off st.distcode_off st.lenbits st.distbits st.«end»
         (o', UInt64.ofNat (lsb data pos m), Int32.ofNat c, Int32.ofNat ((pos + c) / 8), false, default)) o bytes out
-        (fun bytes' P B cap => FastPost data (outWith o bytes' 0) s mx P cap (Around base S Fr P B) default out
-          (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm (Nat.le_min.mpr ⟨hs, hR.cap (by omega) hc⟩)
+        (fun bytes' P B cap => FastPost data (outWith o bytes' 0) s mx P cap (Around base S Fr pre P B) default out
+          (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm oq.hpre (Nat.le_min.mpr ⟨hs, hR.cap (by omega) hc⟩)
         (fun o2 mem1 mem2 h1 h2 => by
           rw [cc.he]; exact fastBody_moved _ _ _ _ _ _ data _ o2 _ _ _ _ _ mem1 mem2 F hsz hin h1 h2)
         (fun bytes' P B cap hb hc hroom hcB hB31 => fast_pass (cc.frame fun _ h => h.1)
@@ -607,7 +607,7 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     | error err =>
       rw [hsym] at hq
       obtain ⟨x, e', rfl, hx, hx1, hO'⟩ := hq
-      exact ⟨e', bytes', out, hx, hR.err hsym s mx e', hx1, P, B, cap, hb, hc, by omega, hcB, hB31, hO'⟩
+      exact ⟨e', bytes', out, hx, hR.err hsym s mx e', hx1, P, B, cap, hb, hc, by omega, hcB, hB31, hB4, hO'⟩
     | ok r =>
       obtain ⟨ended, ⟨pos', out'⟩⟩ := r
       have hmv := symbol_moves lt.lens dt.lens data w pos out ended _ hsym
@@ -618,14 +618,16 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         by_cases hmx : s + out'.size ≤ mx
         · obtain ⟨c', m', hb', rfl, hO'⟩ := hq.1 hmx
           exact ⟨_, by omega, pos', c', m', out', bytes', rfl, hb', by omega, hmx,
-            ⟨P, B, cap, hb, hc, by omega, hcB, hB31, hO'⟩, hR.next hsym, rfl⟩
+            ⟨P, B, cap, hb, hc, by omega, hcB, hB31,
+              Nat.le_trans hB4 (Nat.mul_le_mul_left 4 (Nat.add_le_add_right (Nat.add_le_add_left hmv.1 s) 273)), hO'⟩, hR.next hsym, rfl⟩
         · obtain ⟨x, rfl, hx, hx1, hO'⟩ := hq.2 (by omega)
           exact ⟨_, bytes', out, hx, (hR.next hsym).full (by simp only; omega), hx1, P, B, cap, hb, hc, by omega, hcB,
-            hB31, hO'⟩
+            hB31, hB4, hO'⟩
       | true =>
         rw [hsym] at hq
         obtain ⟨rfl, c', m', hb', rfl, hO'⟩ := hq
-        exact ⟨pos', c', m', out', true, bytes', rfl, hb', by omega, hs, ⟨P, B, cap, hb, hc, by omega, hcB, hB31, hO'⟩,
+        exact ⟨pos', c', m', out', true, bytes', rfl, hb', by omega, hs,
+          ⟨P, B, cap, hb, hc, by omega, hcB, hB31, by omega, hO'⟩,
           (fun h => nomatch h), fun _ => hR.stop hsym⟩
   · rw [cc.he]
     obtain ⟨mem', e, rfl⟩ := fast_stop input st.codes st.lencode_off st.distcode_off st.lenbits st.distbits
@@ -634,11 +636,11 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
 
 theorem fast_runs {st : TranslatedInflateBits.State} {input : Input} {data : ByteArray} {Pi Q : Nat} {lt dt : Tab}
     {Fr : Mem → Prop} (cc : Codes st input data Pi Q lt dt Fr) {o : Output} {base s mx Lc w F : Nat}
-    {S : List (Nat × Nat)} (oq : Outq o s mx w) (rm : Room base (min mx Lc) F S Fr)
+    {pre : ByteArray} {S : List (Nat × Nat)} (oq : Outq o pre s mx w) (rm : Room base (min mx Lc) F S Fr)
     (R : Except Error (Unit × Zlib.State)) (hc : CapOk R s Lc data) (pos b : Nat) (bytes : Arr) (out : ByteArray) (hf : Fits data pos b) (hb : b < 40) (hs : s + out.size ≤ mx)
     (hF : data.size * 8 + 258 < F) (hR : Rel lt dt data w R pos out) :
     Reaches F («core:zlib/inflate_fast» (seek st data pos b) input (outWith o bytes (s + out.size)))
-      (OutG base s S Fr bytes out) (FastRes st data o base s mx S Fr lt dt w R pos) := by
+      (OutG base s pre S Fr bytes out) (FastRes st data o base s mx pre S Fr lt dt w R pos) := by
   obtain ⟨hsz, h8, hpb, hb64⟩ := hf
   rw [fast_eq]
   simp (disch := omega) only [seek_bits, i32_lit, i32_lt, show b < 64 by omega, decide_true, Bool.not_true,

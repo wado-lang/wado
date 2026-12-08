@@ -1,0 +1,37 @@
+// A default of a `&` type borrowing an affine temporary keeps it until the
+// call's statement ends, whether the default is filled in the call itself or,
+// since another default names a parameter, bound ahead of it.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+fn make(n: i32) -> Tok {
+    return Tok { n };
+}
+
+fn inline(t: &Tok = &make(1)) {
+    log_stdout(`inline ${t.n}`);
+}
+
+fn ahead(a: i32, t: &Tok = &make(2), n: i32 = a) {
+    log_stdout(`ahead ${t.n} ${n}`);
+}
+
+export fn run() {
+    inline();
+    log_stdout("after inline");
+    ahead(7);
+    log_stdout("after ahead");
+}
+
+__DATA__
+{"stdout": "inline 1\ndrop 1\nafter inline\nahead 2 7\ndrop 2\nafter ahead\n"}

@@ -655,6 +655,25 @@ def Holds (P : Nat) (data : ByteArray) (lo hi : Nat) (mem : Mem) : Prop :=
   P + hi ≤ mem.bytes.size ∧ P + hi ≤ 2 ^ 32 ∧
     ∀ k, lo ≤ k → k < hi → mem.bytes[P + k]! = data[k]! ∧ mem.written[P + k]! = 1
 
+theorem Holds.sub {P lo hi lo' hi' : Nat} {data : ByteArray} {mem : Mem} (h : Holds P data lo hi mem)
+    (hl : lo ≤ lo') (hh : hi' ≤ hi) : Holds P data lo' hi' mem :=
+  ⟨by have := h.1; omega, by have := h.2.1; omega, fun k h1 h2 => h.2.2 k (by omega) (by omega)⟩
+
+/-- Two byte arrays held one after the other hold their concatenation. -/
+theorem Holds.append {P : Nat} {a b : ByteArray} {mem : Mem} (ha : Holds P a 0 a.size mem)
+    (hb : Holds (P + a.size) b 0 b.size mem) : Holds P (a ++ b) 0 (a ++ b).size mem := by
+  obtain ⟨-, -, a3⟩ := ha
+  obtain ⟨b1, b2, b3⟩ := hb
+  rw [ByteArray.size_append]
+  refine ⟨by omega, by omega, fun k _ hk => ?_⟩
+  rw [getElem!_pos _ k (by rw [ByteArray.size_append]; omega)]
+  by_cases h : k < a.size
+  · rw [ByteArray.getElem_append_left h, ← getElem!_pos a k h]
+    exact a3 k (Nat.zero_le _) h
+  · rw [ByteArray.getElem_append_right (by omega), ← getElem!_pos b _ (by omega),
+      show P + k = P + a.size + (k - a.size) by omega]
+    exact b3 (k - a.size) (Nat.zero_le _) (by omega)
+
 /-- `Holds`, read through a live `ListView` whose `released` is the cell `c`. -/
 def Viewed (P : Nat) (data : ByteArray) (lo hi : Nat) (c : Shared Bool) (mem : Mem) : Prop :=
   Holds P data lo hi mem ∧ mem.cells[c.id]? = some 0

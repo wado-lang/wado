@@ -257,6 +257,13 @@ fn collect_hoists_of_base<'e>(base: &'e ast::Expr, out: &mut Vec<CompoundHoist<'
     }
 }
 
+/// Whether a call takes the receiver reify hoists ahead of it, or borrows it.
+#[derive(Clone, Copy)]
+enum ReceiverUse {
+    Taken,
+    Lent,
+}
+
 /// Where an assignment writes, reified ahead of the value it takes.
 enum WritePlace {
     /// `recv[i] = v`, which becomes `recv.index_assign(i, v)`.
@@ -797,7 +804,7 @@ impl<'a> Reify<'a> {
     }
 
     /// [`Self::with_body_ownership`] for an expression reified where no body
-    /// is: a default, a global's initializer, an associated constant.
+    /// is: a field's default, a global's initializer, an associated constant.
     fn with_expr_ownership<R>(
         &mut self,
         expr: &ast::Expr,
@@ -806,6 +813,19 @@ impl<'a> Reify<'a> {
         self.with_ownership(
             Vec::new(),
             |facts| ownership::expr_modes(expr, facts),
+            reify,
+        )
+    }
+
+    /// [`Self::with_expr_ownership`] for a parameter's default.
+    fn with_default_ownership<R>(
+        &mut self,
+        default: &ast::Expr,
+        reify: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.with_ownership(
+            Vec::new(),
+            |facts| ownership::default_modes(default, facts),
             reify,
         )
     }
@@ -1587,7 +1607,7 @@ impl<'a> Reify<'a> {
         let params = (decl.params.iter().zip(param_types))
             .map(|(param, &type_id)| {
                 if let Some(default) = &param.default {
-                    let value = self.with_expr_ownership(default, |this| {
+                    let value = self.with_default_ownership(default, |this| {
                         this.reify_expr(default, &mut ctx, Some(type_id))
                     });
                     stmts.push(TirStmt::new(TirStmtKind::Expr(value), default.span()));
@@ -4112,6 +4132,7 @@ impl<'a> Reify<'a> {
             &mut turn_block,
             Some(&turn_label),
             std::slice::from_ref(&store),
+            &|read| self.handed_on(read),
             ctx,
         );
         turn.push(TirStmt::new(
@@ -5627,13 +5648,17 @@ impl<'a> Reify<'a> {
             tir::is_constant_initializer(e, &this.tysys.type_table.borrow())
         };
         let mut base_binding = Vec::new();
+        // A functional update takes its base, so the binding owns it; the
+        // fields it does not forward drop with it.
         let base_ref = struct_lit.spreads.first().map(|spread| {
             let base_expr = self.reify_expr(&spread.expr, ctx, Some(struct_type));
-            if fields.iter().all(|f| constant(self, &f.value)) {
-                return Self::hoist_once(ctx, base_expr, "base", &mut base_binding);
+            if matches!(base_expr.kind, TirExprKind::Local { .. })
+                && fields.iter().all(|f| constant(self, &f.value))
+            {
+                return base_expr;
             }
             let name = minted_name("base", ctx.fresh_serial());
-            bind_to_local(ctx, name, base_expr, &mut base_binding)
+            bind_taken(ctx, name, base_expr, &mut base_binding)
         });
         let ordered: Vec<usize> = (0..fields.len())
             .filter(|&i| !constant(self, &fields[i].value))
@@ -6642,7 +6667,7 @@ impl<'a> Reify<'a> {
     ) -> TirExpr {
         let span = index.span;
         let mut prefix = Vec::new();
-        let container = self.bind_receiver_ahead(ctx, container, &mut prefix);
+        let container = self.bind_receiver_ahead(ctx, container, ReceiverUse::Lent, &mut prefix);
         // Bound even where it is a local: a later argument may assign it.
         let key = self.reify_expr(&index.index, ctx, None);
         let key = if is_literal(&key) {
@@ -6777,7 +6802,7 @@ impl<'a> Reify<'a> {
             }
             let value = std::mem::replace(arg, unit_placeholder(arg.span));
             *arg = if has_receiver && position == 0 {
-                self.bind_receiver_ahead(ctx, value, &mut prefix)
+                self.bind_receiver_ahead(ctx, value, ReceiverUse::Taken, &mut prefix)
             } else if is_mut_ref(&value) && self.tysys.is_source_place(&value) {
                 self.bind_subscripts_ahead(ctx, value, "scoped_arg_index", &mut prefix)
             } else if is_literal(&value) {
@@ -7669,14 +7694,20 @@ impl<'a> Reify<'a> {
 
     /// [`Self::hoist_once`] for a receiver, so it runs ahead of the arguments. A
     /// place stays in its slot for `&mut self` to write; only its subscripts hoist.
+    /// A hoisted receiver the call takes by value is handed on to it.
     fn bind_receiver_ahead(
         &self,
         ctx: &mut FunctionContext,
         receiver: TirExpr,
+        taken: ReceiverUse,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
         if !self.tysys.is_source_place(&receiver) {
-            return Self::hoist_once(ctx, receiver, "recv", stmts);
+            let read = Self::hoist_once(ctx, receiver, "recv", stmts);
+            return match taken {
+                ReceiverUse::Taken => self.handed_on(read),
+                ReceiverUse::Lent => read,
+            };
         }
         self.bind_subscripts_ahead(ctx, receiver, "recv_index", stmts)
     }
@@ -8060,6 +8091,7 @@ impl<'a> Reify<'a> {
         // A default resolves in the callee's scope, which may name items the caller cannot
         // see. The caller's `ctx` stays, as the frame the walk's locals live in.
         let named = slots_named_by_defaults(args.len(), func_params);
+        let binds_ahead = named.contains(&true);
         let captured = names_captured_by_defaults(args.len(), func_params);
         let mut prelude = Vec::new();
         let mut mut_refs = MutRefPlaces::default();
@@ -8074,7 +8106,7 @@ impl<'a> Reify<'a> {
                             // Every argument binds ahead of the defaults, in call order. A
                             // `&mut` place stays in the call, and a default takes `&mut` of it
                             // again unless captured.
-                            if named.contains(&true) {
+                            if binds_ahead {
                                 for ((arg, (name, _)), named) in
                                     args.iter_mut().zip(func_params).zip(&named)
                                 {
@@ -8084,8 +8116,21 @@ impl<'a> Reify<'a> {
                                         arg.expr.span,
                                     );
                                     let value = std::mem::replace(&mut arg.expr, unbound);
+                                    // A `&mut xs[i]` held for the call reads its key and
+                                    // element here, in call order, not after the defaults.
+                                    if let Some(temp) = scoped_temp(&value)
+                                        && let Some(element) =
+                                            this.scoped_elements.iter_mut().find(|e| e.temp == temp)
+                                    {
+                                        prelude.append(&mut element.prefix);
+                                    }
                                     arg.expr = if name == RECEIVER {
-                                        this.bind_receiver_ahead(ctx, value, &mut prelude)
+                                        this.bind_receiver_ahead(
+                                            ctx,
+                                            value,
+                                            ReceiverUse::Taken,
+                                            &mut prelude,
+                                        )
                                     } else if is_mut_ref(&value)
                                         && this.tysys.is_source_place(&value)
                                         && !captured.contains(name)
@@ -8121,17 +8166,28 @@ impl<'a> Reify<'a> {
                                 // A trait method's default has no body for annotate to walk, so
                                 // without the parameter's type here it reifies untyped.
                                 let expected = param_types.get(i).copied();
-                                let mut resolved = this.with_expr_ownership(default_ast, |this| {
-                                    this.reify_expr(default_ast, ctx, expected)
-                                });
+                                let mut resolved = this
+                                    .with_default_ownership(default_ast, |this| {
+                                        this.reify_expr(default_ast, ctx, expected)
+                                    });
                                 if let Some(expected) = expected {
                                     this.settle_packs_in_default(&mut resolved, expected);
                                 }
                                 mut_refs.visit_expr(&mut resolved);
+                                // Where a default names a parameter, each default binds
+                                // ahead of the call too, so it reads the arguments before
+                                // the call takes them.
                                 if *named {
                                     resolved = this.handed_on(bind_param_to_local(
                                         ctx,
                                         name,
+                                        resolved,
+                                        &mut prelude,
+                                    ));
+                                } else if binds_ahead {
+                                    resolved = this.handed_on(bind_fresh(
+                                        ctx,
+                                        "default",
                                         resolved,
                                         &mut prelude,
                                     ));
@@ -8832,7 +8888,13 @@ impl<'a> Reify<'a> {
             raw_receiver
         } else {
             let mut bound = Vec::new();
-            let receiver = self.bind_receiver_ahead(ctx, raw_receiver, &mut bound);
+            let taken = match dispatch.self_kind {
+                ast::SelfKind::Value => ReceiverUse::Taken,
+                ast::SelfKind::None | ast::SelfKind::Ref | ast::SelfKind::MutRef => {
+                    ReceiverUse::Lent
+                }
+            };
+            let receiver = self.bind_receiver_ahead(ctx, raw_receiver, taken, &mut bound);
             bound.append(&mut prelude);
             prelude = bound;
             receiver
@@ -10499,7 +10561,7 @@ impl<'a> Reify<'a> {
         if prefix.is_empty() {
             return matched;
         }
-        store_back_at_exits(matched, prefix, &stores, ctx)
+        store_back_at_exits(matched, prefix, &stores, &|read| self.handed_on(read), ctx)
     }
 
     /// The scrutinee to match, and the place a store back writes. A `&mut` of
@@ -10607,7 +10669,13 @@ impl<'a> Reify<'a> {
                 TirMatchArm {
                     pattern,
                     guard,
-                    body: store_back_at_exits(arm.body.clone(), lent, &stores, ctx),
+                    body: store_back_at_exits(
+                        arm.body.clone(),
+                        lent,
+                        &stores,
+                        &|read| self.handed_on(read),
+                        ctx,
+                    ),
                     span,
                     consumes: arm.consumes,
                 }
@@ -11274,9 +11342,22 @@ fn bind_param_to_local(
     read
 }
 
-/// Bind `value` to a new local `name` (the `let` pushed onto `stmts`), and
-/// answer the read of it.
+/// Bind `value`, an operand evaluated where it stands, to a new local `name`
+/// (the `let` pushed onto `stmts`), and answer the read of it. The binding
+/// owns nothing of its own ([`tir::ExprMarks::operand`]).
 fn bind_to_local(
+    ctx: &mut FunctionContext,
+    name: String,
+    value: TirExpr,
+    stmts: &mut Vec<TirStmt>,
+) -> TirExpr {
+    value.mark(|marks| marks.operand = true);
+    bind_taken(ctx, name, value, stmts)
+}
+
+/// Bind `value`, which the source takes where it is evaluated, to a new local
+/// `name` that owns it as a `let` does, and answer the read of it.
+fn bind_taken(
     ctx: &mut FunctionContext,
     name: String,
     value: TirExpr,
@@ -11898,11 +11979,13 @@ fn holds_any(pattern: &TirPattern, held_locals: &IndexSet<u32>) -> bool {
 }
 
 /// `body` with `lent` ahead of it, `stores` at each of its exits, and
-/// `stores` after it where it ends in a value.
+/// `stores` after it where it ends in a value. A value bound to be read past
+/// the stores is read through `hand_on`, since what it is read for takes it.
 fn store_back_at_exits(
     body: TirExpr,
     lent: Vec<TirStmt>,
     stores: &[TirStmt],
+    hand_on: &dyn Fn(TirExpr) -> TirExpr,
     ctx: &mut FunctionContext,
 ) -> TirExpr {
     let (type_id, span) = (body.type_id, body.span);
@@ -11911,10 +11994,10 @@ fn store_back_at_exits(
         stmts.push(TirStmt::new(TirStmtKind::Expr(body), span));
         None
     } else {
-        Some(bind_fresh(ctx, "arm_value", body, &mut stmts))
+        Some(hand_on(bind_fresh(ctx, "arm_value", body, &mut stmts)))
     };
     let mut block = TirBlock::new(stmts, span);
-    store_at_exits(&mut block, None, stores, ctx);
+    store_at_exits(&mut block, None, stores, hand_on, ctx);
     if type_id != TypeTable::NEVER {
         block.stmts.extend(stores.iter().cloned());
     }
@@ -11948,16 +12031,19 @@ fn construct_case(
 /// Put `stores` ahead of every jump out of `block`, the body of the labeled
 /// block `label` if any: a `return`, and a `break` / `continue` past every
 /// loop and label entered inside it. A value the jump carries is bound first,
-/// so it is read before the stores run. A closure's jumps are its own.
+/// so it is read before the stores run, through `hand_on`, since the jump
+/// takes it. A closure's jumps are its own.
 fn store_at_exits(
     block: &mut TirBlock,
     label: Option<&str>,
     stores: &[TirStmt],
+    hand_on: &dyn Fn(TirExpr) -> TirExpr,
     ctx: &mut FunctionContext,
 ) {
     let mut walker = ExitStores {
         scope: ExitScope::default(),
         stores,
+        hand_on,
         ctx,
     };
     if let Some(label) = label {
@@ -11969,6 +12055,7 @@ fn store_at_exits(
 struct ExitStores<'s, 'c> {
     scope: ExitScope,
     stores: &'s [TirStmt],
+    hand_on: &'s dyn Fn(TirExpr) -> TirExpr,
     ctx: &'c mut FunctionContext,
 }
 
@@ -11985,7 +12072,8 @@ impl TirMutVisitor for ExitStores<'_, '_> {
                 } = &mut block.stmts[at].kind
                 {
                     let carried = std::mem::replace(value, unit_placeholder(value.span));
-                    *value = bind_fresh(self.ctx, "exit_value", carried, &mut ahead);
+                    *value =
+                        (self.hand_on)(bind_fresh(self.ctx, "exit_value", carried, &mut ahead));
                 }
                 ahead.extend(self.stores.iter().cloned());
                 let inserted = ahead.len();

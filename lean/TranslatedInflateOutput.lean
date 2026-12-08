@@ -77,17 +77,17 @@ the rest of it. -/
 def Blk (P cap : Nat) (Fr : Mem → Prop) (mem : Mem) : Prop :=
   P + cap ≤ mem.bytes.size ∧ P + cap ≤ mem.written.size ∧ P + cap ≤ 2 ^ 32 ∧ Fr mem
 
-/-- `Fr` survives a write into the block. -/
-def BlkFramed (P cap : Nat) (Fr : Mem → Prop) : Prop :=
-  ∀ a w mem mem', P ≤ a → a + w ≤ P + cap → Touched a w mem mem' → Fr mem → Fr mem'
+/-- `Fr` survives a write into the block at `lo` or past it. -/
+def BlkFramed (P lo cap : Nat) (Fr : Mem → Prop) : Prop :=
+  ∀ a w mem mem', P + lo ≤ a → a + w ≤ P + cap → Touched a w mem mem' → Fr mem → Fr mem'
 
 /-- The block holds the spec's output `out` from `s`, where the output starts. -/
 def Outs (P cap s : Nat) (out : ByteArray) (Fr : Mem → Prop) (mem : Mem) : Prop :=
   Blk P cap Fr mem ∧ Holds (P + s) out 0 out.size mem
 
 /-- A store into the block keeps it in memory. -/
-theorem store_blk [Bits α] (P cap a : Nat) (v : α) (F : Nat) (Fr : Mem → Prop) (Q : Mem → Prop)
-    (hFr : BlkFramed P cap Fr) (ha : a + Bits.width α ≤ cap) (hw : 0 < Bits.width α) :
+theorem store_blk [Bits α] (P lo cap a : Nat) (v : α) (F : Nat) (Fr : Mem → Prop) (Q : Mem → Prop)
+    (hFr : BlkFramed P lo cap Fr) (hlo : lo ≤ a) (ha : a + Bits.width α ≤ cap) (hw : 0 < Bits.width α) :
     Runs F (Builtin.store (Int32.ofNat (P + a)) v) ()
       (fun mem => Blk P cap Fr mem ∧ Q mem)
       (fun mem' => ∃ mem, Q mem ∧ Stored (P + a) (Bits.width α) (Bits.toNat v) mem mem' ∧ Blk P cap Fr mem') := by
@@ -103,7 +103,7 @@ theorem store_blk [Bits α] (P cap a : Nat) (v : α) (F : Nat) (Fr : Mem → Pro
 
 /-- A literal below `max` is the spec's `emit`. -/
 theorem literal_runs (o : «core:zlib/Output») (P cap s mx c F : Nat) (out : ByteArray) (Fr : Mem → Prop)
-    (env : Env) (pos : Nat) (hFr : BlkFramed P cap Fr)
+    (env : Env) (pos : Nat) (hFr : BlkFramed P s cap Fr)
     (hp : o.bytes.block.ptr = Int32.ofNat P) (hl : o.len = Int32.ofNat (s + out.size)) (hm : o.max = Int32.ofNat mx)
     (hmx : s + out.size < mx) (h31 : mx < 2 ^ 31) (hroom : s + out.size < cap) (hc : c < 256) :
     emit (UInt8.ofNat c) env ⟨pos, out⟩ = .ok ((), ⟨pos, out.push (UInt8.ofNat c)⟩) ∧
@@ -115,8 +115,8 @@ theorem literal_runs (o : «core:zlib/Output») (P cap s mx c F : Nat) (out : By
     i32_beq, show s + out.size ≠ mx by omega, decide_false, Bool.false_eq_true, ↓reduceIte,
     hp, Builtin.size_of, show Bits.width UInt8 = 1 from rfl, i32_mul, Nat.mul_one, cast_i32_u8 c hc, pure_bind,
     i32_lit, i32_add, bind_assoc]
-  refine Runs.bind (Runs.mono (store_blk P cap (s + out.size) (UInt8.ofNat c) F Fr (Holds (P + s) out 0 out.size)
-    hFr (by show _ + 1 ≤ _; omega) (by decide)) (fun _ h => h) (fun _ h => h)) ?_
+  refine Runs.bind (Runs.mono (store_blk P s cap (s + out.size) (UInt8.ofNat c) F Fr (Holds (P + s) out 0 out.size)
+    hFr (by omega) (by show _ + 1 ≤ _; omega) (by decide)) (fun _ h => h) (fun _ h => h)) ?_
   intro mem ⟨mem0, hh, hs, hb⟩
   refine ⟨mem, rfl, hb, ?_⟩
   obtain ⟨-, -, -, -, -, hj⟩ := hs
@@ -224,7 +224,7 @@ least that far behind where it is stored, extends the output as `copyBack`
 does. -/
 theorem copyFwd_runs (α : Type) [Bits α] (hrt : ∀ d, d < 2 ^ (8 * Bits.width α) → Bits.toNat (Bits.ofNat d : α) = d)
     (hw : 0 < Bits.width α) (bytes : Bytes) (P cap s dist len F : Nat) (out : ByteArray) (Fr : Mem → Prop)
-    (hFr : BlkFramed P cap Fr) (hp : bytes.block.ptr = Int32.ofNat P)
+    (hFr : BlkFramed P s cap Fr) (hp : bytes.block.ptr = Int32.ofNat P)
     (hd : Bits.width α ≤ dist) (hd2 : dist ≤ out.size) (hroom : s + out.size + len + Bits.width α - 1 ≤ cap)
     (hcap : cap < 2 ^ 31) (hF : len < F) :
     Runs F (copyFwd α bytes (Int32.ofNat (s + out.size - dist)) (Int32.ofNat (s + out.size))
@@ -267,8 +267,9 @@ theorem copyFwd_runs (α : Type) [Bits α] (hrt : ∀ d, d < 2 ^ (8 * Bits.width
     rw [show P + (s + out.size - dist + W * i) = P + s + (out.size - dist + W * i) by omega]
     refine Runs.bind (Yields.runs (load_blk (α := α) (P + s) (out.size - dist + W * i) (copied out dist (W * i))
       (copied out dist (W * i)).size F (by rw [copied_size, ← hW]; omega) hw) (fun mem h => h.2)) ?_
-    refine Runs.bind (Runs.mono (store_blk P cap (s + out.size + W * i) _ F Fr
-      (Holds (P + s) (copied out dist (W * i)) 0 (copied out dist (W * i)).size) hFr (by rw [← hW]; omega) hw)
+    refine Runs.bind (Runs.mono (store_blk P s cap (s + out.size + W * i) _ F Fr
+      (Holds (P + s) (copied out dist (W * i)) 0 (copied out dist (W * i)).size) hFr (by omega) (by rw [← hW]; omega)
+      hw)
       (fun mem h => h) (fun mem h => h)) ?_
     intro mem ⟨mem0, hh, hs, hb⟩
     refine ⟨mem, ?_, hb, ?_⟩
@@ -299,7 +300,7 @@ theorem rt_v128 (d : Nat) (h : d < 2 ^ (8 * Bits.width V128)) : Bits.toNat (Bits
 extends the output as `copy_match` does, given room for the copy's
 over-reach and a length within `max`. -/
 theorem copy_match_runs (o : «core:zlib/Output») (P cap s mx len dist F : Nat) (out : ByteArray) (Fr : Mem → Prop)
-    (input : ByteArray) (w pos : Nat) (hFr : BlkFramed P cap Fr)
+    (input : ByteArray) (w pos : Nat) (hFr : BlkFramed P s cap Fr)
     (hp : o.bytes.block.ptr = Int32.ofNat P) (hs : o.start = Int32.ofNat s) (hl : o.len = Int32.ofNat (s + out.size))
     (hm : o.max = Int32.ofNat mx) (hwin : o.window = Int32.ofNat w)
     (hd1 : 1 ≤ dist) (hd : dist ≤ out.size) (hdw : dist ≤ w) (hw31 : w < 2 ^ 31)
