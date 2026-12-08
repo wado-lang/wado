@@ -120,7 +120,18 @@ the RFCs are the standard instead:
 - `TranslatedInflateCopy.lean` proves the runtime's copies between a GC array
   and linear memory copy every byte. `TranslatedInflateZlib.lean` runs
   `zlib_at`, the zlib header and trailer around `inflate_raw_ex`, and the whole
-  `decompress` from a fresh instance.
+  `decompress` from a fresh instance for any format whose member decoder is
+  proved.
+- `Wado/Step.lean` is `wado_step` and `wado_cases`, tactics that run a
+  translation by rewriting each operation to its result and each decided `if`
+  to its branch, splitting the goal where a branch stays undecided.
+  `TranslatedStep.lean` holds their lemmas over the prelude's arrays and
+  slices.
+- `TranslatedUtf8.lean` proves `String::push` and `String::from_utf8_lossy`
+  never trap.
+- `TranslatedGzip.lean` runs `gzip_parse_header`, `gzip_member_at`, the gzip
+  header and trailer around `inflate_raw_ex`, and `decompress` of one gzip
+  member.
 
 ### Running
 
@@ -427,8 +438,21 @@ stops matching them.
   about 2^18 bytes on which `zlibAt` fails. `Output::new` keeps a `max` 273 below
   `i32::MAX` (`clampMax`), which no output that fits reaches. It states
   nothing of the heap it leaves. `zlib_at_reaches` states the same of
-  `zlib_at` from an output in a block of the heap (`ZPost`). The proofs use
-  only Lean's standard axioms.
+  `zlib_at` from an output in a block of the heap (`ZPost`). Both are
+  instances of `decompress_of`, which takes a member's spec result and what
+  `decode_at` reaches for it. The proofs use only Lean's standard axioms.
+- `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input whose
+  first member no member follows (`startsGzipMember` is false at its end),
+  against `Zlib.decompress .gzip`. It needs an input under 2^28 bytes and fuel
+  past `2^31 + data.size * 8`. `gzip_member_reaches` states the same of
+  `gzip_member_at` at any `start`, into a fresh output (`GPost`), and
+  `parse_header_ok` that `gzip_parse_header` leaves memory as it was and ends
+  where `gzipHeaderEnd` does (`HeaderRes`). The proofs use only Lean's
+  standard axioms.
+- `TranslatedUtf8.from_utf8_lossy_ok`: the translated
+  `String::from_utf8_lossy` of a slice that ends under 2^28 bytes into its
+  array, given fuel past its end, returns and leaves memory as it was. The
+  proof uses only Lean's standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
   `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
   given fuel past `bs.length + 33` and room for the rounded block under 4 GiB
@@ -547,6 +571,10 @@ the Lean decoder by a factor of three.
       3.2.6's lengths, which `litLa_lens` and `distLa_lens` state
   - [x] `inflate_raw_ex` runs the spec's `blocks`: `raw_runs`
   - [x] The whole `decompress`, from a fresh instance: `decompress_eq`
+- [x] Prove the translated `decompress` of one gzip member equals
+  `Zlib.decompress .gzip` (`decompress_gzip_eq`)
+- [ ] Cover gzip members after the first, which `gzip_member_at` decodes onto
+  an output that already holds bytes
 - [x] Lift the bound on `max_output` to `i32::MAX`, which `inflate` passes
 - [ ] Where `zlibAt` fails, bound the output by what it writes before failing,
   not by 258 bytes per bit, so `decompress_eq` covers such an input past 2^18
