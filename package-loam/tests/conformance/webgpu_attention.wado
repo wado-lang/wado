@@ -191,6 +191,24 @@ export fn run() with (Stdout, Webgpu, Gpu, GpuAdapter, GpuDevice, GpuQueue, GpuC
                 hidden: Option::Some(-2.0),
             },
         },
+        // A hidden score weighs the positions past a row's own too, in parts
+        // that hold none the row attends.
+        Case {
+            name: "hidden past parts",
+            seq: 9,
+            past: 0,
+            half: 0,
+            biased: false,
+            options: Attention {
+                heads: 2,
+                kv_heads: 2,
+                scale: 0.35,
+                softcap: -1.0,
+                window: -1,
+                causal: true,
+                hidden: Option::Some(-2.0),
+            },
+        },
         // A row's sink joins its parts, of which there are several.
         Case {
             name: "sunk",

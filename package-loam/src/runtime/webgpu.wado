@@ -4949,8 +4949,9 @@ ${turning}        query[e] = ${rounded_wgsl(stored, "turned")};
     // taken against it, rescaled as each chunk of positions raises it.
     var most = none;
     var sum = 0.0;
-    // The positions past these attend nothing for this row.
-    let ends = select(reach, min(reach, position + 1u), causal);
+    // The positions past these weigh nothing for this row: a causal mask
+    // hides them, where it leaves them no score of their own.
+    let ends = select(reach, min(reach, position + 1u), causal && !scores_hidden);
     for (var c = 0u; c < ${chunks}u && start + c * ${part}u < ends; c++) {
         let first = start + c * ${part}u;
         let j = first + lid / ${splits}u;
