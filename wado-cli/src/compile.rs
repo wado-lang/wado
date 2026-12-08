@@ -1123,7 +1123,7 @@ pub(crate) async fn prepare_kiln(
     // schema keeps one identity however the pipeline was reached, and what a
     // generator's own clause makes lands in that build's tree.
     let manifest_root = output_root.unwrap_or_else(|| package_root.clone());
-    let foreign = manifest_root != package_root;
+    let foreign = absolute(&manifest_root) != absolute(&package_root);
     let Harvested {
         invocations,
         identities,

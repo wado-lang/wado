@@ -38,7 +38,7 @@ holds the rest of the invocation.
 | `registry`   | no       | Registry of a coordinate `module` (`oci://<host>[/<prefix>]`), under the same conditions as `version`.                                                                                                                                                                          |
 | `options`    | no       | Record literal whose shape matches the generator's `export struct Options`. See [Options](#options).                                                                                                                                                                            |
 | `inputs`     | no       | Supplementary inputs the generator cannot discover from the primary alone, such as a sibling lexer grammar: each a `./` / `../` path, a URL or an exported file, or `{ path, type, integrity }`. A schema that refers to other files lists every one of them here.              |
-| `output_dir` | no       | A `./` / `../` directory, resolved against the declaring file, that receives the generated files. Default `build/kiln/<synthesized-id>/` under the package root.                                                                                                                |
+| `output_dir` | no       | A `./` / `../` directory, resolved against the declaring file, that receives the generated files. Default `build/kiln/<synthesized-id>/` under the build's root ([Generators That Use Generators](#generators-that-use-generators)).                                            |
 
 Each field has one type, and any other key or type is an error at the use site.
 
@@ -836,8 +836,9 @@ use { answer } from "./value.txt"
   resolved against the `[build-dependencies]` of the generator's own package.
   The lock of the build's root package pins it, as it pins a dependency's
   generator, and the generator's package gets no lock of its own.
-- An invocation is placed relative to the root of the package the build starts
-  from. A clause in another package's generator writes into that build's
+- An invocation is placed relative to the build's root: the root of the package
+  the build starts from, or its entry's directory for a build in no package. A
+  clause in another package's generator writes into that build's
   `build/kiln`, whatever `output_dir` it gives, as a dependency's clause does,
   so a generator's package is never written to. Two builds whose locks pin the
   inner generator's dependencies apart each get their own output. Within one

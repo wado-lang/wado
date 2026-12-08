@@ -133,6 +133,25 @@ fn a_nested_invocation_writes_into_the_one_package_tree() {
     assert_eq!(trees, ["build/kiln"], "one anchor, one tree");
 }
 
+/// A build in no package stands on its entry's directory, so a generator beside
+/// the entry is in the build's own tree, however the entry was named: its
+/// clause keeps the `output_dir` it gives.
+#[test]
+fn a_generator_beside_a_relatively_named_entry_keeps_its_output_dir() {
+    let project = fixture("kiln_nested");
+    std::fs::remove_file(project.path().join("wado.toml")).unwrap();
+    let outer = project.path().join("src/outer.wado");
+    let source = std::fs::read_to_string(&outer).unwrap().replace(
+        "generator: { module: \"./inner.wado\" },",
+        "generator: { module: \"./inner.wado\", output_dir: \"./gen\" },",
+    );
+    std::fs::write(&outer, source).unwrap();
+
+    let src = project.path().join("src");
+    wado_in(&src).args(["run", "main.wado"]).assert().success();
+    assert!(src.join("gen/value.wado").exists());
+}
+
 fn collect_kiln_trees(root: &Path, dir: &Path, out: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
