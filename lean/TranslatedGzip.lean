@@ -349,4 +349,44 @@ theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep i
         first | exact absurd hb ‹_› | exact absurd ‹_› hb | rfl | assumption
     · omega
 
+/-! ## The trailer -/
+
+/-- The number RFC 1952 stores at `t`, least significant byte first. -/
+abbrev u32lev (data : ByteArray) (t : Nat) : Nat := digits 8 (fun k => data[t + k]!.toNat) 4
+
+theorem u32le_ok (data : ByteArray) (t : Nat) (h : t + 4 ≤ data.size) :
+    u32le data t = .ok (UInt32.ofNat (u32lev data t)) := by
+  simp only [u32le, byteAt, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, List.range',
+    List.forIn_cons, List.forIn_nil, Nat.zero_add, Nat.add_zero,
+    show t < data.size by omega, show t + 1 < data.size by omega, show t + (1 + 1) < data.size by omega,
+    show t + (1 + 1 + 1) < data.size by omega, dite_true]
+  simp only [bind, Except.bind, pure, Except.pure, u32lev, digits_succ, Nat.reducePow, Nat.reduceMul, Nat.reduceAdd,
+    Nat.add_zero, getElem!_pos data t (by omega), getElem!_pos data (t + 1) (by omega),
+    getElem!_pos data (t + 2) (by omega), getElem!_pos data (t + 3) (by omega),
+    show digits 8 (fun k => data[t + k]!.toNat) 0 = 0 from rfl, Nat.zero_add]
+
+theorem u32le_short (data : ByteArray) (t : Nat) (h : data.size < t + 4) (v) : u32le data t ≠ .ok v := by
+  have : ¬ t < data.size ∨ (t < data.size ∧ ¬ t + 1 < data.size) ∨ (t + 1 < data.size ∧ ¬ t + (1 + 1) < data.size) ∨
+      (t + (1 + 1) < data.size ∧ ¬ t + (1 + 1 + 1) < data.size) := by omega
+  simp only [u32le, byteAt, Std.Legacy.Range.forIn_eq_forIn_range', Std.Legacy.Range.size, List.range',
+    List.forIn_cons]
+  rcases this with h0 | ⟨h0, h1⟩ | ⟨h0, h1⟩ | ⟨h0, h1⟩
+  · simp [h0, bind, Except.bind]
+  · simp [h0, h1, bind, Except.bind, pure, Except.pure]
+  · simp [h0, h1, show t < data.size by omega, bind, Except.bind, pure, Except.pure]
+  · simp [h0, h1, show t < data.size by omega, show t + 1 < data.size by omega, bind, Except.bind, pure, Except.pure]
+
+/-- A trailer word, read from the input's linear copy. -/
+theorem load_at_yields (linear : Lin) (data : ByteArray) (Pi t F : Nat) (hlb : linear.block.ptr = Int32.ofNat Pi)
+    (hll : linear.len = Int32.ofNat data.size) (h : t + 4 ≤ data.size) (hd : data.size < 2 ^ 31) :
+    Yields F («core:linear/core:linear/LinearArray<u8>::load_at<u32>» linear (Int32.ofNat t))
+      (UInt32.ofNat (u32lev data t)) (Holds Pi data 0 data.size) := by
+  have e : «core:linear/core:linear/LinearArray<u8>::load_at<u32>» linear (Int32.ofNat t) =
+      Builtin.load (Int32.ofNat Pi + Int32.ofNat t) := by
+    wado_step [«core:linear/core:linear/LinearArray<u8>::load_at<u32>»,
+      «core:linear/core:linear/LinearArray<u8>::load_at$unchecked<u32>», «core:linear/core:linear/LinearArray<u8>::len»,
+      Builtin.size_of, hll, hlb, show Bits.width UInt32 = 4 from rfl]
+  rw [e]
+  exact load_yields (α := UInt32) Pi t data 0 data.size F (Nat.zero_le _) h (by decide)
+
 end TranslatedGzip
