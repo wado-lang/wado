@@ -549,7 +549,8 @@ as the source does, so a binding reify makes owns nothing of its own. It rests
 on these:
 
 - A binding of a value the source takes holds it: a temporary the source
-  evaluated, or a value it moves out of a place. It drops as that temporary
+  evaluated, or a value it moves out of a place, under any cast, which keeps
+  the ownership of what it casts. It drops as that temporary
   does: when its statement ends, in the reverse of the order the temporaries
   began holding, or when the `let`'s scope ends where a `let` keeps it
   borrowed. A read of it in a position that consumes moves it out.

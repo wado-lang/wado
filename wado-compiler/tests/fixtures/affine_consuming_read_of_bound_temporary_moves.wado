@@ -1,6 +1,6 @@
 // A binding reify makes of a temporary is that temporary, so a position that
 // takes its value moves it out: a by-value receiver bound ahead of a default,
-// and a value returned from inside a loop, each drop once.
+// cast or not, and a value returned from inside a loop, each drop once.
 
 use { log_stdout } from "core:cli";
 
@@ -20,6 +20,8 @@ impl Tok {
     }
 }
 
+type Alias = Tok;
+
 fn make(n: i32) -> Tok {
     return Tok { n };
 }
@@ -35,10 +37,13 @@ fn first_positive(xs: &mut List<i32>) -> Tok {
 
 export fn run() {
     log_stdout(`receiver ${make(2).consume(1)}`);
+    log_stdout(`cast temporary ${(make(3) as Alias).consume(1)}`);
+    let u = make(4);
+    log_stdout(`cast moved ${(u as Alias).consume(1)}`);
     let mut xs: List<i32> = [0, 7];
     let t = first_positive(&mut xs);
     log_stdout(`returned ${t.n}`);
 }
 
 __DATA__
-{"stdout": "drop 2\nreceiver 4\nreturned 7\ndrop 7\n"}
+{"stdout": "drop 2\nreceiver 4\ndrop 3\ncast temporary 6\ndrop 4\ncast moved 8\nreturned 7\ndrop 7\n"}

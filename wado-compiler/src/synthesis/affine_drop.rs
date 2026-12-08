@@ -1392,8 +1392,7 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             let operand = value
                 .as_ref()
                 .filter(|v| v.marks().operand && cx.carries_affine(type_id));
-            let holds_taken =
-                operand.map(|v| matches!(v.kind, TirExprKind::Move { .. }) || is_temporary(v, cx));
+            let holds_taken = operand.map(|v| takes_value(v, cx));
             let reads_owner = holds_taken == Some(false);
             if holds_taken == Some(true) {
                 cx.operand_temporaries.insert(local_index);
@@ -2284,6 +2283,17 @@ fn take_field(expr: &mut TirExpr, cx: &mut Cx) {
         return;
     }
     elab_expr(base, false, cx);
+}
+
+/// Whether `expr` hands its position a value no place keeps: a temporary, or
+/// one moved out of a place. A cast keeps the ownership of what it casts, as
+/// [`elab_expr`] reads it.
+fn takes_value(expr: &TirExpr, cx: &Cx) -> bool {
+    match &expr.kind {
+        TirExprKind::Move { .. } => true,
+        TirExprKind::Cast { expr: inner, .. } => takes_value(inner, cx),
+        _ => is_temporary(expr, cx),
+    }
 }
 
 /// Whether evaluating `expr` produces a fresh value rather than reading a
