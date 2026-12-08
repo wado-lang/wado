@@ -312,15 +312,25 @@ theorem OutG.recell {base s : Nat} {S : List (Nat × Nat)} {data : ByteArray} {P
 
 abbrev ZRes := «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>» × Output
 
-/-- What `zlib_at` returns for the zlib stream at the start of `data`, whose
-bytes are in the block at `Pi`: the spec's output and the index past the
-trailer, within `max`; or an error, `OutputExceedsMax` where the spec succeeds.
-The output's array holds what was decoded either way. -/
+/-- A member decoder that returned `k` and `o` for the member whose spec result
+is `R`, from the input `data` in the block at `Pi`: the spec's output and the
+index past the trailer, within `max`. -/
+def MemberOk (R : Except Error (ByteArray × Nat)) (data : ByteArray) (Pi mx base : Nat) (k : Int32) (o : Output)
+    (mem : Mem) : Prop :=
+  ∃ out t, R = .ok (out, t) ∧ k = Int32.ofNat t ∧ out.size ≤ mx ∧
+    o.len = Int32.ofNat out.size ∧ OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) o.bytes out mem
+
+/-- A member decoder that failed with `e`: `OutputExceedsMax` where the spec
+succeeds. The output's array holds what was decoded. -/
+def MemberErr (R : Except Error (ByteArray × Nat)) (data : ByteArray) (Pi mx base : Nat) (e : «core:zlib/ZlibError»)
+    (o : Output) (mem : Mem) : Prop :=
+  (∀ r, R = .ok r → mx < r.1.size ∧ e = .OutputExceedsMax) ∧
+    ∃ out, OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) o.bytes out mem
+
+/-- What `zlib_at` returns for the zlib stream at the start of `data`. -/
 def ZPost (data : ByteArray) (Pi mx base : Nat) : ZRes → Mem → Prop
-  | (.Ok k, o), mem => ∃ out t, zlibAt data 0 = .ok (out, t) ∧ k = Int32.ofNat t ∧ out.size ≤ mx ∧
-      o.len = Int32.ofNat out.size ∧ OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) o.bytes out mem
-  | (.Err e, o), mem => (∀ r, zlibAt data 0 = .ok r → mx < r.1.size ∧ e = .OutputExceedsMax) ∧
-      ∃ out, OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) o.bytes out mem
+  | (.Ok k, o), mem => MemberOk (zlibAt data 0) data Pi mx base k o mem
+  | (.Err e, o), mem => MemberErr (zlibAt data 0) data Pi mx base e o mem
 
 /-- `zlib_at` decodes the zlib stream at the start of the input as `zlibAt`
 does, into a fresh output. -/

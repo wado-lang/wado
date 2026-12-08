@@ -349,6 +349,41 @@ theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep i
         first | exact absurd hb ‹_› | exact absurd ‹_› hb | rfl | assumption
     · omega
 
+/-! ## The spec's member -/
+
+theorem rawAt_past (data : ByteArray) (i w : Nat) (h : data.size ≤ i) : ∃ e, rawAt data i w = .error e :=
+  ⟨.truncated, by
+    simp [rawAt, inflateAt, blocks, bit, ReaderT.run, StateT.run, bind, ReaderT.bind, StateT.bind, Except.bind,
+      read, readThe, MonadReaderOf.read, ReaderT.read, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
+      MonadLift.monadLift, liftM, monadLift, StateT.lift, throw, throwThe, MonadExceptOf.throw, pure, StateT.pure,
+      Except.pure, Nat.mul_div_cancel i (show 0 < 8 by decide), Nat.not_lt.mpr h]⟩
+
+/-- Where the spec's header ends at all, the member ends past the input. -/
+theorem gzipAt_past (data : ByteArray) (start : Nat) (h : ∀ i, gzipHeaderEnd data start = .ok i → data.size ≤ i) (r) :
+    gzipAt data start ≠ .ok r := by
+  intro hg
+  simp only [gzipAt, bind, Except.bind] at hg
+  rcases hh : gzipHeaderEnd data start with e | i <;> rw [hh] at hg
+  · cases hg
+  · have := h i hh
+    by_cases hgt : i > data.size
+    · simp [hgt, throw, throwThe, MonadExceptOf.throw] at hg
+    · obtain ⟨e, he⟩ := rawAt_past data i 32768 this
+      simp only [hgt, ↓reduceIte, he] at hg
+      cases hg
+
+/-- The spec's member past a header that ends inside the input: the blocks
+from there, then the trailer. -/
+theorem gzipAt_run (data : ByteArray) (start p : Nat) (hh : gzipHeaderEnd data start = .ok p) (hp : p < data.size) :
+    gzipAt data start = (do
+      let ((), st) ← blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩
+      if (← u32le data ((st.pos + 7) / 8)) != crc32 st.out then throw .checksumMismatch
+      if (← u32le data ((st.pos + 7) / 8 + 4)) != st.out.size.toUInt32 then throw .sizeMismatch
+      return (st.out, (st.pos + 7) / 8 + 8)) := by
+  simp only [gzipAt, hh, rawAt, inflateAt, ReaderT.run, StateT.run, bind, Except.bind, pure, Except.pure,
+    show ¬p > data.size by omega, ↓reduceIte]
+  rcases blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ with e | ⟨⟨⟩, st⟩ <;> rfl
+
 /-! ## The trailer -/
 
 /-- The number RFC 1952 stores at `t`, least significant byte first. -/
@@ -388,5 +423,148 @@ theorem load_at_yields (linear : Lin) (data : ByteArray) (Pi t F : Nat) (hlb : l
       Builtin.size_of, hll, hlb, show Bits.width UInt32 = 4 from rfl]
   rw [e]
   exact load_yields (α := UInt32) Pi t data 0 data.size F (Nat.zero_le _) h (by decide)
+
+section Member
+
+open TranslatedInflateBits TranslatedInflateCodes TranslatedAllocator TranslatedInflateReserve TranslatedInflateGrow
+  TranslatedInflateBlocks TranslatedInflateCopy Zlib.Fuel TranslatedInflateFast
+
+abbrev GRes := HeaderResult × Output
+
+/-- What `gzip_member_at` returns for the gzip member at `start` in `data`. -/
+def GPost (data : ByteArray) (start Pi mx base : Nat) : GRes → Mem → Prop
+  | (.Ok (_, k), o), mem => MemberOk (gzipAt data start) data Pi mx base k o mem
+  | (.Err e, o), mem => MemberErr (gzipAt data start) data Pi mx base e o mem
+
+/-- `gzip_member_at` decodes the gzip member at `start` as `gzipAt` does, into
+a fresh output. -/
+theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (linear : Lin)
+    (Pi mx base F start Lc : Nat)
+    (hlb : linear.block.ptr = Int32.ofNat Pi) (hll : linear.len = Int32.ofNat data.size) (hs : start ≤ data.size)
+    (hPi : Pi + data.size < 2 ^ 32) (hmx : mx + 273 < 2 ^ 31)
+    (hmem : base + wide 5800 + 8 * (min mx Lc + 273) + 1024 < 2 ^ 32)
+    (hc : ∀ p, CapOk (blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩) 0 Lc data)
+    (hd : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 28 < F) (hFd : data.size * 8 + 2 ^ 16 < F) (hFo : max mx 256 < F) :
+    Reaches F («core:zlib/gzip_member_at» (sliceOf inp) linear (Int32.ofNat start) (newOut mx))
+      (OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty)
+      (GPost data start Pi mx (base + wide 5800)) := by
+  intro mem hO
+  have := hr.h30
+  have hO' := OutG.mono (show base ≤ base + wide 5800 by omega) hO
+  obtain ⟨res, _, hrun, rfl, hres⟩ := parse_header_ok F hr start hs hd (by omega) mem mem rfl
+  simp only [«core:zlib/gzip_member_at»]
+  rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hrun]
+  rcases res with ⟨h, p⟩ | e
+  · obtain ⟨q, rfl, hq2, ht⟩ := hres
+    wado_step [TranslatedInflateZlib.slice_len hr]
+    by_cases hq : data.size ≤ q
+    · simp only [hq, decide_true, ↓reduceIte]
+      refine ⟨_, _, rfl, fun r hz => absurd hz (gzipAt_past data start ?_ r), _, hO'⟩
+      rcases ht with h1 | ⟨_, h2⟩
+      · intro i hi; rw [h1] at hi; obtain rfl := Except.ok.inj hi; exact hq
+      · exact h2
+    have hspec : gzipHeaderEnd data start = .ok q := by
+      rcases ht with h1 | ⟨h1, _⟩
+      · exact h1
+      · omega
+    have hz := gzipAt_run data start q hspec (by omega)
+    simp only [hq, decide_false, Bool.false_eq_true, ↓reduceIte]
+    rw [i32_sub _ _ (by omega)]
+    have oq : Outq { newOut mx with start := (newOut mx).len } 0 mx 32768 := ⟨rfl, rfl, rfl, by decide, hmx⟩
+    -- `omega` exceeds the recursion depth on these.
+    have hds : data.size < 2 ^ 31 := Nat.lt_trans this (by decide)
+    have hroom : base + 2 * 0 + 1024 + wide 5800 < 2 ^ 32 := Nat.lt_of_le_of_lt (by omega) hmem
+    have hF' : 2 ^ 27 + 33 < F := Nat.lt_of_le_of_lt (by decide) hF
+    have hraw := raw_runs linear data Pi data.size q (newOut mx) (newOut mx).bytes base 0 mx Lc 32768 F 0 hlb hll
+      (Nat.le_refl _) hPi hds (Nat.le_of_lt (Nat.lt_of_not_le hq)) rfl rfl oq (Nat.zero_le _) rfl hroom hmem hF' hFd
+      (hc q)
+    refine (?_ : Reaches F _ (OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty) _)
+      _ hO
+    refine Reaches.bind hraw ?_
+    rintro ⟨r, o2⟩
+    rcases r with k | e
+    · intro m hD
+      obtain ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO2⟩ := hD
+      have h16 := ((blocks_within (data.size * 8 + 1) ⟨data, 32768⟩ ⟨q * 8, .empty⟩
+        (by unfold left; dsimp only; omega)).2 () ⟨pos, out⟩ hR).1
+      dsimp only at h16
+      have hk : Int32.ofNat q + Int32.ofNat ((pos + 7) / 8 - q) = Int32.ofNat ((pos + 7) / 8) := by
+        rw [i32_add]; congr 1; omega
+      have hzo := hz
+      rw [hR] at hzo
+      simp only [bind, Except.bind] at hzo
+      dsimp only
+      rw [hk]
+      have htn : (pos + 7) / 8 ≤ data.size := by omega
+      generalize (pos + 7) / 8 = t at htn hzo ⊢
+      wado_step [outWith, show (newOut mx).len = Int32.ofNat 0 from rfl]
+      by_cases h8 : data.size < t + 8
+      · simp only [h8, decide_true, ↓reduceIte]
+        refine ⟨_, m, rfl, fun r hzr => ?_, out, hO2⟩
+        rw [hzo] at hzr
+        exfalso
+        repeat' split at hzr
+        all_goals first
+          | (cases hzr; done)
+          | exact absurd ‹u32le data (t + 4) = _› (u32le_short data (t + 4) (by omega) _)
+      simp only [h8, decide_false, Bool.false_eq_true, ↓reduceIte, «core:zlib/crc32_init», pure_bind]
+      obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, ⟨-, -, -, hHm, -⟩, hhold⟩ := id hO2
+      rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (lowered_eq bytes m F)]
+      generalize hv : («core:linear/ListView<u8>».mk bytes.block.ptr bytes.len 0 ⟨m.cells.size⟩ (.Some bytes)
+        false) = view
+      have hcrc := TranslatedCrc32.checked_yields out view P 0 out.size cap F 0 (by rw [← hv, hb1])
+        (by rw [← hv, hb2]) (by omega) (by omega) (by omega) { m with cells := m.cells.push 0 }
+        ⟨by simp only [Nat.add_zero, Nat.zero_add] at hhold ⊢; exact hhold, by rw [← hv]; simp⟩
+      rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hcrc]
+      have hmv : view.«$moved» = false := by rw [← hv]
+      have hdrop := drop_view_eq view { m with cells := m.cells.push 0 } F (by rw [← hv]) (by rw [← hv]; simp)
+      simp only [hmv, Bool.not_false, ↓reduceIte]
+      let m4 : Mem := { { m with cells := m.cells.push 0 } with cells := (m.cells.push 0).set! view.released.id 1 }
+      rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ hdrop,
+        TranslatedAllocator.bind_ok _ _ _ _ _ _ (load_at_yields linear data Pi t F hlb hll (by omega) hds m4 hHm)]
+      have hcv : go crcByte out out.size 0 (0 ^^^ 4294967295) ^^^ 4294967295 = crc32 out := by
+        rw [Zlib.crc32, foldl_go]; rfl
+      rw [hcv]
+      rw [u32le_ok data t (by omega)] at hzo
+      have hO3 := OutG.recell (OutG.recell hO2 (m.cells.push 0)) ((m.cells.push 0).set! view.released.id 1)
+      by_cases hc1 : crc32 out = UInt32.ofNat (u32lev data t)
+      · simp only [hc1, bne_self_eq_false, beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hzo ⊢
+        rw [TranslatedAllocator.bind_ok _ _ _ _ _ _
+          (load_at_yields linear data Pi (t + 4) F hlb hll (by omega) hds m4 hHm)]
+        rw [u32le_ok data (t + 4) (by omega)] at hzo
+        by_cases hc2 : UInt32.ofNat (u32lev data (t + 4)) = UInt32.ofNat out.size
+        · simp only [hc2, bne_self_eq_false, beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hzo ⊢
+          exact ⟨_, _, rfl, out, t + 8, by rw [hzo]; rfl, rfl, by omega, rfl, hO3⟩
+        · have hne := bne_iff_ne.mpr hc2
+          simp only [Nat.toUInt32, hne, ne_eq, hc2, not_false_eq_true, ↓reduceIte, Bool.not_eq_true',
+            beq_eq_false_iff_ne] at hzo ⊢
+          refine ⟨_, _, rfl, ?_⟩
+          exact ⟨fun r hzr => (by rw [hzo] at hzr; cases hzr), out, hO3⟩
+      · have hc1' := Ne.symm hc1
+        simp only [bne_iff_ne, ne_eq, hc1, hc1', not_false_eq_true, ↓reduceIte, Bool.not_eq_true',
+          beq_eq_false_iff_ne] at hzo ⊢
+        refine ⟨_, _, rfl, ?_⟩
+        exact ⟨fun r hzr => (by rw [hzo] at hzr; cases hzr), out, hO3⟩
+    · intro m hD
+      obtain ⟨hE, bytes, out, rfl, hO2⟩ := hD
+      refine ⟨_, m, rfl, ?_⟩
+      refine ⟨fun r hzr => ?_, out, hO2⟩
+      rw [hz] at hzr
+      revert hE hzr
+      generalize blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨q * 8, .empty⟩ = R
+      intro hE hzr
+      rcases R with _ | ⟨⟨⟩, st⟩
+      · cases hzr
+      · obtain ⟨hlt, rfl⟩ := hE
+        simp only [bind, Except.bind] at hzr
+        repeat' split at hzr
+        all_goals first | (cases hzr; done) | (cases hzr; exact ⟨by simpa using hlt, rfl⟩)
+  · refine ⟨_, _, rfl, ?_⟩
+    exact ⟨fun r hz => absurd hz (gzipAt_past data start hres r), _, hO'⟩
+
+/-- info: 'TranslatedGzip.gzip_member_reaches' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms gzip_member_reaches
+
+end Member
 
 end TranslatedGzip
