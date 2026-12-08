@@ -35,7 +35,31 @@ theorem ite_pure {m : Type → Type} [Monad m] {α : Type} (c : Prop) [Decidable
     (if c then pure a else pure b : m α) = pure (if c then a else b) := by
   split <;> rfl
 
-attribute [wado_step] ite_and ite_or ite_pure
+/-! A byte compares as the natural it holds, which `omega` reads. -/
+
+theorem u8_lt (x y : UInt8) : (x < y) = (x.toNat < y.toNat) := propext UInt8.lt_iff_toNat_lt
+theorem u8_le (x y : UInt8) : (x ≤ y) = (x.toNat ≤ y.toNat) := propext UInt8.le_iff_toNat_le
+theorem u8_beq (x y : UInt8) : (x == y) = decide (x.toNat = y.toNat) := by
+  simp only [UInt8.toNat_inj]; rfl
+
+/-! `-1`, which a translation returns as "none", against a value in range. -/
+
+theorem m1_toInt : (-Int32.ofNat 1).toInt = -1 := by decide
+
+theorem i32_m1_le (k : Nat) (hk : k < 2 ^ 31) : (-Int32.ofNat 1 ≤ Int32.ofNat k) = True :=
+  eq_true (by rw [Int32.le_iff_toInt_le, m1_toInt, Int32.toInt_ofNat_of_lt hk]; omega)
+
+theorem i32_le_m1 (k : Nat) (hk : k < 2 ^ 31) : (Int32.ofNat k ≤ -Int32.ofNat 1) = False :=
+  eq_false (by rw [Int32.le_iff_toInt_le, m1_toInt, Int32.toInt_ofNat_of_lt hk]; omega)
+
+theorem i32_m1_beq (k : Nat) (hk : k < 2 ^ 31) : (-Int32.ofNat 1 == Int32.ofNat k) = false := by
+  rw [beq_eq_false_iff_ne]
+  intro h
+  have := congrArg Int32.toInt h
+  rw [m1_toInt, Int32.toInt_ofNat_of_lt hk] at this
+  omega
+
+attribute [wado_step] ite_and ite_or ite_pure u8_lt u8_le u8_beq bne UInt8.reduceToNat i32_m1_le i32_le_m1 i32_m1_beq
 
 -- A literal's `OfNat.ofNat` is the head of every literal, so the rewrites that
 -- turn literals into `ofNat` are tried at every step: that is their purpose.
@@ -84,14 +108,49 @@ def decideNat : Simproc := fun e => do
 
 simproc [wado_step] decideNatLt ((_ : Nat) < _) := decideNat
 simproc [wado_step] decideNatLe ((_ : Nat) ≤ _) := decideNat
+simproc [wado_step] decideNatEq ((_ : Nat) = _) := decideNat
 
 end Wado.Step
 
 /-- Run a translation by rewriting with the `wado_step` set and the lemmas
 given, deciding each `if` whose condition it reduces; `omega` proves the
 range of each value an operation needs. -/
-syntax (name := wadoStep) "wado_step" (" [" Lean.Parser.Tactic.simpLemma,* "]")? (Lean.Parser.Tactic.location)? :
+syntax (name := wadoStep) "wado_step"
+  (" [" (Lean.Parser.Tactic.simpStar <|> Lean.Parser.Tactic.simpErase <|> Lean.Parser.Tactic.simpLemma),* "]")?
+  (Lean.Parser.Tactic.location)? : tactic
+
+namespace Wado.Step
+
+open Lean Meta Elab Tactic
+
+private def isIte (e : Expr) : Bool := e.isAppOfArity ``ite 5 || e.isAppOfArity ``dite 5
+
+/-- The condition of an `if` in `e` that holds no `if` and no bound variable,
+as the proposition a case split names: `p` for `decide p = true`. -/
+def atomCond? (e : Expr) : Option Expr := do
+  let s ← e.find? fun s => isIte s && !(s.getArg! 1).hasLooseBVars && ((s.getArg! 1).find? isIte).isNone
+  let c := s.getArg! 1
+  if c.isAppOfArity ``Eq 3 && (c.getArg! 1).isAppOfArity ``decide 2 && (c.getArg! 2).isConstOf ``Bool.true then
+    return (c.getArg! 1).getArg! 0
+  return c
+
+/-- Split the goal on the condition `atomCond?` finds in it. -/
+elab "wado_split" : tactic => do
+  let some c := atomCond? (← instantiateMVars (← getMainTarget)) | throwError "wado_split: no condition"
+  evalTactic (← `(tactic| by_cases $(mkIdent `hc) : $(← Term.exprToSyntax c)))
+
+end Wado.Step
+
+/-- `wado_step`, then a case split on each condition it leaves undecided, each
+case run again with the condition as a hypothesis. -/
+syntax (name := wadoCases) "wado_cases"
+  (" [" (Lean.Parser.Tactic.simpStar <|> Lean.Parser.Tactic.simpErase <|> Lean.Parser.Tactic.simpLemma),* "]")? :
   tactic
+
+macro_rules
+  | `(tactic| wado_cases) => `(tactic| (try wado_step) <;> repeat' (wado_split <;> wado_step [*]))
+  | `(tactic| wado_cases [$ls,*]) =>
+    `(tactic| (try wado_step [$ls,*]) <;> repeat' (wado_split <;> wado_step [*, $ls,*]))
 
 macro_rules
   | `(tactic| wado_step $[$loc]?) => `(tactic| simp only [wado_step, ↓reduceIte] $[$loc]?)
