@@ -508,8 +508,8 @@ theorem skip_ok (input : ByteArray) (j k : Nat) :
     (skipZeroTerminated input j = .ok k) = (SkipOk input j k ∧ j < k) :=
   propext ⟨fun h => ⟨h, skip_gt input _ j k h⟩, And.left⟩
 
-/-- A gzip header ends past where it starts. -/
-theorem header_gt (input : ByteArray) (start i : Nat) (h : gzipHeaderEnd input start = .ok i) : start < i := by
+/-- A gzip header ends past its fixed ten bytes. -/
+theorem header_ge (input : ByteArray) (start i : Nat) (h : gzipHeaderEnd input start = .ok i) : start + 10 ≤ i := by
   unfold gzipHeaderEnd at h
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
   repeat' split at h
@@ -522,7 +522,7 @@ theorem After.bind_header {f : Nat → Except Error (α × Nat)} (h : ∀ v, sta
   intro a n hr
   rcases hs : gzipHeaderEnd input start with err | v <;> rw [hs] at hr
   · cases hr
-  · exact h v (header_gt input start v hs) a n hr
+  · exact h v (by have := header_ge input start v hs; omega) a n hr
 
 theorem gzipAt_after (input : ByteArray) (start : Nat) : After (gzipAt input start) (start + 1) := by
   unfold gzipAt
