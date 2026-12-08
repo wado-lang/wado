@@ -24,7 +24,7 @@ use wado_manifest::{
 };
 
 use crate::cache::generator_dir;
-use crate::dep_component::{inline_version_of, pull_pinned};
+use crate::dep_component::{exact_version, inline_version_of, pull_pinned};
 use crate::fetch::split_registry_id;
 use crate::manifest::LockScope;
 use crate::oci;
@@ -399,10 +399,12 @@ pub(crate) fn clause_generator(
             DependencySource::Git { .. } => unreachable!("a git entry always has a lock id"),
         });
     };
-    Ok(ClauseGenerator::Declared {
-        id,
-        exact: parts.version.map(str::to_string),
-    })
+    let exact = parts
+        .version
+        .map(|version| exact_version(parts.key, version))
+        .transpose()
+        .map_err(|message| format!("generator {message}"))?;
+    Ok(ClauseGenerator::Declared { id, exact })
 }
 
 /// The generator a `use` site names inline as `spec`, at exactly the version it

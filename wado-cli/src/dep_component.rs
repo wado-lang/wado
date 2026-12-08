@@ -550,8 +550,7 @@ fn collect_inline_deps(
 ///
 /// # Errors
 ///
-/// Both or neither are given, or the version is a range: an inline source has
-/// no lock to resolve one.
+/// Both or neither are given, or as [`exact_version`].
 pub(crate) fn inline_version_of(
     head: &str,
     spec_version: Option<&str>,
@@ -572,11 +571,18 @@ pub(crate) fn inline_version_of(
             ));
         }
     };
+    exact_version(head, version)
+}
+
+/// `version`, which a clause names for `head`, as one exact version: neither
+/// an inline source nor a clause's `@<version>` has a lock to resolve a range.
+///
+/// # Errors
+///
+/// `version` is not exact.
+pub(crate) fn exact_version(head: &str, version: &str) -> Result<String, String> {
     if semver::Version::parse(version).is_err() {
-        return Err(format!(
-            "{head:?}: version {version:?} must be exact \
-             (an inline source has no lock to resolve a range)"
-        ));
+        return Err(format!("{head:?}: version {version:?} must be exact"));
     }
     Ok(version.to_string())
 }

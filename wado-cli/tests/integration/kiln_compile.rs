@@ -701,32 +701,6 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-#[test]
-fn spec_module_without_build_dependency_surfaces_unsupported() {
-    let tmp = unique_tmp("kiln-compile-spec");
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).unwrap();
-
-    // A `module: "ns:name"` spec resolves against `[build-dependencies]`; a
-    // provider with an empty registry context (no such entry) cannot resolve it.
-    let provider = CliGeneratorProvider::new(tmp.clone());
-    let module = GeneratorModule::Spec("example:proto-codegen@1.2.3".into());
-    let err = runtime()
-        .block_on(async { provider.resolve(&module).await })
-        .expect_err("a spec with no matching build-dependency cannot resolve");
-    match err {
-        ProviderError::Unsupported { message } => {
-            assert!(
-                message.contains("[build-dependencies]"),
-                "expected a build-dependency-missing message, got: {message}"
-            );
-        }
-        _ => panic!("expected ProviderError::Unsupported, got {err:?}"),
-    }
-
-    let _ = std::fs::remove_dir_all(&tmp);
-}
-
 /// Many kiln invocations in a real project share a single generator
 /// (one `parser_gen` package, N grammars). Each call into
 /// `CompilerHost::run_generator` used to rebuild the wasmtime

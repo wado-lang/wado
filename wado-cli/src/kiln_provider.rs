@@ -941,8 +941,6 @@ pub(crate) fn hex32(bytes: &[u8; 32]) -> String {
     out
 }
 
-/// The OCI world segment a Kiln generator publishes to (`wado publish` maps
-/// the `core:kiln/generator` world to this repository sub-path).
 impl CliGeneratorProvider {
     /// Run the generator a `module: "ns:name"` / `module: "lib:nick"` clause
     /// was pinned to before the pipeline ran. A git one compiles at the commit

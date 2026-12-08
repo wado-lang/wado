@@ -251,12 +251,12 @@ impl Drop for UpdateHeld {
 ///
 /// # Errors
 ///
-/// As [`hold_lock_file`], or another process reads the lock.
+/// As [`hold_lock_file`], or another process reads or updates the lock.
 pub(crate) fn hold_lock_for_update(root: &Path) -> Result<UpdateHeld, String> {
     let key = lock_key(root)?;
     let file = hold_beside(root, UPDATE_HOLD, atomic_write::try_hold)?.ok_or_else(|| {
         format!(
-            "another wado process reads {}; run `wado update` again once it finishes",
+            "another wado process reads or updates {}; run `wado update` again once it finishes",
             root.join(LOCK_FILENAME).display()
         )
     })?;

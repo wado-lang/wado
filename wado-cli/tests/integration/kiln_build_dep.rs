@@ -627,6 +627,29 @@ fn a_declared_generator_takes_no_inline_version() {
     }
 }
 
+#[test]
+fn a_declared_generator_takes_only_an_exact_version() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [registries]\ndefault = \"oci://127.0.0.1:1\"\n\n\
+         [build-dependencies]\n\"acme:gen\" = { version = \"^1.0.0\" }\n",
+        "use { greeting } from \"./schema.idl\" with { generator: { module: \"acme:gen@1.3\" } };\n\
+         export fn run() { let _ = greeting(); }\n",
+    );
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["compile", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "\"acme:gen\": version \"1.3\" must be exact",
+        ));
+}
+
 /// A generator package at `dir` whose one output says `greeting`.
 pub(crate) fn greeting_generator(dir: &Path, greeting: &str) {
     fs::create_dir_all(dir.join("src")).unwrap();
