@@ -34,7 +34,6 @@ use super::arena_query::{is_local_operand, is_pure_operand, operand_local, place
 use super::body_memo::BodyMemo;
 use super::gate::{FunctionGate, GatedPass};
 use super::until_quiet;
-use crate::ast::Visibility;
 use crate::nir::FuncId;
 use crate::nir_visitor::reachable_exprs;
 use crate::optimize::dae::is_dae_sroa_eligible;
@@ -1136,13 +1135,7 @@ fn mint_scalarized_clones(
         let id = FuncId::new(next_id);
         next_id += 1;
         clone.id = Some(id);
-        clone.visibility = Visibility::Private;
-        clone.is_export = false;
-        clone.export_name = None;
-        // The marker names the one canonical function behind a compiler item, and
-        // that is the original — peepholes resolve it to synthesize calls wearing
-        // the original signature, which the clone no longer has.
-        clone.compiler_item = None;
+        clone.make_internal();
 
         let mut affected: Vec<Scalarized> = Vec::new();
         for pi in positions {

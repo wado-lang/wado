@@ -21,7 +21,6 @@ use crate::type_table::TypeTable;
 use super::arena_query::storage_root;
 use super::arena_query::{MentionIndex, holds_reference, is_local, reachable_blocks, strip_refs};
 use super::gate::{FunctionGate, GatedPass};
-use crate::ast::Visibility;
 use crate::compiler_trace;
 use crate::module_source::ModuleSource;
 use crate::name::shallow_copy_helper_name;
@@ -185,8 +184,7 @@ pub fn demote_value_copies(
         let mut shallow = project.functions[deep_key.index()].borrow().clone();
         shallow.name.clone_from(&new_name);
         shallow.kind = FunctionKind::Regular;
-        shallow.visibility = Visibility::Private;
-        shallow.is_export = false;
+        shallow.make_internal();
         let id = FuncId::new(next);
         next += 1;
         shallow.id = Some(id);

@@ -37,7 +37,6 @@ use super::arena_query::{
 };
 use super::inline::{InlineCtx, splice_stmt};
 use super::value_copy::mutation::MutationOracle;
-use crate::ast::Visibility;
 use crate::compiler_trace;
 use crate::name::cold_region_helper_name;
 use crate::optimize::inline::{call_site_size, region_size};
@@ -617,18 +616,15 @@ fn build_helper(
     );
     helper.id = Some(id);
     helper.name = cold_region_helper_name(&parent.name, ordinal);
-    helper.visibility = Visibility::Private;
-    helper.is_export = false;
-    helper.export_name = None;
+    helper.make_internal();
     // A plain function of the enclosing frame: not the method, monomorphization
-    // or compiler item its enclosing function was, and — monomorphization having
-    // run long before the optimizer — carrying nothing left to instantiate.
+    // or binding its enclosing function was, and — monomorphization having run
+    // long before the optimizer — carrying nothing left to instantiate.
     helper.method_info = None;
     helper.monomorph_info = None;
     helper.type_params = Vec::new();
     helper.impl_type_params = Vec::new();
-    helper.compiler_item = None;
-    helper.allocator_tag = None;
+    helper.is_cm_binding = false;
     helper.kind = FunctionKind::Regular;
     helper.scalarized_from = None;
     helper.inline_hint = InlineHint::default();
