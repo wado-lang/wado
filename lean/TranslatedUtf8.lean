@@ -50,11 +50,9 @@ abbrev Scalar := «core:prelude/string.wado/Utf8Scalar»
 /-- The slice of `r` from `a` to `b`. -/
 abbrev sl (r : Array UInt8) (a b : Nat) : Slice8 := { repr := r, start := Int32.ofNat a, «end» := Int32.ofNat b }
 
-/-- A scalar read from `avail` bytes moves past at least one and at most those,
-and one byte is ASCII. -/
-structure ScalarOk (avail : Nat) (sc : Scalar) : Prop where
-  adv : ∃ k, sc.advance = Int32.ofNat k ∧ 1 ≤ k ∧ k ≤ avail
-  ascii : sc.valid = true → sc.advance = Int32.ofNat 1 → sc.code < 128
+/-- A scalar read from `avail` bytes moves past at least one and at most those. -/
+def ScalarOk (avail : Nat) (sc : Scalar) : Prop :=
+  ∃ k, sc.advance = Int32.ofNat k ∧ 1 ≤ k ∧ k ≤ avail
 
 /-- A continuation byte, as `is_char_start` tests it. -/
 @[wado_step]
@@ -85,14 +83,9 @@ theorem code_loop_ok (F N : Nat) (r : Array UInt8) (a b i : Nat) (c : UInt32) (h
 /-- Close a leaf of `decode_utf8_scalar`: a scalar, or the loop that folds
 its continuation bytes before one. -/
 local macro "scalar_leaf" : tactic => `(tactic| first
-  | refine Keeps.pure ⟨⟨_, rfl, by omega, by omega⟩, fun hv _ => ?_⟩
-    first
-    | (simp at hv; done)
-    | show (Wado.cast _ : UInt32) < 128
-      rw [cast_u8_u32, UInt32.lt_iff_toNat_lt]
-      simpa
+  | exact Keeps.pure ⟨_, rfl, by omega, by omega⟩
   | exact Keeps.bind (code_loop_ok _ _ _ _ _ _ _ (by assumption) (by assumption) (by omega) (by omega) (by omega))
-      fun _ _ => Keeps.pure ⟨⟨_, rfl, by omega, by omega⟩, fun _ ha => by simp at ha⟩)
+      fun _ _ => Keeps.pure ⟨_, rfl, by omega, by omega⟩)
 
 set_option maxHeartbeats 1000000 in
 theorem decode_ok (F : Nat) (r : Array UInt8) (a b i : Nat) (hb : b ≤ r.size) (h31 : b < 2 ^ 31) (hab : a ≤ b)
@@ -127,7 +120,10 @@ structure StrOk (s : Str) (u : Nat) : Prop where
 def width (c : UInt32) : Nat :=
   if c.toNat < 128 then 1 else if c.toNat < 2048 then 2 else if c.toNat < 65536 then 3 else 4
 
-theorem push_ok (F : Nat) (s : Str) (u : Nat) (c : UInt32) (h : StrOk s u) (hu : u + 4 < 2 ^ 29) :
+theorem width_le (c : UInt32) : width c ≤ 4 := by
+  unfold width; split <;> (try split) <;> (try split) <;> omega
+
+theorem push_ok (F : Nat) (s : Str) (u : Nat) (c : UInt32) (h : StrOk s u) (hu : u + 4 < 2 ^ 30) :
     Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::push» s c)
       (fun r => StrOk r.2 (u + width c)) := by
   obtain ⟨repr, used⟩ := s
@@ -146,5 +142,114 @@ theorem push_ok (F : Nat) (s : Str) (u : Nat) (c : UInt32) (h : StrOk s u) (hu :
     «core:prelude/array.wado/Array<u8>::len», «core:prelude/string.wado/encode_char», Builtin.array_len]
   all_goals refine Keeps.pure (StrOk.mk ?_ ?_ ?_) <;>
     simp only [width, Array.size_set!, copied_size, Array.size_replicate, *, ↓reduceIte] <;> omega
+
+end TranslatedUtf8
+
+namespace TranslatedUtf8
+
+/-- Close a leaf of `utf8_sequence_len`. -/
+local macro "seq_leaf" : tactic => `(tactic| first
+  | exact Keeps.pure (Or.inl rfl)
+  | exact Keeps.pure (Or.inr ⟨_, rfl, by omega, by omega⟩))
+
+theorem seq_len_ok (F : Nat) (r : Array UInt8) (a b i : Nat) (hb : b ≤ r.size) (h31 : b < 2 ^ 31) (hab : a ≤ b)
+    (hi : i < b - a) :
+    Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len» (sl r a b) (Int32.ofNat i)
+      (Int32.ofNat (b - a))) fun n => n = -Int32.ofNat 1 ∨ ∃ k, n = Int32.ofNat k ∧ k ≤ 4 ∧ k ≤ b - a - i := by
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len»]
+  have := UInt8.toNat_lt r[a + i]!
+  obtain h | h | h | h : b - a - i = 1 ∨ b - a - i = 2 ∨ b - a - i = 3 ∨ 4 ≤ b - a - i := by omega
+  all_goals wado_cases [«core:prelude/string.wado/utf8_second_byte_ok», «core:prelude/string.wado/is_char_start»]
+  all_goals seq_leaf
+
+/-- The run of ASCII bytes `utf8_valid_prefix` skips in one loop. -/
+theorem ascii_loop_ok (F : Nat) (r : Array UInt8) (a b j : Nat) (hb : b ≤ r.size) (h31 : b < 2 ^ 31) (hab : a ≤ b)
+    (hj : j ≤ b - a) (hF : b - a < F) :
+    Keeps F (Wado.loop (Int32.ofNat j) fun (i : Int32) =>
+      if decide (i < Int32.ofNat (b - a)) = true then do
+        let x ← «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»
+          (sl r a b) i
+        pure (if (!decide (x.toNat < 128)) = true then Step.done 0 i else Step.next (i + Int32.ofNat 1))
+      else pure (Step.done 0 i))
+      fun e => ∃ j', e.2 = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a := by
+  refine Keeps.loop (fun m (i : Int32) => ∃ j', i = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a ∧ m = b - a - j')
+    (fun e => ∃ j', e.2 = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a) ?_ ⟨j, rfl, Nat.le_refl _, hj, rfl⟩ (by omega)
+  rintro m _ ⟨j', rfl, h1, h2, rfl⟩
+  obtain h | h : j' < b - a ∨ j' = b - a := by omega
+  · wado_cases
+    · exact Keeps.pure ⟨j', rfl, h1, h2⟩
+    · exact Keeps.pure ⟨_, by omega, j' + 1, rfl, by omega, by omega, rfl⟩
+  · wado_step
+    exact Keeps.pure ⟨j', rfl, h1, h2⟩
+
+end TranslatedUtf8
+
+namespace TranslatedUtf8
+
+/-- Close a pass of `utf8_valid_prefix`'s loop that ends it or moves on. -/
+local macro "pass_leaf" : tactic => `(tactic| first
+  | exact Keeps.pure trivial
+  | exact Keeps.pure ⟨_, by omega, _, rfl, by omega, rfl⟩)
+
+set_option maxHeartbeats 1000000 in
+theorem valid_prefix_ok (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b ≤ r.size) (h31 : b + 4 < 2 ^ 31) (hab : a ≤ b)
+    (hF : b - a < F) :
+    Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix» (sl r a b)) fun _ => True := by
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix»]
+  wado_step [slice_len]
+  refine Keeps.bind (Keeps.loop (fun m (s : Int32 × Int32) => ∃ j, s.1 = Int32.ofNat j ∧ j ≤ b - a ∧ m = b - a - j)
+    (fun _ => True) ?_ ⟨0, rfl, Nat.zero_le _, rfl⟩ (by omega)) fun _ _ => ?_
+  · rintro m ⟨_, ret⟩ ⟨j, rfl, hj, rfl⟩
+    have := UInt8.toNat_lt r[a + j]!
+    obtain h | h | h | h : j = b - a ∨ j + 1 = b - a ∨ j + 2 = b - a ∨ j + 3 ≤ b - a := by omega
+    all_goals wado_cases
+    all_goals first
+      | pass_leaf
+      | refine Keeps.bind (ascii_loop_ok F r a b _ hb (by omega) hab (by omega) hF) ?_
+        rintro ⟨_, _⟩ ⟨j', rfl, h1, h2⟩
+        exact Keeps.pure ⟨_, by omega, j', rfl, h2, rfl⟩
+      | refine Keeps.bind (seq_len_ok F r a b _ hb (by omega) hab (by omega)) ?_
+        rintro n (rfl | ⟨k, rfl, hk4, hk⟩)
+        all_goals wado_cases
+        all_goals pass_leaf
+  · wado_cases
+    all_goals exact Keeps.pure trivial
+
+end TranslatedUtf8
+
+namespace TranslatedUtf8
+
+set_option maxHeartbeats 1000000 in
+theorem from_utf8_lossy_ok (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b ≤ r.size) (hab : a ≤ b)
+    (hL : 4 * b + 8 < 2 ^ 30) (hF : b + 4 < F) :
+    Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::from_utf8_lossy<core:prelude/bytes.wado/ByteSlice>»
+      (sl r a b)) fun _ => True := by
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::from_utf8_lossy<core:prelude/bytes.wado/ByteSlice>»]
+  wado_step [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteSlice^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::is_valid_utf8», slice_len]
+  refine Keeps.bind (valid_prefix_ok F r a b hb (by omega) hab (by omega)) fun p _ => ?_
+  wado_cases [«core:prelude/string.wado/core:prelude/string.wado/String::copy_validated»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_array»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::with_capacity»,
+    «core:prelude/primitive.wado/char::from_u32$unchecked», Builtin.i32_as_char]
+  all_goals first
+    | exact Keeps.pure trivial
+    | refine Keeps.bind (Keeps.loop
+        (fun m (s : Str × Int32) => ∃ j u, s.2 = Int32.ofNat j ∧ j ≤ b - a ∧ StrOk s.1 u ∧ u ≤ 4 * j ∧ m = b - a - j)
+        (fun _ => True) ?_ ⟨0, 0, rfl, Nat.zero_le _, ⟨rfl, Nat.zero_le _, by simp; omega⟩, Nat.zero_le _, rfl⟩
+        (by omega)) fun _ _ => Keeps.pure trivial
+      rintro m ⟨s, _⟩ ⟨j, u, rfl, hj, hs, hu, rfl⟩
+      obtain h | h : j = b - a ∨ j < b - a := by omega
+      · wado_step
+        exact Keeps.pure trivial
+      · wado_step
+        refine Keeps.bind (decode_ok F r a b j hb (by omega) hab h (by omega)) ?_
+        rintro sc ⟨k, hk, hk1, hk2⟩
+        rw [hk]
+        split
+        all_goals
+          refine Keeps.bind (push_ok F s u _ hs (by omega)) fun t ht => ?_
+          obtain ⟨w, hw, ht⟩ : ∃ w, w ≤ 4 ∧ StrOk t.2 (u + w) := ⟨_, width_le _, ht⟩
+          exact Keeps.pure ⟨b - a - (j + k), by omega, j + k, u + w, i32_add j k, by omega, ht, by omega, rfl⟩
 
 end TranslatedUtf8
