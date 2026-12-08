@@ -101,6 +101,33 @@ fn a_generator_cycle_is_reported_naming_the_invocations() {
     );
 }
 
+/// A generator is one file however its path is spelled, so one that reaches
+/// itself through a symlink closes a cycle rather than descending the link.
+#[cfg(unix)]
+#[test]
+fn a_generator_reaching_itself_through_a_symlink_is_a_cycle() {
+    let project = fixture("kiln_nested_cycle");
+    let src = project.path().join("src");
+    let cyclic = src.join("cyclic.wado");
+    let source = std::fs::read_to_string(&cyclic).unwrap().replace(
+        "generator: { module: \"./cyclic.wado\" },",
+        "generator: { module: \"./again/cyclic.wado\" },",
+    );
+    std::fs::write(&cyclic, source).unwrap();
+    std::os::unix::fs::symlink(&src, src.join("again")).unwrap();
+
+    let out = run_project(project.path());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success(),
+        "a generator cycle must stop the build"
+    );
+    assert!(
+        stderr.contains("cycle"),
+        "the cycle must be reported, got: {stderr}"
+    );
+}
+
 /// A generator shipped as its own package names its dependencies in its own
 /// manifest, so a nested clause resolves against the generator's project rather
 /// than the consumer's. The consumer here declares no build-dependency at all.
