@@ -2,7 +2,7 @@
 //! device computes as it does with every expert held. `operators_test.wado`
 //! holds the same model to the operator's definition on `Cpu`.
 
-use { Backend, Tensor } from "wado-lang:loam";
+use { Backend, Budget, Tensor } from "wado-lang:loam";
 use { deviation } from "wado-lang:loam/example/webgpu/compare.wado";
 use { QMOE_LAYERS_EXPERT_BYTES } from "./oracle.wado";
 use layers from "./operators/QMoeLayers.onnx"
@@ -14,7 +14,7 @@ use layers from "./operators/QMoeLayers.onnx"
 /// How far each of `passes` passes on `device`, its pools holding 6 of the 8
 /// experts, sits from the same pass with every expert held.
 pub fn experts_apart<affine Bk: Backend>(device: &mut Bk, passes: i32) -> List<f32> with _ {
-    let mut held = layers::Model::embedded(device, 6 * QMOE_LAYERS_EXPERT_BYTES).unwrap();
+    let mut held = layers::Model::embedded(device, Budget::Bytes(6 * QMOE_LAYERS_EXPERT_BYTES)).unwrap();
     let mut whole = layers::Model::new(layers::Params::embedded(device));
     let mut apart: List<f32> = [];
     for let pass of 0..<passes {

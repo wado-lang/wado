@@ -470,15 +470,35 @@ global EXPERTS_AT_ONCE: i32 = 4;
 /// at 5 GB ran 1.03 times as fast at 2 as at 1.
 global STEP_FILLS: i32 = 2;
 
+/// The bytes of experts a model's pools hold, as a checkpoint stores them.
+pub variant Budget {
+    /// These bytes.
+    Bytes(i64),
+    /// What the device holds past the other weights but for these bytes, which
+    /// the passes take. Every expert where the device cannot tell.
+    Leaving(i64),
+}
+
 impl HeldExperts {
-    /// Pools of `layouts` within `budget` bytes, as a checkpoint stores them,
-    /// planned as [`planned`] does, each within what `g` holds in one pool.
-    pub fn within<affine G: Backend>(layouts: List<ExpertLayout>, budget: i64, g: &G) -> Result<HeldExperts, LoadError> {
+    /// Pools of `layouts` within `budget`, planned as [`planned`] does, each
+    /// within what `g` holds in one pool.
+    pub fn within<affine G: Backend>(
+        layouts: List<ExpertLayout>,
+        budget: Budget,
+        g: &mut G,
+    ) -> Result<HeldExperts, LoadError> with _ {
         let shapes: List<ExpertShape> = layouts.into_iter().map(|l| {
             assert l.layers.len() == l.steps.len() && l.layers.len() == l.weights.len();
             return l.shape(|w| g.pool_slots(w.kind, &w.extents));
         }).collect();
-        let plans = planned(&shapes, budget)?;
+        let bytes = match budget {
+            Bytes(bytes) => bytes,
+            Leaving(passes) => match g.free_bytes() {
+                Some(free) => free - passes,
+                null => i64::MAX,
+            },
+        };
+        let plans = planned(&shapes, bytes)?;
         return Result::Ok(HeldExperts::of(layouts, shapes, plans));
     }
 
@@ -507,8 +527,8 @@ impl HeldExperts {
 
     /// Pools of `layouts`, each layer holding its own experts, as `g` holds
     /// them.
-    pub fn resident<affine G: Backend>(layouts: List<ExpertLayout>, g: &G) -> HeldExperts {
-        return match HeldExperts::within(layouts, i64::MAX, g) {
+    pub fn resident<affine G: Backend>(layouts: List<ExpertLayout>, g: &mut G) -> HeldExperts with _ {
+        return match HeldExperts::within(layouts, Budget::Bytes(i64::MAX), g) {
             Ok(held) => held,
             Err(e) => panic(`${e}`),
         };

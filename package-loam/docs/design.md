@@ -345,7 +345,10 @@ four experts of `graph_cases.wado`'s `experts_case`, through
 ### Experts Held on Demand
 
 A model's experts may not fit the device: gpt-oss-20b's take most of its
-weights. `Model::load` takes a budget in bytes for them. Where every expert
+weights. `Model::load` takes a `Budget` for them: bytes, or what the device
+holds past the other weights but for a reserve the passes take. WebGPU tells
+no free memory, so `WebGpuBackend` finds it by making buffers until the device
+reports itself out of memory, once the other weights are kept. Where every expert
 fits, they are weights like any other, and nothing below happens. Otherwise the
 device holds as many as fit, and each pass loads the ones the tokens route to
 that it does not hold.

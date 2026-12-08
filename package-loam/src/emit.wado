@@ -509,6 +509,15 @@ fn emit_weights(
     for let vi of &graph.initializers {
         hosts[vi.name] = `HostWeight::of(&self.${names.get(&vi.name)})`;
     }
+    let resident = |w: &mut CodeWriter| {
+        w.begin("let pools = HeldExperts::resident(expert_layouts(|at| Result::Ok(ExpertBytes::Held(match at");
+        for let [at, vi] of pooled_initializers(graph, experts) {
+            w.line(`${at} => ${hosts[vi.name]}.stored_bytes(),`);
+        }
+        w.line("_ => unreachable(),");
+        w.end_with("))).unwrap(), backend).pools(backend, &Unread {});");
+    };
+    let pools: Option<fn(&mut CodeWriter)> = if experts.groups.is_empty() { null } else { Option::Some(resident) };
     ImplSpec::new("Weights").emit(w, |w| {
         FnSpec::new("params", Vis::Pub)
             .set_doc("These weights as tensors of the graph `backend` builds.")
@@ -518,19 +527,6 @@ fn emit_weights(
             .set_return_type(PARAMS_TYPE)
             .add_effect("_")
             .emit(w, |w| {
-                let pools = if experts.groups.is_empty() {
-                    "[]";
-                } else {
-                    w.begin(
-                        "let pools = HeldExperts::resident(expert_layouts(|at| Result::Ok(ExpertBytes::Held(match at",
-                    );
-                    for let [at, vi] of pooled_initializers(graph, experts) {
-                        w.line(`${at} => ${hosts[vi.name]}.stored_bytes(),`);
-                    }
-                    w.line("_ => unreachable(),");
-                    w.end_with("))).unwrap(), backend).pools(backend, &Unread {});");
-                    "pools";
-                };
                 emit_held_call(w, graph, experts, &hosts, false, pools);
                 w.line("return weights;");
             });
@@ -690,21 +686,25 @@ fn emit_constructor(w: &mut CodeWriter, graph: &Graph, checked: &Checked, placem
             for let line of firsts {
                 w.line(line);
             }
-            let pools = if pooled {
-                w.begin("let mut experts = HeldExperts::within(expert_layouts(|at| Result::Ok(match at");
-                for let [at, vi] of pooled_initializers(graph, experts) {
-                    let bytes = match vi.data {
-                        Some(_) => `ExpertBytes::Held(${EMBEDDED_DATA}(${at}))`,
-                        null => `ExpertBytes::File(${expert_place(&expected(&vi, &checked.shapes[vi.name]), placement)})`,
-                    };
-                    w.line(`${at} => ${bytes},`);
-                }
-                w.line("_ => unreachable(),");
-                w.end_with("))?, budget, backend)?;");
-                w.line("let pools = experts.pools(backend, source);");
-                "pools";
+            let pools: Option<fn(&mut CodeWriter)> = if pooled {
+                Option::Some(|w: &mut CodeWriter| {
+                    w.begin("let mut experts = HeldExperts::within(expert_layouts(|at| Result::Ok(match at");
+                    for let [at, vi] of pooled_initializers(graph, experts) {
+                        let bytes = match vi.data {
+                            Some(_) => `ExpertBytes::Held(${EMBEDDED_DATA}(${at}))`,
+                            null => `ExpertBytes::File(${expert_place(
+                                &expected(&vi, &checked.shapes[vi.name]),
+                                placement,
+                            )})`,
+                        };
+                        w.line(`${at} => ${bytes},`);
+                    }
+                    w.line("_ => unreachable(),");
+                    w.end_with("))?, budget, backend)?;");
+                    w.line("let pools = experts.pools(backend, source);");
+                });
             } else {
-                "[]";
+                null;
             };
             emit_held_call(w, graph, experts, &held_hosts(graph, checked, placement, experts), true, pools);
             w.line(if pooled { "return Result::Ok([weights, experts]);" } else { "return Result::Ok(weights);" });
@@ -716,16 +716,19 @@ fn emit_constructor(w: &mut CodeWriter, graph: &Graph, checked: &Checked, placem
                     load.emit(w, reads);
                     return;
                 }
-                load.emit(w, |w| w.line("return Result::Ok(Params::loaded(backend, source, i64::MAX)?.0);"));
+                load.emit(
+                    w,
+                    |w| w.line("return Result::Ok(Params::loaded(backend, source, Budget::Bytes(i64::MAX))?.0);"),
+                );
                 w.blank();
                 FnSpec::new("loaded")
                     .set_doc(
-                        `The weights, those the graph does not carry read from ${doc}, and the\nexperts their pools hold within \`budget\` bytes.`,
+                        `The weights, those the graph does not carry read from ${doc}, and the\nexperts their pools hold within \`budget\`.`,
                     )
                     .add_generic(SOURCE_BOUND)
                     .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
                     .add_param({ name: "source", type: `&${SOURCE_PARAM}` })
-                    .add_param({ name: "budget", type: "i64" })
+                    .add_param({ name: "budget", type: "Budget" })
                     .set_return_type(`Result<[${PARAMS_TYPE}, HeldExperts], LoadError>`)
                     .add_effect("_")
                     .emit(w, reads);
@@ -751,7 +754,7 @@ fn emit_constructor(w: &mut CodeWriter, graph: &Graph, checked: &Checked, placem
     if experts.groups.is_empty() {
         block.emit(w, |w| {
             embedded.set_doc("The weights the graph carries.").emit(w, |w| {
-                emit_held_call(w, graph, experts, &hosts, false, "[]");
+                emit_held_call(w, graph, experts, &hosts, false, null);
                 w.line("return weights;");
             });
         });
@@ -759,19 +762,28 @@ fn emit_constructor(w: &mut CodeWriter, graph: &Graph, checked: &Checked, placem
     }
     block.emit(w, |w| {
         embedded.set_doc("The weights the graph carries.\nIts pools hold every expert.").emit(w, |w| {
-            w.line(`return Params::embedded_within(backend, &mut HeldExperts::resident(${CARRIED_LAYOUTS}, backend));`);
+            w.line("return Params::embedded_within(backend, Budget::Bytes(i64::MAX)).unwrap().0;");
         });
         w.blank();
         FnSpec::new("embedded_within")
-            .set_doc("The weights the graph carries, the experts as many as `experts` holds.")
+            .set_doc("The weights the graph carries, and the experts their pools hold within `budget`.")
             .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
-            .add_param({ name: "experts", type: "&mut HeldExperts" })
-            .set_return_type(PARAMS_TYPE)
+            .add_param({ name: "budget", type: "Budget" })
+            .set_return_type(`Result<[${PARAMS_TYPE}, HeldExperts], LoadError>`)
             .add_effect("_")
             .emit(w, |w| {
-                w.line("let pools = experts.pools(backend, &Unread {});");
-                emit_held_call(w, graph, experts, &hosts, false, "pools");
-                w.line("return weights;");
+                emit_held_call(
+                    w,
+                    graph,
+                    experts,
+                    &hosts,
+                    false,
+                    Option::Some(|w: &mut CodeWriter| {
+                        w.line(`let mut experts = HeldExperts::within(${CARRIED_LAYOUTS}, budget, backend)?;`);
+                        w.line("let pools = experts.pools(backend, &Unread {});");
+                    }),
+                );
+                w.line("return Result::Ok([weights, experts]);");
             });
     });
     emit_model_constructor(
@@ -780,10 +792,7 @@ fn emit_constructor(w: &mut CodeWriter, graph: &Graph, checked: &Checked, placem
         "the weights the graph carries",
         UNREAD,
         [],
-        [
-            `let mut experts = HeldExperts::within(${CARRIED_LAYOUTS}, budget, backend)?;`, "let source = Unread {};",
-            "let weights = Params::embedded_within(backend, &mut experts);",
-        ],
+        ["let [weights, experts] = Params::embedded_within(backend, budget)?;", "let source = Unread {};"],
     );
 }
 
@@ -810,13 +819,13 @@ fn emit_model_constructor(
     }
     let mut spec = FnSpec::new(name, Vis::Pub);
     spec.set_doc(
-        `A model of ${doc}, its pools holding as many experts as \`budget\` bytes\nhold, and filling a slot with another as a pass picks it.`,
+        `A model of ${doc}, its pools holding as many experts as \`budget\` holds,\nand filling a slot with another as a pass picks it.`,
     );
     spec.add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` });
     for let [ident, ty] of params {
         spec.add_param({ name: ident, type: ty });
     }
-    spec.add_param({ name: "budget", type: "i64" }).set_return_type(`Result<${model}, LoadError>`).add_effect("_");
+    spec.add_param({ name: "budget", type: "Budget" }).set_return_type(`Result<${model}, LoadError>`).add_effect("_");
     block.emit(w, |w| {
         spec.emit(w, |w| {
             for let line of lines {
@@ -846,23 +855,31 @@ fn held_hosts(graph: &Graph, checked: &Checked, placement: &Placement, experts: 
 }
 
 /// `weights` bound to `Params::held` over the `HostWeight`s in `hosts` of the
-/// initializers `Params` holds as they are, each by its place among them, and
-/// `pools`: a load's error passed on where `fallible`.
+/// initializers `Params` holds as they are, each by its place among them, then
+/// the `pools` the code `pools` writes binds, once those are kept so the pools
+/// can take what the device holds past them: a load's error passed on where
+/// `fallible`.
 fn emit_held_call(
     w: &mut CodeWriter,
     graph: &Graph,
     experts: &ExpertPlan,
     hosts: &HashMap<String, String>,
     fallible: bool,
-    pools: String,
+    pools: Option<fn(&mut CodeWriter)>,
 ) {
     let error = if fallible { "LoadError" } else { "!" };
-    w.begin(`let weights = ${PARAMS}::held::<${error}>(backend, |at| Result::Ok(match at`);
+    let mutable = if pools matches { Some(_) } { "mut " } else { "" };
+    w.begin(`let ${mutable}held = ${PARAMS}::held::<${error}>(backend, |at| Result::Ok(match at`);
     for let [at, vi] of held_initializers(graph, experts).into_iter().enumerate() {
         w.line(`${at} => ${hosts[vi.name]},`);
     }
     w.line("_ => unreachable(),");
-    w.end_with(`), ${pools})${if fallible { "?" } else { ".unwrap()" }};`);
+    w.end_with(`))${if fallible { "?" } else { ".unwrap()" }};`);
+    if let Some(bound) = pools {
+        bound(w);
+        w.line("held.extend(&pools);");
+    }
+    w.line(`let weights: ${PARAMS_TYPE} = restored_fields(backend, &held, 0);`);
 }
 
 /// The function holding the bytes of each weight the graph carries, by its
@@ -1886,8 +1903,8 @@ fn emit_least_extents(
 
 /// `Params::held`: the initializers held as they are, as the backend keeps
 /// them for the pass `least`, a call of `recorded`, records at the least
-/// lengths, the weights taking its parameters from `first` on; the folded
-/// literals `kept`; then the pools.
+/// lengths, the weights taking its parameters from `first` on; then the folded
+/// literals `kept`.
 fn emit_held(
     w: &mut CodeWriter,
     graph: &Graph,
@@ -1906,30 +1923,25 @@ fn emit_held(
         FnSpec::new("held")
             .set_doc(
                 "The initializers `Params` holds as they are, `load(at)` the `at`th on the
-host, as `backend` keeps them for the pass that reads them, the folded
-literals, and `pools`.",
+host, as `backend` keeps them for the pass that reads them, and the folded
+literals: what the fields before the pools hold.",
             )
             .add_generic("Er")
             .add_param({ name: "backend", type: `&mut ${BACKEND_PARAM}` })
             .add_param({ name: "load", type: "fn(i32) -> Result<HostWeight, Er> with _" })
-            .add_param({ name: "pools", type: `List<Any<${BACKEND_PARAM}>>` })
-            .set_return_type(`Result<${PARAMS_TYPE}, Er>`)
+            .set_return_type(`Result<List<Any<${BACKEND_PARAM}>>, Er>`)
             .add_effect("_")
             .emit(w, |w| {
                 if kept.is_empty() {
-                    w.line(`let mut weights = backend.kept_weights(|recorder| ${least}, ${first}, ${count}, load)?;`);
-                } else {
-                    w.begin(
-                        `let mut weights = backend.kept_weights(|recorder| ${least}, ${first}, ${count}, |at| match at`,
-                    );
-                    for let [k, tensor] of kept.into_iter().enumerate() {
-                        w.line(`${held + k} => Result::Ok(${kept_literal(checked, tensor)}),`);
-                    }
-                    w.line("_ => load(at),");
-                    w.end_with(")?;");
+                    w.line(`return backend.kept_weights(|recorder| ${least}, ${first}, ${count}, load);`);
+                    return;
                 }
-                w.line("weights.extend(&pools);");
-                w.line("return Result::Ok(restored_fields(backend, &weights, 0));");
+                w.begin(`return backend.kept_weights(|recorder| ${least}, ${first}, ${count}, |at| match at`);
+                for let [k, tensor] of kept.into_iter().enumerate() {
+                    w.line(`${held + k} => Result::Ok(${kept_literal(checked, tensor)}),`);
+                }
+                w.line("_ => load(at),");
+                w.end_with(");");
             });
     });
 }

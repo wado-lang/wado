@@ -136,17 +136,6 @@ Work no roadmap item holds yet. It is unordered.
   wrong guess costs a load, never a token. Finished when `design.md` records
   how often gpt-oss-20b's routed experts were already held with and without
   it, and its tokens are unchanged.
-- [ ] Pools sized to the device. WebGPU reports no free memory, so a fixed
-  `WEBGPU_BUDGET` is left either short of the device or past it, by what a
-  pass's own buffers take at a prompt's length. Loading grows the pools until
-  an `OutOfMemory` error scope reports the device full. A pass short of a
-  buffer drops the spares first, then gives back pool slots, whose experts the
-  host computes. A pass that runs a program once, as a prompt does, makes its
-  buffers in those of the program before, so what it holds grows with one
-  program's buffers rather than with every layer's. At 6.6 GB `generate.json`'s prompts ran, and at 6.7 GB
-  the first ran out of the device. Finished when gpt-oss-20b runs with no budget named, at
-  prompts of 5 and of 4096 tokens, and the RTX 4060 Ti's peak is within 5% of
-  its memory at each.
 - [ ] The StableHLO front end. Finished when the MLP exported from JAX checks
   and runs through the same pipeline as its ONNX form.
 - [ ] int4 through ONNX's own operators. `DequantizeLinear` with a

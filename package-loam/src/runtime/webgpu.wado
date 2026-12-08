@@ -47,8 +47,8 @@ use { Worker, available_parallelism } from "core:worker";
 use { HostWeight } from "./weight.wado";
 use { ExpertsOnHost } from "./cpu_experts.wado";
 use { Experts, ProjectionShape } from "./experts.wado";
-use { Quantized } from "./hlo.wado";
-use { Untyped } from "./recorded.wado";
+use { Quantized, capacity_of } from "./hlo.wado";
+use { Any, Untyped } from "./recorded.wado";
 use {
     Webgpu,
     Gpu,
@@ -165,6 +165,15 @@ affine struct Slot {
     /// Unique among the buffers the backend has made, so a cached bind group
     /// never names a buffer made in the place of the one it bound.
     id: i32,
+    /// The launch that made its buffer in this last, where one did, which
+    /// takes it again before any other spare, so its bind groups stay made.
+    maker: Option<Maker>,
+}
+
+/// A launch's `made`th buffer of its size, as `occurrence` counts them.
+struct Maker {
+    launch: i64,
+    made: i32,
 }
 
 /// A buffer an earlier pass retained: the slot it was made at, and its place
@@ -203,6 +212,19 @@ enum Writer {
 /// of different buffers, so a spare dropped as soon as a pass did not take it
 /// is made again by the next token, and every bind group of it with it.
 global SPARE_PASSES: i32 = 64;
+
+/// The bytes the spares a pass leaves the next hold at most, the newest
+/// kept: a prompt's buffers, sized by its length, would otherwise hold device
+/// memory the experts' pools could.
+global SPARE_BYTES: i64 = 67_108_864;
+
+/// The largest buffer [`WebGpuBackend::probed_free_bytes`] makes: WebGPU's
+/// least `maxBufferSize`, so every device makes one.
+global PROBED_BYTES: i64 = 268_435_456;
+
+/// The smallest buffer [`WebGpuBackend::probed_free_bytes`] makes: what it
+/// leaves uncounted at most.
+global PROBED_LEAST: i64 = 16_777_216;
 
 /// Values at places that stay theirs while they live, so a place can name
 /// one, and a place a dropped value left is the next one's.
@@ -367,15 +389,13 @@ struct Encoded {
 }
 
 /// A buffer a launch of a program makes its `n`th buffer of `words` in, which
-/// lives while the launch runs, so each call binds the one the call before
-/// bound. Counted by size, a buffer one call makes and another does not, such
-/// as a cache moved to a larger one, leaves the others where they were.
+/// lives while a call of the program runs, so each run of the launch binds the
+/// one the run before bound. Counted by size, a buffer one run makes and
+/// another does not, such as a cache moved to a larger one, leaves the others
+/// where they were.
 struct Owned {
     slot: i32,
     words: i32,
-    /// Whether a call returned what it held, which then moved to the pass as
-    /// the caller's, so a later call makes that buffer in the pass.
-    returned: bool,
 }
 
 /// The parameters of a launch's dispatches, each at a span of its own in a
@@ -608,10 +628,10 @@ pub affine struct WebGpuBackend {
     /// The buffers each launch of a program makes, by its `launch_key`, in
     /// the order a launch makes them.
     owned: HashMap<i64, List<Owned>>,
-    /// The buffers each launch made in this pass's buffers, by the same key:
-    /// each one's words and how many of those words the launch made before
-    /// it. A launch owns one from its second run in a pass, as a step of a
-    /// loop does, so a prompt's launches, which run once, never own theirs.
+    /// The buffers each launch made in the pass's buffers in the call running,
+    /// by the same key: each one's words and how many of those words the
+    /// launch made before it. A launch owns one from its second run in a
+    /// call, as a step of a loop does.
     made_once: HashMap<i64, List<List<i32>>>,
     /// The slots of those a launch still makes its next ones in.
     remade_slots: HashSet<i32>,
@@ -650,6 +670,10 @@ pub affine struct WebGpuBackend {
     bind_groups: i32,
     replays: i32,
     internal cpu: Cpu,
+    /// The constants of one value in every element a program keeps, by that
+    /// value, its element and its extents: one held for every program reading
+    /// it, since a program of each layer and shape class keeps its own.
+    internal kept_splats: HashMap<String, Any<WebGpuBackend>>,
     /// What `Backend::experts_on_host` answers for every run of shared layers,
     /// each layer's weights by its host step.
     internal experts_on_host: ExpertsOnHost,
@@ -670,6 +694,11 @@ global LANES: i32 = 256;
 /// tokens from a short prompt, the two shaders took 1.46 times as long on the
 /// device with parts of 16 as with parts of 4, and 0.99 times with parts of 2.
 global ATTEND_PART: i32 = 4;
+
+/// The workgroups an attention over many rows keeps at least, where each
+/// walking more than one part of `ATTEND_PART` positions leaves fewer: about
+/// 20 times the 204 an RTX 4060 Ti's 34 multiprocessors hold at once.
+global ATTEND_GROUPS: i32 = 4096;
 
 /// The fewest positions an attention cache holds, a power of two.
 global CACHE_LEAST: i32 = 64;
@@ -857,6 +886,7 @@ impl WebGpuBackend {
             bind_groups: 0,
             replays: 0,
             cpu: Cpu {},
+            kept_splats: HashMap::new(),
             experts_on_host: ExpertsOnHost::new(),
         });
     }
@@ -1078,9 +1108,14 @@ impl WebGpuBackend {
         if kept {
             return self.held_buffer(count);
         }
-        let slot = match self.owned_buffer(count) {
+        let maker = self.maker_of(count);
+        let owned = match maker {
+            Some(m) => self.owned_buffer(m, count),
+            null => null,
+        };
+        let slot = match owned {
             Some(s) => s,
-            null => self.pass_buffer(count, Writer::Command),
+            null => self.pass_buffer(count, Writer::Command, maker),
         };
         if let Some(commands) = &mut self.taping {
             commands.push(Command::Allocated([count, slot]));
@@ -1088,16 +1123,20 @@ impl WebGpuBackend {
         return slot;
     }
 
-    /// The buffer the running launch makes its next one in, made where a run
-    /// of this pass made that one before: `None` where no program runs, where
-    /// its calls make that one in the pass, or where this run is the pass's
-    /// first to make it, which then makes it in the pass.
-    fn owned_buffer(&mut self, count: i32) -> Option<i32> with (GpuDevice, GpuBuffer) {
+    /// What makes the running launch's next buffer of `count` words: `None`
+    /// where no program runs.
+    fn maker_of(&mut self, count: i32) -> Option<Maker> {
         let Some(r) = &mut self.running else {
             return null;
         };
-        let key = r.launch;
-        let made = occurrence(&mut r.made, count);
+        return Option::Some(Maker { launch: r.launch, made: occurrence(&mut r.made, count) });
+    }
+
+    /// The buffer `maker` makes its buffer of `count` words in, made where a
+    /// run of the call running made that one before: `None` where this run is
+    /// the call's first to make it, which then makes it in the pass.
+    fn owned_buffer(&mut self, maker: Maker, count: i32) -> Option<i32> with (GpuDevice, GpuBuffer) {
+        let [key, made] = [maker.launch, maker.made];
         let mut nth = made;
         if !self.owned.contains_key(key) {
             self.owned[key] = [];
@@ -1107,7 +1146,7 @@ impl WebGpuBackend {
                 continue;
             }
             if nth == 0 {
-                return if o.returned { null } else { Option::Some(o.slot) };
+                return Option::Some(o.slot);
             }
             nth -= 1;
         }
@@ -1119,8 +1158,8 @@ impl WebGpuBackend {
             self.made_once[key].push(once);
             return null;
         }
-        let slot = self.held_buffer(count);
-        self.owned[key].push(Owned { slot, words: count, returned: false });
+        let slot = self.held_at(self.spare_or_created(count, Writer::Command, Option::Some(maker)));
+        self.owned[key].push(Owned { slot, words: count });
         self.remade_slots.insert(slot);
         return Option::Some(slot);
     }
@@ -1136,9 +1175,14 @@ impl WebGpuBackend {
     /// A new buffer of `count` 32-bit words that outlives a pass, and its
     /// slot.
     fn held_buffer(&mut self, count: i32) -> i32 with (GpuDevice, GpuBuffer) {
+        return self.held_at(self.buffers.put(self.created(count)));
+    }
+
+    /// A slot that outlives a pass for the buffer at `at` in `buffers`.
+    fn held_at(&mut self, at: i32) -> i32 {
         self.held_slots += 1;
         let slot = -self.held_slots;
-        self.held[slot] = self.buffers.put(self.created(count));
+        self.held[slot] = at;
         return slot;
     }
 
@@ -1184,8 +1228,10 @@ impl WebGpuBackend {
 
     /// Ends a call of the program `serial`, which returned the values at the
     /// slots `returned`. Each buffer a launch owns that holds a returned value
-    /// moves to the pass, as the caller's. The result maps each such buffer's
-    /// slot to the one it takes in the pass.
+    /// moves to the pass, as the caller's, and every other becomes a spare,
+    /// which the next call's launches own again: a launch owns its buffers
+    /// only while a call runs it over and over. The result maps each moved
+    /// buffer's slot to the one it takes in the pass.
     internal fn ran_program(&mut self, serial: i32, returned: &List<i32>) -> HashMap<i32, i32> {
         self.running = null;
         let mut launches: List<i64> = [];
@@ -1194,27 +1240,27 @@ impl WebGpuBackend {
                 launches.push(*key);
             }
         }
-        let mut given: List<i32> = [];
+        let mut moved = HashMap::<i32, i32>::new();
         for let key of launches {
-            for let o of &mut self.owned[key] {
-                if !o.returned && returned.contains(&o.slot) {
-                    o.returned = true;
-                    given.push(o.slot);
+            for let o of self.owned[key] {
+                let at = self.held[o.slot];
+                self.held.remove(o.slot);
+                self.remade_slots.remove(o.slot);
+                if !returned.contains(&o.slot) {
+                    self.release(at);
+                    continue;
+                }
+                self.pass.push(at);
+                let to = self.pass_start + self.pass.len() - 1;
+                moved[o.slot] = to;
+                if let Some(cache) = self.filled.get(o.slot) {
+                    self.filled.remove(o.slot);
+                    self.filled[to] = cache;
                 }
             }
+            self.owned.remove(key);
         }
-        let mut moved = HashMap::<i32, i32>::new();
-        for let slot of given {
-            self.pass.push(self.held[slot]);
-            self.held.remove(slot);
-            self.remade_slots.remove(slot);
-            let to = self.pass_start + self.pass.len() - 1;
-            moved[slot] = to;
-            if let Some(cache) = self.filled.get(slot) {
-                self.filled.remove(slot);
-                self.filled[to] = cache;
-            }
-        }
+        self.made_once = HashMap::new();
         return moved;
     }
 
@@ -1313,10 +1359,8 @@ impl WebGpuBackend {
         unreachable();
     }
 
-    /// Drops what each launch the last `IDLE_PASSES` passes did not run
-    /// holds: the buffers it owns, but those a call returned, which are the
-    /// caller's, and its parameters. Each buffer dropped adds its `id` to
-    /// `dropped`.
+    /// Drops the parameters of each launch the last `IDLE_PASSES` passes did
+    /// not run. Each buffer dropped adds its `id` to `dropped`.
     fn dropped_idle_launches(&mut self, oldest: i32, dropped: &mut HashSet<i32>) {
         let mut idle: List<i64> = [];
         for let [key, parameters] of self.launch_parameters.entries() {
@@ -1325,15 +1369,6 @@ impl WebGpuBackend {
             }
         }
         for let key of idle {
-            if let Some(owned) = self.owned.get(key) {
-                for let o of owned {
-                    if !o.returned {
-                        self.dropped_held(o.slot, dropped);
-                        self.remade_slots.remove(o.slot);
-                    }
-                }
-                self.owned.remove(key);
-            }
             for let s of self.launch_parameters[key].spans {
                 self.uncarved(s.slot, dropped);
             }
@@ -1348,20 +1383,68 @@ impl WebGpuBackend {
 
     /// A buffer of the pass of `count` 32-bit words, and its slot, which no
     /// launch records: a spare of that size `first` may write, or a new one.
-    fn pass_buffer(&mut self, count: i32, first: Writer) -> i32 with (GpuDevice, GpuBuffer) {
-        let mut at = -1;
+    fn pass_buffer(&mut self, count: i32, first: Writer, maker: Option<Maker>) -> i32 with (GpuDevice, GpuBuffer) {
+        let at = self.spare_or_created(count, first, maker);
+        self.pass.push(at);
+        return self.pass_start + self.pass.len() - 1;
+    }
+
+    /// The place in `buffers` of a spare of `count` words `first` may write,
+    /// the one `maker` made last where it is one, taken from the spares, or of
+    /// a new buffer.
+    fn spare_or_created(&mut self, count: i32, first: Writer, maker: Option<Maker>) -> i32 with (GpuDevice, GpuBuffer) {
+        let mut fit = -1;
         for let i of 0..<self.spare.len() {
             let s = &self.spare[i];
-            if s.words == count && (first matches { _::Command } || s.submit < self.submits) {
-                at = self.spare.remove(i).at;
+            if s.words != count || first matches { _::Queue } && s.submit >= self.submits {
+                continue;
+            }
+            if fit < 0 {
+                fit = i;
+            }
+            if maker matches { Some(_) } && self.buffers.get(s.at).maker == maker {
+                fit = i;
                 break;
             }
         }
-        if at < 0 {
-            at = self.buffers.put(self.created(count));
+        let at = if fit >= 0 { self.spare.remove(fit).at } else { self.buffers.put(self.created(count)) };
+        self.buffers.get_mut(at).maker = maker;
+        return at;
+    }
+
+    /// The bytes of the buffers the device makes before it reports itself out
+    /// of memory, each given up again once it does: WebGPU tells no free
+    /// memory. The buffers halve from `PROBED_BYTES` as one fails, down to
+    /// `PROBED_LEAST`.
+    internal fn probed_free_bytes(&mut self) -> i64 with (GpuDevice, GpuQueue, GpuBuffer) {
+        // The writes still queued hold their copies of what they write until
+        // the device has done them.
+        self.queue.submit([]);
+        self.queue.on_submitted_work_done().wait();
+        let mut made: List<GpuBuffer> = [];
+        let mut bytes: i64 = 0;
+        let mut size = PROBED_BYTES;
+        while size >= PROBED_LEAST {
+            self.device.push_error_scope(GpuErrorFilter::OutOfMemory);
+            let buffer = self.device.create_buffer(GpuBufferDescriptor {
+                size: size as u64 as GpuSize64,
+                usage: GpuBufferUsage::Storage,
+                mapped_at_creation: null,
+                label: null,
+            });
+            let Ok(error) = self.device.pop_error_scope().wait() else {
+                panic("loam: a device error scope did not pop");
+            };
+            if error matches { Some(_) } {
+                size /= 2;
+            } else {
+                made.push(buffer);
+                bytes += size;
+            }
         }
-        self.pass.push(at);
-        return self.pass_start + self.pass.len() - 1;
+        builtin::drop(made);
+        self.queue.on_submitted_work_done().wait();
+        return bytes;
     }
 
     fn created(&mut self, count: i32) -> Slot with (GpuDevice, GpuBuffer) {
@@ -1372,7 +1455,7 @@ impl WebGpuBackend {
             label: null,
         });
         self.next_id += 1;
-        return Slot { buffer, words: count, id: self.next_id };
+        return Slot { buffer, words: count, id: self.next_id, maker: null };
     }
 
     /// The slot the pass's next buffer takes.
@@ -1385,16 +1468,26 @@ impl WebGpuBackend {
     /// parameters: a program's buffers that its results do not hold, once it
     /// ends, so the next program of the pass makes its own in them.
     internal fn released_after(&mut self, first: i32, kept: &List<i32>) {
-        let parameters = match &self.parameters {
-            Some(p) => p.slot,
-            null => RELEASED,
-        };
         for let slot of first..<self.next_pass_slot() {
-            let at = self.pass[slot - self.pass_start];
-            if at != RELEASED && slot != parameters && !kept.contains(&slot) && !self.retaining.contains(slot) {
-                self.release(at);
-                self.pass[slot - self.pass_start] = RELEASED;
+            if !kept.contains(&slot) {
+                self.released_slot(slot, 0);
             }
+        }
+    }
+
+    /// Makes a spare of the buffer at `slot` where it is one the pass made and
+    /// still holds, but for one retained and the pass's parameters.
+    internal fn released_slot(&mut self, slot: i32, least_words: i32) {
+        if slot < self.pass_start || self.retaining.contains(slot) {
+            return;
+        }
+        if let Some(p) = &self.parameters && p.slot == slot {
+            return;
+        }
+        let at = self.pass[slot - self.pass_start];
+        if at != RELEASED && self.buffers.get(at).words >= least_words {
+            self.release(at);
+            self.pass[slot - self.pass_start] = RELEASED;
         }
     }
 
@@ -1422,7 +1515,7 @@ impl WebGpuBackend {
         self.read = [];
         // A write reaches the device ahead of the commands not yet submitted,
         // which may read a buffer a program's calls own.
-        return if kept { self.allocated(count, true) } else { self.pass_buffer(count, Writer::Queue) };
+        return if kept { self.allocated(count, true) } else { self.pass_buffer(count, Writer::Queue, null) };
     }
 
     /// Writes the words `word(i)` for `i` in `from..<to` to the buffer at
@@ -1477,7 +1570,7 @@ impl WebGpuBackend {
         };
         if at + params.len() > PARAMETER_WORDS {
             self.write_parameters();
-            let slot = self.pass_buffer(PARAMETER_WORDS, Writer::Queue);
+            let slot = self.pass_buffer(PARAMETER_WORDS, Writer::Queue, null);
             self.parameters = Option::Some(Parameters { slot, words: [], written: 0 });
             return self.parameter_span(params);
         }
@@ -3007,20 +3100,32 @@ impl WebGpuBackend {
         let capacity = self.cache_capacity(batch * kv * d, i32::max(total, past_k.extents[2]));
         let n = batch * kv * capacity * d;
         // The parts are held for every position the cache holds, as its
-        // views are, so their bindings too stay those of the step before.
-        // Rows enough to outgrow a binding spread over the device in any
-        // parts, so the parts grow until they fit one.
-        let held_for = |part: i32| rows as i64 * capacity.div_ceil(part) as i64 * (d + 2) as i64;
+        // views are, so their bindings too stay those of the step before. A
+        // workgroup walks `chunks` parts in turn where the rows alone keep
+        // `ATTEND_GROUPS` workgroups busy, so a prompt's parts grow with its
+        // rows rather than with its rows times its positions. Rows enough to
+        // outgrow a binding spread over the device in any parts, so the parts
+        // grow until they fit one.
+        let parts_of = |span: i32| capacity.div_ceil(span);
+        let held_for = |span: i32| rows as i64 * parts_of(span) as i64 * (d + 2) as i64;
         let mut part = ATTEND_PART;
-        while part < LANES && held_for(part) > self.max_binding as i64 {
+        let mut chunks = 1;
+        while chunks * part < capacity && rows * parts_of(2 * chunks * part) >= ATTEND_GROUPS {
+            chunks *= 2;
+        }
+        while part < LANES && held_for(part * chunks) > self.max_binding as i64 {
             part *= 2;
         }
-        let attended = held_for(part);
+        while chunks * part < capacity && held_for(part * chunks) > self.max_binding as i64 {
+            chunks *= 2;
+        }
+        let span = part * chunks;
+        let attended = held_for(span);
         if 2 * n > self.max_binding || attended > self.max_binding as i64 || d > MAX_HEAD {
             return null;
         }
         let attended = attended as i32;
-        let groups = rows * furthest.div_ceil(part);
+        let groups = rows * furthest.div_ceil(span);
         let half = match rotary {
             Some([c, _]) => c.extents[1],
             null => 0,
@@ -3051,7 +3156,7 @@ impl WebGpuBackend {
         for let b of 0..<batch {
             push_all(&mut attend_head, &([pasts[b], reaches[b]] as List<i32>));
         }
-        let join_head: List<u32> = [rows as u32, rx as u32, furthest.div_ceil(part) as u32, d as u32, heads as u32];
+        let join_head: List<u32> = [rows as u32, rx as u32, furthest.div_ceil(span) as u32, d as u32, heads as u32];
         let heads_of: List<List<u32>> = [append_head, attend_head, join_head];
         let grids: List<[i32, i32, i32]> = [
             [x, y, 1],
@@ -3182,7 +3287,7 @@ impl WebGpuBackend {
             &attend_operands,
             Span { slot: parts, first: 0, count: attended },
             heads_of[1],
-            |bindings| ShaderKey::Attend([bindings, d, half > 0, biased, part, batch, stored]),
+            |bindings| ShaderKey::Attend([bindings, d, half > 0, biased, part, chunks, batch, stored]),
             grids[1],
         );
 
@@ -3223,15 +3328,12 @@ impl WebGpuBackend {
         return Option::Some(self.replay_key([-1, (r.launch >> 32) as i32, r.launch as i32, format]));
     }
 
-    /// The positions an attention cache holds once it holds `total`: a power
-    /// of two, at least `CACHE_LEAST`, so a step appends where the one before
-    /// left room. Exactly `total` where that outgrows a binding, and every
-    /// step then moves the cache.
+    /// The positions an attention cache holds once it holds `total`: the
+    /// capacity a padded length takes, at least `CACHE_LEAST`, so a step
+    /// appends where the one before left room. Exactly `total` where that
+    /// outgrows a binding, and every step then moves the cache.
     fn cache_capacity(&self, per_position: i32, total: i32) -> i32 {
-        let mut capacity = CACHE_LEAST;
-        while capacity < total {
-            capacity *= 2;
-        }
+        let capacity = i32::max(CACHE_LEAST, capacity_of(total));
         if 2 * per_position as i64 * capacity as i64 > self.max_binding as i64 {
             return total;
         }
@@ -3464,25 +3566,16 @@ impl Holds for WebGpuBackend {
     /// Submits what the pass before recorded and releases its buffers, so a
     /// tensor of that pass is no longer one to read, but for those it
     /// retained, which live through this pass. A spare no pass took in
-    /// `SPARE_PASSES` is dropped, and so is a bind group of a dropped buffer. A bind group that
-    /// the last `IDLE_PASSES` passes did not use is dropped too, and so are a
-    /// launch's layouts and what a launch owns, every `SWEEP_PASSES`th pass,
-    /// since finding those walks every launch.
+    /// `SPARE_PASSES`, or past the newest `SPARE_BYTES`, is dropped, and so is
+    /// a bind group of a dropped buffer. A bind group that the last
+    /// `IDLE_PASSES` passes did not use is dropped too, and so are a launch's
+    /// layouts and parameters, every `SWEEP_PASSES`th pass, since finding
+    /// those walks every launch.
     fn begin(&mut self) with (GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBindGroup, GpuBuffer) {
         self.flush();
         self.read = [];
         self.parameters = null;
-        self.made_once = HashMap::new();
         let mut dropped = HashSet::<i32>::new();
-        let mut kept: List<Spare> = [];
-        for let s of self.spare {
-            if s.freed > self.passes - SPARE_PASSES {
-                kept.push(s);
-            } else {
-                self.dropped_buffer(s.at, &mut dropped);
-            }
-        }
-        self.spare = kept;
         let mut carried: List<Carried> = [];
         let start = self.pass_start;
         self.pass_start += self.pass.len();
@@ -3513,6 +3606,21 @@ impl Holds for WebGpuBackend {
         self.filled = filled;
         self.carried = carried;
         self.retaining = HashSet::new();
+        // The newest spares first, so a pass finds those the one before left.
+        let mut kept = List::<bool>::filled(self.spare.len(), false);
+        let mut kept_bytes: i64 = 0;
+        for let i of (0..<self.spare.len()).into_iter().map(|k| self.spare.len() - 1 - k) {
+            let s = self.spare[i];
+            let bytes = 4 * s.words as i64;
+            if s.freed > self.passes - SPARE_PASSES && kept_bytes + bytes <= SPARE_BYTES {
+                kept[i] = true;
+                kept_bytes += bytes;
+            } else {
+                self.dropped_buffer(s.at, &mut dropped);
+            }
+        }
+        let spares = self.spare;
+        self.spare = (0..<spares.len()).into_iter().filter(|i| kept[i]).map(|i| spares[i]).collect();
         let oldest = self.passes - IDLE_PASSES;
         if self.passes % SWEEP_PASSES == 0 {
             self.dropped_idle_launches(oldest, &mut dropped);
@@ -3892,7 +4000,7 @@ impl WebGpuBackend {
         t: &DeviceTensor,
     ) -> DeviceTensor with (GpuDevice, GpuQueue, GpuCommandEncoder, GpuCommandBuffer, GpuBuffer, GpuBindGroupLayout, GpuBindGroup, GpuShaderModule, GpuComputePipeline, GpuComputePassEncoder) {
         self.running = null;
-        let to = contiguous(self.pass_buffer(element_count(&t.extents), Writer::Command), 0, t.extents);
+        let to = contiguous(self.pass_buffer(element_count(&t.extents), Writer::Command, null), 0, t.extents);
         self.copy(t, &to);
         return to;
     }
@@ -4497,7 +4605,7 @@ variant ShaderKey {
     /// [`append_shader`]'s arguments.
     Append([List<i32>, bool, i32, Option<HalfFloat>]),
     /// [`attend_shader`]'s arguments.
-    Attend([List<i32>, i32, bool, bool, i32, i32, Option<HalfFloat>]),
+    Attend([List<i32>, i32, bool, bool, i32, i32, i32, Option<HalfFloat>]),
     /// [`attend_join_shader`]'s arguments.
     AttendJoin([List<i32>, bool, Option<HalfFloat>]),
     /// [`arg_max_shader`]'s arguments.
@@ -4573,12 +4681,13 @@ impl Shader {
                 gather_shader(*rank, *axis, *ranked, &bound);
             },
             Append([bindings, rotary, batch, stored]) => append_shader(bindings, *rotary, *batch, *stored, words),
-            Attend([bindings, head, rotary, biased, part, batch, stored]) => attend_shader(
+            Attend([bindings, head, rotary, biased, part, chunks, batch, stored]) => attend_shader(
                 bindings,
                 *head,
                 *rotary,
                 *biased,
                 *part,
+                *chunks,
                 *batch,
                 *stored,
                 words,
@@ -4769,6 +4878,7 @@ fn attend_shader(
     rotary: bool,
     biased: bool,
     part: i32,
+    chunks: i32,
     batch: i32,
     stored: Option<HalfFloat>,
     words: &List<Words>,
@@ -4788,6 +4898,10 @@ fn attend_shader(
     };
     let splits = LANES / part;
     assert splits * part == LANES && splits & splits - 1 == 0, "a dot's parts add in halves";
+    let span = part * chunks;
+    // Each lane sums the elements `LANES` apart from its own, kept where it
+    // alone reads them.
+    let lane_elements = head.div_ceil(LANES);
     return `${buffers_wgsl(words)}
 var<workgroup> query: array<f32, ${head}>;
 var<workgroup> partial: array<f32, ${LANES}>;
@@ -4799,9 +4913,9 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
     if flat >= p[0] {
         return;
     }
-    let parts = (p[6] + ${part - 1}u) / ${part}u;
+    let parts = (p[6] + ${span - 1}u) / ${span}u;
     let row = flat / parts;
-    let first = flat % parts * ${part}u;
+    let start = flat % parts * ${span}u;
     let seq = p[3];
     let heads = p[4];
     let d = p[5];
@@ -4826,74 +4940,91 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
 ${turning}        query[e] = ${rounded_wgsl(stored, "turned")};
     }
     workgroupBarrier();
+    var weighed: array<f32, ${lane_elements}>;
     // Adjacent lanes split one position's dot, reading adjacent elements.
     let split = lid % ${splits}u;
-    let j = first + lid / ${splits}u;
-    let attended = j < reach;
-    let masked = (causal && j > position) || (window > 0 && i32(position) - i32(j) >= window);
-    var dot = 0.0;
-    if attended && !masked {
-        let key = ${view_index_wgsl(views + 4, ["b", "kh", "j"])};
-        let along = bitcast<i32>(p[${views + 8}]);
-        for (var e = split; e < d; e += ${splits}u) {
-            dot += query[e] * load${bindings[1]}(u32(key + i32(e) * along));
+    let next = bitcast<i32>(p[${views + 12}]);
+    let along_values = bitcast<i32>(p[${views + 13}]);
+    // The greatest score so far, and the weights' sum and the weighed values
+    // taken against it, rescaled as each chunk of positions raises it.
+    var most = none;
+    var sum = 0.0;
+    // The positions past these weigh nothing for this row: a causal mask
+    // hides them, where it leaves them no score of their own.
+    let ends = select(reach, min(reach, position + 1u), causal && !scores_hidden);
+    for (var c = 0u; c < ${chunks}u && start + c * ${part}u < ends; c++) {
+        let first = start + c * ${part}u;
+        let j = first + lid / ${splits}u;
+        let attended = j < reach;
+        let masked = (causal && j > position) || (window > 0 && i32(position) - i32(j) >= window);
+        var dot = 0.0;
+        if attended && !masked {
+            let key = ${view_index_wgsl(views + 4, ["b", "kh", "j"])};
+            let along = bitcast<i32>(p[${views + 8}]);
+            for (var e = split; e < d; e += ${splits}u) {
+                dot += query[e] * load${bindings[1]}(u32(key + i32(e) * along));
+            }
         }
-    }
-    partial[lid] = dot;
-    workgroupBarrier();
-    for (var w = ${splits / 2}u; w > 0u; w = w >> 1u) {
-        if split < w {
-            partial[lid] += partial[lid + w];
+        partial[lid] = dot;
+        workgroupBarrier();
+        for (var w = ${splits / 2}u; w > 0u; w = w >> 1u) {
+            if split < w {
+                partial[lid] += partial[lid + w];
+            }
+            workgroupBarrier();
+        }
+        var sc = none;
+        if split == 0u && attended && (!masked || scores_hidden) {
+            sc = hidden;
+            if !masked {
+                sc = select(partial[lid] * scale, partial[lid] / scale, divides);
+                if softcap > 0.0 {
+                    sc = softcap * tanh(sc / softcap);
+                }
+            }
+${biasing}        }
+        if split == 0u {
+            weights[lid / ${splits}u] = sc;
         }
         workgroupBarrier();
-    }
-    var sc = none;
-    if split == 0u && attended && (!masked || scores_hidden) {
-        sc = hidden;
-        if !masked {
-            sc = select(partial[lid] * scale, partial[lid] / scale, divides);
-            if softcap > 0.0 {
-                sc = softcap * tanh(sc / softcap);
-            }
+        var raised = most;
+        for (var i = 0u; i < ${part}u; i++) {
+            raised = max(raised, weights[i]);
         }
-${biasing}    }
-    if split == 0u {
-        weights[lid / ${splits}u] = sc;
+        let kept = select(exp(most - raised), 0.0, most == none);
+        workgroupBarrier();
+        if lid < ${part}u {
+            let score = weights[lid];
+            weights[lid] = select(exp(score - raised), 0.0, score == none);
+        }
+        workgroupBarrier();
+        // A row attending fewer positions than the most leaves its last parts
+        // none to weigh.
+        let count = select(0u, min(${part}u, reach - first), reach > first);
+        let values = ${view_index_wgsl(views + 9, ["b", "kh", "first"])};
+        for (var k = 0u; lid + k * ${LANES}u < d; k++) {
+            var acc = weighed[k] * kept;
+            let column = values + i32(lid + k * ${LANES}u) * along_values;
+            for (var i = 0u; i < count; i++) {
+                let w = weights[i];
+                if w != 0.0 {
+                    acc += w * load${bindings[2]}(u32(column + i32(i) * next));
+                }
+            }
+            weighed[k] = acc;
+        }
+        var added = 0.0;
+        for (var i = 0u; i < ${part}u; i++) {
+            added += weights[i];
+        }
+        sum = sum * kept + added;
+        most = raised;
     }
-    workgroupBarrier();
-    var most = none;
-    for (var i = 0u; i < ${part}u; i++) {
-        most = max(most, weights[i]);
-    }
-    workgroupBarrier();
-    if lid < ${part}u {
-        let score = weights[lid];
-        weights[lid] = select(exp(score - most), 0.0, score == none);
-    }
-    workgroupBarrier();
     let at = flat * (d + 2u);
-    // A row attending fewer positions than the most leaves its last parts
-    // none to weigh.
-    let count = select(0u, min(${part}u, reach - first), reach > first);
-    let values = ${view_index_wgsl(views + 9, ["b", "kh", "first"])};
-    let next = bitcast<i32>(p[${views + 12}]);
-    let along = bitcast<i32>(p[${views + 13}]);
-    for (var e = lid; e < d; e += ${LANES}u) {
-        var acc = 0.0;
-        let column = values + i32(e) * along;
-        for (var i = 0u; i < count; i++) {
-            let w = weights[i];
-            if w != 0.0 {
-                acc += w * load${bindings[2]}(u32(column + i32(i) * next));
-            }
-        }
-        out[at + e] = acc;
+    for (var k = 0u; lid + k * ${LANES}u < d; k++) {
+        out[at + lid + k * ${LANES}u] = weighed[k];
     }
     if lid == 0u {
-        var sum = 0.0;
-        for (var i = 0u; i < ${part}u; i++) {
-            sum += weights[i];
-        }
         out[at + d] = most;
         out[at + d + 1u] = sum;
     }
