@@ -1394,8 +1394,7 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
                 .as_ref()
                 .filter(|v| v.marks().operand && cx.carries_affine(type_id));
             let handed_on = operand.is_some_and(|v| {
-                matches!(v.kind, TirExprKind::Move { .. })
-                    || cx.moved_locals.contains(&local_index)
+                matches!(v.kind, TirExprKind::Move { .. }) || cx.moved_locals.contains(&local_index)
             });
             let operand = operand.is_some();
             let reads_owner = operand && !handed_on;
