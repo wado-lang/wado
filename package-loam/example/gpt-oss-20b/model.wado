@@ -38,6 +38,11 @@ use gptoss from "https://huggingface.co/onnx-community/gpt-oss-20b-ONNX/resolve/
         },
     };
 
+/// The tokens of a prompt one pass takes. A pass holds its activations for
+/// every token it takes, so a long prompt in one pass leaves the device no
+/// memory for the experts' pools.
+global PROMPT_PIECE: i32 = 512;
+
 /// The export's weights loaded from `build/` onto a backend, its pools holding
 /// as many experts as `budget` bytes hold.
 pub struct Model<affine Bk: Backend> {
@@ -108,23 +113,49 @@ impl<affine Bk: Backend> Model<Bk> {
         return *self.model.experts().counts();
     }
 
+    /// The passes over `ids` from an empty cache, `PROMPT_PIECE` tokens each,
+    /// the cache reaching `after` tokens further: the last one's outputs.
+    fn prompted(&mut self, ids: &List<i32>, after: i32) -> gptoss::Outputs<Bk> with (_, Preopens, MonotonicClock) {
+        let mut cache = gptoss::Cache::empty(&mut self.on);
+        let mut start = 0;
+        let mut end = i32::min(PROMPT_PIECE, ids.len());
+        while end < ids.len() {
+            cache = self.passed(ids, start, end, &cache, after).cache;
+            start = end;
+            end = i32::min(end + PROMPT_PIECE, ids.len());
+        }
+        return self.passed(ids, start, end, &cache, after);
+    }
+
+    /// The pass over the tokens of `ids` from `start` to `end` against `cache`.
+    fn passed(
+        &mut self,
+        ids: &List<i32>,
+        start: i32,
+        end: i32,
+        cache: &gptoss::Cache<Bk>,
+        after: i32,
+    ) -> gptoss::Outputs<Bk> with (_, Preopens, MonotonicClock) {
+        return gptoss::compute(
+            &mut self.on,
+            &token_ids((start..<end).into_iter().map(|i| ids[i] as i64).collect()),
+            &mask_of(end),
+            cache,
+            ids.len() - end + after,
+            &mut self.model,
+        );
+    }
+
     /// The `steps` tokens greedy decoding picks after `ids` from an empty
-    /// cache, and the logits it picks the first from: the prompt in one pass,
-    /// then every token after its first in one call.
+    /// cache, and the logits it picks the first from: the prompt in passes of
+    /// `PROMPT_PIECE` tokens, then every token after its first in one call.
     pub fn continued(
         &mut self,
         ids: &List<i32>,
         steps: i32,
     ) -> [List<i32>, List<f16>] with (_, Preopens, MonotonicClock) {
         let greedy = Sampling {};
-        let passed = gptoss::compute(
-            &mut self.on,
-            &token_ids(ids.into_iter().map(|id| id as i64).collect()),
-            &mask_of(ids.len()),
-            &gptoss::Cache::empty(&mut self.on),
-            steps - 1,
-            &mut self.model,
-        );
+        let passed = self.prompted(ids, steps - 1);
         let first = greedy.first_tokens(&passed.logits, ids.len() as i64)[0];
         if steps == 1 {
             return [
@@ -150,14 +181,7 @@ impl<affine Bk: Backend> Model<Bk> {
     /// against its cache, each run from the host: a prompt's program and a
     /// step's, without the loop `continued` runs the steps in.
     pub fn stepped_once(&mut self, ids: &List<i32>) with (_, Preopens, MonotonicClock) {
-        let passed = gptoss::compute(
-            &mut self.on,
-            &token_ids(ids.into_iter().map(|id| id as i64).collect()),
-            &mask_of(ids.len()),
-            &gptoss::Cache::empty(&mut self.on),
-            1,
-            &mut self.model,
-        );
+        let passed = self.prompted(ids, 1);
         let first = Sampling {}.first_tokens(&passed.logits, ids.len() as i64)[0];
         gptoss::compute(&mut self.on, &token_ids([first]), &mask_of(ids.len() + 1), &passed.cache, 0, &mut self.model);
     }
