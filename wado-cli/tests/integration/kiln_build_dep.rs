@@ -505,16 +505,37 @@ fn registry_generator_consumer(root: &Path) -> std::path::PathBuf {
 
 /// [`registry_generator_consumer`], whose manifest ends with `tables`.
 fn registry_generator_consumer_declaring(root: &Path, tables: &str) -> std::path::PathBuf {
+    clause_consumer(
+        root,
+        "[build-dependencies]\n\"acme:gen\" = { version = \"^1.0.0\" }\n",
+        "module: \"acme:gen\"",
+        tables,
+    )
+}
+
+/// An app under `root` taking a library whose clause names its generator by
+/// `generator`, the fields of its `generator: { … }`, under the library's
+/// `lib_tables` and a default registry nothing can reach. The app's manifest
+/// ends with `app_tables`. Answers the app's directory.
+fn clause_consumer(
+    root: &Path,
+    lib_tables: &str,
+    generator: &str,
+    app_tables: &str,
+) -> std::path::PathBuf {
     let lib = root.join("lib");
     write_package(
         &lib,
         "lib",
-        "lib = \"src/lib.wado\"\n\n\
-         [registries]\ndefault = \"oci://127.0.0.1:1\"\n\n\
-         [build-dependencies]\n\"acme:gen\" = { version = \"^1.0.0\" }\n",
+        &format!(
+            "lib = \"src/lib.wado\"\n\n\
+             [registries]\ndefault = \"oci://127.0.0.1:1\"\n\n{lib_tables}"
+        ),
         "lib.wado",
-        "use { greeting } from \"./schema.idl\" with { generator: { module: \"acme:gen\" } };\n\
-         pub fn hello() -> String { return greeting(); }\n",
+        &format!(
+            "use {{ greeting }} from \"./schema.idl\" with {{ generator: {{ {generator} }} }};\n\
+             pub fn hello() -> String {{ return greeting(); }}\n"
+        ),
     );
     fs::write(lib.join("src/schema.idl"), "anything\n").unwrap();
     let app = root.join("app");
@@ -522,11 +543,88 @@ fn registry_generator_consumer_declaring(root: &Path, tables: &str) -> std::path
         &app,
         &format!(
             "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
-             [dependencies]\n\"lib:lib\" = {{ path = \"../lib\" }}\n{tables}"
+             [dependencies]\n\"lib:lib\" = {{ path = \"../lib\" }}\n{app_tables}"
         ),
         "use { hello } from \"lib:lib\";\nexport fn run() { let _ = hello(); }\n",
     );
     app
+}
+
+/// A dependency's clause naming its generator inline is pinned by the
+/// consumer's lock as the consumer's own is, its registry the dependency's
+/// where the clause names none.
+#[test]
+fn the_lock_pins_a_dependency_inline_registry_generator() {
+    for generator in [
+        "module: \"acme:gen\", version: \"1.2.0\", registry: \"oci://127.0.0.1:1\"",
+        "module: \"acme:gen\", version: \"1.2.0\"",
+        "module: \"acme:gen@1.2.0\"",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = clause_consumer(tmp.path(), "", generator, "");
+        pins_the_dependency_generator(tmp.path(), &app);
+    }
+}
+
+/// A clause naming `@version` of a declared generator requires that version,
+/// as its manifest requires its range, so the lock's pin of another is not
+/// what runs.
+#[test]
+fn a_clause_version_is_a_requirement_of_the_generator() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = clause_consumer(
+        tmp.path(),
+        "[build-dependencies]\n\"acme:gen\" = { version = \"^1.0.0\" }\n",
+        "module: \"acme:gen@1.3.0\"",
+        "",
+    );
+    fs::write(
+        app.join("wado.lock"),
+        "[[build-dependency]]\nid = \"registry+oci://127.0.0.1:1/acme:gen\"\n\
+         version = \"1.2.0\"\nintegrity = \"sha256:00\"\n\
+         world = { \"core:kiln/generator\" = \"\" }\ndeps = []\n",
+    )
+    .unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .args(["compile", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("listing versions of `acme:gen`"))
+        .stderr(predicate::str::contains("acme:gen@1.2.0").not());
+}
+
+/// A clause naming a generator its manifest declares names nothing inline,
+/// whatever source the manifest gives.
+#[test]
+fn a_declared_generator_takes_no_inline_version() {
+    for source in [
+        "{ version = \"^1.0.0\" }",
+        "{ git = \"file:///nowhere\", ref = \"main\" }",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("app");
+        write_app(
+            &app,
+            &format!(
+                "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+                 [registries]\ndefault = \"oci://127.0.0.1:1\"\n\n\
+                 [build-dependencies]\n\"acme:gen\" = {source}\n"
+            ),
+            "use { greeting } from \"./schema.idl\" with { generator: { module: \"acme:gen\", \
+             version: \"9.0.0\" } };\n\
+             export fn run() { let _ = greeting(); }\n",
+        );
+        fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+        wado_in(&app)
+            .env("WADO_ROOT", tmp.path().join("wado-cache"))
+            .args(["compile", "src/main.wado"])
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains(
+                "manifest and inline are exclusive",
+            ));
+    }
 }
 
 /// A generator package at `dir` whose one output says `greeting`.

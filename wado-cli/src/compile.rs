@@ -3,8 +3,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use wado_manifest::dependency::{admits, git_lock_id, registry_lock_id};
-use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection, registry_url};
+use wado_manifest::dependency::{admits, git_lock_id};
+use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection};
 
 use lexopt::Arg::Value;
 use wado_compiler::WadoHost;
@@ -23,7 +23,7 @@ use wado_lsp::host::discovery::{
 use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
-use crate::build_dep::{GENERATOR_WORLD_FQ, generator_id, spec_key};
+use crate::build_dep::{GENERATOR_WORLD_FQ, clause_generator, spec_key};
 use crate::compiler_host::{FilesystemCompilerHost, two_sources};
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
@@ -33,7 +33,7 @@ use crate::dep_component::{
 };
 use crate::fingerprint::Input;
 use crate::git::materialize_pinned;
-use crate::kiln_provider::{CliGeneratorProvider, RegistryContext};
+use crate::kiln_provider::CliGeneratorProvider;
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, GraphKnobOpt, GraphKnobs, HostKnobOpt,
     HostKnobs,
@@ -1140,17 +1140,16 @@ pub(crate) async fn prepare_kiln(
     }
     // A nested generator's package is a dependency of the package whose lock
     // pins the run, as a package a path reaches is.
-    let nested_package = project.is_some() && lock_root.as_ref() != Some(&manifest_root);
+    let has_project = project.is_some();
+    let nested_package = has_project && lock_root.as_ref() != Some(&manifest_root);
     let manifest = project.map_or_else(empty_manifest, |p| p.manifest);
-    let (theirs, mut ours): (Vec<_>, Vec<_>) = invocations
-        .into_iter()
-        .partition(|inv| packages.contains_key(&inv.decl_site().module));
     let files = host.run_cache();
-    rewrite_build_dep_modules(&mut ours, &manifest, &manifest_root, &*files)
-        .map_err(manifest_error)?;
     let mut package_manifests = wado_compiler::hashmap::IndexMap::default();
-    for invocation in &theirs {
-        let path = packages[&invocation.decl_site().module].as_deref();
+    for invocation in &invocations {
+        let Some(path) = packages.get(&invocation.decl_site().module) else {
+            continue;
+        };
+        let path = path.as_deref();
         if !package_manifests.contains_key(&path) {
             let root = path.and_then(|path| Path::new(path).parent());
             let manifest = match root {
@@ -1162,65 +1161,68 @@ pub(crate) async fn prepare_kiln(
             package_manifests.insert(path, manifest);
         }
     }
+    let own_package = has_project.then_some((manifest_root.as_path(), &manifest));
+    // Each invocation beside the package governing its file, whose manifest
+    // names its generator. One a dependency declares writes into the
+    // consumer's tree, since a dependency's tree is not this run's to write.
+    let mut sited = Vec::with_capacity(invocations.len());
+    for mut invocation in invocations {
+        let package = match packages.get(&invocation.decl_site().module) {
+            Some(path) => {
+                invocation.write_into_consumer();
+                let package = package_manifests[&path.as_deref()].as_ref();
+                package.map(|(root, m)| (root.as_path(), m))
+            }
+            None => own_package,
+        };
+        compile_path_generator(&mut invocation, package, &manifest_root, &*files)
+            .map_err(manifest_error)?;
+        sited.push((invocation, package));
+    }
+    // Every other generator a clause names is resolved here, through the
+    // manifest governing its file, so what runs is the pin the lock holds.
+    let mut clauses = Vec::new();
+    for (at, (invocation, package)) in sited.iter().enumerate() {
+        let wado_compiler::kiln::GeneratorModule::Spec(spec) = &invocation.module else {
+            continue;
+        };
+        let module = &invocation.decl_site().module;
+        let clause = clause_generator(
+            spec,
+            package.map(|(_, m)| m),
+            &declared_in(module, *package),
+        )
+        .map_err(|message| PipelineError::Provider {
+            invocation: invocation.decl_site().synthetic_id.clone(),
+            source: ProviderError::Unsupported {
+                message: format!("kiln: {message}"),
+            },
+        })?;
+        clauses.push((at, clause));
+    }
     let generators = {
-        let reached = ours
-            .iter()
-            .map(|inv| (inv, Some(&manifest)))
-            .chain(theirs.iter().map(|inv| {
-                let path = packages[&inv.decl_site().module].as_deref();
-                (inv, package_manifests[&path].as_ref().map(|(_, m)| m))
-            }))
-            .filter_map(|(inv, manifest)| match &inv.module {
-                wado_compiler::kiln::GeneratorModule::Spec(spec) => {
-                    generator_id(manifest?, spec_key(&spec.spec))
-                }
-                wado_compiler::kiln::GeneratorModule::LocalPath(_) => None,
-            })
-            .collect();
-        let inline: Vec<_> = ours
-            .iter()
-            .filter_map(|inv| match &inv.module {
-                wado_compiler::kiln::GeneratorModule::Spec(spec) => {
-                    let declared = manifest
-                        .build_dependencies
-                        .contains_key(spec_key(&spec.spec));
-                    (!declared).then_some(spec)
-                }
-                wado_compiler::kiln::GeneratorModule::LocalPath(_) => None,
-            })
-            .collect();
         let beyond: Vec<&wado_manifest::Manifest> = package_manifests
             .values()
             .flatten()
             .map(|(_, m)| m)
             .chain(nested_package.then_some(&manifest))
             .collect();
-        keep_generator_pins(
-            &lock,
-            &manifest_root,
-            &host.run_cache(),
-            &reached,
-            &inline,
-            &manifest.registries,
-            &beyond,
-        )
-        .await
-        .map_err(PipelineError::Acquisition)?
+        let named: Vec<_> = clauses.iter().map(|(_, clause)| clause.clone()).collect();
+        keep_generator_pins(&lock, &manifest_root, &host.run_cache(), &named, &beyond)
+            .await
+            .map_err(PipelineError::Acquisition)?
     };
-    for mut invocation in theirs {
-        let path = packages[&invocation.decl_site().module].as_deref();
-        let package = package_manifests[&path].as_ref();
-        let package = package.map(|(root, m)| (root.as_path(), m));
-        adopt_dependency_invocation(
-            &mut invocation,
-            package,
-            &manifest_root,
-            &generators,
-            &*files,
-        )?;
-        ours.push(invocation);
+    for (at, clause) in clauses {
+        let invocation = &mut sited[at].0;
+        let wado_compiler::kiln::GeneratorModule::Spec(spec) = &invocation.module else {
+            unreachable!("a clause names a generator by its spec");
+        };
+        invocation.module = pinned_spec(&spec.spec, clause.id(), &generators);
     }
-    let mut invocations = ours;
+    let mut invocations: Vec<_> = sited
+        .into_iter()
+        .map(|(invocation, _)| invocation)
+        .collect();
     rewrite_local_dir_modules(&mut invocations, &manifest_root, &*files).map_err(manifest_error)?;
     let invocations =
         merge_across_packages(invocations, &manifest_root).map_err(|disagreements| {
@@ -1240,11 +1242,7 @@ pub(crate) async fn prepare_kiln(
         .with_active(active)
         .with_run(run.clone())
         .with_log_level(host.log_level())
-        .with_registry_context(RegistryContext {
-            build_dependencies: manifest.build_dependencies,
-            registries: manifest.registries,
-            generators,
-        });
+        .with_generators(generators);
     let kiln_host = host.rebased(manifest_root.clone());
     Ok(Some(KilnSetup {
         manifest_root,
@@ -1429,33 +1427,31 @@ pub(crate) async fn run_nested_pipeline(
     Ok(invocations)
 }
 
-/// Rewrite each inline invocation whose `module` is a `[build-dependencies]`
-/// specifier (`module: "wado-lang:gale"`, `module: "lib:gale"`) that resolves to
-/// a *path* dependency into a concrete `LocalPath` pointing at the dependency
-/// package's `[world]."core:kiln/generator"` entry. This dispatches the
-/// specifier on its declared source once, off the already-loaded manifest: a
-/// path build-dependency compiles from source (like any path dep), so the rest
-/// of the pipeline (cache key, generator identity, provider) sees a
+/// Rewrite an invocation whose `module` is a `[build-dependencies]` specifier
+/// (`module: "wado-lang:gale"`, `module: "lib:gale"`) that `package`, the root
+/// and manifest governing its file, declares as a *path* dependency into a
+/// `LocalPath` pointing at that package's `[world]."core:kiln/generator"`
+/// entry. A path build-dependency compiles from source (like any path dep), so
+/// the rest of the pipeline (cache key, generator identity, provider) sees a
 /// path-addressed module; a registry or git build-dependency is left as `Spec`
-/// for the provider to pull as a prebuilt component, or compile at its pinned
-/// commit.
-pub(crate) fn rewrite_build_dep_modules(
-    inline: &mut [wado_compiler::kiln::Invocation],
-    manifest: &wado_manifest::Manifest,
+/// for the build to pin.
+fn compile_path_generator(
+    invocation: &mut wado_compiler::kiln::Invocation,
+    package: Option<(&Path, &wado_manifest::Manifest)>,
     manifest_root: &Path,
     files: &dyn PackageFiles,
 ) -> Result<(), DiscoveryError> {
-    use wado_compiler::kiln::GeneratorModule;
-    for inv in inline.iter_mut() {
-        let GeneratorModule::Spec(spec) = &inv.module else {
-            continue;
-        };
-        let key = spec_key(&spec.spec);
-        if let Some(local) =
-            build_dep_generator_local_path(key, manifest, manifest_root, manifest_root, files)?
-        {
-            inv.module = GeneratorModule::LocalPath(local);
-        }
+    let wado_compiler::kiln::GeneratorModule::Spec(spec) = &invocation.module else {
+        return Ok(());
+    };
+    let Some((package_root, manifest)) = package else {
+        return Ok(());
+    };
+    let key = spec_key(&spec.spec);
+    if let Some(local) =
+        build_dep_generator_local_path(key, manifest, package_root, manifest_root, files)?
+    {
+        invocation.module = wado_compiler::kiln::GeneratorModule::LocalPath(local);
     }
     Ok(())
 }
@@ -1476,86 +1472,13 @@ fn pinned_spec(
     })
 }
 
-/// Make an invocation a source dependency declares this run's own: its
-/// generator resolves through the `[build-dependencies]` of `package`, the
-/// dependency's root and manifest, never the consumer's, and it writes into the
-/// consumer's tree, since a dependency's tree is not this run's to write.
-fn adopt_dependency_invocation(
-    invocation: &mut wado_compiler::kiln::Invocation,
-    package: Option<(&Path, &wado_manifest::Manifest)>,
-    manifest_root: &Path,
-    generators: &indexmap::IndexMap<String, wado_manifest::LockedPackage>,
-    files: &dyn PackageFiles,
-) -> Result<(), PipelineError> {
-    use wado_compiler::kiln::{DeclSite, GeneratorModule};
-    let DeclSite {
-        module,
-        synthetic_id,
-        ..
-    } = invocation.decl_site().clone();
-    invocation.write_into_consumer();
-    let GeneratorModule::Spec(spec) = &invocation.module else {
-        return Ok(());
-    };
-    let unsupported = |message: String| PipelineError::Provider {
-        invocation: synthetic_id.clone(),
-        source: ProviderError::Unsupported { message },
-    };
-    let declared_in = package.map_or_else(
+/// How a diagnostic names the manifest governing `module`, in `package` (its
+/// root and manifest) if any.
+fn declared_in(module: &str, package: Option<(&Path, &wado_manifest::Manifest)>) -> String {
+    package.map_or_else(
         || format!("`{module}`, which no wado.toml governs"),
         |(root, _)| root.join(MANIFEST_FILENAME).display().to_string(),
-    );
-    let key = spec_key(&spec.spec);
-    let declared = package.and_then(|(root, m)| Some((root, m, m.build_dependencies.get(key)?)));
-    let Some((package_root, manifest, dep)) = declared else {
-        // An inline source names the generator by itself (single-file mode).
-        if spec.version.is_some() || spec.registry.is_some() {
-            return Ok(());
-        }
-        return Err(unsupported(format!(
-            "kiln: generator `{}` is not in the [build-dependencies] of {declared_in}",
-            spec.spec
-        )));
-    };
-    invocation.module = match &dep.source {
-        DependencySource::Path { .. } => {
-            let Some(local) =
-                build_dep_generator_local_path(key, manifest, package_root, manifest_root, files)
-                    .map_err(manifest_error)?
-            else {
-                return Err(unsupported(format!(
-                    "kiln: build-dependency `{key}` of {declared_in} declares no \
-                     `{GENERATOR_WORLD_FQ}` world"
-                )));
-            };
-            GeneratorModule::LocalPath(local)
-        }
-        DependencySource::Registry {
-            registry, package, ..
-        } => {
-            let url = registry_url(&manifest.registries, registry.as_deref())
-                .cloned()
-                .ok_or_else(|| {
-                    unsupported(format!(
-                        "kiln: {declared_in} has no `[registries].{}` for `{key}`",
-                        registry.as_deref().unwrap_or("default")
-                    ))
-                })?;
-            pinned_spec(&spec.spec, registry_lock_id(&url, package), generators)
-        }
-        DependencySource::Git { url, directory, .. } => pinned_spec(
-            &spec.spec,
-            git_lock_id(url, directory.as_deref()),
-            generators,
-        ),
-        DependencySource::Workspace => {
-            return Err(unsupported(format!(
-                "kiln: build-dependency `{key}` of {declared_in} must be a registry, git or \
-                 path entry; a workspace source is not supported"
-            )));
-        }
-    };
-    Ok(())
+    )
 }
 
 /// Rewrite each inline invocation whose `module` is a `LocalPath` pointing
@@ -1565,7 +1488,7 @@ fn adopt_dependency_invocation(
 /// the same cache key — as `module: "../pkg/src/generator.wado"` and a path
 /// `[build-dependencies]` specifier, all of which resolve to one entry file.
 /// Resolved off the filesystem before the pipeline runs, mirroring
-/// [`rewrite_build_dep_modules`]. A directory without a resolvable generator
+/// [`compile_path_generator`]. A directory without a resolvable generator
 /// world entry is left untouched for the provider to report.
 pub(crate) fn rewrite_local_dir_modules(
     inline: &mut [wado_compiler::kiln::Invocation],
@@ -2140,7 +2063,7 @@ mod kiln_dir_module_tests {
     }
 
     #[test]
-    fn rewrite_build_dep_modules_rebases_an_absolute_path_onto_the_manifest_root() {
+    fn compile_path_generator_rebases_an_absolute_path_onto_the_manifest_root() {
         let root = absolute(&unique_tmp("abs-dep"));
         let _ = std::fs::remove_dir_all(&root);
         let gen_pkg = write_pkg(&root, "gen-pkg", Some("src/generator.wado"));
@@ -2156,10 +2079,10 @@ mod kiln_dir_module_tests {
             )
             .unwrap();
             let manifest = manifest_in(&app, &Disk).unwrap().unwrap();
-            let mut inline = vec![local_invocation("./unused.wado")];
-            inline[0].module = GeneratorModule::Spec("lib:gen".into());
-            rewrite_build_dep_modules(&mut inline, &manifest, &app, &Disk).unwrap();
-            match &inline[0].module {
+            let mut invocation = local_invocation("./unused.wado");
+            invocation.module = GeneratorModule::Spec("lib:gen".into());
+            compile_path_generator(&mut invocation, Some((&app, &manifest)), &app, &Disk).unwrap();
+            match &invocation.module {
                 GeneratorModule::LocalPath(p) => {
                     assert_eq!(p.as_str(), "../gen-pkg/src/generator.wado", "path {path}");
                 }

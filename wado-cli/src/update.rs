@@ -6,7 +6,6 @@ use std::sync::Arc;
 use std::{fs, io};
 
 use indexmap::IndexMap;
-use wado_compiler::kiln::GeneratorSpec;
 use wado_host::atomic_write::write_atomic;
 use wado_lsp::host::discovery::{
     Disk, Graph, PackageFiles, RootLock, nearest_manifest_dir, unchecked_lock_dir,
@@ -19,7 +18,7 @@ use wado_manifest::{
 
 use crate::args::CliExit;
 use crate::build;
-use crate::build_dep::{Generators, inline_generator, pin_build_dependencies};
+use crate::build_dep::{ClauseGenerator, Generators, pin_build_dependencies};
 use crate::compile::{Settled, build_load};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::discover;
@@ -72,14 +71,13 @@ pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
     }
     .await;
     set_graph_access(opts.graph.locked, opts.graph.offline);
-    let refused = before
-        .first_changed()
-        .map_err(CliExit::error)?
-        .and_then(|path| lock_at_may_change(path, "resolving afresh changes it").err());
-    if updated.is_err() || refused.is_some() {
+    let refused = before.first_changed().map(|changed| {
+        changed.and_then(|path| lock_at_may_change(path, "resolving afresh changes it").err())
+    });
+    if updated.is_err() || !matches!(refused, Ok(None)) {
         before.restore().map_err(CliExit::error)?;
     }
-    if let Some(e) = refused {
+    if let Some(e) = refused.map_err(CliExit::error)? {
         return Err(CliExit::error(e));
     }
     let lock = updated?;
@@ -478,32 +476,35 @@ fn record_pins(
     Ok(())
 }
 
-/// The pins of the generators `reached` (lock ids), by id, that `lock`, the
-/// build's, holds in its build graph, once each its lock scope or a package
-/// of `beyond` declares is taken, with what a git one depends on, and
+/// The pins of the generators the `clauses` of a build run, by lock id, that
+/// `lock`, the build's, holds in its build graph, once each its lock scope or a
+/// package of `beyond` declares is taken, with what a git one depends on, and
 /// recorded where the lock does not pin it yet, or pins it where a requirement
-/// has moved past. One version meets every member's requirement, as
-/// `wado update` selects it. A generator the build does not run is left to
-/// `wado update`, so its source is never asked. A build in no package, from
-/// `entry_dir`, has no lock file: it resolves what a package of `beyond`
-/// declares afresh, as that package's `[dependencies]` are. A generator a `use`
-/// names `inline`, at the version it names, from the registry it names or the
-/// default of `registries`, is pinned as one no manifest declares.
+/// has moved past. One version meets every member's requirement and every
+/// version a clause names, as `wado update` selects it. A generator the build
+/// does not run is left to `wado update`, so its source is never asked. A
+/// build in no package, from `entry_dir`, has no lock file: it resolves what a
+/// package of `beyond` declares afresh, as that package's `[dependencies]` are.
+/// A generator a clause names inline is pinned as one no manifest declares.
 ///
 /// # Errors
 ///
 /// A build-dependency cannot be resolved, a pin disagrees with one the build
-/// took already, a nested generator's preparation's among them, or the lock
-/// cannot be kept.
+/// took already, a nested generator's preparation's among them, a git pin is
+/// not the version a clause names, or the lock cannot be kept.
 pub(crate) async fn keep_generator_pins(
     lock: &RootLock,
     entry_dir: &Path,
     run: &RunCache,
-    reached: &BTreeSet<String>,
-    inline: &[&GeneratorSpec],
-    registries: &IndexMap<String, String>,
+    clauses: &[ClauseGenerator],
     beyond: &[&Manifest],
 ) -> Result<IndexMap<String, LockedPackage>, String> {
+    let mut reached: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for clause in clauses {
+        if let ClauseGenerator::Declared { id, exact } = clause {
+            reached.entry(id.clone()).or_default().extend(exact.clone());
+        }
+    }
     let build = lock.in_graph(Graph::Build);
     let scope = if let Some(dir) = build.dir() {
         LockScope::at(dir.to_path_buf(), run)?
@@ -521,19 +522,31 @@ pub(crate) async fn keep_generator_pins(
         beyond,
         &locked,
         &build.resolved(),
-        Generators::Only(reached),
+        Generators::Only(&reached),
     )
     .await?;
-    for spec in inline {
-        let pin = inline_generator(spec, registries, &locked)?.pin().await?;
-        pins.push(LockedPackage {
-            undeclared: true,
-            ..pin
-        });
+    for clause in clauses {
+        if let ClauseGenerator::Inline(dep) = clause {
+            let pin = dep.clone().locked_in(&locked).pin().await?;
+            pins.push(LockedPackage {
+                undeclared: true,
+                ..pin
+            });
+        }
     }
     build.take(pins.clone())?;
     record_resolved(lock, run)?;
-    Ok(generators_among(pins, reached))
+    let generators = generators_among(pins, &reached);
+    for (id, exact) in &reached {
+        let pin = &generators[id];
+        if let Some(other) = exact.iter().find(|v| **v != pin.version) {
+            return Err(format!(
+                "a clause names `{id}` at {other}, which the build pins at {}",
+                pin.version
+            ));
+        }
+    }
+    Ok(generators)
 }
 
 /// The pins among `pins` of the generators `reached`, by id: a registry
@@ -541,12 +554,12 @@ pub(crate) async fn keep_generator_pins(
 /// depend on, which may be another pin of one id.
 fn generators_among(
     pins: Vec<LockedPackage>,
-    reached: &BTreeSet<String>,
+    reached: &BTreeMap<String, BTreeSet<String>>,
 ) -> IndexMap<String, LockedPackage> {
     pins.into_iter()
         .filter(|pin| match &pin.source {
             LockedSource::Registry { component, .. } => component.is_some(),
-            LockedSource::Git(_) => reached.contains(&pin.id),
+            LockedSource::Git(_) => reached.contains_key(&pin.id),
         })
         .map(|pin| (pin.id.clone(), pin))
         .collect()
@@ -923,16 +936,14 @@ mod tests {
         run: &RunCache,
         reached: &[&str],
     ) -> Result<IndexMap<String, LockedPackage>, String> {
-        let reached = reached.iter().map(ToString::to_string).collect();
-        futures::executor::block_on(keep_generator_pins(
-            lock,
-            dir,
-            run,
-            &reached,
-            &[],
-            &IndexMap::new(),
-            &[],
-        ))
+        let clauses: Vec<_> = reached
+            .iter()
+            .map(|id| ClauseGenerator::Declared {
+                id: (*id).to_string(),
+                exact: None,
+            })
+            .collect();
+        futures::executor::block_on(keep_generator_pins(lock, dir, run, &clauses, &[]))
     }
 
     /// [`keep_generators`] through a lock of the build of `dir` alone.

@@ -11,7 +11,7 @@
 //! into the lock), `wado fetch` (pre-pull the generator component), and the Kiln
 //! provider (resolve `module: "ns:name"` at compile time).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use indexmap::IndexMap;
@@ -117,6 +117,7 @@ fn generator_pin<'a>(locked: &'a [LockedPackage], id: &str) -> Option<&'a Locked
 
 /// A resolved build-dependency: the coordinate, its registry URL, the chosen
 /// version, and the digest a lock pin records for it.
+#[derive(Clone)]
 pub struct ResolvedBuildDep {
     pub coordinate: String,
     pub registry_url: String,
@@ -137,6 +138,19 @@ impl ResolvedBuildDep {
             version: pin.version.clone(),
             integrity: pin.integrity().map(str::to_string),
         }
+    }
+
+    /// This one with the digest `locked` pins for its version: the one a lock
+    /// records is what runs, whoever named the version.
+    #[must_use]
+    pub fn locked_in(self, locked: &[LockedPackage]) -> Self {
+        let integrity = generator_pin(
+            locked,
+            &registry_lock_id(&self.registry_url, &self.coordinate),
+        )
+        .filter(|pin| pin.version == self.version)
+        .and_then(|pin| pin.integrity().map(str::to_string));
+        Self { integrity, ..self }
     }
 
     /// The OCI reference of the generator component (world sub-path).
@@ -198,7 +212,7 @@ pub(crate) async fn resolve_build_dependencies(
     locked: &[LockedPackage],
     generators: Generators<'_>,
 ) -> Result<Vec<ResolvedBuildDep>, String> {
-    let mut requirements: IndexMap<(String, String), Vec<&str>> = IndexMap::new();
+    let mut requirements: IndexMap<(String, String), Vec<String>> = IndexMap::new();
     let declaring = scope.packages.iter().map(|(_, manifest)| manifest);
     for manifest in declaring.chain(beyond.iter().copied()) {
         for (key, dep) in &manifest.build_dependencies {
@@ -222,16 +236,18 @@ pub(crate) async fn resolve_build_dependencies(
                     "build-dependency `{key}`: no registry in scope (set [registries].default)"
                 ));
             };
-            if generators.takes(&registry_lock_id(&registry_url, package)) {
-                requirements
+            let id = registry_lock_id(&registry_url, package);
+            if generators.takes(&id) {
+                let reqs = requirements
                     .entry((registry_url, package.clone()))
-                    .or_default()
-                    .push(version);
+                    .or_insert_with(|| generators.required_of(&id).collect());
+                reqs.push(version.clone());
             }
         }
     }
     let mut out = Vec::new();
     for ((registry_url, coordinate), reqs) in requirements {
+        let reqs: Vec<&str> = reqs.iter().map(String::as_str).collect();
         let specs = parse_requirements(&coordinate, &reqs)?;
         out.push(select_generator(registry_url, coordinate, &specs, locked).await?);
     }
@@ -244,15 +260,25 @@ pub enum Generators<'a> {
     /// Every one declared: what a lock records and a fetch pulls.
     All,
     /// Those of these lock ids: what one build runs, which needs no other.
-    Only(&'a BTreeSet<String>),
+    /// Each maps to the versions its clauses name with `@`, which it must be.
+    Only(&'a BTreeMap<String, BTreeSet<String>>),
 }
 
 impl Generators<'_> {
     fn takes(self, id: &str) -> bool {
         match self {
             Self::All => true,
-            Self::Only(ids) => ids.contains(id),
+            Self::Only(ids) => ids.contains_key(id),
         }
+    }
+
+    /// What the clauses of a build require of the generator `id`.
+    fn required_of(self, id: &str) -> impl Iterator<Item = String> {
+        let exact = match self {
+            Self::All => None,
+            Self::Only(ids) => ids.get(id),
+        };
+        exact.into_iter().flatten().map(|v| format!("={v}"))
     }
 }
 
@@ -301,18 +327,104 @@ pub async fn select_generator(
     })
 }
 
+/// The generator a clause names, through the manifest governing its file.
+#[derive(Clone)]
+pub(crate) enum ClauseGenerator {
+    /// The `[build-dependencies]` entry of this lock id, at the version the
+    /// clause names with `@`, if it names one.
+    Declared { id: String, exact: Option<String> },
+    /// One no manifest declares, which the clause names by its own fields.
+    Inline(ResolvedBuildDep),
+}
+
+impl ClauseGenerator {
+    /// The lock id of the generator the clause runs.
+    #[must_use]
+    pub fn id(&self) -> String {
+        match self {
+            Self::Declared { id, .. } => id.clone(),
+            Self::Inline(dep) => registry_lock_id(&dep.registry_url, &dep.coordinate),
+        }
+    }
+}
+
+/// The generator the clause naming `spec` runs, resolved through `manifest`,
+/// which governs the clause's file as `declared_in` names it, if any does. A
+/// path entry is the caller's to compile from source before asking.
+///
+/// # Errors
+///
+/// The clause names inline a generator the manifest declares, names one it
+/// does not declare without naming it inline, or names it inline wrongly; or
+/// the entry names no registry in reach or a source a generator cannot have.
+pub(crate) fn clause_generator(
+    spec: &GeneratorSpec,
+    manifest: Option<&Manifest>,
+    declared_in: &str,
+) -> Result<ClauseGenerator, String> {
+    let parts = parse_spec(&spec.spec);
+    let declared = manifest.and_then(|m| Some((m, m.build_dependencies.get(parts.key)?)));
+    let Some((manifest, dep)) = declared else {
+        if spec.version.is_none() && spec.registry.is_none() && parts.version.is_none() {
+            return Err(format!(
+                "generator `{}` is not in the [build-dependencies] of {declared_in}",
+                spec.spec
+            ));
+        }
+        let registries = manifest.map(|m| &m.registries);
+        return inline_generator(spec, registries.unwrap_or(&IndexMap::new()))
+            .map(ClauseGenerator::Inline);
+    };
+    if spec.version.is_some() || spec.registry.is_some() {
+        return Err(format!(
+            "inline `version`/`registry` are not allowed for `{}`, which {declared_in} \
+             declares in [build-dependencies] (manifest and inline are exclusive)",
+            parts.key
+        ));
+    }
+    let id = match &dep.source {
+        DependencySource::Registry {
+            registry, package, ..
+        } => {
+            let url = registry_url(&manifest.registries, registry.as_deref()).ok_or_else(|| {
+                format!(
+                    "{declared_in} has no `[registries].{}` for `{}`",
+                    registry.as_deref().unwrap_or("default"),
+                    parts.key
+                )
+            })?;
+            registry_lock_id(url, package)
+        }
+        DependencySource::Git { url, directory, .. } => git_lock_id(url, directory.as_deref()),
+        DependencySource::Path { .. } => {
+            return Err(format!(
+                "build-dependency `{}` of {declared_in} declares no `{GENERATOR_WORLD_FQ}` world",
+                parts.key
+            ));
+        }
+        DependencySource::Workspace => {
+            return Err(format!(
+                "build-dependency `{}` of {declared_in} must be a registry, git or path entry; \
+                 a workspace source is not supported",
+                parts.key
+            ));
+        }
+    };
+    Ok(ClauseGenerator::Declared {
+        id,
+        exact: parts.version.map(str::to_string),
+    })
+}
+
 /// The generator a `use` site names inline as `spec`, at exactly the version it
-/// names, from the registry it names, else the `default` of `registries`, with
-/// the digest `locked` pins for that version: the one a lock records is what
-/// runs, whoever named the version.
+/// names, from the registry it names, else the `default` of `registries`.
 ///
 /// # Errors
 ///
 /// No registry is in reach, or the version is missing or not exact.
-pub fn inline_generator(
+fn inline_generator(
     spec: &GeneratorSpec,
     registries: &IndexMap<String, String>,
-    locked: &[LockedPackage],
 ) -> Result<ResolvedBuildDep, String> {
     let parts = parse_spec(&spec.spec);
     let registry_url = spec
@@ -321,21 +433,17 @@ pub fn inline_generator(
         .or_else(|| registries.get("default").cloned())
         .ok_or_else(|| {
             format!(
-                "generator `{}` is not in [build-dependencies]; supply an inline \
-                 `registry: \"oci://…\"` (single-file) or declare it in a wado.toml",
+                "generator `{}` names no registry, and no `[registries].default` is in reach",
                 spec.spec
             )
         })?;
     let version = inline_version_of(parts.key, parts.version, spec.version.as_deref())
         .map_err(|message| format!("generator {message}"))?;
-    let integrity = generator_pin(locked, &registry_lock_id(&registry_url, parts.key))
-        .filter(|pin| pin.version == version)
-        .and_then(|pin| pin.integrity().map(str::to_string));
     Ok(ResolvedBuildDep {
         coordinate: parts.key.to_string(),
         registry_url,
         version,
-        integrity,
+        integrity: None,
     })
 }
 
@@ -554,12 +662,54 @@ mod tests {
                 registry: Some("oci://ghcr.io".to_string()),
                 pin: None,
             };
-            inline_generator(&spec, &IndexMap::new(), &locked)
+            inline_generator(&spec, &IndexMap::new())
                 .unwrap()
+                .locked_in(&locked)
                 .integrity
         };
         assert_eq!(digest("1.0.0").as_deref(), Some("sha256:locked"));
         assert_eq!(digest("2.0.0"), None);
+    }
+
+    /// The error naming the generator `spec` (with `version` beside it) of a
+    /// clause in a file no manifest governs.
+    fn inline_clause_error(spec: &str, version: Option<&str>) -> String {
+        let spec = GeneratorSpec {
+            spec: spec.to_string(),
+            version: version.map(str::to_string),
+            registry: Some("oci://127.0.0.1:1".to_string()),
+            pin: None,
+        };
+        let Err(message) = clause_generator(&spec, None, "`main.wado`") else {
+            panic!("{spec:?} resolved");
+        };
+        message
+    }
+
+    // An inline generator source names one version, as any inline source does:
+    // with no lock to resolve a range, a range would move under the same source.
+    #[test]
+    fn an_inline_generator_version_is_exact() {
+        for (spec, version, expected) in [
+            ("ns:x", Some("^1.0.0"), "must be exact"),
+            ("ns:x", None, "needs a version"),
+            ("ns:x@1.0.0", Some("1.0.0"), "use one"),
+        ] {
+            let message = inline_clause_error(spec, version);
+            assert!(message.contains(expected), "{spec} {version:?}: {message}");
+        }
+    }
+
+    #[test]
+    fn an_undeclared_generator_named_by_nothing_inline_is_not_in_build_dependencies() {
+        let spec = GeneratorSpec::from("ns:x");
+        let Err(message) = clause_generator(&spec, None, "`main.wado`") else {
+            panic!("an undeclared generator resolved");
+        };
+        assert!(
+            message.contains("is not in the [build-dependencies] of `main.wado`"),
+            "{message}"
+        );
     }
 
     #[test]
