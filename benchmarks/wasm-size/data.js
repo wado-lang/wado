@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796707321429,
+  "lastUpdate": 1796714108366,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89113,6 +89113,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/83c59124fd74be3b04b798dbc0fc64b716f8b875"
         },
         "date": 1796707320633,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27543,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2d037326970d6938aa680ae7ac4964613d04d0fd",
+          "message": "Merge pull request #2945 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove the translated decompress of a gzip member equals the spec",
+          "timestamp": "2026-12-08T15:54:40+09:00",
+          "tree_id": "71f41b69d6da3b7e69d5404631b2b2c7ed6d1bcf",
+          "url": "https://github.com/wado-lang/wado/commit/2d037326970d6938aa680ae7ac4964613d04d0fd"
+        },
+        "date": 1796714107506,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
