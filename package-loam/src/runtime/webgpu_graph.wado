@@ -366,7 +366,10 @@ impl Backend for WebGpuBackend {
     }
 
     fn released(&mut self, dead: &List<Any<WebGpuBackend>>, live: &List<Any<WebGpuBackend>>) {
-        let held: HashSet<i32> = device_slots(live).into_iter().collect();
+        let mut held = HashSet::<i32>::new();
+        for let slot of device_slots(live) {
+            held.insert(slot);
+        }
         for let slot of device_slots(dead) {
             if !held.contains(slot) {
                 self.released_slot(slot, RELEASED_MIDWAY_WORDS);
