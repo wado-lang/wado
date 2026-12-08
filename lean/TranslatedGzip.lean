@@ -422,6 +422,25 @@ theorem u32le_short (data : ByteArray) (t : Nat) (h : data.size < t + 4) (v) : u
   · simp [h0, h1, show t < data.size by omega, bind, Except.bind, pure, Except.pure]
   · simp [h0, h1, show t < data.size by omega, show t + 1 < data.size by omega, bind, Except.bind, pure, Except.pure]
 
+/-- A member the spec accepts ends within the input. -/
+theorem gzipAt_end (data : ByteArray) (start : Nat) (r : ByteArray × Nat) (hz : gzipAt data start = .ok r) :
+    r.2 ≤ data.size := by
+  rcases hh : gzipHeaderEnd data start with e | p
+  · simp [gzipAt, hh, bind, Except.bind] at hz
+  by_cases hp : p < data.size
+  · rw [gzipAt_run data start p hh hp] at hz
+    rcases hR : blocks (data.size * 8 + 1) ⟨data, 32768⟩ ⟨p * 8, .empty⟩ with _ | ⟨⟨⟩, st⟩ <;> rw [hR] at hz
+    · cases hz
+    · simp only [bind, Except.bind] at hz
+      repeat' split at hz
+      all_goals first
+        | (cases hz; done)
+        | (cases hz
+           by_cases ht : (st.pos + 7) / 8 + 4 + 4 ≤ data.size
+           · exact ht
+           · exact absurd ‹u32le data ((st.pos + 7) / 8 + 4) = _› (u32le_short data _ (by omega) _))
+  · exact absurd hz (gzipAt_past data start (fun i hi => by rw [hh] at hi; cases hi; omega) r)
+
 /-- A trailer word, read from the input's linear copy. -/
 theorem load_at_yields (linear : Lin) (data : ByteArray) (Pi t F : Nat) (hlb : linear.block.ptr = Int32.ofNat Pi)
     (hll : linear.len = Int32.ofNat data.size) (h : t + 4 ≤ data.size) (hd : data.size < 2 ^ 31) :
@@ -569,6 +588,68 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
 
 /-- info: 'TranslatedGzip.gzip_member_reaches' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms gzip_member_reaches
+
+/-- The spec's `decompress .gzip` of an input whose first member no member
+follows. -/
+theorem decompress_gzip (data : ByteArray)
+    (hone : ∀ r, gzipAt data 0 = .ok r → startsGzipMember data r.2 = false) :
+    Zlib.decompress .gzip data = match gzipAt data 0 with
+      | .ok (out, t) => if t != data.size then .error .trailingData else .ok out
+      | .error e => .error e := by
+  simp only [Zlib.decompress, decodeAt, bind, Except.bind, show (Format.gzip == Format.gzip) = true from rfl,
+    ↓reduceIte]
+  rcases hz : gzipAt data 0 with e | ⟨out, t⟩
+  · rfl
+  · have hs := hone _ hz
+    have hm : ∀ n, Zlib.decompress.members data out t n = .ok (out, t) := by
+      intro n; cases n <;> simp only [Zlib.decompress.members, hs, Bool.false_eq_true, ↓reduceIte]
+    simp only [hm]
+    by_cases h : t = data.size
+    · simp [h, pure, Except.pure]
+    · simp [h, throw, throwThe, MonadExceptOf.throw]
+
+/-- `decompress` of a gzip member that no member follows, run from a fresh
+instance after `init`, returns what `Zlib.decompress .gzip` does, an output
+past `max` as `OutputExceedsMax`, and an error where the spec errs. -/
+theorem decompress_gzip_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
+    (hd : 4 * data.size + 8 < 2 ^ 30) (hmem : data.size + 8 * min mx (peakOf (gzipAt data 0) data) + 2 ^ 16 < 2 ^ 32)
+    (hF : 2 ^ 31 + data.size * 8 < F) (hone : ∀ r, gzipAt data 0 = .ok r → startsGzipMember data r.2 = false) :
+    ∃ r mem', (init *> «core:zlib/core:zlib/decompress<&core:prelude/bytes.wado/ByteList>» input .Gzip
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧
+      match Zlib.decompress .gzip data with
+      | .ok out => r = if out.size ≤ mx then .Ok { repr := out.data, used := Int32.ofNat out.size }
+          else .Err .OutputExceedsMax
+      | .error _ => ∃ e, r = .Err e := by
+  have h30 := hr.h30
+  have hcm : clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
+  -- `omega` exceeds the recursion depth on these.
+  have hF1 : 2 ^ 28 < F := Nat.lt_of_le_of_lt (show 2 ^ 28 ≤ 2 ^ 31 + data.size * 8 by omega) hF
+  have hF2 : data.size * 8 + 2 ^ 16 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF
+  have hF3 : max (clampMax mx) 256 < F := Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by
+    unfold clampMax; omega) hF
+  refine decompress_of input data hr .Gzip (gzipAt data 0) _ mx F hmx hmem
+    (Nat.lt_of_le_of_lt (show _ ≤ 2 ^ 31 + data.size * 8 by omega) hF) (decompress_gzip data hone)
+    (fun out t hz => ⟨gzipAt_end data 0 _ hz, fun _ m _ => by
+      have := gzipAt_end data 0 _ hz
+      rw [starts_eq hr t (by omega), hone _ hz]; rfl⟩)
+    (fun h0 => ⟨fun r hz => gzipAt_past data 0 (fun i _ => by omega) r hz, fun p mem => ?_⟩)
+    (fun p fr _ hp32 hroom => ?_)
+  · obtain ⟨res, _, hrun, rfl, hres⟩ := parse_header_ok F hr 0 (by omega) hd (by omega) mem mem rfl
+    simp only [«core:zlib/decode_at», «core:zlib/gzip_member_at», bind_assoc]
+    rw [show (0 : Int32) = Int32.ofNat 0 from rfl, TranslatedAllocator.bind_ok _ _ _ _ _ _ hrun]
+    rcases res with ⟨h, q⟩ | e
+    · obtain ⟨q, rfl, hq, -⟩ := hres
+      wado_step [TranslatedInflateZlib.slice_len hr, h0]
+      exact ⟨_, rfl⟩
+    · exact ⟨e, rfl⟩
+  · simp only [«core:zlib/decode_at»]
+    refine Reaches.bind (gzip_member_reaches input data hr (linAt p data.size) p (clampMax mx) fr F 0 rfl rfl
+      (Nat.zero_le _) hp32 hcm hroom hd hF1 hF2 hF3) ?_
+    rintro ⟨r, o⟩
+    rcases r with ⟨h, k⟩ | e <;> exact fun m h => ⟨_, m, rfl, h⟩
+
+/-- info: 'TranslatedGzip.decompress_gzip_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms decompress_gzip_eq
 
 end Member
 
