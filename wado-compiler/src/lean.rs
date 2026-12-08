@@ -41,7 +41,7 @@ use crate::tir::{
     TirFunction, TirGlobal, TirLiteralPattern, TirMatchArm, TirPattern, TirStmt, TirStmtKind,
     TirStruct, TirUnaryOp, TypeId,
 };
-use crate::tir_visitor::{TirRefVisitor, mentioned_locals};
+use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 
 /// Why a function could not be translated.
@@ -1999,7 +1999,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
     fn reached(&self, source: &TirExpr) -> Vec<Path> {
         // A global's initializer has no locals to reach.
         self.func
-            .map_or_else(Vec::new, |func| reached(func, self.tr.tt, source))
+            .map_or_else(Vec::new, |func| reached(func, self.tr, source))
     }
 
     fn refuse_reached_twice(&self, place: &Place) -> LeanError {
@@ -2761,8 +2761,8 @@ impl<'w, 'a> Events<'w, 'a> {
             end: self.at,
             at: self.at,
             within: self.open_loops.first().copied(),
-            sources: mentioned_locals(source),
-            reaches: reached(func, self.tr.tt, source).into_iter().collect(),
+            sources: carried_locals(self.tr, source),
+            reaches: reached(func, self.tr, source).into_iter().collect(),
         });
     }
 
@@ -3027,14 +3027,43 @@ fn is_param(func: &TirFunction, index: u32) -> bool {
     func.params.iter().any(|p| p.local_index == index)
 }
 
+/// The locals `source` reads, or takes a reference into, where it can carry a
+/// reference out: a part whose type holds none carries none, whatever it reads.
+fn carried_locals(tr: &Translator<'_>, source: &TirExpr) -> IndexSet<u32> {
+    struct Carried<'w, 'a> {
+        tr: &'w Translator<'a>,
+        locals: IndexSet<u32>,
+    }
+    impl TirRefVisitor for Carried<'_, '_> {
+        fn visit_expr(&mut self, expr: &TirExpr) {
+            if referent(self.tr.tt, expr.type_id).is_none()
+                && !self.tr.holds_shared_reference(expr.type_id)
+            {
+                return;
+            }
+            if let Some((root, _)) = place_path(expr) {
+                self.locals.insert(root);
+            }
+            self.walk_expr(expr);
+        }
+    }
+    let mut carried = Carried {
+        tr,
+        locals: IndexSet::default(),
+    };
+    carried.visit_expr(source);
+    carried.locals
+}
+
 /// The places a reference `source` of `func` computes may refer to: the one it
-/// names, or else every local it reads of a type mutated in place, and every
-/// reference parameter. A reference local it reads is a holder of its own,
-/// which [`stale_reference`] judges.
-fn reached(func: &TirFunction, tt: &TypeTable, source: &TirExpr) -> Vec<Path> {
+/// names, or else every local it carries out of a type mutated in place, and
+/// every reference parameter. A reference local it reads is a holder of its
+/// own, which [`stale_reference`] judges.
+fn reached(func: &TirFunction, tr: &Translator<'_>, source: &TirExpr) -> Vec<Path> {
+    let tt = tr.tt;
     match place_path(source) {
         Some(path) => vec![path],
-        None => mentioned_locals(source)
+        None => carried_locals(tr, source)
             .into_iter()
             .filter(|&index| {
                 let ty = func.locals[index as usize].type_id;

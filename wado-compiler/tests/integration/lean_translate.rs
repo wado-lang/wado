@@ -272,6 +272,22 @@ pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &p; let v = r.x; p.x = 2; 
 }
 
 #[test]
+fn a_value_copied_beside_a_reference_is_not_held_by_it() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P, n: i32 }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let q = P { x: 5 };
+    let h = H { r: &q, n: p.x };
+    p.x = 2;
+    return h.r.x + h.n;
+}
+"#;
+    translate(source, &["run"]).unwrap();
+}
+
+#[test]
 fn a_copy_of_a_reference_read_after_its_place_is_written_is_refused() {
     let source = r#"
 struct P { x: i32 }
