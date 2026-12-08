@@ -575,29 +575,6 @@ pub(super) fn block_contains_loop(body: &Body, block: BlockId) -> bool {
         .is_some()
 }
 
-/// The condition of `stmt` where it is `if C { break; }`, a loop's exit test.
-pub(super) fn exit_test(body: &Body, stmt: StmtId) -> Option<Operand> {
-    let StmtKind::If {
-        condition,
-        then_block,
-        else_block: None,
-    } = body.stmts[stmt].kind
-    else {
-        return None;
-    };
-    let [exit] = body.blocks[then_block].stmts[..] else {
-        return None;
-    };
-    matches!(
-        body.stmts[exit].kind,
-        StmtKind::Break {
-            label: None,
-            value: None
-        }
-    )
-    .then_some(condition)
-}
-
 /// Whether `node` is a `loop` statement.
 pub(super) fn is_loop(body: &Body, node: NodeRef) -> bool {
     matches!(node, NodeRef::Stmt(s) if matches!(body.stmts[s].kind, StmtKind::Loop { .. }))

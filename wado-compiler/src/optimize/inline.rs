@@ -2999,9 +2999,6 @@ fn inline_round(
         let gross = inline_cost(body, type_table, &cold_runs[i], &[]);
         let admitted = func.inline_hint == InlineHint::Always
             || net_cost(gross, func.params.len()) <= effective_threshold(&func, inline_threshold);
-        // A callee handed its loop count as a constant argument is charged as
-        // the call; one whose count monomorphization baked in, such as
-        // `ByteList::push_be<u16>`, is the same callee.
         if admitted && !bounds::loops_run_fixed_counts(body, type_table) {
             gross
         } else {

@@ -83,9 +83,9 @@ pub(super) fn loops_run_fixed_counts(body: &Body, types: &TypeTable) -> bool {
         })
         .collect();
     !loops.is_empty()
-        && loops.into_iter().all(|s| {
-            counted_loop(&mut scan, s).is_some_and(|c| c.ends && c.fixed_entry)
-        })
+        && loops
+            .into_iter()
+            .all(|s| counted_loop(&mut scan, s).is_some_and(|c| c.ends && c.fixed_entry))
 }
 
 struct Scan<'a, F> {
