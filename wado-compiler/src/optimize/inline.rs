@@ -3302,7 +3302,7 @@ fn inline_round(
         // Track which functions (by `FuncId`) were inlined into this function
         let mut inlined_funcs: Vec<FuncId> = Vec::new();
         let local_count = func.local_count();
-        let glue = func.is_cm_binding || func.is_dispatch_wrapper;
+        let glue = func.is_glue();
         let func = &mut *func;
         let mut frame = CallerFrame {
             local_count,
@@ -3438,8 +3438,8 @@ struct CallerFrame<'f> {
     /// The arena only appends, so a call below it is one the round's site
     /// counts saw, and one above it came in with a splice.
     original_exprs: usize,
-    /// The caller is synthesized glue, a CM binding or a dispatch wrapper,
-    /// whose body `container_sroa` and `const_object_globalization` skip: a
+    /// The caller is [glue](NirFunction::is_glue), whose body
+    /// `container_sroa` and `const_object_globalization` skip: a
     /// callee moved into one goes without the cleanup it gets where it stands.
     glue: bool,
     /// The caller may itself be spliced this round: see [`movable`]. A hot

@@ -923,6 +923,15 @@ impl NirFunction {
         !self.type_params.is_empty()
     }
 
+    /// Whether this body is synthesized glue the body passes leave alone: a CM
+    /// binding other than an export's, or an effect dispatcher. An export
+    /// binding is not: the inliner splices a small export, `run` say, into it,
+    /// and what that brings is the program's code.
+    #[inline]
+    pub fn is_glue(&self) -> bool {
+        (self.is_cm_binding && !self.is_cm_export) || self.is_dispatch_wrapper
+    }
+
     /// Whether every caller reaches this function through a direct call that
     /// `wir_build` lowers against its recorded ABI, so changing that ABI is safe.
     // A monomorphized trait method qualifies. `ValueCopy` and

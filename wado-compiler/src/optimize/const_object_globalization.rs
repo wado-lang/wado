@@ -932,10 +932,9 @@ fn hoist_inline_ref(
     *expr = Operand::Expr(block_expr);
 }
 
-/// Skip synthesized init / CM-binding functions.
+/// Skip synthesized init functions and [glue](NirFunction::is_glue).
 fn skip_function(f: &NirFunction) -> bool {
-    f.is_cm_binding
-        || f.is_dispatch_wrapper
+    f.is_glue()
         || f.name == MODULE_INIT_FUNCTION
         || f.name == MODULES_INIT_FUNCTION
         || f.value_copy_type().is_some()

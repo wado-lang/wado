@@ -336,7 +336,7 @@ pub fn scalarize_containers(project: &mut NirPackage, gate: &mut FunctionGate) -
     })
 }
 
-/// Whether `func` has a body holding a candidate. A CM binding (an ABI bridge)
+/// Whether `func` has a body holding a candidate. [Glue](NirFunction::is_glue)
 /// never does.
 fn holds_candidate(
     func: &NirFunction,
@@ -347,7 +347,7 @@ fn holds_candidate(
 ) -> bool {
     func.body
         .as_ref()
-        .filter(|_| !func.is_cm_binding)
+        .filter(|_| !func.is_glue())
         .is_some_and(|body| {
             !collect_candidates(body, type_table, struct_index, sig, value_copy_ids).is_empty()
         })
