@@ -682,6 +682,45 @@ export fn generate(req: Request) -> Result<Response, Error> {{
     .unwrap();
 }
 
+/// `wado update` compiles each entry from its own walk, so a module another
+/// entry reached first still reaches its generated import.
+#[test]
+fn an_update_compiles_each_entry_from_its_own_walk() {
+    let tmp = tempfile::tempdir().unwrap();
+    greeting_generator(&tmp.path().join("gen"), "generated");
+    let app = tmp.path().join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [build-dependencies]\n\"lib:gen\" = { path = \"../gen\" }\n",
+    )
+    .unwrap();
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    fs::write(
+        app.join("src/greet.wado"),
+        "use { greeting } from \"./schema.idl\" with { generator: { module: \"lib:gen\" } };\n\
+         pub fn hello() -> String { return greeting(); }\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        "use { hello } from \"./greet.wado\";\nexport fn run() { let _ = hello(); }\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/greet_test.wado"),
+        "use { hello } from \"./greet.wado\";\ntest { assert hello() == \"generated\"; }\n",
+    )
+    .unwrap();
+    wado_in(&app)
+        .env("WADO_ROOT", tmp.path().join("wado-cache"))
+        .arg("update")
+        .assert()
+        .success();
+}
+
 /// A clause names a file a dependency exports as its primary and as an input.
 /// The generator, the header and the cache record see the file by its package
 /// coordinate, never by where it sits on this machine, and an unlisted file is
