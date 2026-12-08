@@ -75,7 +75,7 @@ impl RunCache {
     /// another process until the run ends, from the run's first read of it: a
     /// run writes back what it read, and an update's lock lacks what only its
     /// builds record again until they have.
-    fn hold_read_lock(&self, path: &Path) -> io::Result<()> {
+    pub(crate) fn hold_read_lock(&self, path: &Path) -> io::Result<()> {
         if path.file_name() != Some(OsStr::new(LOCK_FILENAME)) {
             return Ok(());
         }

@@ -67,13 +67,18 @@ pub fn hold(path: &Path) -> io::Result<std::fs::File> {
 }
 
 /// Hold the file at `path` alongside every other shared holder, against any
-/// [`hold`] of it, until the returned file drops.
+/// [`hold`] of it, until the returned file drops. A file already there is
+/// opened for reading only, so a reader the holders let write nothing still
+/// waits on them.
 ///
 /// # Errors
 ///
 /// As [`hold`].
 pub fn hold_shared(path: &Path) -> io::Result<std::fs::File> {
-    let file = open_hold(path)?;
+    let file = match std::fs::File::open(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => open_hold(path)?,
+        opened => opened?,
+    };
     file.lock_shared()?;
     Ok(file)
 }

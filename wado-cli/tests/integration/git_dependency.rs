@@ -283,6 +283,22 @@ fn a_build_reads_the_lock_an_update_running_elsewhere_leaves() {
     );
 }
 
+/// A build decides whether the lock needs a repair from the lock a `wado
+/// update` of another process leaves, not the one it wrote meanwhile.
+#[test]
+fn a_build_repairs_the_lock_a_failed_update_elsewhere_restores() {
+    let (_tmp, app, cache, _) = run_through_mid("", "../../mid/src/lib.wado");
+    let run = while_updating(
+        &app,
+        &cache,
+        &["run", "--no-cache", "src/main.wado"],
+        b"\xff not a lock\n",
+    );
+    assert!(run.status.success(), "{run:?}");
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(lock.contains("[[package]]"), "{lock}");
+}
+
 /// Run `wado fetch` in `app` while a `wado update` of another process holds
 /// its lock, which leaves `lock` there; whether the fetch succeeded.
 fn fetch_while_updating(app: &Path, cache: &Path, lock: &[u8]) -> bool {
@@ -297,17 +313,46 @@ fn while_updating(app: &Path, cache: &Path, args: &[&str], lock: &[u8]) -> std::
     fs::create_dir_all(app.join("build")).unwrap();
     let update = fs::File::create(app.join("build/wado.lock.update")).unwrap();
     update.lock().unwrap();
-    let wado = wado_process(app)
+    let mut wado = wado_process(app)
         .env("WADO_ROOT", cache)
         .args(args)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    std::thread::sleep(std::time::Duration::from_secs(2));
+    wait_for_a_waiter(&update, &mut wado);
     fs::write(app.join("wado.lock"), lock).unwrap();
     drop(update);
     wado.wait_with_output().unwrap()
+}
+
+/// Return once `waiter` waits to hold `held`, as `/proc/locks` lists it, or has
+/// exited without. Where nothing lists waiters, wait long enough for one to
+/// arrive.
+fn wait_for_a_waiter(held: &fs::File, waiter: &mut std::process::Child) {
+    #[cfg(target_os = "linux")]
+    let inode = {
+        use std::os::unix::fs::MetadataExt;
+        format!(":{} ", held.metadata().unwrap().ino())
+    };
+    #[cfg(not(target_os = "linux"))]
+    let (inode, _) = (String::new(), held);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while let Ok(locks) = fs::read_to_string("/proc/locks") {
+        if locks
+            .lines()
+            .any(|line| line.contains("->") && line.contains(&inode))
+            || waiter.try_wait().unwrap().is_some()
+        {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no process waited for the hold"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    std::thread::sleep(std::time::Duration::from_secs(2));
 }
 
 /// Offline, `wado update` keeps what the lock pins, since it can list nothing:

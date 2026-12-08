@@ -571,7 +571,7 @@ enum LockState {
 /// The file cannot be read for a reason other than its content, or the
 /// manifests of an older lock's scope cannot be read.
 fn read_lock_state(path: &Path, files: &dyn PackageFiles) -> Result<LockState, String> {
-    let text = match fs::read_to_string(path) {
+    let text = match files.read(path) {
         Ok(text) => text,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LockState::Absent),
         Err(e) if e.kind() == io::ErrorKind::InvalidData => {
@@ -677,6 +677,9 @@ pub(crate) async fn refresh_lock(dir: &Path, run: &RunCache) -> Result<(), Strin
 ///
 /// As [`refresh_lock`].
 pub(crate) async fn repair_scope_lock(lock_dir: &Path, run: &RunCache) -> Result<(), String> {
+    let path = lock_dir.join(LOCK_FILENAME);
+    run.hold_read_lock(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     let absorbs = has_member_lock(lock_dir, run)?;
     refresh_scope_lock(lock_dir, run).await?;
     if absorbs {
