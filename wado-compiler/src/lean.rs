@@ -3038,20 +3038,16 @@ fn carried_locals(tr: &Translator<'_>, source: &TirExpr) -> IndexSet<u32> {
     }
     impl TirRefVisitor for Carried<'_, '_> {
         fn visit_expr(&mut self, expr: &TirExpr) {
-            if referent(self.tr.tt, expr.type_id).is_none()
-                && !self.tr.holds_shared_reference(expr.type_id)
+            let ty = expr.type_id;
+            let holds = referent(self.tr.tt, ty).is_some() || self.tr.holds_shared_reference(ty);
+            if (holds || !self.tr.tt.may_replace_on_assign(ty))
+                && let Some((root, _)) = place_path(expr)
             {
-                if !self.tr.tt.may_replace_on_assign(expr.type_id)
-                    && let Some((root, _)) = place_path(expr)
-                {
-                    self.locals.insert(root);
-                }
-                return;
-            }
-            if let Some((root, _)) = place_path(expr) {
                 self.locals.insert(root);
             }
-            self.walk_expr(expr);
+            if holds {
+                self.walk_expr(expr);
+            }
         }
     }
     let mut carried = Carried {
