@@ -180,6 +180,11 @@ pub affine trait Backend: Graph + RefMut with _ {
     fn reading(&mut self, _values: &List<Any<Self>>) {
     }
 
+    /// Gives up what the values of `dead` hold, which a pass computed and
+    /// nothing of it reads from here, but what a value of `live` holds too.
+    fn released(&mut self, _dead: &List<Any<Self>>, _live: &List<Any<Self>>) {
+    }
+
     /// Where the host holds the experts of the layers whose pools are shared,
     /// quantized as `quantized`, if a decode step's expert the pools lack may
     /// run on the host rather than be written into a slot:

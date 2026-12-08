@@ -124,6 +124,11 @@ use { ExpertsOnHost, HostLayer, computes_on_host } from "./cpu_experts.wado";
 use { LinearArray } from "core:linear";
 use { Responder } from "core:message";
 
+/// The words of the least buffer a pass gives up as soon as nothing reads it
+/// further. A step's are smaller, and giving them up hands them to other
+/// kernels in a different order each step, so each makes new bind groups.
+global RELEASED_MIDWAY_WORDS: i32 = 262_144;
+
 /// A pass recorded once per shape class and planned into kernels, which each
 /// call launches, and the values of the nodes that read no argument, kept on
 /// the device.
@@ -349,6 +354,15 @@ impl Backend for WebGpuBackend {
             }
         }
         self.read_together(&views);
+    }
+
+    fn released(&mut self, dead: &List<Any<WebGpuBackend>>, live: &List<Any<WebGpuBackend>>) {
+        let held = device_slots(live);
+        for let slot of device_slots(dead) {
+            if !held.contains(&slot) {
+                self.released_slot(slot, RELEASED_MIDWAY_WORDS);
+            }
+        }
     }
 
     fn experts_on_host(&mut self, quantized: &Quantized) -> Option<&mut ExpertsOnHost> {
@@ -1797,7 +1811,6 @@ fn on_device(value: &Any<WebGpuBackend>) -> Option<&DeviceTensor> {
     };
 }
 
-/// `value`, a view on the device, of the buffer at `slot`.
 /// The slots of the buffers the values of `values` on the device are in.
 fn device_slots(values: &List<Any<WebGpuBackend>>) -> List<i32> {
     let mut slots: List<i32> = [];

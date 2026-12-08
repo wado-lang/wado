@@ -1535,7 +1535,7 @@ impl<affine G: Backend> Programs<G> {
         }
         let compiled = &self.held[class];
         let mut running = Running { compiled, given, values: HashMap::new() };
-        running.ran(g, &compiled.cuts.stages, erased, &mut host);
+        running.ran_releasing(g, &compiled.cuts.stages, &compiled.cuts.results, erased, &mut host);
         return running.values_of(&compiled.cuts.results, erased);
     }
 }
@@ -1567,6 +1567,79 @@ impl<affine G: Backend> Running<G> {
         }
     }
 
+    /// Runs `stages` as `ran` does, and after each hands `g` the values no
+    /// later stage and none of `results` reads, to give up what they hold but
+    /// what a value still read or the pass's arguments and weights hold.
+    fn ran_releasing(
+        &mut self,
+        g: &mut G,
+        stages: &List<Stage>,
+        results: &List<i32>,
+        weights: &mut List<Any<G>>,
+        host: &mut fn mut(i32, &List<Any<G>>, &mut List<Any<G>>) -> List<Any<G>> with _,
+    ) with _ {
+        let mut last = HashMap::<i32, i32>::new();
+        for let at of 0..<stages.len() {
+            for let id of self.stage_reads(&stages[at]) {
+                last[id] = at;
+            }
+        }
+        for let id of results {
+            last[*id] = stages.len();
+        }
+        for let at of 0..<stages.len() {
+            self.ran_stage(g, &stages[at], weights, host);
+            let mut ended: List<i32> = [];
+            for let id of self.values.keys() {
+                if last.get(*id).unwrap_or(-1) <= at {
+                    ended.push(*id);
+                }
+            }
+            if ended.is_empty() {
+                continue;
+            }
+            let mut dead: List<Any<G>> = [];
+            for let id of ended {
+                dead.push(self.values[id]);
+                self.values.remove(id);
+            }
+            let mut live = self.given;
+            live.extend(weights);
+            for let [_, value] of self.values.entries() {
+                live.push(*value);
+            }
+            g.released(&dead, &live);
+        }
+    }
+
+    /// The nodes `stage` reads of those the stages before it give, those its
+    /// regions read included.
+    fn stage_reads(&self, stage: &Stage) -> List<i32> {
+        let region_reads = |region: &HostRegion| -> List<i32> {
+            let mut reads = region.yielded;
+            for let inner of &region.stages {
+                reads.extend(&self.stage_reads(inner));
+            }
+            return reads;
+        };
+        return match stage {
+            Program(k) => self.compiled.cuts.takes[*k],
+            Step(step) => step.reads,
+            Loop(repeat) => {
+                let mut reads: List<i32> = [repeat.count];
+                reads.extend(&repeat.starts);
+                reads.extend(&region_reads(&repeat.body));
+                reads;
+            },
+            Branch(branch) => {
+                let mut reads: List<i32> = [branch.pred];
+                reads.extend(&region_reads(&branch.then));
+                reads.extend(&region_reads(&branch.otherwise));
+                reads;
+            },
+        };
+    }
+
     /// Runs `stages`, each program on `g`, and each host step by `host`, which
     /// may write in the weights.
     fn ran(
@@ -1577,38 +1650,49 @@ impl<affine G: Backend> Running<G> {
         host: &mut fn mut(i32, &List<Any<G>>, &mut List<Any<G>>) -> List<Any<G>> with _,
     ) with _ {
         for let stage of stages {
-            match stage {
-                Program(k) => {
-                    let mut taken = self.given;
-                    taken.extend(&self.values_of(&self.compiled.cuts.takes[*k], weights));
-                    let returned = g.executed(&self.compiled.programs[*k], &taken, weights);
-                    self.set(&self.compiled.cuts.gives[*k], returned);
-                },
-                Step(step) => {
-                    let read = self.values_of(&step.reads, weights);
-                    self.set(&step.fetched, (*host)(step.step, &read, weights));
-                },
-                Loop(repeat) => {
-                    let count = self.value_of(repeat.count, weights);
-                    self.set(&repeat.carried, self.values_of(&repeat.starts, weights));
-                    for let at of 0..<g.download(&typed::<G, i64, []>(g, &count)).data[0] {
-                        self.values[repeat.step] = Any::I64(g.relabeled::<i64, [], Untyped>(&scalar(g, at)));
-                        self.ran(g, &repeat.body.stages, weights, host);
-                        self.set(&repeat.carried, self.values_of(&repeat.body.yielded, weights));
-                    }
-                    self.set(&repeat.results, self.values_of(&repeat.carried, weights));
-                },
-                Branch(branch) => {
-                    let pred = self.value_of(branch.pred, weights);
-                    let taken = if g.download(&typed::<G, bool, []>(g, &pred)).data[0] {
-                        &branch.then;
-                    } else {
-                        &branch.otherwise;
-                    };
-                    self.ran(g, &taken.stages, weights, host);
-                    self.set(&branch.results, self.values_of(&taken.yielded, weights));
-                },
-            }
+            self.ran_stage(g, stage, weights, host);
+        }
+    }
+
+    /// Runs `stage` as `ran` runs each of its stages.
+    fn ran_stage(
+        &mut self,
+        g: &mut G,
+        stage: &Stage,
+        weights: &mut List<Any<G>>,
+        host: &mut fn mut(i32, &List<Any<G>>, &mut List<Any<G>>) -> List<Any<G>> with _,
+    ) with _ {
+        match stage {
+            Program(k) => {
+                let mut taken = self.given;
+                taken.extend(&self.values_of(&self.compiled.cuts.takes[*k], weights));
+                let returned = g.executed(&self.compiled.programs[*k], &taken, weights);
+                self.set(&self.compiled.cuts.gives[*k], returned);
+            },
+            Step(step) => {
+                let read = self.values_of(&step.reads, weights);
+                self.set(&step.fetched, (*host)(step.step, &read, weights));
+            },
+            Loop(repeat) => {
+                let count = self.value_of(repeat.count, weights);
+                self.set(&repeat.carried, self.values_of(&repeat.starts, weights));
+                for let at of 0..<g.download(&typed::<G, i64, []>(g, &count)).data[0] {
+                    self.values[repeat.step] = Any::I64(g.relabeled::<i64, [], Untyped>(&scalar(g, at)));
+                    self.ran(g, &repeat.body.stages, weights, host);
+                    self.set(&repeat.carried, self.values_of(&repeat.body.yielded, weights));
+                }
+                self.set(&repeat.results, self.values_of(&repeat.carried, weights));
+            },
+            Branch(branch) => {
+                let pred = self.value_of(branch.pred, weights);
+                let taken = if g.download(&typed::<G, bool, []>(g, &pred)).data[0] {
+                    &branch.then;
+                } else {
+                    &branch.otherwise;
+                };
+                self.ran(g, &taken.stages, weights, host);
+                self.set(&branch.results, self.values_of(&taken.yielded, weights));
+            },
         }
     }
 }
