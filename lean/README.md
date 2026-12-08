@@ -442,16 +442,16 @@ to build if the translation stops matching them.
   heap (`raw_empty`).
 - `TranslatedInflateZlib.decode_zlib_eq`,
   `TranslatedInflateRaw.decode_raw_eq` and `TranslatedGzip.decode_gzip_eq`:
-  run after `init`
-  from a fresh instance, the translated `decode` returns what `Zlib.decode`
-  returns, as `Decodes` states: the output as a `ByteList` of the same bytes,
-  and the input after the stream as a view of the input's last bytes. Past
-  `max_output` it returns `OutputExceedsMax`, and where the spec errs, an
-  error. It states nothing of a gzip member's header, which the spec does not
-  read. Each needs what its `decompress` counterpart needs, the output bounded
-  by the first stream's alone. `decode_of` and `decompress_of` take the same
-  premises, as definitions: `FirstReaches` states what `decode_at` reaches for the first stream
-  (`DPost`), and `EmptyFails` what it does on an empty input.
+  run after `init` from a fresh instance, the translated `decode` returns what
+  `Zlib.decode` returns, as `Decodes` states: the output as a `ByteList` of the
+  same bytes, and the input after the stream as a view of the input's last
+  bytes. Past `max_output` it returns `OutputExceedsMax`, and where the spec
+  errs, an error. It states nothing of a gzip member's header, which the spec
+  does not read. Each needs what its `decompress` counterpart needs, the output
+  bounded by the first stream's alone. `decode_of` and `decompress_of` take the
+  same premises, as definitions: `FirstReaches` states what `decode_at` reaches
+  for the first stream (`DPost`), and `EmptyFails` what it does on an empty
+  input.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
   number of members, against `Zlib.decompress .gzip`, as another instance of
   `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
