@@ -471,7 +471,7 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
     (hmem : base + wide 5800 + 8 * (min mx (peakOf (gzipAt data start) data) + 273) + 1024 < 2 ^ 32)
     (hd : 4 * data.size + 8 < 2 ^ 30) (hF : 2 ^ 28 < F) (hFd : data.size * 8 + 2 ^ 16 < F) (hFo : max mx 256 < F) :
     Reaches F («core:zlib/gzip_member_at» (sliceOf inp) linear (Int32.ofNat start) (newOut mx))
-      (OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty)
+      (OutG base 0 .empty [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty)
       (GPost data start Pi mx (base + wide 5800)) := by
   intro mem hO
   have := hr.h30
@@ -495,16 +495,17 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
     have hz := gzipAt_run data start q hspec (by omega)
     simp only [hq, decide_false, Bool.false_eq_true, ↓reduceIte]
     rw [i32_sub _ _ (by omega)]
-    have oq : Outq { newOut mx with start := (newOut mx).len } 0 mx 32768 := ⟨rfl, rfl, rfl, by decide, hmx⟩
+    have oq : Outq { newOut mx with start := (newOut mx).len } .empty 0 mx 32768 :=
+      ⟨rfl, Nat.le_refl _, rfl, rfl, by decide, hmx⟩
     -- `omega` exceeds the recursion depth on these.
     have hds : data.size < 2 ^ 31 := Nat.lt_trans this (by decide)
     have hroom : base + 2 * 0 + 1024 + wide 5800 < 2 ^ 32 := Nat.lt_of_le_of_lt (by omega) hmem
     have hF' : 2 ^ 27 + 33 < F := Nat.lt_of_le_of_lt (by decide) hF
     have hzb := gzipAt_blocks data start q hspec (by omega)
-    have hraw := raw_runs linear data Pi data.size q (newOut mx) (newOut mx).bytes base 0 mx _ 32768 F 0 hlb hll
+    have hraw := raw_runs linear data Pi data.size q (newOut mx) (newOut mx).bytes base 0 mx _ 32768 F 0 .empty hlb hll
       (Nat.le_refl _) hPi hds (Nat.le_of_lt (Nat.lt_of_not_le hq)) rfl rfl oq (Nat.zero_le _) rfl hroom hmem hF' hFd
       (capOk_peak data hzb)
-    refine (?_ : Reaches F _ (OutG base 0 [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty) _)
+    refine (?_ : Reaches F _ (OutG base 0 .empty [(Pi, data.size)] (Holds Pi data 0 data.size) (newOut mx).bytes .empty) _)
       _ hO
     refine Reaches.bind hraw ?_
     rintro ⟨r, o2⟩
