@@ -199,8 +199,13 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
                 invocations,
                 ..Default::default()
             };
-            if analyze(&source, &entry, &host, world, options).await || host.has_errors() {
-                return Err(CliExit::silent_failure(1));
+            // `wado test` expects a `#![TODO]` module to fail its compile.
+            let tested = matches!(&world, CheckWorld::Target(fq) if fq == TEST_WORLD);
+            match analyze(&source, &entry, &host, world, options).await {
+                Err(failure) if tested && failure.is_todo_module => {}
+                Err(_) => return Err(CliExit::silent_failure(1)),
+                Ok(()) if host.has_errors() => return Err(CliExit::silent_failure(1)),
+                Ok(()) => {}
             }
         }
     }

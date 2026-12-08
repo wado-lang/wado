@@ -554,6 +554,24 @@ fn an_update_fails_where_a_build_would() {
         .failure();
 }
 
+/// A `#![TODO]` module failing to compile is what `wado test` expects of it,
+/// so `wado update` does not fail on it.
+#[test]
+fn an_update_takes_a_todo_module_failing_to_compile() {
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(project.path(), "export fn run() {}\n");
+    std::fs::write(
+        project.path().join("src/pending_test.wado"),
+        "#![TODO]\n\ntest { let x: i32 = \"not yet\"; }\n",
+    )
+    .unwrap();
+    wado(project.path(), wado_root.path())
+        .arg("update")
+        .assert()
+        .success();
+}
+
 /// A pin written anywhere holds every `use` of the URL, whichever the loader
 /// reaches first, a Wasm asset's as a module's.
 #[test]

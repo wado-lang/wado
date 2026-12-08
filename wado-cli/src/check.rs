@@ -383,21 +383,21 @@ async fn check_entry(
             ..Default::default()
         },
     )
-    .await;
+    .await
+    .is_err();
     check_outcome(&host, failed, opts)?;
     Ok(invocations)
 }
 
 /// Compile `source`, the entry at `path` that `host` loaded, under `world` and
 /// `options` as far as a build reads and reports, its component discarded.
-/// Answers whether the compile failed.
 pub(crate) async fn analyze(
     source: &str,
     path: &Path,
     host: &FilesystemCompilerHost,
     world: CheckWorld,
     options: wado_compiler::CompilerOptions,
-) -> bool {
+) -> Result<(), wado_compiler::CompileFailure> {
     let (target_world, lib_world) = world.options();
     // At `O0`, since the component is discarded: the optimization loop reports
     // nothing, and on a large program it is most of the run. The phases around
@@ -412,7 +412,7 @@ pub(crate) async fn analyze(
     let entry_name = path.to_string_lossy().into_owned();
     wado_compiler::compile_with_options(source, host, Some(&entry_name), options)
         .await
-        .is_err()
+        .map(drop)
 }
 
 /// How a check ends once `host` holds what it reported: an error fails it,
