@@ -535,7 +535,7 @@ theorem gzip_member_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data)
           | (cases hzr; done)
           | exact absurd ‹u32le data (t + 4) = _› (u32le_short data (t + 4) (by omega) _)
       simp only [h8, decide_false, Bool.false_eq_true, ↓reduceIte, «core:zlib/crc32_init», pure_bind]
-      obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, ⟨-, -, -, hHm, -⟩, hhold⟩ := id hO2
+      obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, -, ⟨-, -, -, hHm, -⟩, hhold⟩ := id hO2
       rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (lowered_eq bytes m F)]
       generalize hv : («core:linear/ListView<u8>».mk bytes.block.ptr bytes.len 0 ⟨m.cells.size⟩ (.Some bytes)
         false) = view

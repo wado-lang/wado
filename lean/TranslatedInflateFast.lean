@@ -592,7 +592,7 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
   have hbuf' := hbuf
   obtain ⟨hsz, h8, hcm, hm64, hc64, hpc⟩ := hbuf'
   by_cases hin : (pos + c) / 8 + 8 ≤ data.size
-  · obtain ⟨a, mem', e, bytes', P, B, cap, hb, hc, hroom, hcB, hB31, hq⟩ :=
+  · obtain ⟨a, mem', e, bytes', P, B, cap, hb, hc, hroom, hcB, hB31, hB4, hq⟩ :=
       pass_grows (fun o' => fastBody input st.codes st.lencode_off st.distcode_off st.lenbits st.distbits st.«end»
         (o', UInt64.ofNat (lsb data pos m), Int32.ofNat c, Int32.ofNat ((pos + c) / 8), false, default)) o bytes out
         (fun bytes' P B cap => FastPost data (outWith o bytes' 0) s mx P cap (Around base S Fr pre P B) default out
@@ -607,7 +607,7 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
     | error err =>
       rw [hsym] at hq
       obtain ⟨x, e', rfl, hx, hx1, hO'⟩ := hq
-      exact ⟨e', bytes', out, hx, hR.err hsym s mx e', hx1, P, B, cap, hb, hc, by omega, hcB, hB31, hO'⟩
+      exact ⟨e', bytes', out, hx, hR.err hsym s mx e', hx1, P, B, cap, hb, hc, by omega, hcB, hB31, hB4, hO'⟩
     | ok r =>
       obtain ⟨ended, ⟨pos', out'⟩⟩ := r
       have hmv := symbol_moves lt.lens dt.lens data w pos out ended _ hsym
@@ -618,14 +618,16 @@ theorem fast_loop {st : TranslatedInflateBits.State} {input : Input} {data : Byt
         by_cases hmx : s + out'.size ≤ mx
         · obtain ⟨c', m', hb', rfl, hO'⟩ := hq.1 hmx
           exact ⟨_, by omega, pos', c', m', out', bytes', rfl, hb', by omega, hmx,
-            ⟨P, B, cap, hb, hc, by omega, hcB, hB31, hO'⟩, hR.next hsym, rfl⟩
+            ⟨P, B, cap, hb, hc, by omega, hcB, hB31,
+              Nat.le_trans hB4 (Nat.mul_le_mul_left 4 (Nat.add_le_add_right (Nat.add_le_add_left hmv.1 s) 273)), hO'⟩, hR.next hsym, rfl⟩
         · obtain ⟨x, rfl, hx, hx1, hO'⟩ := hq.2 (by omega)
           exact ⟨_, bytes', out, hx, (hR.next hsym).full (by simp only; omega), hx1, P, B, cap, hb, hc, by omega, hcB,
-            hB31, hO'⟩
+            hB31, hB4, hO'⟩
       | true =>
         rw [hsym] at hq
         obtain ⟨rfl, c', m', hb', rfl, hO'⟩ := hq
-        exact ⟨pos', c', m', out', true, bytes', rfl, hb', by omega, hs, ⟨P, B, cap, hb, hc, by omega, hcB, hB31, hO'⟩,
+        exact ⟨pos', c', m', out', true, bytes', rfl, hb', by omega, hs,
+          ⟨P, B, cap, hb, hc, by omega, hcB, hB31, by omega, hO'⟩,
           (fun h => nomatch h), fun _ => hR.stop hsym⟩
   · rw [cc.he]
     obtain ⟨mem', e, rfl⟩ := fast_stop input st.codes st.lencode_off st.distcode_off st.lenbits st.distbits

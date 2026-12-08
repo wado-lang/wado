@@ -53,7 +53,7 @@ theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s mx
         | .next x => ∃ n', n' < n ∧ Inv st data o base s mx pre S Fr lt dt w R n' x mem
         | .done e z => Exit st data o base s mx pre S Fr R (e, z) mem) := by
   intro mem hm
-  obtain ⟨a, mem', e, bytes', P, B, cap, hb', hc, hroom, hcB, hB31, hq⟩ :=
+  obtain ⟨a, mem', e, bytes', P, B, cap, hb', hc, hroom, hcB, hB31, hB4, hq⟩ :=
     pass_grows (fun o' => slowPass input (seek st data pos b) o' default) o bytes out
       (fun bytes' P B cap => SymPost st data (outWith o bytes' 0) s mx P cap (Around base S Fr pre P B) default out
         (symbol lt.huff dt.huff ⟨data, w⟩ ⟨pos, out⟩)) rm oq.hpre
@@ -71,7 +71,7 @@ theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s mx
     obtain ⟨st', o', r⟩ := x
     simp only at hx
     subst hx
-    exact ⟨rfl, hR.err hsym s mx e', bytes', out, hk, P, B, cap, hb', hc, by omega, hcB, hB31, hO'⟩
+    exact ⟨rfl, hR.err hsym s mx e', bytes', out, hk, P, B, cap, hb', hc, by omega, hcB, hB31, hB4, hO'⟩
   | ok r =>
     obtain ⟨ended, ⟨pos', out'⟩⟩ := r
     have hmv := symbol_moves lt.lens dt.lens data w pos out ended _ hsym
@@ -82,19 +82,21 @@ theorem slow_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s mx
       by_cases hmx : s + out'.size ≤ mx
       · obtain ⟨b', hf', hb'', rfl, hO'⟩ := hq.1 hmx
         exact ⟨data.size * 8 - pos', by omega, pos', b', out', bytes', rfl, hf', hb'', hmx,
-          ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hO'⟩, hR.next hsym, rfl⟩
+          ⟨P, B, cap, hb', hc, by omega, hcB, hB31,
+            Nat.le_trans hB4 (Nat.mul_le_mul_left 4 (Nat.add_le_add_right (Nat.add_le_add_left hmv.1 s) 273)), hO'⟩,
+          hR.next hsym, rfl⟩
       · obtain ⟨x, rfl, hx, hk, hO'⟩ := hq.2 (by omega)
         obtain ⟨st', o', r⟩ := x
         simp only at hx
         subst hx
         exact ⟨rfl, (hR.next hsym).full (by simp only; omega), bytes', out, hk, P, B, cap, hb', hc, by omega, hcB, hB31,
-          hO'⟩
+          hB4, hO'⟩
     | true =>
       obtain ⟨rfl, b', hf', hb'', rfl, hO'⟩ := hq
       obtain ⟨ht, h | h⟩ := hR.stop hsym
       · exact ⟨rfl, .inl h⟩
       · exact ⟨rfl, .inr ⟨pos', out', h, hs, ht, b', bytes', hf', hb'', rfl, rfl,
-          ⟨P, B, cap, hb', hc, by omega, hcB, hB31, hO'⟩⟩⟩
+          ⟨P, B, cap, hb', hc, by omega, hcB, hB31, by omega, hO'⟩⟩⟩
 
 /-- A pass of `inflate_codes`' loop. -/
 theorem codes_step (cc : Codes st input data Pi Q lt dt Fr) (oq : Outq o pre s mx w)

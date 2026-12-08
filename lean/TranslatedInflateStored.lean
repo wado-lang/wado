@@ -133,7 +133,7 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
   rw [ByteArray.size_append, hsz] at hmx hM ⊢
   have hfit : Fits data p (b - b % 8) := ⟨hs31, by omega, by omega, by omega⟩
   have hH : ∀ mem, OutG base s pre S Fr bytes out mem → Holds Pi data 0 data.size mem :=
-    fun mem ⟨_, _, _, _, _, _, _, _, h, _⟩ => c.hFi mem h.2.2.2.1
+    fun mem ⟨_, _, _, _, _, _, _, _, _, h, _⟩ => c.hFi mem h.2.2.2.1
   simp only [«core:zlib/inflate_stored»]
   refine Reaches.bind_yields (drop_to_byte_boundary_yields st data pos b F _ ⟨hs31, ha, hw, hb64⟩) hH ?_
   rw [← hp]
@@ -158,7 +158,7 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
     ↓reduceIte]
   have hm0 : base + 8 * (M + 273) + 1024 < 2 ^ 32 := rm.hmem
   refine Reaches.bind (reserve_reaches o bytes base s L F pre S Fr out rm.hFr hpre (by omega) hF) ?_
-  rintro r mem ⟨bytes', P, B, cap, rfl, hb', hc, hroom, hcB, hB31, hO⟩
+  rintro r mem ⟨bytes', P, B, cap, rfl, hb', hc, hroom, hcB, hB31, hB4, hO⟩
   have hP : P + B < 2 ^ 32 := by
     obtain ⟨⟨-, -, -, -, -, hown, -, bs, bins, fr, k, hh, -⟩, -⟩ := hO
     exact (hown.bound hh).2
@@ -176,7 +176,7 @@ theorem stored_ok {st : TranslatedInflateBits.State} {input : Input} {o : «core
     (by omega) c.hPi (by omega)) ?_
   refine Reaches.of_runs (Runs.pure _ _ _) fun mem ⟨mem0, hm0, ht, hx⟩ => ⟨bytes', ?_, P, B, cap, hb', hc,
     by rw [ByteArray.size_append]; omega,
-    hcB, hB31, Outs.append (BlkFramed.mono (Around.framed rm.hFr hcB) hpre) hm0 (by rw [hsz]; exact ht) (by omega) (by rw [hsz]; exact hx)⟩
+    hcB, hB31, by rw [ByteArray.size_append, hsz]; omega, Outs.append (BlkFramed.mono (Around.framed rm.hFr hcB) hpre) hm0 (by rw [hsz]; exact ht) (by omega) (by rw [hsz]; exact hx)⟩
   simp only [seek, lsb, c.he, c.hm, Nat.add_assoc, Nat.add_zero, show (p + (32 + L * 8)) / 8 = p / 8 + (4 + L) by omega]
 
 /-- Where the spec fails, or its output passes `max`, the translation fails

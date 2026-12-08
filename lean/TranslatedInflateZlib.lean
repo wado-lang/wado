@@ -302,15 +302,15 @@ theorem drop_view_eq (v : «core:linear/ListView<u8>») (mem : Mem) (F : Nat) (h
 theorem OutG.mono {base base' s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr : Mem → Prop} {bytes : Arr}
     {out : ByteArray} {mem : Mem} (hb : base ≤ base') (h : OutG base s pre S Fr bytes out mem) :
     OutG base' s pre S Fr bytes out mem := by
-  obtain ⟨P, B, cap, h1, h2, h3, h4, h5, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
-  exact ⟨P, B, cap, h1, h2, h3, h4, h5, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k, hh, by omega, hk⟩, hH⟩
+  obtain ⟨P, B, cap, h1, h2, h3, h4, h5, h6, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
+  exact ⟨P, B, cap, h1, h2, h3, h4, h5, h6, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k, hh, by omega, hk⟩, hH⟩
 
 /-- The output's array and the heap around it read no cell. -/
 theorem OutG.recell {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {data : ByteArray} {P n : Nat}
     {bytes : Arr} {out : ByteArray} {mem : Mem} (h : OutG base s pre S (Holds P data 0 n) bytes out mem)
     (c : Array Int) : OutG base s pre S (Holds P data 0 n) bytes out { mem with cells := c } := by
-  obtain ⟨P, B, cap, h1, h2, h3, h4, h5, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
-  exact ⟨P, B, cap, h1, h2, h3, h4, h5, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k,
+  obtain ⟨P, B, cap, h1, h2, h3, h4, h5, h6, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
+  exact ⟨P, B, cap, h1, h2, h3, h4, h5, h6, ⟨hb1, hb2, hb3, hF, hp, hO, hS, bs, bins, fr, k,
     ⟨hh.core, hh.hoff, hh.hfr, hh.hsz, hh.hpage, hh.hwsz, hh.req, hh.live⟩, hfr, hk⟩, hH⟩
 
 abbrev ZRes := «core:prelude/option.wado/Result<i32,core:zlib/ZlibError>» × Output
@@ -443,7 +443,7 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
         have hi3 : Int32.ofNat t + 3 = Int32.ofNat (t + 3) := i32_add t 3
         have hi4 : Int32.ofNat t + 4 = Int32.ofNat (t + 4) := i32_add t 4
         simp (disch := omega) only [hsub, hi1, hi2, hi3, hi4, slice_at hr, pure_bind, be32]
-        obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, -, hhold⟩ := id hO2
+        obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, -, -, hhold⟩ := id hO2
         rw [TranslatedAllocator.bind_ok _ _ _ _ _ _ (lowered_eq bytes m F)]
         generalize hv : («core:linear/ListView<u8>».mk bytes.block.ptr bytes.len 0 ⟨m.cells.size⟩ (.Some bytes)
           false) = view
@@ -676,7 +676,7 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     · exact absurd hz (hRe _)
   have hp0 := hpos (by omega)
   have hO : OutG fr1 0 .empty [(p, data.size)] (Holds p data 0 data.size) (newOut (clampMax mx)).bytes .empty mem2 :=
-    ⟨0, 0, 0, rfl, rfl, Nat.le_refl _, Nat.le_refl _, by decide,
+    ⟨0, 0, 0, rfl, rfl, Nat.le_refl _, Nat.le_refl _, by decide, Nat.zero_le _,
       ⟨⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, hhold, ⟨by simp, by simp, fun k _ hk => absurd hk (by simp)⟩,
         Or.inr ⟨rfl, rfl⟩,
         fun x hx => by rw [List.mem_singleton.mp hx]; exact ⟨htch.2.2.1 ▸ hp0.1, hp0.2⟩,
@@ -695,7 +695,7 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
     simp only [pure_bind]
     obtain ⟨htn, hmore⟩ := hend out t hzt
     have := hpk out t hzt
-    obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, ⟨-, -, -, -, -, hoP, hS, bs3, bins3, fr3, -, hH3, -, -⟩, hhold3⟩ :=
+    obtain ⟨P, B, cap, hb1, hb2, hb3, hb4, hb5, -, ⟨-, -, -, -, -, hoP, hS, bs3, bins3, fr3, -, hH3, -, -⟩, hhold3⟩ :=
       hOG
     obtain ⟨hp3, hpP⟩ := hS (p, data.size) (List.mem_singleton_self _)
     have hdone : ∀ {σ : Type} (body : σ → M (Step σ)) (s : σ), Yields F (body s) (.done 0 s) →
@@ -745,7 +745,7 @@ theorem decompress_of (input : Bytes) (data : ByteArray) (hr : Rep input data) (
         exact ⟨_, rfl⟩
   · obtain ⟨hE, out, hOG⟩ := hpost
     dsimp only
-    obtain ⟨P, B, cap, hb1, -, -, -, -, ⟨-, -, -, -, -, hoP, hS, bs3, bins3, fr3, -, hH3, -, -⟩, -⟩ := hOG
+    obtain ⟨P, B, cap, hb1, -, -, -, -, -, ⟨-, -, -, -, -, hoP, hS, bs3, bins3, fr3, -, hH3, -, -⟩, -⟩ := hOG
     obtain ⟨hp3, hpP⟩ := hS (p, data.size) (List.mem_singleton_self _)
     obtain ⟨d2, d1⟩ := drops (.Err e : ListRes) mem3 F P B p data.size hH3 hoP (Or.inl hp3) (fun _ => hpP)
     refine exists_split (.Err e) (by rw [hb1]; close_drops d2 d1) ?_

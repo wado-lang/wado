@@ -247,15 +247,15 @@ theorem words_supported {Q : Nat} {f : Nat → Option Nat} {S : List (Nat × Nat
 theorem OutG.imp {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr Fr' : Mem → Prop} {bytes : Arr}
     {out : ByteArray} {mem : Mem} (h : OutG base s pre S Fr bytes out mem) (hF : Fr mem → Fr' mem) :
     OutG base s pre S Fr' bytes out mem := by
-  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, ⟨b1, b2, b3, hF0, hA⟩, hH⟩ := h
-  exact ⟨P, B, cap, e1, e2, e3, e4, e5, ⟨b1, b2, b3, hF hF0, hA⟩, hH⟩
+  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨b1, b2, b3, hF0, hA⟩, hH⟩ := h
+  exact ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨b1, b2, b3, hF hF0, hA⟩, hH⟩
 
 /-- A write within another block of `S` keeps the output. -/
 theorem OutG.touched {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr Fr' : Mem → Prop} {bytes : Arr}
     {out : ByteArray} {mem mem' : Mem} {a w q m : Nat} (hpre : pre.size ≤ s) (h : OutG base s pre S Fr bytes out mem)
     (ht : Touched a w mem mem') (hq : (q, m) ∈ S) (h1 : q ≤ a) (h2 : a + w ≤ q + m) (hF : Fr mem → Fr' mem') :
     OutG base s pre S Fr' bytes out mem' := by
-  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, ⟨b1, b2, b3, hF0, hpr, hown, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
+  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨b1, b2, b3, hF0, hpr, hown, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
   have ht' := ht
   obtain ⟨t1, t2, t3, t4, t5, tj⟩ := ht'
   obtain ⟨hqm, hqP⟩ := hS _ hq
@@ -263,7 +263,7 @@ theorem OutG.touched {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {F
     rcases hown with hPB | ⟨rfl, rfl⟩
     · have := hh.apart hqm hPB hqP; omega
     · omega
-  refine ⟨P, B, cap, e1, e2, e3, e4, e5, ⟨by omega, by omega, b3, hF hF0, hpr.touched ht (by omega), ?_,
+  refine ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨by omega, by omega, b3, hF hF0, hpr.touched ht (by omega), ?_,
     fun x hx => t3 ▸ hS x hx, bs, bins, fr, k, hh.touched ht hqm h1 h2, hfr, hk⟩, Holds.touched ht (by omega) hH⟩
   unfold Owns; rw [t3]; exact hown
 
@@ -273,14 +273,14 @@ theorem OutG.free {base s : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr :
     (hFr : Supported Fr S) (hqS : ∀ x ∈ S, x.1 ≠ q) (F : Nat) (os al : Int32) :
     ∃ mem', Builtin.realloc «core:allocator/freelist_realloc» (Int32.ofNat q) os al 0 mem F = .ok (0, mem') ∧
       OutG base s pre S Fr bytes out mem' := by
-  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, ⟨b1, b2, b3, hF0, hpr, hown, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
+  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨b1, b2, b3, hF0, hpr, hown, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
   obtain ⟨hqm, hqP⟩ := hS _ (List.mem_cons_self ..)
   obtain ⟨mem', bs', bins', hr, hh', hbl, hsz, -, -, -, hko⟩ := realloc_free_ok mem F q m hh hqm os al
   have hw := hh.hwsz
   have hw' := hh'.hwsz
   have hin : ∀ x ∈ mem.blocks, x.1 ≠ q → x ∈ mem'.blocks := fun x hx hne => by
     rw [hbl, List.mem_filter]; exact ⟨hx, by simpa using hne⟩
-  refine ⟨mem', hr, P, B, cap, e1, e2, e3, e4, e5, ⟨by omega, by omega, b3, hFr mem mem' hF0 (by omega)
+  refine ⟨mem', hr, P, B, cap, e1, e2, e3, e4, e5, e6, ⟨by omega, by omega, b3, hFr mem mem' hF0 (by omega)
     fun x hx j hj1 hj2 => hko x.1 x.2 (hS x (List.mem_cons_of_mem _ hx)).1 (hqS x hx) j hj1 hj2, ?_, ?_,
     fun x hx => ⟨hin x (hS x (List.mem_cons_of_mem _ hx)).1 (hqS x hx), (hS x (List.mem_cons_of_mem _ hx)).2⟩,
     bs', bins', fr, k, hh', hfr, hk⟩, ?_⟩
@@ -311,7 +311,7 @@ theorem OutG.new {base s B0 : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr
     ∃ mem' Q, «core:zlib/core:zlib/InflateState::new» next «end» mem F =
         .ok (TranslatedInflateNew.newState next «end» Q, mem') ∧
       (∀ x ∈ S, x.1 ≠ Q) ∧ OutG (base + wide 5800) s pre ((Q, 5800) :: S) Fr bytes out mem' := by
-  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, ⟨b1, b2, b3, hF0, hpr, hown, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
+  obtain ⟨P, B, cap, e1, e2, e3, e4, e5, e6, ⟨b1, b2, b3, hF0, hpr, hown, hS, bs, bins, fr, k, hh, hfr, hk⟩, hH⟩ := h
   rw [e1] at hB0
   have hBB : B = B0 := i32_ofNat_inj hB0 (by omega) (by
     have := hh.hsz; have := (Owns.bound hh hown).2; omega)
@@ -328,7 +328,7 @@ theorem OutG.new {base s B0 : Nat} {pre : ByteArray} {S : List (Nat × Nat)} {Fr
     have := hh.block hqm; have := hap q m hqm; omega
   have hw := hh.hwsz
   have hw' := hh'.hwsz
-  refine ⟨mem', Q, hn, fun x hx => hne x.1 x.2 (hS x hx).1, P, B, cap, e1, e2, e3, e4, e5,
+  refine ⟨mem', Q, hn, fun x hx => hne x.1 x.2 (hS x hx).1, P, B, cap, e1, e2, e3, e4, e5, e6,
     ⟨by omega, by omega, b3, hFr mem mem' hF0 hsz
       fun x hx j hj1 hj2 => hko x.1 x.2 (hS x hx).1 (hne x.1 x.2 (hS x hx).1) j hj1 hj2, ?_, ?_, ?_,
     bs', bins', fr', k, hh', by omega, hk⟩, ?_⟩
@@ -609,7 +609,7 @@ theorem tbl_of {Fr : Mem → Prop} {bytes : Arr} {out : ByteArray} {mem : Mem}
     (h : OutG base s pre (blks Pi mi Q) Fr bytes out mem) :
     Tbl Q 1450 (fun _ => none) (OutG base s pre (blks Pi mi Q) Fr bytes out) mem := by
   have h' := h
-  obtain ⟨P, B, cap, -, -, -, -, -, ⟨-, -, -, -, -, -, hS, bs, bins, fr, k, hh, -⟩, -⟩ := h'
+  obtain ⟨P, B, cap, -, -, -, -, -, -, ⟨-, -, -, -, -, -, hS, bs, bins, fr, k, hh, -⟩, -⟩ := h'
   have := hh.block (hS (Q, 5800) (by simp [blks])).1
   have := hh.hwsz
   exact ⟨by omega, by omega, by omega, fun _ _ e => absurd e (by simp), h⟩
@@ -619,7 +619,7 @@ theorem outG_framed {bytes : Arr} {out : ByteArray} (hpre : pre.size ≤ s) (hdi
     Framed Q 0 1450 (OutG base s pre (blks Pi mi Q) (Holds Pi data 0 data.size) bytes out) := by
   intro k v mem mem' _ hk hst h
   have h' := h
-  obtain ⟨P, B, cap, -, -, -, -, -, ⟨-, -, -, -, -, -, hS, bs, bins, fr, k', hh, -⟩, -⟩ := h'
+  obtain ⟨P, B, cap, -, -, -, -, -, -, ⟨-, -, -, -, -, -, hS, bs, bins, fr, k', hh, -⟩, -⟩ := h'
   have hap := hh.apart (hS (Pi, mi) (by simp [blks])).1 (hS (Q, 5800) (by simp [blks])).1 hPQ
   exact OutG.touched hpre h hst.touched (q := Q) (m := 5800) (by simp [blks]) (by omega) (by omega)
     fun hF => Holds.touched hst.touched (by omega) hF
@@ -774,7 +774,7 @@ theorem raw_step (L : Loop input data Pi mi Q o base s mx Lc w F pre) (R : Excep
   obtain ⟨st, pos, b, out, bytes, rfl, hB, hf, hb, hs, ht, hO, hR, hn⟩ := hA
   revert mem
   have hH : ∀ mem, OutG base s pre (blks Pi mi Q) (Holds Pi data 0 data.size) bytes out mem →
-      Holds Pi data 0 data.size mem := fun mem ⟨_, _, _, _, _, _, _, _, h, _⟩ => h.2.2.2.1
+      Holds Pi data 0 data.size mem := fun mem ⟨_, _, _, _, _, _, _, _, _, h, _⟩ => h.2.2.2.1
   simp only [rawBody]
   refine Reaches.bind_yields (need_bits_checked_yields st data input Pi pos b 3 F L.hpi hf hB.he (by decide)
     (by have := L.hFd; omega)) hH ?_
