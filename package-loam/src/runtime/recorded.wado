@@ -1569,8 +1569,8 @@ impl<affine G: Backend> Running<G> {
 
     /// Runs `stages` as `ran` does, and after each hands `g` the values no
     /// later stage and none of `results` reads, to give up what they hold but
-    /// what a value still read or the pass's arguments hold. A backend keeps
-    /// the weights past every pass, so none of them is a pass's to give up.
+    /// what a later read can reach: a value still read, the pass's arguments,
+    /// or the weights, which a host step may set to a value the pass made.
     fn ran_releasing(
         &mut self,
         g: &mut G,
@@ -1605,6 +1605,7 @@ impl<affine G: Backend> Running<G> {
                 self.values.remove(id);
             }
             let mut live = self.given;
+            live.extend(weights);
             for let [_, value] of self.values.entries() {
                 live.push(*value);
             }
