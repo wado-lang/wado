@@ -150,16 +150,16 @@ pub struct GeneratorSpec {
     pub version: Option<String>,
     /// Inline registry URL (`generator.registry`); single-file only.
     pub registry: Option<String>,
+    /// The lock id of the generator the host resolved this clause to, through
+    /// the manifest of the package writing it; the host runs that pin and reads
+    /// no manifest again.
+    pub pin: Option<String>,
 }
 
 impl From<&str> for GeneratorSpec {
     /// A plain specifier with no inline source (the common case).
     fn from(spec: &str) -> Self {
-        Self {
-            spec: spec.to_string(),
-            version: None,
-            registry: None,
-        }
+        spec.to_string().into()
     }
 }
 
@@ -169,6 +169,7 @@ impl From<String> for GeneratorSpec {
             spec,
             version: None,
             registry: None,
+            pin: None,
         }
     }
 }
@@ -180,7 +181,7 @@ impl GeneratorSpec {
     /// a different inline source resolve to distinct generators.
     #[must_use]
     pub fn identity(&self) -> String {
-        match (&self.version, &self.registry) {
+        let source = match (&self.version, &self.registry) {
             (None, None) => self.spec.clone(),
             (v, r) => format!(
                 "{}|{}|{}",
@@ -188,6 +189,10 @@ impl GeneratorSpec {
                 v.as_deref().unwrap_or(""),
                 r.as_deref().unwrap_or(""),
             ),
+        };
+        match &self.pin {
+            Some(pin) => format!("{source}|{pin}"),
+            None => source,
         }
     }
 }

@@ -11,19 +11,23 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
+use wado_host::sync::joined;
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, keyed_lib_entry, resolve_member_manifest, slash_separated,
 };
 use wado_lsp::host::physical;
-use wado_manifest::{DependencySource, GitTagInfo, MANIFEST_FILENAME, Manifest, ProviderError};
+use wado_manifest::{
+    DependencySource, GitTagInfo, LockedPackage, MANIFEST_FILENAME, Manifest, ProviderError,
+};
 
 use crate::cache::{hold, root};
 use crate::discover::checkout_root;
+use crate::graph_access::{network_may_be_reached, provider_may_reach};
 use crate::registry::parse_version_tag;
 
 /// List a repository's semver tags via `git ls-remote --tags`.
 pub fn list_tags(url: &str) -> Result<Vec<GitTagInfo>, ProviderError> {
-    let out = run_git(None, &["ls-remote", "--tags", url])?;
+    let out = run_git_remote(url, None, &["ls-remote", "--tags", url])?;
     // Prefer an annotated tag's peeled (`^{}`) commit over the tag object.
     let mut by_name: BTreeMap<String, String> = BTreeMap::new();
     for line in out.lines() {
@@ -49,20 +53,47 @@ pub fn list_tags(url: &str) -> Result<Vec<GitTagInfo>, ProviderError> {
         .collect())
 }
 
-/// Resolve a named ref (branch/tag) to a full commit SHA via `git ls-remote`. A
-/// ref that is itself a commit SHA resolves to itself.
+/// Resolve `git_ref` to the full commit SHA it names: a commit spelled in full
+/// names itself, a branch or tag the commit `git ls-remote` answers, and an
+/// abbreviated commit the one commit of the clone it begins.
 pub fn resolve_ref(url: &str, git_ref: &str) -> Result<String, ProviderError> {
-    let out = run_git(None, &["ls-remote", url, git_ref])?;
+    if is_full_sha(git_ref) {
+        return Ok(git_ref.to_ascii_lowercase());
+    }
+    // Offline, an abbreviated commit is what the clone holds; online, a
+    // branch or tag of that name comes first, as git takes it.
+    if is_hex_sha(git_ref) && provider_may_reach(url).is_err() {
+        return expand_commit(url, git_ref);
+    }
+    let out = run_git_remote(url, None, &["ls-remote", url, git_ref])?;
     if let Some((sha, _)) = out.lines().next().and_then(|l| l.split_once('\t')) {
         return Ok(sha.to_string());
     }
     if is_hex_sha(git_ref) {
-        return Ok(git_ref.to_string());
+        return expand_commit(url, git_ref);
     }
     Err(ProviderError::NotFound {
         source: format!("{url}#{git_ref}"),
         message: "git ref not found".to_string(),
     })
+}
+
+/// The commit of the clone of `url` that `abbreviated` begins, fetching its
+/// branches and tags where the clone has no such commit yet.
+fn expand_commit(url: &str, abbreviated: &str) -> Result<String, ProviderError> {
+    let (repo, _lock) = held_clone(url)?;
+    let commit = format!("{abbreviated}^{{commit}}");
+    let parse = || run_git(Some(&repo), &["rev-parse", "--verify", "--quiet", &commit]);
+    let full = if let Ok(full) = parse() {
+        full
+    } else {
+        run_git_remote(url, Some(&repo), &["fetch", "--tags", "--force", "origin"])?;
+        parse().map_err(|_| ProviderError::NotFound {
+            source: format!("{url}#{abbreviated}"),
+            message: "no commit of the repository begins so".to_string(),
+        })?
+    };
+    Ok(full.trim().to_string())
 }
 
 /// Read a git package's manifest at `sha` without a checkout: ensure the clone
@@ -72,12 +103,19 @@ pub fn fetch_manifest(
     sha: &str,
     directory: Option<&str>,
 ) -> Result<Manifest, ProviderError> {
-    let repo_rel = repo_relative(url)?;
-    let repo = wado_root()?.join(&repo_rel);
-    let _lock = lock_repo(&repo_rel)?;
-    ensure_repo(url, &repo)?;
+    let (repo, _lock) = held_clone(url)?;
     ensure_commit(url, &repo, sha)?;
     manifest_at(&repo, url, sha, directory)
+}
+
+/// The clone of `url`, made where there is none, and the hold on it against
+/// every other run, released where the file drops.
+fn held_clone(url: &str) -> Result<(PathBuf, fs::File), ProviderError> {
+    let repo_rel = repo_relative(url)?;
+    let repo = wado_root()?.join(&repo_rel);
+    let held = lock_repo(&repo_rel)?;
+    ensure_repo(url, &repo)?;
+    Ok((repo, held))
 }
 
 /// The manifest of the package in `directory` of the clone `repo` at `sha`,
@@ -204,6 +242,28 @@ fn check_out(url: &str, version: &str, sha: &str) -> Result<Checkout, ProviderEr
         }
     }
     Ok(checkout)
+}
+
+/// [`materialize_package`] the git package `pin` pins, on a blocking thread,
+/// answering the package's directory in its worktree.
+///
+/// # Errors
+///
+/// As [`materialize_package`].
+pub async fn materialize_pinned(pin: &LockedPackage) -> Result<PathBuf, ProviderError> {
+    let git = pin.git().expect("a git package's pin").clone();
+    let version = pin.version.clone();
+    joined(
+        tokio::task::spawn_blocking(move || {
+            let worktree =
+                materialize_package(&git.url, &version, &git.commit, git.directory.as_deref())?;
+            Ok(match &git.directory {
+                Some(directory) => worktree.join(directory),
+                None => worktree,
+            })
+        })
+        .await,
+    )
 }
 
 /// [`check_out`], then check out the submodules the package in `directory`
@@ -414,7 +474,20 @@ fn check_out_if_submodule(dir: &Path) -> Result<(), ProviderError> {
 /// and the package's missing marker brings the walk back to finish it.
 fn submodule_update(cwd: &Path, args: &[&str]) -> Result<String, ProviderError> {
     let init = ["-c", LONG_PATHS, "submodule", "update", "--init", "--force"];
-    run_git(Some(cwd), &[&init[..], args].concat())
+    let remote = format!("a submodule of {}", cwd.display());
+    let Err(offline) = network_may_be_reached(&remote) else {
+        return run_git(Some(cwd), &[&init[..], args].concat());
+    };
+    // What the clone holds checks out with no remote: git is let reach none,
+    // and fails only where it would.
+    let local: Vec<&str> = init
+        .into_iter()
+        .chain(["--no-fetch"])
+        .chain(args.iter().copied())
+        .collect();
+    run_git_unreaching(Some(cwd), &local).map_err(|e| ProviderError::Offline {
+        message: format!("{offline}: {e}"),
+    })
 }
 
 /// Rebuild the worktree from scratch at `sha`: clear any partial leftover and
@@ -466,7 +539,7 @@ fn ensure_repo(url: &str, repo: &Path) -> Result<(), ProviderError> {
     if let Some(parent) = repo.parent() {
         fs::create_dir_all(parent).map_err(|e| io_err(parent, &e))?;
     }
-    run_git(None, &["clone", url, &repo.to_string_lossy()])?;
+    run_git_remote(url, None, &["clone", url, &repo.to_string_lossy()])?;
     let exclude = repo.join(".git").join("info").join("exclude");
     if let Ok(text) = fs::read_to_string(&exclude)
         && !text.lines().any(|l| l.trim() == ".worktrees/")
@@ -483,6 +556,7 @@ fn ensure_commit(url: &str, repo: &Path, sha: &str) -> Result<(), ProviderError>
     if commit_present(repo, sha) {
         return Ok(());
     }
+    provider_may_reach(url)?;
     if run_git(Some(repo), &["fetch", "--depth", "1", "origin", sha]).is_ok()
         && commit_present(repo, sha)
     {
@@ -594,10 +668,36 @@ pub(crate) fn ignores(path: &Path) -> Result<bool, String> {
     }
 }
 
+/// [`run_git`] for a command that reaches `remote` over the network.
+fn run_git_remote(
+    remote: &str,
+    cwd: Option<&Path>,
+    args: &[&str],
+) -> Result<String, ProviderError> {
+    provider_may_reach(remote)?;
+    run_git(cwd, args)
+}
+
 /// Run `git`, returning stdout on success. A missing `git` binary or a non-zero
 /// exit becomes a descriptive [`ProviderError`].
 fn run_git(cwd: Option<&Path>, args: &[&str]) -> Result<String, ProviderError> {
+    run_command(command(), cwd, args)
+}
+
+/// [`run_git`] with every transport refused, a local one included, whatever
+/// the user's configuration allows: `GIT_ALLOW_PROTOCOL` overrides each
+/// `protocol.<name>.allow`, which itself overrides `protocol.allow`.
+fn run_git_unreaching(cwd: Option<&Path>, args: &[&str]) -> Result<String, ProviderError> {
     let mut cmd = command();
+    cmd.env("GIT_ALLOW_PROTOCOL", "");
+    run_command(cmd, cwd, args)
+}
+
+fn run_command(
+    mut cmd: Command,
+    cwd: Option<&Path>,
+    args: &[&str],
+) -> Result<String, ProviderError> {
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
@@ -665,6 +765,11 @@ fn is_hex_sha(s: &str) -> bool {
     s.len() >= 4 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// A commit of SHA-1 or SHA-256, spelled in full.
+fn is_full_sha(s: &str) -> bool {
+    matches!(s.len(), 40 | 64) && is_hex_sha(s)
+}
+
 /// Hold one repository against every other mutation of it until the returned
 /// file drops.
 fn lock_repo(repo_rel: &str) -> Result<fs::File, ProviderError> {
@@ -728,6 +833,13 @@ mod tests {
         assert_eq!(resolve_ref(&url, "v1.0.0").unwrap(), sha_10);
     }
 
+    // A commit spelled in full names itself: no repository is asked.
+    #[test]
+    fn a_full_commit_resolves_without_the_repository() {
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(resolve_ref("file:///nowhere/at/all", sha).unwrap(), sha);
+    }
+
     #[test]
     fn fetches_manifest_and_materializes_a_worktree() {
         let tmp = tempfile::tempdir().unwrap();
@@ -754,6 +866,11 @@ mod tests {
 
         let manifest = fetch_manifest(&url, &sha, None).unwrap();
         assert_eq!(manifest.package.unwrap().version, "0.3.0");
+        assert_eq!(
+            resolve_ref(&url, &sha[..7]).unwrap(),
+            sha,
+            "an abbreviated commit resolves to the commit in full"
+        );
 
         let worktree = materialize_package(&url, "0.3.0", &sha, None).unwrap();
         assert!(worktree.join("src/lib.wado").is_file());

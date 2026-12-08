@@ -17,7 +17,7 @@ use crate::hashmap;
 use crate::kiln::InvocationIndex;
 use crate::loader::{resolve_use_decl_source, wasm_asset_kind_from_attrs};
 use crate::logger::{Bail, Logger};
-use crate::module_path::validate_module_path;
+use crate::module_path::{names_package, validate_module_path};
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId};
 use crate::name::{interface_basename, mangle_local_method, namespace_member_alias};
 use crate::path::is_cwd_relative;
@@ -39,6 +39,14 @@ use std::rc::Rc;
 /// (`with { type: "wat" | "wasm" }`).
 fn is_wasm_asset_use_decl(use_decl: &UseDecl) -> bool {
     wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()).is_some()
+}
+
+/// `true` when `source`, imported by `from` with `attrs`, may be pinned by an
+/// `integrity`: a remote file, or a package with no `git` source, which a
+/// registry may serve.
+fn takes_integrity(source: &str, from: &ModuleSource, attrs: &ImportAttributes) -> bool {
+    let remote = is_remote(source) || (from.is_remote() && is_cwd_relative(source));
+    remote || (names_package(source) && attrs.git().is_none())
 }
 
 /// Every item, type or effect parameter, and enum, variant or flags member `module`
@@ -1140,11 +1148,11 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                      another type is a generator's to read"
                         .to_string()
                 } else if key == ImportAttributes::INTEGRITY
-                    && !is_remote(source)
-                    && !(module_source.is_remote() && is_cwd_relative(source))
+                    && !takes_integrity(source, module_source, attrs)
                 {
                     format!(
-                        "import attribute `integrity` pins a remote file, and `{source}` is not one"
+                        "import attribute `integrity` pins a remote file or a registry package, \
+                         and `{source}` is neither"
                     )
                 } else {
                     continue;

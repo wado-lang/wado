@@ -37,10 +37,10 @@ use wado_compiler::hashmap::{IndexMap, IndexSet};
 #[cfg(test)]
 use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
-    FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation, InvocationIndex,
-    InvocationPath, OptionsAnchor, OptionsDescriptor, Plan, PlanError, collect_inline_invocations,
-    content_hash, file_hash, generator_identity, harvest_module_graph, has_generated_marker,
-    hex_digest, located_apart_message, parse_header, validate_options,
+    DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation,
+    InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
+    collect_inline_invocations, content_hash, file_hash, generator_identity, harvest_module_graph,
+    has_generated_marker, hex_digest, located_apart_message, parse_header, validate_options,
 };
 use wado_compiler::path::normalize;
 use wado_compiler::remote::{Integrity, is_remote};
@@ -469,10 +469,6 @@ pub async fn cache_matches<H: CompilerHost>(
     {
         return CacheCheck::Miss;
     }
-    // Generator source closure must match. An empty `current` means the
-    // provider could not compute one (e.g. spec-form generators in v1);
-    // we only treat this as a match against an equally-empty record so
-    // hashed metadata never silently downgrades to "always hit".
     if metadata.generator_source_hash != current_generator_source_hash {
         return CacheCheck::Miss;
     }
@@ -777,15 +773,26 @@ pub struct ResolvedGenerator {
     /// `None` without an `export struct Options` or, prebuilt, without WIT to read
     /// it from; [`typed_encode_options`] then encodes the provisional TOML.
     pub descriptor: Option<OptionsDescriptor>,
-    /// Hex SHA-256 of the generator's transitive `.wado` closure. The
-    /// empty string is a valid value (providers that can't compute
-    /// one) and is recorded verbatim — so two such generators never
-    /// share a kiln-output cache entry by accident.
+    /// The generator's identity, under which the outputs it generated are
+    /// cached: a hex SHA-256 of what it was compiled from, or of a prebuilt
+    /// component's bytes ([`Self::new`]).
     pub source_hash: String,
 }
 
+impl ResolvedGenerator {
+    #[must_use]
+    pub fn new(wasm: Vec<u8>, descriptor: Option<OptionsDescriptor>) -> Self {
+        let source_hash = hex_digest(&content_hash(&wasm));
+        Self {
+            wasm,
+            descriptor,
+            source_hash,
+        }
+    }
+}
+
 /// Resolves a generator module to its artifacts (component wasm,
-/// typed options descriptor, source-closure hash).
+/// typed options descriptor, identity).
 ///
 /// The trait is deliberately a single method: [`run_pipeline`] calls
 /// it once per unique module up-front (see [`resolve_modules`]) and
@@ -1001,7 +1008,29 @@ pub struct Harvested {
     /// Harvest key → the `wado.toml` of the package the module belongs to,
     /// where that is not the entry's ([`wado_compiler::kiln::Harvest::packages`]).
     pub packages: IndexMap<String, Option<String>>,
+    /// Each `use` of a reached module that may give a package's source inline
+    /// ([`wado_compiler::kiln::Harvest::package_uses`]).
+    pub package_uses: Vec<PackageUse>,
+    /// The entry's directory, which the loader identity of every other module
+    /// is relative to.
+    pub entry_dir: PathBuf,
     pub diagnostics: Vec<Diagnostic>,
+}
+
+impl Harvested {
+    /// The directory of `module`.
+    #[must_use]
+    pub fn module_dir(&self, module: &DeclaringModule) -> PathBuf {
+        match module {
+            DeclaringModule::Entry => self.entry_dir.clone(),
+            DeclaringModule::Reached(identity) => self
+                .entry_dir
+                .join(identity)
+                .parent()
+                .expect("a module names a file")
+                .to_path_buf(),
+        }
+    }
 }
 
 /// The inline invocations declared by `entry_source`, the text of `entry_file`
@@ -1084,6 +1113,8 @@ pub async fn harvest_invocations(
         invocations,
         identities: harvest.identities,
         packages: harvest.packages,
+        package_uses: harvest.package_uses,
+        entry_dir,
         diagnostics,
     }
 }
@@ -1677,6 +1708,10 @@ mod tests {
                 unreachable!("no module lies in a package: {root}")
             }
 
+            fn unpackaged_index(&self) -> DependencyIndex {
+                unreachable!("the entry lies in no package")
+            }
+
             async fn run_generator(
                 &self,
                 _wasm: &[u8],
@@ -1999,6 +2034,10 @@ mod tests {
                 unreachable!("no module lies in a package: {root}")
             }
 
+            fn unpackaged_index(&self) -> DependencyIndex {
+                unreachable!("the entry lies in no package")
+            }
+
             async fn probe_generator(
                 &self,
                 _wasm: &[u8],
@@ -2105,6 +2144,10 @@ mod tests {
             fn package_index(&self, root: &str) -> DependencyIndex {
                 unreachable!("no module lies in a package: {root}")
             }
+
+            fn unpackaged_index(&self) -> DependencyIndex {
+                unreachable!("the entry lies in no package")
+            }
         }
 
         fn runtime() -> tokio::runtime::Runtime {
@@ -2164,6 +2207,9 @@ mod tests {
                 }
                 fn package_index(&self, root: &str) -> DependencyIndex {
                     unreachable!("no module lies in a package: {root}")
+                }
+                fn unpackaged_index(&self) -> DependencyIndex {
+                    unreachable!("the entry lies in no package")
                 }
                 async fn run_generator(
                     &self,

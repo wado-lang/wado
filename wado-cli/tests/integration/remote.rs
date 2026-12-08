@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use predicates::prelude::*;
 use wado_compiler::remote::Integrity;
 
-use crate::common::wado_in;
+use crate::common::{wado_in, write_app, write_package as write_named_package};
 
 /// One request the server answered: its path, its `Range` header, and, once
 /// the answer is written or the client hung up, whether all of it went out.
@@ -276,6 +276,143 @@ fn the_lock_pins_a_remote_module_on_its_first_read() {
         .stdout("remote\n");
 }
 
+/// Offline, `wado update` cannot read a remote file afresh, so it keeps the pin
+/// and a frozen build reads it from the cache still.
+#[test]
+fn an_offline_update_keeps_a_remote_pin() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(project.path(), &main_using(&server.url("util.wado"), ""));
+    let run = |flags: &[&str]| {
+        wado(project.path(), wado_root.path())
+            .arg("run")
+            .args(flags)
+            .arg("src/main.wado")
+            .assert()
+            .success()
+            .stdout("remote!\n");
+    };
+    run(&["--no-cache"]);
+
+    wado(project.path(), wado_root.path())
+        .args(["update", "--offline"])
+        .assert()
+        .success();
+    let lock = std::fs::read_to_string(project.path().join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
+    run(&["--frozen", "--no-cache"]);
+}
+
+/// `wado fetch` reads each remote file the lock pins into the cache, so a
+/// frozen build finds it there.
+#[test]
+fn a_fetch_reads_what_the_lock_pins_remotely() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let project = tempfile::tempdir().unwrap();
+    write_package(project.path(), &main_using(&server.url("util.wado"), ""));
+    wado(project.path(), tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success();
+
+    let cold_root = tempfile::tempdir().unwrap();
+    wado(project.path(), cold_root.path())
+        .arg("fetch")
+        .assert()
+        .success();
+    wado(project.path(), cold_root.path())
+        .args(["run", "--frozen", "--no-cache", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("remote!\n");
+}
+
+/// A generator compiled from a git checkout reads a URL under the consumer's
+/// lock, as it reads every package: the pin is the consumer's, and none goes
+/// into the checkout.
+#[test]
+fn a_git_generator_s_remote_import_is_pinned_by_the_consumer_s_lock() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    let generator = root.path().join("gen");
+    write_named_package(
+        &generator,
+        "gen",
+        "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n",
+        "generator.wado",
+        &format!(
+            r#"use {{ Request, Response, OutputFile, Error }} from "core:kiln";
+use {{ exclaim }} from "{}";
+
+export fn generate(req: Request) -> Result<Response, Error> {{
+    return Result::Ok(Response {{
+        files: [OutputFile {{
+            path: "greeting.wado",
+            content: `${{req.origin().header()}}pub fn greeting() -> String {{ return "${{exclaim("hi")}}"; }}`,
+            is_entry: true,
+        }}],
+    }});
+}}
+"#,
+            server.url("util.wado")
+        ),
+    );
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["add", "-A"],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "-m",
+            "gen",
+        ],
+    ] {
+        assert!(
+            std::process::Command::new("git")
+                .args(args)
+                .current_dir(&generator)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    let app = root.path().join("app");
+    write_app(
+        &app,
+        &format!(
+            "[build-dependencies]\n\"lib:gen\" = {{ git = \"file://{}\", ref = \"main\" }}\n",
+            generator.display()
+        ),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { greeting } from \"./schema.idl\" with { generator: { module: \"lib:gen\" } };\n\
+         export fn run() with Stdout { println(greeting()); }\n",
+    );
+    std::fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+
+    wado(&app, wado_root.path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("hi!\n");
+    let lock = std::fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
+}
+
 /// A pass is keyed by the lock its compile wrote, which is the lock the next
 /// run reads, so that run reuses it, and one without the lock compiles again
 /// to pin the module afresh.
@@ -356,6 +493,83 @@ fn the_lock_pins_a_remote_module_s_include() {
         lock.contains(&format!("url = \"{}\"", server.url("mark.txt"))),
         "{lock}"
     );
+}
+
+/// `wado update` reads what the compiler loads, a remote Wasm asset and a
+/// remote module's include, so a frozen build finds each pinned.
+#[test]
+fn an_update_pins_what_only_the_compiler_reads() {
+    const SEVEN: &str = "(module (func (export \"seven\") (result i32) i32.const 7))";
+    let server = Server::start();
+    server.serve(
+        "note.wado",
+        b"pub fn exclaim(s: String) -> String { return `${s}${#include_str(\"./mark.txt\")}`; }\n",
+    );
+    server.serve("mark.txt", b"?");
+    server.serve("seven.wat", SEVEN.as_bytes());
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(
+        project.path(),
+        &format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ exclaim }} from \"{}\";\n\
+             use {{ seven }} from \"{}\" with {{ type: \"wat\" }};\n\n\
+             export fn run() with Stdout {{\n    println(exclaim(`${{seven()}}`));\n}}\n",
+            server.url("note.wado"),
+            server.url("seven.wat"),
+        ),
+    );
+
+    wado(project.path(), wado_root.path())
+        .arg("update")
+        .assert()
+        .success();
+    let lock = std::fs::read_to_string(project.path().join("wado.lock")).unwrap();
+    for file in ["note.wado", "mark.txt", "seven.wat"] {
+        assert!(
+            lock.contains(&format!("url = \"{}\"", server.url(file))),
+            "{file}: {lock}"
+        );
+    }
+    wado(project.path(), wado_root.path())
+        .args(["run", "--frozen", "--no-cache", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("7?\n");
+}
+
+/// `wado update` fails where a build of an entry would.
+#[test]
+fn an_update_fails_where_a_build_would() {
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(
+        project.path(),
+        "export fn run() {\n    let x: i32 = \"not a number\";\n}\n",
+    );
+    wado(project.path(), wado_root.path())
+        .arg("update")
+        .assert()
+        .failure();
+}
+
+/// A `#![TODO]` module failing to compile is what `wado test` expects of it,
+/// so `wado update` does not fail on it.
+#[test]
+fn an_update_takes_a_todo_module_failing_to_compile() {
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(project.path(), "export fn run() {}\n");
+    std::fs::write(
+        project.path().join("src/pending_test.wado"),
+        "#![TODO]\n\ntest { let x: i32 = \"not yet\"; }\n",
+    )
+    .unwrap();
+    wado(project.path(), wado_root.path())
+        .arg("update")
+        .assert()
+        .success();
 }
 
 /// A pin written anywhere holds every `use` of the URL, whichever the loader

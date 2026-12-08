@@ -19,6 +19,7 @@ use crate::compile::{
 };
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
+use crate::knobs::{GraphKnobOpt, GraphKnobs};
 use crate::manifest::{self, EntryPointKind};
 use wado_compiler::world_registry::WorldSurface;
 
@@ -30,6 +31,7 @@ pub struct WitOptions {
     pub world: Option<String>,
     pub lib: bool,
     pub output: Option<String>,
+    pub graph: GraphKnobs,
 }
 
 #[derive(Clone, Copy)]
@@ -82,7 +84,15 @@ fn format_usage() -> String {
     writeln!(buf, "Usage: wado wit [options] [file.wado | dir]").unwrap();
     writeln!(buf).unwrap();
     writeln!(buf, "Options:").unwrap();
-    write!(buf, "{}", args::format_opts_help(Opt::ALL, |o| o.spec())).unwrap();
+    write!(
+        buf,
+        "{}",
+        args::OptsHelp::default()
+            .add(Opt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
+            .render()
+    )
+    .unwrap();
     buf
 }
 
@@ -93,9 +103,12 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<WitOptions, CliExit> {
     let mut world: Option<String> = None;
     let mut lib = false;
     let mut output: Option<String> = None;
+    let mut graph = GraphKnobs::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
-        if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
+        if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
+        } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
             match opt {
                 Opt::Scope => {
                     let value = args::require_string(&mut parser)?;
@@ -140,6 +153,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<WitOptions, CliExit> {
         world,
         lib,
         output,
+        graph,
     })
 }
 
@@ -180,7 +194,7 @@ async fn world_snapshot_and_surface(
 
     let manifest_pair = load_nearest_manifest(path, &Disk).map_err(CliExit::error)?;
     let interface_name = default_interface_name(&input, manifest_pair.as_ref());
-    let host = analysis_host(&base_path, manifest_pair.as_ref(), &source).await?;
+    let host = analysis_host(&base_path, manifest_pair.as_ref()).await?;
     let invocations = run_generators(path, &host, manifest_pair).await?;
 
     let world_fq = world.clone().unwrap_or_else(|| DEFAULT_WORLD.to_string());
@@ -202,13 +216,11 @@ async fn world_snapshot_and_surface(
 async fn analysis_host(
     base_path: &Path,
     project: Option<&manifest::ProjectManifest>,
-    source: &str,
 ) -> Result<FilesystemCompilerHost, CliExit> {
     attach_manifest_and_component_deps(
         FilesystemCompilerHost::new(base_path.to_path_buf()),
         project,
         base_path,
-        &[source],
         Acquisition::Build,
     )
     .await
@@ -243,7 +255,7 @@ async fn lib_snapshot_and_surface(
         .map(Path::to_path_buf)
         .unwrap_or_default();
 
-    let host = analysis_host(&base_path, Some(&project), &source).await?;
+    let host = analysis_host(&base_path, Some(&project)).await?;
     let invocations = run_generators(&target.entry, &host, Some(project)).await?;
 
     let contract = wit_emit::wit_contract(None, Some(&target.interface_fq), None);

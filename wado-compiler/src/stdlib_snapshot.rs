@@ -467,6 +467,10 @@ impl CompilerHost for SnapshotHost {
         unreachable!("no module lies in a package, so none is asked for: {root}")
     }
 
+    fn unpackaged_index(&self) -> DependencyIndex {
+        unreachable!("no module lies in a package, so all share the entry's scope")
+    }
+
     async fn run_generator(
         &self,
         _component_wasm: &[u8],

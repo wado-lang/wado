@@ -10,11 +10,13 @@ use crate::kiln::inline::{ExportedInput, InvocationIndex};
 use crate::module_path::{
     canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
 };
-use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageHost};
+use crate::module_source::{
+    ModuleSource, ModuleSourceInterner, PackageHost, PackageId, is_bundled_specifier,
+};
 use crate::name::packaged_module_name;
 use crate::parse;
 use crate::path::{is_absolute, is_cwd_relative, normalize};
-use crate::remote::{Integrity, next_in_pin_order, pin_of};
+use crate::remote::{Integrity, is_remote, next_in_pin_order, pin_of};
 
 /// Every module the walk reached, keyed by the path it was reached through.
 pub struct Harvest {
@@ -26,9 +28,80 @@ pub struct Harvest {
     /// Module path → the `wado.toml` of the package it belongs to, `None` for
     /// a module in no package. A module of the walk's own package is absent.
     pub packages: IndexMap<String, Option<String>>,
+    /// Each `use` of a reached module that names a package and may write an
+    /// inline source for it.
+    pub package_uses: Vec<PackageUse>,
     /// Module path → the module the loader resolves it as.
     sources: IndexMap<String, ModuleSource>,
     interner: ModuleSourceInterner,
+}
+
+/// A `use` naming a package, which may write an inline source for it.
+#[derive(Debug, Clone)]
+pub struct PackageUse {
+    /// The index the import resolves against.
+    pub site: PackageUseSite,
+    /// The module writing it, whose directory an inline `path` is relative to.
+    pub module: DeclaringModule,
+    pub use_decl: UseDecl,
+}
+
+/// The module a [`PackageUse`] is written in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeclaringModule {
+    /// The entry, named as the command line names it: no spelling of another
+    /// module's identity can stand for it, since the two have different bases.
+    Entry,
+    /// Another module, by its loader identity.
+    Reached(String),
+}
+
+/// The dependency index a module's package import resolves against, which an
+/// inline source the import writes joins.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum PackageUseSite {
+    /// The entry's package, or the entry in no package.
+    Root,
+    /// Another package, by the path of its `wado.toml`.
+    Manifest(String),
+    /// A dependency that is a single file, by its entry module as the
+    /// dependency index keys it.
+    Lib(String),
+    /// The modules in no package that a packaged entry reaches, which share
+    /// one scope.
+    Unpackaged,
+}
+
+impl PackageUseSite {
+    /// Where `module` resolves a package import, or `None` for a module of a
+    /// package whose manifest does not parse, which its index reports.
+    fn of(module: &ModuleSource, interner: &ModuleSourceInterner) -> Option<Self> {
+        let manifest = || {
+            interner
+                .dependency_manifest(module)
+                .map(|m| Self::Manifest(m.path.clone()))
+        };
+        match module.package_id() {
+            PackageId::Root | PackageId::Core | PackageId::Binding(_) | PackageId::Remote(_) => {
+                Some(Self::Root)
+            }
+            PackageId::Dependency(lib) => {
+                Some(manifest().unwrap_or_else(|| Self::Lib(lib.to_string())))
+            }
+            PackageId::Path(_) => manifest(),
+            PackageId::Unpackaged => Some(Self::Unpackaged),
+        }
+    }
+}
+
+/// Whether `use_decl` may give a dependency's source inline: it names neither a
+/// path nor a bundled module, with a `with` clause or a `@version`. A git
+/// source may name the dependency by a bare name.
+fn may_name_inline_source(use_decl: &UseDecl) -> bool {
+    let import = use_decl.source.as_str();
+    let names_dependency =
+        !is_cwd_relative(import) && !is_remote(import) && !is_bundled_specifier(import);
+    names_dependency && (use_decl.attributes.is_some() || import.contains('@'))
 }
 
 impl Harvest {
@@ -98,6 +171,7 @@ where
     let mut modules = IndexMap::<String, Module>::default();
     let mut identities = IndexMap::<String, String>::default();
     let mut packages = IndexMap::<String, Option<String>>::default();
+    let mut package_uses = Vec::new();
 
     let mut interner = ModuleSourceInterner::new();
     interner.set_dependencies(dependencies.clone());
@@ -137,7 +211,29 @@ where
             parsed.ast
         };
 
+        let site = PackageUseSite::of(&source, &interner);
         for use_decl in wado_source_imports(&ast) {
+            if let Some(site) = &site
+                && may_name_inline_source(use_decl)
+            {
+                package_uses.push(PackageUse {
+                    site: site.clone(),
+                    module: match source {
+                        ModuleSource::EntryPoint { .. } => DeclaringModule::Entry,
+                        ModuleSource::Local { .. }
+                        | ModuleSource::Dependency { .. }
+                        | ModuleSource::Remote { .. }
+                        | ModuleSource::Redirected { .. }
+                        | ModuleSource::Core { .. }
+                        | ModuleSource::Binding { .. }
+                        | ModuleSource::Wasm { .. }
+                        | ModuleSource::Effect(_) => {
+                            DeclaringModule::Reached(decl_file_of(&source).to_string())
+                        }
+                    },
+                    use_decl: use_decl.clone(),
+                });
+            }
             let import = use_decl.source.as_str();
             let child = resolve_import_with_entry(&mut interner, &source, import, Some(&entry));
             let (child, child_key) = match child {
@@ -184,6 +280,7 @@ where
         modules,
         identities,
         packages,
+        package_uses,
         sources,
         interner,
     }

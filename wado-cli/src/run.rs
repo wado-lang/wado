@@ -7,7 +7,7 @@ use wado_host::runner::{self, CompileOpt, OwnOption, Parsed, RunEngine, run_opti
 use crate::args;
 use crate::build::build_for_driver;
 use crate::eval_host::{EvalHost, EvalSession};
-use crate::knobs::{CompileKnobs, HostKnobs, RuntimeKnobs};
+use crate::knobs::{CompileKnobs, GraphKnobs, HostKnobs, RuntimeKnobs};
 use crate::manifest;
 use crate::runtime::{self, ProfileMode, WasiState};
 
@@ -15,6 +15,7 @@ pub struct RunOptions {
     pub input: String,
     pub knobs: CompileKnobs,
     pub host: HostKnobs,
+    pub graph: GraphKnobs,
     pub profile: ProfileMode,
     pub gc_log: bool,
     /// `(host_path, guest_path)` pairs from `--dir host[::guest]`.
@@ -72,6 +73,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<RunOptions, CliExit> {
     let usage = format_usage();
     let mut knobs = CompileKnobs::compile_and_run();
     let mut host = HostKnobs::default();
+    let mut graph = GraphKnobs::default();
 
     let parsed = runner::parse_run_command(
         &mut parser,
@@ -81,6 +83,10 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<RunOptions, CliExit> {
             CompileOpt::Param(param) => args::apply_param_opt(&mut knobs.params, param, parser),
             CompileOpt::Host(knob) => {
                 host.apply(knob);
+                Ok(())
+            }
+            CompileOpt::Graph(knob) => {
+                graph.apply(knob);
                 Ok(())
             }
         },
@@ -94,6 +100,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<RunOptions, CliExit> {
         input: manifest::resolve_input(command.input, manifest::EntryPointKind::Command, &usage)?,
         knobs,
         host,
+        graph,
         profile: command.profile,
         gc_log: command.gc_log,
         preopened_dirs: command.preopened_dirs,

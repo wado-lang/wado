@@ -34,7 +34,7 @@ use wado_manifest::{
 use crate::args::{self, CliExit};
 use crate::build::{BuildTarget, build_world_components, declared_worlds};
 use crate::compile::world_path_segment;
-use crate::knobs::{CompileKnobs, EmbedOptions, OptLevel};
+use crate::knobs::{CompileKnobs, EmbedOptions, GraphKnobOpt, GraphKnobs, OptLevel};
 use crate::manifest::{
     ProjectManifest, discover, emit_manifest_warnings, governing_workspace_root_dir, workspace_in,
     workspace_member_dirs,
@@ -44,6 +44,7 @@ use crate::metadata_embed::working_tree_dirty;
 #[derive(Debug)]
 pub struct PublishOptions {
     dry_run: bool,
+    pub graph: GraphKnobs,
 }
 
 fn format_usage() -> String {
@@ -57,12 +58,15 @@ fn format_usage() -> String {
     .unwrap();
     writeln!(buf).unwrap();
     writeln!(buf, "Options:").unwrap();
-    writeln!(
+    write!(
         buf,
-        "      --dry-run  Build every world and run readiness checks without uploading"
+        "{}",
+        args::OptsHelp::default()
+            .add(&[DRY_RUN_SPEC, args::HELP_SPEC], |spec| *spec)
+            .add(GraphKnobOpt::ALL, |o| o.spec())
+            .render()
     )
     .unwrap();
-    writeln!(buf, "  -h, --help     Show this help message").unwrap();
     writeln!(buf).unwrap();
     writeln!(buf, "Authentication:").unwrap();
     writeln!(
@@ -96,19 +100,34 @@ fn format_usage() -> String {
     buf
 }
 
+const DRY_RUN_SPEC: args::OptSpec = args::OptSpec {
+    long: Some("dry-run"),
+    short: None,
+    value: None,
+    desc: "Build every world and run readiness checks without uploading",
+};
+
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<PublishOptions, CliExit> {
     let usage = format_usage();
     let mut dry_run = false;
+    let mut graph = GraphKnobs::default();
     while let Some(arg) = args::next_arg(&mut parser)? {
-        match arg {
-            lexopt::Arg::Long("help") | lexopt::Arg::Short('h') => {
-                return Err(CliExit::help(usage));
-            }
-            lexopt::Arg::Long("dry-run") => dry_run = true,
-            other => return Err(args::unexpected_arg(other, &usage)),
+        if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
+        } else if args::match_opt(&arg, &[DRY_RUN_SPEC], |spec| *spec).is_some() {
+            dry_run = true;
+        } else if args::match_opt(&arg, &[args::HELP_SPEC], |spec| *spec).is_some() {
+            return Err(CliExit::help(usage));
+        } else {
+            return Err(args::unexpected_arg(arg, &usage));
         }
     }
-    Ok(PublishOptions { dry_run })
+    if graph.offline && !dry_run {
+        return Err(CliExit::error(
+            "publishing uploads to a registry, which --offline forbids; add --dry-run",
+        ));
+    }
+    Ok(PublishOptions { dry_run, graph })
 }
 
 pub async fn run(opts: PublishOptions) -> Result<(), CliExit> {

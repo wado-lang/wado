@@ -31,6 +31,9 @@ pub enum ProviderError {
     NotFound { source: String, message: String },
     /// A network request failed.
     NetworkError { url: String, message: String },
+    /// The run may not reach the network, and the cache does not hold what
+    /// was asked.
+    Offline { message: String },
     /// A local I/O operation failed.
     IoError { path: String, message: String },
     /// The fetched manifest is invalid.
@@ -46,6 +49,7 @@ impl fmt::Display for ProviderError {
             ProviderError::NetworkError { url, message } => {
                 write!(f, "network error ({url}): {message}")
             }
+            ProviderError::Offline { message } => f.write_str(message),
             ProviderError::IoError { path, message } => {
                 write!(f, "I/O error ({path}): {message}")
             }

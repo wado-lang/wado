@@ -205,22 +205,19 @@ one could not.
 
 #### Reproducibility flags (`--locked` / `--offline` / `--frozen`)
 
-Cargo accepts these on every command that reads the graph; Wado has none yet.
-They belong uniformly to every tier that reads the graph (resolve, orchestrator,
-driver, analyze), never to the pure primitives:
+Cargo accepts these on every command that reads the graph, and so does Wado:
+every tier that reads the graph (resolve, orchestrator, driver, analyze) takes
+them, and the commands that resolve nothing reject them. The rules are in
+[the spec](./spec-packages.md#locked-and-offline-runs). Every write of a lock
+and every fetch asks one gate, so a flag cannot miss a writer.
 
-- `--locked` — fail if `wado.lock` is stale (would need re-resolution); CI reproducibility
-- `--offline` — never hit the network; use only cache + lock; fail if a needed package is absent
-- `--frozen` — `--locked` and `--offline` together
-
-Consistency TODOs (do not implement piecemeal — land them together in Phase 3):
-
-- [ ] Add `--locked` / `--offline` / `--frozen` to every graph-reading tier:
-  resolve (`update`, `add`, `remove`, `fetch`), orchestrator (`build`),
-  driver (`run`, `serve`, `test`, `publish`, `exec`), and analyze (`check`,
-  `doc`, `wit`, `dump`, `query`). Reject them on the commands that resolve
-  nothing (`compile`, `format`, `init`, `new`, `workspace`, `syntax`, `lsp`)
-  so the flag surface stays honest.
+- [x] Add `--locked` / `--offline` / `--frozen` to every graph-reading tier:
+  resolve (`update`, `fetch`), orchestrator (`build`, `exe`), driver (`run`,
+  `serve`, `test`, `publish`), and analyze (`check`, `doc`, `wit`, `dump`,
+  `query`, `lean`). `compile` takes them too: it resolves the dependencies of
+  the package its file is in. The commands that resolve nothing (`format`,
+  `init`, `new`, `workspace`, `clean`, `spec`, `syntax`, `lsp`) reject them.
+  `add` and `remove` take them once they exist.
 - [ ] `publish` must verify against a full, fresh lock before uploading (a stale
   or partial lock is an error, like `cargo publish`'s verification build).
 - [ ] `exec` consumes the same resolved graph (lock + cache) as the other
@@ -567,7 +564,7 @@ The lock file's `command` field for the dependency determines which source file 
 
 - **`--pin` over `--sync-toml`**: `--pin` is shorter and conveys intent ("pin to what I resolved"). `--sync-toml` is more descriptive but verbose.
 - **`--breaking` as a flag, not a separate command**: keeps the update family unified. A separate `wado upgrade` command (like cargo-edit) would fragment the mental model.
-- **No `--locked` here**: `--locked` is a build-time flag (`wado build --locked`, `wado run --locked`) that rejects stale lock files. It belongs on the project-tier commands, not on `wado update` which always writes the lock file.
+- **`--locked` on `wado update` too**: every graph-reading command takes it, so the flag surface stays uniform. Under `wado update` it fails where resolving afresh would write a different lock, which checks that the lock is current.
 - **`build` as a new command over overloading `compile`**: a bare `wado compile` used to mean "project build". Splitting it into a pure `compile` primitive and a `build` orchestrator removes the argument-shape-dependent behavior and the conditional metadata embedding, at the cost of one more command name. The layered `rustc`/`cargo build` precedent makes the two roles familiar.
 - **ghq-style cache over content-addressed store**: Cargo uses a content-addressed store (`~/.cargo/registry/cache/` with `.crate` archives + `src/` extraction). The ghq-style `host/owner/name/version/` layout trades deduplication for direct browsability — `cd` into any package without extraction or special tooling. For a Wasm ecosystem where packages are typically small, the storage overhead is negligible.
 - **`~/wado/` over `~/.wado/`**: ghq uses `~/ghq/` — visible, not hidden. Dependencies are source code you depend on; hiding them behind a dot prefix makes them feel opaque. A visible directory signals that the cache is a transparent, browsable workspace.

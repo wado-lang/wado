@@ -245,6 +245,10 @@ impl CompilerHost for StubHost {
         }
     }
 
+    fn unpackaged_index(&self) -> DependencyIndex {
+        self.filesystem.unpackaged_index()
+    }
+
     fn dependency_index(&self) -> DependencyIndex {
         if let Packages::Manifests = self.packages {
             return self.filesystem.dependency_index();

@@ -18,12 +18,14 @@ use crate::args::{self, CliExit};
 use crate::build;
 use crate::compile::{
     Settled, attach_manifest_and_component_deps, load_nearest_manifest, load_source,
-    maybe_run_pipeline_for, pipeline_exit,
+    maybe_run_pipeline_for, pipeline_exit, walk_acquiring,
 };
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
 use crate::discover;
-use crate::knobs::{CompileKnobOpt, CompileKnobs, HostKnobOpt, HostKnobs};
+use crate::knobs::{
+    CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs,
+};
 use crate::manifest;
 use crate::test::test_filters;
 
@@ -40,6 +42,7 @@ pub struct CheckOptions {
     pub target_world: Option<String>,
     pub knobs: CompileKnobs,
     pub host: HostKnobs,
+    pub graph: GraphKnobs,
 }
 
 #[derive(Clone, Copy)]
@@ -111,6 +114,7 @@ fn format_usage() -> String {
             .add(Opt::ALL, |o| o.spec())
             .add(Opt::KNOBS, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
             .render()
     )
     .unwrap();
@@ -124,11 +128,14 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<CheckOptions, CliExit> {
     let mut target_world: Option<String> = None;
     let mut knobs = CompileKnobs::default();
     let mut host = HostKnobs::default();
+    let mut graph = GraphKnobs::default();
     while let Some(arg) = args::next_arg(&mut parser)? {
         if let Some(k) = args::match_opt(&arg, Opt::KNOBS, |k| k.spec()) {
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
         } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
             match opt {
                 Opt::Warn => warn_only = true,
@@ -150,20 +157,21 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<CheckOptions, CliExit> {
         target_world,
         knobs,
         host,
+        graph,
     })
 }
 
 pub async fn run(opts: CheckOptions) -> Result<(), CliExit> {
     let Some(input) = opts.input.clone() else {
         let project = build::project_here(NO_PROJECT)?;
-        return check_declared_worlds(&project, &opts).await;
+        return Box::pin(check_declared_worlds(&project, &opts)).await;
     };
     let path = PathBuf::from(&input);
     // A directory names the project to check, as it does for `test` and
     // `format`; `wado.toml` then supplies the entries.
     if path.is_dir() {
         let project = build::project_at(&path, NO_PROJECT)?;
-        return check_declared_worlds(&project, &opts).await;
+        return Box::pin(check_declared_worlds(&project, &opts)).await;
     }
     let project = load_nearest_manifest(&path, &Disk).map_err(CliExit::error)?;
     let world = check_world(opts.target_world.as_deref(), &path, project.as_ref());
@@ -198,11 +206,7 @@ async fn check_declared_worlds(
     let mut entry_runs = Vec::with_capacity(targets.len());
     let mut settled = Settled::default();
     for target in &targets {
-        let world = match (&target.lib_world, &target.target_world) {
-            (Some(fq), _) => CheckWorld::Lib(fq.clone()),
-            (_, Some(fq)) => CheckWorld::Target(fq.clone()),
-            _ => unreachable!("a build target names exactly one world"),
-        };
+        let world = CheckWorld::of(target);
         let entry_project = load_nearest_manifest(&target.entry, &Disk).map_err(CliExit::error)?;
         // Each entry compiles from its own invocations, so its walk passes
         // over nothing another entry's settled.
@@ -221,7 +225,14 @@ async fn check_declared_worlds(
         settled.extend(walked);
     }
     if whole_package && opts.knobs.lints != wado_compiler::Lints::Off {
-        check_package_unused(project, &targets, &entry_runs, settled, opts).await?;
+        Box::pin(check_package_unused(
+            project,
+            &targets,
+            &entry_runs,
+            settled,
+            opts,
+        ))
+        .await?;
     }
     Ok(())
 }
@@ -285,34 +296,41 @@ async fn check_package_unused(
         FilesystemCompilerHost::with_log_level(root.clone(), opts.knobs.log_level),
         Some(project),
         root,
-        &read
-            .iter()
-            .map(|(_, _, source)| source.as_str())
-            .collect::<Vec<_>>(),
         Acquisition::Build,
     )
     .await
     .map_err(CliExit::error)?;
     let mut invocations = InvocationIndex::default();
     for (file, member, _) in &read {
-        // `check_entry` names its entry by the path as given.
+        // The walk names what the member imports from the member's directory,
+        // so the host placing those modules in packages must stand there too.
+        let member_dir = file.parent().expect("a member names a file");
+        let member_host = host.rebased(member_dir.to_path_buf());
+        // `check_entry` names its entry by the path as given. Its generators
+        // ran there, but what it reaches depends on is acquired for this host.
         if let Some((target, index)) = runs.get(member) {
             let run_name = target.entry.to_string_lossy();
+            walk_acquiring(
+                file,
+                Some(&run_name),
+                root,
+                &member_host,
+                &mut Settled::default(),
+            )
+            .await
+            .map_err(|e| pipeline_exit(e, "check"))?;
             package.adopt_member_invocations(member, &run_name, index, &mut invocations);
             continue;
         }
         let member_identity = package.member_identity(member);
-        // The walk names what the member imports from the member's directory,
-        // so the host placing those modules in packages must stand there too.
-        let member_dir = file.parent().expect("a member names a file");
-        let outcome = maybe_run_pipeline_for(
+        let outcome = Box::pin(maybe_run_pipeline_for(
             file,
             Some(&member_identity),
-            &host.rebased(member_dir.to_path_buf()),
+            &member_host,
             opts.knobs.no_cache,
             Some(project.clone()),
             &mut settled,
-        )
+        ))
         .await
         .map_err(|e| pipeline_exit(e, "check"))?;
         package.adopt_member_invocations(
@@ -347,34 +365,54 @@ async fn check_entry(
     opts: &CheckOptions,
     settled: &mut Settled,
 ) -> Result<InvocationIndex, CliExit> {
-    let (target_world, lib_world) = world.options();
     // The pipeline a build runs, writes included. A route of its own would be a
     // second behaviour to hold in step with this one.
     let (source, host, invocations) =
         load_source(path, manifest_pair, &opts.knobs, "check", settled).await?;
 
-    // Drive the rest of the compile pipeline so type/resolve errors also gate
-    // `wado check`. At `O0`, since the component is discarded: the optimization
-    // loop reports nothing, and on a large program it is most of the run. The
-    // phases around it stay, so every diagnostic a build produces still lands.
-    let compiler_options = wado_compiler::CompilerOptions {
-        log_level: Some(opts.knobs.log_level),
+    let failed = analyze(
+        &source,
+        path,
+        &host,
+        world,
+        wado_compiler::CompilerOptions {
+            log_level: Some(opts.knobs.log_level),
+            lints: opts.knobs.lints,
+            unused_diagnostics: unused,
+            invocations: invocations.clone(),
+            ..Default::default()
+        },
+    )
+    .await
+    .is_err();
+    check_outcome(&host, failed, opts)?;
+    Ok(invocations)
+}
+
+/// Compile `source`, the entry at `path` that `host` loaded, under `world` and
+/// `options` as far as a build reads and reports, its component discarded.
+pub(crate) async fn analyze(
+    source: &str,
+    path: &Path,
+    host: &FilesystemCompilerHost,
+    world: CheckWorld,
+    options: wado_compiler::CompilerOptions,
+) -> Result<(), wado_compiler::CompileFailure> {
+    let (target_world, lib_world) = world.options();
+    // At `O0`, since the component is discarded: the optimization loop reports
+    // nothing, and on a large program it is most of the run. The phases around
+    // it stay, so every diagnostic a build produces still lands.
+    let options = wado_compiler::CompilerOptions {
         target_world,
         lib_world,
         opt_level: wado_compiler::OptLevel::O0,
         analysis_only: true,
-        lints: opts.knobs.lints,
-        unused_diagnostics: unused,
-        invocations: invocations.clone(),
-        ..Default::default()
+        ..options
     };
     let entry_name = path.to_string_lossy().into_owned();
-    let compile_result =
-        wado_compiler::compile_with_options(&source, &host, Some(&entry_name), compiler_options)
-            .await;
-
-    check_outcome(&host, compile_result.is_err(), opts)?;
-    Ok(invocations)
+    wado_compiler::compile_with_options(source, host, Some(&entry_name), options)
+        .await
+        .map(drop)
 }
 
 /// How a check ends once `host` holds what it reported: an error fails it,
@@ -401,7 +439,7 @@ fn check_outcome(
 }
 
 /// The world `wado check` verifies the entry against.
-enum CheckWorld {
+pub(crate) enum CheckWorld {
     /// A well-known world and its entry-point contract.
     Target(String),
     /// The library world, named by this FQ: every `export fn` is a world export
@@ -410,6 +448,15 @@ enum CheckWorld {
 }
 
 impl CheckWorld {
+    /// The world `wado build` compiles `target` for.
+    pub(crate) fn of(target: &build::BuildTarget) -> Self {
+        match (&target.lib_world, &target.target_world) {
+            (Some(fq), _) => Self::Lib(fq.clone()),
+            (_, Some(fq)) => Self::Target(fq.clone()),
+            (None, None) => unreachable!("a build target names exactly one world"),
+        }
+    }
+
     /// `(target_world, lib_world)` — the pair [`wado_compiler::CompilerOptions`]
     /// wants, of which exactly one is `Some`.
     fn options(self) -> (Option<String>, Option<String>) {

@@ -26,7 +26,7 @@ fn a_cold_pin_is_handed_to_the_prefetcher_and_still_reads_unresolved() {
     .unwrap();
     std::fs::write(
         project.join("wado.lock"),
-        "version = 1\ndeps-hash = \"sha256:0\"\n\n[[package]]\n\
+        "[[package]]\n\
          id = \"registry+oci://ghcr.io/wado-lang:marl\"\n\
          version = \"0.1.2\"\n\
          integrity = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\n\

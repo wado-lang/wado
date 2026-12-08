@@ -560,6 +560,10 @@ impl CompilerHost for DependencyHost {
         self.packages.package_index_with(root, self)
     }
 
+    fn unpackaged_index(&self) -> DependencyIndex {
+        self.packages.unpackaged_index()
+    }
+
     /// An outcome is keyed by [`compiler_digest`], which covers the whole
     /// stdlib.
     fn stdlib_module_read(&self, _import_path: &str) {}

@@ -4,13 +4,12 @@
 //! [`wado_manifest`] says where a dependency *belongs*; opening a file to find
 //! out what is there happens here, inside the host a browser never runs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
-use wado_manifest::cache::{COMPONENT_FILE, segment_digest};
 use wado_manifest::dependency::{
     RegistryComponentNeed, admits, git_lock_id, git_pins, registry_component_needs_locked,
     registry_lock_id,
@@ -18,7 +17,7 @@ use wado_manifest::dependency::{
 use wado_manifest::workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME, workspace_governs};
 use wado_manifest::{
     DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest, ManifestError,
-    Version, read_workspace_members, registry_url,
+    PinKey, read_workspace_members, registry_url,
 };
 
 use crate::host::{is_absent, prefetch};
@@ -413,9 +412,8 @@ pub fn registry_component_needs(
     manifest: &Manifest,
     lock: &RootLock,
 ) -> Vec<Result<RegistryComponentNeed, (String, String)>> {
-    let root = cache_root();
-    match pinned_registry_versions(manifest, lock, root.as_deref()) {
-        Ok(pins) => registry_component_needs_locked(manifest, &pins, root.as_deref()),
+    match pinned_registry_versions(manifest, lock) {
+        Ok(pins) => registry_component_needs_locked(manifest, &pins, cache_root().as_deref()),
         Err(reason) => manifest
             .dependencies
             .iter()
@@ -426,8 +424,9 @@ pub fn registry_component_needs(
 }
 
 /// `needs`, each pin taken by the build, which uses them as they are: a later
-/// resolution keeps that version, and the lock records it. Where the build
-/// took another version of one, every need fails with the reason.
+/// resolution keeps that version, and the lock records it. Where another
+/// build of the run took another pin of one since they were read, none is
+/// taken, and each is unresolved with the reason.
 #[must_use]
 pub fn take_needs(
     lock: &RootLock,
@@ -438,22 +437,18 @@ pub fn take_needs(
         .flatten()
         .map(|need| need.pin.clone())
         .collect();
-    match lock.take(pins) {
-        Ok(()) => needs,
-        Err(reason) => needs
-            .into_iter()
-            .map(|need| match need {
-                Ok(need) => Err((need.name, reason.clone())),
-                Err(unpinned) => Err(unpinned),
-            })
-            .collect(),
-    }
+    let Err(conflict) = lock.take(pins) else {
+        return needs;
+    };
+    needs
+        .into_iter()
+        .map(|need| need.and_then(|need| Err((need.name, conflict.clone()))))
+        .collect()
 }
 
 /// The pin, by lock id, of each registry dependency of `manifest`: what the
-/// build took before or the lock pins, else what the cache under `cache_root`
-/// holds. Reading them takes none: a resolution of the whole graph may still
-/// select another version.
+/// build took before or the lock pins. Reading them takes none: a resolution
+/// of the whole graph may still select another version.
 ///
 /// # Errors
 ///
@@ -461,20 +456,16 @@ pub fn take_needs(
 fn pinned_registry_versions(
     manifest: &Manifest,
     lock: &RootLock,
-    cache_root: Option<&Path>,
 ) -> Result<BTreeMap<String, LockedPackage>, String> {
     lock.get()?;
-    let mut pins = admitted_registry_pins(manifest, &lock.pinned());
-    let cached = cached_pins(manifest, &pins, cache_root);
-    pins.extend(cached.into_iter().map(|p| (p.id.clone(), p)));
-    Ok(pins)
+    Ok(admitted_registry_pins(manifest, &lock.pinned()))
 }
 
-/// The registry dependencies of `manifest` by lock id: the registry URL, the
-/// package, and the declaration of each key naming it there. Two aliases of
-/// one package take one version, which each one's requirement admits.
-fn registry_deps_by_id(manifest: &Manifest) -> BTreeMap<String, RegistryDeps<'_>> {
-    let mut by_id: BTreeMap<String, RegistryDeps<'_>> = BTreeMap::new();
+/// The registry dependencies of `manifest` by lock id: the declaration of
+/// each key naming it. Two aliases of one package take one version, which
+/// each one's requirement admits.
+fn registry_deps_by_id(manifest: &Manifest) -> BTreeMap<String, Vec<&DependencySource>> {
+    let mut by_id: BTreeMap<String, Vec<&DependencySource>> = BTreeMap::new();
     for dep in manifest.dependencies.values() {
         let DependencySource::Registry {
             registry, package, ..
@@ -487,28 +478,10 @@ fn registry_deps_by_id(manifest: &Manifest) -> BTreeMap<String, RegistryDeps<'_>
         };
         by_id
             .entry(registry_lock_id(url, package))
-            .or_insert_with(|| RegistryDeps {
-                url,
-                package,
-                sources: Vec::new(),
-            })
-            .sources
+            .or_default()
             .push(&dep.source);
     }
     by_id
-}
-
-/// One registry package, as the keys naming it on one registry declare it.
-struct RegistryDeps<'m> {
-    url: &'m str,
-    package: &'m str,
-    sources: Vec<&'m DependencySource>,
-}
-
-impl RegistryDeps<'_> {
-    fn admit(&self, pin: &LockedPackage) -> bool {
-        self.sources.iter().all(|source| admits(source, pin))
-    }
 }
 
 /// The pin among `pinned` of each registry dependency of `manifest` that the
@@ -520,78 +493,14 @@ fn admitted_registry_pins(
 ) -> BTreeMap<String, LockedPackage> {
     registry_deps_by_id(manifest)
         .into_iter()
-        .filter_map(|(id, deps)| {
+        .filter_map(|(id, sources)| {
             let pin = pinned.iter().find(|p| p.id == id)?;
-            deps.admit(pin).then(|| (id, pin.clone()))
+            sources
+                .iter()
+                .all(|source| admits(source, pin))
+                .then(|| (id, pin.clone()))
         })
         .collect()
-}
-
-/// A lock entry for each registry dependency `pins` leaves out that the cache
-/// under `cache_root` holds a version of, the newest every key naming it
-/// admits, so a project that ran `wado fetch` and never wrote a lock resolves
-/// offline and records what it used (issue #2059).
-fn cached_pins(
-    manifest: &Manifest,
-    pins: &BTreeMap<String, LockedPackage>,
-    cache_root: Option<&Path>,
-) -> Vec<LockedPackage> {
-    let Some(root) = cache_root else {
-        return Vec::new();
-    };
-    let mut cached_pins = Vec::new();
-    for (id, deps) in registry_deps_by_id(manifest) {
-        if pins.contains_key(&id) {
-            continue;
-        }
-        let Some(dir) =
-            wado_manifest::cache::registry_cache_dir_relative(deps.url, deps.package, None)
-        else {
-            continue;
-        };
-        let newest_admitted = cached_versions(&root.join(dir))
-            .into_iter()
-            .map(|(version, integrity)| LockedPackage::registry(id.clone(), version, integrity))
-            .filter(|pin| deps.admit(pin))
-            .filter_map(|pin| Some((Version::parse(&pin.version).ok()?, pin)))
-            .max_by(|(a, _), (b, _)| a.cmp(b));
-        if let Some((_, pin)) = newest_admitted {
-            cached_pins.push(pin);
-        }
-    }
-    cached_pins
-}
-
-/// `version -> integrity` for the version directories under one artifact's
-/// cache directory that hold one digest ([`only_digest`]).
-fn cached_versions(dir: &Path) -> BTreeMap<String, String> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return BTreeMap::new();
-    };
-    entries
-        .filter_map(Result::ok)
-        .filter_map(|e| {
-            Some((
-                e.file_name().to_string_lossy().into_owned(),
-                only_digest(&e.path())?,
-            ))
-        })
-        .collect()
-}
-
-/// The digest of the one component a registry artifact's version directory
-/// `dir` holds. A version holding two, a tag moved between pulls, says
-/// nothing of which one to take.
-#[must_use]
-pub fn only_digest(dir: &Path) -> Option<String> {
-    let entries = std::fs::read_dir(dir).ok()?;
-    let digests: Vec<String> = entries
-        .filter_map(Result::ok)
-        .filter(|e| e.path().join(COMPONENT_FILE).is_file())
-        .filter_map(|e| segment_digest(&e.file_name().to_string_lossy()))
-        .collect();
-    let [only] = <[String; 1]>::try_from(digests).ok()?;
-    Some(only)
 }
 
 /// The entry module of a git dependency, from `wado.lock` + the warm worktree
@@ -610,9 +519,9 @@ fn git_dependency_entry(
     let pin = locked
         .get(&id)
         .ok_or_else(|| format!("no `wado.lock` entry for {name:?}; run `wado update`"))?;
-    let resolved_ref = pin.resolved_ref.as_ref().expect("a git pin holds a commit");
+    let commit = &pin.git().expect("a git id pins a git package").commit;
     let root = cache_root.ok_or_else(|| format!("no cache root for {name:?}; set `WADO_ROOT`"))?;
-    let relative = wado_manifest::cache::git_worktree_relative(url, &pin.version, resolved_ref)
+    let relative = wado_manifest::cache::git_worktree_relative(url, &pin.version, commit)
         .ok_or_else(|| format!("cannot place {name:?} in the cache (bad git url {url:?})"))?;
     let marker = root.join(wado_manifest::cache::git_package_ready_relative(
         &relative, directory,
@@ -670,23 +579,142 @@ pub fn unchecked_lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> Path
 /// every package the build reaches, a dependency's own lock never. What it
 /// does not pin, a package no manifest declares reaching one, say, the build
 /// resolves afresh and adds here, for the lock file to record.
-#[derive(Debug)]
+///
+/// It pins two graphs, each a section of the lock file: the packages a program
+/// links ([`Graph::Program`]), and the generators it runs with what they
+/// depend on ([`Graph::Build`]). A `RootLock` sees one of them; [`Self::in_graph`]
+/// sees the other through the same build, so what one build took stays one.
+#[derive(Debug, Clone)]
 pub struct RootLock {
+    shared: Arc<SharedLock>,
+    graph: Graph,
+}
+
+/// The two graphs one lock pins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Graph {
+    /// What a program links: the lock's `[[package]]` section.
+    Program,
+    /// What its generators run, and what they depend on: the lock's
+    /// `[[build-dependency]]` section.
+    Build,
+}
+
+impl Graph {
+    /// The section of `lock` this graph is pinned in.
+    #[must_use]
+    pub fn of(self, lock: &LockFile) -> &[LockedPackage] {
+        match self {
+            Self::Program => &lock.packages,
+            Self::Build => &lock.build_dependencies,
+        }
+    }
+
+    /// [`Self::of`], to change.
+    pub fn of_mut(self, lock: &mut LockFile) -> &mut Vec<LockedPackage> {
+        match self {
+            Self::Program => &mut lock.packages,
+            Self::Build => &mut lock.build_dependencies,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct SharedLock {
     /// The directory the lock is in, `None` for a build in no package.
     dir: Option<PathBuf>,
     lock: Result<Option<LockFile>, String>,
-    resolved: Mutex<Vec<LockedPackage>>,
-    /// Each git package the build declares: the first pin, and its declarer.
-    declared: Mutex<BTreeMap<String, (GitPin, String)>>,
+    pins: Arc<RunPins>,
+    /// The lock ids a resolution of the lock's whole scope reached from its
+    /// manifests, where the build ran one.
+    reached_by_scope: Mutex<Option<BTreeSet<PinKey>>>,
+}
+
+/// What the builds of one run took of one lock. Every build of a run writes
+/// the lock it builds under, which pins one version of each package, so the
+/// run's builds take one between them.
+#[derive(Debug, Default)]
+struct RunPins {
+    taken: Mutex<Taken>,
+    /// Each git package the run declares in each graph: the first pin, and its
+    /// declarer.
+    declared: Mutex<BTreeMap<(Graph, String), (GitPin, String)>>,
+}
+
+/// One run's builds, which take one pin of each package in each lock they
+/// build under ([`RootLock::of_in_run`]).
+#[derive(Debug, Default, Clone)]
+pub struct LockRun(Arc<Mutex<BTreeMap<PathBuf, Arc<RunPins>>>>);
+
+impl LockRun {
+    fn pins(&self, dir: &Path) -> Arc<RunPins> {
+        let mut locks = self.0.lock().expect("never poisoned");
+        Arc::clone(locks.entry(dir.to_path_buf()).or_default())
+    }
+}
+
+/// What a build took of each graph.
+#[derive(Debug, Default)]
+struct Taken {
+    program: Vec<LockedPackage>,
+    build: Vec<LockedPackage>,
+    /// What a source wrote the pin of itself, in each graph: the build
+    /// resolved none of it.
+    given: BTreeSet<(Graph, PinKey)>,
+}
+
+impl Taken {
+    fn of(&mut self, graph: Graph) -> &mut Vec<LockedPackage> {
+        match graph {
+            Graph::Program => &mut self.program,
+            Graph::Build => &mut self.build,
+        }
+    }
 }
 
 impl RootLock {
+    /// A lock no other build takes through.
     fn new(dir: Option<PathBuf>, lock: Result<Option<LockFile>, String>) -> Self {
+        Self::with_pins(dir, lock, Arc::default())
+    }
+
+    fn with_pins(
+        dir: Option<PathBuf>,
+        lock: Result<Option<LockFile>, String>,
+        pins: Arc<RunPins>,
+    ) -> Self {
         Self {
-            dir,
-            lock,
-            resolved: Mutex::new(Vec::new()),
-            declared: Mutex::new(BTreeMap::new()),
+            shared: Arc::new(SharedLock {
+                dir,
+                lock,
+                pins,
+                reached_by_scope: Mutex::new(None),
+            }),
+            graph: Graph::Program,
+        }
+    }
+
+    /// This build's lock, seen through `graph`.
+    #[must_use]
+    pub fn in_graph(&self, graph: Graph) -> Self {
+        Self {
+            shared: Arc::clone(&self.shared),
+            graph,
+        }
+    }
+
+    /// The graph this lock is seen through.
+    #[must_use]
+    pub fn graph(&self) -> Graph {
+        self.graph
+    }
+
+    /// This graph's section of the lock file, empty where it pins nothing or
+    /// cannot be read.
+    fn section(&self) -> &[LockedPackage] {
+        match self.get() {
+            Ok(Some(lock)) => self.graph.of(lock),
+            Ok(None) | Err(_) => &[],
         }
     }
 
@@ -699,7 +727,7 @@ impl RootLock {
     /// A declaration choosing another commit than an earlier one, named with
     /// both.
     pub fn declare_git(&self, declarer: &Path, manifest: &Manifest) -> Result<(), String> {
-        let mut declared = self.declared.lock().expect("never poisoned");
+        let mut declared = self.shared.pins.declared.lock().expect("never poisoned");
         for dep in manifest.dependencies.values() {
             let DependencySource::Git {
                 url,
@@ -711,9 +739,9 @@ impl RootLock {
             };
             let id = git_lock_id(url, directory.as_deref());
             let declarer = declarer.display().to_string();
-            match declared.get(&id) {
+            match declared.get(&(self.graph, id.clone())) {
                 None => {
-                    declared.insert(id, (pin.clone(), declarer));
+                    declared.insert((self.graph, id), (pin.clone(), declarer));
                 }
                 Some((first, by)) => {
                     if !first.agrees_with(pin) {
@@ -728,11 +756,18 @@ impl RootLock {
         Ok(())
     }
 
-    /// The lock pinning the package at `manifest_dir` and all it reaches. A
-    /// lock that is absent pins nothing; one that cannot be read is an error
-    /// each locked dependency reports.
+    /// The lock pinning the package at `manifest_dir` and all it reaches, for
+    /// a build that is a run of its own. A lock that is absent pins nothing;
+    /// one that cannot be read is an error each locked dependency reports.
     #[must_use]
     pub fn of(manifest_dir: &Path, files: &dyn PackageFiles) -> Self {
+        Self::of_in_run(manifest_dir, files, &LockRun::default())
+    }
+
+    /// [`Self::of`], for a build of `run`: it takes what the run's other
+    /// builds took.
+    #[must_use]
+    pub fn of_in_run(manifest_dir: &Path, files: &dyn PackageFiles, run: &LockRun) -> Self {
         let dir = match lock_dir(manifest_dir, files) {
             Ok(dir) => dir,
             Err(reason) => return Self::new(None, Err(reason)),
@@ -746,15 +781,22 @@ impl RootLock {
                 .map(Some)
                 .map_err(|e| unreadable(&e))
         });
-        Self::new(Some(dir), lock)
+        let pins = run.pins(&dir);
+        Self::with_pins(Some(dir), lock, pins)
     }
 
     /// The lock pinning the package that holds `dir`. A directory in no
     /// package pins nothing.
     #[must_use]
     pub fn enclosing(dir: &Path, files: &dyn PackageFiles) -> Self {
+        Self::enclosing_in_run(dir, files, &LockRun::default())
+    }
+
+    /// [`Self::enclosing`], for a build of `run`.
+    #[must_use]
+    pub fn enclosing_in_run(dir: &Path, files: &dyn PackageFiles, run: &LockRun) -> Self {
         match nearest_manifest_dir(dir, files) {
-            Some(root) => Self::of(&root, files),
+            Some(root) => Self::of_in_run(&root, files, run),
             None => Self::new(None, Ok(None)),
         }
     }
@@ -762,7 +804,7 @@ impl RootLock {
     /// The directory the lock is in, `None` for a build in no package.
     #[must_use]
     pub fn dir(&self) -> Option<&Path> {
-        self.dir.as_deref()
+        self.shared.dir.as_deref()
     }
 
     /// The lock, absent or not, or why it cannot be read.
@@ -771,89 +813,192 @@ impl RootLock {
     ///
     /// The reason the lock cannot be read.
     pub fn get(&self) -> Result<Option<&LockFile>, String> {
-        self.lock.as_ref().map(Option::as_ref).map_err(Clone::clone)
+        self.shared
+            .lock
+            .as_ref()
+            .map(Option::as_ref)
+            .map_err(Clone::clone)
     }
 
-    /// `lock id -> pin` for every git package the lock pins or the build
-    /// resolved afresh, so the CLI materializes the same worktrees the offline
-    /// index resolves against. What the build resolved afresh wins: it keeps
-    /// every pin of the lock that still holds, and replaces one a manifest has
-    /// moved past.
+    /// `lock id -> pin` for every git package this graph of the lock pins or
+    /// the build resolved afresh, so the CLI materializes the same worktrees
+    /// the offline index resolves against. What the build resolved afresh
+    /// wins: it keeps every pin of the lock that still holds, and replaces one
+    /// a manifest has moved past.
     ///
     /// # Errors
     ///
     /// The reason the lock cannot be read.
     pub fn git_pins(&self) -> Result<BTreeMap<String, LockedPackage>, String> {
-        let mut pins = match self.get()? {
-            Some(lock) => git_pins(&lock.packages),
-            None => BTreeMap::new(),
-        };
-        pins.extend(git_pins(&self.resolved.lock().expect("never poisoned")));
+        self.get()?;
+        let mut pins = git_pins(self.section());
+        pins.extend(git_pins(&self.resolved()));
         Ok(pins)
     }
 
     /// Take `packages` at the versions they name, each resolved afresh or a
     /// lock pin the build uses, for a later resolution to keep and the lock to
-    /// record. A build takes one version of each package, so every worktree of
-    /// it is one commit.
+    /// record. The builds of a run take one pin of each [`wado_manifest::PinKey`] in
+    /// each graph, so every worktree of it is one commit and every component
+    /// one digest.
     ///
     /// # Errors
     ///
-    /// A package taken before at another version or commit, named with both;
-    /// then none of `packages` is taken.
+    /// A package taken before at another version, commit or digest, named
+    /// with both; then none of `packages` is taken.
     pub fn take(&self, packages: Vec<LockedPackage>) -> Result<(), String> {
-        let mut resolved = self.resolved.lock().expect("never poisoned");
-        let mut taking = resolved.clone();
+        let mut taken = self.shared.pins.taken.lock().expect("never poisoned");
+        let mut taking = taken.of(self.graph).clone();
         for package in packages {
-            match taking.iter().find(|p| p.id == package.id) {
+            match taking.iter().find(|p| p.key() == package.key()) {
                 None => taking.push(package),
-                Some(first) if taken(first) != taken(&package) => {
+                Some(first) if pin_of(first) != pin_of(&package) => {
                     return Err(format!(
                         "{} is taken at {} and at {}; one build takes one version",
-                        package.id,
-                        taken(first),
-                        taken(&package)
+                        package.key(),
+                        pin_of(first),
+                        pin_of(&package)
                     ));
                 }
                 Some(_) => {}
             }
         }
-        *resolved = taking;
+        *taken.of(self.graph) = taking;
         Ok(())
     }
 
-    /// Each package the build took, and each other the lock pins: what a later
-    /// resolution of the build keeps. A lock that cannot be read pins nothing,
-    /// and each locked dependency reports why.
+    /// Each package of this graph the build took, and each other the lock
+    /// pins: what a later resolution of the build keeps. A lock that cannot be
+    /// read pins nothing, and each locked dependency reports why. A
+    /// generator's component is no package, so only
+    /// [`Self::pinned_with_components`] answers its pin.
     #[must_use]
     pub fn pinned(&self) -> Vec<LockedPackage> {
-        let taken = self.resolved();
-        let mut pinned: Vec<LockedPackage> = match self.get() {
-            Ok(Some(lock)) => lock
-                .packages
-                .iter()
-                .filter(|p| !taken.iter().any(|t| t.id == p.id))
-                .cloned()
-                .collect(),
-            Ok(None) | Err(_) => Vec::new(),
-        };
+        packages_only(self.pinned_with_components())
+    }
+
+    /// [`Self::pinned`], with the pin of each generator component besides.
+    #[must_use]
+    pub fn pinned_with_components(&self) -> Vec<LockedPackage> {
+        let taken = self.resolved_with_components();
+        let mut pinned: Vec<LockedPackage> = self
+            .section()
+            .iter()
+            .filter(|p| !taken.iter().any(|t| t.key() == p.key()))
+            .cloned()
+            .collect();
         pinned.extend(taken);
         pinned
     }
 
-    /// What the build resolved afresh, for the lock file to record.
+    /// Each package the build took of this graph.
     #[must_use]
     pub fn resolved(&self) -> Vec<LockedPackage> {
-        self.resolved.lock().expect("never poisoned").clone()
+        packages_only(self.resolved_with_components())
+    }
+
+    /// [`Self::take`] `packages`, each pinned by the source naming it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::take`].
+    pub fn take_given(&self, packages: Vec<LockedPackage>) -> Result<(), String> {
+        let keys: Vec<PinKey> = packages.iter().map(LockedPackage::key).collect();
+        self.take(packages)?;
+        let mut taken = self.shared.pins.taken.lock().expect("never poisoned");
+        taken
+            .given
+            .extend(keys.into_iter().map(|key| (self.graph, key)));
+        Ok(())
+    }
+
+    /// What the build took of this graph and resolved itself, rather than
+    /// took as a source pinned it.
+    #[must_use]
+    pub fn resolved_afresh(&self) -> Vec<LockedPackage> {
+        let mut taken = self.shared.pins.taken.lock().expect("never poisoned");
+        let given: Vec<PinKey> = taken
+            .given
+            .iter()
+            .filter(|(graph, _)| *graph == self.graph)
+            .map(|(_, key)| key.clone())
+            .collect();
+        taken
+            .of(self.graph)
+            .iter()
+            .filter(|pin| !given.contains(&pin.key()))
+            .cloned()
+            .collect()
+    }
+
+    /// What the build took of this graph, generator components included, for
+    /// the lock file to record.
+    #[must_use]
+    pub fn resolved_with_components(&self) -> Vec<LockedPackage> {
+        self.shared
+            .pins
+            .taken
+            .lock()
+            .expect("never poisoned")
+            .of(self.graph)
+            .clone()
+    }
+
+    /// [`Self::take`] `packages`, a resolution of the lock's whole scope, and
+    /// remember what it reached from the scope's manifests.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::take`].
+    pub fn take_scope_resolution(&self, packages: Vec<LockedPackage>) -> Result<(), String> {
+        assert_eq!(
+            self.graph,
+            Graph::Program,
+            "a scope resolution resolves what its programs link"
+        );
+        let declared: Vec<PinKey> = packages
+            .iter()
+            .filter(|p| !p.undeclared)
+            .map(LockedPackage::key)
+            .collect();
+        self.take(packages)?;
+        self.shared
+            .reached_by_scope
+            .lock()
+            .expect("never poisoned")
+            .get_or_insert_default()
+            .extend(declared);
+        Ok(())
+    }
+
+    /// The pins a resolution of the lock's whole scope reached from its
+    /// manifests, where the build ran one.
+    #[must_use]
+    pub fn reached_by_scope(&self) -> Option<BTreeSet<PinKey>> {
+        self.shared
+            .reached_by_scope
+            .lock()
+            .expect("never poisoned")
+            .clone()
     }
 }
 
-/// The version a build takes `package` at, and the commit of a git package.
-fn taken(package: &LockedPackage) -> String {
-    match &package.resolved_ref {
-        Some(sha) => format!("{} ({sha})", package.version),
-        None => package.version.clone(),
-    }
+fn packages_only(pins: Vec<LockedPackage>) -> Vec<LockedPackage> {
+    pins.into_iter()
+        .filter(|pin| pin.component().is_none())
+        .collect()
+}
+
+/// The version a build takes `package` at, with the commit of a git package or
+/// the digest of a registry one, and the `ref` that selected a git one: two
+/// `ref`s never agree, even where they name one commit.
+fn pin_of(package: &LockedPackage) -> String {
+    let selected = match package.git().map(|git| git.git_ref.as_deref()) {
+        Some(Some(git_ref)) => format!(", ref {git_ref}"),
+        Some(None) => ", by version".to_string(),
+        None => String::new(),
+    };
+    format!("{} ({}{selected})", package.version, package.source.exact())
 }
 
 /// The Wado root (dependency cache): `$WADO_ROOT`, else `~/wado`. `None` when
@@ -945,6 +1090,7 @@ pub fn lib_package(entry: &Path, files: &dyn PackageFiles) -> Option<(PathBuf, M
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wado_manifest::{LockedGit, LockedSource};
 
     #[test]
     fn a_git_package_reads_once_its_submodules_are_checked_out() {
@@ -964,12 +1110,16 @@ mod tests {
             .join(wado_manifest::cache::git_checkout_ready_relative(&relative));
         std::fs::write(&checkout_marker, "").unwrap();
         let id = git_lock_id(url, Some("pkgs/foo"));
-        let pin = LockedPackage {
-            id: id.clone(),
-            resolved_ref: Some(sha),
-            git_ref: Some("main".to_string()),
-            ..LockedPackage::registry(String::new(), version.to_string(), String::new())
-        };
+        let pin = LockedPackage::new(
+            id.clone(),
+            version.to_string(),
+            LockedSource::Git(LockedGit {
+                url: url.to_string(),
+                commit: sha,
+                git_ref: Some("main".to_string()),
+                directory: Some("pkgs/foo".to_string()),
+            }),
+        );
         let locked = BTreeMap::from([(id, pin)]);
         let source = DependencySource::Git {
             url: url.to_string(),
@@ -1058,8 +1208,6 @@ mod tests {
         drop(tmp);
     }
 
-    const LOCK_TEXT: &str = "deps-hash = \"\"\n";
-
     #[test]
     fn a_member_locks_in_its_workspace() {
         let (tmp, member_dir) = workspace_with_member("member");
@@ -1069,7 +1217,7 @@ mod tests {
     #[test]
     fn a_member_with_a_lock_of_its_own_is_an_error() {
         let (_tmp, member_dir) = workspace_with_member("member");
-        std::fs::write(member_dir.join(LOCK_FILENAME), LOCK_TEXT).unwrap();
+        std::fs::write(member_dir.join(LOCK_FILENAME), "").unwrap();
         let reason = lock_dir(&member_dir, &Disk).unwrap_err();
         assert!(reason.contains("workspace"), "{reason}");
     }
@@ -1263,54 +1411,10 @@ mod tests {
         .unwrap()
     }
 
-    /// The digest `cache_with` caches `version` at.
-    fn digest(version: &str) -> String {
-        format!("sha256:{}", version.replace('.', ""))
-    }
-
-    /// Cache `wado-lang:marl` at `version`, pulled by `integrity`, under `root`.
-    fn cache_digest(root: &Path, version: &str, integrity: &str) {
-        let relative = wado_manifest::cache::registry_cache_relative(
-            "oci://ghcr.io",
-            "wado-lang:marl",
-            None,
-            version,
-            integrity,
-        )
-        .unwrap();
-        let path = root.join(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, b"\0asm").unwrap();
-    }
-
-    /// A cache root holding `wado-lang:marl` at each of `versions`.
-    fn cache_with(versions: &[&str]) -> tempfile::TempDir {
-        let tmp = tempfile::tempdir().unwrap();
-        for version in versions {
-            cache_digest(tmp.path(), version, &digest(version));
-        }
-        tmp
-    }
-
-    /// `(version, integrity)` of each cached pin for `requirement` beside `locked`.
-    fn cached(
-        requirement: &str,
-        locked: &BTreeMap<String, LockedPackage>,
-        cache: &tempfile::TempDir,
-    ) -> Vec<(String, Option<String>)> {
-        cached_pins(
-            &manifest_with_registry_dep(requirement),
-            locked,
-            Some(cache.path()),
-        )
-        .into_iter()
-        .map(|p| (p.version, p.integrity))
-        .collect()
-    }
-
+    // Two aliases of one package take one version, so a pin only one of them
+    // admits pins neither.
     #[test]
-    fn two_aliases_of_one_package_take_the_newest_version_both_admit() {
-        let cache = cache_with(&["1.0.0", "1.1.0"]);
+    fn a_pin_one_alias_refuses_pins_neither() {
         for (first, second) in [("=1.0.0", "^1.0.0"), ("^1.0.0", "=1.0.0")] {
             let manifest: Manifest = format!(
                 "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
@@ -1321,51 +1425,13 @@ mod tests {
             )
             .parse()
             .unwrap();
-            let pins: Vec<_> = cached_pins(&manifest, &BTreeMap::new(), Some(cache.path()))
-                .into_iter()
-                .map(|p| p.version)
-                .collect();
-            assert_eq!(pins, ["1.0.0"], "{first} {second}");
-
-            let locked = BTreeMap::from([(
+            let pinned = [LockedPackage::registry(
                 MARL.to_string(),
-                LockedPackage::registry(MARL.to_string(), "1.1.0".to_string(), digest("1.1.0")),
-            )]);
-            let pinned: Vec<_> = locked.values().cloned().collect();
+                "1.1.0".to_string(),
+                "sha256:110".to_string(),
+            )];
             assert!(admitted_registry_pins(&manifest, &pinned).is_empty());
         }
-    }
-
-    #[test]
-    fn a_fetched_dependency_pins_from_the_cache_without_a_lock() {
-        let cache = cache_with(&["0.1.0", "0.1.2"]);
-        assert_eq!(
-            cached("^0.1", &BTreeMap::new(), &cache),
-            [("0.1.2".to_string(), Some(digest("0.1.2")))]
-        );
-    }
-
-    #[test]
-    fn the_lock_outranks_the_cache() {
-        let cache = cache_with(&["0.1.2"]);
-        let locked = BTreeMap::from([(
-            MARL.to_string(),
-            LockedPackage::registry(MARL.to_string(), "0.1.0".to_string(), digest("0.1.0")),
-        )]);
-        assert_eq!(cached("^0.1", &locked, &cache), []);
-    }
-
-    #[test]
-    fn a_cached_version_outside_the_requirement_does_not_pin() {
-        let cache = cache_with(&["0.2.0"]);
-        assert_eq!(cached("^0.1", &BTreeMap::new(), &cache), []);
-    }
-
-    #[test]
-    fn a_version_cached_at_two_digests_does_not_pin() {
-        let cache = cache_with(&["0.1.2"]);
-        cache_digest(cache.path(), "0.1.2", "sha256:ff");
-        assert_eq!(cached("^0.1", &BTreeMap::new(), &cache), []);
     }
 
     #[test]
@@ -1405,17 +1471,17 @@ mod tests {
 
     #[test]
     fn a_package_resolved_afresh_twice_keeps_its_first_pin() {
-        let pinned = |sha: &str| LockedPackage {
-            id: "git+github.com/acme/x".to_string(),
-            version: "0.1.0".to_string(),
-            url: Some("https://github.com/acme/x".to_string()),
-            resolved_ref: Some(sha.to_string()),
-            git_ref: Some("main".to_string()),
-            directory: None,
-            integrity: None,
-            dev: false,
-            world: indexmap::IndexMap::new(),
-            deps: Vec::new(),
+        let pinned = |sha: &str| {
+            LockedPackage::new(
+                "git+github.com/acme/x".to_string(),
+                "0.1.0".to_string(),
+                LockedSource::Git(LockedGit {
+                    url: "https://github.com/acme/x".to_string(),
+                    commit: sha.to_string(),
+                    git_ref: Some("main".to_string()),
+                    directory: None,
+                }),
+            )
         };
         let lock = RootLock::new(None, Ok(None));
         lock.take(vec![pinned("first")]).unwrap();
@@ -1424,11 +1490,65 @@ mod tests {
         assert!(err.contains("first") && err.contains("second"), "{err}");
         assert_eq!(
             lock.git_pins().unwrap()["git+github.com/acme/x"]
-                .resolved_ref
-                .as_deref(),
-            Some("first")
+                .source
+                .exact(),
+            "first"
         );
         assert_eq!(lock.resolved().len(), 1);
+    }
+
+    // Two `ref`s never agree, even where they name one commit, and neither do
+    // a `ref` and a `version`.
+    #[test]
+    fn one_commit_by_two_refs_is_two_packages_taken() {
+        let by = |git_ref: Option<&str>| {
+            LockedPackage::new(
+                "git+github.com/acme/x".to_string(),
+                "0.1.0".to_string(),
+                LockedSource::Git(LockedGit {
+                    url: "https://github.com/acme/x".to_string(),
+                    commit: "c1".to_string(),
+                    git_ref: git_ref.map(str::to_string),
+                    directory: None,
+                }),
+            )
+        };
+        for [first, then] in [
+            [Some("main"), Some("v1")],
+            [Some("v1"), Some("main")],
+            [Some("main"), None],
+            [None, Some("main")],
+        ] {
+            let lock = RootLock::new(None, Ok(None));
+            lock.take(vec![by(first)]).unwrap();
+            lock.take(vec![by(then)]).unwrap_err();
+        }
+    }
+
+    // A generator's component shares its package's id and version, so a
+    // lookup of the package by them must not find the component.
+    #[test]
+    fn a_generator_component_is_no_package_pin() {
+        let id = "registry+oci://ghcr.io/acme:gen";
+        let package = LockedPackage::registry(id.into(), "1.0.0".into(), "sha256:lib".into());
+        let component = LockedPackage::new(
+            id.into(),
+            "1.0.0".into(),
+            LockedSource::Registry {
+                integrity: "sha256:gen".into(),
+                component: Some("core:kiln/generator".into()),
+            },
+        );
+        let lock = RootLock::new(None, Ok(None)).in_graph(Graph::Build);
+        lock.take(vec![package, component]).unwrap();
+        let integrities = |pins: Vec<LockedPackage>| -> Vec<String> {
+            pins.iter()
+                .map(|p| p.integrity().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(integrities(lock.pinned()), ["sha256:lib"]);
+        assert_eq!(integrities(lock.resolved()), ["sha256:lib"]);
+        assert_eq!(lock.pinned_with_components().len(), 2);
     }
 
     #[test]
@@ -1450,12 +1570,26 @@ mod tests {
         assert_eq!(lock.resolved().len(), 1);
     }
 
+    #[test]
+    fn one_version_at_two_digests_is_two_packages_taken() {
+        let lock = RootLock::new(None, Ok(None));
+        let at = |integrity: &str| {
+            LockedPackage::registry(MARL.to_string(), "0.1.0".to_string(), integrity.to_string())
+        };
+        lock.take(vec![at("sha256:aa")]).unwrap();
+        let err = lock.take(vec![at("sha256:bb")]).unwrap_err();
+        assert!(
+            err.contains("sha256:aa") && err.contains("sha256:bb"),
+            "{err}"
+        );
+    }
+
     const MARL: &str = "registry+oci://ghcr.io/wado-lang:marl";
 
     /// A root lock whose file pins `wado-lang:marl` at `version`.
     fn lock_pinning_marl(version: &str) -> RootLock {
         let text = format!(
-            "deps-hash = \"\"\n\n[[package]]\nid = \"{MARL}\"\nversion = \"{version}\"\n\
+            "[[package]]\nid = \"{MARL}\"\nversion = \"{version}\"\n\
              integrity = \"sha256:{version}\"\ndeps = []\n"
         );
         RootLock::new(None, Ok(Some(text.parse().unwrap())))
@@ -1465,14 +1599,8 @@ mod tests {
     /// whole graph may still need another version.
     #[test]
     fn reading_the_pins_takes_none_of_them() {
-        let cache = cache_with(&["0.1.2"]);
-        let lock = RootLock::new(None, Ok(None));
-        let pins = pinned_registry_versions(
-            &manifest_with_registry_dep("^0.1"),
-            &lock,
-            Some(cache.path()),
-        )
-        .unwrap();
+        let lock = lock_pinning_marl("0.1.2");
+        let pins = pinned_registry_versions(&manifest_with_registry_dep("^0.1"), &lock).unwrap();
         assert_eq!(pins[MARL].version, "0.1.2");
         lock.take(vec![LockedPackage::registry(
             MARL.to_string(),
@@ -1493,45 +1621,5 @@ mod tests {
         .unwrap();
         let versions: Vec<String> = lock.pinned().into_iter().map(|p| p.version).collect();
         assert_eq!(versions, ["0.2.0"]);
-    }
-
-    #[test]
-    fn a_version_the_build_resolved_outranks_the_cache() {
-        let cache = cache_with(&["0.1.0", "0.1.2"]);
-        let lock = RootLock::new(None, Ok(None));
-        lock.take(vec![LockedPackage::registry(
-            MARL.to_string(),
-            "0.1.0".to_string(),
-            "sha256:0.1.0".to_string(),
-        )])
-        .unwrap();
-        let pins = pinned_registry_versions(
-            &manifest_with_registry_dep("^0.1"),
-            &lock,
-            Some(cache.path()),
-        )
-        .unwrap();
-        assert_eq!(pins[MARL].version, "0.1.0");
-        assert_eq!(lock.resolved().len(), 1);
-    }
-
-    #[test]
-    fn a_build_taking_two_versions_of_one_package_is_an_error() {
-        let cache = cache_with(&["0.1.2"]);
-        let lock = RootLock::new(None, Ok(None));
-        lock.take(vec![LockedPackage::registry(
-            MARL.to_string(),
-            "0.1.0".to_string(),
-            "sha256:0.1.0".to_string(),
-        )])
-        .unwrap();
-        let manifest = manifest_with_registry_dep("=0.1.2");
-        let pins = pinned_registry_versions(&manifest, &lock, Some(cache.path())).unwrap();
-        let needs = registry_component_needs_locked(&manifest, &pins, Some(cache.path()));
-        let taken = take_needs(&lock, needs);
-        let [Err((_, err))] = taken.as_slice() else {
-            panic!("a need the build cannot take");
-        };
-        assert!(err.contains("0.1.0") && err.contains("0.1.2"), "{err}");
     }
 }

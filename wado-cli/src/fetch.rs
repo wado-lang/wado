@@ -1,8 +1,9 @@
-//! `wado fetch` — download the project's dependencies.
+//! `wado fetch` — download the project's dependencies and build-dependencies.
 //!
 //! Resolves the dependency graph, keeping what the lock pins as a build keeps
 //! it, pulls each registry package's Component Model artifact, and checks out
-//! each git package with the submodules it reads.
+//! each git package with the submodules it reads, and reads each remote file
+//! the lock pins. Generators are fetched as [`fetch_generators`] says.
 //!
 //! A registry dependency is a prebuilt component. At compile time the compiler
 //! resolves `use … from "ns:pkg"` to a fetched component and composes it in
@@ -10,132 +11,185 @@
 //! fetch` is a warm-the-cache convenience that pulls every component into that
 //! same cache ahead of the build.
 
-use std::fmt::Write as _;
-
-use indexmap::IndexMap;
-
-use crate::args::{self, CliExit};
-use crate::build_dep::{Generators, locked_generators, pull_generator, resolve_build_dependencies};
-use crate::dep_component::pull_component;
-use crate::git::materialize_package;
-use crate::manifest::LockScope;
-use crate::update::{resolve_scope, scope_lock_pins};
-use wado_host::sync::joined;
-use wado_lsp::host::discovery::{Disk, RootLock};
-use wado_manifest::{LockedPackage, Manifest};
+use crate::args::CliExit;
+use crate::build_dep::{
+    GENERATOR_WORLD_FQ, Generators, pull_generator, resolve_build_dependencies,
+    resolve_source_generators,
+};
+use crate::dep_component::pull_locked;
+use crate::git::materialize_pinned;
+use crate::knobs::GraphKnobs;
+use crate::manifest::{LockScope, hold_against_update};
+use crate::remote;
+use crate::run_cache::RunCache;
+use crate::update::{record_fetched, resolve_scope, scope_lock_pins};
+use std::path::Path;
+use wado_lsp::host::discovery::{Disk, Graph, RootLock};
+use wado_manifest::{LockedPackage, LockedSource};
 
 #[derive(Debug)]
-pub struct FetchOptions {}
-
-fn format_usage() -> String {
-    let mut buf = String::new();
-    writeln!(buf, "Usage: wado fetch [options]").unwrap();
-    writeln!(buf).unwrap();
-    writeln!(buf, "Download the project's registry dependencies.").unwrap();
-    writeln!(buf).unwrap();
-    writeln!(buf, "Options:").unwrap();
-    writeln!(buf, "  -h, --help  Show this help message").unwrap();
-    buf
+pub struct FetchOptions {
+    pub graph: GraphKnobs,
 }
 
 pub fn parse_args(mut parser: lexopt::Parser) -> Result<FetchOptions, CliExit> {
-    let usage = format_usage();
-    if let Some(arg) = args::next_arg(&mut parser)? {
-        return match arg {
-            lexopt::Arg::Long("help") | lexopt::Arg::Short('h') => Err(CliExit::help(usage)),
-            other => Err(args::unexpected_arg(other, &usage)),
-        };
-    }
-    Ok(FetchOptions {})
+    let graph = GraphKnobs::parse_only(
+        &mut parser,
+        "fetch",
+        "Download the project's dependencies and build-dependencies.",
+    )?;
+    Ok(FetchOptions { graph })
 }
 
 pub async fn run(_opts: FetchOptions) -> Result<(), CliExit> {
-    let scope = LockScope::of_current_dir().await?;
+    // Every read of the lock, its repair's included, comes after this hold, so
+    // none sees a lock an update of another process has yet to complete.
+    let dir = LockScope::current_dir()?;
+    let _reading = hold_against_update(&dir).map_err(CliExit::error)?;
+    let scope = LockScope::repaired(dir).await?;
     let pinned = scope_lock_pins(&scope.dir).map_err(CliExit::error)?;
     let packages = resolve_scope(&scope, &pinned)
         .await
         .map_err(CliExit::error)?;
 
-    let mut count = 0;
-    for package in &packages {
-        // A registry package carries an integrity digest; a git package a
-        // resolved commit. Pull the component or materialize the worktree.
-        if package.integrity.is_some() {
-            let (registry_url, coordinate, _name) = split_registry_id(&package.id)
-                .ok_or_else(|| CliExit::error(format!("unexpected lock id {:?}", package.id)))?;
-            let out = pull_component(
-                registry_url,
-                coordinate,
-                &package.version,
-                package.integrity.as_deref(),
-            )
-            .await
-            .map_err(CliExit::error)?;
-            eprintln!("Fetched {coordinate}@{} → {out}", package.version);
-            count += 1;
-        } else if let Some(sha) = &package.resolved_ref {
-            let url = package
-                .url
-                .clone()
-                .expect("the resolver records a git package's URL");
-            let (version, sha) = (package.version.clone(), sha.clone());
-            let directory = package.directory.clone();
-            let url_for_msg = url.clone();
-            let worktree = joined(
-                tokio::task::spawn_blocking(move || {
-                    materialize_package(&url, &version, &sha, directory.as_deref())
-                })
-                .await,
-            )
-            .map_err(|e| CliExit::error(format!("materializing {}: {e}", package.id)))?;
-            eprintln!(
-                "Fetched {url_for_msg}@{} → {}",
-                package.version,
-                worktree.display()
-            );
-            count += 1;
-        }
+    let undeclared = kept_undeclared(&pinned, &packages);
+    fetch_packages(&packages).await.map_err(CliExit::error)?;
+    fetch_packages(&undeclared).await.map_err(CliExit::error)?;
+    let read_lock = RootLock::of(&scope.dir, &Disk);
+    fetch_remotes(&scope.dir, &read_lock)
+        .await
+        .map_err(CliExit::error)?;
+
+    // Build-dependencies are Kiln generators: a registry one published at its
+    // package's `core-kiln-generator` world sub-path, pulled into the
+    // generator cache, and a git one checked out with what it depends on. The
+    // `wado.lock` pin is preferred over a live version listing. What was
+    // fetched is recorded before a generator's failure is reported.
+    let read_generators = read_lock.in_graph(Graph::Build).pinned_with_components();
+    let generators = async {
+        let pins = fetch_generators(&scope, &read_generators).await?;
+        let kept = kept_undeclared(&read_generators, &pins);
+        fetch_build_pins(&kept).await?;
+        Ok::<_, String>((pins, kept.len()))
     }
+    .await;
+    let fetched = generators
+        .as_ref()
+        .map_or(0, |(pins, kept)| pins.len() + kept);
+    eprintln!(
+        "Fetched {} package(s)",
+        packages.len() + undeclared.len() + fetched
+    );
+    let generators = generators.map(|(pins, _)| pins);
+    record_fetched(
+        &scope.dir,
+        packages,
+        &pinned,
+        generators.clone().ok(),
+        &read_generators,
+    )
+    .map_err(CliExit::error)?;
+    generators
+        .map(drop)
+        .map_err(|e| CliExit::error(format!("fetching build-dependencies: {e}")))
+}
 
-    // Build-dependencies are Kiln generators, published at their package's
-    // `core-kiln-generator` world sub-path. Pre-pull each into the generator
-    // cache the Kiln provider reads at compile time. This is best-effort: the
-    // provider still resolves lazily at compile time, so a build-dependency that
-    // cannot be pre-fetched here (offline, missing registry) is a warning, not a
-    // hard failure that would leave the just-fetched `[dependencies]` orphaned.
-    // The `wado.lock` pin is preferred over a live version listing.
-    let locked = locked_generators(&RootLock::of(&scope.dir, &Disk));
-    let manifests: Vec<&Manifest> = scope.packages.iter().map(|(_, m)| m).collect();
-    let generators = match fetch_generators(&manifests, &locked).await {
-        Ok(n) => n,
-        Err(e) => {
-            eprintln!("warning: skipping build-dependency pre-fetch: {e}");
-            0
-        }
-    };
-
-    eprintln!("Fetched {} component(s)", count + generators);
+/// Read each remote file `lock`, the lock in `lock_dir`, pins into the cache,
+/// held to its pin.
+async fn fetch_remotes(lock_dir: &Path, lock: &RootLock) -> Result<(), String> {
+    let run = RunCache::new();
+    for pin in lock
+        .get()?
+        .map(|file| file.remotes.clone())
+        .unwrap_or_default()
+    {
+        remote::load(&pin.url, pin.extent, None, Some(lock_dir), &run)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
-/// Resolve and pull the project's registry build-dependencies into the generator
-/// cache; returns the number pulled. Separated so `run` can treat a failure as a
-/// non-fatal warning.
-async fn fetch_generators(
-    manifests: &[&Manifest],
-    locked: &IndexMap<String, LockedPackage>,
-) -> Result<usize, String> {
-    let build_deps = resolve_build_dependencies(manifests, locked, Generators::All).await?;
-    for dep in &build_deps {
-        let path = pull_generator(dep).await?;
-        eprintln!(
-            "Fetched {}@{} (generator) → {}",
-            dep.coordinate,
-            dep.version,
-            path.display()
-        );
+/// The pins of `read`, a section of the lock, that a build reached through no
+/// manifest and `selected` lacks. The lock keeps each, so a build takes what
+/// it pins, and it is fetched too.
+fn kept_undeclared(read: &[LockedPackage], selected: &[LockedPackage]) -> Vec<LockedPackage> {
+    read.iter()
+        .filter(|pin| pin.undeclared && !selected.iter().any(|p| p.key() == pin.key()))
+        .cloned()
+        .collect()
+}
+
+/// Fetch each pin of the build-dependency section: a registry generator into
+/// the generator cache, and a git one or a package one depends on as
+/// [`fetch_packages`] does.
+async fn fetch_build_pins(pins: &[LockedPackage]) -> Result<(), String> {
+    for pin in pins {
+        if pin.component() == Some(GENERATOR_WORLD_FQ) {
+            fetch_generator(pin).await?;
+        } else {
+            fetch_packages(std::slice::from_ref(pin)).await?;
+        }
     }
-    Ok(build_deps.len())
+    Ok(())
+}
+
+/// Pull the registry generator `pin` pins into the generator cache.
+async fn fetch_generator(pin: &LockedPackage) -> Result<(), String> {
+    let path = pull_generator(pin).await?;
+    eprintln!(
+        "Fetched {}@{} (generator) → {}",
+        pin.id,
+        pin.version,
+        path.display()
+    );
+    Ok(())
+}
+
+/// Pull each registry package of `packages` by its digest, and check out each
+/// git one at its commit.
+async fn fetch_packages(packages: &[LockedPackage]) -> Result<(), String> {
+    for package in packages {
+        match &package.source {
+            LockedSource::Registry { integrity, .. } => {
+                let (coordinate, out) = pull_locked(package, integrity).await?;
+                let out = out?;
+                eprintln!("Fetched {coordinate}@{} → {out}", package.version);
+            }
+            LockedSource::Git(git) => {
+                let dir = materialize_pinned(package)
+                    .await
+                    .map_err(|e| format!("materializing {}: {e}", package.id))?;
+                eprintln!(
+                    "Fetched {}@{} → {}",
+                    git.url,
+                    package.version,
+                    dir.display()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Resolve the build-dependencies of `scope` and fetch each: a registry
+/// generator into the generator cache, a git one and what it depends on as
+/// packages are. Answers the pin of each. Separated so `run` can treat a
+/// failure as a non-fatal warning.
+async fn fetch_generators(
+    scope: &LockScope,
+    locked: &[LockedPackage],
+) -> Result<Vec<LockedPackage>, String> {
+    let mut pins = Vec::new();
+    for dep in resolve_build_dependencies(scope, &[], locked, Generators::All).await? {
+        let pin = dep.pin().await?;
+        fetch_generator(&pin).await?;
+        pins.push(pin);
+    }
+    let sources = resolve_source_generators(scope, &[], locked, &[], Generators::All).await?;
+    fetch_packages(&sources).await?;
+    pins.extend(sources);
+    Ok(pins)
 }
 
 /// Split a registry lock id `registry+<url>/<ns>:<pkg>` into its registry URL,

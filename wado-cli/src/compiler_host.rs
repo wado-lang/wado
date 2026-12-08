@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use indexmap::IndexMap;
+use wado_compiler::hashmap;
+use wado_compiler::kiln::PackageUseSite;
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{
     Code, CompilerHost, DependencyIndex, Diagnostic, GeneratorRequest, GeneratorResponse,
@@ -23,7 +25,8 @@ use crate::run_cache::RunCache;
 use wado_host::kiln::driver::KilnSpan;
 use wado_host::kiln::runtime::{generate_for, probe_for};
 use wado_host::sync::lock;
-use wado_lsp::host::discovery::{Disk, RootLock};
+use wado_lsp::host::dependency_key;
+use wado_lsp::host::discovery::RootLock;
 
 pub struct FilesystemCompilerHost {
     inner: Arc<wado_lsp::FilesystemCompilerHost>,
@@ -37,14 +40,22 @@ pub struct FilesystemCompilerHost {
     /// returns it instead of having the inner host re-read the manifest —
     /// the caller already parsed it for the Kiln pipeline.
     dep_index: Option<wado_compiler::DependencyIndex>,
+    /// The base `dep_index` and `inline` spell their paths from: this host's,
+    /// or the one a sibling was rebased from. The compiler reads a path from
+    /// [`Self::base_path`], so each is [`Self::answered`] from there.
+    index_base: PathBuf,
     /// How far a build may go to acquire what the packages it reaches depend
     /// on, and the lock pinning all it acquires. `None` where nothing is to be
     /// acquired, so every index is offline.
-    acquisition: Option<(Acquisition, Arc<RootLock>)>,
+    acquisition: Option<(Acquisition, RootLock)>,
     /// Each package a walk placed modules in that no manifest declares. Shared
     /// with every sibling host, so the compile reads the index the Kiln walk's
     /// acquisition left.
     undeclared: Arc<Mutex<IndexMap<PackageRead, UndeclaredPackage>>>,
+    /// What the inline sources a walk found resolved to, by the index their
+    /// imports resolve against. Shared with every sibling host, as
+    /// `undeclared` is.
+    inline: Arc<Mutex<IndexMap<PackageUseSite, InlineAcquired>>>,
     /// The resident set at each open span's start, innermost last, so a span's
     /// end line says how far it moved.
     span_rss: Mutex<Vec<Option<RssSample>>>,
@@ -59,11 +70,68 @@ pub struct PackageRead {
 }
 
 /// What [`FilesystemCompilerHost::unacquired_packages`] answers.
-pub type Unacquired = (
-    Acquisition,
-    Arc<RootLock>,
-    Vec<(PackageRead, DependencyIndex)>,
-);
+pub type Unacquired = (Acquisition, RootLock, Vec<(PackageRead, DependencyIndex)>);
+
+/// The inline sources a build acquired for the modules of one package.
+#[derive(Default)]
+struct InlineAcquired {
+    /// Each import acquired, as written.
+    clauses: indexmap::IndexSet<String>,
+    /// What they resolve to.
+    index: DependencyIndex,
+}
+
+pub(crate) fn two_sources(name: &str, one: &str, other: &str) -> String {
+    format!(
+        "dependency {name:?} names two sources: {one} and {other}; one specifier resolves to one package"
+    )
+}
+
+/// `index`, whose paths are relative to `from`, with each relative to `to`.
+fn rekeyed(index: DependencyIndex, from: &Path, to: &Path) -> DependencyIndex {
+    let DependencyIndex {
+        resolved,
+        components,
+        unresolved,
+        manifest,
+        packages,
+        exports,
+    } = index;
+    let path = |p: String| dependency_key(&from.join(p), to);
+    let paths = |m: hashmap::IndexMap<String, String>| {
+        m.into_iter().map(|(name, p)| (name, path(p))).collect()
+    };
+    DependencyIndex {
+        resolved: paths(resolved),
+        components: paths(components),
+        unresolved,
+        manifest,
+        packages: packages
+            .into_iter()
+            .map(|(entry, package)| (path(entry), rekeyed(package, from, to)))
+            .collect(),
+        exports: paths(exports),
+    }
+}
+
+/// Add to `index` what `acquired` resolves, and its reason for each name it
+/// does not that `index` resolves no other way.
+fn add_resolutions(index: &mut DependencyIndex, acquired: DependencyIndex) {
+    for (name, path) in acquired.resolved {
+        index.unresolved.swap_remove(&name);
+        index.resolved.insert(name, path);
+    }
+    for (name, path) in acquired.components {
+        index.unresolved.swap_remove(&name);
+        index.components.insert(name, path);
+    }
+    for (name, reason) in acquired.unresolved {
+        if !index.resolved.contains_key(&name) && !index.components.contains_key(&name) {
+            index.unresolved.insert(name, reason);
+        }
+    }
+    index.packages.extend(acquired.packages);
+}
 
 /// The index an undeclared package is answered with: offline until acquired.
 enum UndeclaredPackage {
@@ -76,7 +144,8 @@ impl FilesystemCompilerHost {
     fn configured(base_path: PathBuf, print_diagnostics: bool, log_level: LogLevel) -> Self {
         wado_lsp::install_stderr_trace_sink();
         Self {
-            inner: Arc::new(wado_lsp::FilesystemCompilerHost::new(base_path)),
+            inner: Arc::new(wado_lsp::FilesystemCompilerHost::new(base_path.clone())),
+            index_base: base_path,
             print_diagnostics,
             log_level,
             start_time: Instant::now(),
@@ -84,6 +153,7 @@ impl FilesystemCompilerHost {
             dep_index: None,
             acquisition: None,
             undeclared: Arc::default(),
+            inline: Arc::default(),
             span_rss: Mutex::default(),
         }
     }
@@ -114,9 +184,46 @@ impl FilesystemCompilerHost {
     /// Acquire per `tier` what an undeclared package a walk reaches depends on,
     /// as the declared ones were, under the build's `lock`.
     #[must_use]
-    pub fn acquiring(mut self, tier: Acquisition, lock: Arc<RootLock>) -> Self {
+    pub fn acquiring(mut self, tier: Acquisition, lock: RootLock) -> Self {
         self.acquisition = Some((tier, lock));
         self
+    }
+
+    /// The base the dependency index spells its paths from.
+    #[must_use]
+    pub fn index_base(&self) -> &Path {
+        &self.index_base
+    }
+
+    /// `index`, spelled from [`Self::index_base`], as the compiler reads it.
+    fn answered(&self, index: DependencyIndex) -> DependencyIndex {
+        if self.index_base == self.base_path() {
+            return index;
+        }
+        rekeyed(index, &self.index_base, self.base_path())
+    }
+
+    /// The tier to acquire at and the build's lock, where the host acquires.
+    #[must_use]
+    pub fn acquisition(&self) -> Option<(Acquisition, RootLock)> {
+        self.acquisition.clone()
+    }
+
+    /// The directory of the lock that pins what this host reads from a URL:
+    /// the lock it acquires for, which a generator compiled from a checkout
+    /// shares with the build running it, else the one of the package holding
+    /// its base. `None` in no package.
+    ///
+    /// # Errors
+    ///
+    /// The package's lock cannot be located.
+    pub fn remote_lock_dir(&self) -> Result<Option<PathBuf>, SourceError> {
+        if let Some((_, lock)) = &self.acquisition {
+            return Ok(lock.dir().map(Path::to_path_buf));
+        }
+        package_root(self.base_path(), &*self.run)
+            .map(|root| remote::lock_dir_of(&root, &*self.run))
+            .transpose()
     }
 
     /// The tier to acquire at, the build's lock, and each undeclared package a
@@ -124,7 +231,7 @@ impl FilesystemCompilerHost {
     /// answered with.
     #[must_use]
     pub fn unacquired_packages(&self) -> Option<Unacquired> {
-        let (tier, root_lock) = self.acquisition.clone()?;
+        let (tier, root_lock) = self.acquisition()?;
         let unacquired = lock(&self.undeclared)
             .iter()
             .filter_map(|(read, package)| match package {
@@ -138,6 +245,101 @@ impl FilesystemCompilerHost {
     /// Answer `index` for the undeclared package `read` from now on.
     pub fn adopt_acquired(&self, read: PackageRead, index: DependencyIndex) {
         lock(&self.undeclared).insert(read, UndeclaredPackage::Acquired(index));
+    }
+
+    /// Whether the build acquired `clause`, an import written at `site`.
+    #[must_use]
+    pub fn acquired_inline(&self, site: &PackageUseSite, clause: &str) -> bool {
+        lock(&self.inline)
+            .get(site)
+            .is_some_and(|inline| inline.clauses.contains(clause))
+    }
+
+    /// Answer what `acquired` resolves, the inline sources `clauses` imported at
+    /// `site` give, in that site's index from now on.
+    ///
+    /// # Errors
+    ///
+    /// A specifier `acquired` resolves to two packages, as source and as a
+    /// component, or to another package than the build resolved it to before:
+    /// every module of a package must agree on what one specifier names.
+    pub fn adopt_inline(
+        &self,
+        site: PackageUseSite,
+        clauses: Vec<String>,
+        acquired: DependencyIndex,
+    ) -> Result<(), String> {
+        let mut inline = lock(&self.inline);
+        let adopted = inline.entry(site).or_default();
+        let mut bound: IndexMap<&String, &String> = adopted
+            .index
+            .resolved
+            .iter()
+            .chain(&adopted.index.components)
+            .collect();
+        for (name, path) in acquired.resolved.iter().chain(&acquired.components) {
+            if let Some(earlier) = bound.insert(name, path)
+                && earlier != path
+            {
+                return Err(two_sources(name, earlier, path));
+            }
+        }
+        adopted.clauses.extend(clauses);
+        add_resolutions(&mut adopted.index, acquired);
+        Ok(())
+    }
+
+    /// `index`, the one the modules at `own` resolve against, with the inline
+    /// sources the build acquired for them and for each package it holds. The
+    /// packages an inline source reaches join the index holding the source's
+    /// site; the entry's, which holds every package flat, takes those of every
+    /// site, so a site's resolutions reach its package whichever site brought
+    /// the package in.
+    fn with_inline(&self, mut index: DependencyIndex, own: &PackageUseSite) -> DependencyIndex {
+        let inline: Vec<(PackageUseSite, DependencyIndex)> = lock(&self.inline)
+            .iter()
+            .map(|(site, acquired)| (site.clone(), self.answered(acquired.index.clone())))
+            .collect();
+        for (site, acquired) in &inline {
+            if site == own || *own == PackageUseSite::Root {
+                for (lib, package) in &acquired.packages {
+                    index
+                        .packages
+                        .entry(lib.clone())
+                        .or_insert_with(|| package.clone());
+                }
+            }
+        }
+        for (site, acquired) in &inline {
+            let into = match site {
+                site if site == own => Some(&mut index),
+                PackageUseSite::Manifest(path) => index
+                    .packages
+                    .values_mut()
+                    .find(|package| package.manifest.as_ref().is_some_and(|m| &m.path == path)),
+                PackageUseSite::Lib(lib) => index.packages.get_mut(lib),
+                PackageUseSite::Root | PackageUseSite::Unpackaged => None,
+            };
+            if let Some(into) = into {
+                add_resolutions(
+                    into,
+                    DependencyIndex {
+                        packages: hashmap::IndexMap::default(),
+                        ..acquired.clone()
+                    },
+                );
+            }
+        }
+        index
+    }
+
+    /// `index`, an undeclared package's, with the inline sources the build
+    /// acquired for its modules and for each package it reaches.
+    fn with_package_inline(&self, index: DependencyIndex) -> DependencyIndex {
+        match index.manifest.as_ref().map(|m| m.path.clone()) {
+            Some(path) => self.with_inline(index, &PackageUseSite::Manifest(path)),
+            None => index,
+        }
     }
 
     /// Share one [`RunCache`] across hosts, so a `wado test` run resolves and
@@ -193,8 +395,10 @@ impl FilesystemCompilerHost {
             start_time: self.start_time,
             run: Arc::clone(&self.run),
             dep_index: self.dep_index.clone(),
+            index_base: self.index_base.clone(),
             acquisition: self.acquisition.clone(),
             undeclared: Arc::clone(&self.undeclared),
+            inline: Arc::clone(&self.inline),
             span_rss: Mutex::default(),
         }
     }
@@ -304,8 +508,8 @@ impl CompilerHost for FilesystemCompilerHost {
         integrity: Option<Integrity>,
     ) -> Result<Arc<dyn SourceReader>, SourceError> {
         if is_remote(path) {
-            let lock_root = package_root(self.base_path(), &Disk);
-            let opened = Box::pin(remote::open(path, integrity, lock_root.as_deref())).await;
+            let lock_dir = self.remote_lock_dir()?;
+            let opened = Box::pin(remote::open(path, integrity, lock_dir.as_deref())).await;
             if opened.is_err() {
                 self.run.observe_untracked();
             }
@@ -344,15 +548,15 @@ impl CompilerHost for FilesystemCompilerHost {
         extent: Option<u64>,
         integrity: Option<Integrity>,
     ) -> Result<Vec<u8>, SourceError> {
-        let lock_root = integrity
-            .is_none()
-            .then(|| package_root(self.base_path(), &*self.run))
-            .flatten();
+        let lock_dir = match integrity {
+            Some(_) => None,
+            None => self.remote_lock_dir()?,
+        };
         let loaded = Box::pin(remote::load(
             url,
             extent,
             integrity,
-            lock_root.as_deref(),
+            lock_dir.as_deref(),
             &self.run,
         ))
         .await;
@@ -394,10 +598,13 @@ impl CompilerHost for FilesystemCompilerHost {
     }
 
     fn dependency_index(&self) -> wado_compiler::DependencyIndex {
-        match &self.dep_index {
-            Some(index) => index.clone(),
-            None => self.inner.dependency_index_with(&*self.run),
-        }
+        self.with_inline(
+            match &self.dep_index {
+                Some(index) => self.answered(index.clone()),
+                None => self.inner.dependency_index_with(&*self.run),
+            },
+            &PackageUseSite::Root,
+        )
     }
 
     fn serves_core(&self) -> bool {
@@ -417,13 +624,17 @@ impl CompilerHost for FilesystemCompilerHost {
         };
         let mut undeclared = lock(&self.undeclared);
         if let Some(UndeclaredPackage::Acquired(index)) = undeclared.get(&read) {
-            return index.clone();
+            return self.with_package_inline(index.clone());
         }
         let offline = self.inner.package_index_with(root, &*self.run);
         if self.acquisition.is_some() {
             undeclared.insert(read, UndeclaredPackage::Offline(offline.clone()));
         }
-        offline
+        self.with_package_inline(offline)
+    }
+
+    fn unpackaged_index(&self) -> DependencyIndex {
+        self.with_inline(DependencyIndex::default(), &PackageUseSite::Unpackaged)
     }
 
     fn env_var(&self, name: &str) -> Option<String> {
@@ -478,6 +689,7 @@ fn span_rss_suffix(rss: Option<RssSample>, start: Option<RssSample>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wado_lsp::host::discovery::Disk;
 
     /// An index is spelled from the base of the host that read it, so a
     /// sibling at another base never answers one acquired at this one.
@@ -492,10 +704,8 @@ mod tests {
         )
         .unwrap();
         let root = package.display().to_string();
-        let host = FilesystemCompilerHost::silent(tmp.path().join("a")).acquiring(
-            Acquisition::Build,
-            Arc::new(RootLock::enclosing(tmp.path(), &Disk)),
-        );
+        let host = FilesystemCompilerHost::silent(tmp.path().join("a"))
+            .acquiring(Acquisition::Build, RootLock::enclosing(tmp.path(), &Disk));
         let sibling = host.rebased(tmp.path().join("b"));
 
         host.package_index(&root);

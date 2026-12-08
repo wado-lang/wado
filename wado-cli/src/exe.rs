@@ -21,7 +21,7 @@ use wasmtime::{Engine, OptLevel};
 use crate::args;
 use crate::build::{KNOBS, build_for_driver};
 use crate::cache::user_cache_dir;
-use crate::knobs::{CompileKnobs, HostKnobOpt, HostKnobs};
+use crate::knobs::{CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs};
 use crate::manifest::{self, EntryPointKind, ResolvedInput};
 
 pub struct ExeOptions {
@@ -29,6 +29,7 @@ pub struct ExeOptions {
     output: Option<PathBuf>,
     knobs: CompileKnobs,
     pub host: HostKnobs,
+    pub graph: GraphKnobs,
 }
 
 #[derive(Clone, Copy)]
@@ -72,6 +73,7 @@ fn format_usage() -> String {
             .add(Opt::ALL, |o| o.spec())
             .add(KNOBS, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
             .render()
     )
@@ -85,12 +87,15 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ExeOptions, CliExit> {
     let mut output: Option<PathBuf> = None;
     let mut knobs = CompileKnobs::default();
     let mut host = HostKnobs::default();
+    let mut graph = GraphKnobs::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
         if let Some(k) = args::match_opt(&arg, KNOBS, |k| k.spec()) {
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
             args::apply_param_opt(&mut knobs.params, p, &mut parser)?;
         } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
@@ -116,6 +121,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ExeOptions, CliExit> {
         output,
         knobs,
         host,
+        graph,
     })
 }
 

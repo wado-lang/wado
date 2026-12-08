@@ -21,7 +21,7 @@ Commands:
   new <dir> [options]                       Create a directory and a package in it
   workspace <init | new | add> [options]    Create a workspace, or add a package to its members
   update [options]                          Resolve dependencies and write wado.lock
-  fetch [options]                           Download the project's registry dependencies
+  fetch [options]                           Download the project's dependencies and build-dependencies
   clean [options]                           Evict derived cache state (git worktrees)
   build [options]                           Build the project's worlds from wado.toml
   exe [options] [file.wado]                 Link a Wado CLI program into a native executable

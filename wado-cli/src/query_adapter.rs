@@ -65,7 +65,6 @@ async fn load_query(filename: &str) -> Result<PreparedQuery, String> {
         FilesystemCompilerHost::silent(base.clone()),
         manifest_pair.as_ref(),
         &base,
-        &[&source],
         Acquisition::Analysis,
     )
     .await?;
@@ -323,7 +322,6 @@ async fn query_env(base: &str) -> Result<QueryEnv, CliExit> {
         FilesystemCompilerHost::silent(base_dir.clone()),
         manifest_pair.as_ref(),
         &base_dir,
-        &[],
         Acquisition::Analysis,
     )
     .await

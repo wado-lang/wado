@@ -32,7 +32,8 @@ use crate::eval_host::{EvalHost, EvalSession, TestClock};
 use crate::fingerprint::Input;
 use crate::fuel_host::{self, FuelRegion};
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt, RuntimeKnobs, cores,
+    CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt,
+    RuntimeKnobs, cores,
 };
 use crate::manifest::package_root;
 use crate::rss::{memory_limit, summary_line};
@@ -78,6 +79,7 @@ pub struct TestOptions {
     /// allocator for the `test` world; `--allocator` overrides.
     pub knobs: CompileKnobs,
     pub host: HostKnobs,
+    pub graph: GraphKnobs,
     pub runtime: RuntimeKnobs,
     pub grants: TestGrants,
     /// `--no-run`: compile every file (which still refreshes
@@ -155,13 +157,16 @@ impl TestFormat {
     }
 }
 
+/// The world `wado test` compiles every file for.
+pub(crate) const TEST_WORLD: &str = "test";
+
 impl TestOptions {
     // Pin `target_world` to `test` so test functions become exports and
     // DCE prunes everything else.
     fn compile_flags(&self) -> CompileFlags {
         CompileFlags {
             knobs: self.knobs.clone(),
-            target_world: Some("test".to_string()),
+            target_world: Some(TEST_WORLD.to_string()),
             test_selection: TestSelection {
                 names: self.test_name_filters.clone(),
                 workloads_only: matches!(self.measurement, Some(Measurement::Pgo { .. })),
@@ -344,6 +349,7 @@ fn format_usage() -> String {
             .add(Opt::KNOBS, |o| o.spec())
             .add(RuntimeKnobOpt::ALL, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
             .render()
     )
@@ -441,6 +447,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
     let mut baseline: Option<PathBuf> = None;
     let mut runtime_knobs = RuntimeKnobs::default();
     let mut host = HostKnobs::default();
+    let mut graph = GraphKnobs::default();
     // Each file's optimizer runs on one thread, since `--parallel` already
     // spreads the files across the cores.
     let mut knobs = CompileKnobs {
@@ -460,6 +467,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
             runtime_knobs.apply(r, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
             args::apply_param_opt(&mut knobs.params, p, &mut parser)?;
         } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
@@ -641,6 +650,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         jobs,
         knobs,
         host,
+        graph,
         runtime: runtime_knobs,
         grants: dirs.given().map_or_else(
             || TestGrants::PackageRoot(Mutex::default()),

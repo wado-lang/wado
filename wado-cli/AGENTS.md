@@ -11,7 +11,7 @@ How to _use_ the CLI is the `wado-cli` skill, not this file.
   parser framework. Each subcommand parses its own options and owns its usage
   and help text in its own module. `run` shares its parser with the runners,
   in `wado_host::runner`.
-- Shared knobs are declared once in `wado_host::options`, in three families.
+- Shared knobs are declared once in `wado_host::options`, in four families.
   `knobs.rs` holds what applies them to `wado`'s own types.
   `CompileKnobs` / `CompileKnobOpt` carry what the compiler is told: `-O`,
   `--log-level`, `--allocator`, `-f`, `--no-cache`. `RuntimeKnobs` /
@@ -19,8 +19,11 @@ How to _use_ the CLI is the `wado-cli` skill, not this file.
   `--gc-heap-initial`, `--max-memory`, `--function-alignment`,
   `--no-spectre-mitigation`, `--report-fuel`,
   `--deny-process`, `--process-read`, `--process-trace`. `HostKnobs` /
-  `HostKnobOpt` carry how the `wado` process itself runs: `--retain-memory`,
-  which `main` installs before the subcommand runs.
+  `HostKnobOpt` carry how the `wado` process itself runs: `--retain-memory`.
+  `GraphKnobs` / `GraphKnobOpt` carry what reading the dependency graph may
+  change and reach: `--locked`, `--offline`, `--frozen`, which every writer of
+  a lock and every fetch asks `graph_access` about. `main` installs both
+  before the subcommand runs.
   A subcommand lists the subset it accepts and holds one field per family it
   uses. It declares no field, parse arm, or spec of its own for a shared knob,
   and a new one is added in `wado_host::options` only.

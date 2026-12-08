@@ -914,6 +914,43 @@ impl HostKnobOpt {
     }
 }
 
+/// A knob shared by the subcommands that read the dependency graph, for what
+/// the run may change and reach, used for both matching and help rendering.
+#[derive(Clone, Copy)]
+pub enum GraphKnobOpt {
+    Locked,
+    Offline,
+    Frozen,
+}
+
+impl GraphKnobOpt {
+    pub const ALL: &[Self] = &[Self::Locked, Self::Offline, Self::Frozen];
+
+    #[must_use]
+    pub const fn spec(self) -> OptSpec {
+        match self {
+            Self::Locked => OptSpec {
+                long: Some("locked"),
+                short: None,
+                value: None,
+                desc: "Fail where the run would change wado.lock: a pin to add or move,\nor a lock to migrate or write afresh",
+            },
+            Self::Offline => OptSpec {
+                long: Some("offline"),
+                short: None,
+                value: None,
+                desc: "Reach no network: resolve from wado.lock and the cache, and fail\nwhere a dependency is not there",
+            },
+            Self::Frozen => OptSpec {
+                long: Some("frozen"),
+                short: None,
+                value: None,
+                desc: "--locked and --offline together",
+            },
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

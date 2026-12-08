@@ -123,6 +123,7 @@ static STDLIB_NAME_ARCS: LazyLock<Vec<Arc<str>>> = LazyLock::new(|| {
 pub trait PackageHost {
     fn module_dir(&self, path: &str) -> ModuleDir;
     fn package_index(&self, root: &str) -> DependencyIndex;
+    fn unpackaged_index(&self) -> DependencyIndex;
 }
 
 impl<H: CompilerHost> PackageHost for H {
@@ -132,6 +133,10 @@ impl<H: CompilerHost> PackageHost for H {
 
     fn package_index(&self, root: &str) -> DependencyIndex {
         CompilerHost::package_index(self, root)
+    }
+
+    fn unpackaged_index(&self) -> DependencyIndex {
+        CompilerHost::unpackaged_index(self)
     }
 }
 
@@ -159,6 +164,10 @@ impl<F: Fn(&str) -> Option<String>> PackageHost for TestPackages<F> {
 
     fn package_index(&self, root: &str) -> DependencyIndex {
         self.indexes.get(root).cloned().unwrap_or_default()
+    }
+
+    fn unpackaged_index(&self) -> DependencyIndex {
+        DependencyIndex::default()
     }
 }
 
@@ -201,8 +210,9 @@ pub struct ModuleSourceInterner {
     /// Each package a placed module lies in that no manifest declares, by its
     /// root, and the index its own `wado.toml` declares.
     undeclared_packages: hashmap::IndexMap<InternedStr, DependencyIndex>,
-    /// What a module in no package declares: nothing.
-    no_dependencies: DependencyIndex,
+    /// What the modules in no package resolve against where the entry is in
+    /// one: what their inline sources give, indexed on the first one placed.
+    unpackaged: Option<DependencyIndex>,
     /// Each dependency's entry module, by its file as the host places it.
     lib_files: hashmap::IndexMap<String, String>,
     /// Each path a local import reached a dependency's entry module by, and
@@ -228,7 +238,7 @@ impl ModuleSourceInterner {
             placed_libs: hashmap::IndexMap::default(),
             local_packages: hashmap::IndexMap::default(),
             undeclared_packages: hashmap::IndexMap::default(),
-            no_dependencies: DependencyIndex::default(),
+            unpackaged: None,
             lib_files: hashmap::IndexMap::default(),
             libs_by_path: hashmap::IndexMap::default(),
             dirs: hashmap::IndexMap::default(),
@@ -476,6 +486,12 @@ impl ModuleSourceInterner {
                 _ => PackageId::Path(self.undeclared_package(&root, host)),
             }
         } else {
+            if self.unpackaged.is_none() {
+                let mut index = host.unpackaged_index();
+                let reached = self.take_packages(&mut index);
+                self.unpackaged = Some(index);
+                self.bound_dependency_roots(reached, host);
+            }
             PackageId::Unpackaged
         };
         let path = self.intern(path);
@@ -488,17 +504,24 @@ impl ModuleSourceInterner {
         let root = self.intern(root);
         if !self.undeclared_packages.contains_key(&root) {
             let mut index = host.package_index(&root);
-            let mut reached = Vec::new();
-            for (lib, package) in std::mem::take(&mut index.packages) {
-                if !self.dependencies.packages.contains_key(&lib) {
-                    self.dependencies.packages.insert(lib.clone(), package);
-                    reached.push(lib);
-                }
-            }
+            let reached = self.take_packages(&mut index);
             self.undeclared_packages.insert(root.clone(), index);
             self.bound_dependency_roots(reached, host);
         }
         root
+    }
+
+    /// Take each package `index` reaches into the build's, answering those the
+    /// build did not hold yet.
+    fn take_packages(&mut self, index: &mut DependencyIndex) -> Vec<String> {
+        let mut reached = Vec::new();
+        for (lib, package) in std::mem::take(&mut index.packages) {
+            if !self.dependencies.packages.contains_key(&lib) {
+                self.dependencies.packages.insert(lib.clone(), package);
+                reached.push(lib);
+            }
+        }
+        reached
     }
 
     /// A dependency's entry module: it is its own package root.
@@ -557,7 +580,10 @@ impl ModuleSourceInterner {
         match importer.package_id() {
             PackageId::Dependency(lib) => self.package(lib.as_str()),
             PackageId::Path(root) => &self.undeclared_packages[&root],
-            PackageId::Unpackaged => &self.no_dependencies,
+            PackageId::Unpackaged => self
+                .unpackaged
+                .as_ref()
+                .expect("a module in no package is placed before it imports"),
             PackageId::Root | PackageId::Core | PackageId::Binding(_) | PackageId::Remote(_) => {
                 &self.dependencies
             }
@@ -1790,6 +1816,10 @@ mod tests {
         }
 
         fn package_index(&self, _root: &str) -> DependencyIndex {
+            DependencyIndex::default()
+        }
+
+        fn unpackaged_index(&self) -> DependencyIndex {
             DependencyIndex::default()
         }
     }

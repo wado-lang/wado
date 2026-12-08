@@ -332,17 +332,31 @@ used only at build time and apart from the program's `[dependencies]`:
 A generator named by a relative path needs no entry. The path names its entry
 module directly.
 
+An entry takes a registry, git or path source, as a `[dependencies]` entry
+does. A registry generator is a prebuilt component. A git or path generator
+compiles from its source, at the commit the lock pins for a git one.
+
 The members of a workspace run one version of a generator, which the
 workspace's lock pins. A pin that meets every member's requirement of it is
 kept, a newer release notwithstanding, until `wado update`. Where the lock pins
 none, or its pin no longer meets a requirement, the newest version that meets
-them all is taken. Requirements no one version meets are an error. A build
+them all is taken. A clause naming `@<version>` requires exactly that version,
+of a git generator too. Requirements no one version meets are an error. A build
 that runs a generator records the version it takes, and the digest that version
 names, in the lock's `[[build-dependency]]` entries, and warns that it refreshed
 the lock, as it does for a [package pin](./spec-packages.md#what-the-lock-does-not-pin).
 A generator the build does not run is left to `wado update`, so its registry is
 not asked. The generator is pulled by the digest the lock records, so a tag moved to other
 content does not reach the build.
+
+The git generators and every package they depend on form one graph, which the
+solver resolves as it resolves `[dependencies]`. The lock pins all of it in its
+`[[build-dependency]]` entries. A lock the generator's repository holds pins
+nothing, as a dependency's own lock never does. A path generator is part of
+the program's graph, as a package a path reaches is: what its package depends
+on is pinned in the `[[package]]` entries. Either way, what the generator's
+source reaches, an undeclared package or an inline source among it, is
+acquired and pinned as the entry's is.
 
 A consumer whose generated code calls the generator's runtime library also lists
 the package under `[dependencies]` ([Runtime Libraries](#runtime-libraries)).
@@ -356,6 +370,11 @@ written into the consumer's `build/kiln`, whatever `output_dir` the clause
 gives, and the dependency's tree is never written to. A clause in another
 package's file reached by a path is that package's, declared as a dependency or
 not.
+
+The consumer's lock pins these generators as it pins its own, one version
+meeting every requirement of each, whichever package states it. A build in no
+package has no lock, so it resolves them afresh, as it does the dependency's
+`[dependencies]`.
 
 A dependency that commits its output ships it with the `<primary>.kiln.json`
 beside it, and a consuming build uses that output without running the generator
@@ -815,6 +834,8 @@ use { answer } from "./value.txt"
   output.
 - An inner clause names a generator the way an outer one does. Its name is
   resolved against the `[build-dependencies]` of the generator's own package.
+  The lock of the build's root package pins it, as it pins a dependency's
+  generator, and the generator's package gets no lock of its own.
 - An invocation is placed relative to its package root, however it is reached.
   One schema has one output directory, whether a program or a generator imports
   it.

@@ -754,6 +754,11 @@ pub trait CompilerHost: Send + Sync {
     /// package.
     fn package_index(&self, root: &str) -> DependencyIndex;
 
+    /// The index the modules in no package resolve against where the entry is
+    /// in one: what their inline sources give. Required for the reason
+    /// [`Self::package_index`] is.
+    fn unpackaged_index(&self) -> DependencyIndex;
+
     /// Read an environment variable at compile time, for `#[param(from_env =
     /// "...")]` resolution (see `wep-2026-04-26-compile-time-params.md`).
     ///
@@ -839,6 +844,7 @@ mod erased {
         fn serves_core(&self) -> bool;
         fn module_dir(&self, path: &str) -> ModuleDir;
         fn package_index(&self, root: &str) -> DependencyIndex;
+        fn unpackaged_index(&self) -> DependencyIndex;
         fn env_var(&self, name: &str) -> Option<String>;
         fn stdlib_module_read(&self, import_path: &str);
     }
@@ -911,6 +917,9 @@ mod erased {
         }
         fn package_index(&self, root: &str) -> DependencyIndex {
             CompilerHost::package_index(self, root)
+        }
+        fn unpackaged_index(&self) -> DependencyIndex {
+            CompilerHost::unpackaged_index(self)
         }
         fn env_var(&self, name: &str) -> Option<String> {
             CompilerHost::env_var(self, name)
@@ -1002,6 +1011,9 @@ mod erased {
         }
         fn package_index(&self, root: &str) -> DependencyIndex {
             self.0.package_index(root)
+        }
+        fn unpackaged_index(&self) -> DependencyIndex {
+            self.0.unpackaged_index()
         }
         fn env_var(&self, name: &str) -> Option<String> {
             self.0.env_var(name)
@@ -1325,6 +1337,10 @@ impl CompilerHost for InMemoryCompilerHost {
 
     fn package_index(&self, root: &str) -> DependencyIndex {
         unreachable!("no module lies in a package, so none is asked for: {root}")
+    }
+
+    fn unpackaged_index(&self) -> DependencyIndex {
+        unreachable!("the entry is in no package, so its modules share its scope")
     }
 }
 

@@ -29,8 +29,8 @@ use crate::fingerprint::Input;
 use crate::input_cache::{InputCache, Slot};
 use crate::kiln_provider::hex32;
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, EmbedPolicy, HostKnobOpt, HostKnobs,
-    cores,
+    CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, EmbedPolicy, GraphKnobOpt, GraphKnobs,
+    HostKnobOpt, HostKnobs, cores,
 };
 use crate::manifest::{self, EntryPointKind, openable_dir};
 use crate::metadata_embed::embed_metadata_sections;
@@ -57,6 +57,7 @@ pub struct BuildOptions {
     embed_entry: bool,
     knobs: CompileKnobs,
     pub host: HostKnobs,
+    pub graph: GraphKnobs,
     embed: EmbedOptions,
 }
 
@@ -155,6 +156,7 @@ fn format_usage() -> String {
             .add(Opt::ALL, |o| o.spec())
             .add(KNOBS, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(EmbedOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
             .render()
@@ -172,6 +174,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
     let mut embed_entry = false;
     let mut knobs = CompileKnobs::default();
     let mut host = HostKnobs::default();
+    let mut graph = GraphKnobs::default();
     let mut embed = EmbedOptions::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
@@ -179,6 +182,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
             knobs.apply(k, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
             args::apply_param_opt(&mut knobs.params, p, &mut parser)?;
         } else if let Some(e) = args::match_opt(&arg, EmbedOpt::ALL, |e| e.spec()) {
@@ -227,6 +232,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<BuildOptions, CliExit> {
         embed_entry,
         knobs,
         host,
+        graph,
         embed,
     })
 }

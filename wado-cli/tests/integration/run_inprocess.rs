@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::common::project_root;
 use wado_cli::args::CliExit;
 use wado_cli::compile::{self, CompileOptions, OutputFormat};
-use wado_cli::knobs::{CompileKnobs, EmbedOptions, HostKnobs, OptLevel};
+use wado_cli::knobs::{CompileKnobs, EmbedOptions, GraphKnobs, HostKnobs, OptLevel};
 
 fn fixture(rel: &str) -> PathBuf {
     project_root().join(rel)
@@ -23,6 +23,7 @@ fn hello_compile_opts(output_path: &Path, format: Option<OutputFormat>) -> Compi
         wat_to_stdout: false,
         knobs: CompileKnobs::default(),
         host: HostKnobs::default(),
+        graph: GraphKnobs::default(),
         embed: EmbedOptions::default(),
         target_world: None,
         lib_world: None,

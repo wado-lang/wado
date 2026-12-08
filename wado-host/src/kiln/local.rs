@@ -10,8 +10,8 @@ use indexmap::IndexMap;
 use wado_compiler::hashmap::IndexSet;
 use wado_compiler::kiln::inline::default_output_dir;
 use wado_compiler::kiln::{
-    GeneratorModule, Invocation, InvocationIndex, InvocationPath, content_hash, generator_identity,
-    hex_digest, remap_decl_files,
+    GeneratorModule, Invocation, InvocationIndex, InvocationPath, generator_identity,
+    remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, Severity};
 
@@ -307,11 +307,10 @@ async fn compile_generator_source(
                 error_lines(&host)
             ),
         })?;
-    Ok(ResolvedGenerator {
-        source_hash: hex_digest(&content_hash(&compiled.wasm)),
-        wasm: compiled.wasm,
-        descriptor: compiled.kiln_options_descriptor,
-    })
+    Ok(ResolvedGenerator::new(
+        compiled.wasm,
+        compiled.kiln_options_descriptor,
+    ))
 }
 
 /// The invocations `generator` declares in its own source, run under the same

@@ -307,6 +307,12 @@ impl CompilerHost for FilesystemCompilerHost {
         self.package_index_with(root, &Disk)
     }
 
+    /// No inline source is acquired here, so the modules in no package
+    /// resolve nothing.
+    fn unpackaged_index(&self) -> DependencyIndex {
+        DependencyIndex::default()
+    }
+
     fn serves_core(&self) -> bool {
         is_in_dev_stdlib_core(&self.base_path)
     }

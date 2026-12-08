@@ -10,7 +10,10 @@ mod version;
 pub mod workspace;
 
 pub use dependency::RegistryComponentNeed;
-pub use lockfile::{LOCK_FILENAME, LockFile, LockFileError, LockedPackage, LockedRemote};
+pub use lockfile::{
+    LOCK_FILENAME, LockFile, LockFileError, LockedGit, LockedPackage, LockedRemote, LockedSource,
+    PinKey,
+};
 pub use manifest::{
     Dependency, DependencySource, FormatSettings, GitPin, Manifest, ManifestError, ManifestWarning,
     Package, TestSettings, Workspace, WorkspaceManifest, WorkspacePackage, WorldEntry,
@@ -23,7 +26,7 @@ pub use metadata::{
 pub use provider::{
     DependencyProvider, GitTagInfo, InMemoryDependencyProvider, ProviderError, RegistryPackageInfo,
 };
-pub use resolve::{ResolveError, resolve, resolve_keeping, resolve_pinned, resolve_together};
+pub use resolve::{ResolveError, Solution, resolve, resolve_with_beyond};
 pub use validate::{PublishError, validate_for_publish};
 pub use version::{Version, VersionError, VersionSpecifier};
 pub use workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME};

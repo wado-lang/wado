@@ -3,7 +3,7 @@
 //! never percent-encoded, and project-root-relative.
 
 use crate::kiln::InvocationIndex;
-use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner};
+use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner, is_bundled_specifier};
 use crate::path::{is_cwd_relative, normalize, relative_path};
 use crate::remote::{is_remote, resolve_url};
 
@@ -183,6 +183,17 @@ pub fn is_package_namespace(segment: &str) -> bool {
         && segment
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// Whether `specifier` names a package: a coordinate or a `lib:` alias outside
+/// the namespaces the compiler bundles.
+#[must_use]
+pub fn names_package(specifier: &str) -> bool {
+    !is_remote(specifier)
+        && !is_bundled_specifier(specifier)
+        && specifier
+            .split_once(':')
+            .is_some_and(|(namespace, _)| is_package_namespace(namespace))
 }
 
 /// Split a reference to a file a package exports, `"<package>/<file>"`, where

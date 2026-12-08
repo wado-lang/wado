@@ -27,6 +27,8 @@ use wado_host::sync::{joined, lock};
 use wado_host::tls_trust::{extra_ca_certs, install_default_crypto_provider};
 use wado_lsp::host::discovery::home_dir;
 
+use crate::graph_access::network_may_be_reached;
+
 pub use oci_client::Reference as OciReference;
 
 /// The OCI layer media type `wado publish` (via `wkg`) writes for a component.
@@ -95,8 +97,9 @@ pub fn with_digest(reference: &Reference, digest: &str) -> Reference {
 
 /// List the image tags for a package's repository.
 pub async fn list_tags(reference: &Reference) -> anyhow::Result<Vec<String>> {
+    let client = client(reference)?;
     let auth = auth(reference).await?;
-    let resp = client().list_tags(reference, &auth, None, None).await?;
+    let resp = client.list_tags(reference, &auth, None, None).await?;
     Ok(resp.tags)
 }
 
@@ -104,8 +107,9 @@ pub async fn list_tags(reference: &Reference) -> anyhow::Result<Vec<String>> {
 /// used as the lock file's `integrity`. Fetches only the manifest, not the
 /// component blob.
 pub async fn manifest_digest(reference: &Reference) -> anyhow::Result<String> {
+    let client = client(reference)?;
     let auth = auth(reference).await?;
-    let (_manifest, digest) = client().pull_manifest(reference, &auth).await?;
+    let (_manifest, digest) = client.pull_manifest(reference, &auth).await?;
     Ok(digest)
 }
 
@@ -124,8 +128,9 @@ pub fn is_manifest_unknown(err: &anyhow::Error) -> bool {
 
 /// Pull the component's Wasm bytes (the single `application/wasm` layer).
 pub async fn pull_component(reference: &Reference) -> anyhow::Result<Bytes> {
+    let client = client(reference)?;
     let auth = auth(reference).await?;
-    let data = client()
+    let data = client
         .pull(reference, &auth, vec![WASM_LAYER_MEDIA_TYPE])
         .await?;
     let layer = data
@@ -136,13 +141,19 @@ pub async fn pull_component(reference: &Reference) -> anyhow::Result<Bytes> {
     Ok(layer.data)
 }
 
-fn client() -> Client {
+/// A client to reach `reference` with.
+///
+/// # Errors
+///
+/// `--offline` forbids reaching it.
+fn client(reference: &Reference) -> anyhow::Result<Client> {
+    network_may_be_reached(&reference.to_string()).map_err(anyhow::Error::msg)?;
     install_default_crypto_provider();
     let config = ClientConfig {
         extra_root_certificates: extra_root_certificates(),
         ..ClientConfig::default()
     };
-    Client::new(config)
+    Ok(Client::new(config))
 }
 
 /// What a credential helper prints for a host it holds nothing for. The Docker

@@ -36,7 +36,8 @@ use crate::build::build_for_driver;
 use crate::eval_host::{EvalHost, EvalSession};
 use crate::host_memory::FreedMemory;
 use crate::knobs::{
-    CompileKnobOpt, CompileKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt, RuntimeKnobs, cores,
+    CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt,
+    RuntimeKnobs, cores,
 };
 use crate::manifest;
 use crate::runtime::{self, Preopens, ProfileMode, WasiState};
@@ -72,6 +73,7 @@ pub struct ServeOptions {
     pub input: String,
     pub knobs: CompileKnobs,
     pub host: HostKnobs,
+    pub graph: GraphKnobs,
     pub addr: String,
     pub runtime: RuntimeKnobs,
     /// Empty by default: unlike `wado run`, services don't preopen cwd
@@ -222,6 +224,7 @@ fn format_usage() -> String {
             .add(Opt::KNOBS, |o| o.spec())
             .add(RuntimeKnobOpt::ALL, |o| o.spec())
             .add(HostKnobOpt::ALL, |o| o.spec())
+            .add(GraphKnobOpt::ALL, |o| o.spec())
             .add(args::ParamOpt::ALL, |o| o.spec())
             .render()
     )
@@ -269,6 +272,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ServeOptions, CliExit> {
     let mut host = HostKnobs {
         freed_memory: FreedMemory::Return,
     };
+    let mut graph = GraphKnobs::default();
 
     while let Some(arg) = args::next_arg(&mut parser)? {
         if let Some(k) = args::match_opt(&arg, Opt::KNOBS, |k| k.spec()) {
@@ -277,6 +281,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ServeOptions, CliExit> {
             runtime_knobs.apply(r, &mut parser)?;
         } else if let Some(h) = args::match_opt(&arg, HostKnobOpt::ALL, |h| h.spec()) {
             host.apply(h);
+        } else if let Some(g) = args::match_opt(&arg, GraphKnobOpt::ALL, |g| g.spec()) {
+            graph.apply(g);
         } else if let Some(p) = args::match_opt(&arg, args::ParamOpt::ALL, |p| p.spec()) {
             args::apply_param_opt(&mut knobs.params, p, &mut parser)?;
         } else if let Some(opt) = args::match_opt(&arg, Opt::ALL, |o| o.spec()) {
@@ -328,6 +334,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<ServeOptions, CliExit> {
         input: manifest::resolve_input(input, manifest::EntryPointKind::Service, &usage)?,
         knobs,
         host,
+        graph,
         addr,
         runtime: runtime_knobs,
         preopened_dirs,
