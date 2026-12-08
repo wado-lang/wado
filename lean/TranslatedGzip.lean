@@ -268,10 +268,6 @@ theorem div_32_8 : Wado.WDiv.div (32 : Int32) (8 : Int32) = (pure 4 : M Int32) :
 
 theorem zero_sub_one : Int32.ofNat 0 - Int32.ofNat 1 = -Int32.ofNat 1 := by decide
 
-theorem cast_u8_i32 (x : UInt8) : (Wado.cast x : Int32) = Int32.ofNat x.toNat := by
-  have := x.toNat_lt
-  simp only [Wado.cast, WInt.toInt, WInt.ofInt, Int32.ofInt_eq_ofNat]
-
 /-- MTIME, which nothing reads. -/
 theorem from_le_at_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep input data) (k : Nat)
     (hk : k + 4 ≤ data.size) (hF : 4 < F) :
@@ -323,7 +319,7 @@ theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep i
     | refine Keeps.bind (from_le_at_ok F hr (start + 4) (by omega) (by omega)) fun _ _ => ?_
   all_goals have b10 := (data[start + 10]!).toNat_lt
   all_goals have b11 := (data[start + 10 + 1]!).toNat_lt
-  all_goals try wado_step [sliceOf, hr.hu, cast_u8_i32, TranslatedInflateTableRun.i32_shl, i32_or_byte, Nat.reducePow]
+  all_goals try wado_step [sliceOf, hr.hu, TranslatedInflateCopy.cast_u8_i32, TranslatedInflateTableRun.i32_shl, i32_or_byte, Nat.reducePow]
   all_goals simp only [Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not, Decidable.not_not] at *
   -- Each step below is tried on every case; at reducible transparency a
   -- mismatch fails at once instead of unfolding the program to compare.

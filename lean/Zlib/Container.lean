@@ -77,11 +77,11 @@ where
       go (i + 1) fuel
 
 /-- Where the header of the member at `start` ends (RFC 1952 section 2.3), read
-as section 2.3.1.2 requires: "A compliant decompressor must check ID1, ID2, and CM", "must examine
-FEXTRA/XLEN, FNAME, FCOMMENT and FHCRC at least so it can skip over the
-optional fields", and "must give an error indication if any reserved bit is
-non-zero". It "need not examine any other part of the header or trailer"; what
-this decoder does with the rest is listed in `lean/README.md`. -/
+as section 2.3.1.2 requires: "A compliant decompressor must check ID1, ID2, and
+CM", "must examine FEXTRA/XLEN, FNAME, FCOMMENT and FHCRC at least so it can
+skip over the optional fields", and "must give an error indication if any
+reserved bit is non-zero". It "need not examine any other part of the header or
+trailer"; what this decoder does with the rest is listed in `lean/README.md`. -/
 def gzipHeaderEnd (input : ByteArray) (start : Nat) : Except Error Nat := do
   -- "ID1 = 31 (0x1f, \037), ID2 = 139 (0x8b, \213)"
   if (← byteAt input start "truncated header") != 31 then throw (.header "magic")
