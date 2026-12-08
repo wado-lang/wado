@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796729074378,
+  "lastUpdate": 1796732042586,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89245,6 +89245,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/db9a5f507a6743d6cf68d28c00ed1f95bf3cdd6d"
         },
         "date": 1796729073517,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27543,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d94d00021951b4e90a76339abd5b97521471511b",
+          "message": "Merge pull request #2944 from wado-lang/claude/affine-ownership-1796680538823\n\nfix(affine): reify's synthetic bindings own, move and drop as the source does",
+          "timestamp": "2026-12-08T20:58:39+09:00",
+          "tree_id": "c7e5896cc3ee788c2dc831b4a9b7d8b52d952311",
+          "url": "https://github.com/wado-lang/wado/commit/d94d00021951b4e90a76339abd5b97521471511b"
+        },
+        "date": 1796732042164,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
