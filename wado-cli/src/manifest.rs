@@ -11,7 +11,7 @@ use wado_host::sync::lock;
 use wado_compiler::remote::Integrity;
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, governing_workspace, member_lock, normalize_path,
-    resolve_member_manifest, slash_separated, unchecked_lock_dir,
+    resolve_member_manifest, resolve_parent_dirs, slash_separated, unchecked_lock_dir,
 };
 use wado_manifest::{
     LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
@@ -357,11 +357,10 @@ pub(crate) fn openable_dir(dir: &Path) -> &Path {
     dir
 }
 
-/// `path` as an absolute, lexically normalized path, so two paths spelled
-/// independently can be expressed against each other.
+/// `path` as an absolute path in the one form two paths spelled independently
+/// are compared and expressed against each other in: see `resolve_parent_dirs`.
 pub(crate) fn absolute(path: &Path) -> PathBuf {
-    let path = openable_dir(path);
-    std::path::absolute(path).map_or_else(|_| path.to_path_buf(), |p| normalize_path(&p))
+    resolve_parent_dirs(openable_dir(path))
 }
 
 /// Parse a member's `wado.toml`, applying `[workspace.package]` inheritance when

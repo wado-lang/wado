@@ -63,7 +63,7 @@ use crate::fingerprint::{Input, compiler_digest};
 use crate::git::materialize_pinned;
 use crate::kiln_wit::options_descriptor_from_component;
 use crate::knobs::cores;
-use crate::manifest::manifest_in;
+use crate::manifest::{absolute, manifest_in};
 use crate::remote::locked_pin;
 use crate::run_cache::RunCache;
 use wado_host::atomic_write::write_atomic;
@@ -201,23 +201,11 @@ impl CliGeneratorProvider {
         self.compile_count.load(Ordering::SeqCst)
     }
 
-    /// The generator's real, absolute path.
-    ///
-    /// The compiler embeds this string in the component it produces, while the
-    /// cache names that component after its *sources* — so it has to be one
-    /// canonical spelling per file, or the same generator compiles to different
-    /// bytes depending on which project addressed it or which directory the
-    /// command ran from, and both land under a single name.
-    ///
-    /// `canonicalize` rather than lexical folding, because a package reached
-    /// through a symlink resolves its `../` differently than text does: folding
-    /// `link/../shared-gen` textually names a directory that may not exist.
-    /// It needs the file to be there, which is the normal case; when it is not,
-    /// fall back to the lexical form so the caller's not-found error names the
-    /// path the user wrote rather than an io error.
+    /// The generator's absolute path, in the form the build's root is compared
+    /// in, so a generator under the build's own root, reached through a symlink
+    /// or not, is in the build's own package.
     fn resolve_path(&self, rel: &str) -> PathBuf {
-        let joined = self.manifest_root.join(Path::new(rel));
-        std::fs::canonicalize(&joined).unwrap_or_else(|_| normalize_path(&joined))
+        absolute(&self.manifest_root.join(Path::new(rel)))
     }
 
     /// Record a generator source in the run's watch, so an edit to it in flight
