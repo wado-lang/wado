@@ -1256,6 +1256,32 @@ fn a_manifest_ref_and_an_inline_ref_to_one_commit_are_an_error() {
         .stderr(predicate::str::contains("one build takes one version"));
 }
 
+/// A file in no package has no lock, yet its build takes one pin of a
+/// package all the same: two refs of one commit do not agree.
+#[test]
+fn two_inline_refs_to_one_commit_in_no_package_are_an_error() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from greet");
+    git(&root.join("greet"), &["tag", "v1"]);
+    let script = root.join("script");
+    fs::create_dir_all(&script).unwrap();
+    fs::write(
+        script.join("main.wado"),
+        printing_hello(&format!(
+            "use {{ hello }} from \"lib:greet\" with {{ git: \"{url}\", ref: \"main\" }};\n\
+             use {{ hello as again }} from \"lib:other\" with {{ git: \"{url}\", ref: \"v1\" }};"
+        )),
+    )
+    .unwrap();
+    wado_in(&script)
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .args(["run", "main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("one build takes one version"));
+}
+
 /// A library package `acme:mid` under `root` whose `hello` is greet's, the
 /// `greet` at `url`.
 fn greet_through_mid(root: &Path, url: &str) {

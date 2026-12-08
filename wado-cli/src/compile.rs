@@ -963,15 +963,19 @@ async fn materialize_git_dependencies(
         resolve_afresh(manifest, root, lock, &[], files).await?;
         locked = lock.git_pins()?;
     }
-    let taken = lock
-        .pinned()
+    let taken: Vec<_> = git
         .into_iter()
-        .filter(|p| git.iter().any(|(_, _, id)| *id == p.id))
+        .map(|(name, _, id)| {
+            (
+                name,
+                locked.remove(&id).expect("every git dependency is pinned"),
+            )
+        })
         .collect();
-    lock.take(taken)
+    lock.take(taken.iter().map(|(_, pin)| pin.clone()).collect())
         .map_err(|e| format!("{}: {e}", root.display()))?;
-    for (name, _, id) in git {
-        materialize_pinned(&locked[&id])
+    for (name, pin) in taken {
+        materialize_pinned(&pin)
             .await
             .map_err(|e| format!("materializing git dependency {name:?}: {e}"))?;
     }

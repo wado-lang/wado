@@ -424,7 +424,9 @@ pub fn registry_component_needs(
 }
 
 /// `needs`, each pin taken by the build, which uses them as they are: a later
-/// resolution keeps that version, and the lock records it.
+/// resolution keeps that version, and the lock records it. Where another
+/// build of the run took another pin of one since they were read, none is
+/// taken, and each is unresolved with the reason.
 #[must_use]
 pub fn take_needs(
     lock: &RootLock,
@@ -435,9 +437,13 @@ pub fn take_needs(
         .flatten()
         .map(|need| need.pin.clone())
         .collect();
-    lock.take(pins)
-        .expect("a need pins what the build took, or what the lock pins of a package it took not");
+    let Err(conflict) = lock.take(pins) else {
+        return needs;
+    };
     needs
+        .into_iter()
+        .map(|need| need.and_then(|need| Err((need.name, conflict.clone()))))
+        .collect()
 }
 
 /// The pin, by lock id, of each registry dependency of `manifest`: what the
@@ -652,6 +658,9 @@ impl LockRun {
 struct Taken {
     program: Vec<LockedPackage>,
     build: Vec<LockedPackage>,
+    /// What a source wrote the pin of itself, in each graph: the build
+    /// resolved none of it.
+    given: BTreeSet<(Graph, PinKey)>,
 }
 
 impl Taken {
@@ -886,6 +895,40 @@ impl RootLock {
     #[must_use]
     pub fn resolved(&self) -> Vec<LockedPackage> {
         packages_only(self.resolved_with_components())
+    }
+
+    /// [`Self::take`] `packages`, each pinned by the source naming it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::take`].
+    pub fn take_given(&self, packages: Vec<LockedPackage>) -> Result<(), String> {
+        let keys: Vec<PinKey> = packages.iter().map(LockedPackage::key).collect();
+        self.take(packages)?;
+        let mut taken = self.shared.pins.taken.lock().expect("never poisoned");
+        taken
+            .given
+            .extend(keys.into_iter().map(|key| (self.graph, key)));
+        Ok(())
+    }
+
+    /// What the build took of this graph and resolved itself, rather than
+    /// took as a source pinned it.
+    #[must_use]
+    pub fn resolved_afresh(&self) -> Vec<LockedPackage> {
+        let mut taken = self.shared.pins.taken.lock().expect("never poisoned");
+        let given: Vec<PinKey> = taken
+            .given
+            .iter()
+            .filter(|(graph, _)| *graph == self.graph)
+            .map(|(_, key)| key.clone())
+            .collect();
+        taken
+            .of(self.graph)
+            .iter()
+            .filter(|pin| !given.contains(&pin.key()))
+            .cloned()
+            .collect()
     }
 
     /// What the build took of this graph, generator components included, for

@@ -260,8 +260,8 @@ fn manifest_keys_of<'a>(manifest: &'a Manifest, id: &str) -> Vec<&'a str> {
 /// looks up, so a `@ver` pin round-trips.
 ///
 /// Each clause names an exact version, pinned to a digest by its `integrity`,
-/// else by `lock`. In a package, the build takes what it pulls for the lock to
-/// record; a file in no package has no lock, so its clause must write the pin.
+/// else by `lock`. The build takes what it pulls, for the lock to record; a
+/// file in no package has no lock, so its clause must write the pin.
 pub async fn resolve_inline_component_dependencies(
     uses: &[&UseDecl],
     manifest: Option<&Manifest>,
@@ -305,11 +305,14 @@ async fn pull_inline(dep: &InlineDep, lock: &RootLock) -> Result<String, String>
         named.map_err(|e| format!("fetching {}@{}: {e}", dep.coordinate, dep.version))?
     };
     let path = pull_component(&dep.registry_url, &dep.coordinate, &dep.version, &integrity).await?;
-    if lock.dir().is_some() {
-        lock.take(vec![LockedPackage {
-            undeclared: true,
-            ..LockedPackage::registry(id, dep.version.clone(), integrity)
-        }])?;
+    let pin = LockedPackage {
+        undeclared: true,
+        ..LockedPackage::registry(id, dep.version.clone(), integrity)
+    };
+    if dep.integrity.is_some() {
+        lock.take_given(vec![pin])?;
+    } else {
+        lock.take(vec![pin])?;
     }
     Ok(path)
 }
@@ -319,8 +322,8 @@ async fn pull_inline(dep: &InlineDep, lock: &RootLock) -> Result<String, String>
 /// its materialized worktree entry compiles into the consumer.
 ///
 /// Each names an exact `ref`. The commit `lock` pins for it is kept while it
-/// records that `ref`; otherwise the ref is resolved to a commit afresh. In a
-/// package, the build takes the pin for the lock to record. The worktree is
+/// records that `ref`; otherwise the ref is resolved to a commit afresh. The
+/// build takes the pin, for the lock to record. The worktree is
 /// materialized under the Wado root; on [`Acquisition::Analysis`] a failure
 /// leaves the clause unresolved, with the reason.
 pub async fn resolve_inline_git_dependencies(
@@ -337,7 +340,8 @@ pub async fn resolve_inline_git_dependencies(
     Ok(out)
 }
 
-/// Take the pin of the package `dep` names, and materialize its entry.
+/// Materialize the entry of the package `dep` names, then take its pin: one
+/// the entry refuses is never taken.
 async fn take_inline_git(dep: &InlineGit, lock: &RootLock) -> Result<String, String> {
     let id = git_lock_id(&dep.url, dep.directory.as_deref());
     let kept = lock.pinned().into_iter().find(|pin| {
@@ -356,24 +360,25 @@ async fn take_inline_git(dep: &InlineGit, lock: &RootLock) -> Result<String, Str
                 .await,
         )?
     };
-    if lock.dir().is_some() {
-        lock.take(vec![pin.clone()])?;
-    }
-    let (key, url) = (dep.name.clone(), dep.url.clone());
-    joined(
+    let (key, url, materialized) = (dep.name.clone(), dep.url.clone(), pin.clone());
+    let entry = joined(
         tokio::task::spawn_blocking(move || {
-            let git = pin.git().expect("an inline git source pins a commit");
+            let git = materialized
+                .git()
+                .expect("an inline git source pins a commit");
             materialize_entry(
                 &key,
                 &url,
-                &pin.version,
+                &materialized.version,
                 &git.commit,
                 git.directory.as_deref(),
             )
             .map_err(|e| e.to_string())
         })
         .await,
-    )
+    )?;
+    lock.take(vec![pin])?;
+    Ok(entry)
 }
 
 /// The pin of package `id`, at `directory` of the repository at `url`, at the

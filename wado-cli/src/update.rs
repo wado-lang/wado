@@ -267,10 +267,13 @@ pub(crate) fn record_resolved(lock: &RootLock, run: &RunCache) -> Result<(), Str
             continue;
         }
         let Some(dir) = lock.dir() else {
-            eprintln!(
-                "warning: resolved {:?} afresh, with no wado.lock to pin them",
-                ids(&resolved)
-            );
+            let afresh = lock.resolved_afresh();
+            if !afresh.is_empty() {
+                eprintln!(
+                    "warning: resolved {:?} afresh, with no wado.lock to pin them",
+                    ids(&afresh)
+                );
+            }
             continue;
         };
         let read = match lock.get() {
