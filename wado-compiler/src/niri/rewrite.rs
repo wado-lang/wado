@@ -1474,18 +1474,8 @@ fn existing_fields(
 /// the block it binds ahead.
 fn binds_local_read_outside(body: &Body, e: ExprId) -> bool {
     let mut declared = Vec::new();
-    body.for_each_node_under(NodeRef::Expr(e), |node| match node {
-        NodeRef::Stmt(s) => {
-            if let StmtKind::Let { local_index, .. } = &body.stmts[s].kind {
-                declared.push(*local_index);
-            }
-        }
-        NodeRef::Pat(p) => {
-            if let PatKind::Binding { local_index, .. } = &body.pats[p].kind {
-                declared.push(*local_index);
-            }
-        }
-        NodeRef::Expr(_) | NodeRef::Block(_) => {}
+    body.for_each_node_under(NodeRef::Expr(e), |node| {
+        declared.extend(body.bound_local(node))
     });
     declared.into_iter().any(|local| {
         mentions_local_except(

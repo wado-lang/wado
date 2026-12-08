@@ -2031,14 +2031,27 @@ impl Body {
     /// Whether `node` binds `local` — a `let` or a pattern binding. A node, not
     /// its subtree: what walks it is the caller's own walk.
     pub fn binds_local(&self, node: NodeRef, local: u32) -> bool {
+        self.bound_local(node) == Some(local)
+    }
+
+    /// The local `node` declares: a `let`'s or a binding pattern's.
+    pub fn bound_local(&self, node: NodeRef) -> Option<u32> {
         match node {
             NodeRef::Stmt(id) => {
-                matches!(&self.stmts[id].kind, StmtKind::Let { local_index, .. } if *local_index == local)
+                if let StmtKind::Let { local_index, .. } = &self.stmts[id].kind {
+                    Some(*local_index)
+                } else {
+                    None
+                }
             }
             NodeRef::Pat(id) => {
-                matches!(&self.pats[id].kind, PatKind::Binding { local_index, .. } if *local_index == local)
+                if let PatKind::Binding { local_index, .. } = &self.pats[id].kind {
+                    Some(*local_index)
+                } else {
+                    None
+                }
             }
-            NodeRef::Expr(_) | NodeRef::Block(_) => false,
+            NodeRef::Expr(_) | NodeRef::Block(_) => None,
         }
     }
 

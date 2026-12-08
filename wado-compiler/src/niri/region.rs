@@ -7,7 +7,7 @@
 use crate::name::RefKind;
 use crate::nir::{FuncId, NirUnaryOp};
 use crate::nir_arena::{
-    BlockId, Body, ExprId, ExprKind, LocalSet, NodeRef, Operand, PatKind, StmtId, StmtKind,
+    BlockId, Body, ExprId, ExprKind, LocalSet, NodeRef, Operand, StmtId, StmtKind,
 };
 use crate::tir::TypeId;
 use crate::type_table::TypeTable;
@@ -219,17 +219,11 @@ pub(super) fn region_needs(
     let mut written = LocalSet::default();
     let mut unrunnable_callees = Vec::new();
     body.for_each_node_under(NodeRef::Block(block), |node| {
+        if let Some(local) = body.bound_local(node) {
+            declared.insert(local);
+        }
         match node {
-            NodeRef::Stmt(s) => {
-                if let StmtKind::Let { local_index, .. } = &body.stmts[s].kind {
-                    declared.insert(*local_index);
-                }
-            }
-            NodeRef::Pat(p) => {
-                if let PatKind::Binding { local_index, .. } = &body.pats[p].kind {
-                    declared.insert(*local_index);
-                }
-            }
+            NodeRef::Stmt(_) | NodeRef::Pat(_) => {}
             NodeRef::Expr(e) => match &body.exprs[e].kind {
                 ExprKind::GlobalVarSet {
                     module_source,
