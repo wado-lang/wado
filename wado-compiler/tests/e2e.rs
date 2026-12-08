@@ -709,8 +709,7 @@ fn wir_scope_names_one_function_whatever_the_order() {
     assert_eq!(body("fn"), None);
     let spliced = "fn \"m/a.wado/$cm_export__run\"() {\n    a;\n}\n";
     assert_eq!(
-        scope_to_function(spliced, "m/a.wado/run")
-            .map(|b| b.lines().nth(1).unwrap().trim()),
+        scope_to_function(spliced, "m/a.wado/run").map(|b| b.lines().nth(1).unwrap().trim()),
         Some("a;")
     );
 }
