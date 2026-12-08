@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796697986036,
+  "lastUpdate": 1796707321429,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89069,6 +89069,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/ed164fae3d3e1a33c5464b61e35907f6ad7ab088"
         },
         "date": 1796697984785,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27543,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "83c59124fd74be3b04b798dbc0fc64b716f8b875",
+          "message": "Merge pull request #2943 from wado-lang/loam/host-expert-rounds\n\nperf(loam): run gpt-oss-20b at 46.5 tokens/s by freeing each program's WebGPU buffers",
+          "timestamp": "2026-12-08T14:07:25+09:00",
+          "tree_id": "5a3a998bfc4bbd79eb7e901ce4e3f748caadb43e",
+          "url": "https://github.com/wado-lang/wado/commit/83c59124fd74be3b04b798dbc0fc64b716f8b875"
+        },
+        "date": 1796707320633,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
