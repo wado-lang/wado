@@ -1374,7 +1374,6 @@ impl WebGpuBackend {
         return Slot { buffer, words: count, id: self.next_id };
     }
 
-    /// Makes the buffer at `at` in `buffers` a spare.
     /// The slot the pass's next buffer takes.
     internal fn next_pass_slot(&self) -> i32 {
         return self.pass_start + self.pass.len();
@@ -1398,6 +1397,7 @@ impl WebGpuBackend {
         }
     }
 
+    /// Makes the buffer at `at` in `buffers` a spare.
     fn release(&mut self, at: i32) {
         let submit = if self.recording.is_empty() { self.submits - 1 } else { self.submits };
         self.spare.push(Spare { at, words: self.buffers.get(at).words, freed: self.passes, submit });
