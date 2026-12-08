@@ -770,9 +770,10 @@ integrity = "sha256:10159baf262b43a92d95db59dae1f72c645127301661e0a3ce4e38b295a9
 One URL may have several entries, one per extent read. A read of a new extent
 is held to the entries the URL already has, since a probe's extent is decided by
 the bytes inside it: content that moved it has changed. Entries are sorted by
-`url`, then by `extent`. `wado update` drops them and builds every member, so
-it records what those builds read. That is how a package accepts new content at
-a URL.
+`url`, then by `extent`. `wado update` online drops them and builds every
+member, so it records what those builds read. That is how a package accepts new
+content at a URL. Offline it keeps them, as
+[Locked and Offline Runs](#locked-and-offline-runs) says.
 
 ### What the Lock Does Not Pin
 
@@ -819,9 +820,10 @@ A resolution of every package the lock pins for, which a build runs as above
 and `wado fetch` runs always, drops each other pin it does not reach, and
 warns. It keeps a pin marked `undeclared`, since another build
 may reach that package where this one does not, and a pin another build added
-since this one read the lock. `wado update` drops the pins marked
+since this one read the lock. `wado update` online drops the pins marked
 `undeclared`, as it drops remote pins, and records those its builds of the
-members take again. A build of a package outside them records its own again.
+members take again; offline it keeps them. A build of a package outside them
+records its own again.
 A build or a `wado fetch` that reads the lock while `wado update` runs on it
 waits for the update to finish, and reads the lock the update wrote; while it
 runs, an update waits for it. A lock in a directory no process can write is read
