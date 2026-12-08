@@ -11,7 +11,7 @@ use std::process::Command;
 
 use wado_manifest::dependency::git_lock_id;
 
-use crate::common::{wado_in, wado_process, write_app, write_library, write_package};
+use crate::common::{wado_in, write_app, write_library, write_package};
 
 fn git(dir: &Path, args: &[&str]) {
     let status = Command::new("git")
@@ -239,120 +239,22 @@ fn a_fetch_takes_the_pins_no_manifest_declares() {
 }
 
 /// While a `wado update` of another process runs, the lock it has written
-/// lacks what only its builds record again, so `wado fetch` reads the lock once
-/// the update is done.
+/// lacks what only its builds record again, so a build or a fetch fails
+/// rather than read it.
 #[test]
-fn a_fetch_reads_the_lock_an_update_running_elsewhere_leaves() {
-    let (tmp, app, _, _) = run_through_mid("", "../../mid/src/lib.wado");
-    let cache = tmp.path().join("fresh-cache");
-    let updated = fs::read(app.join("wado.lock")).unwrap();
-    fs::remove_file(app.join("wado.lock")).unwrap();
-    assert!(fetch_while_updating(&app, &cache, &updated));
-    wado_in(&app)
-        .env("WADO_ROOT", &cache)
-        .args(["run", "--frozen", "src/main.wado"])
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("hello through mid"));
-}
-
-/// An update that fails puts back the lock it found, which may be one only a
-/// repair reads: `wado fetch` repairs the lock it finds once the update is
-/// done, not the one the update had written.
-#[test]
-fn a_fetch_repairs_the_lock_a_failed_update_elsewhere_restores() {
-    let (tmp, app, _, _) = run_through_mid("", "../../mid/src/lib.wado");
-    let cache = tmp.path().join("fresh-cache");
-    assert!(fetch_while_updating(&app, &cache, b"\xff not a lock\n"));
-}
-
-/// A build reads the lock a `wado update` of another process leaves, not the
-/// one it has written before its builds record what only they reach: the
-/// lock pins `greet` at a commit `main` has since moved past.
-#[test]
-fn a_build_reads_the_lock_an_update_running_elsewhere_leaves() {
-    let (tmp, app, cache, _) = run_through_mid("", "../../mid/src/lib.wado");
-    let updated = fs::read(app.join("wado.lock")).unwrap();
-    commit_greeting(&tmp.path().join("greet"), "hello from a later greet");
-    fs::remove_file(app.join("wado.lock")).unwrap();
-    let run = while_updating(&app, &cache, &["run", "src/main.wado"], &updated);
-    assert!(run.status.success(), "{run:?}");
-    assert!(
-        String::from_utf8_lossy(&run.stdout).contains("hello through mid"),
-        "{run:?}"
-    );
-}
-
-/// A build decides whether the lock needs a repair from the lock a `wado
-/// update` of another process leaves, not the one it wrote meanwhile.
-#[test]
-fn a_build_repairs_the_lock_a_failed_update_elsewhere_restores() {
+fn a_reader_fails_while_an_update_runs_elsewhere() {
     let (_tmp, app, cache, _) = run_through_mid("", "../../mid/src/lib.wado");
-    let run = while_updating(
-        &app,
-        &cache,
-        &["run", "--no-cache", "src/main.wado"],
-        b"\xff not a lock\n",
-    );
-    assert!(run.status.success(), "{run:?}");
-    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
-    assert!(lock.contains("[[package]]"), "{lock}");
-}
-
-/// Run `wado fetch` in `app` while a `wado update` of another process holds
-/// its lock, which leaves `lock` there; whether the fetch succeeded.
-fn fetch_while_updating(app: &Path, cache: &Path, lock: &[u8]) -> bool {
-    while_updating(app, cache, &["fetch"], lock)
-        .status
-        .success()
-}
-
-/// Run `wado` with `args` in `app` while a `wado update` of another process
-/// holds its lock, which leaves `lock` there.
-fn while_updating(app: &Path, cache: &Path, args: &[&str], lock: &[u8]) -> std::process::Output {
     fs::create_dir_all(app.join("build")).unwrap();
     let update = fs::File::create(app.join("build/wado.lock.update")).unwrap();
     update.lock().unwrap();
-    let mut wado = wado_process(app)
-        .env("WADO_ROOT", cache)
-        .args(args)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    wait_for_a_waiter(&update, &mut wado);
-    fs::write(app.join("wado.lock"), lock).unwrap();
-    drop(update);
-    wado.wait_with_output().unwrap()
-}
-
-/// Return once `waiter` waits to hold `held`, as `/proc/locks` lists it, or has
-/// exited without. Where nothing lists waiters, wait long enough for one to
-/// arrive.
-fn wait_for_a_waiter(held: &fs::File, waiter: &mut std::process::Child) {
-    #[cfg(target_os = "linux")]
-    let inode = {
-        use std::os::unix::fs::MetadataExt;
-        format!(":{} ", held.metadata().unwrap().ino())
-    };
-    #[cfg(not(target_os = "linux"))]
-    let (inode, _) = (String::new(), held);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    while let Ok(locks) = fs::read_to_string("/proc/locks") {
-        if locks
-            .lines()
-            .any(|line| line.contains("->") && line.contains(&inode))
-            || waiter.try_wait().unwrap().is_some()
-        {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "no process waited for the hold"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
+    for args in [&["fetch"][..], &["run", "--no-cache", "src/main.wado"]] {
+        wado_in(&app)
+            .env("WADO_ROOT", &cache)
+            .args(args)
+            .assert()
+            .failure()
+            .stderr(predicate::str::contains("`wado update` is running"));
     }
-    std::thread::sleep(std::time::Duration::from_secs(2));
 }
 
 /// Offline, `wado update` keeps what the lock pins, since it can list nothing:

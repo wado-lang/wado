@@ -66,21 +66,38 @@ pub fn hold(path: &Path) -> io::Result<std::fs::File> {
     Ok(file)
 }
 
-/// Hold the file at `path` alongside every other shared holder, against any
-/// [`hold`] of it, until the returned file drops. A file already there is
-/// opened for reading only, so a reader the holders let write nothing still
-/// waits on them.
+/// Hold the file at `path` as [`hold`] does, or `None` where another holder
+/// has it now.
 ///
 /// # Errors
 ///
 /// As [`hold`].
-pub fn hold_shared(path: &Path) -> io::Result<std::fs::File> {
-    let file = match std::fs::File::open(path) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => open_hold(path)?,
-        opened => opened?,
-    };
-    file.lock_shared()?;
-    Ok(file)
+pub fn try_hold(path: &Path) -> io::Result<Option<std::fs::File>> {
+    let file = open_hold(path)?;
+    held(file.try_lock(), file)
+}
+
+/// Hold the file at `path` alongside every other shared holder, against any
+/// [`hold`] of it, until the returned file drops; `None` where such a hold has
+/// it now.
+///
+/// # Errors
+///
+/// As [`hold`].
+pub fn try_hold_shared(path: &Path) -> io::Result<Option<std::fs::File>> {
+    let file = open_hold(path)?;
+    held(file.try_lock_shared(), file)
+}
+
+fn held(
+    locked: Result<(), std::fs::TryLockError>,
+    file: std::fs::File,
+) -> io::Result<Option<std::fs::File>> {
+    match locked {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(e)) => Err(e),
+    }
 }
 
 fn open_hold(path: &Path) -> io::Result<std::fs::File> {

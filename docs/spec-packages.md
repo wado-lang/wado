@@ -824,10 +824,9 @@ since this one read the lock. `wado update` online drops the pins marked
 `undeclared`, as it drops remote pins, and records those its builds of the
 members take again; offline it keeps them. A build of a package outside them
 records its own again.
-A build or a `wado fetch` that reads the lock while `wado update` runs on it
-waits for the update to finish, and reads the lock the update wrote; while it
-runs, an update waits for it. A lock in a directory no process can write is read
-without waiting.
+A build or a `wado fetch` that would read the lock while `wado update` of
+another process runs on it fails, and so does a `wado update` while one reads
+it. Either takes writing the package's `build/`, and fails where it cannot.
 
 `wado query` keeps the lock as a build does, everything in this section and the
 two below included. Where that fails, it reports the reason against the

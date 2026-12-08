@@ -485,20 +485,6 @@ fn moved(path: &Path, prefix: Option<u64>, stamp: &Stamp) -> bool {
 mod tests {
     use super::*;
 
-    /// No process can write a lock in a directory it cannot write, so a read
-    /// needs no hold there.
-    #[cfg(unix)]
-    #[test]
-    fn a_lock_in_a_read_only_directory_is_read() {
-        use std::os::unix::fs::PermissionsExt;
-        let tmp = tempfile::tempdir().unwrap();
-        fs::write(tmp.path().join(LOCK_FILENAME), "").unwrap();
-        fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o555)).unwrap();
-        let read = RunCache::new().read(&tmp.path().join(LOCK_FILENAME));
-        fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o755)).unwrap();
-        assert_eq!(read.unwrap(), "");
-    }
-
     fn tmp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "wado-run-cache-{name}-{}-{:?}",

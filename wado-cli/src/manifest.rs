@@ -14,7 +14,8 @@ use wado_lsp::host::discovery::{
     resolve_member_manifest, slash_separated, unchecked_lock_dir,
 };
 use wado_manifest::{
-    MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME, WorkspaceManifest,
+    LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
+    WorkspaceManifest,
 };
 use wado_path_pattern::PathPattern;
 
@@ -186,14 +187,12 @@ pub(crate) struct LockFileHeld {
 /// Hold the `wado.lock` of the package at `root`. A writer replaces the lock
 /// whole, which a hold on the lock itself would not survive, so the hold is on
 /// a file of its own beside it, in the package's build directory: every writer
-/// of one lock meets there, whatever cache it uses. While a `wado update` of
-/// another process runs, the hold waits for it: the update drops every pin
-/// only a build records and records them again, so a write between the two
-/// would be lost or would undo the update.
+/// of one lock meets there, whatever cache it uses.
 ///
 /// # Errors
 ///
-/// `root` cannot be resolved, or the hold file cannot be opened or held.
+/// `root` cannot be resolved, the hold file cannot be opened or held, or a
+/// `wado update` of another process runs on the lock.
 pub(crate) fn hold_lock_file(root: &Path) -> Result<LockFileHeld, String> {
     Ok(LockFileHeld {
         _update: hold_against_update(root)?,
@@ -202,42 +201,30 @@ pub(crate) fn hold_lock_file(root: &Path) -> Result<LockFileHeld, String> {
 }
 
 /// Hold the `wado.lock` of the package at `root` against a `wado update` of
-/// another process, waiting for one that runs, until this drops. A reader that
-/// writes back what it read holds it from the read: an update's lock lacks
-/// what only its builds record again until they have. `None` where this
-/// process runs the update, or where `root` cannot be written: no process
-/// writes a lock there, so none is to be waited for.
+/// another process until this drops, from the first read of a reader that
+/// writes back what it read. `None` where this process runs the update.
 ///
 /// # Errors
 ///
-/// As [`hold_lock_file`].
+/// As [`hold_lock_file`]: a `wado update` of another process runs on the lock,
+/// whose lock lacks what only its builds record again until they have.
 pub(crate) fn hold_against_update(root: &Path) -> Result<Option<fs::File>, String> {
     if lock(&UPDATING).contains(&lock_key(root)?) {
         return Ok(None);
     }
-    let path = build_dir(root).join(UPDATE_HOLD);
-    match atomic_write::hold_shared(&path) {
-        Ok(file) => Ok(Some(file)),
-        Err(e)
-            if matches!(
-                e.kind(),
-                io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
-            ) =>
-        {
-            Ok(None)
-        }
-        Err(e) => Err(format!("{}: {e}", path.display())),
+    match hold_beside(root, UPDATE_HOLD, atomic_write::try_hold_shared)? {
+        Some(file) => Ok(Some(file)),
+        None => Err(format!(
+            "`wado update` is running on {}; run this again once it finishes",
+            root.join(LOCK_FILENAME).display()
+        )),
     }
 }
 
 const WRITE_HOLD: &str = "wado.lock.hold";
 const UPDATE_HOLD: &str = "wado.lock.update";
 
-fn hold_beside(
-    root: &Path,
-    name: &str,
-    hold: fn(&Path) -> io::Result<fs::File>,
-) -> Result<fs::File, String> {
+fn hold_beside<T>(root: &Path, name: &str, hold: fn(&Path) -> io::Result<T>) -> Result<T, String> {
     let path = build_dir(root).join(name);
     hold(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -264,10 +251,15 @@ impl Drop for UpdateHeld {
 ///
 /// # Errors
 ///
-/// As [`hold_lock_file`].
+/// As [`hold_lock_file`], or another process reads the lock.
 pub(crate) fn hold_lock_for_update(root: &Path) -> Result<UpdateHeld, String> {
     let key = lock_key(root)?;
-    let file = hold_beside(root, UPDATE_HOLD, atomic_write::hold)?;
+    let file = hold_beside(root, UPDATE_HOLD, atomic_write::try_hold)?.ok_or_else(|| {
+        format!(
+            "another wado process reads {}; run `wado update` again once it finishes",
+            root.join(LOCK_FILENAME).display()
+        )
+    })?;
     assert!(
         lock(&UPDATING).insert(key.clone()),
         "one update of a lock at a time"
@@ -753,29 +745,17 @@ mod tests {
     use super::*;
     use std::assert_matches;
     use std::fs;
-    use std::sync::mpsc;
-    use std::time::Duration;
 
     #[test]
-    fn a_lock_write_waits_for_an_update_running_elsewhere() {
+    fn a_lock_write_fails_while_an_update_runs_elsewhere() {
         let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().to_path_buf();
         // What a `wado update` in another process holds, whatever its
         // `WADO_ROOT`.
-        let elsewhere = atomic_write::hold(&root.join("build/wado.lock.update")).unwrap();
-        let (sent, received) = mpsc::channel();
-        let writer = std::thread::spawn(move || {
-            let held = hold_lock_file(&root).unwrap();
-            sent.send(()).unwrap();
-            drop(held);
-        });
-        assert!(
-            received.recv_timeout(Duration::from_millis(300)).is_err(),
-            "a write waits while an update runs"
-        );
-        drop(elsewhere);
-        received.recv_timeout(Duration::from_secs(30)).unwrap();
-        writer.join().unwrap();
+        let _elsewhere = atomic_write::hold(&tmp.path().join("build/wado.lock.update")).unwrap();
+        let Err(e) = hold_lock_file(tmp.path()) else {
+            panic!("a write proceeded while an update runs");
+        };
+        assert!(e.contains("`wado update` is running"), "{e}");
     }
 
     #[test]

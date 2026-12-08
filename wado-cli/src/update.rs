@@ -48,16 +48,16 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
 /// Resolve the scope's manifests afresh, then build every entry of every
 /// member, as `wado build` and `wado test` would, for what only a build reaches
 /// to be recorded as a build records it: a remote file, a package no manifest
-/// declares, a dependency's generator. A build of another process writes the
-/// lock only once the update is done. Under `--locked` the lock is written all
+/// declares, a dependency's generator. Another process reading the lock fails
+/// while the update runs, and so does the update while one reads it. Under
+/// `--locked` the lock is written all
 /// the same and then held to its text before, so the check is the update. An
 /// update that fails leaves the lock as it was: the fresh lock has dropped what
 /// only the builds record again. The lock's repair, and the member locks it
 /// merges away, are part of the update, and so undone with it.
 pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
     let dir = LockScope::current_dir()?;
-    let _updating = hold_lock_for_update(&dir)
-        .map_err(|e| CliExit::error(format!("holding wado.lock: {e}")))?;
+    let _updating = hold_lock_for_update(&dir).map_err(CliExit::error)?;
     let lock_path = dir.join(LOCK_FILENAME);
     let member_locks = LockScope::at(dir.clone(), &Disk)
         .map_err(CliExit::error)?
@@ -71,13 +71,14 @@ pub async fn run(opts: UpdateOptions) -> Result<(), CliExit> {
     }
     .await;
     set_graph_access(opts.graph.locked, opts.graph.offline);
-    let refused = before.first_changed().map(|changed| {
-        changed.and_then(|path| lock_at_may_change(path, "resolving afresh changes it").err())
-    });
-    if updated.is_err() || !matches!(refused, Ok(None)) {
+    let refused = before
+        .first_changed()
+        .map_err(CliExit::error)?
+        .and_then(|path| lock_at_may_change(path, "resolving afresh changes it").err());
+    if updated.is_err() || refused.is_some() {
         before.restore().map_err(CliExit::error)?;
     }
-    if let Some(e) = refused.map_err(CliExit::error)? {
+    if let Some(e) = refused {
         return Err(CliExit::error(e));
     }
     let lock = updated?;
