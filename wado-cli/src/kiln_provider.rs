@@ -54,7 +54,6 @@ use wado_compiler::kiln::{GeneratorModule, InvocationPath, OptionsDescriptor};
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleDir};
 use wado_lsp::host::discovery::{Disk, Graph, nearest_manifest_dir, normalize_path, relative_path};
-use wado_lsp::host::physical;
 use wado_manifest::{LOCK_FILENAME, LockedPackage, LockedSource};
 
 use crate::build_dep::{GENERATOR_WORLD_FQ, ResolvedBuildDep, pull_generator};
@@ -566,10 +565,9 @@ struct ActiveGenerator {
 
 impl ActiveGenerator {
     /// Join the chain, or report the cycle `path` closes by naming every
-    /// generator in it. A generator is the file the OS reaches, so a path that
-    /// returns to it through a symlink closes the cycle too.
+    /// generator in it.
     fn enter(chain: &Arc<Mutex<Vec<String>>>, path: &Path) -> Result<Self, ProviderError> {
-        let entry = physical(path).to_string_lossy().to_string();
+        let entry = normalize_path(path).to_string_lossy().to_string();
         let mut held = lock(chain);
         if let Some(cycle) = generator_cycle(&held, &entry) {
             return Err(cycle);

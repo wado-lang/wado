@@ -12,3 +12,6 @@ specification.
   by `wado-cli` through the `DependencyProvider` seam; reading the disk belongs
   to the filesystem `CompilerHost` (`wado_lsp::host::discovery`). Keep both
   boundaries: this crate says where a dependency _belongs_, never what is there.
+- Symlink edge cases are not supported: no symlink fuzz. A path is not
+  resolved through its symlinks, and no fix answers a link that loops or
+  aliases one file under two names.
