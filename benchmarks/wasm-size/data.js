@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796694739090,
+  "lastUpdate": 1796697986036,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89025,6 +89025,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/798368b04b2d1c81a6ba1b3d9bec620030d92ab9"
         },
         "date": 1796694738019,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27543,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ed164fae3d3e1a33c5464b61e35907f6ad7ab088",
+          "message": "Merge pull request #2942 from wado-lang/gfx/clever-heisenberg-sgwd1y\n\nchore(hooks): keep Bash commands unchanged so auto mode never refuses one",
+          "timestamp": "2026-12-08T11:27:02+09:00",
+          "tree_id": "a7592e9dfdf3a870290bf2e2ff5f96519869c366",
+          "url": "https://github.com/wado-lang/wado/commit/ed164fae3d3e1a33c5464b61e35907f6ad7ab088"
+        },
+        "date": 1796697984785,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
