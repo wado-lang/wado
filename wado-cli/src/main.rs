@@ -5,6 +5,7 @@ use lexopt::Arg::{Long, Short, Value};
 use mimalloc::MiMalloc;
 use wado_cli::COMPILER_STACK_SIZE;
 use wado_cli::args::CliExit;
+use wado_cli::graph_access;
 
 // `wado serve` is allocation-heavy per request; mimalloc avoids the
 // system allocator's cross-thread contention.
@@ -280,6 +281,9 @@ impl Drop for DriverRuntime {
 
 async fn async_main() -> CliExit {
     match dispatch().await {
+        Ok(()) if graph_access::lock_change_refused() => CliExit::error(
+            "--locked forbade a change to a lock; run `wado update` and commit the lock",
+        ),
         Ok(()) => CliExit::silent_failure(0),
         Err(exit) => exit,
     }

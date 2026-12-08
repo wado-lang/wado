@@ -12,6 +12,7 @@ use wado_manifest::ProviderError;
 
 static LOCKED: AtomicBool = AtomicBool::new(false);
 static OFFLINE: AtomicBool = AtomicBool::new(false);
+static REFUSED: AtomicBool = AtomicBool::new(false);
 
 pub fn set_graph_access(locked: bool, offline: bool) {
     LOCKED.store(locked, Ordering::Relaxed);
@@ -25,6 +26,7 @@ pub fn set_graph_access(locked: bool, offline: bool) {
 /// `--locked` forbids it, said without naming the lock.
 pub fn lock_may_change(change: &str) -> Result<(), String> {
     if LOCKED.load(Ordering::Relaxed) {
+        REFUSED.store(true, Ordering::Relaxed);
         return Err(format!(
             "{change}, which --locked forbids; run `wado update` and commit the lock"
         ));
@@ -32,10 +34,10 @@ pub fn lock_may_change(change: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether `--locked` holds the lock to its text: a run that cannot keep the
-/// lock then fails, even one that degrades past any other failure.
-pub fn lock_is_frozen() -> bool {
-    LOCKED.load(Ordering::Relaxed)
+/// Whether `--locked` refused a change to a lock this run: the run fails,
+/// whatever it made of the refusal.
+pub fn lock_change_refused() -> bool {
+    REFUSED.load(Ordering::Relaxed)
 }
 
 /// [`lock_may_change`] for the lock at `path`, whose error names it.

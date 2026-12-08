@@ -33,7 +33,6 @@ use crate::dep_component::{
 };
 use crate::fingerprint::Input;
 use crate::git::materialize_pinned;
-use crate::graph_access::lock_is_frozen;
 use crate::kiln_provider::{CliGeneratorProvider, RegistryContext};
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, EmbedOpt, EmbedOptions, GraphKnobOpt, GraphKnobs, HostKnobOpt,
@@ -770,7 +769,7 @@ async fn inline_index(
 /// `--locked`.
 fn keep_lock(tier: Acquisition, kept: Result<(), String>) -> Result<(), String> {
     match kept {
-        Err(e) if tier == Acquisition::Analysis && !lock_is_frozen() => {
+        Err(e) if tier == Acquisition::Analysis => {
             eprintln!("warning: wado.lock not kept: {e}");
             Ok(())
         }

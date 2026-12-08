@@ -725,6 +725,37 @@ fn a_locked_query_fails_where_the_lock_would_change() {
     assert!(!app.join("wado.lock").exists());
 }
 
+/// Under `--locked`, a query whose generator would pin what the lock lacks
+/// fails, though the query answers past a generator that fails otherwise.
+#[test]
+fn a_locked_query_fails_where_a_generator_would_change_the_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let greet_url = greet_repository(root, "hello");
+    let gen_url = git_generator(root, &greet_url);
+    let app = consumer_of_generator(
+        root,
+        &format!("[build-dependencies]\n\"lib:gen\" = {{ git = \"{gen_url}\", ref = \"main\" }}\n"),
+        "module: \"lib:gen\", options: { verbose: false }",
+    );
+    wado_in(&app)
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .args([
+            "query",
+            "definition",
+            "--line",
+            "5",
+            "--column",
+            "13",
+            "--locked",
+            "src/main.wado",
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--locked forbids"));
+    assert!(!app.join("wado.lock").exists());
+}
+
 /// A git `[build-dependencies]` generator compiles from its commit, its own
 /// dependencies pinned by the consumer's lock beside it, never by a lock the
 /// generator's repository holds. A pin holds until `wado update`.
