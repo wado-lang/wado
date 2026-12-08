@@ -955,6 +955,7 @@ async fn materialize_git_dependencies(
         })
         .collect();
     let mut locked = lock.git_pins()?;
+    // Two keys may name one package, so each reads its pin without taking it.
     let unpinned = git
         .iter()
         .any(|(_, dep, id)| locked.get(id).is_none_or(|pin| !admits(&dep.source, pin)));
@@ -967,7 +968,10 @@ async fn materialize_git_dependencies(
         .map(|(name, _, id)| {
             (
                 name,
-                locked.remove(&id).expect("every git dependency is pinned"),
+                locked
+                    .get(&id)
+                    .cloned()
+                    .expect("every git dependency is pinned"),
             )
         })
         .collect();

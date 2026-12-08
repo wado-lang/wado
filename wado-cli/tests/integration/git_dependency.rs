@@ -504,6 +504,30 @@ fn greet_repository(root: &Path, greeting: &str) -> String {
     format!("file://{}", greet.display())
 }
 
+/// Two dependency keys may name one git package, and a build takes its one pin
+/// for both.
+#[test]
+fn two_keys_for_one_git_package_share_its_pin() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from one package");
+    let app = root.join("app");
+    write_app(
+        &app,
+        &format!(
+            "[dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n\
+             \"lib:hi\" = {{ git = \"{url}\", ref = \"main\" }}\n"
+        ),
+        &printing_hello("use { hello } from \"lib:greet\";\nuse { hello as hi } from \"lib:hi\";"),
+    );
+    wado_in(&app)
+        .env("WADO_ROOT", root.join("wado-cache"))
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from one package"));
+}
+
 /// An abbreviated commit the clone holds resolves under `--offline`: what the
 /// cache holds is read as usual.
 #[test]
