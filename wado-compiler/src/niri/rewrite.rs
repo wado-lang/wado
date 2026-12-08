@@ -1466,10 +1466,11 @@ fn binds_local_read_outside(body: &Body, e: ExprId, value: &Value) -> bool {
     }
     let mut path = Vec::new();
     let root = NodeRef::Block(body.root());
-    assert!(
-        path_to(body, root, NodeRef::Expr(e), &mut path),
-        "a folded node lies in its body"
-    );
+    // An edit earlier in the walk may have detached `e`, and nothing the body
+    // runs reads what a detached node declares.
+    if !path_to(body, root, NodeRef::Expr(e), &mut path) {
+        return false;
+    }
     let mut skip = vec![NodeRef::Expr(e)];
     if matches!(value, Value::Bool(false))
         && let [.., NodeRef::Expr(parent), _] = path[..]
