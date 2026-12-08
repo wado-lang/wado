@@ -836,9 +836,13 @@ use { answer } from "./value.txt"
   resolved against the `[build-dependencies]` of the generator's own package.
   The lock of the build's root package pins it, as it pins a dependency's
   generator, and the generator's package gets no lock of its own.
-- An invocation is placed relative to its package root, however it is reached.
-  One schema has one output directory, whether a program or a generator imports
-  it.
+- An invocation is placed relative to the root of the package the build starts
+  from. A clause in another package's generator writes into that build's
+  `build/kiln`, whatever `output_dir` it gives, as a dependency's clause does,
+  so a generator's package is never written to. Two builds whose locks pin the
+  inner generator's dependencies apart each get their own output. Within one
+  package, one schema has one output directory, whether a program or a
+  generator imports it.
 
 Loam is built this way. It reads a binary ONNX model through the types Grog
 generates from `onnx.proto`:

@@ -1010,9 +1010,11 @@ pub(crate) struct KilnRun {
     /// The generators being compiled, outermost first. A generator whose source
     /// reaches itself has no order to run in, so finding it here is the cycle.
     pub active: Arc<Mutex<Vec<String>>>,
-    /// The root of the package the build starts from, whose generators are
-    /// not nested; `None` for a build in no package.
-    pub lock_root: Option<PathBuf>,
+    /// The root every clause of the run is anchored at and writes under: the
+    /// one the build starts from, so a generator's own clauses write into the
+    /// build's tree, never the generator's. `None` until the outermost
+    /// pipeline sets its own.
+    pub output_root: Option<PathBuf>,
     /// The build's lock, which every generator of the run, and every package
     /// one depends on, is taken through, so the build takes one pin of each.
     pub lock: RootLock,
@@ -1037,7 +1039,7 @@ impl KilnRun {
             (Acquisition::Build, lock)
         });
         Self {
-            lock_root: project.as_ref().map(|p| p.root.clone()),
+            output_root: None,
             project,
             no_cache,
             active: Arc::new(Mutex::new(Vec::new())),
@@ -1104,7 +1106,7 @@ pub(crate) async fn prepare_kiln(
         project,
         no_cache,
         active,
-        lock_root,
+        output_root,
         lock,
         tier: _,
     } = run.clone();
@@ -1112,13 +1114,16 @@ pub(crate) async fn prepare_kiln(
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
-    // Every invocation is anchored at the package root, so one schema keeps one
-    // identity however the pipeline was reached. A file outside any package has
-    // only its entry's directory to stand on.
-    let manifest_root = project
+    // A file outside any package has only its entry's directory to stand on.
+    let package_root = project
         .as_ref()
         .map(|p| p.root.clone())
         .unwrap_or(entry_dir);
+    // Every invocation is anchored at the root the build starts from, so one
+    // schema keeps one identity however the pipeline was reached, and what a
+    // generator's own clause makes lands in that build's tree.
+    let manifest_root = output_root.unwrap_or_else(|| package_root.clone());
+    let foreign = manifest_root != package_root;
     let Harvested {
         invocations,
         identities,
@@ -1141,7 +1146,7 @@ pub(crate) async fn prepare_kiln(
     // A nested generator's package is a dependency of the package whose lock
     // pins the run, as a package a path reaches is.
     let has_project = project.is_some();
-    let nested_package = has_project && lock_root.as_ref() != Some(&manifest_root);
+    let nested_package = has_project && foreign;
     let manifest = project.map_or_else(empty_manifest, |p| p.manifest);
     let files = host.run_cache();
     let mut package_manifests = wado_compiler::hashmap::IndexMap::default();
@@ -1161,10 +1166,10 @@ pub(crate) async fn prepare_kiln(
             package_manifests.insert(path, manifest);
         }
     }
-    let own_package = has_project.then_some((manifest_root.as_path(), &manifest));
+    let own_package = has_project.then_some((package_root.as_path(), &manifest));
     // Each invocation beside the package governing its file, whose manifest
-    // names its generator. One a dependency declares writes into the
-    // consumer's tree, since a dependency's tree is not this run's to write.
+    // names its generator. One another package declares writes into the
+    // build's tree, since that package's tree is not this run's to write.
     let mut sited = Vec::with_capacity(invocations.len());
     for mut invocation in invocations {
         let package = match packages.get(&invocation.decl_site().module) {
@@ -1173,7 +1178,12 @@ pub(crate) async fn prepare_kiln(
                 let package = package_manifests[&path.as_deref()].as_ref();
                 package.map(|(root, m)| (root.as_path(), m))
             }
-            None => own_package,
+            None => {
+                if foreign {
+                    invocation.write_into_consumer();
+                }
+                own_package
+            }
         };
         compile_path_generator(&mut invocation, package, &manifest_root, &*files)
             .map_err(manifest_error)?;
@@ -1240,7 +1250,10 @@ pub(crate) async fn prepare_kiln(
         .with_run_cache(host.run_cache())
         .with_no_cache(no_cache)
         .with_active(active)
-        .with_run(run.clone())
+        .with_run(KilnRun {
+            output_root: Some(manifest_root.clone()),
+            ..run.clone()
+        })
         .with_log_level(host.log_level())
         .with_generators(generators);
     let kiln_host = host.rebased(manifest_root.clone());
