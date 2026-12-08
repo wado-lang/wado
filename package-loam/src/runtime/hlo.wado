@@ -166,6 +166,11 @@ pub affine trait Backend: Graph + RefMut with _ {
     /// slot that [`Self::written`] fills in place, and that holds nothing to
     /// read until then.
     fn pool(&mut self, kind: ElementKind, extents: List<i32>) -> Any<Self>;
+    /// The bytes more buffers the device can hold, where it can tell.
+    fn free_bytes(&mut self) -> Option<i64> {
+        return null;
+    }
+
     /// The most slots of `kind` and `slot`'s extents one [`Self::pool`]
     /// holds: as many as keep its bytes within `i32`.
     fn pool_slots(&self, kind: ElementKind, slot: &List<i32>) -> i32 with () {

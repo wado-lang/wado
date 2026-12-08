@@ -7,7 +7,17 @@ use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { to_string } from "core:json";
 use { MonotonicClock } from "wasi:clocks";
-use { Backend, ExpertCounts, FileSource, HeldExperts, LoadError, Sampling, Tensor, WeightSource } from "wado-lang:loam";
+use {
+    Backend,
+    Budget,
+    ExpertCounts,
+    FileSource,
+    HeldExperts,
+    LoadError,
+    Sampling,
+    Tensor,
+    WeightSource,
+} from "wado-lang:loam";
 use { LinearArray } from "core:linear";
 use { deviation, recorded, reported } from "../checks.wado";
 /// gpt-oss's byte-level BPE, split by o200k's pattern.
@@ -44,7 +54,7 @@ use gptoss from "https://huggingface.co/onnx-community/gpt-oss-20b-ONNX/resolve/
 global PROMPT_PIECE: i32 = 512;
 
 /// The export's weights loaded from `build/` onto a backend, its pools holding
-/// as many experts as `budget` bytes hold.
+/// as many experts as a `Budget` holds.
 pub struct Model<affine Bk: Backend> {
     on: Bk,
     model: gptoss::Model<Bk, TimedSource>,
@@ -91,7 +101,7 @@ impl WeightSource for TimedSource {
 }
 
 impl<affine Bk: Backend> Model<Bk> {
-    pub fn load(backend: Bk, budget: i64) -> Result<Model<Bk>, LoadError> with (_, Preopens, MonotonicClock) {
+    pub fn load(backend: Bk, budget: Budget) -> Result<Model<Bk>, LoadError> with (_, Preopens, MonotonicClock) {
         let mut on = backend;
         let model = gptoss::Model::load(&mut on, TimedSource {
             files: FileSource { dir: "build" },
@@ -188,14 +198,14 @@ impl<affine Bk: Backend> Model<Bk> {
 }
 
 /// Continues each prompt `generate.json` records on `backend` by `steps`
-/// tokens, its pools holding as many experts as `budget` bytes hold, and says
+/// tokens, its pools holding as many experts as `budget` holds, and says
 /// whether it picks the tokens onnxruntime picks and how long it took. Then it
 /// says how many of the experts the tokens picked the pools held already, and
 /// writes what each host step fetched to `build/fetches.json`, which
 /// `tools/expert_eviction.wado` replays.
 pub fn checked<affine Bk: Backend>(
     backend: Bk,
-    budget: i64,
+    budget: Budget,
     steps: i32,
 ) -> Option<Model<Bk>> with (_, Stdout, Stderr, Preopens, MonotonicClock) {
     let Some([generate, expected]) = recorded("generate.json", "build/logits.bin") else {
@@ -230,16 +240,15 @@ pub fn checked<affine Bk: Backend>(
     return Option::Some(loaded);
 }
 
-/// The bytes of experts a WebGPU device of 8 GB holds beside the other weights
-/// and a pass's own buffers. The RTX 4060 Ti's peak use at it, the desktop's
-/// included, is 7668 MiB of its 8188; at 6.7 GB the device ran out.
-pub global WEBGPU_BUDGET: i64 = 6_500_000_000;
+/// The pools on a WebGPU device: what it holds past the other weights, but
+/// for what a step's pass and a short prompt's take.
+pub global WEBGPU_BUDGET: Budget = Budget::Leaving(400_000_000);
 
-/// The budget in bytes and the tokens a check continues each prompt by, as the
-/// arguments give them, else `budget` and `steps`.
-pub fn budget_and_steps(budget: i64, steps: i32) -> [i64, i32] with Environment {
+/// The budget and the tokens a check continues each prompt by, as the
+/// arguments give them, the budget in bytes, else `budget` and `steps`.
+pub fn budget_and_steps(budget: Budget, steps: i32) -> [Budget, i32] with Environment {
     let given = args();
-    let bytes = if given.len() > 0 { i64::from_str(&given[0]).unwrap() } else { budget };
+    let bytes = if given.len() > 0 { Budget::Bytes(i64::from_str(&given[0]).unwrap()) } else { budget };
     let tokens = if given.len() > 1 { i32::from_str(&given[1]).unwrap() } else { steps };
     return [bytes, tokens];
 }

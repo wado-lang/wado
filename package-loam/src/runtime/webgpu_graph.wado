@@ -343,6 +343,10 @@ impl Backend for WebGpuBackend {
         return self.max_binding() / slot_layout(kind, element_count(slot)).0;
     }
 
+    fn free_bytes(&mut self) -> Option<i64> with (GpuDevice, GpuQueue, GpuBuffer) {
+        return Option::Some(self.probed_free_bytes());
+    }
+
     fn written(&mut self, pool: &mut Any<WebGpuBackend>, slot: i32, row: HostWeight) with (GpuQueue, GpuBuffer) {
         let pool = *on_device(pool).unwrap();
         self.written_slot(&pool, slot, &row);

@@ -47,7 +47,7 @@ use { Worker, available_parallelism } from "core:worker";
 use { HostWeight } from "./weight.wado";
 use { ExpertsOnHost } from "./cpu_experts.wado";
 use { Experts, ProjectionShape } from "./experts.wado";
-use { Quantized } from "./hlo.wado";
+use { Quantized, capacity_of } from "./hlo.wado";
 use { Any, Untyped } from "./recorded.wado";
 use {
     Webgpu,
@@ -217,6 +217,13 @@ global SPARE_PASSES: i32 = 64;
 /// kept: a prompt's buffers, sized by its length, would otherwise hold device
 /// memory the experts' pools could.
 global SPARE_BYTES: i64 = 67_108_864;
+
+/// The largest buffer [`WebGpuBackend::probed_free_bytes`] makes.
+global PROBED_BYTES: i64 = 268_435_456;
+
+/// The smallest buffer [`WebGpuBackend::probed_free_bytes`] makes: what it
+/// leaves uncounted at most.
+global PROBED_LEAST: i64 = 16_777_216;
 
 /// Values at places that stay theirs while they live, so a place can name
 /// one, and a place a dropped value left is the next one's.
@@ -1402,6 +1409,41 @@ impl WebGpuBackend {
         let at = if fit >= 0 { self.spare.remove(fit).at } else { self.buffers.put(self.created(count)) };
         self.buffers.get_mut(at).maker = maker;
         return at;
+    }
+
+    /// The bytes of the buffers the device makes before it reports itself out
+    /// of memory, each given up again once it does: WebGPU tells no free
+    /// memory. The buffers halve from `PROBED_BYTES` as one fails, down to
+    /// `PROBED_LEAST`.
+    internal fn probed_free_bytes(&mut self) -> i64 with (GpuDevice, GpuQueue, GpuBuffer) {
+        // The writes still queued hold their copies of what they write until
+        // the device has done them.
+        self.queue.submit([]);
+        self.queue.on_submitted_work_done().wait();
+        let mut made: List<GpuBuffer> = [];
+        let mut bytes: i64 = 0;
+        let mut size = i64::min(PROBED_BYTES, self.max_binding as i64 * 4);
+        while size >= PROBED_LEAST {
+            self.device.push_error_scope(GpuErrorFilter::OutOfMemory);
+            let buffer = self.device.create_buffer(GpuBufferDescriptor {
+                size: size as u64 as GpuSize64,
+                usage: GpuBufferUsage::Storage,
+                mapped_at_creation: null,
+                label: null,
+            });
+            let Ok(error) = self.device.pop_error_scope().wait() else {
+                panic("loam: a device error scope did not pop");
+            };
+            if error matches { Some(_) } {
+                size /= 2;
+            } else {
+                made.push(buffer);
+                bytes += size;
+            }
+        }
+        builtin::drop(made);
+        self.queue.on_submitted_work_done().wait();
+        return bytes;
     }
 
     fn created(&mut self, count: i32) -> Slot with (GpuDevice, GpuBuffer) {
@@ -3285,15 +3327,12 @@ impl WebGpuBackend {
         return Option::Some(self.replay_key([-1, (r.launch >> 32) as i32, r.launch as i32, format]));
     }
 
-    /// The positions an attention cache holds once it holds `total`: a power
-    /// of two, at least `CACHE_LEAST`, so a step appends where the one before
-    /// left room. Exactly `total` where that outgrows a binding, and every
-    /// step then moves the cache.
+    /// The positions an attention cache holds once it holds `total`: the
+    /// capacity a padded length takes, at least `CACHE_LEAST`, so a step
+    /// appends where the one before left room. Exactly `total` where that
+    /// outgrows a binding, and every step then moves the cache.
     fn cache_capacity(&self, per_position: i32, total: i32) -> i32 {
-        let mut capacity = CACHE_LEAST;
-        while capacity < total {
-            capacity *= 2;
-        }
+        let capacity = i32::max(CACHE_LEAST, capacity_of(total));
         if 2 * per_position as i64 * capacity as i64 > self.max_binding as i64 {
             return total;
         }

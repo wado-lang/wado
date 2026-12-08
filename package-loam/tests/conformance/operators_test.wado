@@ -86,7 +86,7 @@ fn computed(model: ByteList, case: &Case, budget: Option<i64>) -> String with Ev
         inputs.push_str(if budget matches { Some(_) } { `${host}, ` } else { `&cpu.upload(${host}), ` });
     }
     let passed = match budget {
-        Some(bytes) => `let mut model = Model::embedded(&mut cpu, ${bytes}).unwrap();
+        Some(bytes) => `let mut model = Model::embedded(&mut cpu, Budget::Bytes(${bytes})).unwrap();
     printed(&compute(&mut cpu, ${inputs}&mut model));`,
         null => `let params = Params::embedded(&mut cpu);
     let built = build(&mut cpu, ${inputs}&params);
