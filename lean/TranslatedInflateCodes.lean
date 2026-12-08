@@ -213,7 +213,7 @@ structure Outp (o : Output) (P cap s mx w : Nat) (Fr : Mem → Prop) : Prop wher
   hw31 : w < 2 ^ 31
   hmx : mx + 273 < 2 ^ 31
   hcap31 : cap < 2 ^ 31
-  hFr : BlkFramed P cap Fr
+  hFr : BlkFramed P s cap Fr
 
 /-- `o` holding `n` bytes. -/
 def outAt (o : Output) (n : Nat) : Output := { o with len := Int32.ofNat n }
