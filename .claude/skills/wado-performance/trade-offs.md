@@ -56,9 +56,9 @@ Each clause cost a row when it was missing or replaced:
 
 The user chose to keep the rule.
 
-## `param_spec`'s clone cap raised from 128 to 4096 (2026-10-28)
+## `param_specialize`'s clone cap raised from 128 to 4096 (2026-10-28)
 
-`MAX_TOTAL_SPECIALIZATIONS` bounds the clones `param_spec` mints over a whole
+`MAX_TOTAL_SPECIALIZATIONS` bounds the clones `param_specialize` mints over a whole
 module. Clones are minted first come, first served, and a dead one still
 counts. At 128, nine of the fifteen benchmarks reached the cap, so visit order
 decided which calls specialized. On json_catalog, a splice that minted a few

@@ -608,8 +608,10 @@ pub affine struct WebGpuBackend {
     /// The buffers each launch of a program makes, by its `launch_key`, in
     /// the order a launch makes them.
     owned: HashMap<i64, List<Owned>>,
-    /// The buffers each launch made once, in the pass, by the same key: each
-    /// one's words and how many of those words the launch made before it.
+    /// The buffers each launch made in this pass's buffers, by the same key:
+    /// each one's words and how many of those words the launch made before
+    /// it. A launch owns one from its second run in a pass, as a step of a
+    /// loop does, so a prompt's launches, which run once, never own theirs.
     made_once: HashMap<i64, List<List<i32>>>,
     /// The slots of those a launch still makes its next ones in.
     remade_slots: HashSet<i32>,
@@ -1086,10 +1088,10 @@ impl WebGpuBackend {
         return slot;
     }
 
-    /// The buffer the running launch makes its next one in, made where a call
-    /// made that one before: `None` where no program runs, where its calls
-    /// make that one in the pass, or where this call is the first to make it,
-    /// which a launch run once, as a prompt's are, then makes in the pass.
+    /// The buffer the running launch makes its next one in, made where a run
+    /// of this pass made that one before: `None` where no program runs, where
+    /// its calls make that one in the pass, or where this run is the pass's
+    /// first to make it, which then makes it in the pass.
     fn owned_buffer(&mut self, count: i32) -> Option<i32> with (GpuDevice, GpuBuffer) {
         let Some(r) = &mut self.running else {
             return null;
@@ -1332,7 +1334,6 @@ impl WebGpuBackend {
                 }
                 self.owned.remove(key);
             }
-            self.made_once.remove(key);
             for let s of self.launch_parameters[key].spans {
                 self.uncarved(s.slot, dropped);
             }
@@ -3471,6 +3472,7 @@ impl Holds for WebGpuBackend {
         self.flush();
         self.read = [];
         self.parameters = null;
+        self.made_once = HashMap::new();
         let mut dropped = HashSet::<i32>::new();
         let mut kept: List<Spare> = [];
         for let s of self.spare {

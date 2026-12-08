@@ -382,6 +382,18 @@ fn before_param_specialized(mut name: &str) -> &str {
     name
 }
 
+/// The function a chain of `dae` reshapes and `param_specialize` clones
+/// started from, whichever order the passes ran in.
+fn before_clones(mut name: &str) -> &str {
+    loop {
+        let peeled = before_param_specialized(before_dae(name));
+        if peeled == name {
+            return name;
+        }
+        name = peeled;
+    }
+}
+
 /// `{base}{marker}[a,b]`: a transformation's suffix, its arguments grouped so
 /// that no identifier inside can be read as the next suffix.
 fn grouped_suffix(base: &str, marker: &str, items: &[String]) -> String {
@@ -1516,6 +1528,17 @@ mod tests {
         assert_eq!(
             before_param_specialized("$call$specialized"),
             "$call$specialized"
+        );
+    }
+
+    #[test]
+    fn before_clones_peels_dae_and_specialization_in_either_order() {
+        let dropped = reshaped_name("$call", &[], &["self", "x"], ReturnShape::Kept);
+        assert_eq!(before_clones(&param_specialized_name(&dropped, 0)), "$call");
+        let specialized = param_specialized_name("$call", 0);
+        assert_eq!(
+            before_clones(&reshaped_name(&specialized, &[], &["y"], ReturnShape::Kept)),
+            "$call"
         );
     }
 
