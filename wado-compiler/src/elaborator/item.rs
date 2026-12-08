@@ -1312,6 +1312,17 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
     /// the walk of the declaration.
     fn bind_body_param(&mut self, param: &ast::Param, type_id: TypeId, ctx: &mut FunctionContext) {
         self.refuse_held_mut_ref(type_id, Holder::Param, param.span);
+        self.bind_declared_param(param, type_id, ctx);
+    }
+
+    /// Bind a parameter as its declaration's own, which a default after it
+    /// and the body read.
+    fn bind_declared_param(
+        &mut self,
+        param: &ast::Param,
+        type_id: TypeId,
+        ctx: &mut FunctionContext,
+    ) {
         ctx.add_local_at(
             param.name.clone(),
             type_id,
@@ -2588,20 +2599,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             if let Some(default_ast) = &param.default {
                 self.check_param_default(default_ast, type_id, type_params, &mut ctx);
             }
-            ctx.add_local_at(
-                param.name.clone(),
-                type_id,
-                param.is_mut,
-                Some(param.id),
-                param.span,
-            );
-            self.record_local_symbol(
-                param.id,
-                &param.name,
-                param.name_span,
-                param.is_mut,
-                type_id,
-            );
+            self.bind_declared_param(param, type_id, &mut ctx);
         }
     }
 
