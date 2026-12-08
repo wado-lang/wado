@@ -13,9 +13,7 @@ use crate::nir_arena::{
 };
 use crate::nir_value_graph::{Side, ValueKind, constant_kind, neutral_int};
 use crate::nir_visitor::NirRefVisitor;
-use crate::optimize::arena_query::{
-    mentions_local_unrebound_except, shed_marker_calls, unconditional_markers,
-};
+use crate::optimize::arena_query::{shed_marker_calls, unconditional_markers};
 use crate::primitive::PrimitiveType;
 use crate::tir::{ResolvedType, TypeId};
 use crate::type_table::TypeTable;
@@ -118,7 +116,9 @@ impl Interpreter<'_> {
     /// a fresh literal where the program yields an alias, which `ref.eq` can tell
     /// apart — and so is a leaf under it.
     fn commit_fold<S: EditSink>(&mut self, sink: &mut S, e: ExprId, value: Value) -> bool {
-        if self.holds_rarity_marker(sink.body(), e) || binds_local_read_outside(sink.body(), e) {
+        if self.holds_rarity_marker(sink.body(), e)
+            || binds_local_read_outside(sink.body(), e, &value)
+        {
             return false;
         }
         let node_type = sink.body().exprs[e].type_id;
@@ -1146,28 +1146,15 @@ fn collapse_equal_arms<S: EditSink>(
 ///
 /// A promoted guard is a pure value, so it declares nothing.
 fn guard_bound_locals(body: &Body, guard: Operand) -> LocalIndexSet {
-    struct Bound {
-        locals: LocalIndexSet,
-    }
-
-    impl NirRefVisitor for Bound {
-        fn visit_node(&mut self, body: &Body, node: NodeRef) {
-            if let NodeRef::Stmt(s) = node
-                && let StmtKind::Let { local_index, .. } = &body.stmts[s].kind
-            {
-                self.locals.insert(*local_index);
-            }
-            self.walk_node(body, node);
-        }
-    }
-
-    let mut bound = Bound {
-        locals: LocalIndexSet::default(),
-    };
+    let mut locals = LocalIndexSet::default();
     if let Some(g) = guard.as_expr() {
-        bound.visit_node(body, NodeRef::Expr(g));
+        body.for_each_node_under(NodeRef::Expr(g), |node| {
+            if let NodeRef::Stmt(_) = node {
+                locals.extend(body.bound_local(node));
+            }
+        });
     }
-    bound.locals
+    locals
 }
 
 /// Whether `guard` is more than a test — see [`guard_bound_locals`].
@@ -1467,26 +1454,110 @@ fn existing_fields(
     Some(slots)
 }
 
-/// Whether anything inside `block` binds `local` — storage the block opened, as
-/// against a local it read from outside.
 /// Whether `e` declares a local that something outside `e` reads. Folding `e`
 /// drops the declaration, and drop elaboration reads a block's locals after
 /// the block it binds ahead.
-fn binds_local_read_outside(body: &Body, e: ExprId) -> bool {
-    let mut declared = Vec::new();
+///
+/// A match guard folding to `false` makes its arm body dead, so the body's
+/// reads of what the guard declares do not count.
+fn binds_local_read_outside(body: &Body, e: ExprId, value: &Value) -> bool {
+    let mut declared = LocalIndexSet::default();
     body.for_each_node_under(NodeRef::Expr(e), |node| {
-        declared.extend(body.bound_local(node))
+        declared.extend(body.bound_local(node));
     });
-    declared.into_iter().any(|local| {
-        mentions_local_unrebound_except(
-            body,
-            NodeRef::Block(body.root()),
-            Some(NodeRef::Expr(e)),
-            local,
-        )
-    })
+    if declared.is_empty() {
+        return false;
+    }
+    let mut path = Vec::new();
+    let root = NodeRef::Block(body.root());
+    assert!(
+        path_to(body, root, NodeRef::Expr(e), &mut path),
+        "a folded node lies in its body"
+    );
+    let mut skip = vec![NodeRef::Expr(e)];
+    if matches!(value, Value::Bool(false))
+        && let [.., NodeRef::Expr(parent), _] = path[..]
+        && let ExprKind::Match { arms, .. } = &body.exprs[parent].kind
+        && let Some(arm) = arms.iter().find(|a| a.guard == Some(Operand::Expr(e)))
+        && let Operand::Expr(arm_body) = arm.body
+    {
+        skip.push(NodeRef::Expr(arm_body));
+    }
+    reads_declared_outside(body, root, &skip, &path, &declared)
 }
 
+/// Push the nodes from `node` down to `target`, reporting whether `target`
+/// lies under `node`.
+fn path_to(body: &Body, node: NodeRef, target: NodeRef, path: &mut Vec<NodeRef>) -> bool {
+    path.push(node);
+    if node == target {
+        return true;
+    }
+    let mut found = false;
+    body.for_each_child(node, |c| {
+        found = found || path_to(body, c, target, path);
+    });
+    if !found {
+        path.pop();
+    }
+    found
+}
+
+/// Whether a node under `node`, outside every `skip`, reads one of `live`
+/// before a `let` rebinds it. A `let` hides the rest of its block, except where
+/// the folded node, the end of `path`, comes later in that block: a read after
+/// it reads its declaration.
+fn reads_declared_outside(
+    body: &Body,
+    node: NodeRef,
+    skip: &[NodeRef],
+    path: &[NodeRef],
+    live: &LocalIndexSet,
+) -> bool {
+    if skip.contains(&node) {
+        return false;
+    }
+    if let NodeRef::Block(block) = node {
+        let stmts = &body.blocks[block].stmts;
+        let folded_at = stmts.iter().position(|s| path.contains(&NodeRef::Stmt(*s)));
+        let mut live = live.clone();
+        for (i, &s) in stmts.iter().enumerate() {
+            if reads_declared_outside(body, NodeRef::Stmt(s), skip, path, &live) {
+                return true;
+            }
+            if let Some(local) = body.bound_local(NodeRef::Stmt(s))
+                && folded_at.is_none_or(|at| i > at)
+            {
+                live.swap_remove(&local);
+                if live.is_empty() {
+                    return false;
+                }
+            }
+        }
+        return false;
+    }
+    if let NodeRef::Expr(id) = node
+        && let ExprKind::Local { index, .. } = &body.exprs[id].kind
+        && live.contains(index)
+    {
+        return true;
+    }
+    let mut found = false;
+    body.for_each_operand(node, |op| {
+        if !found && let Some(v) = op.as_value() {
+            let mut opaque = LocalIndexSet::default();
+            body.values.collect_opaque_locals(v, &mut opaque);
+            found = opaque.iter().any(|l| live.contains(l));
+        }
+    });
+    body.for_each_child(node, |c| {
+        found = found || reads_declared_outside(body, c, skip, path, live);
+    });
+    found
+}
+
+/// Whether anything inside `block` binds `local` — storage the block opened, as
+/// against a local it read from outside.
 fn block_binds_local(body: &Body, block: BlockId, local: u32) -> bool {
     body.find_in_nodes_under(NodeRef::Block(block), |node| {
         body.binds_local(node, local).then_some(())
