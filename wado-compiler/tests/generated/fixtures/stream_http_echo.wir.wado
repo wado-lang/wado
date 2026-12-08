@@ -688,7 +688,7 @@ fn "stream_http_echo.wado/$cm_task_entry__handle"(request) with Request, Respons
     let started_260: ref null "core:prelude/async.wado//StartedRead<u8>";
     let packed: i32;
     let $sroa_slot_19: i32;
-    let v_291: ref "core:prelude/list.wado//List<u8>";
+    let v_293: ref "core:prelude/list.wado//List<u8>";
     $sroa_$pattern_temp_0_0_228 = builtin::i32_wrap_i64(local.tee $cm_pair_203("wasi/future-new:transmission-wasi:http/types.wado#ErrorCode"()));
     $sroa_$pattern_temp_0_1_229 = builtin::i32_wrap_i64($cm_pair_203 >> 32_i64);
     body_stream_3 = local.tee $local_207("stream_http_echo.wado/$cm_binding__wasi:http/types@0.3.0#[static]request.consume-body"(request, $sroa_$pattern_temp_0_0_228)).0;
@@ -720,14 +720,14 @@ fn "stream_http_echo.wado/$cm_task_entry__handle"(request) with Request, Respons
             if ref.is_null(copy) == 0 {
                 "core:prelude/async.wado/core:prelude/async.wado/ReadCopy<u8>^core:prelude/traits.wado/Drop::drop"(copy);
             }
-            v_291 = chunk_246.items;
-            v_291 = struct.new "core:prelude/list.wado//List<u8>" { repr: let $array_clone_src_3: ref Array<u8>; $array_clone_src_3 = v_291.repr; $sroa_$pattern_temp_0_0_228 = v_291.used; let $array_clone_dst_4: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_4(builtin::array_new<u8>($sroa_$pattern_temp_0_0_228)), 0, $array_clone_src_3, 0, $sroa_$pattern_temp_0_0_228); $array_clone_dst_4, used: $sroa_$pattern_temp_0_0_228 };
+            v_293 = chunk_246.items;
+            v_293 = struct.new "core:prelude/list.wado//List<u8>" { repr: let $array_clone_src_3: ref Array<u8>; $array_clone_src_3 = v_293.repr; $sroa_$pattern_temp_0_0_228 = v_293.used; let $array_clone_dst_4: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_4(builtin::array_new<u8>($sroa_$pattern_temp_0_0_228)), 0, $array_clone_src_3, 0, $sroa_$pattern_temp_0_0_228); $array_clone_dst_4, used: $sroa_$pattern_temp_0_0_228 };
             if @unlikely(request >= builtin::array_len($sroa_chunks_repr_230)) {
                 cold_path;
                 "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>::grow"(local.tee $sroa_write_back_239(struct.new "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>" { repr: $sroa_chunks_repr_230, used: request }));
                 $sroa_chunks_repr_230 = $sroa_write_back_239.repr;
             }
-            builtin::array_set<ref "core:prelude/list.wado//List<u8>">($sroa_chunks_repr_230, request, v_291);
+            builtin::array_set<ref "core:prelude/list.wado//List<u8>">($sroa_chunks_repr_230, request, v_293);
             request = request + 1;
             break_if b6 chunk_246.result != 0;
             continue l7;
@@ -758,9 +758,9 @@ fn "stream_http_echo.wado/$cm_task_entry__handle"(request) with Request, Respons
     b15: block {
         l16: loop {
             break_if b15 local.tee $sroa_$pattern_temp_0_0_228($iter_0.index) >= request;
-            v_291 = builtin::array_get_value<ref "core:prelude/list.wado//List<u8>">($sroa_chunks_repr_230, $sroa_$pattern_temp_0_0_228);
+            v_293 = builtin::array_get_value<ref "core:prelude/list.wado//List<u8>">($sroa_chunks_repr_230, $sroa_$pattern_temp_0_0_228);
             $iter_0.index = $sroa_$pattern_temp_0_0_228 + 1;
-            drop("core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all"($sroa_slot_19, v_291.repr, v_291.used));
+            drop("core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all"($sroa_slot_19, v_293.repr, v_293.used));
             continue l16;
         };
     };
