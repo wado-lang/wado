@@ -181,7 +181,7 @@ NIR layout must not carry them forward.
 
 Modeled on `optimize::sroa_param`: gate-aware, interprocedural, placed in the
 loop before `nir/inline`, and firing at most once per function (state carried
-like `param_spec::ParamSpecState`) so the fixed point terminates.
+like `param_specialize::SpecializationState`) so the fixed point terminates.
 
 #### Phase 1 — candidates
 

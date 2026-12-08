@@ -248,7 +248,7 @@ paid on a benchmark `fts` never touched.
   it (`dead-ends.md`). Its length decides the cost: a constant one compiles to
   inline loads and stores, a run-time one calls `wasmtime_builtin_memory_copy`.
   So a small copy repeated per item pays to reach the copy with a constant
-  length, which is what `param_spec` cloning on `name.used` gave the JSON key
+  length, which is what `param_specialize` cloning on `name.used` gave the JSON key
   writer.
 - **Constant `/` and `%` are cheap** (Cranelift magic-multiply, `x/k` and `x%k`
   fused) — don't trade a divide for extra multiplies.

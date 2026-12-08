@@ -11,7 +11,7 @@ measured with `wado compile --log-level debug` and its span trace:
 | Frontend (load through lower)                                                                                                         |                   9% |
 | NIR fixed-point loop                                                                                                                  |                  62% |
 | ↳ per-function passes (`peephole`, `copy_prop`, `licm`, `const_fold`, `sroa`, `tmpl_hoist`, `let_block_flatten`, `value_copy_demote`) |                  35% |
-| ↳ interprocedural passes (`param_spec`, `inline`, `svr`, `sroa_param`, `dae`, `drve`, `container_sroa`)                               |                  28% |
+| ↳ interprocedural passes (`param_specialize`, `inline`, `svr`, `sroa_param`, `dae`, `drve`, `container_sroa`)                         |                  28% |
 | NIR after the loop (`store_load_forward`, `const_object_globalization`, DCE, …)                                                       |                  23% |
 | WIR build, WIR optimize, codegen                                                                                                      |                   5% |
 
@@ -157,7 +157,7 @@ In order of what each is worth on the table above:
 2. The read-only walks every pass starts with: `BodyMemo` refreshes, the DCE
    and mod/ref walks, the interpreter's callee map, `CallImmutability`'s
    receiver summaries, the stores into immutable globals `const_fold` reads,
-   `param_spec`'s call constants, parameter facts and sites, and `inline`'s
+   `param_specialize`'s call constants, parameter facts and sites, and `inline`'s
    argument facts and candidate classification.
 3. The per-function passes after the loop: `store_load_forward`'s fixpoint,
    the global constant folding, condition implication, `freeze_pure_arith`,
@@ -171,7 +171,7 @@ In order of what each is worth on the table above:
 7. `value_copy_demote`'s site collection.
 
 A fact a whole-program walk reads off each body every round is taken once per
-body version instead. The DCE reachability `param_spec` reads each round
+body version instead. The DCE reachability `param_specialize` reads each round
 carries each body's inspect signatures and `array_clone` element types.
 
 The decisions an interprocedural pass makes about the whole program, such as

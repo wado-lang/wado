@@ -50,7 +50,7 @@ mod match_to_switch;
 mod mod_ref;
 pub(crate) mod multi_value_param;
 pub(crate) mod multi_value_return;
-mod param_spec;
+mod param_specialize;
 mod peephole;
 mod ref_elim;
 mod scalar_forward;
@@ -139,7 +139,7 @@ struct OptConfig {
     /// threshold would otherwise admit, or `None` to leave it unbounded. See
     /// [`inline::InlineBudget`].
     inline_growth: Option<u32>,
-    /// The clones `param_spec` may mint over the whole run.
+    /// The clones `param_specialize` may mint over the whole run.
     specializations: usize,
     /// Whether exhausting `iterations` is a defect rather than a budget — true
     /// for the caps `-O2`/`-Os` and `-O3` size so the loop converges under them.
@@ -213,7 +213,7 @@ impl OptConfig {
                 hot: inline_hot_callsite_threshold.unwrap_or(plain * 5),
             },
             inline_growth,
-            specializations: specializations.unwrap_or(param_spec::MAX_TOTAL_SPECIALIZATIONS),
+            specializations: specializations.unwrap_or(param_specialize::MAX_TOTAL_SPECIALIZATIONS),
             cap_is_defect: level != OptLevel::O1 && iterations.is_none(),
         })
     }
@@ -907,7 +907,8 @@ fn run_optimization_passes(
     let mut heap_effects = HeapEffectsCache::default();
     let mut mod_ref_summaries = SummaryCache::default();
     let mut sroa_param_state = SroaParamState::default();
-    let mut param_spec_state = param_spec::ParamSpecState::new(config.specializations);
+    let mut specialization_state =
+        param_specialize::SpecializationState::new(config.specializations);
     // Held across the loop: the budget anchors on the unit as the loop found it,
     // so what the rounds add together stays bounded. See `InlineBudget`.
     let mut inline_budget = inline::InlineBudget::new(config.inline_growth);
@@ -915,8 +916,8 @@ fn run_optimization_passes(
     // functions still held, which is when a hold can no longer pay.
     let mut inline_holds = inline::InlineHolds::default();
     let mut inline_scans = inline::InlineScans::default();
-    // The walks behind the reachable set `nir/inline` and `nir/param_spec`
-    // read their call sites over.
+    // The walks behind the reachable set `nir/inline` and
+    // `nir/param_specialize` read their call sites over.
     let mut reachability = ReachabilityCache::default();
     // Dense `Match` → `Switch` in global initializer bodies. Functions are
     // lowered by `MatchToSwitchRule` inside the unified peephole session; the
@@ -940,11 +941,12 @@ fn run_optimization_passes(
         // the original every call of which now reaches a clone — is otherwise
         // carried to the DCE after the loop, and every pass walks it each round
         // until then. On a Gale test that is a third of the bodies. A clone a
-        // later call may be pointed at again is a root, as `param_spec` keeps it.
+        // later call may be pointed at again is a root, as `param_specialize`
+        // keeps it.
         // The first round follows the DCE before the loop, which left nothing.
         if i > 1 {
             run_pass("nir/drop_unreachable", project, profiler, |p| {
-                let cached = param_spec_state.cached_clones(p);
+                let cached = specialization_state.cached_clones(p);
                 let reachable = dce::reachable_function_positions(
                     p,
                     descriptor_cache,
@@ -1114,16 +1116,20 @@ fn run_optimization_passes(
             // round no function changed before: a per-function skip would trust a
             // summary taken before a callee gained a write, an unsound substitution
             // (see its module doc).
-            gated!("nir/param_spec", GatedPass::ParamSpec, |p, g| {
-                param_spec::specialize_const_params(
-                    p,
-                    &mut param_spec_state,
-                    g,
-                    descriptor_cache,
-                    &mut reachability,
-                    &mut heap_effects,
-                )
-            });
+            gated!(
+                "nir/param_specialize",
+                GatedPass::ParamSpecialize,
+                |p, g| {
+                    param_specialize::specialize_const_params(
+                        p,
+                        &mut specialization_state,
+                        g,
+                        descriptor_cache,
+                        &mut reachability,
+                        &mut heap_effects,
+                    )
+                }
+            );
             gated!("nir/licm", GatedPass::Licm, |p, g| {
                 apply_licm(p, g, &mut heap_effects)
             });
@@ -1146,7 +1152,7 @@ fn run_optimization_passes(
     if let Some(report) = inline_budget.report() {
         profiler.debug(&report);
     }
-    project.specialization_cap = param_spec_state.cap_hit();
+    project.specialization_cap = specialization_state.cap_hit();
     if !iter_changed.is_empty() {
         let held = inline_holds
             .unreleased()

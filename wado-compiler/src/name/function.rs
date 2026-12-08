@@ -792,12 +792,22 @@ impl LocalMethodName {
     /// that reshapes ABIs must filter them out or the signature will no longer
     /// match the vtable slot they are installed into.
     pub fn is_closure_call(&self) -> bool {
-        before_dae(&self.method_name) == CLOSURE_CALL_METHOD
-            && self
-                .fq_struct_name()
-                .decl_name()
-                .as_decl_str()
-                .starts_with(CLOSURE_STRUCT_PREFIX)
+        before_dae(&self.method_name) == CLOSURE_CALL_METHOD && self.is_on_closure()
+    }
+
+    /// An inherent method of a `$Closure_N` functor struct: a closure literal's
+    /// body. `$call` is the only one a functor is given, so this is it or a
+    /// clone `dae` or `param_specialize` made of it, which keeps its receiver
+    /// though no vtable slot holds it.
+    pub fn is_closure_body(&self) -> bool {
+        self.trait_name.is_none() && self.is_on_closure()
+    }
+
+    fn is_on_closure(&self) -> bool {
+        self.fq_struct_name()
+            .decl_name()
+            .as_decl_str()
+            .starts_with(CLOSURE_STRUCT_PREFIX)
     }
 }
 

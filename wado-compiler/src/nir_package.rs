@@ -93,7 +93,7 @@ impl AmbientStream {
     }
 }
 
-/// `param_spec` reached its clone cap with calls it would still have cloned a
+/// `param_specialize` reached its clone cap with calls it would still have cloned a
 /// callee for: the first such callee, where its body is, and how many callees
 /// were turned down.
 #[derive(Debug, Clone)]
@@ -142,9 +142,9 @@ pub struct NirPackage {
     /// again ([`Self::may_gain_callers`]). Identity, not a name test — see the
     /// declaration-identity WEP.
     pub sroa_param_clones: IndexSet<FuncId>,
-    /// Functions `optimize/param_spec` minted, which a later call with the
+    /// Functions `optimize/param_specialize` minted, which a later call with the
     /// same bindings is pointed at again ([`Self::may_gain_callers`]).
-    pub param_spec_clones: IndexSet<FuncId>,
+    pub param_specialized_clones: IndexSet<FuncId>,
     /// The shallow copies `optimize/value_copy_demote` minted, which it
     /// retargets later deep copies to ([`Self::may_gain_callers`]).
     pub shallow_copy_clones: IndexSet<FuncId>,
@@ -154,7 +154,7 @@ pub struct NirPackage {
     /// clone already minted ([`Self::may_gain_callers`]).
     pub lending_clones: IndexMap<FuncId, LentParts>,
     /// How each function `sroa_param` minted, `dae` or `drve` reshaped, or
-    /// `param_spec` cloned from one of those stands against the root it
+    /// `param_specialize` cloned from one of those stands against the root it
     /// derives from. Its name is rendered from this alone, so two routes to one
     /// shape arrive at one name. A function absent here is its own root, its
     /// signature as declared.
@@ -221,7 +221,7 @@ pub struct NirPackage {
     /// `array.new_data` data-segment repr and stay lazy. Set by `optimize` from
     /// the opt level (raised at `-O3`); see `optimize::string_inline_max_bytes`.
     pub string_inline_max_bytes: usize,
-    /// Set by `optimize` when `param_spec` ran out of clones with calls left
+    /// Set by `optimize` when `param_specialize` ran out of clones with calls left
     /// to specialize, for the remark that says so.
     pub specialization_cap: Option<SpecializationCapHit>,
     /// What the inliner decided each round, where `wado dump --inline-decisions`
@@ -286,7 +286,7 @@ pub struct Reshape {
 }
 
 /// A name a [`Reshape`] is spelled against: the root's own, which spells
-/// nothing of it, or a `param_spec` clone's, which spells its source's shape.
+/// nothing of it, or a `param_specialize` clone's, which spells its source's shape.
 #[derive(Debug, Clone)]
 struct Spelled {
     name: String,
@@ -342,8 +342,8 @@ impl Reshape {
         reshapes.entry(id).or_insert_with(|| Self::root(func))
     }
 
-    /// This shape, under a name that already spells all of it: a `param_spec`
-    /// clone's.
+    /// This shape, under a name that already spells all of it: a
+    /// `param_specialize` clone's.
     #[must_use]
     pub fn respelled(&self, name: String, method_name: Option<String>) -> Self {
         Self {
@@ -493,7 +493,7 @@ impl NirPackage {
     /// contract. A declared function says so with `#[optimizer_callee]`.
     pub fn may_gain_callers(&self, id: FuncId) -> bool {
         self.sroa_param_clones.contains(&id)
-            || self.param_spec_clones.contains(&id)
+            || self.param_specialized_clones.contains(&id)
             || self.shallow_copy_clones.contains(&id)
             || self.lending_clones.contains_key(&id)
     }
@@ -1107,18 +1107,18 @@ mod tests {
         assert_eq!(r.names().0, "f$sroa[a.x]$dae[b,return]");
     }
 
-    /// A `param_spec` clone's name spells its source's shape already, so only
-    /// what is reshaped after the clone is added to it.
+    /// A `param_specialize` clone's name spells its source's shape already, so
+    /// only what is reshaped after the clone is added to it.
     #[test]
     fn a_respelled_shape_names_only_what_follows() {
         let mut r = reshape(&["a", "b"]);
         narrow(&mut r, 0, "x");
-        let mut spec = r.respelled("f$sroa[a.x]$spec0".to_string(), None);
-        assert_eq!(spec.names().0, "f$sroa[a.x]$spec0");
-        narrow(&mut spec, 0, "y");
-        spec.drop_params(&[false, true]);
-        assert_eq!(spec.names().0, "f$sroa[a.x]$spec0$sroa[a.y]$dae[b]");
-        assert!(matches!(spec.shape(0), ParamShape::Narrowed(path) if path.len() == 2));
+        let mut clone = r.respelled("f$sroa[a.x]$specialized0".to_string(), None);
+        assert_eq!(clone.names().0, "f$sroa[a.x]$specialized0");
+        narrow(&mut clone, 0, "y");
+        clone.drop_params(&[false, true]);
+        assert_eq!(clone.names().0, "f$sroa[a.x]$specialized0$sroa[a.y]$dae[b]");
+        assert!(matches!(clone.shape(0), ParamShape::Narrowed(path) if path.len() == 2));
     }
 
     #[test]

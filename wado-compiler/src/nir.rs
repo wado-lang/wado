@@ -910,6 +910,13 @@ impl NirFunction {
             .is_some_and(LocalMethodName::is_closure_call)
     }
 
+    /// See [`LocalMethodName::is_closure_body`].
+    pub fn is_closure_body(&self) -> bool {
+        self.method_info
+            .as_ref()
+            .is_some_and(LocalMethodName::is_closure_body)
+    }
+
     /// Whether this function has type params that need monomorphization.
     #[inline]
     pub fn has_real_type_params(&self) -> bool {

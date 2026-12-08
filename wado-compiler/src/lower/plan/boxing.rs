@@ -109,7 +109,7 @@ fn shadow_one_function(func: &mut TirFunction, type_table: &mut TypeTable) -> In
     {
         // An immutable parameter's box only gives `&param` an address: nothing
         // writes it, so every other read stays on the parameter, where a
-        // constant argument stays visible to `param_spec` in the same round.
+        // constant argument stays visible to `param_specialize` in the same round.
         let (mutable, immutable): (Vec<_>, Vec<_>) = shadowed_params
             .iter()
             .map(|(param_idx, shadow_idx, _, _)| (*param_idx, *shadow_idx))

@@ -42,7 +42,7 @@ type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(16)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$spec0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(17)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(17)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(18)
 
@@ -84,7 +84,7 @@ fn "opt_ctor_forward_slice.wado/run"() with Stderr {
     if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }
-    "core:rt/cm_stream_write_raw_all_u8$spec0$dae[return]"(tx, elements, 5);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(tx, elements, 5);
     if ref.is_null(ref.null eq) == 0 {
     } else {
         "wasi/stream-drop-writable"(tx);
@@ -196,7 +196,7 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "core:rt/cm_stream_write_raw_all_u8$spec0$dae[return]"(handle, $mv$data$repr, $mv$data$end) {
+fn "core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]"(handle, $mv$data$repr, $mv$data$end) {
     let taken: i32;
     let ptr_13: i32;
     let ptr_19: i32;

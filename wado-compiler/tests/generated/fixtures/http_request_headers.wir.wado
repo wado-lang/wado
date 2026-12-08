@@ -346,9 +346,9 @@ type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(81)
 
-type "functype//core:rt/gc_array_to_memory$spec0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(82)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(82)
 
-type "functype//core:rt/gc_array_to_memory$spec0$dae[src_start]$spec0$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(83)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]" = fn(ref Array<u8>, i32);  // TypeId(83)
 
 type "functype//core:prelude/format.wado/core:prelude/format.wado/Formatter::new" = fn(ref "core:prelude/string.wado//String") -> ref null "core:prelude/format.wado//Formatter";  // TypeId(84)
 
@@ -410,9 +410,9 @@ type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[st
 
 type "functype//http_request_headers.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(113)
 
-type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$spec0" = fn(i32, ref "core:prelude/string.wado//String") -> bool;  // TypeId(114)
+type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> bool;  // TypeId(114)
 
-type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$spec0" = fn(i32, ref "core:prelude/string.wado//String") -> ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>";  // TypeId(115)
+type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>";  // TypeId(115)
 
 type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(116)
 
@@ -511,14 +511,14 @@ fn "http_request_headers.wado/$cm_task_entry__handle"(request) with Request, Res
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
     let self: i32;
     let $sroa_$pattern_temp_0_1_191: i32;
-    if @unlikely("http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$spec0"(local.tee req_headers("http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-headers"(request)), global:http_request_headers.wado::$const_obj_1) == 0) {
+    if @unlikely("http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(local.tee req_headers("http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-headers"(request)), global:http_request_headers.wado::$const_obj_1) == 0) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("Assertion failed in handle at http_request_headers.wado:11
 condition: req_headers.has(\"x-custom\" as FieldName)
 "), 111);
         unreachable;
     }
-    if @unlikely(local.tee self("http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$spec0"(req_headers, global:http_request_headers.wado::$const_obj_1).used) != 1) {
+    if @unlikely(local.tee self("http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$specialized0"(req_headers, global:http_request_headers.wado::$const_obj_1).used) != 1) {
         cold_path;
         let $mv_arg_3: ref "core:prelude/string.wado//String";
         "core:rt/panic"(local.tee $mv_arg_3("core:prelude/string.wado/core:prelude/string.wado/String::format<http_request_headers.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "http_request_headers.wado//$tmpl$ebaa20f4a908b504" { h0: self, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in handle at http_request_headers.wado:16
@@ -607,7 +607,7 @@ fn "http_request_headers.wado/$cm_future_write_core:prelude/option.wado/Result<c
             if ref.is_null($local_11) == 0 {
                 $load_3 = local.tee $local_12(ref.as_non_null($local_11)).used;
                 ptr_88 = "mem/realloc"(0, 0, 1, $load_3);
-                "core:rt/gc_array_to_memory$spec0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
+                "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
                 $local_13 = builtin::i64_extend_i32_u(ptr_88) | (builtin::i64_extend_i32_s($load_3) << 32_i64);
                 builtin::store_i32(((ptr_2 + 8) + 8) + 4, builtin::i32_wrap_i64($local_13));
                 builtin::store_i32((((ptr_2 + 8) + 8) + 4) + 4, builtin::i32_wrap_i64($local_13 >> 32_i64));
@@ -645,7 +645,7 @@ fn "http_request_headers.wado/$cm_future_write_core:prelude/option.wado/Result<c
             if ref.is_null($local_11) == 0 {
                 $load_3 = local.tee $local_12(ref.as_non_null($local_11)).used;
                 ptr_88 = "mem/realloc"(0, 0, 1, $load_3);
-                "core:rt/gc_array_to_memory$spec0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
+                "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
                 $local_13 = builtin::i64_extend_i32_u(ptr_88) | (builtin::i64_extend_i32_s($load_3) << 32_i64);
                 builtin::store_i32((((ptr_2 + 8) + 8) + 4) + 4, builtin::i32_wrap_i64($local_13));
                 builtin::store_i32(((((ptr_2 + 8) + 8) + 4) + 4) + 4, builtin::i32_wrap_i64($local_13 >> 32_i64));
@@ -681,7 +681,7 @@ fn "http_request_headers.wado/$cm_future_write_core:prelude/option.wado/Result<c
                 if ref.is_null($local_11) == 0 {
                     $load_3 = local.tee $local_12(ref.as_non_null($local_11)).used;
                     ptr_88 = "mem/realloc"(0, 0, 1, $load_3);
-                    "core:rt/gc_array_to_memory$spec0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
+                    "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
                     $local_13 = builtin::i64_extend_i32_u(ptr_88) | (builtin::i64_extend_i32_s($load_3) << 32_i64);
                     builtin::store_i32((((ptr_2 + 8) + 8) + 4) + 4, builtin::i32_wrap_i64($local_13));
                     builtin::store_i32(((((ptr_2 + 8) + 8) + 4) + 4) + 4, builtin::i32_wrap_i64($local_13 >> 32_i64));
@@ -710,7 +710,7 @@ fn "http_request_headers.wado/$cm_future_write_core:prelude/option.wado/Result<c
             if ref.is_null($local_11) == 0 {
                 $load_3 = local.tee $local_12(ref.as_non_null($local_11)).used;
                 ptr_88 = "mem/realloc"(0, 0, 1, $load_3);
-                "core:rt/gc_array_to_memory$spec0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
+                "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
                 $local_13 = builtin::i64_extend_i32_u(ptr_88) | (builtin::i64_extend_i32_s($load_3) << 32_i64);
                 builtin::store_i32(((ptr_2 + 8) + 8) + 4, builtin::i32_wrap_i64($local_13));
                 builtin::store_i32((((ptr_2 + 8) + 8) + 4) + 4, builtin::i32_wrap_i64($local_13 >> 32_i64));
@@ -738,7 +738,7 @@ fn "http_request_headers.wado/$cm_future_write_core:prelude/option.wado/Result<c
             if ref.is_null($local_11) == 0 {
                 $load_3 = local.tee $local_12(ref.as_non_null($local_11)).used;
                 ptr_88 = "mem/realloc"(0, 0, 1, $load_3);
-                "core:rt/gc_array_to_memory$spec0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
+                "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
                 $local_13 = builtin::i64_extend_i32_u(ptr_88) | (builtin::i64_extend_i32_s($load_3) << 32_i64);
                 builtin::store_i32(((ptr_2 + 8) + 8) + 4, builtin::i32_wrap_i64($local_13));
                 builtin::store_i32((((ptr_2 + 8) + 8) + 4) + 4, builtin::i32_wrap_i64($local_13 >> 32_i64));
@@ -773,7 +773,7 @@ fn "http_request_headers.wado/$cm_future_write_core:prelude/option.wado/Result<c
             if ref.is_null($local_11) == 0 {
                 $load_3 = local.tee $local_12(ref.as_non_null($local_11)).used;
                 ptr_88 = "mem/realloc"(0, 0, 1, $load_3);
-                "core:rt/gc_array_to_memory$spec0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
+                "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
                 $local_13 = builtin::i64_extend_i32_u(ptr_88) | (builtin::i64_extend_i32_s($load_3) << 32_i64);
                 builtin::store_i32(((ptr_2 + 8) + 8) + 4, builtin::i32_wrap_i64($local_13));
                 builtin::store_i32((((ptr_2 + 8) + 8) + 4) + 4, builtin::i32_wrap_i64($local_13 >> 32_i64));
@@ -792,7 +792,7 @@ fn "http_request_headers.wado/$cm_future_write_core:prelude/option.wado/Result<c
             if ref.is_null($local_11) == 0 {
                 $load_3 = local.tee $local_12(ref.as_non_null($local_11)).used;
                 ptr_88 = "mem/realloc"(0, 0, 1, $load_3);
-                "core:rt/gc_array_to_memory$spec0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
+                "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
                 $local_13 = builtin::i64_extend_i32_u(ptr_88) | (builtin::i64_extend_i32_s($load_3) << 32_i64);
                 builtin::store_i32(((ptr_2 + 8) + 8) + 4, builtin::i32_wrap_i64($local_13));
                 builtin::store_i32((((ptr_2 + 8) + 8) + 4) + 4, builtin::i32_wrap_i64($local_13 >> 32_i64));
@@ -804,7 +804,7 @@ fn "http_request_headers.wado/$cm_future_write_core:prelude/option.wado/Result<c
             if ref.is_null($local_11) == 0 {
                 $load_3 = local.tee $local_12(ref.as_non_null($local_11)).used;
                 ptr_88 = "mem/realloc"(0, 0, 1, $load_3);
-                "core:rt/gc_array_to_memory$spec0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
+                "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
                 $local_13 = builtin::i64_extend_i32_u(ptr_88) | (builtin::i64_extend_i32_s($load_3) << 32_i64);
                 builtin::store_i32(((ptr_2 + 8) + 8) + 4, builtin::i32_wrap_i64($local_13));
                 builtin::store_i32((((ptr_2 + 8) + 8) + 4) + 4, builtin::i32_wrap_i64($local_13 >> 32_i64));
@@ -821,7 +821,7 @@ fn "http_request_headers.wado/$cm_future_write_core:prelude/option.wado/Result<c
             if ref.is_null($local_11) == 0 {
                 $load_3 = local.tee $local_12(ref.as_non_null($local_11)).used;
                 ptr_88 = "mem/realloc"(0, 0, 1, $load_3);
-                "core:rt/gc_array_to_memory$spec0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
+                "core:rt/gc_array_to_memory$specialized0$dae[src_start]"($local_12.repr, ptr_88, $load_3);
                 $local_13 = builtin::i64_extend_i32_u(ptr_88) | (builtin::i64_extend_i32_s($load_3) << 32_i64);
                 builtin::store_i32(((ptr_2 + 8) + 8) + 4, builtin::i32_wrap_i64($local_13));
                 builtin::store_i32((((ptr_2 + 8) + 8) + 4) + 4, builtin::i32_wrap_i64($local_13 >> 32_i64));
@@ -866,12 +866,12 @@ fn "http_request_headers.wado/$hole_fmt$http_request_headers.wado/$tmpl$ebaa20f4
     }
 }
 
-fn "http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$spec0"(self, name) with Fields {
+fn "http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(self, name) with Fields {
     let $name_packed: i64;
     let $name_owned_1: i32;
     let ptr_11: i32;
     ptr_11 = "mem/realloc"(0, 0, 1, 8);
-    "core:rt/gc_array_to_memory$spec0$dae[src_start]$spec0$dae[len]"(name.repr, ptr_11);
+    "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]"(name.repr, ptr_11);
     ptr_11 = builtin::i32_wrap_i64(local.tee $name_packed(builtin::i64_extend_i32_u(ptr_11) | 34359738368_i64));
     $name_owned_1 = builtin::i32_wrap_i64($name_packed >> 32_i64);
     self = "wasi/$wasi:http/types@0.3.0#[method]fields.has"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -883,7 +883,7 @@ fn "http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.
     return self;
 }
 
-fn "http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$spec0"(self, name) with Fields {
+fn "http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$specialized0"(self, name) with Fields {
     let $name_packed: i64;
     let $name_owned_1: i32;
     let $outptr: i32;
@@ -896,7 +896,7 @@ fn "http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.
     let $sroa_$result_repr_40: ref "Array<core:prelude/list.wado/List<u8>>";
     let $sroa_write_back_42: ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>";
     ptr_19 = "mem/realloc"(0, 0, 1, 8);
-    "core:rt/gc_array_to_memory$spec0$dae[src_start]$spec0$dae[len]"(name.repr, ptr_19);
+    "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]"(name.repr, ptr_19);
     ptr_19 = builtin::i32_wrap_i64(local.tee $name_packed(builtin::i64_extend_i32_u(ptr_19) | 34359738368_i64));
     $name_owned_1 = builtin::i32_wrap_i64($name_packed >> 32_i64);
     $outptr = "mem/realloc"(0, 0, 4, 8);
@@ -1242,7 +1242,7 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:rt/gc_array_to_memory$spec0$dae[src_start]"(arr, ptr, len) {
+fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]"(arr, ptr, len) {
     let i: i32;
     let v: v128;
     let w: i64;
@@ -1287,7 +1287,7 @@ fn "core:rt/gc_array_to_memory$spec0$dae[src_start]"(arr, ptr, len) {
     };
 }
 
-fn "core:rt/gc_array_to_memory$spec0$dae[src_start]$spec0$dae[len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$specialized0$dae[src_start]$specialized0$dae[len]"(arr, ptr) {
     let i: i32;
     let v: v128;
     let w: i64;
