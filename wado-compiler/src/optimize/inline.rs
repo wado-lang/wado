@@ -1367,15 +1367,16 @@ fn folds_to_constant(
             }
             // The engine reads a field of a value it holds. `let_block_flatten`
             // lays a block's statements out before the engine runs, so what
-            // reaches the call is the value the block exits with.
+            // reaches the call is the value the block exits with: one value
+            // where the block has one exit. Several leave the choice to the
+            // run, and none means the block never yields one.
             ExprKind::FieldAccess { expr, .. } => ctfe_eligible.is_some() && recurse(*expr),
             ExprKind::LabeledBlock { .. } => {
                 ctfe_eligible.is_some()
-                    && body
-                        .block_exits(e)
-                        .expect("a labeled block")
-                        .into_iter()
-                        .all(|v| v.is_some_and(recurse))
+                    && matches!(
+                        body.block_exits(e).expect("a labeled block")[..],
+                        [Some(v)] if recurse(v)
+                    )
             }
             ExprKind::Dead
             | ExprKind::Binary { .. }
@@ -2959,7 +2960,9 @@ fn inline_round(
     // charged as ABI edges, so the table is one level of lookahead and cannot
     // recurse. It keeps `0` for a function this pass leaves alone, reading
     // `splice_barred` / `effective_threshold` so it agrees with
-    // `classify_callee` on which those are.
+    // `classify_callee` on which those are, and for one whose loops run
+    // [fixed counts](bounds::loops_run_fixed_counts), charged as the call it
+    // is when a constant argument fixes them.
     //
     // The two disagree on one shape: this admission test reads the gross price,
     // while `classify_callee` reads the price this table produces, so a driver
@@ -2998,12 +3001,9 @@ fn inline_round(
         }
         let gross = inline_cost(body, type_table, &cold_runs[i], &[]);
         let admitted = func.inline_hint == InlineHint::Always
-            || net_cost(gross, func.params.len()) <= effective_threshold(&func, inline_threshold);
-        if admitted && !bounds::loops_run_fixed_counts(body, type_table) {
-            gross
-        } else {
-            0
-        }
+            || (net_cost(gross, func.params.len()) <= effective_threshold(&func, inline_threshold)
+                && !bounds::loops_run_fixed_counts(body, type_table));
+        if admitted { gross } else { 0 }
     });
     let logging: Option<&InlineLog> = record.as_ref().map(|(log, _)| *log);
     // A callee a named caller calls is logged under its own name too: a call
