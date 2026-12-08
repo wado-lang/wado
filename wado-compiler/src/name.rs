@@ -364,34 +364,7 @@ fn as_declared(name: &str) -> String {
 /// clone's ordinal among that callee's specializations. Unique package-wide,
 /// since the original's name already is.
 pub fn param_specialized_name(original: &str, ordinal: usize) -> String {
-    format!("{original}{PARAM_SPECIALIZED_MARKER}{ordinal}")
-}
-
-const PARAM_SPECIALIZED_MARKER: &str = "$specialized";
-
-/// The function a chain of [`param_specialized_name`] clones started from:
-/// `name` with every `$specializedN` ending it peeled.
-fn before_param_specialized(mut name: &str) -> &str {
-    while let Some(at) = name.rfind(PARAM_SPECIALIZED_MARKER) {
-        let ordinal = &name[at + PARAM_SPECIALIZED_MARKER.len()..];
-        if ordinal.is_empty() || !ordinal.bytes().all(|b| b.is_ascii_digit()) {
-            break;
-        }
-        name = &name[..at];
-    }
-    name
-}
-
-/// The function a chain of `dae` reshapes and `param_specialize` clones
-/// started from, whichever order the passes ran in.
-fn before_clones(mut name: &str) -> &str {
-    loop {
-        let peeled = before_param_specialized(before_dae(name));
-        if peeled == name {
-            return name;
-        }
-        name = peeled;
-    }
+    format!("{original}$specialized{ordinal}")
 }
 
 /// `{base}{marker}[a,b]`: a transformation's suffix, its arguments grouped so
@@ -1521,25 +1494,23 @@ mod tests {
     }
 
     #[test]
-    fn before_param_specialized_peels_every_clone_ordinal() {
-        let twice = param_specialized_name(&param_specialized_name("$call", 0), 12);
-        assert_eq!(before_param_specialized(&twice), "$call");
-        assert_eq!(before_param_specialized("$call"), "$call");
-        assert_eq!(
-            before_param_specialized("$call$specialized"),
-            "$call$specialized"
-        );
-    }
-
-    #[test]
-    fn before_clones_peels_dae_and_specialization_in_either_order() {
+    fn a_closure_body_is_its_call_cloned_in_either_order() {
+        let mut interner = ModuleSourceInterner::new();
+        let entry = interner.entry_point("main.wado");
+        let body = |method: String| LocalMethodName {
+            method_name: method,
+            ..closure_call_method_info(&entry, 0)
+        };
         let dropped = reshaped_name("$call", &[], &["self", "x"], ReturnShape::Kept);
-        assert_eq!(before_clones(&param_specialized_name(&dropped, 0)), "$call");
         let specialized = param_specialized_name("$call", 0);
-        assert_eq!(
-            before_clones(&reshaped_name(&specialized, &[], &["y"], ReturnShape::Kept)),
-            "$call"
-        );
+        for method in [
+            param_specialized_name(&dropped, 0),
+            reshaped_name(&specialized, &[], &["y"], ReturnShape::Kept),
+        ] {
+            assert!(body(method.clone()).is_closure_body(), "{method}");
+            assert!(!body(method).is_closure_call());
+        }
+        assert!(body("$call".into()).is_closure_call());
     }
 
     #[test]

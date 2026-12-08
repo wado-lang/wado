@@ -3,8 +3,8 @@
 
 use super::type_name::{DeclName, DeclaredHead, FqTraitName, FqTypeName, MangledName, TypeHead};
 use super::{
-    CLOSURE_CALL_METHOD, CLOSURE_STRUCT_PREFIX, UNCHECKED_TWIN_SUFFIX, before_clones, before_dae,
-    checked_name, mangle_generic_name, unchecked_twin_name,
+    CLOSURE_CALL_METHOD, CLOSURE_STRUCT_PREFIX, UNCHECKED_TWIN_SUFFIX, before_dae, checked_name,
+    mangle_generic_name, unchecked_twin_name,
 };
 use crate::defs::DefId;
 use crate::module_source::ModuleSource;
@@ -795,10 +795,12 @@ impl LocalMethodName {
         before_dae(&self.method_name) == CLOSURE_CALL_METHOD && self.is_on_closure()
     }
 
-    /// [`Self::is_closure_call`], or a `param_specialize` clone of one: a closure
-    /// literal's body, though a clone is installed in no vtable slot.
+    /// An inherent method of a `$Closure_N` functor struct: a closure literal's
+    /// body. `$call` is the only one a functor is given, so this is it or a
+    /// clone `dae` or `param_specialize` made of it, which keeps its receiver
+    /// though no vtable slot holds it.
     pub fn is_closure_body(&self) -> bool {
-        before_clones(&self.method_name) == CLOSURE_CALL_METHOD && self.is_on_closure()
+        self.trait_name.is_none() && self.is_on_closure()
     }
 
     fn is_on_closure(&self) -> bool {
