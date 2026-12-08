@@ -42,6 +42,15 @@ theorem u8_le (x y : UInt8) : (x ≤ y) = (x.toNat ≤ y.toNat) := propext UInt8
 theorem u8_beq (x y : UInt8) : (x == y) = decide (x.toNat = y.toNat) := by
   simp only [UInt8.toNat_inj]; rfl
 
+theorem u32_lt_ofNat (c : UInt32) (n : Nat) (hn : n < 2 ^ 32) : (c < UInt32.ofNat n) = (c.toNat < n) := by
+  rw [propext UInt32.lt_iff_toNat_lt, UInt32.toNat_ofNat', Nat.mod_eq_of_lt hn]
+
+theorem cast_u32_self (c : UInt32) : (Wado.cast c : UInt32) = c := by
+  apply UInt32.toNat_inj.mp
+  have := c.toNat_lt
+  simp [Wado.cast, WInt.toInt, WInt.ofInt, UInt32.ofInt]
+  omega
+
 /-! `-1`, which a translation returns as "none", against a value in range. -/
 
 theorem m1_toInt : (-Int32.ofNat 1).toInt = -1 := by decide
@@ -60,6 +69,7 @@ theorem i32_m1_beq (k : Nat) (hk : k < 2 ^ 31) : (-Int32.ofNat 1 == Int32.ofNat 
   omega
 
 attribute [wado_step] ite_and ite_or ite_pure u8_lt u8_le u8_beq bne UInt8.reduceToNat i32_m1_le i32_le_m1 i32_m1_beq
+  u32_lt_ofNat cast_u32_self Array.size_replicate Array.size_set!
 
 -- A literal's `OfNat.ofNat` is the head of every literal, so the rewrites that
 -- turn literals into `ofNat` are tried at every step: that is their purpose.

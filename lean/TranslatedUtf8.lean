@@ -112,3 +112,39 @@ theorem decode_ok (F : Nat) (r : Array UInt8) (a b i : Nat) (hb : b ≤ r.size) 
   all_goals scalar_leaf
 
 end TranslatedUtf8
+
+namespace TranslatedUtf8
+
+abbrev Str := «core:prelude/string.wado/String»
+
+/-- `s` holds `u` bytes, within its array. -/
+structure StrOk (s : Str) (u : Nat) : Prop where
+  used : s.used = Int32.ofNat u
+  le : u ≤ s.repr.size
+  cap : s.repr.size < 2 ^ 31
+
+/-- The bytes UTF-8 takes for `c`. -/
+def width (c : UInt32) : Nat :=
+  if c.toNat < 128 then 1 else if c.toNat < 2048 then 2 else if c.toNat < 65536 then 3 else 4
+
+theorem push_ok (F : Nat) (s : Str) (u : Nat) (c : UInt32) (h : StrOk s u) (hu : u + 4 < 2 ^ 29) :
+    Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::push» s c)
+      (fun r => StrOk r.2 (u + width c)) := by
+  obtain ⟨repr, used⟩ := s
+  obtain ⟨hused, hle, hcap⟩ := h
+  simp only at hused hle hcap
+  subst hused
+  have := c.toNat_lt
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::push»]
+  wado_cases [«core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::internal_reserve_uninit»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::grow»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::realloc_to»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::internal_set_byte_unchecked»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::set_byte_at$unchecked»,
+    «core:prelude/array.wado/Array<u8>^core:prelude/traits.wado/IndexAssign<i32>::index_assign»,
+    «core:prelude/array.wado/Array<u8>::len», «core:prelude/string.wado/encode_char», Builtin.array_len]
+  all_goals refine Keeps.pure (StrOk.mk ?_ ?_ ?_) <;>
+    simp only [width, Array.size_set!, copied_size, Array.size_replicate, *, ↓reduceIte] <;> omega
+
+end TranslatedUtf8

@@ -287,6 +287,13 @@ private def inside (size : Nat) (at_ n : Int32) : Bool :=
 theorem inside_whole (n : Nat) (h : n < 2 ^ 31) : inside n 0 (Int32.ofNat n) = true := by
   simp [inside, Int32.toInt_ofNat_of_lt h]
 
+/-- A range inside an array, for a proof about filling or copying part of one. -/
+theorem inside_ofNat (size at_ n : Nat) (h : at_ + n ≤ size) (h31 : at_ + n < 2 ^ 31) :
+    inside size (Int32.ofNat at_) (Int32.ofNat n) = true := by
+  simp [inside, Int32.toInt_ofNat_of_lt (show at_ < 2 ^ 31 by omega),
+    Int32.toInt_ofNat_of_lt (show n < 2 ^ 31 by omega)]
+  omega
+
 /-- `builtin::array_fill(&mut a, offset, v, n)`: `a` with elements `offset` to
 `offset + n` replaced, trapping where that range leaves the array as Wasm's
 `array.fill` does. -/
