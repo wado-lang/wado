@@ -79,7 +79,7 @@ use crate::hashmap::IndexSet;
 #[cfg(debug_assertions)]
 use crate::nir::NirUnaryOp;
 #[cfg(debug_assertions)]
-use crate::nir_arena::{ExprId, ExprKind, NodeRef, PatKind, StmtKind};
+use crate::nir_arena::{ExprId, ExprKind, NodeRef};
 #[cfg(debug_assertions)]
 use crate::nir_value_graph::ValueKind;
 #[cfg(debug_assertions)]
@@ -684,19 +684,7 @@ fn audit_promoted_reads(project: &NirPackage, pass: &str) {
             continue;
         }
         let mut bound: IndexSet<u32> = func.params.iter().map(|p| p.local_index).collect();
-        body.for_each_reachable_node(|node| match node {
-            NodeRef::Stmt(s) => {
-                if let StmtKind::Let { local_index, .. } = &body.stmts[s].kind {
-                    bound.insert(*local_index);
-                }
-            }
-            NodeRef::Pat(p) => {
-                if let PatKind::Binding { local_index, .. } = &body.pats[p].kind {
-                    bound.insert(*local_index);
-                }
-            }
-            NodeRef::Expr(_) | NodeRef::Block(_) => {}
-        });
+        body.for_each_reachable_node(|node| bound.extend(body.bound_local(node)));
         for idx in &read {
             assert!(
                 bound.contains(idx),
