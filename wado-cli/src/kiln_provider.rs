@@ -791,13 +791,14 @@ fn bindings_of(host: &FilesystemCompilerHost, mut packages: Vec<String>) -> Bind
 }
 
 /// Each name `index`, the index of the package at `package`, resolves, and
-/// the file it names, both spelled from `base` as a recorded source is.
+/// the file it names, both spelled from `base` as a recorded source is; then
+/// each name a package it reaches resolves, under that package's entry.
 fn resolutions_in(
     base: &Path,
     package: &str,
     index: &wado_compiler::DependencyIndex,
 ) -> Vec<(String, String)> {
-    index
+    let mut resolutions: Vec<_> = index
         .resolved
         .iter()
         .chain(&index.components)
@@ -807,7 +808,12 @@ fn resolutions_in(
                 spelled_from(base, path.clone()),
             )
         })
-        .collect()
+        .collect();
+    for (entry, reached) in &index.packages {
+        let entry = spelled_from(base, entry.clone());
+        resolutions.extend(resolutions_in(base, &entry, reached));
+    }
+    resolutions
 }
 
 fn sha256_of(bytes: &[u8]) -> [u8; 32] {
@@ -1282,11 +1288,9 @@ impl CliGeneratorProvider {
     fn run_key(&self, module: &GeneratorModule) -> String {
         match module {
             GeneratorModule::Spec(spec) => format!(
-                "{}\u{1}spec:{}@{:?}#{:?}",
+                "{}\u{1}spec:{}",
                 self.manifest_root.display(),
-                spec.spec,
-                spec.version,
-                spec.registry
+                spec.identity()
             ),
             GeneratorModule::LocalPath(path) => {
                 format!("path:{}", self.resolve_path(path.as_str()).display())
@@ -1317,7 +1321,7 @@ impl CliGeneratorProvider {
 mod tests {
     use super::*;
     use crate::kiln_provider::make_relative_sources;
-    use wado_compiler::kiln::InvocationPath;
+    use wado_compiler::kiln::{GeneratorSpec, InvocationPath};
 
     const VERBOSE_GENERATOR: &str = "\
 use { Request, Response, Error } from \"core:kiln\";\n\
@@ -1396,6 +1400,42 @@ export fn generate(req: Request<Options>) -> Result<Response, Error> {\n\
             }
             other => panic!("expected Unsupported, got {other:?}"),
         }
+    }
+
+    /// What a package the generator reaches binds its own names to is part of
+    /// the generator's identity, as what the generator binds is.
+    #[test]
+    fn a_reached_packages_bindings_are_resolutions() {
+        let mut inner = wado_compiler::DependencyIndex::default();
+        inner
+            .resolved
+            .insert("lib:chosen".to_string(), "a/lib.wado".to_string());
+        let mut index = wado_compiler::DependencyIndex::default();
+        index.packages.insert("p/lib.wado".to_string(), inner);
+        assert_eq!(
+            resolutions_in(Path::new("/pkg"), "", &index),
+            [(
+                "p/lib.wado:lib:chosen".to_string(),
+                "a/lib.wado".to_string()
+            )]
+        );
+    }
+
+    /// Two clauses naming one specifier that their manifests pinned apart run
+    /// two generators.
+    #[test]
+    fn a_pin_keys_the_run() {
+        let provider = CliGeneratorProvider::new(PathBuf::from("/tmp"));
+        let pinned = |pin: &str| {
+            GeneratorModule::Spec(GeneratorSpec {
+                pin: Some(pin.to_string()),
+                ..GeneratorSpec::from("lib:gen")
+            })
+        };
+        assert_ne!(
+            provider.run_key(&pinned("git+file/repo#a")),
+            provider.run_key(&pinned("git+file/repo#b"))
+        );
     }
 
     // An inline generator source names one version, as any inline source does:
