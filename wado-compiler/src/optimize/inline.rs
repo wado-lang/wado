@@ -4127,13 +4127,13 @@ fn try_inline_call_expr(
                 && !candidates.fits_cold.contains(&func_id))
             .then_some(Refusal::Cold),
             (Site::Plain | Site::Loop, Reach::Everywhere) => None,
-            (Site::Loop, Reach::Sole) => sole_site(frame),
+            (Site::Loop, Reach::Sole | Reach::SoleClosure) => sole_site(frame),
             // A call the compile-time engine may run to its value is left to it
             // until the loop converges: spliced, it becomes statements
             // `let_block_flatten` lays into the caller before the fold reaches
             // them. One still standing then is one the engine could not fold.
-            (Site::Plain, Reach::Sole | Reach::SoleOutsideLoops | Reach::SoleClosure) => sole_site(frame)
-                .or_else(|| {
+            (Site::Plain, Reach::Sole | Reach::SoleOutsideLoops | Reach::SoleClosure) => {
+                sole_site(frame).or_else(|| {
                     let left = candidates.fold_pending
                         && folds_to_constant(
                             caller,
@@ -4150,8 +4150,8 @@ fn try_inline_call_expr(
                         );
                     frame.deferred |= left;
                     left.then_some(Refusal::LeftToEngine)
-                }),
-            (Site::Loop, Reach::SoleClosure) => sole_site(frame),
+                })
+            }
             (Site::Loop, Reach::SoleOutsideLoops) => Some(Refusal::InLoop),
             (Site::Loop, Reach::Loops) => {
                 if frame.glue {
