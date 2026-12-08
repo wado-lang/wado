@@ -403,9 +403,15 @@ impl<'a> Checker<'a> {
             );
             return;
         };
+        let outside: Vec<(AstId, String)> = func
+            .params
+            .iter()
+            .filter(|p| self.is_mut_ref_local(p.id))
+            .map(|p| (p.id, p.name.clone()))
+            .collect();
         // A trait method's defaults are filled in at calls into every impl,
         // so they are checked whether or not the declaration has a body.
-        self.check_defaults(func, scope);
+        self.check_defaults(func, scope, &outside);
         let Some(body) = &func.body else {
             return;
         };
@@ -414,20 +420,19 @@ impl<'a> Checker<'a> {
             .iter()
             .find(|p| drop_impl && matches!(p.self_kind, SelfKind::Value))
             .map(|p| p.id);
-        let outside = func
-            .params
-            .iter()
-            .filter(|p| self.is_mut_ref_local(p.id))
-            .map(|p| (p.id, p.name.clone()))
-            .collect();
         self.check_body(body, scope, drop_self, outside);
     }
 
     /// `func`'s parameter defaults, each walked as a call fills it in, with the
     /// parameters before it bound. The call then passes every parameter on, so
     /// a default that moves one is refused here, whether or not a call fills
-    /// it in.
-    fn check_defaults(&mut self, func: &Function, affine_params: &'a [TypeId]) {
+    /// it in. `outside` holds the `&mut` parameters, which outlive the call.
+    fn check_defaults(
+        &mut self,
+        func: &Function,
+        affine_params: &'a [TypeId],
+        outside: &[(AstId, String)],
+    ) {
         let facts = SemFacts {
             sem: self.sem,
             affine_params,
@@ -444,11 +449,19 @@ impl<'a> Checker<'a> {
         };
         let reported = self.out.len();
         let mut walker = MoveWalker::new(self, modes, affine_params, None);
-        walker.visit(first, walker.modes.of(first));
-        for (default, modes) in defaults {
-            walker.modes = modes;
-            walker.visit(default, walker.modes.of(default));
-        }
+        // Each default is a statement of its own, in the scope of the call.
+        walker.in_scope(|walker| {
+            walker.in_region(RegionKind::Statement, |walker| {
+                walker.visit(first, walker.modes.of(first));
+            });
+            for (default, modes) in defaults {
+                walker.modes = modes;
+                walker.in_region(RegionKind::Statement, |walker| {
+                    walker.visit(default, walker.modes.of(default));
+                });
+            }
+        });
+        walker.refuse_escapes(outside);
         // A later default reading a moved parameter already reported its move.
         let reported_moves: Vec<Span> = walker.checker.out[reported..]
             .iter()

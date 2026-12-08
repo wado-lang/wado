@@ -2285,13 +2285,16 @@ fn take_field(expr: &mut TirExpr, cx: &mut Cx) {
     elab_expr(base, false, cx);
 }
 
-/// Whether `expr` hands its position a value no place keeps: a temporary, or
-/// one moved out of a place. A cast keeps the ownership of what it casts, as
-/// [`elab_expr`] reads it.
+/// Whether `expr` hands its position a value no place keeps: a temporary, one
+/// moved out of a place, or a part of either. A cast keeps the ownership of
+/// what it casts, and a field or a payload is taken out of a taken value, as
+/// [`elab_expr`] reads them.
 fn takes_value(expr: &TirExpr, cx: &Cx) -> bool {
     match &expr.kind {
         TirExprKind::Move { .. } => true,
-        TirExprKind::Cast { expr: inner, .. } => takes_value(inner, cx),
+        TirExprKind::Cast { expr: inner, .. }
+        | TirExprKind::FieldAccess { expr: inner, .. }
+        | TirExprKind::VariantPayload { expr: inner, .. } => takes_value(inner, cx),
         _ => is_temporary(expr, cx),
     }
 }

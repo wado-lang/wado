@@ -549,8 +549,9 @@ as the source does, so a binding reify makes owns nothing of its own. It rests
 on these:
 
 - A binding of a value the source takes holds it: a temporary the source
-  evaluated, or a value it moves out of a place, under any cast, which keeps
-  the ownership of what it casts. It drops as that temporary
+  evaluated, a value it moves out of a place, or a field or payload taken out
+  of either, under any cast, which keeps the ownership of what it casts. It
+  drops as that temporary
   does: when its statement ends, in the reverse of the order the temporaries
   began holding, or when the `let`'s scope ends where a `let` keeps it
   borrowed. A read of it in a position that consumes moves it out.
@@ -560,8 +561,10 @@ on these:
 - A default naming a parameter reads the value the call supplied, before the
   call takes it: the arguments and the defaults bind ahead of the call, in call
   order, and the call moves what they bound. A default is evaluated as a
-  position of its stated type is, so one naming a `&mut` reborrows it. A
-  default that moves a parameter is refused where it is declared, a trait's
+  position of its stated type is, so one naming a `&mut` reborrows it, and as
+  a statement of its own, so the move check refuses in it what it refuses in a
+  body. A default that moves a parameter, or leaves a `&mut` parameter a
+  reference into its temporary, is refused where it is declared, a trait's
   with or without a body, since the call still passes that parameter on.
 - The order each sugar evaluates its operands in is the specification's:
   arguments and defaults (spec-functions), a comparison chain, a destructuring

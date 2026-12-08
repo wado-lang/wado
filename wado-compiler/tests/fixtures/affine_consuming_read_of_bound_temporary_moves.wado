@@ -1,6 +1,7 @@
 // A binding reify makes of a temporary is that temporary, so a position that
 // takes its value moves it out: a by-value receiver bound ahead of a default,
-// cast or not, and a value returned from inside a loop, each drop once.
+// cast or not, a field taken out of a temporary, and a value returned from
+// inside a loop, each drop once.
 
 use { log_stdout } from "core:cli";
 
@@ -22,6 +23,19 @@ impl Tok {
 
 type Alias = Tok;
 
+affine struct Pair {
+    a: Tok,
+    b: Tok,
+}
+
+fn make_pair() -> Pair {
+    return Pair { a: Tok { n: 5 }, b: Tok { n: 6 } };
+}
+
+fn scale(t: Tok, n: i32 = t.n) -> i32 {
+    return n * 2;
+}
+
 fn make(n: i32) -> Tok {
     return Tok { n };
 }
@@ -40,10 +54,11 @@ export fn run() {
     log_stdout(`cast temporary ${(make(3) as Alias).consume(1)}`);
     let u = make(4);
     log_stdout(`cast moved ${(u as Alias).consume(1)}`);
+    log_stdout(`field ${scale(make_pair().a)}`);
     let mut xs: List<i32> = [0, 7];
     let t = first_positive(&mut xs);
     log_stdout(`returned ${t.n}`);
 }
 
 __DATA__
-{"stdout": "drop 2\nreceiver 4\ndrop 3\ncast temporary 6\ndrop 4\ncast moved 8\nreturned 7\ndrop 7\n"}
+{"stdout": "drop 2\nreceiver 4\ndrop 3\ncast temporary 6\ndrop 4\ncast moved 8\ndrop 5\nfield 10\ndrop 6\nreturned 7\ndrop 7\n"}
