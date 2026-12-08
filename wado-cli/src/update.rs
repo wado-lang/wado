@@ -1132,15 +1132,10 @@ mod tests {
             undeclared: true,
             ..library("marked")
         };
-        let read = vec![
-            dev.clone(),
-            marked.clone(),
-            library("shared"),
-            component("shared"),
-        ];
+        let read = vec![dev.clone(), marked, library("shared"), component("shared")];
         let live = LockFile {
             build_dependencies: vec![
-                dev.clone(),
+                dev,
                 library("marked"),
                 library("shared"),
                 component("shared"),
@@ -1337,6 +1332,6 @@ mod tests {
             (pin.version.as_str(), pin.integrity()),
             ("2.0.0", Some("sha256:two"))
         );
-        assert!(lock.packages.is_empty());
+        assert_eq!(lock.packages, Vec::new());
     }
 }

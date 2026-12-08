@@ -184,13 +184,10 @@ fn an_undeclared_pin_round_trips_and_a_declared_one_wins_a_merge() {
 #[test]
 fn empty_lock() {
     let lock: LockFile = "".parse().unwrap();
-    assert!(lock.packages.is_empty());
-    assert!(
-        lock.to_toml()
-            .parse::<LockFile>()
-            .unwrap()
-            .packages
-            .is_empty()
+    assert_eq!(lock.packages, Vec::new());
+    assert_eq!(
+        lock.to_toml().parse::<LockFile>().unwrap().packages,
+        Vec::new()
     );
 }
 
