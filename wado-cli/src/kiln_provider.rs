@@ -918,13 +918,7 @@ fn combined_sources_hash(
         hasher.update(path.as_bytes());
         hasher.update(b"\n");
     }
-    let digest = hasher.finalize();
-    use std::fmt::Write;
-    let mut out = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
+    hex32(&hasher.finalize().into())
 }
 
 fn hex32_to_array(hex: &str) -> Option<[u8; 32]> {

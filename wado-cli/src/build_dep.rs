@@ -382,33 +382,22 @@ pub(crate) fn clause_generator(
             parts.key
         ));
     }
-    let id = match &dep.source {
-        DependencySource::Registry {
-            registry, package, ..
-        } => {
-            let url = registry_url(&manifest.registries, registry.as_deref()).ok_or_else(|| {
-                format!(
-                    "{declared_in} has no `[registries].{}` for `{}`",
-                    registry.as_deref().unwrap_or("default"),
-                    parts.key
-                )
-            })?;
-            registry_lock_id(url, package)
-        }
-        DependencySource::Git { url, directory, .. } => git_lock_id(url, directory.as_deref()),
-        DependencySource::Path { .. } => {
-            return Err(format!(
-                "build-dependency `{}` of {declared_in} declares no `{GENERATOR_WORLD_FQ}` world",
-                parts.key
-            ));
-        }
-        DependencySource::Workspace => {
-            return Err(format!(
-                "build-dependency `{}` of {declared_in} must be a registry, git or path entry; \
-                 a workspace source is not supported",
-                parts.key
-            ));
-        }
+    let Some(id) = generator_id(manifest, parts.key) else {
+        let key = parts.key;
+        return Err(match &dep.source {
+            DependencySource::Registry { registry, .. } => format!(
+                "{declared_in} has no `[registries].{}` for `{key}`",
+                registry.as_deref().unwrap_or("default"),
+            ),
+            DependencySource::Path { .. } => format!(
+                "build-dependency `{key}` of {declared_in} declares no `{GENERATOR_WORLD_FQ}` world"
+            ),
+            DependencySource::Workspace => format!(
+                "build-dependency `{key}` of {declared_in} must be a registry, git or path entry; \
+                 a workspace source is not supported"
+            ),
+            DependencySource::Git { .. } => unreachable!("a git entry always has a lock id"),
+        });
     };
     Ok(ClauseGenerator::Declared {
         id,
