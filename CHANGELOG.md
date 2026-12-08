@@ -1,5 +1,30 @@
 # Changelog
 
+## [v0.0.49](https://github.com/wado-lang/wado/compare/v0.0.48...v0.0.49) - 2026-12-08
+
+- perf(loam): gpt-oss-20b at 29.91 tokens/s on WebGPU by @gfx in https://github.com/wado-lang/wado/pull/2920
+- perf(optimizer): close the Wasm benchmark gaps, measured against C and Rust by @gfx in https://github.com/wado-lang/wado/pull/2922
+- feat(manifest): one self-repairing wado.lock pins everything a build reaches by @gfx in https://github.com/wado-lang/wado/pull/2917
+- feat(lean): prove the translated allocator and read_dynamic_tables against the spec by @gfx in https://github.com/wado-lang/wado/pull/2924
+- perf(loam): plan no launch for a value a run is given by @gfx in https://github.com/wado-lang/wado/pull/2925
+- docs(agents): map the related repositories for add_repo by @gfx in https://github.com/wado-lang/wado/pull/2926
+- docs(benchmark-wasm): what each Wasm gap is made of, observed apart from guessed by @gfx in https://github.com/wado-lang/wado/pull/2928
+- feat(lean): prove Output::reserve grows the output's block, keeping its bytes and the heap by @gfx in https://github.com/wado-lang/wado/pull/2927
+- perf(loam): round a quantized product's f16 weights without a range test by @gfx in https://github.com/wado-lang/wado/pull/2929
+- feat(lean): prove the block decoders over an output whose block reserve grows by @gfx in https://github.com/wado-lang/wado/pull/2930
+- docs(benchmark-wasm): every Wasm row on Node too, every figure against C (native) by @gfx in https://github.com/wado-lang/wado/pull/2931
+- docs(benchmark-wasm): time every body out of line, so Node measures optimized code by @gfx in https://github.com/wado-lang/wado/pull/2936
+- perf(loam): run gpt-oss-20b on WebGPU as fast as llama.cpp by @gfx in https://github.com/wado-lang/wado/pull/2935
+- feat(lean): prove the translated decompress of a zlib stream equals the spec by @gfx in https://github.com/wado-lang/wado/pull/2938
+- perf(loam): gpt-oss-20b at 44.28 tokens/s, 1.10x llama.cpp on the RTX 4060 Ti by @gfx in https://github.com/wado-lang/wado/pull/2939
+- feat(lean): prove decompress_eq up to the default max_output of i32::MAX by @gfx in https://github.com/wado-lang/wado/pull/2941
+- perf(optimizer): a call left out of line still tells its caller the constants its result holds by @gfx in https://github.com/wado-lang/wado/pull/2940
+- chore(hooks): keep Bash commands unchanged so auto mode never refuses one by @gfx in https://github.com/wado-lang/wado/pull/2942
+- perf(loam): run gpt-oss-20b at 46.5 tokens/s by freeing each program's WebGPU buffers by @gfx in https://github.com/wado-lang/wado/pull/2943
+- feat(lean): prove the translated decompress of a gzip member equals the spec by @gfx in https://github.com/wado-lang/wado/pull/2945
+- fix(deps): wado.lock pins every package a build reaches, provable with --frozen by @gfx in https://github.com/wado-lang/wado/pull/2937
+- perf(loam): size gpt-oss-20b's expert pools to the device by @gfx in https://github.com/wado-lang/wado/pull/2946
+
 ## [v0.0.48](https://github.com/wado-lang/wado/compare/v0.0.47...v0.0.48) - 2026-12-06
 
 - perf(optimizer): one value-range resolver for trap proofs and narrowing by @gfx in https://github.com/wado-lang/wado/pull/2912
