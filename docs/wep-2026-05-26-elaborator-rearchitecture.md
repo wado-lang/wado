@@ -549,8 +549,9 @@ as the source does, so a binding reify makes owns nothing of its own. It rests
 on these:
 
 - Reify hands a binding's read on (`Move`) exactly where the position reading
-  it takes the value. A binding whose read is handed on holds the value, and
-  that read moves it out. Drop elaboration asks for this answer, and guesses
+  it takes the value. A binding whose read is handed on, or whose value is
+  moved out of a place where it binds (a functional update's base), holds the
+  value, and a read handed on moves it out. Drop elaboration asks for this answer, and guesses
   nothing from the shape of the bound value.
 - Any other binding holds nothing: its value is evaluated as the position
   reading it would evaluate it. A place stays with what owns it. A temporary
@@ -1091,6 +1092,20 @@ The steps, in order:
   `Stmt::ForOf` arms of the checks.
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
+
+### A default's reference is not traced into a later default
+
+The move check walks a function's defaults on the AST, apart from the
+bindings reify makes of them, and a parameter a default fills holds no owner
+there. So a later default that stores that parameter through a `&mut`
+parameter escapes the check. This declaration is accepted, and a call to it
+reads `t`'s temporary after it drops:
+
+```text
+fn keep(out: &mut &Tok, t: &Tok = &make(), _x: () = replace(out, t)) {}
+```
+
+A default storing `&make()` through `out` directly is refused.
 
 ### A data declaration admits an effect parameter it then ignores
 

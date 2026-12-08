@@ -1387,13 +1387,17 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             storage,
         } => {
             // A binding reify made owns nothing of its own. Where the source
-            // takes the operand's value, the binding holds it as the
-            // temporary it was there, until the read hands it on; anywhere
-            // else it reads what owns the value.
+            // takes the operand's value, at the binding or at a read of it,
+            // the binding holds it as the temporary it was there, until a
+            // read hands it on; anywhere else it reads what owns the value.
             let operand = value
                 .as_ref()
-                .is_some_and(|v| v.marks().operand && cx.carries_affine(type_id));
-            let handed_on = operand && cx.moved_locals.contains(&local_index);
+                .filter(|v| v.marks().operand && cx.carries_affine(type_id));
+            let handed_on = operand.is_some_and(|v| {
+                matches!(v.kind, TirExprKind::Move { .. })
+                    || cx.moved_locals.contains(&local_index)
+            });
+            let operand = operand.is_some();
             let reads_owner = operand && !handed_on;
             if handed_on {
                 let value = elab_value_expr(value.expect("an operand binding has its value"), cx);
