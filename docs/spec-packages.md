@@ -771,7 +771,9 @@ One URL may have several entries, one per extent read. A read of a new extent
 is held to the entries the URL already has, since a probe's extent is decided by
 the bytes inside it: content that moved it has changed. Entries are sorted by
 `url`, then by `extent`. `wado update` online drops them and builds every
-member, so it records what those builds read. That is how a package accepts new
+member, so it records what those builds read, and fails where one of them
+fails. Each entry builds for its world, and each file `wado test` runs for the
+test world. That is how a package accepts new
 content at a URL. Offline it keeps them, as
 [Locked and Offline Runs](#locked-and-offline-runs) says.
 

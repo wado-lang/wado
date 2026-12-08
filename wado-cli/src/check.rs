@@ -206,11 +206,7 @@ async fn check_declared_worlds(
     let mut entry_runs = Vec::with_capacity(targets.len());
     let mut settled = Settled::default();
     for target in &targets {
-        let world = match (&target.lib_world, &target.target_world) {
-            (Some(fq), _) => CheckWorld::Lib(fq.clone()),
-            (_, Some(fq)) => CheckWorld::Target(fq.clone()),
-            _ => unreachable!("a build target names exactly one world"),
-        };
+        let world = CheckWorld::of(target);
         let entry_project = load_nearest_manifest(&target.entry, &Disk).map_err(CliExit::error)?;
         // Each entry compiles from its own invocations, so its walk passes
         // over nothing another entry's settled.
@@ -369,34 +365,54 @@ async fn check_entry(
     opts: &CheckOptions,
     settled: &mut Settled,
 ) -> Result<InvocationIndex, CliExit> {
-    let (target_world, lib_world) = world.options();
     // The pipeline a build runs, writes included. A route of its own would be a
     // second behaviour to hold in step with this one.
     let (source, host, invocations) =
         load_source(path, manifest_pair, &opts.knobs, "check", settled).await?;
 
-    // Drive the rest of the compile pipeline so type/resolve errors also gate
-    // `wado check`. At `O0`, since the component is discarded: the optimization
-    // loop reports nothing, and on a large program it is most of the run. The
-    // phases around it stay, so every diagnostic a build produces still lands.
-    let compiler_options = wado_compiler::CompilerOptions {
-        log_level: Some(opts.knobs.log_level),
+    let failed = analyze(
+        &source,
+        path,
+        &host,
+        world,
+        wado_compiler::CompilerOptions {
+            log_level: Some(opts.knobs.log_level),
+            lints: opts.knobs.lints,
+            unused_diagnostics: unused,
+            invocations: invocations.clone(),
+            ..Default::default()
+        },
+    )
+    .await;
+    check_outcome(&host, failed, opts)?;
+    Ok(invocations)
+}
+
+/// Compile `source`, the entry at `path` that `host` loaded, under `world` and
+/// `options` as far as a build reads and reports, its component discarded.
+/// Answers whether the compile failed.
+pub(crate) async fn analyze(
+    source: &str,
+    path: &Path,
+    host: &FilesystemCompilerHost,
+    world: CheckWorld,
+    options: wado_compiler::CompilerOptions,
+) -> bool {
+    let (target_world, lib_world) = world.options();
+    // At `O0`, since the component is discarded: the optimization loop reports
+    // nothing, and on a large program it is most of the run. The phases around
+    // it stay, so every diagnostic a build produces still lands.
+    let options = wado_compiler::CompilerOptions {
         target_world,
         lib_world,
         opt_level: wado_compiler::OptLevel::O0,
         analysis_only: true,
-        lints: opts.knobs.lints,
-        unused_diagnostics: unused,
-        invocations: invocations.clone(),
-        ..Default::default()
+        ..options
     };
     let entry_name = path.to_string_lossy().into_owned();
-    let compile_result =
-        wado_compiler::compile_with_options(&source, &host, Some(&entry_name), compiler_options)
-            .await;
-
-    check_outcome(&host, compile_result.is_err(), opts)?;
-    Ok(invocations)
+    wado_compiler::compile_with_options(source, host, Some(&entry_name), options)
+        .await
+        .is_err()
 }
 
 /// How a check ends once `host` holds what it reported: an error fails it,
@@ -423,7 +439,7 @@ fn check_outcome(
 }
 
 /// The world `wado check` verifies the entry against.
-enum CheckWorld {
+pub(crate) enum CheckWorld {
     /// A well-known world and its entry-point contract.
     Target(String),
     /// The library world, named by this FQ: every `export fn` is a world export
@@ -432,6 +448,15 @@ enum CheckWorld {
 }
 
 impl CheckWorld {
+    /// The world `wado build` compiles `target` for.
+    pub(crate) fn of(target: &build::BuildTarget) -> Self {
+        match (&target.lib_world, &target.target_world) {
+            (Some(fq), _) => Self::Lib(fq.clone()),
+            (_, Some(fq)) => Self::Target(fq.clone()),
+            (None, None) => unreachable!("a build target names exactly one world"),
+        }
+    }
+
     /// `(target_world, lib_world)` — the pair [`wado_compiler::CompilerOptions`]
     /// wants, of which exactly one is `Some`.
     fn options(self) -> (Option<String>, Option<String>) {

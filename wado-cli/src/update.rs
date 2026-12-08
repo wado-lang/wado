@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::{fs, io};
 
 use indexmap::IndexMap;
+use wado_compiler::CompilerOptions;
 use wado_host::atomic_write::write_atomic;
 use wado_lsp::host::discovery::{
     Disk, Graph, PackageFiles, RootLock, nearest_manifest_dir, unchecked_lock_dir,
@@ -19,6 +20,7 @@ use wado_manifest::{
 use crate::args::CliExit;
 use crate::build;
 use crate::build_dep::{ClauseGenerator, Generators, pin_build_dependencies};
+use crate::check::{CheckWorld, analyze};
 use crate::compile::{Settled, build_load};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::discover;
@@ -29,7 +31,7 @@ use crate::manifest::{
 };
 use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
-use crate::test::test_filters;
+use crate::test::{TEST_WORLD, test_filters};
 
 #[derive(Debug)]
 pub struct UpdateOptions {
@@ -174,14 +176,15 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
             .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
     }
     // One run builds every entry, so the entries take one pin of each package
-    // in the one lock they write.
+    // in the one lock they write. Each is compiled as far as a build reads, so
+    // what only the compiler loads, a remote Wasm asset or include, is pinned.
     let run = Arc::new(RunCache::new());
     for (relative, _) in &scope.packages {
         let project = build::project_at(&scope.dir.join(relative), "a member is a package")?;
         let mut settled = Settled::default();
-        for entry in entries(&project)? {
+        for (entry, world) in entries(&project)? {
             let base = entry.parent().map(Path::to_path_buf).unwrap_or_default();
-            Box::pin(build_load(
+            let (host, invocations) = Box::pin(build_load(
                 &entry,
                 Some(project.clone()),
                 FilesystemCompilerHost::new(base).with_shared_run_cache(Arc::clone(&run)),
@@ -190,6 +193,15 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
                 &mut settled,
             ))
             .await?;
+            let source = fs::read_to_string(&entry)
+                .map_err(|e| CliExit::error(format!("reading '{}': {e}", entry.display())))?;
+            let options = CompilerOptions {
+                invocations,
+                ..Default::default()
+            };
+            if analyze(&source, &entry, &host, world, options).await || host.has_errors() {
+                return Err(CliExit::silent_failure(1));
+            }
         }
     }
     match read_lock_state(&scope.dir.join(LOCK_FILENAME), &Disk).map_err(CliExit::error)? {
@@ -200,16 +212,19 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
     }
 }
 
-/// The entries a build of `project` starts from: each world it declares, and
-/// each file `wado test` runs.
-fn entries(project: &ProjectManifest) -> Result<Vec<PathBuf>, CliExit> {
-    let mut entries: Vec<PathBuf> = build::declared_worlds(project)?
+/// The entries a build of `project` starts from, each under the world it is
+/// compiled for: each world it declares, and each file `wado test` runs.
+fn entries(project: &ProjectManifest) -> Result<Vec<(PathBuf, CheckWorld)>, CliExit> {
+    let mut entries: Vec<(PathBuf, CheckWorld)> = build::declared_worlds(project)?
         .into_iter()
-        .map(|target| target.entry)
+        .map(|target| {
+            let world = CheckWorld::of(&target);
+            (target.entry, world)
+        })
         .collect();
     for file in discover::package_files(&project.root, &|pkg| test_filters(pkg, &[]))? {
-        if !entries.contains(&file) {
-            entries.push(file);
+        if !entries.iter().any(|(entry, _)| *entry == file) {
+            entries.push((file, CheckWorld::Target(TEST_WORLD.to_string())));
         }
     }
     Ok(entries)

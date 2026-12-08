@@ -157,13 +157,16 @@ impl TestFormat {
     }
 }
 
+/// The world `wado test` compiles every file for.
+pub(crate) const TEST_WORLD: &str = "test";
+
 impl TestOptions {
     // Pin `target_world` to `test` so test functions become exports and
     // DCE prunes everything else.
     fn compile_flags(&self) -> CompileFlags {
         CompileFlags {
             knobs: self.knobs.clone(),
-            target_world: Some("test".to_string()),
+            target_world: Some(TEST_WORLD.to_string()),
             test_selection: TestSelection {
                 names: self.test_name_filters.clone(),
                 workloads_only: matches!(self.measurement, Some(Measurement::Pgo { .. })),

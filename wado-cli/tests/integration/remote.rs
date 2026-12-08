@@ -495,6 +495,65 @@ fn the_lock_pins_a_remote_module_s_include() {
     );
 }
 
+/// `wado update` reads what the compiler loads, a remote Wasm asset and a
+/// remote module's include, so a frozen build finds each pinned.
+#[test]
+fn an_update_pins_what_only_the_compiler_reads() {
+    const SEVEN: &str = "(module (func (export \"seven\") (result i32) i32.const 7))";
+    let server = Server::start();
+    server.serve(
+        "note.wado",
+        b"pub fn exclaim(s: String) -> String { return `${s}${#include_str(\"./mark.txt\")}`; }\n",
+    );
+    server.serve("mark.txt", b"?");
+    server.serve("seven.wat", SEVEN.as_bytes());
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(
+        project.path(),
+        &format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ exclaim }} from \"{}\";\n\
+             use {{ seven }} from \"{}\" with {{ type: \"wat\" }};\n\n\
+             export fn run() with Stdout {{\n    println(exclaim(`${{seven()}}`));\n}}\n",
+            server.url("note.wado"),
+            server.url("seven.wat"),
+        ),
+    );
+
+    wado(project.path(), wado_root.path())
+        .arg("update")
+        .assert()
+        .success();
+    let lock = std::fs::read_to_string(project.path().join("wado.lock")).unwrap();
+    for file in ["note.wado", "mark.txt", "seven.wat"] {
+        assert!(
+            lock.contains(&format!("url = \"{}\"", server.url(file))),
+            "{file}: {lock}"
+        );
+    }
+    wado(project.path(), wado_root.path())
+        .args(["run", "--frozen", "--no-cache", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("7?\n");
+}
+
+/// `wado update` fails where a build of an entry would.
+#[test]
+fn an_update_fails_where_a_build_would() {
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(
+        project.path(),
+        "export fn run() {\n    let x: i32 = \"not a number\";\n}\n",
+    );
+    wado(project.path(), wado_root.path())
+        .arg("update")
+        .assert()
+        .failure();
+}
+
 /// A pin written anywhere holds every `use` of the URL, whichever the loader
 /// reaches first, a Wasm asset's as a module's.
 #[test]
