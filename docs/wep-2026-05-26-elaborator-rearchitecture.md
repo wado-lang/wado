@@ -548,22 +548,24 @@ The guarantee: what a sugar expands to owns, moves and drops each affine value
 as the source does, so a binding reify makes owns nothing of its own. It rests
 on these:
 
-- A binding of a read of a variable or of a referent (a dereference, an
-  index's element), or of a field, payload or cast of one, reads what owns the
-  value. That owner keeps it, and drop elaboration does not take it.
-- A binding of any other value holds it: a temporary, a value moved out of a
-  place, a widening, or a field, payload or cast of one of these. It drops as
-  a temporary does: when its statement ends, in the reverse of the order the
-  temporaries began holding, or when the `let`'s scope ends where a `let`
-  keeps it borrowed. A read of it in a position that consumes moves it out.
+- Reify hands a binding's read on (`Move`) exactly where the position reading
+  it takes the value. A binding whose read is handed on holds the value, and
+  that read moves it out. Drop elaboration asks for this answer, and guesses
+  nothing from the shape of the bound value.
+- Any other binding holds nothing: its value is evaluated as the position
+  reading it would evaluate it. A place stays with what owns it. A temporary
+  drops as a temporary does: when its statement ends, in the reverse of the
+  order the temporaries began holding, or when the `let`'s scope ends where a
+  `let` keeps it borrowed.
 - A default naming a parameter reads the value the call supplied, before the
   call takes it: the arguments and the defaults bind ahead of the call, in call
   order, and the call moves what they bound. A `&mut xs[i]` that holds its
   element for the call reads `i` and the element in its own place in that
-  order. A default is evaluated as a
-  position of its stated type is, so one naming a `&mut` reborrows it, and as
-  a statement of its own, so the move check refuses in it what it refuses in a
-  body. A default that moves a parameter, or leaves a `&mut` parameter a
+  order. A default is evaluated as the value of a `let` of the parameter's
+  type, in a statement of its own: one naming a `&mut` reborrows it, and the
+  move check refuses in it what it refuses in a body. Reify and the move check
+  read one answer for it (`ownership::default_modes`). A default that moves a
+  parameter, or leaves a `&mut` parameter a
   reference into its temporary, is refused where it is declared, a trait's
   with or without a body, since the call still passes that parameter on.
 - The order each sugar evaluates its operands in is the specification's:

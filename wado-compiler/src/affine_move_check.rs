@@ -432,28 +432,23 @@ impl<'a> Checker<'a> {
             sem: self.sem,
             affine_params,
         };
-        let mut defaults = func
+        let defaults: Vec<(&Expr, Rc<Modes>)> = func
             .params
             .iter()
             .filter_map(|param| param.default.as_ref())
-            .map(|default| (default, Rc::new(ownership::expr_modes(default, &facts))))
-            .collect::<Vec<_>>()
-            .into_iter();
-        let Some((first, modes)) = defaults.next() else {
+            .map(|default| (default, Rc::new(ownership::default_modes(default, &facts))))
+            .collect();
+        let Some((_, first_modes)) = defaults.first() else {
             return;
         };
         let reported = self.out.len();
-        let mut walker = MoveWalker::new(self, modes, affine_params, None);
-        // Each default is a statement of its own, in the scope of the call.
+        let mut walker = MoveWalker::new(self, first_modes.clone(), affine_params, None);
+        // Each default binds its parameter as a statement of its own would, in
+        // the scope of the call.
         walker.in_scope(|walker| {
-            walker.in_region(RegionKind::Statement, |walker| {
-                walker.visit(first, walker.modes.of(first));
-            });
             for (default, modes) in defaults {
                 walker.modes = modes;
-                walker.in_region(RegionKind::Statement, |walker| {
-                    walker.visit(default, walker.modes.of(default));
-                });
+                walker.in_region(RegionKind::Statement, |walker| walker.visit_at(default));
             }
         });
         walker.refuse_escapes(outside);

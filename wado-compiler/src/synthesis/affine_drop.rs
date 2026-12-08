@@ -119,9 +119,10 @@ struct Cx<'a> {
     /// The `self` of a `Drop::drop` body, which drops what it still holds field
     /// by field: dropping it whole would run `drop` again.
     drop_self: Option<u32>,
-    /// The locals reify bound an affine temporary to: each is that temporary,
-    /// so a read of one in a position that takes its value moves it out.
-    operand_temporaries: IndexSet<u32>,
+    /// The locals of this frame a read moves out of. Reify hands on an operand
+    /// binding exactly where the source takes the operand's value, so a
+    /// binding among these holds the value, and any other reads its owner.
+    moved_locals: IndexSet<u32>,
 }
 
 /// The drop glue functions called so far, by name, each with the type it
@@ -679,7 +680,7 @@ fn build_drop_glue(
         glue,
         module: entry.clone(),
         drop_self: None,
-        operand_temporaries: IndexSet::default(),
+        moved_locals: IndexSet::default(),
     };
     let value = local_ref(0, "value", type_id);
     let stmts = match cx.affine_types.layout(type_id) {
@@ -753,7 +754,7 @@ fn elaborate_function(func: &mut TirFunction, affine_types: AffineTypes, glue: &
         glue,
         module: module_source.clone(),
         drop_self,
-        operand_temporaries: IndexSet::default(),
+        moved_locals: moved_locals(|v| v.visit_block(body)),
     };
     let yields = cx.yields(*return_type);
     elab_scope(body, owned, ScopeKind::Block, yields, &mut cx);
@@ -1385,17 +1386,16 @@ fn elab_stmt(stmt: TirStmt, cx: &mut Cx, tail: Tail, out: &mut Vec<TirStmt>) {
             value,
             storage,
         } => {
-            // A binding reify made owns nothing of its own. One of a value
-            // the source takes, a temporary or a moved place, holds that value
-            // as the temporary it was there; one of anything else (a place, a
-            // dereference, an element, a cast of one) reads what holds it.
+            // A binding reify made owns nothing of its own. Where the source
+            // takes the operand's value, the binding holds it as the
+            // temporary it was there, until the read hands it on; anywhere
+            // else it reads what owns the value.
             let operand = value
                 .as_ref()
-                .filter(|v| v.marks().operand && cx.carries_affine(type_id));
-            let holds_taken = operand.map(|v| takes_value(v, cx));
-            let reads_owner = holds_taken == Some(false);
-            if holds_taken == Some(true) {
-                cx.operand_temporaries.insert(local_index);
+                .is_some_and(|v| v.marks().operand && cx.carries_affine(type_id));
+            let handed_on = operand && cx.moved_locals.contains(&local_index);
+            let reads_owner = operand && !handed_on;
+            if handed_on {
                 let value = elab_value_expr(value.expect("an operand binding has its value"), cx);
                 let lifetime = if value.marks().extended {
                     Lifetime::LetScope
@@ -1613,11 +1613,6 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
                 "a move sits where its value is consumed: {span:?}"
             );
             unwrap_move(expr);
-            take_moved(expr, cx);
-        }
-        // A binding reify made of a temporary is that temporary, which a
-        // position taking its value moves out wherever reify read it.
-        TirExprKind::Local { index, .. } if consuming && cx.operand_temporaries.contains(index) => {
             take_moved(expr, cx);
         }
         TirExprKind::Local { .. } => {
@@ -2139,7 +2134,7 @@ fn elab_closure(
         glue: cx.glue,
         module: cx.module.clone(),
         drop_self: None,
-        operand_temporaries: IndexSet::default(),
+        moved_locals: moved_locals(|v| v.visit_expr(body)),
     };
     let yields = inner.yields(body.type_id);
     let mut block = into_block(body);
@@ -2285,25 +2280,32 @@ fn take_field(expr: &mut TirExpr, cx: &mut Cx) {
     elab_expr(base, false, cx);
 }
 
-/// Whether `expr` hands its position a value no place keeps. Only a read of a
-/// variable or of a referent reads what owns its value; a cast keeps the
-/// ownership of what it casts, and a field or a payload is taken out of a
-/// taken value, as [`elab_expr`] reads them. Anything else (a move, a call, a
-/// literal, a widening) makes a value of its own.
-fn takes_value(expr: &TirExpr, cx: &Cx) -> bool {
-    match &expr.kind {
-        TirExprKind::Local { .. }
-        | TirExprKind::Capture { .. }
-        | TirExprKind::GlobalVarGet { .. }
-        | TirExprKind::Unary {
-            op: TirUnaryOp::Deref | TirUnaryOp::Ref | TirUnaryOp::MutRef,
-            ..
-        } => false,
-        TirExprKind::Cast { expr: inner, .. }
-        | TirExprKind::FieldAccess { expr: inner, .. }
-        | TirExprKind::VariantPayload { expr: inner, .. } => takes_value(inner, cx),
-        TirExprKind::Block(_) => is_temporary(expr, cx),
-        _ => true,
+/// The locals of one frame that a read moves out of, whole or by a field, a
+/// closure's frame left out: its locals are numbered apart.
+fn moved_locals(walk: impl FnOnce(&mut MovedLocals)) -> IndexSet<u32> {
+    let mut moved = MovedLocals(IndexSet::default());
+    walk(&mut moved);
+    moved.0
+}
+
+struct MovedLocals(IndexSet<u32>);
+
+impl TirRefVisitor for MovedLocals {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        match &expr.kind {
+            TirExprKind::Closure { .. } => return,
+            TirExprKind::Move { expr: moved } => {
+                let mut place = &**moved;
+                while let TirExprKind::FieldAccess { expr: base, .. } = &place.kind {
+                    place = base;
+                }
+                if let TirExprKind::Local { index, .. } = &place.kind {
+                    self.0.insert(*index);
+                }
+            }
+            _ => {}
+        }
+        self.walk_expr(expr);
     }
 }
 

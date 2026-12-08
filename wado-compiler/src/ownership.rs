@@ -178,21 +178,33 @@ pub(crate) fn body_modes(body: &Block, facts: &impl BodyFacts) -> Modes {
     }
 }
 
-/// The modes of `expr`, evaluated where no body walk reaches it: a default, a
-/// global's initializer, an associated constant. It takes its value as a
-/// stated type does, so a `&mut` reborrows.
+/// The modes of `expr`, evaluated where no body walk reaches it: a field's
+/// default, a global's initializer, an associated constant.
 pub(crate) fn expr_modes(expr: &Expr, facts: &impl BodyFacts) -> Modes {
-    let mut walk = ModeWalk {
+    expression_modes(facts, |walk| walk.expr(expr, OperandMode::Consume))
+}
+
+/// The modes of a parameter's default, which binds the parameter as a typed
+/// `let` binds its name: a `&mut` reborrows, and a temporary it borrows lives
+/// as long as the call.
+pub(crate) fn default_modes(default: &Expr, facts: &impl BodyFacts) -> Modes {
+    expression_modes(facts, |walk| {
+        let mode = walk.expected(default);
+        walk.let_value(default, mode);
+    })
+}
+
+fn expression_modes<F: BodyFacts>(facts: &F, walk: impl FnOnce(&mut ModeWalk<'_, F>)) -> Modes {
+    let mut modes = ModeWalk {
         facts,
         modes: IndexMap::default(),
         extended: IndexSet::default(),
         labels: Vec::new(),
     };
-    let mode = walk.expected(expr);
-    walk.expr(expr, mode);
+    walk(&mut modes);
     Modes {
-        modes: walk.modes,
-        extended: walk.extended,
+        modes: modes.modes,
+        extended: modes.extended,
     }
 }
 
@@ -244,12 +256,18 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
         }
     }
 
+    /// The value a `let` binds, whose temporaries it borrows live as long as
+    /// its scope.
+    fn let_value(&mut self, value: &Expr, mode: OperandMode) {
+        self.extend(value, false);
+        self.expr(value, mode);
+    }
+
     fn stmt(&mut self, stmt: &Stmt) {
         use OperandMode::{Borrow, Consume};
         match stmt {
             Stmt::Let(l) => {
                 if let Some(value) = &l.value {
-                    self.extend(value, false);
                     // A pattern that binds no name to the whole value reaches
                     // through it, as a scrutinee does.
                     let binds_whole =
@@ -259,7 +277,7 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                     } else {
                         Consume
                     };
-                    self.expr(value, mode);
+                    self.let_value(value, mode);
                 }
                 if let Some(eb) = &l.else_block {
                     self.block(eb);
