@@ -38,16 +38,6 @@ pub(super) trait BodyView {
     fn types(&self) -> &TypeTable;
 }
 
-impl BodyView for (&Body, &TypeTable) {
-    fn body(&self) -> &Body {
-        self.0
-    }
-
-    fn types(&self) -> &TypeTable {
-        self.1
-    }
-}
-
 impl BodyView for Engine<'_> {
     fn body(&self) -> &Body {
         self.body

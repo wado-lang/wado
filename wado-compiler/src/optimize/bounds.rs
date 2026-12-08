@@ -51,15 +51,7 @@ pub(super) fn analyze<'b>(
     types: &TypeTable,
     builtin: impl Fn(FuncId) -> Option<&'b BuiltinDeclaration>,
 ) -> Bounds {
-    let mut scan = Scan {
-        body,
-        types,
-        builtin,
-        lets: IndexMap::default(),
-        writes: IndexMap::default(),
-        parents: IndexMap::default(),
-        out: Bounds::default(),
-    };
+    let mut scan = Scan::new(body, types, builtin);
     let nodes = scan.index();
     for node in nodes {
         match node {
@@ -76,6 +68,24 @@ pub(super) fn analyze<'b>(
         }
     }
     scan.out
+}
+
+/// Whether `body` has a loop and every one is [counted](counted_loop) from a
+/// constant, so each runs a count fixed at compile time.
+pub(super) fn loops_run_fixed_counts(body: &Body, types: &TypeTable) -> bool {
+    let mut scan = Scan::new(body, types, |_| None);
+    let loops: Vec<StmtId> = scan
+        .index()
+        .into_iter()
+        .filter_map(|node| match node {
+            NodeRef::Stmt(s) if matches!(body.stmts[s].kind, StmtKind::Loop { .. }) => Some(s),
+            NodeRef::Stmt(_) | NodeRef::Expr(_) | NodeRef::Block(_) | NodeRef::Pat(_) => None,
+        })
+        .collect();
+    !loops.is_empty()
+        && loops.into_iter().all(|s| {
+            counted_loop(&mut scan, s).is_some_and(|c| c.ends && c.fixed_entry)
+        })
 }
 
 struct Scan<'a, F> {
@@ -128,7 +138,19 @@ impl<F> RangeEnv for Scan<'_, F> {
     }
 }
 
-impl<'b, F: Fn(FuncId) -> Option<&'b BuiltinDeclaration>> Scan<'_, F> {
+impl<'a, 'b, F: Fn(FuncId) -> Option<&'b BuiltinDeclaration>> Scan<'a, F> {
+    fn new(body: &'a Body, types: &'a TypeTable, builtin: F) -> Self {
+        Self {
+            body,
+            types,
+            builtin,
+            lets: IndexMap::default(),
+            writes: IndexMap::default(),
+            parents: IndexMap::default(),
+            out: Bounds::default(),
+        }
+    }
+
     /// Index the writes and the parent of each node, and return every
     /// reachable node, each before its children.
     fn index(&mut self) -> Vec<NodeRef> {

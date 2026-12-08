@@ -28,7 +28,7 @@ use decisions::{CalleeEntry, Round, SiteEntry};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{inline_block_label, inline_temp_name};
-use crate::nir::{FunctionRef, InlineHint, NirBinaryOp, NirFunction, NirLocal, NirUnaryOp};
+use crate::nir::{FunctionRef, InlineHint, NirFunction, NirLocal, NirUnaryOp};
 use crate::nir_arena::{
     ArenaCallArg, ArenaStructField, ArenaStructPatternField, ArmData, BlockId, BlockNode, Body,
     ExprId, ExprKind, ExprNode, NodeRef, Operand, PatId, PatKind, PatNode, StmtId, StmtKind,
@@ -44,7 +44,7 @@ use cranelift_entity::EntityRef;
 
 use super::arena_query::{self, MarkerBuiltins, RareRuns, stmt_diverges, unreached_through};
 use super::body_memo::BodyMemo;
-use super::condition_implication::{Binds, negated_operand};
+use super::bounds;
 use super::gate::{FunctionGate, GatedPass};
 use crate::compiler_trace;
 use crate::nir::FuncId;
@@ -171,7 +171,8 @@ struct CostWalk<'a> {
     consts: Option<&'a ConstView<'a>>,
     /// Per-callee price to charge a call, indexed by `FuncId`; `0` for one this
     /// pass will leave as a call, or one charged as a call because its loops
-    /// run [fixed counts](loops_run_fixed_counts). See [`CostWalk::splicing`].
+    /// run [fixed counts](bounds::loops_run_fixed_counts). See
+    /// [`CostWalk::splicing`].
     spliced: &'a [usize],
 }
 
@@ -776,74 +777,6 @@ impl InlineLabels {
             }
         }
     }
-}
-
-/// Whether `body` has a loop and every one counts a local from a constant to a
-/// constant by a constant: `let mut i = C; loop { if !(i op N) { break; } ..;
-/// i = i ± S; .. }`, `i` written nowhere else. Such a body is what a callee
-/// handed its count as a constant argument becomes, with the constant baked in
-/// by monomorphization instead (`ByteList::push_be<u16>`), so the lookahead
-/// charges it as [`CostWalk::call_price`] charges that call.
-fn loops_run_fixed_counts(body: &Body, type_table: &TypeTable) -> bool {
-    let nodes = arena_query::reachable_nodes(body);
-    let constant =
-        |op: Operand| matches!(op, Operand::Value(v) if body.values.kind(v).is_operand_constant());
-    let fixed_count = |loop_body: BlockId| {
-        let Some(condition) = body.blocks[loop_body]
-            .stmts
-            .first()
-            .and_then(|&guard| arena_query::exit_test(body, guard))
-        else {
-            return false;
-        };
-        let exit =
-            negated_operand(&(body, type_table), &Binds::default(), condition).unwrap_or(condition);
-        let Some((left, op, right)) = arena_query::binary_parts(body, exit) else {
-            return false;
-        };
-        let Some(counter) = arena_query::operand_local(body, left) else {
-            return false;
-        };
-        let comparison = matches!(
-            op,
-            NirBinaryOp::Lt | NirBinaryOp::LtEq | NirBinaryOp::Gt | NirBinaryOp::GtEq
-        );
-        let mut lets = 0;
-        let writes_fixed = nodes.iter().all(|&node| match node {
-            NodeRef::Stmt(s) => match body.stmts[s].kind {
-                StmtKind::Let {
-                    local_index, value, ..
-                } if local_index == counter => {
-                    lets += 1;
-                    value.is_some_and(constant)
-                }
-                _ => true,
-            },
-            NodeRef::Expr(e) if arena_query::local_written_by(body, node) == Some(counter) => {
-                let ExprKind::Assign { value, .. } = body.exprs[e].kind else {
-                    return false;
-                };
-                matches!(
-                    arena_query::binary_parts(body, value),
-                    Some((l, NirBinaryOp::Add | NirBinaryOp::Sub, r))
-                        if arena_query::operand_local(body, l) == Some(counter) && constant(r)
-                )
-            }
-            NodeRef::Expr(_) | NodeRef::Block(_) | NodeRef::Pat(_) => true,
-        });
-        comparison && constant(right) && writes_fixed && lets == 1
-    };
-    let loops: Vec<BlockId> = nodes
-        .iter()
-        .filter_map(|&node| match node {
-            NodeRef::Stmt(s) => match body.stmts[s].kind {
-                StmtKind::Loop { body: loop_body } => Some(loop_body),
-                _ => None,
-            },
-            NodeRef::Expr(_) | NodeRef::Block(_) | NodeRef::Pat(_) => None,
-        })
-        .collect();
-    !loops.is_empty() && loops.into_iter().all(fixed_count)
 }
 
 /// Whether the folds `view` licenses delete a loop — directly, or inside a
@@ -3060,15 +2993,16 @@ fn inline_round(
         let Some(body) = func.body.as_ref() else {
             return 0;
         };
-        if splice_barred(&func, cycle_cuts, type_table).is_some()
-            || loops_run_fixed_counts(body, type_table)
-        {
+        if splice_barred(&func, cycle_cuts, type_table).is_some() {
             return 0;
         }
         let gross = inline_cost(body, type_table, &cold_runs[i], &[]);
-        if func.inline_hint == InlineHint::Always
-            || net_cost(gross, func.params.len()) <= effective_threshold(&func, inline_threshold)
-        {
+        let admitted = func.inline_hint == InlineHint::Always
+            || net_cost(gross, func.params.len()) <= effective_threshold(&func, inline_threshold);
+        // A callee handed its loop count as a constant argument is charged as
+        // the call; one whose count monomorphization baked in, such as
+        // `ByteList::push_be<u16>`, is the same callee.
+        if admitted && !bounds::loops_run_fixed_counts(body, type_table) {
             gross
         } else {
             0
@@ -3480,8 +3414,9 @@ struct CallerFrame<'f> {
     /// counts saw, and one above it came in with a splice.
     original_exprs: usize,
     /// The caller is [glue](NirFunction::is_glue), whose body
-    /// `container_sroa` and `const_object_globalization` skip: a
-    /// callee moved into one goes without the cleanup it gets where it stands.
+    /// `const_object_globalization` skips, and `container_sroa` too where it is
+    /// an ABI bridge: a callee moved into one goes without the cleanup it gets
+    /// where it stands.
     glue: bool,
     /// The caller may itself be spliced this round: see [`movable`]. A hot
     /// price inside it would grow it past what its own sites admit, trading the
