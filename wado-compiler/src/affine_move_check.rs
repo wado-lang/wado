@@ -403,12 +403,7 @@ impl<'a> Checker<'a> {
             );
             return;
         };
-        let outside: Vec<(AstId, String)> = func
-            .params
-            .iter()
-            .filter(|p| self.is_mut_ref_local(p.id))
-            .map(|p| (p.id, p.name.clone()))
-            .collect();
+        let outside = self.mut_ref_params(func.params.iter().map(|p| (p.id, &p.name)));
         // A trait method's defaults are filled in at calls into every impl,
         // so they are checked whether or not the declaration has a body.
         self.check_defaults(func, scope, &outside);
@@ -483,6 +478,18 @@ impl<'a> Checker<'a> {
                 );
             }
         }
+    }
+
+    /// The `&mut` parameters among `params`, which outlive the walk of the
+    /// body or the defaults that read them.
+    fn mut_ref_params<'p>(
+        &self,
+        params: impl Iterator<Item = (AstId, &'p String)>,
+    ) -> Vec<(AstId, String)> {
+        params
+            .filter(|(id, _)| self.is_mut_ref_local(*id))
+            .map(|(id, name)| (id, name.clone()))
+            .collect()
     }
 
     fn is_mut_ref_local(&self, id: AstId) -> bool {
@@ -1735,12 +1742,9 @@ impl MoveWalker<'_, '_> {
     /// sees what the frame moved before it, and moves only its own locals.
     fn visit_closure(&mut self, closure: &ClosureExpr) {
         let locals: IndexSet<AstId> = closure.params.iter().map(|p| p.id).collect();
-        let outside_params: Vec<(AstId, String)> = closure
-            .params
-            .iter()
-            .filter(|p| self.checker.is_mut_ref_local(p.id))
-            .map(|p| (p.id, p.name.clone()))
-            .collect();
+        let outside_params = self
+            .checker
+            .mut_ref_params(closure.params.iter().map(|p| (p.id, &p.name)));
         let mut inner = self.sub_walker();
         inner.closure_locals = Some(locals);
         inner.own_regions_from = inner.checker.regions_opened;
