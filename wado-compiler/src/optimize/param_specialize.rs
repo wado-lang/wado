@@ -73,6 +73,12 @@ enum FieldConst {
     Float(u64, TypeId),
     Bool(bool),
     Char(char),
+    /// A case of a payload-less `enum`, a value with no identity of its own.
+    Case {
+        enum_type: TypeId,
+        case_index: u32,
+        case_name: String,
+    },
     /// A literal built of constants alone, such as a `String` literal. The
     /// clone builds it once and its reads name that one object, as the
     /// caller's reads named the one it passed.
@@ -117,7 +123,24 @@ impl FieldConst {
     /// whole parameter: a literal there would name a new object, and the
     /// body's writes to the parameter's fields would reach none of its reads.
     fn of_scalar(body: &Body, op: Operand) -> Option<Self> {
-        let value = op.as_value()?;
+        let value = match op {
+            Operand::Value(value) => value,
+            Operand::Expr(expr) => {
+                let ExprKind::EnumConstruct {
+                    enum_type,
+                    case_index,
+                    case_name,
+                } = &body.exprs[expr].kind
+                else {
+                    return None;
+                };
+                return Some(FieldConst::Case {
+                    enum_type: *enum_type,
+                    case_index: *case_index,
+                    case_name: case_name.clone(),
+                });
+            }
+        };
         match body.values.kind(value) {
             ValueKind::Int(n, ty) => Some(FieldConst::Int(*n, *ty)),
             ValueKind::Float(bits, ty) => Some(FieldConst::Float(*bits, *ty)),
@@ -194,6 +217,21 @@ impl FieldConst {
             FieldConst::Float(bits, ty) => (*ty == at).then_some(ValueKind::Float(*bits, at))?,
             FieldConst::Bool(b) => ValueKind::Bool(*b),
             FieldConst::Char(c) => ValueKind::Char(*c),
+            FieldConst::Case {
+                enum_type,
+                case_index,
+                case_name,
+            } => {
+                if *enum_type != at {
+                    return None;
+                }
+                let case = ExprKind::EnumConstruct {
+                    enum_type: *enum_type,
+                    case_index: *case_index,
+                    case_name: case_name.clone(),
+                };
+                return Some(Operand::Expr(engine.alloc_expr(case, at, span)));
+            }
             FieldConst::Literal(literal) => {
                 return literal.build(engine, at, span).map(Operand::Expr);
             }
@@ -1540,6 +1578,7 @@ fn constant_field_read(
                     | FieldConst::Float(..)
                     | FieldConst::Bool(_)
                     | FieldConst::Char(_)
+                    | FieldConst::Case { .. }
             )
         })
         .cloned()
@@ -2319,6 +2358,7 @@ fn redirect_const_reads(engine: &mut Engine, reads: Vec<(ExprId, FieldConst)>) -
             | FieldConst::Float(..)
             | FieldConst::Bool(_)
             | FieldConst::Char(_)
+            | FieldConst::Case { .. }
             | FieldConst::GlobalRef { .. } => match value.operand_at(engine, type_id, span) {
                 Some(operand) => operand,
                 None => continue,
