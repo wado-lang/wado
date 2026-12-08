@@ -69,7 +69,8 @@ theorem i32_m1_beq (k : Nat) (hk : k < 2 ^ 31) : (-Int32.ofNat 1 == Int32.ofNat 
   omega
 
 attribute [wado_step] ite_and ite_or ite_pure u8_lt u8_le u8_beq bne UInt8.reduceToNat i32_m1_le i32_le_m1 i32_m1_beq
-  u32_lt_ofNat cast_u32_self Array.size_replicate Array.size_set!
+  u32_lt_ofNat cast_u32_self Bool.not_not Nat.sub_zero Nat.zero_add Nat.add_zero Array.size_replicate Array.size_set! Nat.max_eq_left Nat.max_eq_right Nat.min_eq_left
+  Nat.min_eq_right
 
 -- A literal's `OfNat.ofNat` is the head of every literal, so the rewrites that
 -- turn literals into `ofNat` are tried at every step: that is their purpose.

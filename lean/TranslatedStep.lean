@@ -98,3 +98,15 @@ attribute [wado_step] «core:zlib/GZIP_MAGIC1» «core:zlib/GZIP_MAGIC2» «core
   «core:zlib/GZIP_FHCRC» «core:zlib/GZIP_FEXTRA» «core:zlib/GZIP_FNAME» «core:zlib/GZIP_FCOMMENT»
 
 end TranslatedStep
+
+namespace TranslatedStep
+
+@[wado_step]
+theorem slice_slice (r : Array UInt8) (a b p e : Nat) (hp : p ≤ e) (he : e ≤ b - a) (hab : a ≤ b) (h31 : b < 2 ^ 31) :
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::slice»
+      ({ repr := r, start := Int32.ofNat a, «end» := Int32.ofNat b } : Slice8) (Int32.ofNat p) (Int32.ofNat e) =
+      pure { repr := r, start := Int32.ofNat (a + p), «end» := Int32.ofNat (a + e) } := by
+  wado_step [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::slice»,
+    «core:prelude/numeric.wado/i32::clamp», «core:prelude/numeric.wado/i32::clamp$unchecked»]
+
+end TranslatedStep
