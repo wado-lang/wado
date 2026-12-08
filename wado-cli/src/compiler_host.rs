@@ -203,13 +203,6 @@ impl FilesystemCompilerHost {
         rekeyed(index, &self.index_base, self.base_path())
     }
 
-    /// What the build acquired for the inline sources written at `site`, as
-    /// the compiler reads it.
-    fn inline_at(&self, site: &PackageUseSite) -> Option<DependencyIndex> {
-        let acquired = lock(&self.inline).get(site)?.index.clone();
-        Some(self.answered(acquired))
-    }
-
     /// The tier to acquire at and the build's lock, where the host acquires.
     #[must_use]
     pub fn acquisition(&self) -> Option<(Acquisition, RootLock)> {
@@ -296,32 +289,36 @@ impl FilesystemCompilerHost {
         Ok(())
     }
 
-    /// `index`, the entry's, with every inline source the build acquired: its
-    /// own, and each of a package it reaches. The packages an inline source
-    /// reaches join it, which holds every package flat.
-    fn with_inline(&self, mut index: DependencyIndex) -> DependencyIndex {
+    /// `index`, the one the modules at `own` resolve against, with the inline
+    /// sources the build acquired for them and for each package it holds. The
+    /// packages an inline source reaches join the index holding the source's
+    /// site; the entry's, which holds every package flat, takes those of every
+    /// site, so a site's resolutions reach its package whichever site brought
+    /// the package in.
+    fn with_inline(&self, mut index: DependencyIndex, own: &PackageUseSite) -> DependencyIndex {
         let inline: Vec<(PackageUseSite, DependencyIndex)> = lock(&self.inline)
             .iter()
             .map(|(site, acquired)| (site.clone(), self.answered(acquired.index.clone())))
             .collect();
-        // Every package first, so a site's resolutions reach its package
-        // whichever site brought the package in; one package is one entry.
-        for (_, acquired) in &inline {
-            for (lib, package) in &acquired.packages {
-                index
-                    .packages
-                    .entry(lib.clone())
-                    .or_insert_with(|| package.clone());
+        for (site, acquired) in &inline {
+            if site == own || *own == PackageUseSite::Root {
+                for (lib, package) in &acquired.packages {
+                    index
+                        .packages
+                        .entry(lib.clone())
+                        .or_insert_with(|| package.clone());
+                }
             }
         }
         for (site, acquired) in &inline {
             let into = match site {
-                PackageUseSite::Root => Some(&mut index),
+                site if site == own => Some(&mut index),
                 PackageUseSite::Manifest(path) => index
                     .packages
                     .values_mut()
                     .find(|package| package.manifest.as_ref().is_some_and(|m| &m.path == path)),
-                PackageUseSite::Unpackaged => None,
+                PackageUseSite::Lib(lib) => index.packages.get_mut(lib),
+                PackageUseSite::Root | PackageUseSite::Unpackaged => None,
             };
             if let Some(into) = into {
                 add_resolutions(
@@ -337,16 +334,12 @@ impl FilesystemCompilerHost {
     }
 
     /// `index`, an undeclared package's, with the inline sources the build
-    /// acquired for its modules.
-    fn with_package_inline(&self, mut index: DependencyIndex) -> DependencyIndex {
-        let site = index
-            .manifest
-            .as_ref()
-            .map(|m| PackageUseSite::Manifest(m.path.clone()));
-        if let Some(acquired) = site.and_then(|site| self.inline_at(&site)) {
-            add_resolutions(&mut index, acquired);
+    /// acquired for its modules and for each package it reaches.
+    fn with_package_inline(&self, index: DependencyIndex) -> DependencyIndex {
+        match index.manifest.as_ref().map(|m| m.path.clone()) {
+            Some(path) => self.with_inline(index, &PackageUseSite::Manifest(path)),
+            None => index,
         }
-        index
     }
 
     /// Share one [`RunCache`] across hosts, so a `wado test` run resolves and
@@ -605,10 +598,13 @@ impl CompilerHost for FilesystemCompilerHost {
     }
 
     fn dependency_index(&self) -> wado_compiler::DependencyIndex {
-        self.with_inline(match &self.dep_index {
-            Some(index) => self.answered(index.clone()),
-            None => self.inner.dependency_index_with(&*self.run),
-        })
+        self.with_inline(
+            match &self.dep_index {
+                Some(index) => self.answered(index.clone()),
+                None => self.inner.dependency_index_with(&*self.run),
+            },
+            &PackageUseSite::Root,
+        )
     }
 
     fn serves_core(&self) -> bool {
@@ -638,8 +634,7 @@ impl CompilerHost for FilesystemCompilerHost {
     }
 
     fn unpackaged_index(&self) -> DependencyIndex {
-        self.inline_at(&PackageUseSite::Unpackaged)
-            .unwrap_or_default()
+        self.with_inline(DependencyIndex::default(), &PackageUseSite::Unpackaged)
     }
 
     fn env_var(&self, name: &str) -> Option<String> {

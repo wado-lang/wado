@@ -401,6 +401,73 @@ fn a_package_two_inline_sources_reach_keeps_its_own() {
         .stdout(predicate::str::contains("cx dcx"));
 }
 
+/// A package that one a relative import reaches declares resolves the inline
+/// sources its own modules write.
+#[test]
+fn a_dependency_of_a_package_reached_by_path_keeps_its_inline_sources() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    library(
+        &root.join("d"),
+        "",
+        "pub fn d() -> String {\n    return \"d\";\n}\n",
+    );
+    library(
+        &root.join("c"),
+        "",
+        "use { d } from \"d\" with { path: \"../../d\" };\n\n\
+         pub fn c() -> String {\n    return `c${d()}`;\n}\n",
+    );
+    library(
+        &root.join("a"),
+        "\"lib:c\" = { path = \"../c\" }\n",
+        "use { c } from \"lib:c\";\n\n\
+         pub fn a() -> String {\n    return `a${c()}`;\n}\n",
+    );
+    write_app(
+        &root.join("app"),
+        "",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { a } from \"../../a/src/lib.wado\";\n\n\
+         export fn run() with Stdout {\n    println(a());\n}\n",
+    );
+    wado_in(&root.join("app"))
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("acd"));
+}
+
+/// A dependency that is a single file resolves the inline sources it writes.
+#[test]
+fn a_single_file_dependency_keeps_its_inline_sources() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    library(
+        &root.join("greet"),
+        "",
+        "pub fn hello() -> String {\n    return \"hello from greet\";\n}\n",
+    );
+    fs::write(
+        root.join("helper.wado"),
+        "use { hello } from \"lib:greet\" with { path: \"./greet\" };\n\n\
+         pub fn helper() -> String {\n    return hello();\n}\n",
+    )
+    .unwrap();
+    write_app(
+        &root.join("app"),
+        "\n[dependencies]\n\"lib:helper\" = { path = \"../helper.wado\" }\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { helper } from \"lib:helper\";\n\n\
+         export fn run() with Stdout {\n    println(helper());\n}\n",
+    );
+    wado_in(&root.join("app"))
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("hello from greet"));
+}
+
 /// An inline `path` source names a package by its directory, relative to the
 /// module that writes it, as a `use` of `./` resolves.
 #[test]

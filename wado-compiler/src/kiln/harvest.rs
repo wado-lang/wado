@@ -64,22 +64,31 @@ pub enum PackageUseSite {
     Root,
     /// Another package, by the path of its `wado.toml`.
     Manifest(String),
+    /// A dependency that is a single file, by its entry module as the
+    /// dependency index keys it.
+    Lib(String),
     /// The modules in no package that a packaged entry reaches, which share
     /// one scope.
     Unpackaged,
 }
 
 impl PackageUseSite {
-    /// Where `module` resolves a package import, or `None` for a single-file
-    /// dependency, whose imports resolve against no index a host supplies.
+    /// Where `module` resolves a package import, or `None` for a module of a
+    /// package whose manifest does not parse, which its index reports.
     fn of(module: &ModuleSource, interner: &ModuleSourceInterner) -> Option<Self> {
+        let manifest = || {
+            interner
+                .dependency_manifest(module)
+                .map(|m| Self::Manifest(m.path.clone()))
+        };
         match module.package_id() {
             PackageId::Root | PackageId::Core | PackageId::Binding(_) | PackageId::Remote(_) => {
                 Some(Self::Root)
             }
-            PackageId::Dependency(_) | PackageId::Path(_) => interner
-                .dependency_manifest(module)
-                .map(|m| Self::Manifest(m.path.clone())),
+            PackageId::Dependency(lib) => {
+                Some(manifest().unwrap_or_else(|| Self::Lib(lib.to_string())))
+            }
+            PackageId::Path(_) => manifest(),
             PackageId::Unpackaged => Some(Self::Unpackaged),
         }
     }
