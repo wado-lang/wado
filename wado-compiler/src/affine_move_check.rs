@@ -391,16 +391,23 @@ impl<'a> Checker<'a> {
     }
 
     fn check_function(&mut self, func: &Function, drop_impl: bool) {
-        let Some(body) = &func.body else {
+        if func.body.is_none() && func.params.iter().all(|p| p.default.is_none()) {
             return;
-        };
-        // A body no walk reached records no types, so nothing in it is known
-        // to be affine.
+        }
+        // A declaration no walk reached records no types, so nothing in it is
+        // known to be affine.
         let Some(scope) = self.sem.affine_params(func.id) else {
             assert!(
                 !self.sem.is_complete(),
-                "complete semantics walk every body"
+                "complete semantics walk every declaration"
             );
+            return;
+        };
+        let outside = self.mut_ref_params(func.params.iter().map(|p| (p.id, &p.name)));
+        // A trait method's defaults are filled in at calls into every impl,
+        // so they are checked whether or not the declaration has a body.
+        self.check_defaults(func, scope, &outside);
+        let Some(body) = &func.body else {
             return;
         };
         let drop_self = func
@@ -408,13 +415,76 @@ impl<'a> Checker<'a> {
             .iter()
             .find(|p| drop_impl && matches!(p.self_kind, SelfKind::Value))
             .map(|p| p.id);
-        let outside = func
+        self.check_body(body, scope, drop_self, outside);
+    }
+
+    /// `func`'s parameter defaults, each walked as a call fills it in, with the
+    /// parameters before it bound. The call then passes every parameter on, so
+    /// a default that moves one is refused here, whether or not a call fills
+    /// it in. `outside` holds the `&mut` parameters, which outlive the call.
+    fn check_defaults(
+        &mut self,
+        func: &Function,
+        affine_params: &'a [TypeId],
+        outside: &[(AstId, String)],
+    ) {
+        let facts = SemFacts {
+            sem: self.sem,
+            affine_params,
+        };
+        let defaults: Vec<(&Expr, Rc<Modes>)> = func
             .params
             .iter()
-            .filter(|p| self.is_mut_ref_local(p.id))
-            .map(|p| (p.id, p.name.clone()))
+            .filter_map(|param| param.default.as_ref())
+            .map(|default| (default, Rc::new(ownership::default_modes(default, &facts))))
             .collect();
-        self.check_body(body, scope, drop_self, outside);
+        let Some((_, first_modes)) = defaults.first() else {
+            return;
+        };
+        let reported = self.out.len();
+        let mut walker = MoveWalker::new(self, first_modes.clone(), affine_params, None);
+        // Each default binds its parameter as a statement of its own would, in
+        // the scope of the call.
+        walker.in_scope(|walker| {
+            for (default, modes) in defaults {
+                walker.modes = modes;
+                walker.in_region(RegionKind::Statement, |walker| walker.visit_at(default));
+            }
+        });
+        walker.refuse_escapes(outside);
+        // A later default reading a moved parameter already reported its move.
+        let reported_moves: Vec<Span> = walker.checker.out[reported..]
+            .iter()
+            .filter_map(|error| match &error.kind {
+                MoveError::UseAfterMove { moved_at, .. } => Some(*moved_at),
+                _ => None,
+            })
+            .collect();
+        for param in &func.params {
+            if let Some(moved_at) = walker.moved_overlap(param.id, &[])
+                && !reported_moves.contains(&moved_at)
+            {
+                walker.report(
+                    MoveError::UseAfterMove {
+                        name: param.name.clone(),
+                        moved_at,
+                    },
+                    param.name_span,
+                );
+            }
+        }
+    }
+
+    /// The `&mut` parameters among `params`, which outlive the walk of the
+    /// body or the defaults that read them.
+    fn mut_ref_params<'p>(
+        &self,
+        params: impl Iterator<Item = (AstId, &'p String)>,
+    ) -> Vec<(AstId, String)> {
+        params
+            .filter(|(id, _)| self.is_mut_ref_local(*id))
+            .map(|(id, name)| (id, name.clone()))
+            .collect()
     }
 
     fn is_mut_ref_local(&self, id: AstId) -> bool {
@@ -1667,12 +1737,9 @@ impl MoveWalker<'_, '_> {
     /// sees what the frame moved before it, and moves only its own locals.
     fn visit_closure(&mut self, closure: &ClosureExpr) {
         let locals: IndexSet<AstId> = closure.params.iter().map(|p| p.id).collect();
-        let outside_params: Vec<(AstId, String)> = closure
-            .params
-            .iter()
-            .filter(|p| self.checker.is_mut_ref_local(p.id))
-            .map(|p| (p.id, p.name.clone()))
-            .collect();
+        let outside_params = self
+            .checker
+            .mut_ref_params(closure.params.iter().map(|p| (p.id, &p.name)));
         let mut inner = self.sub_walker();
         inner.closure_locals = Some(locals);
         inner.own_regions_from = inner.checker.regions_opened;

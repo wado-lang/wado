@@ -1,0 +1,27 @@
+// A default of a `&` type naming an earlier `&mut` parameter reborrows it, as
+// any position of a stated type does, so the parameter is still the caller's.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+fn bump(a: &mut Tok, b: &Tok = a) -> i32 {
+    a.n += 1;
+    return b.n;
+}
+
+export fn run() {
+    let mut t = Tok { n: 1 };
+    log_stdout(`bumped ${bump(&mut t)}`);
+}
+
+__DATA__
+{"stdout": "bumped 2\ndrop 2\n"}

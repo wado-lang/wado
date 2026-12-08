@@ -1,0 +1,65 @@
+// A comparison chain binds each middle operand once. Read through an index, a
+// deref or a cast, the binding names what it reads and owns nothing: each value
+// drops once, where its owner's scope ends.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+impl Eq for Tok {
+    fn eq(&self, o: &Tok) -> bool {
+        return self.n == o.n;
+    }
+}
+
+impl Ord for Tok {
+    fn cmp(&self, o: &Tok) -> Ordering {
+        return self.n.cmp(&o.n);
+    }
+}
+
+type Alias = Tok;
+
+fn make(n: i32) -> Tok {
+    return Tok { n };
+}
+
+fn through_refs(ra: &Tok, rb: &Tok, rc: &Tok) -> bool {
+    return *ra < *rb < *rc;
+}
+
+fn indexed() {
+    let xs: List<Tok> = [make(1), make(2), make(3)];
+    log_stdout(`index ${xs[0] < xs[1] < xs[2]}`);
+}
+
+fn dereferenced() {
+    let a = make(4);
+    let b = make(5);
+    let c = make(6);
+    log_stdout(`deref ${through_refs(&a, &b, &c)}`);
+}
+
+fn cast() {
+    let a = make(7);
+    let b = make(8);
+    let c = make(9);
+    log_stdout(`cast ${(a as Alias) < (b as Alias) < (c as Alias)}`);
+}
+
+export fn run() {
+    indexed();
+    dereferenced();
+    cast();
+}
+
+__DATA__
+{"stdout": "index true\ndrop 1\ndrop 2\ndrop 3\nderef true\ndrop 6\ndrop 5\ndrop 4\ncast true\ndrop 9\ndrop 8\ndrop 7\n"}
