@@ -136,17 +136,6 @@ Work no roadmap item holds yet. It is unordered.
   wrong guess costs a load, never a token. Finished when `design.md` records
   how often gpt-oss-20b's routed experts were already held with and without
   it, and its tokens are unchanged.
-- [ ] Pools sized to the device. `Budget::Leaving` holds what the device
-  holds past the other weights but for a reserve, which a probe of
-  `OutOfMemory` error scopes finds once they are kept. A prompt runs in passes
-  of 512 tokens, and a pass gives up a large buffer once nothing reads it. A
-  reserve for a step is short of a long prompt's attention caches, which grow
-  0.25 MiB a token: a 4096-token prompt held 1023 MiB more than a 5-token one,
-  and ran at a reserve of 1.8 GB but not at 0.4 GB. A pass short of a buffer
-  is to drop the spares first, then give back pool slots, whose experts the
-  host computes. Finished when gpt-oss-20b runs with no budget named, at
-  prompts of 5 and of 4096 tokens, and the RTX 4060 Ti's peak is within 5% of
-  its memory at each.
 - [ ] The StableHLO front end. Finished when the MLP exported from JAX checks
   and runs through the same pipeline as its ONNX form.
 - [ ] int4 through ONNX's own operators. `DequantizeLinear` with a
