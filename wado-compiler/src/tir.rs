@@ -1084,20 +1084,6 @@ impl TirExpr {
         self.marks.get()
     }
 
-    /// Whether this names a place: a variable (a local, a capture or a
-    /// global) or a field path under one, as `ownership::place_path` reads
-    /// the source.
-    #[must_use]
-    pub fn names_place(&self) -> bool {
-        match &self.kind {
-            TirExprKind::Local { .. }
-            | TirExprKind::Capture { .. }
-            | TirExprKind::GlobalVarGet { .. } => true,
-            TirExprKind::FieldAccess { expr, .. } => expr.names_place(),
-            _ => false,
-        }
-    }
-
     pub fn mark(&self, set: impl FnMut(&mut ExprMarks)) {
         self.marks.update(set);
     }

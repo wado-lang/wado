@@ -1,0 +1,16 @@
+// A trait method's default is filled in at calls into every impl, so one that
+// moves an earlier parameter is refused where the trait declares it, body or
+// not.
+
+affine struct Tok {
+    s: Stream<u8>,
+}
+
+trait Pair {
+    fn pair(&self, a: Tok, b: Tok = a);
+}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":10:20: analysis error: affine value `a` used after it was moved (moved at 10:37)"}

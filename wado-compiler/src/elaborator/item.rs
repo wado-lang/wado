@@ -2570,7 +2570,15 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
 
     /// Check one method's parameter defaults against their parameter types, with
     /// the earlier parameters in scope and `type_params`' own defaults applied.
+    /// The parameters are bound as the declaration's own, so the move check
+    /// judges the defaults of a declaration without a body as it judges any.
     fn check_param_defaults(&mut self, method: &ast::Function, type_params: &[ast::GenericParam]) {
+        let affine_params = self.annotate_ctx.trait_ctx.affine_params();
+        self.sem
+            .types
+            .fn_affine_params
+            .entry(method.id)
+            .or_insert(affine_params);
         let mut ctx = FunctionContext::new(TypeTable::UNIT, method.name.clone());
         for param in &method.params {
             if param.self_kind != SelfKind::None {
@@ -2580,7 +2588,20 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             if let Some(default_ast) = &param.default {
                 self.check_param_default(default_ast, type_id, type_params, &mut ctx);
             }
-            ctx.add_local_at(param.name.clone(), type_id, param.is_mut, None, param.span);
+            ctx.add_local_at(
+                param.name.clone(),
+                type_id,
+                param.is_mut,
+                Some(param.id),
+                param.span,
+            );
+            self.record_local_symbol(
+                param.id,
+                &param.name,
+                param.name_span,
+                param.is_mut,
+                type_id,
+            );
         }
     }
 

@@ -1,0 +1,44 @@
+// A binding reify makes of a temporary is that temporary, so a position that
+// takes its value moves it out: a by-value receiver bound ahead of a default,
+// and a value returned from inside a loop, each drop once.
+
+use { log_stdout } from "core:cli";
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        log_stdout(`drop ${self.n}`);
+    }
+}
+
+impl Tok {
+    fn consume(self, a: i32, k: i32 = a + 1) -> i32 {
+        return self.n * k;
+    }
+}
+
+fn make(n: i32) -> Tok {
+    return Tok { n };
+}
+
+fn first_positive(xs: &mut List<i32>) -> Tok {
+    for let x of xs {
+        if *x > 0 {
+            return make(*x);
+        }
+    }
+    return make(0);
+}
+
+export fn run() {
+    log_stdout(`receiver ${make(2).consume(1)}`);
+    let mut xs: List<i32> = [0, 7];
+    let t = first_positive(&mut xs);
+    log_stdout(`returned ${t.n}`);
+}
+
+__DATA__
+{"stdout": "drop 2\nreceiver 4\nreturned 7\ndrop 7\n"}

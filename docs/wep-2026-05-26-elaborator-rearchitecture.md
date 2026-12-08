@@ -548,23 +548,20 @@ The guarantee: what a sugar expands to owns, moves and drops each affine value
 as the source does, so a binding reify makes owns nothing of its own. It rests
 on these:
 
-- A place is a variable (a local, a parameter, a capture or a global) or a
-  field path under one, a tuple's constant index among the fields. An index
-  into a container, a dereference and a cast are not: what they read is the
-  container's or the referent's. `ownership::place_path` reads it in the
-  source, and `TirExpr::names_place` in what reify emits.
-- A binding of a place the source does not move names that place. The place
-  keeps owning the value, and drop elaboration does not take it.
-- A binding of any other affine value holds the temporary the source
-  evaluated. It drops as that temporary does: when its statement ends, in the
-  reverse of the order the temporaries began holding, or when the `let`'s
-  scope ends where a `let` keeps it borrowed.
-- A read of a binding in a position the source consumes moves it out.
+- A binding of a value the source takes holds it: a temporary the source
+  evaluated, or a value it moves out of a place. It drops as that temporary
+  does: when its statement ends, in the reverse of the order the temporaries
+  began holding, or when the `let`'s scope ends where a `let` keeps it
+  borrowed. A read of it in a position that consumes moves it out.
+- A binding of anything else reads what owns the value: a place, or what an
+  index, a dereference or a cast reads through. That owner keeps the value,
+  and drop elaboration does not take it.
 - A default naming a parameter reads the value the call supplied, before the
   call takes it: the arguments and the defaults bind ahead of the call, in call
-  order, and the call moves what they bound. A default that moves a parameter
-  is refused where it is declared, since the call still passes that parameter
-  on.
+  order, and the call moves what they bound. A default is evaluated as a
+  position of its stated type is, so one naming a `&mut` reborrows it. A
+  default that moves a parameter is refused where it is declared, a trait's
+  with or without a body, since the call still passes that parameter on.
 - The order each sugar evaluates its operands in is the specification's:
   arguments and defaults (spec-functions), a comparison chain, a destructuring
   assignment (spec-expressions), a literal's fields and spread (spec-types,

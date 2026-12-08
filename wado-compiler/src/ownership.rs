@@ -179,7 +179,8 @@ pub(crate) fn body_modes(body: &Block, facts: &impl BodyFacts) -> Modes {
 }
 
 /// The modes of `expr`, evaluated where no body walk reaches it: a default, a
-/// global's initializer, an associated constant.
+/// global's initializer, an associated constant. It takes its value as a
+/// stated type does, so a `&mut` reborrows.
 pub(crate) fn expr_modes(expr: &Expr, facts: &impl BodyFacts) -> Modes {
     let mut walk = ModeWalk {
         facts,
@@ -187,7 +188,8 @@ pub(crate) fn expr_modes(expr: &Expr, facts: &impl BodyFacts) -> Modes {
         extended: IndexSet::default(),
         labels: Vec::new(),
     };
-    walk.expr(expr, OperandMode::Consume);
+    let mode = walk.expected(expr);
+    walk.expr(expr, mode);
     Modes {
         modes: walk.modes,
         extended: walk.extended,

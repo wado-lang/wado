@@ -391,19 +391,24 @@ impl<'a> Checker<'a> {
     }
 
     fn check_function(&mut self, func: &Function, drop_impl: bool) {
-        let Some(body) = &func.body else {
+        if func.body.is_none() && func.params.iter().all(|p| p.default.is_none()) {
             return;
-        };
-        // A body no walk reached records no types, so nothing in it is known
-        // to be affine.
+        }
+        // A declaration no walk reached records no types, so nothing in it is
+        // known to be affine.
         let Some(scope) = self.sem.affine_params(func.id) else {
             assert!(
                 !self.sem.is_complete(),
-                "complete semantics walk every body"
+                "complete semantics walk every declaration"
             );
             return;
         };
+        // A trait method's defaults are filled in at calls into every impl,
+        // so they are checked whether or not the declaration has a body.
         self.check_defaults(func, scope);
+        let Some(body) = &func.body else {
+            return;
+        };
         let drop_self = func
             .params
             .iter()
@@ -437,14 +442,25 @@ impl<'a> Checker<'a> {
         let Some((first, modes)) = defaults.next() else {
             return;
         };
+        let reported = self.out.len();
         let mut walker = MoveWalker::new(self, modes, affine_params, None);
-        walker.visit(first, OperandMode::Consume);
+        walker.visit(first, walker.modes.of(first));
         for (default, modes) in defaults {
             walker.modes = modes;
-            walker.visit(default, OperandMode::Consume);
+            walker.visit(default, walker.modes.of(default));
         }
+        // A later default reading a moved parameter already reported its move.
+        let reported_moves: Vec<Span> = walker.checker.out[reported..]
+            .iter()
+            .filter_map(|error| match &error.kind {
+                MoveError::UseAfterMove { moved_at, .. } => Some(*moved_at),
+                _ => None,
+            })
+            .collect();
         for param in &func.params {
-            if let Some(moved_at) = walker.moved_overlap(param.id, &[]) {
+            if let Some(moved_at) = walker.moved_overlap(param.id, &[])
+                && !reported_moves.contains(&moved_at)
+            {
                 walker.report(
                     MoveError::UseAfterMove {
                         name: param.name.clone(),
