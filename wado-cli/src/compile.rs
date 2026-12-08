@@ -760,13 +760,13 @@ async fn inline_index(
 }
 
 /// What keeping the lock came to, per `tier`. An analysis reads the lock in
-/// memory, so one it cannot write warns rather than stops, unless `--locked`
-/// holds it; one it cannot read is reported against each dependency it pins.
+/// memory, so one it cannot write warns rather than stops, and a refusal under
+/// `--locked` fails the run at its end; one it cannot read is reported against
+/// each dependency it pins.
 ///
 /// # Errors
 ///
-/// Why the lock could not be kept, on [`Acquisition::Build`] or under
-/// `--locked`.
+/// Why the lock could not be kept, on [`Acquisition::Build`].
 fn keep_lock(tier: Acquisition, kept: Result<(), String>) -> Result<(), String> {
     match kept {
         Err(e) if tier == Acquisition::Analysis => {
