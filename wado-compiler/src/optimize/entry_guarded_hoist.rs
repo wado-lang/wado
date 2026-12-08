@@ -30,8 +30,8 @@ use crate::tir::TypeId;
 use crate::type_table::TypeTable;
 
 use super::arena_query::{
-    field_receiver_nonnull, is_pure_nontrapping_operand_typed, local_available_at, operand_local,
-    unary_may_trap,
+    exit_test, field_receiver_nonnull, is_pure_nontrapping_operand_typed, local_available_at,
+    operand_local, unary_may_trap,
 };
 use super::heap_effect::{HeapEffects, HeapEffectsCache};
 use super::loop_version_bce::collect_loops;
@@ -221,24 +221,7 @@ fn fixed_at(engine: &Engine, reads: ElementReads, local: u32, loop_stmt: StmtId)
 /// The condition of `if C { break; }`, the loop's exit test, where evaluating
 /// it once more ahead of the loop is unobservable.
 fn entry_test(body: &Body, test: StmtId, types: &TypeTable) -> Option<Operand> {
-    let StmtKind::If {
-        condition,
-        then_block,
-        else_block: None,
-    } = body.stmts[test].kind
-    else {
-        return None;
-    };
-    let [exit] = body.blocks[then_block].stmts[..] else {
-        return None;
-    };
-    let StmtKind::Break {
-        label: None,
-        value: None,
-    } = body.stmts[exit].kind
-    else {
-        return None;
-    };
+    let condition = exit_test(body, test)?;
     is_pure_nontrapping_operand_typed(body, condition, Some(types)).then_some(condition)
 }
 

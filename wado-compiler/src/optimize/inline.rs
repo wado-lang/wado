@@ -44,6 +44,7 @@ use cranelift_entity::EntityRef;
 
 use super::arena_query::{self, MarkerBuiltins, RareRuns, stmt_diverges, unreached_through};
 use super::body_memo::BodyMemo;
+use super::condition_implication::{Binds, negated_operand};
 use super::gate::{FunctionGate, GatedPass};
 use crate::compiler_trace;
 use crate::nir::FuncId;
@@ -783,26 +784,20 @@ impl InlineLabels {
 /// handed its count as a constant argument becomes, with the constant baked in
 /// by monomorphization instead (`ByteList::push_be<u16>`), so the lookahead
 /// charges it as [`CostWalk::call_price`] charges that call.
-fn loops_run_fixed_counts(body: &Body) -> bool {
+fn loops_run_fixed_counts(body: &Body, type_table: &TypeTable) -> bool {
     let nodes = arena_query::reachable_nodes(body);
-    let constant = |op: Operand| matches!(op, Operand::Value(v) if body.values.kind(v).is_operand_constant());
+    let constant =
+        |op: Operand| matches!(op, Operand::Value(v) if body.values.kind(v).is_operand_constant());
     let fixed_count = |loop_body: BlockId| {
-        let Some(&guard) = body.blocks[loop_body].stmts.first() else {
-            return false;
-        };
-        let StmtKind::If {
-            condition,
-            then_block,
-            else_block: None,
-        } = body.stmts[guard].kind
+        let Some(condition) = body.blocks[loop_body]
+            .stmts
+            .first()
+            .and_then(|&guard| arena_query::exit_test(body, guard))
         else {
             return false;
         };
-        let bare_break = matches!(
-            body.blocks[then_block].stmts.as_slice(),
-            &[s] if matches!(body.stmts[s].kind, StmtKind::Break { label: None, value: None })
-        );
-        let exit = negated_operand(body, condition).unwrap_or(condition);
+        let exit =
+            negated_operand(&(body, type_table), &Binds::default(), condition).unwrap_or(condition);
         let Some((left, op, right)) = arena_query::binary_parts(body, exit) else {
             return false;
         };
@@ -836,7 +831,7 @@ fn loops_run_fixed_counts(body: &Body) -> bool {
             }
             NodeRef::Expr(_) | NodeRef::Block(_) | NodeRef::Pat(_) => true,
         });
-        bare_break && comparison && constant(right) && writes_fixed && lets == 1
+        comparison && constant(right) && writes_fixed && lets == 1
     };
     let loops: Vec<BlockId> = nodes
         .iter()
@@ -849,27 +844,6 @@ fn loops_run_fixed_counts(body: &Body) -> bool {
         })
         .collect();
     !loops.is_empty() && loops.into_iter().all(fixed_count)
-}
-
-/// The operand under a logical `!`, skeleton or promoted.
-fn negated_operand(body: &Body, op: Operand) -> Option<Operand> {
-    match op {
-        Operand::Expr(e) => match body.exprs[e].kind {
-            ExprKind::Unary {
-                op: NirUnaryOp::Not,
-                expr,
-            } => Some(expr),
-            _ => None,
-        },
-        Operand::Value(v) => match *body.values.kind(v) {
-            ValueKind::Unary {
-                op: NirUnaryOp::Not,
-                operand,
-                ..
-            } => Some(Operand::Value(operand)),
-            _ => None,
-        },
-    }
 }
 
 /// Whether the folds `view` licenses delete a loop — directly, or inside a
@@ -3046,7 +3020,9 @@ fn inline_round(
         let Some(body) = func.body.as_ref() else {
             return 0;
         };
-        if splice_barred(&func, cycle_cuts, type_table).is_some() || loops_run_fixed_counts(body) {
+        if splice_barred(&func, cycle_cuts, type_table).is_some()
+            || loops_run_fixed_counts(body, type_table)
+        {
             return 0;
         }
         let gross = inline_cost(body, type_table, &cold_runs[i], &[]);

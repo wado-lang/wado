@@ -38,6 +38,16 @@ pub(super) trait BodyView {
     fn types(&self) -> &TypeTable;
 }
 
+impl BodyView for (&Body, &TypeTable) {
+    fn body(&self) -> &Body {
+        self.0
+    }
+
+    fn types(&self) -> &TypeTable {
+        self.1
+    }
+}
+
 impl BodyView for Engine<'_> {
     fn body(&self) -> &Body {
         self.body
@@ -573,6 +583,29 @@ impl MentionIndex {
 pub(super) fn block_contains_loop(body: &Body, block: BlockId) -> bool {
     body.find_in_nodes_under(NodeRef::Block(block), |n| is_loop(body, n).then_some(()))
         .is_some()
+}
+
+/// The condition of `stmt` where it is `if C { break; }`, a loop's exit test.
+pub(super) fn exit_test(body: &Body, stmt: StmtId) -> Option<Operand> {
+    let StmtKind::If {
+        condition,
+        then_block,
+        else_block: None,
+    } = body.stmts[stmt].kind
+    else {
+        return None;
+    };
+    let [exit] = body.blocks[then_block].stmts[..] else {
+        return None;
+    };
+    matches!(
+        body.stmts[exit].kind,
+        StmtKind::Break {
+            label: None,
+            value: None
+        }
+    )
+    .then_some(condition)
 }
 
 /// Whether `node` is a `loop` statement.
