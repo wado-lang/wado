@@ -3,7 +3,7 @@ use std::future::Future;
 
 use indexmap::IndexMap;
 
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, fold_path};
 use crate::version::Version;
 
 /// Information about a registry package at a specific version.
@@ -230,7 +230,11 @@ impl Default for InMemoryDependencyProvider {
 /// `path` from `directory` of a repository, as a directory from its root (`""`
 /// for the root itself). `None` when it climbs out of the repository.
 fn repository_join(directory: &str, path: &str) -> Option<String> {
-    let joined = normalize_lexically(&format!("{directory}/{path}"));
+    let joined = if directory.is_empty() {
+        fold_path(path)
+    } else {
+        fold_path(&format!("{directory}/{path}"))
+    };
     (joined != ".." && !joined.starts_with("../")).then_some(joined)
 }
 
@@ -339,7 +343,6 @@ impl DependencyProvider for InMemoryDependencyProvider {
         std::future::ready(self.git_manifest(url, sha, directory))
     }
 
-    /// Joins the path lexically: the in-memory repository has no links.
     fn fetch_git_path_manifest(
         &self,
         url: &str,
@@ -373,28 +376,13 @@ impl DependencyProvider for InMemoryDependencyProvider {
         let result = self
             .path_manifests
             .get(path)
-            .map(|manifest| (normalize_lexically(path), manifest.clone()))
+            .map(|manifest| (path.to_string(), manifest.clone()))
             .ok_or_else(|| ProviderError::NotFound {
                 source: path.to_string(),
                 message: "path not found".to_string(),
             });
         std::future::ready(result)
     }
-}
-
-/// `path` with each `name/..` folded away, as a directory with no links reads.
-fn normalize_lexically(path: &str) -> String {
-    let mut segments: Vec<&str> = Vec::new();
-    for segment in path.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." if segments.last().is_some_and(|last| *last != "..") => {
-                segments.pop();
-            }
-            _ => segments.push(segment),
-        }
-    }
-    segments.join("/")
 }
 
 #[cfg(test)]

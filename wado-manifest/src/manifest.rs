@@ -1114,6 +1114,25 @@ pub(crate) fn is_absolute(path: &str) -> bool {
     path.starts_with('/') || path.as_bytes().get(1) == Some(&b':')
 }
 
+/// `path` with `.` and each `name/..` folded out by text. A `..` at a POSIX
+/// root stays there.
+pub(crate) fn fold_path(path: &str) -> String {
+    let rooted = path.starts_with('/');
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if segments.last().is_some_and(|last| *last != "..") => {
+                segments.pop();
+            }
+            ".." if rooted => {}
+            _ => segments.push(segment),
+        }
+    }
+    let folded = segments.join("/");
+    if rooted { format!("/{folded}") } else { folded }
+}
+
 // `package` is the resolved identity: the `package` field, or the key itself
 // for an open coordinate.
 fn build_registry_source(
