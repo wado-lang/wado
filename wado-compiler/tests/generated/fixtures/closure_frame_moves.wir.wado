@@ -255,7 +255,8 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:closure_frame_moves.wado::$const_obj_0: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 };
+global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:builtin::$shared$closure_frame_moves.wado//$Closure_0$0: ref "closure_frame_moves.wado//$Closure_0" = struct.new "closure_frame_moves.wado//$Closure_0" {};
 
 fn "closure_frame_moves.wado/$template_segment$closure_frame_moves.wado/$tmpl$ebaa20f4a908b504"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
@@ -277,7 +278,7 @@ fn "closure_frame_moves.wado/$cm_export__run"() {
     $sroa_closed_repr_10 = array.new_fixed<ref "closure_frame_moves.wado//Cfg">(struct.new "closure_frame_moves.wado//Cfg" { alt: 0, elems: struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 }, pos: 1 });
     if @unlikely(local.tee $mv_used_5(block -> ref "core:prelude/list.wado//List<closure_frame_moves.wado/Cfg>" {
         let $arg_spill_3: ref "core:prelude/list.wado//List<i32>";
-        $arg_spill_3 = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1), used: 1 };
+        $arg_spill_3 = global:closure_frame_moves.wado::$const_obj_0;
         let $mv_used_5: i32;
         multivalue_bind [$sroa_closed_repr_10, $mv_used_5] = "closure_frame_moves.wado/build$specialized0$lend"($sroa_closed_repr_10, 1, $arg_spill_3);
         struct.new "core:prelude/list.wado//List<closure_frame_moves.wado/Cfg>" { repr: $sroa_closed_repr_10, used: $mv_used_5 };
@@ -1352,7 +1353,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_0, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_1, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 

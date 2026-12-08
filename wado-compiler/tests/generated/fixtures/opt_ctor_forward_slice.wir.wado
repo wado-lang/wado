@@ -32,29 +32,27 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(10)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(11)
 
-type "functype//opt_ctor_forward_slice.wado/run" = fn();  // TypeId(12)
+type "functype//opt_ctor_forward_slice.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//opt_ctor_forward_slice.wado/$cm_export__run" = fn();  // TypeId(13)
+type "functype//opt_ctor_forward_slice.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>" = fn(i32) -> ref null "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>";  // TypeId(13)
 
-type "functype//opt_ctor_forward_slice.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>" = fn(i32) -> ref null "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>";  // TypeId(14)
+type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(14)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start]" = fn(ref Array<u8>, i32, i32);  // TypeId(15)
+type "functype//core:rt/unreachable" = fn();  // TypeId(15)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(16)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(16)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$dae[return]" = fn(i32, ref Array<u8>, i32);  // TypeId(17)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(17)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(18)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(18)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(19)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(19)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(20)
+type "functype//wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32, i32) -> i32;  // TypeId(20)
 
-type "functype//wasi/future-read:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32, i32) -> i32;  // TypeId(21)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(21)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(22)
-
-type "functype//opt_ctor_forward_slice.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
+type "functype//opt_ctor_forward_slice.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -72,7 +70,13 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:core:builtin::$shared$core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>$0: ref "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" = struct.new "core:prelude/option.wado//Result<(),wasi:cli/types.wado/ErrorCode>" { 0 };
 
-fn "opt_ctor_forward_slice.wado/run"() with Stderr {
+fn "opt_ctor_forward_slice.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"(data) with Stderr {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(data);
+}
+
+fn "opt_ctor_forward_slice.wado/$cm_export__run"() {
     let tx: i32;
     let $cm_pair_8: i64;
     let elements: ref Array<u8>;
@@ -92,16 +96,6 @@ fn "opt_ctor_forward_slice.wado/run"() with Stderr {
     drop("opt_ctor_forward_slice.wado/$cm_future_read_core:prelude/option.wado/Result<(),wasi:cli/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_0_16));
-}
-
-fn "opt_ctor_forward_slice.wado/$cm_binding__wasi:cli/stderr@0.3.0#write-via-stream"(data) with Stderr {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(data);
-}
-
-fn "opt_ctor_forward_slice.wado/$cm_export__run"() {
-    "opt_ctor_forward_slice.wado/run"();
     "wasi/task-return"(0);
 }
 

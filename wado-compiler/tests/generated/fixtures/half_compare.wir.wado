@@ -532,9 +532,9 @@ fn "half_compare.wado/run"() {
     let $v_48: ref "core:prelude/list.wado//List<f16>";
     let other_117: u16;
     let $licm_repr_240: ref Array<f16>;
-    let exp_244: i32;
-    let kept_250: u16;
-    let half_261: u32;
+    let exp_243: i32;
+    let kept_249: u16;
+    let half_260: u32;
     $v_0 = "core:prelude/half.wado/f16::from_f32$specialized0$dae[v]"();
     $v_1 = "core:prelude/half.wado/f16::from_f32$specialized0$dae[v]"();
     let $float_cmp_1: f32;
@@ -589,46 +589,46 @@ fn "half_compare.wado/run"() {
         "half_compare.wado/run$cold13"($v_0, $v_1);
         unreachable;
     }
-    $v_0 = $inline_f16__from_f32_specialized2_0: block -> u16 {
+    $v_0 = $inline_f16__from_f32_specialized2_dae_v__0: block -> u16 {
         $v_1 = (local.tee $v_0(builtin::i32_reinterpret_f32(-2_f32)) >>u 16) & 32768;
-        exp_244 = ($v_0 >>u 23) & 255;
+        exp_243 = ($v_0 >>u 23) & 255;
         $v_0 = $v_0 & 8388607;
-        if exp_244 == 255 {
-            break $inline_f16__from_f32_specialized2_0: (($v_1 | 31744) | select u16($v_0 == 0, 0, 512)) & 65535;
+        if exp_243 == 255 {
+            break $inline_f16__from_f32_specialized2_dae_v__0: (($v_1 | 31744) | select u16($v_0 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_244(exp_244 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized2_0: ($v_1 | 31744) & 65535;
+        if local.tee exp_243(exp_243 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized2_dae_v__0: ($v_1 | 31744) & 65535;
         }
-        if exp_244 <= 0 {
-            if exp_244 < -10 {
-                break $inline_f16__from_f32_specialized2_0: $v_1;
+        if exp_243 <= 0 {
+            if exp_243 < -10 {
+                break $inline_f16__from_f32_specialized2_dae_v__0: $v_1;
             }
             $v_0 = $v_0 | 8388608;
-            exp_244 = 14 - exp_244;
-            kept_250 = ($v_0 >>u exp_244) & 65535;
-            $v_0 = $inline_f16__from_f32_specialized2_0__$inline_round_to_even_4: block -> u16 {
-                half_261 = 1 << (exp_244 - 1);
-                if local.tee $v_0($v_0 & ((1 << exp_244) - 1)) >u half_261 {
-                    break $inline_f16__from_f32_specialized2_0__$inline_round_to_even_4: (kept_250 + 1) & 65535;
+            exp_243 = 14 - exp_243;
+            kept_249 = ($v_0 >>u exp_243) & 65535;
+            $v_0 = $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_4: block -> u16 {
+                half_260 = 1 << (exp_243 - 1);
+                if local.tee $v_0($v_0 & ((1 << exp_243) - 1)) >u half_260 {
+                    break $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_4: (kept_249 + 1) & 65535;
                 }
-                if ($v_0 == half_261) & ((kept_250 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized2_0__$inline_round_to_even_4: (kept_250 + 1) & 65535;
+                if ($v_0 == half_260) & ((kept_249 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_4: (kept_249 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized2_0__$inline_round_to_even_4: kept_250;
+                break $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_4: kept_249;
             };
-            break $inline_f16__from_f32_specialized2_0: ($v_1 | $v_0) & 65535;
+            break $inline_f16__from_f32_specialized2_dae_v__0: ($v_1 | $v_0) & 65535;
         }
-        exp_244 = ((exp_244 << 10) | ($v_0 >>u 13)) & 65535;
-        $v_0 = $inline_f16__from_f32_specialized2_0__$inline_round_to_even_6: block -> u16 {
+        exp_243 = ((exp_243 << 10) | ($v_0 >>u 13)) & 65535;
+        $v_0 = $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_0($v_0 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized2_0__$inline_round_to_even_6: (exp_244 + 1) & 65535;
+                break $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_6: (exp_243 + 1) & 65535;
             }
-            if ($v_0 == 4096) & ((exp_244 & 1) == 1) {
-                break $inline_f16__from_f32_specialized2_0__$inline_round_to_even_6: (exp_244 + 1) & 65535;
+            if ($v_0 == 4096) & ((exp_243 & 1) == 1) {
+                break $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_6: (exp_243 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized2_0__$inline_round_to_even_6: exp_244;
+            break $inline_f16__from_f32_specialized2_dae_v__0__$inline_round_to_even_6: exp_243;
         };
-        break $inline_f16__from_f32_specialized2_0: ($v_1 | $v_0) & 65535;
+        break $inline_f16__from_f32_specialized2_dae_v__0: ($v_1 | $v_0) & 65535;
     };
     $v_1 = "core:prelude/half.wado/f16::from_f32$specialized3$dae[v]"();
     if @unlikely(($inline_f16_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__14: block -> "core:prelude/traits.wado//enum:Ordering" {
@@ -646,46 +646,46 @@ fn "half_compare.wado/run"() {
         "half_compare.wado/run$cold12"($v_0, $v_1);
         unreachable;
     }
-    $v_0 = $inline_f16__from_f32_specialized4_1: block -> u16 {
+    $v_0 = $inline_f16__from_f32_specialized4_dae_v__1: block -> u16 {
         $v_1 = (local.tee $v_0(builtin::i32_reinterpret_f32(65504_f32)) >>u 16) & 32768;
-        exp_244 = ($v_0 >>u 23) & 255;
+        exp_243 = ($v_0 >>u 23) & 255;
         $v_0 = $v_0 & 8388607;
-        if exp_244 == 255 {
-            break $inline_f16__from_f32_specialized4_1: (($v_1 | 31744) | select u16($v_0 == 0, 0, 512)) & 65535;
+        if exp_243 == 255 {
+            break $inline_f16__from_f32_specialized4_dae_v__1: (($v_1 | 31744) | select u16($v_0 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_244(exp_244 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized4_1: ($v_1 | 31744) & 65535;
+        if local.tee exp_243(exp_243 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized4_dae_v__1: ($v_1 | 31744) & 65535;
         }
-        if exp_244 <= 0 {
-            if exp_244 < -10 {
-                break $inline_f16__from_f32_specialized4_1: $v_1;
+        if exp_243 <= 0 {
+            if exp_243 < -10 {
+                break $inline_f16__from_f32_specialized4_dae_v__1: $v_1;
             }
             $v_0 = $v_0 | 8388608;
-            exp_244 = 14 - exp_244;
-            kept_250 = ($v_0 >>u exp_244) & 65535;
-            $v_0 = $inline_f16__from_f32_specialized4_1__$inline_round_to_even_4: block -> u16 {
-                half_261 = 1 << (exp_244 - 1);
-                if local.tee $v_0($v_0 & ((1 << exp_244) - 1)) >u half_261 {
-                    break $inline_f16__from_f32_specialized4_1__$inline_round_to_even_4: (kept_250 + 1) & 65535;
+            exp_243 = 14 - exp_243;
+            kept_249 = ($v_0 >>u exp_243) & 65535;
+            $v_0 = $inline_f16__from_f32_specialized4_dae_v__1__$inline_round_to_even_4: block -> u16 {
+                half_260 = 1 << (exp_243 - 1);
+                if local.tee $v_0($v_0 & ((1 << exp_243) - 1)) >u half_260 {
+                    break $inline_f16__from_f32_specialized4_dae_v__1__$inline_round_to_even_4: (kept_249 + 1) & 65535;
                 }
-                if ($v_0 == half_261) & ((kept_250 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized4_1__$inline_round_to_even_4: (kept_250 + 1) & 65535;
+                if ($v_0 == half_260) & ((kept_249 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized4_dae_v__1__$inline_round_to_even_4: (kept_249 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized4_1__$inline_round_to_even_4: kept_250;
+                break $inline_f16__from_f32_specialized4_dae_v__1__$inline_round_to_even_4: kept_249;
             };
-            break $inline_f16__from_f32_specialized4_1: ($v_1 | $v_0) & 65535;
+            break $inline_f16__from_f32_specialized4_dae_v__1: ($v_1 | $v_0) & 65535;
         }
-        exp_244 = ((exp_244 << 10) | ($v_0 >>u 13)) & 65535;
-        $v_0 = $inline_f16__from_f32_specialized4_1__$inline_round_to_even_6: block -> u16 {
+        exp_243 = ((exp_243 << 10) | ($v_0 >>u 13)) & 65535;
+        $v_0 = $inline_f16__from_f32_specialized4_dae_v__1__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_0($v_0 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized4_1__$inline_round_to_even_6: (exp_244 + 1) & 65535;
+                break $inline_f16__from_f32_specialized4_dae_v__1__$inline_round_to_even_6: (exp_243 + 1) & 65535;
             }
-            if ($v_0 == 4096) & ((exp_244 & 1) == 1) {
-                break $inline_f16__from_f32_specialized4_1__$inline_round_to_even_6: (exp_244 + 1) & 65535;
+            if ($v_0 == 4096) & ((exp_243 & 1) == 1) {
+                break $inline_f16__from_f32_specialized4_dae_v__1__$inline_round_to_even_6: (exp_243 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized4_1__$inline_round_to_even_6: exp_244;
+            break $inline_f16__from_f32_specialized4_dae_v__1__$inline_round_to_even_6: exp_243;
         };
-        break $inline_f16__from_f32_specialized4_1: ($v_1 | $v_0) & 65535;
+        break $inline_f16__from_f32_specialized4_dae_v__1: ($v_1 | $v_0) & 65535;
     };
     if @unlikely(($inline_f16_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__17: block -> "core:prelude/traits.wado//enum:Ordering" {
         $float_cmp_1 = "core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"($v_0);
@@ -744,20 +744,20 @@ fn "half_compare.wado/run"() {
     "half_compare.wado/core:prelude/list.wado/List<f16>::sort_bywith()$$Closure_0$dae[cmp]"(local.tee $load_0(local.tee xs(struct.new "core:prelude/list.wado//List<f16>" { repr: array.new_fixed<u16>("core:prelude/half.wado/f16::from_f32$specialized5$dae[v]"(), "core:prelude/half.wado/f16::from_f32$specialized3$dae[v]"(), "core:prelude/half.wado/f16::from_f32$specialized1$dae[v]"()), used: 3 }).repr), 3);
     $v_0 = "core:prelude/half.wado/f16::from_f32$specialized3$dae[v]"();
     $v_1 = "core:prelude/half.wado/f16::from_f32$specialized1$dae[v]"();
-    exp_244 = "core:prelude/half.wado/f16::from_f32$specialized5$dae[v]"();
-    $v_48 = struct.new "core:prelude/list.wado//List<f16>" { repr: array.new_fixed<u16>($v_0, $v_1, exp_244), used: 3 };
+    exp_243 = "core:prelude/half.wado/f16::from_f32$specialized5$dae[v]"();
+    $v_48 = struct.new "core:prelude/list.wado//List<f16>" { repr: array.new_fixed<u16>($v_0, $v_1, exp_243), used: 3 };
     if @unlikely($inline_core_prelude_list_wado_List_f16__core_prelude_traits_wado_Eq__eq_28: block -> bool {
         block {
         };
-        kept_250 = 0;
+        kept_249 = 0;
         $licm_repr_240 = $v_48.repr;
         b39: block {
             l40: loop {
-                break_if b39 kept_250 >= 3;
-                if half_261 = builtin::array_get_value<u16>($load_0, kept_250); other_117 = builtin::array_get_value<u16>($licm_repr_240, kept_250); $float_cmp_1 = "core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(half_261); $float_cmp_2 = "core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(other_117); ($float_cmp_1 == $float_cmp_2) | (($float_cmp_1 != $float_cmp_1) & ($float_cmp_2 != $float_cmp_2)) == 0 {
+                break_if b39 kept_249 >= 3;
+                if half_260 = builtin::array_get_value<u16>($load_0, kept_249); other_117 = builtin::array_get_value<u16>($licm_repr_240, kept_249); $float_cmp_1 = "core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(half_260); $float_cmp_2 = "core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(other_117); ($float_cmp_1 == $float_cmp_2) | (($float_cmp_1 != $float_cmp_1) & ($float_cmp_2 != $float_cmp_2)) == 0 {
                     break $inline_core_prelude_list_wado_List_f16__core_prelude_traits_wado_Eq__eq_28: 0;
                 }
-                kept_250 = kept_250 + 1;
+                kept_249 = kept_249 + 1;
                 continue l40;
             };
         };
@@ -765,7 +765,7 @@ fn "half_compare.wado/run"() {
     } == 0) {
         cold_path;
         let $mv_arg_15: ref "core:prelude/string.wado//String";
-        "core:rt/panic"(local.tee $mv_arg_15("core:prelude/string.wado/core:prelude/string.wado/String::format<half_compare.wado/$tmpl$b9eed37f438a5c2c,[core:prelude/list.wado/List<f16>,f16,f16,f16,core:prelude/list.wado/List<f16>]>"(struct.new "half_compare.wado//$tmpl$b9eed37f438a5c2c" { h0: xs, h1: $v_0, h2: $v_1, h3: exp_244, h4: $v_48, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_compare.wado:24
+        "core:rt/panic"(local.tee $mv_arg_15("core:prelude/string.wado/core:prelude/string.wado/String::format<half_compare.wado/$tmpl$b9eed37f438a5c2c,[core:prelude/list.wado/List<f16>,f16,f16,f16,core:prelude/list.wado/List<f16>]>"(struct.new "half_compare.wado//$tmpl$b9eed37f438a5c2c" { h0: xs, h1: $v_0, h2: $v_1, h3: exp_243, h4: $v_48, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_compare.wado:24
 condition: xs == [ f16::from_f32(-1.0), f16::from_f32(2.0), f16::from_f32(3.0), ] as List<f16>
 xs: "), used: 147 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_compare.wado:24
 condition: xs == [ f16::from_f32(-1.0), f16::from_f32(2.0), f16::from_f32(3.0), ] as List<f16>
@@ -782,46 +782,46 @@ f16::from_f32(3.0): "), used: 21 }, s4: struct.new "core:prelude/string.wado//St
     }
     block {
     };
-    $v_0 = $inline_f16__from_f32_specialized6_2: block -> u16 {
+    $v_0 = $inline_f16__from_f32_specialized6_dae_v__2: block -> u16 {
         $v_1 = (local.tee $v_0(builtin::i32_reinterpret_f32(0_f32)) >>u 16) & 32768;
-        exp_244 = ($v_0 >>u 23) & 255;
+        exp_243 = ($v_0 >>u 23) & 255;
         $v_0 = $v_0 & 8388607;
-        if exp_244 == 255 {
-            break $inline_f16__from_f32_specialized6_2: (($v_1 | 31744) | select u16($v_0 == 0, 0, 512)) & 65535;
+        if exp_243 == 255 {
+            break $inline_f16__from_f32_specialized6_dae_v__2: (($v_1 | 31744) | select u16($v_0 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_244(exp_244 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized6_2: ($v_1 | 31744) & 65535;
+        if local.tee exp_243(exp_243 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized6_dae_v__2: ($v_1 | 31744) & 65535;
         }
-        if exp_244 <= 0 {
-            if exp_244 < -10 {
-                break $inline_f16__from_f32_specialized6_2: $v_1;
+        if exp_243 <= 0 {
+            if exp_243 < -10 {
+                break $inline_f16__from_f32_specialized6_dae_v__2: $v_1;
             }
             $v_0 = $v_0 | 8388608;
-            exp_244 = 14 - exp_244;
-            kept_250 = ($v_0 >>u exp_244) & 65535;
-            $v_0 = $inline_f16__from_f32_specialized6_2__$inline_round_to_even_4: block -> u16 {
-                half_261 = 1 << (exp_244 - 1);
-                if local.tee $v_0($v_0 & ((1 << exp_244) - 1)) >u half_261 {
-                    break $inline_f16__from_f32_specialized6_2__$inline_round_to_even_4: (kept_250 + 1) & 65535;
+            exp_243 = 14 - exp_243;
+            kept_249 = ($v_0 >>u exp_243) & 65535;
+            $v_0 = $inline_f16__from_f32_specialized6_dae_v__2__$inline_round_to_even_4: block -> u16 {
+                half_260 = 1 << (exp_243 - 1);
+                if local.tee $v_0($v_0 & ((1 << exp_243) - 1)) >u half_260 {
+                    break $inline_f16__from_f32_specialized6_dae_v__2__$inline_round_to_even_4: (kept_249 + 1) & 65535;
                 }
-                if ($v_0 == half_261) & ((kept_250 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized6_2__$inline_round_to_even_4: (kept_250 + 1) & 65535;
+                if ($v_0 == half_260) & ((kept_249 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized6_dae_v__2__$inline_round_to_even_4: (kept_249 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized6_2__$inline_round_to_even_4: kept_250;
+                break $inline_f16__from_f32_specialized6_dae_v__2__$inline_round_to_even_4: kept_249;
             };
-            break $inline_f16__from_f32_specialized6_2: ($v_1 | $v_0) & 65535;
+            break $inline_f16__from_f32_specialized6_dae_v__2: ($v_1 | $v_0) & 65535;
         }
-        exp_244 = ((exp_244 << 10) | ($v_0 >>u 13)) & 65535;
-        $v_0 = $inline_f16__from_f32_specialized6_2__$inline_round_to_even_6: block -> u16 {
+        exp_243 = ((exp_243 << 10) | ($v_0 >>u 13)) & 65535;
+        $v_0 = $inline_f16__from_f32_specialized6_dae_v__2__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_0($v_0 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized6_2__$inline_round_to_even_6: (exp_244 + 1) & 65535;
+                break $inline_f16__from_f32_specialized6_dae_v__2__$inline_round_to_even_6: (exp_243 + 1) & 65535;
             }
-            if ($v_0 == 4096) & ((exp_244 & 1) == 1) {
-                break $inline_f16__from_f32_specialized6_2__$inline_round_to_even_6: (exp_244 + 1) & 65535;
+            if ($v_0 == 4096) & ((exp_243 & 1) == 1) {
+                break $inline_f16__from_f32_specialized6_dae_v__2__$inline_round_to_even_6: (exp_243 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized6_2__$inline_round_to_even_6: exp_244;
+            break $inline_f16__from_f32_specialized6_dae_v__2__$inline_round_to_even_6: exp_243;
         };
-        break $inline_f16__from_f32_specialized6_2: ($v_1 | $v_0) & 65535;
+        break $inline_f16__from_f32_specialized6_dae_v__2: ($v_1 | $v_0) & 65535;
     };
     $float_cmp_1 = "core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(0);
     $float_cmp_2 = "core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"($v_0);
@@ -840,15 +840,15 @@ f16::from_f32(3.0): "), used: 21 }, s4: struct.new "core:prelude/string.wado//St
         }
         break $inline_round_to_even_42: $v_1;
     };
-    exp_244 = local.tee $v_1(builtin::i32_reinterpret_f32(1_f32)) >>u 16;
+    exp_243 = local.tee $v_1(builtin::i32_reinterpret_f32(1_f32)) >>u 16;
     $v_1 = $inline_round_to_even_48: block -> u16 {
         if local.tee $v_1($v_1 & 65535) >u 32768 {
-            break $inline_round_to_even_48: (exp_244 + 1) & 65535;
+            break $inline_round_to_even_48: (exp_243 + 1) & 65535;
         }
-        if ($v_1 == 32768) & ((exp_244 & 1) == 1) {
-            break $inline_round_to_even_48: (exp_244 + 1) & 65535;
+        if ($v_1 == 32768) & ((exp_243 & 1) == 1) {
+            break $inline_round_to_even_48: (exp_243 + 1) & 65535;
         }
-        break $inline_round_to_even_48: exp_244;
+        break $inline_round_to_even_48: exp_243;
     };
     $float_cmp_1 = builtin::f32_reinterpret_i32($v_0 << 16);
     $float_cmp_2 = builtin::f32_reinterpret_i32($v_1 << 16);
@@ -881,15 +881,15 @@ f16::from_f32(3.0): "), used: 21 }, s4: struct.new "core:prelude/string.wado//St
         }
         break $inline_round_to_even_79: $v_1;
     };
-    exp_244 = local.tee $v_1(builtin::i32_reinterpret_f32(2_f32)) >>u 16;
+    exp_243 = local.tee $v_1(builtin::i32_reinterpret_f32(2_f32)) >>u 16;
     $v_1 = $inline_round_to_even_85: block -> u16 {
         if local.tee $v_1($v_1 & 65535) >u 32768 {
-            break $inline_round_to_even_85: (exp_244 + 1) & 65535;
+            break $inline_round_to_even_85: (exp_243 + 1) & 65535;
         }
-        if ($v_1 == 32768) & ((exp_244 & 1) == 1) {
-            break $inline_round_to_even_85: (exp_244 + 1) & 65535;
+        if ($v_1 == 32768) & ((exp_243 & 1) == 1) {
+            break $inline_round_to_even_85: (exp_243 + 1) & 65535;
         }
-        break $inline_round_to_even_85: exp_244;
+        break $inline_round_to_even_85: exp_243;
     };
     if @unlikely(($inline_bf16_core_prelude_traits_wado_Ord__cmp_sroa_self_value_other_value__86: block -> "core:prelude/traits.wado//enum:Ordering" {
         $float_cmp_1 = builtin::f32_reinterpret_i32($v_0 << 16);
@@ -909,15 +909,15 @@ f16::from_f32(3.0): "), used: 21 }, s4: struct.new "core:prelude/string.wado//St
     block {
     };
     $v_0 = "core:prelude/half.wado/f16::from_f32$specialized0$dae[v]"();
-    exp_244 = local.tee $v_1(builtin::i32_reinterpret_f32(0_f32)) >>u 16;
+    exp_243 = local.tee $v_1(builtin::i32_reinterpret_f32(0_f32)) >>u 16;
     $v_1 = $inline_round_to_even_106: block -> u16 {
         if local.tee $v_1($v_1 & 65535) >u 32768 {
-            break $inline_round_to_even_106: (exp_244 + 1) & 65535;
+            break $inline_round_to_even_106: (exp_243 + 1) & 65535;
         }
-        if ($v_1 == 32768) & ((exp_244 & 1) == 1) {
-            break $inline_round_to_even_106: (exp_244 + 1) & 65535;
+        if ($v_1 == 32768) & ((exp_243 & 1) == 1) {
+            break $inline_round_to_even_106: (exp_243 + 1) & 65535;
         }
-        break $inline_round_to_even_106: exp_244;
+        break $inline_round_to_even_106: exp_243;
     };
     if @unlikely((if $float_cmp_1 = "core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"($v_0); $float_cmp_2 = "core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(15360); ($float_cmp_1 == $float_cmp_2) | (($float_cmp_1 != $float_cmp_1) & ($float_cmp_2 != $float_cmp_2)) -> i32 {
         $float_cmp_1 = builtin::f32_reinterpret_i32(0 << 16);

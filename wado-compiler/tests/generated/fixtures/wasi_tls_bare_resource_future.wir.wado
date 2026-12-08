@@ -59,37 +59,35 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(16)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(17)
 
-type "functype//wasi_tls_bare_resource_future.wado/run" = fn();  // TypeId(18)
+type "functype//wasi_tls_bare_resource_future.wado/$cm_export__run" = fn();  // TypeId(18)
 
-type "functype//wasi_tls_bare_resource_future.wado/$cm_export__run" = fn();  // TypeId(19)
+type "functype//wasi_tls_bare_resource_future.wado/$cm_future_write_core:prelude/option.wado/Option<wasi:tls/types.wado/Error>" = fn(i32, ref null "core:prelude/option.wado//Option<wasi:tls/types.wado/Error>") -> ref null "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>";  // TypeId(19)
 
-type "functype//wasi_tls_bare_resource_future.wado/$cm_future_write_core:prelude/option.wado/Option<wasi:tls/types.wado/Error>" = fn(i32, ref null "core:prelude/option.wado//Option<wasi:tls/types.wado/Error>") -> ref null "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>";  // TypeId(20)
+type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(20)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(21)
+type "functype//core:rt/unreachable" = fn();  // TypeId(21)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(22)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(22)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(23)
+type "functype//wasi/future-new:val-option<own<wasi:tls/types.wado#Error>>" = fn() -> i64;  // TypeId(23)
 
-type "functype//wasi/future-new:val-option<own<wasi:tls/types.wado#Error>>" = fn() -> i64;  // TypeId(24)
+type "functype//wasi/resource-drop:wasi:tls/types.wado#Error" = fn(i32);  // TypeId(24)
 
-type "functype//wasi/resource-drop:wasi:tls/types.wado#Error" = fn(i32);  // TypeId(25)
+type "functype//wasi/future-drop-readable:val-option<own<wasi:tls/types.wado#Error>>" = fn(i32);  // TypeId(25)
 
-type "functype//wasi/future-drop-readable:val-option<own<wasi:tls/types.wado#Error>>" = fn(i32);  // TypeId(26)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(26)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(27)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(27)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(28)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(28)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(29)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(29)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(30)
+type "functype//wasi/future-write:val-option<own<wasi:tls/types.wado#Error>>" = fn(i32, i32) -> i32;  // TypeId(30)
 
-type "functype//wasi/future-write:val-option<own<wasi:tls/types.wado#Error>>" = fn(i32, i32) -> i32;  // TypeId(31)
+type "functype//wasi/future-drop-writable:val-option<own<wasi:tls/types.wado#Error>>" = fn(i32);  // TypeId(31)
 
-type "functype//wasi/future-drop-writable:val-option<own<wasi:tls/types.wado#Error>>" = fn(i32);  // TypeId(32)
-
-type "functype//wasi_tls_bare_resource_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
+type "functype//wasi_tls_bare_resource_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(32)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -113,20 +111,26 @@ global global:wasi_tls_bare_resource_future.wado::$const_obj_0: ref Array<u8> = 
 global global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:tls/types.wado/Error>$0: ref "core:prelude/option.wado//Option<wasi:tls/types.wado/Error>" = struct.new "core:prelude/option.wado//Option<wasi:tls/types.wado/Error>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>$1: ref "core:prelude/option.wado//Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>" = struct.new "core:prelude/option.wado//Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>" { 0 };
 
-fn "wasi_tls_bare_resource_future.wado/run"() with Stdout, Connector, Error {
+fn "wasi_tls_bare_resource_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "wasi_tls_bare_resource_future.wado/$cm_export__run"() {
     let $load_2: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>>";
     let $discarded_3: ref null "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>";
     let $drop_v_4: ref null "core:prelude/option.wado//Option<wasi:tls/types.wado/Error>";
     let $drop_v_5: ref null "core:prelude//$Resource";
     let $cm_pair_7_7: i64;
-    let $sroa_$pattern_temp_0_0_22: i32;
-    let $sroa_$pattern_temp_0_1_23: i32;
+    let $sroa_$pattern_temp_0_0_9: i32;
+    let $sroa_$pattern_temp_0_1_10: i32;
     let new_repr: ref Array<u8>;
-    $sroa_$pattern_temp_0_0_22 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/future-new:val-option<own<wasi:tls/types.wado#Error>>"()));
-    $sroa_$pattern_temp_0_1_23 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
+    $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/future-new:val-option<own<wasi:tls/types.wado#Error>>"()));
+    $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
     if ref.is_null((if ref.is_null(local.tee $load_2(local.tee $discarded_3("wasi_tls_bare_resource_future.wado/$cm_future_write_core:prelude/option.wado/Option<wasi:tls/types.wado/Error>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
-    }; $sroa_$pattern_temp_0_1_23, global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:tls/types.wado/Error>$0)).rest)) -> ref null "core:prelude/option.wado//Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>" {
+    }; $sroa_$pattern_temp_0_1_10, global:core:builtin::$shared$core:prelude/option.wado//Option<wasi:tls/types.wado/Error>$0)).rest)) -> ref null "core:prelude/option.wado//Option<core:prelude/option.wado/Option<wasi:tls/types.wado/Error>>" {
         ref.null none;
     } else {
         $load_2.value;
@@ -147,10 +151,10 @@ fn "wasi_tls_bare_resource_future.wado/run"() with Stdout, Connector, Error {
             } else {
                 if ref.is_null(local.tee $drop_v_5(ref.cast "core:prelude/option.wado//Option<wasi:tls/types.wado/Error>::Some"($drop_v_4).payload_0).backing) == 0 {
                 } else {
-                    $sroa_$pattern_temp_0_1_23 = $drop_v_5.value;
+                    $sroa_$pattern_temp_0_1_10 = $drop_v_5.value;
                     $drop_v_5.value = 0;
                     $drop_v_5.backing = ref.null eq;
-                    "wasi/resource-drop:wasi:tls/types.wado#Error"($sroa_$pattern_temp_0_1_23);
+                    "wasi/resource-drop:wasi:tls/types.wado#Error"($sroa_$pattern_temp_0_1_10);
                 }
             }
         }
@@ -163,34 +167,24 @@ fn "wasi_tls_bare_resource_future.wado/run"() with Stdout, Connector, Error {
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:val-option<own<wasi:tls/types.wado#Error>>"($sroa_$pattern_temp_0_0_22);
+        "wasi/future-drop-readable:val-option<own<wasi:tls/types.wado#Error>>"($sroa_$pattern_temp_0_0_9);
     }
-    $sroa_$pattern_temp_0_0_22 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_23 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_22 = "wasi_tls_bare_resource_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_22);
+    $sroa_$pattern_temp_0_0_9 = builtin::i32_wrap_i64(local.tee $cm_pair_7_7("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_10 = builtin::i32_wrap_i64($cm_pair_7_7 >> 32_i64);
+    $sroa_$pattern_temp_0_0_9 = "wasi_tls_bare_resource_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_9);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(24)), 0, global:wasi_tls_bare_resource_future.wado::$const_obj_0, 0, 23);
     builtin::array_set_u8(new_repr, 23, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
-    }; $sroa_$pattern_temp_0_1_23, new_repr);
+    }; $sroa_$pattern_temp_0_1_10, new_repr);
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_23);
+        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_10);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_22);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_9);
     }
-}
-
-fn "wasi_tls_bare_resource_future.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "wasi_tls_bare_resource_future.wado/$cm_export__run"() {
-    "wasi_tls_bare_resource_future.wado/run"();
     "wasi/task-return"(0);
 }
 

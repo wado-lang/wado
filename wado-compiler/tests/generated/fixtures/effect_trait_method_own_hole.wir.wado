@@ -20,29 +20,27 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(7)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(8)
 
-type "functype//effect_trait_method_own_hole.wado/run" = fn();  // TypeId(9)
+type "functype//effect_trait_method_own_hole.wado/$cm_export__run" = fn();  // TypeId(9)
 
-type "functype//effect_trait_method_own_hole.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//core:rt/unreachable" = fn();  // TypeId(10)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(11)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(11)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(12)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(12)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(13)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(13)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(14)
+type "functype//core:rt/gc_array_to_memory$specialized1$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(14)
 
-type "functype//core:rt/gc_array_to_memory$specialized1$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(15)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(15)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(16)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(16)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(17)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(17)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(18)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(18)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(19)
-
-type "functype//effect_trait_method_own_hole.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(20)
+type "functype//effect_trait_method_own_hole.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(19)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -60,7 +58,13 @@ import fn wasi/task-return from "wasi/task-return";
 global global:effect_trait_method_own_hole.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(50);
 global global:effect_trait_method_own_hole.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(105, 110, 115, 105, 100, 101);
 
-fn "effect_trait_method_own_hole.wado/run"() with Stdout {
+fn "effect_trait_method_own_hole.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "effect_trait_method_own_hole.wado/$cm_export__run"() {
     let new_repr_130: ref Array<u8>;
     let pos: i32;
     let t_418: u64;
@@ -69,28 +73,28 @@ fn "effect_trait_method_own_hole.wado/run"() with Stdout {
     let tens: i32;
     let $sroa_out_repr_422: ref Array<u8>;
     $sroa_out_repr_422 = builtin::array_new<u8>(16);
-    $inline_core_prelude_string_wado_String__format_effect_trait_method_own_hole_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
-        break $inline_core_prelude_string_wado_String__format_effect_trait_method_own_hole_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_20;
+    $inline_core_prelude_string_wado_String__format_effect_trait_method_own_hole_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break $inline_core_prelude_string_wado_String__format_effect_trait_method_own_hole_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
     pos = 1;
     t_418 = 1_i64;
-    b0: block {
-        l1: loop {
-            break_if b0 pos < 2;
+    b1: block {
+        l2: loop {
+            break_if b1 pos < 2;
             q = t_418 /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(t_418 - (q * 100_i64))) / 10;
             builtin::array_set_u8($sroa_out_repr_422, pos - 1, (48 + pair) - (tens * 10));
             builtin::array_set_u8($sroa_out_repr_422, pos - 2, 48 + tens);
             pos = pos - 2;
             t_418 = q;
-            continue l1;
+            continue l2;
         };
     };
     if pos > 0 {
         builtin::array_set_u8($sroa_out_repr_422, 0, 48 + builtin::i32_wrap_i64(t_418 %u 10_i64));
     }
-    $inline_core_prelude_string_wado_String__format_effect_trait_method_own_hole_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
-        break $inline_core_prelude_string_wado_String__format_effect_trait_method_own_hole_wado__tmpl_fb51c04d54491732__i32___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_39;
+    $inline_core_prelude_string_wado_String__format_effect_trait_method_own_hole_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
+        break $inline_core_prelude_string_wado_String__format_effect_trait_method_own_hole_wado__tmpl_fb51c04d54491732__i32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
     pos = builtin::i32_wrap_i64(local.tee t_418("wasi/stream-new"()));
     pair = builtin::i32_wrap_i64(t_418 >> 32_i64);
@@ -140,16 +144,6 @@ fn "effect_trait_method_own_hole.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(pos);
     }
-}
-
-fn "effect_trait_method_own_hole.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "effect_trait_method_own_hole.wado/$cm_export__run"() {
-    "effect_trait_method_own_hole.wado/run"();
     "wasi/task-return"(0);
 }
 

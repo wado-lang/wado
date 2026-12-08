@@ -35,41 +35,39 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//slice_negative_index_panics.wado/run" = fn();  // TypeId(13)
+type "functype//slice_negative_index_panics.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//slice_negative_index_panics.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(14)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(15)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(15)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(16)
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(16)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(17)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(17)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(18)
+type "functype//core:rt/unreachable" = fn();  // TypeId(18)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(19)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(19)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(20)
+type "functype//core:prelude/slice.wado/core:prelude/slice.wado/Slice<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(20)
 
-type "functype//core:prelude/slice.wado/core:prelude/slice.wado/Slice<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0" = fn(i32, i32, ref "core:prelude/string.wado//String");  // TypeId(21)
+type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(21)
 
-type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(22)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(24)
+type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[f.buf]" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(24)
 
-type "functype//core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sroa[f.buf]" = fn(i32, ref "core:prelude/string.wado//String");  // TypeId(25)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(25)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(26)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(26)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(27)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(27)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(28)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(28)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(29)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(30)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(29)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -92,16 +90,11 @@ global global:core:prelude/slice.wado::$const_obj_3: ref Array<u8> = array.new_f
 global global:core:prelude/slice.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(10);
 global global:core:prelude/slice.wado::$const_obj_5: ref Array<u8> = array.new_fixed<u8>(67, 111, 110, 116, 114, 97, 99, 116, 32, 111, 102, 32, 83, 108, 105, 99, 101, 58, 58, 105, 110, 100, 101, 120, 95, 118, 97, 108, 117, 101, 32, 102, 97, 105, 108, 101, 100, 32, 97, 116, 32);
 
-fn "slice_negative_index_panics.wado/run"() with Stdout {
+fn "slice_negative_index_panics.wado/$cm_export__run"() {
     let $contract_arg_2_16: ref "core:prelude/slice.wado//Slice<i32>";
     $contract_arg_2_16 = black_box(struct.new "core:prelude/slice.wado//Slice<i32>" { repr: global:slice_negative_index_panics.wado::$const_obj_1, start: 2, end: 4 });
     "core:prelude/slice.wado/core:prelude/slice.wado/Slice<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(-1, $contract_arg_2_16.end - $contract_arg_2_16.start, global:slice_negative_index_panics.wado::$const_obj_0);
     unreachable;
-}
-
-fn "slice_negative_index_panics.wado/$cm_export__run"() {
-    "slice_negative_index_panics.wado/run"();
-    "wasi/task-return"(0);
 }
 
 fn "core:prelude/numeric.wado/count_digits_u64"(val) {
@@ -382,7 +375,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sro
     let q: u64;
     let tens: i32;
     let x: i64;
-    let start_152: i32;
+    let start_149: i32;
     is_negative_2 = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
     if is_negative_2 {
@@ -390,22 +383,22 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sro
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, is_negative_2);
         }
-        start_152 = f.used;
+        start_149 = f.used;
         f.used = is_negative_2;
-        builtin::array_set_u8(f.repr, start_152, 45);
+        builtin::array_set_u8(f.repr, start_149, 45);
     } else {
     }
     if @unlikely(local.tee is_negative_2(f.used + self) > builtin::array_len(f.repr)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(f, is_negative_2);
     }
-    start_152 = f.used;
+    start_149 = f.used;
     f.used = is_negative_2;
     arr = f.repr;
-    self = start_152 + self;
+    self = start_149 + self;
     b47: block {
         l48: loop {
-            break_if b47 (self - start_152) < 2;
+            break_if b47 (self - start_149) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_2(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, self - 1, (48 + is_negative_2) - (tens * 10));
@@ -415,8 +408,8 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]$specialized0$sro
             continue l48;
         };
     };
-    if self > start_152 {
-        builtin::array_set_u8(arr, start_152, 48 + builtin::i32_wrap_i64(x %u 10_i64));
+    if self > start_149 {
+        builtin::array_set_u8(arr, start_149, 48 + builtin::i32_wrap_i64(x %u 10_i64));
     }
 }
 

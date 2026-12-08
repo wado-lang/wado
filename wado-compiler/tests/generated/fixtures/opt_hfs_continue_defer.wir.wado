@@ -224,8 +224,9 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-global global:opt_hfs_continue_defer.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(32, 48, 32, 49, 65, 32);
+global global:opt_hfs_continue_defer.wado::$const_obj_0: ref "core:prelude/list.wado//List<u8>" = struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_fixed<u8>(32, 48, 32, 49, 65, 32), used: 6 };
+global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:opt_hfs_continue_defer.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(32, 48, 32, 49, 65, 32);
 
 fn "opt_hfs_continue_defer.wado/$template_segment$opt_hfs_continue_defer.wado/$tmpl$f86a99973c5f619d"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, $mv$v$s2, $mv$v$r2, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -258,7 +259,7 @@ fn "opt_hfs_continue_defer.wado/$hole_fmt$opt_hfs_continue_defer.wado/$tmpl$f86a
 fn "opt_hfs_continue_defer.wado/$cm_export__run"() {
     let c: ref "opt_hfs_continue_defer.wado//Cursor";
     let seen: i32;
-    if @unlikely(local.tee seen("opt_hfs_continue_defer.wado/opt_hfs_continue_defer.wado/Cursor::skip_run$specialized0"(local.tee c(struct.new "opt_hfs_continue_defer.wado//Cursor" { data: struct.new "core:prelude/list.wado//List<u8>" { repr: array.new_data<u8>(" 0 1A "), used: 6 }, pos: 0 }))) != 2) {
+    if @unlikely(local.tee seen("opt_hfs_continue_defer.wado/opt_hfs_continue_defer.wado/Cursor::skip_run$specialized0"(local.tee c(struct.new "opt_hfs_continue_defer.wado//Cursor" { data: global:opt_hfs_continue_defer.wado::$const_obj_0, pos: 0 }))) != 2) {
         cold_path;
         "opt_hfs_continue_defer.wado/run$cold1"(seen);
         unreachable;
@@ -1066,7 +1067,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_0, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_1, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
@@ -1100,7 +1101,7 @@ fn "opt_hfs_continue_defer.wado/opt_hfs_continue_defer.wado/Cursor::skip_run$spe
                 "opt_hfs_continue_defer.wado/opt_hfs_continue_defer.wado/Cursor::skip_run$cold0$sroa[self.pos]"($hfs_pos_20, 6);
                 unreachable;
             }
-            if local.tee b(builtin::array_get_value<u8>(global:opt_hfs_continue_defer.wado::$const_obj_1, $hfs_pos_20)) > 64 {
+            if local.tee b(builtin::array_get_value<u8>(global:opt_hfs_continue_defer.wado::$const_obj_2, $hfs_pos_20)) > 64 {
                 self.pos = $hfs_pos_20;
                 break b122;
             }

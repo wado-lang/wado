@@ -552,9 +552,7 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//resource_result_unwrap_extract.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(ref null "core:prelude//$Resource", ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(165)
 
-type "functype//resource_result_unwrap_extract.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(166)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(167)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(166)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -636,10 +634,6 @@ fn "resource_result_unwrap_extract.wado/$cm_binding__wasi:http/types@0.3.0#[stat
 }
 
 fn "resource_result_unwrap_extract.wado/$cm_export__handle"($p_0) {
-    "resource_result_unwrap_extract.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "resource_result_unwrap_extract.wado/$cm_task_entry__handle"(request) with Response {
     let $cm_pair_184: i64;
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
     let self: ref null "core:prelude/option.wado//Result<wasi:http/types.wado/Fields,wasi:http/types.wado/HeaderError>";
@@ -690,10 +684,10 @@ fn "resource_result_unwrap_extract.wado/$cm_task_entry__handle"(request) with Re
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($cm_handle_2);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

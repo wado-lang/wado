@@ -93,6 +93,8 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 
+global global:array_bounds_widen_user_panic.wado::$const_obj_0: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 };
+
 fn "array_bounds_widen_user_panic.wado/guarded$dae[return]"(xs, i) with Stdout {
     let $av_4: i32;
     $av_4 = xs.used;
@@ -116,7 +118,7 @@ fn "array_bounds_widen_user_panic.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-
 }
 
 fn "array_bounds_widen_user_panic.wado/$cm_export__run"() {
-    "array_bounds_widen_user_panic.wado/guarded$dae[return]"(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(1, 2, 3), used: 3 }), black_box(2));
+    "array_bounds_widen_user_panic.wado/guarded$dae[return]"(black_box(global:array_bounds_widen_user_panic.wado::$const_obj_0), black_box(2));
     "wasi/task-return"(0);
 }
 

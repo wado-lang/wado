@@ -81,6 +81,7 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global mut global:spec_effects_default_impl.wado::$effect_spec_effects_default_impl.wado/Log: ref null "spec_effects_default_impl.wado//$Dispatch_spec_effects_default_impl.wado/Log" = ref.null none;
+global global:spec_effects_default_impl.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 32, 104, 97, 110, 100, 108, 101, 114, 32, 105, 110, 115, 116, 97, 108, 108, 101, 100, 32, 102, 111, 114, 32, 96, 76, 111, 103, 58, 58, 108, 101, 118, 101, 108, 96), used: 37 };
 
 fn "spec_effects_default_impl.wado/$cm_export__$test_0_a_default_answers_with_no_handler_installed"() {
     let message_0: ref "core:prelude/string.wado//String";
@@ -108,13 +109,14 @@ fn "spec_effects_default_impl.wado/$cm_export__$test_trap_1_an_operation_without
         if @likely(ref.is_null(local.tee $local_0(global:spec_effects_default_impl.wado::$effect_spec_effects_default_impl.wado/Log)) == 0) {
             global:spec_effects_default_impl.wado::$effect_spec_effects_default_impl.wado/Log = local.tee $local_1(ref.as_non_null($local_0)).outer;
             $local_2 = block -> i32 {
-                let $indirect_call_3: ref null "canonical//CanonicalClosure_1";
-                call_ref "functype/$canonical_closure_fn_1"($indirect_call_3.func, local.tee $indirect_call_3($local_1.op_level).env);
+                let $indirect_call_2: ref null "canonical//CanonicalClosure_1";
+                call_ref "functype/$canonical_closure_fn_1"($indirect_call_2.func, local.tee $indirect_call_2($local_1.op_level).env);
             };
             global:spec_effects_default_impl.wado::$effect_spec_effects_default_impl.wado/Log = $local_0;
             break $inline__effect_dispatch__spec_effects_default_impl_wado_Log__level_2: $local_2;
         } else {
-            "core:rt/panic"(array.new_data<u8>("no handler installed for `Log::level`"), 37);
+            let $mv_arg_1: ref "core:prelude/string.wado//String";
+            "core:rt/panic"(local.tee $mv_arg_1(global:spec_effects_default_impl.wado::$const_obj_0).repr, $mv_arg_1.used);
             unreachable;
         }
         unreachable;

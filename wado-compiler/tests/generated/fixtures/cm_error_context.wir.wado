@@ -282,8 +282,6 @@ type "functype//cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[constr
 
 type "functype//cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(61)
 
-type "functype//cm_error_context.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(62)
-
 import fn wasi/error-context-new from "wasi/error-context-new";
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:http/types@0.3.0#[constructor]fields from "wasi/$wasi:http/types@0.3.0#[constructor]fields";
@@ -336,53 +334,49 @@ fn "cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.ne
 }
 
 fn "cm_error_context.wado/$cm_export__handle"($p_0) {
-    "cm_error_context.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "cm_error_context.wado/$cm_task_entry__handle"(request) with ErrorContext, Response {
     let response: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
     let packed: i64;
-    let len_188: i32;
+    let len_189: i32;
     let handle: i32;
-    let ptr_194: i32;
-    ptr_194 = "mem/realloc"(0, 0, 1, 18);
-    "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(global:cm_error_context.wado::$const_obj_1, ptr_194);
-    ptr_194 = builtin::i32_wrap_i64(local.tee packed(builtin::i64_extend_i32_u(ptr_194) | 77309411328_i64));
-    len_188 = builtin::i32_wrap_i64(packed >> 32_i64);
-    handle = "wasi/error-context-new"(ptr_194, len_188);
-    drop("mem/realloc"(ptr_194, len_188, 1, 0));
-    ptr_194 = handle;
+    let ptr_195: i32;
+    ptr_195 = "mem/realloc"(0, 0, 1, 18);
+    "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(global:cm_error_context.wado::$const_obj_1, ptr_195);
+    ptr_195 = builtin::i32_wrap_i64(local.tee packed(builtin::i64_extend_i32_u(ptr_195) | 77309411328_i64));
+    len_189 = builtin::i32_wrap_i64(packed >> 32_i64);
+    handle = "wasi/error-context-new"(ptr_195, len_189);
+    drop("mem/realloc"(ptr_195, len_189, 1, 0));
+    ptr_195 = handle;
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/error-context-drop"(ptr_194);
+        "wasi/error-context-drop"(ptr_195);
     }
-    ptr_194 = builtin::i32_wrap_i64(local.tee packed("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
-    len_188 = builtin::i32_wrap_i64(packed >> 32_i64);
-    response = local.tee $pattern_temp_1("cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, ptr_194)).0;
+    ptr_195 = builtin::i32_wrap_i64(local.tee packed("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
+    len_189 = builtin::i32_wrap_i64(packed >> 32_i64);
+    response = local.tee $pattern_temp_1("cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("cm_error_context.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, ptr_195)).0;
     _tx_future = $pattern_temp_1.1;
     if @unlikely(ref.is_null(local.tee response(ref.cast "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some"(struct.new "core:prelude/option.wado//Option<wasi:http/types.wado/Response>::Some" { discriminant: 1, payload_0: response }).payload_0).backing) == 0) {
         unreachable;
     }
-    ptr_194 = response.value;
-    "wasi/task-return:handle"(0, ptr_194, 0, 0_i64, 0, 0, 0, 0);
+    ptr_195 = response.value;
+    "wasi/task-return:handle"(0, ptr_195, 0, 0_i64, 0, 0, 0, 0);
     drop("cm_error_context.wado/$cm_future_write_core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
-    }; len_188, global:cm_error_context.wado::$const_obj_0));
+    }; len_189, global:cm_error_context.wado::$const_obj_0));
     if ref.is_null(_tx_future) == 0 {
         if ref.is_null(_tx_future.backing) == 0 {
         } else {
-            ptr_194 = _tx_future.value;
+            ptr_195 = _tx_future.value;
             _tx_future.value = 0;
             _tx_future.backing = ref.null eq;
-            "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"(ptr_194);
+            "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"(ptr_195);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

@@ -42,33 +42,31 @@ type "functype//dead_result_keeps_callee_heap_writes.wado/shorten$dae[return]" =
 
 type "functype//dead_result_keeps_callee_heap_writes.wado/poke$dae[return]" = fn(ref Array<i32>);  // TypeId(15)
 
-type "functype//dead_result_keeps_callee_heap_writes.wado/run" = fn();  // TypeId(16)
+type "functype//dead_result_keeps_callee_heap_writes.wado/$cm_export__run" = fn();  // TypeId(16)
 
-type "functype//dead_result_keeps_callee_heap_writes.wado/$cm_export__run" = fn();  // TypeId(17)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(17)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(18)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(18)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(19)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(19)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(20)
+type "functype//core:rt/unreachable" = fn();  // TypeId(20)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(21)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(21)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(22)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(24)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(24)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(25)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(25)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(26)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(26)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(27)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(27)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(28)
-
-type "functype//dead_result_keeps_callee_heap_writes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(29)
+type "functype//dead_result_keeps_callee_heap_writes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -104,12 +102,18 @@ fn "dead_result_keeps_callee_heap_writes.wado/poke$dae[return]"(a) {
     return;
 }
 
-fn "dead_result_keeps_callee_heap_writes.wado/run"() with Stdout {
+fn "dead_result_keeps_callee_heap_writes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "dead_result_keeps_callee_heap_writes.wado/$cm_export__run"() {
     let c: ref "dead_result_keeps_callee_heap_writes.wado//Cell";
     let l: ref "core:prelude/list.wado//List<i32>";
     let a: ref Array<i32>;
     let $hole_0_0: i32;
-    let self_23: i32;
+    let self_14: i32;
     let is_negative_124: bool;
     let x_128: i64;
     let start_433: i32;
@@ -124,7 +128,7 @@ fn "dead_result_keeps_callee_heap_writes.wado/run"() with Stdout {
         l.used = 0;
     }
     $hole_0_0 = c.v;
-    self_23 = l.used;
+    self_14 = l.used;
     $sroa_t_h2_926 = builtin::array_get_value<i32>(a, 0);
     $sroa_out_repr_869 = builtin::array_new<u8>(50);
     $sroa_out_used_870 = 0;
@@ -154,8 +158,8 @@ fn "dead_result_keeps_callee_heap_writes.wado/run"() with Stdout {
     is_negative_124 = $sroa_out_used_870;
     $sroa_out_used_870 = $hole_0_0;
     builtin::array_copy<u8>($sroa_out_repr_869, is_negative_124, global:dead_result_keeps_callee_heap_writes.wado::$const_obj_0, 0, 1);
-    $hole_0_0 = self_23 < 0;
-    self_23 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_128(x_128 = builtin::i64_extend_i32_s(self_23); select i64(x_128 < 0_i64, 0_i64 - x_128, x_128)));
+    $hole_0_0 = self_14 < 0;
+    self_14 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_128(x_128 = builtin::i64_extend_i32_s(self_14); select i64(x_128 < 0_i64, 0_i64 - x_128, x_128)));
     if $hole_0_0 {
         if @unlikely(local.tee $hole_0_0($sroa_out_used_870 + 1) > builtin::array_len($sroa_out_repr_869)) {
             cold_path;
@@ -167,24 +171,24 @@ fn "dead_result_keeps_callee_heap_writes.wado/run"() with Stdout {
         builtin::array_set_u8($sroa_out_repr_869, is_negative_124, 45);
     } else {
     }
-    if @unlikely(local.tee $hole_0_0($sroa_out_used_870 + self_23) > builtin::array_len($sroa_out_repr_869)) {
+    if @unlikely(local.tee $hole_0_0($sroa_out_used_870 + self_14) > builtin::array_len($sroa_out_repr_869)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_872(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_869, used: $sroa_out_used_870 }), $hole_0_0);
         $sroa_out_repr_869 = $sroa_write_back_872.repr;
     }
     is_negative_124 = $sroa_out_used_870;
     $sroa_out_used_870 = $hole_0_0;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_869, is_negative_124, x_128, self_23);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_869, is_negative_124, x_128, self_14);
     if @unlikely(local.tee $hole_0_0($sroa_out_used_870 + 1) > builtin::array_len($sroa_out_repr_869)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_872(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_869, used: $sroa_out_used_870 }), $hole_0_0);
         $sroa_out_repr_869 = $sroa_write_back_872.repr;
     }
-    self_23 = $sroa_out_used_870;
+    self_14 = $sroa_out_used_870;
     $sroa_out_used_870 = $hole_0_0;
-    builtin::array_copy<u8>($sroa_out_repr_869, self_23, global:dead_result_keeps_callee_heap_writes.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_869, self_14, global:dead_result_keeps_callee_heap_writes.wado::$const_obj_0, 0, 1);
     $hole_0_0 = $sroa_t_h2_926 < 0;
-    self_23 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_128(x_128 = builtin::i64_extend_i32_s($sroa_t_h2_926); select i64(x_128 < 0_i64, 0_i64 - x_128, x_128)));
+    self_14 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_128(x_128 = builtin::i64_extend_i32_s($sroa_t_h2_926); select i64(x_128 < 0_i64, 0_i64 - x_128, x_128)));
     if $hole_0_0 {
         if @unlikely(local.tee $hole_0_0($sroa_out_used_870 + 1) > builtin::array_len($sroa_out_repr_869)) {
             cold_path;
@@ -196,20 +200,20 @@ fn "dead_result_keeps_callee_heap_writes.wado/run"() with Stdout {
         builtin::array_set_u8($sroa_out_repr_869, $sroa_t_h2_926, 45);
     } else {
     }
-    if @unlikely(local.tee $hole_0_0($sroa_out_used_870 + self_23) > builtin::array_len($sroa_out_repr_869)) {
+    if @unlikely(local.tee $hole_0_0($sroa_out_used_870 + self_14) > builtin::array_len($sroa_out_repr_869)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_872(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_869, used: $sroa_out_used_870 }), $hole_0_0);
         $sroa_out_repr_869 = $sroa_write_back_872.repr;
     }
     $sroa_t_h2_926 = $sroa_out_used_870;
     $sroa_out_used_870 = $hole_0_0;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_869, $sroa_t_h2_926, x_128, self_23);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_869, $sroa_t_h2_926, x_128, self_14);
     $inline_core_prelude_string_wado_String__format_dead_result_keeps_callee_heap_writes_wado__tmpl_b31438d91a1e3c14__i32_i32_i32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_113: block {
         break $inline_core_prelude_string_wado_String__format_dead_result_keeps_callee_heap_writes_wado__tmpl_b31438d91a1e3c14__i32_i32_i32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_113;
     };
     $sroa_write_back_872 = struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_869, used: $sroa_out_used_870 };
     $hole_0_0 = builtin::i32_wrap_i64(local.tee x_128("wasi/stream-new"()));
-    self_23 = builtin::i32_wrap_i64(x_128 >> 32_i64);
+    self_14 = builtin::i32_wrap_i64(x_128 >> 32_i64);
     $hole_0_0 = "dead_result_keeps_callee_heap_writes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($hole_0_0);
     builtin::array_copy<u8>(local.tee $sroa_out_repr_869(builtin::array_new<u8>($sroa_out_used_870 + 1)), 0, $sroa_write_back_872.repr, 0, $sroa_out_used_870);
     builtin::array_set_u8($sroa_out_repr_869, $sroa_out_used_870, 10);
@@ -218,26 +222,16 @@ fn "dead_result_keeps_callee_heap_writes.wado/run"() with Stdout {
             unreachable;
         }
         $sroa_t_h2_926 = $sroa_out_used_870 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(self_23, $sroa_out_repr_869, $sroa_t_h2_926);
+        "core:rt/cm_stream_write_raw_all_u8"(self_14, $sroa_out_repr_869, $sroa_t_h2_926);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"(self_23);
+        "wasi/stream-drop-writable"(self_14);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($hole_0_0);
     }
-}
-
-fn "dead_result_keeps_callee_heap_writes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "dead_result_keeps_callee_heap_writes.wado/$cm_export__run"() {
-    "dead_result_keeps_callee_heap_writes.wado/run"();
     "wasi/task-return"(0);
 }
 

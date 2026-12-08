@@ -760,9 +760,7 @@ type "functype//http_client_send_proxy.wado/$cm_binding__wasi:http/types@0.3.0#[
 
 type "functype//http_client_send_proxy.wado/$cm_binding__wasi:http/types@0.3.0#[static]request.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32, ref null "core:prelude/option.wado//Option<wasi:http/types.wado/RequestOptions>") -> ref null "tuple//[wasi:http/types.wado/Request, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(218)
 
-type "functype//http_client_send_proxy.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(219)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(220)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(219)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -1307,16 +1305,6 @@ fn "http_client_send_proxy.wado/$cm_lift__wasi:http/client@0.3.0#send"($outptr) 
 }
 
 fn "http_client_send_proxy.wado/$cm_export__handle"($p_0) {
-    $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:http_client_send_proxy.wado::$modules_initialized);
-        cold_path;
-        "core:prelude/async.wado/$initialize_module"();
-        global:http_client_send_proxy.wado::$modules_initialized = 1;
-    };
-    "http_client_send_proxy.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "http_client_send_proxy.wado/$cm_task_entry__handle"(request) with Client {
     let $load_4: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>>";
     let headers: i32;
     let out_req: ref null "core:prelude//$Resource";
@@ -1329,6 +1317,12 @@ fn "http_client_send_proxy.wado/$cm_task_entry__handle"(request) with Client {
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Request, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
     let $sroa_$pattern_temp_0_0_196: i32;
     let $sroa_$pattern_temp_0_1_197: i32;
+    $inline__initialize_modules_0: block {
+        break_if $inline__initialize_modules_0 @likely(global:http_client_send_proxy.wado::$modules_initialized);
+        cold_path;
+        "core:prelude/async.wado/$initialize_module"();
+        global:http_client_send_proxy.wado::$modules_initialized = 1;
+    };
     headers = "http_client_send_proxy.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"();
     $sroa_$pattern_temp_0_0_196 = builtin::i32_wrap_i64(local.tee $cm_pair_193("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
     $sroa_$pattern_temp_0_1_197 = builtin::i32_wrap_i64($cm_pair_193 >> 32_i64);
@@ -1426,10 +1420,10 @@ status: "), used: 34 }, s2: struct.new "core:prelude/string.wado//String" { repr
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"(headers);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

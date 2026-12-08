@@ -362,10 +362,12 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:contract_clause.wado::$const_obj_10: ref Array<u8> = array.new_fixed<u8>(10, 105, 116, 101, 109, 115, 46, 108, 101, 110, 40, 41, 58, 32);
-global global:contract_clause.wado::$const_obj_11: ref Array<u8> = array.new_fixed<u8>(10, 99, 111, 110, 100, 105, 116, 105, 111, 110, 58, 32, 115, 101, 108, 102, 46, 101, 110, 100, 32, 60, 61, 32, 105, 116, 101, 109, 115, 46, 108, 101, 110, 40, 41, 10, 115, 101, 108, 102, 46, 101, 110, 100, 58, 32);
-global global:contract_clause.wado::$const_obj_12: ref Array<u8> = array.new_fixed<u8>(10);
-global global:contract_clause.wado::$const_obj_13: ref Array<u8> = array.new_fixed<u8>(67, 111, 110, 116, 114, 97, 99, 116, 32, 111, 102, 32, 87, 105, 110, 100, 111, 119, 58, 58, 97, 116, 32, 102, 97, 105, 108, 101, 100, 32, 97, 116, 32);
+global global:contract_clause.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(99, 111, 110, 116, 114, 97, 99, 116, 95, 99, 108, 97, 117, 115, 101, 46, 119, 97, 100, 111, 58, 52, 55), used: 23 };
+global global:contract_clause.wado::$const_obj_1: ref Array<i32> = array.new_fixed<i32>(1, 2, 3);
+global global:contract_clause.wado::$const_obj_13: ref Array<u8> = array.new_fixed<u8>(10, 105, 116, 101, 109, 115, 46, 108, 101, 110, 40, 41, 58, 32);
+global global:contract_clause.wado::$const_obj_14: ref Array<u8> = array.new_fixed<u8>(10, 99, 111, 110, 100, 105, 116, 105, 111, 110, 58, 32, 115, 101, 108, 102, 46, 101, 110, 100, 32, 60, 61, 32, 105, 116, 101, 109, 115, 46, 108, 101, 110, 40, 41, 10, 115, 101, 108, 102, 46, 101, 110, 100, 58, 32);
+global global:contract_clause.wado::$const_obj_15: ref Array<u8> = array.new_fixed<u8>(10);
+global global:contract_clause.wado::$const_obj_16: ref Array<u8> = array.new_fixed<u8>(67, 111, 110, 116, 114, 97, 99, 116, 32, 111, 102, 32, 87, 105, 110, 100, 111, 119, 58, 58, 97, 116, 32, 102, 97, 105, 108, 101, 100, 32, 97, 116, 32);
 
 fn "contract_clause.wado/$template_segment$contract_clause.wado/$tmpl$afdf3efc359fee73"(v, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -460,21 +462,19 @@ fn "contract_clause.wado/$cm_export__$test_trap_4_a_method_s_second_clause"() {
         "contract_clause.wado/contract_clause.wado/Window::at<i32>$contract_report0"(0, $contract_arg_0, 4, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("contract_clause.wado:47"), used: 23 });
         unreachable;
     }
-    "contract_clause.wado/contract_clause.wado/Window::at<i32>$contract_report1"(4, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("contract_clause.wado:47"), used: 23 });
+    "contract_clause.wado/contract_clause.wado/Window::at<i32>$contract_report1"(4, 3, global:contract_clause.wado::$const_obj_0);
     unreachable;
 }
 
 fn "contract_clause.wado/$cm_export__$test_trap_5_a_marked_generic_method_outside_the_contract"() {
     let $contract_arg_0: i32;
-    let $sroa_items_repr_38: ref Array<i32>;
-    $sroa_items_repr_38 = array.new_fixed<i32>(1, 2, 3);
     $contract_arg_0 = black_box(0);
     if @unlikely(((1 <= $contract_arg_0) & ($contract_arg_0 < 3)) == 0) {
         cold_path;
         "contract_clause.wado/contract_clause.wado/Window::at<i32>$contract_report0"(1, $contract_arg_0, 3, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("contract_clause.wado:54"), used: 23 });
         unreachable;
     }
-    drop(builtin::array_get_value<i32>($sroa_items_repr_38, $contract_arg_0));
+    drop(builtin::array_get_value<i32>(global:contract_clause.wado::$const_obj_1, $contract_arg_0));
     "wasi/task-return"(0);
 }
 
@@ -508,7 +508,7 @@ fn "contract_clause.wado/contract_clause.wado/Window::at<i32>$contract_report1"(
     let new_used_418: i32;
     let start_419: i32;
     local.tee out_6(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(142), used: 0 }).used = 33;
-    builtin::array_copy<u8>(out_6.repr, 0, global:contract_clause.wado::$const_obj_13, 0, 33);
+    builtin::array_copy<u8>(out_6.repr, 0, global:contract_clause.wado::$const_obj_16, 0, 33);
     $inline_core_prelude_string_wado_String__format_contract_clause_wado__tmpl_59e16269228f9c88__core_prelude_string_wado_String_i32_i32___specialized0_specialized0_0__$inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__specialized0_sroa_f_buf__0: block {
         $inline_core_prelude_string_wado_String__format_contract_clause_wado__tmpl_59e16269228f9c88__core_prelude_string_wado_String_i32_i32___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__1: block {
             $inline_core_prelude_string_wado_String__format_contract_clause_wado__tmpl_59e16269228f9c88__core_prelude_string_wado_String_i32_i32___specialized0_specialized0_0__$inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__1__$inline_core_prelude_string_wado_String__internal_push_string_0: block {
@@ -531,7 +531,7 @@ fn "contract_clause.wado/contract_clause.wado/Window::at<i32>$contract_report1"(
     }
     new_used_418 = out_6.used;
     out_6.used = n_414;
-    builtin::array_copy<u8>(out_6.repr, new_used_418, global:contract_clause.wado::$const_obj_11, 0, 46);
+    builtin::array_copy<u8>(out_6.repr, new_used_418, global:contract_clause.wado::$const_obj_14, 0, 46);
     n_414 = $v_7 < 0;
     $v_7 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_169(x_169 = builtin::i64_extend_i32_s($v_7); select i64(x_169 < 0_i64, 0_i64 - x_169, x_169)));
     n_414 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$specialized0$sroa[self.buf]$dae[alt_prefix]"(out_6, n_414, $v_7);
@@ -542,7 +542,7 @@ fn "contract_clause.wado/contract_clause.wado/Window::at<i32>$contract_report1"(
     }
     n_414 = out_6.used;
     out_6.used = $v_7;
-    builtin::array_copy<u8>(out_6.repr, n_414, global:contract_clause.wado::$const_obj_10, 0, 14);
+    builtin::array_copy<u8>(out_6.repr, n_414, global:contract_clause.wado::$const_obj_13, 0, 14);
     $v_7 = $v_8 < 0;
     $v_8 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_169(x_169 = builtin::i64_extend_i32_s($v_8); select i64(x_169 < 0_i64, 0_i64 - x_169, x_169)));
     $v_7 = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>$specialized0$specialized0$sroa[self.buf]$dae[alt_prefix]"(out_6, $v_7, $v_8);
@@ -553,7 +553,7 @@ fn "contract_clause.wado/contract_clause.wado/Window::at<i32>$contract_report1"(
     }
     $v_8 = out_6.used;
     out_6.used = $v_7;
-    builtin::array_copy<u8>(local.tee $load_12(out_6.repr), $v_8, global:contract_clause.wado::$const_obj_12, 0, 1);
+    builtin::array_copy<u8>(local.tee $load_12(out_6.repr), $v_8, global:contract_clause.wado::$const_obj_15, 0, 1);
     "core:rt/panic"($load_12, $v_7);
     unreachable;
 }

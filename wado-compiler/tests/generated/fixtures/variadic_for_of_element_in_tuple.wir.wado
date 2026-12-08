@@ -69,9 +69,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:variadic_for_of_element_in_tuple.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(41);
-global global:variadic_for_of_element_in_tuple.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(44);
-global global:variadic_for_of_element_in_tuple.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(40);
+global mut global:variadic_for_of_element_in_tuple.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
+global global:variadic_for_of_element_in_tuple.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(41);
+global global:variadic_for_of_element_in_tuple.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(44);
+global global:variadic_for_of_element_in_tuple.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(40);
 
 fn "variadic_for_of_element_in_tuple.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -81,23 +82,25 @@ fn "variadic_for_of_element_in_tuple.wado/$cm_binding__wasi:cli/stdout@0.3.0#wri
 
 fn "variadic_for_of_element_in_tuple.wado/$cm_export__run"() {
     let $cm_pair_7: i64;
-    let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
-    let new_repr: ref Array<u8>;
-    let $mv$message_0$repr: ref Array<u8>;
-    let $mv$message_0$used: i32;
-    multivalue_bind [$mv$message_0$repr, $mv$message_0$used] = "variadic_for_of_element_in_tuple.wado/[i32,core:prelude/string.wado/String]^variadic_for_of_element_in_tuple.wado/Paired::paired"(struct.new "tuple//[i32, core:prelude/string.wado/String]" { 0: 1, 1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 } });
-    $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    let self_29: i32;
+    if ref.is_null(global:variadic_for_of_element_in_tuple.wado::$const_obj_0) {
+        let $mv_repr_1: ref Array<u8>;
+        let $mv_used_2: i32;
+        multivalue_bind [$mv_repr_1, $mv_used_2] = "variadic_for_of_element_in_tuple.wado/[i32,core:prelude/string.wado/String]^variadic_for_of_element_in_tuple.wado/Paired::paired"(struct.new "tuple//[i32, core:prelude/string.wado/String]" { 0: 1, 1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 } });
+        global:variadic_for_of_element_in_tuple.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: $mv_repr_1, used: $mv_used_2 };
+    }
+    $mv_used_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_13 = "variadic_for_of_element_in_tuple.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message_0$used + 1)), 0, $mv$message_0$repr, 0, $mv$message_0$used);
-    builtin::array_set_u8(new_repr, $mv$message_0$used, 10);
+    $mv_used_2 = "variadic_for_of_element_in_tuple.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($mv_used_2);
+    builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(local.tee self_29(global:variadic_for_of_element_in_tuple.wado::$const_obj_0.used) + 1)), 0, global:variadic_for_of_element_in_tuple.wado::$const_obj_0.repr, 0, self_29);
+    builtin::array_set_u8($mv_repr_1, self_29, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $mv$message_0$used = $mv$message_0$used + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, $mv$message_0$used);
+        self_29 = self_29 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, $mv_repr_1, self_29);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -105,7 +108,7 @@ fn "variadic_for_of_element_in_tuple.wado/$cm_export__run"() {
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($mv_used_2);
     }
     "wasi/task-return"(0);
 }
@@ -115,16 +118,16 @@ fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_coun
     let pair: i32;
     let tens: i32;
     digit_count = offset + digit_count;
-    b5: block {
-        l6: loop {
-            break_if b5 (digit_count - offset) < 2;
+    b6: block {
+        l7: loop {
+            break_if b6 (digit_count - offset) < 2;
             q = val /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(val - (q * 100_i64))) / 10;
             builtin::array_set_u8(arr, digit_count - 1, (48 + pair) - (tens * 10));
             builtin::array_set_u8(arr, digit_count - 2, 48 + tens);
             digit_count = digit_count - 2;
             val = q;
-            continue l6;
+            continue l7;
         };
     };
     if digit_count > offset {
@@ -140,14 +143,14 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
     let $licm_arith_9: i32;
     i = 0;
     $licm_arith_9 = len - 16;
-    b8: block {
-        l9: loop {
-            break_if b8 i > $licm_arith_9;
+    b9: block {
+        l10: loop {
+            break_if b9 i > $licm_arith_9;
             at_5 = src_start + i;
             v = i8x16.replace_lane(15, i8x16.replace_lane(14, i8x16.replace_lane(13, i8x16.replace_lane(12, i8x16.replace_lane(11, i8x16.replace_lane(10, i8x16.replace_lane(9, i8x16.replace_lane(8, i8x16.replace_lane(7, i8x16.replace_lane(6, i8x16.replace_lane(5, i8x16.replace_lane(4, i8x16.replace_lane(3, i8x16.replace_lane(2, i8x16.replace_lane(1, i8x16.splat(builtin::array_get_value_u8(arr, at_5)), builtin::array_get_value_u8(arr, at_5 + 1)), builtin::array_get_value_u8(arr, at_5 + 2)), builtin::array_get_value_u8(arr, at_5 + 3)), builtin::array_get_value_u8(arr, at_5 + 4)), builtin::array_get_value_u8(arr, at_5 + 5)), builtin::array_get_value_u8(arr, at_5 + 6)), builtin::array_get_value_u8(arr, at_5 + 7)), builtin::array_get_value_u8(arr, at_5 + 8)), builtin::array_get_value_u8(arr, at_5 + 9)), builtin::array_get_value_u8(arr, at_5 + 10)), builtin::array_get_value_u8(arr, at_5 + 11)), builtin::array_get_value_u8(arr, at_5 + 12)), builtin::array_get_value_u8(arr, at_5 + 13)), builtin::array_get_value_u8(arr, at_5 + 14)), builtin::array_get_value_u8(arr, at_5 + 15));
             builtin::store_v128(ptr + i, v);
             i = i + 16;
-            continue l9;
+            continue l10;
         };
     };
     if i <= (len - 8) {
@@ -156,9 +159,9 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
         builtin::store_i64(ptr + i, w);
         i = i + 8;
     }
-    b11: block {
-        l12: loop {
-            break_if b11 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
+    b12: block {
+        l13: loop {
+            break_if b12 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s(len);
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
@@ -167,15 +170,15 @@ fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {
             i = i + 1;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
-            continue l12;
+            continue l13;
         };
     };
-    b13: block {
-        l14: loop {
-            break_if b13 i >= len;
+    b14: block {
+        l15: loop {
+            break_if b14 i >= len;
             builtin::store_u8(ptr + i, builtin::array_get_value_u8(arr, src_start + i));
             i = i + 1;
-            continue l14;
+            continue l15;
         };
     };
 }
@@ -197,7 +200,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
     ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, $mv$data$end); "core:rt/gc_array_to_memory"($mv$data$repr, 0, ptr_13, $mv$data$end); builtin::i64_extend_i32_u(ptr_13) | (builtin::i64_extend_i32_s($mv$data$end) << 32_i64));
     taken = 0;
     block {
-        l17: loop {
+        l18: loop {
             count_19 = local.tee ptr_18($inline_cm_stream_write_once_4: block -> i32 {
                 ptr_18 = ptr_13 + taken;
                 count_19 = $mv$data$end - taken;
@@ -229,7 +232,7 @@ fn "core:rt/cm_stream_write_raw_all_u8"(handle, $mv$data$repr, $mv$data$end) {
                 drop("mem/realloc"(ptr_13, $mv$data$end, 1, 0));
                 return ptr_18;
             }
-            continue l17;
+            continue l18;
         };
     };
 }
@@ -265,7 +268,7 @@ fn "variadic_for_of_element_in_tuple.wado/[i32,core:prelude/string.wado/String]^
     v_5 = self.0;
     $sroa_out_repr_1538 = builtin::array_new<u8>(35);
     $sroa_out_used_1539 = 1;
-    builtin::array_copy<u8>($sroa_out_repr_1538, 0, global:variadic_for_of_element_in_tuple.wado::$const_obj_2, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_1538, 0, global:variadic_for_of_element_in_tuple.wado::$const_obj_3, 0, 1);
     is_negative_62 = v_5 < 0;
     x_66 = builtin::i64_extend_i32_s(v_5);
     x_66 = select i64(x_66 < 0_i64, 0_i64 - x_66, x_66);
@@ -349,7 +352,7 @@ fn "variadic_for_of_element_in_tuple.wado/[i32,core:prelude/string.wado/String]^
     }
     is_negative_62 = $sroa_out_used_1539;
     $sroa_out_used_1539 = v_5;
-    builtin::array_copy<u8>($sroa_out_repr_1538, is_negative_62, global:variadic_for_of_element_in_tuple.wado::$const_obj_1, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_1538, is_negative_62, global:variadic_for_of_element_in_tuple.wado::$const_obj_2, 0, 1);
     if @unlikely(local.tee v_5($sroa_out_used_1539 + 1) > builtin::array_len($sroa_out_repr_1538)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_1542(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_1538, used: $sroa_out_used_1539 }), v_5);
@@ -365,7 +368,7 @@ fn "variadic_for_of_element_in_tuple.wado/[i32,core:prelude/string.wado/String]^
     }
     is_negative_62 = $sroa_out_used_1539;
     $sroa_out_used_1539 = v_5;
-    builtin::array_copy<u8>($sroa_out_repr_1538, is_negative_62, global:variadic_for_of_element_in_tuple.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_1538, is_negative_62, global:variadic_for_of_element_in_tuple.wado::$const_obj_1, 0, 1);
     $inline_core_prelude_string_wado_String__internal_push_string_66: block {
         break_if $inline_core_prelude_string_wado_String__internal_push_string_66 $sroa_out_used_1539 == 0;
         if @unlikely(local.tee $sroa_out_used_461($sroa_out_used_1539) > builtin::array_len($sroa_out_repr_460)) {
@@ -377,7 +380,7 @@ fn "variadic_for_of_element_in_tuple.wado/[i32,core:prelude/string.wado/String]^
     };
     $sroa_write_back_1542 = self.1;
     local.tee out_171(struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(35), used: 0 }).used = 1;
-    builtin::array_copy<u8>(out_171.repr, 0, global:variadic_for_of_element_in_tuple.wado::$const_obj_2, 0, 1);
+    builtin::array_copy<u8>(out_171.repr, 0, global:variadic_for_of_element_in_tuple.wado::$const_obj_3, 0, 1);
     $inline_core_prelude_format_wado_pad_text_core_prelude_string_wado_String__92: block {
         $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0: block {
             $inline_core_prelude_format_wado_Formatter__pad_core_prelude_string_wado_String__specialized0_sroa_self_buf__0__$inline_core_prelude_string_wado_String__internal_push_string_2: block {
@@ -400,7 +403,7 @@ fn "variadic_for_of_element_in_tuple.wado/[i32,core:prelude/string.wado/String]^
     }
     $sroa_out_used_1539 = out_171.used;
     out_171.used = v_5;
-    builtin::array_copy<u8>(local.tee $sroa_out_repr_1538(out_171.repr), $sroa_out_used_1539, global:variadic_for_of_element_in_tuple.wado::$const_obj_1, 0, 1);
+    builtin::array_copy<u8>(local.tee $sroa_out_repr_1538(out_171.repr), $sroa_out_used_1539, global:variadic_for_of_element_in_tuple.wado::$const_obj_2, 0, 1);
     if @unlikely(local.tee v_5(v_5 + 1) > builtin::array_len($sroa_out_repr_1538)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(out_171, v_5);
@@ -414,7 +417,7 @@ fn "variadic_for_of_element_in_tuple.wado/[i32,core:prelude/string.wado/String]^
     }
     $sroa_out_used_1539 = out_171.used;
     out_171.used = v_5;
-    builtin::array_copy<u8>(out_171.repr, $sroa_out_used_1539, global:variadic_for_of_element_in_tuple.wado::$const_obj_0, 0, 1);
+    builtin::array_copy<u8>(out_171.repr, $sroa_out_used_1539, global:variadic_for_of_element_in_tuple.wado::$const_obj_1, 0, 1);
     $inline_core_prelude_string_wado_String__internal_push_string_147: block {
         break_if $inline_core_prelude_string_wado_String__internal_push_string_147 local.tee v_5(out_171.used) == 0;
         if @unlikely(local.tee $sroa_out_used_1539($sroa_out_used_461 + v_5) > builtin::array_len($sroa_out_repr_460)) {

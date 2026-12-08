@@ -367,7 +367,9 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 global mut global:spec_effects_propagation.wado::$effect_spec_effects_propagation.wado/Counter: ref null "spec_effects_propagation.wado//$Dispatch_spec_effects_propagation.wado/Counter" = ref.null none;
-global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:spec_effects_propagation.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(114, 101, 112, 111, 114, 116);
+global global:spec_effects_propagation.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 32, 104, 97, 110, 100, 108, 101, 114, 32, 105, 110, 115, 116, 97, 108, 108, 101, 100, 32, 102, 111, 114, 32, 96, 67, 111, 117, 110, 116, 101, 114, 58, 58, 110, 101, 120, 116, 96), used: 40 };
+global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "spec_effects_propagation.wado/$template_segment$spec_effects_propagation.wado/$tmpl$ebaa20f4a908b504"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -398,20 +400,20 @@ fn "spec_effects_propagation.wado/$cm_export__$test_0"() {
     let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
-    let $sroa_message_repr_39: ref Array<u8>;
     seq = struct.new "spec_effects_propagation.wado//Seq" { n: 0 };
     global:spec_effects_propagation.wado::$effect_spec_effects_propagation.wado/Counter = struct.new "spec_effects_propagation.wado//$Dispatch_spec_effects_propagation.wado/Counter" { outer: local.tee $save_spec_effects_propagation.wado/Counter(global:spec_effects_propagation.wado::$effect_spec_effects_propagation.wado/Counter), op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "spec_effects_propagation.wado//$Closure_0" { $capture_0: seq }, func: ref.func "closure/spec_effects_propagation.wado/$closure_wrapper_0" } };
     if @unlikely(local.tee $local_2($inline__effect_dispatch__spec_effects_propagation_wado_Counter__next_4: block -> i32 {
         if @likely(ref.is_null(local.tee $local_0(global:spec_effects_propagation.wado::$effect_spec_effects_propagation.wado/Counter)) == 0) {
             global:spec_effects_propagation.wado::$effect_spec_effects_propagation.wado/Counter = local.tee $local_1(ref.as_non_null($local_0)).outer;
             $local_2 = block -> i32 {
-                let $indirect_call_3: ref null "canonical//CanonicalClosure_0";
-                call_ref "functype/$canonical_closure_fn_0"($indirect_call_3.func, local.tee $indirect_call_3($local_1.op_next).env);
+                let $indirect_call_2: ref null "canonical//CanonicalClosure_0";
+                call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1.op_next).env);
             };
             global:spec_effects_propagation.wado::$effect_spec_effects_propagation.wado/Counter = $local_0;
             break $inline__effect_dispatch__spec_effects_propagation_wado_Counter__next_4: $local_2;
         } else {
-            "core:rt/panic"(array.new_data<u8>("no handler installed for `Counter::next`"), 40);
+            let $mv_arg_1: ref "core:prelude/string.wado//String";
+            "core:rt/panic"(local.tee $mv_arg_1(global:spec_effects_propagation.wado::$const_obj_1).repr, $mv_arg_1.used);
             unreachable;
         }
         unreachable;
@@ -421,11 +423,10 @@ fn "spec_effects_propagation.wado/$cm_export__$test_0"() {
         unreachable;
     }
     global:spec_effects_propagation.wado::$effect_spec_effects_propagation.wado/Counter = $save_spec_effects_propagation.wado/Counter;
-    $sroa_message_repr_39 = array.new_data<u8>("report");
     $local_2 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $local_2 = "spec_effects_propagation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($local_2);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(7)), 0, $sroa_message_repr_39, 0, 6);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(7)), 0, global:spec_effects_propagation.wado::$const_obj_0, 0, 6);
     builtin::array_set_u8(new_repr, 6, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -1878,7 +1879,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_0, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_2, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
@@ -1886,7 +1887,7 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     let value: u64;
     let offset: i32;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)));
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_0, self);
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_2, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 

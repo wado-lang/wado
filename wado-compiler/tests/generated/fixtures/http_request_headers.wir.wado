@@ -408,13 +408,11 @@ type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[co
 
 type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(112)
 
-type "functype//http_request_headers.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(113)
+type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> bool;  // TypeId(113)
 
-type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> bool;  // TypeId(114)
+type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>";  // TypeId(114)
 
-type "functype//http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> ref "core:prelude/list.wado//List<core:prelude/list.wado/List<u8>>";  // TypeId(115)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(116)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(115)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -500,10 +498,6 @@ fn "http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[static]respons
 }
 
 fn "http_request_headers.wado/$cm_export__handle"($p_0) {
-    "http_request_headers.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "http_request_headers.wado/$cm_task_entry__handle"(request) with Request, Response {
     let req_headers: i32;
     let response: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
@@ -511,7 +505,7 @@ fn "http_request_headers.wado/$cm_task_entry__handle"(request) with Request, Res
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
     let self: i32;
     let $sroa_$pattern_temp_0_1_191: i32;
-    if @unlikely("http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(local.tee req_headers("http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-headers"(request)), global:http_request_headers.wado::$const_obj_1) == 0) {
+    if @unlikely("http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(local.tee req_headers("http_request_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-headers"($p_0)), global:http_request_headers.wado::$const_obj_1) == 0) {
         cold_path;
         "core:rt/panic"(array.new_data<u8>("Assertion failed in handle at http_request_headers.wado:11
 condition: req_headers.has(\"x-custom\" as FieldName)
@@ -555,10 +549,10 @@ values.len(): "), used: 102 }, s1: struct.new "core:prelude/string.wado//String"
             "wasi/resource-drop:wasi:http/types.wado#Fields"(req_headers);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

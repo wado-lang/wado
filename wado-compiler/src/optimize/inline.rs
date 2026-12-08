@@ -1402,8 +1402,9 @@ fn numeric_params(
         .collect()
 }
 
-/// [`is_constant_arg`], also seeing through a call to a `ctfe_eligible` callee
-/// given such arguments, which the compile-time engine runs to its value.
+/// [`is_constant_arg`], also seeing what the compile-time engine reads as a
+/// value given `ctfe_eligible`: a call to an eligible callee given such
+/// arguments, a field of such a value, and a block exiting with one.
 fn folds_to_constant(
     body: &Body,
     op: Operand,
@@ -1431,9 +1432,20 @@ fn folds_to_constant(
                 ctfe_eligible.is_some_and(|eligible| eligible[func_id.index()])
                     && args.iter().all(|a| recurse(a.expr))
             }
+            // The engine reads a field of a value it holds. `let_block_flatten`
+            // lays a block's statements out before the engine runs, so what
+            // reaches the call is the value the block exits with.
+            ExprKind::FieldAccess { expr, .. } => ctfe_eligible.is_some() && recurse(*expr),
+            ExprKind::LabeledBlock { .. } => {
+                ctfe_eligible.is_some()
+                    && body
+                        .block_exits(e)
+                        .expect("a labeled block")
+                        .into_iter()
+                        .all(|v| v.is_some_and(recurse))
+            }
             ExprKind::Dead
             | ExprKind::Binary { .. }
-            | ExprKind::FieldAccess { .. }
             | ExprKind::VariantTag { .. }
             | ExprKind::VariantTest { .. }
             | ExprKind::VariantPayload { .. }
@@ -1444,11 +1456,39 @@ fn folds_to_constant(
             | ExprKind::CmRawCall { .. }
             | ExprKind::IndirectCall { .. }
             | ExprKind::ClosureToCanonical { .. }
-            | ExprKind::LabeledBlock { .. }
             | ExprKind::If { .. }
             | ExprKind::Match { .. }
             | ExprKind::Switch { .. } => false,
         },
+    }
+}
+
+/// The locals of `body` the compile-time engine may hold a constant for: each
+/// immutable one [once bound](single_bindings) to a value [`folds_to_constant`]
+/// reads as one, given the others. The engine seeds no region from a `let mut`,
+/// written or not.
+fn engine_constant_locals(
+    body: &Body,
+    locals: &[NirLocal],
+    bindings: &IndexMap<u32, Operand>,
+    ctfe_eligible: &[bool],
+) -> IndexSet<u32> {
+    let mut out = IndexSet::default();
+    // A binding may read a local bound after it in `bindings`, such as one its
+    // own block binds, so settle until a sweep adds none.
+    loop {
+        let before = out.len();
+        for (&index, &value) in bindings {
+            if !out.contains(&index)
+                && !locals[index as usize].is_mut
+                && folds_to_constant(body, value, &out, Some(ctfe_eligible))
+            {
+                out.insert(index);
+            }
+        }
+        if out.len() == before {
+            return out;
+        }
     }
 }
 
@@ -3315,6 +3355,7 @@ fn inline_round(
             hopeful: &hopeful_params[fid.index()],
             written: &scans[fid.index()].written,
             bindings: &bindings[fid.index()],
+            engine_constants: None,
             deferred: false,
             decisions: logging.map(|log| Decisions {
                 log,
@@ -3453,6 +3494,8 @@ struct CallerFrame<'f> {
     /// splice binds is in neither, so its argument never waits.
     written: &'f IndexSet<u32>,
     bindings: &'f IndexMap<u32, Operand>,
+    /// [`engine_constant_locals`] of the caller, once a site asks.
+    engine_constants: Option<IndexSet<u32>>,
     /// A call was left to the compile-time engine this visit.
     deferred: bool,
     /// What the visit decides at each site, where the package keeps a log.
@@ -4084,18 +4127,25 @@ fn try_inline_call_expr(
                 && !candidates.fits_cold.contains(&func_id))
             .then_some(Refusal::Cold),
             (Site::Plain | Site::Loop, Reach::Everywhere) => None,
-            (Site::Plain | Site::Loop, Reach::Sole) => sole_site(frame),
+            (Site::Loop, Reach::Sole) => sole_site(frame),
             // A call the compile-time engine may run to its value is left to it
             // until the loop converges: spliced, it becomes statements
             // `let_block_flatten` lays into the caller before the fold reaches
             // them. One still standing then is one the engine could not fold.
-            (Site::Plain, Reach::SoleOutsideLoops | Reach::SoleClosure) => sole_site(frame)
+            (Site::Plain, Reach::Sole | Reach::SoleOutsideLoops | Reach::SoleClosure) => sole_site(frame)
                 .or_else(|| {
                     let left = candidates.fold_pending
                         && folds_to_constant(
                             caller,
                             Operand::Expr(call_id),
-                            &IndexSet::default(),
+                            frame.engine_constants.get_or_insert_with(|| {
+                                engine_constant_locals(
+                                    caller,
+                                    frame.locals,
+                                    frame.bindings,
+                                    candidates.ctfe_eligible,
+                                )
+                            }),
                             Some(candidates.ctfe_eligible),
                         );
                     frame.deferred |= left;

@@ -401,7 +401,8 @@ import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
 global global:value_copy_array_get_ref_mono.wado::$const_obj_0: ref "Array<value_copy_array_get_ref_mono.wado/Cell>" = array.new_fixed<ref "value_copy_array_get_ref_mono.wado//Cell">(struct.new "value_copy_array_get_ref_mono.wado//Cell" { v: 1 }, struct.new "value_copy_array_get_ref_mono.wado//Cell" { v: 2 });
-global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:value_copy_array_get_ref_mono.wado::$const_obj_1: ref "Array<value_copy_array_get_ref_mono.wado/Cell>" = array.new_fixed<ref "value_copy_array_get_ref_mono.wado//Cell">(struct.new "value_copy_array_get_ref_mono.wado//Cell" { v: 10 }, struct.new "value_copy_array_get_ref_mono.wado//Cell" { v: 20 });
+global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "value_copy_array_get_ref_mono.wado/$test_0_for_of_by_ref_deref_collects_independent_copies"() {
     let $load_3: ref "value_copy_array_get_ref_mono.wado//Cell";
@@ -495,15 +496,13 @@ fn "value_copy_array_get_ref_mono.wado/$cm_export__$test_2_deref_of_array_get_re
 fn "value_copy_array_get_ref_mono.wado/$cm_export__$test_3_for_of_by_ref_read_only_sums_without_aliasing"() {
     let total: i32;
     let ref_val: ref "value_copy_array_get_ref_mono.wado//Cell";
-    let $sroa_src_repr_45: ref "Array<value_copy_array_get_ref_mono.wado/Cell>";
     let $sroa_$iter_0_index_48: i32;
-    $sroa_src_repr_45 = array.new_fixed<ref "value_copy_array_get_ref_mono.wado//Cell">(struct.new "value_copy_array_get_ref_mono.wado//Cell" { v: 10 }, struct.new "value_copy_array_get_ref_mono.wado//Cell" { v: 20 });
     total = 0;
     $sroa_$iter_0_index_48 = 0;
     b12: block {
         l13: loop {
             break_if b12 $sroa_$iter_0_index_48 >= 2;
-            ref_val = builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">($sroa_src_repr_45, $sroa_$iter_0_index_48);
+            ref_val = builtin::array_get_value<ref "value_copy_array_get_ref_mono.wado//Cell">(global:value_copy_array_get_ref_mono.wado::$const_obj_1, $sroa_$iter_0_index_48);
             $sroa_$iter_0_index_48 = $sroa_$iter_0_index_48 + 1;
             total = total + ref_val.v;
             continue l13;
@@ -2023,7 +2022,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_1, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_2, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
@@ -2043,7 +2042,7 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     let value: u64;
     let offset: i32;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)));
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_1, self);
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_2, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 

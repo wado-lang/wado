@@ -376,7 +376,8 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:reflect_struct_defaults.wado::$const_obj_0: ref Array<i32> = array.new_fixed<i32>();
+global global:core:prelude/numeric.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
 global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>::Some$1: ref "core:prelude/option.wado//Option<i32>::Some" = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: 7 };
 
@@ -395,15 +396,14 @@ fn "reflect_struct_defaults.wado/$cm_export__$test_2_a_field_without_a_default_h
 fn "reflect_struct_defaults.wado/$cm_export__$test_3_only_the_named_field_s_default_is_evaluated"() {
     let index_0: i32;
     let $contract_arg_0: i32;
-    let elements: ref Array<i32>;
     index_0 = black_box(1);
     let $match_scrut_2: ref "core:prelude/option.wado//Option<i32>";
     if @unlikely((if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee $match_scrut_2(struct.new "tuple//[core:prelude/option.wado/Option<i32>, core:prelude/option.wado/Option<i32>]" { 0: (if index_0 == 0 -> ref "core:prelude/option.wado//Option<i32>" {
-        struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: elements = array.new_fixed<i32>(); if @unlikely(local.tee $contract_arg_0(black_box(3)) >=u 0) {
+        struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: if @unlikely(local.tee $contract_arg_0(black_box(3)) >=u 0) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<i32>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"($contract_arg_0, 0, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("reflect_struct_defaults.wado:16"), used: 31 });
             unreachable;
-        }; builtin::array_get_value<i32>(elements, $contract_arg_0) };
+        }; builtin::array_get_value<i32>(global:reflect_struct_defaults.wado::$const_obj_0, $contract_arg_0) };
     } else {
         global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$0;
     }), 1: (if index_0 == 1 -> ref "core:prelude/option.wado//Option<i32>" {
@@ -1838,7 +1838,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_2, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_3, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
@@ -1846,7 +1846,7 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     let value: u64;
     let offset: i32;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)));
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_2, self);
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_3, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 

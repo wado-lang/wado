@@ -27,41 +27,39 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//opt_match_thread_qmark.wado/run" = fn();  // TypeId(11)
+type "functype//opt_match_thread_qmark.wado/$cm_export__run" = fn();  // TypeId(11)
 
-type "functype//opt_match_thread_qmark.wado/$cm_export__run" = fn();  // TypeId(12)
+type "functype//opt_match_thread_qmark.wado/run$cold0" = fn();  // TypeId(12)
 
-type "functype//opt_match_thread_qmark.wado/run$cold0" = fn();  // TypeId(13)
+type "functype//opt_match_thread_qmark.wado/run$cold1" = fn();  // TypeId(13)
 
-type "functype//opt_match_thread_qmark.wado/run$cold1" = fn();  // TypeId(14)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(14)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(15)
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(15)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(16)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(16)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(17)
+type "functype//core:rt/unreachable" = fn();  // TypeId(17)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(18)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(18)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(19)
+type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(19)
 
-type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(20)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(20)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(21)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(21)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(22)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(22)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(23)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(23)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(24)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(24)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(25)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(25)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
+type "functype//opt_match_thread_qmark.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
-type "functype//opt_match_thread_qmark.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(28)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(27)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -81,132 +79,6 @@ global global:opt_match_thread_qmark.wado::$const_obj_0: ref Array<u8> = array.n
 global global:opt_match_thread_qmark.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(7);
 global global:opt_match_thread_qmark.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(1, 2, 3, 250);
 
-fn "opt_match_thread_qmark.wado/run"() with Stdout {
-    let $cm_pair_7: i64;
-    let total_29: i32;
-    let i_30: i32;
-    let b_36: u8;
-    let new_repr: ref Array<u8>;
-    let $sroa_r_pos_100: i32;
-    $sroa_r_pos_100 = 0;
-    $inline_sum_sroa_return__specialized0_1: block {
-        total_29 = 0;
-        i_30 = 0;
-        b0: block {
-            l1: loop {
-                break_if b0 (builtin::i64_extend_i32_s(i_30) + 3_i64) >= builtin::i64_extend_i32_s(4);
-                if @unlikely($sroa_r_pos_100 >= 4) {
-                    cold_path;
-                    $sroa_r_pos_100 = 1;
-                    total_29 = 0;
-                    break $inline_sum_sroa_return__specialized0_1;
-                }
-                b_36 = builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_2, $sroa_r_pos_100);
-                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
-                total_29 = total_29 + b_36;
-                i_30 = i_30 + 1;
-                if @unlikely($sroa_r_pos_100 >= 4) {
-                    cold_path;
-                    $sroa_r_pos_100 = 1;
-                    total_29 = 0;
-                    break $inline_sum_sroa_return__specialized0_1;
-                }
-                b_36 = builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_2, $sroa_r_pos_100);
-                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
-                total_29 = total_29 + b_36;
-                i_30 = i_30 + 1;
-                if @unlikely($sroa_r_pos_100 >= 4) {
-                    cold_path;
-                    $sroa_r_pos_100 = 1;
-                    total_29 = 0;
-                    break $inline_sum_sroa_return__specialized0_1;
-                }
-                b_36 = builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_2, $sroa_r_pos_100);
-                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
-                total_29 = total_29 + b_36;
-                i_30 = i_30 + 1;
-                if @unlikely($sroa_r_pos_100 >= 4) {
-                    cold_path;
-                    $sroa_r_pos_100 = 1;
-                    total_29 = 0;
-                    break $inline_sum_sroa_return__specialized0_1;
-                }
-                b_36 = builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_2, $sroa_r_pos_100);
-                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
-                total_29 = total_29 + b_36;
-                i_30 = i_30 + 1;
-                continue l1;
-            };
-        };
-        b6: block {
-            l7: loop {
-                break_if b6 i_30 >= 4;
-                if @unlikely($sroa_r_pos_100 >= 4) {
-                    cold_path;
-                    $sroa_r_pos_100 = 1;
-                    total_29 = 0;
-                    break $inline_sum_sroa_return__specialized0_1;
-                }
-                b_36 = builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_2, $sroa_r_pos_100);
-                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
-                total_29 = total_29 + b_36;
-                i_30 = i_30 + 1;
-                continue l7;
-            };
-        };
-        $sroa_r_pos_100 = 0;
-        break $inline_sum_sroa_return__specialized0_1;
-    };
-    if @unlikely((($sroa_r_pos_100 == 0) & (total_29 == 256)) == 0) {
-        cold_path;
-        "opt_match_thread_qmark.wado/run$cold1"();
-        unreachable;
-    }
-    $sroa_r_pos_100 = 0;
-    $inline_sum_sroa_return__specialized1_2: block {
-        total_29 = 0;
-        b10: block {
-            l11: loop {
-                break_if b10 total_29 >= 2;
-                if @unlikely($sroa_r_pos_100 >= 1) {
-                    cold_path;
-                    $sroa_r_pos_100 = 1;
-                    total_29 = 1;
-                    break $inline_sum_sroa_return__specialized1_2;
-                }
-                drop(builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_1, $sroa_r_pos_100));
-                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
-                total_29 = total_29 + 1;
-                continue l11;
-            };
-        };
-        $sroa_r_pos_100 = 0;
-        total_29 = 0;
-        break $inline_sum_sroa_return__specialized1_2;
-    };
-    if @unlikely((($sroa_r_pos_100 == 1) & (total_29 == 1)) == 0) {
-        cold_path;
-        "opt_match_thread_qmark.wado/run$cold0"();
-        unreachable;
-    }
-    $sroa_r_pos_100 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    total_29 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_r_pos_100 = "opt_match_thread_qmark.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_r_pos_100);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, global:opt_match_thread_qmark.wado::$const_obj_0, 0, 2);
-    builtin::array_set_u8(new_repr, 2, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }; total_29, new_repr);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/stream-drop-writable"(total_29);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_r_pos_100);
-    }
-}
-
 fn "opt_match_thread_qmark.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -214,7 +86,129 @@ fn "opt_match_thread_qmark.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-str
 }
 
 fn "opt_match_thread_qmark.wado/$cm_export__run"() {
-    "opt_match_thread_qmark.wado/run"();
+    let total_14: i32;
+    let i_15: i32;
+    let b_21: u8;
+    let $cm_pair_7: i64;
+    let new_repr: ref Array<u8>;
+    let $sroa_r_pos_100: i32;
+    $sroa_r_pos_100 = 0;
+    $inline_sum_sroa_return__specialized0_2: block {
+        total_14 = 0;
+        i_15 = 0;
+        b1: block {
+            l2: loop {
+                break_if b1 (builtin::i64_extend_i32_s(i_15) + 3_i64) >= builtin::i64_extend_i32_s(4);
+                if @unlikely($sroa_r_pos_100 >= 4) {
+                    cold_path;
+                    $sroa_r_pos_100 = 1;
+                    total_14 = 0;
+                    break $inline_sum_sroa_return__specialized0_2;
+                }
+                b_21 = builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_2, $sroa_r_pos_100);
+                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
+                total_14 = total_14 + b_21;
+                i_15 = i_15 + 1;
+                if @unlikely($sroa_r_pos_100 >= 4) {
+                    cold_path;
+                    $sroa_r_pos_100 = 1;
+                    total_14 = 0;
+                    break $inline_sum_sroa_return__specialized0_2;
+                }
+                b_21 = builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_2, $sroa_r_pos_100);
+                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
+                total_14 = total_14 + b_21;
+                i_15 = i_15 + 1;
+                if @unlikely($sroa_r_pos_100 >= 4) {
+                    cold_path;
+                    $sroa_r_pos_100 = 1;
+                    total_14 = 0;
+                    break $inline_sum_sroa_return__specialized0_2;
+                }
+                b_21 = builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_2, $sroa_r_pos_100);
+                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
+                total_14 = total_14 + b_21;
+                i_15 = i_15 + 1;
+                if @unlikely($sroa_r_pos_100 >= 4) {
+                    cold_path;
+                    $sroa_r_pos_100 = 1;
+                    total_14 = 0;
+                    break $inline_sum_sroa_return__specialized0_2;
+                }
+                b_21 = builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_2, $sroa_r_pos_100);
+                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
+                total_14 = total_14 + b_21;
+                i_15 = i_15 + 1;
+                continue l2;
+            };
+        };
+        b7: block {
+            l8: loop {
+                break_if b7 i_15 >= 4;
+                if @unlikely($sroa_r_pos_100 >= 4) {
+                    cold_path;
+                    $sroa_r_pos_100 = 1;
+                    total_14 = 0;
+                    break $inline_sum_sroa_return__specialized0_2;
+                }
+                b_21 = builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_2, $sroa_r_pos_100);
+                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
+                total_14 = total_14 + b_21;
+                i_15 = i_15 + 1;
+                continue l8;
+            };
+        };
+        $sroa_r_pos_100 = 0;
+        break $inline_sum_sroa_return__specialized0_2;
+    };
+    if @unlikely((($sroa_r_pos_100 == 0) & (total_14 == 256)) == 0) {
+        cold_path;
+        "opt_match_thread_qmark.wado/run$cold1"();
+        unreachable;
+    }
+    $sroa_r_pos_100 = 0;
+    $inline_sum_sroa_return__specialized1_3: block {
+        total_14 = 0;
+        b11: block {
+            l12: loop {
+                break_if b11 total_14 >= 2;
+                if @unlikely($sroa_r_pos_100 >= 1) {
+                    cold_path;
+                    $sroa_r_pos_100 = 1;
+                    total_14 = 1;
+                    break $inline_sum_sroa_return__specialized1_3;
+                }
+                drop(builtin::array_get_value<u8>(global:opt_match_thread_qmark.wado::$const_obj_1, $sroa_r_pos_100));
+                $sroa_r_pos_100 = $sroa_r_pos_100 + 1;
+                total_14 = total_14 + 1;
+                continue l12;
+            };
+        };
+        $sroa_r_pos_100 = 0;
+        total_14 = 0;
+        break $inline_sum_sroa_return__specialized1_3;
+    };
+    if @unlikely((($sroa_r_pos_100 == 1) & (total_14 == 1)) == 0) {
+        cold_path;
+        "opt_match_thread_qmark.wado/run$cold0"();
+        unreachable;
+    }
+    $sroa_r_pos_100 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    total_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_r_pos_100 = "opt_match_thread_qmark.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_r_pos_100);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, global:opt_match_thread_qmark.wado::$const_obj_0, 0, 2);
+    builtin::array_set_u8(new_repr, 2, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }; total_14, new_repr);
+    if ref.is_null(ref.null eq) == 0 {
+    } else {
+        "wasi/stream-drop-writable"(total_14);
+    }
+    if ref.is_null(ref.null eq) == 0 {
+    } else {
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_r_pos_100);
+    }
     "wasi/task-return"(0);
 }
 

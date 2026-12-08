@@ -714,11 +714,11 @@ fn "half_convert.wado/run"() {
     let $v_4: u32;
     let v_355: f64;
     let $licm_repr_504: ref Array<u8>;
-    let sign_510: u16;
-    let exp_511: i32;
-    let kept_517: u16;
-    let half_528: u32;
-    let out_1389: ref "core:prelude/string.wado//String";
+    let out_836: ref "core:prelude/string.wado//String";
+    let sign_1070: u16;
+    let exp_1071: i32;
+    let kept_1077: u16;
+    let half_1088: u32;
     if @unlikely(local.tee $v_1("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(0)) != 0_f32) {
         cold_path;
         "half_convert.wado/run$cold69"(0, $v_1);
@@ -804,91 +804,91 @@ fn "half_convert.wado/run"() {
         "half_convert.wado/run$cold53"();
         unreachable;
     }
-    if @unlikely((local.tee $v_4($inline_f16__from_f32_specialized0_0: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(0_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely((local.tee $v_4($inline_f16__from_f32_specialized0_dae_v__0: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(0_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized0_0: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized0_dae_v__0: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized0_0: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized0_dae_v__0: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized0_0: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized0_dae_v__0: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized0_0__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized0_0__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized0_0__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized0_0__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized0_0: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized0_dae_v__0: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized0_0__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized0_0__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized0_0__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized0_0__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized0_dae_v__0__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized0_0: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized0_dae_v__0: (sign_1070 | $v_4) & 65535;
     }) == 0) == 0) {
         cold_path;
         "half_convert.wado/run$cold52"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized1_1: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(-0_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized1_dae_v__1: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(-0_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized1_1: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized1_dae_v__1: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized1_1: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized1_dae_v__1: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized1_1: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized1_dae_v__1: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized1_1__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized1_1__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized1_1__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized1_1__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized1_1: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized1_dae_v__1: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized1_1__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized1_1__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized1_1__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized1_1__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized1_dae_v__1__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized1_1: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized1_dae_v__1: (sign_1070 | $v_4) & 65535;
     }) != 32768) {
         cold_path;
         "half_convert.wado/run$cold51"($v_4);
@@ -899,226 +899,226 @@ fn "half_convert.wado/run"() {
         "half_convert.wado/run$cold50"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized3_2: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(-2_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized3_dae_v__2: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(-2_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized3_2: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized3_dae_v__2: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized3_2: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized3_dae_v__2: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized3_2: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized3_dae_v__2: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized3_2__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized3_2__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized3_dae_v__2__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized3_dae_v__2__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized3_2__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized3_dae_v__2__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized3_2__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized3_dae_v__2__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized3_2: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized3_dae_v__2: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized3_2__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized3_dae_v__2__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized3_2__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized3_dae_v__2__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized3_2__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized3_dae_v__2__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized3_2__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized3_dae_v__2__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized3_2: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized3_dae_v__2: (sign_1070 | $v_4) & 65535;
     }) != 49152) {
         cold_path;
         "half_convert.wado/run$cold49"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized4_3: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(65504_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized4_dae_v__3: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(65504_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized4_3: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized4_dae_v__3: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized4_3: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized4_dae_v__3: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized4_3: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized4_dae_v__3: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized4_3__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized4_3__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized4_dae_v__3__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized4_dae_v__3__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized4_3__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized4_dae_v__3__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized4_3__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized4_dae_v__3__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized4_3: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized4_dae_v__3: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized4_3__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized4_dae_v__3__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized4_3__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized4_dae_v__3__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized4_3__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized4_dae_v__3__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized4_3__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized4_dae_v__3__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized4_3: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized4_dae_v__3: (sign_1070 | $v_4) & 65535;
     }) != 31743) {
         cold_path;
         "half_convert.wado/run$cold48"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized5_4: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(0.000000059604645_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized5_dae_v__4: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(0.000000059604645_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized5_4: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized5_dae_v__4: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized5_4: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized5_dae_v__4: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized5_4: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized5_dae_v__4: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized5_4__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized5_4__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized5_dae_v__4__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized5_dae_v__4__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized5_4__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized5_dae_v__4__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized5_4__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized5_dae_v__4__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized5_4: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized5_dae_v__4: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized5_4__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized5_dae_v__4__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized5_4__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized5_dae_v__4__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized5_4__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized5_dae_v__4__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized5_4__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized5_dae_v__4__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized5_4: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized5_dae_v__4: (sign_1070 | $v_4) & 65535;
     }) != 1) {
         cold_path;
         "half_convert.wado/run$cold47"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized6_5: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(0.00006097555_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized6_dae_v__5: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(0.00006097555_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized6_5: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized6_dae_v__5: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized6_5: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized6_dae_v__5: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized6_5: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized6_dae_v__5: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized6_5__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized6_5__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized6_dae_v__5__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized6_dae_v__5__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized6_5__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized6_dae_v__5__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized6_5__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized6_dae_v__5__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized6_5: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized6_dae_v__5: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized6_5__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized6_dae_v__5__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized6_5__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized6_dae_v__5__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized6_5__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized6_dae_v__5__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized6_5__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized6_dae_v__5__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized6_5: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized6_dae_v__5: (sign_1070 | $v_4) & 65535;
     }) != 1023) {
         cold_path;
         "half_convert.wado/run$cold46"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized7_6: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(0.000061035156_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized7_dae_v__6: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(0.000061035156_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized7_6: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized7_dae_v__6: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized7_6: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized7_dae_v__6: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized7_6: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized7_dae_v__6: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized7_6__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized7_6__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized7_dae_v__6__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized7_dae_v__6__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized7_6__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized7_dae_v__6__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized7_6__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized7_dae_v__6__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized7_6: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized7_dae_v__6: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized7_6__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized7_dae_v__6__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized7_6__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized7_dae_v__6__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized7_6__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized7_dae_v__6__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized7_6__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized7_dae_v__6__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized7_6: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized7_dae_v__6: (sign_1070 | $v_4) & 65535;
     }) != 1024) {
         cold_path;
         "half_convert.wado/run$cold45"($v_4);
@@ -1129,91 +1129,91 @@ fn "half_convert.wado/run"() {
         "half_convert.wado/run$cold44"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized9_7: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(-0.00006097555_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized9_dae_v__7: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(-0.00006097555_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized9_7: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized9_dae_v__7: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized9_7: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized9_dae_v__7: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized9_7: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized9_dae_v__7: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized9_7__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized9_7__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized9_dae_v__7__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized9_dae_v__7__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized9_7__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized9_dae_v__7__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized9_7__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized9_dae_v__7__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized9_7: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized9_dae_v__7: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized9_7__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized9_dae_v__7__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized9_7__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized9_dae_v__7__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized9_7__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized9_dae_v__7__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized9_7__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized9_dae_v__7__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized9_7: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized9_dae_v__7: (sign_1070 | $v_4) & 65535;
     }) != 33791) {
         cold_path;
         "half_convert.wado/run$cold43"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized10_8: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(-0.000061035156_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized10_dae_v__8: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(-0.000061035156_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized10_8: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized10_dae_v__8: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized10_8: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized10_dae_v__8: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized10_8: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized10_dae_v__8: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized10_8__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized10_8__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized10_dae_v__8__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized10_dae_v__8__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized10_8__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized10_dae_v__8__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized10_8__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized10_dae_v__8__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized10_8: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized10_dae_v__8: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized10_8__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized10_dae_v__8__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized10_8__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized10_dae_v__8__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized10_8__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized10_dae_v__8__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized10_8__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized10_dae_v__8__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized10_8: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized10_dae_v__8: (sign_1070 | $v_4) & 65535;
     }) != 33792) {
         cold_path;
         "half_convert.wado/run$cold42"($v_4);
@@ -1229,271 +1229,271 @@ fn "half_convert.wado/run"() {
         "half_convert.wado/run$cold40"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized12_9: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(2049_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized12_dae_v__9: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(2049_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized12_9: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized12_dae_v__9: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized12_9: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized12_dae_v__9: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized12_9: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized12_dae_v__9: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized12_9__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized12_9__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized12_dae_v__9__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized12_dae_v__9__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized12_9__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized12_dae_v__9__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized12_9__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized12_dae_v__9__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized12_9: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized12_dae_v__9: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized12_9__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized12_dae_v__9__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized12_9__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized12_dae_v__9__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized12_9__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized12_dae_v__9__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized12_9__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized12_dae_v__9__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized12_9: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized12_dae_v__9: (sign_1070 | $v_4) & 65535;
     }) != 26624) {
         cold_path;
         "half_convert.wado/run$cold39"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized13_10: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(2051_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized13_dae_v__10: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(2051_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized13_10: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized13_dae_v__10: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized13_10: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized13_dae_v__10: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized13_10: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized13_dae_v__10: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized13_10__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized13_10__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized13_dae_v__10__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized13_dae_v__10__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized13_10__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized13_dae_v__10__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized13_10__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized13_dae_v__10__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized13_10: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized13_dae_v__10: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized13_10__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized13_dae_v__10__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized13_10__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized13_dae_v__10__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized13_10__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized13_dae_v__10__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized13_10__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized13_dae_v__10__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized13_10: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized13_dae_v__10: (sign_1070 | $v_4) & 65535;
     }) != 26626) {
         cold_path;
         "half_convert.wado/run$cold38"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized14_11: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(70000_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized14_dae_v__11: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(70000_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized14_11: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized14_dae_v__11: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized14_11: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized14_dae_v__11: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized14_11: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized14_dae_v__11: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized14_11__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized14_11__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized14_dae_v__11__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized14_dae_v__11__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized14_11__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized14_dae_v__11__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized14_11__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized14_dae_v__11__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized14_11: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized14_dae_v__11: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized14_11__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized14_dae_v__11__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized14_11__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized14_dae_v__11__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized14_11__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized14_dae_v__11__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized14_11__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized14_dae_v__11__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized14_11: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized14_dae_v__11: (sign_1070 | $v_4) & 65535;
     }) != 31744) {
         cold_path;
         "half_convert.wado/run$cold37"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized15_12: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(-70000_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized15_dae_v__12: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(-70000_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized15_12: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized15_dae_v__12: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized15_12: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized15_dae_v__12: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized15_12: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized15_dae_v__12: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized15_12__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized15_12__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized15_dae_v__12__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized15_dae_v__12__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized15_12__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized15_dae_v__12__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized15_12__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized15_dae_v__12__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized15_12: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized15_dae_v__12: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized15_12__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized15_dae_v__12__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized15_12__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized15_dae_v__12__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized15_12__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized15_dae_v__12__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized15_12__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized15_dae_v__12__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized15_12: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized15_dae_v__12: (sign_1070 | $v_4) & 65535;
     }) != 64512) {
         cold_path;
         "half_convert.wado/run$cold36"($v_4);
         unreachable;
     }
-    if @unlikely((local.tee $v_4($inline_f16__from_f32_specialized16_13: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(0.0000000001_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely((local.tee $v_4($inline_f16__from_f32_specialized16_dae_v__13: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(0.0000000001_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized16_13: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized16_dae_v__13: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized16_13: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized16_dae_v__13: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized16_13: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized16_dae_v__13: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized16_13__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized16_13__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized16_dae_v__13__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized16_dae_v__13__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized16_13__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized16_dae_v__13__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized16_13__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized16_dae_v__13__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized16_13: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized16_dae_v__13: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized16_13__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized16_dae_v__13__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized16_13__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized16_dae_v__13__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized16_13__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized16_dae_v__13__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized16_13__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized16_dae_v__13__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized16_13: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized16_dae_v__13: (sign_1070 | $v_4) & 65535;
     }) == 0) == 0) {
         cold_path;
         "half_convert.wado/run$cold35"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized17_14: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(inf_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized17_dae_v__14: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(inf_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized17_14: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized17_dae_v__14: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized17_14: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized17_dae_v__14: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized17_14: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized17_dae_v__14: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized17_14__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized17_14__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized17_dae_v__14__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized17_dae_v__14__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized17_14__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized17_dae_v__14__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized17_14__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized17_dae_v__14__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized17_14: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized17_dae_v__14: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized17_14__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized17_dae_v__14__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized17_14__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized17_dae_v__14__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized17_14__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized17_dae_v__14__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized17_14__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized17_dae_v__14__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized17_14: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized17_dae_v__14: (sign_1070 | $v_4) & 65535;
     }) != 31744) {
         cold_path;
         "half_convert.wado/run$cold34"($v_4);
@@ -1539,57 +1539,57 @@ fn "half_convert.wado/run"() {
         "half_convert.wado/run$cold26"();
         unreachable;
     }
-    sign_510 = local.tee $v_4(builtin::i32_reinterpret_f32(1_f32)) >>u 16;
+    sign_1070 = local.tee $v_4(builtin::i32_reinterpret_f32(1_f32)) >>u 16;
     if @unlikely(local.tee $v_4($inline_round_to_even_78: block -> u16 {
         if local.tee $v_4($v_4 & 65535) >u 32768 {
-            break $inline_round_to_even_78: (sign_510 + 1) & 65535;
+            break $inline_round_to_even_78: (sign_1070 + 1) & 65535;
         }
-        if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-            break $inline_round_to_even_78: (sign_510 + 1) & 65535;
+        if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+            break $inline_round_to_even_78: (sign_1070 + 1) & 65535;
         }
-        break $inline_round_to_even_78: sign_510;
+        break $inline_round_to_even_78: sign_1070;
     }) != 16256) {
         cold_path;
         "half_convert.wado/run$cold25"($v_4);
         unreachable;
     }
-    sign_510 = local.tee $v_4(builtin::i32_reinterpret_f32(-1_f32)) >>u 16;
+    sign_1070 = local.tee $v_4(builtin::i32_reinterpret_f32(-1_f32)) >>u 16;
     if @unlikely(local.tee $v_4($inline_round_to_even_85: block -> u16 {
         if local.tee $v_4($v_4 & 65535) >u 32768 {
-            break $inline_round_to_even_85: (sign_510 + 1) & 65535;
+            break $inline_round_to_even_85: (sign_1070 + 1) & 65535;
         }
-        if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-            break $inline_round_to_even_85: (sign_510 + 1) & 65535;
+        if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+            break $inline_round_to_even_85: (sign_1070 + 1) & 65535;
         }
-        break $inline_round_to_even_85: sign_510;
+        break $inline_round_to_even_85: sign_1070;
     }) != 49024) {
         cold_path;
         "half_convert.wado/run$cold24"($v_4);
         unreachable;
     }
-    sign_510 = local.tee $v_4(builtin::i32_reinterpret_f32(3.1415927_f32)) >>u 16;
+    sign_1070 = local.tee $v_4(builtin::i32_reinterpret_f32(3.1415927_f32)) >>u 16;
     if @unlikely(local.tee $v_4($inline_round_to_even_92: block -> u16 {
         if local.tee $v_4($v_4 & 65535) >u 32768 {
-            break $inline_round_to_even_92: (sign_510 + 1) & 65535;
+            break $inline_round_to_even_92: (sign_1070 + 1) & 65535;
         }
-        if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-            break $inline_round_to_even_92: (sign_510 + 1) & 65535;
+        if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+            break $inline_round_to_even_92: (sign_1070 + 1) & 65535;
         }
-        break $inline_round_to_even_92: sign_510;
+        break $inline_round_to_even_92: sign_1070;
     }) != 16457) {
         cold_path;
         "half_convert.wado/run$cold23"($v_4);
         unreachable;
     }
-    sign_510 = local.tee $v_4(builtin::i32_reinterpret_f32(inf_f32)) >>u 16;
+    sign_1070 = local.tee $v_4(builtin::i32_reinterpret_f32(inf_f32)) >>u 16;
     if @unlikely(local.tee $v_4($inline_round_to_even_99: block -> u16 {
         if local.tee $v_4($v_4 & 65535) >u 32768 {
-            break $inline_round_to_even_99: (sign_510 + 1) & 65535;
+            break $inline_round_to_even_99: (sign_1070 + 1) & 65535;
         }
-        if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-            break $inline_round_to_even_99: (sign_510 + 1) & 65535;
+        if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+            break $inline_round_to_even_99: (sign_1070 + 1) & 65535;
         }
-        break $inline_round_to_even_99: sign_510;
+        break $inline_round_to_even_99: sign_1070;
     }) != 32640) {
         cold_path;
         "half_convert.wado/run$cold22"($v_4);
@@ -1600,15 +1600,15 @@ fn "half_convert.wado/run"() {
         if $v_1 != $v_1 {
             break $inline_bf16__from_f32_101: ($v_4 >>u 16) | 64;
         }
-        sign_510 = $v_4 >>u 16;
+        sign_1070 = $v_4 >>u 16;
         $inline_round_to_even_106: block -> u16 {
             if local.tee $v_4($v_4 & 65535) >u 32768 {
-                break $inline_round_to_even_106: (sign_510 + 1) & 65535;
+                break $inline_round_to_even_106: (sign_1070 + 1) & 65535;
             }
-            if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-                break $inline_round_to_even_106: (sign_510 + 1) & 65535;
+            if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+                break $inline_round_to_even_106: (sign_1070 + 1) & 65535;
             }
-            break $inline_round_to_even_106: sign_510;
+            break $inline_round_to_even_106: sign_1070;
         };
         break $inline_bf16__from_f32_101;
     }) & 32640) == 32640) & (($v_4 & 127) != 0)) == 0) {
@@ -1621,15 +1621,15 @@ fn "half_convert.wado/run"() {
         if $v_1 != $v_1 {
             break $inline_bf16__from_f32_109: ($v_4 >>u 16) | 64;
         }
-        sign_510 = $v_4 >>u 16;
+        sign_1070 = $v_4 >>u 16;
         $inline_round_to_even_115: block -> u16 {
             if local.tee $v_4($v_4 & 65535) >u 32768 {
-                break $inline_round_to_even_115: (sign_510 + 1) & 65535;
+                break $inline_round_to_even_115: (sign_1070 + 1) & 65535;
             }
-            if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-                break $inline_round_to_even_115: (sign_510 + 1) & 65535;
+            if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+                break $inline_round_to_even_115: (sign_1070 + 1) & 65535;
             }
-            break $inline_round_to_even_115: sign_510;
+            break $inline_round_to_even_115: sign_1070;
         };
         break $inline_bf16__from_f32_109;
     }) != 16256) {
@@ -1642,15 +1642,15 @@ fn "half_convert.wado/run"() {
         if $v_1 != $v_1 {
             break $inline_bf16__from_f32_117: ($v_4 >>u 16) | 64;
         }
-        sign_510 = $v_4 >>u 16;
+        sign_1070 = $v_4 >>u 16;
         $inline_round_to_even_123: block -> u16 {
             if local.tee $v_4($v_4 & 65535) >u 32768 {
-                break $inline_round_to_even_123: (sign_510 + 1) & 65535;
+                break $inline_round_to_even_123: (sign_1070 + 1) & 65535;
             }
-            if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-                break $inline_round_to_even_123: (sign_510 + 1) & 65535;
+            if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+                break $inline_round_to_even_123: (sign_1070 + 1) & 65535;
             }
-            break $inline_round_to_even_123: sign_510;
+            break $inline_round_to_even_123: sign_1070;
         };
         break $inline_bf16__from_f32_117;
     }) != 16258) {
@@ -1663,15 +1663,15 @@ fn "half_convert.wado/run"() {
         if $v_1 != $v_1 {
             break $inline_bf16__from_f32_125: ($v_4 >>u 16) | 64;
         }
-        sign_510 = $v_4 >>u 16;
+        sign_1070 = $v_4 >>u 16;
         $inline_round_to_even_131: block -> u16 {
             if local.tee $v_4($v_4 & 65535) >u 32768 {
-                break $inline_round_to_even_131: (sign_510 + 1) & 65535;
+                break $inline_round_to_even_131: (sign_1070 + 1) & 65535;
             }
-            if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-                break $inline_round_to_even_131: (sign_510 + 1) & 65535;
+            if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+                break $inline_round_to_even_131: (sign_1070 + 1) & 65535;
             }
-            break $inline_round_to_even_131: sign_510;
+            break $inline_round_to_even_131: sign_1070;
         };
         break $inline_bf16__from_f32_125;
     }) != 16256) {
@@ -1687,39 +1687,39 @@ fn "half_convert.wado/run"() {
         }
         $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32($v_1));
         v_355 = builtin::f64_abs(v_355);
-        sign_510 = (($float_cmp_1 <= v_355) | (v_355 != v_355)) == 0;
-        break $inline_round_to_odd_f32_135: builtin::f32_reinterpret_i32(select u32(sign_510, $v_4 - 1, $v_4 + 1));
+        sign_1070 = (($float_cmp_1 <= v_355) | (v_355 != v_355)) == 0;
+        break $inline_round_to_odd_f32_135: builtin::f32_reinterpret_i32(select u32(sign_1070, $v_4 - 1, $v_4 + 1));
     })) != 15361) {
         cold_path;
         "half_convert.wado/run$cold17"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_bf16__from_f64_15: block -> u16 {
+    if @unlikely(local.tee $v_4($inline_bf16__from_f64_0: block -> u16 {
         v_355 = builtin::f64_reinterpret_i64(4607200010986061825_i64);
-        $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1($inline_bf16__from_f64_15__$inline_round_to_odd_f32_0: block -> f32 {
+        $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1($inline_bf16__from_f64_0__$inline_round_to_odd_f32_0: block -> f32 {
             $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1(builtin::f32_demote_f64(v_355)));
             if (local.tee $float_cmp_1(builtin::f64_promote_f32($v_1)) == v_355) | (($float_cmp_1 != $float_cmp_1) & (v_355 != v_355)) | (($v_4 & 1) == 1) {
-                break $inline_bf16__from_f64_15__$inline_round_to_odd_f32_0: $v_1;
+                break $inline_bf16__from_f64_0__$inline_round_to_odd_f32_0: $v_1;
             }
             $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32($v_1));
             v_355 = builtin::f64_abs(v_355);
-            sign_510 = (($float_cmp_1 <= v_355) | (v_355 != v_355)) == 0;
-            break $inline_bf16__from_f64_15__$inline_round_to_odd_f32_0: builtin::f32_reinterpret_i32(select u32(sign_510, $v_4 - 1, $v_4 + 1));
+            sign_1070 = (($float_cmp_1 <= v_355) | (v_355 != v_355)) == 0;
+            break $inline_bf16__from_f64_0__$inline_round_to_odd_f32_0: builtin::f32_reinterpret_i32(select u32(sign_1070, $v_4 - 1, $v_4 + 1));
         }));
         if $v_1 != $v_1 {
-            break $inline_bf16__from_f64_15: ($v_4 >>u 16) | 64;
+            break $inline_bf16__from_f64_0: ($v_4 >>u 16) | 64;
         }
-        sign_510 = $v_4 >>u 16;
-        $inline_bf16__from_f32_16__$inline_round_to_even_4: block -> u16 {
+        sign_1070 = $v_4 >>u 16;
+        $inline_bf16__from_f32_1__$inline_round_to_even_4: block -> u16 {
             if local.tee $v_4($v_4 & 65535) >u 32768 {
-                break $inline_bf16__from_f32_16__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+                break $inline_bf16__from_f32_1__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
             }
-            if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-                break $inline_bf16__from_f32_16__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+            if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+                break $inline_bf16__from_f32_1__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
             }
-            break $inline_bf16__from_f32_16__$inline_round_to_even_4: sign_510;
+            break $inline_bf16__from_f32_1__$inline_round_to_even_4: sign_1070;
         };
-        break $inline_bf16__from_f64_15;
+        break $inline_bf16__from_f64_0;
     }) != 16257) {
         cold_path;
         "half_convert.wado/run$cold16"($v_4);
@@ -1733,98 +1733,98 @@ fn "half_convert.wado/run"() {
         }
         $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32($v_1));
         v_355 = builtin::f64_abs(v_355);
-        sign_510 = (($float_cmp_1 <= v_355) | (v_355 != v_355)) == 0;
-        break $inline_round_to_odd_f32_145: builtin::f32_reinterpret_i32(select u32(sign_510, $v_4 - 1, $v_4 + 1));
+        sign_1070 = (($float_cmp_1 <= v_355) | (v_355 != v_355)) == 0;
+        break $inline_round_to_odd_f32_145: builtin::f32_reinterpret_i32(select u32(sign_1070, $v_4 - 1, $v_4 + 1));
     })) != 48129) {
         cold_path;
         "half_convert.wado/run$cold15"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized18_0: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(2049_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized18_dae_v__15: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(2049_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized18_0: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized18_dae_v__15: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized18_0: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized18_dae_v__15: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized18_0: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized18_dae_v__15: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized18_0__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized18_0__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized18_dae_v__15__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized18_dae_v__15__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized18_0__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized18_dae_v__15__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized18_0__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized18_dae_v__15__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized18_0: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized18_dae_v__15: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized18_0__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized18_dae_v__15__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized18_0__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized18_dae_v__15__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized18_0__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized18_dae_v__15__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized18_0__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized18_dae_v__15__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized18_0: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized18_dae_v__15: (sign_1070 | $v_4) & 65535;
     }) != 26624) {
         cold_path;
         "half_convert.wado/run$cold14"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized19_1: block -> u16 {
-        sign_510 = (local.tee $v_4(builtin::i32_reinterpret_f32(-0_f32)) >>u 16) & 32768;
-        exp_511 = ($v_4 >>u 23) & 255;
+    if @unlikely(local.tee $v_4($inline_f16__from_f32_specialized19_dae_v__16: block -> u16 {
+        sign_1070 = (local.tee $v_4(builtin::i32_reinterpret_f32(-0_f32)) >>u 16) & 32768;
+        exp_1071 = ($v_4 >>u 23) & 255;
         $v_4 = $v_4 & 8388607;
-        if exp_511 == 255 {
-            break $inline_f16__from_f32_specialized19_1: ((sign_510 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
+        if exp_1071 == 255 {
+            break $inline_f16__from_f32_specialized19_dae_v__16: ((sign_1070 | 31744) | select u16($v_4 == 0, 0, 512)) & 65535;
         }
-        if local.tee exp_511(exp_511 - 112) >= 31 {
-            break $inline_f16__from_f32_specialized19_1: (sign_510 | 31744) & 65535;
+        if local.tee exp_1071(exp_1071 - 112) >= 31 {
+            break $inline_f16__from_f32_specialized19_dae_v__16: (sign_1070 | 31744) & 65535;
         }
-        if exp_511 <= 0 {
-            if exp_511 < -10 {
-                break $inline_f16__from_f32_specialized19_1: sign_510;
+        if exp_1071 <= 0 {
+            if exp_1071 < -10 {
+                break $inline_f16__from_f32_specialized19_dae_v__16: sign_1070;
             }
             $v_4 = $v_4 | 8388608;
-            exp_511 = 14 - exp_511;
-            kept_517 = ($v_4 >>u exp_511) & 65535;
-            $v_4 = $inline_f16__from_f32_specialized19_1__$inline_round_to_even_4: block -> u16 {
-                half_528 = 1 << (exp_511 - 1);
-                if local.tee $v_4($v_4 & ((1 << exp_511) - 1)) >u half_528 {
-                    break $inline_f16__from_f32_specialized19_1__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+            exp_1071 = 14 - exp_1071;
+            kept_1077 = ($v_4 >>u exp_1071) & 65535;
+            $v_4 = $inline_f16__from_f32_specialized19_dae_v__16__$inline_round_to_even_4: block -> u16 {
+                half_1088 = 1 << (exp_1071 - 1);
+                if local.tee $v_4($v_4 & ((1 << exp_1071) - 1)) >u half_1088 {
+                    break $inline_f16__from_f32_specialized19_dae_v__16__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                if ($v_4 == half_528) & ((kept_517 & 1) == 1) {
-                    break $inline_f16__from_f32_specialized19_1__$inline_round_to_even_4: (kept_517 + 1) & 65535;
+                if ($v_4 == half_1088) & ((kept_1077 & 1) == 1) {
+                    break $inline_f16__from_f32_specialized19_dae_v__16__$inline_round_to_even_4: (kept_1077 + 1) & 65535;
                 }
-                break $inline_f16__from_f32_specialized19_1__$inline_round_to_even_4: kept_517;
+                break $inline_f16__from_f32_specialized19_dae_v__16__$inline_round_to_even_4: kept_1077;
             };
-            break $inline_f16__from_f32_specialized19_1: (sign_510 | $v_4) & 65535;
+            break $inline_f16__from_f32_specialized19_dae_v__16: (sign_1070 | $v_4) & 65535;
         }
-        exp_511 = ((exp_511 << 10) | ($v_4 >>u 13)) & 65535;
-        $v_4 = $inline_f16__from_f32_specialized19_1__$inline_round_to_even_6: block -> u16 {
+        exp_1071 = ((exp_1071 << 10) | ($v_4 >>u 13)) & 65535;
+        $v_4 = $inline_f16__from_f32_specialized19_dae_v__16__$inline_round_to_even_6: block -> u16 {
             if local.tee $v_4($v_4 & 8191) >u 4096 {
-                break $inline_f16__from_f32_specialized19_1__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+                break $inline_f16__from_f32_specialized19_dae_v__16__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            if ($v_4 == 4096) & ((exp_511 & 1) == 1) {
-                break $inline_f16__from_f32_specialized19_1__$inline_round_to_even_6: (exp_511 + 1) & 65535;
+            if ($v_4 == 4096) & ((exp_1071 & 1) == 1) {
+                break $inline_f16__from_f32_specialized19_dae_v__16__$inline_round_to_even_6: (exp_1071 + 1) & 65535;
             }
-            break $inline_f16__from_f32_specialized19_1__$inline_round_to_even_6: exp_511;
+            break $inline_f16__from_f32_specialized19_dae_v__16__$inline_round_to_even_6: exp_1071;
         };
-        break $inline_f16__from_f32_specialized19_1: (sign_510 | $v_4) & 65535;
+        break $inline_f16__from_f32_specialized19_dae_v__16: (sign_1070 | $v_4) & 65535;
     }) != 32768) {
         cold_path;
         "half_convert.wado/run$cold13"($v_4);
@@ -1836,66 +1836,66 @@ fn "half_convert.wado/run"() {
         }
         v_355 = builtin::f64_abs(inf);
         $float_cmp_1 = builtin::f64_abs(1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000);
-        sign_510 = ((v_355 <= $float_cmp_1) | ($float_cmp_1 != $float_cmp_1)) == 0;
-        break $inline_round_to_odd_f32_166: builtin::f32_reinterpret_i32(select u32(sign_510, $v_4 - 1, $v_4 + 1));
+        sign_1070 = ((v_355 <= $float_cmp_1) | ($float_cmp_1 != $float_cmp_1)) == 0;
+        break $inline_round_to_odd_f32_166: builtin::f32_reinterpret_i32(select u32(sign_1070, $v_4 - 1, $v_4 + 1));
     })) != 31744) {
         cold_path;
         "half_convert.wado/run$cold12"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_bf16__from_f64_specialized0_dae_v__2: block -> u16 {
-        $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1($inline_bf16__from_f64_specialized0_dae_v__2__$inline_round_to_odd_f32_0: block -> f32 {
+    if @unlikely(local.tee $v_4($inline_bf16__from_f64_specialized0_dae_v__17: block -> u16 {
+        $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1($inline_bf16__from_f64_specialized0_dae_v__17__$inline_round_to_odd_f32_0: block -> f32 {
             if (local.tee $v_4(builtin::i32_reinterpret_f32(inf_f32)) & 1) == 1 {
-                break $inline_bf16__from_f64_specialized0_dae_v__2__$inline_round_to_odd_f32_0: inf_f32;
+                break $inline_bf16__from_f64_specialized0_dae_v__17__$inline_round_to_odd_f32_0: inf_f32;
             }
             v_355 = builtin::f64_abs(inf);
             $float_cmp_1 = builtin::f64_abs(179769313486231570000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000);
-            sign_510 = ((v_355 <= $float_cmp_1) | ($float_cmp_1 != $float_cmp_1)) == 0;
-            break $inline_bf16__from_f64_specialized0_dae_v__2__$inline_round_to_odd_f32_0: builtin::f32_reinterpret_i32(select u32(sign_510, $v_4 - 1, $v_4 + 1));
+            sign_1070 = ((v_355 <= $float_cmp_1) | ($float_cmp_1 != $float_cmp_1)) == 0;
+            break $inline_bf16__from_f64_specialized0_dae_v__17__$inline_round_to_odd_f32_0: builtin::f32_reinterpret_i32(select u32(sign_1070, $v_4 - 1, $v_4 + 1));
         }));
         if $v_1 != $v_1 {
-            break $inline_bf16__from_f64_specialized0_dae_v__2: ($v_4 >>u 16) | 64;
+            break $inline_bf16__from_f64_specialized0_dae_v__17: ($v_4 >>u 16) | 64;
         }
-        sign_510 = $v_4 >>u 16;
-        $inline_bf16__from_f64_specialized0_dae_v__2__$inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
+        sign_1070 = $v_4 >>u 16;
+        $inline_bf16__from_f64_specialized0_dae_v__17__$inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
             if local.tee $v_4($v_4 & 65535) >u 32768 {
-                break $inline_bf16__from_f64_specialized0_dae_v__2__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+                break $inline_bf16__from_f64_specialized0_dae_v__17__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
             }
-            if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-                break $inline_bf16__from_f64_specialized0_dae_v__2__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+            if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+                break $inline_bf16__from_f64_specialized0_dae_v__17__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
             }
-            break $inline_bf16__from_f64_specialized0_dae_v__2__$inline_bf16__from_f32_0__$inline_round_to_even_4: sign_510;
+            break $inline_bf16__from_f64_specialized0_dae_v__17__$inline_bf16__from_f32_0__$inline_round_to_even_4: sign_1070;
         };
-        break $inline_bf16__from_f64_specialized0_dae_v__2;
+        break $inline_bf16__from_f64_specialized0_dae_v__17;
     }) != 32640) {
         cold_path;
         "half_convert.wado/run$cold11"($v_4);
         unreachable;
     }
-    if @unlikely(local.tee $v_4($inline_bf16__from_f64_specialized1_dae_v__3: block -> u16 {
-        $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1($inline_bf16__from_f64_specialized1_dae_v__3__$inline_round_to_odd_f32_0: block -> f32 {
+    if @unlikely(local.tee $v_4($inline_bf16__from_f64_specialized1_dae_v__18: block -> u16 {
+        $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1($inline_bf16__from_f64_specialized1_dae_v__18__$inline_round_to_odd_f32_0: block -> f32 {
             if (local.tee $v_4(builtin::i32_reinterpret_f32(-0_f32)) & 1) == 1 {
-                break $inline_bf16__from_f64_specialized1_dae_v__3__$inline_round_to_odd_f32_0: -0_f32;
+                break $inline_bf16__from_f64_specialized1_dae_v__18__$inline_round_to_odd_f32_0: -0_f32;
             }
             v_355 = builtin::f64_abs(-0);
             $float_cmp_1 = builtin::f64_abs(-0.000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001);
-            sign_510 = ((v_355 <= $float_cmp_1) | ($float_cmp_1 != $float_cmp_1)) == 0;
-            break $inline_bf16__from_f64_specialized1_dae_v__3__$inline_round_to_odd_f32_0: builtin::f32_reinterpret_i32(select u32(sign_510, $v_4 - 1, $v_4 + 1));
+            sign_1070 = ((v_355 <= $float_cmp_1) | ($float_cmp_1 != $float_cmp_1)) == 0;
+            break $inline_bf16__from_f64_specialized1_dae_v__18__$inline_round_to_odd_f32_0: builtin::f32_reinterpret_i32(select u32(sign_1070, $v_4 - 1, $v_4 + 1));
         }));
         if $v_1 != $v_1 {
-            break $inline_bf16__from_f64_specialized1_dae_v__3: ($v_4 >>u 16) | 64;
+            break $inline_bf16__from_f64_specialized1_dae_v__18: ($v_4 >>u 16) | 64;
         }
-        sign_510 = $v_4 >>u 16;
-        $inline_bf16__from_f64_specialized1_dae_v__3__$inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
+        sign_1070 = $v_4 >>u 16;
+        $inline_bf16__from_f64_specialized1_dae_v__18__$inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
             if local.tee $v_4($v_4 & 65535) >u 32768 {
-                break $inline_bf16__from_f64_specialized1_dae_v__3__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+                break $inline_bf16__from_f64_specialized1_dae_v__18__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
             }
-            if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-                break $inline_bf16__from_f64_specialized1_dae_v__3__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+            if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+                break $inline_bf16__from_f64_specialized1_dae_v__18__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
             }
-            break $inline_bf16__from_f64_specialized1_dae_v__3__$inline_bf16__from_f32_0__$inline_round_to_even_4: sign_510;
+            break $inline_bf16__from_f64_specialized1_dae_v__18__$inline_bf16__from_f32_0__$inline_round_to_even_4: sign_1070;
         };
-        break $inline_bf16__from_f64_specialized1_dae_v__3;
+        break $inline_bf16__from_f64_specialized1_dae_v__18;
     }) != 32768) {
         cold_path;
         "half_convert.wado/run$cold10"($v_4);
@@ -1909,22 +1909,22 @@ fn "half_convert.wado/run"() {
         }
         $float_cmp_1 = builtin::f64_abs(builtin::f64_promote_f32($v_1));
         v_355 = builtin::f64_abs(v_355);
-        sign_510 = (($float_cmp_1 <= v_355) | (v_355 != v_355)) == 0;
-        break $inline_round_to_odd_f32_175: builtin::f32_reinterpret_i32(select u32(sign_510, $v_4 - 1, $v_4 + 1));
+        sign_1070 = (($float_cmp_1 <= v_355) | (v_355 != v_355)) == 0;
+        break $inline_round_to_odd_f32_175: builtin::f32_reinterpret_i32(select u32(sign_1070, $v_4 - 1, $v_4 + 1));
     })) & 31744) == 31744) & (($v_4 & 1023) != 0)) == 0) {
         cold_path;
         "half_convert.wado/run$cold9"();
         unreachable;
     }
-    sign_510 = local.tee $v_4(builtin::i32_reinterpret_f32(inf_f32)) >>u 16;
-    if @unlikely(local.tee $v_4($inline_bf16__from_f64_specialized2_dae_v__4__$inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
+    sign_1070 = local.tee $v_4(builtin::i32_reinterpret_f32(inf_f32)) >>u 16;
+    if @unlikely(local.tee $v_4($inline_bf16__from_f64_specialized2_dae_v__0__$inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
         if local.tee $v_4($v_4 & 65535) >u 32768 {
-            break $inline_bf16__from_f64_specialized2_dae_v__4__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+            break $inline_bf16__from_f64_specialized2_dae_v__0__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
         }
-        if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-            break $inline_bf16__from_f64_specialized2_dae_v__4__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+        if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+            break $inline_bf16__from_f64_specialized2_dae_v__0__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
         }
-        break $inline_bf16__from_f64_specialized2_dae_v__4__$inline_bf16__from_f32_0__$inline_round_to_even_4: sign_510;
+        break $inline_bf16__from_f64_specialized2_dae_v__0__$inline_bf16__from_f32_0__$inline_round_to_even_4: sign_1070;
     }) != 32640) {
         cold_path;
         "half_convert.wado/run$cold8"($v_4);
@@ -1976,15 +1976,15 @@ fn "half_convert.wado/run"() {
         unreachable;
     }
     if @unlikely($fused_$inline_bf16_core_prelude_traits_wado_TryFrom_f64___try_from_sroa_return__197: block -> bool {
-        sign_510 = local.tee $v_4(builtin::i32_reinterpret_f32(1_f32)) >>u 16;
-        if builtin::f32_reinterpret_i32($inline_bf16__from_f64_specialized3_dae_v__5__$inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
+        sign_1070 = local.tee $v_4(builtin::i32_reinterpret_f32(1_f32)) >>u 16;
+        if builtin::f32_reinterpret_i32($inline_bf16__from_f64_specialized3_dae_v__1__$inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
             if local.tee $v_4($v_4 & 65535) >u 32768 {
-                break $inline_bf16__from_f64_specialized3_dae_v__5__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+                break $inline_bf16__from_f64_specialized3_dae_v__1__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
             }
-            if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-                break $inline_bf16__from_f64_specialized3_dae_v__5__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+            if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+                break $inline_bf16__from_f64_specialized3_dae_v__1__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
             }
-            break $inline_bf16__from_f64_specialized3_dae_v__5__$inline_bf16__from_f32_0__$inline_round_to_even_4: sign_510;
+            break $inline_bf16__from_f64_specialized3_dae_v__1__$inline_bf16__from_f32_0__$inline_round_to_even_4: sign_1070;
         } << 16) == 1_f32 {
             break $fused_$inline_bf16_core_prelude_traits_wado_TryFrom_f64___try_from_sroa_return__197: 1;
         }
@@ -1995,30 +1995,30 @@ fn "half_convert.wado/run"() {
         unreachable;
     }
     if @unlikely($fused_$inline_bf16_core_prelude_traits_wado_TryFrom_f64___try_from_sroa_return__203: block -> bool {
-        if builtin::f64_promote_f32(builtin::f32_reinterpret_i32($inline_bf16__from_f64_specialized4_dae_v__6: block -> u16 {
-            $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1($inline_bf16__from_f64_specialized4_dae_v__6__$inline_round_to_odd_f32_0: block -> f32 {
+        if builtin::f64_promote_f32(builtin::f32_reinterpret_i32($inline_bf16__from_f64_specialized4_dae_v__19: block -> u16 {
+            $v_4 = builtin::i32_reinterpret_f32(local.tee $v_1($inline_bf16__from_f64_specialized4_dae_v__19__$inline_round_to_odd_f32_0: block -> f32 {
                 if (local.tee $v_4(builtin::i32_reinterpret_f32(3.1415927_f32)) & 1) == 1 {
-                    break $inline_bf16__from_f64_specialized4_dae_v__6__$inline_round_to_odd_f32_0: 3.1415927_f32;
+                    break $inline_bf16__from_f64_specialized4_dae_v__19__$inline_round_to_odd_f32_0: 3.1415927_f32;
                 }
                 v_355 = builtin::f64_abs(3.1415927410125732);
                 $float_cmp_1 = builtin::f64_abs(3.14159265);
-                sign_510 = ((v_355 <= $float_cmp_1) | ($float_cmp_1 != $float_cmp_1)) == 0;
-                break $inline_bf16__from_f64_specialized4_dae_v__6__$inline_round_to_odd_f32_0: builtin::f32_reinterpret_i32(select u32(sign_510, $v_4 - 1, $v_4 + 1));
+                sign_1070 = ((v_355 <= $float_cmp_1) | ($float_cmp_1 != $float_cmp_1)) == 0;
+                break $inline_bf16__from_f64_specialized4_dae_v__19__$inline_round_to_odd_f32_0: builtin::f32_reinterpret_i32(select u32(sign_1070, $v_4 - 1, $v_4 + 1));
             }));
             if $v_1 != $v_1 {
-                break $inline_bf16__from_f64_specialized4_dae_v__6: ($v_4 >>u 16) | 64;
+                break $inline_bf16__from_f64_specialized4_dae_v__19: ($v_4 >>u 16) | 64;
             }
-            sign_510 = $v_4 >>u 16;
-            $inline_bf16__from_f64_specialized4_dae_v__6__$inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
+            sign_1070 = $v_4 >>u 16;
+            $inline_bf16__from_f64_specialized4_dae_v__19__$inline_bf16__from_f32_0__$inline_round_to_even_4: block -> u16 {
                 if local.tee $v_4($v_4 & 65535) >u 32768 {
-                    break $inline_bf16__from_f64_specialized4_dae_v__6__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+                    break $inline_bf16__from_f64_specialized4_dae_v__19__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
                 }
-                if ($v_4 == 32768) & ((sign_510 & 1) == 1) {
-                    break $inline_bf16__from_f64_specialized4_dae_v__6__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_510 + 1) & 65535;
+                if ($v_4 == 32768) & ((sign_1070 & 1) == 1) {
+                    break $inline_bf16__from_f64_specialized4_dae_v__19__$inline_bf16__from_f32_0__$inline_round_to_even_4: (sign_1070 + 1) & 65535;
                 }
-                break $inline_bf16__from_f64_specialized4_dae_v__6__$inline_bf16__from_f32_0__$inline_round_to_even_4: sign_510;
+                break $inline_bf16__from_f64_specialized4_dae_v__19__$inline_bf16__from_f32_0__$inline_round_to_even_4: sign_1070;
             };
-            break $inline_bf16__from_f64_specialized4_dae_v__6;
+            break $inline_bf16__from_f64_specialized4_dae_v__19;
         } << 16)) == 3.14159265 {
             break $fused_$inline_bf16_core_prelude_traits_wado_TryFrom_f64___try_from_sroa_return__203: 0;
         }
@@ -2028,228 +2028,228 @@ fn "half_convert.wado/run"() {
         "half_convert.wado/run$cold0"();
         unreachable;
     }
-    out_1389 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
-    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
-        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_20;
+    out_836 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__2__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__2__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
-    "core:prelude/numeric.wado/f32::fmt_into$sroa[self.value]$specialized0$sroa[f.buf]"("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(15360), out_1389);
-    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_36: block {
-        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__0__$inline_core_prelude_string_wado_String__internal_push_view_36;
+    "core:prelude/numeric.wado/f32::fmt_into$sroa[self.value]$specialized0$sroa[f.buf]"("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(15360), out_836);
+    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__2__$inline_core_prelude_string_wado_String__internal_push_view_36: block {
+        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__2__$inline_core_prelude_string_wado_String__internal_push_view_36;
     };
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_210: block -> bool {
-        if local.tee $v_4(out_1389.used) != 1 {
+        if local.tee $v_4(out_836.used) != 1 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_210: 0;
         }
-        sign_510 = 0;
-        $licm_repr_504 = out_1389.repr;
+        sign_1070 = 0;
+        $licm_repr_504 = out_836.repr;
         b257: block {
             l258: loop {
-                break_if b257 (builtin::i64_extend_i32_s(sign_510) + 3_i64) >= builtin::i64_extend_i32_s($v_4);
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_3, sign_510) {
+                break_if b257 (builtin::i64_extend_i32_s(sign_1070) + 3_i64) >= builtin::i64_extend_i32_s($v_4);
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_3, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_210: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_3, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_3, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_210: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_3, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_3, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_210: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_3, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_3, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_210: 0;
                 }
-                sign_510 = sign_510 + 1;
+                sign_1070 = sign_1070 + 1;
                 continue l258;
             };
         };
         b263: block {
             l264: loop {
-                break_if b263 sign_510 >= $v_4;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_3, sign_510) {
+                break_if b263 sign_1070 >= $v_4;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_3, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_210: 0;
                 }
-                sign_510 = sign_510 + 1;
+                sign_1070 = sign_1070 + 1;
                 continue l264;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_210: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee out_1389("core:prelude/string.wado/core:prelude/string.wado/String::format<half_convert.wado/$tmpl$d48748ffcad618c0,[core:prelude/string.wado/String]>"(struct.new "half_convert.wado//$tmpl$d48748ffcad618c0" { h0: out_1389, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:102
+        "core:rt/panic"(local.tee out_836("core:prelude/string.wado/core:prelude/string.wado/String::format<half_convert.wado/$tmpl$d48748ffcad618c0,[core:prelude/string.wado/String]>"(struct.new "half_convert.wado//$tmpl$d48748ffcad618c0" { h0: out_836, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:102
 condition: `${f16::from_bits(0x3C00)}` == \"1\"
 `${f16::from_bits(0x3C00)}`: "), used: 124 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:102
 condition: `${f16::from_bits(0x3C00)}` == \"1\"
-`${f16::from_bits(0x3C00)}`: "), used: 124 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, out_1389.used);
+`${f16::from_bits(0x3C00)}`: "), used: 124 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, out_836.used);
         unreachable;
     }
-    out_1389 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
-    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
-        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_20;
+    out_836 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__3__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
-    "core:prelude/numeric.wado/f32::fmt_into$sroa[self.value]$specialized0$sroa[f.buf]"("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(49152), out_1389);
-    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_36: block {
-        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__1__$inline_core_prelude_string_wado_String__internal_push_view_36;
+    "core:prelude/numeric.wado/f32::fmt_into$sroa[self.value]$specialized0$sroa[f.buf]"("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(49152), out_836);
+    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__3__$inline_core_prelude_string_wado_String__internal_push_view_36: block {
+        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_28f3b52891c67246__f16___specialized0_specialized0_sroa_t_h0__3__$inline_core_prelude_string_wado_String__internal_push_view_36;
     };
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_213: block -> bool {
-        if local.tee $v_4(out_1389.used) != 2 {
+        if local.tee $v_4(out_836.used) != 2 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_213: 0;
         }
-        sign_510 = 0;
-        $licm_repr_504 = out_1389.repr;
+        sign_1070 = 0;
+        $licm_repr_504 = out_836.repr;
         b268: block {
             l269: loop {
-                break_if b268 (builtin::i64_extend_i32_s(sign_510) + 3_i64) >= builtin::i64_extend_i32_s($v_4);
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_2, sign_510) {
+                break_if b268 (builtin::i64_extend_i32_s(sign_1070) + 3_i64) >= builtin::i64_extend_i32_s($v_4);
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_2, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_213: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_2, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_2, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_213: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_2, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_2, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_213: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_2, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_2, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_213: 0;
                 }
-                sign_510 = sign_510 + 1;
+                sign_1070 = sign_1070 + 1;
                 continue l269;
             };
         };
         b274: block {
             l275: loop {
-                break_if b274 sign_510 >= $v_4;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_2, sign_510) {
+                break_if b274 sign_1070 >= $v_4;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_2, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_213: 0;
                 }
-                sign_510 = sign_510 + 1;
+                sign_1070 = sign_1070 + 1;
                 continue l275;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_213: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee out_1389("core:prelude/string.wado/core:prelude/string.wado/String::format<half_convert.wado/$tmpl$d48748ffcad618c0,[core:prelude/string.wado/String]>"(struct.new "half_convert.wado//$tmpl$d48748ffcad618c0" { h0: out_1389, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:103
+        "core:rt/panic"(local.tee out_836("core:prelude/string.wado/core:prelude/string.wado/String::format<half_convert.wado/$tmpl$d48748ffcad618c0,[core:prelude/string.wado/String]>"(struct.new "half_convert.wado//$tmpl$d48748ffcad618c0" { h0: out_836, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:103
 condition: `${f16::from_bits(0xC000)}` == \"-2\"
 `${f16::from_bits(0xC000)}`: "), used: 125 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:103
 condition: `${f16::from_bits(0xC000)}` == \"-2\"
-`${f16::from_bits(0xC000)}`: "), used: 125 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, out_1389.used);
+`${f16::from_bits(0xC000)}`: "), used: 125 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, out_836.used);
         unreachable;
     }
-    out_1389 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
-    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_4610ed57071696d3__bf16___specialized0_17__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
-        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_4610ed57071696d3__bf16___specialized0_17__$inline_core_prelude_string_wado_String__internal_push_view_20;
+    out_836 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_4610ed57071696d3__bf16___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_4610ed57071696d3__bf16___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
-    "core:prelude/numeric.wado/f32::fmt_into$sroa[self.value]$specialized0$sroa[f.buf]"(builtin::f32_reinterpret_i32(16457 << 16), out_1389);
-    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_4610ed57071696d3__bf16___specialized0_17__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
-        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_4610ed57071696d3__bf16___specialized0_17__$inline_core_prelude_string_wado_String__internal_push_view_39;
+    "core:prelude/numeric.wado/f32::fmt_into$sroa[self.value]$specialized0$sroa[f.buf]"(builtin::f32_reinterpret_i32(16457 << 16), out_836);
+    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_4610ed57071696d3__bf16___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
+        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_4610ed57071696d3__bf16___specialized0_2__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_216: block -> bool {
-        if local.tee $v_4(out_1389.used) != 8 {
+        if local.tee $v_4(out_836.used) != 8 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_216: 0;
         }
-        sign_510 = 0;
-        $licm_repr_504 = out_1389.repr;
+        sign_1070 = 0;
+        $licm_repr_504 = out_836.repr;
         b279: block {
             l280: loop {
-                break_if b279 (builtin::i64_extend_i32_s(sign_510) + 3_i64) >= builtin::i64_extend_i32_s($v_4);
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_1, sign_510) {
+                break_if b279 (builtin::i64_extend_i32_s(sign_1070) + 3_i64) >= builtin::i64_extend_i32_s($v_4);
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_1, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_216: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_1, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_1, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_216: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_1, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_1, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_216: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_1, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_1, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_216: 0;
                 }
-                sign_510 = sign_510 + 1;
+                sign_1070 = sign_1070 + 1;
                 continue l280;
             };
         };
         b285: block {
             l286: loop {
-                break_if b285 sign_510 >= $v_4;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_1, sign_510) {
+                break_if b285 sign_1070 >= $v_4;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_1, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_216: 0;
                 }
-                sign_510 = sign_510 + 1;
+                sign_1070 = sign_1070 + 1;
                 continue l286;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_216: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee out_1389("core:prelude/string.wado/core:prelude/string.wado/String::format<half_convert.wado/$tmpl$d48748ffcad618c0,[core:prelude/string.wado/String]>"(struct.new "half_convert.wado//$tmpl$d48748ffcad618c0" { h0: out_1389, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:104
+        "core:rt/panic"(local.tee out_836("core:prelude/string.wado/core:prelude/string.wado/String::format<half_convert.wado/$tmpl$d48748ffcad618c0,[core:prelude/string.wado/String]>"(struct.new "half_convert.wado//$tmpl$d48748ffcad618c0" { h0: out_836, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:104
 condition: `${bf16::from_bits(0x4049)}` == \"3.140625\"
 `${bf16::from_bits(0x4049)}`: "), used: 133 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:104
 condition: `${bf16::from_bits(0x4049)}` == \"3.140625\"
-`${bf16::from_bits(0x4049)}`: "), used: 133 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, out_1389.used);
+`${bf16::from_bits(0x4049)}`: "), used: 133 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, out_836.used);
         unreachable;
     }
-    out_1389 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
-    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_7c32b3fcb1b77ad9__f16___specialized0_18__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
-        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_7c32b3fcb1b77ad9__f16___specialized0_18__$inline_core_prelude_string_wado_String__internal_push_view_20;
+    out_836 = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(16), used: 0 };
+    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_7c32b3fcb1b77ad9__f16___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_7c32b3fcb1b77ad9__f16___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
-    "core:prelude/numeric.wado/f64::fmt_exp$sroa[self.value]$specialized0$sroa[f.buf]"(builtin::f64_promote_f32("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(15360)), -2, 0, out_1389);
-    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_7c32b3fcb1b77ad9__f16___specialized0_18__$inline_core_prelude_string_wado_String__internal_push_view_37: block {
-        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_7c32b3fcb1b77ad9__f16___specialized0_18__$inline_core_prelude_string_wado_String__internal_push_view_37;
+    "core:prelude/numeric.wado/f64::fmt_exp$sroa[self.value]$specialized0$sroa[f.buf]"(builtin::f64_promote_f32("core:prelude/half.wado/f32^core:prelude/traits.wado/From<f16>::from"(15360)), -2, 0, out_836);
+    $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_7c32b3fcb1b77ad9__f16___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_37: block {
+        break $inline_core_prelude_string_wado_String__format_half_convert_wado__tmpl_7c32b3fcb1b77ad9__f16___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_37;
     };
     if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_219: block -> bool {
-        if local.tee $v_4(out_1389.used) != 3 {
+        if local.tee $v_4(out_836.used) != 3 {
             break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_219: 0;
         }
-        sign_510 = 0;
-        $licm_repr_504 = out_1389.repr;
+        sign_1070 = 0;
+        $licm_repr_504 = out_836.repr;
         b290: block {
             l291: loop {
-                break_if b290 (builtin::i64_extend_i32_s(sign_510) + 3_i64) >= builtin::i64_extend_i32_s($v_4);
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_0, sign_510) {
+                break_if b290 (builtin::i64_extend_i32_s(sign_1070) + 3_i64) >= builtin::i64_extend_i32_s($v_4);
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_0, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_219: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_0, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_0, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_219: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_0, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_0, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_219: 0;
                 }
-                sign_510 = sign_510 + 1;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_0, sign_510) {
+                sign_1070 = sign_1070 + 1;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_0, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_219: 0;
                 }
-                sign_510 = sign_510 + 1;
+                sign_1070 = sign_1070 + 1;
                 continue l291;
             };
         };
         b296: block {
             l297: loop {
-                break_if b296 sign_510 >= $v_4;
-                if builtin::array_get_value<u8>($licm_repr_504, sign_510) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_0, sign_510) {
+                break_if b296 sign_1070 >= $v_4;
+                if builtin::array_get_value<u8>($licm_repr_504, sign_1070) != builtin::array_get_value<u8>(global:half_convert.wado::$const_obj_0, sign_1070) {
                     break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_219: 0;
                 }
-                sign_510 = sign_510 + 1;
+                sign_1070 = sign_1070 + 1;
                 continue l297;
             };
         };
         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_219: 1;
     } == 0) {
         cold_path;
-        "core:rt/panic"(local.tee out_1389("core:prelude/string.wado/core:prelude/string.wado/String::format<half_convert.wado/$tmpl$d48748ffcad618c0,[core:prelude/string.wado/String]>"(struct.new "half_convert.wado//$tmpl$d48748ffcad618c0" { h0: out_1389, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:105
+        "core:rt/panic"(local.tee out_836("core:prelude/string.wado/core:prelude/string.wado/String::format<half_convert.wado/$tmpl$d48748ffcad618c0,[core:prelude/string.wado/String]>"(struct.new "half_convert.wado//$tmpl$d48748ffcad618c0" { h0: out_836, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:105
 condition: `${f16::from_bits(0x3C00):?}` == \"1e0\"
 `${f16::from_bits(0x3C00):?}`: "), used: 130 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at half_convert.wado:105
 condition: `${f16::from_bits(0x3C00):?}` == \"1e0\"
-`${f16::from_bits(0x3C00):?}`: "), used: 130 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, out_1389.used);
+`${f16::from_bits(0x3C00):?}`: "), used: 130 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, out_836.used);
         unreachable;
     }
 }

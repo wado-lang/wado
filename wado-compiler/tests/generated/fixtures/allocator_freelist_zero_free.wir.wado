@@ -201,7 +201,8 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:allocator_freelist_zero_free.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(111, 107);
+global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "allocator_freelist_zero_free.wado/$template_segment$allocator_freelist_zero_free.wado/$tmpl$59e16269228f9c88"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, $mv$v$s2, $mv$v$r2, $mv$v$s3, $mv$v$r3, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -258,7 +259,6 @@ fn "allocator_freelist_zero_free.wado/$cm_export__run"() {
     let ptr2: i32;
     let $cm_pair_7: i64;
     let new_repr: ref Array<u8>;
-    let $sroa_message_repr_34: ref Array<u8>;
     drop("mem/realloc"(local.tee ptr("mem/realloc"(0, 0, 4, 16)), 0, 4, 0));
     if @unlikely(local.tee ptr2("mem/realloc"(0, 0, 4, 16)) != ptr) {
         cold_path;
@@ -271,11 +271,10 @@ fn "allocator_freelist_zero_free.wado/$cm_export__run"() {
         "allocator_freelist_zero_free.wado/run$cold0"(ptr2, ptr);
         unreachable;
     }
-    $sroa_message_repr_34 = array.new_fixed<u8>(111, 107);
     ptr = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     ptr2 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     ptr = "allocator_freelist_zero_free.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(ptr);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, $sroa_message_repr_34, 0, 2);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, global:allocator_freelist_zero_free.wado::$const_obj_0, 0, 2);
     builtin::array_set_u8(new_repr, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -1111,7 +1110,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_0, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_1, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 

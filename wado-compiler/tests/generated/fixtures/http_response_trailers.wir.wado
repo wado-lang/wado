@@ -506,11 +506,9 @@ type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#Error
 
 type "functype//http_response_trailers.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(ref null "core:prelude//$Resource", ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(145)
 
-type "functype//http_response_trailers.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(146)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(146)
 
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(147)
-
-type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0" = fn(i32, ref Array<u8>, i32);  // TypeId(148)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/StreamWritable<u8>::write_all$dae[return]$specialized0" = fn(i32, ref Array<u8>, i32);  // TypeId(147)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -586,16 +584,6 @@ fn "http_response_trailers.wado/$cm_binding__wasi:http/types@0.3.0#[static]respo
 }
 
 fn "http_response_trailers.wado/$cm_export__handle"($p_0) {
-    $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:http_response_trailers.wado::$modules_initialized);
-        cold_path;
-        "core:prelude/async.wado/$initialize_module"();
-        global:http_response_trailers.wado::$modules_initialized = 1;
-    };
-    "http_response_trailers.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "http_response_trailers.wado/$cm_task_entry__handle"(request) with Response {
     let trailers: ref null "core:prelude//$Resource";
     let resp_tx: i32;
     let headers: ref null "core:prelude//$Resource";
@@ -604,6 +592,12 @@ fn "http_response_trailers.wado/$cm_task_entry__handle"(request) with Response {
     let $sroa_$pattern_temp_0_0_206: i32;
     let $sroa_$pattern_temp_0_1_207: i32;
     let $sroa_$pattern_temp_1_0_208: ref null "core:prelude//$Resource";
+    $inline__initialize_modules_0: block {
+        break_if $inline__initialize_modules_0 @likely(global:http_response_trailers.wado::$modules_initialized);
+        cold_path;
+        "core:prelude/async.wado/$initialize_module"();
+        global:http_response_trailers.wado::$modules_initialized = 1;
+    };
     drop("http_response_trailers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0$specialized0"(local.tee trailers("http_response_trailers.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"()), global:http_response_trailers.wado::$const_obj_3, global:http_response_trailers.wado::$const_obj_7));
     drop("http_response_trailers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized1$specialized0"(trailers, global:http_response_trailers.wado::$const_obj_2, global:http_response_trailers.wado::$const_obj_5));
     if @unlikely("http_response_trailers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0"(trailers, global:http_response_trailers.wado::$const_obj_3) == 0) {
@@ -651,10 +645,10 @@ condition: trailers.has(\"x-request-id\" as FieldName)
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_206);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

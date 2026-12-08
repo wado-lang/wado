@@ -234,7 +234,8 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:cross_module_variant_iter.wado::$const_obj_0: ref "core:prelude/list.wado//List<sub/cross_module_variant_iter_helper.wado/Choice>" = struct.new "core:prelude/list.wado//List<sub/cross_module_variant_iter_helper.wado/Choice>" { repr: array.new_fixed<ref "sub/cross_module_variant_iter_helper.wado//Choice">(struct.new "sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "sub/cross_module_variant_iter_helper.wado//BData" { value: 10 } }, struct.new "sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "sub/cross_module_variant_iter_helper.wado//BData" { value: 20 } }), used: 2 };
+global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "cross_module_variant_iter.wado/$template_segment$cross_module_variant_iter.wado/$tmpl$fb51c04d54491732"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -283,7 +284,7 @@ fn "cross_module_variant_iter.wado/$cm_export__run"() {
     let c: ref "sub/cross_module_variant_iter_helper.wado//Choice";
     let counter: ref "sub/cross_module_variant_iter_helper.wado//Counter";
     let $sroa_tree_1_11: ref null "sub/cross_module_variant_iter_helper.wado//AData";
-    $sroa_tree_1_11 = struct.new "sub/cross_module_variant_iter_helper.wado//AData" { children: struct.new "core:prelude/list.wado//List<sub/cross_module_variant_iter_helper.wado/Choice>" { repr: array.new_fixed<ref "sub/cross_module_variant_iter_helper.wado//Choice">(struct.new "sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "sub/cross_module_variant_iter_helper.wado//BData" { value: 10 } }, struct.new "sub/cross_module_variant_iter_helper.wado//Choice::B" { discriminant: 1, payload_0: struct.new "sub/cross_module_variant_iter_helper.wado//BData" { value: 20 } }), used: 2 } };
+    $sroa_tree_1_11 = struct.new "sub/cross_module_variant_iter_helper.wado//AData" { children: global:cross_module_variant_iter.wado::$const_obj_0 };
     c = struct.new "sub/cross_module_variant_iter_helper.wado//Choice::A" { discriminant: 0, payload_0: ref.as_non_null($sroa_tree_1_11) };
     "sub/cross_module_variant_iter_helper.wado/sub/cross_module_variant_iter_helper.wado/walk<sub/cross_module_variant_iter_helper.wado/Counter>$sroa[c.value]"(local.tee counter(struct.new "sub/cross_module_variant_iter_helper.wado//Counter" { total: 0 }), c);
     if @unlikely(local.tee result(counter.total) != 30) {
@@ -1030,7 +1031,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_0, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_1, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 

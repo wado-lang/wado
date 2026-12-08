@@ -40,33 +40,31 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(11)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//async_export_closure_try_is_its_own.wado/run" = fn();  // TypeId(13)
+type "functype//async_export_closure_try_is_its_own.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//async_export_closure_try_is_its_own.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(14)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(15)
+type "functype//core:rt/unreachable" = fn();  // TypeId(15)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(16)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(16)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(17)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<async_export_closure_try_is_its_own.wado/$tmpl$5d09a9f8d325483d,[core:prelude/string.wado/String]>$specialized0$specialized0$sroa[t.h0]" = fn(ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(19)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<async_export_closure_try_is_its_own.wado/$tmpl$5d09a9f8d325483d,[core:prelude/string.wado/String]>$specialized0$specialized0$sroa[t.h0]" = fn(ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(20)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<async_export_closure_try_is_its_own.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(20)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<async_export_closure_try_is_its_own.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(21)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(21)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(22)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(22)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(23)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(23)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(24)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(24)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(25)
-
-type "functype//async_export_closure_try_is_its_own.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+type "functype//async_export_closure_try_is_its_own.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -85,7 +83,13 @@ global global:core:prelude/string.wado::$const_obj_2: ref Array<u8> = array.new_
 global global:core:prelude/string.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(111, 107, 32);
 global global:core:builtin::$shared$core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok$0: ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" = struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" { discriminant: 0, payload_0: 6 };
 
-fn "async_export_closure_try_is_its_own.wado/run"() with Stdout {
+fn "async_export_closure_try_is_its_own.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "async_export_closure_try_is_its_own.wado/$cm_export__run"() {
     let v_0: i32;
     let e_1: ref "core:prelude/string.wado//String";
     let $match_4: ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>";
@@ -94,9 +98,9 @@ fn "async_export_closure_try_is_its_own.wado/run"() with Stdout {
     let $sroa_$pattern_temp_0_0_13_47: i32;
     let $sroa_$pattern_temp_0_1_14_48: i32;
     let new_repr_53: ref Array<u8>;
-    if ref.test "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(local.tee $match_4($inline_deliver_1: block -> ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" {
+    if ref.test "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(local.tee $match_4($inline_deliver_3: block -> ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" {
         if @likely(ref.is_null(local.tee $local_2_8(global:core:builtin::$shared$core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok$0)) == 0) {
-            break $inline_deliver_1: ref.as_non_null($local_2_8);
+            break $inline_deliver_3: ref.as_non_null($local_2_8);
         } else {
             unreachable;
         }
@@ -148,14 +152,14 @@ fn "async_export_closure_try_is_its_own.wado/run"() with Stdout {
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_47);
         }
     }
-    if ref.test "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(local.tee $match_4($inline_deliver_5: block -> ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" {
-        if @likely(ref.is_null(local.tee $local_2_8($inline_async_export_closure_try_is_its_own_wado__Closure_0___call_7: block -> ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" {
+    if ref.test "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok"(local.tee $match_4($inline_deliver_7: block -> ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" {
+        if @likely(ref.is_null(local.tee $local_2_8($inline_async_export_closure_try_is_its_own_wado__Closure_0___call_9: block -> ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" {
             e_1 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("negative"), used: 8 };
             struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Err" { discriminant: 1, payload_0: e_1 };
-            v_0 = break $inline_async_export_closure_try_is_its_own_wado__Closure_0___call_7;
-            break $inline_async_export_closure_try_is_its_own_wado__Closure_0___call_7: struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" { discriminant: 0, payload_0: v_0 * 2 };
+            v_0 = break $inline_async_export_closure_try_is_its_own_wado__Closure_0___call_9;
+            break $inline_async_export_closure_try_is_its_own_wado__Closure_0___call_9: struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" { discriminant: 0, payload_0: v_0 * 2 };
         })) == 0) {
-            break $inline_deliver_5: ref.as_non_null($local_2_8);
+            break $inline_deliver_7: ref.as_non_null($local_2_8);
         } else {
             unreachable;
         }
@@ -205,16 +209,6 @@ fn "async_export_closure_try_is_its_own.wado/run"() with Stdout {
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_47);
         }
     }
-}
-
-fn "async_export_closure_try_is_its_own.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "async_export_closure_try_is_its_own.wado/$cm_export__run"() {
-    "async_export_closure_try_is_its_own.wado/run"();
     "wasi/task-return"(0);
 }
 

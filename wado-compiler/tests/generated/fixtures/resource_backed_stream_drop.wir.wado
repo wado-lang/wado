@@ -79,6 +79,10 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/stream-drop-readable from "wasi/stream-drop-readable";
 import fn wasi/task-return from "wasi/task-return";
 
+global global:resource_backed_stream_drop.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(111, 107);
+global global:resource_backed_stream_drop.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(109, 97, 100, 101);
+global global:resource_backed_stream_drop.wado::$const_obj_2: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>" = struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(), used: 0 };
+
 fn "resource_backed_stream_drop.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -91,13 +95,11 @@ fn "resource_backed_stream_drop.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13_17: i32;
     let $sroa_$pattern_temp_0_1_14_18: i32;
     let new_repr_23: ref Array<u8>;
-    let $sroa_message_repr_62: ref Array<u8>;
-    _s = struct.new "core:prelude//$Resource" { value: 0, backing: struct.new "resource_backed_stream_drop.wado//Names" { names: struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: array.new_fixed<ref "core:prelude/string.wado//String">(), used: 0 } } };
-    $sroa_message_repr_62 = array.new_fixed<u8>(109, 97, 100, 101);
+    _s = struct.new "core:prelude//$Resource" { value: 0, backing: struct.new "resource_backed_stream_drop.wado//Names" { names: global:resource_backed_stream_drop.wado::$const_obj_2 } };
     $sroa_$pattern_temp_0_0_13_17 = builtin::i32_wrap_i64(local.tee $cm_pair_7_11("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_18 = builtin::i32_wrap_i64($cm_pair_7_11 >> 32_i64);
     $sroa_$pattern_temp_0_0_13_17 = "resource_backed_stream_drop.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_17);
-    builtin::array_copy<u8>(local.tee new_repr_23(builtin::array_new<u8>(5)), 0, $sroa_message_repr_62, 0, 4);
+    builtin::array_copy<u8>(local.tee new_repr_23(builtin::array_new<u8>(5)), 0, global:resource_backed_stream_drop.wado::$const_obj_1, 0, 4);
     builtin::array_set_u8(new_repr_23, 4, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -118,11 +120,10 @@ fn "resource_backed_stream_drop.wado/$cm_export__run"() {
             "wasi/stream-drop-readable"(0);
         }
     }
-    $sroa_message_repr_62 = array.new_fixed<u8>(111, 107);
     $sroa_$pattern_temp_0_0_13_17 = builtin::i32_wrap_i64(local.tee $cm_pair_7_11("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_18 = builtin::i32_wrap_i64($cm_pair_7_11 >> 32_i64);
     $sroa_$pattern_temp_0_0_13_17 = "resource_backed_stream_drop.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_17);
-    builtin::array_copy<u8>(local.tee new_repr_23(builtin::array_new<u8>(3)), 0, $sroa_message_repr_62, 0, 2);
+    builtin::array_copy<u8>(local.tee new_repr_23(builtin::array_new<u8>(3)), 0, global:resource_backed_stream_drop.wado::$const_obj_0, 0, 2);
     builtin::array_set_u8(new_repr_23, 2, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;

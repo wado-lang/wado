@@ -20,29 +20,27 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(7)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(8)
 
-type "functype//global_multimod_same_name.wado/run" = fn();  // TypeId(9)
+type "functype//global_multimod_same_name.wado/$cm_export__run" = fn();  // TypeId(9)
 
-type "functype//global_multimod_same_name.wado/$cm_export__run" = fn();  // TypeId(10)
+type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(10)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(11)
+type "functype//core:rt/unreachable" = fn();  // TypeId(11)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(12)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(12)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(13)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(13)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(14)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(14)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(15)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(15)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(16)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(16)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(17)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(17)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(18)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(18)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(19)
-
-type "functype//global_multimod_same_name.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(20)
+type "functype//global_multimod_same_name.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(19)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -60,7 +58,13 @@ import fn wasi/task-return from "wasi/task-return";
 global global:global_multimod_same_name.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(104, 101, 108, 112, 101, 114, 61, 55);
 global global:global_multimod_same_name.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(83, 84, 65, 84, 69, 61);
 
-fn "global_multimod_same_name.wado/run"() with Stdout {
+fn "global_multimod_same_name.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "global_multimod_same_name.wado/$cm_export__run"() {
     let new_repr_118: ref Array<u8>;
     let pos: i32;
     let t_373: u64;
@@ -71,16 +75,16 @@ fn "global_multimod_same_name.wado/run"() with Stdout {
     builtin::array_copy<u8>(local.tee $sroa_out_repr_377(builtin::array_new<u8>(22)), 0, global:global_multimod_same_name.wado::$const_obj_1, 0, 6);
     pos = 9;
     t_373 = 107_i64;
-    b0: block {
-        l1: loop {
-            break_if b0 (pos - 6) < 2;
+    b1: block {
+        l2: loop {
+            break_if b1 (pos - 6) < 2;
             q = t_373 /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(t_373 - (q * 100_i64))) / 10;
             builtin::array_set_u8($sroa_out_repr_377, pos - 1, (48 + pair) - (tens * 10));
             builtin::array_set_u8($sroa_out_repr_377, pos - 2, 48 + tens);
             pos = pos - 2;
             t_373 = q;
-            continue l1;
+            continue l2;
         };
     };
     if pos > 6 {
@@ -121,16 +125,6 @@ fn "global_multimod_same_name.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(pos);
     }
-}
-
-fn "global_multimod_same_name.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "global_multimod_same_name.wado/$cm_export__run"() {
-    "global_multimod_same_name.wado/run"();
     "wasi/task-return"(0);
 }
 

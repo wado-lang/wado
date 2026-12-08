@@ -29,22 +29,27 @@ type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(5)
 
 type "functype//wasi/$wasi:demo/sink@0.1.0#put" = fn(i32, i32) -> i32;  // TypeId(6)
 
-type "functype//cm_import_user_list_view_param.wado/run" = fn();  // TypeId(7)
+type "functype//cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put" = fn(ref null "core:linear//ListView<u8>") -> u32;  // TypeId(7)
 
-type "functype//cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put" = fn(ref null "core:linear//ListView<u8>") -> u32;  // TypeId(8)
+type "functype//cm_import_user_list_view_param.wado/$cm_export__run" = fn();  // TypeId(8)
 
-type "functype//cm_import_user_list_view_param.wado/$cm_export__run" = fn();  // TypeId(9)
+type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(9)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(10)
-
-type "functype//wasi/task-return" = fn(i32);  // TypeId(11)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(10)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:demo/sink@0.1.0#put from "wasi/$wasi:demo/sink@0.1.0#put";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "cm_import_user_list_view_param.wado/run"() with Sink {
+fn "cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(bytes) with Sink {
+    if @unlikely(bytes.released.value) {
+        unreachable;
+    }
+    return "wasi/$wasi:demo/sink@0.1.0#put"(bytes.ptr, bytes.len);
+}
+
+fn "cm_import_user_list_view_param.wado/$cm_export__run"() {
     let $load_0: i32;
     let $temp_2: ref null "core:linear//ListView<u8>";
     let written_63: i32;
@@ -57,14 +62,14 @@ fn "cm_import_user_list_view_param.wado/run"() with Sink {
     builtin::store_u8(local.tee $load_0(block.ptr), 1);
     written_63 = 1;
     $licm_ptr_40 = block.ptr;
-    b0: block {
-        l1: loop {
-            break_if b0 written_63 >= 4;
+    b1: block {
+        l2: loop {
+            break_if b1 written_63 >= 4;
             b = 4 - written_63;
             b = select i32(written_63 < b, written_63, b);
             builtin::memory_copy($licm_ptr_40 + written_63, $licm_ptr_40, b);
             written_63 = written_63 + b;
-            continue l1;
+            continue l2;
         };
     };
     drop("cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(local.tee $temp_2(struct.new "core:linear//ListView<u8>" { ptr: $load_0, len: 4, owned_bytes: 0, released: struct.new "core:prelude//$Cell<bool>" { value: 0 } })));
@@ -88,17 +93,6 @@ fn "cm_import_user_list_view_param.wado/run"() with Sink {
         }
         $drop_spill_10.block = ref.null none;
     }
-}
-
-fn "cm_import_user_list_view_param.wado/$cm_binding__wasi:demo/sink@0.1.0#put"(bytes) with Sink {
-    if @unlikely(bytes.released.value) {
-        unreachable;
-    }
-    return "wasi/$wasi:demo/sink@0.1.0#put"(bytes.ptr, bytes.len);
-}
-
-fn "cm_import_user_list_view_param.wado/$cm_export__run"() {
-    "cm_import_user_list_view_param.wado/run"();
     "wasi/task-return"(0);
 }
 

@@ -212,7 +212,8 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:optimize_bce_if_guard.wado::$const_obj_0: ref "core:prelude/list.wado//List<i32>" = struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20, 30, 40, 50), used: 5 };
+global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "optimize_bce_if_guard.wado/sliding_sum"($mv$input$repr, $mv$input$used) {
     let sum: i32;
@@ -305,7 +306,7 @@ fn "optimize_bce_if_guard.wado/$template_segment$optimize_bce_if_guard.wado/$tmp
 fn "optimize_bce_if_guard.wado/$cm_export__run"() {
     let arr: ref "core:prelude/list.wado//List<i32>";
     let s: i32;
-    if @unlikely(local.tee s("optimize_bce_if_guard.wado/sliding_sum"(local.tee arr(black_box(struct.new "core:prelude/list.wado//List<i32>" { repr: array.new_fixed<i32>(10, 20, 30, 40, 50), used: 5 })).repr, arr.used)) != 270) {
+    if @unlikely(local.tee s("optimize_bce_if_guard.wado/sliding_sum"(local.tee arr(black_box(global:optimize_bce_if_guard.wado::$const_obj_0)).repr, arr.used)) != 270) {
         cold_path;
         "optimize_bce_if_guard.wado/run$cold0"(s);
         unreachable;
@@ -1087,7 +1088,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_0, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_1, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 

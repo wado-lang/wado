@@ -64,35 +64,33 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(18)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(19)
 
-type "functype//resource_without_cm_default_impl.wado/run" = fn();  // TypeId(20)
+type "functype//resource_without_cm_default_impl.wado/$cm_export__run" = fn();  // TypeId(20)
 
-type "functype//resource_without_cm_default_impl.wado/$cm_export__run" = fn();  // TypeId(21)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(21)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(22)
+type "functype//core:rt/unreachable" = fn();  // TypeId(22)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(23)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(23)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(24)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(24)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(25)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(25)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(26)
+type "functype//resource_without_cm_default_impl.wado/resource_without_cm_default_impl.wado/$Closure_0::$call$dae[self#0]" = fn(ref null "core:prelude//$Resource") -> i32;  // TypeId(26)
 
-type "functype//resource_without_cm_default_impl.wado/resource_without_cm_default_impl.wado/$Closure_0::$call$dae[self#0]" = fn(ref null "core:prelude//$Resource") -> i32;  // TypeId(27)
+type "functype//resource_without_cm_default_impl.wado/resource_without_cm_default_impl.wado/$Closure_1::$call$dae[self]" = fn() -> ref "core:prelude/string.wado//String";  // TypeId(27)
 
-type "functype//resource_without_cm_default_impl.wado/resource_without_cm_default_impl.wado/$Closure_1::$call$dae[self]" = fn() -> ref "core:prelude/string.wado//String";  // TypeId(28)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<resource_without_cm_default_impl.wado/$tmpl$c0721a21c4b87a16,[core:prelude/string.wado/String,i32]>$specialized0$specialized0" = fn(ref "core:prelude/string.wado//String", i32) -> [ref Array<u8>, i32];  // TypeId(28)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<resource_without_cm_default_impl.wado/$tmpl$c0721a21c4b87a16,[core:prelude/string.wado/String,i32]>$specialized0$specialized0" = fn(ref "core:prelude/string.wado//String", i32) -> [ref Array<u8>, i32];  // TypeId(29)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(29)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(30)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(30)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(31)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(31)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(32)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(32)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(33)
-
-type "functype//resource_without_cm_default_impl.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(34)
+type "functype//resource_without_cm_default_impl.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -111,7 +109,13 @@ global mut global:resource_without_cm_default_impl.wado::$effect_resource_withou
 global global:core:prelude/string.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32);
 global global:core:builtin::$shared$resource_without_cm_default_impl.wado//Doubling$0: ref "resource_without_cm_default_impl.wado//Doubling" = struct.new "resource_without_cm_default_impl.wado//Doubling" {};
 
-fn "resource_without_cm_default_impl.wado/run"() with Stdout, Counter {
+fn "resource_without_cm_default_impl.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "resource_without_cm_default_impl.wado/$cm_export__run"() {
     let $load_8: ref null eq;
     let c_0: ref null "core:prelude//$Resource";
     let d: ref "resource_without_cm_default_impl.wado//Doubling";
@@ -126,7 +130,7 @@ fn "resource_without_cm_default_impl.wado/run"() with Stdout, Counter {
     let new_repr_47: ref Array<u8>;
     c_0 = struct.new "core:prelude//$Resource" { value: 0, backing: struct.new "resource_without_cm_default_impl.wado//Count" { n: 21 } };
     let $mv$message_28$repr: ref Array<u8>;
-    multivalue_bind [$mv$message_28$repr, $local_3_12] = ($local_2_8 = $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_2: block -> ref "core:prelude/string.wado//String" {
+    multivalue_bind [$mv$message_28$repr, $local_3_12] = ($local_2_8 = $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_4: block -> ref "core:prelude/string.wado//String" {
         if ref.is_null(local.tee $local_0_6(global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter)) == 0 {
             global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = local.tee $local_1_7(ref.as_non_null($local_0_6)).outer;
             $local_2_8 = block -> ref "core:prelude/string.wado//String" {
@@ -134,12 +138,12 @@ fn "resource_without_cm_default_impl.wado/run"() with Stdout, Counter {
                 call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_1_7.op_label).env);
             };
             global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = $local_0_6;
-            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_2: $local_2_8;
+            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_4: $local_2_8;
         } else {
-            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_2: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("counter"), used: 7 };
+            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_4: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("counter"), used: 7 };
         }
         unreachable;
-    }; $local_3_12 = $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_4: block -> i32 {
+    }; $local_3_12 = $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_6: block -> i32 {
         if ref.is_null(local.tee $local_0_6(global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter)) == 0 {
             global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = local.tee $local_1_7(ref.as_non_null($local_0_6)).outer;
             $local_3_12 = block -> i32 {
@@ -147,13 +151,13 @@ fn "resource_without_cm_default_impl.wado/run"() with Stdout, Counter {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_3.func, local.tee $indirect_call_3($local_1_7.op_get).env, c_0);
             };
             global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = $local_0_6;
-            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_4: $local_3_12;
+            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_6: $local_3_12;
         } else {
-            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_4: $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__6: block -> ref "resource_without_cm_default_impl.wado//Count" {
+            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_6: $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__8: block -> ref "resource_without_cm_default_impl.wado//Count" {
                 if ref.test "resource_without_cm_default_impl.wado//Count"(local.tee $load_8(c_0.backing)) {
-                    break $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__6: ref.cast "resource_without_cm_default_impl.wado//Count"($load_8);
+                    break $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__8: ref.cast "resource_without_cm_default_impl.wado//Count"($load_8);
                 }
-                break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_4: -1;
+                break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_6: -1;
             }.n;
         }
         unreachable;
@@ -180,32 +184,32 @@ fn "resource_without_cm_default_impl.wado/run"() with Stdout, Counter {
     }
     d = global:core:builtin::$shared$resource_without_cm_default_impl.wado//Doubling$0;
     global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = struct.new "resource_without_cm_default_impl.wado//$Dispatch_resource_without_cm_default_impl.wado/Counter" { outer: local.tee $local_0_6(global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter), op_get: struct.new "canonical//CanonicalClosure_0" { env: struct.new "resource_without_cm_default_impl.wado//$Closure_0" { $capture_0: d }, func: ref.func "closure/resource_without_cm_default_impl.wado/$closure_wrapper_0" }, op_label: struct.new "canonical//CanonicalClosure_1" { env: struct.new "resource_without_cm_default_impl.wado//$Closure_1" { $capture_0: d }, func: ref.func "closure/resource_without_cm_default_impl.wado/$closure_wrapper_1" } };
-    multivalue_bind [$mv$message_28$repr, $local_3_12] = ($local_2_8 = $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_7: block -> ref "core:prelude/string.wado//String" {
+    multivalue_bind [$mv$message_28$repr, $local_3_12] = ($local_2_8 = $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_9: block -> ref "core:prelude/string.wado//String" {
         if ref.is_null(local.tee $local_0_17(global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter)) == 0 {
             global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = local.tee $local_1_7(ref.as_non_null($local_0_17)).outer;
             $local_2_8 = block -> ref "core:prelude/string.wado//String" {
                 call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_1_7.op_label).env);
             };
             global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = $local_0_17;
-            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_7: $local_2_8;
+            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_9: $local_2_8;
         } else {
-            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_7: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("counter"), used: 7 };
+            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__label_9: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("counter"), used: 7 };
         }
         unreachable;
-    }; $local_3_12 = $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_9: block -> i32 {
+    }; $local_3_12 = $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_11: block -> i32 {
         if ref.is_null(local.tee $local_0_17(global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter)) == 0 {
             global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = local.tee $local_1_7(ref.as_non_null($local_0_17)).outer;
             $local_3_12 = block -> i32 {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_3.func, local.tee $indirect_call_3($local_1_7.op_get).env, c_0);
             };
             global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = $local_0_17;
-            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_9: $local_3_12;
+            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_11: $local_3_12;
         } else {
-            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_9: $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__11: block -> ref "resource_without_cm_default_impl.wado//Count" {
+            break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_11: $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__13: block -> ref "resource_without_cm_default_impl.wado//Count" {
                 if ref.test "resource_without_cm_default_impl.wado//Count"(local.tee $load_8(c_0.backing)) {
-                    break $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__11: ref.cast "resource_without_cm_default_impl.wado//Count"($load_8);
+                    break $thread_$inline_resource_without_cm_default_impl_wado_Counter_core_prelude_traits_wado_Backing__backing_resource_without_cm_default_impl_wado_Count__13: ref.cast "resource_without_cm_default_impl.wado//Count"($load_8);
                 }
-                break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_9: -1;
+                break $inline__effect_dispatch__resource_without_cm_default_impl_wado_Counter__get_11: -1;
             }.n;
         }
         unreachable;
@@ -231,16 +235,6 @@ fn "resource_without_cm_default_impl.wado/run"() with Stdout, Counter {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_41);
     }
     global:resource_without_cm_default_impl.wado::$effect_resource_without_cm_default_impl.wado/Counter = $local_0_6;
-}
-
-fn "resource_without_cm_default_impl.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "resource_without_cm_default_impl.wado/$cm_export__run"() {
-    "resource_without_cm_default_impl.wado/run"();
     "wasi/task-return"(0);
 }
 

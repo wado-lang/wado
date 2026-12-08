@@ -131,7 +131,8 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:core:prelude/string.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(114, 101, 115, 117, 108, 116, 58, 32);
+global global:stores_fn_type_with_effect_param.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(120, 32, 61, 32, 52, 49);
+global global:core:prelude/string.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(114, 101, 115, 117, 108, 116, 58, 32);
 
 fn "stores_fn_type_with_effect_param.wado/$template_segment$stores_fn_type_with_effect_param.wado/$tmpl$ebaa20f4a908b504"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -159,12 +160,11 @@ fn "stores_fn_type_with_effect_param.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_1_14_20: i32;
     let new_repr_25: ref Array<u8>;
     let $sroa_$pattern_temp_0_1_14_50: i32;
-    let $sroa_message_repr_66: ref Array<u8>;
-    $sroa_message_repr_66 = array.new_data<u8>("x = 41");
+    let new_repr_55: ref Array<u8>;
     $sroa_$pattern_temp_0_0_13_19 = builtin::i32_wrap_i64(local.tee $cm_pair_7_13("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_20 = builtin::i32_wrap_i64($cm_pair_7_13 >> 32_i64);
     $sroa_$pattern_temp_0_0_13_19 = "stores_fn_type_with_effect_param.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_19);
-    builtin::array_copy<u8>(local.tee new_repr_25(builtin::array_new<u8>(7)), 0, $sroa_message_repr_66, 0, 6);
+    builtin::array_copy<u8>(local.tee new_repr_25(builtin::array_new<u8>(7)), 0, global:stores_fn_type_with_effect_param.wado::$const_obj_0, 0, 6);
     builtin::array_set_u8(new_repr_25, 6, 10);
     drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -182,18 +182,18 @@ fn "stores_fn_type_with_effect_param.wado/$cm_export__run"() {
         "stores_fn_type_with_effect_param.wado/run$cold0"(42);
         unreachable;
     }
-    multivalue_bind [$sroa_message_repr_66, $sroa_$pattern_temp_0_0_13_19] = "core:prelude/string.wado/core:prelude/string.wado/String::format<stores_fn_type_with_effect_param.wado/$tmpl$fb51c04d54491732,[i32]>$specialized1$specialized0$sroa[t.h0]"(42);
+    multivalue_bind [new_repr_25, $sroa_$pattern_temp_0_0_13_19] = "core:prelude/string.wado/core:prelude/string.wado/String::format<stores_fn_type_with_effect_param.wado/$tmpl$fb51c04d54491732,[i32]>$specialized1$specialized0$sroa[t.h0]"(42);
     $sroa_$pattern_temp_0_1_14_20 = builtin::i32_wrap_i64(local.tee $cm_pair_7_13("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_50 = builtin::i32_wrap_i64($cm_pair_7_13 >> 32_i64);
     $sroa_$pattern_temp_0_1_14_20 = "stores_fn_type_with_effect_param.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_1_14_20);
-    builtin::array_copy<u8>(local.tee new_repr_25(builtin::array_new<u8>($sroa_$pattern_temp_0_0_13_19 + 1)), 0, $sroa_message_repr_66, 0, $sroa_$pattern_temp_0_0_13_19);
-    builtin::array_set_u8(new_repr_25, $sroa_$pattern_temp_0_0_13_19, 10);
+    builtin::array_copy<u8>(local.tee new_repr_55(builtin::array_new<u8>($sroa_$pattern_temp_0_0_13_19 + 1)), 0, new_repr_25, 0, $sroa_$pattern_temp_0_0_13_19);
+    builtin::array_set_u8(new_repr_55, $sroa_$pattern_temp_0_0_13_19, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         $sroa_$pattern_temp_0_0_13_19 = $sroa_$pattern_temp_0_0_13_19 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_50, new_repr_25, $sroa_$pattern_temp_0_0_13_19);
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14_50, new_repr_55, $sroa_$pattern_temp_0_0_13_19);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -807,7 +807,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<stores_fn_t
     let $sroa_write_back_309: ref "core:prelude/string.wado//String";
     $sroa_out_repr_305 = builtin::array_new<u8>(24);
     $sroa_out_used_306 = 8;
-    builtin::array_copy<u8>($sroa_out_repr_305, 0, global:core:prelude/string.wado::$const_obj_2, 0, 8);
+    builtin::array_copy<u8>($sroa_out_repr_305, 0, global:core:prelude/string.wado::$const_obj_3, 0, 8);
     is_negative_65 = t < 0;
     t = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(t); select i64(x < 0_i64, 0_i64 - x, x)));
     if is_negative_65 {

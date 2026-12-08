@@ -57,41 +57,39 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(12)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(13)
 
-type "functype//ctfe_view_through_cast.wado/run" = fn();  // TypeId(14)
+type "functype//ctfe_view_through_cast.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//ctfe_view_through_cast.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//ctfe_view_through_cast.wado/$initialize_module" = fn();  // TypeId(15)
 
-type "functype//ctfe_view_through_cast.wado/$initialize_module" = fn();  // TypeId(16)
+type "functype//ctfe_view_through_cast.wado/$initialize_modules$cold0" = fn();  // TypeId(16)
 
-type "functype//ctfe_view_through_cast.wado/$initialize_modules$cold0" = fn();  // TypeId(17)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(17)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(18)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(18)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(19)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(19)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(20)
+type "functype//core:rt/unreachable" = fn();  // TypeId(20)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(21)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(21)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(22)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(24)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<ctfe_view_through_cast.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>" = fn(ref "ctfe_view_through_cast.wado//$tmpl$a85860b7a9443735") -> [ref Array<u8>, i32];  // TypeId(24)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<ctfe_view_through_cast.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>" = fn(ref "ctfe_view_through_cast.wado//$tmpl$a85860b7a9443735") -> [ref Array<u8>, i32];  // TypeId(25)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(25)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<i32>::grow" = fn(ref "core:prelude/list.wado//List<i32>");  // TypeId(26)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(26)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(27)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(27)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(28)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(28)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(29)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(29)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(30)
-
-type "functype//ctfe_view_through_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(31)
+type "functype//ctfe_view_through_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(30)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -109,20 +107,31 @@ import fn wasi/task-return from "wasi/task-return";
 global mut global:ctfe_view_through_cast.wado::G: ref null "ctfe_view_through_cast.wado//Buf" = ref.null none;
 global mut global:ctfe_view_through_cast.wado::$modules_initialized: bool = 0;
 
-fn "ctfe_view_through_cast.wado/run"() with Stdout {
+fn "ctfe_view_through_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "ctfe_view_through_cast.wado/$cm_export__run"() {
     let items: ref "core:prelude/list.wado//List<i32>";
     let self_8: i32;
     let self_9: ref "core:prelude/list.wado//List<i32>";
     let used: i32;
+    let $sroa_r_value_17: i32;
     let $cm_pair_7: i64;
-    let $sroa_r_value_30: i32;
     let new_repr: ref Array<u8>;
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:ctfe_view_through_cast.wado::$modules_initialized);
         cold_path;
         "ctfe_view_through_cast.wado/$initialize_modules$cold0"();
     };
-    $sroa_r_value_30 = global:ctfe_view_through_cast.wado::G.n;
+    $inline__initialize_modules_2: block {
+        break_if $inline__initialize_modules_2 @likely(global:ctfe_view_through_cast.wado::$modules_initialized);
+        cold_path;
+        "ctfe_view_through_cast.wado/$initialize_modules$cold0"();
+    };
+    $sroa_r_value_17 = global:ctfe_view_through_cast.wado::G.n;
     global:ctfe_view_through_cast.wado::G.n = 7;
     self_8 = local.tee items(global:ctfe_view_through_cast.wado::G.items).used;
     if @unlikely(local.tee used(local.tee self_9(global:ctfe_view_through_cast.wado::G.items).used) >= builtin::array_len(self_9.repr)) {
@@ -131,19 +140,19 @@ fn "ctfe_view_through_cast.wado/run"() with Stdout {
     }
     builtin::array_set<i32>(self_9.repr, used, 4);
     self_9.used = used + 1;
-    let $mv$message_16$repr: ref Array<u8>;
-    multivalue_bind [$mv$message_16$repr, $sroa_r_value_30] = "core:prelude/string.wado/core:prelude/string.wado/String::format<ctfe_view_through_cast.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>"(struct.new "ctfe_view_through_cast.wado//$tmpl$a85860b7a9443735" { h0: $sroa_r_value_30, h1: $sroa_r_value_30, h2: self_8, h3: items.used, h4: global:ctfe_view_through_cast.wado::G.n, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s5: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r5: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
+    let $mv$message_18$repr: ref Array<u8>;
+    multivalue_bind [$mv$message_18$repr, $sroa_r_value_17] = "core:prelude/string.wado/core:prelude/string.wado/String::format<ctfe_view_through_cast.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>"(struct.new "ctfe_view_through_cast.wado//$tmpl$a85860b7a9443735" { h0: $sroa_r_value_17, h1: $sroa_r_value_17, h2: self_8, h3: items.used, h4: global:ctfe_view_through_cast.wado::G.n, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s5: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r5: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
     self_8 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     used = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     self_8 = "ctfe_view_through_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(self_8);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_r_value_30 + 1)), 0, $mv$message_16$repr, 0, $sroa_r_value_30);
-    builtin::array_set_u8(new_repr, $sroa_r_value_30, 10);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($sroa_r_value_17 + 1)), 0, $mv$message_18$repr, 0, $sroa_r_value_17);
+    builtin::array_set_u8(new_repr, $sroa_r_value_17, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $sroa_r_value_30 = $sroa_r_value_30 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(used, new_repr, $sroa_r_value_30);
+        $sroa_r_value_17 = $sroa_r_value_17 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"(used, new_repr, $sroa_r_value_17);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -153,21 +162,6 @@ fn "ctfe_view_through_cast.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(self_8);
     }
-}
-
-fn "ctfe_view_through_cast.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "ctfe_view_through_cast.wado/$cm_export__run"() {
-    $inline__initialize_modules_0: block {
-        break_if $inline__initialize_modules_0 @likely(global:ctfe_view_through_cast.wado::$modules_initialized);
-        cold_path;
-        "ctfe_view_through_cast.wado/$initialize_modules$cold0"();
-    };
-    "ctfe_view_through_cast.wado/run"();
     "wasi/task-return"(0);
 }
 

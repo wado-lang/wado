@@ -348,13 +348,11 @@ type "functype//http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.
 
 type "functype//http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]response.get-headers" = fn(ref null "core:prelude//$Resource") -> i32;  // TypeId(88)
 
-type "functype//http_response_get_headers.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(89)
+type "functype//http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/list.wado//List<u8>") -> ref null "wasi:http/types.wado//HeaderError";  // TypeId(89)
 
-type "functype//http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/list.wado//List<u8>") -> ref null "wasi:http/types.wado//HeaderError";  // TypeId(90)
+type "functype//http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> bool;  // TypeId(90)
 
-type "functype//http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> bool;  // TypeId(91)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(92)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(91)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -430,10 +428,6 @@ fn "http_response_get_headers.wado/$cm_binding__wasi:http/types@0.3.0#[method]re
 }
 
 fn "http_response_get_headers.wado/$cm_export__handle"($p_0) {
-    "http_response_get_headers.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "http_response_get_headers.wado/$cm_task_entry__handle"(request) with Response {
     let headers: i32;
     let response: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
@@ -476,10 +470,10 @@ condition: resp_headers.has(\"x-check\" as FieldName)
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_189);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

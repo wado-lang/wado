@@ -165,7 +165,8 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:core:prelude/numeric.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:list_from_le_bytes_nan.wado::$const_obj_0: ref Array<f32> = array.new_fixed<f32>(NaN_f32);
+global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "list_from_le_bytes_nan.wado/$template_segment$list_from_le_bytes_nan.wado/$tmpl$96693f35219525e8"($mv$v$s0, $mv$v$r0, $mv$v$s1, $mv$v$r1, index) {
     return (if index == 0 -> ref "core:prelude/string.wado//String" {
@@ -198,7 +199,7 @@ fn "list_from_le_bytes_nan.wado/$template_segment$list_from_le_bytes_nan.wado/$t
 fn "list_from_le_bytes_nan.wado/$cm_export__run"() {
     let $v_0: u32;
     let $v_3: u64;
-    if @unlikely(local.tee $v_0(builtin::i32_reinterpret_f32(builtin::array_get_value<f32>(array.new_fixed<f32>(NaN_f32), 0))) != 2139095041) {
+    if @unlikely(local.tee $v_0(builtin::i32_reinterpret_f32(builtin::array_get_value<f32>(global:list_from_le_bytes_nan.wado::$const_obj_0, 0))) != 2139095041) {
         cold_path;
         "list_from_le_bytes_nan.wado/run$cold1"($v_0);
         unreachable;
@@ -722,7 +723,7 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     let value: u64;
     let offset: i32;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)));
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_1, self);
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_2, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 
@@ -736,7 +737,7 @@ fn "core:prelude/numeric.wado/u64::fmt_decimal$sroa[self.value]"(self, f) {
     let digit_count: i32;
     let offset: i32;
     digit_count = "core:prelude/numeric.wado/count_digits_u64"(self);
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_1, digit_count);
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_2, digit_count);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, self, digit_count);
 }
 

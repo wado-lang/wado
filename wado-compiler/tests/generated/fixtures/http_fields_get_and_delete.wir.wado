@@ -482,15 +482,13 @@ type "functype//http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3
 
 type "functype//http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(135)
 
-type "functype//http_fields_get_and_delete.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(136)
+type "functype//http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/list.wado//List<u8>") -> ref null "wasi:http/types.wado//HeaderError";  // TypeId(136)
 
-type "functype//http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.append$specialized0" = fn(i32, ref "core:prelude/string.wado//String", ref "core:prelude/list.wado//List<u8>") -> ref null "wasi:http/types.wado//HeaderError";  // TypeId(137)
+type "functype//http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> bool;  // TypeId(137)
 
-type "functype//http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.has$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> bool;  // TypeId(138)
+type "functype//http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get-and-delete$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> ref "core:prelude/option.wado//Result<core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>,wasi:http/types.wado/HeaderError>";  // TypeId(138)
 
-type "functype//http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3.0#[method]fields.get-and-delete$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> ref "core:prelude/option.wado//Result<core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>,wasi:http/types.wado/HeaderError>";  // TypeId(139)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(140)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(139)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -589,10 +587,6 @@ fn "http_fields_get_and_delete.wado/$cm_binding__wasi:http/types@0.3.0#[static]r
 }
 
 fn "http_fields_get_and_delete.wado/$cm_export__handle"($p_0) {
-    "http_fields_get_and_delete.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "http_fields_get_and_delete.wado/$cm_task_entry__handle"(request) with Response {
     let fields: i32;
     let result: ref "core:prelude/option.wado//Result<core:prelude/list.wado/List<core:prelude/list.wado/List<u8>>,wasi:http/types.wado/HeaderError>";
     let response: ref null "core:prelude//$Resource";
@@ -661,10 +655,10 @@ fields.has(\"x-temp\" as FieldName): "), used: 146 }, s1: struct.new "core:prelu
             "wasi/resource-drop:wasi:http/types.wado#Fields"(fields);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

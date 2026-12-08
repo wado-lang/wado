@@ -452,9 +452,7 @@ type "functype//http_response_set_status_invalid.wado/$cm_binding__wasi:http/typ
 
 type "functype//http_response_set_status_invalid.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(131)
 
-type "functype//http_response_set_status_invalid.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(132)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(133)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(132)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -564,10 +562,6 @@ fn "http_response_set_status_invalid.wado/$cm_binding__wasi:http/types@0.3.0#[me
 }
 
 fn "http_response_set_status_invalid.wado/$cm_export__handle"($p_0) {
-    "http_response_set_status_invalid.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "http_response_set_status_invalid.wado/$cm_task_entry__handle"(request) with Response {
     let response: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
     let ok_result: ref "core:prelude/option.wado//Result<(),()>";
@@ -652,10 +646,10 @@ response.get_status_code(): "), used: 144 }, s1: struct.new "core:prelude/string
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_196);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

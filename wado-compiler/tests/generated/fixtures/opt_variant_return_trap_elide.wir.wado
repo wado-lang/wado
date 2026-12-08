@@ -183,9 +183,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:core:prelude/format.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(46, 46, 46), used: 3 };
-global global:core:prelude/format.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117, 123), used: 3 };
-global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
+global global:opt_variant_return_trap_elide.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(99);
+global global:core:prelude/format.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(46, 46, 46), used: 3 };
+global global:core:prelude/format.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(92, 117, 123), used: 3 };
+global global:core:prelude/numeric.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(48, 120), used: 2 };
 
 fn "opt_variant_return_trap_elide.wado/div_then_pick$sroa[return]$dae[a,b,c]"() {
     drop(1 / 0);
@@ -208,7 +209,6 @@ fn "opt_variant_return_trap_elide.wado/$template_segment$opt_variant_return_trap
 
 fn "opt_variant_return_trap_elide.wado/$cm_export__run"() {
     let e: ref "core:prelude/string.wado//String";
-    let b: ref Array<u8>;
     let $licm_repr_13: ref Array<u8>;
     let $mv$r$0: i32;
     let $mv$r$1: i32;
@@ -217,9 +217,7 @@ fn "opt_variant_return_trap_elide.wado/$cm_export__run"() {
     if $mv$r$0 == 1 {
         e = ref.as_non_null($mv$r$2);
         if @unlikely($inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: block -> bool {
-            $mv$r$0 = e.used;
-            b = array.new_fixed<u8>(99);
-            if $mv$r$0 != 1 {
+            if local.tee $mv$r$0(e.used) != 1 {
                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
             }
             $mv$r$1 = 0;
@@ -227,19 +225,19 @@ fn "opt_variant_return_trap_elide.wado/$cm_export__run"() {
             b7: block {
                 l8: loop {
                     break_if b7 (builtin::i64_extend_i32_s($mv$r$1) + 3_i64) >= builtin::i64_extend_i32_s($mv$r$0);
-                    if builtin::array_get_value<u8>($licm_repr_13, $mv$r$1) != builtin::array_get_value<u8>(b, $mv$r$1) {
+                    if builtin::array_get_value<u8>($licm_repr_13, $mv$r$1) != builtin::array_get_value<u8>(global:opt_variant_return_trap_elide.wado::$const_obj_0, $mv$r$1) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                     }
                     $mv$r$1 = $mv$r$1 + 1;
-                    if builtin::array_get_value<u8>($licm_repr_13, $mv$r$1) != builtin::array_get_value<u8>(b, $mv$r$1) {
+                    if builtin::array_get_value<u8>($licm_repr_13, $mv$r$1) != builtin::array_get_value<u8>(global:opt_variant_return_trap_elide.wado::$const_obj_0, $mv$r$1) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                     }
                     $mv$r$1 = $mv$r$1 + 1;
-                    if builtin::array_get_value<u8>($licm_repr_13, $mv$r$1) != builtin::array_get_value<u8>(b, $mv$r$1) {
+                    if builtin::array_get_value<u8>($licm_repr_13, $mv$r$1) != builtin::array_get_value<u8>(global:opt_variant_return_trap_elide.wado::$const_obj_0, $mv$r$1) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                     }
                     $mv$r$1 = $mv$r$1 + 1;
-                    if builtin::array_get_value<u8>($licm_repr_13, $mv$r$1) != builtin::array_get_value<u8>(b, $mv$r$1) {
+                    if builtin::array_get_value<u8>($licm_repr_13, $mv$r$1) != builtin::array_get_value<u8>(global:opt_variant_return_trap_elide.wado::$const_obj_0, $mv$r$1) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                     }
                     $mv$r$1 = $mv$r$1 + 1;
@@ -249,7 +247,7 @@ fn "opt_variant_return_trap_elide.wado/$cm_export__run"() {
             b13: block {
                 l14: loop {
                     break_if b13 $mv$r$1 >= $mv$r$0;
-                    if builtin::array_get_value<u8>($licm_repr_13, $mv$r$1) != builtin::array_get_value<u8>(b, $mv$r$1) {
+                    if builtin::array_get_value<u8>($licm_repr_13, $mv$r$1) != builtin::array_get_value<u8>(global:opt_variant_return_trap_elide.wado::$const_obj_0, $mv$r$1) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_3: 0;
                     }
                     $mv$r$1 = $mv$r$1 + 1;
@@ -586,7 +584,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
                     builtin::array_set_u8(local.tee $licm_repr_193($mv$f$buf.repr), $mv$$match_8$0, 92);
                     builtin::array_set_u8($licm_repr_193, $mv$$match_8$0 + 1, 116);
                 } else if ($mv$$match_8$1 < 32) | ($mv$$match_8$1 == 127) {
-                    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$f$buf, global:core:prelude/format.wado::$const_obj_1);
+                    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$f$buf, global:core:prelude/format.wado::$const_obj_2);
                     text = "core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/format.wado/$tmpl$47518b5dd822a983,[i32]>"(struct.new "core:prelude/format.wado//$tmpl$47518b5dd822a983" { h0: $mv$$match_8$1, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
                     "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string"($mv$f$buf, text);
                     "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"($mv$f$buf, 125);
@@ -602,7 +600,7 @@ fn "core:prelude/format.wado/core:prelude/format.wado/inspect_text<core:prelude/
     };
     "core:prelude/string.wado/core:prelude/string.wado/String::push_ascii_byte"($mv$f$buf, 34);
     if truncated {
-        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$f$buf, global:core:prelude/format.wado::$const_obj_0);
+        "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized0"($mv$f$buf, global:core:prelude/format.wado::$const_obj_1);
     }
 }
 
@@ -863,7 +861,7 @@ fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<opt_variant
 }
 
 fn "core:prelude/numeric.wado/i32^core:prelude/traits.wado/LowerHex::fmt_lower_hex$sroa[self.value]"(self, f) {
-    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_2);
+    "core:prelude/numeric.wado/u64::fmt_base$sroa[self.value]"(builtin::i64_extend_i32_u(self), f, 16, 0, global:core:prelude/numeric.wado::$const_obj_3);
 }
 
 fn "core:prelude/reflect.wado/core:prelude/reflect.wado/TemplateHole<core:prelude/format.wado/$tmpl$47518b5dd822a983,i32>::lit$sroa[self.index]"(self, $mv$t$s0, $mv$t$r0, $mv$t$s1, $mv$t$r1) {

@@ -24,19 +24,17 @@ type "functype//spec_effects_ambient.wado/$cm_export__$test_0" = fn();  // TypeI
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(10)
 
-type "functype//core:rt/log_stderr$specialized0" = fn(ref Array<u8>, i32);  // TypeId(11)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(11)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(12)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(12)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(13)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(13)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(14)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(14)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(15)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(15)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(16)
-
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(17)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(16)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -46,22 +44,14 @@ import fn wasi/waitable-set-new from "wasi/waitable-set-new";
 import fn wasi/waitable-set-wait from "wasi/waitable-set-wait";
 import fn wasi/$wasi:cli/stderr@0.3.0#write-via-stream from "wasi/$wasi:cli/stderr@0.3.0#write-via-stream";
 import memory (1) from "mem/memory";
-import fn wasi/task-return from "wasi/task-return";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
+import fn wasi/task-return from "wasi/task-return";
+
+global global:spec_effects_ambient.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(99, 111, 109, 112, 117, 116, 105, 110, 103, 32, 50, 49);
 
 fn "spec_effects_ambient.wado/$cm_export__$test_0"() {
-    "core:rt/log_stderr$specialized0"(array.new_data<u8>("computing 21"), 12);
-    "wasi/task-return"(0);
-}
-
-fn "core:rt/unreachable"() {
-    cold_path;
-    unreachable;
-}
-
-fn "core:rt/log_stderr$specialized0"($mv$message$repr, $mv$message$used) {
     let $cm_pair_7: i64;
     let new_repr: ref Array<u8>;
     let $sroa_$pattern_temp_0_0_24: i32;
@@ -71,7 +61,7 @@ fn "core:rt/log_stderr$specialized0"($mv$message$repr, $mv$message$used) {
     $sroa_$pattern_temp_0_0_24 = "wasi/$wasi:cli/stderr@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_0_24);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(13)), 0, $mv$message$repr, 0, 12);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(13)), 0, global:spec_effects_ambient.wado::$const_obj_0, 0, 12);
     builtin::array_set_u8(new_repr, 12, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -84,6 +74,12 @@ fn "core:rt/log_stderr$specialized0"($mv$message$repr, $mv$message$used) {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_24);
     }
+    "wasi/task-return"(0);
+}
+
+fn "core:rt/unreachable"() {
+    cold_path;
+    unreachable;
 }
 
 fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(handle, data) {

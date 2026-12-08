@@ -380,7 +380,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:never_satisfies_every_bound.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(100, 105, 115, 112, 108, 97, 121), used: 7 };
+global global:never_satisfies_every_bound.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(105, 110, 100, 101, 120), used: 5 };
+global global:never_satisfies_every_bound.wado::$const_obj_3: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(105, 110, 115, 112, 101, 99, 116), used: 7 };
+global global:core:prelude/numeric.wado::$const_obj_6: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "never_satisfies_every_bound.wado/fail"() {
     cold_path;
@@ -419,7 +422,8 @@ fn "never_satisfies_every_bound.wado/$hole_fmt$never_satisfies_every_bound.wado/
 fn "never_satisfies_every_bound.wado/$cm_export__$test_0_a_____operand_meets_the_bound_its_use_asks"() {
     if @unlikely(black_box(0)) {
         block {
-            "core:rt/panic"(array.new_data<u8>("display"), 7);
+            let $mv_arg_1: ref "core:prelude/string.wado//String";
+            "core:rt/panic"(local.tee $mv_arg_1(global:never_satisfies_every_bound.wado::$const_obj_1).repr, $mv_arg_1.used);
             unreachable;
         };
         unreachable;
@@ -463,24 +467,25 @@ fn "never_satisfies_every_bound.wado/$cm_export__$test_trap_7_a_blanket_s_static
 fn "never_satisfies_every_bound.wado/$cm_export__$test_8_an_operator__field__subscript_or_loop_on_____type_checks"() {
     let $v_0: bool;
     let $v_1: i32;
-    if @unlikely(local.tee $v_1($inline__test_8_an_operator__field__subscript_or_loop_on_____type_checks_1__$inline_operators_0: block -> i32 {
+    if @unlikely(local.tee $v_1($inline_operators_2: block -> i32 {
         if @unlikely(local.tee $v_0(black_box(0))) {
             cold_path;
             "never_satisfies_every_bound.wado/fail"();
             unreachable;
         }
-        break $inline__test_8_an_operator__field__subscript_or_loop_on_____type_checks_1__$inline_operators_0: 1;
+        break $inline_operators_2: 1;
     }) != 1) {
         cold_path;
         "never_satisfies_every_bound.wado/$test_8_an_operator__field__subscript_or_loop_on_____type_checks$cold2"($v_0, $v_1);
         unreachable;
     }
-    if @unlikely(local.tee $v_1($inline__test_8_an_operator__field__subscript_or_loop_on_____type_checks_1__$inline_subscript_1: block -> i32 {
+    if @unlikely(local.tee $v_1($inline_subscript_3: block -> i32 {
         if @unlikely(local.tee $v_0(black_box(0))) {
-            "core:rt/panic"(array.new_data<u8>("index"), 5);
+            let $mv_arg_5: ref "core:prelude/string.wado//String";
+            "core:rt/panic"(local.tee $mv_arg_5(global:never_satisfies_every_bound.wado::$const_obj_2).repr, $mv_arg_5.used);
             unreachable;
         }
-        break $inline__test_8_an_operator__field__subscript_or_loop_on_____type_checks_1__$inline_subscript_1: 2;
+        break $inline_subscript_3: 2;
     }) != 2) {
         cold_path;
         "never_satisfies_every_bound.wado/$test_8_an_operator__field__subscript_or_loop_on_____type_checks$cold1"($v_0, $v_1);
@@ -511,7 +516,8 @@ fn "never_satisfies_every_bound.wado/$cm_export__$test_trap_9_a_loop_over_____ev
 fn "never_satisfies_every_bound.wado/$cm_export__$test_10__inspect__on____"() {
     if @unlikely(black_box(0)) {
         block {
-            "core:rt/panic"(array.new_data<u8>("inspect"), 7);
+            let $mv_arg_1: ref "core:prelude/string.wado//String";
+            "core:rt/panic"(local.tee $mv_arg_1(global:never_satisfies_every_bound.wado::$const_obj_3).repr, $mv_arg_1.used);
             unreachable;
         };
         unreachable;
@@ -1893,7 +1899,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_2, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_6, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 
@@ -1907,7 +1913,7 @@ fn "core:prelude/numeric.wado/u32::fmt_decimal$sroa[self.value]"(self, f) {
     let value: u64;
     let offset: i32;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee value(builtin::i64_extend_i32_u(self)));
-    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_2, self);
+    offset = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, 0, global:core:prelude/numeric.wado::$const_obj_6, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, offset, value, self);
 }
 
