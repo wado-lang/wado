@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796714108366,
+  "lastUpdate": 1796728078580,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89157,6 +89157,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2d037326970d6938aa680ae7ac4964613d04d0fd"
         },
         "date": 1796714107506,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27543,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8ccedcd637af4f672fe07053e7a73a8949817d75",
+          "message": "Merge pull request #2937 from wado-lang/claude/wado-manifest-dependencies-d5xbci\n\nfix(deps): wado.lock pins every package a build reaches, provable with --frozen",
+          "timestamp": "2026-12-08T19:53:59+09:00",
+          "tree_id": "dcfa6b074c032488a3b96e6ac458b30d3f7ed34f",
+          "url": "https://github.com/wado-lang/wado/commit/8ccedcd637af4f672fe07053e7a73a8949817d75"
+        },
+        "date": 1796728077684,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
