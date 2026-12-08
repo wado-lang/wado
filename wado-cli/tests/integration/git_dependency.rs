@@ -1357,23 +1357,60 @@ export fn generate(req: Request) -> Result<Response, Error> {{
     )
 }
 
-/// One run over two packages whose locks pin a path generator's git dependency
-/// at different commits runs the generator as each lock pins it.
 #[test]
 fn a_path_generator_runs_as_each_consumer_s_lock_pins_it() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let url = greet_repository(root, "hello from the first commit");
+    run_two_locks_through_mid(
+        root,
+        &format!("[dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"),
+        "use { hello } from \"lib:greet\";",
+    )
+    .success();
+}
+
+/// A path generator's own clause writes its output into the generator's
+/// package, under a name the consumer's lock is no part of. Two consumers
+/// pinning what that clause's generator depends on apart would write two
+/// outputs there, so the run stops rather than give either the other's.
+#[test]
+fn a_nested_git_generator_is_never_shared_across_consumer_locks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let url = greet_repository(root, "hello from the first commit");
+    let gen_url = git_generator(root, &url);
+    run_two_locks_through_mid(
+        root,
+        &format!("[build-dependencies]\n\"lib:gen\" = {{ git = \"{gen_url}\", ref = \"main\" }}\n"),
+        "use { greeting as hello } from \"./schema.idl\" \
+         with { generator: { module: \"lib:gen\", options: { verbose: false } } };",
+    )
+    .failure()
+    .stdout(predicate::str::contains("not ok").not())
+    .stderr(predicate::str::contains(
+        "changed while the run was in progress",
+    ));
+}
+
+/// Test two packages, each on its own, whose locks pin `root`'s greet at
+/// different commits and whose tests check what the path generator `mid`,
+/// reaching greet, makes; then the one run over both. `mid`'s manifest ends in
+/// `tables`, and `import` brings in a `hello` saying what greet's does.
+fn run_two_locks_through_mid(
+    root: &Path,
+    tables: &str,
+    import: &str,
+) -> assert_cmd::assert::Assert {
+    let mid = root.join("mid");
     write_package(
-        &root.join("mid"),
+        &mid,
         "mid",
-        &format!(
-            "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n\
-             [dependencies]\n\"lib:greet\" = {{ git = \"{url}\", ref = \"main\" }}\n"
-        ),
+        &format!("\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n\n{tables}"),
         "generator.wado",
-        &greeting_generator("use { hello } from \"lib:greet\";"),
+        &greeting_generator(import),
     );
+    fs::write(mid.join("src/schema.idl"), "anything\n").unwrap();
     let consumer = |name: &str, says: &str| {
         let app = root.join("apps").join(name);
         write_package(
@@ -1402,7 +1439,6 @@ fn a_path_generator_runs_as_each_consumer_s_lock_pins_it() {
         .env("WADO_ROOT", root.join("wado-cache"))
         .arg("test")
         .assert()
-        .success();
 }
 
 /// A package `app` under `root`, its manifest ending in `tables`, printing the
