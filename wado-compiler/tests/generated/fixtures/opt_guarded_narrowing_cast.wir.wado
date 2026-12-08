@@ -186,44 +186,44 @@ fn "opt_guarded_narrowing_cast.wado/written_unproven"(arg) {
 }
 
 fn "opt_guarded_narrowing_cast.wado/push_be_head"(buf, arg) {
-    let value_12: u8;
-    let used_16: i32;
-    let $licm_repr_38: ref Array<u8>;
-    let $av_40: i32;
-    $av_40 = buf.used;
+    let value_13: u8;
+    let used_17: i32;
+    let $licm_repr_19_21: ref Array<u8>;
+    let $av_42: i32;
+    $av_42 = buf.used;
     if arg <=u 65535_i64 {
-        if @unlikely(local.tee $av_40($av_40 + 2) > builtin::array_len(buf.repr)) {
+        if @unlikely(local.tee $av_42($av_42 + 2) > builtin::array_len(buf.repr)) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, $av_40);
+            "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, $av_42);
         }
-        $av_40 = 8;
-        $licm_repr_38 = buf.repr;
+        $av_42 = 0;
+        $licm_repr_19_21 = buf.repr;
         b10: block {
             l11: loop {
-                break_if b10 $av_40 < 0;
-                value_12 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s($av_40));
-                used_16 = buf.used;
-                builtin::array_set_u8($licm_repr_38, used_16, value_12);
-                buf.used = used_16 + 1;
-                $av_40 = $av_40 - 8;
+                break_if b10 $av_42 >= 2;
+                value_13 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((1 - $av_42) * 8));
+                used_17 = buf.used;
+                builtin::array_set_u8($licm_repr_19_21, used_17, value_13);
+                buf.used = used_17 + 1;
+                $av_42 = $av_42 + 1;
                 continue l11;
             };
         };
     } else if arg <=u 4294967295_i64 {
-        if @unlikely(local.tee $av_40($av_40 + 4) > builtin::array_len(buf.repr)) {
+        if @unlikely(local.tee $av_42($av_42 + 4) > builtin::array_len(buf.repr)) {
             cold_path;
-            "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, $av_40);
+            "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, $av_42);
         }
-        $av_40 = 24;
-        $licm_repr_38 = buf.repr;
+        $av_42 = 0;
+        $licm_repr_19_21 = buf.repr;
         b14: block {
             l15: loop {
-                break_if b14 $av_40 < 0;
-                value_12 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s($av_40));
-                used_16 = buf.used;
-                builtin::array_set_u8($licm_repr_38, used_16, value_12);
-                buf.used = used_16 + 1;
-                $av_40 = $av_40 - 8;
+                break_if b14 $av_42 >= 4;
+                value_13 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((3 - $av_42) * 8));
+                used_17 = buf.used;
+                builtin::array_set_u8($licm_repr_19_21, used_17, value_13);
+                buf.used = used_17 + 1;
+                $av_42 = $av_42 + 1;
                 continue l15;
             };
         };

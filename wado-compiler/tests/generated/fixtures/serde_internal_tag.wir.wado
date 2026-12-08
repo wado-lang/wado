@@ -3835,7 +3835,7 @@ fn "core:cbor/write_head"(buf, major, arg) {
     let $load_15: i32;
     let mt: u64;
     let used_6: i32;
-    let $v_1_52: i32;
+    let $v_1_53: i32;
     mt = builtin::i64_extend_i32_u(major) << 5_i64;
     if arg <u 24_i64 {
         major = builtin::i32_wrap_i64(mt | arg);
@@ -3872,22 +3872,22 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, major);
         }
-        major = 8;
+        major = 0;
         $load_6 = buf.repr;
         b257: block {
             l258: loop {
-                break_if b257 major < 0;
-                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s(major));
+                break_if b257 major >= 2;
+                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((1 - major) * 8));
                 $load_15 = buf.used;
-                $v_1_52 = builtin::array_len($load_6);
-                if @unlikely($load_15 >= $v_1_52) {
+                $v_1_53 = builtin::array_len($load_6);
+                if @unlikely($load_15 >= $v_1_53) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$contract_report0"($load_15, $v_1_52, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/bytes.wado:82"), used: 26 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$contract_report0"($load_15, $v_1_53, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/bytes.wado:84"), used: 26 });
                     unreachable;
                 }
                 builtin::array_set_u8($load_6, $load_15, used_6);
                 buf.used = $load_15 + 1;
-                major = major - 8;
+                major = major + 1;
                 continue l258;
             };
         };
@@ -3903,22 +3903,22 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, major);
         }
-        major = 24;
+        major = 0;
         $load_6 = buf.repr;
         b263: block {
             l264: loop {
-                break_if b263 major < 0;
-                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s(major));
+                break_if b263 major >= 4;
+                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((3 - major) * 8));
                 $load_15 = buf.used;
-                $v_1_52 = builtin::array_len($load_6);
-                if @unlikely($load_15 >= $v_1_52) {
+                $v_1_53 = builtin::array_len($load_6);
+                if @unlikely($load_15 >= $v_1_53) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$contract_report0"($load_15, $v_1_52, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/bytes.wado:82"), used: 26 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$contract_report0"($load_15, $v_1_53, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/bytes.wado:84"), used: 26 });
                     unreachable;
                 }
                 builtin::array_set_u8($load_6, $load_15, used_6);
                 buf.used = $load_15 + 1;
-                major = major - 8;
+                major = major + 1;
                 continue l264;
             };
         };
@@ -3934,22 +3934,22 @@ fn "core:cbor/write_head"(buf, major, arg) {
             cold_path;
             "core:prelude/list.wado/core:prelude/list.wado/List<u8>::grow_to"(buf, major);
         }
-        major = 56;
+        major = 0;
         $load_6 = buf.repr;
         b268: block {
             l269: loop {
-                break_if b268 major < 0;
-                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s(major));
+                break_if b268 major >= 8;
+                used_6 = builtin::i32_wrap_i64(arg >>u builtin::i64_extend_i32_s((7 - major) * 8));
                 $load_15 = buf.used;
-                $v_1_52 = builtin::array_len($load_6);
-                if @unlikely($load_15 >= $v_1_52) {
+                $v_1_53 = builtin::array_len($load_6);
+                if @unlikely($load_15 >= $v_1_53) {
                     cold_path;
-                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$contract_report0"($load_15, $v_1_52, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/bytes.wado:82"), used: 26 });
+                    "core:prelude/list.wado/core:prelude/list.wado/List<u8>::push_within_capacity$contract_report0"($load_15, $v_1_53, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("core:prelude/bytes.wado:84"), used: 26 });
                     unreachable;
                 }
                 builtin::array_set_u8($load_6, $load_15, used_6);
                 buf.used = $load_15 + 1;
-                major = major - 8;
+                major = major + 1;
                 continue l269;
             };
         };
