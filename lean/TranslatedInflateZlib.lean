@@ -266,13 +266,13 @@ def peakOf (M : Except Error (ByteArray × Nat)) (data : ByteArray) : Nat :=
 
 abbrev peak (data : ByteArray) : Nat := peakOf (zlibAt data 0) data
 
-theorem capOk_peak (data : ByteArray) {M : Except Error (ByteArray × Nat)} {R : Except Error (Unit × Zlib.State)}
-    (h : ∀ r, M = .ok r → ∃ st, R = .ok ((), st) ∧ st.out = r.1) :
-    TranslatedInflateFast.CapOk R 0 (peakOf M data) data := by
+theorem capOk_peak (data : ByteArray) (s : Nat) {M : Except Error (ByteArray × Nat)}
+    {R : Except Error (Unit × Zlib.State)} (h : ∀ r, M = .ok r → ∃ st, R = .ok ((), st) ∧ st.out = r.1) :
+    TranslatedInflateFast.CapOk R s (s + peakOf M data) data := by
   rcases hz : M with e | ⟨out, t⟩
-  · exact .inr (by simp only [peakOf, Nat.zero_add, Nat.le_refl])
+  · exact .inr (by simp only [peakOf, Nat.le_refl])
   · obtain ⟨st, hst, heq⟩ := h _ hz
-    exact .inl ⟨st, hst, by simp only [peakOf, heq, Nat.zero_add, Nat.le_refl]⟩
+    exact .inl ⟨st, hst, by simp only [peakOf, heq, Nat.le_refl]⟩
 
 /-! ## The checksum over the output -/
 
@@ -384,7 +384,8 @@ theorem zlib_at_reaches (inp : Bytes) (data : ByteArray) (hr : Rep inp data) (li
   · obtain ⟨h1, h2, h3, h4⟩ := hh
     have hz := zlibAt_run data (by omega) ⟨h1, h2, h3, h4⟩
     have hzb := zlibAt_blocks data (by omega) ⟨h1, h2, h3, h4⟩
-    have hc := capOk_peak data hzb
+    have hc := capOk_peak data 0 hzb
+    rw [Nat.zero_add] at hc
     have hw15 := Nat.pow_le_pow_right (n := 2) (by decide) (show data[0]!.toNat / 16 + 8 ≤ 15 by omega)
     have hwin : (1 : Int32) <<< (Int32.ofNat (data[0]!.toNat / 16) + 8) =
         Int32.ofNat (2 ^ (data[0]!.toNat / 16 + 8)) := by
