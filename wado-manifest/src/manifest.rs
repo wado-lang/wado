@@ -1118,9 +1118,9 @@ pub(crate) fn is_absolute(path: &str) -> bool {
 /// takes `\` as well, and elsewhere it is a byte of a name.
 const SEPARATORS: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
 
-/// The root `path` starts at, spelled with `/`, and the rest of it: `""` for a
-/// POSIX root, `C:` for a drive, `//server/share` for a Windows share. `None`
-/// for a relative path.
+/// The root `path` starts at, spelled with `/`, and the rest of it: `/` for a
+/// POSIX root, `C:/` for a drive, `//server/share/` for a Windows share, and
+/// `C:` for a drive's current directory. `None` for a relative path.
 fn split_root(path: &str) -> Option<(String, &str)> {
     if cfg!(windows)
         && let Some(share) = path
@@ -1131,19 +1131,23 @@ fn split_root(path: &str) -> Option<(String, &str)> {
         let server = parts.next().unwrap_or_default();
         let name = parts.next().unwrap_or_default();
         return Some((
-            format!("//{server}/{name}"),
+            format!("//{server}/{name}/"),
             parts.next().unwrap_or_default(),
         ));
     }
     if let Some(rest) = path.strip_prefix(SEPARATORS) {
-        return Some((String::new(), rest));
+        return Some(("/".to_string(), rest));
     }
     let mut chars = path.chars();
     if cfg!(windows)
         && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
         && chars.next() == Some(':')
     {
-        return Some((path[..2].to_string(), &path[2..]));
+        let (drive, rest) = path.split_at(2);
+        return Some(match rest.strip_prefix(SEPARATORS) {
+            Some(rest) => (format!("{drive}/"), rest),
+            None => (drive.to_string(), rest),
+        });
     }
     None
 }
@@ -1159,12 +1163,11 @@ pub(crate) fn join_path(base: &str, path: &str) -> String {
 }
 
 /// `path` with `.` and each `name/..` folded out by text, `/` between its
-/// segments. A `..` at a root stays there.
+/// segments. A `..` at a root stays there; one above a drive's current
+/// directory is kept, since what it names is not in the text.
 fn fold_path(path: &str) -> String {
-    let (root, rest) = match split_root(path) {
-        Some((root, rest)) => (Some(root), rest),
-        None => (None, path),
-    };
+    let (root, rest) = split_root(path).unwrap_or((String::new(), path));
+    let at_root = root.ends_with('/');
     let mut segments: Vec<&str> = Vec::new();
     for segment in rest.split(SEPARATORS) {
         match segment {
@@ -1172,15 +1175,11 @@ fn fold_path(path: &str) -> String {
             ".." if segments.last().is_some_and(|last| *last != "..") => {
                 segments.pop();
             }
-            ".." if root.is_some() => {}
+            ".." if at_root => {}
             _ => segments.push(segment),
         }
     }
-    let folded = segments.join("/");
-    match root {
-        Some(root) => format!("{root}/{folded}"),
-        None => folded,
-    }
+    format!("{root}{}", segments.join("/"))
 }
 
 // `package` is the resolved identity: the `package` field, or the key itself
@@ -1256,6 +1255,8 @@ mod tests {
             (r"C:\repo", r"D:\x\..\y", "D:/y"),
             (r"\\srv\share\a", "../../x", "//srv/share/x"),
             (r"\repo\app", r"..\b", "/repo/b"),
+            (r"C:\repo", "C:shared", "C:shared"),
+            (r"C:\repo", r"C:..\x\.\y", "C:../x/y"),
         ];
         for (base, path, folded) in cases {
             assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
