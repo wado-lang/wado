@@ -85,7 +85,7 @@ knows this shape, so the interface stays one a standard could describe.
 so the types are named once, on the entry, and a requester and its worker
 cannot disagree on them. `spawn` keeps its name for the `Message` entry, which
 a program that sends `SharedBytes` still needs. The `respond` the compiler
-writes calls a typed entry through `core:message`'s `answer`, which decodes the
+writes calls a typed entry through `core:message`'s `respond_typed`, which decodes the
 request and encodes the `Result`.
 
 A typed entry is found as a `Message` one is, by its type: the types it may
@@ -249,7 +249,7 @@ module assumes the receiver shares the sender's process.
    against the benchmark.
 7. [x] Typed requests: `TypedResponder`, `Reply` and `Failure` in
    `core:message`, and `spawn_typed` in `core:worker`, whose entry the
-   compiler answers through `answer`.
+   compiler answers through `respond_typed`.
 
 ## Known gaps
 

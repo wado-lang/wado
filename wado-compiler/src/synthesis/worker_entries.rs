@@ -8,7 +8,7 @@
 //! `spawn_typed` call takes its entry at. One global per entry holds its
 //! value, so every value of it is one object, and `entry_index` finds an entry
 //! by identity. The worker's `respond` calls the entry at the index the host
-//! hands it, a typed one through `core:message`'s `answer`.
+//! hands it, a typed one through `core:message`'s `respond_typed`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -42,7 +42,7 @@ const RESPOND: &str = "respond";
 const SPAWN_TYPED: &str = "spawn_typed";
 
 /// What `core:message` answers a typed entry's request through.
-const ANSWER: &str = "answer";
+const RESPOND_TYPED: &str = "respond_typed";
 
 /// A function declaration a worker may run: `name` in `module`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -263,14 +263,14 @@ pub fn synthesize_worker_entries(project: &mut Package) {
     if entries.is_empty() {
         return;
     }
-    let answer = project
+    let respond_typed = project
         .tir_modules
         .values()
         .find(|m| m.module_source.is_core_message())
         .and_then(|message| {
-            let answer = stub(message, ANSWER)?;
+            let respond_typed = stub(message, RESPOND_TYPED)?;
             Some(FunctionRef::from_resolved(
-                &answer.borrow(),
+                &respond_typed.borrow(),
                 message.module_source.clone(),
             ))
         });
@@ -345,7 +345,7 @@ pub fn synthesize_worker_entries(project: &mut Package) {
         &respond,
         &entries,
         &shapes,
-        answer.as_ref(),
+        respond_typed.as_ref(),
         &type_table_rc.borrow(),
     );
 
@@ -398,12 +398,12 @@ fn write_entry_index(
 }
 
 /// `respond(index, request)`: what the entry at `index` answers. A typed
-/// entry answers through `answer`, which `spawn_typed` keeps.
+/// entry answers through `respond_typed`, which `spawn_typed` keeps.
 fn write_respond(
     func: &Rc<RefCell<TirFunction>>,
     entries: &IndexMap<WorkerEntry, TypeId>,
     shapes: &EntryShapes,
-    answer: Option<&FunctionRef>,
+    respond_typed: Option<&FunctionRef>,
     type_table: &TypeTable,
 ) {
     let mut func = func.borrow_mut();
@@ -432,10 +432,11 @@ fn write_respond(
                         ty,
                         synth_span(),
                     );
-                    let answer = answer.expect("`spawn_typed` keeps `core:message`'s `answer`");
+                    let respond_typed = respond_typed
+                        .expect("`spawn_typed` keeps `core:message`'s `respond_typed`");
                     TirExpr::new(
                         TirExprKind::Call {
-                            func: Box::new(answer.clone()),
+                            func: Box::new(respond_typed.clone()),
                             type_args: type_args.to_vec(),
                             args: CallArgs::free(vec![
                                 CallArg::new(request(), false),

@@ -29,7 +29,7 @@
 //! [Workers and Messages](./spec-workers.md) states what a worker does.
 
 use { Message, Responder } from "core:message/types.wado";
-use { TypedResponder, answer } from "core:message";
+use { TypedResponder, respond_typed } from "core:message";
 use { Deserialize, Serialize } from "core:serde";
 
 pub use { SpawnError, Worker } from "core:worker/worker.wado";
@@ -54,7 +54,7 @@ pub fn spawn_typed<Req: Serialize + Deserialize, Resp: Serialize + Deserialize, 
 ) -> Result<TypedResponder<Req, Resp, E>, SpawnError> with Worker {
     // The worker's `respond` answers through this instance, which nothing the
     // program writes calls.
-    let _: fn(Message, fn(Req) -> Result<Resp, E> with X) -> Message with X = answer;
+    let _: fn(Message, fn(Req) -> Result<Resp, E> with X) -> Message with X = respond_typed;
     return Worker::spawn(declared_entry_index(entry)).map(|responder| TypedResponder::new(responder));
 }
 
