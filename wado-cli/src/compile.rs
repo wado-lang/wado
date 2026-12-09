@@ -1981,6 +1981,7 @@ mod kiln_dir_module_tests {
             }],
             module: GeneratorModule::LocalPath(InvocationPath::normalize(module_path)),
             invoked_as: module_path.to_string(),
+            package_root: InvocationPath(String::new()),
             use_type: None,
             from: InvocationPath::normalize("grammar.g4"),
             integrity: None,

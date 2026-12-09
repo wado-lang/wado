@@ -39,7 +39,7 @@ use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
     DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation,
     InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
-    collect_inline_invocations, content_hash, file_hash, generator_identity, harvest_module_graph,
+    content_hash, file_hash, generator_identity, harvest_module_graph,
     has_generated_marker, hex_digest, located_apart_message, parse_header, validate_options,
 };
 use wado_compiler::path::normalize;
@@ -1079,17 +1079,6 @@ pub async fn harvest_invocations(
     .await;
     settled.extend(harvest.modules.keys().cloned());
 
-    // A clause names its generator through its own package's manifest, so two
-    // packages' clauses merge only once each has resolved
-    // ([`merge_across_packages`]).
-    let mut by_package = IndexMap::<Option<&Option<String>>, Vec<_>>::default();
-    for (key, module) in &harvest.modules {
-        let package = harvest.packages.get(key);
-        by_package
-            .entry(package)
-            .or_default()
-            .push((key.as_str(), module));
-    }
     // A module's path is anchored on the entry's directory, and so is the
     // path of a file a dependency exports. The pipeline reads it from the
     // manifest root, so it is made absolute.
@@ -1100,13 +1089,10 @@ pub async fn harvest_invocations(
         found.path = path.display().to_string();
         Ok(found)
     };
-    let mut invocations = Vec::new();
-    let mut diagnostics = Vec::new();
-    for modules in by_package.into_values() {
-        let (mut collected, mut reported) = collect_inline_invocations(modules, &exported, "");
-        invocations.append(&mut collected);
-        diagnostics.append(&mut reported);
-    }
+    // A clause names its generator through its own package's manifest, so two
+    // packages' clauses merge only once each has resolved
+    // ([`merge_across_packages`]).
+    let (invocations, diagnostics) = harvest.collect_invocations(host, &exported, "");
     Harvested {
         invocations,
         identities: harvest.identities,
@@ -1733,6 +1719,7 @@ mod tests {
                 }],
                 module: GeneratorModule::Spec("ns:proto@1.0.0".into()),
                 invoked_as: "ns:proto@1.0.0".to_string(),
+                package_root: InvocationPath(String::new()),
                 use_type: None,
                 from: InvocationPath::normalize("schema.proto"),
                 integrity: None,
@@ -2164,6 +2151,7 @@ mod tests {
                 }],
                 module: GeneratorModule::Spec("ns:proto@1.0.0".into()),
                 invoked_as: "ns:proto@1.0.0".to_string(),
+                package_root: InvocationPath(String::new()),
                 use_type: None,
                 from: InvocationPath::normalize("schema.proto"),
                 integrity: None,

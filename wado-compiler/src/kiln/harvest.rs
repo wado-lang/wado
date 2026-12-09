@@ -6,7 +6,10 @@ use std::collections::VecDeque;
 use crate::ast::{ImportAttributes, Item, Module, UseDecl};
 use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::kiln::inline::{ExportedInput, InvocationIndex};
+use crate::kiln::inline::{
+    ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations,
+};
+use crate::kiln::invocation::Invocation;
 use crate::module_path::{
     canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
 };
@@ -15,7 +18,7 @@ use crate::module_source::{
 };
 use crate::name::packaged_module_name;
 use crate::parse;
-use crate::path::{is_absolute, is_cwd_relative, normalize};
+use crate::path::{is_absolute, is_cwd_relative, normalize, relative_path};
 use crate::remote::{Integrity, is_remote, next_in_pin_order, pin_of};
 
 /// Every module the walk reached, keyed by the path it was reached through.
@@ -105,6 +108,64 @@ fn may_name_inline_source(use_decl: &UseDecl) -> bool {
 }
 
 impl Harvest {
+    /// The inline invocations of every module reached, collected package by
+    /// package: each package's clauses name their files from its root, and a
+    /// clause resolves its generator through its own package's manifest.
+    /// `exported` and `manifest_root` are as [`collect_inline_invocations`]
+    /// takes them.
+    pub fn collect_invocations(
+        &self,
+        host: &impl PackageHost,
+        exported: ExportedFiles<'_>,
+        manifest_root: &str,
+    ) -> (Vec<Invocation>, Vec<Diagnostic>) {
+        let mut by_package = IndexMap::<Option<&Option<String>>, Vec<_>>::default();
+        for (key, module) in &self.modules {
+            by_package
+                .entry(self.packages.get(key))
+                .or_default()
+                .push((key.as_str(), module));
+        }
+        let mut invocations = Vec::new();
+        let mut diagnostics = Vec::new();
+        for (package, modules) in by_package {
+            let package_root = match package {
+                Some(Some(_)) => {
+                    let (key, _) = modules[0];
+                    relative_path(manifest_root, &self.package_root(host, key))
+                }
+                Some(None) | None => String::new(),
+            };
+            let (mut collected, mut reported) =
+                collect_inline_invocations(modules, exported, manifest_root, &package_root);
+            invocations.append(&mut collected);
+            diagnostics.append(&mut reported);
+        }
+        (invocations, diagnostics)
+    }
+
+    /// The root of the package of the module keyed `key`, spelled as the walk
+    /// spells keys: `key` with the module's path inside the package taken off
+    /// its end.
+    fn package_root(&self, host: &impl PackageHost, key: &str) -> String {
+        let identity = decl_file_of(&self.sources[key]);
+        let package = host
+            .module_dir(identity)
+            .package
+            .expect("a module the walk placed in a package lies in one");
+        let file = identity.rsplit('/').next().expect("split yields one part");
+        let inside = if package.dir.is_empty() {
+            file.to_string()
+        } else {
+            format!("{}/{file}", package.dir)
+        };
+        let key = normalize(key);
+        key.strip_suffix(&inside)
+            .expect("a module's key ends in its path inside its package")
+            .trim_end_matches('/')
+            .to_string()
+    }
+
     /// The file `file` of the package `package` that the module keyed `module`
     /// names in a clause, with `host` naming that package's coordinate, or why
     /// the module reaches no such file. The path is relative to the host base.

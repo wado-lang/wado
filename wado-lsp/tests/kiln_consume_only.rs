@@ -248,11 +248,12 @@ fn another_packages_clause_reads_the_consumers_build() {
             [("dep/lib.wado", &lib)],
             &|_, _, _| unreachable!("the clause names a local file"),
             "",
+            "dep",
         );
         let out_dir = format!("build/kiln/{}", invocations[0].decl_site().synthetic_id);
         write_artifact(
             &fixture.root.path().join(&out_dir),
-            "dep/grammars/calc.g4",
+            "grammars/calc.g4",
             &format!("{out_dir}/calc.wado"),
         );
 

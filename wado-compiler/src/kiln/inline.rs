@@ -137,6 +137,10 @@ pub type ExportedFiles<'a> = &'a dyn Fn(&str, &str, &str) -> Result<ExportedInpu
 /// clause and lower it to a canonical [`Invocation`], with `options` left for
 /// the driver to type once the generator is known.
 ///
+/// Every module in `modules` is of one package, whose root `package_root`
+/// spells from the walk's root, empty for the walk's own package and for no
+/// package: what a clause names, it names from there.
+///
 /// Returns what lowered alongside the diagnostics, so one malformed clause
 /// costs its own invocation and no other. A batch build refuses to proceed on
 /// an `Error`; an editor keeps the redirects it has.
@@ -144,6 +148,7 @@ pub fn collect_inline_invocations<'a, I>(
     modules: I,
     exported: ExportedFiles<'_>,
     manifest_root: &str,
+    package_root: &str,
 ) -> (Vec<Invocation>, Vec<Diagnostic>)
 where
     I: IntoIterator<Item = (&'a str, &'a Module)>,
@@ -163,6 +168,7 @@ where
             let clause = Clause {
                 module_path,
                 manifest_root,
+                package_root,
                 use_decl,
                 exported,
             };
@@ -238,10 +244,12 @@ fn use_decls_of(module: &Module) -> impl Iterator<Item = &UseDecl> {
 }
 
 /// One generated import: the module declaring it, the manifest root its paths
-/// are re-anchored on, the `use`, and how a `"<package>/<file>"` path resolves.
+/// are read from, the root of its package they are named from, the `use`, and
+/// how a `"<package>/<file>"` path resolves.
 struct Clause<'a> {
     module_path: &'a str,
     manifest_root: &'a str,
+    package_root: &'a str,
     use_decl: &'a UseDecl,
     exported: ExportedFiles<'a>,
 }
@@ -467,6 +475,7 @@ fn lower_inline(
         &inputs,
         None,
         &written_options,
+        clause.package_root,
     );
     let synthetic_id = format!("kiln-{}", &digest[..16]);
 
@@ -478,7 +487,11 @@ fn lower_inline(
             source,
             synthetic_id,
         }],
-        invoked_as: module.as_written(),
+        invoked_as: match &module {
+            GeneratorModule::LocalPath(path) => clause.named(path).as_str().to_string(),
+            GeneratorModule::Spec(_) => module.as_written(),
+        },
+        package_root: InvocationPath::normalize(clause.package_root),
         module,
         use_type,
         from,
@@ -587,6 +600,7 @@ fn resolve_source(
         manifest_root,
         use_decl,
         exported,
+        ..
     } = *clause;
     let mut place = |path: &InvocationPath, at: String, errors: &mut Vec<Diagnostic>| {
         let known = located.entry(path.clone()).or_insert_with(|| at.clone());
@@ -629,8 +643,17 @@ fn resolve_source(
         return InvocationPath::normalize(&resolve_module_path(module_path, raw));
     }
     let local = resolve_or_reject(module_path, raw, manifest_root, field, use_decl, errors);
-    place(&local, local.as_str().to_string(), errors);
-    local
+    let named = clause.named(&local);
+    place(&named, local.as_str().to_string(), errors);
+    named
+}
+
+impl Clause<'_> {
+    /// `path`, which lies where the walk's root spells it, named from the root
+    /// of the clause's package.
+    fn named(&self, path: &InvocationPath) -> InvocationPath {
+        InvocationPath::normalize(&relative_path(self.package_root, path.as_str()))
+    }
 }
 
 /// The pin `value` writes for `path`, reporting through `error` a value that
@@ -792,8 +815,17 @@ fn module_key(module: &GeneratorModule) -> String {
 /// Two clauses that pin one file differently are two invocations, so each
 /// stays held to its own pin.
 fn identity_key(inv: &Invocation) -> String {
-    let (module, _, use_type, from, integrity, inputs, output_dir, options) = inv.identity_tuple();
-    let mut key = clause_digest(module, use_type, from, inputs, Some(output_dir), &options);
+    let (module, _, use_type, from, integrity, inputs, output_dir, options, package_root) =
+        inv.identity_tuple();
+    let mut key = clause_digest(
+        module,
+        use_type,
+        from,
+        inputs,
+        Some(output_dir),
+        &options,
+        package_root,
+    );
     for pin in std::iter::once(integrity).chain(inputs.iter().map(|input| input.integrity)) {
         key.push(' ');
         key.push_str(&pin.map_or_else(|| "-".to_string(), |pin| pin.to_string()));
@@ -803,7 +835,10 @@ fn identity_key(inv: &Invocation) -> String {
 
 /// The hex SHA-256 of what a clause names, its pins aside: a pin follows the
 /// content, as a local file's digest does. The synthetic id leaves out the
-/// output directory, since by default the directory is named for it.
+/// output directory, since by default the directory is named for it. Two
+/// packages name their files alike, so the root of a package other than the
+/// walk's keeps their clauses apart; the walk's own adds nothing, and its
+/// clauses keep the ids they had.
 fn clause_digest(
     module: &GeneratorModule,
     use_type: Option<&str>,
@@ -811,6 +846,7 @@ fn clause_digest(
     inputs: &[InvocationInput],
     output_dir: Option<&str>,
     options: &[u8],
+    package_root: &str,
 ) -> String {
     let mut h = Sha256::new();
     h.update(module_key(module).as_bytes());
@@ -825,6 +861,10 @@ fn clause_digest(
         h.update(dir.as_bytes());
     }
     h.update(options);
+    if !package_root.is_empty() {
+        h.update([2u8]);
+        h.update(package_root.as_bytes());
+    }
     let digest: [u8; 32] = h.finalize().into();
     hex_digest(&digest)
 }
@@ -853,6 +893,52 @@ mod tests {
 
     fn span() -> Span {
         Span::new(0, 0, 1, 1)
+    }
+
+    /// The clauses of the walk's own package.
+    fn collect_inline_invocations<'a>(
+        modules: impl IntoIterator<Item = (&'a str, &'a Module)>,
+        exported: ExportedFiles<'_>,
+        manifest_root: &str,
+    ) -> (Vec<Invocation>, Vec<Diagnostic>) {
+        super::collect_inline_invocations(modules, exported, manifest_root, "")
+    }
+
+    /// A clause of another package names its files and a path generator from
+    /// that package's root, and reads them where the walk's root spells them;
+    /// a clause naming the same files in the walk's own package is another.
+    #[test]
+    fn a_clause_of_another_package_names_from_its_root() {
+        let attrs = attr_with_generator(&[("module", AttrValue::string("./gen.wado".to_string()))]);
+        let module = module_with_use("./schema.idl", attrs.clone());
+        let theirs = expect_ok(super::collect_inline_invocations(
+            [("../lib/src/lib.wado", &module)],
+            &no_exports,
+            "",
+            "../lib",
+        ));
+        let [theirs] = theirs.as_slice() else {
+            panic!("one clause, one invocation: {theirs:?}");
+        };
+        assert_eq!(theirs.from.as_str(), "src/schema.idl");
+        assert_eq!(theirs.read_path(&theirs.from), "../lib/src/schema.idl");
+        assert_eq!(theirs.invoked_as, "src/gen.wado");
+        assert_eq!(
+            theirs.module,
+            GeneratorModule::LocalPath(InvocationPath::normalize("../lib/src/gen.wado"))
+        );
+
+        let module = module_with_use("./schema.idl", attrs);
+        let ours = expect_ok(collect_inline_invocations(
+            [("src/lib.wado", &module)],
+            &no_exports,
+            "",
+        ));
+        assert_eq!(ours[0].from, theirs.from);
+        assert_ne!(
+            ours[0].decl_site().synthetic_id,
+            theirs.decl_site().synthetic_id
+        );
     }
 
     /// A dependency graph with nothing in it.

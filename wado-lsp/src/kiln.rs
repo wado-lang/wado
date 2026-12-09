@@ -14,8 +14,7 @@ use std::path::{Path, PathBuf};
 use wado_compiler::ast::{AstIdSpace, Item, Module};
 use wado_compiler::kiln::metadata::{METADATA_VERSION, Metadata, metadata_filename};
 use wado_compiler::kiln::{
-    InvocationIndex, InvocationPath, collect_inline_invocations, harvest_module_graph,
-    remap_decl_files,
+    InvocationIndex, InvocationPath, harvest_module_graph, remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 
@@ -62,8 +61,8 @@ pub async fn prepare_invocations<H: CompilerHost>(
     let manifest_root_str = manifest_root.to_string_lossy();
     // Emitting the clause diagnostics here is what reaches the editor: no later
     // phase re-runs this collector, and each snapshot builds once.
-    let (mut invocations, diagnostics) = collect_inline_invocations(
-        harvest.modules.iter().map(|(k, ast)| (k.as_str(), ast)),
+    let (mut invocations, diagnostics) = harvest.collect_invocations(
+        host,
         &|module, package, file| harvest.exported_file(host, module, package, file),
         &manifest_root_str,
     );

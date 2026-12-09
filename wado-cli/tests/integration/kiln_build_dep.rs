@@ -411,6 +411,89 @@ export fn run() with Stdout {
     );
 }
 
+/// A dependency's clause names its files and its generator from the
+/// dependency's own root, so what the generator sees, and the header it
+/// writes, do not depend on which package depends on it.
+#[test]
+fn a_dependency_clause_names_its_files_from_its_own_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+
+    let lib = root.join("lib");
+    fs::create_dir_all(lib.join("src")).unwrap();
+    fs::write(
+        lib.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"lib\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
+    )
+    .unwrap();
+    fs::write(lib.join("src/schema.idl"), "anything\n").unwrap();
+    fs::write(
+        lib.join("src/gen.wado"),
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "seen.wado",
+            content: `${req.origin().header()}pub fn seen() -> String { return "${req.module}|${req.primary.path}"; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+    )
+    .unwrap();
+    fs::write(
+        lib.join("src/lib.wado"),
+        r#"use { seen } from "./schema.idl" with { generator: { module: "./gen.wado" } };
+
+pub fn hello() -> String {
+    return seen();
+}
+"#,
+    )
+    .unwrap();
+
+    let app = root.join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"lib:lib\" = { path = \"../lib\" }\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("src/main.wado"),
+        r#"use { println, Stdout } from "core:cli";
+use { hello } from "lib:lib";
+
+export fn run() with Stdout {
+    println(hello());
+}
+"#,
+    )
+    .unwrap();
+
+    wado_in(&app)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("src/gen.wado|src/schema.idl"));
+    let header = fs::read_dir(app.join("build/kiln"))
+        .unwrap()
+        .map(|e| e.unwrap().path().join("seen.wado"))
+        .find(|p| p.is_file())
+        .map(|p| fs::read_to_string(p).unwrap())
+        .expect("the consumer's tree holds the output");
+    assert!(
+        header.starts_with(
+            "#![generated(by = \"src/gen.wado\", sources = [\"src/schema.idl\"])]\n"
+        ),
+        "the header names the dependency's files from its root:\n{header}"
+    );
+}
+
 /// A dependency's registry generator is declared by a requirement, which the
 /// build resolves against the registry rather than refusing as an inline
 /// version: here the registry is unreachable, so the listing is what fails.

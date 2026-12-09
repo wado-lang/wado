@@ -447,6 +447,7 @@ mod tests {
             }],
             module: GeneratorModule::Spec("ns:p@1.0.0".into()),
             invoked_as: "ns:p@1.0.0".to_string(),
+            package_root: InvocationPath(String::new()),
             use_type: None,
             from: InvocationPath::normalize("schema.proto"),
             integrity: None,

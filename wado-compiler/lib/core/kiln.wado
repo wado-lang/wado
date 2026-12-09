@@ -179,7 +179,8 @@ pub affine struct Request<T = NoOptions> {
     pub primary: InputFile,
     pub inputs: List<InputFile>,
     /// How the use site named this generator: its `module:` specifier as
-    /// written, or for a path, that path from the build's root.
+    /// written, or for a path, that path from the root of the use site's
+    /// package.
     pub module: String,
     pub options: T,
 }
@@ -197,7 +198,7 @@ impl<T> Request<T> {
 }
 
 /// What a generated file came from: the generator, as the use site named it,
-/// and the inputs it read, each from the build's root.
+/// and the inputs it read, each from the root of the use site's package.
 pub struct Origin {
     pub by: String,
     pub sources: List<String>,
