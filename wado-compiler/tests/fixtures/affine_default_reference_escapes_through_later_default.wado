@@ -1,0 +1,26 @@
+// A default that stores an earlier parameter through a `&mut` parameter keeps
+// whatever the earlier one refers to. Where the earlier default borrows a
+// temporary, the reference outlives it, so the declaration is refused.
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+fn make() -> Tok {
+    return Tok { n: 1 };
+}
+
+fn replace(out: &mut &Tok, to: &Tok) {
+    *out = to;
+}
+
+fn keep(out: &mut &Tok, t: &Tok = &make(), _x: () = replace(out, t)) {}
+
+export fn run() {}
+
+__DATA__
+{"compile_error": ":21:36: analysis error: `out` keeps a reference into the temporary at 21:36"}

@@ -116,6 +116,7 @@ pub mod symbol_notation;
 pub mod syntax;
 pub mod synthesis;
 pub mod tir;
+mod tir_ownership;
 pub mod tir_visitor;
 pub mod token;
 pub mod trace;

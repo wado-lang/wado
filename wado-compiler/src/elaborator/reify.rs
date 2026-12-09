@@ -22,6 +22,7 @@ use crate::lower::plan::value_copy::place::{
 };
 use crate::lower::wide_int_literal::{create_literal, method_ref};
 use crate::module_source::ModuleSource;
+use crate::name::RefKind;
 use crate::name::{
     CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, TypeHead,
     contract_owner_name, global_init_function, global_name, unchecked_twin_name,
@@ -35,6 +36,7 @@ use crate::tir::{
     TirStmtKind, TirStruct, TirTest, TirUnaryOp, TirVariantDecl, TypeId, assign_stmt,
     transpose_tuple_expr,
 };
+use crate::tir_ownership::{self, OwnershipFacts, Root};
 use crate::type_table::TypeTable;
 
 use super::coercion::{
@@ -699,6 +701,36 @@ impl ownership::BodyFacts for ReifyFacts<'_, '_> {
     }
 }
 
+impl OwnershipFacts for ReifyFacts<'_, '_> {
+    fn affine(&self, ty: TypeId) -> bool {
+        self.reify.tysys.is_affine(ty, self.affine_params)
+    }
+
+    fn mut_ref(&self, ty: TypeId) -> bool {
+        self.reify.tysys.type_table.borrow().represents_mut_ref(ty)
+    }
+
+    fn shared_ref(&self, ty: TypeId) -> bool {
+        self.reify
+            .tysys
+            .type_table
+            .borrow()
+            .represented_ref_kind(ty)
+            == Some(RefKind::ImmutableReference)
+    }
+
+    fn template(&self, ty: TypeId) -> bool {
+        self.reify
+            .tysys
+            .type_table
+            .borrow()
+            .template_shape_of_type(ty)
+            .is_some()
+    }
+}
+
+const TIR_OWNERSHIP_DIFF: &str = "tir_ownership_diff";
+
 /// Call site captured for location literals in defaults.
 /// See [`Reify::call_site_location`].
 #[derive(Clone)]
@@ -845,6 +877,20 @@ impl<'a> Reify<'a> {
             affine_params,
         }));
         util::replaced(self, |this| &mut this.body_ownership, ownership, reify).0
+    }
+
+    /// Run `check` against the TIR ownership walk where `WADO_TRACE` asks.
+    fn check_tir_ownership(
+        &self,
+        affine_params: &[TypeId],
+        check: impl FnOnce(&ReifyFacts<'_, 'a>),
+    ) {
+        if crate::trace::filter().enabled(TIR_OWNERSHIP_DIFF) {
+            check(&ReifyFacts {
+                reify: self,
+                affine_params,
+            });
+        }
     }
 
     /// Answer `ask` about the body being reified; outside one, nothing moves.
@@ -1610,6 +1656,9 @@ impl<'a> Reify<'a> {
                     let value = self.with_default_ownership(default, |this| {
                         this.reify_expr(default, &mut ctx, Some(type_id))
                     });
+                    self.check_tir_ownership(&[], |facts| {
+                        tir_ownership::check_expr(&value, Root::Stated, facts, display_name);
+                    });
                     stmts.push(TirStmt::new(TirStmtKind::Expr(value), default.span()));
                 }
                 bind_param(param, type_id, &mut ctx)
@@ -1731,7 +1780,13 @@ impl<'a> Reify<'a> {
             let affine_params = self
                 .ann_fn_affine_params(func.id)
                 .expect("a walked body records its affine parameters");
-            self.with_body_ownership(b, affine_params, |this| this.reify_block(b, &mut ctx, None))
+            let checked = affine_params.clone();
+            let block = self
+                .with_body_ownership(b, affine_params, |this| this.reify_block(b, &mut ctx, None));
+            self.check_tir_ownership(&checked, |facts| {
+                tir_ownership::check_body(&block, facts, &func.name);
+            });
+            block
         });
 
         // Projected while the type-param scope was alive, so defaults are
@@ -2084,6 +2139,9 @@ impl<'a> Reify<'a> {
         let body = self.with_body_ownership(&test_decl.body, Vec::new(), |this| {
             this.reify_block(&test_decl.body, &mut ctx, None)
         });
+        self.check_tir_ownership(&[], |facts| {
+            tir_ownership::check_body(&body, facts, &function_name);
+        });
 
         let tir_func = TirFunction {
             module_source: ModuleSource::default(),
@@ -2163,6 +2221,9 @@ impl<'a> Reify<'a> {
         );
         let initializer = self.with_expr_ownership(&global_decl.initializer, |this| {
             this.reify_expr(&global_decl.initializer, &mut ctx, Some(ty))
+        });
+        self.check_tir_ownership(&[], |facts| {
+            tir_ownership::check_expr(&initializer, Root::Takes, facts, &global_decl.name);
         });
         let param = self.types.global_params.get(&global_decl.id).cloned();
         let span = global_decl.span;
@@ -2471,6 +2532,7 @@ impl<'a> Reify<'a> {
             None
         };
         let scrutinee = self.reify_expr(value_ast, ctx, annotated_type);
+        scrutinee.mark(|marks| marks.kept = true);
         let scrutinee_type = scrutinee.type_id;
 
         // Reify the else block before the pattern bindings enter scope: the
@@ -2500,14 +2562,16 @@ impl<'a> Reify<'a> {
         let (mut reads, mut bound): (Vec<TirExpr>, Vec<TirPattern>) = binders
             .into_iter()
             .map(|(name, local_index, type_id)| {
-                let read = self.handed_on(TirExpr::new(
+                let read = TirExpr::new(
                     TirExprKind::Local {
                         index: twin(local_index),
                         name: name.clone(),
                     },
                     type_id,
                     span,
-                ));
+                );
+                read.mark(|marks| marks.taken = true);
+                let read = self.handed_on(read);
                 let binding = TirPattern::Binding {
                     name,
                     local_index,
@@ -2777,6 +2841,11 @@ impl<'a> Reify<'a> {
                 )
         });
         let value = self.reify_expr(ast_value, ctx, annotated_type);
+        let taken = annotated_type.is_none() && simple_binding_id.is_some();
+        value.mark(|marks| {
+            marks.kept = true;
+            marks.taken = taken;
+        });
         let type_id = annotated_type.unwrap_or(value.type_id);
 
         match &let_stmt.pattern {
@@ -2891,6 +2960,24 @@ impl<'a> Reify<'a> {
                 expected_type
             },
         );
+        if let ast::Expr::Unary(unary) = expr
+            && matches!(unary.op, ast::UnaryOp::Ref | ast::UnaryOp::MutRef)
+            && !matches!(
+                tir.kind,
+                TirExprKind::Unary {
+                    op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+                    ..
+                }
+            )
+        {
+            // `&mut xs[i]` reifies to the accessor lending the element.
+            let element = matches!(unary.expr, ast::Expr::Index(_))
+                && !matches!(tir.kind, TirExprKind::FieldAccess { .. });
+            tir.mark(|marks| {
+                marks.via_reference = true;
+                marks.element |= element;
+            });
+        }
         let tir = if self.moves(expr) { tir.moved() } else { tir };
         if self.extends(expr) {
             tir.mark(|marks| marks.extended = true);
@@ -3167,7 +3254,13 @@ impl<'a> Reify<'a> {
             ast::Expr::CompoundAssign(compound) => self.reify_compound_assign(compound, ctx),
             ast::Expr::TryOp(qm) => self.reify_question_mark(qm, ctx),
             ast::Expr::Closure(closure) => self.reify_closure(closure, ctx, expected_type),
-            ast::Expr::Index(index) => self.reify_index(index, ctx, recorded_type),
+            ast::Expr::Index(index) => {
+                let read = self.reify_index(index, ctx, recorded_type);
+                if !matches!(read.kind, TirExprKind::FieldAccess { .. }) {
+                    read.mark(|marks| marks.element = true);
+                }
+                read
+            }
             ast::Expr::ComparisonChain(chain) => self.reify_comparison_chain(chain, ctx),
             ast::Expr::StaticMethodCall(static_call) => {
                 self.storing_back(None, &static_call.args, ctx, |this, ctx| {
@@ -3433,6 +3526,7 @@ impl<'a> Reify<'a> {
                 Some(local_ref) => {
                     decls.push(binding(None, true));
                     stmts.push(assign_stmt(local_ref.clone(), resolved, cap_span));
+                    local_ref.mark(|marks| marks.taken = true);
                     if self.is_affine(expr) {
                         local_ref.clone().moved()
                     } else {
@@ -3899,6 +3993,15 @@ impl<'a> Reify<'a> {
             };
             tir::to_layers_of(walked, iter_type, &self.tysys.type_table.borrow())
         } else {
+            // The loop takes what it walks, though the receiver may lend it.
+            if !self
+                .tysys
+                .type_table
+                .borrow()
+                .represents_mut_ref(operand.type_id)
+            {
+                operand.mark(|marks| marks.taken = true);
+            }
             let walked = match &info.start {
                 Some(start) => {
                     let receiver =
@@ -4246,6 +4349,7 @@ impl<'a> Reify<'a> {
                 let field_access = if by_ref {
                     field_access
                 } else {
+                    field_access.mark(|marks| marks.taken = true);
                     this.handed_on(field_access)
                 };
 

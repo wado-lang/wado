@@ -570,7 +570,10 @@ pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable)
             TirExprKind::Unary {
                 op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                 expr: taken,
-            } => *taken,
+            } => {
+                taken.mark(|marks| marks.via_reference = true);
+                *taken
+            }
             kind => {
                 let span = expr.span;
                 TirExpr::new(
@@ -979,34 +982,46 @@ pub struct TirExpr {
     marks: MarkCell,
 }
 
-/// An [`ExprMarks`] packed into one atomic byte.
+/// An [`ExprMarks`] packed into one atomic word.
 #[derive(Default)]
-struct MarkCell(std::sync::atomic::AtomicU8);
+struct MarkCell(std::sync::atomic::AtomicU16);
 
 impl MarkCell {
-    const IN_PLACE: u8 = 1;
-    const MOVES: u8 = 2;
-    const WRITTEN: u8 = 4;
-    const EXTENDED: u8 = 8;
-    const OPERAND: u8 = 16;
+    const IN_PLACE: u16 = 1;
+    const MOVES: u16 = 2;
+    const WRITTEN: u16 = 4;
+    const EXTENDED: u16 = 8;
+    const OPERAND: u16 = 16;
+    const KEPT: u16 = 32;
+    const TAKEN: u16 = 64;
+    const VIA_REFERENCE: u16 = 128;
+    const ELEMENT: u16 = 256;
 
-    fn unpack(bits: u8) -> ExprMarks {
+    fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
             in_place: bits & Self::IN_PLACE != 0,
             moves: bits & Self::MOVES != 0,
             written: bits & Self::WRITTEN != 0,
             extended: bits & Self::EXTENDED != 0,
             operand: bits & Self::OPERAND != 0,
+            kept: bits & Self::KEPT != 0,
+            taken: bits & Self::TAKEN != 0,
+            via_reference: bits & Self::VIA_REFERENCE != 0,
+            element: bits & Self::ELEMENT != 0,
         }
     }
 
-    fn pack(marks: ExprMarks) -> u8 {
+    fn pack(marks: ExprMarks) -> u16 {
         [
             (marks.in_place, Self::IN_PLACE),
             (marks.moves, Self::MOVES),
             (marks.written, Self::WRITTEN),
             (marks.extended, Self::EXTENDED),
             (marks.operand, Self::OPERAND),
+            (marks.kept, Self::KEPT),
+            (marks.taken, Self::TAKEN),
+            (marks.via_reference, Self::VIA_REFERENCE),
+            (marks.element, Self::ELEMENT),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1067,6 +1082,21 @@ pub struct ExprMarks {
     /// order, which owns nothing of its own (WEP 2026-05-26, "A binding reify
     /// makes owns nothing").
     pub operand: bool,
+    /// The initializer of a `let` the source wrote, which keeps a temporary it
+    /// borrows until the `let`'s scope ends.
+    pub kept: bool,
+    /// A value taken whatever position it stands in, a `&mut` moved rather
+    /// than reborrowed: the initializer of a `let` binding one name with no
+    /// type stated, a tuple `for`'s element, a `let`-`else` binding handed on,
+    /// an `assert`'s capture handing on its operand.
+    pub taken: bool,
+    /// A borrow the source wrote, reified without its `&` or `&mut`: `x` of
+    /// `(&mut x).f()` for a by-value `self`, or `r` of `&mut *r`. Reading it
+    /// empties no place.
+    pub via_reference: bool,
+    /// An element a subscript reads, which its container keeps: a place in
+    /// what it reads, never a temporary.
+    pub element: bool,
 }
 
 impl TirExpr {

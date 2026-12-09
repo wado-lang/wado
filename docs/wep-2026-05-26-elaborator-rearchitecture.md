@@ -1090,8 +1090,9 @@ The steps, in order:
   and `assert` read those marks and decide nothing of their own. It rests on
   these:
 
-  - A place is a local, a closure's capture, or a field path into one, a
-    tuple's constant subscript being its field. Nothing else is: a dereference
+  - A place is a local, a closure's capture, a global, or a field path into
+    one, a tuple's constant subscript being its field. Nothing else is: a
+    dereference
     and an element read storage another owner keeps, a cast and a spread move
     where their result moves, and a call's result or a literal is a temporary.
   - A position takes its operand where the value lands in an owner: a `let`,
@@ -1099,11 +1100,16 @@ The steps, in order:
     base, a `return`, a `?`'s operand, a scrutinee, a `for`'s iterable, and a
     block's value or a `break`'s where the block stands in such a position.
     Any other position borrows: an operator's operand, a condition, a guard, a
-    subscript, a template hole, and the operand of a `&` or a `&mut`.
-  - A position whose type is stated, which is every taking one but a
-    destructuring assignment's value, a `?`'s operand and a spread base,
-    reborrows a `&mut` rather than taking it, so the original stays usable. A
-    `for` that walks its iterable in place borrows it.
+    subscript, a template hole, a `matches` operand, and the operand of a `&`
+    or a `&mut`, even where reify reads through the reference and leaves it
+    out.
+  - A taking position reborrows a `&mut` rather than taking it, so the
+    original stays usable, except where no type is stated: a `let` that binds
+    one name and states none, an expression statement, a `task return`, a
+    destructuring assignment's value, a `?`'s operand, a spread base, a
+    handler, a tuple `for`'s element, a tuple comprehension's operand and
+    body, a closure's body, and a global's initializer. A `for` that walks its
+    iterable in place borrows it.
   - A field read takes the aggregate only where it takes an affine field; any
     other field read copies the field out and borrows the aggregate.
   - A binding reify makes of an operand is taken as its reads take it: where
