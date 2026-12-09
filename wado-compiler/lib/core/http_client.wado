@@ -35,6 +35,7 @@ use {
     Trailers,
 } from "wasi:http";
 use { Duration } from "wasi:clocks";
+use { STREAM_CHUNK_BYTES } from "core:prelude/async.wado";
 use { Url, percent_encode } from "core:url";
 use { Deserialize, DeserializeError } from "core:serde";
 use json from "core:json";
@@ -585,7 +586,7 @@ impl BodyReader {
         let Some(stream) = self.stream.take() else {
             return null;
         };
-        let [stream, chunk] = stream.start_read(BODY_CHUNK_BYTES).finish();
+        let [stream, chunk] = stream.start_read(STREAM_CHUNK_BYTES).finish();
         if chunk.result == CopyResult::Completed {
             self.stream = Option::Some(stream);
         } else {
@@ -626,9 +627,6 @@ impl Drop for BodyReader {
         }
     }
 }
-
-/// Bytes asked for by one read of a response body.
-global BODY_CHUNK_BYTES: i32 = 16384;
 
 /// The body of a response, chunk by chunk. A body cut short ends with an
 /// error rather than with `None`.
