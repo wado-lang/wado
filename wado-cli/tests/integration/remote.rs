@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use predicates::prelude::*;
 use wado_compiler::remote::Integrity;
 
-use crate::common::{wado_in, write_app, write_package as write_named_package};
+use crate::common::{wado_in, write_app, write_library, write_package as write_named_package};
 
 /// One request the server answered: its path, its `Range` header, and, once
 /// the answer is written or the client hung up, whether all of it went out.
@@ -495,10 +495,10 @@ fn the_lock_pins_a_remote_module_s_include() {
     );
 }
 
-/// `wado update` reads what the compiler loads, a remote Wasm asset and a
-/// remote module's include, so a frozen build finds each pinned.
+/// `wado update`'s walk reads a remote Wasm asset and a remote module's
+/// include, so a frozen build finds each pinned.
 #[test]
-fn an_update_pins_what_only_the_compiler_reads() {
+fn an_update_pins_what_a_module_reads_beside_its_imports() {
     const SEVEN: &str = "(module (func (export \"seven\") (result i32) i32.const 7))";
     let server = Server::start();
     server.serve(
@@ -539,37 +539,203 @@ fn an_update_pins_what_only_the_compiler_reads() {
         .stdout("7?\n");
 }
 
-/// `wado update` fails where a build of an entry would.
+/// A remote module reading one file both as a pinned asset and as an include
+/// reads it twice: the include, pinned by nothing it writes, takes the lock's.
 #[test]
-fn an_update_fails_where_a_build_would() {
+fn a_file_read_as_a_pinned_asset_and_as_an_include_is_pinned_for_the_include() {
+    const SEVEN: &str = "(module (func (export \"seven\") (result i32) i32.const 7))";
+    let server = Server::start();
+    server.serve(
+        "note.wado",
+        format!(
+            "use {{ seven }} from \"./seven.wat\" with {{ type: \"wat\", integrity: \"{}\" }};\n\
+             pub fn note() -> String {{ return `${{seven()}}${{#include_str(\"./seven.wat\").len()}}`; }}\n",
+            Integrity::of(SEVEN.as_bytes())
+        )
+        .as_bytes(),
+    );
+    server.serve("seven.wat", SEVEN.as_bytes());
+    let project = tempfile::tempdir().unwrap();
+    write_package(
+        project.path(),
+        &format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ note }} from \"{}\";\n\n\
+             export fn run() with Stdout {{\n    println(note());\n}}\n",
+            server.url("note.wado"),
+        ),
+    );
+
+    wado(project.path(), tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(format!("7{}\n", SEVEN.len()));
+}
+
+/// A walk that cannot read or parse a module it reaches is not the whole graph,
+/// so `wado update` fails rather than write a lock without that module's pins.
+#[test]
+fn an_update_fails_where_its_walk_cannot_read_a_module() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    for (main, expected) in [
+        ("use { gone } from \"./gone.wado\";\n", "gone.wado"),
+        ("use { broken } from \"./broken.wado\";\n", "broken.wado"),
+    ] {
+        let project = tempfile::tempdir().unwrap();
+        write_package(
+            project.path(),
+            &format!(
+                "use {{ exclaim }} from \"{}\";\n{main}\nexport fn run() {{}}\n",
+                server.url("util.wado")
+            ),
+        );
+        std::fs::write(project.path().join("src/broken.wado"), "pub fn broken( {\n").unwrap();
+        wado(project.path(), tempfile::tempdir().unwrap().path())
+            .arg("update")
+            .assert()
+            .failure()
+            .stderr(predicates::str::contains(expected));
+    }
+}
+
+/// A remote module that is not UTF-8 was read, so no failed read reports it:
+/// the walk does.
+#[test]
+fn an_update_fails_on_a_remote_module_that_is_not_utf_8() {
+    let server = Server::start();
+    server.serve("util.wado", b"pub fn exclaim() {}\n\xff\n");
+    let project = tempfile::tempdir().unwrap();
+    write_package(project.path(), &main_using(&server.url("util.wado"), ""));
+    wado(project.path(), tempfile::tempdir().unwrap().path())
+        .arg("update")
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("util.wado"));
+}
+
+/// The loader reads an asset under the pin any `use` of it writes, so the walk
+/// preloads it under that pin too, and an offline update finds it cached.
+#[test]
+fn an_asset_one_use_pins_is_preloaded_under_that_pin() {
+    const SEVEN: &str = "(module (func (export \"seven\") (result i32) i32.const 7))";
+    let server = Server::start();
+    server.serve("seven.wat", SEVEN.as_bytes());
+    let url = server.url("seven.wat");
+    let pinned = format!(
+        "use {{ seven }} from \"{url}\" with {{ type: \"wat\", integrity: \"{}\" }};\n",
+        Integrity::of(SEVEN.as_bytes())
+    );
     let project = tempfile::tempdir().unwrap();
     let wado_root = tempfile::tempdir().unwrap();
     write_package(
         project.path(),
-        "export fn run() {\n    let x: i32 = \"not a number\";\n}\n",
+        &format!("{pinned}\nexport fn run() {{ seven(); }}\n"),
+    );
+    wado(project.path(), wado_root.path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success();
+
+    write_package(
+        project.path(),
+        &format!(
+            "use {{ seven as again }} from \"{url}\" with {{ type: \"wat\" }};\n{pinned}\n\
+             export fn run() {{ seven(); again(); }}\n"
+        ),
+    );
+    wado(project.path(), wado_root.path())
+        .args(["update", "--offline"])
+        .assert()
+        .success();
+}
+
+/// A pin only a dependency nothing imports writes is not the loader's, so the
+/// entry's unpinned read of the same asset still takes the lock's.
+#[test]
+fn a_pin_an_unimported_dependency_writes_does_not_stand_for_the_entry_s_read() {
+    const SEVEN: &str = "(module (func (export \"seven\") (result i32) i32.const 7))";
+    let server = Server::start();
+    server.serve("seven.wat", SEVEN.as_bytes());
+    let url = server.url("seven.wat");
+    let root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("util"),
+        "util",
+        &format!(
+            "use {{ seven }} from \"{url}\" with {{ type: \"wat\", integrity: \"{}\" }};\n\
+             pub fn util() -> i32 {{ return seven(); }}\n",
+            Integrity::of(SEVEN.as_bytes())
+        ),
+    );
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"acme:util\" = { path = \"../util\" }\n",
+        &format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ seven }} from \"{url}\" with {{ type: \"wat\" }};\n\n\
+             export fn run() with Stdout {{\n    println(`${{seven()}}`);\n}}\n"
+        ),
+    );
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("7\n");
+}
+
+/// `wado update` resolves the graph and compiles nothing, so a type error is
+/// the next build's to report, and what the walk reaches is pinned all the same.
+#[test]
+fn an_update_compiles_no_entry() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(
+        project.path(),
+        &format!(
+            "use {{ exclaim }} from \"{}\";\n\n\
+             export fn run() {{\n    let x: i32 = exclaim(\"not a number\");\n}}\n",
+            server.url("util.wado")
+        ),
     );
     wado(project.path(), wado_root.path())
         .arg("update")
         .assert()
-        .failure();
+        .success();
+    let lock = std::fs::read_to_string(project.path().join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
 }
 
-/// A `#![TODO]` module failing to compile is what `wado test` expects of it,
-/// so `wado update` does not fail on it.
+/// `wado update` compiles nothing that would report a remote file its walk
+/// could not read, so it fails on one itself rather than write a lock without
+/// its pin.
 #[test]
-fn an_update_takes_a_todo_module_failing_to_compile() {
+fn an_update_fails_on_a_remote_file_it_cannot_read() {
+    let server = Server::start();
     let project = tempfile::tempdir().unwrap();
     let wado_root = tempfile::tempdir().unwrap();
-    write_package(project.path(), "export fn run() {}\n");
-    std::fs::write(
-        project.path().join("src/pending_test.wado"),
-        "#![TODO]\n\ntest { let x: i32 = \"not yet\"; }\n",
-    )
-    .unwrap();
+    write_package(
+        project.path(),
+        &format!(
+            "use {{ seven }} from \"{}\" with {{ type: \"wat\" }};\n\n\
+             export fn run() {{\n    let _x = seven();\n}}\n",
+            server.url("missing.wat")
+        ),
+    );
     wado(project.path(), wado_root.path())
         .arg("update")
         .assert()
-        .success();
+        .failure()
+        .stderr(predicate::str::contains(server.url("missing.wat")));
 }
 
 /// A pin written anywhere holds every `use` of the URL, whichever the loader
@@ -1200,6 +1366,271 @@ export fn generate(req: Request) -> Result<Response, Error> {{
     )
     .unwrap();
     project
+}
+
+/// `src/gen.wado`, a generator whose output imports `exclaim` from `module`,
+/// and the `src/input.txt` a clause runs it on.
+fn write_util_importing_generator(src: &Path, module: &str) {
+    std::fs::write(src.join("input.txt"), "").unwrap();
+    std::fs::write(src.join("gen.wado"), util_importing_generator(module)).unwrap();
+}
+
+/// A generator whose output imports `exclaim` from `module`.
+fn util_importing_generator(module: &str) -> String {
+    format!(
+        r#"use {{ Request, Response, OutputFile, Error }} from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {{
+    return Result::Ok(Response {{
+        files: [OutputFile {{
+            path: "out.wado",
+            content: `${{req.origin().header()}}use {{ exclaim }} from "{module}";
+pub fn hello() -> String {{ return exclaim("generated"); }}`,
+            is_entry: true,
+        }}],
+    }});
+}}
+"#
+    )
+}
+
+/// A dependency's own declared dependency is in the graph whatever its
+/// generator is: one in a package of its own compiles against that package's
+/// dependencies, not the clause's.
+#[test]
+fn a_transitive_dependency_a_packaged_generator_s_output_imports_is_pinned_before_the_compile() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("util"),
+        "util",
+        &format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    );
+    write_named_package(
+        &root.path().join("gen"),
+        "gen",
+        "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n",
+        "generator.wado",
+        &util_importing_generator("acme:util"),
+    );
+    let lib = root.path().join("lib");
+    write_named_package(
+        &lib,
+        "lib",
+        "lib = \"src/lib.wado\"\n\n[dependencies]\n\"acme:util\" = { path = \"../util\" }\n\n\
+         [build-dependencies]\n\"acme:gen\" = { path = \"../gen\" }\n",
+        "lib.wado",
+        "pub use { hello } from \"./input.txt\" with { generator: { module: \"acme:gen\" } };\n",
+    );
+    std::fs::write(lib.join("src/input.txt"), "").unwrap();
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"acme:lib\" = { path = \"../lib\" }\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"acme:lib\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("generated!\n");
+    let lock = std::fs::read_to_string(project.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
+}
+
+/// A package a relative path reaches brings its dependencies into the graph as
+/// a declared one does.
+#[test]
+fn a_dependency_of_a_package_a_path_reaches_is_pinned_before_the_compile() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("util"),
+        "util",
+        &format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    );
+    write_named_package(
+        &root.path().join("gen"),
+        "gen",
+        "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n",
+        "generator.wado",
+        &util_importing_generator("acme:util"),
+    );
+    let lib = root.path().join("lib");
+    write_named_package(
+        &lib,
+        "lib",
+        "lib = \"src/lib.wado\"\n\n[dependencies]\n\"acme:util\" = { path = \"../util\" }\n\n\
+         [build-dependencies]\n\"acme:gen\" = { path = \"../gen\" }\n",
+        "lib.wado",
+        "pub use { hello } from \"./input.txt\" with { generator: { module: \"acme:gen\" } };\n",
+    );
+    std::fs::write(lib.join("src/input.txt"), "").unwrap();
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"../../lib/src/lib.wado\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("generated!\n");
+    let lock = std::fs::read_to_string(project.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
+}
+
+/// A dependency's exported file is in the graph as its entry is, so one only
+/// generated code imports is pinned before the compile.
+#[test]
+fn an_exported_file_only_generated_code_imports_is_pinned_before_the_compile() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    let util = root.path().join("util");
+    write_named_package(
+        &util,
+        "util",
+        "lib = \"src/lib.wado\"\nexports = [\"src/extra.wado\"]\n",
+        "lib.wado",
+        "",
+    );
+    std::fs::write(
+        util.join("src/extra.wado"),
+        format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    )
+    .unwrap();
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"acme:util\" = { path = \"../util\" }\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"./input.txt\" with { generator: { module: \"./gen.wado\" } };\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+    write_util_importing_generator(&project.join("src"), "acme:util/src/extra.wado");
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("generated!\n");
+    let lock = std::fs::read_to_string(project.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
+}
+
+/// A declared dependency belongs to the graph whether or not hand-written code
+/// imports it, so what it reads is pinned before anything compiles, though
+/// only generated code imports it.
+#[test]
+fn a_dependency_only_generated_code_imports_is_pinned_before_the_compile() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("util"),
+        "util",
+        &format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    );
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"acme:util\" = { path = \"../util\" }\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"./input.txt\" with { generator: { module: \"./gen.wado\" } };\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+    write_util_importing_generator(&project.join("src"), "acme:util");
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("generated!\n");
+    let lock = std::fs::read_to_string(project.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
+}
+
+/// A dependency's own declared dependency belongs to the graph as the build's
+/// do, so one only the dependency's generated code imports is pinned too.
+#[test]
+fn a_transitive_dependency_only_generated_code_imports_is_pinned_before_the_compile() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("util"),
+        "util",
+        &format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    );
+    let lib = root.path().join("lib");
+    write_named_package(
+        &lib,
+        "lib",
+        "lib = \"src/lib.wado\"\n\n[dependencies]\n\"acme:util\" = { path = \"../util\" }\n",
+        "lib.wado",
+        "pub use { hello } from \"./input.txt\" with { generator: { module: \"./gen.wado\" } };\n",
+    );
+    write_util_importing_generator(&lib.join("src"), "acme:util");
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"acme:lib\" = { path = \"../lib\" }\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"acme:lib\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("generated!\n");
+    let lock = std::fs::read_to_string(project.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
 }
 
 /// A pinned remote module is as deterministic as a local one, so a generator

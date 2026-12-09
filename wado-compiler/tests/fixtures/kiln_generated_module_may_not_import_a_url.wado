@@ -1,0 +1,12 @@
+// A generated module may not import a URL: a generator's output never adds to
+// the dependency graph the build resolved before running it.
+
+use { hello } from "./sub/kiln/generated_imports/url.source"
+    with { generator: { module: "./sub/kiln/passthrough_generator.wado" } };
+
+test {
+    assert hello() == 1;
+}
+
+__DATA__
+{"compile_error": "generated code may not import a URL"}

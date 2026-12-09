@@ -103,9 +103,16 @@ async fn fetch_remotes(lock_dir: &Path, lock: &RootLock) -> Result<(), String> {
         .map(|file| file.remotes.clone())
         .unwrap_or_default()
     {
-        remote::load(&pin.url, pin.extent, None, Some(lock_dir), &run)
-            .await
-            .map_err(|e| e.to_string())?;
+        remote::load(
+            &pin.url,
+            pin.extent,
+            None,
+            Some(lock_dir),
+            remote::Recording::Open,
+            &run,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
     }
     Ok(())
 }

@@ -341,6 +341,7 @@ async fn check_package_unused(
             &mut invocations,
         );
     }
+    host.settle_pins();
     let lints = wado_compiler::package_unused_diagnostics(
         &host,
         &package,
