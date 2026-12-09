@@ -184,7 +184,7 @@ fn build_snapshot(coverage: Option<CoverageScope>, profile: Option<Applied<'_>>)
     .expect("stdlib snapshot loader should succeed");
 
     // The snapshot caches stdlib TIR for batch reuse, so build it.
-    let sem = semantics_with_logger(
+    let mut sem = semantics_with_logger(
         load_result,
         &logger,
         coverage,
@@ -204,6 +204,7 @@ fn build_snapshot(coverage: Option<CoverageScope>, profile: Option<Applied<'_>>)
         move_errors.is_empty(),
         "the stdlib moves no affine value twice: {move_errors:?}"
     );
+    sem.drop_checked_only();
     sem
 }
 

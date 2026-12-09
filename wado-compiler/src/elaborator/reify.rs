@@ -18,7 +18,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::cast::lower_cast;
 use crate::lower::contract_checks::is_contract_clause;
 use crate::lower::plan::value_copy::place::{
-    is_place, is_source_place, source_place_subscripts_mut,
+    is_index_accessor, is_place, is_source_place, source_place_subscripts_mut,
 };
 use crate::lower::wide_int_literal::{create_literal, method_ref};
 use crate::module_source::ModuleSource;
@@ -658,6 +658,10 @@ impl OwnershipFacts for ReifyFacts<'_, '_> {
             .borrow()
             .template_shape_of_type(ty)
             .is_some()
+    }
+
+    fn index(&self, func: &FunctionRef) -> bool {
+        is_index_accessor(func, self.reify.tysys.type_table.borrow().compiler_items())
     }
 }
 
@@ -3181,6 +3185,10 @@ impl<'a> Reify<'a> {
         let ctx = &mut *frame;
 
         let stmts = match &w.condition {
+            // `while true` is `loop`: only a jump in the body ends it.
+            ast::Condition::Expr(_) if w.condition.is_always_true() => {
+                self.reify_block(&w.body, ctx, None).stmts
+            }
             ast::Condition::Expr(cond_expr) => {
                 let cond_span = cond_expr.span();
                 let cond_tir = self.reify_condition_expr(cond_expr, ctx);
@@ -3879,6 +3887,7 @@ impl<'a> Reify<'a> {
             case_index: some_case_index,
             bindings: vec![binding_pattern],
             payload_type: info.item_type,
+            span,
         };
 
         let body_type = body_block
@@ -4479,7 +4488,10 @@ impl<'a> Reify<'a> {
 
         let init = f.init.as_ref().and_then(|init| self.reify_stmt(init, ctx));
 
-        let iter_stmts: Vec<TirStmt> = match &f.condition {
+        // An absent or always-true condition is `loop`: only a jump in the body
+        // ends it.
+        let condition = f.condition.as_ref().filter(|c| !c.is_always_true());
+        let iter_stmts: Vec<TirStmt> = match condition {
             None => {
                 let labeled_body = self.reify_for_labeled_body(&body_label, &f.body, ctx);
                 let mut s = vec![labeled_body];
@@ -5275,6 +5287,7 @@ impl<'a> Reify<'a> {
                 struct_type: template_ty,
                 struct_name,
                 fields,
+                spread: None,
             },
             template_ty,
             span,
@@ -5385,6 +5398,7 @@ impl<'a> Reify<'a> {
                 struct_type,
                 struct_name: mangled_name,
                 fields,
+                spread: None,
             },
             struct_type,
             range.span,
@@ -5642,6 +5656,7 @@ impl<'a> Reify<'a> {
                 struct_type,
                 struct_name: mangled_struct_name,
                 fields,
+                spread: struct_lit.spreads.first().map(|spread| spread.expr.span()),
             },
             struct_type,
             struct_lit.span,
@@ -6142,6 +6157,7 @@ impl<'a> Reify<'a> {
                     type_id: some_type,
                 }],
                 payload_type: some_type,
+                span,
             },
             guard: None,
             body: TirExpr::new(
@@ -6164,6 +6180,7 @@ impl<'a> Reify<'a> {
                 case_index: none_index,
                 bindings: vec![],
                 payload_type: TypeTable::UNIT,
+                span,
             },
             guard: None,
             body: TirExpr::new(
@@ -6242,6 +6259,7 @@ impl<'a> Reify<'a> {
                     type_id: ok_type,
                 }],
                 payload_type: ok_type,
+                span,
             },
             guard: None,
             body: TirExpr::new(
@@ -6294,6 +6312,7 @@ impl<'a> Reify<'a> {
                     type_id: inner_err_type,
                 }],
                 payload_type: inner_err_type,
+                span,
             },
             guard: None,
             body: TirExpr::new(
@@ -7491,6 +7510,7 @@ impl<'a> Reify<'a> {
                     struct_type,
                     struct_name,
                     fields,
+                    spread: None,
                 },
                 struct_type,
                 struct_lit.span,
@@ -7568,6 +7588,7 @@ impl<'a> Reify<'a> {
                 struct_type,
                 struct_name,
                 fields,
+                spread: struct_lit.spreads.first().map(|spread| spread.expr.span()),
             },
             struct_type,
             struct_lit.span,
@@ -8797,17 +8818,31 @@ impl<'a> Reify<'a> {
             receiver
         };
 
+        let written_receiver = dispatch
+            .self_out_of_reference
+            .is_some()
+            .then(|| raw_receiver.clone());
         let raw_receiver = if dispatch.through_referent {
             wrapped_reference(raw_receiver, &self.tysys.type_table.borrow())
         } else {
             raw_receiver
         };
-        let adjusted_receiver = self.adjust_receiver_for(
+        let mut adjusted_receiver = self.adjust_receiver_for(
             raw_receiver,
             dispatch.self_kind,
             &dispatch.function_ref,
             ctx,
         );
+        // The receiver as written, every layer kept, so the move check reads
+        // what `self` is read out of.
+        if let Some(written) = written_receiver {
+            written.mark(|marks| marks.self_out_of_reference = true);
+            adjusted_receiver = read_out_of(
+                written,
+                adjusted_receiver.type_id,
+                &self.tysys.type_table.borrow(),
+            );
+        }
 
         // Monomorphization queues instances off exactly what annotate resolved;
         // `monomorph_info.method_type_args` is zeroed for a blanket-impl turbofish.
@@ -9711,7 +9746,12 @@ impl<'a> Reify<'a> {
     /// Lower a nullary variant-case pattern (e.g. `null`) to
     /// `TirPattern::Variant` with no bindings, resolving the case's
     /// payload type from the scrutinee's variant decl.
-    fn reify_nullary_variant_case(&self, scrutinee_type: TypeId, case_name: &str) -> TirPattern {
+    fn reify_nullary_variant_case(
+        &self,
+        scrutinee_type: TypeId,
+        case_name: &str,
+        span: Span,
+    ) -> TirPattern {
         // The head the cases come from, peeled the way `scrutinee_has_variant_case`
         // already asks: references for match ergonomics, then newtypes.
         let head = self
@@ -9726,6 +9766,7 @@ impl<'a> Reify<'a> {
             case_index: resolved_case_index(case_index, case_name),
             bindings: vec![],
             payload_type,
+            span,
         }
     }
 
@@ -9878,7 +9919,7 @@ impl<'a> Reify<'a> {
                     }
                     ast::Literal::Null => {
                         if self.scrutinee_has_variant_case(scrutinee_type, "None") {
-                            return self.reify_nullary_variant_case(scrutinee_type, "None");
+                            return self.reify_nullary_variant_case(scrutinee_type, "None", site);
                         }
                         TirLiteralPattern::Null
                     }
@@ -9944,6 +9985,7 @@ impl<'a> Reify<'a> {
             ast::Pattern::Variant {
                 variant_name,
                 bindings,
+                span: written,
                 ..
             } => {
                 // A float type's limit is the one value it holds.
@@ -10035,6 +10077,7 @@ impl<'a> Reify<'a> {
                     case_index,
                     bindings: sub_patterns,
                     payload_type,
+                    span: *written,
                 }
             }
             ast::Pattern::Or(alternatives) => {
@@ -10137,8 +10180,11 @@ impl<'a> Reify<'a> {
                 self.literal_value_pattern(range, scrutinee_type, site, ctx)
             }
             ast::Pattern::Struct {
-                fields, has_rest, ..
-            } => self.reify_struct_pattern(fields, *has_rest, scrutinee_type, site, ctx),
+                fields,
+                has_rest,
+                span,
+                ..
+            } => self.reify_struct_pattern(fields, *has_rest, *span, scrutinee_type, site, ctx),
             ast::Pattern::Typed {
                 id,
                 pattern: inner,
@@ -10224,6 +10270,7 @@ impl<'a> Reify<'a> {
         &mut self,
         fields: &[ast::StructPatternField],
         has_rest: bool,
+        span: Span,
         scrutinee_type: TypeId,
         site: Span,
         ctx: &mut FunctionContext,
@@ -10302,6 +10349,7 @@ impl<'a> Reify<'a> {
             struct_type: scrutinee_type,
             fields: tir_fields,
             has_rest,
+            span,
         }
     }
 
@@ -10672,6 +10720,7 @@ impl<'a> Reify<'a> {
                 type_id: binding_type,
             }],
             payload_type,
+            span,
         };
         TirExpr::new(
             TirExprKind::Match {
@@ -11027,6 +11076,36 @@ fn adjust_receiver_for_self_kind(
         return deref_to_layers(receiver, held, &tt);
     }
     to_layers_of(deref_to_layers(receiver, held - 1, &tt), target, &tt)
+}
+
+/// `written` read down to the `target` it refers to, a `*` for each reference
+/// layer and a cast for each newtype over one, folding none away.
+fn read_out_of(mut written: TirExpr, target: TypeId, type_table: &TypeTable) -> TirExpr {
+    while written.type_id != target {
+        let span = written.span;
+        let (kind, type_id) = if let Some(pointee) = type_table.ref_pointee(written.type_id) {
+            (
+                TirExprKind::Unary {
+                    op: TirUnaryOp::Deref,
+                    expr: Box::new(written),
+                },
+                pointee,
+            )
+        } else {
+            let ResolvedType::Newtype { base_type, .. } = *type_table.get(written.type_id) else {
+                unreachable!("a receiver reaches `self` through references and newtypes");
+            };
+            (
+                TirExprKind::Cast {
+                    expr: Box::new(written),
+                    target_type: base_type,
+                },
+                base_type,
+            )
+        };
+        written = TirExpr::new(kind, type_id, span);
+    }
+    written
 }
 
 /// `receiver` as the receiver of `func`: read through its cells to the `&mut`
@@ -11817,6 +11896,7 @@ fn alternatives_holding(
             case_index,
             bindings,
             payload_type,
+            span,
         } => parts(bindings, seen)
             .into_iter()
             .map(|(bindings, taken)| {
@@ -11826,6 +11906,7 @@ fn alternatives_holding(
                     case_index: *case_index,
                     bindings,
                     payload_type: *payload_type,
+                    span: *span,
                 };
                 (variant, taken)
             })
@@ -11834,6 +11915,7 @@ fn alternatives_holding(
             struct_type,
             fields,
             has_rest,
+            span,
         } => {
             let patterns: Vec<TirPattern> = fields.iter().map(|f| f.pattern.clone()).collect();
             parts(&patterns, seen)
@@ -11852,6 +11934,7 @@ fn alternatives_holding(
                         struct_type: *struct_type,
                         fields,
                         has_rest: *has_rest,
+                        span: *span,
                     };
                     (destructured, taken)
                 })

@@ -6,7 +6,7 @@ use crate::compiler_host::CompilerHost;
 use crate::compiler_item::{CompilerItem, CompilerItems};
 use crate::defs::DefId;
 use crate::name::{FqTypeName, LocalMethodName};
-use crate::tir::{FunctionRef, ResolvedType, TemplateShape, TypeArgMap, TypeId};
+use crate::tir::{FunctionRef, ResolvedType, TemplateId, TemplateShape, TypeArgMap, TypeId};
 use crate::type_table::TypeTable;
 
 use super::Elaborator;
@@ -616,6 +616,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         param_is_mut: Vec<bool>,
     ) {
         let receiver = self.tysys.type_table.borrow().fq_type_name(subject);
+        let trait_env = &self.tysys.trait_env;
+        let def = trait_env
+            .trait_def_of_fq(&reflect_trait_name)
+            .and_then(|trait_| trait_env.trait_method_decl(trait_, &method))
+            .expect("a reflection trait declares the method its call names");
         let mut method_info = LocalMethodName::new(receiver, Some(reflect_trait_name), method);
         method_info.is_type_param_receiver = true;
         method_info.receiver_param = self.tysys.type_table.borrow().substitution_slot(subject);
@@ -623,7 +628,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let func_ref = FunctionRef {
             module_source: self.current_module_source.clone(),
             name: method_info.to_mangled_name(),
-            template: None,
+            template: Some(TemplateId::Bound { def }),
             monomorph_info: None,
             method_info: Some(method_info),
         };

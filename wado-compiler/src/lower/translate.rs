@@ -2559,6 +2559,7 @@ impl FunctionTranslator<'_, '_> {
                 struct_type,
                 struct_name,
                 fields,
+                spread: _,
             } => ExprKind::StructLiteral {
                 struct_type: *struct_type,
                 struct_name: struct_name.clone(),
@@ -2851,6 +2852,7 @@ impl FunctionTranslator<'_, '_> {
                 case_index,
                 bindings,
                 payload_type,
+                span: _,
             } => PatKind::Variant {
                 enum_type: *enum_type,
                 variant_name: variant_name.clone(),
@@ -2871,6 +2873,7 @@ impl FunctionTranslator<'_, '_> {
                 struct_type,
                 fields,
                 has_rest,
+                span: _,
             } => PatKind::Struct {
                 struct_type: *struct_type,
                 fields: fields

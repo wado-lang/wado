@@ -170,7 +170,7 @@ async fn build(load: &LoadResult, host: &ErasedHost<'_>, key: &Key) -> Option<Se
     BUILDING.with(|building| building.set(true));
     let _guard = DropGuard::new((), |()| BUILDING.with(|building| building.set(false)));
     let logger = Logger::new(&host, LogLevel::Error);
-    let semantics = semantics_with_logger(
+    let mut semantics = semantics_with_logger(
         loaded,
         &logger,
         None,
@@ -183,6 +183,7 @@ async fn build(load: &LoadResult, host: &ErasedHost<'_>, key: &Key) -> Option<Se
     let clean = semantics.is_complete()
         && !build_host.failed.load(Ordering::Relaxed)
         && check_affine_moves_semantic(&semantics).is_empty();
+    semantics.drop_checked_only();
     clean.then_some(semantics)
 }
 

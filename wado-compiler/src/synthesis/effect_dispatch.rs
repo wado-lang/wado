@@ -999,6 +999,7 @@ fn build_dispatch_wrapper_function(
             type_id: inner_ref_type_id,
         }],
         payload_type: inner_ref_type_id,
+        span,
     };
     // Emit canonical TIR `Match` rather than `IfLet`: WEP 2026-05-11
     // Phase 10 Step 3 migrates synthesis sites off `TirStmtKind::IfLet`
@@ -1726,6 +1727,7 @@ fn desugar_with_handler(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut LowerCt
                 struct_type: plan.struct_type_id,
                 struct_name: dispatch_struct_name(&label),
                 fields: struct_fields,
+                spread: None,
             },
             plan.struct_type_id,
             span,

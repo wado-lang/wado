@@ -3,9 +3,12 @@
 //! `Semantics` layer, over every module, and needs no instantiation: a generic
 //! body is checked once, with its `affine` parameters affine.
 
+mod tir;
+
 use std::rc::Rc;
 
 use crate::ast::{
+    AstVisitor, walk_item,
     self, AssignExpr, AssignTarget, AstId, Block, ClosureExpr, Condition, ConditionElement, Expr,
     Function, IdentExpr, ImplBlock, Item, Pattern, SelfKind, Stmt, for_each_pattern_binding,
 };
@@ -230,11 +233,59 @@ impl From<AffineMoveError> for Diagnostic {
 
 #[must_use]
 pub fn check_affine_moves_semantic(sem: &Semantics) -> Vec<AffineMoveError> {
+    let out = check_ast(sem, true);
+    if crate::trace::filter().enabled("move_check_diff") {
+        let drops = Drops::of(sem);
+        let mut tir_out = check_ast(sem, false);
+        tir::check_bodies(sem, &drops, &mut tir_out);
+        let key = |errors: &[AffineMoveError]| {
+            let mut keys: Vec<String> = errors
+                .iter()
+                .map(|e| format!("{}:{:?}: {:?} {:?}", e.module, e.span, e.kind, e.note))
+                .collect();
+            keys.sort();
+            keys
+        };
+        let (ast_keys, tir_keys) = (key(&out), key(&tir_out));
+        assert!(
+            ast_keys == tir_keys,
+            "move check differs\n--- ast only\n{}\n--- tir only\n{}",
+            ast_keys
+                .iter()
+                .filter(|k| !tir_keys.contains(k))
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n"),
+            tir_keys
+                .iter()
+                .filter(|k| !ast_keys.contains(k))
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
+    }
+    out
+}
+
+/// The AST check: every declaration, and every body where `bodies`.
+fn check_ast(sem: &Semantics, bodies: bool) -> Vec<AffineMoveError> {
     let drops = Drops::of(sem);
     let fallbacks = sem.destructuring_fallbacks();
     let mut out = Vec::new();
     for (src, module) in &sem.modules {
         if sem.snapshot_modules.contains(src) {
+            continue;
+        }
+        let mut declarations = Declarations {
+            sem,
+            module: src,
+            drops: &drops,
+            out: &mut out,
+        };
+        for item in &module.items {
+            declarations.visit_item(item);
+        }
+        if !bodies {
             continue;
         }
         let mut checker = Checker {
@@ -261,6 +312,8 @@ pub(crate) struct Drops {
     /// a failed load: it declares nothing, so nothing implements `Drop`.
     trait_id: Option<AstId>,
     implementors: IndexSet<AstId>,
+    /// The impl blocks implementing `Drop`.
+    drop_impls: IndexSet<AstId>,
 }
 
 impl Drops {
@@ -271,18 +324,22 @@ impl Drops {
                 .compiler_item_def(CompilerItem::Drop)
                 .map(|def| sem.types.defs().ast_id(def)),
             implementors: IndexSet::default(),
+            drop_impls: IndexSet::default(),
         };
-        drops.implementors = sem
+        let blocks: Vec<&ImplBlock> = sem
             .modules
             .values()
             .flat_map(|module| &module.items)
             .filter_map(|item| match item {
-                Item::Impl(b) if drops.implemented_by(b, sem) => {
-                    sem.declaration_of(&b.ty).map(Item::id)
-                }
+                Item::Impl(b) if drops.implemented_by(b, sem) => Some(b),
                 _ => None,
             })
             .collect();
+        drops.implementors = blocks
+            .iter()
+            .filter_map(|b| sem.declaration_of(&b.ty).map(Item::id))
+            .collect();
+        drops.drop_impls = blocks.iter().map(|b| b.id).collect();
         drops
     }
 
@@ -364,11 +421,9 @@ impl<'a> Checker<'a> {
     }
 
     fn check_item(&mut self, item: &Item) {
-        self.check_affine_declaration(item);
         match item {
             Item::Function(func) => self.check_function(func, false),
             Item::Impl(b) => {
-                self.check_impl_trait(b);
                 let drop_impl = self.drops.implemented_by(b, self.sem);
                 for method in &b.methods {
                     self.check_function(method, drop_impl);
@@ -510,6 +565,26 @@ impl<'a> Checker<'a> {
         walker.visit_block(body);
         walker.refuse_escapes(&outside);
     }
+}
+
+/// The declarations of one module, each judged on whether it says it is
+/// affine where it must.
+struct Declarations<'a> {
+    sem: &'a Semantics,
+    module: &'a ModuleSource,
+    drops: &'a Drops,
+    out: &'a mut Vec<AffineMoveError>,
+}
+
+impl Declarations<'_> {
+    fn push(&mut self, kind: MoveError, span: Span) {
+        self.out.push(AffineMoveError {
+            kind,
+            span,
+            module: self.module.source_path(),
+            note: None,
+        });
+    }
 
     /// A named struct or variant is declared `affine` exactly when a field or a
     /// case holds an affine value in every instantiation.
@@ -598,6 +673,17 @@ impl<'a> Checker<'a> {
                 .declaration_of(&b.ty)
                 .and_then(|decl| self.sem.types.type_of_symbol(&decl.id()))
                 .is_some_and(|ty| self.sem.is_affine(ty, &[]))
+    }
+}
+
+/// A function-local item is judged as a module-level one is.
+impl<'ast> AstVisitor<'ast> for Declarations<'_> {
+    fn visit_item(&mut self, item: &'ast Item) {
+        self.check_affine_declaration(item);
+        if let Item::Impl(b) = item {
+            self.check_impl_trait(b);
+        }
+        walk_item(self, item);
     }
 }
 

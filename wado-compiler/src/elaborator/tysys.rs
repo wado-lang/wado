@@ -29,7 +29,7 @@ use crate::elaborator::sig;
 use crate::elaborator::solver_bridge::SolverBridge;
 use crate::name::{ARRAY_TYPE_NAME, FqTypeName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME};
 use crate::resolve::Resolutions;
-use crate::semantics::{Destination, Operand};
+use crate::semantics::{Destination, Operand, ParamDestination};
 
 /// Pipeline-wide type knowledge — the type arena, the cross-module decl
 /// indices, the registries, and the read-only caches built once at
@@ -235,6 +235,58 @@ impl TypeSystem {
         operand: Operand,
         destination: Destination,
     ) -> bool {
+        let first_value = self
+            .callee_decl(callee)
+            .map_or(0, |(_, first_value)| first_value);
+        let at = |operand: Operand| match operand {
+            Operand::Receiver => 0,
+            Operand::Arg(i) => first_value + i,
+        };
+        let destination = match destination {
+            Destination::Result => ParamDestination::Result,
+            Destination::Through(target) => ParamDestination::Through(at(target)),
+        };
+        self.borrow_reaches_param(callee, at(operand), destination)
+    }
+
+    /// [`Self::borrow_reaches`] by parameter position, receiver first.
+    pub(crate) fn borrow_reaches_param(
+        &self,
+        callee: DefId,
+        operand: usize,
+        destination: ParamDestination,
+    ) -> bool {
+        let Some((decl, _)) = self.callee_decl(callee) else {
+            return true;
+        };
+        let param = |at: usize| {
+            decl.param_types
+                .get(at)
+                .map(|&param| self.type_table.borrow().get(param).clone())
+        };
+        let Some(ResolvedType::Ref(borrowed) | ResolvedType::MutRef(borrowed)) = param(operand)
+        else {
+            return true;
+        };
+        let into = match destination {
+            ParamDestination::Result => match decl.return_type {
+                Some(ret) => ret,
+                None => return false,
+            },
+            // A parameter declared `&` takes no write, whatever the caller
+            // passed it.
+            ParamDestination::Through(target) => match param(target) {
+                Some(ResolvedType::MutRef(target)) => target,
+                Some(ResolvedType::Ref(_)) => return false,
+                _ => return true,
+            },
+        };
+        self.may_hold_reference_from(into, false, Some(borrowed), &mut IndexSet::default())
+    }
+
+    /// The declaration of `callee`, a method's, a trait method's or a
+    /// function's, and the position of its first parameter after `self`.
+    fn callee_decl(&self, callee: DefId) -> Option<(&sig::DeclSig, usize)> {
         let trait_method = || {
             let table = self.type_table.borrow();
             let defs = table.defs();
@@ -246,40 +298,13 @@ impl TypeSystem {
                 .sig;
             Some(sig)
         };
-        let (decl, first_value) = match self.signatures.method_sig(callee).or_else(trait_method) {
-            Some(sig) => (&sig.decl, sig.first_value_param()),
-            None => match self.signatures.function_sig(callee) {
-                Some(sig) => (&sig.decl, 0),
-                None => return true,
-            },
-        };
-        let param = |operand: Operand| {
-            let at = match operand {
-                Operand::Receiver => 0,
-                Operand::Arg(i) => first_value + i,
-            };
-            decl.param_types
-                .get(at)
-                .map(|&param| self.type_table.borrow().get(param).clone())
-        };
-        let Some(ResolvedType::Ref(borrowed) | ResolvedType::MutRef(borrowed)) = param(operand)
-        else {
-            return true;
-        };
-        let into = match destination {
-            Destination::Result => match decl.return_type {
-                Some(ret) => ret,
-                None => return false,
-            },
-            // A parameter declared `&` takes no write, whatever the caller
-            // passed it.
-            Destination::Through(target) => match param(target) {
-                Some(ResolvedType::MutRef(target)) => target,
-                Some(ResolvedType::Ref(_)) => return false,
-                _ => return true,
-            },
-        };
-        self.may_hold_reference_from(into, false, Some(borrowed), &mut IndexSet::default())
+        match self.signatures.method_sig(callee).or_else(trait_method) {
+            Some(sig) => Some((&sig.decl, sig.first_value_param())),
+            None => self
+                .signatures
+                .function_sig(callee)
+                .map(|sig| (&sig.decl, 0)),
+        }
     }
 
     /// Whether a reference to `pointee` may point into a value of `place`: at

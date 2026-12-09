@@ -63,6 +63,7 @@ use crate::name::unalias_namespace_member;
 use crate::tir::FunctionRef;
 use crate::tir::MonomorphInfo;
 use crate::tir::ResolvedType;
+use crate::tir::TemplateId;
 use crate::tir::TypeId;
 use crate::token;
 use crate::type_table::TypeTable;
@@ -624,7 +625,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 module_source: self.current_module_source.clone(),
                 name: mangled_name,
                 // The receiver is a parameter: the instance's dispatch picks.
-                template: None,
+                template: method_info_result
+                    .method_def
+                    .map(|def| TemplateId::Bound { def }),
                 monomorph_info,
                 method_info: Some(method_info),
             };

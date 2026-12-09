@@ -175,6 +175,14 @@ pub(crate) enum Destination {
     Through(Operand),
 }
 
+/// [`Destination`] by the position among the callee's parameters, receiver
+/// first, of the `&mut` operand.
+#[derive(Clone, Copy)]
+pub(crate) enum ParamDestination {
+    Result,
+    Through(usize),
+}
+
 impl Destination {
     fn with_receiver_in_args(self) -> Destination {
         match self {
@@ -243,6 +251,15 @@ impl Semantics {
             for global in &mut module.globals {
                 writer.walk_global(global);
             }
+        }
+    }
+
+    /// The prune after the checks: drops the functions only they read.
+    pub(crate) fn drop_checked_only(&mut self) {
+        for module in self.tir_modules.values_mut() {
+            module
+                .functions
+                .retain(|f| !f.borrow().kind.is_checked_only());
         }
     }
 
@@ -806,6 +823,24 @@ impl Semantics {
             .expect("the move check runs on annotated semantics")
             .tysys
             .may_hold_reference(type_id)
+    }
+
+    /// Whether a borrow handed to the parameter at `operand` of `callee`,
+    /// receiver first, may reach `destination`. A callee with no declaration
+    /// may.
+    pub(crate) fn borrow_reaches_param(
+        &self,
+        callee: Option<DefId>,
+        operand: usize,
+        destination: ParamDestination,
+    ) -> bool {
+        callee.is_none_or(|callee| {
+            self.state
+                .as_ref()
+                .expect("the move check runs on annotated semantics")
+                .tysys
+                .borrow_reaches_param(callee, operand, destination)
+        })
     }
 
     /// Whether a borrow written at `operand` of `call` may reach `destination`,
