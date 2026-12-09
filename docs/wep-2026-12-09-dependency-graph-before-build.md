@@ -58,7 +58,14 @@ nothing.
 A remote Kiln input stays outside this rule by design. Its pin covers the bytes
 up to the extent the generator's probe reports, and only running the probe
 gives that extent. The extent is part of the pin's content, not of the graph,
-so a build records it while it compiles.
+so a build records it as its generators run, which is still before it compiles.
+
+The walk reads every file the compile will: each module, each remote Wasm asset
+and each remote module's include. It starts from every declared source
+dependency as well as the entry, since generated code may import a dependency
+no hand-written code does. Once the walk and the generators have run, a remote
+read that finds no pin is refused as a file the walk missed: the compile never
+writes to the lock.
 
 ## Roadmap
 
@@ -67,9 +74,8 @@ so a build records it while it compiles.
   it.
 - [ ] A `with { generator }` clause in generated code runs its generator, and
   the module-graph walk reaches what it generates.
-- [ ] A build resolves its graph from the manifests and the module-graph walk,
-  and writes the lock, before it compiles. A pin taken during the compile
-  is a remote input's extent and nothing else.
+- [x] A build resolves its graph from the manifests and the module-graph walk,
+  and writes the lock, before it compiles. The compile takes no pin.
 - [ ] `wado update` runs that resolution with the lock's pins released, and
   compiles no entry.
 
