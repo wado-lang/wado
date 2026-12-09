@@ -59,25 +59,25 @@ pub fn worker_entries(
     let Some((worker, respond)) = worker_module(modules) else {
         return IndexMap::default();
     };
-    let type_table = worker.type_table.borrow();
-    let shapes = EntryShapes::in_program(modules, &type_table, message_type(&respond));
-    entries_in(modules, &type_table, &shapes)
+    entries_in(modules, &worker.type_table.borrow(), &respond).1
 }
 
-/// [`worker_entries`], given the shapes an entry takes. One table serves
-/// every module.
+/// [`worker_entries`], with the shapes an entry takes, given `core:worker`'s
+/// `respond`. One table serves every module.
 fn entries_in(
     modules: &IndexMap<ModuleSource, TirModule>,
     type_table: &TypeTable,
-    shapes: &EntryShapes,
-) -> IndexMap<WorkerEntry, TypeId> {
+    respond: &Rc<RefCell<TirFunction>>,
+) -> (EntryShapes, IndexMap<WorkerEntry, TypeId>) {
+    let shapes = EntryShapes::in_program(modules, type_table, message_type(respond));
     let mut collector = EntryCollector {
         type_table,
-        shapes,
+        shapes: &shapes,
         entries: IndexMap::default(),
     };
     visit_bodies(modules, &mut collector);
-    collector.entries
+    let entries = collector.entries;
+    (shapes, entries)
 }
 
 fn visit_bodies(modules: &IndexMap<ModuleSource, TirModule>, visitor: &mut impl TirRefVisitor) {
@@ -259,12 +259,7 @@ pub fn synthesize_worker_entries(project: &mut Package) {
         return;
     };
     let type_table_rc = Rc::clone(&worker.type_table);
-    let shapes = EntryShapes::in_program(
-        &project.tir_modules,
-        &type_table_rc.borrow(),
-        message_type(&respond),
-    );
-    let entries = entries_in(&project.tir_modules, &type_table_rc.borrow(), &shapes);
+    let (shapes, entries) = entries_in(&project.tir_modules, &type_table_rc.borrow(), &respond);
     if entries.is_empty() {
         return;
     }
@@ -274,8 +269,10 @@ pub fn synthesize_worker_entries(project: &mut Package) {
         .find(|m| m.module_source.is_core_message())
         .and_then(|message| {
             let answer = stub(message, ANSWER)?;
-            let func = FunctionRef::from_resolved(&answer.borrow(), message.module_source.clone());
-            Some(func)
+            Some(FunctionRef::from_resolved(
+                &answer.borrow(),
+                message.module_source.clone(),
+            ))
         });
     let worker_source = worker.module_source.clone();
     let entry_index = stub(worker, ENTRY_INDEX).expect("`spawn` keeps `entry_index`");
