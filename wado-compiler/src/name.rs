@@ -1464,7 +1464,7 @@ pub fn test_function_name(meta: &TestMetadata, test_index: usize, name: Option<&
 /// prefix encodes.
 #[must_use]
 pub fn is_test_function(name: &str) -> bool {
-    name.starts_with(TEST_PREFIX)
+    test_expectation(name).is_some()
 }
 
 /// How a test block's run must end, as its name encodes it.

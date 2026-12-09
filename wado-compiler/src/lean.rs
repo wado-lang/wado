@@ -164,12 +164,7 @@ pub fn translate(flat: &FlatPackage, roots: &[String], tests: bool) -> Result<St
     }
     out.push_str("  return ()\n\n");
     for (key, outcome) in &test_blocks {
-        writeln!(
-            out,
-            "#guard Wado.{outcome} (init *> {})",
-            tr.lean_name(key)
-        )
-        .unwrap();
+        writeln!(out, "#guard Wado.{outcome} (init *> {})", tr.lean_name(key)).unwrap();
     }
     if !test_blocks.is_empty() {
         out.push('\n');
@@ -1367,7 +1362,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 };
                 // The translation writes a `&mut` back to the place it was
                 // given, so it cannot follow one pointed elsewhere.
-                if matches!(self.tr.tt.get(target.type_id), ResolvedType::MutRef(_)) {
+                if self.tr.tt.is_mut_ref(target.type_id) {
                     return Err(self.refuse(format!(
                         "`{}`, a `&mut`, is given another place",
                         place.read()
@@ -1606,7 +1601,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         arm: &TirMatchArm,
         patterns: &[String],
     ) -> Result<Option<String>, LeanError> {
-        if !matches!(self.tr.tt.get(scrutinee.type_id), ResolvedType::MutRef(_)) {
+        if !self.tr.tt.is_mut_ref(scrutinee.type_id) {
             return Ok(None);
         }
         let written = writes_in(&arm.body, self.tr);
@@ -3028,7 +3023,7 @@ impl Events<'_, '_> {
                 }
                 // A binding under a `&mut` scrutinee refers into it, so a write
                 // to the binding is one to the scrutinee.
-                if matches!(self.tr.tt.get(scrutinee.type_id), ResolvedType::MutRef(_))
+                if self.tr.tt.is_mut_ref(scrutinee.type_id)
                     && let Some(path) = place_path(scrutinee)
                     && self.writes[first_write..]
                         .iter()
@@ -3275,21 +3270,32 @@ fn pattern_bindings(pattern: &TirPattern) -> IndexSet<u32> {
     bindings.0
 }
 
+/// Finds a statement `pick` picks.
+struct StmtFinder {
+    pick: fn(&TirStmtKind) -> bool,
+    found: bool,
+}
+
+impl TirRefVisitor for StmtFinder {
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        self.found |= (self.pick)(&stmt.kind);
+        self.walk_stmt(stmt);
+    }
+}
+
 /// Whether a `return`, `break` or `continue` stands anywhere in `expr`.
 fn contains_jump(expr: &TirExpr) -> bool {
-    struct Finder(bool);
-    impl TirRefVisitor for Finder {
-        fn visit_stmt(&mut self, stmt: &TirStmt) {
-            self.0 |= matches!(
-                stmt.kind,
+    let mut finder = StmtFinder {
+        pick: |kind| {
+            matches!(
+                kind,
                 TirStmtKind::Return { .. } | TirStmtKind::Break { .. } | TirStmtKind::Continue
-            );
-            self.walk_stmt(stmt);
-        }
-    }
-    let mut finder = Finder(false);
+            )
+        },
+        found: false,
+    };
     finder.visit_expr(expr);
-    finder.0
+    finder.found
 }
 
 /// Whether `pattern` binds every part of what it matches, so the Lean pattern
@@ -3312,16 +3318,12 @@ fn binds_every_part(pattern: &TirPattern) -> bool {
 
 /// Whether a `return` stands anywhere in `block`.
 fn contains_return(block: &TirBlock) -> bool {
-    struct Finder(bool);
-    impl TirRefVisitor for Finder {
-        fn visit_stmt(&mut self, stmt: &TirStmt) {
-            self.0 |= matches!(stmt.kind, TirStmtKind::Return { .. });
-            self.walk_stmt(stmt);
-        }
-    }
-    let mut finder = Finder(false);
+    let mut finder = StmtFinder {
+        pick: |kind| matches!(kind, TirStmtKind::Return { .. }),
+        found: false,
+    };
     finder.visit_block(block);
-    finder.0
+    finder.found
 }
 
 /// Whether a `return` stands inside a loop of `body`.
