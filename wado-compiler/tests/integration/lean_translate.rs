@@ -101,7 +101,10 @@ pub fn rename(e: &mut Element) {{
 "
     );
     let lean = translate(&source, &["rename"]).unwrap();
-    assert!(lean.contains("    e := «entry.wado/Element».Ref (r)\n"), "{lean}");
+    assert!(
+        lean.contains("    e := «entry.wado/Element».Ref (r)\n"),
+        "{lean}"
+    );
 }
 
 #[test]
