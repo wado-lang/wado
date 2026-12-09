@@ -651,6 +651,43 @@ fn an_asset_one_use_pins_is_preloaded_under_that_pin() {
         .success();
 }
 
+/// A pin only a dependency nothing imports writes is not the loader's, so the
+/// entry's unpinned read of the same asset still takes the lock's.
+#[test]
+fn a_pin_an_unimported_dependency_writes_does_not_stand_for_the_entry_s_read() {
+    const SEVEN: &str = "(module (func (export \"seven\") (result i32) i32.const 7))";
+    let server = Server::start();
+    server.serve("seven.wat", SEVEN.as_bytes());
+    let url = server.url("seven.wat");
+    let root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("util"),
+        "util",
+        &format!(
+            "use {{ seven }} from \"{url}\" with {{ type: \"wat\", integrity: \"{}\" }};\n\
+             pub fn util() -> i32 {{ return seven(); }}\n",
+            Integrity::of(SEVEN.as_bytes())
+        ),
+    );
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"acme:util\" = { path = \"../util\" }\n",
+        &format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ seven }} from \"{url}\" with {{ type: \"wat\" }};\n\n\
+             export fn run() with Stdout {{\n    println(`${{seven()}}`);\n}}\n"
+        ),
+    );
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("7\n");
+}
+
 /// `wado update` resolves the graph and compiles nothing, so a type error is
 /// the next build's to report, and what the walk reaches is pinned all the same.
 #[test]

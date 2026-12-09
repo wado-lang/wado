@@ -42,7 +42,8 @@ pub struct Harvest {
     pub package_uses: Vec<PackageUse>,
     /// Each read of a remote file a reached module makes besides a module, with
     /// the pin the loader reads it under: a Wasm asset under the first pin any
-    /// `use` of it writes, and a remote module's include under none. One file
+    /// `use` of it the loader reaches writes, and a remote module's include
+    /// under none. One file
     /// read under two pins is two reads, since only a read with none records
     /// the lock's.
     pub remote_files: IndexSet<(String, Option<Integrity>)>,
@@ -331,6 +332,11 @@ where
         }
         for (url, read) in remote_files_of(&source, &ast) {
             match read {
+                // A module only a seed reaches is not the loader's, so its pin
+                // stands for no other `use`.
+                RemoteRead::Asset(pin) if seeding => {
+                    remote_files.insert((url, pin));
+                }
                 RemoteRead::Asset(pin) => {
                     let shared = asset_pins.entry(url).or_insert(pin);
                     if shared.is_none() {
