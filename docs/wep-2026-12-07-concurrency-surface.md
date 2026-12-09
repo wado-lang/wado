@@ -570,6 +570,31 @@ compile the second copy and trap when it ran, the kind of error
 copy through `begin_read`. It either moves the ends into library copies, or
 stays on the Component Model layer and keeps the trap.
 
+#### A settled read hands the stream back only while it goes on
+
+Waiting on the library's stream read answers one of two cases. The stream comes
+back only in the first, so a program cannot read a stream whose writer is gone:
+
+```text
+match copy.wait() {
+    Open([items, reader]) => …,   // more may follow; read on with `reader`
+    Closed(items) => …,           // the writer dropped; no reader comes back
+}
+```
+
+- `Open` is a copy that ended `COMPLETED` or `CANCELLED`, after which the end
+  is `IDLE` again and can start another copy.
+- `Closed` is a copy that ended `DROPPED`. The Component Model delivers the
+  writer's drop together with the last elements, so `Closed` carries them, and
+  the end, of no further use, drops inside the wait.
+
+Today the program reads `result` and drops the stream itself where it is not
+`Completed`, as `core:http_client`'s `BodyReader::next` and `core:process`'s
+`capture` do. The match puts that branch in the type. A pair of the stream and
+the chunk, as `ReadCopy::finish` returns, and a struct naming the same three
+fields were the alternatives: each hands back a stream that can no longer be
+read.
+
 #### A drop may wait
 
 A drop is ambient by the base rules, and `Drop::drop` is `#[ambient(_)]`, so
@@ -603,8 +628,11 @@ does not have.
 
 - Whether a promise-backed call is the same type as a Component Model call.
 - What each type is named, and whether one vocabulary covers calls and copies.
-- How the library's copy hands its end back once it settles, and what the
-  receiver of a plain, waiting copy is.
+- Whether the library's stream write hands the writable end back the way a read
+  hands the stream back, only while the reader is there.
+- Whether a wait tells a copy the program cancelled from one that completed.
+  Both are `Open`.
+- What the receiver of a plain, waiting copy is.
 - Whether a function started on a thread may outlive the `with` block that
   started it. Effect handlers are installed in Wasm globals
   ([Effect Handler](./wep-2026-04-11-effect-handler.md)), which every thread of
