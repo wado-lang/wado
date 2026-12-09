@@ -7,6 +7,7 @@ use crate::ast::{ImportAttributes, Item, Module, UseDecl};
 use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{ExportedInput, InvocationIndex};
+use crate::loader::{resolve_relative_file, wasm_asset_kind_from_attrs};
 use crate::module_path::{
     canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
 };
@@ -31,6 +32,9 @@ pub struct Harvest {
     /// Each `use` of a reached module that names a package and may write an
     /// inline source for it.
     pub package_uses: Vec<PackageUse>,
+    /// Each remote file a reached module reads besides a module, with the pin
+    /// its `use` writes: a Wasm asset, and a remote module's include.
+    pub remote_files: IndexMap<String, Option<Integrity>>,
     /// Module path → the module the loader resolves it as.
     sources: IndexMap<String, ModuleSource>,
     interner: ModuleSourceInterner,
@@ -172,6 +176,7 @@ where
     let mut identities = IndexMap::<String, String>::default();
     let mut packages = IndexMap::<String, Option<String>>::default();
     let mut package_uses = Vec::new();
+    let mut remote_files = IndexMap::<String, Option<Integrity>>::default();
 
     let mut interner = ModuleSourceInterner::new();
     interner.set_dependencies(dependencies.clone());
@@ -272,6 +277,9 @@ where
             identities.insert(child_key.clone(), decl_file_of(&child).to_string());
             queue.push_back((child_key, child, None));
         }
+        for (url, pin) in remote_files_of(&source, &ast) {
+            remote_files.entry(url).or_insert(pin);
+        }
         sources.insert(key.clone(), source);
         modules.insert(key, ast);
     }
@@ -281,9 +289,35 @@ where
         identities,
         packages,
         package_uses,
+        remote_files,
         sources,
         interner,
     }
+}
+
+/// The remote files `module`, reached as `source`, reads besides a module, as
+/// the loader resolves them, each with the pin its `use` writes: a Wasm asset,
+/// and an include, which only a remote module's names remotely.
+fn remote_files_of(source: &ModuleSource, module: &Module) -> Vec<(String, Option<Integrity>)> {
+    let assets = module.items.iter().filter_map(|item| {
+        let Item::Use(use_decl) = item else {
+            return None;
+        };
+        wasm_asset_kind_from_attrs(use_decl.attributes.as_ref())
+            .map(|_| (use_decl.source.as_str(), written_pin(use_decl)))
+    });
+    let includes = module
+        .include_paths()
+        .keys()
+        .map(|path| (path.as_str(), None));
+    assets
+        .chain(includes)
+        .filter_map(|(path, pin)| {
+            // A path the loader refuses is its to report.
+            let url = resolve_relative_file(source, path, "").ok()?;
+            is_remote(&url).then_some((url, pin))
+        })
+        .collect()
 }
 
 /// The key of the module the loader names `identity`, a path relative to the

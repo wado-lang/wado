@@ -1329,12 +1329,15 @@ pub(crate) async fn maybe_run_pipeline_for(
     settled: &mut Settled,
 ) -> Result<PipelineOutcome, PipelineError> {
     let run = KilnRun::entry(project, no_cache, host);
-    let Some(mut kiln) = prepare_kiln(entry_file, entry_identity, host, &run, settled).await?
-    else {
-        return Ok(PipelineOutcome::default());
+    let outcome = match prepare_kiln(entry_file, entry_identity, host, &run, settled).await? {
+        Some(mut kiln) => {
+            let mut outcome = kiln.run().await?;
+            kiln.remap_conflicts(&mut outcome.invocations, host)?;
+            outcome
+        }
+        None => PipelineOutcome::default(),
     };
-    let mut outcome = kiln.run().await?;
-    kiln.remap_conflicts(&mut outcome.invocations, host)?;
+    host.settle_pins();
     Ok(outcome)
 }
 

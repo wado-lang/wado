@@ -4,6 +4,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -59,6 +60,9 @@ pub struct FilesystemCompilerHost {
     /// The resident set at each open span's start, innermost last, so a span's
     /// end line says how far it moved.
     span_rss: Mutex<Vec<Option<RssSample>>>,
+    /// Set once the build's walk and generators have pinned all it reads, so a
+    /// remote read after it records no pin of its own.
+    pins_settled: AtomicBool,
 }
 
 /// The package at `root` as a host based at `base` reads it: its index spells
@@ -155,6 +159,7 @@ impl FilesystemCompilerHost {
             undeclared: Arc::default(),
             inline: Arc::default(),
             span_rss: Mutex::default(),
+            pins_settled: AtomicBool::new(false),
         }
     }
 
@@ -400,7 +405,15 @@ impl FilesystemCompilerHost {
             undeclared: Arc::clone(&self.undeclared),
             inline: Arc::clone(&self.inline),
             span_rss: Mutex::default(),
+            pins_settled: AtomicBool::new(false),
         }
+    }
+
+    /// Hold every remote read from now on to a pin the build already took: the
+    /// walk and the generators have run, and the compile adds nothing to the
+    /// graph they resolved.
+    pub fn settle_pins(&self) {
+        self.pins_settled.store(true, Ordering::Relaxed);
     }
 
     /// The cached AOT compile, under a span of its own so a slow Kiln build
@@ -550,11 +563,17 @@ impl CompilerHost for FilesystemCompilerHost {
             Some(_) => None,
             None => self.remote_lock_dir()?,
         };
+        let recording = if self.pins_settled.load(Ordering::Relaxed) {
+            remote::Recording::Settled
+        } else {
+            remote::Recording::Open
+        };
         let loaded = Box::pin(remote::load(
             url,
             extent,
             integrity,
             lock_dir.as_deref(),
+            recording,
             &self.run,
         ))
         .await;

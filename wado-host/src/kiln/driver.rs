@@ -1078,6 +1078,11 @@ pub async fn harvest_invocations(
     )
     .await;
     settled.extend(harvest.modules.keys().cloned());
+    // Read now, so the lock pins them before anything compiles. A file that
+    // cannot be read is the compile's to report.
+    for (url, pin) in &harvest.remote_files {
+        let _ = host.load_remote(url, None, *pin).await;
+    }
 
     // A clause names its generator through its own package's manifest, so two
     // packages' clauses merge only once each has resolved
