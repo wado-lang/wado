@@ -332,7 +332,9 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 expr: operand,
             } if place => self.extend(operand, true),
             TirExprKind::FieldAccess { expr: base, .. } if place => self.extend(base, true),
-            TirExprKind::Cast { expr: operand, .. } => self.extend(operand, place),
+            TirExprKind::Cast { expr: operand, .. } | TirExprKind::Widen { value: operand } => {
+                self.extend(operand, place);
+            }
             TirExprKind::StructLiteral { fields, .. } => {
                 for field in fields {
                     self.extend(&mut field.value, false);

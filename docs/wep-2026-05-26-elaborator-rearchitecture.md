@@ -1115,7 +1115,7 @@ The steps, in order:
     decided after its reads, the last binding first, as a later operand may
     read an earlier one.
   - A `let` keeps borrowed the operand of a borrow in its initializer, reached
-    through a literal's elements and a cast, and what a field read or a
+    through a literal's elements, a cast and a widening, and what a field read or a
     dereference of such an operand reads from. Each of those that is no place
     is a temporary that drops as the `let`'s scope ends.
   - A parameter default is a position of the parameter's type, and no `let`
