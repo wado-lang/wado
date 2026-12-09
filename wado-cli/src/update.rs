@@ -49,8 +49,9 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
 /// as `wado build` and `wado test` would before they compile, for what only a
 /// walk reaches to be recorded as a build records it: a remote file, a package
 /// no manifest declares, a dependency's generator. Nothing compiles, so an
-/// error in the source is the next build's to report. Another process reading the lock fails
-/// while the update runs, and so does the update while one reads it. Under
+/// error in the source is the next build's to report. Another process reading
+/// the lock fails while the update runs, and so does the update while one reads
+/// it. Under
 /// `--locked` the lock is written all
 /// the same and then held to its text before, so the check is the update. An
 /// update that fails leaves the lock as it was: the fresh lock has dropped what
@@ -202,7 +203,7 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
     }
 }
 
-/// The entries a build of `project` starts from: each world's it declares, and
+/// The entries a build of `project` starts from: each declared world's, and
 /// each file `wado test` runs.
 fn entries(project: &ProjectManifest) -> Result<Vec<PathBuf>, CliExit> {
     let mut entries: Vec<PathBuf> = build::declared_worlds(project)?
