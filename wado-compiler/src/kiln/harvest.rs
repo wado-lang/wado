@@ -12,8 +12,7 @@ use crate::kiln::inline::{
 };
 use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
 use crate::module_path::{
-    canonicalize_entry_point, decl_file_of, module_parent_dir, resolve_import_with_entry,
-    resolve_module_path,
+    canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
 };
 use crate::module_source::{
     ModuleSource, ModuleSourceInterner, PackageHost, PackageId, is_bundled_specifier,
@@ -36,8 +35,6 @@ pub struct Harvest {
     /// Each `use` of a reached module that names a package and may write an
     /// inline source for it.
     pub package_uses: Vec<PackageUse>,
-    /// The entry's key, which every other key is spelled from.
-    entry_key: String,
     /// Module path → the module the loader resolves it as.
     sources: IndexMap<String, ModuleSource>,
     interner: ModuleSourceInterner,
@@ -138,17 +135,10 @@ impl Harvest {
         let mut diagnostics = Vec::new();
         for (manifest, modules) in by_package {
             let (root, name) = match manifest {
-                Some(Some(manifest)) => {
-                    let root = InvocationPath::normalize(&relative_path(
-                        manifest_root,
-                        &key_of(&self.entry_key, module_parent_dir(manifest)),
-                    ))
-                    .0;
+                Some(Some(_)) => {
                     let (key, _) = modules[0];
-                    let coordinate = host
-                        .module_dir(decl_file_of(&self.sources[key]))
-                        .package
-                        .and_then(|package| package.coordinate);
+                    let (root, coordinate) = self.package_of(host, key);
+                    let root = InvocationPath::normalize(&relative_path(manifest_root, &root)).0;
                     let name = coordinate.unwrap_or_else(|| root.clone());
                     (root, name)
                 }
@@ -170,6 +160,35 @@ impl Harvest {
             }
         }
         (invocations, diagnostics)
+    }
+
+    /// The root of the package of the module keyed `key`, spelled as the walk
+    /// spells keys, and the package's coordinate. The root is `key` with the
+    /// module's path inside the package taken off its end: the manifest the
+    /// walk recorded is spelled as the host names files, not as keys are.
+    ///
+    /// # Panics
+    /// If `host` places in no package a module the walk placed in one: both
+    /// answer from one manifest, so a `PackageHost` must agree with the
+    /// dependency index it serves.
+    fn package_of(&self, host: &impl PackageHost, key: &str) -> (String, Option<String>) {
+        let identity = decl_file_of(&self.sources[key]);
+        let package = host
+            .module_dir(identity)
+            .package
+            .expect("a module the walk placed in a package lies in one");
+        let file = identity.rsplit('/').next().expect("split yields one part");
+        let inside = if package.dir.is_empty() {
+            file.to_string()
+        } else {
+            format!("{}/{file}", package.dir)
+        };
+        let root = normalize(key)
+            .strip_suffix(&inside)
+            .expect("a module's key ends in its path inside its package")
+            .trim_end_matches('/')
+            .to_string();
+        (root, package.coordinate)
     }
 
     /// The file `file` of the package `package` that the module keyed `module`
@@ -348,7 +367,6 @@ where
         identities,
         packages,
         package_uses,
-        entry_key: entry_key.to_string(),
         sources,
         interner,
     }
