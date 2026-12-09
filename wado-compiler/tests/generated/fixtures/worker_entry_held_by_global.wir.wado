@@ -102,17 +102,17 @@ struct core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement> {  /
     mut used: i32,
 }
 
-struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:message/types.wado/Message,core:message/types.wado/RequestError>> {  // TypeId(15)
+struct core:prelude/list.wado//List<core:message/types.wado/SharedBytes> {  // TypeId(15)
+    mut repr: ref null "Array<core:message/types.wado/SharedBytes>",
+    mut used: i32,
+}
+
+struct core:prelude/async.wado//AsyncCall<core:prelude/option.wado/Result<core:message/types.wado/Message,core:message/types.wado/RequestError>> {  // TypeId(16)
     mut subtask: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/Subtask>>",
     mut buffer: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ResultBuffer>>",
     mut lift: ref "canonical//CanonicalClosure_1",
     mut args: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/async.wado/ArgBuffer>>",
     mut promise: ref null extern,
-}
-
-struct core:prelude/list.wado//List<core:message/types.wado/SharedBytes> {  // TypeId(16)
-    mut repr: ref null "Array<core:message/types.wado/SharedBytes>",
-    mut used: i32,
 }
 
 struct core:prelude/list.wado//List<u8> {  // TypeId(17)
@@ -207,15 +207,15 @@ variant core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer> {  /
     Some(ref null "core:prelude/async.wado//ArgBuffer"),
 }
 
-variant core:worker/worker.wado//SpawnError {  // TypeId(40)
+variant core:prelude/option.wado//Result<core:message/types.wado/Message,core:message/types.wado/RequestError> {  // TypeId(40)
+    Ok(ref null "core:message/types.wado//Message"),
+    Err(ref null "core:prelude/string.wado//String"),
+}
+
+variant core:worker/worker.wado//SpawnError {  // TypeId(41)
     ResourceExhausted,
     NoRespond,
     Other(ref null "core:prelude/string.wado//String"),
-}
-
-variant core:prelude/option.wado//Result<core:message/types.wado/Message,core:message/types.wado/RequestError> {  // TypeId(41)
-    Ok(ref null "core:message/types.wado//Message"),
-    Err(ref null "core:prelude/string.wado//String"),
 }
 
 variant core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError> {  // TypeId(42)
@@ -294,17 +294,17 @@ struct core:prelude/option.wado//Option<core:prelude/async.wado/ArgBuffer>::Some
     payload_0: ref null "core:prelude/async.wado//ArgBuffer",
 }
 
-struct core:worker/worker.wado//SpawnError::Other {  // TypeId(60)
-    discriminant: i32,
-    payload_0: ref null "core:prelude/string.wado//String",
-}
-
-struct core:prelude/option.wado//Result<core:message/types.wado/Message,core:message/types.wado/RequestError>::Ok {  // TypeId(61)
+struct core:prelude/option.wado//Result<core:message/types.wado/Message,core:message/types.wado/RequestError>::Ok {  // TypeId(60)
     discriminant: i32,
     payload_0: ref null "core:message/types.wado//Message",
 }
 
-struct core:prelude/option.wado//Result<core:message/types.wado/Message,core:message/types.wado/RequestError>::Err {  // TypeId(62)
+struct core:prelude/option.wado//Result<core:message/types.wado/Message,core:message/types.wado/RequestError>::Err {  // TypeId(61)
+    discriminant: i32,
+    payload_0: ref null "core:prelude/string.wado//String",
+}
+
+struct core:worker/worker.wado//SpawnError::Other {  // TypeId(62)
     discriminant: i32,
     payload_0: ref null "core:prelude/string.wado//String",
 }
@@ -448,9 +448,9 @@ type "functype//core:prelude/async.wado/$initialize_module" = fn();  // TypeId(1
 
 type "functype//core:rt/panic$cold0" = fn(ref Array<u8>, i32);  // TypeId(127)
 
-type "functype//core:worker/core:worker/spawnwith(core:message/types.wado/Responder,core:worker/worker.wado/Worker)$cold0$dae[entry]" = fn();  // TypeId(128)
+type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>::wait$cold0$dae[self]" = fn(bool);  // TypeId(128)
 
-type "functype//core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>::wait$cold0$dae[self]" = fn(bool);  // TypeId(129)
+type "functype//core:worker/core:worker/declared_entry_index<fn(core:message/types.wado/Message)->core:message/types.wado/Messagewith(core:message/types.wado/Responder,core:worker/worker.wado/Worker)>$cold0$dae[entry]" = fn();  // TypeId(129)
 
 type "functype//core:prelude/format.wado/$hole_fmt$core:prelude/format.wado/$tmpl$47518b5dd822a983$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(130)
 
@@ -687,19 +687,19 @@ fn "worker_entry_held_by_global.wado/relayed"(request) with Worker, Responder {
     let e_20: ref "core:worker/worker.wado//SpawnError";
     let $drop_v_5_23: ref null "core:prelude//$Resource";
     let entry_25: ref "canonical//CanonicalClosure_2";
-    let $slots_1_38: ref null "Array<core:message/types.wado/SharedBytes>";
-    let $index_3_40: i32;
+    let $slots_1_39: ref null "Array<core:message/types.wado/SharedBytes>";
+    let $index_3_41: i32;
     if request.bytes.used == 0 {
         return request;
     }
     entry_25 = global:worker_entry_held_by_global.wado::RELAY;
-    v_19 = (if @likely(ref.test "core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Ok"(local.tee self_18("worker_entry_held_by_global.wado/$cm_binding__core:worker/worker@0.1.0#spawn"($fused_$inline_core_worker_entry_indexwith_core_message_types_wado_Responder_core_worker_worker_wado_Worker__sroa_return__5: block -> u32 {
+    v_19 = (if @likely(ref.test "core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Ok"(local.tee self_18("worker_entry_held_by_global.wado/$cm_binding__core:worker/worker@0.1.0#spawn"($fused_$inline_core_worker_entry_index_fn_core_message_types_wado_Message___core_message_types_wado_Messagewith_core_message_types_wado_Responder_core_worker_worker_wado_Worker___sroa_return__6: block -> u32 {
         if ref.eq(entry_25, global:core:worker::$worker_entry$0) == 0 {
         } else {
-            break $fused_$inline_core_worker_entry_indexwith_core_message_types_wado_Responder_core_worker_worker_wado_Worker__sroa_return__5: 0;
+            break $fused_$inline_core_worker_entry_index_fn_core_message_types_wado_Message___core_message_types_wado_Messagewith_core_message_types_wado_Responder_core_worker_worker_wado_Worker___sroa_return__6: 0;
         }
         cold_path;
-        "core:worker/core:worker/spawnwith(core:message/types.wado/Responder,core:worker/worker.wado/Worker)$cold0$dae[entry]"();
+        "core:worker/core:worker/declared_entry_index<fn(core:message/types.wado/Message)->core:message/types.wado/Messagewith(core:message/types.wado/Responder,core:worker/worker.wado/Worker)>$cold0$dae[entry]"();
         unreachable;
     })))) -> ref null "core:prelude//$Resource" {
         v_19 = ref.cast "core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Ok"(self_18).payload_0;
@@ -735,13 +735,13 @@ fn "worker_entry_held_by_global.wado/relayed"(request) with Worker, Responder {
     if ref.is_null(self_11) == 0 {
         if ref.test "core:prelude/option.wado//Result<core:message/types.wado/Message,core:message/types.wado/RequestError>::Ok"(self_11) {
             if ref.is_null(local.tee $load_6(local.tee $drop_v_5_16(ref.cast "core:prelude/option.wado//Result<core:message/types.wado/Message,core:message/types.wado/RequestError>::Ok"(self_11).payload_0).buffers)) == 0 {
-                $slots_1_38 = $load_6.repr;
+                $slots_1_39 = $load_6.repr;
                 $cm_handle_2 = $load_6.used;
-                $index_3_40 = 0;
+                $index_3_41 = 0;
                 b10: block {
                     l11: loop {
-                        break_if b10 $index_3_40 >= $cm_handle_2;
-                        if ref.is_null(local.tee $drop_v_5_23(builtin::array_get_value<ref null "core:prelude//$Resource">($slots_1_38, $index_3_40))) == 0 {
+                        break_if b10 $index_3_41 >= $cm_handle_2;
+                        if ref.is_null(local.tee $drop_v_5_23(builtin::array_get_value<ref null "core:prelude//$Resource">($slots_1_39, $index_3_41))) == 0 {
                             if ref.is_null($drop_v_5_23.backing) == 0 {
                             } else {
                                 let $cm_handle_4: i32;
@@ -751,7 +751,7 @@ fn "worker_entry_held_by_global.wado/relayed"(request) with Worker, Responder {
                                 "wasi/resource-drop:core:message/types.wado#SharedBytes"($cm_handle_4);
                             }
                         }
-                        $index_3_40 = $index_3_40 + 1;
+                        $index_3_41 = $index_3_41 + 1;
                         continue l11;
                     };
                 };
@@ -771,13 +771,13 @@ fn "worker_entry_held_by_global.wado/relayed"(request) with Worker, Responder {
     }
     if ref.is_null(request) == 0 {
         if ref.is_null(local.tee $load_6(request.buffers)) == 0 {
-            $slots_1_38 = $load_6.repr;
+            $slots_1_39 = $load_6.repr;
             $cm_handle_2 = $load_6.used;
-            $index_3_40 = 0;
+            $index_3_41 = 0;
             b18: block {
                 l19: loop {
-                    break_if b18 $index_3_40 >= $cm_handle_2;
-                    if ref.is_null(local.tee v_19(builtin::array_get_value<ref null "core:prelude//$Resource">($slots_1_38, $index_3_40))) == 0 {
+                    break_if b18 $index_3_41 >= $cm_handle_2;
+                    if ref.is_null(local.tee v_19(builtin::array_get_value<ref null "core:prelude//$Resource">($slots_1_39, $index_3_41))) == 0 {
                         if ref.is_null(v_19.backing) == 0 {
                         } else {
                             $cm_handle_4 = v_19.value;
@@ -786,7 +786,7 @@ fn "worker_entry_held_by_global.wado/relayed"(request) with Worker, Responder {
                             "wasi/resource-drop:core:message/types.wado#SharedBytes"($cm_handle_4);
                         }
                     }
-                    $index_3_40 = $index_3_40 + 1;
+                    $index_3_41 = $index_3_41 + 1;
                     continue l19;
                 };
             };
@@ -1058,13 +1058,13 @@ fn "worker_entry_held_by_global.wado/$cm_export__run"() {
         "worker_entry_held_by_global.wado/$initialize_modules$cold0"();
     };
     entry_2 = global:worker_entry_held_by_global.wado::RELAY;
-    if ref.test "core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Ok"(local.tee $discarded_0("worker_entry_held_by_global.wado/$cm_binding__core:worker/worker@0.1.0#spawn"($fused_$inline_core_worker_entry_indexwith_core_message_types_wado_Responder_core_worker_worker_wado_Worker__sroa_return__4: block -> u32 {
+    if ref.test "core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Ok"(local.tee $discarded_0("worker_entry_held_by_global.wado/$cm_binding__core:worker/worker@0.1.0#spawn"($fused_$inline_core_worker_entry_index_fn_core_message_types_wado_Message___core_message_types_wado_Messagewith_core_message_types_wado_Responder_core_worker_worker_wado_Worker___sroa_return__5: block -> u32 {
         if ref.eq(entry_2, global:core:worker::$worker_entry$0) == 0 {
         } else {
-            break $fused_$inline_core_worker_entry_indexwith_core_message_types_wado_Responder_core_worker_worker_wado_Worker__sroa_return__4: 0;
+            break $fused_$inline_core_worker_entry_index_fn_core_message_types_wado_Message___core_message_types_wado_Messagewith_core_message_types_wado_Responder_core_worker_worker_wado_Worker___sroa_return__5: 0;
         }
         cold_path;
-        "core:worker/core:worker/spawnwith(core:message/types.wado/Responder,core:worker/worker.wado/Worker)$cold0$dae[entry]"();
+        "core:worker/core:worker/declared_entry_index<fn(core:message/types.wado/Message)->core:message/types.wado/Messagewith(core:message/types.wado/Responder,core:worker/worker.wado/Worker)>$cold0$dae[entry]"();
         unreachable;
     }))) {
         if ref.is_null(local.tee $drop_v_1(ref.cast "core:prelude/option.wado//Result<core:message/types.wado/Responder,core:worker/worker.wado/SpawnError>::Ok"($discarded_0).payload_0).backing) == 0 {
@@ -2059,11 +2059,6 @@ fn "core:rt/panic$cold0"($mv$message$repr, $mv$message$used) {
     unreachable;
 }
 
-fn "core:worker/core:worker/spawnwith(core:message/types.wado/Responder,core:worker/worker.wado/Worker)$cold0$dae[entry]"() with Worker {
-    "core:rt/panic"(array.new_data<u8>("a worker's entry is a function the program declares, neither a closure nor a generic function's instance"), 104);
-    unreachable;
-}
-
 fn "core:prelude/async.wado/core:prelude/async.wado/WaitableSet<core:prelude/async.wado/Subtask>::wait$cold0$dae[self]"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<core:prelude/async.wado/$tmpl$ac8fec2d6428d13b,[core:prelude/string.wado/String,bool]>"(struct.new "core:prelude/async.wado//$tmpl$ac8fec2d6428d13b" { h0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a set waits on a member"), used: 23 }, h1: $v_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in WaitableSet::wait at core:prelude/async.wado:836: "), used: 70 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in WaitableSet::wait at core:prelude/async.wado:836: "), used: 70 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
@@ -2071,6 +2066,11 @@ condition: !self.is_empty()
 self.is_empty(): "), used: 46 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 condition: !self.is_empty()
 self.is_empty(): "), used: 46 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
+    unreachable;
+}
+
+fn "core:worker/core:worker/declared_entry_index<fn(core:message/types.wado/Message)->core:message/types.wado/Messagewith(core:message/types.wado/Responder,core:worker/worker.wado/Worker)>$cold0$dae[entry]"() {
+    "core:rt/panic"(array.new_data<u8>("a worker's entry is a function the program declares, neither a closure nor a generic function's instance"), 104);
     unreachable;
 }
 

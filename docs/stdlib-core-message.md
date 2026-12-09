@@ -22,15 +22,14 @@ Each answer is a `Result`. `RequestError::Trapped` says the receiver trapped
 on this request, and `RequestError::Closed` that it had already trapped on
 an earlier one; nothing restarts it.
 
-A receiver that answers with [`answer`] takes and returns typed values, and
-a [`TypedResponder`] sends it one. An error its entry returns answers that
-request alone, and the receiver keeps running:
+A [`TypedResponder`], such as `core:worker`'s `spawn_typed` started, sends
+and answers typed values, encoded for you. An error its receiver returns
+answers that request alone, and the receiver keeps running:
 
 ```wado
 fn counted(n: i32) -> Result<i32, String> { ... }
-fn counting(request: Message) -> Message { return answer(request, counted); }
 
-let worker = TypedResponder::<i32, i32, String>::new(spawn(counting)?);
+let worker = spawn_typed(counted)?;       // TypedResponder<i32, i32, String>
 match worker.request(&5).wait() { ... }   // Result<i32, Failure<String>>
 ```
 
@@ -61,12 +60,6 @@ A message of `value`, encoded with `core:cbor`, that carries no buffer.
 ### `pub fn decode<T: Deserialize>(message: &Message) -> Result<T, DeserializeError>`
 
 The value `message` holds, as [`encode`] encoded it.
-
-### `pub fn answer<Req: Deserialize, Resp: Serialize, E: Serialize, effect X>(request: Message, entry: fn(Req) -> Result<Resp, E> with X) -> Message with X`
-
-Answers `request` with what `entry` returns for the value it holds, for
-a [`TypedResponder`] to read. A request that holds no `Req` answers
-[`Failure::Malformed`] rather than trapping.
 
 ## Resources
 
@@ -122,15 +115,9 @@ Drop the resource. Scope exit drops one that nothing moved.
 ### `pub affine struct TypedResponder<Req, Resp, E>`
 
 A responder whose requests hold a `Req`, and whose receiver answers each
-with [`answer`], from an entry returning `Result<Resp, E>`. Nothing checks
-that the receiver's entry takes and returns these types: a mismatch
-answers [`Failure::Malformed`].
+with a `Result<Resp, E>`.
 
 _Fields are private._
-
-#### `pub fn new(responder: Responder) -> TypedResponder<Req, Resp, E>`
-
-The typed view of `responder`.
 
 #### `pub fn request(&self, request: &Req) -> Reply<Resp, E> with Responder`
 
@@ -173,8 +160,8 @@ Why the request had no answer at all.
 
 #### `Malformed(String)`
 
-One side could not encode or decode what the other sent, so the two
-name different types.
+One side could not encode the value it sent, or decode the one it
+received.
 
 ### `pub variant RequestError`
 

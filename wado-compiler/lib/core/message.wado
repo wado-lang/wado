@@ -17,15 +17,14 @@
 //! on this request, and `RequestError::Closed` that it had already trapped on
 //! an earlier one; nothing restarts it.
 //!
-//! A receiver that answers with [`answer`] takes and returns typed values, and
-//! a [`TypedResponder`] sends it one. An error its entry returns answers that
-//! request alone, and the receiver keeps running:
+//! A [`TypedResponder`], such as `core:worker`'s `spawn_typed` started, sends
+//! and answers typed values, encoded for you. An error its receiver returns
+//! answers that request alone, and the receiver keeps running:
 //!
 //! ```wado
 //! fn counted(n: i32) -> Result<i32, String> { ... }
-//! fn counting(request: Message) -> Message { return answer(request, counted); }
 //!
-//! let worker = TypedResponder::<i32, i32, String>::new(spawn(counting)?);
+//! let worker = spawn_typed(counted)?;       // TypedResponder<i32, i32, String>
 //! match worker.request(&5).wait() { ... }   // Result<i32, Failure<String>>
 //! ```
 //!
@@ -71,7 +70,7 @@ variant Answer<Resp, E> {
 /// Answers `request` with what `entry` returns for the value it holds, for
 /// a [`TypedResponder`] to read. A request that holds no `Req` answers
 /// [`Failure::Malformed`] rather than trapping.
-pub fn answer<Req: Deserialize, Resp: Serialize, E: Serialize, effect X>(
+internal fn answer<Req: Deserialize, Resp: Serialize, E: Serialize, effect X>(
     request: Message,
     entry: fn(Req) -> Result<Resp, E> with X,
 ) -> Message with X {
@@ -94,22 +93,21 @@ pub variant Failure<E> {
     Failed(E),
     /// Why the request had no answer at all.
     Request(RequestError),
-    /// One side could not encode or decode what the other sent, so the two
-    /// name different types.
+    /// One side could not encode the value it sent, or decode the one it
+    /// received.
     Malformed(String),
 }
 
 /// A responder whose requests hold a `Req`, and whose receiver answers each
-/// with [`answer`], from an entry returning `Result<Resp, E>`. Nothing checks
-/// that the receiver's entry takes and returns these types: a mismatch
-/// answers [`Failure::Malformed`].
+/// with a `Result<Resp, E>`.
 pub affine struct TypedResponder<Req, Resp, E> {
     responder: Responder,
 }
 
 impl<Req: Serialize, Resp: Deserialize, E: Deserialize> TypedResponder<Req, Resp, E> {
-    /// The typed view of `responder`.
-    pub fn new(responder: Responder) -> TypedResponder<Req, Resp, E> {
+    /// The typed view of `responder`, whose receiver answers with [`answer`]
+    /// from an entry of type `fn(Req) -> Result<Resp, E>`.
+    internal fn new(responder: Responder) -> TypedResponder<Req, Resp, E> {
         return TypedResponder { responder };
     }
 

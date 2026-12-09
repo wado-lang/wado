@@ -1,6 +1,6 @@
-use { available_parallelism, spawn } from "core:worker";
-use { Failure, Message, RequestError, SharedBytes, TypedResponder, answer, decode, encode } from "core:message";
-use { Serialize, SerializeError, Serializer } from "core:serde";
+use { available_parallelism, spawn, spawn_typed, Worker } from "core:worker";
+use { Failure, Message, RequestError, SharedBytes, decode, encode } from "core:message";
+use { Deserialize, DeserializeError, Deserializer, Serialize, SerializeError, Serializer } from "core:serde";
 use { InsecureSeed } from "wasi:random";
 
 global mut ANSWERED: i32 = 0;
@@ -38,10 +38,6 @@ fn counted(n: i32) -> Result<i32, String> {
     return Ok(COUNTED);
 }
 
-fn counting(request: Message) -> Message {
-    return answer(request, counted);
-}
-
 /// A value whose serialization always fails.
 struct Unencodable {
 }
@@ -52,12 +48,35 @@ impl Serialize for Unencodable {
     }
 }
 
+/// A value whose deserialization always fails.
+struct Undecodable {
+}
+
+impl Deserialize for Undecodable {
+    fn deserialize<affine D: Deserializer>(d: &mut D) -> Result<Undecodable, DeserializeError> {
+        return Err(DeserializeError::unexpected_type("undecodable"));
+    }
+}
+
 fn unencodable(_n: i32) -> Result<Unencodable, String> {
     return Ok(Unencodable {});
 }
 
-fn answering_unencodable(request: Message) -> Message {
-    return answer(request, unencodable);
+fn undecodable(_n: i32) -> Result<Undecodable, String> {
+    return Ok(Undecodable {});
+}
+
+fn takes_unencodable(_u: Unencodable) -> Result<i32, String> {
+    return Ok(0);
+}
+
+/// An entry that only a generic function spawns, of a type no other entry has.
+fn generic_only(_b: bool) -> Result<i32, String> {
+    return Ok(1);
+}
+
+fn takes_undecodable(_u: Undecodable) -> Result<i32, String> {
+    return Ok(0);
 }
 
 /// The worker's insecure seed, whatever the request.
@@ -153,38 +172,53 @@ test "the host runs at least one worker" {
 }
 
 test "a typed request answers what the entry returned" {
-    let worker = TypedResponder::<i32, i32, String>::new(spawn(counting).unwrap());
+    let worker = spawn_typed(counted).unwrap();
     assert worker.request(&5).wait() matches { Ok(1) };
 }
 
 test "an entry's error answers its request and keeps the worker" {
-    let worker = TypedResponder::<i32, i32, String>::new(spawn(counting).unwrap());
+    let worker = spawn_typed(counted).unwrap();
     assert worker.request(&-1).wait() matches { Err(Failure::Failed(e)) && e == "-1 is negative" };
     assert worker.request(&5).wait() matches { Ok(2) };
 }
 
-test "a typed request the entry cannot decode is malformed" {
-    let misnamed = TypedResponder::<String, i32, String>::new(spawn(counting).unwrap());
-    assert misnamed.request(&"five").wait() matches { Err(Failure::Malformed(_)) };
+test "a typed entry passed on as a value is the same entry" {
+    let entry = counted;
+    let worker = spawn_typed(entry).unwrap();
+    assert worker.request(&5).wait() matches { Ok(1) };
+}
+
+fn spawned_generically<Req: Serialize + Deserialize>(entry: fn(Req) -> Result<i32, String>) with Worker {
+    let _ = spawn_typed(entry);
+}
+
+#[expect_trap]
+test "a typed entry spawned only inside a generic function is no entry" {
+    spawned_generically(generic_only);
+}
+
+test "a request the entry cannot decode is malformed" {
+    let worker = spawn_typed(takes_undecodable).unwrap();
+    assert worker.request(&Undecodable {}).wait() matches { Err(Failure::Malformed(why)) && why.contains("undecodable") };
 }
 
 test "an answer the requester cannot decode is malformed" {
-    let misnamed = TypedResponder::<i32, String, String>::new(spawn(counting).unwrap());
-    assert misnamed.request(&5).wait() matches { Err(Failure::Malformed(_)) };
+    let worker = spawn_typed(undecodable).unwrap();
+    assert worker.request(&1).wait() matches { Err(Failure::Malformed(why)) && why.contains("undecodable") };
 }
 
 test "an answer the entry cannot encode is malformed" {
-    let worker = TypedResponder::<i32, Unencodable, String>::new(spawn(answering_unencodable).unwrap());
+    let worker = spawn_typed(unencodable).unwrap();
     assert worker.request(&1).wait() matches { Err(Failure::Malformed(why)) && why.contains("unencodable") };
 }
 
 test "a request the requester cannot encode is malformed, and never sent" {
-    let worker = TypedResponder::<Unencodable, i32, String>::new(spawn(counting).unwrap());
+    let worker = spawn_typed(takes_unencodable).unwrap();
     assert worker.request(&Unencodable {}).wait() matches { Err(Failure::Malformed(why)) && why.contains("unencodable") };
 }
 
 test "a trap in a typed entry answers as a request error" {
-    let worker = TypedResponder::<i32, i32, String>::new(spawn(counting).unwrap());
+    let worker = spawn_typed(counted).unwrap();
     assert worker.request(&0).wait() matches { Err(Failure::Request(RequestError::Trapped(_))) };
     assert worker.request(&5).wait() matches { Err(Failure::Request(RequestError::Closed)) };
 }

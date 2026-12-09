@@ -109,31 +109,31 @@ test "a trap answers its request with the reason, and every later one closed" {
 
 ## Typed Requests
 
-`answer(request, f)` answers a request with what `f`, of type
-`fn(Req) -> Result<Resp, E>`, returns for the `Req` the request holds. A
-`TypedResponder<Req, Resp, E>` sends a `Req` to a receiver that answers this
-way, and its reply waits for a `Result<Resp, Failure<E>>`:
+`spawn_typed` takes a typed entry, of type `fn(Req) -> Result<Resp, E>`, where
+each of `Req`, `Resp` and `E` is `Serialize` and `Deserialize`. It returns a
+`TypedResponder<Req, Resp, E>`. A request sends a `Req`, encoded with
+`core:cbor`, and its reply waits for a `Result<Resp, Failure<E>>`:
 
-- `Failure::Failed(e)` is the `Err(e)` that `f` returned. It answers that
+- `Failure::Failed(e)` is the `Err(e)` the entry returned. It answers that
   request alone, and the worker keeps running.
 - `Failure::Request(why)` is the `RequestError` the request answered, such as
   a trap.
-- `Failure::Malformed(why)` says one side could not encode or decode what the
-  other sent. The two sides name different types. A worker that receives a
-  request it cannot decode answers it this way, and keeps running.
+- `Failure::Malformed(why)` says one side could not encode the value it sent,
+  or decode the one it received. A worker that cannot decode a request answers
+  it this way, and keeps running.
 
 <!-- {"source":"wado-compiler/lib/core/worker_test.wado"} -->
 
 ```wado
 test "an entry's error answers its request and keeps the worker" {
-    let worker = TypedResponder::<i32, i32, String>::new(spawn(counting).unwrap());
+    let worker = spawn_typed(counted).unwrap();
     assert worker.request(&-1).wait() matches { Err(Failure::Failed(e)) && e == "-1 is negative" };
     assert worker.request(&5).wait() matches { Ok(2) };
 }
 ```
 
-Nothing checks that the receiver's `Req`, `Resp` and `E` are the ones the
-`TypedResponder` names. A typed request carries no `SharedBytes`.
+A typed entry follows the rules of [Entries](#entries). A typed request carries
+no `SharedBytes`.
 
 ## Shared Buffers
 

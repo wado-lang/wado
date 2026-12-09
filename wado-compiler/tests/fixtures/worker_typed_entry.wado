@@ -1,0 +1,18 @@
+// A typed entry, `fn(Req) -> Result<Resp, E>`, is an entry like any other: a
+// program that starts a worker on one exports `core:worker/respond`, which
+// answers through `core:message`'s `answer`.
+#[allow(unportable_import)]
+use { spawn_typed, Worker } from "core:worker";
+use { halved } from "./sub/worker_entry_dep.wado";
+
+export fn run() with Worker {
+    let _ = spawn_typed(halved);
+}
+
+__DATA__
+{
+    "compile_only": true,
+    "wat_lines": [
+        {"contains": ["(export", "\"core:worker/respond@0.1.0\""]}
+    ]
+}

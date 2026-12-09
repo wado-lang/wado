@@ -1,16 +1,20 @@
 #![stdlib("core:worker")]
 //! Runs work on the host's other cores.
 //!
-//! Write the work as a function from one `core:message` `Message` to another,
-//! and start a worker running it with [`spawn`]. Send it requests through the
-//! `Responder` that comes back:
+//! Write the work as a function from a request to a `Result`, and start a
+//! worker running it with [`spawn_typed`]. Send it requests through the
+//! `TypedResponder` that comes back:
 //!
 //! ```wado
-//! fn experts(request: Message) -> Message { ... }
+//! fn experts(rows: Rows) -> Result<Outputs, ExpertError> { ... }
 //!
-//! let worker = spawn(experts)?;
-//! let answer = worker.request(encode(&rows)?).wait()?;
+//! let worker = spawn_typed(experts)?;
+//! let outputs = worker.request(&rows).wait()?;
 //! ```
+//!
+//! An `Err` the function returns answers that request alone. A function from
+//! one `core:message` `Message` to another, started with [`spawn`], may also
+//! send and receive `SharedBytes`.
 //!
 //! A worker shares nothing with the program, so what it works on comes in its
 //! requests. It keeps what it holds between them: send a worker its share of
@@ -25,6 +29,8 @@
 //! [Workers and Messages](./spec-workers.md) states what a worker does.
 
 use { Message, Responder } from "core:message/types.wado";
+use { TypedResponder, answer } from "core:message";
+use { Deserialize, Serialize } from "core:serde";
 
 pub use { SpawnError, Worker } from "core:worker/worker.wado";
 
@@ -37,19 +43,36 @@ pub fn available_parallelism() -> i32 with Worker {
 /// Starts a worker, which answers each request sent to the responder with
 /// `entry`.
 pub fn spawn<effect E>(entry: fn(Message) -> Message with E) -> Result<Responder, SpawnError> with Worker {
+    return Worker::spawn(declared_entry_index(entry));
+}
+
+/// Starts a worker, which answers each request sent to the responder with what
+/// `entry` returns for it. An `Err` answers that request alone, and the worker
+/// keeps running.
+pub fn spawn_typed<Req: Serialize + Deserialize, Resp: Serialize + Deserialize, E: Serialize + Deserialize, effect X>(
+    entry: fn(Req) -> Result<Resp, E> with X,
+) -> Result<TypedResponder<Req, Resp, E>, SpawnError> with Worker {
+    // The worker's `respond` answers through this instance, which nothing the
+    // program writes calls.
+    let _: fn(Message, fn(Req) -> Result<Resp, E> with X) -> Message with X = answer;
+    return Result::Ok(TypedResponder::new(Worker::spawn(declared_entry_index(entry))?));
+}
+
+/// [`entry_index`], for an entry the program declares.
+fn declared_entry_index<F>(entry: F) -> u32 {
     let Some(index) = entry_index(entry) else {
         panic(
             "a worker's entry is a function the program declares, neither a closure nor a generic function's instance",
         );
     };
-    return Worker::spawn(index);
+    return index;
 }
 
 /// Where `entry` is among the functions the program takes as a worker's entry.
 /// The compiler writes the body where the program takes one; this body is what
 /// a program taking none answers.
 #[coverage(off)]
-fn entry_index<effect E>(entry: fn(Message) -> Message with E) -> Option<u32> {
+fn entry_index<F>(entry: F) -> Option<u32> {
     // A program that starts a worker keeps `respond`, which nothing it writes
     // calls.
     let _ = respond;

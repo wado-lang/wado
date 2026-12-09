@@ -81,14 +81,17 @@ The wire stays the `Message` of the fixed WIT: the answer is a `Result` with a
 case for a malformed request, encoded with `core:cbor`. Only `core:message`
 knows this shape, so the interface stays one a standard could describe.
 
-It lands in two steps that share the wire:
+`spawn_typed` takes a typed entry and returns a `TypedResponder<Req, Resp, E>`,
+so the types are named once, on the entry, and a requester and its worker
+cannot disagree on them. `spawn` keeps its name for the `Message` entry, which
+a program that sends `SharedBytes` still needs. The `respond` the compiler
+writes calls a typed entry through `core:message`'s `answer`, which decodes the
+request and encodes the `Result`.
 
-1. A library: `answer` wraps a typed function as a `Message` entry, and
-   `TypedResponder<Req, Resp, E>` sends to one. The program names the types
-   twice, and a mismatch answers `Failure::Malformed` when it runs.
-2. The compiler: `spawn` takes a typed entry and returns the
-   `TypedResponder`, and the `respond` it writes calls the entry through
-   `answer`. The types are then named once, and a mismatch cannot be written.
+A typed entry is found as a `Message` one is, by its type: the types it may
+have are the ones `spawn_typed` calls take their entries at. This runs before
+monomorphization, where the types of a call inside a generic function are not
+known yet.
 
 ### Shared buffers
 
@@ -244,16 +247,17 @@ module assumes the receiver shares the sender's process.
    the copy and tests for both; then made from a file.
 6. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured
    against the benchmark.
-7. [x] Typed requests as a library: `answer`, `TypedResponder`, `Reply` and
-   `Failure` in `core:message`.
-8. [ ] Typed entries: `spawn` takes `fn(Req) -> Result<Resp, E>` and returns a
-   `TypedResponder<Req, Resp, E>`, so the types are checked where they are
-   named.
+7. [x] Typed requests: `TypedResponder`, `Reply` and `Failure` in
+   `core:message`, and `spawn_typed` in `core:worker`, whose entry the
+   compiler answers through `answer`.
 
 ## Known gaps
 
 - A generic function is no entry: `spawn` traps on an instance of one, as on a
   closure.
+- A typed entry whose type only a `spawn_typed` call inside a generic function
+  takes it at is no entry, and that call traps. A library generic over the
+  types of the entries it starts, such as a pool of workers, cannot start them.
 - A worker is linked every import its program is, with the program's grants,
   whatever its entry declares: the effect system alone keeps the entry to its
   effects.
