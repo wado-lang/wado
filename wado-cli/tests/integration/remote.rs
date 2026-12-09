@@ -495,10 +495,10 @@ fn the_lock_pins_a_remote_module_s_include() {
     );
 }
 
-/// `wado update` reads what the compiler loads, a remote Wasm asset and a
-/// remote module's include, so a frozen build finds each pinned.
+/// `wado update`'s walk reads a remote Wasm asset and a remote module's
+/// include, so a frozen build finds each pinned.
 #[test]
-fn an_update_pins_what_only_the_compiler_reads() {
+fn an_update_pins_what_a_module_reads_beside_its_imports() {
     const SEVEN: &str = "(module (func (export \"seven\") (result i32) i32.const 7))";
     let server = Server::start();
     server.serve(
@@ -539,37 +539,31 @@ fn an_update_pins_what_only_the_compiler_reads() {
         .stdout("7?\n");
 }
 
-/// `wado update` fails where a build of an entry would.
+/// `wado update` resolves the graph and compiles nothing, so a type error is
+/// the next build's to report, and what the walk reaches is pinned all the same.
 #[test]
-fn an_update_fails_where_a_build_would() {
+fn an_update_compiles_no_entry() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
     let project = tempfile::tempdir().unwrap();
     let wado_root = tempfile::tempdir().unwrap();
     write_package(
         project.path(),
-        "export fn run() {\n    let x: i32 = \"not a number\";\n}\n",
+        &format!(
+            "use {{ exclaim }} from \"{}\";\n\n\
+             export fn run() {{\n    let x: i32 = exclaim(\"not a number\");\n}}\n",
+            server.url("util.wado")
+        ),
     );
     wado(project.path(), wado_root.path())
         .arg("update")
         .assert()
-        .failure();
-}
-
-/// A `#![TODO]` module failing to compile is what `wado test` expects of it,
-/// so `wado update` does not fail on it.
-#[test]
-fn an_update_takes_a_todo_module_failing_to_compile() {
-    let project = tempfile::tempdir().unwrap();
-    let wado_root = tempfile::tempdir().unwrap();
-    write_package(project.path(), "export fn run() {}\n");
-    std::fs::write(
-        project.path().join("src/pending_test.wado"),
-        "#![TODO]\n\ntest { let x: i32 = \"not yet\"; }\n",
-    )
-    .unwrap();
-    wado(project.path(), wado_root.path())
-        .arg("update")
-        .assert()
         .success();
+    let lock = std::fs::read_to_string(project.path().join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
 }
 
 /// A pin written anywhere holds every `use` of the URL, whichever the loader

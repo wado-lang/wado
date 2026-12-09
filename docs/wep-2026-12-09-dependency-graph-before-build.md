@@ -76,7 +76,7 @@ writes to the lock.
   the module-graph walk reaches what it generates.
 - [x] A build resolves its graph from the manifests and the module-graph walk,
   and writes the lock, before it compiles. The compile takes no pin.
-- [ ] `wado update` runs that resolution with the lock's pins released, and
+- [x] `wado update` runs that resolution with the lock's pins released, and
   compiles no entry.
 
 ## Known gaps

@@ -772,10 +772,11 @@ integrity = "sha256:10159baf262b43a92d95db59dae1f72c645127301661e0a3ce4e38b295a9
 One URL may have several entries, one per extent read. A read of a new extent
 is held to the entries the URL already has, since a probe's extent is decided by
 the bytes inside it: content that moved it has changed. Entries are sorted by
-`url`, then by `extent`. `wado update` online drops them and builds every
-member, so it records what those builds read, and fails where one of them
-fails. Each entry builds for its world, and each file `wado test` runs for the
-test world. That is how a package accepts new
+`url`, then by `extent`. `wado update` online drops them and walks every entry
+of every member as a build would before it compiles, each declared world's and
+each file `wado test` runs, so it records what those builds would read. It
+compiles nothing, so an error in the source is the next build's to report. That
+is how a package accepts new
 content at a URL. Offline it keeps them, as
 [Locked and Offline Runs](#locked-and-offline-runs) says.
 
@@ -792,7 +793,7 @@ meets every member of a workspace, not only the member the build starts from.
 Each package the build took already keeps that version, and each other the
 lock pins keeps its pin. One build takes one version of each
 package, a lock pin it used included, and so do the builds of one command
-between them, as `wado update` and `wado test` build each entry: they write one
+between them, as `wado update` walks and `wado test` builds each entry: they write one
 lock. Where a later resolution selects another version or commit of one, the
 build fails, naming both. So does a
 build whose pin another build replaced or added since it read the lock, with a
