@@ -16,7 +16,7 @@ use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_host::options::OptLevel;
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, absolute};
 use wado_path_pattern::PathPattern;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
@@ -668,13 +668,11 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
 /// into. Fails unless `runs` hold every test file of each such package: a
 /// profile is recorded from all of its package's workloads.
 fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
-    let canonical = |path: &Path| {
-        path.canonicalize()
-            .map_err(|e| CliExit::error(format!("reading {}: {e}", path.display())))
-    };
     let mut files = BTreeSet::new();
     for path in runs.iter().flat_map(|run| &run.paths) {
-        files.insert(canonical(Path::new(path))?);
+        let file = absolute(Path::new(path));
+        std::fs::metadata(&file).map_err(|e| CliExit::error(format!("reading {path}: {e}")))?;
+        files.insert(file);
     }
     let roots: BTreeSet<PathBuf> = files
         .iter()
@@ -682,7 +680,7 @@ fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
         .collect();
     for root in roots {
         for file in discover::package_files(&root, &|pkg| test_filters(pkg, &[]))? {
-            if !files.contains(&canonical(&file)?) {
+            if !files.contains(&absolute(&file)) {
                 return Err(CliExit::error(format!(
                     "--pgo records all of a package's workloads into one profile, but this \
                      run leaves out {} of the package at {}",

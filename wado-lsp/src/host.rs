@@ -334,11 +334,7 @@ impl CompilerHost for FilesystemCompilerHost {
 fn is_in_dev_stdlib_core(dir: &Path) -> bool {
     use wado_compiler::stdlib::DEV_STDLIB_ROOT;
 
-    let core = Path::new(DEV_STDLIB_ROOT).join("core");
-    match (std::fs::canonicalize(dir), std::fs::canonicalize(core)) {
-        (Ok(dir), Ok(core)) => dir.starts_with(core),
-        _ => false,
-    }
+    absolute(dir).starts_with(absolute(&Path::new(DEV_STDLIB_ROOT).join("core")))
 }
 
 /// A `dist` or `wasm32` build embeds the stdlib, so it runs none of its tests.

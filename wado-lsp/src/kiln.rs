@@ -19,6 +19,8 @@ use wado_compiler::kiln::{
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 
+use crate::host::discovery::absolute;
+
 /// The redirect index the loader resolves `use … from "<schema>"` through,
 /// with every clause and its options checked along the way.
 ///
@@ -198,9 +200,7 @@ async fn resolve_invocation<H: CompilerHost>(
     }
 
     let abs_entry = entry_abs.expect("entry output presence verified above");
-    Ok(path_to_kiln_uri(&crate::host::discovery::absolute(
-        &abs_entry,
-    )))
+    Ok(path_to_kiln_uri(&absolute(&abs_entry)))
 }
 
 /// The nearest ancestor of `start` whose `wado.toml` the host can load, short

@@ -18,7 +18,7 @@ use wado_manifest::{
 };
 
 use crate::args::{self, CliExit};
-use crate::init::{self, CANONICAL_IS_UTF8, Scaffold, toml_string, write_scaffold};
+use crate::init::{self, ABSOLUTE_IS_UTF8, Scaffold, toml_string, write_scaffold};
 
 #[derive(Debug)]
 pub enum WorkspaceCommand {
@@ -188,7 +188,7 @@ fn parse_add_args(mut parser: lexopt::Parser) -> Result<PathBuf, CliExit> {
 pub fn run(command: WorkspaceCommand) -> Result<(), CliExit> {
     let cwd = init::current_dir()?;
     match command {
-        WorkspaceCommand::Init(opts) => init_workspace(&init::canonical(&cwd)?, &opts),
+        WorkspaceCommand::Init(opts) => init_workspace(&init::absolute_utf8(&cwd)?, &opts),
         WorkspaceCommand::New(dir, opts) => {
             init::in_new_dir(&cwd.join(dir), |dir| init_workspace(dir, &opts))
         }
@@ -255,7 +255,7 @@ pub(crate) fn member_entry(root: &Path, member_dir: &Path) -> Result<String, Cli
         .expect("a member lies under its workspace root");
     let parts: Vec<&str> = relative
         .components()
-        .map(|c| c.as_os_str().to_str().expect(CANONICAL_IS_UTF8))
+        .map(|c| c.as_os_str().to_str().expect(ABSOLUTE_IS_UTF8))
         .collect();
     if parts.iter().any(|part| part.contains('*')) {
         return Err(CliExit::error(format!(
@@ -318,7 +318,7 @@ fn add(dir: &Path) -> Result<(), CliExit> {
             )));
         }
     };
-    let dir = init::canonical(dir)?;
+    let dir = init::absolute_utf8(dir)?;
     let Some((root, text)) = nearest_workspace(&dir, &Disk) else {
         return Err(CliExit::error(format!(
             "no {WORKSPACE_FILENAME} above {}",

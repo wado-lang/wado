@@ -206,7 +206,7 @@ pub(crate) fn init_package(dir: &Path, opts: &InitOptions) -> Result<(), CliExit
             dir.display()
         )));
     }
-    let dir = canonical(dir)?;
+    let dir = absolute_utf8(dir)?;
 
     let workspace = match nearest_workspace(&dir, &Disk)
         .map(|(root, text)| text.map(|text| (root, text)))
@@ -500,11 +500,11 @@ pub(crate) fn current_dir() -> Result<PathBuf, CliExit> {
     env::current_dir().map_err(|e| CliExit::error(format!("reading the current directory: {e}")))
 }
 
-pub(crate) const CANONICAL_IS_UTF8: &str = "a path through `canonical` must be UTF-8";
+pub(crate) const ABSOLUTE_IS_UTF8: &str = "a path through `absolute_utf8` must be UTF-8";
 
 /// `dir` absolute, folded as text. A path that is not UTF-8 is refused here,
 /// where it enters: the manifests name a package by its directory, in text.
-pub(crate) fn canonical(dir: &Path) -> Result<PathBuf, CliExit> {
+pub(crate) fn absolute_utf8(dir: &Path) -> Result<PathBuf, CliExit> {
     let folded = absolute(dir);
     if folded.to_str().is_none() {
         return Err(CliExit::error(format!(
@@ -515,14 +515,14 @@ pub(crate) fn canonical(dir: &Path) -> Result<PathBuf, CliExit> {
     Ok(folded)
 }
 
-/// `mkdir -p dir`, then `init` there, given the canonical path. Where `init`
+/// `mkdir -p dir`, then `init` there, given the absolute path. Where `init`
 /// fails, the directories this run created go again: nothing but this run
 /// wrote under them.
 pub(crate) fn in_new_dir(
     dir: &Path,
     init: impl FnOnce(&Path) -> Result<(), CliExit>,
 ) -> Result<(), CliExit> {
-    let dir = canonical(dir)?;
+    let dir = absolute_utf8(dir)?;
     let mut created = Vec::new();
     let result = create_levels(&dir, &mut created).and_then(|()| init(&dir));
     if result.is_err() {
@@ -552,7 +552,7 @@ fn create_levels(dir: &Path, created: &mut Vec<PathBuf>) -> Result<(), CliExit> 
 
 pub(crate) fn directory_name(dir: &Path) -> Result<String, CliExit> {
     dir.file_name()
-        .map(|name| name.to_str().expect(CANONICAL_IS_UTF8).to_owned())
+        .map(|name| name.to_str().expect(ABSOLUTE_IS_UTF8).to_owned())
         .ok_or_else(|| CliExit::error(format!("{} has no name; pass --name", dir.display())))
 }
 
