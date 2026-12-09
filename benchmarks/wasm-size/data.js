@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796853055281,
+  "lastUpdate": 1796859411417,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89729,6 +89729,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/03e1944864c454835b5472940b1cc967fc139159"
         },
         "date": 1796853054433,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25985,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333525,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d8f1dbd93c0a4d57708cff07bd3e4dbd534e50b0",
+          "message": "Merge pull request #2956 from wado-lang/claude/dependency-graph-before-build-179680872332538\n\nfeat(kiln): the dependency graph is resolved and locked before anything compiles",
+          "timestamp": "2026-12-10T08:18:26+09:00",
+          "tree_id": "6ecf1f0c1102e59fab58795a1d340b613a843395",
+          "url": "https://github.com/wado-lang/wado/commit/d8f1dbd93c0a4d57708cff07bd3e4dbd534e50b0"
+        },
+        "date": 1796859410495,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
