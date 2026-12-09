@@ -141,8 +141,8 @@ Four other shapes were set aside:
   called through the Canonical ABI instead of `core:cbor`. Each program would
   then import and export an interface of its own, so no fixed WIT could
   describe workers and only a host that links functions at run time could
-  offer them. `core:worker` and `core:message` aim at a standard interface.
-  Typed calls of this kind would be a separate module, beside these two.
+  offer them. `core:worker` and `core:message` aim at a standard interface, so
+  typed calls of this kind would be a separate module beside them.
 
 ### Results do not depend on the worker count
 
