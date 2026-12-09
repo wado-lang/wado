@@ -439,8 +439,8 @@ pub struct DumpResult {
     pub lowered_nir_text: Option<String>,
     /// The inliner's decisions about the functions `inline_decisions` named.
     pub inline_decisions_text: Option<String>,
-    /// `options.lean_roots` and what they call, as Lean; `None` where it
-    /// named none.
+    /// `options.lean_roots`, the test blocks where `options.lean_tests`, and
+    /// what they call, as Lean; `None` where the options ask for nothing.
     pub lean: Option<Result<String, lean::LeanErrors>>,
     /// Optimized NIR package — the post-`optimize` body IR consumed by
     /// `wir_build` and `codegen`. See WEP `wep-2026-05-11-nir.md`.
@@ -597,6 +597,9 @@ pub struct CompilerOptions {
     /// The entry module's functions `wado lean` translates. Monomorphization
     /// roots them whatever reaches them, and the dump returns them as Lean.
     pub lean_roots: Vec<String>,
+    /// Whether `wado lean` also translates the entry module's test blocks, a
+    /// `#guard` on each checking how it ends. `#[TODO]` tests are left out.
+    pub lean_tests: bool,
 }
 
 impl Default for CompilerOptions {
@@ -625,6 +628,7 @@ impl Default for CompilerOptions {
             profile: None,
             parallelism: 1,
             lean_roots: Vec::new(),
+            lean_tests: false,
         }
     }
 }
@@ -2640,9 +2644,13 @@ fn build_after_load<H: CompilerHost>(
     // A cell is still a `Shared<T>` here, which Lean translates apart from a
     // `&mut`; every later phase holds it as the `&mut T` it is stored as.
     if let Some(views) = views.as_deref_mut()
-        && !options.lean_roots.is_empty()
+        && (!options.lean_roots.is_empty() || options.lean_tests)
     {
-        views.lean = Some(lean::translate(&flat, &options.lean_roots));
+        views.lean = Some(lean::translate(
+            &flat,
+            &options.lean_roots,
+            options.lean_tests,
+        ));
     }
     flat.erase_cells();
 

@@ -31,7 +31,8 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FreeFunctionName, disambiguated_name, global_init_function, is_compiler_minted, minted_name,
+    FreeFunctionName, TestExpectation, disambiguated_name, global_init_function,
+    is_compiler_minted, minted_name, test_expectation,
 };
 use crate::optimize::sroa_variant_return::is_gc_ref;
 use crate::prelower_reach::function_key;
@@ -41,7 +42,7 @@ use crate::tir::{
     TirFunction, TirGlobal, TirLiteralPattern, TirMatchArm, TirPattern, TirStmt, TirStmtKind,
     TirStruct, TirUnaryOp, TypeId,
 };
-use crate::tir_visitor::TirRefVisitor;
+use crate::tir_visitor::{TirRefVisitor, mentioned_locals};
 use crate::type_table::TypeTable;
 
 /// Why a function could not be translated.
@@ -74,8 +75,11 @@ impl fmt::Display for LeanErrors {
 }
 
 /// `roots`, functions of the entry module, and every function and global they
-/// read, as one Lean file. A definition precedes its users.
-pub fn translate(flat: &FlatPackage, roots: &[String]) -> Result<String, LeanErrors> {
+/// read, as one Lean file. A definition precedes its users. Where `tests`,
+/// the entry module's test blocks are roots too, each with a `#guard` that it
+/// ends as the block requires; a `#[TODO]` one requires nothing, so it is left
+/// out.
+pub fn translate(flat: &FlatPackage, roots: &[String], tests: bool) -> Result<String, LeanErrors> {
     let type_table = flat.type_table.borrow();
     let borrowed: Vec<std::cell::Ref<'_, TirFunction>> =
         flat.functions.iter().map(|f| f.borrow()).collect();
@@ -125,6 +129,24 @@ pub fn translate(flat: &FlatPackage, roots: &[String]) -> Result<String, LeanErr
         }
         tr.function(&key);
     }
+    let test_blocks: Vec<(&FreeFunctionName, &'static str)> = functions
+        .keys()
+        .filter(|key| tests && key.module_source == flat.entry_module_source)
+        .filter_map(|key| match test_expectation(&key.name)? {
+            TestExpectation::Pass => Some((key, "passes")),
+            TestExpectation::Trap => Some((key, "traps")),
+            TestExpectation::Todo => None,
+        })
+        .collect();
+    if tests && roots.is_empty() && test_blocks.is_empty() {
+        tr.refused.push(LeanError {
+            function: flat.entry_module_source.to_string(),
+            message: "the entry module has no test block to check".to_string(),
+        });
+    }
+    for (key, _) in &test_blocks {
+        tr.function(key);
+    }
     if !tr.refused.is_empty() {
         return Err(LeanErrors(tr.refused));
     }
@@ -146,7 +168,14 @@ pub fn translate(flat: &FlatPackage, roots: &[String]) -> Result<String, LeanErr
     for statement in &tr.initializers {
         writeln!(out, "  {statement}").unwrap();
     }
-    out.push_str("  return ()\n\nend Translated\n");
+    out.push_str("  return ()\n\n");
+    for (key, outcome) in &test_blocks {
+        writeln!(out, "#guard Wado.{outcome} (init *> {})", tr.lean_name(key)).unwrap();
+    }
+    if !test_blocks.is_empty() {
+        out.push('\n');
+    }
+    out.push_str("end Translated\n");
     Ok(out)
 }
 
@@ -1339,7 +1368,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 };
                 // The translation writes a `&mut` back to the place it was
                 // given, so it cannot follow one pointed elsewhere.
-                if matches!(self.tr.tt.get(target.type_id), ResolvedType::MutRef(_)) {
+                if self.tr.tt.is_mut_ref(target.type_id) {
                     return Err(self.refuse(format!(
                         "`{}`, a `&mut`, is given another place",
                         place.read()
@@ -1527,11 +1556,12 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         {
             return self.match_chain(scrutinee, arms, type_id);
         }
-        let scrutinee = self.expr(scrutinee)?;
+        let scrutinee_value = self.expr(scrutinee)?;
         let mut lean_arms = Vec::new();
         for arm in arms {
             let mut bound = Bound::default();
             let patterns = self.pattern(&arm.pattern, &mut bound)?;
+            let write_back = self.write_back(scrutinee, arm, &patterns)?;
             let (body, value) = self.capture(|w| {
                 for index in bound.by_pattern {
                     if w.mutable(index) {
@@ -1544,7 +1574,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                     let keyword = w.binder(index);
                     w.line(&format!("{keyword} {name} : Unit := ()"));
                 }
-                w.branch_value(&arm.body)
+                w.arm_value(&arm.body, write_back)
             })?;
             lean_arms.push(Arm {
                 head: format!("| {} =>", patterns.join(" | ")),
@@ -1562,9 +1592,79 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             })
             .collect();
         if let Some(terms) = terms {
-            return Ok(format!("(match {scrutinee} with {})", terms.join(" ")));
+            return Ok(format!(
+                "(match {scrutinee_value} with {})",
+                terms.join(" ")
+            ));
         }
-        self.branches(type_id, Some(format!("match {scrutinee} with")), lean_arms)
+        self.branches(
+            type_id,
+            Some(format!("match {scrutinee_value} with")),
+            lean_arms,
+        )
+    }
+
+    /// The write `arm` owes a `&mut` scrutinee: under one, a binding refers into
+    /// the scrutinee, so what the arm writes to it reaches the scrutinee by the
+    /// arm's end. `patterns` are the arm's Lean patterns, which, binding every
+    /// part, also rebuild the value. `None` where the arm writes no binding.
+    fn write_back(
+        &self,
+        scrutinee: &TirExpr,
+        arm: &TirMatchArm,
+        patterns: &[String],
+    ) -> Result<Option<String>, LeanError> {
+        if !self.tr.tt.is_mut_ref(scrutinee.type_id) {
+            return Ok(None);
+        }
+        let written = writes_in(&arm.body, self.tr);
+        if pattern_bindings(&arm.pattern).is_disjoint(&written) {
+            return Ok(None);
+        }
+        let refuse = |shape: &str| {
+            self.refuse(format!(
+                "a write through a binding of a `&mut` scrutinee {shape} is not translated yet"
+            ))
+        };
+        let (Some(place), Some((root, _))) = (self.place(scrutinee), place_path(scrutinee)) else {
+            return Err(refuse("that is not a local's field path"));
+        };
+        if mentioned_locals(&arm.body).contains(&root) {
+            return Err(refuse("in an arm that also reaches the scrutinee"));
+        }
+        if contains_jump(&arm.body) {
+            return Err(refuse("in an arm that may leave by a jump"));
+        }
+        match patterns {
+            [rebuilt] if binds_every_part(&arm.pattern) => Ok(Some(place.write(rebuilt))),
+            _ => Err(refuse("whose pattern cannot rebuild the scrutinee")),
+        }
+    }
+
+    /// [`Self::branch_value`] of an arm, then `write_back`, the write it owes
+    /// its scrutinee, ahead of the value it answers.
+    fn arm_value(
+        &mut self,
+        body: &TirExpr,
+        write_back: Option<String>,
+    ) -> Result<Option<String>, LeanError> {
+        let value = self.branch_value(body)?;
+        let Some(write) = write_back else {
+            return Ok(value);
+        };
+        // [`Self::write_back`] refused a jump, so only a trap leaves here, and
+        // what it was owed no longer matters.
+        let Some(value) = value else {
+            return Ok(None);
+        };
+        if value == "()" {
+            self.line(&write);
+            return Ok(Some(value));
+        }
+        let held = self.fresh("arm_value");
+        self.line(&format!("let {held} := {value}"));
+        self.line(&write);
+        Ok(Some(held))
     }
 
     /// A `match` whose patterns test values or carry guards, as an `if` chain
@@ -1592,6 +1692,14 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         for (number, arm) in (1..).zip(arms) {
             let mut names = Vec::new();
             let mut test = self.test(&arm.pattern, &bound, ty, &mut names)?;
+            // Only a binding of the whole is bound to a term that rebuilds it.
+            let rebuilt: Vec<String> = match &arm.pattern {
+                TirPattern::Binding { local_index, .. } => {
+                    vec![self.locals[*local_index as usize].clone()]
+                }
+                _ => Vec::new(),
+            };
+            let write_back = self.write_back(scrutinee, arm, &rebuilt)?;
             for index in &names {
                 let name = self.locals[*index as usize].clone();
                 let keyword = self.binder(*index);
@@ -1609,7 +1717,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 self.indent -= if arm.guard.is_some() { 2 } else { 1 };
                 test = format!("{chosen} == {number}");
             }
-            let (body, value) = self.capture(|w| w.branch_value(&arm.body))?;
+            let (body, value) = self.capture(|w| w.arm_value(&arm.body, write_back))?;
             let head = match (lean_arms.is_empty(), test.as_str()) {
                 (true, "true") => "if true then".to_string(),
                 (false, "true") => "else".to_string(),
@@ -2917,11 +3025,24 @@ impl Events<'_, '_> {
                 expr: scrutinee,
                 arms,
             } => {
+                let first_write = self.writes.len();
                 let from = self.after_operands(expr);
-                for arm in arms {
-                    for index in pattern_bindings(&arm.pattern) {
-                        self.hold(index, scrutinee, from);
-                    }
+                let bindings: IndexSet<u32> = arms
+                    .iter()
+                    .flat_map(|arm| pattern_bindings(&arm.pattern))
+                    .collect();
+                for &index in &bindings {
+                    self.hold(index, scrutinee, from);
+                }
+                // A binding under a `&mut` scrutinee refers into it, so a write
+                // to the binding is one to the scrutinee.
+                if self.tr.tt.is_mut_ref(scrutinee.type_id)
+                    && let Some(path) = place_path(scrutinee)
+                    && self.writes[first_write..]
+                        .iter()
+                        .any(|(_, (root, _))| bindings.contains(root))
+                {
+                    self.writes.push((self.at, path));
                 }
                 return;
             }
@@ -3162,18 +3283,60 @@ fn pattern_bindings(pattern: &TirPattern) -> IndexSet<u32> {
     bindings.0
 }
 
+/// Finds a statement `pick` picks.
+struct StmtFinder {
+    pick: fn(&TirStmtKind) -> bool,
+    found: bool,
+}
+
+impl TirRefVisitor for StmtFinder {
+    fn visit_stmt(&mut self, stmt: &TirStmt) {
+        self.found |= (self.pick)(&stmt.kind);
+        self.walk_stmt(stmt);
+    }
+}
+
+/// Whether a `return`, `break` or `continue` stands anywhere in `expr`.
+fn contains_jump(expr: &TirExpr) -> bool {
+    let mut finder = StmtFinder {
+        pick: |kind| {
+            matches!(
+                kind,
+                TirStmtKind::Return { .. } | TirStmtKind::Break { .. } | TirStmtKind::Continue
+            )
+        },
+        found: false,
+    };
+    finder.visit_expr(expr);
+    finder.found
+}
+
+/// Whether `pattern` binds every part of what it matches, so the Lean pattern
+/// is also a term that rebuilds it.
+fn binds_every_part(pattern: &TirPattern) -> bool {
+    match pattern {
+        TirPattern::Binding { .. } | TirPattern::Enum { .. } => true,
+        TirPattern::Variant {
+            bindings,
+            payload_type,
+            ..
+        } => {
+            *payload_type == TypeTable::UNIT
+                || matches!(bindings.as_slice(), [one] if binds_every_part(one))
+        }
+        TirPattern::Tuple(elements, false) => elements.iter().all(binds_every_part),
+        _ => false,
+    }
+}
+
 /// Whether a `return` stands anywhere in `block`.
 fn contains_return(block: &TirBlock) -> bool {
-    struct Finder(bool);
-    impl TirRefVisitor for Finder {
-        fn visit_stmt(&mut self, stmt: &TirStmt) {
-            self.0 |= matches!(stmt.kind, TirStmtKind::Return { .. });
-            self.walk_stmt(stmt);
-        }
-    }
-    let mut finder = Finder(false);
+    let mut finder = StmtFinder {
+        pick: |kind| matches!(kind, TirStmtKind::Return { .. }),
+        found: false,
+    };
     finder.visit_block(block);
-    finder.0
+    finder.found
 }
 
 /// Whether a `return` stands inside a loop of `body`.

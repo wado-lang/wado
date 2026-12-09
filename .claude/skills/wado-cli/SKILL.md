@@ -277,8 +277,13 @@ the `freelist` allocator unless `--allocator` says otherwise. It refuses, naming
 the function, what it cannot keep sound, such as a `&mut` place a call also
 reaches through another argument.
 
+`--tests` translates the file's test blocks too, all but the `#[TODO]` ones.
+After each, a `#guard` checks that the block runs to its end, or traps if it is
+`#[expect_trap]`. `lake env lean` on the output runs the guards.
+
 ```sh
 wado lean wado-compiler/lib/core/zlib.wado crc32 -o scratchpad/Crc32.lean
+wado lean --tests wado-compiler/tests/fixtures/value_copy_nested_write_through_payload.wado -o scratchpad/Fx.lean
 ```
 
 ## Query
