@@ -8,7 +8,7 @@ use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{
     ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
-    disagreement, primary_read_path,
+    disagreement, primary_from,
 };
 use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
 use crate::module_path::{
@@ -152,7 +152,7 @@ impl Harvest {
                 collect_inline_invocations(modules, exported, manifest_root, package);
             diagnostics.append(&mut reported);
             for invocation in collected {
-                if let Some(other) = disagreeing(&invocations, &invocation, primary_read_path) {
+                if let Some(other) = disagreeing(&invocations, &invocation, primary_from) {
                     diagnostics.push(disagreement(other, &invocation));
                     continue;
                 }

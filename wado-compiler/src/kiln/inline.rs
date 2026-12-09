@@ -188,7 +188,7 @@ where
                         continue;
                     }
                     if let Some(prior) =
-                        disagreeing(by_tuple.values(), &invocation, primary_read_path)
+                        disagreeing(by_tuple.values(), &invocation, primary_from)
                     {
                         diagnostics.push(use_error(
                             module_path,
@@ -239,11 +239,13 @@ pub fn disagreeing<'a>(
     })
 }
 
-/// The file `invocation` reads first, lexically: where a host names a local
-/// file and a dependency's exported one alike.
+/// The file `invocation` reads first, as its package names it. A host spells
+/// a dependency's exported file from a base of its own, so a path and a
+/// package reference naming one file are told apart only where both are
+/// anchored, as the host's merge across packages does.
 #[must_use]
-pub fn primary_read_path(invocation: &Invocation) -> String {
-    InvocationPath::normalize(invocation.read_path(&invocation.from)).0
+pub fn primary_from(invocation: &Invocation) -> String {
+    invocation.from.as_str().to_string()
 }
 
 /// The refusal of `second`, which [`disagreeing`] found `first` for.
@@ -1165,6 +1167,32 @@ mod tests {
             errs.iter().any(|d| d.message.contains("names both")),
             "{errs:?}"
         );
+    }
+
+    /// A host spells an exported file from its own base, so a local path that
+    /// reads alike names another file, which two clauses may each generate.
+    #[test]
+    fn an_export_spelled_like_a_local_path_is_another_file() {
+        let exported = |_: &str, _: &str, file: &str| {
+            Ok(ExportedInput {
+                reference: format!("acme:dep@0.1.0/{file}"),
+                path: format!("../dep/{file}"),
+            })
+        };
+        let by = |from: &str, generator: &str| {
+            module_with_use(
+                from,
+                attr_with_generator(&[("module", AttrValue::string(generator.to_string()))]),
+            )
+        };
+        let local = by("../dep/a.idl", "./a.wado");
+        let reference = by("lib:dep/a.idl", "./b.wado");
+        let collected = expect_ok(collect_inline_invocations(
+            [("main.wado", &local), ("other.wado", &reference)],
+            &exported,
+            "",
+        ));
+        assert_eq!(collected.len(), 2);
     }
 
     #[test]
