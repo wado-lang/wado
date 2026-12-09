@@ -35,7 +35,7 @@ pub struct Decoder {
 ///
 /// # Panics
 ///
-/// Where the oracle is moved out of `package-loam/`.
+/// Where `CARGO_MANIFEST_DIR` has no parent.
 #[must_use]
 pub fn example(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

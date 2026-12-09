@@ -354,8 +354,9 @@ jobs:
         shell: bash
         run: tools/test-exe.sh
       # A drive prefix exists only on Windows, so only here can a test hand
-      # `relative_path` two drives.
+      # `relative_path` two drives, or `join_path` a path Windows spells.
       - run: cargo test --locked -p wado-lsp --lib -- a_drive_is_one_root_however_it_is_spelled
+      - run: cargo test --locked -p wado-manifest --lib -- a_windows_path_joins_and_folds_as_windows_reads_it
 
   # `wado-run-webgpu` is its own workspace, so no job above builds, lints or
   # tests it. The corpus checks and benchmark/ ride here because this job

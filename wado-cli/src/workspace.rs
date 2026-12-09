@@ -10,7 +10,7 @@ use lexopt::Arg::Value;
 use serde::Deserialize;
 use toml::Spanned;
 
-use wado_lsp::host::discovery::{Disk, nearest_workspace};
+use wado_lsp::host::discovery::{Disk, PackageFiles, nearest_workspace};
 use wado_manifest::workspace::workspace_governs;
 use wado_manifest::{
     MANIFEST_FILENAME, WORKSPACE_FILENAME, WorkspaceManifest, read_workspace_members,
@@ -303,7 +303,7 @@ fn insert_member(text: &str, member: &str) -> Result<String, CliExit> {
 
 fn add(dir: &Path) -> Result<(), CliExit> {
     let manifest_path = dir.join(MANIFEST_FILENAME);
-    let manifest = match fs::read_to_string(&manifest_path) {
+    let manifest = match Disk.read(&manifest_path) {
         Ok(manifest) => manifest,
         Err(e) if e.kind() == ErrorKind::NotFound => {
             return Err(CliExit::error(format!(

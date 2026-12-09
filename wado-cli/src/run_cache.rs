@@ -384,7 +384,7 @@ impl SourceWatch {
         // insert-or-compare under one hold, so two workers reaching the same
         // path cannot each decide they are the first and drop the loser's hash.
         let hash: [u8; 32] = Sha256::digest(bytes).into();
-        let key = (path.to_path_buf(), prefix);
+        let key = (read_key(path), prefix);
         let mut seen = lock(&self.seen);
         match seen.get_mut(&key) {
             Some(stamp) => stamp.diverged |= stamp.hash != hash,
@@ -428,7 +428,7 @@ impl SourceWatch {
     #[must_use]
     pub fn hash_of(&self, path: &Path) -> Option<[u8; 32]> {
         lock(&self.seen)
-            .get(&(path.to_path_buf(), None))
+            .get(&(read_key(path), None))
             .map(|stamp| stamp.hash)
     }
 
@@ -436,11 +436,13 @@ impl SourceWatch {
     /// reported.
     #[must_use]
     pub fn is_watching(&self, path: &Path) -> bool {
-        lock(&self.seen).keys().any(|(seen, _)| seen == path)
+        let path = read_key(path);
+        lock(&self.seen).keys().any(|(seen, _)| *seen == path)
     }
 
     /// Declare `dir` a Kiln output directory, whose files this run writes.
     pub fn mark_generated_dir(&self, dir: PathBuf) {
+        let dir = read_key(&dir);
         let mut dirs = lock(&self.generated_dirs);
         if !dirs.contains(&dir) {
             dirs.push(dir);
@@ -739,6 +741,23 @@ mod tests {
             "read"
         );
         assert!(log.reads().expect("tracked").iter().all(Input::unchanged));
+    }
+
+    // The watch keys a file by its folded path, so two spellings of one file
+    // are one entry, and the check reads where the spelling names.
+    #[cfg(unix)]
+    #[test]
+    fn the_watch_holds_a_file_by_its_folded_path() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("real/sub")).unwrap();
+        std::os::unix::fs::symlink(dir.path().join("real/sub"), dir.path().join("link")).unwrap();
+        write(&dir.path().join("f.wado"), "spelled");
+        write(&dir.path().join("real/f.wado"), "real");
+        let watch = SourceWatch::default();
+        watch.observe(&dir.path().join("link/../f.wado"), None, b"spelled");
+        watch.observe(&dir.path().join("f.wado"), None, b"spelled");
+        assert!(watch.is_watching(&dir.path().join("./f.wado")));
+        assert_eq!(watch.changed(), Vec::<PathBuf>::new());
     }
 
     #[test]

@@ -1114,16 +1114,18 @@ pub(crate) fn is_absolute(path: &str) -> bool {
     split_root(path).is_some()
 }
 
-const SEPARATORS: [char; 2] = ['/', '\\'];
+/// What separates two segments of a path as the host OS reads one: Windows
+/// takes `\` as well, and elsewhere it is a byte of a name.
+const SEPARATORS: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
 
 /// The root `path` starts at, spelled with `/`, and the rest of it: `""` for a
 /// POSIX root, `C:` for a drive, `//server/share` for a Windows share. `None`
-/// for a relative path. The host hands its own paths in as the base, so both
-/// separators are read as Windows reads them.
+/// for a relative path.
 fn split_root(path: &str) -> Option<(String, &str)> {
-    if let Some(share) = path
-        .strip_prefix(SEPARATORS)
-        .and_then(|rest| rest.strip_prefix(SEPARATORS))
+    if cfg!(windows)
+        && let Some(share) = path
+            .strip_prefix(SEPARATORS)
+            .and_then(|rest| rest.strip_prefix(SEPARATORS))
     {
         let mut parts = share.splitn(3, SEPARATORS);
         let server = parts.next().unwrap_or_default();
@@ -1137,7 +1139,10 @@ fn split_root(path: &str) -> Option<(String, &str)> {
         return Some((String::new(), rest));
     }
     let mut chars = path.chars();
-    if chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.next() == Some(':') {
+    if cfg!(windows)
+        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.next() == Some(':')
+    {
         return Some((path[..2].to_string(), &path[2..]));
     }
     None
@@ -1212,8 +1217,7 @@ mod tests {
     use super::*;
     use std::assert_matches;
 
-    // A path folds as the OS reads `base/path`: either separator, and a root
-    // (POSIX, a Windows drive or share) that no `..` climbs past.
+    // A path folds as the OS reads `base/path`, and no `..` climbs past a root.
     #[test]
     fn a_path_joins_and_folds_as_the_os_reads_it() {
         let cases = [
@@ -1223,6 +1227,30 @@ mod tests {
             ("/repo/app", "../b", "/repo/b"),
             ("/a", "../../x", "/x"),
             ("/repo", "/other/x", "/other/x"),
+        ];
+        for (base, path, folded) in cases {
+            assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
+        }
+        assert!(is_absolute("/x"));
+        assert!(!is_absolute("x/y"));
+    }
+
+    // Elsewhere `\` and `:` are bytes of a name, as the host reads them.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_backslash_and_a_drive_are_names_off_windows() {
+        assert_eq!(join_path("x", r"..\b"), r"x/..\b");
+        assert_eq!(join_path("x", "C:/../b"), "x/b");
+        for path in [r"\x", "C:/x", r"\\srv\share"] {
+            assert!(!is_absolute(path), "{path:?}");
+        }
+    }
+
+    // Windows reads `\` as a separator, and a drive or a share as a root.
+    #[cfg(windows)]
+    #[test]
+    fn a_windows_path_joins_and_folds_as_windows_reads_it() {
+        let cases = [
             (r"C:\repo\app", "../b", "C:/repo/b"),
             ("C:/a", "../../x", "C:/x"),
             (r"C:\repo", r"D:\x\..\y", "D:/y"),
@@ -1232,10 +1260,9 @@ mod tests {
         for (base, path, folded) in cases {
             assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
         }
-        for path in ["/x", r"\x", "C:/x", r"C:\x", r"\\srv\share"] {
+        for path in [r"\x", r"C:\x", r"\\srv\share"] {
             assert!(is_absolute(path), "{path:?}");
         }
-        assert!(!is_absolute("x/y"));
     }
 
     #[test]

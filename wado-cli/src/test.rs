@@ -16,7 +16,7 @@ use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_host::options::OptLevel;
-use wado_lsp::host::discovery::{Disk, absolute, absolute_existing};
+use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
 use wado_path_pattern::PathPattern;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
@@ -1039,7 +1039,7 @@ async fn compile_artifact(
     // A file with no test runs nothing, so its component would be discarded.
     // `O0` removes only dead items, so the level costs no diagnostic. The read is
     // observed, so an edit before the compile's own read is caught as one.
-    let untested = std::fs::read_to_string(&path).is_ok_and(|source| {
+    let untested = Disk.read(Path::new(&path)).is_ok_and(|source| {
         scope.observe(Path::new(&path), None, source.as_bytes());
         !wado_compiler::parse(&source)
             .ast

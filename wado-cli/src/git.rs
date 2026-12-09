@@ -395,7 +395,8 @@ fn check_out_package_submodules(
 /// folded as text, or `None` when that is out of the worktree. Each submodule
 /// the folded path enters is checked out before the next component, since until
 /// then nothing inside it exists. A path that a symlink takes out of the
-/// worktree is out of it too: what is read there is outside the repository.
+/// worktree is out of it too: what is read there is outside the repository,
+/// and no git command runs there.
 fn check_out_submodules_under(
     worktree: &Path,
     path: &Path,
@@ -407,10 +408,10 @@ fn check_out_submodules_under(
     let mut dir = worktree.to_path_buf();
     for component in inside.components() {
         dir.push(component);
+        if !lands_inside(worktree, &dir) {
+            return Ok(None);
+        }
         check_out_if_submodule(&dir)?;
-    }
-    if !lands_inside(worktree, &folded) {
-        return Ok(None);
     }
     if folded.is_dir() {
         submodule_update(&folded, &["--recursive", "--", "."])?;
@@ -831,10 +832,18 @@ mod tests {
         std::os::unix::fs::symlink(&outside, worktree.join("out")).unwrap();
         std::os::unix::fs::symlink(worktree.join("b"), worktree.join("in")).unwrap();
         commit_all(&worktree, "tree");
+        // A repository outside, holding a submodule nothing has checked out:
+        // no git command reaches it through the link.
+        init_repo(&outside);
+        let sha = commit_all(&outside, "outside");
+        fs::create_dir(outside.join("sub")).unwrap();
+        let gitlink = format!("160000,{sha},sub");
+        run_git(Some(&outside), &["update-index", "--add", "--cacheinfo", &gitlink]).unwrap();
         let reached = |path: &str| check_out_submodules_under(&worktree, &worktree.join(path));
         assert_eq!(reached("a/../b").unwrap(), Some(worktree.join("b")));
         assert_eq!(reached("in").unwrap(), Some(worktree.join("in")));
         assert_eq!(reached("out").unwrap(), None);
+        assert_eq!(reached("out/sub").unwrap(), None);
         assert_eq!(reached("../outside").unwrap(), None);
     }
 
