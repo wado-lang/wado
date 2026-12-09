@@ -90,3 +90,7 @@ writes to the lock.
   redirect that reaches it directly holds it to no rule.
 - A Wasm asset carries no header, so generated code may import one outside its
   output by a relative path.
+- A source dependency that only generated code imports contributes no
+  `with { generator }` clause of its own hand-written modules, so the compile
+  reaching that clause fails with `KILN_NO_GENERATED_MODULE`. A hand-written
+  import of the same dependency makes the build succeed.
