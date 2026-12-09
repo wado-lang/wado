@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796777908843,
+  "lastUpdate": 1796779027559,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89465,6 +89465,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/56bec3bb37750f2c0c488f0c2d7f8a89d9f31ad4"
         },
         "date": 1796777907786,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3500,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7733,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 27543,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2dbf79444e72e627a28fc472662e81cd8d0aff15",
+          "message": "Merge pull request #2951 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): prove decode for every format, and decompress for raw DEFLATE",
+          "timestamp": "2026-12-09T09:54:22+09:00",
+          "tree_id": "8f4f85afaa920d75a5376e7f414fec02632dff9d",
+          "url": "https://github.com/wado-lang/wado/commit/2dbf79444e72e627a28fc472662e81cd8d0aff15"
+        },
+        "date": 1796779026721,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
