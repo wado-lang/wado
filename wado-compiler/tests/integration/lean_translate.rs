@@ -272,6 +272,45 @@ pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &p; let v = r.x; p.x = 2; 
 }
 
 #[test]
+fn a_value_copied_beside_a_reference_is_not_held_by_it() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P, n: i32 }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let q = P { x: 5 };
+    let h = H { r: &q, n: p.x };
+    p.x = 2;
+    return h.r.x + h.n;
+}
+"#;
+    translate(source, &["run"]).unwrap();
+}
+
+#[test]
+fn a_reference_returned_through_a_struct_passed_by_value_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+fn own(p: P) -> &P { return &p; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; let r = own(p); p.x = 2; return r.x; }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`r`"), "{error}");
+}
+
+#[test]
+fn a_struct_lent_and_passed_by_value_to_one_call_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+fn own(p: P) -> &P { return &p; }
+fn lend(a: &mut P, b: &P) -> i32 { a.x = 9; return b.x; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; return lend(&mut p, own(p)); }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("lends `p`"), "{error}");
+}
+
+#[test]
 fn a_copy_of_a_reference_read_after_its_place_is_written_is_refused() {
     let source = r#"
 struct P { x: i32 }
