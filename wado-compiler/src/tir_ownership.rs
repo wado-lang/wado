@@ -368,11 +368,17 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             // Only reify builds an unlabeled block in value position, around
             // an operand whose own operands it binds first; a kept borrow
             // reaches those through the reads of their locals.
+            // Drop elaboration spills the block, not its tail, so a kept
+            // borrow of a temporary the block yields marks the block too.
             TirExprKind::Block(block) => {
                 if let Some(TirStmtKind::Expr(value)) =
                     block.stmts.last_mut().map(|tail| &mut tail.kind)
                 {
+                    let yields_temporary = place && !is_place(value);
                     self.extend(value, place);
+                    if yields_temporary {
+                        expr.mark(|marks| marks.extended = true);
+                    }
                 }
             }
             TirExprKind::LabeledBlock { block, .. } if folded_literal => {

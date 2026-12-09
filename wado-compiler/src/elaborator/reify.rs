@@ -99,7 +99,7 @@ use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
     field_access, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
-    not_expr, ord_bool_from_cmp, rt_call,
+    not_expr, ord_bool_from_cmp, ref_expr, rt_call,
 };
 use crate::tir::{
     EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
@@ -4559,14 +4559,20 @@ impl<'a> Reify<'a> {
     }
 
     /// Reify the for-loop's optional `update` expression, a statement of its
-    /// own. Mirrors `Elaborator::resolve_for_update`.
+    /// own. Mirrors `Elaborator::resolve_for_update`. The update borrows what
+    /// it evaluates to, so an affine value it reads is reified as that borrow.
     fn reify_for_update(
         &mut self,
         update: Option<&ast::Expr>,
         ctx: &mut FunctionContext,
     ) -> Option<TirStmt> {
         update.map(|u| {
-            let tir = self.reify_expr(u, ctx, None);
+            let mut tir = self.reify_expr(u, ctx, None);
+            if self.tysys.carries_affine(tir.type_id) {
+                let (span, type_id) = (tir.span, tir.type_id);
+                let ref_type = self.tysys.type_table.borrow_mut().make_ref(type_id);
+                tir = ref_expr(tir, ref_type, span);
+            }
             TirStmt::new(TirStmtKind::Expr(tir), u.span()).of_source(SourceStmt::Plain)
         })
     }

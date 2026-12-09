@@ -1097,7 +1097,8 @@ The steps, in order:
     a by-value argument or receiver, a literal's field or element, a spread
     base, a `return`, a `?`'s operand, a scrutinee, a `for`'s iterable, and a
     block's value or a `break`'s where the block stands in such a position.
-    Any other position borrows: an operator's operand, a condition, a guard, a
+    Any other position borrows: an operator's operand, a condition, a C-style
+    `for`'s update, a guard, a
     subscript, a template hole, a `matches` operand, and the operand of a `&`
     or a `&mut`, even where reify reads through the reference and leaves it
     out.

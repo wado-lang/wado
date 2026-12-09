@@ -1,0 +1,23 @@
+// A C-style `for`'s update is evaluated for its effect and borrows what it
+// reads, so an affine local it names stays usable.
+
+global mut DROPPED: List<i32> = [];
+
+affine struct Tok {
+    n: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {
+        DROPPED.push(self.n);
+    }
+}
+
+test {
+    let t = Tok { n: 5 };
+    for let mut i = 0; i < 2; t {
+        i += 1;
+    }
+    assert DROPPED.is_empty();
+    assert t.n == 5;
+}
