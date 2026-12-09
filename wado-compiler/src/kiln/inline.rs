@@ -187,9 +187,7 @@ where
                         }
                         continue;
                     }
-                    if let Some(prior) =
-                        disagreeing(by_tuple.values(), &invocation, primary_from)
-                    {
+                    if let Some(prior) = disagreeing(by_tuple.values(), &invocation, primary_from) {
                         diagnostics.push(use_error(
                             module_path,
                             use_decl,
