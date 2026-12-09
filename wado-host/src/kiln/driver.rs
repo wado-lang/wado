@@ -1038,14 +1038,15 @@ impl Harvested {
 ///
 /// `entry_identity` must be byte-identical to the name the compile that follows
 /// gives its entry, since that is what the loader interns the redirect under.
-/// `entry_key` spells the entry from the package root, so an invocation keeps
-/// one identity whether the entry is compiled on its own behalf or as a
-/// generator.
+/// `entry_key` spells the entry from the package root `manifest_root`, so an
+/// invocation keeps one identity whether the entry is compiled on its own
+/// behalf or as a generator.
 pub async fn harvest_invocations(
     entry_file: &Path,
     entry_source: &str,
     entry_identity: &str,
     entry_key: &str,
+    manifest_root: &Path,
     settled: &mut IndexSet<String>,
     dependencies: &DependencyIndex,
     host: &impl CompilerHost,
@@ -1092,7 +1093,7 @@ pub async fn harvest_invocations(
     // A clause resolves its generator through its own package's manifest, so
     // clauses sharing a package root merge only once each has resolved
     // ([`merge_across_packages`]).
-    let manifest_dir = std::path::absolute(Path::new(".").join(&entry_dir))
+    let manifest_dir = std::path::absolute(Path::new(".").join(manifest_root))
         .expect("a path under `.` is not empty");
     let (invocations, diagnostics) = harvest.collect_invocations(
         host,

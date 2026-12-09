@@ -1635,6 +1635,7 @@ async fn collect_inline_invocations_for_entry_with_identities(
         &entry_source,
         &entry_identity,
         &entry_key,
+        manifest_root,
         settled,
         dependencies,
         host,
