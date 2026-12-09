@@ -195,7 +195,10 @@ where
         VecDeque::from([(entry_key.to_string(), entry.clone(), Some(entry_ast))]);
     // Each source package the build depends on, at any depth, and each file one
     // exports, is in the graph whether hand-written code imports it or only
-    // generated code does, which no walk reads.
+    // generated code does, which no walk reads. They are walked once what the
+    // entry imports is, and a module first reached from them gives only the
+    // remote files it reads: a clause in it is the build's only once an
+    // import reaches it.
     let libs: IndexSet<&String> = dependencies
         .resolved
         .values()
@@ -210,24 +213,26 @@ where
             }
         }
     }
-    for child in seeds {
-        let child_key = key_of(entry_key, decl_file_of(&child));
-        reach(
-            &child,
-            &child_key,
-            &interner,
-            &mut packages,
-            &mut identities,
-        );
-        queue.push_back((child_key, child, None));
-    }
+    let mut seeds = Some(seeds);
+    let mut seeded_only = IndexSet::<String>::default();
     let mut unpinned = VecDeque::new();
-    while let Some((key, source, ast)) = next_in_pin_order(
-        &mut queue,
-        &mut unpinned,
-        |(_, s, _)| matches!(s, ModuleSource::Remote { url, .. } if !pins.contains_key(url.as_str())),
-    ) {
-        if modules.contains_key(&key) || settled.contains(&key) {
+    loop {
+        let Some((key, source, ast)) = next_in_pin_order(
+            &mut queue,
+            &mut unpinned,
+            |(_, s, _)| matches!(s, ModuleSource::Remote { url, .. } if !pins.contains_key(url.as_str())),
+        ) else {
+            let Some(seeds) = seeds.take() else {
+                break;
+            };
+            for child in seeds {
+                let child_key = key_of(entry_key, decl_file_of(&child));
+                queue.push_back((child_key, child, None));
+            }
+            continue;
+        };
+        let seeding = seeds.is_none();
+        if modules.contains_key(&key) || settled.contains(&key) || seeded_only.contains(&key) {
             continue;
         }
         let ast = if let Some(ast) = ast {
@@ -246,7 +251,8 @@ where
 
         let site = PackageUseSite::of(&source, &interner);
         for use_decl in wado_source_imports(&ast) {
-            if let Some(site) = &site
+            if !seeding
+                && let Some(site) = &site
                 && may_name_inline_source(use_decl)
             {
                 package_uses.push(PackageUse {
@@ -309,8 +315,12 @@ where
         for (url, pin) in remote_files_of(&source, &ast) {
             remote_files.entry(url).or_insert(pin);
         }
-        sources.insert(key.clone(), source);
-        modules.insert(key, ast);
+        if seeding {
+            seeded_only.insert(key);
+        } else {
+            sources.insert(key.clone(), source);
+            modules.insert(key, ast);
+        }
     }
 
     Harvest {
