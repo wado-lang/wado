@@ -600,6 +600,57 @@ fn an_update_fails_where_its_walk_cannot_read_a_module() {
     }
 }
 
+/// A remote module that is not UTF-8 was read, so no failed read reports it:
+/// the walk does.
+#[test]
+fn an_update_fails_on_a_remote_module_that_is_not_utf_8() {
+    let server = Server::start();
+    server.serve("util.wado", b"pub fn exclaim() {}\n\xff\n");
+    let project = tempfile::tempdir().unwrap();
+    write_package(project.path(), &main_using(&server.url("util.wado"), ""));
+    wado(project.path(), tempfile::tempdir().unwrap().path())
+        .arg("update")
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("util.wado"));
+}
+
+/// The loader reads an asset under the pin any `use` of it writes, so the walk
+/// preloads it under that pin too, and an offline update finds it cached.
+#[test]
+fn an_asset_one_use_pins_is_preloaded_under_that_pin() {
+    const SEVEN: &str = "(module (func (export \"seven\") (result i32) i32.const 7))";
+    let server = Server::start();
+    server.serve("seven.wat", SEVEN.as_bytes());
+    let url = server.url("seven.wat");
+    let pinned = format!(
+        "use {{ seven }} from \"{url}\" with {{ type: \"wat\", integrity: \"{}\" }};\n",
+        Integrity::of(SEVEN.as_bytes())
+    );
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(
+        project.path(),
+        &format!("{pinned}\nexport fn run() {{ seven(); }}\n"),
+    );
+    wado(project.path(), wado_root.path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success();
+
+    write_package(
+        project.path(),
+        &format!(
+            "use {{ seven as again }} from \"{url}\" with {{ type: \"wat\" }};\n{pinned}\n\
+             export fn run() {{ seven(); again(); }}\n"
+        ),
+    );
+    wado(project.path(), wado_root.path())
+        .args(["update", "--offline"])
+        .assert()
+        .success();
+}
+
 /// `wado update` resolves the graph and compiles nothing, so a type error is
 /// the next build's to report, and what the walk reaches is pinned all the same.
 #[test]

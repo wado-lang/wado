@@ -39,8 +39,9 @@ use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
     DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation,
     InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
-    collect_inline_invocations, content_hash, file_hash, generator_identity, harvest_module_graph,
-    has_generated_marker, hex_digest, located_apart_message, parse_header, validate_options,
+    Unloaded, collect_inline_invocations, content_hash, file_hash, generator_identity,
+    harvest_module_graph, has_generated_marker, hex_digest, located_apart_message, parse_header,
+    validate_options,
 };
 use wado_compiler::path::normalize;
 use wado_compiler::remote::{Integrity, is_remote};
@@ -1076,10 +1077,15 @@ pub async fn harvest_invocations(
         host,
         async |identity, pin| {
             if is_remote(identity) {
-                let bytes = host.load_remote(identity, None, pin).await.ok()?;
-                return String::from_utf8(bytes).ok();
+                let bytes = host
+                    .load_remote(identity, None, pin)
+                    .await
+                    .map_err(|_| Unloaded::Reported)?;
+                return String::from_utf8(bytes)
+                    .map_err(|_| Unloaded::Unread(format!("'{identity}' is not valid UTF-8")));
             }
-            std::fs::read_to_string(entry_dir.join(identity)).ok()
+            std::fs::read_to_string(entry_dir.join(identity))
+                .map_err(|e| Unloaded::Unread(format!("cannot read '{identity}': {e}")))
         },
     )
     .await;

@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use wado_compiler::ast::{AstIdSpace, Item, Module};
 use wado_compiler::kiln::metadata::{METADATA_VERSION, Metadata, metadata_filename};
 use wado_compiler::kiln::{
-    InvocationIndex, InvocationPath, collect_inline_invocations, harvest_module_graph,
+    InvocationIndex, InvocationPath, Unloaded, collect_inline_invocations, harvest_module_graph,
     remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
@@ -53,8 +53,12 @@ pub async fn prepare_invocations<H: CompilerHost>(
         &host.dependency_index(),
         host,
         async |identity, pin| {
-            let bytes = host.load_file(identity, None, pin).await.ok()?;
-            String::from_utf8(bytes).ok()
+            let bytes = host
+                .load_file(identity, None, pin)
+                .await
+                .map_err(|_| Unloaded::Reported)?;
+            String::from_utf8(bytes)
+                .map_err(|_| Unloaded::Unread(format!("'{identity}' is not valid UTF-8")))
         },
     )
     .await;
