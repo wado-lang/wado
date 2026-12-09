@@ -193,6 +193,23 @@ where
     let mut pins = IndexMap::<String, Integrity>::default();
     let mut queue: VecDeque<(String, ModuleSource, Option<Module>)> =
         VecDeque::from([(entry_key.to_string(), entry.clone(), Some(entry_ast))]);
+    // A declared dependency is in the graph whether hand-written code imports
+    // it or only generated code does, which no walk reads.
+    for name in dependencies.resolved.keys() {
+        let child = resolve_import_with_entry(&mut interner, &entry, name, Some(&entry));
+        let ModuleSource::Dependency { ref path, .. } = child else {
+            unreachable!("a resolved dependency name resolves to its package");
+        };
+        let child_key = key_of(entry_key, path);
+        reach(
+            &child,
+            &child_key,
+            &interner,
+            &mut packages,
+            &mut identities,
+        );
+        queue.push_back((child_key, child, None));
+    }
     let mut unpinned = VecDeque::new();
     while let Some((key, source, ast)) = next_in_pin_order(
         &mut queue,
@@ -269,12 +286,13 @@ where
                 // is not Wado source this walk reads.
                 _ => continue,
             };
-            // A relative path into another package's tree places the module there.
-            if !child.is_entry_package() {
-                let manifest = interner.dependency_manifest(&child);
-                packages.insert(child_key.clone(), manifest.map(|m| m.path.clone()));
-            }
-            identities.insert(child_key.clone(), decl_file_of(&child).to_string());
+            reach(
+                &child,
+                &child_key,
+                &interner,
+                &mut packages,
+                &mut identities,
+            );
             queue.push_back((child_key, child, None));
         }
         for (url, pin) in remote_files_of(&source, &ast) {
@@ -293,6 +311,23 @@ where
         sources,
         interner,
     }
+}
+
+/// Record `child`, keyed `child_key`, as reached: under the identity the loader
+/// gives it, and in the package a relative path into another package's tree
+/// places it.
+fn reach(
+    child: &ModuleSource,
+    child_key: &str,
+    interner: &ModuleSourceInterner,
+    packages: &mut IndexMap<String, Option<String>>,
+    identities: &mut IndexMap<String, String>,
+) {
+    if !child.is_entry_package() {
+        let manifest = interner.dependency_manifest(child);
+        packages.insert(child_key.to_string(), manifest.map(|m| m.path.clone()));
+    }
+    identities.insert(child_key.to_string(), decl_file_of(child).to_string());
 }
 
 /// The remote files `module`, reached as `source`, reads besides a module, as

@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use predicates::prelude::*;
 use wado_compiler::remote::Integrity;
 
-use crate::common::{wado_in, write_app, write_package as write_named_package};
+use crate::common::{wado_in, write_app, write_library, write_package as write_named_package};
 
 /// One request the server answered: its path, its `Range` header, and, once
 /// the answer is written or the client hung up, whether all of it went out.
@@ -1200,6 +1200,62 @@ export fn generate(req: Request) -> Result<Response, Error> {{
     )
     .unwrap();
     project
+}
+
+/// A declared dependency belongs to the graph whether or not hand-written code
+/// imports it, so what it reads is pinned before anything compiles, though
+/// only generated code imports it.
+#[test]
+fn a_dependency_only_generated_code_imports_is_pinned_before_the_compile() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("util"),
+        "util",
+        &format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    );
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"acme:util\" = { path = \"../util\" }\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"./input.txt\" with { generator: { module: \"./gen.wado\" } };\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+    std::fs::write(project.join("src/input.txt"), "").unwrap();
+    std::fs::write(
+        project.join("src/gen.wado"),
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "out.wado",
+            content: `${req.origin().header()}use { exclaim } from "acme:util";
+pub fn hello() -> String { return exclaim("generated"); }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+    )
+    .unwrap();
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("generated!\n");
+    let lock = std::fs::read_to_string(project.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
 }
 
 /// A pinned remote module is as deterministic as a local one, so a generator
