@@ -74,6 +74,9 @@ the RFCs are the standard instead:
 - `Translated/WideIntPatterns.lean` is `harness/wide_int_patterns.wado`,
   translated the same way: its tests match `i128` and `u128` values against
   literal patterns that need both 64-bit halves.
+- `Translated/LoopNest.lean` is `harness/loop_nest.wado`, translated the same
+  way: its test runs thirty nested loops, deeper than Lean elaborates within
+  its default recursion depth.
 - `TranslatedDeflate.lean` runs `core:zlib`'s whole compressor and
   decompressor, as `wado lean` translates `harness/zlib_entry.wado` into
   `Translated/Deflate.lean`. What `deflate` writes at each level, `inflate`
@@ -174,8 +177,8 @@ name, to `wado-compiler/src/lean_reserved_words.txt`. It then empties
 into it the functions of `harness/loops.wado`, `harness/traps.wado`,
 `harness/globals.wado` and `harness/cells.wado`, and `inflate`, `decode_list`,
 `deflate`, `combine_adler32` and `combine_crc32` of `harness/zlib_entry.wado`,
-and the tests of `harness/match_writes.wado` and
-`harness/wide_int_patterns.wado`. Every `core:zlib` proof reads the translation
+and the tests of `harness/match_writes.wado`,
+`harness/wide_int_patterns.wado` and `harness/loop_nest.wado`. Every `core:zlib` proof reads the translation
 of `harness/zlib_entry.wado`, `Translated/Deflate.lean`. Last,
 it builds every file `lakefile.toml` lists in the `Translated` library:
 `TranslatedLoops.lean`, `TranslatedTraps.lean`, `TranslatedGlobals.lean`,
