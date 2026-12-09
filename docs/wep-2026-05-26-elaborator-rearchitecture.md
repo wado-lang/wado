@@ -1083,7 +1083,44 @@ The steps, in order:
   dereference, a borrow) and the order each sugar evaluates its operands in.
   It is the first to read a trait's copy, which declares only the method's own
   type parameters, not the trait's or its `Self`, and shares its `DefId` with
-  each impl's replay. The step settles both before the check reads it.
+  each impl's replay. The step settles both before the check reads it. The
+  guarantee: what a body moves, and which temporaries a `let` keeps, is
+  decided once, over the TIR reify emits, and drop elaboration, the move check
+  and `assert` read those marks and decide nothing of their own. It rests on
+  these:
+  - A place is a local, a closure's capture, a global, or a field path into
+    one, a tuple's constant subscript being its field. Nothing else is: a
+    dereference and an element read storage another owner keeps, a cast and a
+    spread move where their result moves, and a call's result or a literal is
+    a temporary.
+  - A position takes its operand where the value lands in an owner: a `let`,
+    a by-value argument or receiver, a literal's field or element, a spread
+    base, a `return`, a `?`'s operand, a scrutinee, a `for`'s iterable, and a
+    block's value or a `break`'s where the block stands in such a position.
+    Any other position borrows: an operator's operand, a condition, a C-style
+    `for`'s update, a guard, a
+    subscript, a template hole, a `matches` operand, and the operand of a `&`
+    or a `&mut`, even where reify reads through the reference and leaves it
+    out.
+  - A taking position reborrows a `&mut` rather than taking it, so the
+    original stays usable, except where no type is stated: a `let` that binds
+    one name and states none, an expression statement, a `task return`, a
+    destructuring assignment's value, a `?`'s operand, a spread base, a
+    handler, a tuple `for`'s element, a tuple comprehension's operand and
+    body, a closure's body, and a global's initializer. A `for` that walks its
+    iterable in place borrows it.
+  - A field read takes the aggregate only where it takes an affine field; any
+    other field read copies the field out and borrows the aggregate.
+  - A binding reify makes of an operand is taken as its reads take it: where
+    any read takes it, and borrowed where every read borrows. Its value is
+    decided after its reads, the last binding first, as a later operand may
+    read an earlier one.
+  - A `let` keeps borrowed the operand of a borrow in its initializer, reached
+    through a literal's elements, a cast and a widening, and what a field read or a
+    dereference of such an operand reads from. Each of those that is no place
+    is a temporary that drops as the `let`'s scope ends.
+  - A parameter default is a position of the parameter's type, and no `let`
+    keeps what it borrows.
 - [ ] Port the scoped-place check to TIR.
 - [ ] Port the effect and purity checks to TIR.
 - [ ] Decide closure captures from the walk's record, and delete
