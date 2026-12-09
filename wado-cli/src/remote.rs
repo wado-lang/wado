@@ -266,6 +266,7 @@ fn reason(error: &reqwest::Error) -> String {
 /// Whether a read may record a pin the lock does not hold yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Recording {
+    /// A read finding no pin records the one it computes.
     Open,
     /// The build pinned all it reads before compiling, so a read finding no pin
     /// names a file its walk missed.

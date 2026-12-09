@@ -1252,6 +1252,69 @@ pub fn hello() -> String { return exclaim("generated"); }`,
     );
 }
 
+/// A dependency's own declared dependency belongs to the graph as the build's
+/// do, so one only the dependency's generated code imports is pinned too.
+#[test]
+fn a_transitive_dependency_only_generated_code_imports_is_pinned_before_the_compile() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("util"),
+        "util",
+        &format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    );
+    let lib = root.path().join("lib");
+    write_named_package(
+        &lib,
+        "lib",
+        "lib = \"src/lib.wado\"\n\n[dependencies]\n\"acme:util\" = { path = \"../util\" }\n",
+        "lib.wado",
+        "pub use { hello } from \"./input.txt\" with { generator: { module: \"./gen.wado\" } };\n",
+    );
+    std::fs::write(lib.join("src/input.txt"), "").unwrap();
+    std::fs::write(
+        lib.join("src/gen.wado"),
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "out.wado",
+            content: `${req.origin().header()}use { exclaim } from "acme:util";
+pub fn hello() -> String { return exclaim("generated"); }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+    )
+    .unwrap();
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"acme:lib\" = { path = \"../lib\" }\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"acme:lib\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("generated!\n");
+    let lock = std::fs::read_to_string(project.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
+}
+
 /// A pinned remote module is as deterministic as a local one, so a generator
 /// imports it as any module does.
 #[test]
