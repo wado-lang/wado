@@ -12,7 +12,7 @@ use crate::ast::{
 use crate::compiler_host::Diagnostic;
 use crate::hashmap::IndexMap;
 use crate::module_path::{is_package_namespace, resolve_module_path, split_exported_file};
-use crate::path::{is_cwd_relative, relative_path};
+use crate::path::{is_cwd_relative, normalize, relative_path};
 use crate::remote::{Integrity, is_remote, pin_of, url_fault};
 
 use super::cache::{encode_written_options, hex_digest};
@@ -153,9 +153,10 @@ pub fn collect_inline_invocations<'a, I>(
 where
     I: IntoIterator<Item = (&'a str, &'a Module)>,
 {
-    // Hashed into the synthetic id, so `./dep` and `dep` must be one spelling.
-    let package_root = InvocationPath::normalize(package_root);
-    let package_root = package_root.as_str();
+    assert!(
+        package_root.is_empty() || package_root == normalize(package_root),
+        "the package root is hashed into the synthetic id, so it must be normalized",
+    );
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     let mut by_tuple: IndexMap<String, Invocation> = IndexMap::default();
     // `from` path → the identity key it resolved to, and the module that

@@ -132,7 +132,7 @@ impl Harvest {
             let package_root = match package {
                 Some(Some(_)) => {
                     let (key, _) = modules[0];
-                    relative_path(manifest_root, &self.package_root(host, key))
+                    normalize(&relative_path(manifest_root, &self.package_root(host, key)))
                 }
                 Some(None) | None => String::new(),
             };
