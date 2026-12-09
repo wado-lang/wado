@@ -1467,6 +1467,30 @@ pub fn is_test_function(name: &str) -> bool {
     name.starts_with(TEST_PREFIX)
 }
 
+/// How a test block's run must end, as its name encodes it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TestExpectation {
+    Pass,
+    /// `#[expect_trap]`.
+    Trap,
+    /// `#[TODO]`: no outcome is required.
+    Todo,
+}
+
+/// What [`test_function_name`] encoded in `name`, or `None` where it built no
+/// such name.
+#[must_use]
+pub fn test_expectation(name: &str) -> Option<TestExpectation> {
+    let rest = name.strip_prefix(TEST_PREFIX)?;
+    Some(if rest.starts_with("_todo") {
+        TestExpectation::Todo
+    } else if rest.starts_with("_trap") {
+        TestExpectation::Trap
+    } else {
+        TestExpectation::Pass
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

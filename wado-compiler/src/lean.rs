@@ -31,7 +31,8 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{
-    FreeFunctionName, disambiguated_name, global_init_function, is_compiler_minted, minted_name,
+    FreeFunctionName, TestExpectation, disambiguated_name, global_init_function,
+    is_compiler_minted, minted_name, test_expectation,
 };
 use crate::optimize::sroa_variant_return::is_gc_ref;
 use crate::prelower_reach::function_key;
@@ -74,8 +75,11 @@ impl fmt::Display for LeanErrors {
 }
 
 /// `roots`, functions of the entry module, and every function and global they
-/// read, as one Lean file. A definition precedes its users.
-pub fn translate(flat: &FlatPackage, roots: &[String]) -> Result<String, LeanErrors> {
+/// read, as one Lean file. A definition precedes its users. Where `tests`,
+/// the entry module's test blocks are roots too, each with a `#guard` that it
+/// ends as the block requires; a `#[TODO]` one requires nothing, so it is left
+/// out.
+pub fn translate(flat: &FlatPackage, roots: &[String], tests: bool) -> Result<String, LeanErrors> {
     let type_table = flat.type_table.borrow();
     let borrowed: Vec<std::cell::Ref<'_, TirFunction>> =
         flat.functions.iter().map(|f| f.borrow()).collect();
@@ -125,6 +129,18 @@ pub fn translate(flat: &FlatPackage, roots: &[String]) -> Result<String, LeanErr
         }
         tr.function(&key);
     }
+    let test_blocks: Vec<(&FreeFunctionName, &'static str)> = functions
+        .keys()
+        .filter(|key| tests && key.module_source == flat.entry_module_source)
+        .filter_map(|key| match test_expectation(&key.name)? {
+            TestExpectation::Pass => Some((key, "passes")),
+            TestExpectation::Trap => Some((key, "traps")),
+            TestExpectation::Todo => None,
+        })
+        .collect();
+    for (key, _) in &test_blocks {
+        tr.function(key);
+    }
     if !tr.refused.is_empty() {
         return Err(LeanErrors(tr.refused));
     }
@@ -146,7 +162,19 @@ pub fn translate(flat: &FlatPackage, roots: &[String]) -> Result<String, LeanErr
     for statement in &tr.initializers {
         writeln!(out, "  {statement}").unwrap();
     }
-    out.push_str("  return ()\n\nend Translated\n");
+    out.push_str("  return ()\n\n");
+    for (key, outcome) in &test_blocks {
+        writeln!(
+            out,
+            "#guard Wado.{outcome} (init *> {})",
+            tr.lean_name(key)
+        )
+        .unwrap();
+    }
+    if !test_blocks.is_empty() {
+        out.push('\n');
+    }
+    out.push_str("end Translated\n");
     Ok(out)
 }
 
