@@ -83,6 +83,60 @@ test "later" { assert false; }
     assert!(!lean.contains("$test_todo"), "{lean}");
 }
 
+const RENAME: &str = r#"
+pub struct Named { pub name: i32 }
+pub variant Element { Ref(Named), Wildcard }
+"#;
+
+#[test]
+fn a_write_through_a_binding_of_a_mut_scrutinee_reaches_the_scrutinee() {
+    let source = format!(
+        "{RENAME}
+pub fn rename(e: &mut Element) {{
+    match e {{
+        Ref(r) => {{ r.name = 2; }},
+        _::Wildcard => (),
+    }}
+}}
+"
+    );
+    let lean = translate(&source, &["rename"]).unwrap();
+    assert!(lean.contains("    e := «entry.wado/Element».Ref (r)\n"), "{lean}");
+}
+
+#[test]
+fn a_write_through_a_binding_beside_a_wildcard_is_refused() {
+    let source = r#"
+pub struct Named { pub name: i32 }
+pub variant Pair { Two([Named, i32]), Wildcard }
+pub fn rename(e: &mut Pair) {
+    match e {
+        Two([r, _]) => { r.name = 2; },
+        _::Wildcard => (),
+    }
+}
+"#;
+    let error = translate(source, &["rename"]).unwrap_err();
+    assert!(error.message.contains("binding"), "{error}");
+}
+
+#[test]
+fn a_write_through_a_binding_in_an_arm_that_returns_is_refused() {
+    let source = format!(
+        "{RENAME}
+pub fn rename(e: &mut Element) -> i32 {{
+    match e {{
+        Ref(r) => {{ r.name = 2; return 1; }},
+        _::Wildcard => (),
+    }}
+    return 0;
+}}
+"
+    );
+    let error = translate(&source, &["rename"]).unwrap_err();
+    assert!(error.message.contains("binding"), "{error}");
+}
+
 #[test]
 fn a_function_no_test_reaches_is_translated() {
     let lean = translate(
