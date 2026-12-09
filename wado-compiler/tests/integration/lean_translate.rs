@@ -130,6 +130,17 @@ pub fn rename(e: &mut Pair) {
 }
 
 #[test]
+fn a_range_pattern_over_a_128_bit_integer_is_refused() {
+    let source = r#"
+pub fn small(x: i128) -> bool {
+    return match x { 0..<10 => true, _ => false };
+}
+"#;
+    let error = translate(source, &["small"]).unwrap_err();
+    assert!(error.message.contains("128-bit"), "{error}");
+}
+
+#[test]
 fn a_write_through_a_binding_in_an_arm_that_returns_is_refused() {
     let source = format!(
         "{RENAME}

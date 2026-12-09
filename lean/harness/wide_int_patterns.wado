@@ -1,0 +1,33 @@
+//! Literal patterns over `i128` and `u128`, whose values need both 64-bit
+//! halves. `wado lean --tests` translates the tests, and
+//! `lake build Translated` runs their guards.
+
+fn sign(x: i128) -> i32 {
+    return match x {
+        -1 => -1,
+        -170141183460469231731687303715884105728 => -2,
+        18446744073709551616 => 2,
+        _ => 0,
+    };
+}
+
+fn top(u: u128) -> i32 {
+    return match u {
+        340282366920938463463374607431768211455 => 2,
+        18446744073709551615 => 1,
+        _ => 0,
+    };
+}
+
+test "an i128 pattern compares both halves, the high one signed" {
+    assert sign(-1) == -1;
+    assert sign(-170141183460469231731687303715884105728) == -2;
+    assert sign(18446744073709551616) == 2;
+    assert sign(18446744073709551615) == 0;
+}
+
+test "a u128 pattern compares both halves" {
+    assert top(340282366920938463463374607431768211455) == 2;
+    assert top(18446744073709551615) == 1;
+    assert top(18446744073709551616) == 0;
+}
