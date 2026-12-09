@@ -193,10 +193,23 @@ where
     let mut pins = IndexMap::<String, Integrity>::default();
     let mut queue: VecDeque<(String, ModuleSource, Option<Module>)> =
         VecDeque::from([(entry_key.to_string(), entry.clone(), Some(entry_ast))]);
-    // A declared dependency is in the graph whether hand-written code imports
-    // it or only generated code does, which no walk reads.
-    for name in dependencies.resolved.keys() {
-        let child = resolve_import_with_entry(&mut interner, &entry, name, Some(&entry));
+    // A declared dependency, and each file it exports, is in the graph whether
+    // hand-written code imports it or only generated code does, which no walk
+    // reads.
+    let seeds: Vec<String> = dependencies
+        .resolved
+        .iter()
+        .flat_map(|(name, lib)| {
+            let exported = dependencies
+                .packages
+                .get(lib)
+                .into_iter()
+                .flat_map(|own| own.exports.keys());
+            std::iter::once(name.clone()).chain(exported.map(move |file| format!("{name}/{file}")))
+        })
+        .collect();
+    for seed in &seeds {
+        let child = resolve_import_with_entry(&mut interner, &entry, seed, Some(&entry));
         let ModuleSource::Dependency { ref path, .. } = child else {
             unreachable!("a resolved dependency name resolves to its package");
         };

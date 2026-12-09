@@ -1196,27 +1196,75 @@ export fn generate(req: Request) -> Result<Response, Error> {{
     project
 }
 
-/// `src/gen.wado`, a generator whose output imports `acme:util`, and the
-/// `src/input.txt` a clause runs it on.
-fn write_util_importing_generator(src: &Path) {
+/// `src/gen.wado`, a generator whose output imports `exclaim` from `module`,
+/// and the `src/input.txt` a clause runs it on.
+fn write_util_importing_generator(src: &Path, module: &str) {
     std::fs::write(src.join("input.txt"), "").unwrap();
     std::fs::write(
         src.join("gen.wado"),
-        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+        format!(
+            r#"use {{ Request, Response, OutputFile, Error }} from "core:kiln";
 
-export fn generate(req: Request) -> Result<Response, Error> {
-    return Result::Ok(Response {
-        files: [OutputFile {
+export fn generate(req: Request) -> Result<Response, Error> {{
+    return Result::Ok(Response {{
+        files: [OutputFile {{
             path: "out.wado",
-            content: `${req.origin().header()}use { exclaim } from "acme:util";
-pub fn hello() -> String { return exclaim("generated"); }`,
+            content: `${{req.origin().header()}}use {{ exclaim }} from "{module}";
+pub fn hello() -> String {{ return exclaim("generated"); }}`,
             is_entry: true,
-        }],
-    });
-}
-"#,
+        }}],
+    }});
+}}
+"#
+        ),
     )
     .unwrap();
+}
+
+/// A dependency's exported file is in the graph as its entry is, so one only
+/// generated code imports is pinned before the compile.
+#[test]
+fn an_exported_file_only_generated_code_imports_is_pinned_before_the_compile() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    let util = root.path().join("util");
+    write_named_package(
+        &util,
+        "util",
+        "lib = \"src/lib.wado\"\nexports = [\"src/extra.wado\"]\n",
+        "lib.wado",
+        "",
+    );
+    std::fs::write(
+        util.join("src/extra.wado"),
+        format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    )
+    .unwrap();
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"acme:util\" = { path = \"../util\" }\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"./input.txt\" with { generator: { module: \"./gen.wado\" } };\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+    write_util_importing_generator(&project.join("src"), "acme:util/src/extra.wado");
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("generated!\n");
+    let lock = std::fs::read_to_string(project.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
 }
 
 /// A declared dependency belongs to the graph whether or not hand-written code
@@ -1244,7 +1292,7 @@ fn a_dependency_only_generated_code_imports_is_pinned_before_the_compile() {
          use { hello } from \"./input.txt\" with { generator: { module: \"./gen.wado\" } };\n\n\
          export fn run() with Stdout {\n    println(hello());\n}\n",
     );
-    write_util_importing_generator(&project.join("src"));
+    write_util_importing_generator(&project.join("src"), "acme:util");
 
     wado(&project, tempfile::tempdir().unwrap().path())
         .args(["run", "src/main.wado"])
@@ -1281,7 +1329,7 @@ fn a_transitive_dependency_only_generated_code_imports_is_pinned_before_the_comp
         "lib.wado",
         "pub use { hello } from \"./input.txt\" with { generator: { module: \"./gen.wado\" } };\n",
     );
-    write_util_importing_generator(&lib.join("src"));
+    write_util_importing_generator(&lib.join("src"), "acme:util");
     let project = root.path().join("app");
     write_app(
         &project,

@@ -62,8 +62,8 @@ so a build records it as its generators run, which is still before it compiles.
 
 The walk reads every file the compile will: each module, each remote Wasm asset
 and each remote module's include. It starts from every declared source
-dependency as well as the entry, since generated code may import a dependency
-no hand-written code does. Once the walk and the generators have run, a remote
+dependency, and every file one exports, as well as the entry, since generated
+code may import one that no hand-written code does. Once the walk and the generators have run, a remote
 read that finds no pin is refused as a file the walk missed: the compile never
 writes to the lock.
 
