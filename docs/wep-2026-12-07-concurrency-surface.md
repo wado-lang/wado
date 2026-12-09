@@ -376,6 +376,44 @@ Each of these follows from that:
 - `{stream,future}.forward` and the parallel `thread.spawn-*` family wait for
   wasmtime, which refuses them today.
 
+### A set reports the tag a waitable joined with
+
+A set is `WaitableSet<K>`. Joining a waitable to it names a tag of type `K`,
+and every event the set reports for that waitable carries the tag beside the
+event as the host delivered it:
+
+```text
+enum Pipe { Out, Err }
+
+let mut set = WaitableSet::<Pipe>::new();
+set.join(&out_copy, Pipe::Out);
+set.join(&err_copy, Pipe::Err);
+let event = set.wait();
+match event.tag { _::Out => …, _::Err => … }
+```
+
+- `K` is any type that is not affine. A waitable stays joined across events,
+  so the set hands out its tag more than once.
+- A set has one `K`. Waiting on several kinds takes a variant for `K`.
+- The Component Model stores no tag, so the set keeps a table from handle to
+  `K`.
+
+The tag replaces matching an event's handle against the program's values. A
+handle is reused once its waitable drops, so a stale comparison would name the
+wrong value. A tag also carries what `core:process` and `core:linear` now wrap
+their members for: which pipe, and which stream's index.
+
+A fixed `i32`, as epoll's `data` is, was the alternative. It needs no type
+parameter, but leaves the program to turn the number back into a meaning,
+where a `match` over a `K` is checked for exhaustiveness.
+
+### A delivered event is remembered
+
+The Component Model delivers an event once. A waitable whose event a set took
+would block for good if it were then waited on alone, so the set records each
+event it takes, and a later wait on that waitable alone answers from the
+record. The record removes the hang and restricts nothing.
+
 ### Waiting demands what the base rules say
 
 What waiting demands follows from the base rules alone
