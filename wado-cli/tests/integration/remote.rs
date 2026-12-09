@@ -539,6 +539,40 @@ fn an_update_pins_what_a_module_reads_beside_its_imports() {
         .stdout("7?\n");
 }
 
+/// A remote module reading one file both as a pinned asset and as an include
+/// reads it twice: the include, pinned by nothing it writes, takes the lock's.
+#[test]
+fn a_file_read_as_a_pinned_asset_and_as_an_include_is_pinned_for_the_include() {
+    const SEVEN: &str = "(module (func (export \"seven\") (result i32) i32.const 7))";
+    let server = Server::start();
+    server.serve(
+        "note.wado",
+        format!(
+            "use {{ seven }} from \"./seven.wat\" with {{ type: \"wat\", integrity: \"{}\" }};\n\
+             pub fn note() -> String {{ return `${{seven()}}${{#include_str(\"./seven.wat\").len()}}`; }}\n",
+            Integrity::of(SEVEN.as_bytes())
+        )
+        .as_bytes(),
+    );
+    server.serve("seven.wat", SEVEN.as_bytes());
+    let project = tempfile::tempdir().unwrap();
+    write_package(
+        project.path(),
+        &format!(
+            "use {{ println, Stdout }} from \"core:cli\";\n\
+             use {{ note }} from \"{}\";\n\n\
+             export fn run() with Stdout {{\n    println(note());\n}}\n",
+            server.url("note.wado"),
+        ),
+    );
+
+    wado(project.path(), tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(format!("7{}\n", SEVEN.len()));
+}
+
 /// `wado update` resolves the graph and compiles nothing, so a type error is
 /// the next build's to report, and what the walk reaches is pinned all the same.
 #[test]

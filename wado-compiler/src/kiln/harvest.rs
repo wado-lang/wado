@@ -32,9 +32,11 @@ pub struct Harvest {
     /// Each `use` of a reached module that names a package and may write an
     /// inline source for it.
     pub package_uses: Vec<PackageUse>,
-    /// Each remote file a reached module reads besides a module, with the pin
-    /// its `use` writes: a Wasm asset, and a remote module's include.
-    pub remote_files: IndexMap<String, Option<Integrity>>,
+    /// Each read of a remote file a reached module makes besides a module, with
+    /// the pin its `use` writes: a Wasm asset, and a remote module's include.
+    /// One file read under two pins is two reads, since only a read with none
+    /// records the lock's.
+    pub remote_files: IndexSet<(String, Option<Integrity>)>,
     /// Module path → the module the loader resolves it as.
     sources: IndexMap<String, ModuleSource>,
     interner: ModuleSourceInterner,
@@ -176,7 +178,7 @@ where
     let mut identities = IndexMap::<String, String>::default();
     let mut packages = IndexMap::<String, Option<String>>::default();
     let mut package_uses = Vec::new();
-    let mut remote_files = IndexMap::<String, Option<Integrity>>::default();
+    let mut remote_files = IndexSet::<(String, Option<Integrity>)>::default();
 
     let mut interner = ModuleSourceInterner::new();
     interner.set_dependencies(dependencies.clone());
@@ -312,9 +314,7 @@ where
             );
             queue.push_back((child_key, child, None));
         }
-        for (url, pin) in remote_files_of(&source, &ast) {
-            remote_files.entry(url).or_insert(pin);
-        }
+        remote_files.extend(remote_files_of(&source, &ast));
         if seeding {
             seeded_only.insert(key);
         } else {
