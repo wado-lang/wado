@@ -122,7 +122,7 @@ The initializer of an entry's global is no more than the function's name, and
 an entry that starts a worker of its own reads that global. The rule that such
 an initializer runs nothing is what admits it.
 
-Three other shapes were set aside:
+Four other shapes were set aside:
 
 - One `export fn respond` per program, which every worker runs. A library
   that starts workers then takes the name from the program that uses it, and
@@ -137,6 +137,12 @@ Three other shapes were set aside:
   as Node's `worker_threads` does, adds no export, but each world's entry point
   differs (`wasi:http/service` has no `run`), and every program would begin by
   asking which instance it is.
+- An entry of any CM function type, exported as a function of its own and
+  called through the Canonical ABI instead of `core:cbor`. Each program would
+  then import and export an interface of its own, so no fixed WIT could
+  describe workers and only a host that links functions at run time could
+  offer them. `core:worker` and `core:message` aim at a standard interface.
+  Typed calls of this kind would be a separate module, beside these two.
 
 ### Results do not depend on the worker count
 
