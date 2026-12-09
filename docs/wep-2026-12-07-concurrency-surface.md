@@ -459,15 +459,10 @@ does not have.
 
 ## Open questions
 
-- Whether a set owns its members, or the program keeps them and the set only
-  watches.
-- How a program waits on values of different kinds at once.
 - Whether a promise-backed call is the same type as a Component Model call.
 - How an `async` operation is declared, and what its handler returns.
 - What each type is named, and whether one vocabulary covers calls and copies.
 - Whether the copy a handler answers and the copy a program starts are two
   types.
-- Whether a set reports anything beyond which member is ready, since no
-  program reads more.
 - Whether a value waited on as soon as it is started, a call or a chunk read,
   should be written as one step rather than two.
