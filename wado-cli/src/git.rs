@@ -7,15 +7,15 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
 use wado_host::sync::joined;
 use wado_lsp::host::discovery::{
-    Disk, PackageFiles, absolutize, keyed_lib_entry, resolve_member_manifest, slash_separated,
+    Disk, PackageFiles, absolute, absolutize, keyed_lib_entry, normalize_path,
+    resolve_member_manifest, slash_separated,
 };
-use wado_lsp::host::physical;
 use wado_manifest::{
     DependencySource, GitTagInfo, LockedPackage, MANIFEST_FILENAME, Manifest, ProviderError,
 };
@@ -312,7 +312,7 @@ pub fn path_manifest(
     path: &str,
 ) -> Result<Option<(String, Manifest)>, ProviderError> {
     let package = (!directory.is_empty()).then_some(directory);
-    let worktree = physical(&materialize_package(url, version, sha, package)?);
+    let worktree = absolute(&materialize_package(url, version, sha, package)?);
     let reached = worktree.join(directory).join(path);
     let real = {
         let checkout = Checkout::locate(url, version, sha)?;
@@ -362,7 +362,7 @@ fn check_out_package_submodules(
     worktree: &Path,
     directory: Option<&str>,
 ) -> Result<(), ProviderError> {
-    let worktree = physical(worktree);
+    let worktree = absolute(worktree);
     let mut pending = vec![worktree.join(directory.unwrap_or("").trim_matches('/'))];
     let mut visited: Vec<PathBuf> = Vec::new();
     while let Some(reached) = pending.pop() {
@@ -390,62 +390,39 @@ fn check_out_package_submodules(
     Ok(())
 }
 
-/// How many symlinks one path may pass through, as Linux bounds it (`ELOOP`).
-const MAX_SYMLINKS: usize = 40;
-
-/// Check out the submodules under `path` in `worktree`, returning where `path`
-/// really lies, or `None` when that is out of the worktree. `path` is resolved
-/// a component at a time, as the OS resolves it: a symlink's target takes its
-/// place and `..` leaves the directory reached so far. A submodule the path
-/// enters, its own or a symlink's, is checked out before the next component is
-/// resolved, since until then nothing inside it exists to resolve against.
+/// Check out the submodules under `path` in `worktree`, returning `path`
+/// folded as text, or `None` when that is out of the worktree. Each submodule
+/// the folded path enters is checked out before the next component, since until
+/// then nothing inside it exists. A path that a symlink takes out of the
+/// worktree is out of it too: what is read there is outside the repository.
 fn check_out_submodules_under(
     worktree: &Path,
     path: &Path,
 ) -> Result<Option<PathBuf>, ProviderError> {
-    let reversed = |p: &Path| -> Vec<PathBuf> {
-        p.components()
-            .rev()
-            .map(|c| PathBuf::from(c.as_os_str()))
-            .collect()
+    let folded = normalize_path(path);
+    let Ok(inside) = folded.strip_prefix(worktree) else {
+        return Ok(None);
     };
-    let mut rest = reversed(path);
-    let mut real = PathBuf::new();
-    let mut links = 0;
-    while let Some(next) = rest.pop() {
-        match next.components().next().expect("one component per entry") {
-            Component::Prefix(_) | Component::RootDir => real.push(&next),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                real.pop();
-            }
-            Component::Normal(name) => {
-                let step = real.join(name);
-                if let Ok(target) = fs::read_link(&step) {
-                    links += 1;
-                    if links > MAX_SYMLINKS {
-                        return Err(ProviderError::IoError {
-                            path: path.display().to_string(),
-                            message: format!("passes through more than {MAX_SYMLINKS} symlinks"),
-                        });
-                    }
-                    rest.extend(reversed(&target));
-                    continue;
-                }
-                real = step;
-                if real.starts_with(worktree) {
-                    check_out_if_submodule(&real)?;
-                }
-            }
-        }
+    let mut dir = worktree.to_path_buf();
+    for component in inside.components() {
+        dir.push(component);
+        check_out_if_submodule(&dir)?;
     }
-    if !real.starts_with(worktree) {
+    if !lands_inside(worktree, &folded) {
         return Ok(None);
     }
-    if real.is_dir() {
-        submodule_update(&real, &["--recursive", "--", "."])?;
+    if folded.is_dir() {
+        submodule_update(&folded, &["--recursive", "--", "."])?;
     }
-    Ok(Some(real))
+    Ok(Some(folded))
+}
+
+/// Whether reading `path` stays inside `worktree`, or `path` is not there to
+/// read. A read follows a symlink, so this is the one question asked of where
+/// one leads.
+fn lands_inside(worktree: &Path, path: &Path) -> bool {
+    let worktree = fs::canonicalize(worktree).expect("a checked-out worktree exists");
+    fs::canonicalize(path).map_or(true, |path| path.starts_with(worktree))
 }
 
 /// Check out `dir` if it is a submodule not yet checked out: git leaves one
@@ -831,6 +808,29 @@ mod tests {
 
         assert_eq!(resolve_ref(&url, "main").unwrap().len(), 40);
         assert_eq!(resolve_ref(&url, "v1.0.0").unwrap(), sha_10);
+    }
+
+    // A path folds as text, and one a symlink leads out of the worktree is out
+    // of it: what would be read there is outside the repository.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_in_a_worktree_folds_as_text_and_stays_inside_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let worktree = tmp.path().join("worktree");
+        let outside = tmp.path().join("outside");
+        for dir in [worktree.join("a"), worktree.join("b"), outside.clone()] {
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("keep.txt"), "").unwrap();
+        }
+        init_repo(&worktree);
+        std::os::unix::fs::symlink(&outside, worktree.join("out")).unwrap();
+        std::os::unix::fs::symlink(worktree.join("b"), worktree.join("in")).unwrap();
+        commit_all(&worktree, "tree");
+        let reached = |path: &str| check_out_submodules_under(&worktree, &worktree.join(path));
+        assert_eq!(reached("a/../b").unwrap(), Some(worktree.join("b")));
+        assert_eq!(reached("in").unwrap(), Some(worktree.join("in")));
+        assert_eq!(reached("out").unwrap(), None);
+        assert_eq!(reached("../outside").unwrap(), None);
     }
 
     // A commit spelled in full names itself: no repository is asked.

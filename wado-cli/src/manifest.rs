@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::path::{Component, Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Mutex;
 use std::{fs, io};
 
@@ -9,6 +8,7 @@ use wado_host::atomic_write;
 use wado_host::sync::lock;
 
 use wado_compiler::remote::Integrity;
+pub(crate) use wado_lsp::host::discovery::absolute;
 use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, governing_workspace, member_lock, normalize_path,
     resolve_member_manifest, slash_separated, unchecked_lock_dir,
@@ -209,7 +209,7 @@ pub(crate) fn hold_lock_file(root: &Path) -> Result<LockFileHeld, String> {
 /// As [`hold_lock_file`]: a `wado update` of another process runs on the lock,
 /// whose lock lacks what only its builds record again until they have.
 pub(crate) fn hold_against_update(root: &Path) -> Result<Option<fs::File>, String> {
-    if lock(&UPDATING).contains(&lock_key(root)?) {
+    if lock(&UPDATING).contains(&lock_key(root)) {
         return Ok(None);
     }
     match hold_beside(root, UPDATE_HOLD, atomic_write::try_hold_shared)? {
@@ -253,7 +253,7 @@ impl Drop for UpdateHeld {
 ///
 /// As [`hold_lock_file`], or another process reads or updates the lock.
 pub(crate) fn hold_lock_for_update(root: &Path) -> Result<UpdateHeld, String> {
-    let key = lock_key(root)?;
+    let key = lock_key(root);
     let file = hold_beside(root, UPDATE_HOLD, atomic_write::try_hold)?.ok_or_else(|| {
         format!(
             "another wado process reads or updates {}; run `wado update` again once it finishes",
@@ -267,9 +267,8 @@ pub(crate) fn hold_lock_for_update(root: &Path) -> Result<UpdateHeld, String> {
     Ok(UpdateHeld { key, _file: file })
 }
 
-fn lock_key(root: &Path) -> Result<String, String> {
-    let root = fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
-    Ok(Integrity::of(root.as_os_str().as_encoded_bytes()).hex())
+fn lock_key(root: &Path) -> String {
+    Integrity::of(absolute(root).as_os_str().as_encoded_bytes()).hex()
 }
 
 /// The nearest directory at or above `start_dir` holding a `wado.toml`, short
@@ -326,25 +325,14 @@ pub(crate) fn manifest_in(
 /// relative and walks past the working directory with `..`, where `pop()`
 /// would stop at it. `None` at the filesystem root.
 fn parent_dir(dir: &Path) -> Option<PathBuf> {
+    let dir = normalize_path(dir);
     match dir.components().next_back() {
         Some(Component::Normal(_)) => Some(dir.parent()?.to_path_buf()),
         Some(Component::RootDir | Component::Prefix(_)) => None,
-        None | Some(Component::CurDir | Component::ParentDir) => {
-            let above_root = fs::canonicalize(openable_dir(dir)).ok()?.parent().is_none();
-            // A `..` after a named component leaves wherever that component
-            // resolves to, a symlink's target included, so only dots fold.
-            let only_dots = dir
-                .components()
-                .all(|c| matches!(c, Component::CurDir | Component::ParentDir));
-            let above = dir.join("..");
-            (!above_root).then(|| {
-                if only_dots {
-                    normalize_path(&above)
-                } else {
-                    above
-                }
-            })
-        }
+        None | Some(Component::CurDir | Component::ParentDir) => absolute(&dir)
+            .parent()
+            .is_some()
+            .then(|| normalize_path(&dir.join(".."))),
     }
 }
 
@@ -355,13 +343,6 @@ pub(crate) fn openable_dir(dir: &Path) -> &Path {
         return Path::new(".");
     }
     dir
-}
-
-/// `path` as an absolute, lexically normalized path, so two paths spelled
-/// independently can be expressed against each other.
-pub(crate) fn absolute(path: &Path) -> PathBuf {
-    let path = openable_dir(path);
-    std::path::absolute(path).map_or_else(|_| path.to_path_buf(), |p| normalize_path(&p))
 }
 
 /// Parse a member's `wado.toml`, applying `[workspace.package]` inheritance when
@@ -406,15 +387,14 @@ fn own_manifest_declares_license_slot(content: &str) -> bool {
 
 /// Member package directories of the workspace rooted at `root_dir`: the
 /// directories below it that some `members` pattern matches and that hold a
-/// `wado.toml`. The walk enters only directories a pattern leads through,
-/// following symbolic links as `workspace_governs` reads a path, and never a
-/// directory its own path already passed through. It lists each directory and
-/// looks for each `wado.toml` through `files`.
+/// `wado.toml`. The walk enters only directories a pattern leads through, a
+/// symbolic link to one included. It lists each directory and looks for each
+/// `wado.toml` through `files`.
 ///
 /// # Errors
 ///
-/// A directory the walk enters cannot be resolved or listed: the members it
-/// holds would be missed.
+/// A directory the walk enters cannot be listed: the members it holds would be
+/// missed.
 pub(crate) fn workspace_member_dirs(
     root_dir: &Path,
     members: &[String],
@@ -425,18 +405,13 @@ pub(crate) fn workspace_member_dirs(
         .map(|m| PathPattern::parse(m).expect("a parsed workspace validated its members"))
         .collect();
     let mut dirs: Vec<PathBuf> = Vec::new();
-    let mut pending: Vec<(PathBuf, Rc<Vec<PathBuf>>)> = vec![(PathBuf::new(), Rc::default())];
-    while let Some((rel, passed)) = pending.pop() {
+    let mut pending: Vec<PathBuf> = vec![PathBuf::new()];
+    while let Some(rel) = pending.pop() {
         let dir = root_dir.join(&rel);
         if !patterns.iter().any(|p| p.may_match_below(&rel)) {
             continue;
         }
         let unlisted = |e: io::Error| format!("{}: {e}", dir.display());
-        let canon = fs::canonicalize(&dir).map_err(unlisted)?;
-        if passed.contains(&canon) {
-            continue;
-        }
-        let passed = Rc::new(passed.iter().cloned().chain([canon]).collect::<Vec<_>>());
         for name in files.subdirs(&dir).map_err(unlisted)? {
             let child = rel.join(&name);
             let path = dir.join(&name);
@@ -445,7 +420,7 @@ pub(crate) fn workspace_member_dirs(
             {
                 dirs.push(path);
             }
-            pending.push((child, passed.clone()));
+            pending.push(child);
         }
     }
     dirs.sort();
@@ -768,13 +743,12 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn parent_dir_leaves_a_symlink_where_the_filesystem_does() {
+    fn parent_dir_folds_a_symlink_by_its_spelling() {
         let tmp = tempfile::tempdir().unwrap();
-        let root = fs::canonicalize(tmp.path()).unwrap();
+        let root = tmp.path();
         fs::create_dir_all(root.join("a/b/c")).unwrap();
         std::os::unix::fs::symlink(root.join("a/b/c"), root.join("link")).unwrap();
-        let above = parent_dir(&root.join("link/..")).unwrap();
-        assert_eq!(fs::canonicalize(above).unwrap(), root.join("a"));
+        assert_eq!(parent_dir(&root.join("link/..")).as_deref(), root.parent());
     }
 
     #[test]
@@ -1199,11 +1173,11 @@ authors = ["Alice"]
         );
     }
 
-    // A member reached through a symbolic link is a member, as
-    // `workspace_governs` reads its path; a link back up is entered once.
+    // A member reached through a symbolic link is a member where its path
+    // names it.
     #[cfg(unix)]
     #[test]
-    fn workspace_member_dirs_follows_symbolic_links_once() {
+    fn workspace_member_dirs_takes_a_symbolic_link_where_it_is() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         write(
@@ -1212,7 +1186,6 @@ authors = ["Alice"]
         );
         fs::create_dir_all(root.join("packages")).unwrap();
         std::os::unix::fs::symlink(root.join("shared/a"), root.join("packages/a")).unwrap();
-        std::os::unix::fs::symlink(root, root.join("packages/loop")).unwrap();
         let dirs = workspace_member_dirs(root, &["packages/**".to_string()], &Disk).unwrap();
         assert_eq!(dirs, vec![root.join("packages/a")]);
     }

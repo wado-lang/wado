@@ -111,6 +111,19 @@ pub fn absolutize(p: &Path) -> PathBuf {
     }
 }
 
+/// `path` absolute, with `.` and `..` folded out as [`normalize_path`] does,
+/// so two paths spelled independently can be expressed against each other.
+/// The empty path is the working directory, as `Path::parent` leaves it.
+#[must_use]
+pub fn absolute(path: &Path) -> PathBuf {
+    let path = if path.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        path
+    };
+    normalize_path(&std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()))
+}
+
 /// Fold `.` and `..` out of `path` without touching the filesystem. A `..` at
 /// the root, or leading a relative path, has nothing to pop and is kept.
 #[must_use]
@@ -240,21 +253,6 @@ pub fn slash_separated(path: &Path) -> String {
     segments.join("/")
 }
 
-/// `path` made absolute, each `..` taken as the filesystem takes it: past a
-/// symlink, not lexically. What follows the last `..` stays as written.
-fn resolve_parent_dirs(path: &Path) -> PathBuf {
-    let path = absolutize(path);
-    let components: Vec<Component> = path.components().collect();
-    let Some(last) = components.iter().rposition(|c| *c == Component::ParentDir) else {
-        return normalize_path(&path);
-    };
-    let head: PathBuf = components[..=last].iter().collect();
-    let tail: PathBuf = components[last + 1..].iter().collect();
-    // A path that does not exist has no filesystem answer, only the lexical one.
-    let base = std::fs::canonicalize(&head).unwrap_or_else(|_| normalize_path(&head));
-    normalize_path(&base.join(tail))
-}
-
 /// Parse a member's `wado.toml`, applying `[workspace.package]` inheritance when
 /// `member_dir` belongs to a workspace; otherwise parse it standalone.
 ///
@@ -285,7 +283,7 @@ pub fn governing_workspace(
     member_dir: &Path,
     files: &dyn PackageFiles,
 ) -> Option<(PathBuf, Result<String, ManifestError>)> {
-    let member_dir = resolve_parent_dirs(member_dir);
+    let member_dir = normalize_path(&absolutize(member_dir));
     let (dir, content) = nearest_workspace(&member_dir, files)?;
     let governs = content.as_ref().map_or(true, |content| {
         read_workspace_members(content)
@@ -1194,18 +1192,16 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_parent_dir_past_a_symlink_is_the_one_the_filesystem_reaches() {
-        let (tmp, member_dir) = workspace_with_member("member");
+    fn a_parent_dir_past_a_symlink_is_the_one_its_spelling_names() {
+        let (_tmp, member_dir) = workspace_with_member("member");
         let member_toml = "[package]\nname = \"member\"\n";
         std::fs::write(member_dir.join(MANIFEST_FILENAME), member_toml).unwrap();
-        std::fs::create_dir(member_dir.join("sub")).unwrap();
         let outside = tempfile::tempdir().unwrap();
-        let link = outside.path().join("link");
-        std::os::unix::fs::symlink(member_dir.join("sub"), &link).unwrap();
+        let link = member_dir.join("link");
+        std::os::unix::fs::symlink(outside.path(), &link).unwrap();
 
         let manifest = resolve_member_manifest(&link.join(".."), member_toml, &Disk).unwrap();
         assert_eq!(manifest.package.unwrap().version, "0.4.0");
-        drop(tmp);
     }
 
     #[test]

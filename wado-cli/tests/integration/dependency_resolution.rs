@@ -1165,41 +1165,6 @@ fn an_undeclared_package_file_resolves_against_its_own_manifest() {
         )));
 }
 
-/// A package an undeclared package shares with its importer is one package,
-/// even where the entry is named through a symlink.
-#[cfg(unix)]
-#[test]
-fn a_shared_dependency_is_one_package_through_a_symlink() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join("real");
-    library(
-        &root.join("leaf"),
-        "",
-        "pub struct Token { pub v: i32 }\npub fn make() -> Token { return Token { v: 1 }; }\n",
-    );
-    let leaf = "\"lib:leaf\" = { path = \"../leaf\" }\n";
-    let mid = root.join("mid");
-    library(&mid, leaf, "pub fn m() {}\n");
-    fs::write(
-        mid.join("src/part.wado"),
-        "use { Token } from \"lib:leaf\";\npub fn take(t: Token) -> i32 { return t.v; }\n",
-    )
-    .unwrap();
-    library(
-        &root.join("app"),
-        leaf,
-        "use { make } from \"lib:leaf\";\nuse { take } from \"../../mid/src/part.wado\";\n\
-         pub fn api() -> i32 { return take(make()); }\n",
-    );
-    let link = tmp.path().join("link");
-    std::os::unix::fs::symlink(&root, &link).unwrap();
-    wado_in(&root.join("app"))
-        .args(["check"])
-        .arg(link.join("app/src/lib.wado"))
-        .assert()
-        .success();
-}
-
 /// Write two checkouts of `acme:dep@0.1.0` under `root`: `dep`, and `fork`.
 fn two_checkouts(root: &std::path::Path) {
     for dir in ["dep", "fork"] {
@@ -1375,11 +1340,11 @@ fn the_entry_package_reached_back_as_a_dependency_is_one_package() {
         .success();
 }
 
-/// A dependency is named by the path the OS reaches it by, so a source tree
-/// linked in from elsewhere still reaches it, as one package however reached.
+/// A dependency is named by its path folded as text, so a source tree linked
+/// in from elsewhere reaches what its spelling names.
 #[cfg(unix)]
 #[test]
-fn a_dependency_is_keyed_by_the_path_the_os_reaches() {
+fn a_dependency_is_keyed_by_the_path_its_text_names() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     library(
@@ -1397,13 +1362,13 @@ fn a_dependency_is_keyed_by_the_path_the_os_reaches() {
     .unwrap();
     let app = root.join("app");
     library(&app, leaf, "pub fn unused() {}\n");
-    // `src` lives two levels deeper than it appears, so `..` from it climbs
-    // differently on disk than in its spelling.
+    // `src` lives two levels deeper than it appears, and `..` from it climbs
+    // its spelling.
     let far = root.join("far/away/src");
     fs::create_dir_all(&far).unwrap();
     fs::write(
         far.join("lib.wado"),
-        "use { make } from \"lib:leaf\";\nuse { take } from \"../../../mid/src/part.wado\";\n\
+        "use { make } from \"lib:leaf\";\nuse { take } from \"../../mid/src/part.wado\";\n\
          pub fn api() -> i32 { return take(make()); }\n",
     )
     .unwrap();

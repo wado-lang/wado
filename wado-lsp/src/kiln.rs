@@ -198,7 +198,9 @@ async fn resolve_invocation<H: CompilerHost>(
     }
 
     let abs_entry = entry_abs.expect("entry output presence verified above");
-    Ok(path_to_kiln_uri(&canonicalized(abs_entry)))
+    Ok(path_to_kiln_uri(&crate::host::discovery::absolute(
+        &abs_entry,
+    )))
 }
 
 /// The nearest ancestor of `start` whose `wado.toml` the host can load, short
@@ -223,12 +225,6 @@ async fn nearest_manifest_dir<H: CompilerHost>(start: &Path, host: &H) -> Option
         }
     }
     None
-}
-
-/// `path` with symlinks resolved, or `path` itself where that cannot be done.
-/// Mirrors `wado-cli`'s kiln driver so both spell the same file the same way.
-fn canonicalized(path: PathBuf) -> PathBuf {
-    std::fs::canonicalize(&path).unwrap_or(path)
 }
 
 /// Join `rel` onto `manifest_root` while refusing absolute paths,

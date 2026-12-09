@@ -53,7 +53,9 @@ use sha2::{Digest, Sha256};
 use wado_compiler::kiln::{GeneratorModule, InvocationPath, OptionsDescriptor};
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleDir};
-use wado_lsp::host::discovery::{Disk, Graph, nearest_manifest_dir, normalize_path, relative_path};
+use wado_lsp::host::discovery::{
+    Disk, Graph, absolute, nearest_manifest_dir, normalize_path, relative_path,
+};
 use wado_manifest::{LOCK_FILENAME, LockedPackage, LockedSource};
 
 use crate::build_dep::{GENERATOR_WORLD_FQ, ResolvedBuildDep, pull_generator};
@@ -201,23 +203,15 @@ impl CliGeneratorProvider {
         self.compile_count.load(Ordering::SeqCst)
     }
 
-    /// The generator's real, absolute path.
+    /// The generator's absolute path, folded as text.
     ///
     /// The compiler embeds this string in the component it produces, while the
     /// cache names that component after its *sources* — so it has to be one
-    /// canonical spelling per file, or the same generator compiles to different
+    /// spelling per file, or the same generator compiles to different
     /// bytes depending on which project addressed it or which directory the
     /// command ran from, and both land under a single name.
-    ///
-    /// `canonicalize` rather than lexical folding, because a package reached
-    /// through a symlink resolves its `../` differently than text does: folding
-    /// `link/../shared-gen` textually names a directory that may not exist.
-    /// It needs the file to be there, which is the normal case; when it is not,
-    /// fall back to the lexical form so the caller's not-found error names the
-    /// path the user wrote rather than an io error.
     fn resolve_path(&self, rel: &str) -> PathBuf {
-        let joined = self.manifest_root.join(Path::new(rel));
-        std::fs::canonicalize(&joined).unwrap_or_else(|_| normalize_path(&joined))
+        absolute(&self.manifest_root.join(Path::new(rel)))
     }
 
     /// Record a generator source in the run's watch, so an edit to it in flight

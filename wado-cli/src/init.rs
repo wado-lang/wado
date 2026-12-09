@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use toml::Value as TomlValue;
-use wado_lsp::host::discovery::{Disk, nearest_workspace, slash_separated};
+use wado_lsp::host::discovery::{Disk, absolute, nearest_workspace, slash_separated};
 
 use wado_manifest::{
     MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME, WorkspaceManifest,
@@ -502,19 +502,17 @@ pub(crate) fn current_dir() -> Result<PathBuf, CliExit> {
 
 pub(crate) const CANONICAL_IS_UTF8: &str = "a path through `canonical` must be UTF-8";
 
-/// `dir` resolved. A path that is not UTF-8 is refused here, where it enters:
-/// the manifests name a package by its directory, in text.
+/// `dir` absolute, folded as text. A path that is not UTF-8 is refused here,
+/// where it enters: the manifests name a package by its directory, in text.
 pub(crate) fn canonical(dir: &Path) -> Result<PathBuf, CliExit> {
-    let resolved = dir
-        .canonicalize()
-        .map_err(|e| CliExit::error(format!("{}: {e}", dir.display())))?;
-    if resolved.to_str().is_none() {
+    let folded = absolute(dir);
+    if folded.to_str().is_none() {
         return Err(CliExit::error(format!(
             "{} is not UTF-8, so no manifest can name it",
             dir.display()
         )));
     }
-    Ok(resolved)
+    Ok(folded)
 }
 
 /// `mkdir -p dir`, then `init` there, given the canonical path. Where `init`
@@ -524,10 +522,9 @@ pub(crate) fn in_new_dir(
     dir: &Path,
     init: impl FnOnce(&Path) -> Result<(), CliExit>,
 ) -> Result<(), CliExit> {
+    let dir = canonical(dir)?;
     let mut created = Vec::new();
-    let result = create_levels(dir, &mut created)
-        .and_then(|()| canonical(dir))
-        .and_then(|dir| init(&dir));
+    let result = create_levels(&dir, &mut created).and_then(|()| init(&dir));
     if result.is_err() {
         // A directory is created after its parent, so the reverse order
         // removes each before the directory holding it.
@@ -539,8 +536,7 @@ pub(crate) fn in_new_dir(
     result
 }
 
-/// `mkdir -p dir` one level at a time, recording each directory it creates:
-/// `..` in `dir` puts one off the ancestors of `dir`.
+/// `mkdir -p dir` one level at a time, recording each directory it creates.
 fn create_levels(dir: &Path, created: &mut Vec<PathBuf>) -> Result<(), CliExit> {
     let mut path = PathBuf::new();
     for component in dir.components() {

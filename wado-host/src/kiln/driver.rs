@@ -45,6 +45,7 @@ use wado_compiler::kiln::{
 use wado_compiler::path::normalize;
 use wado_compiler::remote::{Integrity, is_remote};
 use wado_compiler::{Code, CompilerOptions, Diagnostic, Lints, OptLevel, Severity};
+use wado_lsp::host::discovery::absolute;
 
 use super::metadata::{
     self as kiln_metadata, FileHash as MetaFileHash, METADATA_VERSION, Metadata,
@@ -388,18 +389,15 @@ fn to_meta_file_hash(f: &FileHash, extent: Option<u64>, use_type: Option<&String
 /// Point every module that declared `invocation` at the generated entry it
 /// produced, under `entry_path` in the output directory.
 ///
-/// Canonicalizing here means the loader needs neither the manifest root nor the
-/// importer's working directory at resolve time. The un-canonicalized join
-/// stands in when the file is not on disk (a stale-cache path), keeping the URI
-/// well-formed enough for diagnostics.
+/// An absolute path means the loader needs neither the manifest root nor the
+/// importer's working directory at resolve time.
 fn record_redirects(
     index: &mut wado_compiler::kiln::InvocationIndex,
     invocation: &Invocation,
     manifest_root: &Path,
     entry_path: &str,
 ) {
-    let joined = manifest_root.join(entry_path);
-    let abs = std::fs::canonicalize(&joined).unwrap_or(joined);
+    let abs = absolute(&manifest_root.join(entry_path));
     index.insert_invocation(invocation, &path_to_kiln_uri(&abs));
 }
 
@@ -407,7 +405,7 @@ fn record_redirects(
 ///
 /// Populates [`wado_compiler::kiln::InvocationIndex`] entries. Thin wrapper over
 /// [`wado_compiler::loader::path_to_kiln_uri`] (the single producer shared with
-/// the LSP); the caller must canonicalize first.
+/// the LSP); the caller must make the path absolute first.
 fn path_to_kiln_uri(path: &Path) -> String {
     wado_compiler::loader::path_to_kiln_uri(&path.display().to_string())
 }

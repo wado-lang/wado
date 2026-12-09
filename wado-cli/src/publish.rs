@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use unicode_normalization::UnicodeNormalization;
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, absolute};
 use wado_manifest::{
     Manifest, Package, PublishError, WORKSPACE_FILENAME, WorkspaceManifest, validate_for_publish,
 };
@@ -176,7 +176,7 @@ enum Verdict {
 
 /// The verdict on the package whose `wado.toml` in `root` parsed to `manifest`.
 /// `published_members` holds the directories of the workspace members this run
-/// publishes, canonicalized; a path dependency on one needs no other source.
+/// publishes, absolute; a path dependency on one needs no other source.
 fn classify(manifest: &Manifest, root: &Path, published_members: &[PathBuf]) -> Verdict {
     let Some(pkg) = manifest.package.as_ref() else {
         return Verdict::NotAPackage;
@@ -185,9 +185,7 @@ fn classify(manifest: &Manifest, root: &Path, published_members: &[PathBuf]) -> 
         return Verdict::Skipped("publish = false".to_string());
     }
     let mut problems = validate_for_publish(manifest, |path| {
-        root.join(path)
-            .canonicalize()
-            .is_ok_and(|dir| published_members.contains(&dir))
+        published_members.contains(&absolute(&root.join(path)))
     });
     problems.extend(
         pkg.exports
@@ -275,12 +273,7 @@ async fn publish_workspace(
                 .as_ref()
                 .is_some_and(|pkg| pkg.publish)
         })
-        .map(|(_, project)| {
-            project
-                .root
-                .canonicalize()
-                .expect("a loaded member's root must exist")
-        })
+        .map(|(_, project)| absolute(&project.root))
         .collect();
 
     let mut ready: Vec<(String, &ProjectManifest)> = Vec::new();
@@ -644,7 +637,7 @@ mod tests {
         for dir in ["app", "shared", "local"] {
             std::fs::create_dir(tmp.path().join(dir)).unwrap();
         }
-        let published = [tmp.path().join("shared").canonicalize().unwrap()];
+        let published = [absolute(&tmp.path().join("shared"))];
         let app = tmp.path().join("app");
         let on = |dep: &str| {
             manifest(&format!(
