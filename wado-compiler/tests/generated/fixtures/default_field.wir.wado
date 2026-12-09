@@ -871,11 +871,11 @@ type "functype//core:prelude/string.wado/core:prelude/string.wado/String::intern
 
 type "functype//core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized6" = fn(ref "core:prelude/string.wado//String", ref "core:prelude/string.wado//String");  // TypeId(271)
 
-type "functype//core:prelude/format.wado/&sub/default_scope_xmod_lib.wado/Mode^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]" = fn(ref "sub/default_scope_xmod_lib.wado//Mode", ref "core:prelude/string.wado//String");  // TypeId(272)
+type "functype//core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]" = fn(ref "core:prelude/slice.wado//Slice<u8>", i32) -> [i32, i32, bool];  // TypeId(272)
 
-type "functype//core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]" = fn(ref "core:prelude/slice.wado//Slice<u8>", i32) -> [i32, i32, bool];  // TypeId(273)
+type "functype//core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]" = fn(ref Array<u8>, i32, i32, ref "core:prelude/string.wado//String", i32, i32, bool) -> ref null "core:serde//DeserializeError";  // TypeId(273)
 
-type "functype//core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]" = fn(ref Array<u8>, i32, i32, ref "core:prelude/string.wado//String", i32, i32, bool) -> ref null "core:serde//DeserializeError";  // TypeId(274)
+type "functype//core:prelude/format.wado/&sub/default_scope_xmod_lib.wado/Mode^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]" = fn(ref "sub/default_scope_xmod_lib.wado//Mode", ref "core:prelude/string.wado//String");  // TypeId(274)
 
 type "functype//core:json/core:json/JsonDeserializer::take_scanned_run$sroa[self.input,return]" = fn(ref Array<u8>, i32, i32, i32, i32, bool) -> [i32, ref null "core:prelude/string.wado//String", ref null "core:serde//DeserializeError"];  // TypeId(275)
 
@@ -932,7 +932,7 @@ global global:core:prelude/array.wado::$const_obj_112: ref "core:prelude/string.
 global global:core:prelude/array.wado::$const_obj_113: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(93), used: 1 };
 global global:core:prelude/array.wado::$const_obj_115: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91), used: 1 };
 global global:core:prelude/array.wado::$const_obj_116: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(91, 93), used: 2 };
-global global:core:prelude/format.wado::$const_obj_146: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 };
+global global:core:prelude/format.wado::$const_obj_156: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(38), used: 1 };
 global global:core:prelude/traits.wado::$const_obj_166: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(58, 58), used: 2 };
 global global:core:prelude/traits.wado::$const_obj_167: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(77, 111, 100, 101), used: 4 };
 global global:core:prelude/traits.wado::$const_obj_170: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(83, 108, 111, 119), used: 4 };
@@ -7118,11 +7118,6 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_stri
     builtin::array_copy<u8>(self.repr, start_7, other.repr, 0, 9);
 }
 
-fn "core:prelude/format.wado/&sub/default_scope_xmod_lib.wado/Mode^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]"(self, f) {
-    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(f, global:core:prelude/format.wado::$const_obj_146);
-    "core:prelude/traits.wado/sub/default_scope_xmod_lib.wado/Mode^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f);
-}
-
 fn "core:json/core:json/JsonDeserializer::scan_string_run$sroa[self.input]"(self, from) {
     let $load_1: i32;
     let len: i32;
@@ -7201,6 +7196,11 @@ fn "core:json/core:json/JsonDeserializer::append_scanned_run$sroa[self.input]"($
         builtin::array_copy<u8>(dst.repr, start, slice_5.repr, slice_5.start, $mv$self$start);
     };
     return ref.null none;
+}
+
+fn "core:prelude/format.wado/&sub/default_scope_xmod_lib.wado/Mode^core:prelude/traits.wado/Inspect::inspect$sroa[self.value.value,f.buf]"(self, f) {
+    "core:prelude/string.wado/core:prelude/string.wado/String::internal_push_string$specialized1"(f, global:core:prelude/format.wado::$const_obj_156);
+    "core:prelude/traits.wado/sub/default_scope_xmod_lib.wado/Mode^core:prelude/traits.wado/Inspect::inspect$sroa[self.value,f.buf]"(self, f);
 }
 
 fn "core:json/core:json/JsonDeserializer::take_scanned_run$sroa[self.input,return]"($mv$self$repr, $mv$self$start, $mv$self$end, start, end, valid) {
