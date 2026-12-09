@@ -4,9 +4,7 @@
 //! a temporary a `let` keeps borrowed is marked `extended`.
 
 use crate::hashmap::IndexMap;
-use crate::tir::{
-    FunctionRef, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
-};
+use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -46,8 +44,6 @@ pub(crate) trait OwnershipFacts {
     fn shared_ref(&self, ty: TypeId) -> bool;
     /// Whether `ty` is a template, whose literal borrows its holes.
     fn template(&self, ty: TypeId) -> bool;
-    /// Whether the callee is what `a[i]` dispatches to.
-    fn index(&self, func: &FunctionRef) -> bool;
 }
 
 /// Mark the moves and extended temporaries of `body`, a function's or a
@@ -132,30 +128,6 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
         match &expr.kind {
             TirExprKind::FieldAccess { expr: base, .. } => {
                 self.facts.shared_ref(base.type_id) || self.through_shared(base)
-            }
-            _ => false,
-        }
-    }
-
-    /// Whether `expr` reads a value an owner other than the body keeps: what a
-    /// reference points to, or an element its container holds.
-    fn kept_elsewhere(&self, expr: &TirExpr) -> bool {
-        match &expr.kind {
-            TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                ..
-            }
-            | TirExprKind::Index { .. } => true,
-            // An accessor lending the element hands out a fresh reference.
-            TirExprKind::Call { func, .. } => {
-                self.facts.index(func)
-                    && !self.facts.shared_ref(expr.type_id)
-                    && !self.facts.mut_ref(expr.type_id)
-            }
-            TirExprKind::FieldAccess { expr: base, .. } => {
-                self.facts.shared_ref(base.type_id)
-                    || self.facts.mut_ref(base.type_id)
-                    || self.kept_elsewhere(base)
             }
             _ => false,
         }
@@ -411,7 +383,6 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             return;
         }
         let affine = self.affine(expr);
-        let taken_from_owner = mode == Mode::Consume && affine && self.kept_elsewhere(expr);
         match &mut expr.kind {
             TirExprKind::IntLiteral { .. }
             | TirExprKind::FloatLiteral { .. }
@@ -477,7 +448,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             // Taking an affine field takes the aggregate holding it, and
             // reading any other field copies it out.
             TirExprKind::FieldAccess { expr: base, .. } => {
-                let mode = if mode == Mode::Consume && affine && !taken_from_owner {
+                let mode = if mode == Mode::Consume && affine {
                     Mode::Consume
                 } else {
                     Mode::Borrow
@@ -565,11 +536,6 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 }
                 self.valued_block(body, Mode::Consume);
             }
-        }
-        // Taking it leaves its owner holding it too, which the move check
-        // refuses as a move out of a reference.
-        if taken_from_owner {
-            wrap_moved(expr);
         }
     }
 }

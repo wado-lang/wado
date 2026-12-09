@@ -2468,7 +2468,6 @@ impl Monomorphizer {
                 struct_type,
                 struct_name,
                 fields,
-                spread: _,
             } => {
                 // First substitute field expressions (which will update expr.type_id)
                 for field in fields {

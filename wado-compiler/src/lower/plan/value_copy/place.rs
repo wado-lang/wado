@@ -697,35 +697,30 @@ fn collect_subscripts<'e>(
 
 /// Whether this callee is what `a[i]` dispatches to: the `Index*` trait method,
 /// or the `array_get_*` builtin under it. Both take the container as `args[0]`.
-pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
+fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
     if let Some(intrinsic) = func.intrinsic() {
         return matches!(
             intrinsic,
             "array_get_value" | "array_get_value_u8" | "array_get_ref" | "array_get_ref_mut"
         );
     }
-    implements_one_of(
-        func,
-        items,
-        &[
-            CompilerItem::IndexValue,
-            CompilerItem::IndexRef,
-            CompilerItem::IndexRefMut,
-        ],
-    )
-}
-
-/// Whether this callee is what `a[i] = v` dispatches to: `IndexAssign`.
-pub fn is_index_assign(func: &FunctionRef, items: &CompilerItems) -> bool {
-    implements_one_of(func, items, &[CompilerItem::IndexAssign])
-}
-
-/// Whether the method `func` calls implements one of the traits `traits`.
-fn implements_one_of(func: &FunctionRef, items: &CompilerItems, traits: &[CompilerItem]) -> bool {
-    func.method_info
+    let Some(declared) = func
+        .method_info
         .as_ref()
         .and_then(LocalMethodName::trait_decl)
-        .is_some_and(|declared| items.trait_among(declared, traits).is_some())
+    else {
+        return false;
+    };
+    items
+        .trait_among(
+            declared,
+            &[
+                CompilerItem::IndexValue,
+                CompilerItem::IndexRef,
+                CompilerItem::IndexRefMut,
+            ],
+        )
+        .is_some()
 }
 
 /// The place an argument names, past the `&`/`&mut` it is wrapped in.

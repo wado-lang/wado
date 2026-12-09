@@ -1664,7 +1664,6 @@ impl ClosureCallSiteLowerer<'_> {
                     struct_type: functor.struct_type_id,
                     struct_name: functor.struct_name.clone(),
                     fields,
-                    spread: None,
                 };
                 functor.ref_type_id
             }

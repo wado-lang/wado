@@ -285,7 +285,6 @@ pub trait TirMutVisitor {
                 case_index: _,
                 bindings,
                 payload_type,
-                span: _,
             } => {
                 self.visit_type_id(enum_type);
                 self.visit_type_id(payload_type);
@@ -324,7 +323,6 @@ pub trait TirMutVisitor {
                 struct_type,
                 fields,
                 has_rest: _,
-                span: _,
             } => {
                 self.visit_type_id(struct_type);
                 for field in fields {
@@ -505,7 +503,6 @@ pub trait TirMutVisitor {
                 struct_type,
                 struct_name: _,
                 fields,
-                spread: _,
             } => {
                 self.visit_type_id(struct_type);
                 for field in fields {

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use super::trait_env::ImplTargetKey;
 use crate::ast::{self, AstId};
 use crate::compiler_host::CompilerHost;
-use crate::defs::{DefId, DefKind};
+use crate::defs::DefId;
 use crate::hashmap::IndexSet;
 use crate::module_source::ModuleSource;
 use crate::name::{
@@ -1409,21 +1409,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         })
     }
 
-    /// The template a call of the method `def` selects where no impl block
-    /// answers it.
-    fn unblocked_template(&self, def: DefId) -> TemplateId {
-        let table = self.tysys.type_table.borrow();
-        let defs = table.defs();
-        if defs
-            .parent(def)
-            .is_some_and(|owner| defs.kind(owner) == DefKind::Trait)
-        {
-            TemplateId::Bound { def }
-        } else {
-            TemplateId::Declared { def, block: None }
-        }
-    }
-
     /// The function a call dispatches to once its declaration is chosen,
     /// named after the receiver and the impl that answers it.
     pub(super) fn dispatch_function_ref(&mut self, site: DispatchSite<'_>) -> FunctionRef {
@@ -1631,9 +1616,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 
         let template = match (dispatched_method_def, dispatched_impl_block) {
             (Some(def), Some(block)) => Some(TemplateId::in_block(def, block)),
-            // A trait's method no block answers is called through a bound; a
-            // resource declares its methods in no block.
-            (Some(def), None) => Some(self.unblocked_template(def)),
+            (Some(_), None) => None,
             (None, _) => trait_impl_module_source
                 .clone()
                 .map(|module| TemplateId::derived(module, &method_info)),

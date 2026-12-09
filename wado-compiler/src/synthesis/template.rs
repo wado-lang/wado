@@ -370,7 +370,6 @@ fn build_formatter_literal(
             struct_type: formatter_type,
             struct_name: names.formatter.clone(),
             fields,
-            spread: None,
         },
         formatter_type,
         span,

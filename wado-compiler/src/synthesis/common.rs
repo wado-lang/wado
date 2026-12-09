@@ -261,7 +261,7 @@ pub fn rt_call(
     let func = FunctionRef {
         module_source: module_source.clone(),
         name: name.to_string(),
-        template: Some(type_table.compiler_items().require_template(item)),
+        template: None,
         monomorph_info: None,
         method_info: None,
     };
@@ -492,7 +492,6 @@ pub fn case_arm(
             case_index,
             bindings,
             payload_type,
-            span: synth_span(),
         },
         stmts,
     )
@@ -660,7 +659,6 @@ pub fn struct_literal<S: Into<String>>(
             struct_type,
             struct_name: name.into(),
             fields,
-            spread: None,
         },
         struct_type,
         synth_span(),
