@@ -22,9 +22,8 @@ use crate::lower::plan::value_copy::place::{
 };
 use crate::lower::wide_int_literal::{create_literal, method_ref};
 use crate::module_source::ModuleSource;
-use crate::name::RefKind;
 use crate::name::{
-    CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, TypeHead,
+    CONTRACT_CLAUSE_INTRINSIC, CONTRACT_SITE_INTRINSIC, FqTypeName, Receiver, RefKind, TypeHead,
     contract_owner_name, global_init_function, global_name, unchecked_twin_name,
 };
 use crate::symbol::SymbolTable;
@@ -616,7 +615,7 @@ pub(crate) struct Reify<'a> {
     pub(crate) probes_without_instance: IndexSet<u32>,
     /// The `affine` type parameters of the body being reified. `None` outside
     /// a body.
-    pub(crate) affine_params: Option<Rc<[TypeId]>>,
+    affine_params: Option<Rc<[TypeId]>>,
     /// The modules reify leaves out. See [`Self::copying_from`].
     pub(crate) left_out: &'a IndexSet<ModuleSource>,
     /// Whether the code reified so far copies text from one of them.
@@ -2382,15 +2381,14 @@ impl<'a> Reify<'a> {
         let (mut reads, mut bound): (Vec<TirExpr>, Vec<TirPattern>) = binders
             .into_iter()
             .map(|(name, local_index, type_id)| {
-                let read = TirExpr::new(
+                let read = handed_on(TirExpr::new(
                     TirExprKind::Local {
                         index: twin(local_index),
                         name: name.clone(),
                     },
                     type_id,
                     span,
-                );
-                let read = handed_on(read);
+                ));
                 let binding = TirPattern::Binding {
                     name,
                     local_index,
@@ -3262,7 +3260,8 @@ impl<'a> Reify<'a> {
 
         // Re-read rather than bind: straight-line code makes the read exact,
         // and a binding would keep an aggregate live across the assert. A
-        // binding would also copy an affine place the condition only borrows.
+        // binding would also take an affine place the condition may only
+        // borrow.
         let rereads = is_place && (!conditional || self.is_affine_type(type_id));
         if rereads {
             let cap_ctx = ctx
@@ -6728,10 +6727,7 @@ impl<'a> Reify<'a> {
         } else {
             let result = bind_fresh(ctx, "scoped_result", returned, &mut stmts);
             stmts.extend(elements.into_iter().map(|e| e.store));
-            stmts.push(TirStmt::new(
-                TirStmtKind::Expr(handed_on(result)),
-                span,
-            ));
+            stmts.push(TirStmt::new(TirStmtKind::Expr(handed_on(result)), span));
         }
         *call = TirExpr::new(
             TirExprKind::Block(TirBlock::new(stmts, span)),
@@ -9493,9 +9489,7 @@ impl<'a> Reify<'a> {
             module, ty, value, ..
         } = assoc;
         let resolved = ctx.with_caller_bindings_hidden(|ctx| {
-            self.copying_from(&module, |this| {
-                this.reify_expr(&value, ctx, Some(ty))
-            })
+            self.copying_from(&module, |this| this.reify_expr(&value, ctx, Some(ty)))
         });
         let kind = resolved.map_or(TirExprKind::Unit, |resolved| resolved.kind);
         TirExpr::new(kind, ty, span)
@@ -10570,12 +10564,7 @@ impl<'a> Reify<'a> {
                 TirMatchArm {
                     pattern,
                     guard,
-                    body: store_back_at_exits(
-                        arm.body.clone(),
-                        lent,
-                        &stores,
-                        ctx,
-                    ),
+                    body: store_back_at_exits(arm.body.clone(), lent, &stores, ctx),
                     span,
                     consumes: arm.consumes,
                 }

@@ -147,8 +147,8 @@ impl Modes {
     }
 
     /// Whether `expr` is a place the body moves its affine value out of. The
-    /// move check moves exactly these. `expr` may be one the body does not evaluate on
-    /// its own: a projection's base, or no expression of this body.
+    /// move check moves exactly these. `expr` may be one the body does not
+    /// evaluate on its own: a projection's base, or no expression of this body.
     pub(crate) fn moves(&self, expr: &Expr, facts: &impl BodyFacts) -> bool {
         place_path(expr, facts).is_some() && self.takes(expr, facts)
     }
