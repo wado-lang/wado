@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796808305206,
+  "lastUpdate": 1796853055281,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89685,6 +89685,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/6ab227c9fb8212bc908faca03db7fe8af07a6d5a"
         },
         "date": 1796808303836,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25985,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333525,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "03e1944864c454835b5472940b1cc967fc139159",
+          "message": "Merge pull request #2958 from wado-lang/claude/tir-move-check-1796770800\n\nrefactor(elaborator): decide ownership once, over TIR",
+          "timestamp": "2026-12-10T06:32:17+09:00",
+          "tree_id": "52ce258c54c9ba5f551004e93898a859fffdc396",
+          "url": "https://github.com/wado-lang/wado/commit/03e1944864c454835b5472940b1cc967fc139159"
+        },
+        "date": 1796853054433,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
