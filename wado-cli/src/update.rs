@@ -184,7 +184,7 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
         let project = build::project_at(&scope.dir.join(relative), "a member is a package")?;
         for entry in entries(&project)? {
             let base = entry.parent().map(Path::to_path_buf).unwrap_or_default();
-            Box::pin(build_load(
+            let (host, _) = Box::pin(build_load(
                 &entry,
                 Some(project.clone()),
                 FilesystemCompilerHost::new(base).with_shared_run_cache(Arc::clone(&run)),
@@ -193,6 +193,12 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
                 &mut Settled::default(),
             ))
             .await?;
+            // No compile follows to report a file the walk could not read, and
+            // the lock would go out without its pin.
+            let failures = host.remote_failures();
+            if !failures.is_empty() {
+                return Err(CliExit::error(failures.join("\n")));
+            }
         }
     }
     match read_lock_state(&scope.dir.join(LOCK_FILENAME), &Disk).map_err(CliExit::error)? {

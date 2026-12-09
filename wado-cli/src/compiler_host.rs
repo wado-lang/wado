@@ -63,6 +63,9 @@ pub struct FilesystemCompilerHost {
     /// Set once the build's walk and generators have pinned all it reads, so a
     /// remote read after it records no pin of its own.
     pins_settled: AtomicBool,
+    /// Why each remote read that failed did, for a command that compiles
+    /// nothing to report what the compile would have.
+    remote_failures: Mutex<Vec<String>>,
 }
 
 /// The package at `root` as a host based at `base` reads it: its index spells
@@ -160,6 +163,7 @@ impl FilesystemCompilerHost {
             inline: Arc::default(),
             span_rss: Mutex::default(),
             pins_settled: AtomicBool::new(false),
+            remote_failures: Mutex::default(),
         }
     }
 
@@ -406,7 +410,13 @@ impl FilesystemCompilerHost {
             inline: Arc::clone(&self.inline),
             span_rss: Mutex::default(),
             pins_settled: AtomicBool::new(false),
+            remote_failures: Mutex::default(),
         }
+    }
+
+    /// Why each remote read through this host failed, in the order they did.
+    pub fn remote_failures(&self) -> Vec<String> {
+        lock(&self.remote_failures).clone()
     }
 
     /// Hold every remote read from now on to a pin the build already took: the
@@ -577,8 +587,9 @@ impl CompilerHost for FilesystemCompilerHost {
             &self.run,
         ))
         .await;
-        if loaded.is_err() {
+        if let Err(error) = &loaded {
             self.run.observe_untracked();
+            lock(&self.remote_failures).push(error.to_string());
         }
         loaded
     }

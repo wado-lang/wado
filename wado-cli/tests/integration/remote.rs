@@ -566,6 +566,29 @@ fn an_update_compiles_no_entry() {
     );
 }
 
+/// `wado update` compiles nothing that would report a remote file its walk
+/// could not read, so it fails on one itself rather than write a lock without
+/// its pin.
+#[test]
+fn an_update_fails_on_a_remote_file_it_cannot_read() {
+    let server = Server::start();
+    let project = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_package(
+        project.path(),
+        &format!(
+            "use {{ seven }} from \"{}\" with {{ type: \"wat\" }};\n\n\
+             export fn run() {{\n    let _x = seven();\n}}\n",
+            server.url("missing.wat")
+        ),
+    );
+    wado(project.path(), wado_root.path())
+        .arg("update")
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(server.url("missing.wat")));
+}
+
 /// A pin written anywhere holds every `use` of the URL, whichever the loader
 /// reaches first, a Wasm asset's as a module's.
 #[test]
