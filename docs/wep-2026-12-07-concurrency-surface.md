@@ -570,30 +570,42 @@ compile the second copy and trap when it ran, the kind of error
 copy through `begin_read`. It either moves the ends into library copies, or
 stays on the Component Model layer and keeps the trap.
 
-#### A settled read hands the stream back only while it goes on
+#### A settled copy hands the end back only while the stream goes on
 
-Waiting on the library's stream read answers one of two cases. The stream comes
-back only in the first, so a program cannot read a stream whose writer is gone:
+Waiting on the library's stream read or write answers one of two cases. The end
+comes back only in the first, so a program cannot copy on a stream whose other
+end is gone:
 
 ```text
-match copy.wait() {
-    Open([items, reader]) => …,   // more may follow; read on with `reader`
+match read.wait() {
+    Open([items, reader]) => …,   // read on with `reader`
     Closed(items) => …,           // the writer dropped; no reader comes back
+}
+match write.wait() {
+    Open([rest, writer]) => …,    // write on with `writer`
+    Closed(rest) => …,            // the reader dropped; no writer comes back
 }
 ```
 
 - `Open` is a copy that ended `COMPLETED` or `CANCELLED`, after which the end
   is `IDLE` again and can start another copy.
-- `Closed` is a copy that ended `DROPPED`. The Component Model delivers the
-  writer's drop together with the last elements, so `Closed` carries them, and
-  the end, of no further use, drops inside the wait.
+- `Closed` is a copy that ended `DROPPED`, after which the end is `DONE`, and a
+  copy on it traps (`trap_if(end.state != End.State.IDLE)`). `DROPPED` takes
+  precedence over the other results, so a copy that moved elements before the
+  other end dropped ends `Closed` too: a read's `Closed` carries the last
+  elements, and a write's what the reader did not take. The end, of no further
+  use, drops inside the wait.
+- `Open` says only that this copy did not see the other end drop. If it drops
+  afterwards, the next copy ends `Closed` having moved nothing.
+- The Component Model settles both directions alike (`StreamEnd.notify` in
+  `CanonicalABI.md`), so a read and a write take the same form.
 
-Today the program reads `result` and drops the stream itself where it is not
+Today the program reads `result` and drops the end itself where it is not
 `Completed`, as `core:http_client`'s `BodyReader::next` and `core:process`'s
-`capture` do. The match puts that branch in the type. A pair of the stream and
-the chunk, as `ReadCopy::finish` returns, and a struct naming the same three
-fields were the alternatives: each hands back a stream that can no longer be
-read.
+`capture` do. The match puts that branch in the type. A pair of the end and
+the chunk, as `ReadCopy::finish` and `WriteCopy::finish` return, and a struct
+naming the same three fields were the alternatives: each hands back an end on
+which a copy traps.
 
 #### A drop may wait
 
@@ -628,8 +640,6 @@ does not have.
 
 - Whether a promise-backed call is the same type as a Component Model call.
 - What each type is named, and whether one vocabulary covers calls and copies.
-- Whether the library's stream write hands the writable end back the way a read
-  hands the stream back, only while the reader is there.
 - Whether a wait tells a copy the program cancelled from one that completed.
   Both are `Open`.
 - What the receiver of a plain, waiting copy is.
