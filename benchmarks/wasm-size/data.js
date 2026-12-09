@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796806989137,
+  "lastUpdate": 1796808305206,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89641,6 +89641,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e9f377d4a9910399a5c71c2dbbed4a3d9a7f24de"
         },
         "date": 1796806988388,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25985,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333525,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6ab227c9fb8212bc908faca03db7fe8af07a6d5a",
+          "message": "Merge pull request #2955 from wado-lang/ccr-07f8fec4-kubm6k\n\nfix(lean): translate 128-bit literal patterns and deep loop nests",
+          "timestamp": "2026-12-09T17:50:47+09:00",
+          "tree_id": "24062bf95cf88ce36238f1d1b21b89c75729c124",
+          "url": "https://github.com/wado-lang/wado/commit/6ab227c9fb8212bc908faca03db7fe8af07a6d5a"
+        },
+        "date": 1796808303836,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
