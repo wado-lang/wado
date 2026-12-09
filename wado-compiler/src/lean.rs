@@ -1799,7 +1799,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 ..
             } => {
                 if self.tr.tt.wide_int_item(ty).is_some() {
-                    return Err(self.refuse("a range pattern over a 128-bit integer is not translated yet"));
+                    return Err(
+                        self.refuse("a range pattern over a 128-bit integer is not translated yet")
+                    );
                 }
                 let lean = self.ty(ty)?;
                 let below = if *inclusive { "≤" } else { "<" };
