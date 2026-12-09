@@ -9,7 +9,7 @@ use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{
     ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations,
 };
-use crate::kiln::invocation::Invocation;
+use crate::kiln::invocation::{Invocation, InvocationPath};
 use crate::module_path::{
     canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
 };
@@ -132,7 +132,11 @@ impl Harvest {
             let package_root = match package {
                 Some(Some(_)) => {
                     let (key, _) = modules[0];
-                    normalize(&relative_path(manifest_root, &self.package_root(host, key)))
+                    InvocationPath::normalize(&relative_path(
+                        manifest_root,
+                        &self.package_root(host, key),
+                    ))
+                    .0
                 }
                 Some(None) | None => String::new(),
             };
