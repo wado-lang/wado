@@ -229,6 +229,7 @@
 - [Diagnostics Judge the Source as Written](./wep-2026-12-02-whole-program-diagnostics.md)
 - [Workers and Messages (`core:worker`, `core:message`)](./wep-2026-12-04-workers-and-messages.md)
 - [Effect Edits — Adding the Missing and Removing the Unused `with`](./wep-2026-12-05-effect-edits.md)
+- [The Dependency Graph Is Known Before Any Generator Runs](./wep-2026-12-09-dependency-graph-before-build.md)
 
 ## Standard Library
 
