@@ -35,7 +35,7 @@ test "a worker answers each request, keeping what it holds between them" {
     assert decode::<[i32, i32]>(&second) matches { Ok([10, 2]) };
 }
 
-test "a worker answers each of the requests sent before it answered any, one at a time" {
+test "a worker answers every request sent before it answered any" {
     let worker = spawn(doubled).unwrap();
     let mut pending: List<AsyncCall<Result<Message, RequestError>>> = [];
     for let n of 1..=3 {
