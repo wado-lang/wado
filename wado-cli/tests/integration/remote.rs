@@ -1223,10 +1223,13 @@ export fn generate(req: Request) -> Result<Response, Error> {{
 /// and the `src/input.txt` a clause runs it on.
 fn write_util_importing_generator(src: &Path, module: &str) {
     std::fs::write(src.join("input.txt"), "").unwrap();
-    std::fs::write(
-        src.join("gen.wado"),
-        format!(
-            r#"use {{ Request, Response, OutputFile, Error }} from "core:kiln";
+    std::fs::write(src.join("gen.wado"), util_importing_generator(module)).unwrap();
+}
+
+/// A generator whose output imports `exclaim` from `module`.
+fn util_importing_generator(module: &str) -> String {
+    format!(
+        r#"use {{ Request, Response, OutputFile, Error }} from "core:kiln";
 
 export fn generate(req: Request) -> Result<Response, Error> {{
     return Result::Ok(Response {{
@@ -1239,9 +1242,62 @@ pub fn hello() -> String {{ return exclaim("generated"); }}`,
     }});
 }}
 "#
-        ),
     )
-    .unwrap();
+}
+
+/// A dependency's own declared dependency is in the graph whatever its
+/// generator is: one in a package of its own compiles against that package's
+/// dependencies, not the clause's.
+#[test]
+fn a_transitive_dependency_a_packaged_generator_s_output_imports_is_pinned_before_the_compile() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("util"),
+        "util",
+        &format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    );
+    write_named_package(
+        &root.path().join("gen"),
+        "gen",
+        "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n",
+        "generator.wado",
+        &util_importing_generator("acme:util"),
+    );
+    let lib = root.path().join("lib");
+    write_named_package(
+        &lib,
+        "lib",
+        "lib = \"src/lib.wado\"\n\n[dependencies]\n\"acme:util\" = { path = \"../util\" }\n\n\
+         [build-dependencies]\n\"acme:gen\" = { path = \"../gen\" }\n",
+        "lib.wado",
+        "pub use { hello } from \"./input.txt\" with { generator: { module: \"acme:gen\" } };\n",
+    );
+    std::fs::write(lib.join("src/input.txt"), "").unwrap();
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"acme:lib\" = { path = \"../lib\" }\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"acme:lib\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("generated!\n");
+    let lock = std::fs::read_to_string(project.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
 }
 
 /// A dependency's exported file is in the graph as its entry is, so one only

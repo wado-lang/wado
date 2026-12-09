@@ -48,8 +48,8 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
 /// Resolve the scope's manifests afresh, then walk every entry of every member,
 /// as `wado build` and `wado test` would before they compile, for what only a
 /// walk reaches to be recorded as a build records it: a remote file, a package
-/// no manifest declares, a dependency's generator. Nothing compiles, so an
-/// error in the source is the next build's to report. Another process reading
+/// no manifest declares, a dependency's generator. No entry compiles, so an
+/// error in one is the next build's to report. Another process reading
 /// the lock fails while the update runs, and so does the update while one reads
 /// it. Under
 /// `--locked` the lock is written all
@@ -178,7 +178,7 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
     // One run walks every entry, so the entries take one pin of each package
     // in the one lock they write, and acquire once what their walks share. A
     // walk reads all a build of its entry reads, and runs its generators, whose
-    // probes say how far each remote input is pinned; nothing compiles.
+    // probes say how far each remote input is pinned; no entry compiles.
     let run = Arc::new(RunCache::new());
     for (relative, _) in &scope.packages {
         let project = build::project_at(&scope.dir.join(relative), "a member is a package")?;
@@ -193,8 +193,8 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
                 &mut Settled::default(),
             ))
             .await?;
-            // No compile follows to report a file the walk could not read, and
-            // the lock would go out without its pin.
+            // No entry's compile follows to report a file the walk could not
+            // read, and the lock would go out without its pin.
             let failures = host.remote_failures();
             if !failures.is_empty() {
                 return Err(CliExit::error(failures.join("\n")));

@@ -193,23 +193,25 @@ where
     let mut pins = IndexMap::<String, Integrity>::default();
     let mut queue: VecDeque<(String, ModuleSource, Option<Module>)> =
         VecDeque::from([(entry_key.to_string(), entry.clone(), Some(entry_ast))]);
-    // A declared dependency, and each file it exports, is in the graph whether
-    // hand-written code imports it or only generated code does, which no walk
-    // reads.
-    let seeds = dependencies.resolved.iter().flat_map(|(name, lib)| {
-        let exported = dependencies
-            .packages
-            .get(lib)
-            .into_iter()
-            .flat_map(|own| own.exports.keys());
-        std::iter::once(name.clone()).chain(exported.map(move |file| format!("{name}/{file}")))
-    });
-    for seed in seeds {
-        let child = resolve_import_with_entry(&mut interner, &entry, &seed, Some(&entry));
-        let ModuleSource::Dependency { ref path, .. } = child else {
-            unreachable!("a resolved dependency name resolves to its package");
-        };
-        let child_key = key_of(entry_key, path);
+    // Each source package the build depends on, at any depth, and each file one
+    // exports, is in the graph whether hand-written code imports it or only
+    // generated code does, which no walk reads.
+    let libs: IndexSet<&String> = dependencies
+        .resolved
+        .values()
+        .chain(dependencies.packages.keys())
+        .collect();
+    let mut seeds = Vec::new();
+    for lib in libs {
+        seeds.push(interner.dependency(lib));
+        if let Some(own) = dependencies.packages.get(lib) {
+            for path in own.exports.values() {
+                seeds.push(interner.dependency_module(lib, path));
+            }
+        }
+    }
+    for child in seeds {
+        let child_key = key_of(entry_key, decl_file_of(&child));
         reach(
             &child,
             &child_key,

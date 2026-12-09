@@ -2050,7 +2050,13 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                     .attributes
                     .as_ref()
                     .is_some_and(ImportAttributes::is_generated);
-                if declares_generator && !matches!(resolved, ModuleSource::Redirected { .. }) {
+                // A relative import from a generated module resolves into the
+                // output whether or not an invocation redirected it.
+                let generated_here = self
+                    .invocations
+                    .redirect(decl_file_of(from_module_source), &use_decl.source)
+                    .is_some();
+                if declares_generator && !generated_here {
                     // No invocation produced this module. Reading the schema as
                     // Wado would report the generator's absence as a parse
                     // error in a file that was never Wado.

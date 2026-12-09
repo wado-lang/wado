@@ -86,3 +86,5 @@ writes to the lock.
   above in its turn.
 - An output file edited by hand to drop its header is no longer generated, so a
   redirect that reaches it directly holds it to no rule.
+- A Wasm asset carries no header, so generated code may import one outside its
+  output by a relative path.
