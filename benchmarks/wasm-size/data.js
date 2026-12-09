@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796785083909,
+  "lastUpdate": 1796791530380,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89553,6 +89553,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/15b7bda6ca72992a3eb7137fabde20b9760df6b3"
         },
         "date": 1796785082821,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25985,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333525,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4fabe7dfcf43d453157adf0384c64dcc17c1c46b",
+          "message": "Merge pull request #2953 from wado-lang/ccr-07f8fec4-kubm6k\n\nfeat(lean): check translations against the e2e fixtures' tests",
+          "timestamp": "2026-12-09T13:27:11+09:00",
+          "tree_id": "486cda75c67005d30c4f57604844bbcbb70530ee",
+          "url": "https://github.com/wado-lang/wado/commit/4fabe7dfcf43d453157adf0384c64dcc17c1c46b"
+        },
+        "date": 1796791529493,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
