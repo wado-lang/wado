@@ -629,6 +629,19 @@ fn primitive(p: PrimitiveType) -> Option<&'static str> {
     })
 }
 
+/// The 128-bit integer `bits` as the `{ low, high }` struct `core:prelude`
+/// declares `item` as, whose `high` half is signed for `i128`.
+fn wide_int_constant(item: CompilerItem, bits: u128, lean: &str) -> String {
+    let low = bits as u64;
+    let high = (bits >> 64) as u64;
+    let high = match item {
+        CompilerItem::I128 => format!("({} : Int64)", high.cast_signed()),
+        CompilerItem::U128 => format!("({high} : UInt64)"),
+        _ => unreachable!("`wide_int_item` names only i128 and u128"),
+    };
+    format!("({{ low := ({low} : UInt64), high := {high} }} : {lean})")
+}
+
 fn is_integer(tt: &TypeTable, id: TypeId) -> bool {
     matches!(tt.get(id), ResolvedType::Primitive(p) if p.int_range().is_some())
 }
@@ -1763,12 +1776,17 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             }
             TirPattern::Literal(literal) => {
                 let lean = self.ty(ty)?;
-                let constant = match literal {
-                    TirLiteralPattern::I128(n) => format!("({n} : {lean})"),
-                    TirLiteralPattern::U128(n) => format!("({n} : {lean})"),
-                    TirLiteralPattern::Bool(b) => b.to_string(),
-                    TirLiteralPattern::Char(c) => format!("({} : UInt32)", u32::from(*c)),
-                    TirLiteralPattern::String(_) | TirLiteralPattern::Null => {
+                let wide = self.tr.tt.wide_int_item(ty);
+                let constant = match (literal, wide) {
+                    (TirLiteralPattern::I128(n), Some(item)) => {
+                        wide_int_constant(item, n.cast_unsigned(), &lean)
+                    }
+                    (TirLiteralPattern::U128(n), Some(item)) => wide_int_constant(item, *n, &lean),
+                    (TirLiteralPattern::I128(n), None) => format!("({n} : {lean})"),
+                    (TirLiteralPattern::U128(n), None) => format!("({n} : {lean})"),
+                    (TirLiteralPattern::Bool(b), _) => b.to_string(),
+                    (TirLiteralPattern::Char(c), _) => format!("({} : UInt32)", u32::from(*c)),
+                    (TirLiteralPattern::String(_) | TirLiteralPattern::Null, _) => {
                         return Err(self.refuse("this literal pattern is not translated yet"));
                     }
                 };
@@ -1780,6 +1798,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 inclusive,
                 ..
             } => {
+                if self.tr.tt.wide_int_item(ty).is_some() {
+                    return Err(self.refuse("a range pattern over a 128-bit integer is not translated yet"));
+                }
                 let lean = self.ty(ty)?;
                 let below = if *inclusive { "≤" } else { "<" };
                 format!(
