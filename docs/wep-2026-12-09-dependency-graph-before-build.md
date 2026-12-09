@@ -61,9 +61,11 @@ gives that extent. The extent is part of the pin's content, not of the graph,
 so a build records it as its generators run, which is still before it compiles.
 
 The walk reads every file the compile will: each module, each remote Wasm asset
-and each remote module's include. It starts from every declared source
-dependency, and every file one exports, as well as the entry, since generated
-code may import one that no hand-written code does. Once the walk and the generators have run, a remote
+and each remote module's include. Once it has read what the entry imports, it
+starts again from every source dependency at any depth, and every file one
+exports, since generated code may import one that no hand-written code does. A
+module only those reach adds the remote files it reads, and no clause: a clause
+is the build's once an import reaches its module. Once the walk and the generators have run, a remote
 read that finds no pin is refused as a file the walk missed: the compile never
 writes to the lock.
 
