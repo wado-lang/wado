@@ -283,7 +283,7 @@ pub fn governing_workspace(
     member_dir: &Path,
     files: &dyn PackageFiles,
 ) -> Option<(PathBuf, Result<String, ManifestError>)> {
-    let member_dir = normalize_path(&absolutize(member_dir));
+    let member_dir = absolute(member_dir);
     let (dir, content) = nearest_workspace(&member_dir, files)?;
     let governs = content.as_ref().map_or(true, |content| {
         read_workspace_members(content)
@@ -569,7 +569,7 @@ pub fn member_lock(manifest_dir: &Path, files: &dyn PackageFiles) -> Option<Path
 pub fn unchecked_lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> PathBuf {
     match governing_workspace(manifest_dir, files) {
         Some((workspace_dir, _)) => workspace_dir,
-        None => normalize_path(&absolutize(manifest_dir)),
+        None => absolute(manifest_dir),
     }
 }
 
@@ -1081,7 +1081,7 @@ pub fn lib_package(entry: &Path, files: &dyn PackageFiles) -> Option<(PathBuf, M
     let text = files.read(&root.join(MANIFEST_FILENAME)).ok()?;
     let manifest = resolve_member_manifest(&root, &text, files).ok()?;
     let lib = manifest.package.as_ref()?.lib.as_ref()?;
-    let is_lib = normalize_path(&root.join(lib)) == normalize_path(&absolutize(entry));
+    let is_lib = normalize_path(&root.join(lib)) == absolute(entry);
     is_lib.then_some((root, manifest))
 }
 

@@ -1114,9 +1114,19 @@ pub(crate) fn is_absolute(path: &str) -> bool {
     path.starts_with('/') || path.as_bytes().get(1) == Some(&b':')
 }
 
+/// `path` joined onto the directory `base` (`""` for none), with `.` and each
+/// `name/..` folded out by text. An absolute `path` names itself.
+pub(crate) fn join_path(base: &str, path: &str) -> String {
+    if base.is_empty() || is_absolute(path) {
+        fold_path(path)
+    } else {
+        fold_path(&format!("{base}/{path}"))
+    }
+}
+
 /// `path` with `.` and each `name/..` folded out by text. A `..` at a POSIX
 /// root stays there.
-pub(crate) fn fold_path(path: &str) -> String {
+fn fold_path(path: &str) -> String {
     let rooted = path.starts_with('/');
     let mut segments: Vec<&str> = Vec::new();
     for segment in path.split('/') {

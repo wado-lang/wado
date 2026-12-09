@@ -24,7 +24,7 @@ use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::{is_remote, pin_of};
 use wado_lsp::host::discovery::{
-    Graph, PackageFiles, RootLock, absolutize, normalize_path, registry_component_needs,
+    Graph, PackageFiles, RootLock, absolute, normalize_path, registry_component_needs,
     relative_path, take_needs,
 };
 use wado_manifest::cache::digest_component_relative;
@@ -200,7 +200,7 @@ pub(crate) async fn resolve_afresh(
     let (resolved, at) = match (lock.graph(), lock.dir()) {
         (Graph::Program, Some(dir)) => {
             let scope = LockScope::at(dir.to_path_buf(), files)?;
-            let root = normalize_path(&absolutize(root));
+            let root = absolute(root);
             let member = scope
                 .packages
                 .iter()

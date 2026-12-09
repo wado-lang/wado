@@ -21,7 +21,7 @@ use std::{fs, io};
 use indexmap::map::Entry;
 use sha2::{Digest, Sha256};
 use wado_compiler::hashmap::IndexMap;
-use wado_lsp::host::discovery::{LockRun, PackageFiles, RootLock, absolutize, subdirs_of};
+use wado_lsp::host::discovery::{LockRun, PackageFiles, RootLock, absolute, subdirs_of};
 use wado_lsp::host::{is_absent, read_prefix};
 
 use crate::fingerprint::{Input, InputKey};
@@ -221,6 +221,7 @@ impl RunCache {
 /// it reads.
 impl PackageFiles for RunCache {
     fn read(&self, path: &Path) -> io::Result<String> {
+        let path = &absolute(path);
         self.hold_read_lock(path)?;
         match &self.reads {
             Some(log) => log.read(path),
@@ -229,6 +230,7 @@ impl PackageFiles for RunCache {
     }
 
     fn subdirs(&self, dir: &Path) -> io::Result<Vec<OsString>> {
+        let dir = &absolute(dir);
         let listed = subdirs_of(dir);
         match &listed {
             Ok(names) => self.record_input(Input::subdirs(read_key(dir), Some(names))),
@@ -287,6 +289,7 @@ impl ReadLog {
     /// The bytes of the file at `path`, recording what the read returned, or
     /// that it found none.
     pub(crate) fn read_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        let path = &absolute(path);
         let read = fs::read(path);
         match &read {
             Ok(bytes) => self.record(file_input(path, Some(bytes))),
@@ -302,10 +305,9 @@ fn file_input(path: &Path, bytes: Option<&[u8]>) -> Input {
     Input::of(read_key(path), bytes)
 }
 
-/// `path` as a later check reads it again. `..` stays: the filesystem resolves
-/// it after any symlink before it, which folding it out of the text would not.
+/// `path` as a later check reads it again, folded as every read is.
 fn read_key(path: &Path) -> PathBuf {
-    absolutize(path).components().collect()
+    absolute(path)
 }
 
 /// Generators resolved by this run, keyed by manifest root + module. The first
@@ -725,12 +727,12 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_read_through_a_symlink_and_dot_dot_is_checked_where_it_landed() {
+    fn a_read_through_a_symlink_and_dot_dot_reads_what_its_spelling_names() {
         let dir = tempfile::tempdir().unwrap();
         let sub = dir.path().join("real/sub");
         std::fs::create_dir_all(&sub).unwrap();
         std::os::unix::fs::symlink(&sub, dir.path().join("link")).unwrap();
-        write(&dir.path().join("real/wado.toml"), "read");
+        write(&dir.path().join("wado.toml"), "read");
         let log = ReadLog::default();
         assert_eq!(
             log.read(&dir.path().join("link/../wado.toml")).unwrap(),

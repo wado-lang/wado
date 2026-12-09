@@ -22,8 +22,8 @@ pub mod discovery;
 pub mod prefetch;
 
 use discovery::{
-    DependencyEntry, Disk, PackageFiles, RootLock, absolute, absolutize, normalize_path,
-    relative_path, slash_separated,
+    DependencyEntry, Disk, PackageFiles, RootLock, absolute, normalize_path, relative_path,
+    slash_separated,
 };
 
 /// Read the stdlib `wado-compiler` was built beside and hand it over, so a dev
@@ -486,7 +486,7 @@ pub fn package_index(
     lock: &RootLock,
     files: &dyn PackageFiles,
 ) -> (DependencyIndex, Vec<PathBuf>) {
-    let root = normalize_path(&absolutize(manifest_dir));
+    let root = absolute(manifest_dir);
     let exports = manifest.package.iter().flat_map(|p| &p.exports);
     let mut index = DependencyIndex {
         manifest: Some(DependencyManifest {
@@ -552,7 +552,7 @@ fn read_manifest(dir: &Path, files: &dyn PackageFiles) -> Result<wado_manifest::
 
 /// The absolute path of the `wado.toml` in `dir`, as diagnostics name it.
 fn manifest_path(dir: &Path) -> String {
-    normalize_path(&absolutize(dir))
+    absolute(dir)
         .join(wado_manifest::MANIFEST_FILENAME)
         .display()
         .to_string()

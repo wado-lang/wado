@@ -26,7 +26,7 @@ use pubgrub::{
 use crate::dependency::{git_lock_id, git_package_version, registry_lock_id};
 use crate::lockfile::{LockedGit, LockedPackage, LockedSource};
 use crate::manifest::{
-    Dependency, DependencySource, GitPin, Manifest, Package, fold_path, is_absolute, registry_url,
+    Dependency, DependencySource, GitPin, Manifest, Package, join_path, registry_url,
 };
 use crate::provider::{DependencyProvider, ProviderError, RegistryPackageInfo};
 use crate::version::{Version, VersionSpecifier};
@@ -608,7 +608,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     ) -> Result<Option<(Manifest, Base, String)>, ResolveError> {
         match base {
             Base::Local(dir) => {
-                let dep_path = join_base(dir, path);
+                let dep_path = join_path(dir, path);
                 let (directory, m) = self
                     .provider
                     .load_path_manifest(&dep_path)
@@ -1182,15 +1182,6 @@ fn path_cycle(takes: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>>
     takes
         .keys()
         .find_map(|package| walk(package, takes, &mut Vec::new(), &mut done))
-}
-
-/// `path`, a path dependency, joined onto its declarer's directory `base`.
-fn join_base(base: &str, path: &str) -> String {
-    if base.is_empty() || is_absolute(path) {
-        fold_path(path)
-    } else {
-        fold_path(&format!("{base}/{path}"))
-    }
 }
 
 #[cfg(test)]
