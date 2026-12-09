@@ -4568,7 +4568,7 @@ impl<'a> Reify<'a> {
     ) -> Option<TirStmt> {
         update.map(|u| {
             let mut tir = self.reify_expr(u, ctx, None);
-            if self.tysys.carries_affine(tir.type_id) {
+            if self.is_affine_type(tir.type_id) {
                 let (span, type_id) = (tir.span, tir.type_id);
                 let ref_type = self.tysys.type_table.borrow_mut().make_ref(type_id);
                 tir = ref_expr(tir, ref_type, span);

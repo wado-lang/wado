@@ -13,6 +13,13 @@ impl Drop for Tok {
     }
 }
 
+fn walk<affine T>(t: T) -> T {
+    for let mut i = 0; i < 2; t {
+        i += 1;
+    }
+    return t;
+}
+
 test {
     let t = Tok { n: 5 };
     for let mut i = 0; i < 2; t {
@@ -20,4 +27,10 @@ test {
     }
     assert DROPPED.is_empty();
     assert t.n == 5;
+}
+
+test "an affine type parameter" {
+    let t = walk(Tok { n: 6 });
+    assert DROPPED.is_empty();
+    assert t.n == 6;
 }
