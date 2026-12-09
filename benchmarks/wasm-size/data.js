@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796791530380,
+  "lastUpdate": 1796806989137,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89597,6 +89597,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4fabe7dfcf43d453157adf0384c64dcc17c1c46b"
         },
         "date": 1796791529493,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25985,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333525,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e9f377d4a9910399a5c71c2dbbed4a3d9a7f24de",
+          "message": "Merge pull request #2954 from wado-lang/claude/wado-manifest-dependencies-d5xbci\n\nrefactor: a path is text, folded the same way by the manifest, the CLI and the LSP",
+          "timestamp": "2026-12-09T17:47:20+09:00",
+          "tree_id": "859b8b2190384fd2be295183961c2a48462b0007",
+          "url": "https://github.com/wado-lang/wado/commit/e9f377d4a9910399a5c71c2dbbed4a3d9a7f24de"
+        },
+        "date": 1796806988388,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
