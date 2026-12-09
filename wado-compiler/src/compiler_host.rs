@@ -296,6 +296,9 @@ pub enum Code {
     /// redirect index cannot represent both, so the conflict is reported
     /// instead of silently dropping one.
     KilnRedirectConflict,
+    /// A generated module writes an import that would add to the dependency
+    /// graph the build resolved before running its generator.
+    KilnGeneratedImport,
     /// An attribute no schema in `crate::attribute` describes.
     UnknownAttr,
     /// An attribute written where it does not belong, or with arguments its
@@ -432,6 +435,7 @@ impl std::fmt::Display for Code {
             Code::KilnHeaderMismatch => "KILN_HEADER_MISMATCH",
             Code::KilnGeneratedRegenerated => "KILN_GENERATED_REGENERATED",
             Code::KilnRedirectConflict => "KILN_REDIRECT_CONFLICT",
+            Code::KilnGeneratedImport => "KILN_GENERATED_IMPORT",
             Code::UnknownAttr => "UNKNOWN_ATTR",
             Code::AttrMisuse => "ATTR_MISUSE",
             Code::CompilerItemAttr => "COMPILER_ITEM_ATTR",

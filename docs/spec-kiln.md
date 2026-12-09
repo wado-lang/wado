@@ -950,11 +950,11 @@ generated module may import:
 It may write a `with { generator }` clause whose generator is a specifier the
 consumer declares under `[build-dependencies]` and whose inputs are local files
 or files of the same output. A module that clause generates is held to these
-same rules. A generated module may not import a URL, give an inline source, or
-include a remote file.
+same rules. A generated module may not import a URL or give an inline source.
 
-> Not yet implemented: the loader accepts any import in a generated module.
-> See [WEP: The Dependency Graph Is Known Before Any Generator Runs](./wep-2026-12-09-dependency-graph-before-build.md).
+> Not yet implemented: a `with { generator }` clause in generated code generates
+> nothing. See
+> [WEP: The Dependency Graph Is Known Before Any Generator Runs](./wep-2026-12-09-dependency-graph-before-build.md).
 
 ## Dialects
 

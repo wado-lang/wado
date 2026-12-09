@@ -43,8 +43,13 @@ its generator by a specifier the consumer declares under
 file of the same output. Each module that clause generates is held to these
 same rules, so the graph stays closed however deep the generators nest.
 
-A generated module may not import a URL, give an inline source, or include a
-remote file.
+A generated module may not import a URL or give an inline source. It cannot
+include a remote file either, since an include path names a remote file only
+from a remote module.
+
+A module is generated when a Kiln redirect reached it and it opens with the
+`#![generated]` header Kiln requires of every output file. The header names the
+generator a diagnostic reports.
 
 A build resolves the graph, records it in the lock, and only then compiles.
 `wado update` is the same resolution with the lock's pins released; it compiles
@@ -57,10 +62,21 @@ so a build records it while it compiles.
 
 ## Roadmap
 
-1. The loader refuses, in a generated module, every import and clause the rules
-   above forbid, with a diagnostic naming the generator that emitted it.
-2. A build resolves its graph from the manifests and the module-graph walk, and
-   writes the lock, before it compiles. A pin taken during the compile is a
-   remote input's extent and nothing else.
-3. `wado update` runs that resolution with the lock's pins released, and
-   compiles no entry.
+- [x] The loader refuses, in a generated module, every import and clause the
+  rules above forbid, with a diagnostic naming the generator that emitted
+  it.
+- [ ] A `with { generator }` clause in generated code runs its generator, and
+  the module-graph walk reaches what it generates.
+- [ ] A build resolves its graph from the manifests and the module-graph walk,
+  and writes the lock, before it compiles. A pin taken during the compile
+  is a remote input's extent and nothing else.
+- [ ] `wado update` runs that resolution with the lock's pins released, and
+  compiles no entry.
+
+## Known gaps
+
+- A file outside the output that opens with a `#![generated]` header passes for
+  part of the output: generated code may import it, and it is held to the rules
+  above in its turn.
+- An output file edited by hand to drop its header is no longer generated, so a
+  redirect that reaches it directly holds it to no rule.

@@ -11,7 +11,7 @@ use crate::hashmap::IndexSet;
 use crate::hashmap::IndexMap;
 use rustc_hash::FxBuildHasher;
 
-use crate::ast::{AstIdSpace, ImportAttributes, Item, Module, UseDecl};
+use crate::ast::{AstIdSpace, AttrValue, ImportAttributes, Item, Module, UseDecl, attr_value};
 use crate::compiler_host::{
     Code, CompilerHost, Diagnostic, DiagnosticSpan, InMemoryCompilerHost, Severity, SourceError,
 };
@@ -107,6 +107,13 @@ pub enum LoadError {
         package: String,
         file: String,
         refusal: ExportRefusal,
+    },
+    /// A module `generator` generated writes `written`, an import its fault
+    /// keeps out of generated code.
+    GeneratedImport {
+        generator: String,
+        written: String,
+        fault: GeneratedImportFault,
     },
     /// Wasm-asset import (`with { type: "wat"|"wasm" }`) failed validation.
     WasmImport {
@@ -254,6 +261,27 @@ impl std::fmt::Display for LoadError {
                     }
                 }
             }
+            LoadError::GeneratedImport {
+                generator,
+                written,
+                fault,
+            } => {
+                let what = match fault {
+                    GeneratedImportFault::Url => "import a URL",
+                    GeneratedImportFault::InlineSource => "give an inline source",
+                    GeneratedImportFault::GeneratorByPath => {
+                        "name a generator by a path; it names a `[build-dependencies]` specifier"
+                    }
+                    GeneratedImportFault::PackagedInput => {
+                        "read a generator input from a package; an input is a local file"
+                    }
+                    GeneratedImportFault::OutsideOutput => "import a file outside its output",
+                };
+                write!(
+                    f,
+                    "generated code may not {what}: '{written}', in the output of `{generator}`"
+                )
+            }
             LoadError::WasmImport {
                 module_source,
                 message,
@@ -292,6 +320,62 @@ fn stdlib_identity_message(path: Option<&str>) -> String {
 }
 
 impl std::error::Error for LoadError {}
+
+/// Why generated code may not write an import: each would add to the
+/// dependency graph after the build resolved it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GeneratedImportFault {
+    Url,
+    InlineSource,
+    GeneratorByPath,
+    PackagedInput,
+    OutsideOutput,
+}
+
+/// What keeps `use_decl`, written in a generated module, out of it: a module
+/// may import its own output, `core:`, `wasi:` and the consumer's declared
+/// dependencies, and generate from local files with a declared generator.
+fn generated_import_fault(use_decl: &UseDecl) -> Option<GeneratedImportFault> {
+    let source = use_decl.source.as_str();
+    if is_remote(source) {
+        return Some(GeneratedImportFault::Url);
+    }
+    let attrs = use_decl.attributes.as_ref();
+    let Some(generator) = attrs.and_then(|a| a.get(ImportAttributes::GENERATOR)) else {
+        let pins_version =
+            !is_cwd_relative(source) && !is_bundled_specifier(source) && source.contains('@');
+        let gives_source = pins_version || attrs.is_some_and(ImportAttributes::gives_source);
+        return gives_source.then_some(GeneratedImportFault::InlineSource);
+    };
+    // A malformed clause is the Kiln clause check's to report.
+    let cfg = generator.as_object()?;
+    if cfg.contains_key("version") || cfg.contains_key("registry") {
+        return Some(GeneratedImportFault::InlineSource);
+    }
+    if attr_value(cfg, "module")
+        .and_then(AttrValue::as_str)
+        .is_some_and(is_cwd_relative)
+    {
+        return Some(GeneratedImportFault::GeneratorByPath);
+    }
+    let mut inputs = vec![source];
+    if let Some(AttrValue::Array(items)) = attr_value(cfg, "inputs") {
+        inputs.extend(items.iter().filter_map(|item| {
+            if let AttrValue::Object(input) = &item.value {
+                attr_value(input, ImportAttributes::PATH).and_then(AttrValue::as_str)
+            } else {
+                item.value.as_str()
+            }
+        }));
+    }
+    if inputs.iter().any(|path| is_remote(path)) {
+        Some(GeneratedImportFault::Url)
+    } else if inputs.iter().any(|path| !is_cwd_relative(path)) {
+        Some(GeneratedImportFault::PackagedInput)
+    } else {
+        None
+    }
+}
 
 impl LoadError {
     pub(crate) fn at_path(self, at: DiagnosticSpan) -> Self {
@@ -340,6 +424,7 @@ impl LoadError {
                 Code::RemoteIntegrity
             }
             LoadError::InvalidIntegrity { .. } => Code::ImportAttrInvalid,
+            LoadError::GeneratedImport { .. } => Code::KilnGeneratedImport,
             LoadError::ModuleNotFound { .. }
             | LoadError::UndeclaredDependency { .. }
             | LoadError::InvalidModulePath { .. }
@@ -1515,6 +1600,10 @@ pub struct ModuleLoader<'a, H: CompilerHost> {
     /// Each remote file's pins, in the order its importers were read, each
     /// where its `integrity` was written.
     remote_pins: IndexMap<String, Vec<(Integrity, DiagnosticSpan)>>,
+    /// Each module a generated module imports by a relative path, by the
+    /// generator the importer names: one that turns out to carry no
+    /// `#![generated]` header lies outside the output.
+    imported_by_output: IndexMap<ModuleSource, String>,
     /// The digest of what each remote file held when it was read, which every
     /// pin is held to once the graph is loaded: an importer read later may pin
     /// a file read earlier.
@@ -1552,6 +1641,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             imports: IndexMap::default(),
             asset_origins: IndexMap::default(),
             remote_pins: IndexMap::default(),
+            imported_by_output: IndexMap::default(),
             remote_reads: IndexMap::default(),
             roots: Vec::new(),
         }
@@ -1731,7 +1821,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
             let source = self
                 .get_source(&module_source, &site.written)
                 .await
-                .map_err(|error| error.at_path(site.at))?;
+                .map_err(|error| error.at_path(site.at.clone()))?;
             let skip_generated_bodies =
                 self.skip_generated_bodies && module_source.is_user_authored();
             let (mut ast, skipped) = {
@@ -1743,6 +1833,16 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 }
             };
             self.report_invalid_literals(ast.invalid_literals(), &module_source);
+            if let Some(generator) = self.imported_by_output.get(&module_source)
+                && ast.generated_meta("by").is_none()
+            {
+                return Err(LoadError::GeneratedImport {
+                    generator: generator.clone(),
+                    written: site.written,
+                    fault: GeneratedImportFault::OutsideOutput,
+                }
+                .at_path(site.at));
+            }
 
             // Collect its imports (before bind)
             self.collect_imports(&ast, &module_source, &mut pending, &mut wasm_imports)?;
@@ -1895,9 +1995,31 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         pending: &mut VecDeque<(ModuleSource, PathSite)>,
         wasm_imports_out: &mut Vec<(ModuleSource, WasmAssetKind, PathSite)>,
     ) -> Result<(), LoadError> {
+        // A Kiln output names its generator in the header Kiln requires of it.
+        let generator = match from_module_source {
+            ModuleSource::Redirected { .. } => module.generated_meta("by"),
+            ModuleSource::Core { .. }
+            | ModuleSource::Binding { .. }
+            | ModuleSource::Local { .. }
+            | ModuleSource::Dependency { .. }
+            | ModuleSource::Remote { .. }
+            | ModuleSource::EntryPoint { .. }
+            | ModuleSource::Wasm { .. }
+            | ModuleSource::Effect(_) => None,
+        };
         for item in &module.items {
             if let Item::Use(use_decl) = item {
                 let site = use_site(from_module_source, use_decl);
+                if let Some(generator) = generator
+                    && let Some(fault) = generated_import_fault(use_decl)
+                {
+                    return Err(LoadError::GeneratedImport {
+                        generator: generator.to_string(),
+                        written: use_decl.source.to_string(),
+                        fault,
+                    }
+                    .at_path(site.at));
+                }
                 if let Some(kind) = wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()) {
                     let entry_dir = entry_dir_of(self.entry_module_source.as_ref());
                     let path =
@@ -1934,6 +2056,13 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                     // error in a file that was never Wado.
                     self.emit_kiln_no_generated_module(from_module_source, use_decl);
                     continue;
+                }
+                if let Some(generator) = generator
+                    && !declares_generator
+                {
+                    self.imported_by_output
+                        .entry(resolved.clone())
+                        .or_insert_with(|| generator.to_string());
                 }
                 // A `type` no reader takes names a file that is not Wado, which
                 // analysis reports on the use site.

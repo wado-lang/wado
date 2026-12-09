@@ -1,0 +1,13 @@
+// A generated module imports only its own output: the build resolved its graph
+// from the modules it reached before the generator ran, and a file the output
+// reaches by a relative path was not among them.
+
+use { hello } from "./sub/kiln/generated_imports/outside_output.source"
+    with { generator: { module: "./sub/kiln/passthrough_generator.wado" } };
+
+test {
+    assert hello() == 1;
+}
+
+__DATA__
+{"compile_error": "generated code may not import a file outside its output"}

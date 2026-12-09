@@ -2702,6 +2702,18 @@ impl ImportAttributes {
         Self::INTEGRITY,
     ];
 
+    /// The keys giving a dependency's source inline, as a `[dependencies]`
+    /// value gives it.
+    pub const SOURCE_KEYS: [&str; 7] = [
+        "git",
+        "ref",
+        "directory",
+        "registry",
+        "package",
+        "version",
+        Self::PATH,
+    ];
+
     /// The key naming a dependency's directory, relative to the module that
     /// writes it.
     pub const PATH: &str = "path";
@@ -2782,6 +2794,14 @@ impl ImportAttributes {
     #[must_use]
     pub fn reads_as_source(&self) -> bool {
         !self.is_generated() && self.type_hint().is_none()
+    }
+
+    /// Whether the clause gives a dependency's source inline.
+    #[must_use]
+    pub fn gives_source(&self) -> bool {
+        Self::SOURCE_KEYS
+            .iter()
+            .any(|key| self.entries.contains_key(*key))
     }
 
     /// Whether the clause names a Kiln generator (`with { generator: … }`),
