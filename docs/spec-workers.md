@@ -80,8 +80,10 @@ is another export.
 
 ## Requests
 
-- A worker answers one request at a time, in the order they were sent. A
-  program sends to several workers before it waits on any, so they answer in
+- A worker answers one request at a time, so no two of its requests
+  interleave. It promises no order among them: a program that needs one
+  request answered before the next is sent waits on its answer first.
+- A program sends to several workers before it waits on any, so they answer in
   parallel.
 - A worker keeps what it holds between requests, its globals and memory
   included. It runs the program's global initializers itself, and shares

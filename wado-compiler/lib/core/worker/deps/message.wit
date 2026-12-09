@@ -33,9 +33,8 @@ interface types {
     /// What answers the requests sent to it. Dropping it ends what answers
     /// them.
     resource responder {
-        /// Sends `message`, and answers what the receiver returns. The
-        /// receiver answers one request at a time, in the order they were
-        /// sent.
+        /// Sends `message`, and answers what the receiver returns. Requests
+        /// sent before an answer arrives may be answered in any order.
         request: async func(message: message) -> result<message, request-error>;
     }
 }

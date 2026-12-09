@@ -90,9 +90,8 @@ them.
 
 `#[cm("core:message/types@0.1.0#[method]responder.request")]` `#[cm_params("self", "message")]`
 
-Sends `message`, and answers what the receiver returns. The
-receiver answers one request at a time, in the order they were
-sent.
+Sends `message`, and answers what the receiver returns. Requests
+sent before an answer arrives may be answered in any order.
 
 #### `fn drop(self)`
 

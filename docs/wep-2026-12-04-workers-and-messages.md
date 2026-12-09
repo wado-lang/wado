@@ -60,6 +60,11 @@ with the receiver: that is all two instances can do today, and all a receiver
 on another node could do later. `encode` and `decode` go through `core:cbor`,
 so any `Serialize` value is a message.
 
+A responder promises no order among the requests it has not answered yet. A
+responder that hands each request to whichever of several receivers is free
+could not keep one, and a program that needs one waits on an answer before
+sending the next request.
+
 Every request answers a `Result`, so a crash always reaches the caller. A
 worker runs only while it answers a request, so a trap ends one, and the host
 never restarts it: what a worker held before the trap is gone, and only the

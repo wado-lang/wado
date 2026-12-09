@@ -19,7 +19,8 @@ let answer = worker.request(encode(&rows)?).wait()?;
 
 A worker shares nothing with the program, so what it works on comes in its
 requests. It keeps what it holds between them: send a worker its share of
-the data in its first request, and only the work in the later ones.
+the data in its first request, and only the work in the later ones, sent
+once the first is answered.
 
 To use every core, start [`available_parallelism`] workers and send each a
 share. Combine their answers in an order the worker count does not change,
@@ -58,9 +59,9 @@ lifetime.
 `#[cm("core:worker/worker@0.1.0#spawn")]` `#[cm_params("entry")]`
 
 Starts a worker: another instance of this component, whose `respond`
-export answers each request sent to the responder with `entry`. Dropping
-the responder ends the worker once it has answered the request it is
-on, which a host may interrupt instead.
+export answers each request sent to the responder with `entry`, one
+request at a time. Dropping the responder ends the worker once it has
+answered the request it is on, which a host may interrupt instead.
 
 ## Variants
 
