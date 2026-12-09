@@ -838,7 +838,11 @@ mod tests {
         let sha = commit_all(&outside, "outside");
         fs::create_dir(outside.join("sub")).unwrap();
         let gitlink = format!("160000,{sha},sub");
-        run_git(Some(&outside), &["update-index", "--add", "--cacheinfo", &gitlink]).unwrap();
+        run_git(
+            Some(&outside),
+            &["update-index", "--add", "--cacheinfo", &gitlink],
+        )
+        .unwrap();
         let reached = |path: &str| check_out_submodules_under(&worktree, &worktree.join(path));
         assert_eq!(reached("a/../b").unwrap(), Some(worktree.join("b")));
         assert_eq!(reached("in").unwrap(), Some(worktree.join("in")));
