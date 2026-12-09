@@ -51,6 +51,8 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
+global global:allocator_double_free_coalesced.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(115, 104, 111, 117, 108, 100, 32, 110, 111, 116, 32, 114, 101, 97, 99, 104, 32, 104, 101, 114, 101);
+
 fn "allocator_double_free_coalesced.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -62,17 +64,15 @@ fn "allocator_double_free_coalesced.wado/$cm_export__run"() {
     let b: i32;
     let $cm_pair_7: i64;
     let new_repr: ref Array<u8>;
-    let $sroa_message_repr_31: ref Array<u8>;
     a = "mem/realloc"(0, 0, 4, 64);
     b = "mem/realloc"(0, 0, 4, 64);
     drop("mem/realloc"(a, 64, 4, 0));
     drop("mem/realloc"(b, 64, 4, 0));
     drop("mem/realloc"(b, 64, 4, 0));
-    $sroa_message_repr_31 = array.new_data<u8>("should not reach here");
     a = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     b = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     a = "allocator_double_free_coalesced.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(a);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(22)), 0, $sroa_message_repr_31, 0, 21);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(22)), 0, global:allocator_double_free_coalesced.wado::$const_obj_0, 0, 21);
     builtin::array_set_u8(new_repr, 21, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;

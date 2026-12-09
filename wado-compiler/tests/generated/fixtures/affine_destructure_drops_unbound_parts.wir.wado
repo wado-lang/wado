@@ -75,35 +75,33 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(15)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(16)
 
-type "functype//affine_destructure_drops_unbound_parts.wado/run" = fn();  // TypeId(17)
+type "functype//affine_destructure_drops_unbound_parts.wado/$cm_export__run" = fn();  // TypeId(17)
 
-type "functype//affine_destructure_drops_unbound_parts.wado/$cm_export__run" = fn();  // TypeId(18)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(18)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(19)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(19)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(20)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(20)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(21)
+type "functype//core:rt/unreachable" = fn();  // TypeId(21)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(22)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(22)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(23)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(24)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(24)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(25)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<affine_destructure_drops_unbound_parts.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>" = fn(ref "affine_destructure_drops_unbound_parts.wado//$tmpl$a85860b7a9443735") -> [ref Array<u8>, i32];  // TypeId(25)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<affine_destructure_drops_unbound_parts.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>" = fn(ref "affine_destructure_drops_unbound_parts.wado//$tmpl$a85860b7a9443735") -> [ref Array<u8>, i32];  // TypeId(26)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(26)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(27)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(27)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(28)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(28)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(29)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(29)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(30)
-
-type "functype//affine_destructure_drops_unbound_parts.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(31)
+type "functype//affine_destructure_drops_unbound_parts.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(30)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -121,20 +119,26 @@ import fn wasi/task-return from "wasi/task-return";
 global mut global:affine_destructure_drops_unbound_parts.wado::DROPS: i32 = 0;
 global global:core:builtin::$shared$core:prelude/option.wado//Option<affine_destructure_drops_unbound_parts.wado/Pair>$0: ref "core:prelude/option.wado//Option<affine_destructure_drops_unbound_parts.wado/Pair>" = struct.new "core:prelude/option.wado//Option<affine_destructure_drops_unbound_parts.wado/Pair>" { 0 };
 
-fn "affine_destructure_drops_unbound_parts.wado/run"() with Stdout {
+fn "affine_destructure_drops_unbound_parts.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "affine_destructure_drops_unbound_parts.wado/$cm_export__run"() {
     let $load_2: ref null "affine_destructure_drops_unbound_parts.wado//Part";
     let $cm_pair_7: i64;
-    let $sroa_$pattern_temp_0_0_43: i32;
-    let $sroa_$pattern_temp_0_1_44: i32;
+    let $sroa_$pattern_temp_0_0_13: i32;
+    let $sroa_$pattern_temp_0_1_14: i32;
     let first: ref null "affine_destructure_drops_unbound_parts.wado//Part";
     let $temp_1_60: ref null "tuple//[affine_destructure_drops_unbound_parts.wado/Part, affine_destructure_drops_unbound_parts.wado/Part, affine_destructure_drops_unbound_parts.wado/Part]";
     let $temp_1_75: ref null "tuple//[affine_destructure_drops_unbound_parts.wado/Part, affine_destructure_drops_unbound_parts.wado/Part]";
     let maybe: ref null "core:prelude/option.wado//Option<affine_destructure_drops_unbound_parts.wado/Pair>";
     let $drop_v_4: ref null "affine_destructure_drops_unbound_parts.wado//Pair";
     let new_repr: ref Array<u8>;
-    let $mv$message_0$repr: ref Array<u8>;
-    let $mv$message_0$used: i32;
-    multivalue_bind [$mv$message_0$repr, $mv$message_0$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<affine_destructure_drops_unbound_parts.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>"(struct.new "affine_destructure_drops_unbound_parts.wado//$tmpl$a85860b7a9443735" { h0: global:affine_destructure_drops_unbound_parts.wado::DROPS = 0; global:affine_destructure_drops_unbound_parts.wado::DROPS = global:affine_destructure_drops_unbound_parts.wado::DROPS + 10; global:affine_destructure_drops_unbound_parts.wado::DROPS = global:affine_destructure_drops_unbound_parts.wado::DROPS + 1; global:affine_destructure_drops_unbound_parts.wado::DROPS, h1: global:affine_destructure_drops_unbound_parts.wado::DROPS = 0; first = local.tee $temp_1_60(struct.new "tuple//[affine_destructure_drops_unbound_parts.wado/Part, affine_destructure_drops_unbound_parts.wado/Part, affine_destructure_drops_unbound_parts.wado/Part]" { 0: struct.new "affine_destructure_drops_unbound_parts.wado//Part" { weight: 1 }, 1: struct.new "affine_destructure_drops_unbound_parts.wado//Part" { weight: 10 }, 2: struct.new "affine_destructure_drops_unbound_parts.wado//Part" { weight: 100 } }).0; if ref.is_null(local.tee $load_2($temp_1_60.1)) == 0 {
+    let $mv$message_30$repr: ref Array<u8>;
+    let $mv$message_30$used: i32;
+    multivalue_bind [$mv$message_30$repr, $mv$message_30$used] = "core:prelude/string.wado/core:prelude/string.wado/String::format<affine_destructure_drops_unbound_parts.wado/$tmpl$a85860b7a9443735,[i32,i32,i32,i32,i32]>"(struct.new "affine_destructure_drops_unbound_parts.wado//$tmpl$a85860b7a9443735" { h0: global:affine_destructure_drops_unbound_parts.wado::DROPS = 0; global:affine_destructure_drops_unbound_parts.wado::DROPS = global:affine_destructure_drops_unbound_parts.wado::DROPS + 10; global:affine_destructure_drops_unbound_parts.wado::DROPS = global:affine_destructure_drops_unbound_parts.wado::DROPS + 1; global:affine_destructure_drops_unbound_parts.wado::DROPS, h1: global:affine_destructure_drops_unbound_parts.wado::DROPS = 0; first = local.tee $temp_1_60(struct.new "tuple//[affine_destructure_drops_unbound_parts.wado/Part, affine_destructure_drops_unbound_parts.wado/Part, affine_destructure_drops_unbound_parts.wado/Part]" { 0: struct.new "affine_destructure_drops_unbound_parts.wado//Part" { weight: 1 }, 1: struct.new "affine_destructure_drops_unbound_parts.wado//Part" { weight: 10 }, 2: struct.new "affine_destructure_drops_unbound_parts.wado//Part" { weight: 100 } }).0; if ref.is_null(local.tee $load_2($temp_1_60.1)) == 0 {
         global:affine_destructure_drops_unbound_parts.wado::DROPS = global:affine_destructure_drops_unbound_parts.wado::DROPS + $load_2.weight;
     }; if ref.is_null(local.tee $load_2($temp_1_60.2)) == 0 {
         global:affine_destructure_drops_unbound_parts.wado::DROPS = global:affine_destructure_drops_unbound_parts.wado::DROPS + $load_2.weight;
@@ -171,36 +175,26 @@ fn "affine_destructure_drops_unbound_parts.wado/run"() with Stdout {
         }
         $drop_v_4.right = ref.null none;
     }; global:affine_destructure_drops_unbound_parts.wado::DROPS, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s5: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r5: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
-    $sroa_$pattern_temp_0_0_43 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_44 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_43 = "affine_destructure_drops_unbound_parts.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_43);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message_0$used + 1)), 0, $mv$message_0$repr, 0, $mv$message_0$used);
-    builtin::array_set_u8(new_repr, $mv$message_0$used, 10);
+    $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$pattern_temp_0_0_13 = "affine_destructure_drops_unbound_parts.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($mv$message_30$used + 1)), 0, $mv$message_30$repr, 0, $mv$message_30$used);
+    builtin::array_set_u8(new_repr, $mv$message_30$used, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $mv$message_0$used = $mv$message_0$used + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_44, new_repr, $mv$message_0$used);
+        $mv$message_30$used = $mv$message_30$used + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, $mv$message_30$used);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_44);
+        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_43);
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
     }
-}
-
-fn "affine_destructure_drops_unbound_parts.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "affine_destructure_drops_unbound_parts.wado/$cm_export__run"() {
-    "affine_destructure_drops_unbound_parts.wado/run"();
     "wasi/task-return"(0);
 }
 

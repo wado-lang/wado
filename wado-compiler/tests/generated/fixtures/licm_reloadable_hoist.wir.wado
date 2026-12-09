@@ -63,6 +63,7 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 global global:licm_reloadable_hoist.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(91, 81, 93);
+global global:licm_reloadable_hoist.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97, 34, 98, 34, 99, 34, 100), used: 7 };
 
 fn "licm_reloadable_hoist.wado/escape_quotes"(buf, s) {
     let i: i32;
@@ -110,7 +111,7 @@ fn "licm_reloadable_hoist.wado/$cm_export__run"() {
     let new_repr: ref Array<u8>;
     let self_23: i32;
     out = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
-    src = black_box(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("a\"b\"c\"d"), used: 7 });
+    src = black_box(global:licm_reloadable_hoist.wado::$const_obj_1);
     "licm_reloadable_hoist.wado/escape_quotes"(out, src);
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);

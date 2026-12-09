@@ -8,17 +8,15 @@ type "functype//wasi/$wasi:demo/gfx@0.1.0#get-device" = fn() -> i32;  // TypeId(
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#[method]device.id" = fn(i32) -> i32;  // TypeId(2)
 
-type "functype//cm_shared_operation_resource_interface.wado/run" = fn();  // TypeId(3)
+type "functype//cm_shared_operation_resource_interface.wado/$cm_export__run" = fn();  // TypeId(3)
 
-type "functype//cm_shared_operation_resource_interface.wado/$cm_export__run" = fn();  // TypeId(4)
+type "functype//wasi/resource-drop:cm_shared_operation_resource_interface.wado#Device" = fn(i32);  // TypeId(4)
 
-type "functype//wasi/resource-drop:cm_shared_operation_resource_interface.wado#Device" = fn(i32);  // TypeId(5)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(5)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(6)
+type "functype//cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> i32;  // TypeId(6)
 
-type "functype//cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device" = fn() -> i32;  // TypeId(7)
-
-type "functype//cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.id" = fn(i32) -> u32;  // TypeId(8)
+type "functype//cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.id" = fn(i32) -> u32;  // TypeId(7)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:demo/gfx@0.1.0#get-device from "wasi/$wasi:demo/gfx@0.1.0#get-device";
@@ -27,7 +25,17 @@ import memory (1) from "mem/memory";
 import fn wasi/resource-drop:cm_shared_operation_resource_interface.wado#Device from "wasi/resource-drop:cm_shared_operation_resource_interface.wado#Device";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "cm_shared_operation_resource_interface.wado/run"() with Gfx, GfxAgain, Device {
+fn "cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx, GfxAgain {
+    return "wasi/$wasi:demo/gfx@0.1.0#get-device"();
+}
+
+fn "cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.id"(self) with Device {
+    return "wasi/$wasi:demo/gfx@0.1.0#[method]device.id"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }; self);
+}
+
+fn "cm_shared_operation_resource_interface.wado/$cm_export__run"() {
     let a: i32;
     let b: i32;
     a = "cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"();
@@ -45,20 +53,6 @@ fn "cm_shared_operation_resource_interface.wado/run"() with Gfx, GfxAgain, Devic
             "wasi/resource-drop:cm_shared_operation_resource_interface.wado#Device"(a);
         }
     }
-}
-
-fn "cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-device"() with Gfx, GfxAgain {
-    return "wasi/$wasi:demo/gfx@0.1.0#get-device"();
-}
-
-fn "cm_shared_operation_resource_interface.wado/$cm_binding__wasi:demo/gfx@0.1.0#[method]device.id"(self) with Device {
-    return "wasi/$wasi:demo/gfx@0.1.0#[method]device.id"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }; self);
-}
-
-fn "cm_shared_operation_resource_interface.wado/$cm_export__run"() {
-    "cm_shared_operation_resource_interface.wado/run"();
     "wasi/task-return"(0);
 }
 

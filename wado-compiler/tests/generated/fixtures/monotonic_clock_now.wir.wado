@@ -32,9 +32,9 @@ type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(14)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(15)
+type "functype//core:rt/gc_array_to_memory$specialized0$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(15)
 
-type "functype//core:rt/gc_array_to_memory$specialized1$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(16)
+type "functype//core:rt/gc_array_to_memory$specialized1$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(16)
 
 type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(17)
 
@@ -60,6 +60,9 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
+global global:monotonic_clock_now.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(109, 111, 110, 111, 116, 111, 110, 105, 99, 58, 32, 70, 65, 73, 76, 69, 68);
+global global:monotonic_clock_now.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(109, 111, 110, 111, 116, 111, 110, 105, 99, 58, 32, 111, 107);
+
 fn "monotonic_clock_now.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -75,14 +78,12 @@ fn "monotonic_clock_now.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13_15: i32;
     let $sroa_$pattern_temp_0_1_14_16: i32;
     let new_repr_21: ref Array<u8>;
-    let $sroa_message_repr_60: ref Array<u8>;
     t1 = "monotonic_clock_now.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"();
     if "monotonic_clock_now.wado/$cm_binding__wasi:clocks/monotonic-clock@0.3.0#now"() >=u t1 {
-        $sroa_message_repr_60 = array.new_data<u8>("monotonic: ok");
         $sroa_$pattern_temp_0_0_13_15 = builtin::i32_wrap_i64(local.tee t1("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_14_16 = builtin::i32_wrap_i64(t1 >> 32_i64);
         $sroa_$pattern_temp_0_0_13_15 = "monotonic_clock_now.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_15);
-        builtin::array_copy<u8>(local.tee new_repr_21(builtin::array_new<u8>(14)), 0, $sroa_message_repr_60, 0, 13);
+        builtin::array_copy<u8>(local.tee new_repr_21(builtin::array_new<u8>(14)), 0, global:monotonic_clock_now.wado::$const_obj_1, 0, 13);
         builtin::array_set_u8(new_repr_21, 13, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
@@ -96,11 +97,10 @@ fn "monotonic_clock_now.wado/$cm_export__run"() {
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_15);
         }
     } else {
-        $sroa_message_repr_60 = array.new_data<u8>("monotonic: FAILED");
         $sroa_$pattern_temp_0_0_13_15 = builtin::i32_wrap_i64(local.tee t1("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_14_16 = builtin::i32_wrap_i64(t1 >> 32_i64);
         $sroa_$pattern_temp_0_0_13_15 = "monotonic_clock_now.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_15);
-        builtin::array_copy<u8>(local.tee new_repr_21(builtin::array_new<u8>(18)), 0, $sroa_message_repr_60, 0, 17);
+        builtin::array_copy<u8>(local.tee new_repr_21(builtin::array_new<u8>(18)), 0, global:monotonic_clock_now.wado::$const_obj_0, 0, 17);
         builtin::array_set_u8(new_repr_21, 17, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
@@ -128,7 +128,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
     let ptr_18: i32;
     let count_19: i32;
     let status: i32;
-    ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 14); "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 60129542144_i64);
+    ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 14); "core:rt/gc_array_to_memory$specialized0$specialized0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 60129542144_i64);
     taken = 0;
     block {
         l9: loop {
@@ -174,7 +174,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"
     let ptr_18: i32;
     let count_19: i32;
     let status: i32;
-    ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 18); "core:rt/gc_array_to_memory$specialized1$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 77309411328_i64);
+    ptr_13 = builtin::i32_wrap_i64(ptr_13 = "mem/realloc"(0, 0, 1, 18); "core:rt/gc_array_to_memory$specialized1$specialized0$dae[src_start,len]"(data, ptr_13); builtin::i64_extend_i32_u(ptr_13) | 77309411328_i64);
     taken = 0;
     block {
         l16: loop {
@@ -214,7 +214,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]$dae[return]"
     };
 }
 
-fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$specialized0$specialized0$dae[src_start,len]"(arr, ptr) {
     let i: i32;
     let v: v128;
     let w: i64;
@@ -257,7 +257,7 @@ fn "core:rt/gc_array_to_memory$specialized0$dae[src_start,len]"(arr, ptr) {
     };
 }
 
-fn "core:rt/gc_array_to_memory$specialized1$dae[src_start,len]"(arr, ptr) {
+fn "core:rt/gc_array_to_memory$specialized1$specialized0$dae[src_start,len]"(arr, ptr) {
     let i: i32;
     let v: v128;
     let w: i64;

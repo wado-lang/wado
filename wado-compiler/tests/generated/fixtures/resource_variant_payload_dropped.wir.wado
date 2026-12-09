@@ -309,8 +309,6 @@ type "functype//wasi/future-drop-writable:val-result<option<own<wasi:http/types.
 
 type "functype//resource_variant_payload_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(ref null "core:prelude//$Resource", ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(65)
 
-type "functype//resource_variant_payload_dropped.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(66)
-
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:http/types@0.3.0#[constructor]fields from "wasi/$wasi:http/types@0.3.0#[constructor]fields";
 import fn wasi/$wasi:http/types@0.3.0#[static]response.new from "wasi/$wasi:http/types@0.3.0#[static]response.new";
@@ -364,10 +362,6 @@ fn "resource_variant_payload_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[st
 }
 
 fn "resource_variant_payload_dropped.wado/$cm_export__handle"($p_0) {
-    "resource_variant_payload_dropped.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "resource_variant_payload_dropped.wado/$cm_task_entry__handle"(request) with Response {
     let _sent: ref null "core:prelude//$Resource";
     let $cm_pair_179: i64;
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
@@ -375,7 +369,7 @@ fn "resource_variant_payload_dropped.wado/$cm_task_entry__handle"(request) with 
     let held_188: ref null "resource_variant_payload_dropped.wado//Held";
     let boxed_189: ref null "resource_variant_payload_dropped.wado//Boxed<wasi:http/types.wado/Fields>";
     let $drop_v_3_190: ref null "core:prelude//$Resource";
-    let $drop_v_5_198: ref null "tuple//[wasi:http/types.wado/Fields, i32]";
+    let $drop_v_5_197: ref null "tuple//[wasi:http/types.wado/Fields, i32]";
     held_188 = struct.new "resource_variant_payload_dropped.wado//Held::One" { discriminant: 0, payload_0: "resource_variant_payload_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"() };
     if ref.is_null(local.tee boxed_189(struct.new "resource_variant_payload_dropped.wado//Boxed<wasi:http/types.wado/Fields>::Full" { discriminant: 0, payload_0: "resource_variant_payload_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"() })) == 0 {
         if ref.is_null(local.tee $drop_v_3_190(ref.cast "resource_variant_payload_dropped.wado//Boxed<wasi:http/types.wado/Fields>::Full"(boxed_189).payload_0).backing) == 0 {
@@ -397,7 +391,7 @@ fn "resource_variant_payload_dropped.wado/$cm_task_entry__handle"(request) with 
         }
     }
     if ref.is_null(local.tee held_188(struct.new "resource_variant_payload_dropped.wado//Held::Pair" { discriminant: 1, payload_0: struct.new "tuple//[wasi:http/types.wado/Fields, i32]" { 0: "resource_variant_payload_dropped.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), 1: 7 } })) == 0 {
-        if ref.is_null(local.tee $drop_v_3_190(local.tee $drop_v_5_198(ref.cast "resource_variant_payload_dropped.wado//Held::Pair"(held_188).payload_0).0)) == 0 {
+        if ref.is_null(local.tee $drop_v_3_190(local.tee $drop_v_5_197(ref.cast "resource_variant_payload_dropped.wado//Held::Pair"(held_188).payload_0).0)) == 0 {
             if ref.is_null($drop_v_3_190.backing) == 0 {
             } else {
                 $cm_handle_2 = $drop_v_3_190.value;
@@ -406,7 +400,7 @@ fn "resource_variant_payload_dropped.wado/$cm_task_entry__handle"(request) with 
                 "wasi/resource-drop:wasi:http/types.wado#Fields"($cm_handle_2);
             }
         }
-        $drop_v_5_198.0 = ref.null none;
+        $drop_v_5_197.0 = ref.null none;
     }
     $cm_handle_2 = builtin::i32_wrap_i64(local.tee $cm_pair_179("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
     $sroa_$pattern_temp_0_1_183 = builtin::i32_wrap_i64($cm_pair_179 >> 32_i64);
@@ -429,10 +423,10 @@ fn "resource_variant_payload_dropped.wado/$cm_task_entry__handle"(request) with 
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($cm_handle_2);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

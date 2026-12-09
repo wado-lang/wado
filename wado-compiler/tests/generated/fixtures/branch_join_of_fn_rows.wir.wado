@@ -36,37 +36,35 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(12)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(13)
 
-type "functype//branch_join_of_fn_rows.wado/run" = fn();  // TypeId(14)
+type "functype//branch_join_of_fn_rows.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//branch_join_of_fn_rows.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(15)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(16)
+type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(16)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(17)
+type "functype//core:rt/unreachable" = fn();  // TypeId(17)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(18)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(18)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(19)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(19)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(20)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized2$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(20)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized2$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(21)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
+type "functype//branch_join_of_fn_rows.wado/branch_join_of_fn_rows.wado/$Closure_3::$call$dae[self]" = fn();  // TypeId(23)
 
-type "functype//branch_join_of_fn_rows.wado/branch_join_of_fn_rows.wado/$Closure_3::$call$dae[self]" = fn();  // TypeId(24)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(24)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(25)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(25)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(26)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(26)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(27)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(27)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(28)
-
-type "functype//branch_join_of_fn_rows.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(29)
+type "functype//branch_join_of_fn_rows.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -86,7 +84,13 @@ global global:branch_join_of_fn_rows.wado::$const_obj_1: ref Array<u8> = array.n
 global global:core:builtin::$shared$canonical//CanonicalClosure_1$0: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "branch_join_of_fn_rows.wado//$Closure_3" {}, func: ref.as_non_null(ref.func "closure/branch_join_of_fn_rows.wado/$closure_wrapper_0") };
 global global:core:builtin::$shared$canonical//CanonicalClosure_1$1: ref "canonical//CanonicalClosure_1" = struct.new "canonical//CanonicalClosure_1" { env: struct.new "branch_join_of_fn_rows.wado//$Closure_4" {}, func: ref.as_non_null(ref.func "closure/branch_join_of_fn_rows.wado/$closure_wrapper_1") };
 
-fn "branch_join_of_fn_rows.wado/run"() with Stdout {
+fn "branch_join_of_fn_rows.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "branch_join_of_fn_rows.wado/$cm_export__run"() {
     let g_1: ref "canonical//CanonicalClosure_1";
     let $cm_pair_7: i64;
     let $sroa_$pattern_temp_0_0_13: i32;
@@ -132,16 +136,6 @@ fn "branch_join_of_fn_rows.wado/run"() with Stdout {
     }
     call_ref "functype/$canonical_closure_fn_1"(g_1.func, local.tee g_1(global:core:builtin::$shared$canonical//CanonicalClosure_1$0).env);
     call_ref "functype/$canonical_closure_fn_1"(g_1.func, local.tee g_1(global:core:builtin::$shared$canonical//CanonicalClosure_1$1).env);
-}
-
-fn "branch_join_of_fn_rows.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "branch_join_of_fn_rows.wado/$cm_export__run"() {
-    "branch_join_of_fn_rows.wado/run"();
     "wasi/task-return"(0);
 }
 

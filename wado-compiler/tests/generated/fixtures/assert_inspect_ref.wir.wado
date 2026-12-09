@@ -82,13 +82,14 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/stream-new from "wasi/stream-new";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 
-global global:assert_inspect_ref.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(38);
-global global:assert_inspect_ref.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(10);
-global global:assert_inspect_ref.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(10, 42, 114, 58, 32);
-global mut global:assert_inspect_ref.wado::$const_obj_4: ref null Array<u8> = ref.null none;
+global global:assert_inspect_ref.wado::$const_obj_1: ref "core:prelude//$Cell<i32>" = struct.new "core:prelude//$Cell<i32>" { value: 42 };
+global global:assert_inspect_ref.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(38);
+global global:assert_inspect_ref.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(10);
+global global:assert_inspect_ref.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(10, 42, 114, 58, 32);
+global mut global:assert_inspect_ref.wado::$const_obj_5: ref null Array<u8> = ref.null none;
 
 fn "assert_inspect_ref.wado/$cm_export__run"() {
-    "assert_inspect_ref.wado/run$cold0$dae[$v_1]"(struct.new "core:prelude//$Cell<i32>" { value: 42 });
+    "assert_inspect_ref.wado/run$cold0$dae[$v_1]"(global:assert_inspect_ref.wado::$const_obj_1);
     unreachable;
 }
 
@@ -98,13 +99,13 @@ fn "assert_inspect_ref.wado/run$cold0$dae[$v_1]"(r) {
     let $sroa_out_repr_594: ref Array<u8>;
     let $sroa_out_used_595: i32;
     let $sroa_write_back_596: ref "core:prelude/string.wado//String";
-    if ref.is_null(global:assert_inspect_ref.wado::$const_obj_4) {
-        global:assert_inspect_ref.wado::$const_obj_4 = array.new_data<u8>("Assertion failed in run at assert_inspect_ref.wado:7
+    if ref.is_null(global:assert_inspect_ref.wado::$const_obj_5) {
+        global:assert_inspect_ref.wado::$const_obj_5 = array.new_data<u8>("Assertion failed in run at assert_inspect_ref.wado:7
 condition: *r == 99
 r: ");
     }
-    builtin::array_copy<u8>(local.tee $sroa_out_repr_594(builtin::array_new<u8>(114)), 0, global:assert_inspect_ref.wado::$const_obj_4, 0, 76);
-    builtin::array_copy<u8>($sroa_out_repr_594, 76, global:assert_inspect_ref.wado::$const_obj_1, 0, 1);
+    builtin::array_copy<u8>(local.tee $sroa_out_repr_594(builtin::array_new<u8>(114)), 0, global:assert_inspect_ref.wado::$const_obj_5, 0, 76);
+    builtin::array_copy<u8>($sroa_out_repr_594, 76, global:assert_inspect_ref.wado::$const_obj_2, 0, 1);
     $sroa_out_used_595 = 79;
     "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_594, 77, 42_i64, 2);
     if @unlikely(local.tee new_used_126($sroa_out_used_595 + 5) > builtin::array_len($sroa_out_repr_594)) {
@@ -114,7 +115,7 @@ r: ");
     }
     start_127 = $sroa_out_used_595;
     $sroa_out_used_595 = new_used_126;
-    builtin::array_copy<u8>($sroa_out_repr_594, start_127, global:assert_inspect_ref.wado::$const_obj_3, 0, 5);
+    builtin::array_copy<u8>($sroa_out_repr_594, start_127, global:assert_inspect_ref.wado::$const_obj_4, 0, 5);
     if @unlikely(local.tee new_used_126($sroa_out_used_595 + 2) > builtin::array_len($sroa_out_repr_594)) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_596(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_594, used: $sroa_out_used_595 }), new_used_126);
@@ -130,7 +131,7 @@ r: ");
     }
     start_127 = $sroa_out_used_595;
     $sroa_out_used_595 = new_used_126;
-    builtin::array_copy<u8>($sroa_out_repr_594, start_127, global:assert_inspect_ref.wado::$const_obj_2, 0, 1);
+    builtin::array_copy<u8>($sroa_out_repr_594, start_127, global:assert_inspect_ref.wado::$const_obj_3, 0, 1);
     "core:rt/panic"($sroa_out_repr_594, $sroa_out_used_595);
     unreachable;
 }

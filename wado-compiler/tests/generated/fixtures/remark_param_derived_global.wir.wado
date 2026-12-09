@@ -39,7 +39,7 @@ type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(16)
 
-type "functype//core:prelude/array.wado/core:prelude/array.wado/seq_eq<u8>$specialized0$dae[a_start,b_start,b_end]" = fn(ref Array<u8>, i32, ref Array<u8>) -> bool;  // TypeId(17)
+type "functype//core:prelude/array.wado/core:prelude/array.wado/seq_eq<u8>$specialized0$specialized0$dae[a_start,b_start,b_end]" = fn(ref Array<u8>, i32, ref Array<u8>) -> bool;  // TypeId(17)
 
 type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(18)
 
@@ -71,6 +71,7 @@ import fn wasi/task-return from "wasi/task-return";
 global global:remark_param_derived_global.wado::LOG_LEVEL: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(105, 110, 102, 111), used: 4 };
 global mut global:remark_param_derived_global.wado::STATIC_LEVEL: i32 = 0;
 global mut global:remark_param_derived_global.wado::$modules_initialized: bool = 0;
+global global:remark_param_derived_global.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(116, 114, 97, 99, 105, 110, 103);
 
 fn "remark_param_derived_global.wado/level_from_str"(s) {
     if block -> bool {
@@ -94,7 +95,6 @@ fn "remark_param_derived_global.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
-    let $sroa_message_repr_29: ref Array<u8>;
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:remark_param_derived_global.wado::$modules_initialized);
         cold_path;
@@ -106,11 +106,10 @@ fn "remark_param_derived_global.wado/$cm_export__run"() {
         "remark_param_derived_global.wado/$initialize_modules$cold0"();
     };
     if global:remark_param_derived_global.wado::STATIC_LEVEL < 2 {
-        $sroa_message_repr_29 = array.new_data<u8>("tracing");
         $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
         $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
         $sroa_$pattern_temp_0_0_13 = "remark_param_derived_global.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
-        builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(8)), 0, $sroa_message_repr_29, 0, 7);
+        builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(8)), 0, global:remark_param_derived_global.wado::$const_obj_0, 0, 7);
         builtin::array_set_u8(new_repr, 7, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
@@ -190,7 +189,7 @@ fn "core:rt/unreachable"() {
     unreachable;
 }
 
-fn "core:prelude/array.wado/core:prelude/array.wado/seq_eq<u8>$specialized0$dae[a_start,b_start,b_end]"(a, a_end, b) {
+fn "core:prelude/array.wado/core:prelude/array.wado/seq_eq<u8>$specialized0$specialized0$dae[a_start,b_start,b_end]"(a, a_end, b) {
     let i: i32;
     if a_end != 5 {
         return 0;
@@ -278,7 +277,7 @@ fn "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"
 }
 
 fn "core:prelude/string.wado/core:prelude/string.wado/String^core:prelude/traits.wado/Eq::eq$specialized0"($mv$self$repr, $mv$self$used, other) {
-    return "core:prelude/array.wado/core:prelude/array.wado/seq_eq<u8>$specialized0$dae[a_start,b_start,b_end]"($mv$self$repr, $mv$self$used, other.repr);
+    return "core:prelude/array.wado/core:prelude/array.wado/seq_eq<u8>$specialized0$specialized0$dae[a_start,b_start,b_end]"($mv$self$repr, $mv$self$used, other.repr);
 }
 
 export fn "remark_param_derived_global.wado/$cm_export__run" as "run"

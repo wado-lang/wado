@@ -33,33 +33,31 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(9)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(10)
 
-type "functype//tagged_template_shape_is_its_holes.wado/run" = fn();  // TypeId(11)
+type "functype//tagged_template_shape_is_its_holes.wado/$cm_export__run" = fn();  // TypeId(11)
 
-type "functype//tagged_template_shape_is_its_holes.wado/$cm_export__run" = fn();  // TypeId(12)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(12)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(13)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(13)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(14)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(14)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(15)
+type "functype//core:rt/unreachable" = fn();  // TypeId(15)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(16)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(16)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(17)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(17)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(19)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(20)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(20)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(21)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(21)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(22)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
-
-type "functype//tagged_template_shape_is_its_holes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
+type "functype//tagged_template_shape_is_its_holes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(23)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -74,32 +72,38 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "tagged_template_shape_is_its_holes.wado/run"() with Stdout {
+fn "tagged_template_shape_is_its_holes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "tagged_template_shape_is_its_holes.wado/$cm_export__run"() {
     let $load_2: ref "core:prelude/string.wado//String";
     let a_0: i32;
     let b_1: i32;
     let first: bool;
     let a_4: ref "tagged_template_shape_is_its_holes.wado//$tmpl$fb51c04d54491732";
     let b_5: ref "tagged_template_shape_is_its_holes.wado//$tmpl$fb51c04d54491732";
-    let x_77: i64;
+    let x_92: i64;
     let $sroa_view_repr_252: ref Array<u8>;
     let start_305: i32;
     let $sroa_out_repr_972: ref Array<u8>;
     a_0 = black_box(1);
     b_1 = black_box(2);
-    $sroa_out_repr_972 = builtin::array_new<u8>(local.tee a_4($inline_tagged_template_shape_is_its_holes_wado_pick_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__1: block -> ref "tagged_template_shape_is_its_holes.wado//$tmpl$fb51c04d54491732" {
+    $sroa_out_repr_972 = builtin::array_new<u8>(local.tee a_4($inline_tagged_template_shape_is_its_holes_wado_pick_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__3: block -> ref "tagged_template_shape_is_its_holes.wado//$tmpl$fb51c04d54491732" {
         first = black_box(0);
         a_4 = struct.new "tagged_template_shape_is_its_holes.wado//$tmpl$fb51c04d54491732" { h0: a_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120, 61), used: 2 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(120, 61), used: 2 }, s1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r1: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
         b_5 = struct.new "tagged_template_shape_is_its_holes.wado//$tmpl$fb51c04d54491732" { h0: b_1, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(121, 9, 61), used: 3 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(121, 92, 116, 61), used: 4 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(33), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(33), used: 1 } };
         if first {
-            break $inline_tagged_template_shape_is_its_holes_wado_pick_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__1: a_4;
+            break $inline_tagged_template_shape_is_its_holes_wado_pick_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__3: a_4;
         }
-        break $inline_tagged_template_shape_is_its_holes_wado_pick_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__1: b_5;
+        break $inline_tagged_template_shape_is_its_holes_wado_pick_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__3: b_5;
     }).s1.used + (local.tee a_0(local.tee $load_2(a_4.s0).used) + 16));
     b_1 = 0;
     $sroa_view_repr_252 = $load_2.repr;
-    $inline_core_prelude_string_wado_String__internal_push_view_25: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_25 a_0 == 0;
+    $inline_core_prelude_string_wado_String__format_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__i32___3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break_if $inline_core_prelude_string_wado_String__format_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__i32___3__$inline_core_prelude_string_wado_String__internal_push_view_20 a_0 == 0;
         if @unlikely(a_0 > builtin::array_len($sroa_out_repr_972)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $load_2(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_972, used: 0 }), a_0);
@@ -109,7 +113,7 @@ fn "tagged_template_shape_is_its_holes.wado/run"() with Stdout {
         builtin::array_copy<u8>($sroa_out_repr_972, 0, $sroa_view_repr_252, 0, a_0);
     };
     first = local.tee a_0(a_4.h0) < 0;
-    a_0 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_77(x_77 = builtin::i64_extend_i32_s(a_0); select i64(x_77 < 0_i64, 0_i64 - x_77, x_77)));
+    a_0 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_92(x_92 = builtin::i64_extend_i32_s(a_0); select i64(x_92 < 0_i64, 0_i64 - x_92, x_92)));
     if first {
         if @unlikely(local.tee first(b_1 + 1) > builtin::array_len($sroa_out_repr_972)) {
             cold_path;
@@ -128,11 +132,11 @@ fn "tagged_template_shape_is_its_holes.wado/run"() with Stdout {
     }
     start_305 = b_1;
     b_1 = first;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_972, start_305, x_77, a_0);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_972, start_305, x_92, a_0);
     a_0 = local.tee $load_2(a_4.s1).used;
     $sroa_view_repr_252 = $load_2.repr;
-    $inline_core_prelude_string_wado_String__internal_push_view_44: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_44 a_0 == 0;
+    $inline_core_prelude_string_wado_String__format_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__i32___3__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
+        break_if $inline_core_prelude_string_wado_String__format_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__i32___3__$inline_core_prelude_string_wado_String__internal_push_view_39 a_0 == 0;
         if @unlikely(local.tee first(b_1 + a_0) > builtin::array_len($sroa_out_repr_972)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $load_2(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_972, used: b_1 }), first);
@@ -142,8 +146,8 @@ fn "tagged_template_shape_is_its_holes.wado/run"() with Stdout {
         b_1 = first;
         builtin::array_copy<u8>($sroa_out_repr_972, start_305, $sroa_view_repr_252, 0, a_0);
     };
-    a_0 = builtin::i32_wrap_i64(local.tee x_77("wasi/stream-new"()));
-    first = builtin::i32_wrap_i64(x_77 >> 32_i64);
+    a_0 = builtin::i32_wrap_i64(local.tee x_92("wasi/stream-new"()));
+    first = builtin::i32_wrap_i64(x_92 >> 32_i64);
     a_0 = "tagged_template_shape_is_its_holes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(a_0);
     builtin::array_copy<u8>(local.tee $sroa_view_repr_252(builtin::array_new<u8>(b_1 + 1)), 0, $sroa_out_repr_972, 0, b_1);
     builtin::array_set_u8($sroa_view_repr_252, b_1, 10);
@@ -166,8 +170,8 @@ fn "tagged_template_shape_is_its_holes.wado/run"() with Stdout {
     a_0 = 0;
     b_1 = local.tee $load_2(a_4.r0).used;
     $sroa_view_repr_252 = $load_2.repr;
-    $inline_core_prelude_string_wado_String__internal_push_view_58: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_58 b_1 == 0;
+    $inline_tagged_template_shape_is_its_holes_wado_as_written_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__i32___6__$inline_core_prelude_string_wado_String__internal_push_view_9: block {
+        break_if $inline_tagged_template_shape_is_its_holes_wado_as_written_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__i32___6__$inline_core_prelude_string_wado_String__internal_push_view_9 b_1 == 0;
         if @unlikely(b_1 > builtin::array_len($sroa_out_repr_972)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $load_2(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_972, used: 0 }), b_1);
@@ -177,7 +181,7 @@ fn "tagged_template_shape_is_its_holes.wado/run"() with Stdout {
         builtin::array_copy<u8>($sroa_out_repr_972, 0, $sroa_view_repr_252, 0, b_1);
     };
     first = local.tee b_1(a_4.h0) < 0;
-    b_1 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_77(x_77 = builtin::i64_extend_i32_s(b_1); select i64(x_77 < 0_i64, 0_i64 - x_77, x_77)));
+    b_1 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_92(x_92 = builtin::i64_extend_i32_s(b_1); select i64(x_92 < 0_i64, 0_i64 - x_92, x_92)));
     if first {
         if @unlikely(local.tee first(a_0 + 1) > builtin::array_len($sroa_out_repr_972)) {
             cold_path;
@@ -196,11 +200,11 @@ fn "tagged_template_shape_is_its_holes.wado/run"() with Stdout {
     }
     start_305 = a_0;
     a_0 = first;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_972, start_305, x_77, b_1);
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_972, start_305, x_92, b_1);
     b_1 = local.tee $load_2(a_4.r1).used;
     $sroa_view_repr_252 = $load_2.repr;
-    $inline_core_prelude_string_wado_String__internal_push_view_77: block {
-        break_if $inline_core_prelude_string_wado_String__internal_push_view_77 b_1 == 0;
+    $inline_tagged_template_shape_is_its_holes_wado_as_written_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__i32___6__$inline_core_prelude_string_wado_String__internal_push_view_28: block {
+        break_if $inline_tagged_template_shape_is_its_holes_wado_as_written_tagged_template_shape_is_its_holes_wado__tmpl_fb51c04d54491732__i32___6__$inline_core_prelude_string_wado_String__internal_push_view_28 b_1 == 0;
         if @unlikely(local.tee first(a_0 + b_1) > builtin::array_len($sroa_out_repr_972)) {
             cold_path;
             "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $load_2(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_972, used: a_0 }), first);
@@ -210,8 +214,8 @@ fn "tagged_template_shape_is_its_holes.wado/run"() with Stdout {
         a_0 = first;
         builtin::array_copy<u8>($sroa_out_repr_972, start_305, $sroa_view_repr_252, 0, b_1);
     };
-    b_1 = builtin::i32_wrap_i64(local.tee x_77("wasi/stream-new"()));
-    first = builtin::i32_wrap_i64(x_77 >> 32_i64);
+    b_1 = builtin::i32_wrap_i64(local.tee x_92("wasi/stream-new"()));
+    first = builtin::i32_wrap_i64(x_92 >> 32_i64);
     b_1 = "tagged_template_shape_is_its_holes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(b_1);
     builtin::array_copy<u8>(local.tee $sroa_view_repr_252(builtin::array_new<u8>(a_0 + 1)), 0, $sroa_out_repr_972, 0, a_0);
     builtin::array_set_u8($sroa_view_repr_252, a_0, 10);
@@ -230,16 +234,6 @@ fn "tagged_template_shape_is_its_holes.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(b_1);
     }
-}
-
-fn "tagged_template_shape_is_its_holes.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "tagged_template_shape_is_its_holes.wado/$cm_export__run"() {
-    "tagged_template_shape_is_its_holes.wado/run"();
     "wasi/task-return"(0);
 }
 

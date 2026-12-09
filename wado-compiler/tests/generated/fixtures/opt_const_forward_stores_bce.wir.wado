@@ -51,35 +51,33 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//opt_const_forward_stores_bce.wado/sum" = fn(ref "core:prelude/list.wado//List<i32>") -> i32;  // TypeId(13)
 
-type "functype//opt_const_forward_stores_bce.wado/run" = fn();  // TypeId(14)
+type "functype//opt_const_forward_stores_bce.wado/$cm_export__run" = fn();  // TypeId(14)
 
-type "functype//opt_const_forward_stores_bce.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(15)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(16)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(16)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(17)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(17)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(18)
+type "functype//core:rt/unreachable" = fn();  // TypeId(18)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(19)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(19)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(20)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(20)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_const_forward_stores_bce.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>" = fn(ref "opt_const_forward_stores_bce.wado//$tmpl$746b3bd30636aac0") -> [ref Array<u8>, i32];  // TypeId(22)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_const_forward_stores_bce.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>" = fn(ref "opt_const_forward_stores_bce.wado//$tmpl$746b3bd30636aac0") -> [ref Array<u8>, i32];  // TypeId(23)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(23)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(24)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(24)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(25)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(25)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(26)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(27)
-
-type "functype//opt_const_forward_stores_bce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
+type "functype//opt_const_forward_stores_bce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -134,7 +132,13 @@ fn "opt_const_forward_stores_bce.wado/sum"(xs) {
     return total;
 }
 
-fn "opt_const_forward_stores_bce.wado/run"() with Stdout {
+fn "opt_const_forward_stores_bce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "opt_const_forward_stores_bce.wado/$cm_export__run"() {
     let first: i32;
     let second: i32;
     let third: i32;
@@ -147,12 +151,12 @@ fn "opt_const_forward_stores_bce.wado/run"() with Stdout {
     second = builtin::array_get_value<i32>(elements, 1);
     third = builtin::array_get_value<i32>(elements, 2);
     s = "opt_const_forward_stores_bce.wado/sum"(struct.new "core:prelude/list.wado//List<i32>" { repr: elements, used: 3 });
-    let $mv$message_53$repr: ref Array<u8>;
-    multivalue_bind [$mv$message_53$repr, first] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_const_forward_stores_bce.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>"(struct.new "opt_const_forward_stores_bce.wado//$tmpl$746b3bd30636aac0" { h0: first, h1: second, h2: third, h3: s, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
+    let $mv$message_56$repr: ref Array<u8>;
+    multivalue_bind [$mv$message_56$repr, first] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_const_forward_stores_bce.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>"(struct.new "opt_const_forward_stores_bce.wado//$tmpl$746b3bd30636aac0" { h0: first, h1: second, h2: third, h3: s, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
     second = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     third = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     second = "opt_const_forward_stores_bce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(second);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(first + 1)), 0, $mv$message_53$repr, 0, first);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(first + 1)), 0, $mv$message_56$repr, 0, first);
     builtin::array_set_u8(new_repr, first, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -169,16 +173,6 @@ fn "opt_const_forward_stores_bce.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(second);
     }
-}
-
-fn "opt_const_forward_stores_bce.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "opt_const_forward_stores_bce.wado/$cm_export__run"() {
-    "opt_const_forward_stores_bce.wado/run"();
     "wasi/task-return"(0);
 }
 

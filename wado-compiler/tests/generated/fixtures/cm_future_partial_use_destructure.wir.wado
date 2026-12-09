@@ -288,8 +288,6 @@ type "functype//cm_future_partial_use_destructure.wado/$cm_binding__wasi:http/ty
 
 type "functype//cm_future_partial_use_destructure.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(64)
 
-type "functype//cm_future_partial_use_destructure.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(65)
-
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:http/types@0.3.0#[constructor]fields from "wasi/$wasi:http/types@0.3.0#[constructor]fields";
 import fn wasi/$wasi:http/types@0.3.0#[static]response.new from "wasi/$wasi:http/types@0.3.0#[static]response.new";
@@ -344,10 +342,6 @@ fn "cm_future_partial_use_destructure.wado/$cm_binding__wasi:http/types@0.3.0#[s
 }
 
 fn "cm_future_partial_use_destructure.wado/$cm_export__handle"($p_0) {
-    "cm_future_partial_use_destructure.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "cm_future_partial_use_destructure.wado/$cm_task_entry__handle"(request) with Response {
     let response: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
     let $cm_pair_184: i64;
@@ -387,10 +381,10 @@ fn "cm_future_partial_use_destructure.wado/$cm_task_entry__handle"(request) with
             "wasi/future-drop-readable:s32"($sroa_$pattern_temp_0_0_189);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

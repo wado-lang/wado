@@ -55,43 +55,41 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(17)
 
-type "functype//effect_handler_self_delegation.wado/run" = fn();  // TypeId(18)
+type "functype//effect_handler_self_delegation.wado/$cm_export__run" = fn();  // TypeId(18)
 
-type "functype//effect_handler_self_delegation.wado/$cm_export__run" = fn();  // TypeId(19)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(19)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(20)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(20)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(21)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(21)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(22)
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(22)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(23)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(23)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(24)
+type "functype//core:rt/unreachable" = fn();  // TypeId(24)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(25)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(25)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(26)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(26)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(27)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(27)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(28)
+type "functype//effect_handler_self_delegation.wado/effect_handler_self_delegation.wado/$Closure_0::$call" = fn(ref "effect_handler_self_delegation.wado//$Closure_0") -> i32;  // TypeId(28)
 
-type "functype//effect_handler_self_delegation.wado/effect_handler_self_delegation.wado/$Closure_0::$call" = fn(ref "effect_handler_self_delegation.wado//$Closure_0") -> i32;  // TypeId(29)
+type "functype//effect_handler_self_delegation.wado/effect_handler_self_delegation.wado/$Closure_1::$call" = fn(ref "effect_handler_self_delegation.wado//$Closure_1") -> i32;  // TypeId(29)
 
-type "functype//effect_handler_self_delegation.wado/effect_handler_self_delegation.wado/$Closure_1::$call" = fn(ref "effect_handler_self_delegation.wado//$Closure_1") -> i32;  // TypeId(30)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(30)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(31)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(31)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(32)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(32)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(33)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(33)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(34)
+type "functype//effect_handler_self_delegation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(34)
 
-type "functype//effect_handler_self_delegation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(35)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(36)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(35)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -112,7 +110,13 @@ global global:effect_handler_self_delegation.wado::$const_obj_0: ref Array<u8> =
 global global:effect_handler_self_delegation.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(44);
 global global:effect_handler_self_delegation.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 32, 104, 97, 110, 100, 108, 101, 114, 32, 105, 110, 115, 116, 97, 108, 108, 101, 100, 32, 102, 111, 114, 32, 96, 67, 111, 117, 110, 116, 101, 114, 58, 58, 110, 101, 120, 116, 96), used: 40 };
 
-fn "effect_handler_self_delegation.wado/run"() with Stdout {
+fn "effect_handler_self_delegation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "effect_handler_self_delegation.wado/$cm_export__run"() {
     let base: ref "effect_handler_self_delegation.wado//BaseCounter";
     let offset_1: ref "effect_handler_self_delegation.wado//OffsetCounter";
     let $save_effect_handler_self_delegation.wado/Counter_5: ref null "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
@@ -121,17 +125,17 @@ fn "effect_handler_self_delegation.wado/run"() with Stdout {
     let $local_1_11: ref "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter";
     let $local_2_12: i32;
     let $local_2_15: i32;
-    let is_negative_68: bool;
-    let x_72: i64;
-    let new_repr_316: ref Array<u8>;
-    let start_476: i32;
-    let $sroa_out_repr_959: ref Array<u8>;
-    let $sroa_out_used_960: i32;
+    let new_repr_164: ref Array<u8>;
+    let is_negative_441: bool;
+    let x_445: i64;
+    let start_615: i32;
+    let $sroa_out_repr_567: ref Array<u8>;
+    let $sroa_out_used_568: i32;
     base = struct.new "effect_handler_self_delegation.wado//BaseCounter" { value: 0 };
     offset_1 = struct.new "effect_handler_self_delegation.wado//OffsetCounter" { offset: 1000 };
     global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = struct.new "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter" { outer: local.tee $save_effect_handler_self_delegation.wado/Counter_8(global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter), op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_self_delegation.wado//$Closure_0" { $capture_0: base }, func: ref.func "closure/effect_handler_self_delegation.wado/$closure_wrapper_0" } };
     global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = struct.new "effect_handler_self_delegation.wado//$Dispatch_effect_handler_self_delegation.wado/Counter" { outer: local.tee $save_effect_handler_self_delegation.wado/Counter_5(global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter), op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_self_delegation.wado//$Closure_1" { $capture_0: offset_1 }, func: ref.func "closure/effect_handler_self_delegation.wado/$closure_wrapper_1" } };
-    $local_2_12 = $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_1: block -> i32 {
+    $local_2_12 = $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_3: block -> i32 {
         if @likely(ref.is_null(local.tee $local_0_10(global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter)) == 0) {
             global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = local.tee $local_1_11(ref.as_non_null($local_0_10)).outer;
             $local_2_12 = block -> i32 {
@@ -139,7 +143,7 @@ fn "effect_handler_self_delegation.wado/run"() with Stdout {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_11.op_next).env);
             };
             global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = $local_0_10;
-            break $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_1: $local_2_12;
+            break $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_3: $local_2_12;
         } else {
             let $mv_arg_1: ref "core:prelude/string.wado//String";
             "core:rt/panic"(local.tee $mv_arg_1(global:effect_handler_self_delegation.wado::$const_obj_2).repr, $mv_arg_1.used);
@@ -147,83 +151,84 @@ fn "effect_handler_self_delegation.wado/run"() with Stdout {
         }
         unreachable;
     };
-    $local_2_15 = $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_2: block -> i32 {
+    $local_2_15 = $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_4: block -> i32 {
         if @likely(ref.is_null(local.tee $local_0_10(global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter)) == 0) {
             global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = local.tee $local_1_11(ref.as_non_null($local_0_10)).outer;
             $local_2_15 = block -> i32 {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_11.op_next).env);
             };
             global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = $local_0_10;
-            break $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_2: $local_2_15;
+            break $inline__effect_dispatch__effect_handler_self_delegation_wado_Counter__next_4: $local_2_15;
         } else {
             "core:rt/panic"(local.tee $mv_arg_1(global:effect_handler_self_delegation.wado::$const_obj_2).repr, $mv_arg_1.used);
             unreachable;
         }
         unreachable;
     };
-    $sroa_out_repr_959 = builtin::array_new<u8>(33);
-    $sroa_out_used_960 = 0;
-    $inline_core_prelude_string_wado_String__internal_push_view_17: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_17;
+    $sroa_out_repr_567 = builtin::array_new<u8>(33);
+    $sroa_out_used_568 = 0;
+    $inline_core_prelude_string_wado_String__format_effect_handler_self_delegation_wado__tmpl_8db8629cb9c7db93__i32_i32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_13: block {
+        break $inline_core_prelude_string_wado_String__format_effect_handler_self_delegation_wado__tmpl_8db8629cb9c7db93__i32_i32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_13;
     };
-    is_negative_68 = $local_2_12 < 0;
-    $local_2_12 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_72(x_72 = builtin::i64_extend_i32_s($local_2_12); select i64(x_72 < 0_i64, 0_i64 - x_72, x_72)));
-    if is_negative_68 {
-        $sroa_out_used_960 = 1;
-        builtin::array_set_u8($sroa_out_repr_959, 0, 45);
+    is_negative_441 = $local_2_12 < 0;
+    $local_2_12 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_445(x_445 = builtin::i64_extend_i32_s($local_2_12); select i64(x_445 < 0_i64, 0_i64 - x_445, x_445)));
+    if is_negative_441 {
+        $sroa_out_used_568 = 1;
+        builtin::array_set_u8($sroa_out_repr_567, 0, 45);
     } else {
     }
-    if @unlikely(local.tee is_negative_68($sroa_out_used_960 + $local_2_12) > 33) {
+    if @unlikely(local.tee is_negative_441($sroa_out_used_568 + $local_2_12) > 33) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_959, used: $sroa_out_used_960 }), is_negative_68);
-        $sroa_out_repr_959 = $mv_arg_1.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_567, used: $sroa_out_used_568 }), is_negative_441);
+        $sroa_out_repr_567 = $mv_arg_1.repr;
     }
-    start_476 = $sroa_out_used_960;
-    $sroa_out_used_960 = is_negative_68;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_959, start_476, x_72, $local_2_12);
-    if @unlikely(local.tee $local_2_12($sroa_out_used_960 + 1) > builtin::array_len($sroa_out_repr_959)) {
+    start_615 = $sroa_out_used_568;
+    $sroa_out_used_568 = is_negative_441;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_567, start_615, x_445, $local_2_12);
+    if @unlikely(local.tee $local_2_12($sroa_out_used_568 + 1) > builtin::array_len($sroa_out_repr_567)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_959, used: $sroa_out_used_960 }), $local_2_12);
-        $sroa_out_repr_959 = $mv_arg_1.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_567, used: $sroa_out_used_568 }), $local_2_12);
+        $sroa_out_repr_567 = $mv_arg_1.repr;
     }
-    is_negative_68 = $sroa_out_used_960;
-    $sroa_out_used_960 = $local_2_12;
-    builtin::array_copy<u8>($sroa_out_repr_959, is_negative_68, global:effect_handler_self_delegation.wado::$const_obj_1, 0, 1);
+    is_negative_441 = $sroa_out_used_568;
+    $sroa_out_used_568 = $local_2_12;
+    builtin::array_copy<u8>($sroa_out_repr_567, is_negative_441, global:effect_handler_self_delegation.wado::$const_obj_1, 0, 1);
     $local_2_12 = $local_2_15 < 0;
-    $local_2_15 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_72(x_72 = builtin::i64_extend_i32_s($local_2_15); select i64(x_72 < 0_i64, 0_i64 - x_72, x_72)));
+    $local_2_15 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_445(x_445 = builtin::i64_extend_i32_s($local_2_15); select i64(x_445 < 0_i64, 0_i64 - x_445, x_445)));
     if $local_2_12 {
-        if @unlikely(local.tee $local_2_12($sroa_out_used_960 + 1) > builtin::array_len($sroa_out_repr_959)) {
+        if @unlikely(local.tee $local_2_12($sroa_out_used_568 + 1) > builtin::array_len($sroa_out_repr_567)) {
             cold_path;
-            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_959, used: $sroa_out_used_960 }), $local_2_12);
-            $sroa_out_repr_959 = $mv_arg_1.repr;
+            "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_567, used: $sroa_out_used_568 }), $local_2_12);
+            $sroa_out_repr_567 = $mv_arg_1.repr;
         }
-        is_negative_68 = $sroa_out_used_960;
-        $sroa_out_used_960 = $local_2_12;
-        builtin::array_set_u8($sroa_out_repr_959, is_negative_68, 45);
+        is_negative_441 = $sroa_out_used_568;
+        $sroa_out_used_568 = $local_2_12;
+        builtin::array_set_u8($sroa_out_repr_567, is_negative_441, 45);
     } else {
     }
-    if @unlikely(local.tee $local_2_12($sroa_out_used_960 + $local_2_15) > builtin::array_len($sroa_out_repr_959)) {
+    if @unlikely(local.tee $local_2_12($sroa_out_used_568 + $local_2_15) > builtin::array_len($sroa_out_repr_567)) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_959, used: $sroa_out_used_960 }), $local_2_12);
-        $sroa_out_repr_959 = $mv_arg_1.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_567, used: $sroa_out_used_568 }), $local_2_12);
+        $sroa_out_repr_567 = $mv_arg_1.repr;
     }
-    is_negative_68 = $sroa_out_used_960;
-    $sroa_out_used_960 = $local_2_12;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_959, is_negative_68, x_72, $local_2_15);
-    $inline_core_prelude_string_wado_String__internal_push_view_62: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_62;
+    is_negative_441 = $sroa_out_used_568;
+    $sroa_out_used_568 = $local_2_12;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_567, is_negative_441, x_445, $local_2_15);
+    $inline_core_prelude_string_wado_String__format_effect_handler_self_delegation_wado__tmpl_8db8629cb9c7db93__i32_i32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_58: block {
+        break $inline_core_prelude_string_wado_String__format_effect_handler_self_delegation_wado__tmpl_8db8629cb9c7db93__i32_i32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_58;
     };
-    $local_2_12 = builtin::i32_wrap_i64(local.tee x_72("wasi/stream-new"()));
-    $local_2_15 = builtin::i32_wrap_i64(x_72 >> 32_i64);
+    $mv_arg_1 = struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_567, used: $sroa_out_used_568 };
+    $local_2_12 = builtin::i32_wrap_i64(local.tee x_445("wasi/stream-new"()));
+    $local_2_15 = builtin::i32_wrap_i64(x_445 >> 32_i64);
     $local_2_12 = "effect_handler_self_delegation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($local_2_12);
-    builtin::array_copy<u8>(local.tee new_repr_316(builtin::array_new<u8>($sroa_out_used_960 + 1)), 0, $sroa_out_repr_959, 0, $sroa_out_used_960);
-    builtin::array_set_u8(new_repr_316, $sroa_out_used_960, 10);
+    builtin::array_copy<u8>(local.tee $sroa_out_repr_567(builtin::array_new<u8>($sroa_out_used_568 + 1)), 0, $mv_arg_1.repr, 0, $sroa_out_used_568);
+    builtin::array_set_u8($sroa_out_repr_567, $sroa_out_used_568, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
-        $sroa_out_used_960 = $sroa_out_used_960 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($local_2_15, new_repr_316, $sroa_out_used_960);
+        $sroa_out_used_568 = $sroa_out_used_568 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($local_2_15, $sroa_out_repr_567, $sroa_out_used_568);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -236,57 +241,47 @@ fn "effect_handler_self_delegation.wado/run"() with Stdout {
     global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = $save_effect_handler_self_delegation.wado/Counter_5;
     global:effect_handler_self_delegation.wado::$effect_effect_handler_self_delegation.wado/Counter = $save_effect_handler_self_delegation.wado/Counter_8;
     $local_2_12 = base.value;
-    $sroa_out_repr_959 = builtin::array_new<u8>(22);
+    $sroa_out_repr_567 = builtin::array_new<u8>(22);
     $local_2_15 = 6;
-    builtin::array_copy<u8>($sroa_out_repr_959, 0, global:effect_handler_self_delegation.wado::$const_obj_0, 0, 6);
-    $sroa_out_used_960 = $local_2_12 < 0;
-    $local_2_12 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_72(x_72 = builtin::i64_extend_i32_s($local_2_12); select i64(x_72 < 0_i64, 0_i64 - x_72, x_72)));
-    if $sroa_out_used_960 {
+    builtin::array_copy<u8>($sroa_out_repr_567, 0, global:effect_handler_self_delegation.wado::$const_obj_0, 0, 6);
+    $sroa_out_used_568 = $local_2_12 < 0;
+    $local_2_12 = "core:prelude/numeric.wado/count_digits_u64"(local.tee x_445(x_445 = builtin::i64_extend_i32_s($local_2_12); select i64(x_445 < 0_i64, 0_i64 - x_445, x_445)));
+    if $sroa_out_used_568 {
         $local_2_15 = 7;
-        builtin::array_set_u8($sroa_out_repr_959, 6, 45);
+        builtin::array_set_u8($sroa_out_repr_567, 6, 45);
     } else {
     }
-    if @unlikely(local.tee $sroa_out_used_960($local_2_15 + $local_2_12) > 22) {
+    if @unlikely(local.tee $sroa_out_used_568($local_2_15 + $local_2_12) > 22) {
         cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_959, used: $local_2_15 }), $sroa_out_used_960);
-        $sroa_out_repr_959 = $mv_arg_1.repr;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $mv_arg_1(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_567, used: $local_2_15 }), $sroa_out_used_568);
+        $sroa_out_repr_567 = $mv_arg_1.repr;
     }
-    is_negative_68 = $local_2_15;
-    $local_2_15 = $sroa_out_used_960;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_959, is_negative_68, x_72, $local_2_12);
-    $inline_core_prelude_string_wado_String__internal_push_view_106: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_106;
+    is_negative_441 = $local_2_15;
+    $local_2_15 = $sroa_out_used_568;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_567, is_negative_441, x_445, $local_2_12);
+    $inline_core_prelude_string_wado_String__format_effect_handler_self_delegation_wado__tmpl_fb51c04d54491732__i32___specialized0_6__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
+        break $inline_core_prelude_string_wado_String__format_effect_handler_self_delegation_wado__tmpl_fb51c04d54491732__i32___specialized0_6__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
-    $local_2_12 = builtin::i32_wrap_i64(local.tee x_72("wasi/stream-new"()));
-    $sroa_out_used_960 = builtin::i32_wrap_i64(x_72 >> 32_i64);
+    $local_2_12 = builtin::i32_wrap_i64(local.tee x_445("wasi/stream-new"()));
+    $sroa_out_used_568 = builtin::i32_wrap_i64(x_445 >> 32_i64);
     $local_2_12 = "effect_handler_self_delegation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($local_2_12);
-    builtin::array_copy<u8>(local.tee new_repr_316(builtin::array_new<u8>($local_2_15 + 1)), 0, $sroa_out_repr_959, 0, $local_2_15);
-    builtin::array_set_u8(new_repr_316, $local_2_15, 10);
+    builtin::array_copy<u8>(local.tee new_repr_164(builtin::array_new<u8>($local_2_15 + 1)), 0, $sroa_out_repr_567, 0, $local_2_15);
+    builtin::array_set_u8(new_repr_164, $local_2_15, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         $local_2_15 = $local_2_15 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_out_used_960, new_repr_316, $local_2_15);
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_out_used_568, new_repr_164, $local_2_15);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($sroa_out_used_960);
+        "wasi/stream-drop-writable"($sroa_out_used_568);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($local_2_12);
     }
-}
-
-fn "effect_handler_self_delegation.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "effect_handler_self_delegation.wado/$cm_export__run"() {
-    "effect_handler_self_delegation.wado/run"();
     "wasi/task-return"(0);
 }
 

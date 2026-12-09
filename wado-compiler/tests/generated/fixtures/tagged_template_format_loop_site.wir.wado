@@ -62,9 +62,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:core:prelude/string.wado::$const_obj_9: ref Array<u8> = array.new_fixed<u8>(48, 120);
-global global:core:prelude/string.wado::$const_obj_10: ref Array<u8> = array.new_fixed<u8>(32, 101, 110, 100);
-global global:core:prelude/string.wado::$const_obj_11: ref Array<u8> = array.new_fixed<u8>(104, 61);
+global global:tagged_template_format_loop_site.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(111, 107);
+global global:core:prelude/string.wado::$const_obj_10: ref Array<u8> = array.new_fixed<u8>(48, 120);
+global global:core:prelude/string.wado::$const_obj_11: ref Array<u8> = array.new_fixed<u8>(32, 101, 110, 100);
+global global:core:prelude/string.wado::$const_obj_12: ref Array<u8> = array.new_fixed<u8>(104, 61);
 
 fn "tagged_template_format_loop_site.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -78,7 +79,6 @@ fn "tagged_template_format_loop_site.wado/$cm_export__run"() {
     let current: i32;
     let $sroa_$iter_0_next_14: i32;
     let $cm_pair_7: i64;
-    let new_repr: ref Array<u8>;
     if n = black_box(20); sum = 0; $sroa_$iter_0_next_14 = 0; b2: block {
         l3: loop {
             break_if b2 $sroa_$iter_0_next_14 >= n;
@@ -87,15 +87,14 @@ fn "tagged_template_format_loop_site.wado/$cm_export__run"() {
             continue l3;
         };
     }; sum == 184 {
-        $mv_repr_1 = array.new_fixed<u8>(111, 107);
         n = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
         sum = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
         n = "tagged_template_format_loop_site.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(n);
-        builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(3)), 0, $mv_repr_1, 0, 2);
-        builtin::array_set_u8(new_repr, 2, 10);
+        builtin::array_copy<u8>(local.tee $mv_repr_1(builtin::array_new<u8>(3)), 0, global:tagged_template_format_loop_site.wado::$const_obj_0, 0, 2);
+        builtin::array_set_u8($mv_repr_1, 2, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
-        }; sum, new_repr);
+        }; sum, $mv_repr_1);
         if ref.is_null(ref.null eq) == 0 {
         } else {
             "wasi/stream-drop-writable"(sum);
@@ -223,7 +222,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<tagged_temp
     let digit: i32;
     let $sroa_out_repr_282: ref Array<u8>;
     let $sroa_write_back_286: ref "core:prelude/string.wado//String";
-    builtin::array_copy<u8>(local.tee $sroa_out_repr_282(builtin::array_new<u8>(22)), 0, global:core:prelude/string.wado::$const_obj_11, 0, 2);
+    builtin::array_copy<u8>(local.tee $sroa_out_repr_282(builtin::array_new<u8>(22)), 0, global:core:prelude/string.wado::$const_obj_12, 0, 2);
     val_i64_67 = builtin::i64_extend_i32_u(t);
     t = $inline_count_digits_u64_base_29: block -> i32 {
         if val_i64_67 == 0_i64 {
@@ -231,7 +230,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<tagged_temp
         }
         break $inline_count_digits_u64_base_29: select i32((t - (q * 4)) != 0, (local.tee q(local.tee t(64 - builtin::i32_wrap_i64(builtin::i64_clz(val_i64_67))) / 4) + 1) + ((t ^ 4) >> 31), q);
     };
-    builtin::array_copy<u8>($sroa_out_repr_282, 2, global:core:prelude/string.wado::$const_obj_9, 0, 2);
+    builtin::array_copy<u8>($sroa_out_repr_282, 2, global:core:prelude/string.wado::$const_obj_10, 0, 2);
     if @unlikely(local.tee q(4 + t) > 22) {
         cold_path;
         "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_286(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_282, used: 4 }), q);
@@ -259,7 +258,7 @@ fn "core:prelude/string.wado/core:prelude/string.wado/String::format<tagged_temp
     }
     digit = q;
     q = t;
-    builtin::array_copy<u8>($sroa_out_repr_282, digit, global:core:prelude/string.wado::$const_obj_10, 0, 4);
+    builtin::array_copy<u8>($sroa_out_repr_282, digit, global:core:prelude/string.wado::$const_obj_11, 0, 4);
     return $sroa_out_repr_282, q;
 }
 

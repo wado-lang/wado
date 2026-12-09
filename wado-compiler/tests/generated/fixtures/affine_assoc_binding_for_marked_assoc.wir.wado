@@ -39,33 +39,31 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(11)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//affine_assoc_binding_for_marked_assoc.wado/run" = fn();  // TypeId(13)
+type "functype//affine_assoc_binding_for_marked_assoc.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//affine_assoc_binding_for_marked_assoc.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(14)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(15)
+type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(15)
 
-type "functype//core:rt/log_stdout" = fn(ref Array<u8>, i32);  // TypeId(16)
+type "functype//core:rt/unreachable" = fn();  // TypeId(16)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(17)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(17)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(20)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<affine_assoc_binding_for_marked_assoc.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(20)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<affine_assoc_binding_for_marked_assoc.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized1$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(21)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<affine_assoc_binding_for_marked_assoc.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(21)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<affine_assoc_binding_for_marked_assoc.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(22)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(23)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(24)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(24)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(25)
-
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(26)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -84,7 +82,7 @@ global global:core:prelude/string.wado::$const_obj_2: ref Array<u8> = array.new_
 global global:core:prelude/string.wado::$const_obj_3: ref Array<u8> = array.new_fixed<u8>(103, 111, 116, 32);
 global global:core:builtin::$shared$core:prelude/option.wado//Option<affine_assoc_binding_for_marked_assoc.wado/Tok>$0: ref "core:prelude/option.wado//Option<affine_assoc_binding_for_marked_assoc.wado/Tok>" = struct.new "core:prelude/option.wado//Option<affine_assoc_binding_for_marked_assoc.wado/Tok>" { 0 };
 
-fn "affine_assoc_binding_for_marked_assoc.wado/run"() {
+fn "affine_assoc_binding_for_marked_assoc.wado/$cm_export__run"() {
     let t: ref null "affine_assoc_binding_for_marked_assoc.wado//Tok";
     let $temp_2: ref null "core:prelude/option.wado//Option<affine_assoc_binding_for_marked_assoc.wado/Tok>";
     if ref.test "core:prelude/option.wado//Option<affine_assoc_binding_for_marked_assoc.wado/Tok>::Some"(local.tee $temp_2(struct.new "core:prelude/option.wado//Option<affine_assoc_binding_for_marked_assoc.wado/Tok>::Some" { discriminant: 1, payload_0: struct.new "affine_assoc_binding_for_marked_assoc.wado//Tok" { n: 7 } })) {
@@ -107,10 +105,6 @@ fn "affine_assoc_binding_for_marked_assoc.wado/run"() {
             "core:rt/log_stdout"($mv_repr_1, $mv_used_2);
         }
     }
-}
-
-fn "affine_assoc_binding_for_marked_assoc.wado/$cm_export__run"() {
-    "affine_assoc_binding_for_marked_assoc.wado/run"();
     "wasi/task-return"(0);
 }
 

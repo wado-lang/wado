@@ -31,33 +31,31 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//field_forward_branch_chosen_ref.wado/pick" = fn(ref "field_forward_branch_chosen_ref.wado//S", ref "field_forward_branch_chosen_ref.wado//S", bool) -> ref "field_forward_branch_chosen_ref.wado//S";  // TypeId(11)
 
-type "functype//field_forward_branch_chosen_ref.wado/run" = fn();  // TypeId(12)
+type "functype//field_forward_branch_chosen_ref.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//field_forward_branch_chosen_ref.wado/$cm_export__run" = fn();  // TypeId(13)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(13)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(14)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(14)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(15)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(15)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(16)
+type "functype//core:rt/unreachable" = fn();  // TypeId(16)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(17)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(17)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(20)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(20)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(21)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(21)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(22)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(22)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(23)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(24)
-
-type "functype//field_forward_branch_chosen_ref.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
+type "functype//field_forward_branch_chosen_ref.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -91,11 +89,17 @@ fn "field_forward_branch_chosen_ref.wado/pick"(a, b, first) {
     return b;
 }
 
-fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
-    let o_0: ref "field_forward_branch_chosen_ref.wado//S";
-    let p_1: ref "field_forward_branch_chosen_ref.wado//S";
-    let r_5: ref "field_forward_branch_chosen_ref.wado//S";
-    let new_repr_268: ref Array<u8>;
+fn "field_forward_branch_chosen_ref.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "field_forward_branch_chosen_ref.wado/$cm_export__run"() {
+    let o_2: ref "field_forward_branch_chosen_ref.wado//S";
+    let p_3: ref "field_forward_branch_chosen_ref.wado//S";
+    let r_37: ref "field_forward_branch_chosen_ref.wado//S";
+    let new_repr_253: ref Array<u8>;
     let is_negative_841: bool;
     let x_845: i64;
     let start_1059: i32;
@@ -105,15 +109,15 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     let start_2110: i32;
     let $sroa_t_h0_9209: i32;
     let $sroa_t_h1_9210: i32;
-    o_0 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
-    p_1 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
+    o_2 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
+    p_3 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
     (if black_box(0) -> ref "field_forward_branch_chosen_ref.wado//S" {
-        o_0;
+        o_2;
     } else {
-        p_1;
+        p_3;
     }).f = 9;
-    $sroa_t_h0_9209 = o_0.f;
-    $sroa_t_h1_9210 = p_1.f;
+    $sroa_t_h0_9209 = o_2.f;
+    $sroa_t_h1_9210 = p_3.f;
     $sroa_out_repr_919_1708 = builtin::array_new<u8>(49);
     $sroa_out_used_920_1709 = 10;
     builtin::array_copy<u8>($sroa_out_repr_919_1708, 0, global:field_forward_branch_chosen_ref.wado::$const_obj_18, 0, 10);
@@ -185,19 +189,19 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_9209);
     }
-    o_0 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
-    p_1 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
-    r_5 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 5 };
+    o_2 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
+    p_3 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
+    r_37 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 5 };
     (if local.tee $sroa_t_h0_9209(black_box(1)) == 0 -> ref "field_forward_branch_chosen_ref.wado//S" {
-        o_0;
+        o_2;
     } else if $sroa_t_h0_9209 == 1 -> ref "field_forward_branch_chosen_ref.wado//S" {
-        p_1;
+        p_3;
     } else {
-        r_5;
+        r_37;
     }).f = 9;
-    $sroa_t_h0_9209 = o_0.f;
-    $sroa_t_h1_9210 = p_1.f;
-    $sroa_out_used_920_1709 = r_5.f;
+    $sroa_t_h0_9209 = o_2.f;
+    $sroa_t_h1_9210 = p_3.f;
+    $sroa_out_used_920_1709 = r_37.f;
     $sroa_out_repr_919_1708 = builtin::array_new<u8>(75);
     is_negative_841 = 13;
     builtin::array_copy<u8>($sroa_out_repr_919_1708, 0, global:field_forward_branch_chosen_ref.wado::$const_obj_16, 0, 13);
@@ -298,16 +302,16 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_9209);
     }
-    o_0 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
-    p_1 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
-    $inline_via_labeled_block_3__pick_block: block -> ref "field_forward_branch_chosen_ref.wado//S" {
+    o_2 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
+    p_3 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
+    $inline_via_labeled_block_8__pick_block: block -> ref "field_forward_branch_chosen_ref.wado//S" {
         if black_box(1) {
-            break $inline_via_labeled_block_3__pick_block: p_1;
+            break $inline_via_labeled_block_8__pick_block: p_3;
         }
-        o_0;
+        o_2;
     }.f = 9;
-    $sroa_t_h0_9209 = o_0.f;
-    $sroa_t_h1_9210 = p_1.f;
+    $sroa_t_h0_9209 = o_2.f;
+    $sroa_t_h1_9210 = p_3.f;
     $sroa_out_repr_919_1708 = builtin::array_new<u8>(52);
     $sroa_out_used_920_1709 = 13;
     builtin::array_copy<u8>($sroa_out_repr_919_1708, 0, global:field_forward_branch_chosen_ref.wado::$const_obj_13, 0, 13);
@@ -379,16 +383,16 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_9209);
     }
-    o_0 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
-    p_1 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
-    $inline_via_labeled_block_tail_4__pick_block: block -> ref "field_forward_branch_chosen_ref.wado//S" {
+    o_2 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
+    p_3 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
+    $inline_via_labeled_block_tail_11__pick_block: block -> ref "field_forward_branch_chosen_ref.wado//S" {
         if black_box(0) {
-            break $inline_via_labeled_block_tail_4__pick_block: p_1;
+            break $inline_via_labeled_block_tail_11__pick_block: p_3;
         }
-        o_0;
+        o_2;
     }.f = 9;
-    $sroa_t_h0_9209 = o_0.f;
-    $sroa_t_h1_9210 = p_1.f;
+    $sroa_t_h0_9209 = o_2.f;
+    $sroa_t_h1_9210 = p_3.f;
     $sroa_out_repr_919_1708 = builtin::array_new<u8>(57);
     $sroa_out_used_920_1709 = 18;
     builtin::array_copy<u8>($sroa_out_repr_919_1708, 0, global:field_forward_branch_chosen_ref.wado::$const_obj_11, 0, 18);
@@ -460,8 +464,8 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_9209);
     }
-    black_box(local.tee o_0(struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 })).f = 9;
-    $sroa_t_h0_9209 = o_0.f;
+    black_box(local.tee o_2(struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 })).f = 9;
+    $sroa_t_h0_9209 = o_2.f;
     $sroa_out_repr_919_1708 = builtin::array_new<u8>(33);
     $sroa_t_h1_9210 = 17;
     builtin::array_copy<u8>($sroa_out_repr_919_1708, 0, global:field_forward_branch_chosen_ref.wado::$const_obj_9, 0, 17);
@@ -480,20 +484,20 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     is_negative_841 = $sroa_t_h1_9210;
     $sroa_t_h1_9210 = $sroa_out_used_920_1709;
     "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_919_1708, is_negative_841, x_845, $sroa_t_h0_9209);
-    $inline_core_prelude_string_wado_String__format_field_forward_branch_chosen_ref_wado__tmpl_fb51c04d54491732__i32___specialized0_10__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
-        break $inline_core_prelude_string_wado_String__format_field_forward_branch_chosen_ref_wado__tmpl_fb51c04d54491732__i32___specialized0_10__$inline_core_prelude_string_wado_String__internal_push_view_39;
+    $inline_core_prelude_string_wado_String__format_field_forward_branch_chosen_ref_wado__tmpl_fb51c04d54491732__i32___specialized0_15__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
+        break $inline_core_prelude_string_wado_String__format_field_forward_branch_chosen_ref_wado__tmpl_fb51c04d54491732__i32___specialized0_15__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
     $sroa_t_h0_9209 = builtin::i32_wrap_i64(local.tee x_845("wasi/stream-new"()));
     $sroa_out_used_920_1709 = builtin::i32_wrap_i64(x_845 >> 32_i64);
     $sroa_t_h0_9209 = "field_forward_branch_chosen_ref.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_t_h0_9209);
-    builtin::array_copy<u8>(local.tee new_repr_268(builtin::array_new<u8>($sroa_t_h1_9210 + 1)), 0, $sroa_out_repr_919_1708, 0, $sroa_t_h1_9210);
-    builtin::array_set_u8(new_repr_268, $sroa_t_h1_9210, 10);
+    builtin::array_copy<u8>(local.tee new_repr_253(builtin::array_new<u8>($sroa_t_h1_9210 + 1)), 0, $sroa_out_repr_919_1708, 0, $sroa_t_h1_9210);
+    builtin::array_set_u8(new_repr_253, $sroa_t_h1_9210, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         $sroa_t_h1_9210 = $sroa_t_h1_9210 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_out_used_920_1709, new_repr_268, $sroa_t_h1_9210);
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_out_used_920_1709, new_repr_253, $sroa_t_h1_9210);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -503,11 +507,11 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_9209);
     }
-    o_0 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
-    p_1 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
-    "field_forward_branch_chosen_ref.wado/pick"(o_0, p_1, black_box(0)).f = 9;
-    $sroa_t_h0_9209 = o_0.f;
-    $sroa_t_h1_9210 = p_1.f;
+    o_2 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
+    p_3 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
+    "field_forward_branch_chosen_ref.wado/pick"(o_2, p_3, black_box(0)).f = 9;
+    $sroa_t_h0_9209 = o_2.f;
+    $sroa_t_h1_9210 = p_3.f;
     $sroa_out_repr_919_1708 = builtin::array_new<u8>(51);
     $sroa_out_used_920_1709 = 12;
     builtin::array_copy<u8>($sroa_out_repr_919_1708, 0, global:field_forward_branch_chosen_ref.wado::$const_obj_8, 0, 12);
@@ -579,15 +583,15 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_9209);
     }
-    o_0 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
-    p_1 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
+    o_2 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
+    p_3 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
     (if black_box(0) -> ref "field_forward_branch_chosen_ref.wado//S" {
-        o_0;
+        o_2;
     } else {
-        p_1;
+        p_3;
     }).f = 9;
-    $sroa_t_h0_9209 = o_0.f;
-    $sroa_t_h1_9210 = p_1.f;
+    $sroa_t_h0_9209 = o_2.f;
+    $sroa_t_h1_9210 = p_3.f;
     $sroa_out_repr_919_1708 = builtin::array_new<u8>(53);
     $sroa_out_used_920_1709 = 14;
     builtin::array_copy<u8>($sroa_out_repr_919_1708, 0, global:field_forward_branch_chosen_ref.wado::$const_obj_6, 0, 14);
@@ -659,15 +663,15 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_9209);
     }
-    o_0 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
-    p_1 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
+    o_2 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
+    p_3 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
     (if black_box(0) -> ref "field_forward_branch_chosen_ref.wado//S" {
-        o_0;
+        o_2;
     } else {
-        p_1;
+        p_3;
     }).f = 9;
-    $sroa_t_h0_9209 = o_0.f;
-    $sroa_t_h1_9210 = p_1.f;
+    $sroa_t_h0_9209 = o_2.f;
+    $sroa_t_h1_9210 = p_3.f;
     $sroa_out_repr_919_1708 = builtin::array_new<u8>(54);
     $sroa_out_used_920_1709 = 15;
     builtin::array_copy<u8>($sroa_out_repr_919_1708, 0, global:field_forward_branch_chosen_ref.wado::$const_obj_4, 0, 15);
@@ -739,21 +743,21 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_9209);
     }
-    o_0 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
-    p_1 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
-    r_5 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 5 };
+    o_2 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 3 };
+    p_3 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 4 };
+    r_37 = struct.new "field_forward_branch_chosen_ref.wado//S" { f: 5 };
     (if black_box(1) -> ref "field_forward_branch_chosen_ref.wado//S" {
         if black_box(0) -> ref "field_forward_branch_chosen_ref.wado//S" {
-            o_0;
+            o_2;
         } else {
-            p_1;
+            p_3;
         }
     } else {
-        r_5;
+        r_37;
     }).f = 9;
-    $sroa_t_h0_9209 = o_0.f;
-    $sroa_t_h1_9210 = p_1.f;
-    $sroa_out_used_920_1709 = r_5.f;
+    $sroa_t_h0_9209 = o_2.f;
+    $sroa_t_h1_9210 = p_3.f;
+    $sroa_out_used_920_1709 = r_37.f;
     $sroa_out_repr_919_1708 = builtin::array_new<u8>(76);
     is_negative_841 = 14;
     builtin::array_copy<u8>($sroa_out_repr_919_1708, 0, global:field_forward_branch_chosen_ref.wado::$const_obj_2, 0, 14);
@@ -854,16 +858,6 @@ fn "field_forward_branch_chosen_ref.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_t_h0_9209);
     }
-}
-
-fn "field_forward_branch_chosen_ref.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "field_forward_branch_chosen_ref.wado/$cm_export__run"() {
-    "field_forward_branch_chosen_ref.wado/run"();
     "wasi/task-return"(0);
 }
 

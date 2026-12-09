@@ -38,7 +38,6 @@ use super::gate::{FunctionGate, GatedPass};
 use super::heap_effect::{HeapEffects, HeapEffectsCache};
 use super::inline::{body_callees, recursive_functions};
 use super::until_quiet;
-use crate::ast::Visibility;
 use crate::compiler_trace;
 use crate::module_source::ModuleSource;
 use crate::name::param_specialized_name;
@@ -73,6 +72,12 @@ enum FieldConst {
     Float(u64, TypeId),
     Bool(bool),
     Char(char),
+    /// A case of a payload-less `enum`, a value with no identity of its own.
+    Case {
+        enum_type: TypeId,
+        case_index: u32,
+        case_name: String,
+    },
     /// A literal built of constants alone, such as a `String` literal. The
     /// clone builds it once and its reads name that one object, as the
     /// caller's reads named the one it passed.
@@ -107,17 +112,34 @@ impl FieldConst {
         immutable: &IndexSet<GlobalKey>,
         op: Operand,
     ) -> Option<Self> {
-        match op {
-            Operand::Value(_) => Self::of_scalar(body, op),
-            Operand::Expr(expr) => Self::of_literal(body, types, immutable, expr),
-        }
+        Self::of_scalar(body, op).or_else(|| {
+            op.as_expr()
+                .and_then(|expr| Self::of_literal(body, types, immutable, expr))
+        })
     }
 
     /// The scalar constant an operand holds. Only a scalar may stand for a
     /// whole parameter: a literal there would name a new object, and the
     /// body's writes to the parameter's fields would reach none of its reads.
     fn of_scalar(body: &Body, op: Operand) -> Option<Self> {
-        let value = op.as_value()?;
+        let value = match op {
+            Operand::Value(value) => value,
+            Operand::Expr(expr) => {
+                let ExprKind::EnumConstruct {
+                    enum_type,
+                    case_index,
+                    case_name,
+                } = &body.exprs[expr].kind
+                else {
+                    return None;
+                };
+                return Some(FieldConst::Case {
+                    enum_type: *enum_type,
+                    case_index: *case_index,
+                    case_name: case_name.clone(),
+                });
+            }
+        };
         match body.values.kind(value) {
             ValueKind::Int(n, ty) => Some(FieldConst::Int(*n, *ty)),
             ValueKind::Float(bits, ty) => Some(FieldConst::Float(*bits, *ty)),
@@ -194,6 +216,21 @@ impl FieldConst {
             FieldConst::Float(bits, ty) => (*ty == at).then_some(ValueKind::Float(*bits, at))?,
             FieldConst::Bool(b) => ValueKind::Bool(*b),
             FieldConst::Char(c) => ValueKind::Char(*c),
+            FieldConst::Case {
+                enum_type,
+                case_index,
+                case_name,
+            } => {
+                if *enum_type != at {
+                    return None;
+                }
+                let case = ExprKind::EnumConstruct {
+                    enum_type: *enum_type,
+                    case_index: *case_index,
+                    case_name: case_name.clone(),
+                };
+                return Some(Operand::Expr(engine.alloc_expr(case, at, span)));
+            }
             FieldConst::Literal(literal) => {
                 return literal.build(engine, at, span).map(Operand::Expr);
             }
@@ -476,6 +513,10 @@ struct Signature {
     /// decides nothing about, and cloning one member splits a cycle the
     /// return-ABI analysis reasons about whole.
     on_cycle: bool,
+    /// Whether a later pass may point more calls at the function, so a
+    /// constant every caller agrees on cannot be propagated in place and takes
+    /// a clone of its own. See [`NirPackage::may_gain_callers`].
+    may_gain_callers: bool,
 }
 
 impl Signatures {
@@ -487,6 +528,9 @@ impl Signatures {
         exec: &Executor,
     ) -> Self {
         let functions = &project.functions;
+        let gains: Vec<bool> = (0..functions.len())
+            .map(|i| project.may_gain_callers(FuncId::new(i)))
+            .collect();
         let of = exec.map_indices(functions.len(), |index| {
             let func = functions[index].borrow();
             Signature {
@@ -514,6 +558,7 @@ impl Signatures {
                     .enumerate()
                     .any(|(i, p)| p.is_mut_ref && effects.writes_through_param(index, i)),
                 on_cycle: recursive.contains(&FuncId::new(index)),
+                may_gain_callers: gains[index],
             }
         });
         Signatures {
@@ -1450,13 +1495,18 @@ fn select_sites(
                     arg,
                     &mut bindings,
                 ),
-                // A scalar every caller agrees on is propagated in place, so
-                // only a position they disagree on is worth a clone.
+                // A scalar every caller agrees on is propagated in place unless
+                // the callee [may gain callers](Signature::may_gain_callers),
+                // so otherwise only a position they disagree on is worth a
+                // clone.
                 None => {
                     if !is_mut
                         && !signature.on_cycle
                         && signature.param_fixed[position]
-                        && unanimous.is_some_and(|u| u.get(position).is_some_and(Option::is_none))
+                        && unanimous.is_some_and(|u| {
+                            u.get(position).is_some_and(Option::is_none)
+                                || signature.may_gain_callers
+                        })
                         && let Some(value) = FieldConst::of_scalar(body, arg)
                             .filter(|_| signature.literal_specializable)
                             .or_else(|| constant_field_read(body, roots, arg))
@@ -1540,6 +1590,7 @@ fn constant_field_read(
                     | FieldConst::Float(..)
                     | FieldConst::Bool(_)
                     | FieldConst::Char(_)
+                    | FieldConst::Case { .. }
             )
         })
         .cloned()
@@ -2098,12 +2149,7 @@ fn build_clone(
         info.method_name = param_specialized_name(&info.method_name, ordinal);
     }
     clone.id = Some(id);
-    clone.visibility = Visibility::Private;
-    clone.is_export = false;
-    // The marker names the one canonical function behind a compiler item, and
-    // that stays the original, which the passes resolving the item synthesize
-    // calls to.
-    clone.compiler_item = None;
+    clone.make_internal();
 
     let mut bound: IndexMap<u32, FieldConsts> = IndexMap::default();
     let mut whole: IndexMap<u32, FieldConst> = IndexMap::default();
@@ -2319,6 +2365,7 @@ fn redirect_const_reads(engine: &mut Engine, reads: Vec<(ExprId, FieldConst)>) -
             | FieldConst::Float(..)
             | FieldConst::Bool(_)
             | FieldConst::Char(_)
+            | FieldConst::Case { .. }
             | FieldConst::GlobalRef { .. } => match value.operand_at(engine, type_id, span) {
                 Some(operand) => operand,
                 None => continue,

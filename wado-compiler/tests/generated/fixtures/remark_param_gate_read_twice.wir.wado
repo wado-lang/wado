@@ -25,25 +25,23 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//remark_param_gate_read_twice.wado/run" = fn();  // TypeId(10)
+type "functype//remark_param_gate_read_twice.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//remark_param_gate_read_twice.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(11)
 
-type "functype//core:rt/gc_array_to_memory$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(12)
+type "functype//core:rt/unreachable" = fn();  // TypeId(12)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(13)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(13)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(14)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(14)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(15)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(15)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(16)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(16)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(17)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(17)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(18)
-
-type "functype//remark_param_gate_read_twice.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(19)
+type "functype//remark_param_gate_read_twice.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(18)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -63,108 +61,114 @@ global global:remark_param_gate_read_twice.wado::$const_obj_0: ref Array<u8> = a
 global global:remark_param_gate_read_twice.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(100, 101, 98, 117, 103);
 global global:remark_param_gate_read_twice.wado::$const_obj_2: ref Array<u8> = array.new_fixed<u8>(116, 114, 97, 99, 101);
 
-fn "remark_param_gate_read_twice.wado/run"() with Stdout {
+fn "remark_param_gate_read_twice.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "remark_param_gate_read_twice.wado/$cm_export__run"() {
     let $load_1: i32;
     let i_11: i32;
     let $cm_pair_7: i64;
     let v_61: ref "core:prelude/string.wado//String";
-    if (if $inline_is_level_1: block -> bool {
+    if (if $inline_is_level_3: block -> bool {
         v_61 = black_box(global:remark_param_gate_read_twice.wado::LOG_LEVEL);
         let $array_clone_src_1: ref Array<u8>;
         $array_clone_src_1 = v_61.repr;
         $load_1 = v_61.used;
         let $array_clone_dst_2: ref Array<u8>;
         builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1)), 0, $array_clone_src_1, 0, $load_1);
-        if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: block -> bool {
+        if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: block -> bool {
             if $load_1 != 5 {
-                break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 0;
+                break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
             }
             i_11 = 0;
-            b4: block {
-                l5: loop {
-                    break_if b4 (builtin::i64_extend_i32_s(i_11) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
+            b5: block {
+                l6: loop {
+                    break_if b5 (builtin::i64_extend_i32_s(i_11) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
                     if builtin::array_get_value<u8>($array_clone_dst_2, i_11) != builtin::array_get_value<u8>(global:remark_param_gate_read_twice.wado::$const_obj_2, i_11) {
-                        break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 0;
+                        break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i_11 = i_11 + 1;
                     if builtin::array_get_value<u8>($array_clone_dst_2, i_11) != builtin::array_get_value<u8>(global:remark_param_gate_read_twice.wado::$const_obj_2, i_11) {
-                        break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 0;
+                        break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i_11 = i_11 + 1;
                     if builtin::array_get_value<u8>($array_clone_dst_2, i_11) != builtin::array_get_value<u8>(global:remark_param_gate_read_twice.wado::$const_obj_2, i_11) {
-                        break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 0;
+                        break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i_11 = i_11 + 1;
                     if builtin::array_get_value<u8>($array_clone_dst_2, i_11) != builtin::array_get_value<u8>(global:remark_param_gate_read_twice.wado::$const_obj_2, i_11) {
-                        break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 0;
+                        break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i_11 = i_11 + 1;
-                    continue l5;
+                    continue l6;
                 };
             };
-            b10: block {
-                l11: loop {
-                    break_if b10 i_11 >= $load_1;
+            b11: block {
+                l12: loop {
+                    break_if b11 i_11 >= $load_1;
                     if builtin::array_get_value<u8>($array_clone_dst_2, i_11) != builtin::array_get_value<u8>(global:remark_param_gate_read_twice.wado::$const_obj_2, i_11) {
-                        break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 0;
+                        break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i_11 = i_11 + 1;
-                    continue l11;
+                    continue l12;
                 };
             };
-            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_2: 1;
+            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 1;
         } {
-            break $inline_is_level_1: 1;
+            break $inline_is_level_3: 1;
         }
-        break $inline_is_level_1: 0;
+        break $inline_is_level_3: 0;
     } -> i32 {
         1;
     } else {
-        $inline_is_level_4: block -> bool {
+        $inline_is_level_6: block -> bool {
             $array_clone_src_1 = local.tee v_61(black_box(global:remark_param_gate_read_twice.wado::LOG_LEVEL)).repr;
             builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(local.tee $load_1(v_61.used))), 0, $array_clone_src_1, 0, $load_1);
-            if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_5: block -> bool {
+            if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: block -> bool {
                 if $load_1 != 5 {
-                    break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_5: 0;
+                    break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                 }
                 i_11 = 0;
-                b15: block {
-                    l16: loop {
-                        break_if b15 (builtin::i64_extend_i32_s(i_11) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
+                b16: block {
+                    l17: loop {
+                        break_if b16 (builtin::i64_extend_i32_s(i_11) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
                         if builtin::array_get_value<u8>($array_clone_dst_2, i_11) != builtin::array_get_value<u8>(global:remark_param_gate_read_twice.wado::$const_obj_1, i_11) {
-                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_5: 0;
+                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                         }
                         i_11 = i_11 + 1;
                         if builtin::array_get_value<u8>($array_clone_dst_2, i_11) != builtin::array_get_value<u8>(global:remark_param_gate_read_twice.wado::$const_obj_1, i_11) {
-                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_5: 0;
+                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                         }
                         i_11 = i_11 + 1;
                         if builtin::array_get_value<u8>($array_clone_dst_2, i_11) != builtin::array_get_value<u8>(global:remark_param_gate_read_twice.wado::$const_obj_1, i_11) {
-                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_5: 0;
+                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                         }
                         i_11 = i_11 + 1;
                         if builtin::array_get_value<u8>($array_clone_dst_2, i_11) != builtin::array_get_value<u8>(global:remark_param_gate_read_twice.wado::$const_obj_1, i_11) {
-                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_5: 0;
+                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                         }
                         i_11 = i_11 + 1;
-                        continue l16;
+                        continue l17;
                     };
                 };
-                b21: block {
-                    l22: loop {
-                        break_if b21 i_11 >= $load_1;
+                b22: block {
+                    l23: loop {
+                        break_if b22 i_11 >= $load_1;
                         if builtin::array_get_value<u8>($array_clone_dst_2, i_11) != builtin::array_get_value<u8>(global:remark_param_gate_read_twice.wado::$const_obj_1, i_11) {
-                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_5: 0;
+                            break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 0;
                         }
                         i_11 = i_11 + 1;
-                        continue l22;
+                        continue l23;
                     };
                 };
-                break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_5: 1;
+                break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_7: 1;
             } {
-                break $inline_is_level_4: 1;
+                break $inline_is_level_6: 1;
             }
-            break $inline_is_level_4: 0;
+            break $inline_is_level_6: 0;
         };
     }) {
         $load_1 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
@@ -184,16 +188,6 @@ fn "remark_param_gate_read_twice.wado/run"() with Stdout {
             "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($load_1);
         }
     }
-}
-
-fn "remark_param_gate_read_twice.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "remark_param_gate_read_twice.wado/$cm_export__run"() {
-    "remark_param_gate_read_twice.wado/run"();
     "wasi/task-return"(0);
 }
 

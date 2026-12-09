@@ -67,7 +67,7 @@ type "functype//wasi/$core:eval/eval-host@0.1.0#run" = fn(i32, i32, i64, i32);  
 
 type "functype//unportable_import_binding.wado/$cm_export__run" = fn();  // TypeId(16)
 
-type "functype//unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0" = fn(ref "core:prelude/string.wado//String", i64) -> ref "core:eval/eval_host.wado//Outcome";  // TypeId(17)
+type "functype//unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0$specialized0" = fn(ref "core:prelude/string.wado//String", i64) -> ref "core:eval/eval_host.wado//Outcome";  // TypeId(17)
 
 type "functype//core:rt/memory_into_gc_array$dae[at]" = fn(ref Array<u8>, i32, i32);  // TypeId(18)
 
@@ -82,6 +82,7 @@ import fn wasi/$core:eval/eval-host@0.1.0#run from "wasi/$core:eval/eval-host@0.
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
+global global:unportable_import_binding.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(101, 120, 112, 111, 114, 116, 32, 102, 110, 32, 114, 117, 110, 40, 41, 32, 123, 125), used: 18 };
 global global:core:builtin::$shared$core:eval/eval_host.wado//Status$0: ref "core:eval/eval_host.wado//Status" = struct.new "core:eval/eval_host.wado//Status" { 2 };
 global global:core:builtin::$shared$core:eval/eval_host.wado//Status$1: ref "core:eval/eval_host.wado//Status" = struct.new "core:eval/eval_host.wado//Status" { 3 };
 global global:core:builtin::$shared$core:eval/eval_host.wado//Ran$2: ref "core:eval/eval_host.wado//Ran" = struct.new "core:eval/eval_host.wado//Ran" {};
@@ -89,11 +90,11 @@ global global:core:builtin::$shared$core:eval/eval_host.wado//CompileFailure$3: 
 global global:core:builtin::$shared$core:eval/eval_host.wado//Outcome$4: ref "core:eval/eval_host.wado//Outcome" = struct.new "core:eval/eval_host.wado//Outcome" { 2 };
 
 fn "unportable_import_binding.wado/$cm_export__run"() {
-    drop("unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0"(struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("export fn run() {}"), used: 18 }, 1000_i64));
+    drop("unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0$specialized0"(global:unportable_import_binding.wado::$const_obj_0, 1000_i64));
     "wasi/task-return"(0);
 }
 
-fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0"(source, fuel) with EvalHost {
+fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$specialized0$specialized0"(source, fuel) with EvalHost {
     let $source_packed: i64;
     let $source_owned_1: i32;
     let $outptr: i32;
@@ -113,7 +114,7 @@ fn "unportable_import_binding.wado/$cm_binding__core:eval/eval-host@0.1.0#run$sp
     ptr_39 = builtin::i32_wrap_i64(local.tee $source_packed(builtin::i64_extend_i32_u(ptr_39) | 77309411328_i64));
     $source_owned_1 = builtin::i32_wrap_i64($source_packed >> 32_i64);
     $outptr = "mem/realloc"(0, 0, 4, 28);
-    "wasi/$core:eval/eval-host@0.1.0#run"(ptr_39, $source_owned_1, fuel, $outptr);
+    "wasi/$core:eval/eval-host@0.1.0#run"(ptr_39, $source_owned_1, 1000_i64, $outptr);
     if $source_owned_1 > 0 {
         drop("mem/realloc"(ptr_39, $source_owned_1, 1, 0));
     }
