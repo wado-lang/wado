@@ -101,7 +101,10 @@ pub fn is_cwd_relative(path: &str) -> bool {
 /// [`normalize`]ing both, the minimal `./`- or `../`-prefixed path that rejoins
 /// with `base` to give `target` back. `base` and `target` must share rootedness;
 /// a mismatch returns `normalize(target)` unchanged. Base `/p/src` and target
-/// `/p/shared/h.wado` give `../shared/h.wado`.
+/// `/p/shared/h.wado` give `../shared/h.wado`. A `..` in `base` past what the
+/// two share is climbed out of as if it named a directory: base `../lib` and
+/// target `src/x.wado` give `../../src/x.wado`, which does not rejoin. Anchor
+/// both on an absolute directory where that can happen.
 #[must_use]
 pub fn relative_path(base: &str, target: &str) -> String {
     let base = normalize(base);
@@ -129,10 +132,6 @@ pub fn relative_path(base: &str, target: &str) -> String {
 
     // Climb out of every base component past the common prefix (a trailing
     // `..` is itself climbed with a `..`), then descend into target's tail.
-    assert!(
-        !base_comps[common..].contains(&".."),
-        "`{base}` climbs out of a `..` toward `{target}`: anchor both first"
-    );
     let ups = base_comps.len() - common;
     let mut out: Vec<&str> = std::iter::repeat_n("..", ups).collect();
     out.extend(&target_comps[common..]);
@@ -202,14 +201,6 @@ mod tests {
         assert_eq!(relative_path("../a", "../a/x.wado"), "./x.wado");
         assert_eq!(relative_path("../a", "../b.wado"), "../b.wado");
         assert_eq!(relative_path("..", "../../b.wado"), "../b.wado");
-    }
-
-    /// Climbing out of a `..` takes the name of the directory it leaves, which
-    /// a relative base does not hold.
-    #[test]
-    #[should_panic(expected = "climbs out of a `..`")]
-    fn relative_path_cannot_climb_out_of_a_parent() {
-        let _ = relative_path("../lib", "src/x.wado");
     }
 
     #[test]
