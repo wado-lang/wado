@@ -133,6 +133,93 @@ fn a_nested_invocation_writes_into_the_one_package_tree() {
     assert_eq!(trees, ["build/kiln"], "one anchor, one tree");
 }
 
+/// A build in no package stands on its entry's directory, so a generator beside
+/// the entry is in the build's own tree, however the entry was named: its
+/// clause keeps the `output_dir` it gives.
+#[test]
+fn a_generator_beside_a_relatively_named_entry_keeps_its_output_dir() {
+    let project = fixture("kiln_nested");
+    std::fs::remove_file(project.path().join("wado.toml")).unwrap();
+    write_inner_output_into_gen(project.path());
+
+    let src = project.path().join("src");
+    wado_in(&src).args(["run", "main.wado"]).assert().success();
+    assert!(src.join("gen/value.wado").exists());
+}
+
+/// What a generator's own clause makes is seen from the build's root, so one
+/// run that uses the generator from two roots compiles it for each.
+#[test]
+fn one_run_compiles_a_nested_generator_for_each_build_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let write = |path: &str, content: &str| {
+        let path = tmp.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    };
+    write(
+        "shared/inner.wado",
+        r#"use { Error, OutputFile, Request, Response } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    let files: List<OutputFile> = [
+        OutputFile {
+            path: "value.wado",
+            content: `${req.origin().header()}pub fn seen() -> String { return "${req.primary.path}"; }\n`,
+            is_entry: true,
+        },
+    ];
+    return Result::Ok(Response { files });
+}
+"#,
+    );
+    write(
+        "shared/outer.wado",
+        r#"use { Error, OutputFile, Request, Response } from "core:kiln";
+use { seen } from "./value.txt" with { generator: { module: "./inner.wado" } };
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    let files: List<OutputFile> = [
+        OutputFile {
+            path: "model.wado",
+            content: `${req.origin().header()}pub fn seen_from_root() -> String { return "${seen()}"; }\n`,
+            is_entry: true,
+        },
+    ];
+    return Result::Ok(Response { files });
+}
+"#,
+    );
+    write("shared/value.txt", "1\n");
+    write("shared/model.spec", "\n");
+    for [test, shared] in [["a/a_test.wado", ".."], ["b/c/c_test.wado", "../.."]] {
+        write(
+            test,
+            &format!(
+                r#"use {{ seen_from_root }} from "{shared}/shared/model.spec"
+    with {{ generator: {{ module: "{shared}/shared/outer.wado" }} }};
+
+test {{
+    assert seen_from_root() == "{shared}/shared/value.txt";
+}}
+"#
+            ),
+        );
+    }
+
+    wado_in(tmp.path()).args(["test"]).assert().success();
+}
+
+/// Gives the `kiln_nested` fixture's generator clause an `output_dir` of `./gen`.
+fn write_inner_output_into_gen(project: &Path) {
+    let outer = project.join("src/outer.wado");
+    let source = std::fs::read_to_string(&outer).unwrap().replace(
+        "generator: { module: \"./inner.wado\" },",
+        "generator: { module: \"./inner.wado\", output_dir: \"./gen\" },",
+    );
+    std::fs::write(&outer, source).unwrap();
+}
+
 fn collect_kiln_trees(root: &Path, dir: &Path, out: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
