@@ -2059,6 +2059,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 }
                 if let Some(generator) = generator
                     && !declares_generator
+                    && matches!(resolved, ModuleSource::Redirected { .. })
                 {
                     self.imported_by_output
                         .entry(resolved.clone())
