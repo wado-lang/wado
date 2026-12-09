@@ -83,6 +83,12 @@ test "later" { assert false; }
     assert!(!lean.contains("$test_todo"), "{lean}");
 }
 
+#[test]
+fn tests_asked_of_a_module_with_none_to_check_are_refused() {
+    let error = translate_tests("#[TODO]\ntest { assert false; }\n").unwrap_err();
+    assert!(error.message.contains("no test block"), "{error}");
+}
+
 const RENAME: &str = r#"
 pub struct Named { pub name: i32 }
 pub variant Element { Ref(Named), Wildcard }

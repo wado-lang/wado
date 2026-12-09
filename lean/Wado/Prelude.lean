@@ -92,7 +92,9 @@ def passes (f : M Unit) : Bool :=
   | .error _ => false
 
 /-- Whether `f`, an `#[expect_trap]` test block, traps. Running out of fuel is
-the model's, not a trap Wasm takes. -/
+the model's, not a trap Wasm takes. The model may trap where Wasm does not, at
+an `uninitialized` read say, so this holds where Wasm traps and does not show
+that it does. -/
 def traps (f : M Unit) : Bool :=
   match run testFuel f with
   | .ok () => false

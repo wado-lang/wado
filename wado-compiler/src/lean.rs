@@ -138,6 +138,12 @@ pub fn translate(flat: &FlatPackage, roots: &[String], tests: bool) -> Result<St
             TestExpectation::Todo => None,
         })
         .collect();
+    if tests && roots.is_empty() && test_blocks.is_empty() {
+        tr.refused.push(LeanError {
+            function: flat.entry_module_source.to_string(),
+            message: "the entry module has no test block to check".to_string(),
+        });
+    }
     for (key, _) in &test_blocks {
         tr.function(key);
     }
@@ -1550,7 +1556,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         {
             return self.match_chain(scrutinee, arms, type_id);
         }
-        let value = self.expr(scrutinee)?;
+        let scrutinee_value = self.expr(scrutinee)?;
         let mut lean_arms = Vec::new();
         for arm in arms {
             let mut bound = Bound::default();
@@ -1586,9 +1592,16 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
             })
             .collect();
         if let Some(terms) = terms {
-            return Ok(format!("(match {value} with {})", terms.join(" ")));
+            return Ok(format!(
+                "(match {scrutinee_value} with {})",
+                terms.join(" ")
+            ));
         }
-        self.branches(type_id, Some(format!("match {value} with")), lean_arms)
+        self.branches(
+            type_id,
+            Some(format!("match {scrutinee_value} with")),
+            lean_arms,
+        )
     }
 
     /// The write `arm` owes a `&mut` scrutinee: under one, a binding refers into
@@ -1624,7 +1637,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
         }
         match patterns {
             [rebuilt] if binds_every_part(&arm.pattern) => Ok(Some(place.write(rebuilt))),
-            _ => Err(refuse("beside a part the pattern skips")),
+            _ => Err(refuse("whose pattern cannot rebuild the scrutinee")),
         }
     }
 
