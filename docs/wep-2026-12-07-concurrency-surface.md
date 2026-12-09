@@ -10,8 +10,9 @@ Wado's concurrency surface grew one proposal at a time:
 [Affine Types](./wep-2026-10-17-affine-types.md) and
 [Extern Handles](./wep-2026-11-14-extern-handles.md). Each settled its own
 question, and no one reviewed the whole. This WEP records the ground the
-surface stands on, what the surface is today, and what is wrong with it. It
-proposes no design yet: the questions it ends with are open.
+surface stands on, what the surface is today, and what is wrong with it, and
+rebuilds the surface one decision at a time. The questions it ends with are
+still open.
 
 ### What the Component Model provides
 
@@ -97,6 +98,21 @@ and `thread.available-parallelism`, is refused as an "unsupported intrinsic".
 `thread.new-indirect` hands the new thread one `i32` and takes its function
 from a `funcref` table, so a GC language passes anything more through a table
 of its own.
+
+A blocking call stops one thread, not the component. When a thread calls with
+the sync ABI and the callee blocks, "the caller immediately suspends with the
+`$block` effect", and each such point "serves as a **cooperative yield point**
+where the host may nondeterministically switch to another thread"
+(`Concurrency.md` § Blocking). Code written synchronously therefore runs
+concurrently once it runs on threads of its own.
+
+A thread is not a waitable, but a future can stand for one. "If a `read` and
+`write` for a single stream or future occur from within the same component and
+the element type is a non-empty, non-number type, there is a trap", so a
+`future` with no element type may be written by one thread and read by another
+of the same component. wasmtime 51 enforces the same rule
+(`allow_intra_component_read_write` in
+`crates/wasmtime/src/runtime/component/concurrent/futures_and_streams.rs`).
 
 #### What Wado enables
 
@@ -457,12 +473,80 @@ returned would leave the subtask and its buffer to be reclaimed later, since
 drop of an in-flight value would need a type that must be consumed, which Wado
 does not have.
 
+### A call waits unless `async` starts it
+
+A call to an operation the Component Model can start without waiting waits for
+it and evaluates to its result. Written after the prefix `async`, the call
+starts the operation and evaluates to the operation in flight, which the
+program waits on later: alone, one after another, or through a
+`WaitableSet<K>`.
+
+```text
+let doc = Client::send(req)?;        // sends, waits, and is the response
+
+let a = async Client::send(req1);    // both in flight at once
+let b = async Client::send(req2);
+let first = a.wait();
+let second = b.wait();
+```
+
+- `async` applies to a call of an `async func` import, a stream or future read
+  or write, and a cancel of a call or a copy: each operation the Component
+  Model offers in a synchronous and an asynchronous form. The prefix selects
+  the asynchronous form, and the plain call the synchronous one. Applied to any
+  other call, it is a compile error.
+- A call of a function the Component Model does not type `async` is among the
+  other calls. Lowering one asynchronously is allowed, but the callee cannot
+  block, so the call has returned before the caller resumes
+  (`CanonicalABI.md`, after `canon_lower`).
+- An operation is declared `async fn op(…) -> T`, and its handler is
+  `fn op(…) -> T`, so the two agree on the result. The `async` in the
+  declaration says the operation can be started, and the one at the call says
+  it is.
+- Neither form changes what the call demands. The plain call performs what
+  starting and finishing the operation perform; the prefixed call performs what
+  starting it performs, and waiting on the value performs the rest, as
+  [Waiting demands what the base rules say](#waiting-demands-what-the-base-rules-say)
+  has it.
+- `async` is already a keyword, for `async fn`, so the prefix reserves no new
+  word. `start` was the alternative, and is too common a name to reserve.
+
+The plain form is the default because most calls are waited on at once:
+`core:fs`, Loam's WebGPU backend, Gale's tools and Eddy's retry sleep each write
+`.wait()` straight after the call today
+([Waiting on calls](#waiting-on-calls)). The prefix marks the few places where
+something happens between starting and waiting.
+
+Swift's `async let` is the nearest form: it starts a call at once, and the
+program waits for it later. Zig's `io.async`, Kotlin's `async` and Java's
+`StructuredTaskScope.fork` start work and hand back a value to wait on, as a
+library call rather than a prefix.
+
+## Roadmap
+
+1. `async` on Component Model operations. Done when every operation listed in
+   [A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)
+   takes the prefix, the plain call waits, and `async` on any other call is a
+   compile error.
+2. `async` on any function, run on a cooperative thread of its own. The
+   [Threads](#threads) section shows that the Component Model and wasmtime 51
+   can run it. Done when a call of a Wado function takes the prefix, and the
+   value in flight joins a `WaitableSet<K>` beside a Component Model operation.
+   It waits on the open questions about threads below.
+
 ## Open questions
 
 - Whether a promise-backed call is the same type as a Component Model call.
-- How an `async` operation is declared, and what its handler returns.
 - What each type is named, and whether one vocabulary covers calls and copies.
 - Whether the copy a handler answers and the copy a program starts are two
   types.
-- Whether a value waited on as soon as it is started, a call or a chunk read,
-  should be written as one step rather than two.
+- Whether a function started on a thread may outlive the `with` block that
+  started it. Effect handlers are installed in Wasm globals
+  ([Effect Handler](./wep-2026-04-11-effect-handler.md)), which every thread of
+  an instance shares, so a thread switch would otherwise show one thread
+  another's handlers. If the value may leave the block, the handlers it was
+  started under outlive their `do` body.
+- Which resource `thread.new-indirect` and the other `thread.*` built-ins are
+  operations of, now that every handle reaches the host through one.
+- Which hosts run the `thread.*` built-ins. A program that starts a function on
+  a thread requires `cm_threading` of its host.
