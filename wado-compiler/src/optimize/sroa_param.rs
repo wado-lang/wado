@@ -919,9 +919,11 @@ fn param_field_use(
         candidates: &IndexMap::default(),
         alias_lets: &alias_lets,
     };
-    aliases.iter().fold(check_node(body, root, idx, &scope), |use_, &(alias, _)| {
-        use_.meet(check_node(body, root, alias, &alias_scope))
-    })
+    aliases
+        .iter()
+        .fold(check_node(body, root, idx, &scope), |use_, &(alias, _)| {
+            use_.meet(check_node(body, root, alias, &alias_scope))
+        })
 }
 
 /// The locals that name what param `idx` holds, transitively: each bound once,
