@@ -26,11 +26,11 @@ pub use harvest::{
 };
 pub use header::{GeneratedHeader, has_generated_marker, parse_header};
 pub use inline::{
-    ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations,
-    located_apart_message,
+    ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
+    disagreement, located_apart_message,
 };
 pub use invocation::{
-    DeclSite, GENERATOR_WORLD_FQ, GeneratorModule, GeneratorSpec, Invocation, InvocationInput,
+    ClausePackage, DeclSite, GENERATOR_WORLD_FQ, GeneratorModule, GeneratorSpec, Invocation, InvocationInput,
     InvocationPath, SpecParts, parse_spec, spec_key,
 };
 pub use options::{

@@ -7,11 +7,13 @@ use crate::ast::{ImportAttributes, Item, Module, UseDecl};
 use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{
-    ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations,
+    ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
+    disagreement,
 };
-use crate::kiln::invocation::{Invocation, InvocationPath};
+use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
 use crate::module_path::{
-    canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
+    canonicalize_entry_point, decl_file_of, module_parent_dir, resolve_import_with_entry,
+    resolve_module_path,
 };
 use crate::module_source::{
     ModuleSource, ModuleSourceInterner, PackageHost, PackageId, is_bundled_specifier,
@@ -34,6 +36,8 @@ pub struct Harvest {
     /// Each `use` of a reached module that names a package and may write an
     /// inline source for it.
     pub package_uses: Vec<PackageUse>,
+    /// The entry's key, which every other key is spelled from.
+    entry_key: String,
     /// Module path → the module the loader resolves it as.
     sources: IndexMap<String, ModuleSource>,
     interner: ModuleSourceInterner,
@@ -112,7 +116,11 @@ impl Harvest {
     /// package: each package's clauses name their files from its root, and a
     /// clause resolves its generator through its own package's manifest.
     /// `exported` and `manifest_root` are as [`collect_inline_invocations`]
-    /// takes them.
+    /// takes them, and `host` names a package by its coordinate.
+    ///
+    /// The walk's own package and the modules in no package share the build's
+    /// root, so two of their clauses naming one `from` must agree, though each
+    /// resolves its generator apart.
     pub fn collect_invocations(
         &self,
         host: &impl PackageHost,
@@ -128,46 +136,40 @@ impl Harvest {
         }
         let mut invocations = Vec::new();
         let mut diagnostics = Vec::new();
-        for (package, modules) in by_package {
-            let package_root = match package {
-                Some(Some(_)) => {
-                    let (key, _) = modules[0];
-                    InvocationPath::normalize(&relative_path(
+        for (manifest, modules) in by_package {
+            let (root, name) = match manifest {
+                Some(Some(manifest)) => {
+                    let root = InvocationPath::normalize(&relative_path(
                         manifest_root,
-                        &self.package_root(host, key),
+                        &key_of(&self.entry_key, module_parent_dir(manifest)),
                     ))
-                    .0
+                    .0;
+                    let (key, _) = modules[0];
+                    let coordinate = host
+                        .module_dir(decl_file_of(&self.sources[key]))
+                        .package
+                        .and_then(|package| package.coordinate);
+                    let name = coordinate.unwrap_or_else(|| root.clone());
+                    (root, name)
                 }
-                Some(None) | None => String::new(),
+                Some(None) | None => (String::new(), String::new()),
             };
-            let (mut collected, mut reported) =
-                collect_inline_invocations(modules, exported, manifest_root, &package_root);
-            invocations.append(&mut collected);
+            let package = ClausePackage {
+                root: &root,
+                name: &name,
+            };
+            let (collected, mut reported) =
+                collect_inline_invocations(modules, exported, manifest_root, package);
             diagnostics.append(&mut reported);
+            for invocation in collected {
+                if let Some(other) = disagreeing(&invocations, &invocation) {
+                    diagnostics.push(disagreement(other, &invocation));
+                    continue;
+                }
+                invocations.push(invocation);
+            }
         }
         (invocations, diagnostics)
-    }
-
-    /// The root of the package of the module keyed `key`, spelled as the walk
-    /// spells keys: `key` with the module's path inside the package taken off
-    /// its end.
-    fn package_root(&self, host: &impl PackageHost, key: &str) -> String {
-        let identity = decl_file_of(&self.sources[key]);
-        let package = host
-            .module_dir(identity)
-            .package
-            .expect("a module the walk placed in a package lies in one");
-        let file = identity.rsplit('/').next().expect("split yields one part");
-        let inside = if package.dir.is_empty() {
-            file.to_string()
-        } else {
-            format!("{}/{file}", package.dir)
-        };
-        let key = normalize(key);
-        key.strip_suffix(&inside)
-            .expect("a module's key ends in its path inside its package")
-            .trim_end_matches('/')
-            .to_string()
     }
 
     /// The file `file` of the package `package` that the module keyed `module`
@@ -346,6 +348,7 @@ where
         identities,
         packages,
         package_uses,
+        entry_key: entry_key.to_string(),
         sources,
         interner,
     }

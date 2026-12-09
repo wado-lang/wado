@@ -213,7 +213,7 @@ mod tests {
             }],
             module: GeneratorModule::Spec(format!("ns:{name}@1.0.0").into()),
             invoked_as: format!("ns:{name}@1.0.0"),
-            package_root: InvocationPath(String::new()),
+            package: String::new(),
             use_type: None,
             from: InvocationPath::normalize(from),
             integrity: None,

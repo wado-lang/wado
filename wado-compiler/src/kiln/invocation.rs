@@ -212,16 +212,17 @@ pub struct Invocation {
     /// How the use site named the generator, handed to it as `Request.module`:
     /// a specifier verbatim, or a path from the root of the clause's package.
     pub invoked_as: String,
-    /// The root of the clause's package, spelled from the walk's root; empty
-    /// for the walk's own package. Every local path the invocation names is
-    /// named from here, and `located` says where it lies.
-    pub package_root: InvocationPath,
+    /// The clause's package, as [`ClausePackage::name`] names it. Every local
+    /// path the invocation names is named from that package's root, and
+    /// `located` says where it lies.
+    pub package: String,
     /// The use site's `type` beside `generator`, handed to it as the primary
     /// input's `type`.
     pub use_type: Option<String>,
     /// Primary schema file, resolved relative to the declaring `.wado` file
-    /// and named from [`Self::package_root`]. Drives input loading, the cache
-    /// key, and the default `output_dir`. A URL where the primary is remote.
+    /// and named from the root of [`Self::package`]. Drives input loading, the
+    /// cache key, and the default `output_dir`. A URL where the primary is
+    /// remote.
     pub from: InvocationPath,
     /// The use site's `integrity` beside `generator`: what the part of a remote
     /// `from` the generator reads hashes to.
@@ -341,9 +342,27 @@ impl Invocation {
             self.inputs.as_slice(),
             self.output_dir.as_str(),
             encode_written_options(self.raw_options.as_ref()),
-            self.package_root.as_str(),
+            &self.package,
         )
     }
+}
+
+/// The package a clause is written in: where its root lies, which its paths
+/// are named from, and what names it in the clause's identity.
+#[derive(Debug, Clone, Copy)]
+pub struct ClausePackage<'a> {
+    /// The package root, spelled from the walk's root and normalized; empty
+    /// for the walk's own package and for no package.
+    pub root: &'a str,
+    /// The package's coordinate, or where it has none, its root: a name that
+    /// does not depend on where a checkout lies wherever one exists. Empty for
+    /// the walk's own package, whose clauses keep the ids they had.
+    pub name: &'a str,
+}
+
+impl ClausePackage<'_> {
+    /// The walk's own package, and the modules in no package.
+    pub const OWN: Self = Self { root: "", name: "" };
 }
 
 #[cfg(test)]
@@ -428,7 +447,7 @@ mod tests {
             }],
             module: GeneratorModule::Spec("ns:x@1.0.0".into()),
             invoked_as: "ns:x@1.0.0".to_string(),
-            package_root: InvocationPath(String::new()),
+            package: String::new(),
             use_type: None,
             from: InvocationPath::normalize("s.proto"),
             integrity: None,
