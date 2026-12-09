@@ -663,6 +663,35 @@ Measured with `wado compile --log-level debug -O0 <entry>`, summing the
 service runs the same spans: reify emits every clean body, dead or live, and
 the span covers rehydrating the snapshot's modules on both paths.
 
+#### TIR keeps every reference layer
+
+Reify emits every reference layer a body has as a node of its own. That covers
+each `&` and `&mut` the source writes, the auto-ref a `&self` receiver takes,
+the auto-deref of a field read or a receiver through a reference, and the
+reborrow `&*r`. A place is a root (a local, a capture, a global) and a list of
+projections: a field, a dereference, an element.
+
+Folding `*&e` to `e` keeps what a body evaluates to, but not what it owns. The
+two below compute the same value. The first reads through a borrow, and a
+borrow lends nothing to move out of. The second moves out of `h`.
+
+```wado
+let a = (&h).r;
+let b = h.r;
+```
+
+A judgment of what a body owns therefore needs every layer. That covers the
+ownership modes, the move check and drop elaboration. Folding the layers is an
+optimization of the evaluation, so it runs after the last such judgment.
+
+Each pass asks one place resolver about a place: its root, its projections,
+and whether it goes through a reference. A pass does not match the node shapes
+itself. A pass that matches shapes holds a partial answer, and a new layer
+breaks it where no test looks.
+
+This is the shape MIR gives Rust. rustc checks borrows on MIR with every borrow
+and dereference explicit, and folds `&*` only in the optimizations after that.
+
 ### Liveness
 
 `liveness` computes source-level reachability between `annotate_bodies` and
@@ -1129,6 +1158,37 @@ The steps, in order:
   `Stmt::ForOf` arms of the checks.
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
+
+### Reify erases reference layers
+
+Reify erases layers in four places, against "TIR keeps every reference layer":
+
+- `deref_to_layers` folds a receiver's `*&e` to `e`.
+- The `&*r` reborrow is folded to `r` where the two have the same type.
+- A field read through a reference has no `Deref` node of its own.
+- A `&` or `&mut` reify leaves out survives only as the `via_reference` mark,
+  which does not say which kind of borrow it was.
+
+The passes after reify match these node shapes themselves. `tir_ownership`,
+`synthesis/affine_drop` and `lower/plan/value_copy/place.rs` each write their
+own `is_place`. `mut_ref_writeback`, `whole_value_writes` and the rest of
+`lower/plan/value_copy` match the `Deref` shape in place.
+Each step below lands on its own pull request, with the WIR goldens unchanged.
+
+- [ ] Emit every layer in reify, and delete `via_reference`. The ownership
+  marking reads the layers. A named step right after the checks then folds
+  `*&e`, `&*r` and a field read's `Deref`, so the passes after it receive the
+  tree they read today. That fold is the boundary between the passes that read
+  layers and those that do not yet.
+- [ ] Port the move check to TIR, as "The checks read sugar rather than TIR"
+  lists. It reads the layers ahead of the fold.
+- [ ] Give the passes after reify one place resolver, and move each pass onto
+  it. Each move pushes the fold past that pass.
+- [ ] Delete the fold step once no TIR pass needs it. What is left to fold is a
+  peephole in NIR or in translate.
+
+Finishing it: reify erases no layer, one resolver answers what a place is, and
+no TIR step folds layers.
 
 ### A default's reference is not traced into a later default
 
