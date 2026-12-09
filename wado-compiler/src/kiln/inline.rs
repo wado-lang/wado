@@ -889,6 +889,7 @@ fn use_error(module_path: &str, use_decl: &UseDecl, message: String) -> Diagnost
 
 #[cfg(test)]
 mod tests {
+    use super::collect_inline_invocations as collect_in_package;
     use super::*;
     use crate::ast::{AstId, AttrItem, StrLit, UseItem, Visibility};
     use crate::compiler_host::{Code, Severity};
@@ -905,7 +906,7 @@ mod tests {
         exported: ExportedFiles<'_>,
         manifest_root: &str,
     ) -> (Vec<Invocation>, Vec<Diagnostic>) {
-        super::collect_inline_invocations(modules, exported, manifest_root, "")
+        collect_in_package(modules, exported, manifest_root, "")
     }
 
     /// A clause of another package names its files and a path generator from
@@ -915,7 +916,7 @@ mod tests {
     fn a_clause_of_another_package_names_from_its_root() {
         let attrs = attr_with_generator(&[("module", AttrValue::string("./gen.wado".to_string()))]);
         let module = module_with_use("./schema.idl", attrs.clone());
-        let theirs = expect_ok(super::collect_inline_invocations(
+        let theirs = expect_ok(collect_in_package(
             [("../lib/src/lib.wado", &module)],
             &no_exports,
             "",
