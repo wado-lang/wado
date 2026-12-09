@@ -232,9 +232,8 @@ pub struct Invocation {
     /// Where each local file the invocation names is read: a file a dependency
     /// exports by its package reference (`ns:pkg@ver/path`) → its path on this
     /// machine, and any other local path → where the walk's root spells it.
-    /// Excluded from
-    /// [`Invocation::identity_tuple`], which must not depend on where a
-    /// dependency's checkout lies.
+    /// Excluded from [`Invocation::identity_tuple`], which must not depend on
+    /// where a dependency's checkout lies.
     pub located: IndexMap<InvocationPath, String>,
     /// Resolved output directory (default: `build/kiln/<synthesized-id>`).
     pub output_dir: InvocationPath,

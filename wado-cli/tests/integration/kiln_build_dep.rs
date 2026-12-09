@@ -487,9 +487,8 @@ export fn run() with Stdout {
         .map(|p| fs::read_to_string(p).unwrap())
         .expect("the consumer's tree holds the output");
     assert!(
-        header.starts_with(
-            "#![generated(by = \"src/gen.wado\", sources = [\"src/schema.idl\"])]\n"
-        ),
+        header
+            .starts_with("#![generated(by = \"src/gen.wado\", sources = [\"src/schema.idl\"])]\n"),
         "the header names the dependency's files from its root:\n{header}"
     );
 }

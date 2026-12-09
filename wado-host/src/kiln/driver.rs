@@ -39,8 +39,8 @@ use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
     DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation,
     InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
-    content_hash, file_hash, generator_identity, harvest_module_graph,
-    has_generated_marker, hex_digest, located_apart_message, parse_header, validate_options,
+    content_hash, file_hash, generator_identity, harvest_module_graph, has_generated_marker,
+    hex_digest, located_apart_message, parse_header, validate_options,
 };
 use wado_compiler::path::normalize;
 use wado_compiler::remote::{Integrity, is_remote};
@@ -1089,8 +1089,8 @@ pub async fn harvest_invocations(
         found.path = path.display().to_string();
         Ok(found)
     };
-    // A clause names its generator through its own package's manifest, so two
-    // packages' clauses merge only once each has resolved
+    // A clause resolves its generator through its own package's manifest, so
+    // clauses sharing a package root merge only once each has resolved
     // ([`merge_across_packages`]).
     let (invocations, diagnostics) = harvest.collect_invocations(host, &exported, "");
     Harvested {
@@ -1105,10 +1105,10 @@ pub async fn harvest_invocations(
 
 /// Merge the invocations of [`harvest_invocations`]' packages once each clause
 /// has resolved its generator through its own package: clauses that resolve
-/// alike are one invocation, and two naming one `from` from one package root
+/// alike are one invocation, and two of one package root reading one `from`
 /// that resolve apart cannot both generate it, so they are reported. A `from`
-/// is the file it reads, from `manifest_root`. Clauses of two packages name the
-/// file from two roots, so each generates its own output.
+/// is the file it reads, from `manifest_root`. Clauses of two package roots
+/// are two requests, each generating its own output.
 pub fn merge_across_packages(
     invocations: Vec<Invocation>,
     manifest_root: &Path,

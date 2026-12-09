@@ -515,8 +515,8 @@ pub affine struct Request<T = NoOptions> {
   package.
 - `options` is the use site's options, with defaults filled in.
 
-An input file carries its path from the root of the clause's package, normalized, the content
-as a byte stream, and the `type` the use site gave it. So `./sub/../sub/v.txt`
+An input file carries its path from the root of the clause's package,
+normalized, the content as a byte stream, and the `type` the use site gave it. So `./sub/../sub/v.txt`
 written in `src/main.wado` arrives as `src/sub/v.txt`. A file a dependency
 exports arrives as the dependency's coordinate and the exported path,
 `acme:schemas@0.2.0/assets/a.idl`, never where the dependency lies on this
