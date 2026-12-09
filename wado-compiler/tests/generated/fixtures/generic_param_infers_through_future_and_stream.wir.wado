@@ -73,11 +73,11 @@ type "functype//generic_param_infers_through_future_and_stream.wado/run" = fn();
 
 type "functype//generic_param_infers_through_future_and_stream.wado/$cm_export__run" = fn();  // TypeId(21)
 
-type "functype//generic_param_infers_through_future_and_stream.wado/$cm_future_write_core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>" = fn(i32, ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>") -> ref "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>";  // TypeId(22)
+type "functype//generic_param_infers_through_future_and_stream.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(22)
 
-type "functype//generic_param_infers_through_future_and_stream.wado/$cm_future_read_i32" = fn(i32) -> ref "core:prelude/option.wado//Option<i32>";  // TypeId(23)
+type "functype//generic_param_infers_through_future_and_stream.wado/$cm_future_write_core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>" = fn(i32, ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>") -> ref "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>";  // TypeId(23)
 
-type "functype//generic_param_infers_through_future_and_stream.wado/$cm_future_write_i32$specialized0" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(24)
+type "functype//generic_param_infers_through_future_and_stream.wado/$cm_future_read_i32" = fn(i32) -> ref "core:prelude/option.wado//Option<i32>";  // TypeId(24)
 
 type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(25)
 
@@ -121,17 +121,17 @@ type "functype//wasi/stream-drop-readable" = fn(i32);  // TypeId(44)
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(45)
 
-type "functype//wasi/future-write:val-result<s32,string>" = fn(i32, i32) -> i32;  // TypeId(46)
+type "functype//wasi/future-write:s32" = fn(i32, i32) -> i32;  // TypeId(46)
 
-type "functype//wasi/future-drop-writable:val-result<s32,string>" = fn(i32);  // TypeId(47)
+type "functype//wasi/future-drop-writable:s32" = fn(i32);  // TypeId(47)
 
-type "functype//wasi/future-read:s32" = fn(i32, i32) -> i32;  // TypeId(48)
+type "functype//wasi/future-write:val-result<s32,string>" = fn(i32, i32) -> i32;  // TypeId(48)
 
-type "functype//wasi/future-drop-readable:s32" = fn(i32);  // TypeId(49)
+type "functype//wasi/future-drop-writable:val-result<s32,string>" = fn(i32);  // TypeId(49)
 
-type "functype//wasi/future-write:s32" = fn(i32, i32) -> i32;  // TypeId(50)
+type "functype//wasi/future-read:s32" = fn(i32, i32) -> i32;  // TypeId(50)
 
-type "functype//wasi/future-drop-writable:s32" = fn(i32);  // TypeId(51)
+type "functype//wasi/future-drop-readable:s32" = fn(i32);  // TypeId(51)
 
 type "functype//generic_param_infers_through_future_and_stream.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(52)
 
@@ -151,12 +151,12 @@ import fn wasi/future-new:val-result<s32,string> from "wasi/future-new:val-resul
 import fn wasi/future-drop-readable:val-result<s32,string> from "wasi/future-drop-readable:val-result<s32,string>";
 import fn wasi/stream-drop-readable from "wasi/stream-drop-readable";
 import fn wasi/task-return from "wasi/task-return";
+import fn wasi/future-write:s32 from "wasi/future-write:s32";
+import fn wasi/future-drop-writable:s32 from "wasi/future-drop-writable:s32";
 import fn wasi/future-write:val-result<s32,string> from "wasi/future-write:val-result<s32,string>";
 import fn wasi/future-drop-writable:val-result<s32,string> from "wasi/future-drop-writable:val-result<s32,string>";
 import fn wasi/future-read:s32 from "wasi/future-read:s32";
 import fn wasi/future-drop-readable:s32 from "wasi/future-drop-readable:s32";
-import fn wasi/future-write:s32 from "wasi/future-write:s32";
-import fn wasi/future-drop-writable:s32 from "wasi/future-drop-writable:s32";
 
 global global:generic_param_infers_through_future_and_stream.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(50);
 global global:generic_param_infers_through_future_and_stream.wado::$const_obj_1: ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" = struct.new "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>::Ok" { discriminant: 0, payload_0: 7 };
@@ -169,9 +169,9 @@ global global:core:prelude/traits.wado::$const_obj_25: ref Array<u8> = array.new
 global global:core:prelude/traits.wado::$const_obj_26: ref Array<u8> = array.new_fixed<u8>(79, 112, 116, 105, 111, 110);
 global global:core:prelude/traits.wado::$const_obj_29: ref Array<u8> = array.new_fixed<u8>(83, 111, 109, 101);
 global global:core:prelude/traits.wado::$const_obj_30: ref Array<u8> = array.new_fixed<u8>(78, 111, 110, 101);
-global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>$0: ref "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>" = struct.new "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>" {};
-global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
-global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$2: ref "core:prelude/async.wado//FutureWrite<i32>" = struct.new "core:prelude/async.wado//FutureWrite<i32>" {};
+global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$0: ref "core:prelude/async.wado//FutureWrite<i32>" = struct.new "core:prelude/async.wado//FutureWrite<i32>" {};
+global global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>$1: ref "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>" = struct.new "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>" {};
+global global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2: ref "core:prelude/option.wado//Option<i32>" = struct.new "core:prelude/option.wado//Option<i32>" { 0 };
 
 fn "generic_param_infers_through_future_and_stream.wado/run"() with Stdout {
     let $cm_pair_12: i64;
@@ -184,7 +184,7 @@ fn "generic_param_infers_through_future_and_stream.wado/run"() with Stdout {
     let self_148: i32;
     $sroa_$pattern_temp_0_0_109 = builtin::i32_wrap_i64(local.tee $cm_pair_12("wasi/future-new:s32"()));
     $sroa_$pattern_temp_0_1_110 = builtin::i32_wrap_i64($cm_pair_12 >> 32_i64);
-    drop("generic_param_infers_through_future_and_stream.wado/$cm_future_write_i32$specialized0"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+    drop("generic_param_infers_through_future_and_stream.wado/$cm_future_write_i32"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_1_110, 42));
     $drop_spill_2_29 = "generic_param_infers_through_future_and_stream.wado/$cm_future_read_i32"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -283,6 +283,38 @@ fn "generic_param_infers_through_future_and_stream.wado/$cm_export__run"() {
     "wasi/task-return"(0);
 }
 
+fn "generic_param_infers_through_future_and_stream.wado/$cm_future_write_i32"(handle, value) {
+    let ptr: i32;
+    builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), value);
+    if local.tee value("wasi/future-write:s32"(handle, ptr)) == -1 {
+    } else {
+        drop("mem/realloc"(ptr, 4, 4, 0));
+        "wasi/future-drop-writable:s32"(handle);
+    }
+    $inline_cm_future_write_result_0: block {
+        break_if $inline_cm_future_write_result_0 value == -1;
+        drop((if local.tee handle((if local.tee handle(value & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+            0;
+        } else if handle == 1 -> "core:prelude/async.wado//enum:CopyResult" {
+            1;
+        } else if @likely(handle == 2) -> "core:prelude/async.wado//enum:CopyResult" {
+            2;
+        } else {
+            "core:rt/unreachable"();
+            unreachable;
+        })) == 0 -> "core:prelude/async.wado//enum:FutureWriteResult" {
+            0;
+        } else if @likely(handle == 1) -> "core:prelude/async.wado//enum:FutureWriteResult" {
+            1;
+        } else {
+            "core:rt/unreachable"();
+            unreachable;
+        }));
+        break $inline_cm_future_write_result_0;
+    };
+    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$0;
+}
+
 fn "generic_param_infers_through_future_and_stream.wado/$cm_future_write_core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>"(handle, value) {
     let ptr_2: i32;
     let $local_4: i32;
@@ -327,7 +359,7 @@ fn "generic_param_infers_through_future_and_stream.wado/$cm_future_write_core:pr
         }));
         break $inline_cm_future_write_result_4;
     };
-    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>$0;
+    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<i32,core:prelude/string.wado/String>>$1;
 }
 
 fn "generic_param_infers_through_future_and_stream.wado/$cm_future_read_i32"(handle) {
@@ -351,46 +383,13 @@ fn "generic_param_infers_through_future_and_stream.wado/$cm_future_read_i32"(han
         "wasi/waitable-set-drop"(packed);
         break $inline_cm_await_blocked_0: status_10;
     };
-    result = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$1;
+    result = global:core:builtin::$shared$core:prelude/option.wado//Option<i32>$2;
     if (packed & 15) == 0 {
         result = struct.new "core:prelude/option.wado//Option<i32>::Some" { discriminant: 1, payload_0: builtin::load_i32(ptr) };
     }
     drop("mem/realloc"(ptr, 4, 4, 0));
     "wasi/future-drop-readable:s32"(handle);
     return result;
-}
-
-fn "generic_param_infers_through_future_and_stream.wado/$cm_future_write_i32$specialized0"(handle, value) {
-    let ptr: i32;
-    let $written: i32;
-    builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), 42);
-    if local.tee $written("wasi/future-write:s32"(handle, ptr)) == -1 {
-    } else {
-        drop("mem/realloc"(ptr, 4, 4, 0));
-        "wasi/future-drop-writable:s32"(handle);
-    }
-    $inline_cm_future_write_result_0: block {
-        break_if $inline_cm_future_write_result_0 $written == -1;
-        drop((if local.tee handle((if local.tee handle($written & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
-            0;
-        } else if handle == 1 -> "core:prelude/async.wado//enum:CopyResult" {
-            1;
-        } else if @likely(handle == 2) -> "core:prelude/async.wado//enum:CopyResult" {
-            2;
-        } else {
-            "core:rt/unreachable"();
-            unreachable;
-        })) == 0 -> "core:prelude/async.wado//enum:FutureWriteResult" {
-            0;
-        } else if @likely(handle == 1) -> "core:prelude/async.wado//enum:FutureWriteResult" {
-            1;
-        } else {
-            "core:rt/unreachable"();
-            unreachable;
-        }));
-        break $inline_cm_future_write_result_0;
-    };
-    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$2;
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {

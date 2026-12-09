@@ -53,13 +53,13 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:demo/gfx@0.1.0#get-count" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//cm_user_module_plain_struct_beside_binding.wado/$cm_export__run" = fn();  // TypeId(15)
+type "functype//cm_user_module_plain_struct_beside_binding.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-count" = fn(i32) -> i32;  // TypeId(15)
 
-type "functype//cm_user_module_plain_struct_beside_binding.wado/run$cold0" = fn(i32);  // TypeId(16)
+type "functype//cm_user_module_plain_struct_beside_binding.wado/$cm_export__run" = fn();  // TypeId(16)
 
-type "functype//cm_user_module_plain_struct_beside_binding.wado/$hole_fmt$cm_user_module_plain_struct_beside_binding.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(17)
+type "functype//cm_user_module_plain_struct_beside_binding.wado/run$cold0" = fn(i32);  // TypeId(17)
 
-type "functype//cm_user_module_plain_struct_beside_binding.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-count$specialized0" = fn(i32) -> i32;  // TypeId(18)
+type "functype//cm_user_module_plain_struct_beside_binding.wado/$hole_fmt$cm_user_module_plain_struct_beside_binding.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(18)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(19)
 
@@ -141,9 +141,13 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
+fn "cm_user_module_plain_struct_beside_binding.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-count"(x) with Gfx {
+    return "wasi/$wasi:demo/gfx@0.1.0#get-count"(x);
+}
+
 fn "cm_user_module_plain_struct_beside_binding.wado/$cm_export__run"() {
     let $v_0: i32;
-    if @unlikely(local.tee $v_0("cm_user_module_plain_struct_beside_binding.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-count$specialized0"(1)) < 0) {
+    if @unlikely(local.tee $v_0("cm_user_module_plain_struct_beside_binding.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-count"(1)) < 0) {
         cold_path;
         "cm_user_module_plain_struct_beside_binding.wado/run$cold0"($v_0);
         unreachable;
@@ -167,10 +171,6 @@ fn "cm_user_module_plain_struct_beside_binding.wado/$hole_fmt$cm_user_module_pla
     } else {
         unreachable;
     }
-}
-
-fn "cm_user_module_plain_struct_beside_binding.wado/$cm_binding__wasi:demo/gfx@0.1.0#get-count$specialized0"(x) with Gfx {
-    return "wasi/$wasi:demo/gfx@0.1.0#get-count"(1);
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

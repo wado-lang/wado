@@ -52,9 +52,9 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:random/random@0.3.0#get-random-bytes" = fn(i64, i32);  // TypeId(16)
 
-type "functype//effect_with_clause_renamed_import.wado/$cm_export__run" = fn();  // TypeId(17)
+type "functype//effect_with_clause_renamed_import.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes" = fn(i64) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(17)
 
-type "functype//effect_with_clause_renamed_import.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes$specialized0" = fn(i64) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(18)
+type "functype//effect_with_clause_renamed_import.wado/$cm_export__run" = fn();  // TypeId(18)
 
 type "functype//core:rt/memory_into_gc_array$dae[at]" = fn(ref Array<u8>, i32, i32);  // TypeId(19)
 
@@ -104,6 +104,24 @@ fn "effect_with_clause_renamed_import.wado/$cm_binding__wasi:cli/stdout@0.3.0#wr
     }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
 }
 
+fn "effect_with_clause_renamed_import.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes"(max_len) with Random {
+    let $outptr: i32;
+    let $base: i32;
+    let $count: i32;
+    let $result: ref "core:prelude/list.wado//List<u8>";
+    let arr: ref Array<u8>;
+    $outptr = "mem/realloc"(0, 0, 4, 8);
+    "wasi/$wasi:random/random@0.3.0#get-random-bytes"(max_len, $outptr);
+    $base = builtin::load_i32($outptr);
+    "core:rt/memory_into_gc_array$dae[at]"(local.tee arr(builtin::array_new<u8>(local.tee $count(builtin::load_i32($outptr + 4)))), $base, $count);
+    $result = struct.new "core:prelude/list.wado//List<u8>" { repr: arr, used: $count };
+    if $count > 0 {
+        drop("mem/realloc"($base, $count, 1, 0));
+    }
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return $result;
+}
+
 fn "effect_with_clause_renamed_import.wado/$cm_export__run"() {
     let fixed: ref "effect_with_clause_renamed_import.wado//FixedRandom";
     let $save_wasi:random/random.wado/Random: ref null "effect_with_clause_renamed_import.wado//$Dispatch_wasi:random/random.wado/Random";
@@ -132,7 +150,7 @@ fn "effect_with_clause_renamed_import.wado/$cm_export__run"() {
             global:effect_with_clause_renamed_import.wado::$effect_wasi:random/random.wado/Random = $local_1;
             break $inline__effect_dispatch__wasi_random_random_wado_Random__get_random_bytes_5: $local_3;
         } else {
-            break $inline__effect_dispatch__wasi_random_random_wado_Random__get_random_bytes_5: "effect_with_clause_renamed_import.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes$specialized0"(4_i64);
+            break $inline__effect_dispatch__wasi_random_random_wado_Random__get_random_bytes_5: "effect_with_clause_renamed_import.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes"(4_i64);
         }
         unreachable;
     }.used;
@@ -217,16 +235,16 @@ fn "effect_with_clause_renamed_import.wado/$cm_export__run"() {
     start_206 = $sroa_out_used_358;
     $sroa_out_used_358 = is_negative_89;
     self_4 = start_206 + self_4;
-    b24: block {
-        l25: loop {
-            break_if b24 (self_4 - start_206) < 2;
+    b25: block {
+        l26: loop {
+            break_if b25 (self_4 - start_206) < 2;
             q = x /u 100_i64;
             tens = local.tee is_negative_89(builtin::i32_wrap_i64(x - (q * 100_i64))) / 10;
             builtin::array_set_u8($sroa_out_repr_357, self_4 - 1, (48 + is_negative_89) - (tens * 10));
             builtin::array_set_u8($sroa_out_repr_357, self_4 - 2, 48 + tens);
             self_4 = self_4 - 2;
             x = q;
-            continue l25;
+            continue l26;
         };
     };
     if self_4 > start_206 {
@@ -257,24 +275,6 @@ fn "effect_with_clause_renamed_import.wado/$cm_export__run"() {
     }
     global:effect_with_clause_renamed_import.wado::$effect_wasi:random/random.wado/Random = $save_wasi:random/random.wado/Random;
     "wasi/task-return"(0);
-}
-
-fn "effect_with_clause_renamed_import.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes$specialized0"(max_len) with Random {
-    let $outptr: i32;
-    let $base: i32;
-    let $count: i32;
-    let $result: ref "core:prelude/list.wado//List<u8>";
-    let arr: ref Array<u8>;
-    $outptr = "mem/realloc"(0, 0, 4, 8);
-    "wasi/$wasi:random/random@0.3.0#get-random-bytes"(4_i64, $outptr);
-    $base = builtin::load_i32($outptr);
-    "core:rt/memory_into_gc_array$dae[at]"(local.tee arr(builtin::array_new<u8>(local.tee $count(builtin::load_i32($outptr + 4)))), $base, $count);
-    $result = struct.new "core:prelude/list.wado//List<u8>" { repr: arr, used: $count };
-    if $count > 0 {
-        drop("mem/realloc"($base, $count, 1, 0));
-    }
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return $result;
 }
 
 fn "core:rt/memory_into_gc_array$dae[at]"(arr, ptr, len) {

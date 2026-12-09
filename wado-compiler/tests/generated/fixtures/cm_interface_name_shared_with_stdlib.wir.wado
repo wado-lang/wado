@@ -156,13 +156,13 @@ type "functype//wasi/$example:demo/client#send" = fn(i32) -> i32;  // TypeId(25)
 
 type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
-type "functype//cm_interface_name_shared_with_stdlib.wado/$cm_export__$test_0" = fn();  // TypeId(27)
+type "functype//cm_interface_name_shared_with_stdlib.wado/$cm_binding__example:demo/client#send" = fn(i32) -> i32;  // TypeId(27)
 
-type "functype//cm_interface_name_shared_with_stdlib.wado/$test_0$cold0" = fn(i32);  // TypeId(28)
+type "functype//cm_interface_name_shared_with_stdlib.wado/$cm_export__$test_0" = fn();  // TypeId(28)
 
-type "functype//cm_interface_name_shared_with_stdlib.wado/$hole_fmt$cm_interface_name_shared_with_stdlib.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(29)
+type "functype//cm_interface_name_shared_with_stdlib.wado/$test_0$cold0" = fn(i32);  // TypeId(29)
 
-type "functype//cm_interface_name_shared_with_stdlib.wado/$cm_binding__example:demo/client#send$specialized0" = fn(i32) -> i32;  // TypeId(30)
+type "functype//cm_interface_name_shared_with_stdlib.wado/$hole_fmt$cm_interface_name_shared_with_stdlib.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(30)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(31)
 
@@ -342,6 +342,10 @@ global mut global:cm_interface_name_shared_with_stdlib.wado::$effect_cm_interfac
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 global global:core:builtin::$shared$cm_interface_name_shared_with_stdlib.wado//Mock$0: ref "cm_interface_name_shared_with_stdlib.wado//Mock" = struct.new "cm_interface_name_shared_with_stdlib.wado//Mock" {};
 
+fn "cm_interface_name_shared_with_stdlib.wado/$cm_binding__example:demo/client#send"(n) with Client {
+    return "wasi/$example:demo/client#send"(n);
+}
+
 fn "cm_interface_name_shared_with_stdlib.wado/$cm_export__$test_0"() {
     let $h_cm_interface_name_shared_with_stdlib.wado/Client: ref "cm_interface_name_shared_with_stdlib.wado//Mock";
     let $save_cm_interface_name_shared_with_stdlib.wado/Client: ref null "cm_interface_name_shared_with_stdlib.wado//$Dispatch_cm_interface_name_shared_with_stdlib.wado/Client";
@@ -360,7 +364,7 @@ fn "cm_interface_name_shared_with_stdlib.wado/$cm_export__$test_0"() {
             global:cm_interface_name_shared_with_stdlib.wado::$effect_cm_interface_name_shared_with_stdlib.wado/Client = $local_1;
             break $inline__effect_dispatch__cm_interface_name_shared_with_stdlib_wado_Client__send_3: $local_3;
         } else {
-            break $inline__effect_dispatch__cm_interface_name_shared_with_stdlib_wado_Client__send_3: "cm_interface_name_shared_with_stdlib.wado/$cm_binding__example:demo/client#send$specialized0"(1);
+            break $inline__effect_dispatch__cm_interface_name_shared_with_stdlib_wado_Client__send_3: "cm_interface_name_shared_with_stdlib.wado/$cm_binding__example:demo/client#send"(1);
         }
         unreachable;
     }) != 2) {
@@ -388,10 +392,6 @@ fn "cm_interface_name_shared_with_stdlib.wado/$hole_fmt$cm_interface_name_shared
     } else {
         unreachable;
     }
-}
-
-fn "cm_interface_name_shared_with_stdlib.wado/$cm_binding__example:demo/client#send$specialized0"(n) with Client {
-    return "wasi/$example:demo/client#send"(1);
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

@@ -49,7 +49,7 @@ type "functype//opt_sroa_param_global_alias.wado/run$cold2" = fn(i32);  // TypeI
 
 type "functype//opt_sroa_param_global_alias.wado/$initialize_modules$cold0" = fn();  // TypeId(20)
 
-type "functype//opt_sroa_param_global_alias.wado/k$sroa[p.value]" = fn(i32) -> i32;  // TypeId(21)
+type "functype//opt_sroa_param_global_alias.wado/k$sroa[p.value]$specialized0$dae[p]" = fn() -> i32;  // TypeId(21)
 
 type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(22)
 
@@ -158,7 +158,7 @@ fn "opt_sroa_param_global_alias.wado/$cm_export__run"() {
         "opt_sroa_param_global_alias.wado/run$cold1"(a);
         unreachable;
     }
-    if @unlikely(local.tee a("opt_sroa_param_global_alias.wado/k$sroa[p.value]"(42)) != 42) {
+    if @unlikely(local.tee a("opt_sroa_param_global_alias.wado/k$sroa[p.value]$specialized0$dae[p]"()) != 42) {
         cold_path;
         "opt_sroa_param_global_alias.wado/run$cold0"(a);
         unreachable;
@@ -214,9 +214,9 @@ fn "opt_sroa_param_global_alias.wado/$initialize_modules$cold0"() {
     global:opt_sroa_param_global_alias.wado::$modules_initialized = 1;
 }
 
-fn "opt_sroa_param_global_alias.wado/k$sroa[p.value]"(p) {
+fn "opt_sroa_param_global_alias.wado/k$sroa[p.value]$specialized0$dae[p]"() {
     "opt_sroa_param_global_alias.wado/tick"();
-    return p;
+    return 42;
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {

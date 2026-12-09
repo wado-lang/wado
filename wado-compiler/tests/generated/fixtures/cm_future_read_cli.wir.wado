@@ -43,7 +43,7 @@ type "functype//cm_future_read_cli.wado/$cm_export__run" = fn();  // TypeId(14)
 
 type "functype//cm_future_read_cli.wado/$cm_future_read_i32" = fn(i32) -> ref "core:prelude/option.wado//Option<i32>";  // TypeId(15)
 
-type "functype//cm_future_read_cli.wado/$cm_future_write_i32$specialized0" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(16)
+type "functype//cm_future_read_cli.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(16)
 
 type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(17)
 
@@ -121,7 +121,7 @@ fn "cm_future_read_cli.wado/$cm_export__run"() {
     let $sroa_write_back_568: ref "core:prelude/string.wado//String";
     $sroa_$pattern_temp_0_0_8 = builtin::i32_wrap_i64(local.tee $cm_pair_6("wasi/future-new:s32"()));
     $sroa_$pattern_temp_0_1_9 = builtin::i32_wrap_i64($cm_pair_6 >> 32_i64);
-    drop("cm_future_read_cli.wado/$cm_future_write_i32$specialized0"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+    drop("cm_future_read_cli.wado/$cm_future_write_i32"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_1_9, 42));
     if ref.test "core:prelude/option.wado//Option<i32>::Some"(local.tee result("cm_future_read_cli.wado/$cm_future_read_i32"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -298,18 +298,17 @@ fn "cm_future_read_cli.wado/$cm_future_read_i32"(handle) {
     return result;
 }
 
-fn "cm_future_read_cli.wado/$cm_future_write_i32$specialized0"(handle, value) {
+fn "cm_future_read_cli.wado/$cm_future_write_i32"(handle, value) {
     let ptr: i32;
-    let $written: i32;
-    builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), 42);
-    if local.tee $written("wasi/future-write:s32"(handle, ptr)) == -1 {
+    builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), value);
+    if local.tee value("wasi/future-write:s32"(handle, ptr)) == -1 {
     } else {
         drop("mem/realloc"(ptr, 4, 4, 0));
         "wasi/future-drop-writable:s32"(handle);
     }
     $inline_cm_future_write_result_0: block {
-        break_if $inline_cm_future_write_result_0 $written == -1;
-        drop((if local.tee handle((if local.tee handle($written & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+        break_if $inline_cm_future_write_result_0 value == -1;
+        drop((if local.tee handle((if local.tee handle(value & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
         } else if handle == 1 -> "core:prelude/async.wado//enum:CopyResult" {
             1;

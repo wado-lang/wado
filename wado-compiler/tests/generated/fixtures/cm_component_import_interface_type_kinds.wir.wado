@@ -196,23 +196,23 @@ type "functype//cm_component_import_interface_type_kinds.wado/$hole_fmt$cm_compo
 
 type "functype//cm_component_import_interface_type_kinds.wado/$hole_fmt$cm_component_import_interface_type_kinds.wado/$tmpl$f49e531e78d06e05" = fn(u32, u32, u32, u32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(34)
 
-type "functype//cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#norm" = fn(ref "sub/wasm_import_cm_geo_use_other.wat//Other::Point") -> u32;  // TypeId(35)
+type "functype//cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/other@0.1.0#make" = fn(i32) -> ref "sub/wasm_import_cm_geo_use_other.wat//Other::Point";  // TypeId(35)
 
-type "functype//cm_component_import_interface_type_kinds.wado/$cm_export__a:x/log@0.1.0#emit" = fn(i32);  // TypeId(36)
+type "functype//cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#norm" = fn(ref "sub/wasm_import_cm_geo_use_other.wat//Other::Point") -> u32;  // TypeId(36)
 
-type "functype//cm_component_import_interface_type_kinds.wado/$cm_export__$test_0_a_type_a_wit__use__reaches_is_the_other_interface_s" = fn();  // TypeId(37)
+type "functype//cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#bits" = fn(i32) -> u32;  // TypeId(37)
 
-type "functype//cm_component_import_interface_type_kinds.wado/$cm_export__$test_1_a_flags_and_a_newtype" = fn();  // TypeId(38)
+type "functype//cm_component_import_interface_type_kinds.wado/$cm_export__a:x/log@0.1.0#emit" = fn(i32);  // TypeId(38)
 
-type "functype//cm_component_import_interface_type_kinds.wado/$cm_export__$test_2_an_imported_interface_s_type" = fn();  // TypeId(39)
+type "functype//cm_component_import_interface_type_kinds.wado/$cm_export__$test_0_a_type_a_wit__use__reaches_is_the_other_interface_s" = fn();  // TypeId(39)
 
-type "functype//cm_component_import_interface_type_kinds.wado/$test_0_a_type_a_wit__use__reaches_is_the_other_interface_s$cold0" = fn(u32, u32);  // TypeId(40)
+type "functype//cm_component_import_interface_type_kinds.wado/$cm_export__$test_1_a_flags_and_a_newtype" = fn();  // TypeId(40)
 
-type "functype//cm_component_import_interface_type_kinds.wado/$test_1_a_flags_and_a_newtype$cold1$dae[$v_2]" = fn(u32);  // TypeId(41)
+type "functype//cm_component_import_interface_type_kinds.wado/$cm_export__$test_2_an_imported_interface_s_type" = fn();  // TypeId(41)
 
-type "functype//cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/other@0.1.0#make$specialized0" = fn(i32) -> ref "sub/wasm_import_cm_geo_use_other.wat//Other::Point";  // TypeId(42)
+type "functype//cm_component_import_interface_type_kinds.wado/$test_0_a_type_a_wit__use__reaches_is_the_other_interface_s$cold0" = fn(u32, u32);  // TypeId(42)
 
-type "functype//cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#bits$specialized0" = fn(i32) -> u32;  // TypeId(43)
+type "functype//cm_component_import_interface_type_kinds.wado/$test_1_a_flags_and_a_newtype$cold1$dae[$v_2]" = fn(u32);  // TypeId(43)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(44)
 
@@ -447,8 +447,22 @@ fn "cm_component_import_interface_type_kinds.wado/$hole_fmt$cm_component_import_
     }
 }
 
+fn "cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/other@0.1.0#make"(x) with Other {
+    let $flat_buf: i32;
+    let $struct_result: ref "sub/wasm_import_cm_geo_use_other.wat//Other::Point";
+    x = "wasi/$a:x-dependency3cae316a89cda1c5/other@0.1.0#make"(x);
+    builtin::store_i32(local.tee $flat_buf("mem/realloc"(0, 0, 4, 4)), x);
+    $struct_result = struct.new "sub/wasm_import_cm_geo_use_other.wat//Other::Point" { x: builtin::load_i32($flat_buf) };
+    drop("mem/realloc"($flat_buf, 4, 4, 0));
+    return $struct_result;
+}
+
 fn "cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#norm"(p) with Geo {
     return "wasi/$a:x-dependency3cae316a89cda1c5/geo@0.1.0#norm"(p.x);
+}
+
+fn "cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#bits"(p) with Geo {
+    return "wasi/$a:x-dependency3cae316a89cda1c5/geo@0.1.0#bits"(p);
 }
 
 fn "cm_component_import_interface_type_kinds.wado/$cm_export__a:x/log@0.1.0#emit"($p_0) {
@@ -476,7 +490,7 @@ fn "cm_component_import_interface_type_kinds.wado/$cm_export__$test_0_a_type_a_w
     let $save_sub/wasm_import_cm_geo_use_other.wat/Log: ref null "cm_component_import_interface_type_kinds.wado//$Dispatch_sub/wasm_import_cm_geo_use_other.wat/Log";
     quiet = global:core:builtin::$shared$cm_component_import_interface_type_kinds.wado//Quiet$0;
     global:cm_component_import_interface_type_kinds.wado::$effect_sub/wasm_import_cm_geo_use_other.wat/Log = struct.new "cm_component_import_interface_type_kinds.wado//$Dispatch_sub/wasm_import_cm_geo_use_other.wat/Log" { outer: local.tee $save_sub/wasm_import_cm_geo_use_other.wat/Log(global:cm_component_import_interface_type_kinds.wado::$effect_sub/wasm_import_cm_geo_use_other.wat/Log), op_emit: struct.new "canonical//CanonicalClosure_0" { env: struct.new "cm_component_import_interface_type_kinds.wado//$Closure_0" { $capture_0: quiet }, func: ref.func "closure/cm_component_import_interface_type_kinds.wado/$closure_wrapper_0" } };
-    if @unlikely(local.tee m("cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#norm"("cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/other@0.1.0#make$specialized0"(5))) != 105) {
+    if @unlikely(local.tee m("cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#norm"("cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/other@0.1.0#make"(5))) != 105) {
         cold_path;
         "cm_component_import_interface_type_kinds.wado/$test_0_a_type_a_wit__use__reaches_is_the_other_interface_s$cold0"(m, m);
         unreachable;
@@ -491,7 +505,7 @@ fn "cm_component_import_interface_type_kinds.wado/$cm_export__$test_1_a_flags_an
     let $save_sub/wasm_import_cm_geo_use_other.wat/Log: ref null "cm_component_import_interface_type_kinds.wado//$Dispatch_sub/wasm_import_cm_geo_use_other.wat/Log";
     quiet = global:core:builtin::$shared$cm_component_import_interface_type_kinds.wado//Quiet$0;
     global:cm_component_import_interface_type_kinds.wado::$effect_sub/wasm_import_cm_geo_use_other.wat/Log = struct.new "cm_component_import_interface_type_kinds.wado//$Dispatch_sub/wasm_import_cm_geo_use_other.wat/Log" { outer: local.tee $save_sub/wasm_import_cm_geo_use_other.wat/Log(global:cm_component_import_interface_type_kinds.wado::$effect_sub/wasm_import_cm_geo_use_other.wat/Log), op_emit: struct.new "canonical//CanonicalClosure_0" { env: struct.new "cm_component_import_interface_type_kinds.wado//$Closure_1" { $capture_0: quiet }, func: ref.func "closure/cm_component_import_interface_type_kinds.wado/$closure_wrapper_1" } };
-    if @unlikely(local.tee $v_3("cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#bits$specialized0"(3)) != 3) {
+    if @unlikely(local.tee $v_3("cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#bits"(3)) != 3) {
         cold_path;
         "cm_component_import_interface_type_kinds.wado/$test_1_a_flags_and_a_newtype$cold1$dae[$v_2]"($v_3);
         unreachable;
@@ -530,21 +544,6 @@ Geo::Perms::Read | Geo::Perms::Write: "), used: 39 }, s3: struct.new "core:prelu
 Geo::bits(Geo::Perms::Read | Geo::Perms::Write): "), used: 50 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("
 Geo::bits(Geo::Perms::Read | Geo::Perms::Write): "), used: 50 }, s4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 }, r4: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(10), used: 1 } })).repr, $mv_arg_1.used);
     unreachable;
-}
-
-fn "cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/other@0.1.0#make$specialized0"(x) with Other {
-    let $flat: i32;
-    let $flat_buf: i32;
-    let $struct_result: ref "sub/wasm_import_cm_geo_use_other.wat//Other::Point";
-    $flat = "wasi/$a:x-dependency3cae316a89cda1c5/other@0.1.0#make"(5);
-    builtin::store_i32(local.tee $flat_buf("mem/realloc"(0, 0, 4, 4)), $flat);
-    $struct_result = struct.new "sub/wasm_import_cm_geo_use_other.wat//Other::Point" { x: builtin::load_i32($flat_buf) };
-    drop("mem/realloc"($flat_buf, 4, 4, 0));
-    return $struct_result;
-}
-
-fn "cm_component_import_interface_type_kinds.wado/$cm_binding__a:x-dependency3cae316a89cda1c5/geo@0.1.0#bits$specialized0"(p) with Geo {
-    return "wasi/$a:x-dependency3cae316a89cda1c5/geo@0.1.0#bits"(3);
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

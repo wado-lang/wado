@@ -143,13 +143,13 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:random/random@0.3.0#get-random-bytes" = fn(i64, i32);  // TypeId(22)
 
-type "functype//cm_lift_number_list_in_bulk.wado/$cm_export__$test_0_an_imported_list_of_bytes_lifts_in_bulk" = fn();  // TypeId(23)
+type "functype//cm_lift_number_list_in_bulk.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes" = fn(i64) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(23)
 
-type "functype//cm_lift_number_list_in_bulk.wado/$test_0_an_imported_list_of_bytes_lifts_in_bulk$cold0" = fn(i32);  // TypeId(24)
+type "functype//cm_lift_number_list_in_bulk.wado/$cm_export__$test_0_an_imported_list_of_bytes_lifts_in_bulk" = fn();  // TypeId(24)
 
-type "functype//cm_lift_number_list_in_bulk.wado/$hole_fmt$cm_lift_number_list_in_bulk.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(25)
+type "functype//cm_lift_number_list_in_bulk.wado/$test_0_an_imported_list_of_bytes_lifts_in_bulk$cold0" = fn(i32);  // TypeId(25)
 
-type "functype//cm_lift_number_list_in_bulk.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes$specialized0" = fn(i64) -> ref "core:prelude/list.wado//List<u8>";  // TypeId(26)
+type "functype//cm_lift_number_list_in_bulk.wado/$hole_fmt$cm_lift_number_list_in_bulk.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(26)
 
 type "functype//core:prelude/async.wado/copy_result" = fn(i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(27)
 
@@ -327,9 +327,27 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 
 global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
+fn "cm_lift_number_list_in_bulk.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes"(max_len) with Random {
+    let $outptr: i32;
+    let $base: i32;
+    let $count: i32;
+    let $result: ref "core:prelude/list.wado//List<u8>";
+    let arr: ref Array<u8>;
+    $outptr = "mem/realloc"(0, 0, 4, 8);
+    "wasi/$wasi:random/random@0.3.0#get-random-bytes"(max_len, $outptr);
+    $base = builtin::load_i32($outptr);
+    "core:rt/memory_into_gc_array$dae[at]"(local.tee arr(builtin::array_new<u8>(local.tee $count(builtin::load_i32($outptr + 4)))), $base, $count);
+    $result = struct.new "core:prelude/list.wado//List<u8>" { repr: arr, used: $count };
+    if $count > 0 {
+        drop("mem/realloc"($base, $count, 1, 0));
+    }
+    drop("mem/realloc"($outptr, 8, 4, 0));
+    return $result;
+}
+
 fn "cm_lift_number_list_in_bulk.wado/$cm_export__$test_0_an_imported_list_of_bytes_lifts_in_bulk"() {
     let self: i32;
-    if @unlikely(local.tee self("cm_lift_number_list_in_bulk.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes$specialized0"(37_i64).used) != 37) {
+    if @unlikely(local.tee self("cm_lift_number_list_in_bulk.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes"(37_i64).used) != 37) {
         cold_path;
         "cm_lift_number_list_in_bulk.wado/$test_0_an_imported_list_of_bytes_lifts_in_bulk$cold0"(self);
         unreachable;
@@ -353,24 +371,6 @@ fn "cm_lift_number_list_in_bulk.wado/$hole_fmt$cm_lift_number_list_in_bulk.wado/
     } else {
         unreachable;
     }
-}
-
-fn "cm_lift_number_list_in_bulk.wado/$cm_binding__wasi:random/random@0.3.0#get-random-bytes$specialized0"(max_len) with Random {
-    let $outptr: i32;
-    let $base: i32;
-    let $count: i32;
-    let $result: ref "core:prelude/list.wado//List<u8>";
-    let arr: ref Array<u8>;
-    $outptr = "mem/realloc"(0, 0, 4, 8);
-    "wasi/$wasi:random/random@0.3.0#get-random-bytes"(37_i64, $outptr);
-    $base = builtin::load_i32($outptr);
-    "core:rt/memory_into_gc_array$dae[at]"(local.tee arr(builtin::array_new<u8>(local.tee $count(builtin::load_i32($outptr + 4)))), $base, $count);
-    $result = struct.new "core:prelude/list.wado//List<u8>" { repr: arr, used: $count };
-    if $count > 0 {
-        drop("mem/realloc"($base, $count, 1, 0));
-    }
-    drop("mem/realloc"($outptr, 8, 4, 0));
-    return $result;
 }
 
 fn "core:prelude/async.wado/copy_result"(packed) {

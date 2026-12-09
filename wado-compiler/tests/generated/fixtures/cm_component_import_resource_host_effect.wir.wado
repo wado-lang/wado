@@ -51,11 +51,11 @@ type "functype//wasi/resource-drop:sub/wasm_import_cm_resource_clock.wat#Ticks::
 
 type "functype//wasi/task-return" = fn(i32);  // TypeId(22)
 
-type "functype//cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[method]ticker.read" = fn(i32) -> u32;  // TypeId(23)
+type "functype//cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[constructor]ticker" = fn(i32) -> i32;  // TypeId(23)
 
-type "functype//cm_component_import_resource_host_effect.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
+type "functype//cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[method]ticker.read" = fn(i32) -> u32;  // TypeId(24)
 
-type "functype//cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[constructor]ticker$specialized0" = fn(i32) -> i32;  // TypeId(25)
+type "functype//cm_component_import_resource_host_effect.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -72,6 +72,10 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/resource-drop:sub/wasm_import_cm_resource_clock.wat#Ticks::Ticker from "wasi/resource-drop:sub/wasm_import_cm_resource_clock.wat#Ticks::Ticker";
 import fn wasi/task-return from "wasi/task-return";
+
+fn "cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[constructor]ticker"(start) with Ticks::Ticker {
+    return "wasi/$wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[constructor]ticker"(start);
+}
 
 fn "cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[method]ticker.read"(self) with Ticks::Ticker {
     return "wasi/$wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[method]ticker.read"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -96,7 +100,7 @@ fn "cm_component_import_resource_host_effect.wado/$cm_export__run"() {
     let tens: i32;
     let $sroa_out_repr_302: ref Array<u8>;
     let $sroa_write_back_304: ref "core:prelude/string.wado//String";
-    $sroa_t_h0_128 = "cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[method]ticker.read"(local.tee t_0("cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[constructor]ticker$specialized0"(7)));
+    $sroa_t_h0_128 = "cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[method]ticker.read"(local.tee t_0("cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[constructor]ticker"(7)));
     $sroa_out_repr_302 = builtin::array_new<u8>(16);
     $inline_core_prelude_string_wado_String__format_cm_component_import_resource_host_effect_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
         break $inline_core_prelude_string_wado_String__format_cm_component_import_resource_host_effect_wado__tmpl_cebb8328bfc0fabf__u32___specialized0_3__$inline_core_prelude_string_wado_String__internal_push_view_20;
@@ -212,10 +216,6 @@ fn "cm_component_import_resource_host_effect.wado/$cm_export__run"() {
         }
     }
     "wasi/task-return"(0);
-}
-
-fn "cm_component_import_resource_host_effect.wado/$cm_binding__wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[constructor]ticker$specialized0"(start) with Ticks::Ticker {
-    return "wasi/$wado:test-dependency2a8b33c91b1d763d/ticks@0.1.0#[constructor]ticker"(7);
 }
 
 fn "core:rt/gc_array_to_memory"(arr, src_start, ptr, len) {

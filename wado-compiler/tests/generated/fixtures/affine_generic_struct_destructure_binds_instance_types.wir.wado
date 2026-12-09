@@ -12,7 +12,7 @@ type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(3)
 
 type "functype//affine_generic_struct_destructure_binds_instance_types.wado/$cm_export__run" = fn();  // TypeId(4)
 
-type "functype//affine_generic_struct_destructure_binds_instance_types.wado/$cm_future_write_i32$specialized0" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(5)
+type "functype//affine_generic_struct_destructure_binds_instance_types.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(5)
 
 type "functype//core:rt/unreachable" = fn();  // TypeId(6)
 
@@ -46,24 +46,23 @@ fn "affine_generic_struct_destructure_binds_instance_types.wado/$cm_export__run"
     } else {
         "wasi/future-drop-readable:s32"($sroa_$pattern_temp_0_0_15);
     }
-    drop("affine_generic_struct_destructure_binds_instance_types.wado/$cm_future_write_i32$specialized0"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+    drop("affine_generic_struct_destructure_binds_instance_types.wado/$cm_future_write_i32"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_1_16, 1));
     "wasi/task-return"(0);
 }
 
-fn "affine_generic_struct_destructure_binds_instance_types.wado/$cm_future_write_i32$specialized0"(handle, value) {
+fn "affine_generic_struct_destructure_binds_instance_types.wado/$cm_future_write_i32"(handle, value) {
     let ptr: i32;
-    let $written: i32;
-    builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), 1);
-    if local.tee $written("wasi/future-write:s32"(handle, ptr)) == -1 {
+    builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), value);
+    if local.tee value("wasi/future-write:s32"(handle, ptr)) == -1 {
     } else {
         drop("mem/realloc"(ptr, 4, 4, 0));
         "wasi/future-drop-writable:s32"(handle);
     }
     $inline_cm_future_write_result_0: block {
-        break_if $inline_cm_future_write_result_0 $written == -1;
-        drop((if local.tee handle((if local.tee handle($written & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+        break_if $inline_cm_future_write_result_0 value == -1;
+        drop((if local.tee handle((if local.tee handle(value & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
             0;
         } else if handle == 1 -> "core:prelude/async.wado//enum:CopyResult" {
             1;

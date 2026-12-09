@@ -154,15 +154,15 @@ type "functype//effect_handler_resource_future.wado/$cm_export__run" = fn();  //
 
 type "functype//effect_handler_resource_future.wado/$cm_future_read_i32" = fn(i32) -> ref "core:prelude/option.wado//Option<i32>";  // TypeId(39)
 
-type "functype//effect_handler_resource_future.wado/run$cold0" = fn(i32);  // TypeId(40)
+type "functype//effect_handler_resource_future.wado/$cm_future_write_i32" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(40)
 
-type "functype//effect_handler_resource_future.wado/run$cold1" = fn(i32);  // TypeId(41)
+type "functype//effect_handler_resource_future.wado/run$cold0" = fn(i32);  // TypeId(41)
 
-type "functype//effect_handler_resource_future.wado/$hole_fmt$effect_handler_resource_future.wado/$tmpl$4e4d1555fd27814a$sroa[t.h0]" = fn(ref "core:prelude/option.wado//Option<i32>", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(42)
+type "functype//effect_handler_resource_future.wado/run$cold1" = fn(i32);  // TypeId(42)
 
-type "functype//effect_handler_resource_future.wado/$hole_fmt$effect_handler_resource_future.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(43)
+type "functype//effect_handler_resource_future.wado/$hole_fmt$effect_handler_resource_future.wado/$tmpl$4e4d1555fd27814a$sroa[t.h0]" = fn(ref "core:prelude/option.wado//Option<i32>", i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(43)
 
-type "functype//effect_handler_resource_future.wado/$cm_future_write_i32$specialized0" = fn(i32, i32) -> ref "core:prelude/async.wado//FutureWrite<i32>";  // TypeId(44)
+type "functype//effect_handler_resource_future.wado/$hole_fmt$effect_handler_resource_future.wado/$tmpl$ebaa20f4a908b504$sroa[t.h0]" = fn(i32, i32, ref null "core:prelude/format.wado//Formatter");  // TypeId(44)
 
 type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(45)
 
@@ -346,7 +346,7 @@ fn "effect_handler_resource_future.wado/run"() with Stdout {
             global:effect_handler_resource_future.wado::$effect_core:prelude/async.wado/FutureWritable<i32> = $local_2_20;
             break $inline__effect_dispatch__core_prelude_async_wado_FutureWritable_i32___write_1: $local_4;
         } else {
-            break $inline__effect_dispatch__core_prelude_async_wado_FutureWritable_i32___write_1: "effect_handler_resource_future.wado/$cm_future_write_i32$specialized0"(if @unlikely(ref.is_null($moved_14.backing) == 0) {
+            break $inline__effect_dispatch__core_prelude_async_wado_FutureWritable_i32___write_1: "effect_handler_resource_future.wado/$cm_future_write_i32"(if @unlikely(ref.is_null($moved_14.backing) == 0) {
                 unreachable;
             }; $moved_14.value, 42);
         }
@@ -535,6 +535,38 @@ fn "effect_handler_resource_future.wado/$cm_future_read_i32"(handle) {
     return result;
 }
 
+fn "effect_handler_resource_future.wado/$cm_future_write_i32"(handle, value) {
+    let ptr: i32;
+    builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), value);
+    if local.tee value("wasi/future-write:s32"(handle, ptr)) == -1 {
+    } else {
+        drop("mem/realloc"(ptr, 4, 4, 0));
+        "wasi/future-drop-writable:s32"(handle);
+    }
+    $inline_cm_future_write_result_0: block {
+        break_if $inline_cm_future_write_result_0 value == -1;
+        drop((if local.tee handle((if local.tee handle(value & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
+            0;
+        } else if handle == 1 -> "core:prelude/async.wado//enum:CopyResult" {
+            1;
+        } else if @likely(handle == 2) -> "core:prelude/async.wado//enum:CopyResult" {
+            2;
+        } else {
+            "core:rt/unreachable"();
+            unreachable;
+        })) == 0 -> "core:prelude/async.wado//enum:FutureWriteResult" {
+            0;
+        } else if @likely(handle == 1) -> "core:prelude/async.wado//enum:FutureWriteResult" {
+            1;
+        } else {
+            "core:rt/unreachable"();
+            unreachable;
+        }));
+        break $inline_cm_future_write_result_0;
+    };
+    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$1;
+}
+
 fn "effect_handler_resource_future.wado/run$cold0"($v_6) with Stdout {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
     "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<effect_handler_resource_future.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "effect_handler_resource_future.wado//$tmpl$ebaa20f4a908b504" { h0: $v_6, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at effect_handler_resource_future.wado:69
@@ -569,39 +601,6 @@ fn "effect_handler_resource_future.wado/$hole_fmt$effect_handler_resource_future
     } else {
         unreachable;
     }
-}
-
-fn "effect_handler_resource_future.wado/$cm_future_write_i32$specialized0"(handle, value) {
-    let ptr: i32;
-    let $written: i32;
-    builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), 42);
-    if local.tee $written("wasi/future-write:s32"(handle, ptr)) == -1 {
-    } else {
-        drop("mem/realloc"(ptr, 4, 4, 0));
-        "wasi/future-drop-writable:s32"(handle);
-    }
-    $inline_cm_future_write_result_0: block {
-        break_if $inline_cm_future_write_result_0 $written == -1;
-        drop((if local.tee handle((if local.tee handle($written & 15) == 0 -> "core:prelude/async.wado//enum:CopyResult" {
-            0;
-        } else if handle == 1 -> "core:prelude/async.wado//enum:CopyResult" {
-            1;
-        } else if @likely(handle == 2) -> "core:prelude/async.wado//enum:CopyResult" {
-            2;
-        } else {
-            "core:rt/unreachable"();
-            unreachable;
-        })) == 0 -> "core:prelude/async.wado//enum:FutureWriteResult" {
-            0;
-        } else if @likely(handle == 1) -> "core:prelude/async.wado//enum:FutureWriteResult" {
-            1;
-        } else {
-            "core:rt/unreachable"();
-            unreachable;
-        }));
-        break $inline_cm_future_write_result_0;
-    };
-    return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<i32>$1;
 }
 
 fn "core:prelude/numeric.wado/write_decimal_digits"(arr, offset, val, digit_count) {

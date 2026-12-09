@@ -107,9 +107,9 @@ type "functype//cm_future_f32.wado/$cm_future_read_f32" = fn(i32) -> ref "core:p
 
 type "functype//cm_future_f32.wado/$cm_future_read_f64" = fn(i32) -> ref "core:prelude/option.wado//Option<f64>";  // TypeId(28)
 
-type "functype//cm_future_f32.wado/$cm_future_write_f32$specialized0" = fn(i32, f32) -> ref "core:prelude/async.wado//FutureWrite<f32>";  // TypeId(29)
+type "functype//cm_future_f32.wado/$cm_future_write_f32" = fn(i32, f32) -> ref "core:prelude/async.wado//FutureWrite<f32>";  // TypeId(29)
 
-type "functype//cm_future_f32.wado/$cm_future_write_f64$specialized0" = fn(i32, f64) -> ref "core:prelude/async.wado//FutureWrite<f64>";  // TypeId(30)
+type "functype//cm_future_f32.wado/$cm_future_write_f64" = fn(i32, f64) -> ref "core:prelude/async.wado//FutureWrite<f64>";  // TypeId(30)
 
 type "functype//core:prelude/fpfmt.wado/mul_pow10" = fn(i32) -> [u64, u64];  // TypeId(31)
 
@@ -290,7 +290,7 @@ fn "cm_future_f32.wado/$cm_export__run"() {
     let $sroa_slot_73: "core:prelude/fpfmt.wado//enum:SpecialKind";
     $sroa_$pattern_temp_0_0_16 = builtin::i32_wrap_i64(local.tee $cm_pair_10("wasi/future-new:float32"()));
     $sroa_$pattern_temp_0_1_17 = builtin::i32_wrap_i64($cm_pair_10 >> 32_i64);
-    drop("cm_future_f32.wado/$cm_future_write_f32$specialized0"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+    drop("cm_future_f32.wado/$cm_future_write_f32"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_1_17, 3.5_f32));
     if ref.test "core:prelude/option.wado//Option<f32>::Some"(local.tee $match_13("cm_future_f32.wado/$cm_future_read_f32"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -376,7 +376,7 @@ fn "cm_future_f32.wado/$cm_export__run"() {
     }
     $sroa_$pattern_temp_0_0_16 = builtin::i32_wrap_i64(local.tee $cm_pair_10("wasi/future-new:float64"()));
     $sroa_$pattern_temp_0_1_17 = builtin::i32_wrap_i64($cm_pair_10 >> 32_i64);
-    drop("cm_future_f32.wado/$cm_future_write_f64$specialized0"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+    drop("cm_future_f32.wado/$cm_future_write_f64"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_1_17, -7.25));
     if ref.test "core:prelude/option.wado//Option<f64>::Some"(local.tee $match_15("cm_future_f32.wado/$cm_future_read_f64"(if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -522,10 +522,10 @@ fn "cm_future_f32.wado/$cm_future_read_f64"(handle) {
     return result;
 }
 
-fn "cm_future_f32.wado/$cm_future_write_f32$specialized0"(handle, value) {
+fn "cm_future_f32.wado/$cm_future_write_f32"(handle, value) {
     let ptr: i32;
     let $written: i32;
-    builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), builtin::i32_reinterpret_f32(3.5_f32));
+    builtin::store_i32(local.tee ptr("mem/realloc"(0, 0, 4, 4)), builtin::i32_reinterpret_f32(value));
     if local.tee $written("wasi/future-write:float32"(handle, ptr)) == -1 {
     } else {
         drop("mem/realloc"(ptr, 4, 4, 0));
@@ -555,10 +555,10 @@ fn "cm_future_f32.wado/$cm_future_write_f32$specialized0"(handle, value) {
     return global:core:builtin::$shared$core:prelude/async.wado//FutureWrite<f32>$2;
 }
 
-fn "cm_future_f32.wado/$cm_future_write_f64$specialized0"(handle, value) {
+fn "cm_future_f32.wado/$cm_future_write_f64"(handle, value) {
     let ptr: i32;
     let $written: i32;
-    builtin::store_i64(local.tee ptr("mem/realloc"(0, 0, 8, 8)), builtin::i64_reinterpret_f64(-7.25));
+    builtin::store_i64(local.tee ptr("mem/realloc"(0, 0, 8, 8)), builtin::i64_reinterpret_f64(value));
     if local.tee $written("wasi/future-write:float64"(handle, ptr)) == -1 {
     } else {
         drop("mem/realloc"(ptr, 8, 8, 0));
