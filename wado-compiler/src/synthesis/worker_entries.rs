@@ -65,7 +65,7 @@ pub fn synthesize_worker_export(project: &mut Package) {
     let Some((worker, respond)) = kept_respond(&project.tir_modules) else {
         return;
     };
-    let origin = (worker.clone(), respond.borrow().name.clone());
+    let origin = (worker, respond.borrow().name.clone());
     project.interface_exports = worker_exports(&project.cm_interface_registry)
         .into_iter()
         .map(|export| WorldExportInfo {
