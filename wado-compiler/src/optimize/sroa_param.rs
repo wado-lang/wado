@@ -21,7 +21,7 @@
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::nir::{FuncCell, FunctionRef, NirFunction, NirUnaryOp, StructDecls, StructFieldTypes};
-use crate::nir_arena::{Body, ExprId, ExprKind, ExprNode, NodeRef, Operand};
+use crate::nir_arena::{Body, ExprId, ExprKind, ExprNode, NodeRef, Operand, StmtId, StmtKind};
 use crate::nir_package::{FieldForm, NirPackage, ParamShape, Reshape, SroaParamProjection};
 use crate::parallel::Executor;
 use crate::tir::{ResolvedType, TypeId};
@@ -30,7 +30,10 @@ use crate::type_table::TypeTable;
 
 use cranelift_entity::EntityRef;
 
-use super::arena_query::{is_local_operand, is_pure_operand, operand_local, place_root_local};
+use super::arena_query::{
+    is_local_operand, is_pure_operand, local_written_by, operand_local, place_root_local,
+    rebound_locals,
+};
 use super::body_memo::BodyMemo;
 use super::gate::{FunctionGate, GatedPass};
 use super::until_quiet;
@@ -873,6 +876,7 @@ impl FieldForm {
 /// [`param_field_use`] and [`rewrite_param_reads`] walk too — a reference only one
 /// of the three sees is that disagreement.
 fn param_field_form(body: &Body, idx: u32) -> FieldForm {
+    let names = param_and_aliases(body, idx);
     let mut form = FieldForm::Value;
     for e in reachable_exprs(body) {
         let node = &body.exprs[e];
@@ -881,7 +885,7 @@ fn param_field_form(body: &Body, idx: u32) -> FieldForm {
         };
         let refs_field = inner.as_expr().is_some_and(|e| {
             matches!(&body.exprs[e].kind, ExprKind::FieldAccess { expr: recv, .. }
-                if is_local_operand(body, *recv, idx))
+                if names.iter().any(|&n| is_local_operand(body, *recv, n)))
         });
         if !refs_field {
             continue;
@@ -901,31 +905,94 @@ fn param_field_use(
     idx: u32,
     candidates: &IndexMap<(FnKey, usize), SroaInfo>,
 ) -> FieldUse {
-    check_node(body, NodeRef::Block(body.root()), idx, candidates)
+    let aliases = param_aliases(body, idx);
+    let alias_lets: IndexSet<StmtId> = aliases.iter().map(|&(_, s)| s).collect();
+    let root = NodeRef::Block(body.root());
+    let scope = UseScope {
+        candidates,
+        alias_lets: &alias_lets,
+    };
+    // An alias handed on whole would need the callee's position rewritten
+    // through it, which the call-site rewrite does not do, so it forwards to
+    // no candidate.
+    let alias_scope = UseScope {
+        candidates: &IndexMap::default(),
+        alias_lets: &alias_lets,
+    };
+    aliases.iter().fold(check_node(body, root, idx, &scope), |use_, &(alias, _)| {
+        use_.meet(check_node(body, root, alias, &alias_scope))
+    })
 }
 
-fn check_node(
-    body: &Body,
-    node: NodeRef,
-    idx: u32,
-    candidates: &IndexMap<(FnKey, usize), SroaInfo>,
-) -> FieldUse {
-    if let NodeRef::Expr(id) = node {
-        return check_expr(body, id, idx, candidates);
+/// The locals that name what param `idx` holds, transitively: each bound once,
+/// by an immutable `let` of `idx` or of another such local, and written
+/// nowhere, not even through a field. LICM leaves one where it hoisted a read
+/// of the param, and the clone a level down reads its field through it, so
+/// seeing through it peels a nested chain in one run rather than one level per
+/// optimizer round.
+fn param_aliases(body: &Body, idx: u32) -> Vec<(u32, StmtId)> {
+    let rebound = rebound_locals(body);
+    let mut written: IndexSet<u32> = IndexSet::default();
+    let mut lets: Vec<(u32, Operand, StmtId)> = Vec::new();
+    body.for_each_reachable_node(|node| {
+        written.extend(local_written_by(body, node));
+        if let NodeRef::Stmt(s) = node
+            && let StmtKind::Let {
+                local_index,
+                is_mut: false,
+                value: Some(value),
+                ..
+            } = body.stmts[s].kind
+        {
+            lets.push((local_index, value, s));
+        }
+    });
+    let mut aliases: Vec<(u32, StmtId)> = Vec::new();
+    let mut named = vec![idx];
+    while let Some(of) = named.pop() {
+        for &(local, value, s) in &lets {
+            if is_local_operand(body, value, of)
+                && !rebound.contains(&local)
+                && !written.contains(&local)
+                && !aliases.iter().any(|&(a, _)| a == local)
+            {
+                aliases.push((local, s));
+                named.push(local);
+            }
+        }
+    }
+    aliases
+}
+
+/// The param and the [aliases](param_aliases) naming what it holds.
+fn param_and_aliases(body: &Body, idx: u32) -> Vec<u32> {
+    std::iter::once(idx)
+        .chain(param_aliases(body, idx).into_iter().map(|(a, _)| a))
+        .collect()
+}
+
+/// What a use check walks: the candidates a whole param may be forwarded to,
+/// and the `let`s binding an alias, whose read of the param is the alias's
+/// uses, checked on their own.
+struct UseScope<'a> {
+    candidates: &'a IndexMap<(FnKey, usize), SroaInfo>,
+    alias_lets: &'a IndexSet<StmtId>,
+}
+
+fn check_node(body: &Body, node: NodeRef, idx: u32, scope: &UseScope<'_>) -> FieldUse {
+    match node {
+        NodeRef::Expr(id) => return check_expr(body, id, idx, scope),
+        NodeRef::Stmt(s) if scope.alias_lets.contains(&s) => return FieldUse::Unresolved,
+        NodeRef::Stmt(_) | NodeRef::Block(_) | NodeRef::Pat(_) => {}
     }
     let mut use_ = FieldUse::Unresolved;
     body.for_each_child(node, |c| {
-        use_ = use_.meet(check_node(body, c, idx, candidates));
+        use_ = use_.meet(check_node(body, c, idx, scope));
     });
     use_
 }
 
-fn check_expr(
-    body: &Body,
-    id: ExprId,
-    idx: u32,
-    candidates: &IndexMap<(FnKey, usize), SroaInfo>,
-) -> FieldUse {
+fn check_expr(body: &Body, id: ExprId, idx: u32, scope: &UseScope<'_>) -> FieldUse {
     match &body.exprs[id].kind {
         // Bare local read reaching here (not consumed by a `&` parent)
         // is an unwrapped use → invalid.
@@ -939,7 +1006,7 @@ fn check_expr(
             if is_local_operand(body, inner, idx) {
                 return FieldUse::Field(field_index);
             }
-            check_operand(body, inner, idx, candidates)
+            check_operand(body, inner, idx, scope)
         }
         ExprKind::Call { func_id, args, .. } => {
             let key = *func_id;
@@ -947,7 +1014,7 @@ fn check_expr(
             args.iter()
                 .enumerate()
                 .fold(FieldUse::Unresolved, |acc, (i, &a)| {
-                    acc.meet(check_call_arg(body, key, i, &args, a, idx, candidates))
+                    acc.meet(check_call_arg(body, key, i, &args, a, idx, scope))
                 })
         }
         ExprKind::Assign { target, value } => {
@@ -955,19 +1022,18 @@ fn check_expr(
             if place_root_local(body, target) == Some(idx) {
                 return FieldUse::Invalid;
             }
-            check_expr(body, target, idx, candidates)
-                .meet(check_operand(body, value, idx, candidates))
+            check_expr(body, target, idx, scope).meet(check_operand(body, value, idx, scope))
         }
         _ => {
             let mut use_ = FieldUse::Unresolved;
             body.for_each_child(NodeRef::Expr(id), |c| {
-                use_ = use_.meet(check_node(body, c, idx, candidates));
+                use_ = use_.meet(check_node(body, c, idx, scope));
             });
             // `for_each_child` has no node to hand back for a promoted operand,
             // yet a read of the parameter inside one is still a use.
             body.for_each_operand(NodeRef::Expr(id), |op| {
                 if op.as_expr().is_none() {
-                    use_ = use_.meet(check_operand(body, op, idx, candidates));
+                    use_ = use_.meet(check_operand(body, op, idx, scope));
                 }
             });
             use_
@@ -982,8 +1048,9 @@ fn check_call_arg(
     args: &[Operand],
     arg: Operand,
     idx: u32,
-    candidates: &IndexMap<(FnKey, usize), SroaInfo>,
+    scope: &UseScope<'_>,
 ) -> FieldUse {
+    let candidates = scope.candidates;
     if is_local_operand(body, arg, idx) {
         if forwarding_traps_call(body, callee, pos, args, candidates) {
             return FieldUse::Invalid;
@@ -1000,7 +1067,7 @@ fn check_call_arg(
     let Some(arg) = arg.as_expr() else {
         return FieldUse::Unresolved;
     };
-    check_expr(body, arg, idx, candidates)
+    check_expr(body, arg, idx, scope)
 }
 
 /// The call positions each local is handed to whole.
@@ -1043,18 +1110,12 @@ fn forwarding_traps_call(
 /// read whole without a `&` parent consuming it — the same unwrapped use
 /// the `Local` arm rejects, in the promoted form. Any other promoted value
 /// cannot reference it, so it constrains nothing.
-fn check_operand(
-    body: &Body,
-    op: Operand,
-    idx: u32,
-    candidates: &IndexMap<(FnKey, usize), SroaInfo>,
-) -> FieldUse {
+fn check_operand(body: &Body, op: Operand, idx: u32, scope: &UseScope<'_>) -> FieldUse {
     if is_local_operand(body, op, idx) {
         return FieldUse::Invalid;
     }
-    op.as_expr().map_or(FieldUse::Unresolved, |e| {
-        check_expr(body, e, idx, candidates)
-    })
+    op.as_expr()
+        .map_or(FieldUse::Unresolved, |e| check_expr(body, e, idx, scope))
 }
 
 // -----------------------------------------------------------------------
@@ -1154,6 +1215,22 @@ fn mint_scalarized_clones(
             }
         }
         if let Some(body) = clone.body.as_mut() {
+            let aliased: Vec<Scalarized> = affected
+                .iter()
+                .flat_map(|s| {
+                    param_aliases(body, s.local)
+                        .into_iter()
+                        .map(|(alias, _)| Scalarized {
+                            local: alias,
+                            name: clone.locals[alias as usize].name.clone(),
+                            ..s.clone()
+                        })
+                })
+                .collect();
+            for s in &aliased {
+                clone.locals[s.local as usize].type_id = s.scalar_type_id;
+            }
+            affected.extend(aliased);
             let retyped: Vec<(u32, TypeId)> = affected
                 .iter()
                 .map(|s| (s.local, s.scalar_type_id))
@@ -1181,8 +1258,10 @@ fn mint_scalarized_clones(
     clones
 }
 
-/// A parameter this clone scalarized: the local it occupies and its new type,
-/// the field it now stands for, and whether it holds that field by reference.
+/// A parameter this clone scalarized, or an [alias](param_aliases) of one: the
+/// local it occupies and its new type, the field it now stands for, and
+/// whether it holds that field by reference.
+#[derive(Clone)]
 struct Scalarized {
     local: u32,
     scalar_type_id: TypeId,
