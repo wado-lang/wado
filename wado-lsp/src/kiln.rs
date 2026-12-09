@@ -65,6 +65,7 @@ pub async fn prepare_invocations<H: CompilerHost>(
         host,
         &|module, package, file| harvest.exported_file(host, module, package, file),
         &manifest_root_str,
+        &manifest_root_str,
     );
     for diagnostic in diagnostics {
         host.emit_diagnostic(diagnostic);

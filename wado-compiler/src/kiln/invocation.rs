@@ -354,6 +354,10 @@ pub struct ClausePackage<'a> {
     /// The package root, spelled from the walk's root and normalized; empty
     /// for the walk's own package and for no package.
     pub root: &'a str,
+    /// The manifest root, absolute, which `root` and the paths of a clause are
+    /// spelled from: a path leaving `root` through a `..` is named through the
+    /// directories this holds. Empty only where `root` is.
+    pub manifest_dir: &'a str,
     /// The package's coordinate, or where it has none, its root: a name that
     /// does not depend on where a checkout lies wherever one exists. Empty for
     /// the walk's own package, whose clauses keep the ids they had.
@@ -362,7 +366,11 @@ pub struct ClausePackage<'a> {
 
 impl ClausePackage<'_> {
     /// The walk's own package, and the modules in no package.
-    pub const OWN: Self = Self { root: "", name: "" };
+    pub const OWN: Self = Self {
+        root: "",
+        manifest_dir: "",
+        name: "",
+    };
 }
 
 #[cfg(test)]

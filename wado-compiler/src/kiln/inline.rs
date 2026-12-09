@@ -12,7 +12,7 @@ use crate::ast::{
 use crate::compiler_host::{Code, Diagnostic, Severity};
 use crate::hashmap::IndexMap;
 use crate::module_path::{is_package_namespace, resolve_module_path, split_exported_file};
-use crate::path::{is_cwd_relative, relative_path};
+use crate::path::{is_cwd_relative, normalize, relative_path};
 use crate::remote::{Integrity, is_remote, pin_of, url_fault};
 
 use super::cache::{encode_written_options, hex_digest};
@@ -696,7 +696,15 @@ impl Clause<'_> {
     /// `path`, which lies where the walk's root spells it, named from the root
     /// of the clause's package.
     fn named(&self, path: &InvocationPath) -> InvocationPath {
-        InvocationPath::normalize(&relative_path(self.package.root, path.as_str()))
+        let ClausePackage {
+            root, manifest_dir, ..
+        } = self.package;
+        if root.is_empty() {
+            return path.clone();
+        }
+        assert!(!manifest_dir.is_empty(), "a package root needs its anchor");
+        let anchored = |path: &str| normalize(&format!("{manifest_dir}/{path}"));
+        InvocationPath::normalize(&relative_path(&anchored(root), &anchored(path.as_str())))
     }
 }
 
@@ -963,6 +971,7 @@ mod tests {
         let at = |root: &str, decl: &str| {
             let package = ClausePackage {
                 root,
+                manifest_dir: "/r/app",
                 name: "acme:lib@0.1.0",
             };
             expect_ok(collect_in_package(
@@ -1000,6 +1009,27 @@ mod tests {
             ours[0].decl_site().synthetic_id,
             theirs.decl_site().synthetic_id
         );
+    }
+
+    /// A dependency's clause naming a file of the package that consumes it,
+    /// which lies outside the dependency's root.
+    #[test]
+    fn a_clause_reaching_out_of_its_package_names_from_its_root() {
+        let attrs = attr_with_generator(&[("module", AttrValue::string("./gen.wado".to_string()))]);
+        let module = module_with_use("../../app/src/schema.idl", attrs);
+        let package = ClausePackage {
+            root: "../lib",
+            manifest_dir: "/r/app",
+            name: "acme:lib@0.1.0",
+        };
+        let collected = expect_ok(collect_in_package(
+            [("../lib/src/lib.wado", &module)],
+            &no_exports,
+            "",
+            package,
+        ));
+        assert_eq!(collected[0].from.as_str(), "../app/src/schema.idl");
+        assert_eq!(collected[0].read_path(&collected[0].from), "src/schema.idl");
     }
 
     /// A dependency graph with nothing in it.

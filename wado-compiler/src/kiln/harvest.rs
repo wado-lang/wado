@@ -113,7 +113,8 @@ impl Harvest {
     /// package: each package's clauses name their files from its root, and a
     /// clause resolves its generator through its own package's manifest.
     /// `exported` and `manifest_root` are as [`collect_inline_invocations`]
-    /// takes them, and `host` names a package by its coordinate.
+    /// takes them, `manifest_dir` is where the manifest root lies, absolute, and
+    /// `host` names a package by its coordinate.
     ///
     /// The walk's own package and the modules in no package share the build's
     /// root, so two of their clauses naming one `from` must agree, though each
@@ -123,6 +124,7 @@ impl Harvest {
         host: &impl PackageHost,
         exported: ExportedFiles<'_>,
         manifest_root: &str,
+        manifest_dir: &str,
     ) -> (Vec<Invocation>, Vec<Diagnostic>) {
         // Keyed by the manifest too: a clause resolves its generator through
         // it, even where it names its files from the build's root.
@@ -143,6 +145,7 @@ impl Harvest {
         for ((_, root, name), modules) in by_package {
             let package = ClausePackage {
                 root: &root,
+                manifest_dir,
                 name: &name,
             };
             let (collected, mut reported) =

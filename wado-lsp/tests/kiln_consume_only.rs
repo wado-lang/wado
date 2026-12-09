@@ -250,6 +250,7 @@ fn another_packages_clause_reads_the_consumers_build() {
             "",
             ClausePackage {
                 root: "dep",
+                manifest_dir: "/r",
                 name: "acme:dep@0.0.0",
             },
         );

@@ -129,6 +129,10 @@ pub fn relative_path(base: &str, target: &str) -> String {
 
     // Climb out of every base component past the common prefix (a trailing
     // `..` is itself climbed with a `..`), then descend into target's tail.
+    assert!(
+        !base_comps[common..].contains(&".."),
+        "`{base}` climbs out of a `..` toward `{target}`: anchor both first"
+    );
     let ups = base_comps.len() - common;
     let mut out: Vec<&str> = std::iter::repeat_n("..", ups).collect();
     out.extend(&target_comps[common..]);
@@ -198,6 +202,14 @@ mod tests {
         assert_eq!(relative_path("../a", "../a/x.wado"), "./x.wado");
         assert_eq!(relative_path("../a", "../b.wado"), "../b.wado");
         assert_eq!(relative_path("..", "../../b.wado"), "../b.wado");
+    }
+
+    /// Climbing out of a `..` takes the name of the directory it leaves, which
+    /// a relative base does not hold.
+    #[test]
+    #[should_panic(expected = "climbs out of a `..`")]
+    fn relative_path_cannot_climb_out_of_a_parent() {
+        let _ = relative_path("../lib", "src/x.wado");
     }
 
     #[test]
