@@ -27,7 +27,7 @@ use crate::host::{is_absent, prefetch};
 /// outcome on what it read records each file here, as the bytes the
 /// resolution then parses, and each one looked for and not found.
 pub trait PackageFiles: Sync {
-    /// The text of the file at `path`.
+    /// The text of the file at `path`, folded as text.
     ///
     /// # Errors
     ///
@@ -53,15 +53,15 @@ pub trait PackageFiles: Sync {
     }
 }
 
-/// The names of the directories in `dir`, a symbolic link to one included,
-/// sorted.
+/// The names of the directories in `dir`, folded as text, a symbolic link to
+/// one included, sorted.
 ///
 /// # Errors
 ///
 /// Whatever listing `dir` fails with.
 pub fn subdirs_of(dir: &Path) -> io::Result<Vec<OsString>> {
     let mut names = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
+    for entry in std::fs::read_dir(absolute(dir))? {
         let entry = entry?;
         if entry.path().is_dir() {
             names.push(entry.file_name());
@@ -76,7 +76,7 @@ pub struct Disk;
 
 impl PackageFiles for Disk {
     fn read(&self, path: &Path) -> io::Result<String> {
-        std::fs::read_to_string(path)
+        std::fs::read_to_string(absolute(path))
     }
 }
 
@@ -1199,6 +1199,27 @@ mod tests {
         let via_parents = member_dir.join("tests/nested/../..");
         let manifest = resolve_member_manifest(&via_parents, member_toml, &Disk).unwrap();
         assert_eq!(manifest.package.unwrap().version, "0.4.0");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_disk_reads_and_lists_where_a_path_folds() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("real/sub/inner")).unwrap();
+        std::fs::create_dir_all(root.join("spelled")).unwrap();
+        std::fs::write(root.join("real/f.txt"), "real").unwrap();
+        std::fs::write(root.join("f.txt"), "spelled").unwrap();
+        std::os::unix::fs::symlink(root.join("real/sub"), root.join("link")).unwrap();
+        assert_eq!(Disk.read(&root.join("link/../f.txt")).unwrap(), "spelled");
+        assert_eq!(
+            Disk.subdirs(&root.join("link/..")).unwrap(),
+            [
+                OsString::from("link"),
+                OsString::from("real"),
+                OsString::from("spelled")
+            ]
+        );
     }
 
     #[cfg(unix)]

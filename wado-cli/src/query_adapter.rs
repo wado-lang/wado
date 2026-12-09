@@ -8,7 +8,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use serde_json::json;
-use wado_lsp::host::discovery::{Disk, absolute, absolute_existing};
+use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
 use wado_lsp::{
     DefinitionResult, DocumentHighlight, HighlightKind, HoverResult, Position, ReferenceLocation,
 };
@@ -46,8 +46,9 @@ async fn prepare_query(filename: &str) -> Result<PreparedQuery, CliExit> {
 /// that words the failure itself.
 async fn load_query(filename: &str) -> Result<PreparedQuery, String> {
     let path = Path::new(filename);
-    let source =
-        fs::read_to_string(path).map_err(|e| format!("reading '{}': {e}", path.display()))?;
+    let source = Disk
+        .read(path)
+        .map_err(|e| format!("reading '{}': {e}", path.display()))?;
 
     // Derive every entry-relative fact — host base, manifest root, the kiln
     // pipeline's entry, and the loader's `decl_file` (via `Uri::to_filename`

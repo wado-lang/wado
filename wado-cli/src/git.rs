@@ -166,7 +166,8 @@ struct Commit<'a> {
 impl PackageFiles for Commit<'_> {
     fn read(&self, path: &Path) -> std::io::Result<String> {
         let rel = slash_separated(
-            path.strip_prefix(&self.root)
+            normalize_path(path)
+                .strip_prefix(&self.root)
                 .expect("a commit's paths lie under its root"),
         );
         let rel = rel.as_str();

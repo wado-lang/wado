@@ -1108,10 +1108,39 @@ pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), Manife
     Ok(())
 }
 
-/// Whether `path` names a place on its own, a POSIX root or a Windows drive,
-/// rather than one relative to the manifest declaring it.
+/// Whether `path` names a place on its own, a POSIX root or a Windows drive
+/// or share, rather than one relative to the manifest declaring it.
 pub(crate) fn is_absolute(path: &str) -> bool {
-    path.starts_with('/') || path.as_bytes().get(1) == Some(&b':')
+    split_root(path).is_some()
+}
+
+const SEPARATORS: [char; 2] = ['/', '\\'];
+
+/// The root `path` starts at, spelled with `/`, and the rest of it: `""` for a
+/// POSIX root, `C:` for a drive, `//server/share` for a Windows share. `None`
+/// for a relative path. The host hands its own paths in as the base, so both
+/// separators are read as Windows reads them.
+fn split_root(path: &str) -> Option<(String, &str)> {
+    if let Some(share) = path
+        .strip_prefix(SEPARATORS)
+        .and_then(|rest| rest.strip_prefix(SEPARATORS))
+    {
+        let mut parts = share.splitn(3, SEPARATORS);
+        let server = parts.next().unwrap_or_default();
+        let name = parts.next().unwrap_or_default();
+        return Some((
+            format!("//{server}/{name}"),
+            parts.next().unwrap_or_default(),
+        ));
+    }
+    if let Some(rest) = path.strip_prefix(SEPARATORS) {
+        return Some((String::new(), rest));
+    }
+    let mut chars = path.chars();
+    if chars.next().is_some_and(|c| c.is_ascii_alphabetic()) && chars.next() == Some(':') {
+        return Some((path[..2].to_string(), &path[2..]));
+    }
+    None
 }
 
 /// `path` joined onto the directory `base` (`""` for none), with `.` and each
@@ -1124,23 +1153,29 @@ pub(crate) fn join_path(base: &str, path: &str) -> String {
     }
 }
 
-/// `path` with `.` and each `name/..` folded out by text. A `..` at a POSIX
-/// root stays there.
+/// `path` with `.` and each `name/..` folded out by text, `/` between its
+/// segments. A `..` at a root stays there.
 fn fold_path(path: &str) -> String {
-    let rooted = path.starts_with('/');
+    let (root, rest) = match split_root(path) {
+        Some((root, rest)) => (Some(root), rest),
+        None => (None, path),
+    };
     let mut segments: Vec<&str> = Vec::new();
-    for segment in path.split('/') {
+    for segment in rest.split(SEPARATORS) {
         match segment {
             "" | "." => {}
             ".." if segments.last().is_some_and(|last| *last != "..") => {
                 segments.pop();
             }
-            ".." if rooted => {}
+            ".." if root.is_some() => {}
             _ => segments.push(segment),
         }
     }
     let folded = segments.join("/");
-    if rooted { format!("/{folded}") } else { folded }
+    match root {
+        Some(root) => format!("{root}/{folded}"),
+        None => folded,
+    }
 }
 
 // `package` is the resolved identity: the `package` field, or the key itself
@@ -1176,6 +1211,32 @@ fn build_registry_source(
 mod tests {
     use super::*;
     use std::assert_matches;
+
+    // A path folds as the OS reads `base/path`: either separator, and a root
+    // (POSIX, a Windows drive or share) that no `..` climbs past.
+    #[test]
+    fn a_path_joins_and_folds_as_the_os_reads_it() {
+        let cases = [
+            ("pkgs/a", "../b", "pkgs/b"),
+            ("", "a/./b/../c", "a/c"),
+            ("a", "../../b", "../b"),
+            ("/repo/app", "../b", "/repo/b"),
+            ("/a", "../../x", "/x"),
+            ("/repo", "/other/x", "/other/x"),
+            (r"C:\repo\app", "../b", "C:/repo/b"),
+            ("C:/a", "../../x", "C:/x"),
+            (r"C:\repo", r"D:\x\..\y", "D:/y"),
+            (r"\\srv\share\a", "../../x", "//srv/share/x"),
+            (r"\repo\app", r"..\b", "/repo/b"),
+        ];
+        for (base, path, folded) in cases {
+            assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
+        }
+        for path in ["/x", r"\x", "C:/x", r"C:\x", r"\\srv\share"] {
+            assert!(is_absolute(path), "{path:?}");
+        }
+        assert!(!is_absolute("x/y"));
+    }
 
     #[test]
     fn parse_minimal() {
