@@ -353,6 +353,29 @@ A design has to fit these, each checked by compiling a program:
 
 ## Decision
 
+### Every feature is reachable
+
+A Wado program can reach every Component Model and WASI feature that wasmtime
+implements. Higher-level libraries may sit on top, but none stands between a
+program and a feature: the layer they build on is public.
+
+Each of these follows from that:
+
+- `wado-host/src/engine.rs` turns `cm_threading` on, and the cooperative
+  `thread.*` built-ins get a surface.
+- Every item in
+  [What the Component Model offers that Wado does not](#what-the-component-model-offers-that-wado-does-not)
+  gets a surface: the asynchronous cancels, the `STARTED` and `FUTURE_WRITE`
+  events, `backpressure.inc` and `dec`, `context.get` and `set`, `thread.yield`
+  and `task.cancel`.
+- Joining a set is a relation between a waitable and a set, as the Component
+  Model has it, not a move of the value into the set. A waitable stays joined
+  across copies, moves to another set, or leaves one, at the program's choice,
+  and a wait reports the event as the host delivered it. The owning
+  `WaitableSet<W>` can be one of the higher-level libraries.
+- `{stream,future}.forward` and the parallel `thread.spawn-*` family wait for
+  wasmtime, which refuses them today.
+
 ### Waiting demands what the base rules say
 
 What waiting demands follows from the base rules alone
