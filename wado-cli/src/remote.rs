@@ -281,7 +281,8 @@ pub enum Recording {
 /// The fetch's failure, [`SourceError::IntegrityMismatch`] where the bytes
 /// hash to something other than their pin, and [`SourceError::Unpinned`] where
 /// nothing pins them and there is no lock to record in. Under
-/// [`Recording::Settled`], a file the lock does not pin is refused unread.
+/// [`Recording::Settled`], a file the lock does not pin is refused once read,
+/// so a fetch's own failure is the one reported.
 pub async fn load(
     url: &str,
     extent: Option<u64>,
