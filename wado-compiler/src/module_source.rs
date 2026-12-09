@@ -250,6 +250,12 @@ impl ModuleSourceInterner {
         self.dependencies = dependencies;
     }
 
+    /// The build's dependencies, with every package a placed module's package
+    /// reaches.
+    pub fn dependencies(&self) -> &DependencyIndex {
+        &self.dependencies
+    }
+
     /// Put the entry point and its local modules in `core:*`'s package, as a
     /// stdlib test is.
     pub fn join_core_package(&mut self) {

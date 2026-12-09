@@ -64,8 +64,9 @@ pub struct FilesystemCompilerHost {
     /// remote read after it records no pin of its own.
     pins_settled: AtomicBool,
     /// Why each remote read that failed did, for a command that compiles
-    /// nothing to report what the compile would have.
-    remote_failures: Mutex<Vec<String>>,
+    /// nothing to report what the compile would have. Shared with every host
+    /// rebased from this one, through which a generator compiles.
+    remote_failures: Arc<Mutex<Vec<String>>>,
 }
 
 /// The package at `root` as a host based at `base` reads it: its index spells
@@ -163,7 +164,7 @@ impl FilesystemCompilerHost {
             inline: Arc::default(),
             span_rss: Mutex::default(),
             pins_settled: AtomicBool::new(false),
-            remote_failures: Mutex::default(),
+            remote_failures: Arc::default(),
         }
     }
 
@@ -410,11 +411,12 @@ impl FilesystemCompilerHost {
             inline: Arc::clone(&self.inline),
             span_rss: Mutex::default(),
             pins_settled: AtomicBool::new(false),
-            remote_failures: Mutex::default(),
+            remote_failures: Arc::clone(&self.remote_failures),
         }
     }
 
-    /// Why each remote read through this host failed, in the order they did.
+    /// Why each remote read through this host, or one rebased from it, failed,
+    /// in the order they did.
     pub fn remote_failures(&self) -> Vec<String> {
         lock(&self.remote_failures).clone()
     }
@@ -757,5 +759,23 @@ mod tests {
                 .resolved
                 .contains_key("lib:marker")
         );
+    }
+
+    /// A generator compiles through a sibling host, and its failed read is the
+    /// build's as much as one the build's own host makes.
+    #[test]
+    fn a_sibling_s_failed_remote_read_is_reported_by_the_host_it_was_rebased_from() {
+        let tmp = tempfile::tempdir().unwrap();
+        let host = FilesystemCompilerHost::silent(tmp.path().join("a"));
+        let sibling = host.rebased(tmp.path().join("b"));
+
+        let loaded = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(sibling.load_remote("http://127.0.0.1:1/missing.wado", None, None));
+
+        assert!(loaded.is_err());
+        assert_eq!(host.remote_failures().len(), 1);
     }
 }

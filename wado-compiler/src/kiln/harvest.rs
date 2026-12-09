@@ -200,22 +200,11 @@ where
     // generated code does, which no walk reads. They are walked once what the
     // entry imports is, and a module first reached from them gives only the
     // remote files it reads: a clause in it is the build's only once an
-    // import reaches it.
-    let libs: IndexSet<&String> = dependencies
-        .resolved
-        .values()
-        .chain(dependencies.packages.keys())
-        .collect();
-    let mut seeds = Vec::new();
-    for lib in libs {
-        seeds.push(interner.dependency(lib));
-        if let Some(own) = dependencies.packages.get(lib) {
-            for path in own.exports.values() {
-                seeds.push(interner.dependency_module(lib, path));
-            }
-        }
-    }
-    let mut seeds = Some(seeds);
+    // import reaches it. Placing a module in a package no manifest declares
+    // brings that package's dependencies in, so seeding repeats until it
+    // finds none new.
+    let mut seeded = IndexSet::<String>::default();
+    let mut seeding = false;
     let mut seeded_only = IndexSet::<String>::default();
     let mut unpinned = VecDeque::new();
     loop {
@@ -224,16 +213,17 @@ where
             &mut unpinned,
             |(_, s, _)| matches!(s, ModuleSource::Remote { url, .. } if !pins.contains_key(url.as_str())),
         ) else {
-            let Some(seeds) = seeds.take() else {
+            let seeds = unseeded(&mut interner, &mut seeded);
+            if seeds.is_empty() {
                 break;
-            };
+            }
+            seeding = true;
             for child in seeds {
                 let child_key = key_of(entry_key, decl_file_of(&child));
                 queue.push_back((child_key, child, None));
             }
             continue;
         };
-        let seeding = seeds.is_none();
         if modules.contains_key(&key) || settled.contains(&key) || seeded_only.contains(&key) {
             continue;
         }
@@ -332,6 +322,37 @@ where
         sources,
         interner,
     }
+}
+
+/// The entry module and the exported files of each source package `interner`
+/// knows of that `seeded` does not hold yet, which it then does.
+fn unseeded(
+    interner: &mut ModuleSourceInterner,
+    seeded: &mut IndexSet<String>,
+) -> Vec<ModuleSource> {
+    let dependencies = interner.dependencies();
+    let fresh: Vec<(String, Vec<String>)> = dependencies
+        .resolved
+        .values()
+        .chain(dependencies.packages.keys())
+        .filter(|lib| seeded.insert((*lib).clone()))
+        .map(|lib| {
+            let exports = dependencies
+                .packages
+                .get(lib)
+                .map(|own| own.exports.values().cloned().collect())
+                .unwrap_or_default();
+            (lib.clone(), exports)
+        })
+        .collect();
+    let mut seeds = Vec::new();
+    for (lib, exports) in fresh {
+        seeds.push(interner.dependency(&lib));
+        for path in exports {
+            seeds.push(interner.dependency_module(&lib, &path));
+        }
+    }
+    seeds
 }
 
 /// Record `child`, keyed `child_key`, as reached: under the identity the loader

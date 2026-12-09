@@ -1334,6 +1334,59 @@ fn a_transitive_dependency_a_packaged_generator_s_output_imports_is_pinned_befor
     );
 }
 
+/// A package a relative path reaches brings its dependencies into the graph as
+/// a declared one does.
+#[test]
+fn a_dependency_of_a_package_a_path_reaches_is_pinned_before_the_compile() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("util"),
+        "util",
+        &format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    );
+    write_named_package(
+        &root.path().join("gen"),
+        "gen",
+        "\n[world]\n\"core:kiln/generator\" = \"src/generator.wado\"\n",
+        "generator.wado",
+        &util_importing_generator("acme:util"),
+    );
+    let lib = root.path().join("lib");
+    write_named_package(
+        &lib,
+        "lib",
+        "lib = \"src/lib.wado\"\n\n[dependencies]\n\"acme:util\" = { path = \"../util\" }\n\n\
+         [build-dependencies]\n\"acme:gen\" = { path = \"../gen\" }\n",
+        "lib.wado",
+        "pub use { hello } from \"./input.txt\" with { generator: { module: \"acme:gen\" } };\n",
+    );
+    std::fs::write(lib.join("src/input.txt"), "").unwrap();
+    let project = root.path().join("app");
+    write_app(
+        &project,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"../../lib/src/lib.wado\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+
+    wado(&project, tempfile::tempdir().unwrap().path())
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout("generated!\n");
+    let lock = std::fs::read_to_string(project.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
+}
+
 /// A dependency's exported file is in the graph as its entry is, so one only
 /// generated code imports is pinned before the compile.
 #[test]
