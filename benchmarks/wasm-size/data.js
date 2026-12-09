@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796859411417,
+  "lastUpdate": 1796860691851,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89773,6 +89773,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/d8f1dbd93c0a4d57708cff07bd3e4dbd534e50b0"
         },
         "date": 1796859410495,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25985,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333525,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7e360eef5d3e19ea0b82e120731a2124eafd9c65",
+          "message": "Merge pull request #2959 from wado-lang/feat/worker-typed-requests\n\nfeat(core:worker): typed workers whose errors leave them running",
+          "timestamp": "2026-12-10T08:19:17+09:00",
+          "tree_id": "cd708f92cde3d9000ddb0456185f3881cd604633",
+          "url": "https://github.com/wado-lang/wado/commit/7e360eef5d3e19ea0b82e120731a2124eafd9c65"
+        },
+        "date": 1796860690784,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
