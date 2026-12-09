@@ -66,17 +66,23 @@ fn undecodable(_n: i32) -> Result<Undecodable, String> {
     return Ok(Undecodable {});
 }
 
+/// An entry no request reaches: the requester cannot encode one.
+#[coverage(off)]
 fn takes_unencodable(_u: Unencodable) -> Result<i32, String> {
-    return Ok(0);
+    unreachable();
 }
 
-/// An entry that only a generic function spawns, of a type no other entry has.
+/// An entry that only a generic function spawns, of a type no other entry has,
+/// so no worker starts on it.
+#[coverage(off)]
 fn generic_only(_b: bool) -> Result<i32, String> {
-    return Ok(1);
+    unreachable();
 }
 
+/// An entry no request reaches: the worker cannot decode one.
+#[coverage(off)]
 fn takes_undecodable(_u: Undecodable) -> Result<i32, String> {
-    return Ok(0);
+    unreachable();
 }
 
 /// The worker's insecure seed, whatever the request.

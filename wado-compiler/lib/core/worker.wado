@@ -55,7 +55,7 @@ pub fn spawn_typed<Req: Serialize + Deserialize, Resp: Serialize + Deserialize, 
     // The worker's `respond` answers through this instance, which nothing the
     // program writes calls.
     let _: fn(Message, fn(Req) -> Result<Resp, E> with X) -> Message with X = answer;
-    return Result::Ok(TypedResponder::new(Worker::spawn(declared_entry_index(entry))?));
+    return Worker::spawn(declared_entry_index(entry)).map(|responder| TypedResponder::new(responder));
 }
 
 /// [`entry_index`], for an entry the program declares.
