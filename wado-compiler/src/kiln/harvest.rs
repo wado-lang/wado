@@ -6,18 +6,12 @@ use std::collections::VecDeque;
 use crate::ast::{ImportAttributes, Item, Module, UseDecl};
 use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
-<<<<<<< HEAD
 use crate::kiln::inline::{
     ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
     disagreement, primary_from,
 };
 use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
-||||||| 6ab227c9fb8
-use crate::kiln::inline::{ExportedInput, InvocationIndex};
-=======
-use crate::kiln::inline::{ExportedInput, InvocationIndex};
 use crate::loader::{resolve_relative_file, wasm_asset_kind_from_attrs};
->>>>>>> origin/main
 use crate::module_path::{
     canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
 };

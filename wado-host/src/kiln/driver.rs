@@ -39,17 +39,9 @@ use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
     DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation,
     InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
-<<<<<<< HEAD
-    content_hash, disagreeing, disagreement, file_hash, generator_identity, harvest_module_graph,
-    has_generated_marker, hex_digest, located_apart_message, parse_header, validate_options,
-||||||| 6ab227c9fb8
-    collect_inline_invocations, content_hash, file_hash, generator_identity, harvest_module_graph,
-    has_generated_marker, hex_digest, located_apart_message, parse_header, validate_options,
-=======
-    Unloaded, collect_inline_invocations, content_hash, file_hash, generator_identity,
+    Unloaded, content_hash, disagreeing, disagreement, file_hash, generator_identity,
     harvest_module_graph, has_generated_marker, hex_digest, located_apart_message, parse_header,
     validate_options,
->>>>>>> origin/main
 };
 use wado_compiler::path::normalize;
 use wado_compiler::remote::{Integrity, is_remote};

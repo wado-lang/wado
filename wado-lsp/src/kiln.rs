@@ -14,15 +14,7 @@ use std::path::{Path, PathBuf};
 use wado_compiler::ast::{AstIdSpace, Item, Module};
 use wado_compiler::kiln::metadata::{METADATA_VERSION, Metadata, metadata_filename};
 use wado_compiler::kiln::{
-<<<<<<< HEAD
-    InvocationIndex, InvocationPath, harvest_module_graph, remap_decl_files,
-||||||| 6ab227c9fb8
-    InvocationIndex, InvocationPath, collect_inline_invocations, harvest_module_graph,
-    remap_decl_files,
-=======
-    InvocationIndex, InvocationPath, Unloaded, collect_inline_invocations, harvest_module_graph,
-    remap_decl_files,
->>>>>>> origin/main
+    InvocationIndex, InvocationPath, Unloaded, harvest_module_graph, remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 
