@@ -531,6 +531,32 @@ program waits for it later. Zig's `io.async`, Kotlin's `async` and Java's
 `StructuredTaskScope.fork` start work and hand back a value to wait on, as a
 library call rather than a prefix.
 
+### A copy in flight is one type, and holds its end
+
+A stream or future copy started with `async` is one type, whoever answers it.
+Today a handler answers `begin_read` and `begin_write` with a `StartedRead` or
+`StartedWrite`, which borrows the end, while a program starts a `ReadCopy` or
+`WriteCopy`, which holds it. Now that a handler answers a copy as
+`fn read(…) -> T`, with the result itself
+([A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)),
+nothing needs the handler's type, and the split goes.
+
+The copy holds the end it runs on: starting it moves the end in. The Component
+Model traps a copy started on an end that already has one in flight
+(`trap_if(end.state != End.State.IDLE)` in `CanonicalABI.md`), and with the end
+inside the copy no program can start that second copy, so the trap cannot be
+reached. A borrowed end would compile the second copy and trap when it ran, the
+kind of error [A type error is a trap](#a-type-error-is-a-trap) describes.
+
+Each of these follows:
+
+- A copy dropped in flight is cancelled, and the drop waits for the cancel
+  ([A drop may wait](#a-drop-may-wait)). The drop that waited for the copy
+  instead, a `StartedRead`'s, goes with its type, and so does
+  [Two drops for one copy](#two-drops-for-one-copy).
+- `core:linear`'s `read_streams_prefix` borrows the ends it reads, and starts
+  each copy through `begin_read`. It moves the ends into the copies instead.
+
 ## Roadmap
 
 1. `async` on operations declared `async fn`. Done when every operation listed
@@ -550,8 +576,8 @@ library call rather than a prefix.
 
 - Whether a promise-backed call is the same type as a Component Model call.
 - What each type is named, and whether one vocabulary covers calls and copies.
-- Whether the copy a handler answers and the copy a program starts are two
-  types.
+- How a copy hands its end back once it settles, and what the receiver of a
+  plain, waiting copy is.
 - Whether a function started on a thread may outlive the `with` block that
   started it. Effect handlers are installed in Wasm globals
   ([Effect Handler](./wep-2026-04-11-effect-handler.md)), which every thread of
