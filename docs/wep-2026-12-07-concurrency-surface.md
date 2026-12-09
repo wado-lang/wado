@@ -369,7 +369,16 @@ A design has to fit these, each checked by compiling a program:
 
 ## Decision
 
-### Every feature is reachable
+The surface has two layers. The Component Model layer gives each built-in a
+Wado form and adds nothing it does not need to: what the Component Model
+traps, it traps. The library layer is written on that layer alone, and is where
+anything the Component Model does not do lives: a set's tags, the events it
+remembers, a copy that holds its end, a drop that cancels. A program may use
+either, and a library of its own may take the library layer's place.
+
+### The Component Model layer
+
+#### Every feature is reachable
 
 A Wado program can reach every Component Model and WASI feature that wasmtime
 implements. Higher-level libraries may sit on top, but none stands between a
@@ -387,50 +396,12 @@ Each of these follows from that:
 - Joining a set is a relation between a waitable and a set, as the Component
   Model has it, not a move of the value into the set. A waitable stays joined
   across copies, moves to another set, or leaves one, at the program's choice,
-  and a wait reports the event as the host delivered it. The owning
-  `WaitableSet<W>` can be one of the higher-level libraries.
+  and a wait reports the event as the host delivered it. A set that owns its
+  members, as today's `WaitableSet<W>` does, belongs to the library layer.
 - `{stream,future}.forward` and the parallel `thread.spawn-*` family wait for
   wasmtime, which refuses them today.
 
-### A set reports the tag a waitable joined with
-
-A set is `WaitableSet<K>`. Joining a waitable to it names a tag of type `K`,
-and every event the set reports for that waitable carries the tag beside the
-event as the host delivered it:
-
-```text
-enum Pipe { Out, Err }
-
-let mut set = WaitableSet::<Pipe>::new();
-set.join(&out_copy, Pipe::Out);
-set.join(&err_copy, Pipe::Err);
-let event = set.wait();
-match event.tag { _::Out => …, _::Err => … }
-```
-
-- `K` is any type that is not affine. A waitable stays joined across events,
-  so the set hands out its tag more than once.
-- A set has one `K`. Waiting on several kinds takes a variant for `K`.
-- The Component Model stores no tag, so the set keeps a table from handle to
-  `K`.
-
-The tag replaces matching an event's handle against the program's values. A
-handle is reused once its waitable drops, so a stale comparison would name the
-wrong value. A tag also carries what `core:process` and `core:linear` now wrap
-their members for: which pipe, and which stream's index.
-
-A fixed `i32`, as epoll's `data` is, was the alternative. It needs no type
-parameter, but leaves the program to turn the number back into a meaning,
-where a `match` over a `K` is checked for exhaustiveness.
-
-### A delivered event is remembered
-
-The Component Model delivers an event once. A waitable whose event a set took
-would block for good if it were then waited on alone, so the set records each
-event it takes, and a later wait on that waitable alone answers from the
-record. The record removes the hang and restricts nothing.
-
-### Waiting demands what the base rules say
+#### Waiting demands what the base rules say
 
 What waiting demands follows from the base rules alone
 ([Resources as Effects](./spec-effects.md#resources-as-effects),
@@ -460,25 +431,12 @@ Each of these follows from that:
   field of the `AsyncCall` that `MonotonicClock::wait_for` returns. A function
   handed the value declares the resources itself.
 
-### A drop may wait
-
-A drop is ambient by the base rules, and `Drop::drop` is `#[ambient(_)]`, so
-dropping an in-flight call or copy still cancels it and waits for the cancel to
-settle, demanding nothing. Cancellation is cooperative, so that wait has no
-bound.
-
-The alternatives were dearer. A drop that started an asynchronous cancel and
-returned would leave the subtask and its buffer to be reclaimed later, since
-`subtask.drop` traps until the resolution is delivered. Refusing an implicit
-drop of an in-flight value would need a type that must be consumed, which Wado
-does not have.
-
-### A call waits unless `async` starts it
+#### A call waits unless `async` starts it
 
 A call of an operation declared `async fn` waits for it and evaluates to its
 result. Written after the prefix `async`, the call starts the operation and
 evaluates to the operation in flight, which the program waits on later: alone,
-one after another, or through a `WaitableSet<K>`. The prefix may be written
+one after another, or through a set. The prefix may be written
 only before a call of an operation declared `async fn`; before any other call,
 it is a compile error.
 
@@ -531,31 +489,100 @@ program waits for it later. Zig's `io.async`, Kotlin's `async` and Java's
 `StructuredTaskScope.fork` start work and hand back a value to wait on, as a
 library call rather than a prefix.
 
-### A copy in flight is one type, and holds its end
+#### An operation in flight is its handle and its buffer
 
-A stream or future copy started with `async` is one type, whoever answers it.
+At the Component Model layer, the value `async` evaluates to holds what the
+Component Model hands back and nothing more: the subtask's handle, or the
+handle of the end a copy runs on, beside the buffer the result lands in. The
+buffer is the one addition, since a result in linear memory has to be lifted
+into a Wado value once it lands.
+
+What the Component Model traps, this layer traps too. A second copy on an end
+with one in flight (`trap_if(end.state != End.State.IDLE)` in
+`CanonicalABI.md`), dropping an end mid-copy
+(`trap_if(end.copying_or_cancelling())`), and dropping a subtask whose
+resolution has not been delivered (`trap_if(not self.resolve_delivered())`)
+each trap here as they do there.
+
+### The library layer
+
+The library layer is written on the Component Model layer alone. Its own
+values are ordinary functions' results, so until a function can be started on
+a thread (Roadmap step 2), it starts an operation through a function of its
+own that calls the operation with `async`.
+
+#### A set reports the tag a waitable joined with
+
+A set is `WaitableSet<K>`. Joining a waitable to it names a tag of type `K`,
+and every event the set reports for that waitable carries the tag beside the
+event as the host delivered it:
+
+```text
+enum Pipe { Out, Err }
+
+let mut set = WaitableSet::<Pipe>::new();
+set.join(&out_copy, Pipe::Out);
+set.join(&err_copy, Pipe::Err);
+let event = set.wait();
+match event.tag { _::Out => …, _::Err => … }
+```
+
+- `K` is any type that is not affine. A waitable stays joined across events,
+  so the set hands out its tag more than once.
+- A set has one `K`. Waiting on several kinds takes a variant for `K`.
+- The Component Model stores no tag, so the set keeps a table from handle to
+  `K`.
+
+The tag replaces matching an event's handle against the program's values. A
+handle is reused once its waitable drops, so a stale comparison would name the
+wrong value. A tag also carries what `core:process` and `core:linear` now wrap
+their members for: which pipe, and which stream's index.
+
+A fixed `i32`, as epoll's `data` is, was the alternative. It needs no type
+parameter, but leaves the program to turn the number back into a meaning,
+where a `match` over a `K` is checked for exhaustiveness.
+
+#### A delivered event is remembered
+
+The Component Model delivers an event once. A waitable whose event a set took
+would block for good if it were then waited on alone, so the set records each
+event it takes, and a later wait on that waitable alone answers from the
+record. The record removes the hang and restricts nothing.
+
+#### A copy in flight holds its end
+
 Today a handler answers `begin_read` and `begin_write` with a `StartedRead` or
 `StartedWrite`, which borrows the end, while a program starts a `ReadCopy` or
 `WriteCopy`, which holds it. Now that a handler answers a copy as
 `fn read(…) -> T`, with the result itself
 ([A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)),
-nothing needs the handler's type, and the split goes.
+nothing needs the handler's type. The Component Model layer's copy in flight
+takes the borrowing one's place, and the library layer's the holding one's, one
+type in each layer whoever answers the copy.
 
-The copy holds the end it runs on: starting it moves the end in. The Component
-Model traps a copy started on an end that already has one in flight
-(`trap_if(end.state != End.State.IDLE)` in `CanonicalABI.md`), and with the end
-inside the copy no program can start that second copy, so the trap cannot be
-reached. A borrowed end would compile the second copy and trap when it ran, the
-kind of error [A type error is a trap](#a-type-error-is-a-trap) describes.
+The library's copy holds the end it runs on: starting it moves the end in. With
+the end inside the copy, no program can start a second copy on it, so the
+Component Model layer's trap for one cannot be reached. A borrowed end would
+compile the second copy and trap when it ran, the kind of error
+[A type error is a trap](#a-type-error-is-a-trap) describes.
 
-Each of these follows:
+`core:linear`'s `read_streams_prefix` borrows the ends it reads, and starts each
+copy through `begin_read`. It either moves the ends into library copies, or
+stays on the Component Model layer and keeps the trap.
 
-- A copy dropped in flight is cancelled, and the drop waits for the cancel
-  ([A drop may wait](#a-drop-may-wait)). The drop that waited for the copy
-  instead, a `StartedRead`'s, goes with its type, and so does
-  [Two drops for one copy](#two-drops-for-one-copy).
-- `core:linear`'s `read_streams_prefix` borrows the ends it reads, and starts
-  each copy through `begin_read`. It moves the ends into the copies instead.
+#### A drop may wait
+
+A drop is ambient by the base rules, and `Drop::drop` is `#[ambient(_)]`, so
+dropping one of the library's calls or copies in flight cancels it and waits for
+the cancel to settle, demanding nothing. Cancellation is cooperative, so that
+wait has no bound. The `StartedRead` drop that waited for the copy instead goes
+with its type, and so does [Two drops for one copy](#two-drops-for-one-copy).
+
+The alternatives were dearer. A drop that started an asynchronous cancel and
+returned would leave the subtask and its buffer to be reclaimed later, since
+`subtask.drop` traps until the resolution is delivered. Refusing an implicit
+drop of an in-flight value would need a type that must be consumed, which Wado
+does not have.
 
 ## Roadmap
 
@@ -576,8 +603,8 @@ Each of these follows:
 
 - Whether a promise-backed call is the same type as a Component Model call.
 - What each type is named, and whether one vocabulary covers calls and copies.
-- How a copy hands its end back once it settles, and what the receiver of a
-  plain, waiting copy is.
+- How the library's copy hands its end back once it settles, and what the
+  receiver of a plain, waiting copy is.
 - Whether a function started on a thread may outlive the `with` block that
   started it. Effect handlers are installed in Wasm globals
   ([Effect Handler](./wep-2026-04-11-effect-handler.md)), which every thread of
