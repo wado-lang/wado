@@ -1092,7 +1092,8 @@ pub async fn harvest_invocations(
     // A clause resolves its generator through its own package's manifest, so
     // clauses sharing a package root merge only once each has resolved
     // ([`merge_across_packages`]).
-    let manifest_dir = std::path::absolute(&entry_dir).expect("an entry's directory is not empty");
+    let manifest_dir = std::path::absolute(Path::new(".").join(&entry_dir))
+        .expect("a path under `.` is not empty");
     let (invocations, diagnostics) = harvest.collect_invocations(
         host,
         &exported,
