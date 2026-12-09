@@ -8,7 +8,7 @@ use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{
     ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
-    disagreement,
+    disagreement, primary_read_path,
 };
 use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
 use crate::module_path::{
@@ -124,26 +124,23 @@ impl Harvest {
         exported: ExportedFiles<'_>,
         manifest_root: &str,
     ) -> (Vec<Invocation>, Vec<Diagnostic>) {
-        let mut by_package = IndexMap::<Option<&Option<String>>, Vec<_>>::default();
+        // Keyed by the manifest too: a clause resolves its generator through
+        // it, even where it names its files from the build's root.
+        let mut by_package = IndexMap::<_, Vec<_>>::default();
         for (key, module) in &self.modules {
+            let manifest = self.packages.get(key);
+            let (root, name) = match manifest {
+                Some(Some(_)) => self.package_of(host, key, manifest_root),
+                Some(None) | None => (String::new(), String::new()),
+            };
             by_package
-                .entry(self.packages.get(key))
+                .entry((manifest, root, name))
                 .or_default()
                 .push((key.as_str(), module));
         }
         let mut invocations = Vec::new();
         let mut diagnostics = Vec::new();
-        for (manifest, modules) in by_package {
-            let (root, name) = match manifest {
-                Some(Some(_)) => {
-                    let (key, _) = modules[0];
-                    let (root, coordinate) = self.package_of(host, key);
-                    let root = InvocationPath::normalize(&relative_path(manifest_root, &root)).0;
-                    let name = coordinate.unwrap_or_else(|| root.clone());
-                    (root, name)
-                }
-                Some(None) | None => (String::new(), String::new()),
-            };
+        for ((_, root, name), modules) in by_package {
             let package = ClausePackage {
                 root: &root,
                 name: &name,
@@ -152,7 +149,7 @@ impl Harvest {
                 collect_inline_invocations(modules, exported, manifest_root, package);
             diagnostics.append(&mut reported);
             for invocation in collected {
-                if let Some(other) = disagreeing(&invocations, &invocation) {
+                if let Some(other) = disagreeing(&invocations, &invocation, primary_read_path) {
                     diagnostics.push(disagreement(other, &invocation));
                     continue;
                 }
@@ -162,21 +159,18 @@ impl Harvest {
         (invocations, diagnostics)
     }
 
-    /// The root of the package of the module keyed `key`, spelled as the walk
-    /// spells keys, and the package's coordinate. The root is `key` with the
-    /// module's path inside the package taken off its end: the manifest the
-    /// walk recorded is spelled as the host names files, not as keys are.
-    ///
-    /// # Panics
-    /// If `host` places in no package a module the walk placed in one: both
-    /// answer from one manifest, so a `PackageHost` must agree with the
-    /// dependency index it serves.
-    fn package_of(&self, host: &impl PackageHost, key: &str) -> (String, Option<String>) {
+    /// The [`ClausePackage`] root and name of the module keyed `key`, which
+    /// resolves through another package's manifest. The root is spelled from
+    /// `manifest_root`: `key` with the module's path inside the package taken
+    /// off its end, since the manifest the walk recorded is spelled as the host
+    /// names files, not as keys are. A module the host places in no package, a
+    /// remote one or one whose manifest is gone since, names its files from
+    /// the build's root.
+    fn package_of(&self, host: &impl PackageHost, key: &str, manifest_root: &str) -> (String, String) {
         let identity = decl_file_of(&self.sources[key]);
-        let package = host
-            .module_dir(identity)
-            .package
-            .expect("a module the walk placed in a package lies in one");
+        let Some(package) = host.module_dir(identity).package else {
+            return (String::new(), String::new());
+        };
         let file = identity.rsplit('/').next().expect("split yields one part");
         let inside = if package.dir.is_empty() {
             file.to_string()
@@ -188,7 +182,9 @@ impl Harvest {
             .expect("a module's key ends in its path inside its package")
             .trim_end_matches('/')
             .to_string();
-        (root, package.coordinate)
+        let root = InvocationPath::normalize(&relative_path(manifest_root, &root)).0;
+        let name = package.coordinate.unwrap_or_else(|| root.clone());
+        (root, name)
     }
 
     /// The file `file` of the package `package` that the module keyed `module`

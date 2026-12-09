@@ -187,7 +187,9 @@ where
                         }
                         continue;
                     }
-                    if let Some(prior) = disagreeing(by_tuple.values(), &invocation) {
+                    if let Some(prior) =
+                        disagreeing(by_tuple.values(), &invocation, primary_read_path)
+                    {
                         diagnostics.push(use_error(
                             module_path,
                             use_decl,
@@ -219,18 +221,29 @@ fn disagree_message(from: &InvocationPath, first: &str, second: &str) -> String 
     )
 }
 
-/// The invocation of `invocations` that names `invocation`'s `from` from the
-/// same package but disagrees elsewhere: the two cannot both generate it.
+/// The invocation of `invocations` of `invocation`'s package that reads its
+/// primary file but disagrees elsewhere: the two cannot both generate it. One
+/// file may be named two ways, by a path and by a package reference, so
+/// `primary` says which file an invocation reads.
 #[must_use]
 pub fn disagreeing<'a>(
     invocations: impl IntoIterator<Item = &'a Invocation>,
     invocation: &Invocation,
+    primary: impl Fn(&Invocation) -> String,
 ) -> Option<&'a Invocation> {
+    let file = primary(invocation);
     invocations.into_iter().find(|other| {
         other.package == invocation.package
-            && other.from == invocation.from
+            && primary(other) == file
             && other.identity_tuple() != invocation.identity_tuple()
     })
+}
+
+/// The file `invocation` reads first, lexically: where a host names a local
+/// file and a dependency's exported one alike.
+#[must_use]
+pub fn primary_read_path(invocation: &Invocation) -> String {
+    InvocationPath::normalize(invocation.read_path(&invocation.from)).0
 }
 
 /// The refusal of `second`, which [`disagreeing`] found `first` for.
