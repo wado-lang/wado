@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796779027559,
+  "lastUpdate": 1796785083909,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89529,6 +89529,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 333539,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "15b7bda6ca72992a3eb7137fabde20b9760df6b3",
+          "message": "Merge pull request #2952 from wado-lang/bench/2026-12-08\n\nperf(optimize): recover CBOR serialize and optimize export bodies",
+          "timestamp": "2026-12-09T11:42:08+09:00",
+          "tree_id": "09473e35a52fc42fe7fb2dfb412b20d7abb0b272",
+          "url": "https://github.com/wado-lang/wado/commit/15b7bda6ca72992a3eb7137fabde20b9760df6b3"
+        },
+        "date": 1796785082821,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25985,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333525,
             "unit": "bytes"
           }
         ]
