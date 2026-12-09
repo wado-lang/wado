@@ -596,7 +596,7 @@ pub fn declares_entry(project: &ProjectManifest, world: &str, path: &Path) -> bo
         .manifest
         .world
         .get(world)
-        .is_some_and(|entry| absolutize(&project.root.join(&entry.entry)) == absolutize(path))
+        .is_some_and(|entry| absolute(&project.root.join(&entry.entry)) == absolute(path))
 }
 
 /// Load a `wado.toml` directly from `dir` (does not walk parents).
@@ -604,7 +604,7 @@ pub fn declares_entry(project: &ProjectManifest, world: &str, path: &Path) -> bo
 /// Returns an error if the directory has no `wado.toml` or the file is invalid.
 fn load_from_dir(dir: &Path) -> Result<ProjectManifest, DiscoveryError> {
     let candidate = dir.join(MANIFEST_FILENAME);
-    let content = fs::read_to_string(&candidate).map_err(DiscoveryError::Io)?;
+    let content = Disk.read(&candidate).map_err(DiscoveryError::Io)?;
     let manifest = resolve_manifest(dir, &content, &Disk)?;
     Ok(ProjectManifest {
         manifest,

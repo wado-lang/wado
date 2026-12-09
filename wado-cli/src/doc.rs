@@ -11,10 +11,10 @@ use wado_compiler::doc::{
 };
 use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::semantics::{Semantics, semantics_for_world};
-use wado_lsp::host::discovery::{Disk, PackageFiles};
+use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit};
-use crate::compile::{Settled, build_load, load_nearest_manifest};
+use crate::compile::{Settled, build_load, load_nearest_manifest, read_entry};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::knobs::{GraphKnobOpt, GraphKnobs};
 use crate::marl;
@@ -512,9 +512,7 @@ async fn load_doc(input: &str, include_private: bool) -> Result<DocModule, CliEx
     }
 
     let path = Path::new(input);
-    let source = Disk
-        .read(path)
-        .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
+    let source = read_entry(path)?;
     let module_name = path
         .file_stem()
         .and_then(|stem| stem.to_str())

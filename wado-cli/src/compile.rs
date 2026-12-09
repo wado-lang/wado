@@ -1367,6 +1367,16 @@ pub(crate) async fn build_load(
     Ok((host, outcome.invocations))
 }
 
+/// The source of the entry module `path` names.
+///
+/// # Errors
+///
+/// The file cannot be read.
+pub(crate) fn read_entry(path: &Path) -> Result<String, CliExit> {
+    Disk.read(path)
+        .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))
+}
+
 /// The source of `path`, and [`build_load`] over it on a filesystem host at
 /// `knobs`' log level.
 pub(crate) async fn load_source(
@@ -1383,9 +1393,7 @@ pub(crate) async fn load_source(
     ),
     CliExit,
 > {
-    let source = Disk
-        .read(path)
-        .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
+    let source = read_entry(path)?;
     let base_path = path.parent().map(Path::to_path_buf).unwrap_or_default();
     let (host, invocations) = Box::pin(build_load(
         path,
