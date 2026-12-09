@@ -28,7 +28,7 @@ enum Yield {
 /// What the position a lone expression stands in is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Root {
-    /// It takes the value: a global's initializer, a field's default.
+    /// It takes the value: a global's initializer.
     Takes,
     /// Its type is stated, so a `&mut` reborrows: a parameter's default.
     Stated,
@@ -52,8 +52,9 @@ pub(crate) fn mark_body(body: &mut TirBlock, facts: &impl OwnershipFacts) {
     Walk::new(facts).valued_block(body, Mode::Consume);
 }
 
-/// Mark `expr`, evaluated where no body is: a default, a global's initializer,
-/// an associated constant.
+/// Mark `expr`, evaluated where no body is: a parameter's default, a global's
+/// initializer. A field's default and an associated constant are reified where
+/// a body reads them, and marked with it.
 pub(crate) fn mark_expr(expr: &mut TirExpr, root: Root, facts: &impl OwnershipFacts) {
     let mut walk = Walk::new(facts);
     let mode = match root {
