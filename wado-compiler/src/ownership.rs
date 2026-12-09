@@ -1,7 +1,7 @@
 //! Whether each expression a body evaluates takes ownership of its value
-//! (WEP: Affine Types). The move check and reify both read [`body_modes`], so
-//! the static rule and the drop elaboration it feeds agree on every place
-//! that moves.
+//! (WEP: Affine Types), decided over the AST for the move check. Drop
+//! elaboration reads the marks `tir_ownership` decides over TIR instead, until
+//! the move check reads them too.
 
 use crate::ast::{
     AssignTarget, AstId, Block, Condition, ConditionElement, Expr, IdentExpr, Literal, MatchArm,
@@ -132,8 +132,7 @@ pub(crate) struct Modes {
 impl Modes {
     /// Whether `expr` is a temporary a `let` keeps borrowed, which lives as
     /// long as the `let`'s scope rather than its statement: Rust's temporary
-    /// lifetime extension. The move check scopes exactly these, and reify
-    /// marks exactly these for drop elaboration to keep.
+    /// lifetime extension. The move check scopes exactly these.
     pub(crate) fn extended(&self, expr: &Expr) -> bool {
         self.extended.contains(&expr.id())
     }
@@ -148,9 +147,8 @@ impl Modes {
     }
 
     /// Whether `expr` is a place the body moves its affine value out of. The
-    /// move check moves exactly these, and reify marks exactly these for drop
-    /// elaboration to take. `expr` may be one the body does not evaluate on
-    /// its own: a projection's base, or no expression of this body.
+    /// move check moves exactly these. `expr` may be one the body does not
+    /// evaluate on its own: a projection's base, or no expression of this body.
     pub(crate) fn moves(&self, expr: &Expr, facts: &impl BodyFacts) -> bool {
         place_path(expr, facts).is_some() && self.takes(expr, facts)
     }
@@ -176,12 +174,6 @@ pub(crate) fn body_modes(body: &Block, facts: &impl BodyFacts) -> Modes {
         modes: walk.modes,
         extended: walk.extended,
     }
-}
-
-/// The modes of `expr`, evaluated where no body walk reaches it: a field's
-/// default, a global's initializer, an associated constant.
-pub(crate) fn expr_modes(expr: &Expr, facts: &impl BodyFacts) -> Modes {
-    expression_modes(facts, |walk| walk.expr(expr, OperandMode::Consume))
 }
 
 /// The modes of a parameter's default, a position of the parameter's type: a

@@ -6,7 +6,6 @@ use std::sync::Arc;
 use std::{fs, io};
 
 use indexmap::IndexMap;
-use wado_compiler::CompilerOptions;
 use wado_host::atomic_write::write_atomic;
 use wado_lsp::host::discovery::{
     Disk, Graph, PackageFiles, RootLock, nearest_manifest_dir, unchecked_lock_dir,
@@ -20,8 +19,7 @@ use wado_manifest::{
 use crate::args::CliExit;
 use crate::build;
 use crate::build_dep::{ClauseGenerator, Generators, pin_build_dependencies};
-use crate::check::{CheckWorld, analyze};
-use crate::compile::{Settled, build_load, read_entry};
+use crate::compile::{Settled, build_load};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::discover;
 use crate::graph_access::{lock_at_may_change, set_graph_access};
@@ -31,7 +29,7 @@ use crate::manifest::{
 };
 use crate::registry::FilesystemProvider;
 use crate::run_cache::RunCache;
-use crate::test::{TEST_WORLD, test_filters};
+use crate::test::test_filters;
 
 #[derive(Debug)]
 pub struct UpdateOptions {
@@ -47,11 +45,13 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<UpdateOptions, CliExit> 
     Ok(UpdateOptions { graph })
 }
 
-/// Resolve the scope's manifests afresh, then build every entry of every
-/// member, as `wado build` and `wado test` would, for what only a build reaches
-/// to be recorded as a build records it: a remote file, a package no manifest
-/// declares, a dependency's generator. Another process reading the lock fails
-/// while the update runs, and so does the update while one reads it. Under
+/// Resolve the scope's manifests afresh, then walk every entry of every member,
+/// as `wado build` and `wado test` would before they compile, for what only a
+/// walk reaches to be recorded as a build records it: a remote file, a package
+/// no manifest declares, a dependency's generator. No entry compiles, so an
+/// error in one is the next build's to report. Another process reading
+/// the lock fails while the update runs, and so does the update while one reads
+/// it. Under
 /// `--locked` the lock is written all
 /// the same and then held to its text before, so the check is the update. An
 /// update that fails leaves the lock as it was: the fresh lock has dropped what
@@ -175,16 +175,16 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
         write_atomic(&scope.dir.join(LOCK_FILENAME), fresh.to_toml().as_bytes())
             .map_err(|e| CliExit::error(format!("writing wado.lock: {e}")))?;
     }
-    // One run builds every entry, so the entries take one pin of each package
-    // in the one lock they write, and acquire once what their walks share. Each
-    // compiles from its own walk as far as a build reads, so what only the
-    // compiler loads, a remote Wasm asset or include, is pinned.
+    // One run walks every entry, so the entries take one pin of each package
+    // in the one lock they write, and acquire once what their walks share. A
+    // walk reads all a build of its entry reads, and runs its generators, whose
+    // probes say how far each remote input is pinned; no entry compiles.
     let run = Arc::new(RunCache::new());
     for (relative, _) in &scope.packages {
         let project = build::project_at(&scope.dir.join(relative), "a member is a package")?;
-        for (entry, world) in entries(&project)? {
+        for entry in entries(&project)? {
             let base = entry.parent().map(Path::to_path_buf).unwrap_or_default();
-            let (host, invocations) = Box::pin(build_load(
+            let (host, _) = Box::pin(build_load(
                 &entry,
                 Some(project.clone()),
                 FilesystemCompilerHost::new(base).with_shared_run_cache(Arc::clone(&run)),
@@ -193,18 +193,11 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
                 &mut Settled::default(),
             ))
             .await?;
-            let source = read_entry(&entry)?;
-            let options = CompilerOptions {
-                invocations,
-                ..Default::default()
-            };
-            // `wado test` expects a `#![TODO]` module to fail its compile.
-            let tested = matches!(&world, CheckWorld::Target(fq) if fq == TEST_WORLD);
-            match analyze(&source, &entry, &host, world, options).await {
-                Err(failure) if tested && failure.is_todo_module => {}
-                Err(_) => return Err(CliExit::silent_failure(1)),
-                Ok(()) if host.has_errors() => return Err(CliExit::silent_failure(1)),
-                Ok(()) => {}
+            // No entry's compile follows to report a file the walk could not
+            // read, and the lock would go out without its pin.
+            let failures = host.walk_failures();
+            if !failures.is_empty() {
+                return Err(CliExit::error(failures.join("\n")));
             }
         }
     }
@@ -216,19 +209,16 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
     }
 }
 
-/// The entries a build of `project` starts from, each under the world it is
-/// compiled for: each world it declares, and each file `wado test` runs.
-fn entries(project: &ProjectManifest) -> Result<Vec<(PathBuf, CheckWorld)>, CliExit> {
-    let mut entries: Vec<(PathBuf, CheckWorld)> = build::declared_worlds(project)?
+/// The entries a build of `project` starts from: each declared world's, and
+/// each file `wado test` runs.
+fn entries(project: &ProjectManifest) -> Result<Vec<PathBuf>, CliExit> {
+    let mut entries: Vec<PathBuf> = build::declared_worlds(project)?
         .into_iter()
-        .map(|target| {
-            let world = CheckWorld::of(&target);
-            (target.entry, world)
-        })
+        .map(|target| target.entry)
         .collect();
     for file in discover::package_files(&project.root, &|pkg| test_filters(pkg, &[]))? {
-        if !entries.iter().any(|(entry, _)| *entry == file) {
-            entries.push((file, CheckWorld::Target(TEST_WORLD.to_string())));
+        if !entries.contains(&file) {
+            entries.push(file);
         }
     }
     Ok(entries)

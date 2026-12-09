@@ -263,20 +263,33 @@ fn reason(error: &reqwest::Error) -> String {
         .join(": ")
 }
 
+/// Whether a read may record a pin the lock does not hold yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recording {
+    /// A read finding no pin records the one it computes.
+    Open,
+    /// The build pinned all it reads before compiling, so a read finding no pin
+    /// names a file its walk missed.
+    Settled,
+}
+
 /// The first `extent` bytes of `url`, or all of it, held to `use_pin` or to
 /// what the `wado.lock` in `lock_dir` pins, the lock read through `run` and a
-/// pin it writes recorded there.
+/// pin it writes recorded there where `recording` allows.
 ///
 /// # Errors
 ///
 /// The fetch's failure, [`SourceError::IntegrityMismatch`] where the bytes
 /// hash to something other than their pin, and [`SourceError::Unpinned`] where
-/// nothing pins them and there is no lock to record in.
+/// nothing pins them and there is no lock to record in. Under
+/// [`Recording::Settled`], a file the lock does not pin is refused once read,
+/// so a fetch's own failure is the one reported.
 pub async fn load(
     url: &str,
     extent: Option<u64>,
     use_pin: Option<Integrity>,
     lock_dir: Option<&Path>,
+    recording: Recording,
     run: &RunCache,
 ) -> Result<Vec<u8>, SourceError> {
     let pin = Pins::of(url, use_pin, lock_dir, run)?.at(extent);
@@ -290,6 +303,14 @@ pub async fn load(
     let actual = Integrity::of(&bytes);
     match (pin, lock_dir) {
         (Some((pin, pinned_by)), _) => check_digest(url, actual, pin, pinned_by)?,
+        (None, Some(_)) if recording == Recording::Settled => {
+            return Err(SourceError::IoError {
+                path: url.to_string(),
+                message: "the build compiled before pinning it: its dependency walk missed \
+                          this file, which is a bug in wado"
+                    .to_string(),
+            });
+        }
         (None, Some(dir)) => hold_and_record(dir, url, extent, &bytes, actual, run).await?,
         (None, None) => {
             return Err(SourceError::Unpinned {

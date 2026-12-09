@@ -6,11 +6,18 @@ use std::collections::VecDeque;
 use crate::ast::{ImportAttributes, Item, Module, UseDecl};
 use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
+<<<<<<< HEAD
 use crate::kiln::inline::{
     ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
     disagreement, primary_from,
 };
 use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
+||||||| 6ab227c9fb8
+use crate::kiln::inline::{ExportedInput, InvocationIndex};
+=======
+use crate::kiln::inline::{ExportedInput, InvocationIndex};
+use crate::loader::{resolve_relative_file, wasm_asset_kind_from_attrs};
+>>>>>>> origin/main
 use crate::module_path::{
     canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
 };
@@ -21,6 +28,14 @@ use crate::name::packaged_module_name;
 use crate::parse;
 use crate::path::{is_absolute, is_cwd_relative, normalize, relative_path};
 use crate::remote::{Integrity, is_remote, next_in_pin_order, pin_of};
+
+/// Why the walk's `load` gave no text for a module.
+pub enum Unloaded {
+    /// The host reported the failed read itself.
+    Reported,
+    /// Why the text could not be had, for the walk to report.
+    Unread(String),
+}
 
 /// Every module the walk reached, keyed by the path it was reached through.
 pub struct Harvest {
@@ -35,6 +50,16 @@ pub struct Harvest {
     /// Each `use` of a reached module that names a package and may write an
     /// inline source for it.
     pub package_uses: Vec<PackageUse>,
+    /// Each read of a remote file a reached module makes besides a module, with
+    /// the pin the loader reads it under: a Wasm asset under the first pin any
+    /// `use` of it the loader reaches writes, and a remote module's include
+    /// under none. One file
+    /// read under two pins is two reads, since only a read with none records
+    /// the lock's.
+    pub remote_files: IndexSet<(String, Option<Integrity>)>,
+    /// Why each module an import reaches was not walked: its text could not be
+    /// had ([`Unloaded::Unread`]), or it does not parse.
+    pub unread: Vec<String>,
     /// Module path → the module the loader resolves it as.
     sources: IndexMap<String, ModuleSource>,
     interner: ModuleSourceInterner,
@@ -256,12 +281,16 @@ pub async fn harvest_module_graph<L>(
     load: L,
 ) -> Harvest
 where
-    L: AsyncFn(&str, Option<Integrity>) -> Option<String>,
+    L: AsyncFn(&str, Option<Integrity>) -> Result<String, Unloaded>,
 {
     let mut modules = IndexMap::<String, Module>::default();
     let mut identities = IndexMap::<String, String>::default();
     let mut packages = IndexMap::<String, Option<String>>::default();
     let mut package_uses = Vec::new();
+    let mut remote_files = IndexSet::<(String, Option<Integrity>)>::default();
+    let mut unread = Vec::new();
+    // Each remote asset → the first pin any `use` of it wrote.
+    let mut asset_pins = IndexMap::<String, Option<Integrity>>::default();
 
     let mut interner = ModuleSourceInterner::new();
     interner.set_dependencies(dependencies.clone());
@@ -278,13 +307,36 @@ where
     let mut pins = IndexMap::<String, Integrity>::default();
     let mut queue: VecDeque<(String, ModuleSource, Option<Module>)> =
         VecDeque::from([(entry_key.to_string(), entry.clone(), Some(entry_ast))]);
+    // Each source package the build depends on, at any depth, and each file one
+    // exports, is in the graph whether hand-written code imports it or only
+    // generated code does, which no walk reads. They are walked once what the
+    // entry imports is, and a module first reached from them gives only the
+    // remote files it reads: a clause in it is the build's only once an
+    // import reaches it. Placing a module in a package no manifest declares
+    // brings that package's dependencies in, so seeding repeats until it
+    // finds none new.
+    let mut seeded = IndexSet::<String>::default();
+    let mut seeding = false;
+    let mut seeded_only = IndexSet::<String>::default();
     let mut unpinned = VecDeque::new();
-    while let Some((key, source, ast)) = next_in_pin_order(
-        &mut queue,
-        &mut unpinned,
-        |(_, s, _)| matches!(s, ModuleSource::Remote { url, .. } if !pins.contains_key(url.as_str())),
-    ) {
-        if modules.contains_key(&key) || settled.contains(&key) {
+    loop {
+        let Some((key, source, ast)) = next_in_pin_order(
+            &mut queue,
+            &mut unpinned,
+            |(_, s, _)| matches!(s, ModuleSource::Remote { url, .. } if !pins.contains_key(url.as_str())),
+        ) else {
+            let seeds = unseeded(&mut interner, &mut seeded);
+            if seeds.is_empty() {
+                break;
+            }
+            seeding = true;
+            for child in seeds {
+                let child_key = key_of(entry_key, decl_file_of(&child));
+                queue.push_back((child_key, child, None));
+            }
+            continue;
+        };
+        if modules.contains_key(&key) || settled.contains(&key) || seeded_only.contains(&key) {
             continue;
         }
         let ast = if let Some(ast) = ast {
@@ -292,10 +344,20 @@ where
         } else {
             let identity = decl_file_of(&source);
             let pin = pins.get(identity).copied();
-            let Some(text) = load(identity, pin).await else {
-                continue;
+            let text = match load(identity, pin).await {
+                Ok(text) => text,
+                Err(Unloaded::Reported) => continue,
+                Err(Unloaded::Unread(reason)) => {
+                    if !seeding {
+                        unread.push(reason);
+                    }
+                    continue;
+                }
             };
             let Ok(parsed) = parse(&text).into_fail_fast() else {
+                if !seeding {
+                    unread.push(format!("'{identity}' does not parse"));
+                }
                 continue;
             };
             parsed.ast
@@ -303,7 +365,8 @@ where
 
         let site = PackageUseSite::of(&source, &interner);
         for use_decl in wado_source_imports(&ast) {
-            if let Some(site) = &site
+            if !seeding
+                && let Some(site) = &site
                 && may_name_inline_source(use_decl)
             {
                 package_uses.push(PackageUse {
@@ -354,26 +417,138 @@ where
                 // is not Wado source this walk reads.
                 _ => continue,
             };
-            // A relative path into another package's tree places the module there.
-            if !child.is_entry_package() {
-                let manifest = interner.dependency_manifest(&child);
-                packages.insert(child_key.clone(), manifest.map(|m| m.path.clone()));
-            }
-            identities.insert(child_key.clone(), decl_file_of(&child).to_string());
+            reach(
+                &child,
+                &child_key,
+                &interner,
+                &mut packages,
+                &mut identities,
+            );
             queue.push_back((child_key, child, None));
         }
-        sources.insert(key.clone(), source);
-        modules.insert(key, ast);
+        for (url, read) in remote_files_of(&source, &ast) {
+            match read {
+                // A module only a seed reaches is not the loader's, so its pin
+                // stands for no other `use`.
+                RemoteRead::Asset(pin) if seeding => {
+                    remote_files.insert((url, pin));
+                }
+                RemoteRead::Asset(pin) => {
+                    let shared = asset_pins.entry(url).or_insert(pin);
+                    if shared.is_none() {
+                        *shared = pin;
+                    }
+                }
+                RemoteRead::Include => {
+                    remote_files.insert((url, None));
+                }
+            }
+        }
+        if seeding {
+            seeded_only.insert(key);
+        } else {
+            sources.insert(key.clone(), source);
+            modules.insert(key, ast);
+        }
     }
 
+    remote_files.extend(asset_pins);
     Harvest {
         modules,
         identities,
         packages,
         package_uses,
+        remote_files,
+        unread,
         sources,
         interner,
     }
+}
+
+/// The entry module and the exported files of each source package `interner`
+/// knows of that `seeded` does not hold yet, which it then does.
+fn unseeded(
+    interner: &mut ModuleSourceInterner,
+    seeded: &mut IndexSet<String>,
+) -> Vec<ModuleSource> {
+    let dependencies = interner.dependencies();
+    let fresh: Vec<(String, Vec<String>)> = dependencies
+        .resolved
+        .values()
+        .chain(dependencies.packages.keys())
+        .filter(|lib| seeded.insert((*lib).clone()))
+        .map(|lib| {
+            let exports = dependencies
+                .packages
+                .get(lib)
+                .map(|own| own.exports.values().cloned().collect())
+                .unwrap_or_default();
+            (lib.clone(), exports)
+        })
+        .collect();
+    let mut seeds = Vec::new();
+    for (lib, exports) in fresh {
+        seeds.push(interner.dependency(&lib));
+        for path in exports {
+            seeds.push(interner.dependency_module(&lib, &path));
+        }
+    }
+    seeds
+}
+
+/// Record `child`, keyed `child_key`, as reached: under the identity the loader
+/// gives it, and in the package a relative path into another package's tree
+/// places it.
+fn reach(
+    child: &ModuleSource,
+    child_key: &str,
+    interner: &ModuleSourceInterner,
+    packages: &mut IndexMap<String, Option<String>>,
+    identities: &mut IndexMap<String, String>,
+) {
+    if !child.is_entry_package() {
+        let manifest = interner.dependency_manifest(child);
+        packages.insert(child_key.to_string(), manifest.map(|m| m.path.clone()));
+    }
+    identities.insert(child_key.to_string(), decl_file_of(child).to_string());
+}
+
+/// How a module reads a remote file besides a module.
+enum RemoteRead {
+    /// A Wasm asset, with the pin its `use` writes. The loader reads every
+    /// `use` of one asset under the first pin any of them writes.
+    Asset(Option<Integrity>),
+    /// An include, which only a remote module's names remotely, and which
+    /// only the lock pins.
+    Include,
+}
+
+/// The remote files `module`, reached as `source`, reads besides a module, as
+/// the loader resolves them.
+fn remote_files_of(source: &ModuleSource, module: &Module) -> Vec<(String, RemoteRead)> {
+    let assets = module.items.iter().filter_map(|item| {
+        let Item::Use(use_decl) = item else {
+            return None;
+        };
+        wasm_asset_kind_from_attrs(use_decl.attributes.as_ref()).map(|_| {
+            (
+                use_decl.source.as_str(),
+                RemoteRead::Asset(written_pin(use_decl)),
+            )
+        })
+    });
+    let includes = module
+        .include_paths()
+        .keys()
+        .map(|path| (path.as_str(), RemoteRead::Include));
+    assets
+        .chain(includes)
+        .filter_map(|(path, read)| {
+            // A path the loader refuses is its to report.
+            let url = resolve_relative_file(source, path, "").ok()?;
+            is_remote(&url).then_some((url, read))
+        })
+        .collect()
 }
 
 /// The key of the module the loader names `identity`, a path relative to the
@@ -494,7 +669,7 @@ mod tests {
         entry_identity: &str,
         entry_ast: Module,
         settled: &IndexSet<String>,
-        load: impl AsyncFn(&str, Option<Integrity>) -> Option<String>,
+        load: impl AsyncFn(&str, Option<Integrity>) -> Result<String, Unloaded>,
     ) -> Harvest {
         let dependencies = DependencyIndex::default();
         harvest_module_graph(
@@ -514,12 +689,13 @@ mod tests {
     /// walk that asks under keys the loader never uses.
     fn exact(
         sources: &'static [(&'static str, &'static str)],
-    ) -> impl AsyncFn(&str, Option<Integrity>) -> Option<String> {
+    ) -> impl AsyncFn(&str, Option<Integrity>) -> Result<String, Unloaded> {
         move |path: &str, _| {
             let hit = sources
                 .iter()
                 .find(|(p, _)| *p == path)
-                .map(|(_, s)| (*s).to_string());
+                .map(|(_, s)| (*s).to_string())
+                .ok_or_else(|| Unloaded::Unread(format!("no '{path}'")));
             async move { hit }
         }
     }
@@ -671,7 +847,7 @@ mod tests {
             "main.wado",
             ast_of("use { a } from \"./missing.wado\";\n"),
             &IndexSet::default(),
-            async |_, _| None,
+            async |_, _| Err(Unloaded::Reported),
         ));
 
         assert_eq!(harvest.modules.keys().collect::<Vec<_>>(), ["main.wado"]);
@@ -770,6 +946,7 @@ mod tests {
                     .iter()
                     .find(|(p, _)| p == path)
                     .map(|(_, s)| s.clone())
+                    .ok_or(Unloaded::Reported)
             },
         ));
 

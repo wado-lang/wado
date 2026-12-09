@@ -250,6 +250,12 @@ impl ModuleSourceInterner {
         self.dependencies = dependencies;
     }
 
+    /// The build's dependencies, with every package a placed module's package
+    /// reaches.
+    pub fn dependencies(&self) -> &DependencyIndex {
+        &self.dependencies
+    }
+
     /// Put the entry point and its local modules in `core:*`'s package, as a
     /// stdlib test is.
     pub fn join_core_package(&mut self) {
@@ -1410,6 +1416,12 @@ impl ModuleSource {
     #[must_use]
     pub fn is_core_worker(&self) -> bool {
         matches!(self, Self::Core { name } if name == "worker")
+    }
+
+    /// Check if this is the `core:message` module.
+    #[must_use]
+    pub fn is_core_message(&self) -> bool {
+        matches!(self, Self::Core { name } if name == "message")
     }
 
     /// Whether declarations here are compiler intrinsics rather than compiled

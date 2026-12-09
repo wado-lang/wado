@@ -4,6 +4,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -59,6 +60,14 @@ pub struct FilesystemCompilerHost {
     /// The resident set at each open span's start, innermost last, so a span's
     /// end line says how far it moved.
     span_rss: Mutex<Vec<Option<RssSample>>>,
+    /// Set once the build's walk and generators have pinned all it reads, so a
+    /// remote read after it records no pin of its own.
+    pins_settled: AtomicBool,
+    /// Why each remote read that failed did, and why each module a walk
+    /// reached was not walked, for a command that compiles nothing to report
+    /// what the compile would have. Shared with every host
+    /// rebased from this one, through which a generator compiles.
+    walk_failures: Arc<Mutex<Vec<String>>>,
 }
 
 /// The package at `root` as a host based at `base` reads it: its index spells
@@ -155,6 +164,8 @@ impl FilesystemCompilerHost {
             undeclared: Arc::default(),
             inline: Arc::default(),
             span_rss: Mutex::default(),
+            pins_settled: AtomicBool::new(false),
+            walk_failures: Arc::default(),
         }
     }
 
@@ -400,7 +411,29 @@ impl FilesystemCompilerHost {
             undeclared: Arc::clone(&self.undeclared),
             inline: Arc::clone(&self.inline),
             span_rss: Mutex::default(),
+            pins_settled: AtomicBool::new(false),
+            walk_failures: Arc::clone(&self.walk_failures),
         }
+    }
+
+    /// Why each remote read through this host, or one rebased from it, failed,
+    /// and why each module a walk reached was not walked, in the order they
+    /// were met.
+    pub fn walk_failures(&self) -> Vec<String> {
+        lock(&self.walk_failures).clone()
+    }
+
+    /// Record why each module a walk reached was not walked, for
+    /// [`Self::walk_failures`].
+    pub fn record_walk_failures(&self, reasons: &[String]) {
+        lock(&self.walk_failures).extend_from_slice(reasons);
+    }
+
+    /// Hold every remote read from now on to a pin the build already took: the
+    /// walk and the generators have run, and the compile adds nothing to the
+    /// graph they resolved.
+    pub fn settle_pins(&self) {
+        self.pins_settled.store(true, Ordering::Relaxed);
     }
 
     /// The cached AOT compile, under a span of its own so a slow Kiln build
@@ -550,16 +583,23 @@ impl CompilerHost for FilesystemCompilerHost {
             Some(_) => None,
             None => self.remote_lock_dir()?,
         };
+        let recording = if self.pins_settled.load(Ordering::Relaxed) {
+            remote::Recording::Settled
+        } else {
+            remote::Recording::Open
+        };
         let loaded = Box::pin(remote::load(
             url,
             extent,
             integrity,
             lock_dir.as_deref(),
+            recording,
             &self.run,
         ))
         .await;
-        if loaded.is_err() {
+        if let Err(error) = &loaded {
             self.run.observe_untracked();
+            lock(&self.walk_failures).push(error.to_string());
         }
         loaded
     }
@@ -727,5 +767,23 @@ mod tests {
                 .resolved
                 .contains_key("lib:marker")
         );
+    }
+
+    /// A generator compiles through a sibling host, and its failed read is the
+    /// build's as much as one the build's own host makes.
+    #[test]
+    fn a_sibling_s_failed_remote_read_is_reported_by_the_host_it_was_rebased_from() {
+        let tmp = tempfile::tempdir().unwrap();
+        let host = FilesystemCompilerHost::silent(tmp.path().join("a"));
+        let sibling = host.rebased(tmp.path().join("b"));
+
+        let loaded = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(sibling.load_remote("http://127.0.0.1:1/missing.wado", None, None));
+
+        assert!(loaded.is_err());
+        assert_eq!(host.walk_failures().len(), 1);
     }
 }

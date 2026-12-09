@@ -60,10 +60,40 @@ with the receiver: that is all two instances can do today, and all a receiver
 on another node could do later. `encode` and `decode` go through `core:cbor`,
 so any `Serialize` value is a message.
 
+A responder promises no order among the requests it has not answered yet. A
+responder that hands each request to whichever of several receivers is free
+could not keep one, and a program that needs one waits on an answer before
+sending the next request.
+
 Every request answers a `Result`, so a crash always reaches the caller. A
 worker runs only while it answers a request, so a trap ends one, and the host
 never restarts it: what a worker held before the trap is gone, and only the
 program knows what to send a new one first.
+
+### Typed requests
+
+An entry that takes and returns `Message` leaves every caller to encode and
+decode by hand, and its only way to fail is to trap, which ends the worker and
+everything it held. A typed entry, `fn(Req) -> Result<Resp, E>`, fixes both:
+an `Err` answers its request as a value and the worker keeps running.
+
+The wire stays the `Message` of the fixed WIT. The answer is a private variant
+of three cases, the value, the entry's error, and a malformed message, encoded
+with `core:cbor`. Only `core:message`
+knows this shape, so the interface stays one a standard could describe.
+
+`spawn_typed` takes a typed entry and returns a `TypedResponder<Req, Resp, E>`,
+so the types are named once, on the entry, and a requester and its worker
+cannot disagree on them. `spawn` keeps its name for the `Message` entry, which
+a program that sends `SharedBytes` still needs. The `respond` the compiler
+writes calls a typed entry through `core:message`'s `respond_typed`, which decodes the
+request and encodes the `Result`.
+
+A typed entry is found as a `Message` one is, by its type: the types it may
+have are the type arguments of the references to `spawn_typed`, a call or a
+function value. This runs before
+monomorphization, where the types of a call inside a generic function are not
+known yet.
 
 ### Shared buffers
 
@@ -122,7 +152,7 @@ The initializer of an entry's global is no more than the function's name, and
 an entry that starts a worker of its own reads that global. The rule that such
 an initializer runs nothing is what admits it.
 
-Three other shapes were set aside:
+Four other shapes were set aside:
 
 - One `export fn respond` per program, which every worker runs. A library
   that starts workers then takes the name from the program that uses it, and
@@ -137,6 +167,12 @@ Three other shapes were set aside:
   as Node's `worker_threads` does, adds no export, but each world's entry point
   differs (`wasi:http/service` has no `run`), and every program would begin by
   asking which instance it is.
+- An entry of any CM function type, exported as a function of its own and
+  called through the Canonical ABI instead of `core:cbor`. Each program would
+  then import and export an interface of its own, so no fixed WIT could
+  describe workers and only a host that links functions at run time could
+  offer them. `core:worker` and `core:message` aim at a standard interface, so
+  typed calls of this kind would be a separate module beside them.
 
 ### Results do not depend on the worker count
 
@@ -213,11 +249,17 @@ module assumes the receiver shares the sender's process.
    the copy and tests for both; then made from a file.
 6. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured
    against the benchmark.
+7. [x] Typed requests: `TypedResponder`, `Reply` and `Failure` in
+   `core:message`, and `spawn_typed` in `core:worker`, whose entry the
+   compiler answers through `respond_typed`.
 
 ## Known gaps
 
 - A generic function is no entry: `spawn` traps on an instance of one, as on a
   closure.
+- A typed entry whose types only references to `spawn_typed` inside a generic
+  function take is no entry, and starting it traps. A library generic over the
+  types of the entries it starts, such as a pool of workers, cannot start them.
 - A worker is linked every import its program is, with the program's grants,
   whatever its entry declares: the effect system alone keeps the entry to its
   effects.
@@ -233,6 +275,8 @@ module assumes the receiver shares the sender's process.
   initializers, and holds a GC heap and linear memories of its own.
 - A request cannot be cancelled once sent, and a worker takes one request at a
   time.
+- A typed request carries no `SharedBytes`, so a typed entry that needs one
+  takes the `Message` itself.
 - A `SharedBytes` is freed once every holder drops it. The host's limit on
   open memory files bounds how many a program holds at once, and a mapping
   covers whole pages.

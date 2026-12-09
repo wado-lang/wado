@@ -5,3 +5,10 @@ pub fn tripled(request: Message) -> Message {
     let n = decode::<i32>(&request).unwrap();
     return encode(&(n * 3)).unwrap();
 }
+
+pub fn halved(n: i32) -> Result<i32, String> {
+    if n % 2 != 0 {
+        return Err(`${n} is odd`);
+    }
+    return Ok(n / 2);
+}

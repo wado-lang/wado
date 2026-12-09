@@ -1,0 +1,12 @@
+// A `with { generator }` clause in generated code generates nothing yet, so the
+// file it names is not read as Wado, even one outside the output.
+
+use { hello } from "./sub/kiln/generated_imports/clause_outside_output.source"
+    with { generator: { module: "./sub/kiln/passthrough_generator.wado" } };
+
+test {
+    assert hello() == 1;
+}
+
+__DATA__
+{"compile_error": "kiln: no generated module", "compile_error_codes": ["KILN_NO_GENERATED_MODULE"]}

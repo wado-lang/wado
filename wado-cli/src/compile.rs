@@ -1082,6 +1082,7 @@ pub(crate) async fn walk_acquiring(
             .await
             .map_err(PipelineError::Acquisition)?;
         if !undeclared && !inline {
+            host.record_walk_failures(&harvested.unread);
             return Ok(harvested);
         }
         settled.clone_from(&unwalked);
@@ -1329,12 +1330,15 @@ pub(crate) async fn maybe_run_pipeline_for(
     settled: &mut Settled,
 ) -> Result<PipelineOutcome, PipelineError> {
     let run = KilnRun::entry(project, no_cache, host);
-    let Some(mut kiln) = prepare_kiln(entry_file, entry_identity, host, &run, settled).await?
-    else {
-        return Ok(PipelineOutcome::default());
+    let outcome = match prepare_kiln(entry_file, entry_identity, host, &run, settled).await? {
+        Some(mut kiln) => {
+            let mut outcome = kiln.run().await?;
+            kiln.remap_conflicts(&mut outcome.invocations, host)?;
+            outcome
+        }
+        None => PipelineOutcome::default(),
     };
-    let mut outcome = kiln.run().await?;
-    kiln.remap_conflicts(&mut outcome.invocations, host)?;
+    host.settle_pins();
     Ok(outcome)
 }
 
@@ -1629,7 +1633,10 @@ async fn collect_inline_invocations_for_entry_with_identities(
     let entry_key = relative_path(&absolute(manifest_root), &absolute(entry_file));
     // An unreadable entry harvests nothing; the compile that follows reports it.
     let Ok(entry_source) = Disk.read(entry_file) else {
-        return Harvested::default();
+        return Harvested {
+            unread: vec![format!("cannot read '{}'", entry_file.display())],
+            ..Harvested::default()
+        };
     };
     harvest_invocations(
         entry_file,
