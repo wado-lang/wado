@@ -1370,12 +1370,11 @@ fn a_path_generator_runs_as_each_consumer_s_lock_pins_it() {
     .success();
 }
 
-/// A path generator's own clause writes its output into the generator's
-/// package, under a name the consumer's lock is no part of. Two consumers
-/// pinning what that clause's generator depends on apart would write two
-/// outputs there, so the run stops rather than give either the other's.
+/// A path generator's own clause writes into each consumer's tree, never the
+/// generator's package, so two consumers pinning what that clause's generator
+/// depends on apart each get their own output.
 #[test]
-fn a_nested_git_generator_is_never_shared_across_consumer_locks() {
+fn a_path_generator_s_own_clause_writes_into_each_consumer() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let url = greet_repository(root, "hello from the first commit");
@@ -1386,11 +1385,8 @@ fn a_nested_git_generator_is_never_shared_across_consumer_locks() {
         "use { greeting as hello } from \"./schema.idl\" \
          with { generator: { module: \"lib:gen\", options: { verbose: false } } };",
     )
-    .failure()
-    .stdout(predicate::str::contains("not ok").not())
-    .stderr(predicate::str::contains(
-        "changed while the run was in progress",
-    ));
+    .success();
+    assert!(!root.join("mid/build/kiln").exists());
 }
 
 /// Test two packages, each on its own, whose locks pin `root`'s greet at
