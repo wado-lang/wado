@@ -16,7 +16,7 @@ use wado_compiler::ast::TodoMark;
 use wado_compiler::coverage::{CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_host::options::OptLevel;
-use wado_lsp::host::discovery::{Disk, absolute};
+use wado_lsp::host::discovery::{Disk, absolute, absolute_existing};
 use wado_path_pattern::PathPattern;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
@@ -670,9 +670,10 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
 fn pgo_profiles(runs: &[PackageRun]) -> Result<BTreeSet<PathBuf>, CliExit> {
     let mut files = BTreeSet::new();
     for path in runs.iter().flat_map(|run| &run.paths) {
-        let file = absolute(Path::new(path));
-        std::fs::metadata(&file).map_err(|e| CliExit::error(format!("reading {path}: {e}")))?;
-        files.insert(file);
+        files.insert(
+            absolute_existing(Path::new(path))
+                .map_err(|e| CliExit::error(format!("reading {path}: {e}")))?,
+        );
     }
     let roots: BTreeSet<PathBuf> = files
         .iter()

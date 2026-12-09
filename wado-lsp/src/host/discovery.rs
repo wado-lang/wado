@@ -124,6 +124,17 @@ pub fn absolute(path: &Path) -> PathBuf {
     normalize_path(&std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()))
 }
 
+/// [`absolute`] of `path`, where something is there to read.
+///
+/// # Errors
+///
+/// Nothing is at the folded path, or it cannot be read.
+pub fn absolute_existing(path: &Path) -> io::Result<PathBuf> {
+    let folded = absolute(path);
+    std::fs::metadata(&folded)?;
+    Ok(folded)
+}
+
 /// Fold `.` and `..` out of `path` without touching the filesystem. A `..` at
 /// the root, or leading a relative path, has nothing to pop and is kept.
 #[must_use]

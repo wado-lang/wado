@@ -5,7 +5,7 @@
 use std::future::{Future, ready};
 use std::path::PathBuf;
 
-use wado_lsp::host::discovery::absolute;
+use wado_lsp::host::discovery::absolute_existing;
 use wado_manifest::{
     DependencyProvider, GitTagInfo, Manifest, ProviderError, RegistryPackageInfo, Version,
 };
@@ -40,8 +40,8 @@ impl FilesystemProvider {
     }
 
     fn read_path_manifest(&self, path: &str) -> Result<(String, Manifest), ProviderError> {
-        let place = absolute(&self.root.join(path));
-        std::fs::metadata(&place).map_err(|e| git::io_err(&place, &e))?;
+        let full = self.root.join(path);
+        let place = absolute_existing(&full).map_err(|e| git::io_err(&full, &e))?;
         let toml_path = place.join("wado.toml");
         // A single-file path dep (or a dir without a wado.toml) has no transitive deps.
         let manifest = if toml_path.is_file() {

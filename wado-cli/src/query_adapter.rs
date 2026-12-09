@@ -8,7 +8,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use serde_json::json;
-use wado_lsp::host::discovery::{Disk, absolute};
+use wado_lsp::host::discovery::{Disk, absolute, absolute_existing};
 use wado_lsp::{
     DefinitionResult, DocumentHighlight, HighlightKind, HoverResult, Position, ReferenceLocation,
 };
@@ -139,8 +139,8 @@ fn position_from_one_based(line: u32, column: u32) -> Position {
 /// leave a file out. They match after the walk, so one glob reaches across
 /// the packages under `dir`.
 pub async fn run_scip(dir: &str, output: &str, excludes: &[String]) -> Result<(), CliExit> {
-    let root = absolute(Path::new(dir));
-    fs::metadata(&root).map_err(|e| CliExit::error(format!("reading '{dir}': {e}")))?;
+    let root = absolute_existing(Path::new(dir))
+        .map_err(|e| CliExit::error(format!("reading '{dir}': {e}")))?;
     let mut root_uri = wado_lsp::Uri::from_file_path(&root).as_str().to_string();
     // `/` already ends in the separator a child's URI follows the root with.
     if !root_uri.ends_with('/') {
@@ -806,11 +806,8 @@ pub async fn run_reach(
     json_output: bool,
 ) -> Result<(), CliExit> {
     let parsed = notation.map(parse_notation).transpose()?;
-    let dir = {
-        let folded = absolute(Path::new(dir));
-        fs::metadata(&folded).map_err(|e| CliExit::error(format!("{dir}: {e}")))?;
-        folded
-    };
+    let dir =
+        absolute_existing(Path::new(dir)).map_err(|e| CliExit::error(format!("{dir}: {e}")))?;
     let root = package_root(&dir, &Disk).unwrap_or_else(|| dir.clone());
     let env = query_env(&root.to_string_lossy()).await?;
     let from = from
