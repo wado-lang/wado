@@ -475,11 +475,12 @@ does not have.
 
 ### A call waits unless `async` starts it
 
-A call to an operation the Component Model can start without waiting waits for
-it and evaluates to its result. Written after the prefix `async`, the call
-starts the operation and evaluates to the operation in flight, which the
-program waits on later: alone, one after another, or through a
-`WaitableSet<K>`.
+A call of an operation declared `async fn` waits for it and evaluates to its
+result. Written after the prefix `async`, the call starts the operation and
+evaluates to the operation in flight, which the program waits on later: alone,
+one after another, or through a `WaitableSet<K>`. The prefix may be written
+only before a call of an operation declared `async fn`; before any other call,
+it is a compile error.
 
 ```text
 let doc = Client::send(req)?;        // sends, waits, and is the response
@@ -490,19 +491,27 @@ let first = a.wait();
 let second = b.wait();
 ```
 
-- `async` applies to a call of an `async func` import, a stream or future read
-  or write, and a cancel of a call or a copy: each operation the Component
-  Model offers in a synchronous and an asynchronous form. The prefix selects
-  the asynchronous form, and the plain call the synchronous one. Applied to any
-  other call, it is a compile error.
-- A call of a function the Component Model does not type `async` is among the
-  other calls. Lowering one asynchronously is allowed, but the callee cannot
-  block, so the call has returned before the caller resumes
-  (`CanonicalABI.md`, after `canon_lower`).
 - An operation is declared `async fn op(…) -> T`, and its handler is
   `fn op(…) -> T`, so the two agree on the result. The `async` in the
   declaration says the operation can be started, and the one at the call says
   it is.
+- The operations declared `async fn` are those the Component Model offers in a
+  synchronous and an asynchronous form: an `async func` import, a stream or
+  future read or write, and a cancel of a call or a copy. The prefix selects
+  the asynchronous form, and the plain call the synchronous one. The stream
+  and future copies and the cancels become `async fn` operations of their
+  resources, in place of today's `begin_read`, `begin_write`, `start_read` and
+  `start_write`.
+- An import the Component Model does not type `async` is declared `fn`, so it
+  takes no prefix. Lowering one asynchronously is allowed, but the callee
+  cannot block, so the call has returned before the caller resumes
+  (`CanonicalABI.md`, after `canon_lower`).
+- An operation a handler answers takes the prefix as any other does. The
+  handler resumes with its result, so the value in flight has already settled.
+- An `export async fn` is not an operation, and takes no prefix. Its `async`
+  selects the Component Model's async lift at the boundary, and its body runs
+  on after `task return`, so starting it from Wado without waiting needs a
+  thread of its own (Roadmap step 2).
 - Neither form changes what the call demands. The plain call performs what
   starting and finishing the operation perform; the prefixed call performs what
   starting it performs, and waiting on the value performs the rest, as
@@ -524,15 +533,18 @@ library call rather than a prefix.
 
 ## Roadmap
 
-1. `async` on Component Model operations. Done when every operation listed in
-   [A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)
-   takes the prefix, the plain call waits, and `async` on any other call is a
-   compile error.
+1. `async` on operations declared `async fn`. Done when every operation listed
+   in [A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)
+   is declared `async fn` and takes the prefix, the plain call waits, and
+   `async` on any other call is a compile error.
 2. `async` on any function, run on a cooperative thread of its own. The
    [Threads](#threads) section shows that the Component Model and wasmtime 51
    can run it. Done when a call of a Wado function takes the prefix, and the
    value in flight joins a `WaitableSet<K>` beside a Component Model operation.
-   It waits on the open questions about threads below.
+   An `export async fn` is then started as any other function, and `async fn`
+   no longer means two things: until then it marks an operation that can be
+   started, and an export lifted asynchronously. It waits on the open questions
+   about threads below.
 
 ## Open questions
 
