@@ -34,6 +34,20 @@ use { Deserialize, Serialize } from "core:serde";
 
 pub use { SpawnError, Worker } from "core:worker/worker.wado";
 
+impl Display for SpawnError {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
+            _::ResourceExhausted => f.write_str("the host can start no more workers"),
+            _::NoRespond => f.write_str("the component exports no `respond` for a worker to run"),
+            Other(Some(why)) => f.write_str(why),
+            Other(null) => f.write_str("the worker did not start"),
+        }
+    }
+}
+
+impl Error for SpawnError {
+}
+
 /// How many workers the host runs in parallel. The answer is fixed for the
 /// guest's lifetime.
 pub fn available_parallelism() -> i32 with Worker {
@@ -49,6 +63,7 @@ pub fn spawn<effect E>(entry: fn(Message) -> Message with E) -> Result<Responder
 /// Starts a worker, which answers each request sent to the responder with what
 /// `entry` returns for it. An `Err` answers that request alone, and the worker
 /// keeps running.
+#[compiler_item("worker_spawn_typed")]
 pub fn spawn_typed<Req: Serialize + Deserialize, Resp: Serialize + Deserialize, E: Serialize + Deserialize, effect X>(
     entry: fn(Req) -> Result<Resp, E> with X,
 ) -> Result<TypedResponder<Req, Resp, E>, SpawnError> with Worker {
@@ -62,7 +77,7 @@ pub fn spawn_typed<Req: Serialize + Deserialize, Resp: Serialize + Deserialize, 
 fn declared_entry_index<F>(entry: F) -> u32 {
     let Some(index) = entry_index(entry) else {
         panic(
-            "a worker's entry is a function the program declares, neither a closure nor a generic function's instance",
+            "no worker's entry is this function: an entry is one the program declares, neither a closure nor a generic function's instance, and a typed one needs a reference to `spawn_typed` outside a generic function",
         );
     };
     return index;
@@ -72,6 +87,7 @@ fn declared_entry_index<F>(entry: F) -> u32 {
 /// The compiler writes the body where the program takes one; this body is what
 /// a program taking none answers.
 #[coverage(off)]
+#[compiler_item("worker_entry_index")]
 fn entry_index<F>(entry: F) -> Option<u32> {
     // A program that starts a worker keeps `respond`, which nothing it writes
     // calls.
@@ -82,6 +98,7 @@ fn entry_index<F>(entry: F) -> Option<u32> {
 /// What the entry at `index` answers `request` with. The compiler writes the
 /// body, and exports it as `core:worker/respond`.
 #[coverage(off)]
+#[compiler_item("worker_respond")]
 fn respond(index: u32, request: Message) -> Message {
     unreachable();
 }

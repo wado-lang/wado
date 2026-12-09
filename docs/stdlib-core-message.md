@@ -163,6 +163,10 @@ Why the request had no answer at all.
 One side could not encode the value it sent, or decode the one it
 received.
 
+#### `impl Display for Failure<E>`
+
+##### `fn fmt(&self, f: &mut Formatter)`
+
 ### `pub variant RequestError`
 
 Why a request has no answer.

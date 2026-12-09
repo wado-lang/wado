@@ -77,8 +77,9 @@ decode by hand, and its only way to fail is to trap, which ends the worker and
 everything it held. A typed entry, `fn(Req) -> Result<Resp, E>`, fixes both:
 an `Err` answers its request as a value and the worker keeps running.
 
-The wire stays the `Message` of the fixed WIT: the answer is a `Result` with a
-case for a malformed request, encoded with `core:cbor`. Only `core:message`
+The wire stays the `Message` of the fixed WIT. The answer is a private variant
+of three cases, the value, the entry's error, and a malformed message, encoded
+with `core:cbor`. Only `core:message`
 knows this shape, so the interface stays one a standard could describe.
 
 `spawn_typed` takes a typed entry and returns a `TypedResponder<Req, Resp, E>`,
@@ -89,7 +90,8 @@ writes calls a typed entry through `core:message`'s `respond_typed`, which decod
 request and encodes the `Result`.
 
 A typed entry is found as a `Message` one is, by its type: the types it may
-have are the ones `spawn_typed` calls take their entries at. This runs before
+have are the type arguments of the references to `spawn_typed`, a call or a
+function value. This runs before
 monomorphization, where the types of a call inside a generic function are not
 known yet.
 
@@ -255,8 +257,8 @@ module assumes the receiver shares the sender's process.
 
 - A generic function is no entry: `spawn` traps on an instance of one, as on a
   closure.
-- A typed entry whose type only a `spawn_typed` call inside a generic function
-  takes it at is no entry, and that call traps. A library generic over the
+- A typed entry whose types only references to `spawn_typed` inside a generic
+  function take is no entry, and starting it traps. A library generic over the
   types of the entries it starts, such as a pool of workers, cannot start them.
 - A worker is linked every import its program is, with the program's grants,
   whatever its entry declares: the effect system alone keeps the entry to its

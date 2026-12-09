@@ -70,6 +70,7 @@ variant Outcome<Resp, E> {
 /// Answers `request` with what `entry` returns for the value it holds, for
 /// a [`TypedResponder`] to read. A request that holds no `Req` answers
 /// [`Failure::Malformed`] rather than trapping.
+#[compiler_item("message_respond_typed")]
 internal fn respond_typed<Req: Deserialize, Resp: Serialize, E: Serialize, effect X>(
     request: Message,
     entry: fn(Req) -> Result<Resp, E> with X,
@@ -96,6 +97,31 @@ pub variant Failure<E> {
     /// One side could not encode the value it sent, or decode the one it
     /// received.
     Malformed(String),
+}
+
+impl<E: Display> Display for Failure<E> {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
+            Failed(error) => error.fmt(f),
+            Request(why) => why.fmt(f),
+            Malformed(why) => f.write_str(`a malformed message: ${why}`),
+        }
+    }
+}
+
+impl<E: Display> Error for Failure<E> {
+}
+
+impl Display for RequestError {
+    fn fmt(&self, f: &mut Formatter) {
+        match self {
+            Trapped(why) => f.write_str(`the receiver trapped: ${why}`),
+            _::Closed => f.write_str("the receiver had already ended"),
+        }
+    }
+}
+
+impl Error for RequestError {
 }
 
 /// A responder whose requests hold a `Req`, and whose receiver answers each

@@ -1,5 +1,5 @@
-use { available_parallelism, spawn, spawn_typed, Worker } from "core:worker";
-use { Failure, Message, RequestError, SharedBytes, decode, encode } from "core:message";
+use { available_parallelism, spawn, spawn_typed, SpawnError, Worker } from "core:worker";
+use { Failure, Message, RequestError, SharedBytes, TypedResponder, decode, encode } from "core:message";
 use { Deserialize, DeserializeError, Deserializer, Serialize, SerializeError, Serializer } from "core:serde";
 use { InsecureSeed } from "wasi:random";
 
@@ -173,6 +173,21 @@ test "each worker has an insecure seed of its own" {
     assert first != InsecureSeed::get_insecure_seed().0;
 }
 
+test "each error of a request renders its reason" {
+    assert `${RequestError::Trapped("wasm trap: unreachable")}` == "the receiver trapped: wasm trap: unreachable";
+    assert `${RequestError::Closed}` == "the receiver had already ended";
+    assert `${Failure::<String>::Failed("odd")}` == "odd";
+    assert `${Failure::<String>::Request(RequestError::Closed)}` == "the receiver had already ended";
+    assert `${Failure::<String>::Malformed("bad")}` == "a malformed message: bad";
+}
+
+test "each error of a spawn renders its reason" {
+    assert `${SpawnError::ResourceExhausted}` == "the host can start no more workers";
+    assert `${SpawnError::NoRespond}` == "the component exports no `respond` for a worker to run";
+    assert `${SpawnError::Other(Option::Some("busy"))}` == "busy";
+    assert `${SpawnError::Other(null)}` == "the worker did not start";
+}
+
 test "the host runs at least one worker" {
     assert available_parallelism() >= 1;
 }
@@ -196,6 +211,18 @@ test "a typed entry passed on as a value is the same entry" {
 
 fn spawned_generically<Req: Serialize + Deserialize>(entry: fn(Req) -> Result<i32, String>) with Worker {
     let _ = spawn_typed(entry);
+}
+
+/// An entry that only a reference to `spawn_typed` starts, of a type no other
+/// entry has.
+fn echoed(n: u8) -> Result<u8, String> {
+    return Ok(n);
+}
+
+test "a typed entry started through a reference to spawn_typed is an entry" {
+    let start: fn(fn(u8) -> Result<u8, String>) -> Result<TypedResponder<u8, u8, String>, SpawnError> with Worker = spawn_typed;
+    let worker = start(echoed).unwrap();
+    assert worker.request(&7).wait() matches { Ok(7) };
 }
 
 #[expect_trap]
