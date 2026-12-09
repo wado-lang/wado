@@ -774,8 +774,9 @@ is held to the entries the URL already has, since a probe's extent is decided by
 the bytes inside it: content that moved it has changed. Entries are sorted by
 `url`, then by `extent`. `wado update` online drops them and walks every entry
 of every member as a build would before it compiles, each declared world's and
-each file `wado test` runs, so it records what those builds would read. It
-compiles nothing, so an error in the source is the next build's to report. That
+each file `wado test` runs, so it records what those builds would read, and
+fails where it cannot read one. It compiles nothing, so an error in the source
+is the next build's to report. That
 is how a package accepts new
 content at a URL. Offline it keeps them, as
 [Locked and Offline Runs](#locked-and-offline-runs) says.
