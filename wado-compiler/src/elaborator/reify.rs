@@ -2741,8 +2741,8 @@ impl<'a> Reify<'a> {
     /// `sem.types.method_dispatch` for method calls,
     /// `sem.types.desugars` for desugar expansions, and
     /// `sem.types.generic_instantiations` for generic call /
-    /// struct-literal / variant-ctor type args. A place the body moves is
-    /// marked `Move`, for drop elaboration to take.
+    /// struct-literal / variant-ctor type args. The places the body moves are
+    /// marked once the whole body is reified (`tir_ownership::mark_body`).
     pub(super) fn reify_expr(
         &mut self,
         expr: &ast::Expr,
@@ -3268,9 +3268,7 @@ impl<'a> Reify<'a> {
                 .reify_assert_capture_ctx
                 .as_mut()
                 .expect("reify_assert_capture_ctx survives recursive reify");
-            // The failure branch reads the place, which the condition may
-            // have moved out of.
-            cap_ctx.slots[slot_idx].place_expr = Some(resolved.unmoved().clone());
+            cap_ctx.slots[slot_idx].place_expr = Some(resolved.clone());
             if !conditional {
                 cap_ctx.slots[slot_idx].emitted = true;
                 cap_ctx.slots[slot_idx].type_id = Some(type_id);
@@ -7246,7 +7244,7 @@ impl<'a> Reify<'a> {
             span,
         ));
 
-        cast(TirExpr::new(
+        let folded = TirExpr::new(
             TirExprKind::LabeledBlock {
                 label,
                 block: TirBlock::new(stmts, span),
@@ -7254,7 +7252,9 @@ impl<'a> Reify<'a> {
             },
             output_type,
             span,
-        ))
+        );
+        folded.mark(|marks| marks.folded_literal = true);
+        cast(folded)
     }
 
     /// Reify one literal element, converting it into its slot's type through

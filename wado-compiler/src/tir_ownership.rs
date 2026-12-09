@@ -75,6 +75,16 @@ fn is_place(expr: &TirExpr) -> bool {
     }
 }
 
+/// The mode a field read in `mode` reads its base in: taking an affine field
+/// takes the aggregate holding it, and reading any other field copies it out.
+fn field_base_mode(affine_field: bool, mode: Mode) -> Mode {
+    if mode == Mode::Consume && affine_field {
+        Mode::Consume
+    } else {
+        Mode::Borrow
+    }
+}
+
 fn binds_operand(stmt: &TirStmt) -> bool {
     matches!(
         &stmt.kind,
@@ -202,6 +212,24 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
         self.expr(value, mode);
     }
 
+    /// Record what reading `place` in `mode` asks of the local at its root, a
+    /// field read asking of its base as [`Self::expr`] walks one.
+    fn demand(&mut self, place: &TirExpr, mode: Mode) {
+        match &place.kind {
+            TirExprKind::Local { index, .. } => {
+                let demand = self.demands.entry(*index).or_default();
+                demand.mode = Some(match (demand.mode, mode) {
+                    (Some(Mode::Consume), _) | (_, Mode::Consume) => Mode::Consume,
+                    _ => Mode::Borrow,
+                });
+            }
+            TirExprKind::FieldAccess { expr: base, .. } => {
+                self.demand(base, field_base_mode(self.affine(place), mode));
+            }
+            _ => {}
+        }
+    }
+
     fn labeled(&mut self, label: &str, block: &mut TirBlock, mode: Mode) {
         self.labels.push((label.to_string(), mode));
         self.valued_block(block, mode);
@@ -293,6 +321,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
         // A borrow reify left out of the tree is still a borrow's operand.
         let place = place || expr.marks().via_reference;
         let names_place = is_place(expr);
+        let folded_literal = expr.marks().folded_literal;
         match &mut expr.kind {
             TirExprKind::Unary {
                 op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
@@ -344,6 +373,28 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                     self.extend(value, place);
                 }
             }
+            TirExprKind::LabeledBlock { block, .. } if folded_literal => {
+                for stmt in &mut block.stmts {
+                    match &mut stmt.kind {
+                        TirStmtKind::Let {
+                            value: Some(member),
+                            ..
+                        } => self.extend(member, false),
+                        TirStmtKind::Expr(TirExpr {
+                            kind: TirExprKind::Call { args, .. },
+                            ..
+                        }) => {
+                            for member in args.split_mut().1 {
+                                self.extend(&mut member.expr, false);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if place {
+                    expr.mark(|marks| marks.extended = true);
+                }
+            }
             TirExprKind::Local { index, .. } => {
                 let demand = self.demands.entry(*index).or_default();
                 demand.extended = Some(demand.extended.unwrap_or(false) || place);
@@ -362,22 +413,16 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
         let mode = if marks.via_reference {
             // What a reference refers to is borrowed through it.
             Mode::Borrow
+        } else if self.facts.mut_ref(expr.type_id) && self.through_shared(expr) {
+            // A `&mut` behind a `&` reads as a `&`, which nothing takes.
+            Mode::Borrow
         } else if marks.taken {
             Mode::Consume
-        } else if self.facts.mut_ref(expr.type_id) && self.through_shared(expr) {
-            // A `&mut` behind a `&` reads as a `&`.
-            Mode::Borrow
         } else {
             mode
         };
         if is_place(expr) {
-            if let TirExprKind::Local { index, .. } = expr.kind {
-                let demand = self.demands.entry(index).or_default();
-                demand.mode = Some(match (demand.mode, mode) {
-                    (Some(Mode::Consume), _) | (_, Mode::Consume) => Mode::Consume,
-                    _ => Mode::Borrow,
-                });
-            }
+            self.demand(expr, mode);
             if mode == Mode::Consume && self.affine(expr) {
                 wrap_moved(expr);
             }
@@ -446,15 +491,8 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                     self.expr(arg, mode);
                 }
             }
-            // Taking an affine field takes the aggregate holding it, and
-            // reading any other field copies it out.
             TirExprKind::FieldAccess { expr: base, .. } => {
-                let mode = if mode == Mode::Consume && affine {
-                    Mode::Consume
-                } else {
-                    Mode::Borrow
-                };
-                self.expr(base, mode);
+                self.expr(base, field_base_mode(affine, mode));
             }
             TirExprKind::Index { expr: base, index } => {
                 self.expr(base, Mode::Borrow);
@@ -547,4 +585,104 @@ fn wrap_moved(expr: &mut TirExpr) {
         TirExpr::new(TirExprKind::Unit, expr.type_id, expr.span),
     );
     *expr = read.moved();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OwnershipFacts, mark_body};
+    use crate::tir::{LetStorage, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TypeId};
+    use crate::token::Span;
+
+    const INT: TypeId = TypeId(1);
+    /// `affine struct Holder { r: &mut Int, n: i32 }`
+    const HOLDER: TypeId = TypeId(2);
+    const MUT_INT: TypeId = TypeId(3);
+    const SHARED_HOLDER: TypeId = TypeId(4);
+
+    struct Facts;
+
+    impl OwnershipFacts for Facts {
+        fn affine(&self, ty: TypeId) -> bool {
+            ty == HOLDER || ty == MUT_INT
+        }
+        fn mut_ref(&self, ty: TypeId) -> bool {
+            ty == MUT_INT
+        }
+        fn shared_ref(&self, ty: TypeId) -> bool {
+            ty == SHARED_HOLDER
+        }
+        fn template(&self, _: TypeId) -> bool {
+            false
+        }
+    }
+
+    fn local(index: u32, type_id: TypeId) -> TirExpr {
+        let name = format!("l{index}");
+        TirExpr::new(TirExprKind::Local { index, name }, type_id, Span::default())
+    }
+
+    fn field(base: TirExpr, field_index: u32, type_id: TypeId) -> TirExpr {
+        let field_name = field_index.to_string();
+        let kind = TirExprKind::FieldAccess {
+            expr: Box::new(base),
+            field_index,
+            field_name,
+        };
+        TirExpr::new(kind, type_id, Span::default())
+    }
+
+    fn bind(local_index: u32, value: TirExpr) -> TirStmt {
+        let type_id = value.type_id;
+        let kind = TirStmtKind::Let {
+            name: format!("l{local_index}"),
+            local_index,
+            value: Some(value),
+            is_mut: false,
+            type_id,
+            storage: LetStorage::Planned,
+        };
+        TirStmt::new(kind, Span::default())
+    }
+
+    fn marked(stmts: Vec<TirStmt>) -> TirBlock {
+        let mut body = TirBlock::new(stmts, Span::default());
+        mark_body(&mut body, &Facts);
+        body
+    }
+
+    fn bound_value(body: &TirBlock, at: usize) -> &TirExpr {
+        let TirStmtKind::Let {
+            value: Some(value), ..
+        } = &body.stmts[at].kind
+        else {
+            panic!("statement {at} is a `let` with a value");
+        };
+        value
+    }
+
+    fn is_move(expr: &TirExpr) -> bool {
+        matches!(expr.kind, TirExprKind::Move { .. })
+    }
+
+    /// `let y = h.r;` with `h: &Holder` copies the `&mut` out as a `&`.
+    #[test]
+    fn taken_mut_ref_behind_shared_ref_is_borrowed() {
+        let read = field(local(0, SHARED_HOLDER), 0, MUT_INT);
+        read.mark(|marks| marks.taken = true);
+        let body = marked(vec![bind(1, read)]);
+        assert!(!is_move(bound_value(&body, 0)));
+    }
+
+    /// `let $op = h; let n = $op.n;` reads a copy out of the operand's
+    /// binding, which borrows the operand.
+    #[test]
+    fn field_read_of_operand_binding_borrows_operand() {
+        let operand = local(0, HOLDER);
+        operand.mark(|marks| marks.operand = true);
+        let body = marked(vec![
+            bind(1, operand),
+            bind(2, field(local(1, HOLDER), 1, INT)),
+        ]);
+        assert!(!is_move(bound_value(&body, 0)));
+    }
 }

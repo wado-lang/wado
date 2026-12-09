@@ -996,6 +996,7 @@ impl MarkCell {
     const TAKEN: u16 = 64;
     const VIA_REFERENCE: u16 = 128;
     const ELEMENT: u16 = 256;
+    const FOLDED_LITERAL: u16 = 512;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1008,6 +1009,7 @@ impl MarkCell {
             taken: bits & Self::TAKEN != 0,
             via_reference: bits & Self::VIA_REFERENCE != 0,
             element: bits & Self::ELEMENT != 0,
+            folded_literal: bits & Self::FOLDED_LITERAL != 0,
         }
     }
 
@@ -1022,6 +1024,7 @@ impl MarkCell {
             (marks.taken, Self::TAKEN),
             (marks.via_reference, Self::VIA_REFERENCE),
             (marks.element, Self::ELEMENT),
+            (marks.folded_literal, Self::FOLDED_LITERAL),
         ]
         .into_iter()
         .filter(|(set, _)| *set)
@@ -1087,8 +1090,9 @@ pub struct ExprMarks {
     pub kept: bool,
     /// A value taken whatever position it stands in, a `&mut` moved rather
     /// than reborrowed: the initializer of a `let` binding one name with no
-    /// type stated, a tuple `for`'s element, and a read of a binding reify
-    /// made that hands its value on.
+    /// type stated, a tuple `for`'s element, a `for`'s iterable the loop takes
+    /// though its receiver may lend it, and a read of a binding reify made
+    /// that hands its value on.
     pub taken: bool,
     /// A borrow the source wrote, reified without its `&` or `&mut`: `x` of
     /// `(&mut x).f()` for a by-value `self`, or `r` of `&mut *r`. Reading it
@@ -1097,6 +1101,9 @@ pub struct ExprMarks {
     /// An element a subscript reads, which its container keeps: a place in
     /// what it reads, never a temporary.
     pub element: bool,
+    /// A labeled block reify folds a literal with a spread into, member by
+    /// member: its `let` and its calls' arguments hold the literal's members.
+    pub folded_literal: bool,
 }
 
 impl TirExpr {
