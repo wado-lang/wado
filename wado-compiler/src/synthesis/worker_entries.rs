@@ -117,10 +117,9 @@ impl WorkerItems {
             spawn_typed: item_function(worker, CompilerItem::WorkerSpawnTyped)
                 .and_then(|f| f.borrow().template_id()?.def()),
             respond_typed: message.and_then(|message| {
-                let func = item_function(message, CompilerItem::MessageRespondTyped)?;
-                let func =
-                    FunctionRef::from_resolved(&func.borrow(), message.module_source.clone());
-                Some(func)
+                item_function(message, CompilerItem::MessageRespondTyped).map(|func| {
+                    FunctionRef::from_resolved(&func.borrow(), message.module_source.clone())
+                })
             }),
         })
     }
