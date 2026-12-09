@@ -484,6 +484,15 @@ The plain form is the default because most calls are waited on at once:
 ([Waiting on calls](#waiting-on-calls)). The prefix marks the few places where
 something happens between starting and waiting.
 
+The two forms cost the same where the host makes the read wait. `read_stdin`
+over 256 MiB, read 4096 bytes at a time, blocked on every one of its 65537
+reads. Started asynchronously and awaited through a set of its own each time
+(`cm_await_copy`: five more built-ins per read), it ran as fast as with the
+read lowered synchronously, within the noise between runs. What the time
+follows is the number of reads that block: reading 65536 bytes at a time ran
+3.3 times as fast, and asking for 1 MiB changed nothing more, since wasmtime 51
+hands a copy from stdin at most 65536 bytes.
+
 Swift's `async let` is the nearest form: it starts a call at once, and the
 program waits for it later. Zig's `io.async`, Kotlin's `async` and Java's
 `StructuredTaskScope.fork` start work and hand back a value to wait on, as a
