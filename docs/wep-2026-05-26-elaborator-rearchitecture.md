@@ -1083,18 +1083,16 @@ The steps, in order:
   dereference, a borrow) and the order each sugar evaluates its operands in.
   It is the first to read a trait's copy, which declares only the method's own
   type parameters, not the trait's or its `Self`, and shares its `DefId` with
-  each impl's replay. The step settles both before the check reads it.
-
-  The guarantee: what a body moves, and which temporaries a `let` keeps, is
+  each impl's replay. The step settles both before the check reads it. The
+  guarantee: what a body moves, and which temporaries a `let` keeps, is
   decided once, over the TIR reify emits, and drop elaboration, the move check
   and `assert` read those marks and decide nothing of their own. It rests on
   these:
-
   - A place is a local, a closure's capture, a global, or a field path into
     one, a tuple's constant subscript being its field. Nothing else is: a
-    dereference
-    and an element read storage another owner keeps, a cast and a spread move
-    where their result moves, and a call's result or a literal is a temporary.
+    dereference and an element read storage another owner keeps, a cast and a
+    spread move where their result moves, and a call's result or a literal is
+    a temporary.
   - A position takes its operand where the value lands in an owner: a `let`,
     a by-value argument or receiver, a literal's field or element, a spread
     base, a `return`, a `?`'s operand, a scrutinee, a `for`'s iterable, and a
