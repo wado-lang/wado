@@ -79,10 +79,24 @@ the event clears it, so each is reported once. An event is `SUBTASK`,
 #### Threads
 
 The `thread.*` built-ins (`thread.new-indirect`, `thread.suspend` and the rest)
-let a component run several threads of its own. wasmparser gates them behind
-`cm_threading`, which `wado-host/src/engine.rs` leaves off. A Wado program
-therefore runs one thread per export call. The only concurrency it has is
-calls and copies it starts and has not yet waited for.
+let a component run several cooperative threads of its own. wasmparser gates
+them behind `cm_threading`, which `wado-host/src/engine.rs` leaves off for no
+recorded reason. A Wado program therefore runs one thread per export call, and
+the only concurrency it has is calls and copies it starts and has not yet
+waited for.
+
+wasmtime 51 implements the cooperative family: `thread.index`,
+`thread.new-indirect`, `thread.suspend`, `thread.yield`,
+`thread.resume-later` and the `-then-resume` and `-then-promote` pairs are
+translated (`crates/environ/src/component/translate.rs`), run
+(`crates/wasmtime/src/runtime/component/concurrent.rs`), and tested under
+`component_model_threading = true` (`tests/misc_testsuite/component-model/async/threading-and-yields.wast`,
+`thread-wait-resume.wast`). Its documentation calls the support "_very_
+incomplete". The parallel family, `thread.spawn-ref`, `thread.spawn-indirect`
+and `thread.available-parallelism`, is refused as an "unsupported intrinsic".
+`thread.new-indirect` hands the new thread one `i32` and takes its function
+from a `funcref` table, so a GC language passes anything more through a table
+of its own.
 
 #### What Wado enables
 
@@ -180,9 +194,9 @@ hides or lacks it:
 | `thread.yield`                                                             | Not declared                                                                                                                                         |
 | `task.cancel`, answering a caller's cancel                                 | Not declared. A stackful export never receives `TASK_CANCELLED` yet: the specification delivers it only to the callback ABI, which Wado does not use |
 
-Two more the specification has are out of reach today: the `thread.*` family,
-gated behind `cm_threading`, which Wado leaves off, and
-`{stream,future}.forward`, which wasmtime 51 refuses.
+The cooperative `thread.*` family is one switch away: wasmtime 51 runs it once
+`cm_threading` is on. `{stream,future}.forward` and the parallel `thread.spawn-*`
+family are out of reach, since wasmtime 51 refuses them.
 
 ### What programs do with it
 
