@@ -37,6 +37,10 @@ pub struct Harvest {
     /// One file read under two pins is two reads, since only a read with none
     /// records the lock's.
     pub remote_files: IndexSet<(String, Option<Integrity>)>,
+    /// Why each module an import reaches was not walked: a local file that
+    /// could not be read, or any module that does not parse. A remote file
+    /// that could not be read is the host's to report.
+    pub unread: Vec<String>,
     /// Module path → the module the loader resolves it as.
     sources: IndexMap<String, ModuleSource>,
     interner: ModuleSourceInterner,
@@ -179,6 +183,7 @@ where
     let mut packages = IndexMap::<String, Option<String>>::default();
     let mut package_uses = Vec::new();
     let mut remote_files = IndexSet::<(String, Option<Integrity>)>::default();
+    let mut unread = Vec::new();
 
     let mut interner = ModuleSourceInterner::new();
     interner.set_dependencies(dependencies.clone());
@@ -233,9 +238,15 @@ where
             let identity = decl_file_of(&source);
             let pin = pins.get(identity).copied();
             let Some(text) = load(identity, pin).await else {
+                if !seeding && !is_remote(identity) {
+                    unread.push(format!("cannot read '{identity}'"));
+                }
                 continue;
             };
             let Ok(parsed) = parse(&text).into_fail_fast() else {
+                if !seeding {
+                    unread.push(format!("'{identity}' does not parse"));
+                }
                 continue;
             };
             parsed.ast
@@ -319,6 +330,7 @@ where
         packages,
         package_uses,
         remote_files,
+        unread,
         sources,
         interner,
     }

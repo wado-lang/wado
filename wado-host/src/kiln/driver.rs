@@ -1013,6 +1013,9 @@ pub struct Harvested {
     /// is relative to.
     pub entry_dir: PathBuf,
     pub diagnostics: Vec<Diagnostic>,
+    /// Why each module the walk reached was not walked
+    /// ([`wado_compiler::kiln::Harvest::unread`]), the entry included.
+    pub unread: Vec<String>,
 }
 
 impl Harvested {
@@ -1053,7 +1056,10 @@ pub async fn harvest_invocations(
     // An entry whose parse recovered from an error harvests nothing; the
     // compile that follows reports it.
     let Ok(entry) = wado_compiler::parse(entry_source).into_fail_fast() else {
-        return Harvested::default();
+        return Harvested {
+            unread: vec![format!("'{}' does not parse", entry_file.display())],
+            ..Harvested::default()
+        };
     };
     // A loader identity is anchored on the entry's directory, so that is what
     // an import joins onto.
@@ -1119,6 +1125,7 @@ pub async fn harvest_invocations(
         package_uses: harvest.package_uses,
         entry_dir,
         diagnostics,
+        unread: harvest.unread,
     }
 }
 

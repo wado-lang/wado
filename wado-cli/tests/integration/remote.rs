@@ -573,6 +573,33 @@ fn a_file_read_as_a_pinned_asset_and_as_an_include_is_pinned_for_the_include() {
         .stdout(format!("7{}\n", SEVEN.len()));
 }
 
+/// A walk that cannot read or parse a module it reaches is not the whole graph,
+/// so `wado update` fails rather than write a lock without that module's pins.
+#[test]
+fn an_update_fails_where_its_walk_cannot_read_a_module() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    for (main, expected) in [
+        ("use { gone } from \"./gone.wado\";\n", "gone.wado"),
+        ("use { broken } from \"./broken.wado\";\n", "broken.wado"),
+    ] {
+        let project = tempfile::tempdir().unwrap();
+        write_package(
+            project.path(),
+            &format!(
+                "use {{ exclaim }} from \"{}\";\n{main}\nexport fn run() {{}}\n",
+                server.url("util.wado")
+            ),
+        );
+        std::fs::write(project.path().join("src/broken.wado"), "pub fn broken( {\n").unwrap();
+        wado(project.path(), tempfile::tempdir().unwrap().path())
+            .arg("update")
+            .assert()
+            .failure()
+            .stderr(predicates::str::contains(expected));
+    }
+}
+
 /// `wado update` resolves the graph and compiles nothing, so a type error is
 /// the next build's to report, and what the walk reaches is pinned all the same.
 #[test]

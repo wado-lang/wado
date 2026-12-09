@@ -63,10 +63,11 @@ pub struct FilesystemCompilerHost {
     /// Set once the build's walk and generators have pinned all it reads, so a
     /// remote read after it records no pin of its own.
     pins_settled: AtomicBool,
-    /// Why each remote read that failed did, for a command that compiles
-    /// nothing to report what the compile would have. Shared with every host
+    /// Why each remote read that failed did, and why each module a walk
+    /// reached was not walked, for a command that compiles nothing to report
+    /// what the compile would have. Shared with every host
     /// rebased from this one, through which a generator compiles.
-    remote_failures: Arc<Mutex<Vec<String>>>,
+    walk_failures: Arc<Mutex<Vec<String>>>,
 }
 
 /// The package at `root` as a host based at `base` reads it: its index spells
@@ -164,7 +165,7 @@ impl FilesystemCompilerHost {
             inline: Arc::default(),
             span_rss: Mutex::default(),
             pins_settled: AtomicBool::new(false),
-            remote_failures: Arc::default(),
+            walk_failures: Arc::default(),
         }
     }
 
@@ -411,14 +412,21 @@ impl FilesystemCompilerHost {
             inline: Arc::clone(&self.inline),
             span_rss: Mutex::default(),
             pins_settled: AtomicBool::new(false),
-            remote_failures: Arc::clone(&self.remote_failures),
+            walk_failures: Arc::clone(&self.walk_failures),
         }
     }
 
     /// Why each remote read through this host, or one rebased from it, failed,
-    /// in the order they did.
-    pub fn remote_failures(&self) -> Vec<String> {
-        lock(&self.remote_failures).clone()
+    /// and why each module a walk reached was not walked, in the order they
+    /// were met.
+    pub fn walk_failures(&self) -> Vec<String> {
+        lock(&self.walk_failures).clone()
+    }
+
+    /// Record why each module a walk reached was not walked, for
+    /// [`Self::walk_failures`].
+    pub fn record_walk_failures(&self, reasons: &[String]) {
+        lock(&self.walk_failures).extend_from_slice(reasons);
     }
 
     /// Hold every remote read from now on to a pin the build already took: the
@@ -591,7 +599,7 @@ impl CompilerHost for FilesystemCompilerHost {
         .await;
         if let Err(error) = &loaded {
             self.run.observe_untracked();
-            lock(&self.remote_failures).push(error.to_string());
+            lock(&self.walk_failures).push(error.to_string());
         }
         loaded
     }
@@ -776,6 +784,6 @@ mod tests {
             .block_on(sibling.load_remote("http://127.0.0.1:1/missing.wado", None, None));
 
         assert!(loaded.is_err());
-        assert_eq!(host.remote_failures().len(), 1);
+        assert_eq!(host.walk_failures().len(), 1);
     }
 }

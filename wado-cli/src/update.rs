@@ -195,7 +195,7 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
             .await?;
             // No entry's compile follows to report a file the walk could not
             // read, and the lock would go out without its pin.
-            let failures = host.remote_failures();
+            let failures = host.walk_failures();
             if !failures.is_empty() {
                 return Err(CliExit::error(failures.join("\n")));
             }
