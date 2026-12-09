@@ -5,7 +5,6 @@
 
 use crate::hashmap::IndexMap;
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
-use crate::tir_visitor::TirMutVisitor;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -398,7 +397,8 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             | TirExprKind::Local { .. }
             | TirExprKind::Capture { .. }
             | TirExprKind::GlobalVarGet { .. } => {}
-            TirExprKind::Move { .. } => unreachable!("only this walk marks a move"),
+            // Reify moves out of a binding of its own making, read once.
+            TirExprKind::Move { .. } => {}
             TirExprKind::GlobalVarSet { value, .. } => {
                 let mode = self.expected(value);
                 self.expr(value, mode);
@@ -538,117 +538,6 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             }
         }
     }
-}
-
-/// `Move`s taken off, their marks pushed onto what they move. `keep` keeps
-/// the moves of an affine value, which the walk would mark too; without it,
-/// every move and `extended` mark is taken off, as the walk finds the body.
-struct Unwrap<'f, F> {
-    keep: Option<&'f F>,
-}
-
-impl<F: OwnershipFacts> TirMutVisitor for Unwrap<'_, F> {
-    fn visit_expr(&mut self, expr: &mut TirExpr) {
-        let outer = expr.marks();
-        if let TirExprKind::Move { expr: inner } = &mut expr.kind {
-            inner.mark(|marks| {
-                marks.kept |= outer.kept;
-                marks.taken |= outer.taken;
-                marks.operand |= outer.operand;
-            });
-            // A `&mut` drops nothing, so whether one moves is the move check's
-            // to compare, not drop elaboration's.
-            let kept = self
-                .keep
-                .is_some_and(|facts| facts.affine(inner.type_id) && !facts.mut_ref(inner.type_id));
-            if kept {
-                expr.mark(|marks| *marks = crate::tir::ExprMarks::default());
-            } else {
-                let inner = std::mem::replace(
-                    &mut **inner,
-                    TirExpr::new(TirExprKind::Unit, expr.type_id, expr.span),
-                );
-                *expr = inner;
-                self.visit_expr(expr);
-                return;
-            }
-        }
-        if self.keep.is_none() {
-            expr.mark(|marks| marks.extended = false);
-        }
-        self.walk_expr(expr);
-    }
-}
-
-fn canon_block(block: &TirBlock, facts: &impl OwnershipFacts) -> String {
-    let mut block = block.clone();
-    Unwrap { keep: Some(facts) }.visit_block(&mut block);
-    format!("{block:?}")
-}
-
-fn canon_expr(expr: &TirExpr, facts: &impl OwnershipFacts) -> String {
-    let mut expr = expr.clone();
-    Unwrap { keep: Some(facts) }.visit_expr(&mut expr);
-    format!("{expr:?}")
-}
-
-fn first_difference(reified: &str, walked: &str) -> String {
-    let at = reified
-        .bytes()
-        .zip(walked.bytes())
-        .position(|(a, b)| a != b)
-        .unwrap_or(reified.len().min(walked.len()));
-    let line = reified[..at]
-        .rfind("line: ")
-        .map_or("?", |i| &reified[i..(i + 24).min(at)]);
-    let from = reified[..at]
-        .char_indices()
-        .rev()
-        .nth(500)
-        .map_or(0, |(i, _)| i);
-    let window = |s: &str| {
-        s.get(from..(at + 200).min(s.len()))
-            .unwrap_or("")
-            .to_string()
-    };
-    format!(
-        "near {line}\n--- reify\n{}\n--- walk\n{}",
-        window(reified),
-        window(walked)
-    )
-}
-
-fn report(reified: &str, walked: &str, site: &str) {
-    assert!(
-        reified == walked,
-        "tir_ownership differs in {site}: {}",
-        first_difference(reified, walked)
-    );
-}
-
-/// Trace where the walk over `body`, with reify's marks stripped, marks it
-/// otherwise than reify did.
-pub(crate) fn check_body<F: OwnershipFacts>(body: &TirBlock, facts: &F, site: &str) {
-    let mut stripped = body.clone();
-    Unwrap::<F> { keep: None }.visit_block(&mut stripped);
-    mark_body(&mut stripped, facts);
-    report(
-        &canon_block(body, facts),
-        &canon_block(&stripped, facts),
-        site,
-    );
-}
-
-/// [`check_body`] for a lone expression.
-pub(crate) fn check_expr<F: OwnershipFacts>(expr: &TirExpr, root: Root, facts: &F, site: &str) {
-    let mut stripped = expr.clone();
-    Unwrap::<F> { keep: None }.visit_expr(&mut stripped);
-    mark_expr(&mut stripped, root, facts);
-    report(
-        &canon_expr(expr, facts),
-        &canon_expr(&stripped, facts),
-        site,
-    );
 }
 
 fn wrap_moved(expr: &mut TirExpr) {

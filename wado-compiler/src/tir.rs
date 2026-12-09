@@ -1075,8 +1075,8 @@ pub struct ExprMarks {
     /// A by-value argument whose storage the call's evaluation may write before
     /// the callee is done with it: a confined parameter still copies it.
     pub written: bool,
-    /// A temporary a `let` keeps borrowed ([`crate::ownership::Modes::extended`]),
-    /// which drops as the `let`'s scope ends rather than its statement.
+    /// A temporary a `let` keeps borrowed, which drops as the `let`'s scope
+    /// ends rather than its statement: Rust's temporary lifetime extension.
     pub extended: bool,
     /// The value of a binding reify made to evaluate an operand once and in
     /// order, which owns nothing of its own (WEP 2026-05-26, "A binding reify
@@ -1087,8 +1087,8 @@ pub struct ExprMarks {
     pub kept: bool,
     /// A value taken whatever position it stands in, a `&mut` moved rather
     /// than reborrowed: the initializer of a `let` binding one name with no
-    /// type stated, a tuple `for`'s element, a `let`-`else` binding handed on,
-    /// an `assert`'s capture handing on its operand.
+    /// type stated, a tuple `for`'s element, and a read of a binding reify
+    /// made that hands its value on.
     pub taken: bool,
     /// A borrow the source wrote, reified without its `&` or `&mut`: `x` of
     /// `(&mut x).f()` for a by-value `self`, or `r` of `&mut *r`. Reading it
@@ -1384,9 +1384,9 @@ pub enum TirExprKind {
         target_type: TypeId,
     },
     /// The affine value of the place `expr` names, moved out of it: the place
-    /// is empty afterwards (WEP: Affine Types). Reify marks the places
-    /// `ownership::Modes::moves` names, and synthesis marks those it moves
-    /// itself. Drop elaboration takes ownership here and nowhere else, then
+    /// is empty afterwards (WEP: Affine Types). [`crate::tir_ownership`] marks
+    /// the places a body takes, reify the bindings of its own it reads once,
+    /// and synthesis those it moves itself. Drop elaboration takes ownership here and nowhere else, then
     /// removes the node.
     Move {
         expr: Box<TirExpr>,
