@@ -19,6 +19,8 @@ use wado_compiler::kiln::{
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 
+use crate::host::discovery::absolute;
+
 /// The redirect index the loader resolves `use … from "<schema>"` through,
 /// with every clause and its options checked along the way.
 ///
@@ -198,7 +200,7 @@ async fn resolve_invocation<H: CompilerHost>(
     }
 
     let abs_entry = entry_abs.expect("entry output presence verified above");
-    Ok(path_to_kiln_uri(&canonicalized(abs_entry)))
+    Ok(path_to_kiln_uri(&absolute(&abs_entry)))
 }
 
 /// The nearest ancestor of `start` whose `wado.toml` the host can load, short
@@ -225,12 +227,6 @@ async fn nearest_manifest_dir<H: CompilerHost>(start: &Path, host: &H) -> Option
     None
 }
 
-/// `path` with symlinks resolved, or `path` itself where that cannot be done.
-/// Mirrors `wado-cli`'s kiln driver so both spell the same file the same way.
-fn canonicalized(path: PathBuf) -> PathBuf {
-    std::fs::canonicalize(&path).unwrap_or(path)
-}
-
 /// Join `rel` onto `manifest_root` while refusing absolute paths,
 /// `..` traversal, and symlink escapes out of the workspace. Defends
 /// against a crafted inline `output_dir` or a tampered
@@ -250,6 +246,10 @@ fn canonicalized(path: PathBuf) -> PathBuf {
 /// and a subsequent read on a non-existent file is harmless cache
 /// miss. There is no TOCTOU defense beyond this; callers operate
 /// read-only.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "an escape check asks where a link leads"
+)]
 fn safe_join(manifest_root: &Path, rel: &str) -> Option<PathBuf> {
     use std::path::Component;
     let rel_path = Path::new(rel);

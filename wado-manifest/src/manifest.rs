@@ -1108,10 +1108,85 @@ pub fn check_git_directory(dep_name: &str, directory: &str) -> Result<(), Manife
     Ok(())
 }
 
-/// Whether `path` names a place on its own, a POSIX root or a Windows drive,
-/// rather than one relative to the manifest declaring it.
+/// Whether `path` names a place on its own, a POSIX root or a Windows drive
+/// or share, rather than one relative to the manifest declaring it.
 pub(crate) fn is_absolute(path: &str) -> bool {
-    path.starts_with('/') || path.as_bytes().get(1) == Some(&b':')
+    split_root(path).is_some()
+}
+
+/// What separates two segments of a path as the host OS reads one: Windows
+/// takes `\` as well, and elsewhere it is a byte of a name.
+const SEPARATORS: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
+
+/// The root `path` starts at, spelled with `/`, and the rest of it: `/` for a
+/// POSIX root, `C:/` for a drive, `//server/share/` for a Windows share, and
+/// `C:` for a drive's current directory. `None` for a relative path.
+fn split_root(path: &str) -> Option<(String, &str)> {
+    if cfg!(windows)
+        && let Some(share) = path
+            .strip_prefix(SEPARATORS)
+            .and_then(|rest| rest.strip_prefix(SEPARATORS))
+    {
+        let mut parts = share.splitn(3, SEPARATORS);
+        let server = parts.next().unwrap_or_default();
+        let name = parts.next().unwrap_or_default();
+        return Some((
+            format!("//{server}/{name}/"),
+            parts.next().unwrap_or_default(),
+        ));
+    }
+    if let Some(rest) = path.strip_prefix(SEPARATORS) {
+        return Some(("/".to_string(), rest));
+    }
+    let mut chars = path.chars();
+    if cfg!(windows)
+        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.next() == Some(':')
+    {
+        let (drive, rest) = path.split_at(2);
+        return Some(match rest.strip_prefix(SEPARATORS) {
+            Some(rest) => (format!("{drive}/"), rest),
+            None => (drive.to_string(), rest),
+        });
+    }
+    None
+}
+
+/// `path` joined onto the directory `base` (`""` for none), with `.` and each
+/// `name/..` folded out by text. An absolute `path` names itself. No separator
+/// is added after a `base` that ends in one, or after a bare drive, whose
+/// `C:shared` is under the drive's current directory.
+pub(crate) fn join_path(base: &str, path: &str) -> String {
+    if base.is_empty() || is_absolute(path) {
+        return fold_path(path);
+    }
+    let bare_drive = split_root(base).is_some_and(|(root, rest)| root == base && rest.is_empty());
+    let separator = if base.ends_with(SEPARATORS) || bare_drive {
+        ""
+    } else {
+        "/"
+    };
+    fold_path(&format!("{base}{separator}{path}"))
+}
+
+/// `path` with `.` and each `name/..` folded out by text, `/` between its
+/// segments. A `..` at a root stays there; one above a drive's current
+/// directory is kept, since what it names is not in the text.
+fn fold_path(path: &str) -> String {
+    let (root, rest) = split_root(path).unwrap_or((String::new(), path));
+    let at_root = root.ends_with('/');
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in rest.split(SEPARATORS) {
+        match segment {
+            "" | "." => {}
+            ".." if segments.last().is_some_and(|last| *last != "..") => {
+                segments.pop();
+            }
+            ".." if at_root => {}
+            _ => segments.push(segment),
+        }
+    }
+    format!("{root}{}", segments.join("/"))
 }
 
 // `package` is the resolved identity: the `package` field, or the key itself
@@ -1147,6 +1222,61 @@ fn build_registry_source(
 mod tests {
     use super::*;
     use std::assert_matches;
+
+    // A path folds as the OS reads `base/path`, and no `..` climbs past a root.
+    #[test]
+    fn a_path_joins_and_folds_as_the_os_reads_it() {
+        let cases = [
+            ("pkgs/a", "../b", "pkgs/b"),
+            ("", "a/./b/../c", "a/c"),
+            ("a", "../../b", "../b"),
+            ("/repo/app", "../b", "/repo/b"),
+            ("/a", "../../x", "/x"),
+            ("/repo", "/other/x", "/other/x"),
+            ("/", "x", "/x"),
+        ];
+        for (base, path, folded) in cases {
+            assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
+        }
+        assert!(is_absolute("/x"));
+        assert!(!is_absolute("x/y"));
+    }
+
+    // Elsewhere `\` and `:` are bytes of a name, as the host reads them.
+    #[cfg(not(windows))]
+    #[test]
+    fn a_backslash_and_a_drive_are_names_off_windows() {
+        assert_eq!(join_path("x", r"..\b"), r"x/..\b");
+        assert_eq!(join_path("x", "C:/../b"), "x/b");
+        for path in [r"\x", "C:/x", r"\\srv\share"] {
+            assert!(!is_absolute(path), "{path:?}");
+        }
+    }
+
+    // Windows reads `\` as a separator, and a drive or a share as a root.
+    #[cfg(windows)]
+    #[test]
+    fn a_windows_path_joins_and_folds_as_windows_reads_it() {
+        let cases = [
+            (r"C:\repo\app", "../b", "C:/repo/b"),
+            ("C:/a", "../../x", "C:/x"),
+            (r"C:\repo", r"D:\x\..\y", "D:/y"),
+            (r"\\srv\share\a", "../../x", "//srv/share/x"),
+            (r"\repo\app", r"..\b", "/repo/b"),
+            (r"C:\repo", "C:shared", "C:shared"),
+            (r"C:\repo", r"C:..\x\.\y", "C:../x/y"),
+            ("C:", "shared", "C:shared"),
+            ("C:/", "x", "C:/x"),
+            ("/", "x", "/x"),
+            (r"\", "x", "/x"),
+        ];
+        for (base, path, folded) in cases {
+            assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
+        }
+        for path in [r"\x", r"C:\x", r"\\srv\share"] {
+            assert!(is_absolute(path), "{path:?}");
+        }
+    }
 
     #[test]
     fn parse_minimal() {

@@ -21,7 +21,7 @@ use crate::args::CliExit;
 use crate::build;
 use crate::build_dep::{ClauseGenerator, Generators, pin_build_dependencies};
 use crate::check::{CheckWorld, analyze};
-use crate::compile::{Settled, build_load};
+use crate::compile::{Settled, build_load, read_entry};
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::discover;
 use crate::graph_access::{lock_at_may_change, set_graph_access};
@@ -193,8 +193,7 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
                 &mut Settled::default(),
             ))
             .await?;
-            let source = fs::read_to_string(&entry)
-                .map_err(|e| CliExit::error(format!("reading '{}': {e}", entry.display())))?;
+            let source = read_entry(&entry)?;
             let options = CompilerOptions {
                 invocations,
                 ..Default::default()

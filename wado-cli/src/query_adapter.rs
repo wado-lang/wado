@@ -8,7 +8,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use serde_json::json;
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
 use wado_lsp::{
     DefinitionResult, DocumentHighlight, HighlightKind, HoverResult, Position, ReferenceLocation,
 };
@@ -46,21 +46,22 @@ async fn prepare_query(filename: &str) -> Result<PreparedQuery, CliExit> {
 /// that words the failure itself.
 async fn load_query(filename: &str) -> Result<PreparedQuery, String> {
     let path = Path::new(filename);
-    let source =
-        fs::read_to_string(path).map_err(|e| format!("reading '{}': {e}", path.display()))?;
+    let source = Disk
+        .read(path)
+        .map_err(|e| format!("reading '{}': {e}", path.display()))?;
 
     // Derive every entry-relative fact — host base, manifest root, the kiln
     // pipeline's entry, and the loader's `decl_file` (via `Uri::to_filename`
-    // of `uri`) — from one canonical path and one manifest load, the way
+    // of `uri`) — from one absolute path and one manifest load, the way
     // `wado compile` does. Mixing a relative path for the host with the
-    // canonical path for the pipeline would seed the host's dependency index
+    // absolute path for the pipeline would seed the host's dependency index
     // from a different manifest root than the pipeline uses.
-    let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let base = canonical
+    let entry = absolute(path);
+    let base = entry
         .parent()
         .map(std::path::Path::to_path_buf)
         .unwrap_or_default();
-    let manifest_pair = load_nearest_manifest(&canonical, &Disk).map_err(|e| e.to_string())?;
+    let manifest_pair = load_nearest_manifest(&entry, &Disk).map_err(|e| e.to_string())?;
     let host = attach_manifest_and_component_deps(
         FilesystemCompilerHost::silent(base.clone()),
         manifest_pair.as_ref(),
@@ -68,12 +69,10 @@ async fn load_query(filename: &str) -> Result<PreparedQuery, String> {
         Acquisition::Analysis,
     )
     .await?;
-    let uri = wado_lsp::Uri::from_file_path(&canonical)
-        .as_str()
-        .to_string();
+    let uri = wado_lsp::Uri::from_file_path(&entry).as_str().to_string();
 
     let mut engine = wado_lsp::Engine::new();
-    match run_generators_for(&canonical, &host, manifest_pair).await {
+    match run_generators_for(&entry, &host, manifest_pair).await {
         Some(invocations) => engine.open_document_with_invocations(&uri, source, invocations),
         None => engine.open_document(&uri, source),
     }
@@ -141,8 +140,8 @@ fn position_from_one_based(line: u32, column: u32) -> Position {
 /// leave a file out. They match after the walk, so one glob reaches across
 /// the packages under `dir`.
 pub async fn run_scip(dir: &str, output: &str, excludes: &[String]) -> Result<(), CliExit> {
-    let root =
-        fs::canonicalize(dir).map_err(|e| CliExit::error(format!("reading '{dir}': {e}")))?;
+    let root = absolute_existing(Path::new(dir))
+        .map_err(|e| CliExit::error(format!("reading '{dir}': {e}")))?;
     let mut root_uri = wado_lsp::Uri::from_file_path(&root).as_str().to_string();
     // `/` already ends in the separator a child's URI follows the root with.
     if !root_uri.ends_with('/') {
@@ -311,7 +310,7 @@ fn parse_notation(
 }
 
 async fn query_env(base: &str) -> Result<QueryEnv, CliExit> {
-    let base_dir = fs::canonicalize(base).unwrap_or_else(|_| Path::new(base).to_path_buf());
+    let base_dir = absolute(Path::new(base));
     // Synthetic entry: never read from disk (opened with explicit text), but
     // its directory anchors relative-module resolution at `base`. Its imports
     // come from the query, not source text, so there are no inline component
@@ -376,14 +375,15 @@ async fn symbol_invocations(
     // `module_key` is the loader's `decl_file` for the target when the
     // synthetic entry imports it (same `normalize_module_path` the loader
     // applies to the import string). `target_abs` is the clean on-disk path
-    // the pipeline runs against — canonicalize so an embedded `./` from the
-    // module string can't corrupt the generator's relative input resolution.
-    // `canonicalize` failing also rules out non-file modules (`core:` /
-    // `wasi:` / a dependency name), so the query stays consume-only for them.
+    // the pipeline runs against — folded so an embedded `./` from the module
+    // string can't corrupt the generator's relative input resolution. A module
+    // that is no file (`core:` / `wasi:` / a dependency name) keeps the query
+    // consume-only.
     let module_key = wado_compiler::module_path::normalize_module_path(&parsed.module);
-    let Ok(target_abs) = env.base_dir.join(&module_key).canonicalize() else {
+    let target_abs = absolute(&env.base_dir.join(&module_key));
+    if !target_abs.is_file() {
         return Ok(None);
-    };
+    }
     // The generator's relative inputs resolve against its declaring file's
     // directory, so run it with a host based there — not `env.host`, which is
     // based at `base_dir` to resolve the synthetic entry's imports. Host and
@@ -807,7 +807,8 @@ pub async fn run_reach(
     json_output: bool,
 ) -> Result<(), CliExit> {
     let parsed = notation.map(parse_notation).transpose()?;
-    let dir = fs::canonicalize(dir).map_err(|e| CliExit::error(format!("{dir}: {e}")))?;
+    let dir =
+        absolute_existing(Path::new(dir)).map_err(|e| CliExit::error(format!("{dir}: {e}")))?;
     let root = package_root(&dir, &Disk).unwrap_or_else(|| dir.clone());
     let env = query_env(&root.to_string_lossy()).await?;
     let from = from
@@ -858,7 +859,10 @@ fn package_module(root: &Path, path: &str) -> Result<String, CliExit> {
             root.display()
         ))
     };
-    let resolved = fs::canonicalize(root.join(path)).map_err(|_| missing())?;
+    let resolved = absolute(&root.join(path));
+    if !resolved.exists() {
+        return Err(missing());
+    }
     let relative = resolved.strip_prefix(root).map_err(|_| missing())?;
     let spec = format!("./{}", relative.to_string_lossy().replace('\\', "/"));
     let owner = resolved.parent().and_then(|dir| package_root(dir, &Disk));

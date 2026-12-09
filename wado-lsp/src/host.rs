@@ -22,7 +22,7 @@ pub mod discovery;
 pub mod prefetch;
 
 use discovery::{
-    DependencyEntry, Disk, PackageFiles, RootLock, absolutize, normalize_path, relative_path,
+    DependencyEntry, Disk, PackageFiles, RootLock, absolute, normalize_path, relative_path,
     slash_separated,
 };
 
@@ -85,6 +85,13 @@ impl FilesystemCompilerHost {
         }
     }
 
+    /// The file `path` names from the base, folded as text: a `..` the loader
+    /// kept climbs the spelling, not a symlink's target.
+    #[must_use]
+    pub fn file(&self, path: &str) -> PathBuf {
+        normalize_path(&self.base_path.join(path))
+    }
+
     pub fn base_path(&self) -> &Path {
         &self.base_path
     }
@@ -118,19 +125,15 @@ impl FilesystemCompilerHost {
     }
 
     /// [`CompilerHost::module_dir`], reading the package's files through
-    /// `files`. The directory is the module's as the OS resolves it, `..` after
-    /// a symlink included, since that is the directory
-    /// [`CompilerHost::load_source`] reads from. A directory that does not
-    /// exist lies in no package, and the load of the module reports it.
+    /// `files`, the directory folded as text. A directory that does not exist
+    /// lies in no package, and the load of the module reports it.
     pub fn module_dir_with(&self, path: &str, files: &dyn PackageFiles) -> ModuleDir {
-        let file = self.base_path.join(path);
-        let parent = file.parent().expect("a module path names a file");
-        let (Ok(dir), Ok(base)) = (
-            std::fs::canonicalize(parent),
-            std::fs::canonicalize(&self.base_path),
-        ) else {
+        let file = self.file(path);
+        let dir = absolute(file.parent().expect("a module path names a file"));
+        if !dir.is_dir() {
             return ModuleDir::unpackaged(path);
-        };
+        }
+        let base = absolute(&self.base_path);
         let package = discovery::nearest_manifest_dir(&dir, files).map(|root| {
             let inside = dir
                 .strip_prefix(&root)
@@ -279,7 +282,7 @@ impl CompilerHost for FilesystemCompilerHost {
         path: &str,
         _: Option<Integrity>,
     ) -> Result<Arc<dyn SourceReader>, SourceError> {
-        Ok(Arc::new(FileReader::open(self.base_path.join(path))?))
+        Ok(Arc::new(FileReader::open(self.file(path))?))
     }
 
     async fn load_source_prefix(
@@ -287,12 +290,12 @@ impl CompilerHost for FilesystemCompilerHost {
         path: &str,
         extent: Option<u64>,
     ) -> Result<Vec<u8>, SourceError> {
-        let full_path = self.base_path.join(path);
+        let full_path = self.file(path);
         read_prefix(&full_path, extent).map_err(|e| io_error(&full_path, &e))
     }
 
     async fn source_exists(&self, path: &str) -> bool {
-        self.base_path.join(path).is_file()
+        self.file(path).is_file()
     }
 
     fn emit_diagnostic(&self, diagnostic: Diagnostic) {
@@ -331,11 +334,7 @@ impl CompilerHost for FilesystemCompilerHost {
 fn is_in_dev_stdlib_core(dir: &Path) -> bool {
     use wado_compiler::stdlib::DEV_STDLIB_ROOT;
 
-    let core = Path::new(DEV_STDLIB_ROOT).join("core");
-    match (std::fs::canonicalize(dir), std::fs::canonicalize(core)) {
-        (Ok(dir), Ok(core)) => dir.starts_with(core),
-        _ => false,
-    }
+    absolute(dir).starts_with(absolute(&Path::new(DEV_STDLIB_ROOT).join("core")))
 }
 
 /// A `dist` or `wasm32` build embeds the stdlib, so it runs none of its tests.
@@ -375,29 +374,10 @@ fn pinned_dependency_index(
 
 /// The key `index.resolved` names the source dependency whose entry module is
 /// `entry` by: its path relative to `base`, the base `load_source` joins against.
-/// Both are taken as the OS reaches them, since that is how `load_source` reads
-/// the key back: a `..` climbs a symlink's target, not its spelling. Every
-/// index then names one package by one key, however it was reached.
+/// Both are folded as text, so every index names one package by one key.
 #[must_use]
 pub fn dependency_key(entry: &Path, base: &Path) -> String {
-    relative_path(&physical(base), &physical(entry))
-}
-
-/// `path` as the OS reaches it: its deepest existing ancestor with symlinks
-/// resolved, and the rest of it appended. A path nothing of which resolves (as
-/// on a host with no filesystem) is taken lexically.
-#[must_use]
-pub fn physical(path: &Path) -> PathBuf {
-    let path = absolutize(path);
-    for ancestor in path.ancestors() {
-        if let Ok(real) = std::fs::canonicalize(ancestor) {
-            let rest = path
-                .strip_prefix(ancestor)
-                .expect("an ancestor prefixes its path");
-            return normalize_path(&real.join(rest));
-        }
-    }
-    normalize_path(&path)
+    relative_path(&absolute(base), &absolute(entry))
 }
 
 /// Add to `index.packages` the package of each source dependency entry module
@@ -502,7 +482,7 @@ pub fn package_index(
     lock: &RootLock,
     files: &dyn PackageFiles,
 ) -> (DependencyIndex, Vec<PathBuf>) {
-    let root = normalize_path(&absolutize(manifest_dir));
+    let root = absolute(manifest_dir);
     let exports = manifest.package.iter().flat_map(|p| &p.exports);
     let mut index = DependencyIndex {
         manifest: Some(DependencyManifest {
@@ -568,7 +548,7 @@ fn read_manifest(dir: &Path, files: &dyn PackageFiles) -> Result<wado_manifest::
 
 /// The absolute path of the `wado.toml` in `dir`, as diagnostics name it.
 fn manifest_path(dir: &Path) -> String {
-    normalize_path(&absolutize(dir))
+    absolute(dir)
         .join(wado_manifest::MANIFEST_FILENAME)
         .display()
         .to_string()

@@ -15,7 +15,7 @@ use wado_lsp::host::discovery::Disk;
 
 use crate::args::{self, CliExit, OptSpec};
 use crate::compile::{
-    attach_manifest_and_component_deps, load_nearest_manifest, maybe_run_pipeline,
+    attach_manifest_and_component_deps, load_nearest_manifest, maybe_run_pipeline, read_entry,
 };
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
@@ -188,8 +188,7 @@ async fn world_snapshot_and_surface(
 ) -> Result<(WitEmitSnapshot, WorldSurface), CliExit> {
     let input = manifest::resolve_input(input, EntryPointKind::Command, usage)?;
     let path = Path::new(&input);
-    let source = fs::read_to_string(path)
-        .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
+    let source = read_entry(path)?;
     let base_path = path.parent().map(Path::to_path_buf).unwrap_or_default();
 
     let manifest_pair = load_nearest_manifest(path, &Disk).map_err(CliExit::error)?;
@@ -247,8 +246,7 @@ async fn lib_snapshot_and_surface(
     let (project, target) = manifest::resolve_lib_project(input, usage)?;
 
     let entry_str = target.entry.to_string_lossy().into_owned();
-    let source = fs::read_to_string(&target.entry)
-        .map_err(|e| CliExit::error(format!("reading '{}': {e}", target.entry.display())))?;
+    let source = read_entry(&target.entry)?;
     let base_path = target
         .entry
         .parent()

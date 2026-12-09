@@ -35,12 +35,13 @@ pub struct Decoder {
 ///
 /// # Panics
 ///
-/// Where Loam's examples are missing.
+/// Where `CARGO_MANIFEST_DIR` has no parent.
 #[must_use]
 pub fn example(name: &str) -> PathBuf {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../example");
-    std::fs::canonicalize(&examples)
-        .expect("Loam's examples must exist")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the oracle lies in package-loam")
+        .join("example")
         .join(name)
 }
 

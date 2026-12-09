@@ -11,6 +11,7 @@ use std::process;
 
 use lexopt::Arg::{Long, Value as Positional};
 use serde_json::json;
+use wado_lsp::host::discovery::{absolute, absolute_existing};
 
 use edit::{Change, Position, offset};
 use lsp::{Client, file_uri, uri_path};
@@ -46,9 +47,7 @@ impl Locator {
         if line == 0 || column == 0 {
             return Err(format!("`{text}`: lines and columns count from 1"));
         }
-        let path = Path::new(path)
-            .canonicalize()
-            .map_err(|e| format!("{path}: {e}"))?;
+        let path = absolute_existing(Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
         let position = Position {
             line: line - 1,
             column: column - 1,
@@ -106,9 +105,7 @@ pub fn rename(
     new_name: &str,
     mode: Mode,
 ) -> Result<Vec<Change>, String> {
-    let root = workspace
-        .canonicalize()
-        .map_err(|e| format!("{}: {e}", workspace.display()))?;
+    let root = absolute_existing(workspace).map_err(|e| format!("{}: {e}", workspace.display()))?;
     let mut client = start_server(&root);
     let result = await_workspace(&mut client)
         .and_then(|()| request_rename(&mut client, &root, locator, new_name));
@@ -262,9 +259,7 @@ fn display_location(location: &Location) -> String {
 }
 
 pub(crate) fn display_path(path: &Path) -> String {
-    let cwd = env::current_dir()
-        .and_then(|dir| dir.canonicalize())
-        .expect("the current directory must resolve");
+    let cwd = absolute(&env::current_dir().expect("the current directory must resolve"));
     path.trim_prefix(&cwd).display().to_string()
 }
 

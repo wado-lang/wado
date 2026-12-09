@@ -5,6 +5,7 @@
 use std::future::{Future, ready};
 use std::path::PathBuf;
 
+use wado_lsp::host::discovery::absolute_existing;
 use wado_manifest::{
     DependencyProvider, GitTagInfo, Manifest, ProviderError, RegistryPackageInfo, Version,
 };
@@ -40,7 +41,7 @@ impl FilesystemProvider {
 
     fn read_path_manifest(&self, path: &str) -> Result<(String, Manifest), ProviderError> {
         let full = self.root.join(path);
-        let place = std::fs::canonicalize(&full).map_err(|e| git::io_err(&full, &e))?;
+        let place = absolute_existing(&full).map_err(|e| git::io_err(&full, &e))?;
         let toml_path = place.join("wado.toml");
         // A single-file path dep (or a dir without a wado.toml) has no transitive deps.
         let manifest = if toml_path.is_file() {
@@ -234,11 +235,10 @@ version = "0.1.0"
         assert!(locked.is_empty(), "path deps are not locked: {locked:?}");
     }
 
-    // A directory is one place however a path spells it, and two directories
+    // Two spellings that fold to one text are one place, and two directories
     // are two places whatever they declare.
-    #[cfg(unix)]
     #[test]
-    fn a_path_names_the_directory_it_reaches() {
+    fn a_path_names_the_directory_its_text_folds_to() {
         let tmp = tempfile::tempdir().unwrap();
         for dir in ["a", "b"] {
             std::fs::create_dir(tmp.path().join(dir)).unwrap();
@@ -248,10 +248,9 @@ version = "0.1.0"
             )
             .unwrap();
         }
-        std::os::unix::fs::symlink(tmp.path().join("a"), tmp.path().join("link")).unwrap();
         let provider = FilesystemProvider::new(tmp.path().to_path_buf());
         let place = |path| provider.read_path_manifest(path).unwrap().0;
-        assert_eq!(place("a"), place("b/../link"));
+        assert_eq!(place("a"), place("b/../a"));
         assert_ne!(place("a"), place("b"));
         assert_matches!(
             provider.read_path_manifest("missing"),

@@ -26,7 +26,7 @@ use wado_compiler::{
     CompilerHost, CompilerOptions, DependencyIndex, Diagnostic, ModuleDir, Severity, SourceError,
 };
 use wado_lsp::FilesystemCompilerHost;
-use wado_lsp::host::discovery::{Disk, PackageFiles, absolutize, normalize_path};
+use wado_lsp::host::discovery::{Disk, PackageFiles, absolute};
 use wado_lsp::host::{dependency_index_from, is_absent};
 
 use crate::COMPILER_STACK_SIZE;
@@ -428,20 +428,20 @@ impl Dependencies {
             Err(_) => return none(None),
         };
         let index = dependency_index_from(&project.manifest, &project.root, &base, &Disk);
-        let absolute = |entry: &String| normalize_path(&absolutize(&base.join(entry)));
+        let from_base = |entry: &String| absolute(&base.join(entry));
         Self {
             roots: index
                 .packages
                 .iter()
-                .map(|(entry, package)| dependency_root(&absolute(entry), package))
+                .map(|(entry, package)| dependency_root(&from_base(entry), package))
                 .collect(),
             components: [&index]
                 .into_iter()
                 .chain(index.packages.values())
                 .flat_map(|package| package.components.values())
-                .map(absolute)
+                .map(from_base)
                 .collect(),
-            caller_root: Some(normalize_path(&absolutize(&project.root))),
+            caller_root: Some(absolute(&project.root)),
             cache_dir: derived_dir(Some(&project.root), "eval"),
             base,
             index,
@@ -525,7 +525,7 @@ impl PackageFiles for DependencyHost {
 
 impl CompilerHost for DependencyHost {
     async fn load_source(&self, path: &str) -> Result<Vec<u8>, SourceError> {
-        let file = normalize_path(&absolutize(&self.deps.base.join(path)));
+        let file = absolute(&self.deps.base.join(path));
         if !self.deps.holds(&file) {
             return Err(SourceError::NotFound {
                 path: path.to_string(),

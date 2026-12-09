@@ -397,7 +397,7 @@ pub async fn try_compile_with_run_cache(
 ) -> Result<wado_compiler::CompileResult, TryCompileError> {
     let path = Path::new(filename);
 
-    let source = fs::read_to_string(path).map_err(|e| {
+    let source = Disk.read(path).map_err(|e| {
         TryCompileError::reported(format!("Error reading '{}': {e}", path.display()))
     })?;
 
@@ -1367,6 +1367,16 @@ pub(crate) async fn build_load(
     Ok((host, outcome.invocations))
 }
 
+/// The source of the entry module `path` names.
+///
+/// # Errors
+///
+/// The file cannot be read.
+pub(crate) fn read_entry(path: &Path) -> Result<String, CliExit> {
+    Disk.read(path)
+        .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))
+}
+
 /// The source of `path`, and [`build_load`] over it on a filesystem host at
 /// `knobs`' log level.
 pub(crate) async fn load_source(
@@ -1383,8 +1393,7 @@ pub(crate) async fn load_source(
     ),
     CliExit,
 > {
-    let source = fs::read_to_string(path)
-        .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
+    let source = read_entry(path)?;
     let base_path = path.parent().map(Path::to_path_buf).unwrap_or_default();
     let (host, invocations) = Box::pin(build_load(
         path,
@@ -1619,7 +1628,7 @@ async fn collect_inline_invocations_for_entry_with_identities(
         .unwrap_or_else(|| entry_file.to_string_lossy().to_string());
     let entry_key = relative_path(&absolute(manifest_root), &absolute(entry_file));
     // An unreadable entry harvests nothing; the compile that follows reports it.
-    let Ok(entry_source) = fs::read_to_string(entry_file) else {
+    let Ok(entry_source) = Disk.read(entry_file) else {
         return Harvested::default();
     };
     harvest_invocations(
@@ -1761,7 +1770,7 @@ fn read_license_text(
         return Ok(None);
     };
     let path = manifest::license_file_base_dir(&project.root).join(license_file);
-    fs::read_to_string(&path)
+    Disk.read(&path)
         .map(Some)
         .map_err(|e| format!("cannot read license-file {}: {e}", path.display()))
 }

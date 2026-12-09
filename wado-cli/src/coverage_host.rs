@@ -15,7 +15,7 @@ use wado_compiler::pgo;
 #[cfg(not(feature = "dist"))]
 use wado_compiler::stdlib::DEV_STDLIB_ROOT;
 use wado_compiler::stdlib::core_module_file;
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, absolute};
 use wasmtime::component::{HasSelf, Linker};
 
 use crate::args::CliExit;
@@ -182,7 +182,7 @@ impl CoverageRun {
     /// Returns an error when the current directory cannot be read.
     pub fn new(measurement: Measurement) -> Result<Self, CliExit> {
         let root = std::env::current_dir()
-            .and_then(|dir| dir.canonicalize())
+            .map(|dir| absolute(&dir))
             .map_err(|e| CliExit::error(format!("reading the current directory: {e}")))?;
         Ok(Self {
             measurement,
@@ -267,10 +267,11 @@ impl CoverageRun {
             },
             None => base.join(path),
         };
-        let Ok(absolute) = file.canonicalize() else {
+        let file = absolute(&file);
+        if !file.exists() {
             return path.to_string();
-        };
-        absolute.trim_prefix(&self.root).display().to_string()
+        }
+        file.trim_prefix(&self.root).display().to_string()
     }
 
     /// Report through `reporter` and write the reports, given the run's
@@ -363,7 +364,10 @@ fn write_profiles(
 /// The profile `--pgo` records `entry`'s workloads into, or `None` once
 /// `entry` is gone.
 pub fn profile_file(entry: &Path) -> Option<PathBuf> {
-    let entry = entry.canonicalize().ok()?;
+    let entry = absolute(entry);
+    if !entry.is_file() {
+        return None;
+    }
     let dir = entry.parent().expect("an entry is a file");
     if let Some(root) = package_root(dir, &Disk) {
         return Some(root.join("pgo").join("default.pgo"));
@@ -626,4 +630,31 @@ fn to_json(coverage: &Coverage) -> String {
         .expect("coverage JSON has no map with non-string keys");
     text.push('\n');
     text
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    // The profile is the one of the package the entry's path names, as the
+    // compile that reads it finds that package.
+    #[test]
+    fn a_profile_lies_in_the_package_the_entry_path_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        let work = tmp.path().join("work");
+        let real = tmp.path().join("real/app");
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::write(
+            work.join("wado.toml"),
+            "[package]\nnamespace = \"acme\"\nname = \"w\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        std::fs::write(real.join("t.wado"), "").unwrap();
+        std::os::unix::fs::symlink(&real, work.join("app")).unwrap();
+        assert_eq!(
+            profile_file(&work.join("app/t.wado")),
+            Some(work.join("pgo/default.pgo"))
+        );
+    }
 }

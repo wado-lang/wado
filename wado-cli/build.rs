@@ -11,7 +11,7 @@ fn main() {
     let mut files = String::new();
     let mut digest = DefaultHasher::new();
     if let Some(dir) = std::env::var_os("WADO_EMBED_RUNTIME_DIR") {
-        let dir = std::fs::canonicalize(&dir).unwrap_or_else(|e| {
+        let dir = std::path::absolute(&dir).unwrap_or_else(|e| {
             panic!(
                 "WADO_EMBED_RUNTIME_DIR {}: {e}",
                 PathBuf::from(&dir).display()

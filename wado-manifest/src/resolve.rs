@@ -26,7 +26,7 @@ use pubgrub::{
 use crate::dependency::{git_lock_id, git_package_version, registry_lock_id};
 use crate::lockfile::{LockedGit, LockedPackage, LockedSource};
 use crate::manifest::{
-    Dependency, DependencySource, GitPin, Manifest, Package, is_absolute, registry_url,
+    Dependency, DependencySource, GitPin, Manifest, Package, join_path, registry_url,
 };
 use crate::provider::{DependencyProvider, ProviderError, RegistryPackageInfo};
 use crate::version::{Version, VersionSpecifier};
@@ -608,7 +608,7 @@ impl<'p, P: DependencyProvider> Crawl<'p, P> {
     ) -> Result<Option<(Manifest, Base, String)>, ResolveError> {
         match base {
             Base::Local(dir) => {
-                let dep_path = join_base(dir, path);
+                let dep_path = join_path(dir, path);
                 let (directory, m) = self
                     .provider
                     .load_path_manifest(&dep_path)
@@ -1182,16 +1182,6 @@ fn path_cycle(takes: &BTreeMap<String, BTreeSet<String>>) -> Option<Vec<String>>
     takes
         .keys()
         .find_map(|package| walk(package, takes, &mut Vec::new(), &mut done))
-}
-
-/// `path`, a path dependency, joined onto its declarer's directory `base`;
-/// the filesystem resolves any `..` it holds.
-fn join_base(base: &str, path: &str) -> String {
-    if base.is_empty() || is_absolute(path) {
-        path.to_string()
-    } else {
-        format!("{}/{path}", base.trim_end_matches('/'))
-    }
 }
 
 #[cfg(test)]
@@ -1821,9 +1811,9 @@ default = "https://wa.dev"
             .parse()
             .unwrap();
             let mut provider = InMemoryDependencyProvider::new();
-            // a is at pkgs/a; its `../b` rebases to pkgs/a/../b.
+            // a is at pkgs/a; its `../b` rebases to pkgs/b.
             provider.add_path_manifest("pkgs/a", a);
-            provider.add_path_manifest("pkgs/a/../b", b);
+            provider.add_path_manifest("pkgs/b", b);
             provider.add_registry_package(
                 "https://wa.dev",
                 "ns:dep",
@@ -1874,10 +1864,9 @@ default = "https://wa.dev"
                 .unwrap()
             };
             let mut provider = InMemoryDependencyProvider::new();
-            // a and b take each other, spelled a longer way each time.
+            // a and b take each other.
             provider.add_path_manifest("a", package("a", "../b"));
-            provider.add_path_manifest("a/../b", package("b", "../a"));
-            provider.add_path_manifest("a/../b/../a", package("a", "../b"));
+            provider.add_path_manifest("b", package("b", "../a"));
             provider.add_registry_package(
                 "https://wa.dev",
                 "ns:dep",
@@ -1925,14 +1914,7 @@ default = "https://wa.dev"
             };
             provider.add_path_manifest("a", taking("a", "\"lib:c\" = { path = \"../c\" }\n"));
             provider.add_path_manifest("b", taking("b", "\"lib:c\" = { path = \"../c\" }\n"));
-            provider.add_path_manifest(
-                "a/../c",
-                taking("c", "\"ns:dep\" = { version = \"^1.0.0\" }\n"),
-            );
-            provider.add_path_manifest(
-                "b/../c",
-                taking("c", "\"ns:dep\" = { version = \"^1.0.0\" }\n"),
-            );
+            provider.add_path_manifest("c", taking("c", "\"ns:dep\" = { version = \"^1.0.0\" }\n"));
             provider.add_registry_package(
                 "https://wa.dev",
                 "ns:dep",
@@ -2824,7 +2806,7 @@ default = "https://wa.dev"
     fn a_root_reads_its_path_deps_from_its_own_directory() {
         block_on(async {
             let mut provider = InMemoryDependencyProvider::new();
-            provider.add_path_manifest("a/../shared", leaf_manifest("shared", "0.1.0"));
+            provider.add_path_manifest("shared", leaf_manifest("shared", "0.1.0"));
             let a = root(r#""acme:shared" = { path = "../shared" }"#);
             let locked = resolve_together(&[(&a, "a")], &[], &provider)
                 .await

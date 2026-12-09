@@ -854,6 +854,10 @@ impl RuntimeKnobs {
                 };
                 // Resolved here, so a symlink the child would follow names the
                 // tree the rule opens, and a typo fails before the guest runs.
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the sandbox judges a path where its links lead"
+                )]
                 read.push(
                     std::fs::canonicalize(&path)
                         .map_err(|e| CliExit::error(format!("--process-read {path}: {e}")))?,
