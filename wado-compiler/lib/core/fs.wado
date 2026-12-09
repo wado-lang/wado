@@ -159,7 +159,7 @@ pub fn root() -> Result<Descriptor, FsError> with Preopens {
 /// is read off the open descriptor rather than by resolving the path twice.
 pub fn read<S: AsStrSlice>(path: S) -> Result<ByteList, FsError> with Preopens {
     let [stream, done, expected] = open_read(path)?;
-    let bytes = stream.read_to_end_sized(expected) as ByteList;
+    let bytes = stream.read_to_end_bytes_sized(expected);
     stream.drop();
     finish(path, done)?;
     return Result::Ok(bytes);
