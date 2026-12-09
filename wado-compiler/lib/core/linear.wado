@@ -29,7 +29,7 @@ test {
 }
 
 use { CopyResult } from "core:prelude/async.wado";
-use { copy_result, cm_packed_upper, STREAM_CHUNK_ELEMENTS } from "core:prelude/async.wado";
+use { copy_result, cm_packed_upper, STREAM_CHUNK_BYTES } from "core:prelude/async.wado";
 use { cm_lower_list_u8, gc_array_to_memory, memory_to_byte_list } from "core:rt";
 
 /// What converts to a `&ListView<T>` argument: `List<T>` and `Slice<T>` by
@@ -420,7 +420,7 @@ impl LinearArray<u8> {
     /// stream exactly as long as the block ends without growing it.
     fn read_more(&mut self, stream: &Stream<u8>) -> CopyResult with Stream {
         let full = self.len == self.block.bytes;
-        let room = if full { STREAM_CHUNK_ELEMENTS } else { self.block.bytes - self.len };
+        let room = if full { STREAM_CHUNK_BYTES } else { self.block.bytes - self.len };
         let lending = Shared::new(!full);
         let into = if full { ReadInto::fresh() } else { ReadInto::lent(self.block.ptr + self.len, room, lending) };
         let mut started = stream.begin_read(room, into);
