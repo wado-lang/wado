@@ -1105,10 +1105,10 @@ pub async fn harvest_invocations(
 
 /// Merge the invocations of [`harvest_invocations`]' packages once each clause
 /// has resolved its generator through its own package: clauses that resolve
-/// alike are one invocation, and two naming one `from` that resolve apart
-/// cannot both generate it, so they are reported. A `from` is the file it
-/// reads, from `manifest_root`: a dependency names its own file by a path and a
-/// consumer by a package reference.
+/// alike are one invocation, and two naming one `from` from one package root
+/// that resolve apart cannot both generate it, so they are reported. A `from`
+/// is the file it reads, from `manifest_root`. Clauses of two packages name the
+/// file from two roots, so each generates its own output.
 pub fn merge_across_packages(
     invocations: Vec<Invocation>,
     manifest_root: &Path,
@@ -1145,7 +1145,10 @@ pub fn merge_across_packages(
             continue;
         }
         let file = primary_file(&invocation);
-        if let Some(existing) = merged.iter().find(|m| primary_file(m) == file) {
+        if let Some(existing) = merged
+            .iter()
+            .find(|m| m.package_root == invocation.package_root && primary_file(m) == file)
+        {
             diagnostics.push(Diagnostic {
                 severity: Severity::Error,
                 code: Code::Log,

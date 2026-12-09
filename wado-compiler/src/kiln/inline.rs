@@ -153,6 +153,9 @@ pub fn collect_inline_invocations<'a, I>(
 where
     I: IntoIterator<Item = (&'a str, &'a Module)>,
 {
+    // Hashed into the synthetic id, so `./dep` and `dep` must be one spelling.
+    let package_root = InvocationPath::normalize(package_root);
+    let package_root = package_root.as_str();
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     let mut by_tuple: IndexMap<String, Invocation> = IndexMap::default();
     // `from` path → the identity key it resolved to, and the module that
@@ -491,7 +494,7 @@ fn lower_inline(
             GeneratorModule::LocalPath(path) => clause.named(path).as_str().to_string(),
             GeneratorModule::Spec(_) => module.as_written(),
         },
-        package_root: InvocationPath::normalize(clause.package_root),
+        package_root: InvocationPath(clause.package_root.to_string()),
         module,
         use_type,
         from,

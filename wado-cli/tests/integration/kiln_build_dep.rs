@@ -1025,10 +1025,10 @@ export fn run() with Stdout {
 }
 
 /// One schema two packages generate from: each clause resolves its generator
-/// through its own package, so the two agree only where those generators are
-/// one.
+/// through its own package and names the schema from its own root, so each
+/// generates its own output, whichever generator the other resolves.
 #[test]
-fn two_packages_clauses_on_one_schema_merge_only_when_they_resolve_alike() {
+fn two_packages_clauses_on_one_schema_each_generate_their_own() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     greeting_generator(&root.join("gen_a"), "from a");
@@ -1080,8 +1080,8 @@ export fn run() with Stdout {
     wado_in(&app)
         .args(["run", "src/main.wado"])
         .assert()
-        .failure()
-        .stderr(predicate::str::contains("disagree"));
+        .success()
+        .stdout(predicate::str::contains("from a from b"));
 
     fs::write(app.join("wado.toml"), app_manifest("gen_b")).unwrap();
     wado_in(&app)

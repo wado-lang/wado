@@ -161,10 +161,12 @@ A `use` whose generator produced no module for that schema is
 `KILN_NO_GENERATED_MODULE`. The compiler never falls back to parsing the schema
 as Wado.
 
-Two clauses that agree on `module`, `version`, `registry`, the primary input,
-`inputs`, `options`, and `output_dir` are one invocation, wherever in the
-program they appear. The generator runs once for them. Two clauses that share a
-primary input but disagree on any of those are an error naming both.
+Two clauses of one package that agree on `module`, `version`, `registry`, the
+primary input, `inputs`, `options`, and `output_dir` are one invocation,
+wherever in the package they appear. The generator runs once for them. Two
+clauses of one package that share a primary input but disagree on any of those
+are an error naming both. Clauses of two packages are never one invocation:
+each names its files from its own root, so each generates its own output.
 
 ## Options
 
