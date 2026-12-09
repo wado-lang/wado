@@ -25,29 +25,27 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//param_specialize_caller_rewrites_field.wado/run" = fn();  // TypeId(10)
+type "functype//param_specialize_caller_rewrites_field.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//param_specialize_caller_rewrites_field.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(11)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(12)
+type "functype//core:rt/unreachable" = fn();  // TypeId(12)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(13)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(13)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(14)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(14)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(15)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(15)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(16)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(16)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(17)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(17)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(18)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(18)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(19)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(19)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(20)
-
-type "functype//param_specialize_caller_rewrites_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
+type "functype//param_specialize_caller_rewrites_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(20)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -62,32 +60,38 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "param_specialize_caller_rewrites_field.wado/run"() with Stdout {
+fn "param_specialize_caller_rewrites_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "param_specialize_caller_rewrites_field.wado/$cm_export__run"() {
     let i_5: i32;
     let new_used_11: i32;
     let start_12: i32;
+    let $licm_repr_180: ref Array<u8>;
     let $cm_pair_7: i64;
-    let $licm_repr_195: ref Array<u8>;
     let $sroa_out_repr_212: ref Array<u8>;
     let $sroa_out_used_213: i32;
     let $sroa_write_back_214: ref "core:prelude/string.wado//String";
     $sroa_out_repr_212 = builtin::array_new<u8>(16);
     $sroa_out_used_213 = 0;
     i_5 = 0;
-    $licm_repr_195 = $sroa_out_repr_212;
-    b0: block {
-        l1: loop {
-            break_if b0 i_5 >= 2;
+    $licm_repr_180 = $sroa_out_repr_212;
+    b1: block {
+        l2: loop {
+            break_if b1 i_5 >= 2;
             if @unlikely(local.tee new_used_11($sroa_out_used_213 + 1) > builtin::array_len($sroa_out_repr_212)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_214(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_212, used: $sroa_out_used_213 }), new_used_11);
-                $licm_repr_195 = local.tee $sroa_out_repr_212($sroa_write_back_214.repr);
+                $licm_repr_180 = local.tee $sroa_out_repr_212($sroa_write_back_214.repr);
             }
             start_12 = $sroa_out_used_213;
             $sroa_out_used_213 = new_used_11;
-            builtin::array_set_u8($licm_repr_195, start_12, 97);
+            builtin::array_set_u8($licm_repr_180, start_12, 97);
             i_5 = i_5 + 1;
-            continue l1;
+            continue l2;
         };
     };
     if @unlikely(local.tee i_5($sroa_out_used_213 + 1) > builtin::array_len($sroa_out_repr_212)) {
@@ -99,9 +103,9 @@ fn "param_specialize_caller_rewrites_field.wado/run"() with Stdout {
     $sroa_out_used_213 = i_5;
     builtin::array_set_u8($sroa_out_repr_212, new_used_11, 47);
     i_5 = 0;
-    b4: block {
-        l5: loop {
-            break_if b4 i_5 >= 2;
+    b5: block {
+        l6: loop {
+            break_if b5 i_5 >= 2;
             if @unlikely(local.tee new_used_11($sroa_out_used_213 + 1) > builtin::array_len($sroa_out_repr_212)) {
                 cold_path;
                 "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_214(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_212, used: $sroa_out_used_213 }), new_used_11);
@@ -111,7 +115,7 @@ fn "param_specialize_caller_rewrites_field.wado/run"() with Stdout {
             $sroa_out_used_213 = new_used_11;
             builtin::array_set_u8($sroa_out_repr_212, start_12, 98);
             i_5 = i_5 + 1;
-            continue l5;
+            continue l6;
         };
     };
     if @unlikely(local.tee i_5($sroa_out_used_213 + 1) > builtin::array_len($sroa_out_repr_212)) {
@@ -125,14 +129,14 @@ fn "param_specialize_caller_rewrites_field.wado/run"() with Stdout {
     i_5 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     new_used_11 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     i_5 = "param_specialize_caller_rewrites_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(i_5);
-    builtin::array_copy<u8>(local.tee $licm_repr_195(builtin::array_new<u8>($sroa_out_used_213 + 1)), 0, $sroa_out_repr_212, 0, $sroa_out_used_213);
-    builtin::array_set_u8($licm_repr_195, $sroa_out_used_213, 10);
+    builtin::array_copy<u8>(local.tee $licm_repr_180(builtin::array_new<u8>($sroa_out_used_213 + 1)), 0, $sroa_out_repr_212, 0, $sroa_out_used_213);
+    builtin::array_set_u8($licm_repr_180, $sroa_out_used_213, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         $sroa_out_used_213 = $sroa_out_used_213 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(new_used_11, $licm_repr_195, $sroa_out_used_213);
+        "core:rt/cm_stream_write_raw_all_u8"(new_used_11, $licm_repr_180, $sroa_out_used_213);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -142,16 +146,6 @@ fn "param_specialize_caller_rewrites_field.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(i_5);
     }
-}
-
-fn "param_specialize_caller_rewrites_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "param_specialize_caller_rewrites_field.wado/$cm_export__run"() {
-    "param_specialize_caller_rewrites_field.wado/run"();
     "wasi/task-return"(0);
 }
 

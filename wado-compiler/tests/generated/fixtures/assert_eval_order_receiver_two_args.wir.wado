@@ -143,7 +143,9 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global global:core:prelude/numeric.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
+global global:assert_eval_order_receiver_two_args.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(97, 114, 103);
+global global:assert_eval_order_receiver_two_args.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(114, 101, 99, 118);
+global global:core:prelude/numeric.wado::$const_obj_2: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 };
 
 fn "assert_eval_order_receiver_two_args.wado/$hole_fmt$assert_eval_order_receiver_two_args.wado/$tmpl$72a42041a31d7898"($mv$t$h0, $mv$t$h1, $mv$t$h2, index, f) {
     if index == 0 {
@@ -168,12 +170,10 @@ fn "assert_eval_order_receiver_two_args.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13_21: i32;
     let $sroa_$pattern_temp_0_1_14_22: i32;
     let new_repr_27: ref Array<u8>;
-    let $sroa_message_repr_66: ref Array<u8>;
-    $sroa_message_repr_66 = array.new_fixed<u8>(114, 101, 99, 118);
     $sroa_$pattern_temp_0_0_13_21 = builtin::i32_wrap_i64(local.tee $cm_pair_7_15("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_22 = builtin::i32_wrap_i64($cm_pair_7_15 >> 32_i64);
     $sroa_$pattern_temp_0_0_13_21 = "assert_eval_order_receiver_two_args.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_21);
-    builtin::array_copy<u8>(local.tee new_repr_27(builtin::array_new<u8>(5)), 0, $sroa_message_repr_66, 0, 4);
+    builtin::array_copy<u8>(local.tee new_repr_27(builtin::array_new<u8>(5)), 0, global:assert_eval_order_receiver_two_args.wado::$const_obj_1, 0, 4);
     builtin::array_set_u8(new_repr_27, 4, 10);
     drop("core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -186,11 +186,10 @@ fn "assert_eval_order_receiver_two_args.wado/$cm_export__run"() {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_21);
     }
-    $sroa_message_repr_66 = array.new_fixed<u8>(97, 114, 103);
     $sroa_$pattern_temp_0_0_13_21 = builtin::i32_wrap_i64(local.tee $cm_pair_7_15("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14_22 = builtin::i32_wrap_i64($cm_pair_7_15 >> 32_i64);
     $sroa_$pattern_temp_0_0_13_21 = "assert_eval_order_receiver_two_args.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13_21);
-    builtin::array_copy<u8>(local.tee new_repr_27(builtin::array_new<u8>(4)), 0, $sroa_message_repr_66, 0, 3);
+    builtin::array_copy<u8>(local.tee new_repr_27(builtin::array_new<u8>(4)), 0, global:assert_eval_order_receiver_two_args.wado::$const_obj_0, 0, 3);
     builtin::array_set_u8(new_repr_27, 3, 10);
     drop("core:rt/cm_stream_write_raw_all_u8$specialized1$sroa[data.repr]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -843,7 +842,7 @@ fn "core:prelude/numeric.wado/i32::fmt_decimal$sroa[self.value]"(self, f) {
     let x: i64;
     is_negative = self < 0;
     self = "core:prelude/numeric.wado/count_digits_u64"(local.tee x(x = builtin::i64_extend_i32_s(self); select i64(x < 0_i64, 0_i64 - x, x)));
-    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_0, self);
+    is_negative = "core:prelude/format.wado/core:prelude/format.wado/Formatter::prepare_int_write<core:prelude/string.wado/String>"(f, is_negative, global:core:prelude/numeric.wado::$const_obj_2, self);
     "core:prelude/numeric.wado/write_decimal_digits"(f.buf.repr, is_negative, x, self);
 }
 

@@ -300,8 +300,6 @@ type "functype//http_future_new.wado/$cm_binding__wasi:http/types@0.3.0#[constru
 
 type "functype//http_future_new.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(64)
 
-type "functype//http_future_new.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(65)
-
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:http/types@0.3.0#[constructor]fields from "wasi/$wasi:http/types@0.3.0#[constructor]fields";
 import fn wasi/$wasi:http/types@0.3.0#[static]response.new from "wasi/$wasi:http/types@0.3.0#[static]response.new";
@@ -353,10 +351,6 @@ fn "http_future_new.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new
 }
 
 fn "http_future_new.wado/$cm_export__handle"($p_0) {
-    "http_future_new.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "http_future_new.wado/$cm_task_entry__handle"(request) with Response {
     let $load_6: ref null "core:prelude//$Cell<core:prelude/option.wado/Option<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Fields>,wasi:http/types.wado/ErrorCode>>>";
     let _tx_future: ref null "core:prelude//$Resource";
     let $discarded_10: ref null "core:prelude/async.wado//FutureWrite<core:prelude/option.wado/Result<core:prelude/option.wado/Option<wasi:http/types.wado/Trailers>,wasi:http/types.wado/ErrorCode>>";
@@ -439,10 +433,10 @@ fn "http_future_new.wado/$cm_task_entry__handle"(request) with Response {
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_194);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

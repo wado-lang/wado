@@ -323,9 +323,7 @@ type "functype//export_mapping_http_handle.wado/$cm_binding__wasi:http/types@0.3
 
 type "functype//export_mapping_http_handle.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields" = fn() -> i32;  // TypeId(80)
 
-type "functype//export_mapping_http_handle.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(81)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(82)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(81)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -395,10 +393,6 @@ fn "export_mapping_http_handle.wado/$cm_binding__wasi:http/types@0.3.0#[method]r
 }
 
 fn "export_mapping_http_handle.wado/$cm_export__handle"($p_0) {
-    "export_mapping_http_handle.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "export_mapping_http_handle.wado/$cm_task_entry__handle"(request) with Response {
     let response: ref null "core:prelude//$Resource";
     let _sent: ref null "core:prelude//$Resource";
     let $cm_pair_180: i64;
@@ -433,10 +427,10 @@ condition: response.set_status_code(204) matches { Ok(_) }
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_183);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

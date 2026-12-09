@@ -40,27 +40,25 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(13)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(14)
 
-type "functype//unused_variable.wado/run" = fn();  // TypeId(15)
+type "functype//unused_variable.wado/$cm_export__run" = fn();  // TypeId(15)
 
-type "functype//unused_variable.wado/$cm_export__run" = fn();  // TypeId(16)
+type "functype//core:rt/unreachable" = fn();  // TypeId(16)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(17)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(17)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(18)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(18)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(19)
+type "functype//unused_variable.wado/unused_variable.wado/$Closure_2::$call$dae[self,question,unread_operation_param]" = fn() -> i32;  // TypeId(19)
 
-type "functype//unused_variable.wado/unused_variable.wado/$Closure_2::$call$dae[self,question,unread_operation_param]" = fn() -> i32;  // TypeId(20)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(20)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(21)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(21)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(22)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(22)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(23)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(23)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(24)
-
-type "functype//unused_variable.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
+type "functype//unused_variable.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(24)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -78,7 +76,13 @@ import fn wasi/task-return from "wasi/task-return";
 global mut global:unused_variable.wado::$effect_unused_variable.wado/Ask: ref null "unused_variable.wado//$Dispatch_unused_variable.wado/Ask" = ref.null none;
 global global:core:builtin::$shared$unused_variable.wado//Answer$0: ref "unused_variable.wado//Answer" = struct.new "unused_variable.wado//Answer" {};
 
-fn "unused_variable.wado/run"() with Stdout {
+fn "unused_variable.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "unused_variable.wado/$cm_export__run"() {
     let answer: ref "unused_variable.wado//Answer";
     let $save_unused_variable.wado/Ask: ref null "unused_variable.wado//$Dispatch_unused_variable.wado/Ask";
     let $local_2: ref null "unused_variable.wado//$Dispatch_unused_variable.wado/Ask";
@@ -92,7 +96,7 @@ fn "unused_variable.wado/run"() with Stdout {
     let $sroa_out_repr_448: ref Array<u8>;
     answer = global:core:builtin::$shared$unused_variable.wado//Answer$0;
     global:unused_variable.wado::$effect_unused_variable.wado/Ask = struct.new "unused_variable.wado//$Dispatch_unused_variable.wado/Ask" { outer: local.tee $save_unused_variable.wado/Ask(global:unused_variable.wado::$effect_unused_variable.wado/Ask), op_ask: struct.new "canonical//CanonicalClosure_0" { env: struct.new "unused_variable.wado//$Closure_2" { $capture_0: answer }, func: ref.func "closure/unused_variable.wado/$closure_wrapper_0" } };
-    drop(2 + $inline__effect_dispatch__unused_variable_wado_Ask__ask_4: block -> i32 {
+    drop(2 + $inline__effect_dispatch__unused_variable_wado_Ask__ask_6: block -> i32 {
         if ref.is_null(local.tee $local_2(global:unused_variable.wado::$effect_unused_variable.wado/Ask)) == 0 {
             global:unused_variable.wado::$effect_unused_variable.wado/Ask = local.tee $local_3(ref.as_non_null($local_2)).outer;
             $local_4 = block -> i32 {
@@ -100,37 +104,37 @@ fn "unused_variable.wado/run"() with Stdout {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_1.func, local.tee $indirect_call_1($local_3.op_ask).env, 0, 0);
             };
             global:unused_variable.wado::$effect_unused_variable.wado/Ask = $local_2;
-            break $inline__effect_dispatch__unused_variable_wado_Ask__ask_4: $local_4;
+            break $inline__effect_dispatch__unused_variable_wado_Ask__ask_6: $local_4;
         } else {
-            break $inline__effect_dispatch__unused_variable_wado_Ask__ask_4: 0;
+            break $inline__effect_dispatch__unused_variable_wado_Ask__ask_6: 0;
         }
         unreachable;
     });
     global:unused_variable.wado::$effect_unused_variable.wado/Ask = $save_unused_variable.wado/Ask;
     builtin::array_set<i32>(array.new_fixed<i32>(0), 0, 1);
     $sroa_out_repr_448 = builtin::array_new<u8>(16);
-    $inline_core_prelude_string_wado_String__format_unused_variable_wado__tmpl_fb51c04d54491732__i32___specialized0_1__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
-        break $inline_core_prelude_string_wado_String__format_unused_variable_wado__tmpl_fb51c04d54491732__i32___specialized0_1__$inline_core_prelude_string_wado_String__internal_push_view_20;
+    $inline_core_prelude_string_wado_String__format_unused_variable_wado__tmpl_fb51c04d54491732__i32___specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_20: block {
+        break $inline_core_prelude_string_wado_String__format_unused_variable_wado__tmpl_fb51c04d54491732__i32___specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_20;
     };
     $local_4 = 2;
     t_444 = 33_i64;
-    b2: block {
-        l3: loop {
-            break_if b2 $local_4 < 2;
+    b3: block {
+        l4: loop {
+            break_if b3 $local_4 < 2;
             q = t_444 /u 100_i64;
             tens = local.tee pair(builtin::i32_wrap_i64(t_444 - (q * 100_i64))) / 10;
             builtin::array_set_u8($sroa_out_repr_448, $local_4 - 1, (48 + pair) - (tens * 10));
             builtin::array_set_u8($sroa_out_repr_448, $local_4 - 2, 48 + tens);
             $local_4 = $local_4 - 2;
             t_444 = q;
-            continue l3;
+            continue l4;
         };
     };
     if $local_4 > 0 {
         builtin::array_set_u8($sroa_out_repr_448, 0, 48 + builtin::i32_wrap_i64(t_444 %u 10_i64));
     }
-    $inline_core_prelude_string_wado_String__format_unused_variable_wado__tmpl_fb51c04d54491732__i32___specialized0_1__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
-        break $inline_core_prelude_string_wado_String__format_unused_variable_wado__tmpl_fb51c04d54491732__i32___specialized0_1__$inline_core_prelude_string_wado_String__internal_push_view_39;
+    $inline_core_prelude_string_wado_String__format_unused_variable_wado__tmpl_fb51c04d54491732__i32___specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_39: block {
+        break $inline_core_prelude_string_wado_String__format_unused_variable_wado__tmpl_fb51c04d54491732__i32___specialized0_4__$inline_core_prelude_string_wado_String__internal_push_view_39;
     };
     $local_4 = builtin::i32_wrap_i64(local.tee t_444("wasi/stream-new"()));
     pair = builtin::i32_wrap_i64(t_444 >> 32_i64);
@@ -148,16 +152,6 @@ fn "unused_variable.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($local_4);
     }
-}
-
-fn "unused_variable.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "unused_variable.wado/$cm_export__run"() {
-    "unused_variable.wado/run"();
     "wasi/task-return"(0);
 }
 

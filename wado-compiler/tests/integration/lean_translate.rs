@@ -17,12 +17,33 @@ fn translate(source: &str, roots: &[&str]) -> Result<String, LeanError> {
 
 /// [`translate`], over `allocator`.
 fn translate_with(source: &str, roots: &[&str], allocator: &str) -> Result<String, LeanError> {
+    translate_options(
+        source,
+        CompilerOptions {
+            lean_roots: roots.iter().map(ToString::to_string).collect(),
+            allocator: Some(allocator.to_string()),
+            ..CompilerOptions::default()
+        },
+    )
+}
+
+/// The test blocks of `source`, as `wado lean --tests` translates them.
+fn translate_tests(source: &str) -> Result<String, LeanError> {
+    translate_options(
+        source,
+        CompilerOptions {
+            lean_tests: true,
+            allocator: Some("freelist".to_string()),
+            ..CompilerOptions::default()
+        },
+    )
+}
+
+fn translate_options(source: &str, options: CompilerOptions) -> Result<String, LeanError> {
     let host = in_memory_host(&[]);
     let options = CompilerOptions {
         target_world: Some("test".to_string()),
-        lean_roots: roots.iter().map(ToString::to_string).collect(),
-        allocator: Some(allocator.to_string()),
-        ..CompilerOptions::default()
+        ..options
     };
     let result = block_on(dump_with_options(
         source,
@@ -37,6 +58,103 @@ fn translate_with(source: &str, roots: &[&str], allocator: &str) -> Result<Strin
         .lean
         .expect("roots were named")
         .map_err(|errors| errors.0[0].clone())
+}
+
+#[test]
+fn each_test_block_is_translated_with_a_guard_on_how_it_ends() {
+    let lean = translate_tests(
+        r#"
+test "adds" { assert 1 + 1 == 2; }
+#[expect_trap]
+test { panic("no"); }
+#[TODO]
+test "later" { assert false; }
+"#,
+    )
+    .unwrap();
+    assert!(
+        lean.contains("#guard Wado.passes (init *> «$test_0_adds»)"),
+        "{lean}"
+    );
+    assert!(
+        lean.contains("#guard Wado.traps (init *> «$test_trap_1»)"),
+        "{lean}"
+    );
+    assert!(!lean.contains("$test_todo"), "{lean}");
+}
+
+#[test]
+fn tests_asked_of_a_module_with_none_to_check_are_refused() {
+    let error = translate_tests("#[TODO]\ntest { assert false; }\n").unwrap_err();
+    assert!(error.message.contains("no test block"), "{error}");
+}
+
+const RENAME: &str = r#"
+pub struct Named { pub name: i32 }
+pub variant Element { Ref(Named), Wildcard }
+"#;
+
+#[test]
+fn a_write_through_a_binding_of_a_mut_scrutinee_reaches_the_scrutinee() {
+    let source = format!(
+        "{RENAME}
+pub fn rename(e: &mut Element) {{
+    match e {{
+        Ref(r) => {{ r.name = 2; }},
+        _::Wildcard => (),
+    }}
+}}
+"
+    );
+    let lean = translate(&source, &["rename"]).unwrap();
+    assert!(
+        lean.contains("    e := «entry.wado/Element».Ref (r)\n"),
+        "{lean}"
+    );
+}
+
+#[test]
+fn a_write_through_a_binding_beside_a_wildcard_is_refused() {
+    let source = r#"
+pub struct Named { pub name: i32 }
+pub variant Pair { Two([Named, i32]), Wildcard }
+pub fn rename(e: &mut Pair) {
+    match e {
+        Two([r, _]) => { r.name = 2; },
+        _::Wildcard => (),
+    }
+}
+"#;
+    let error = translate(source, &["rename"]).unwrap_err();
+    assert!(error.message.contains("binding"), "{error}");
+}
+
+#[test]
+fn a_range_pattern_over_a_128_bit_integer_is_refused() {
+    let source = r#"
+pub fn small(x: i128) -> bool {
+    return match x { 0..<10 => true, _ => false };
+}
+"#;
+    let error = translate(source, &["small"]).unwrap_err();
+    assert!(error.message.contains("128-bit"), "{error}");
+}
+
+#[test]
+fn a_write_through_a_binding_in_an_arm_that_returns_is_refused() {
+    let source = format!(
+        "{RENAME}
+pub fn rename(e: &mut Element) -> i32 {{
+    match e {{
+        Ref(r) => {{ r.name = 2; return 1; }},
+        _::Wildcard => (),
+    }}
+    return 0;
+}}
+"
+    );
+    let error = translate(&source, &["rename"]).unwrap_err();
+    assert!(error.message.contains("binding"), "{error}");
 }
 
 #[test]
@@ -269,6 +387,45 @@ struct P { x: i32 }
 pub fn run() -> i32 { let mut p = P { x: 1 }; let r = &p; let v = r.x; p.x = 2; return v + p.x; }
 "#;
     translate(source, &["run"]).unwrap();
+}
+
+#[test]
+fn a_value_copied_beside_a_reference_is_not_held_by_it() {
+    let source = r#"
+struct P { x: i32 }
+struct H { r: &P, n: i32 }
+pub fn run() -> i32 {
+    let mut p = P { x: 1 };
+    let q = P { x: 5 };
+    let h = H { r: &q, n: p.x };
+    p.x = 2;
+    return h.r.x + h.n;
+}
+"#;
+    translate(source, &["run"]).unwrap();
+}
+
+#[test]
+fn a_reference_returned_through_a_struct_passed_by_value_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+fn own(p: P) -> &P { return &p; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; let r = own(p); p.x = 2; return r.x; }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("`r`"), "{error}");
+}
+
+#[test]
+fn a_struct_lent_and_passed_by_value_to_one_call_is_refused() {
+    let source = r#"
+struct P { x: i32 }
+fn own(p: P) -> &P { return &p; }
+fn lend(a: &mut P, b: &P) -> i32 { a.x = 9; return b.x; }
+pub fn run() -> i32 { let mut p = P { x: 1 }; return lend(&mut p, own(p)); }
+"#;
+    let error = translate(source, &["run"]).unwrap_err();
+    assert!(error.message.contains("lends `p`"), "{error}");
 }
 
 #[test]

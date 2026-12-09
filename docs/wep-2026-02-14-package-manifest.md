@@ -967,13 +967,6 @@ This enables seamless local development while ensuring published packages are se
 - `[dev-dependencies]` resolve into the lock file and reach nothing else. The
   compiler host indexes `[dependencies]` only, so a `use` of a dev-dependency
   under `wado test` is an unknown module.
-- A dependency cannot import its own dependencies. The compiler host builds one
-  index, from the consuming project's `wado.toml`, and a `use` inside a
-  dependency does not consult it. Nothing reads the dependency's own
-  `[dependencies]`, so a library whose `lib` reaches a `use` of `lib:x` or
-  `ns:x` fails to compile as anyone's dependency. The error reports the
-  dependency as undeclared. `wado update` does resolve and lock those
-  transitive dependencies.
 - Semver-incompatible versions of one package cannot coexist. The resolver
   gives each package one version, so two requirements from different
   compatibility ranges conflict instead of resolving to two instances. The same
@@ -982,8 +975,7 @@ This enables seamless local development while ensuring published packages are se
 - `workspace = true` and `[workspace.dependencies]` /
   `[workspace.dev-dependencies]` are parsed but not resolved. The resolver
   reports "workspace resolution is not yet supported", and the compiler host
-  skips such an entry, so a `use` of it is an unknown module. Whether members
-  share one `wado.lock` at the workspace root is unchecked.
+  skips such an entry, so a `use` of it is an unknown module.
 - The lock records no `lib` for a package, so it is not self-sufficient: a
   build still reads each dependency's `wado.toml` to find its entry module.
 - The lock's `integrity` is not checked against the bytes. `wado fetch` and a

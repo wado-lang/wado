@@ -80,6 +80,26 @@ def fuel : M Nat := read
 /-- Run `f` from the memory a module starts with, with `n` as the fuel of every loop it enters. -/
 def run (n : Nat) (f : M α) : Except Trap α := (f.run' default) n
 
+/-- The fuel a test block runs on: more iterations than a test's loop runs
+under `wado test`'s timeout. -/
+def testFuel : Nat := 2 ^ 32
+
+/-- Whether `f`, a test block that `wado lean --tests` translated, runs to its
+end, as one must that `wado test` passes. -/
+def passes (f : M Unit) : Bool :=
+  match run testFuel f with
+  | .ok () => true
+  | .error _ => false
+
+/-- Whether `f`, an `#[expect_trap]` test block, traps. Running out of fuel is
+the model's, not a trap Wasm takes. The model may trap where Wasm does not, at
+an `uninitialized` read say, so this holds where Wasm traps and does not show
+that it does. -/
+def traps (f : M Unit) : Bool :=
+  match run testFuel f with
+  | .ok () => false
+  | .error t => t != .outOfFuel
+
 /-! ## Loops -/
 
 /-- How one pass of a loop body ends, with the locals it carries to the next

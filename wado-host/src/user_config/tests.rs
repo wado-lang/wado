@@ -28,6 +28,10 @@ fn a_malformed_file_is_an_error() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox judges a path where its links lead"
+)]
 fn an_absent_path_is_skipped_when_resolved() {
     let dir = tempfile::tempdir().unwrap();
     let text = format!(

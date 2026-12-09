@@ -39,33 +39,31 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(11)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//affine_eq_borrows_operands.wado/run" = fn();  // TypeId(13)
+type "functype//affine_eq_borrows_operands.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//affine_eq_borrows_operands.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(14)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(15)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(15)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(16)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(16)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(17)
+type "functype//core:rt/unreachable" = fn();  // TypeId(17)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(18)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(18)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(19)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(20)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(20)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(21)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(22)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(22)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(23)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(23)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(24)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(24)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(25)
-
-type "functype//affine_eq_borrows_operands.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
+type "functype//affine_eq_borrows_operands.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -88,10 +86,16 @@ global global:affine_eq_borrows_operands.wado::$const_obj_3: ref Array<u8> = arr
 global global:affine_eq_borrows_operands.wado::$const_obj_4: ref Array<u8> = array.new_fixed<u8>(102, 97, 108, 115, 101);
 global global:affine_eq_borrows_operands.wado::$const_obj_6: ref Array<u8> = array.new_fixed<u8>(115, 108, 111, 116, 115, 58, 32, 115, 97, 109, 101, 61);
 
-fn "affine_eq_borrows_operands.wado/run"() with Stdout {
-    let a_7: ref null "affine_eq_borrows_operands.wado//Held";
+fn "affine_eq_borrows_operands.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "affine_eq_borrows_operands.wado/$cm_export__run"() {
+    let new_repr_26: ref Array<u8>;
+    let a_67: ref null "affine_eq_borrows_operands.wado//Held";
     let $drop_v_4: ref null "affine_eq_borrows_operands.wado//Tok";
-    let new_repr_45: ref Array<u8>;
     let t_744: i32;
     let new_used_822: i32;
     let start_823: i32;
@@ -142,14 +146,14 @@ fn "affine_eq_borrows_operands.wado/run"() with Stdout {
     t_744 = builtin::i32_wrap_i64(local.tee x_848("wasi/stream-new"()));
     new_used_822 = builtin::i32_wrap_i64(x_848 >> 32_i64);
     t_744 = "affine_eq_borrows_operands.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(t_744);
-    builtin::array_copy<u8>(local.tee new_repr_45(builtin::array_new<u8>($sroa_out_used_1991 + 1)), 0, $sroa_out_repr_1990, 0, $sroa_out_used_1991);
-    builtin::array_set_u8(new_repr_45, $sroa_out_used_1991, 10);
+    builtin::array_copy<u8>(local.tee new_repr_26(builtin::array_new<u8>($sroa_out_used_1991 + 1)), 0, $sroa_out_repr_1990, 0, $sroa_out_used_1991);
+    builtin::array_set_u8(new_repr_26, $sroa_out_used_1991, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         $sroa_out_used_1991 = $sroa_out_used_1991 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(new_used_822, new_repr_45, $sroa_out_used_1991);
+        "core:rt/cm_stream_write_raw_all_u8"(new_used_822, new_repr_26, $sroa_out_used_1991);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -186,14 +190,14 @@ fn "affine_eq_borrows_operands.wado/run"() with Stdout {
     t_744 = builtin::i32_wrap_i64(local.tee x_848("wasi/stream-new"()));
     new_used_822 = builtin::i32_wrap_i64(x_848 >> 32_i64);
     t_744 = "affine_eq_borrows_operands.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(t_744);
-    builtin::array_copy<u8>(local.tee new_repr_45(builtin::array_new<u8>($sroa_out_used_1991 + 1)), 0, $sroa_out_repr_1990, 0, $sroa_out_used_1991);
-    builtin::array_set_u8(new_repr_45, $sroa_out_used_1991, 10);
+    builtin::array_copy<u8>(local.tee new_repr_26(builtin::array_new<u8>($sroa_out_used_1991 + 1)), 0, $sroa_out_repr_1990, 0, $sroa_out_used_1991);
+    builtin::array_set_u8(new_repr_26, $sroa_out_used_1991, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         $sroa_out_used_1991 = $sroa_out_used_1991 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(new_used_822, new_repr_45, $sroa_out_used_1991);
+        "core:rt/cm_stream_write_raw_all_u8"(new_used_822, new_repr_26, $sroa_out_used_1991);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -204,9 +208,9 @@ fn "affine_eq_borrows_operands.wado/run"() with Stdout {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(t_744);
     }
     global:affine_eq_borrows_operands.wado::DROPS = 0;
-    a_7 = struct.new "affine_eq_borrows_operands.wado//Held::One" { discriminant: 1, payload_0: struct.new "affine_eq_borrows_operands.wado//Tok" { id: 1 } };
-    t_744 = $inline_affine_eq_borrows_operands_wado_Held_core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__6: block -> bool {
-        break $inline_affine_eq_borrows_operands_wado_Held_core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__6: 0;
+    a_67 = struct.new "affine_eq_borrows_operands.wado//Held::One" { discriminant: 1, payload_0: struct.new "affine_eq_borrows_operands.wado//Tok" { id: 1 } };
+    t_744 = $inline_held_9__$inline_affine_eq_borrows_operands_wado_Held_core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: block -> bool {
+        break $inline_held_9__$inline_affine_eq_borrows_operands_wado_Held_core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
     } == 0;
     $sroa_out_used_1991 = global:affine_eq_borrows_operands.wado::DROPS;
     $sroa_out_repr_1990 = builtin::array_new<u8>(52);
@@ -266,14 +270,14 @@ fn "affine_eq_borrows_operands.wado/run"() with Stdout {
     t_744 = builtin::i32_wrap_i64(local.tee x_848("wasi/stream-new"()));
     $sroa_out_used_1991 = builtin::i32_wrap_i64(x_848 >> 32_i64);
     t_744 = "affine_eq_borrows_operands.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(t_744);
-    builtin::array_copy<u8>(local.tee new_repr_45(builtin::array_new<u8>(new_used_822 + 1)), 0, $sroa_out_repr_1990, 0, new_used_822);
-    builtin::array_set_u8(new_repr_45, new_used_822, 10);
+    builtin::array_copy<u8>(local.tee new_repr_26(builtin::array_new<u8>(new_used_822 + 1)), 0, $sroa_out_repr_1990, 0, new_used_822);
+    builtin::array_set_u8(new_repr_26, new_used_822, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         new_used_822 = new_used_822 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_out_used_1991, new_repr_45, new_used_822);
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_out_used_1991, new_repr_26, new_used_822);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -283,8 +287,8 @@ fn "affine_eq_borrows_operands.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(t_744);
     }
-    if ref.is_null(a_7) == 0 {
-        $drop_v_4 = ref.as_non_null(ref.cast "affine_eq_borrows_operands.wado//Held::One"(a_7).payload_0);
+    if ref.is_null(a_67) == 0 {
+        $drop_v_4 = ref.as_non_null(ref.cast "affine_eq_borrows_operands.wado//Held::One"(a_67).payload_0);
         global:affine_eq_borrows_operands.wado::DROPS = global:affine_eq_borrows_operands.wado::DROPS + $drop_v_4.id;
     }
     t_744 = global:affine_eq_borrows_operands.wado::DROPS;
@@ -312,14 +316,14 @@ fn "affine_eq_borrows_operands.wado/run"() with Stdout {
     t_744 = builtin::i32_wrap_i64(local.tee x_848("wasi/stream-new"()));
     new_used_822 = builtin::i32_wrap_i64(x_848 >> 32_i64);
     t_744 = "affine_eq_borrows_operands.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(t_744);
-    builtin::array_copy<u8>(local.tee new_repr_45(builtin::array_new<u8>($sroa_out_used_1991 + 1)), 0, $sroa_out_repr_1990, 0, $sroa_out_used_1991);
-    builtin::array_set_u8(new_repr_45, $sroa_out_used_1991, 10);
+    builtin::array_copy<u8>(local.tee new_repr_26(builtin::array_new<u8>($sroa_out_used_1991 + 1)), 0, $sroa_out_repr_1990, 0, $sroa_out_used_1991);
+    builtin::array_set_u8(new_repr_26, $sroa_out_used_1991, 10);
     drop(block -> "core:prelude/async.wado//enum:CopyResult" {
         if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
         }
         $sroa_out_used_1991 = $sroa_out_used_1991 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"(new_used_822, new_repr_45, $sroa_out_used_1991);
+        "core:rt/cm_stream_write_raw_all_u8"(new_used_822, new_repr_26, $sroa_out_used_1991);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
@@ -329,16 +333,6 @@ fn "affine_eq_borrows_operands.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(t_744);
     }
-}
-
-fn "affine_eq_borrows_operands.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "affine_eq_borrows_operands.wado/$cm_export__run"() {
-    "affine_eq_borrows_operands.wado/run"();
     "wasi/task-return"(0);
 }
 

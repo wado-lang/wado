@@ -17,7 +17,6 @@
 
 use cranelift_entity::EntityRef;
 
-use crate::ast::Visibility;
 use crate::hashmap::IndexMap;
 use crate::name::{self, LocalMethodName};
 use crate::nir::{FuncCell, FuncId, FunctionRef};
@@ -339,12 +338,7 @@ fn mint_lending_clone(
     rename_for_lending(&mut clone.name, &mut clone.method_info);
     let id = project.next_func_id();
     clone.id = Some(id);
-    clone.visibility = Visibility::Private;
-    clone.is_export = false;
-    clone.export_name = None;
-    // The marker names the one canonical function behind a compiler item,
-    // which peepholes synthesize calls against: the original.
-    clone.compiler_item = None;
+    clone.make_internal();
     let body = clone.body.as_mut().expect("a lender has a body");
     for &(parent, call, src) in sites {
         assert!(body.replace_operand_to(parent, call, src));

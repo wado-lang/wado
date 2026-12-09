@@ -282,8 +282,6 @@ type "functype//http_request_authority.wado/$cm_binding__wasi:http/types@0.3.0#[
 
 type "functype//http_request_authority.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(61)
 
-type "functype//http_request_authority.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(62)
-
 import fn mem/realloc from "mem/realloc";
 import fn wasi/$wasi:http/types@0.3.0#[constructor]fields from "wasi/$wasi:http/types@0.3.0#[constructor]fields";
 import fn wasi/$wasi:http/types@0.3.0#[method]request.get-authority from "wasi/$wasi:http/types@0.3.0#[method]request.get-authority";
@@ -359,17 +357,13 @@ fn "http_request_authority.wado/$cm_binding__wasi:http/types@0.3.0#[static]respo
 }
 
 fn "http_request_authority.wado/$cm_export__handle"($p_0) {
-    "http_request_authority.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "http_request_authority.wado/$cm_task_entry__handle"(request) with Request, Response {
     let response: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
     let $cm_pair_182: i64;
     let $pattern_temp_1: ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";
     let $sroa_$pattern_temp_0_0_185: i32;
     let $sroa_$pattern_temp_0_1_186: i32;
-    drop("http_request_authority.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-authority"(request));
+    drop("http_request_authority.wado/$cm_binding__wasi:http/types@0.3.0#[method]request.get-authority"($p_0));
     $sroa_$pattern_temp_0_0_185 = builtin::i32_wrap_i64(local.tee $cm_pair_182("wasi/future-new:val-result<option<own<wasi:http/types.wado#Fields>>,wasi:http/types.wado#ErrorCode>"()));
     $sroa_$pattern_temp_0_1_186 = builtin::i32_wrap_i64($cm_pair_182 >> 32_i64);
     response = local.tee $pattern_temp_1("http_request_authority.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new"("http_request_authority.wado/$cm_binding__wasi:http/types@0.3.0#[constructor]fields"(), global:core:builtin::$shared$core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>$0, $sroa_$pattern_temp_0_0_185)).0;
@@ -391,10 +385,10 @@ fn "http_request_authority.wado/$cm_task_entry__handle"(request) with Request, R
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_185);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

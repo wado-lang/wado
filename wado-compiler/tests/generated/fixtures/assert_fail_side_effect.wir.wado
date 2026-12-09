@@ -71,7 +71,8 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-global mut global:assert_fail_side_effect.wado::$const_obj_0: ref null "core:prelude/string.wado//String" = ref.null none;
+global global:assert_fail_side_effect.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(103, 101, 116, 95, 118, 97, 108, 117, 101, 32, 99, 97, 108, 108, 101, 100);
+global mut global:assert_fail_side_effect.wado::$const_obj_1: ref null "core:prelude/string.wado//String" = ref.null none;
 
 fn "assert_fail_side_effect.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -84,12 +85,10 @@ fn "assert_fail_side_effect.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
-    let $sroa_message_repr_31: ref Array<u8>;
-    $sroa_message_repr_31 = array.new_data<u8>("get_value called");
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_13 = "assert_fail_side_effect.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(17)), 0, $sroa_message_repr_31, 0, 16);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(17)), 0, global:assert_fail_side_effect.wado::$const_obj_0, 0, 16);
     builtin::array_set_u8(new_repr, 16, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -108,13 +107,13 @@ fn "assert_fail_side_effect.wado/$cm_export__run"() {
 
 fn "assert_fail_side_effect.wado/run$cold0$dae[$v_0]"() with Stdout {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    if ref.is_null(global:assert_fail_side_effect.wado::$const_obj_0) {
-        global:assert_fail_side_effect.wado::$const_obj_0 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at assert_fail_side_effect.wado:13
+    if ref.is_null(global:assert_fail_side_effect.wado::$const_obj_1) {
+        global:assert_fail_side_effect.wado::$const_obj_1 = struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in run at assert_fail_side_effect.wado:13
 condition: get_value() > 10
 get_value(): 5
 "), used: 102 };
     }
-    "core:rt/panic"(local.tee $mv_arg_1(global:assert_fail_side_effect.wado::$const_obj_0).repr, $mv_arg_1.used);
+    "core:rt/panic"(local.tee $mv_arg_1(global:assert_fail_side_effect.wado::$const_obj_1).repr, $mv_arg_1.used);
     unreachable;
 }
 

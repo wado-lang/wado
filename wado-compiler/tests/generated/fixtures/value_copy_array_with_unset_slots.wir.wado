@@ -46,39 +46,37 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(12)
 
-type "functype//value_copy_array_with_unset_slots.wado/run" = fn();  // TypeId(13)
+type "functype//value_copy_array_with_unset_slots.wado/$cm_export__run" = fn();  // TypeId(13)
 
-type "functype//value_copy_array_with_unset_slots.wado/$cm_export__run" = fn();  // TypeId(14)
+type "functype//value_copy_array_with_unset_slots.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(14)
 
-type "functype//value_copy_array_with_unset_slots.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(15)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(15)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(16)
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(16)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(17)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(17)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(18)
+type "functype//core:rt/unreachable" = fn();  // TypeId(18)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(19)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(19)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(20)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(20)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<value_copy_array_with_unset_slots.wado/$tmpl$2be95d6da3244cc7,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>" = fn(ref "value_copy_array_with_unset_slots.wado//$tmpl$2be95d6da3244cc7") -> [ref Array<u8>, i32];  // TypeId(22)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<value_copy_array_with_unset_slots.wado/$tmpl$2be95d6da3244cc7,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>" = fn(ref "value_copy_array_with_unset_slots.wado//$tmpl$2be95d6da3244cc7") -> [ref Array<u8>, i32];  // TypeId(23)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(23)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(24)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(24)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(25)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(25)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(26)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(27)
+type "functype//value_copy_array_with_unset_slots.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
 
-type "functype//value_copy_array_with_unset_slots.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(28)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(29)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(28)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -94,14 +92,20 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "value_copy_array_with_unset_slots.wado/run"() with Stdout {
+fn "value_copy_array_with_unset_slots.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "value_copy_array_with_unset_slots.wado/$cm_export__run"() {
     let names: ref "Array<core:prelude/string.wado/String>";
+    let $sroa_h_nick_19: ref null "core:prelude/string.wado//String";
     let $cm_pair_7: i64;
-    let $sroa_h_nick_32: ref null "core:prelude/string.wado//String";
-    let $sroa_$pattern_temp_0_1_34: i32;
+    let $sroa_$pattern_temp_0_1_14: i32;
     let $vc_payload_1: ref "core:prelude/string.wado//String";
     builtin::array_set<ref "core:prelude/string.wado//String">(local.tee names(builtin::array_new<ref "core:prelude/string.wado//String">(4)), 0, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 });
-    $sroa_h_nick_32 = black_box(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110), used: 1 });
+    $sroa_h_nick_19 = black_box(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110), used: 1 });
     let $array_clone_len_3: i32;
     $array_clone_len_3 = builtin::array_len(names);
     let $array_clone_dst_2: ref "Array<core:prelude/string.wado/String>";
@@ -110,7 +114,7 @@ fn "value_copy_array_with_unset_slots.wado/run"() with Stdout {
     $array_clone_i_4 = 0;
     let $array_clone_elem_5: ref null "core:prelude/string.wado//String";
     $array_clone_deep: block {
-        l0: loop {
+        l1: loop {
             break_if $array_clone_deep $array_clone_i_4 >= $array_clone_len_3;
             $array_clone_elem_5 = builtin::array_get_value<ref "core:prelude/string.wado//String">(names, $array_clone_i_4);
             builtin::array_set<ref "core:prelude/string.wado//String">($array_clone_dst_2, $array_clone_i_4, (if ref.is_null($array_clone_elem_5) -> ref null "core:prelude/string.wado//String" {
@@ -119,19 +123,19 @@ fn "value_copy_array_with_unset_slots.wado/run"() with Stdout {
                 "value_copy_array_with_unset_slots.wado/$value_copy$core:prelude/string.wado/String"(ref.as_non_null($array_clone_elem_5));
             }));
             $array_clone_i_4 = $array_clone_i_4 + 1;
-            continue l0;
+            continue l1;
         };
     };
-    $sroa_h_nick_32 = (if ref.is_null($sroa_h_nick_32) -> ref null "core:prelude/string.wado//String" {
-        $sroa_h_nick_32;
+    $sroa_h_nick_19 = (if ref.is_null($sroa_h_nick_19) -> ref null "core:prelude/string.wado//String" {
+        $sroa_h_nick_19;
     } else {
-        $vc_payload_1 = ref.as_non_null($sroa_h_nick_32);
+        $vc_payload_1 = ref.as_non_null($sroa_h_nick_19);
         struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_6: ref Array<u8>; $array_clone_src_6 = $vc_payload_1.repr; $array_clone_len_3 = $vc_payload_1.used; let $array_clone_dst_7: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_7(builtin::array_new<u8>($array_clone_len_3)), 0, $array_clone_src_6, 0, $array_clone_len_3); $array_clone_dst_7, used: $array_clone_len_3 };
     });
     builtin::array_set<ref "core:prelude/string.wado//String">($array_clone_dst_2, 1, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 });
-    multivalue_bind [$array_clone_src_6, $array_clone_len_3] = "core:prelude/string.wado/core:prelude/string.wado/String::format<value_copy_array_with_unset_slots.wado/$tmpl$2be95d6da3244cc7,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "value_copy_array_with_unset_slots.wado//$tmpl$2be95d6da3244cc7" { h0: builtin::array_get_value<ref "core:prelude/string.wado//String">(names, 0), h1: builtin::array_get_value<ref "core:prelude/string.wado//String">($array_clone_dst_2, 0), h2: builtin::array_get_value<ref "core:prelude/string.wado//String">($array_clone_dst_2, 1), h3: $array_clone_len_3 = local.tee $vc_payload_1($inline_core_prelude_option_wado_Option_core_prelude_string_wado_String___unwrap_8: block -> ref "core:prelude/string.wado//String" {
-        if @likely(ref.is_null($sroa_h_nick_32) == 0) {
-            break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String___unwrap_8: ref.as_non_null($sroa_h_nick_32);
+    multivalue_bind [$array_clone_src_6, $array_clone_len_3] = "core:prelude/string.wado/core:prelude/string.wado/String::format<value_copy_array_with_unset_slots.wado/$tmpl$2be95d6da3244cc7,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "value_copy_array_with_unset_slots.wado//$tmpl$2be95d6da3244cc7" { h0: builtin::array_get_value<ref "core:prelude/string.wado//String">(names, 0), h1: builtin::array_get_value<ref "core:prelude/string.wado//String">($array_clone_dst_2, 0), h2: builtin::array_get_value<ref "core:prelude/string.wado//String">($array_clone_dst_2, 1), h3: $array_clone_len_3 = local.tee $vc_payload_1($inline_core_prelude_option_wado_Option_core_prelude_string_wado_String___unwrap_9: block -> ref "core:prelude/string.wado//String" {
+        if @likely(ref.is_null($sroa_h_nick_19) == 0) {
+            break $inline_core_prelude_option_wado_Option_core_prelude_string_wado_String___unwrap_9: ref.as_non_null($sroa_h_nick_19);
         } else {
         }
         cold_path;
@@ -139,7 +143,7 @@ fn "value_copy_array_with_unset_slots.wado/run"() with Stdout {
         unreachable;
     }).used; struct.new "core:prelude/string.wado//String" { repr: $array_clone_src_6 = $vc_payload_1.repr; builtin::array_copy<u8>(local.tee $array_clone_dst_7(builtin::array_new<u8>($array_clone_len_3)), 0, $array_clone_src_6, 0, $array_clone_len_3); $array_clone_dst_7, used: $array_clone_len_3 }, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
     $array_clone_i_4 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_34 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $array_clone_i_4 = "value_copy_array_with_unset_slots.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($array_clone_i_4);
     builtin::array_copy<u8>(local.tee $array_clone_dst_7(builtin::array_new<u8>($array_clone_len_3 + 1)), 0, $array_clone_src_6, 0, $array_clone_len_3);
     builtin::array_set_u8($array_clone_dst_7, $array_clone_len_3, 10);
@@ -148,26 +152,16 @@ fn "value_copy_array_with_unset_slots.wado/run"() with Stdout {
             unreachable;
         }
         $array_clone_len_3 = $array_clone_len_3 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_34, $array_clone_dst_7, $array_clone_len_3);
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, $array_clone_dst_7, $array_clone_len_3);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_34);
+        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($array_clone_i_4);
     }
-}
-
-fn "value_copy_array_with_unset_slots.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "value_copy_array_with_unset_slots.wado/$cm_export__run"() {
-    "value_copy_array_with_unset_slots.wado/run"();
     "wasi/task-return"(0);
 }
 

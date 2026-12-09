@@ -426,9 +426,7 @@ type "functype//turbofish_cm_resource_instance_method.wado/$cm_binding__wasi:htt
 
 type "functype//turbofish_cm_resource_instance_method.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(119)
 
-type "functype//turbofish_cm_resource_instance_method.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(120)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(121)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(120)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -515,10 +513,6 @@ fn "turbofish_cm_resource_instance_method.wado/$cm_binding__wasi:http/types@0.3.
 }
 
 fn "turbofish_cm_resource_instance_method.wado/$cm_export__handle"($p_0) {
-    "turbofish_cm_resource_instance_method.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "turbofish_cm_resource_instance_method.wado/$cm_task_entry__handle"(request) with Response {
     let result: ref "core:prelude/option.wado//Option<i32>";
     let response: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
@@ -534,11 +528,11 @@ fn "turbofish_cm_resource_instance_method.wado/$cm_task_entry__handle"(request) 
     result = "turbofish_cm_resource_instance_method.wado/$cm_future_read_i32"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
     }; $sroa_$pattern_temp_0_0_197);
-    if @unlikely($inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: block -> bool {
+    if @unlikely($inline__cm_task_entry__handle_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: block -> bool {
         if result.discriminant == 0 {
-            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
+            break $inline__cm_task_entry__handle_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: 0;
         } else {
-            break $inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: ref.cast "core:prelude/option.wado//Option<i32>::Some"(result).payload_0 == 42;
+            break $inline__cm_task_entry__handle_0__$inline_core_prelude_option_wado_Option_i32__core_prelude_traits_wado_Eq__eq_sroa_self_value_other_value__0: ref.cast "core:prelude/option.wado//Option<i32>::Some"(result).payload_0 == 42;
         }
         unreachable;
     } == 0) {
@@ -574,10 +568,10 @@ Option::Some(42): "), used: 19 }, s2: struct.new "core:prelude/string.wado//Stri
             "wasi/future-drop-readable:transmission-wasi:http/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_197);
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

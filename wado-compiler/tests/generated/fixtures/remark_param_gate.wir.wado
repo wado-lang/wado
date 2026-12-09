@@ -57,6 +57,8 @@ import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode f
 import fn wasi/task-return from "wasi/task-return";
 
 global global:remark_param_gate.wado::LOG_LEVEL: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(105, 110, 102, 111), used: 4 };
+global global:remark_param_gate.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(116, 114, 97, 99, 105, 110, 103);
+global global:remark_param_gate.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(116, 114, 97, 99, 101);
 
 fn "remark_param_gate.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
@@ -77,7 +79,6 @@ fn "remark_param_gate.wado/$cm_export__run"() {
         let $array_clone_dst_2: ref Array<u8>;
         builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($load_1)), 0, $array_clone_src_1, 0, $load_1);
         if $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: block -> bool {
-            $array_clone_src_1 = array.new_data<u8>("trace");
             if $load_1 != 5 {
                 break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
             }
@@ -85,19 +86,19 @@ fn "remark_param_gate.wado/$cm_export__run"() {
             b4: block {
                 l5: loop {
                     break_if b4 (builtin::i64_extend_i32_s(i) + 3_i64) >= builtin::i64_extend_i32_s($load_1);
-                    if builtin::array_get_value<u8>($array_clone_dst_2, i) != builtin::array_get_value<u8>($array_clone_src_1, i) {
+                    if builtin::array_get_value<u8>($array_clone_dst_2, i) != builtin::array_get_value<u8>(global:remark_param_gate.wado::$const_obj_1, i) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i = i + 1;
-                    if builtin::array_get_value<u8>($array_clone_dst_2, i) != builtin::array_get_value<u8>($array_clone_src_1, i) {
+                    if builtin::array_get_value<u8>($array_clone_dst_2, i) != builtin::array_get_value<u8>(global:remark_param_gate.wado::$const_obj_1, i) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i = i + 1;
-                    if builtin::array_get_value<u8>($array_clone_dst_2, i) != builtin::array_get_value<u8>($array_clone_src_1, i) {
+                    if builtin::array_get_value<u8>($array_clone_dst_2, i) != builtin::array_get_value<u8>(global:remark_param_gate.wado::$const_obj_1, i) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i = i + 1;
-                    if builtin::array_get_value<u8>($array_clone_dst_2, i) != builtin::array_get_value<u8>($array_clone_src_1, i) {
+                    if builtin::array_get_value<u8>($array_clone_dst_2, i) != builtin::array_get_value<u8>(global:remark_param_gate.wado::$const_obj_1, i) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i = i + 1;
@@ -107,7 +108,7 @@ fn "remark_param_gate.wado/$cm_export__run"() {
             b10: block {
                 l11: loop {
                     break_if b10 i >= $load_1;
-                    if builtin::array_get_value<u8>($array_clone_dst_2, i) != builtin::array_get_value<u8>($array_clone_src_1, i) {
+                    if builtin::array_get_value<u8>($array_clone_dst_2, i) != builtin::array_get_value<u8>(global:remark_param_gate.wado::$const_obj_1, i) {
                         break $inline_core_prelude_string_wado_String_core_prelude_traits_wado_Eq__eq_4: 0;
                     }
                     i = i + 1;
@@ -120,15 +121,14 @@ fn "remark_param_gate.wado/$cm_export__run"() {
         }
         break $inline_is_trace_3: 0;
     } {
-        $array_clone_src_1 = array.new_data<u8>("tracing");
         $load_1 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
         i = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
         $load_1 = "remark_param_gate.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($load_1);
-        builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>(8)), 0, $array_clone_src_1, 0, 7);
-        builtin::array_set_u8($array_clone_dst_2, 7, 10);
+        builtin::array_copy<u8>(local.tee $array_clone_src_1(builtin::array_new<u8>(8)), 0, global:remark_param_gate.wado::$const_obj_0, 0, 7);
+        builtin::array_set_u8($array_clone_src_1, 7, 10);
         "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
             unreachable;
-        }; i, $array_clone_dst_2);
+        }; i, $array_clone_src_1);
         if ref.is_null(ref.null eq) == 0 {
         } else {
             "wasi/stream-drop-writable"(i);

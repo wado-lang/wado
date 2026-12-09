@@ -430,45 +430,82 @@ fn collect_candidates(body: &Body) -> Vec<SroaCandidate> {
         .filter(|(_, c)| c.kind == AggKind::Projected && !c.referenced)
         .map(|(i, c)| (c.local_index, i))
         .collect();
-    let mut copies = Vec::new();
+    let mut bindings: Vec<(StmtId, u32, u32)> = Vec::new();
     body.for_each_reachable_node(|node| {
         if let NodeRef::Stmt(s) = node
             && let StmtKind::Let {
-                name,
-                local_index,
-                is_mut,
-                value,
-                ..
+                local_index, value, ..
             } = &body.stmts[s].kind
             && let Some(read) = value.and_then(Operand::as_expr)
             && let Some(src) = bare_local(body, read)
-            && let Some(&i) = sources.get(&src)
         {
-            let source = &candidates[i];
+            bindings.push((s, *local_index, src));
+        }
+    });
+    // A copy of a copy names the same object, so it takes the source's slots
+    // too. LICM leaves such a chain where it hoists a read out of two loops,
+    // and splitting it now rather than after `copy_prop` folds each link keeps
+    // a nesting deeper than the round cap from holding the fixpoint open.
+    let mut root_of: IndexMap<u32, u32> = sources.keys().map(|&s| (s, s)).collect();
+    let mut via: IndexMap<u32, u32> = IndexMap::default();
+    let mut copies = Vec::new();
+    loop {
+        let before = copies.len();
+        for &(s, local_index, src) in &bindings {
+            let Some(&root) = root_of.get(&src) else {
+                continue;
+            };
+            if root_of.contains_key(&local_index) {
+                continue;
+            }
+            let StmtKind::Let {
+                name,
+                is_mut,
+                value: Some(Operand::Expr(read)),
+                ..
+            } = &body.stmts[s].kind
+            else {
+                unreachable!("`bindings` holds a `let` of a read");
+            };
+            let source = &candidates[sources[&root]];
             copies.push(SroaCandidate {
-                local_index: *local_index,
+                local_index,
                 local_name: name.clone(),
-                literal: read,
+                literal: *read,
                 referenced: false,
                 fields: source.fields.clone(),
                 is_mut: *is_mut,
                 aggregate_type_id: source.aggregate_type_id,
                 struct_name: source.struct_name.clone(),
                 kind: AggKind::Projected,
-                copy_of: Some(src),
+                copy_of: Some(root),
             });
+            root_of.insert(local_index, root);
+            via.insert(local_index, src);
         }
-    });
+        if copies.len() == before {
+            break;
+        }
+    }
     candidates.extend(copies);
     let rebound = rebound_locals(body);
     // A copy names its source's object and shares its slots, which a whole
-    // assign to either name would repoint for that name alone.
+    // assign to any name along the chain would repoint for that name alone.
     let repointed = whole_assigned_locals(body);
     candidates.retain(|c| {
         !rebound.contains(&c.local_index)
             && c.copy_of
                 .is_none_or(|src| !repointed.contains(&c.local_index) && !repointed.contains(&src))
     });
+    // A copy whose link is gone reads an object the slots no longer stand for.
+    loop {
+        let kept: IndexSet<u32> = candidates.iter().map(|c| c.local_index).collect();
+        let before = candidates.len();
+        candidates.retain(|c| via.get(&c.local_index).is_none_or(|src| kept.contains(src)));
+        if candidates.len() == before {
+            break;
+        }
+    }
     candidates
 }
 

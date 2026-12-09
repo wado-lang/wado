@@ -27,7 +27,7 @@ use crate::host::{is_absent, prefetch};
 /// outcome on what it read records each file here, as the bytes the
 /// resolution then parses, and each one looked for and not found.
 pub trait PackageFiles: Sync {
-    /// The text of the file at `path`.
+    /// The text of the file at `path`, folded as text.
     ///
     /// # Errors
     ///
@@ -53,15 +53,15 @@ pub trait PackageFiles: Sync {
     }
 }
 
-/// The names of the directories in `dir`, a symbolic link to one included,
-/// sorted.
+/// The names of the directories in `dir`, folded as text, a symbolic link to
+/// one included, sorted.
 ///
 /// # Errors
 ///
 /// Whatever listing `dir` fails with.
 pub fn subdirs_of(dir: &Path) -> io::Result<Vec<OsString>> {
     let mut names = Vec::new();
-    for entry in std::fs::read_dir(dir)? {
+    for entry in std::fs::read_dir(absolute(dir))? {
         let entry = entry?;
         if entry.path().is_dir() {
             names.push(entry.file_name());
@@ -76,7 +76,7 @@ pub struct Disk;
 
 impl PackageFiles for Disk {
     fn read(&self, path: &Path) -> io::Result<String> {
-        std::fs::read_to_string(path)
+        std::fs::read_to_string(absolute(path))
     }
 }
 
@@ -109,6 +109,30 @@ pub fn absolutize(p: &Path) -> PathBuf {
             .map(|cwd| cwd.join(p))
             .unwrap_or_else(|_| p.to_path_buf())
     }
+}
+
+/// `path` absolute, with `.` and `..` folded out as [`normalize_path`] does,
+/// so two paths spelled independently can be expressed against each other.
+/// The empty path is the working directory, as `Path::parent` leaves it.
+#[must_use]
+pub fn absolute(path: &Path) -> PathBuf {
+    let path = if path.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        path
+    };
+    normalize_path(&std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()))
+}
+
+/// [`absolute`] of `path`, where something is there to read.
+///
+/// # Errors
+///
+/// Nothing is at the folded path, or it cannot be read.
+pub fn absolute_existing(path: &Path) -> io::Result<PathBuf> {
+    let folded = absolute(path);
+    std::fs::metadata(&folded)?;
+    Ok(folded)
 }
 
 /// Fold `.` and `..` out of `path` without touching the filesystem. A `..` at
@@ -240,21 +264,6 @@ pub fn slash_separated(path: &Path) -> String {
     segments.join("/")
 }
 
-/// `path` made absolute, each `..` taken as the filesystem takes it: past a
-/// symlink, not lexically. What follows the last `..` stays as written.
-fn resolve_parent_dirs(path: &Path) -> PathBuf {
-    let path = absolutize(path);
-    let components: Vec<Component> = path.components().collect();
-    let Some(last) = components.iter().rposition(|c| *c == Component::ParentDir) else {
-        return normalize_path(&path);
-    };
-    let head: PathBuf = components[..=last].iter().collect();
-    let tail: PathBuf = components[last + 1..].iter().collect();
-    // A path that does not exist has no filesystem answer, only the lexical one.
-    let base = std::fs::canonicalize(&head).unwrap_or_else(|_| normalize_path(&head));
-    normalize_path(&base.join(tail))
-}
-
 /// Parse a member's `wado.toml`, applying `[workspace.package]` inheritance when
 /// `member_dir` belongs to a workspace; otherwise parse it standalone.
 ///
@@ -285,7 +294,7 @@ pub fn governing_workspace(
     member_dir: &Path,
     files: &dyn PackageFiles,
 ) -> Option<(PathBuf, Result<String, ManifestError>)> {
-    let member_dir = resolve_parent_dirs(member_dir);
+    let member_dir = absolute(member_dir);
     let (dir, content) = nearest_workspace(&member_dir, files)?;
     let governs = content.as_ref().map_or(true, |content| {
         read_workspace_members(content)
@@ -571,7 +580,7 @@ pub fn member_lock(manifest_dir: &Path, files: &dyn PackageFiles) -> Option<Path
 pub fn unchecked_lock_dir(manifest_dir: &Path, files: &dyn PackageFiles) -> PathBuf {
     match governing_workspace(manifest_dir, files) {
         Some((workspace_dir, _)) => workspace_dir,
-        None => normalize_path(&absolutize(manifest_dir)),
+        None => absolute(manifest_dir),
     }
 }
 
@@ -1083,7 +1092,7 @@ pub fn lib_package(entry: &Path, files: &dyn PackageFiles) -> Option<(PathBuf, M
     let text = files.read(&root.join(MANIFEST_FILENAME)).ok()?;
     let manifest = resolve_member_manifest(&root, &text, files).ok()?;
     let lib = manifest.package.as_ref()?.lib.as_ref()?;
-    let is_lib = normalize_path(&root.join(lib)) == normalize_path(&absolutize(entry));
+    let is_lib = normalize_path(&root.join(lib)) == absolute(entry);
     is_lib.then_some((root, manifest))
 }
 
@@ -1194,18 +1203,37 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_parent_dir_past_a_symlink_is_the_one_the_filesystem_reaches() {
-        let (tmp, member_dir) = workspace_with_member("member");
+    fn the_disk_reads_and_lists_where_a_path_folds() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("real/sub/inner")).unwrap();
+        std::fs::create_dir_all(root.join("spelled")).unwrap();
+        std::fs::write(root.join("real/f.txt"), "real").unwrap();
+        std::fs::write(root.join("f.txt"), "spelled").unwrap();
+        std::os::unix::fs::symlink(root.join("real/sub"), root.join("link")).unwrap();
+        assert_eq!(Disk.read(&root.join("link/../f.txt")).unwrap(), "spelled");
+        assert_eq!(
+            Disk.subdirs(&root.join("link/..")).unwrap(),
+            [
+                OsString::from("link"),
+                OsString::from("real"),
+                OsString::from("spelled")
+            ]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_parent_dir_past_a_symlink_is_the_one_its_spelling_names() {
+        let (_tmp, member_dir) = workspace_with_member("member");
         let member_toml = "[package]\nname = \"member\"\n";
         std::fs::write(member_dir.join(MANIFEST_FILENAME), member_toml).unwrap();
-        std::fs::create_dir(member_dir.join("sub")).unwrap();
         let outside = tempfile::tempdir().unwrap();
-        let link = outside.path().join("link");
-        std::os::unix::fs::symlink(member_dir.join("sub"), &link).unwrap();
+        let link = member_dir.join("link");
+        std::os::unix::fs::symlink(outside.path(), &link).unwrap();
 
         let manifest = resolve_member_manifest(&link.join(".."), member_toml, &Disk).unwrap();
         assert_eq!(manifest.package.unwrap().version, "0.4.0");
-        drop(tmp);
     }
 
     #[test]

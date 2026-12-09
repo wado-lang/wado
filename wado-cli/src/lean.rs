@@ -15,6 +15,8 @@ use crate::knobs::{CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs};
 pub struct LeanOptions {
     pub input: String,
     pub functions: Vec<String>,
+    /// `--tests`: the entry module's test blocks are roots too.
+    pub tests: bool,
     /// `-o <file>`; `None` writes to stdout.
     pub output: Option<String>,
     /// `--world <name>`; the test world where `None`, so a module of tests
@@ -28,11 +30,12 @@ pub struct LeanOptions {
 enum Opt {
     Output,
     World,
+    Tests,
     Help,
 }
 
 impl Opt {
-    const ALL: &[Self] = &[Self::Output, Self::World, Self::Help];
+    const ALL: &[Self] = &[Self::Output, Self::World, Self::Tests, Self::Help];
 
     const KNOBS: &[CompileKnobOpt] = &[
         CompileKnobOpt::LogLevel,
@@ -55,6 +58,12 @@ impl Opt {
                 value: Some("<name>"),
                 desc: "Compile for this world (default: test)",
             },
+            Self::Tests => args::OptSpec {
+                long: Some("tests"),
+                short: None,
+                value: None,
+                desc: "Also translate every test block but a #[TODO] one, each with a #guard on how it ends",
+            },
             Self::Help => args::HELP_SPEC,
         }
     }
@@ -62,7 +71,11 @@ impl Opt {
 
 fn format_usage() -> String {
     let mut buf = String::new();
-    writeln!(buf, "Usage: wado lean [options] <file.wado> <function>...").unwrap();
+    writeln!(
+        buf,
+        "Usage: wado lean [options] <file.wado> <function>...\n       wado lean [options] --tests <file.wado> [<function>...]"
+    )
+    .unwrap();
     writeln!(buf).unwrap();
     writeln!(
         buf,
@@ -89,6 +102,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<LeanOptions, CliExit> {
     let mut values: Vec<String> = Vec::new();
     let mut output = None;
     let mut target_world = None;
+    let mut tests = false;
     let mut knobs = CompileKnobs::default();
     let mut graph = GraphKnobs::default();
     while let Some(arg) = args::next_arg(&mut parser)? {
@@ -100,6 +114,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<LeanOptions, CliExit> {
             match opt {
                 Opt::Output => output = Some(args::require_string(&mut parser)?),
                 Opt::World => target_world = Some(args::require_string(&mut parser)?),
+                Opt::Tests => tests = true,
                 Opt::Help => return Err(CliExit::help(usage)),
             }
         } else if let Value(val) = arg {
@@ -113,15 +128,16 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<LeanOptions, CliExit> {
         return Err(CliExit::error_with_usage("missing <file.wado>", &usage));
     };
     let functions: Vec<String> = values.collect();
-    if functions.is_empty() {
+    if functions.is_empty() && !tests {
         return Err(CliExit::error_with_usage(
-            "name at least one function",
+            "name at least one function, or give --tests",
             &usage,
         ));
     }
     Ok(LeanOptions {
         input,
         functions,
+        tests,
         output,
         target_world,
         knobs,
@@ -145,6 +161,7 @@ pub async fn run(opts: LeanOptions) -> Result<(), CliExit> {
         target_world: Some(opts.target_world.unwrap_or_else(|| "test".to_string())),
         invocations,
         lean_roots: opts.functions,
+        lean_tests: opts.tests,
         // The test world would pick the debug allocator; the translation
         // means the build that ships unless `--allocator` says otherwise.
         allocator: Some(

@@ -653,11 +653,19 @@ impl NirPackage {
         }
     }
 
-    /// Per function, in store order, whether it is a `$value_copy$T` helper.
+    /// Per function, in store order, whether it is a `$value_copy$T` helper or
+    /// the [shallow twin](Self::shallow_copy_clones) of one. A twin is still a
+    /// copy `nir/copy_elision` may drop: demoted in a callee whose source is a
+    /// parameter, it lands in a caller where the source may be a local.
     pub fn value_copy_functions(&self) -> Vec<bool> {
         self.functions
             .iter()
-            .map(|f| f.borrow().is_value_copy())
+            .map(|f| {
+                let f = f.borrow();
+                f.is_value_copy()
+                    || f.id
+                        .is_some_and(|id| self.shallow_copy_clones.contains(&id))
+            })
             .collect()
     }
 

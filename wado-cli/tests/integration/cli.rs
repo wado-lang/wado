@@ -2230,27 +2230,28 @@ fn test_test_reruns_a_passed_file_once_a_package_boundary_moves() {
         .stdout(predicate::str::contains("cached:").not());
 }
 
-/// The package a module is in is the one its file is in on disk, `..` taken
-/// after a symlinked directory as the OS takes it.
+/// The package a module is in is the one its path names, `..` after a
+/// symlinked directory folded by text.
 #[cfg(unix)]
 #[test]
-fn test_a_package_root_is_found_where_the_module_is_read() {
+fn test_a_package_root_is_found_where_the_module_path_names() {
     let tmp = tempfile::tempdir().unwrap();
     let pkgs = tmp.path().join("real/pkgs");
+    let work = tmp.path().join("work");
     std::fs::create_dir_all(pkgs.join("app")).unwrap();
-    std::fs::create_dir_all(pkgs.join("other")).unwrap();
+    std::fs::create_dir_all(work.join("other")).unwrap();
     std::fs::write(
-        pkgs.join("other/wado.toml"),
+        work.join("other/wado.toml"),
         "[package]\nnamespace = \"acme\"\nname = \"other\"\nversion = \"0.1.0\"\n",
     )
     .unwrap();
     std::fs::write(
-        pkgs.join("other/o.wado"),
+        work.join("other/o.wado"),
         "use { base } from \"./p.wado\";\npub fn o() -> i32 { return base(); }\n",
     )
     .unwrap();
     std::fs::write(
-        pkgs.join("other/p.wado"),
+        work.join("other/p.wado"),
         "internal fn base() -> i32 { return 1; }\n",
     )
     .unwrap();
@@ -2264,8 +2265,6 @@ fn test_a_package_root_is_found_where_the_module_is_read() {
         "use { o } from \"../other/o.wado\";\nexport fn run() { assert o() == 1; }\n",
     )
     .unwrap();
-    let work = tmp.path().join("work");
-    std::fs::create_dir_all(&work).unwrap();
     std::os::unix::fs::symlink(pkgs.join("app"), work.join("app")).unwrap();
 
     wado()
@@ -2497,6 +2496,10 @@ fn test_run_process_read_opens_a_path_to_the_child() {
 /// link, it is judged where the link leads.
 #[cfg(unix)]
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox judges a path where its links lead"
+)]
 fn test_run_names_a_program_the_sandbox_refuses_and_its_grant() {
     use std::os::unix::fs::PermissionsExt;
 
@@ -2575,6 +2578,10 @@ fn test_run_names_what_the_sandbox_refused_a_failing_child() {
 /// that would let it through; without it, `cat`'s failure is all there is.
 #[cfg(target_os = "linux")]
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox judges a path where its links lead"
+)]
 fn test_run_process_trace_names_a_refused_file_and_its_grant() {
     if sandbox::availability() != sandbox::Availability::Available {
         return;
@@ -3305,6 +3312,10 @@ fn test_publish_dry_run_reports_every_broken_world() {
 /// Run from a directory of a workspace that is no member, publish names the
 /// workspace root to run from.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CLI starts from getcwd, which names the directory where its links lead"
+)]
 fn test_publish_outside_a_member_names_the_workspace_root() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();

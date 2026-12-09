@@ -9,7 +9,7 @@ lockfile = true
 lean = "4.36.0"
 
 [tasks.translate]
-description = "Translate core:zlib's inflate, deflate and checksums, and the harness loops, traps, globals and cells with `wado lean`, and check and run the translations in Lean"
+description = "Translate core:zlib's inflate, deflate and checksums, and the harness loops, traps, globals, cells, match writes, wide-int patterns and a loop nest with `wado lean`, and check and run the translations in Lean"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
@@ -20,10 +20,13 @@ mv ../scratchpad/lean_reserved_words.txt ../wado-compiler/src/lean_reserved_word
 rm -rf Translated
 mkdir Translated
 (cd .. && wado lean lean/harness/loops.wado find factor odd_sum even -o lean/Translated/Loops.lean)
-(cd .. && wado lean lean/harness/zlib_entry.wado inflate deflate combine_adler32 combine_crc32 -o lean/Translated/Deflate.lean)
+(cd .. && wado lean lean/harness/zlib_entry.wado inflate decode_list deflate combine_adler32 combine_crc32 -o lean/Translated/Deflate.lean)
 (cd .. && wado lean lean/harness/traps.wado wrap stop pick unset written free grown moved freed overread scribbled nested missized kept drops -o lean/Translated/Traps.lean)
 (cd .. && wado lean lean/harness/globals.wado write branch -o lean/Translated/Globals.lean)
 (cd .. && wado lean lean/harness/cells.wado counted flagged apart listed viewed -o lean/Translated/Cells.lean)
+(cd .. && wado lean --tests lean/harness/match_writes.wado -o lean/Translated/MatchWrites.lean)
+(cd .. && wado lean --tests lean/harness/wide_int_patterns.wado -o lean/Translated/WideIntPatterns.lean)
+(cd .. && wado lean --tests lean/harness/loop_nest.wado -o lean/Translated/LoopNest.lean)
 lake build Translated
 """
 

@@ -54,41 +54,39 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(17)
 
-type "functype//with_value_generic_at_unit.wado/run" = fn();  // TypeId(18)
+type "functype//with_value_generic_at_unit.wado/$cm_export__run" = fn();  // TypeId(18)
 
-type "functype//with_value_generic_at_unit.wado/$cm_export__run" = fn();  // TypeId(19)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(19)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(20)
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(20)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(21)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(21)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(22)
+type "functype//core:rt/unreachable" = fn();  // TypeId(22)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(23)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(23)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(24)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(24)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(25)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(25)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(26)
+type "functype//with_value_generic_at_unit.wado/with_value_generic_at_unit.wado/$Closure_2::$call$dae[self]" = fn() -> i32;  // TypeId(26)
 
-type "functype//with_value_generic_at_unit.wado/with_value_generic_at_unit.wado/$Closure_2::$call$dae[self]" = fn() -> i32;  // TypeId(27)
+type "functype//with_value_generic_at_unit.wado/with_value_generic_at_unit.wado/$Closure_3::$call$dae[self]" = fn() -> i32;  // TypeId(27)
 
-type "functype//with_value_generic_at_unit.wado/with_value_generic_at_unit.wado/$Closure_3::$call$dae[self]" = fn() -> i32;  // TypeId(28)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<with_value_generic_at_unit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(28)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<with_value_generic_at_unit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(29)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(29)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(30)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(30)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(31)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(31)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(32)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(32)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(33)
+type "functype//with_value_generic_at_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
 
-type "functype//with_value_generic_at_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(34)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(35)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(34)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -109,8 +107,14 @@ global global:with_value_generic_at_unit.wado::$const_obj_0: ref "core:prelude/s
 global global:core:builtin::$shared$with_value_generic_at_unit.wado//One$0: ref "with_value_generic_at_unit.wado//One" = struct.new "with_value_generic_at_unit.wado//One" {};
 global global:core:builtin::$shared$core:prelude/option.wado//Option<()>$1: ref "core:prelude/option.wado//Option<()>" = struct.new "core:prelude/option.wado//Option<()>" { 1 };
 
-fn "with_value_generic_at_unit.wado/run"() with Stdout {
-    let one_1: ref "with_value_generic_at_unit.wado//One";
+fn "with_value_generic_at_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "with_value_generic_at_unit.wado/$cm_export__run"() {
+    let one_13: ref "with_value_generic_at_unit.wado//One";
     let $save_with_value_generic_at_unit.wado/Ask: ref null "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask";
     let $local_0_19: ref null "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask";
     let $local_1_20: ref "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask";
@@ -119,11 +123,11 @@ fn "with_value_generic_at_unit.wado/run"() with Stdout {
     let $sroa_$pattern_temp_0_0_13_35: i32;
     let $sroa_$pattern_temp_0_1_14_36: i32;
     let new_repr_41: ref Array<u8>;
-    one_1 = global:core:builtin::$shared$with_value_generic_at_unit.wado//One$0;
-    global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = struct.new "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask" { outer: local.tee $save_with_value_generic_at_unit.wado/Ask(global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask), op_ask: struct.new "canonical//CanonicalClosure_0" { env: struct.new "with_value_generic_at_unit.wado//$Closure_3" { $capture_0: one_1 }, func: ref.func "closure/with_value_generic_at_unit.wado/$closure_wrapper_1" } };
+    one_13 = global:core:builtin::$shared$with_value_generic_at_unit.wado//One$0;
+    global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = struct.new "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask" { outer: local.tee $save_with_value_generic_at_unit.wado/Ask(global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask), op_ask: struct.new "canonical//CanonicalClosure_0" { env: struct.new "with_value_generic_at_unit.wado//$Closure_3" { $capture_0: one_13 }, func: ref.func "closure/with_value_generic_at_unit.wado/$closure_wrapper_1" } };
     drop(block -> ref "core:prelude/option.wado//Option<()>" {
         let $mv$message_22$repr: ref Array<u8>;
-        multivalue_bind [$mv$message_22$repr, $local_2_21] = "core:prelude/string.wado/core:prelude/string.wado/String::format<with_value_generic_at_unit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($inline_with_value_generic_at_unit_wado__Closure_0___call_dae_self__1__$inline__effect_dispatch__with_value_generic_at_unit_wado_Ask__ask_0: block -> i32 {
+        multivalue_bind [$mv$message_22$repr, $local_2_21] = "core:prelude/string.wado/core:prelude/string.wado/String::format<with_value_generic_at_unit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"($inline_with_value_generic_at_unit_wado_around____with_wasi_cli_stdout_wado_Stdout___Closure_0_dae_body__2__$inline__effect_dispatch__with_value_generic_at_unit_wado_Ask__ask_1: block -> i32 {
             if @likely(ref.is_null(local.tee $local_0_19(global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask)) == 0) {
                 global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = local.tee $local_1_20(ref.as_non_null($local_0_19)).outer;
                 $local_2_21 = block -> i32 {
@@ -131,7 +135,7 @@ fn "with_value_generic_at_unit.wado/run"() with Stdout {
                     call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_20.op_ask).env);
                 };
                 global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = $local_0_19;
-                break $inline_with_value_generic_at_unit_wado__Closure_0___call_dae_self__1__$inline__effect_dispatch__with_value_generic_at_unit_wado_Ask__ask_0: $local_2_21;
+                break $inline_with_value_generic_at_unit_wado_around____with_wasi_cli_stdout_wado_Stdout___Closure_0_dae_body__2__$inline__effect_dispatch__with_value_generic_at_unit_wado_Ask__ask_1: $local_2_21;
             } else {
                 let $mv_arg_1: ref "core:prelude/string.wado//String";
                 "core:rt/panic"(local.tee $mv_arg_1(global:with_value_generic_at_unit.wado::$const_obj_0).repr, $mv_arg_1.used);
@@ -162,14 +166,14 @@ fn "with_value_generic_at_unit.wado/run"() with Stdout {
         global:core:builtin::$shared$core:prelude/option.wado//Option<()>$1;
     });
     global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = $save_with_value_generic_at_unit.wado/Ask;
-    multivalue_bind [$mv$message_22$repr, $local_2_21] = "core:prelude/string.wado/core:prelude/string.wado/String::format<with_value_generic_at_unit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(one_1 = global:core:builtin::$shared$with_value_generic_at_unit.wado//One$0; global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = struct.new "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask" { outer: local.tee $save_with_value_generic_at_unit.wado/Ask(global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask), op_ask: struct.new "canonical//CanonicalClosure_0" { env: struct.new "with_value_generic_at_unit.wado//$Closure_2" { $capture_0: one_1 }, func: ref.func "closure/with_value_generic_at_unit.wado/$closure_wrapper_0" } }; $local_2_21 = $inline__effect_dispatch__with_value_generic_at_unit_wado_Ask__ask_4: block -> i32 {
+    multivalue_bind [$mv$message_22$repr, $local_2_21] = "core:prelude/string.wado/core:prelude/string.wado/String::format<with_value_generic_at_unit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(one_13 = global:core:builtin::$shared$with_value_generic_at_unit.wado//One$0; global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = struct.new "with_value_generic_at_unit.wado//$Dispatch_with_value_generic_at_unit.wado/Ask" { outer: local.tee $save_with_value_generic_at_unit.wado/Ask(global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask), op_ask: struct.new "canonical//CanonicalClosure_0" { env: struct.new "with_value_generic_at_unit.wado//$Closure_2" { $capture_0: one_13 }, func: ref.func "closure/with_value_generic_at_unit.wado/$closure_wrapper_0" } }; $local_2_21 = $inline__effect_dispatch__with_value_generic_at_unit_wado_Ask__ask_5: block -> i32 {
         if @likely(ref.is_null(local.tee $local_0_19(global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask)) == 0) {
             global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = local.tee $local_1_20(ref.as_non_null($local_0_19)).outer;
             $local_2_21 = block -> i32 {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_20.op_ask).env);
             };
             global:with_value_generic_at_unit.wado::$effect_with_value_generic_at_unit.wado/Ask = $local_0_19;
-            break $inline__effect_dispatch__with_value_generic_at_unit_wado_Ask__ask_4: $local_2_21;
+            break $inline__effect_dispatch__with_value_generic_at_unit_wado_Ask__ask_5: $local_2_21;
         } else {
             "core:rt/panic"(local.tee $mv_arg_1(global:with_value_generic_at_unit.wado::$const_obj_0).repr, $mv_arg_1.used);
             unreachable;
@@ -196,16 +200,6 @@ fn "with_value_generic_at_unit.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13_35);
     }
-}
-
-fn "with_value_generic_at_unit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "with_value_generic_at_unit.wado/$cm_export__run"() {
-    "with_value_generic_at_unit.wado/run"();
     "wasi/task-return"(0);
 }
 

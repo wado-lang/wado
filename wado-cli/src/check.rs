@@ -12,7 +12,7 @@ use lexopt::Arg::Value;
 use wado_compiler::Code;
 use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::path::normalize;
-use wado_lsp::host::discovery::Disk;
+use wado_lsp::host::discovery::{Disk, PackageFiles};
 
 use crate::args::{self, CliExit};
 use crate::build;
@@ -279,7 +279,8 @@ async fn check_package_unused(
     }
     let mut read = Vec::with_capacity(files.len());
     for (file, member) in files.into_iter().zip(members) {
-        let source = std::fs::read_to_string(&file)
+        let source = Disk
+            .read(&file)
             .map_err(|e| CliExit::error(format!("{}: {e}", file.display())))?;
         // A generated module belongs to the module importing it, never a member
         // of its own: a Kiln output under the root would load once as each.

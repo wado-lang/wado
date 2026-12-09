@@ -86,6 +86,9 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
+global global:task_return_twice_traps_direct.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(116, 97, 115, 107, 32, 114, 101, 116, 117, 114, 110, 32, 97, 102, 116, 101, 114, 32, 116, 104, 101, 32, 114, 101, 115, 117, 108, 116, 32, 119, 97, 115, 32, 100, 101, 108, 105, 118, 101, 114, 101, 100), used: 42 };
+global global:task_return_twice_traps_direct.wado::$const_obj_1: ref Array<u8> = array.new_fixed<u8>(115, 116, 97, 114, 116);
+
 fn "task_return_twice_traps_direct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -97,12 +100,10 @@ fn "task_return_twice_traps_direct.wado/$cm_export__run"() {
     let $sroa_$pattern_temp_0_0_13: i32;
     let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
-    let $sroa_message_repr_33: ref Array<u8>;
-    $sroa_message_repr_33 = array.new_data<u8>("start");
     $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
     $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $sroa_$pattern_temp_0_0_13 = "task_return_twice_traps_direct.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(6)), 0, $sroa_message_repr_33, 0, 5);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(6)), 0, global:task_return_twice_traps_direct.wado::$const_obj_1, 0, 5);
     builtin::array_set_u8(new_repr, 5, 10);
     "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -116,7 +117,8 @@ fn "task_return_twice_traps_direct.wado/$cm_export__run"() {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
     }
     drop(block -> ref "core:prelude/option.wado//Result<i32,core:prelude/string.wado/String>" {
-        "core:rt/panic"(array.new_data<u8>("task return after the result was delivered"), 42);
+        let $mv_arg_5: ref "core:prelude/string.wado//String";
+        "core:rt/panic"(local.tee $mv_arg_5(global:task_return_twice_traps_direct.wado::$const_obj_0).repr, $mv_arg_5.used);
         unreachable;
     });
     unreachable;

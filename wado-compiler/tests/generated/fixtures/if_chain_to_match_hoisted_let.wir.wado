@@ -25,31 +25,29 @@ type "functype//wasi/waitable-set-wait" = fn(i32, i32) -> i32;  // TypeId(8)
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(9)
 
-type "functype//if_chain_to_match_hoisted_let.wado/run" = fn();  // TypeId(10)
+type "functype//if_chain_to_match_hoisted_let.wado/$cm_export__run" = fn();  // TypeId(10)
 
-type "functype//if_chain_to_match_hoisted_let.wado/$cm_export__run" = fn();  // TypeId(11)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(11)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(12)
+type "functype//core:rt/unreachable" = fn();  // TypeId(12)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(13)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(13)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(14)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(14)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(15)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(15)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(16)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<if_chain_to_match_hoisted_let.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(16)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<if_chain_to_match_hoisted_let.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(17)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(17)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(18)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(18)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(19)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(19)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(20)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(20)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(21)
-
-type "functype//if_chain_to_match_hoisted_let.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(22)
+type "functype//if_chain_to_match_hoisted_let.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(21)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -64,7 +62,13 @@ import fn wasi/stream-drop-writable from "wasi/stream-drop-writable";
 import fn wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode from "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "if_chain_to_match_hoisted_let.wado/run"() with Stdout {
+fn "if_chain_to_match_hoisted_let.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "if_chain_to_match_hoisted_let.wado/$cm_export__run"() {
     let $cm_pair_7_7: i64;
     let $sroa_$pattern_temp_0_1_14_14: i32;
     let x_15: i32;
@@ -72,56 +76,56 @@ fn "if_chain_to_match_hoisted_let.wado/run"() with Stdout {
     let new_repr_33: ref Array<u8>;
     x_15 = black_box(0);
     out_16 = -1;
-    b0: block {
-        b1: block {
-            b2: block {
-                b3: block {
-                    b4: block {
-                        b5: block {
-                            b6: block {
-                                b7: block {
-                                    b8: block {
-                                        b9: block {
-                                            b10: block {
-                                                b11: block {
-                                                    b12: block {
-                                                        b13: block {
+    b1: block {
+        b2: block {
+            b3: block {
+                b4: block {
+                    b5: block {
+                        b6: block {
+                            b7: block {
+                                b8: block {
+                                    b9: block {
+                                        b10: block {
+                                            b11: block {
+                                                b12: block {
+                                                    b13: block {
+                                                        b14: block {
                                                             br_table x_15 [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] default=0;
                                                         };
-                                                        break b0;
+                                                        break b1;
                                                     };
                                                     out_16 = 0;
-                                                    break b0;
+                                                    break b1;
                                                 };
                                                 out_16 = 10;
-                                                break b0;
+                                                break b1;
                                             };
                                             out_16 = 20;
-                                            break b0;
+                                            break b1;
                                         };
                                         out_16 = 30;
-                                        break b0;
+                                        break b1;
                                     };
                                     out_16 = 40;
-                                    break b0;
+                                    break b1;
                                 };
                                 out_16 = 50;
-                                break b0;
+                                break b1;
                             };
                             out_16 = 60;
-                            break b0;
+                            break b1;
                         };
                         out_16 = 70;
-                        break b0;
+                        break b1;
                     };
                     out_16 = 80;
-                    break b0;
+                    break b1;
                 };
                 out_16 = 90;
-                break b0;
+                break b1;
             };
             out_16 = 100;
-            break b0;
+            break b1;
         };
         out_16 = 110;
     };
@@ -149,56 +153,56 @@ fn "if_chain_to_match_hoisted_let.wado/run"() with Stdout {
     }
     x_15 = black_box(7);
     out_16 = -1;
-    b18: block {
-        b19: block {
-            b20: block {
-                b21: block {
-                    b22: block {
-                        b23: block {
-                            b24: block {
-                                b25: block {
-                                    b26: block {
-                                        b27: block {
-                                            b28: block {
-                                                b29: block {
-                                                    b30: block {
-                                                        b31: block {
+    b19: block {
+        b20: block {
+            b21: block {
+                b22: block {
+                    b23: block {
+                        b24: block {
+                            b25: block {
+                                b26: block {
+                                    b27: block {
+                                        b28: block {
+                                            b29: block {
+                                                b30: block {
+                                                    b31: block {
+                                                        b32: block {
                                                             br_table x_15 [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] default=0;
                                                         };
-                                                        break b18;
+                                                        break b19;
                                                     };
                                                     out_16 = 0;
-                                                    break b18;
+                                                    break b19;
                                                 };
                                                 out_16 = 10;
-                                                break b18;
+                                                break b19;
                                             };
                                             out_16 = 20;
-                                            break b18;
+                                            break b19;
                                         };
                                         out_16 = 30;
-                                        break b18;
+                                        break b19;
                                     };
                                     out_16 = 40;
-                                    break b18;
+                                    break b19;
                                 };
                                 out_16 = 50;
-                                break b18;
+                                break b19;
                             };
                             out_16 = 60;
-                            break b18;
+                            break b19;
                         };
                         out_16 = 70;
-                        break b18;
+                        break b19;
                     };
                     out_16 = 80;
-                    break b18;
+                    break b19;
                 };
                 out_16 = 90;
-                break b18;
+                break b19;
             };
             out_16 = 100;
-            break b18;
+            break b19;
         };
         out_16 = 110;
     };
@@ -225,56 +229,56 @@ fn "if_chain_to_match_hoisted_let.wado/run"() with Stdout {
     }
     x_15 = black_box(11);
     out_16 = -1;
-    b36: block {
-        b37: block {
-            b38: block {
-                b39: block {
-                    b40: block {
-                        b41: block {
-                            b42: block {
-                                b43: block {
-                                    b44: block {
-                                        b45: block {
-                                            b46: block {
-                                                b47: block {
-                                                    b48: block {
-                                                        b49: block {
+    b37: block {
+        b38: block {
+            b39: block {
+                b40: block {
+                    b41: block {
+                        b42: block {
+                            b43: block {
+                                b44: block {
+                                    b45: block {
+                                        b46: block {
+                                            b47: block {
+                                                b48: block {
+                                                    b49: block {
+                                                        b50: block {
                                                             br_table x_15 [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] default=0;
                                                         };
-                                                        break b36;
+                                                        break b37;
                                                     };
                                                     out_16 = 0;
-                                                    break b36;
+                                                    break b37;
                                                 };
                                                 out_16 = 10;
-                                                break b36;
+                                                break b37;
                                             };
                                             out_16 = 20;
-                                            break b36;
+                                            break b37;
                                         };
                                         out_16 = 30;
-                                        break b36;
+                                        break b37;
                                     };
                                     out_16 = 40;
-                                    break b36;
+                                    break b37;
                                 };
                                 out_16 = 50;
-                                break b36;
+                                break b37;
                             };
                             out_16 = 60;
-                            break b36;
+                            break b37;
                         };
                         out_16 = 70;
-                        break b36;
+                        break b37;
                     };
                     out_16 = 80;
-                    break b36;
+                    break b37;
                 };
                 out_16 = 90;
-                break b36;
+                break b37;
             };
             out_16 = 100;
-            break b36;
+            break b37;
         };
         out_16 = 110;
     };
@@ -301,56 +305,56 @@ fn "if_chain_to_match_hoisted_let.wado/run"() with Stdout {
     }
     x_15 = black_box(12);
     out_16 = -1;
-    b54: block {
-        b55: block {
-            b56: block {
-                b57: block {
-                    b58: block {
-                        b59: block {
-                            b60: block {
-                                b61: block {
-                                    b62: block {
-                                        b63: block {
-                                            b64: block {
-                                                b65: block {
-                                                    b66: block {
-                                                        b67: block {
+    b55: block {
+        b56: block {
+            b57: block {
+                b58: block {
+                    b59: block {
+                        b60: block {
+                            b61: block {
+                                b62: block {
+                                    b63: block {
+                                        b64: block {
+                                            b65: block {
+                                                b66: block {
+                                                    b67: block {
+                                                        b68: block {
                                                             br_table x_15 [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] default=0;
                                                         };
-                                                        break b54;
+                                                        break b55;
                                                     };
                                                     out_16 = 0;
-                                                    break b54;
+                                                    break b55;
                                                 };
                                                 out_16 = 10;
-                                                break b54;
+                                                break b55;
                                             };
                                             out_16 = 20;
-                                            break b54;
+                                            break b55;
                                         };
                                         out_16 = 30;
-                                        break b54;
+                                        break b55;
                                     };
                                     out_16 = 40;
-                                    break b54;
+                                    break b55;
                                 };
                                 out_16 = 50;
-                                break b54;
+                                break b55;
                             };
                             out_16 = 60;
-                            break b54;
+                            break b55;
                         };
                         out_16 = 70;
-                        break b54;
+                        break b55;
                     };
                     out_16 = 80;
-                    break b54;
+                    break b55;
                 };
                 out_16 = 90;
-                break b54;
+                break b55;
             };
             out_16 = 100;
-            break b54;
+            break b55;
         };
         out_16 = 110;
     };
@@ -375,16 +379,6 @@ fn "if_chain_to_match_hoisted_let.wado/run"() with Stdout {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(out_16);
     }
-}
-
-fn "if_chain_to_match_hoisted_let.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "if_chain_to_match_hoisted_let.wado/$cm_export__run"() {
-    "if_chain_to_match_hoisted_let.wado/run"();
     "wasi/task-return"(0);
 }
 

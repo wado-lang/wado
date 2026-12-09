@@ -81,41 +81,39 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(25)
 
-type "functype//cm_callback_diverging_arg.wado/run" = fn();  // TypeId(26)
+type "functype//cm_callback_diverging_arg.wado/$cm_binding__example:demo/global#target" = fn() -> ref extern;  // TypeId(26)
 
-type "functype//cm_callback_diverging_arg.wado/$cm_binding__example:demo/global#target" = fn() -> ref extern;  // TypeId(27)
+type "functype//cm_callback_diverging_arg.wado/$cm_callback__call-i32" = fn(ref extern, i32);  // TypeId(27)
 
-type "functype//cm_callback_diverging_arg.wado/$cm_callback__call-i32" = fn(ref extern, i32);  // TypeId(28)
+type "functype//cm_callback_diverging_arg.wado/$cm_export__run" = fn();  // TypeId(28)
 
-type "functype//cm_callback_diverging_arg.wado/$cm_export__run" = fn();  // TypeId(29)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(29)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(30)
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(30)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(31)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(31)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(32)
+type "functype//core:rt/unreachable" = fn();  // TypeId(32)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(33)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(33)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(34)
+type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(34)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]" = fn(i32, ref Array<u8>);  // TypeId(35)
+type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(35)
 
-type "functype//core:rt/gc_array_to_memory$specialized0$dae[src_start,len]" = fn(ref Array<u8>, i32);  // TypeId(36)
+type "functype//cm_callback_diverging_arg.wado/cm_callback_diverging_arg.wado/$Closure_0::$call$dae[self]" = fn() -> ref extern;  // TypeId(36)
 
-type "functype//cm_callback_diverging_arg.wado/cm_callback_diverging_arg.wado/$Closure_0::$call$dae[self]" = fn() -> ref extern;  // TypeId(37)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(37)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(38)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(38)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(39)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(39)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(40)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(40)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(41)
+type "functype//cm_callback_diverging_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(41)
 
-type "functype//cm_callback_diverging_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(42)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(43)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(42)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -139,60 +137,6 @@ global global:cm_callback_diverging_arg.wado::$const_obj_0: ref Array<u8> = arra
 global global:cm_callback_diverging_arg.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(117, 110, 115, 101, 116), used: 5 };
 global global:core:builtin::$shared$cm_callback_diverging_arg.wado//Mock$0: ref "cm_callback_diverging_arg.wado//Mock" = struct.new "cm_callback_diverging_arg.wado//Mock" {};
 
-fn "cm_callback_diverging_arg.wado/run"() with Stdout {
-    let mock: ref "cm_callback_diverging_arg.wado//Mock";
-    let $save_cm_callback_diverging_arg.wado/Demo: ref null "cm_callback_diverging_arg.wado//$Dispatch_cm_callback_diverging_arg.wado/Demo";
-    let $save_cm_callback_diverging_arg.wado/Target: ref null "cm_callback_diverging_arg.wado//$Dispatch_cm_callback_diverging_arg.wado/Target";
-    let $local_1: ref "cm_callback_diverging_arg.wado//$Dispatch_cm_callback_diverging_arg.wado/Demo";
-    let $local_2_12: ref extern;
-    let $cm_pair_7: i64;
-    let $sroa_$pattern_temp_0_0_26: i32;
-    let $sroa_$pattern_temp_0_1_27: i32;
-    let new_repr: ref Array<u8>;
-    mock = global:core:builtin::$shared$cm_callback_diverging_arg.wado//Mock$0;
-    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo = struct.new "cm_callback_diverging_arg.wado//$Dispatch_cm_callback_diverging_arg.wado/Demo" { outer: local.tee $save_cm_callback_diverging_arg.wado/Demo(global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo), op_target: struct.new "canonical//CanonicalClosure_1" { env: struct.new "cm_callback_diverging_arg.wado//$Closure_0" { $capture_0: mock }, func: ref.func "closure/cm_callback_diverging_arg.wado/$closure_wrapper_0" } };
-    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Target = struct.new "cm_callback_diverging_arg.wado//$Dispatch_cm_callback_diverging_arg.wado/Target" { outer: local.tee $save_cm_callback_diverging_arg.wado/Target(global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Target), op_listen: struct.new "canonical//CanonicalClosure_2" { env: struct.new "cm_callback_diverging_arg.wado//$Closure_1" { $capture_0: mock }, func: ref.func "closure/cm_callback_diverging_arg.wado/$closure_wrapper_1" } };
-    if @unlikely(black_box(0)) {
-        block {
-            drop($inline__effect_dispatch__cm_callback_diverging_arg_wado_Demo__target_2: block -> ref extern {
-                if ref.is_null(local.tee $save_cm_callback_diverging_arg.wado/Demo(global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo)) == 0 {
-                    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo = local.tee $local_1(ref.as_non_null($save_cm_callback_diverging_arg.wado/Demo)).outer;
-                    $local_2_12 = block -> ref extern {
-                        let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
-                        call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_target).env);
-                    };
-                    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo = $save_cm_callback_diverging_arg.wado/Demo;
-                    break $inline__effect_dispatch__cm_callback_diverging_arg_wado_Demo__target_2: $local_2_12;
-                } else {
-                    break $inline__effect_dispatch__cm_callback_diverging_arg_wado_Demo__target_2: "cm_callback_diverging_arg.wado/$cm_binding__example:demo/global#target"();
-                }
-                unreachable;
-            });
-            let $mv_arg_2: ref "core:prelude/string.wado//String";
-            "core:rt/panic"(local.tee $mv_arg_2(global:cm_callback_diverging_arg.wado::$const_obj_1).repr, $mv_arg_2.used);
-            unreachable;
-        };
-    }
-    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Target = $save_cm_callback_diverging_arg.wado/Target;
-    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo = $save_cm_callback_diverging_arg.wado/Demo;
-    $sroa_$pattern_temp_0_0_26 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_27 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_26 = "cm_callback_diverging_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_26);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(5)), 0, global:cm_callback_diverging_arg.wado::$const_obj_0, 0, 4);
-    builtin::array_set_u8(new_repr, 4, 10);
-    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }; $sroa_$pattern_temp_0_1_27, new_repr);
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_27);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_26);
-    }
-}
-
 fn "cm_callback_diverging_arg.wado/$cm_binding__example:demo/global#target"() with Demo {
     return "wasi/$example:demo/global#target"();
 }
@@ -209,7 +153,57 @@ fn "cm_callback_diverging_arg.wado/$cm_callback__call-i32"(closure, a0) {
 }
 
 fn "cm_callback_diverging_arg.wado/$cm_export__run"() {
-    "cm_callback_diverging_arg.wado/run"();
+    let mock: ref "cm_callback_diverging_arg.wado//Mock";
+    let $save_cm_callback_diverging_arg.wado/Demo: ref null "cm_callback_diverging_arg.wado//$Dispatch_cm_callback_diverging_arg.wado/Demo";
+    let $save_cm_callback_diverging_arg.wado/Target: ref null "cm_callback_diverging_arg.wado//$Dispatch_cm_callback_diverging_arg.wado/Target";
+    let $local_1: ref "cm_callback_diverging_arg.wado//$Dispatch_cm_callback_diverging_arg.wado/Demo";
+    let $local_2_12: ref extern;
+    let $cm_pair_7: i64;
+    let $sroa_$pattern_temp_0_0_13: i32;
+    let $sroa_$pattern_temp_0_1_14: i32;
+    let new_repr: ref Array<u8>;
+    mock = global:core:builtin::$shared$cm_callback_diverging_arg.wado//Mock$0;
+    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo = struct.new "cm_callback_diverging_arg.wado//$Dispatch_cm_callback_diverging_arg.wado/Demo" { outer: local.tee $save_cm_callback_diverging_arg.wado/Demo(global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo), op_target: struct.new "canonical//CanonicalClosure_1" { env: struct.new "cm_callback_diverging_arg.wado//$Closure_0" { $capture_0: mock }, func: ref.func "closure/cm_callback_diverging_arg.wado/$closure_wrapper_0" } };
+    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Target = struct.new "cm_callback_diverging_arg.wado//$Dispatch_cm_callback_diverging_arg.wado/Target" { outer: local.tee $save_cm_callback_diverging_arg.wado/Target(global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Target), op_listen: struct.new "canonical//CanonicalClosure_2" { env: struct.new "cm_callback_diverging_arg.wado//$Closure_1" { $capture_0: mock }, func: ref.func "closure/cm_callback_diverging_arg.wado/$closure_wrapper_1" } };
+    if @unlikely(black_box(0)) {
+        block {
+            drop($inline__effect_dispatch__cm_callback_diverging_arg_wado_Demo__target_4: block -> ref extern {
+                if ref.is_null(local.tee $save_cm_callback_diverging_arg.wado/Demo(global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo)) == 0 {
+                    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo = local.tee $local_1(ref.as_non_null($save_cm_callback_diverging_arg.wado/Demo)).outer;
+                    $local_2_12 = block -> ref extern {
+                        let $indirect_call_1: ref null "canonical//CanonicalClosure_1";
+                        call_ref "functype/$canonical_closure_fn_1"($indirect_call_1.func, local.tee $indirect_call_1($local_1.op_target).env);
+                    };
+                    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo = $save_cm_callback_diverging_arg.wado/Demo;
+                    break $inline__effect_dispatch__cm_callback_diverging_arg_wado_Demo__target_4: $local_2_12;
+                } else {
+                    break $inline__effect_dispatch__cm_callback_diverging_arg_wado_Demo__target_4: "cm_callback_diverging_arg.wado/$cm_binding__example:demo/global#target"();
+                }
+                unreachable;
+            });
+            let $mv_arg_2: ref "core:prelude/string.wado//String";
+            "core:rt/panic"(local.tee $mv_arg_2(global:cm_callback_diverging_arg.wado::$const_obj_1).repr, $mv_arg_2.used);
+            unreachable;
+        };
+    }
+    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Target = $save_cm_callback_diverging_arg.wado/Target;
+    global:cm_callback_diverging_arg.wado::$effect_cm_callback_diverging_arg.wado/Demo = $save_cm_callback_diverging_arg.wado/Demo;
+    $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$pattern_temp_0_0_13 = "cm_callback_diverging_arg.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(5)), 0, global:cm_callback_diverging_arg.wado::$const_obj_0, 0, 4);
+    builtin::array_set_u8(new_repr, 4, 10);
+    "core:rt/cm_stream_write_raw_all_u8$specialized0$sroa[data.repr]$dae[return]"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }; $sroa_$pattern_temp_0_1_14, new_repr);
+    if ref.is_null(ref.null eq) == 0 {
+    } else {
+        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
+    }
+    if ref.is_null(ref.null eq) == 0 {
+    } else {
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
+    }
     "wasi/task-return"(0);
 }
 

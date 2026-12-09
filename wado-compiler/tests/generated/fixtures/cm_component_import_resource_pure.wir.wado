@@ -33,41 +33,39 @@ type "functype//wasi/$wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[stati
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(13)
 
-type "functype//cm_component_import_resource_pure.wado/run" = fn();  // TypeId(14)
+type "functype//cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#drops" = fn() -> u32;  // TypeId(14)
 
-type "functype//cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#drops" = fn() -> u32;  // TypeId(15)
+type "functype//cm_component_import_resource_pure.wado/$cm_export__run" = fn();  // TypeId(15)
 
-type "functype//cm_component_import_resource_pure.wado/$cm_export__run" = fn();  // TypeId(16)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(16)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(17)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(17)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(18)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(18)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(19)
+type "functype//core:rt/unreachable" = fn();  // TypeId(19)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(20)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(20)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(21)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(21)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(22)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
+type "functype//wasi/resource-drop:sub/wasm_import_cm_resource.wat#Counters::Counter" = fn(i32);  // TypeId(23)
 
-type "functype//wasi/resource-drop:sub/wasm_import_cm_resource.wat#Counters::Counter" = fn(i32);  // TypeId(24)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(24)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(25)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(25)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(26)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(26)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(27)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(27)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(28)
+type "functype//cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[constructor]counter" = fn(i32) -> i32;  // TypeId(28)
 
-type "functype//cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[constructor]counter" = fn(i32) -> i32;  // TypeId(29)
+type "functype//cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[static]counter.from" = fn(i32) -> i32;  // TypeId(29)
 
-type "functype//cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[static]counter.from" = fn(i32) -> i32;  // TypeId(30)
-
-type "functype//cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[method]counter.get" = fn(i32) -> u32;  // TypeId(31)
+type "functype//cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[method]counter.get" = fn(i32) -> u32;  // TypeId(30)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -89,85 +87,6 @@ import fn wasi/task-return from "wasi/task-return";
 
 global global:cm_component_import_resource_pure.wado::$const_obj_0: ref Array<u8> = array.new_fixed<u8>(32, 100, 114, 111, 112, 115, 61);
 
-fn "cm_component_import_resource_pure.wado/run"() {
-    let x: i32;
-    let y: i32;
-    let $drop_spill_4: u32;
-    let value_68: u64;
-    let start_98: i32;
-    let new_repr: ref Array<u8>;
-    let $sroa_out_repr_953: ref Array<u8>;
-    let $sroa_write_back_962: ref "core:prelude/string.wado//String";
-    x = "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[constructor]counter"(2);
-    y = "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[static]counter.from"(40);
-    $drop_spill_4 = "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[method]counter.get"(x) + "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[method]counter.get"(y);
-    if (y == 0) == 0 {
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
-            "wasi/resource-drop:sub/wasm_import_cm_resource.wat#Counters::Counter"(y);
-        }
-    }
-    if (x == 0) == 0 {
-        if ref.is_null(ref.null eq) == 0 {
-        } else {
-            "wasi/resource-drop:sub/wasm_import_cm_resource.wat#Counters::Counter"(x);
-        }
-    }
-    x = "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#drops"();
-    $sroa_out_repr_953 = builtin::array_new<u8>(39);
-    $inline_core_prelude_string_wado_String__internal_push_view_17: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_17;
-    };
-    if @unlikely(local.tee y("core:prelude/numeric.wado/count_digits_u64"(local.tee value_68(builtin::i64_extend_i32_u($drop_spill_4)))) > 39) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_962(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_953, used: 0 }), y);
-        $sroa_out_repr_953 = $sroa_write_back_962.repr;
-    }
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_953, 0, value_68, y);
-    if @unlikely(local.tee $drop_spill_4(y + 7) > builtin::array_len($sroa_out_repr_953)) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_962(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_953, used: y }), $drop_spill_4);
-        $sroa_out_repr_953 = $sroa_write_back_962.repr;
-    }
-    start_98 = y;
-    y = $drop_spill_4;
-    builtin::array_copy<u8>($sroa_out_repr_953, start_98, global:cm_component_import_resource_pure.wado::$const_obj_0, 0, 7);
-    x = "core:prelude/numeric.wado/count_digits_u64"(local.tee value_68(builtin::i64_extend_i32_u(x)));
-    if @unlikely(local.tee $drop_spill_4(y + x) > builtin::array_len($sroa_out_repr_953)) {
-        cold_path;
-        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_962(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_953, used: y }), $drop_spill_4);
-        $sroa_out_repr_953 = $sroa_write_back_962.repr;
-    }
-    start_98 = y;
-    y = $drop_spill_4;
-    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_953, start_98, value_68, x);
-    $inline_core_prelude_string_wado_String__internal_push_view_58: block {
-        break $inline_core_prelude_string_wado_String__internal_push_view_58;
-    };
-    x = builtin::i32_wrap_i64(local.tee value_68("wasi/stream-new"()));
-    $drop_spill_4 = builtin::i32_wrap_i64(value_68 >> 32_i64);
-    x = "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }; x);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(y + 1)), 0, $sroa_out_repr_953, 0, y);
-    builtin::array_set_u8(new_repr, y, 10);
-    drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
-        y = y + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($drop_spill_4, new_repr, y);
-    });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/stream-drop-writable"($drop_spill_4);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(x);
-    }
-}
-
 fn "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[constructor]counter"(start) with Counters::Counter {
     return "wasi/$wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[constructor]counter"(start);
 }
@@ -187,7 +106,82 @@ fn "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb440
 }
 
 fn "cm_component_import_resource_pure.wado/$cm_export__run"() {
-    "cm_component_import_resource_pure.wado/run"();
+    let x: i32;
+    let y: i32;
+    let $drop_spill_4: u32;
+    let new_repr: ref Array<u8>;
+    let value_85: u64;
+    let start_115: i32;
+    let $sroa_out_repr_968: ref Array<u8>;
+    let $sroa_write_back_970: ref "core:prelude/string.wado//String";
+    x = "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[constructor]counter"(2);
+    y = "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[static]counter.from"(40);
+    $drop_spill_4 = "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[method]counter.get"(x) + "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#[method]counter.get"(y);
+    if (y == 0) == 0 {
+        if ref.is_null(ref.null eq) == 0 {
+        } else {
+            "wasi/resource-drop:sub/wasm_import_cm_resource.wat#Counters::Counter"(y);
+        }
+    }
+    if (x == 0) == 0 {
+        if ref.is_null(ref.null eq) == 0 {
+        } else {
+            "wasi/resource-drop:sub/wasm_import_cm_resource.wat#Counters::Counter"(x);
+        }
+    }
+    x = "cm_component_import_resource_pure.wado/$cm_binding__wado:test-dependencyb4407fce12e7fc33/counters@0.1.0#drops"();
+    $sroa_out_repr_968 = builtin::array_new<u8>(39);
+    $inline_core_prelude_string_wado_String__format_cm_component_import_resource_pure_wado__tmpl_01c1e66bded1f5fe__u32_u32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_13: block {
+        break $inline_core_prelude_string_wado_String__format_cm_component_import_resource_pure_wado__tmpl_01c1e66bded1f5fe__u32_u32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_13;
+    };
+    if @unlikely(local.tee y("core:prelude/numeric.wado/count_digits_u64"(local.tee value_85(builtin::i64_extend_i32_u($drop_spill_4)))) > 39) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_970(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_968, used: 0 }), y);
+        $sroa_out_repr_968 = $sroa_write_back_970.repr;
+    }
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_968, 0, value_85, y);
+    if @unlikely(local.tee $drop_spill_4(y + 7) > builtin::array_len($sroa_out_repr_968)) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_970(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_968, used: y }), $drop_spill_4);
+        $sroa_out_repr_968 = $sroa_write_back_970.repr;
+    }
+    start_115 = y;
+    y = $drop_spill_4;
+    builtin::array_copy<u8>($sroa_out_repr_968, start_115, global:cm_component_import_resource_pure.wado::$const_obj_0, 0, 7);
+    x = "core:prelude/numeric.wado/count_digits_u64"(local.tee value_85(builtin::i64_extend_i32_u(x)));
+    if @unlikely(local.tee $drop_spill_4(y + x) > builtin::array_len($sroa_out_repr_968)) {
+        cold_path;
+        "core:prelude/string.wado/core:prelude/string.wado/String::grow"(local.tee $sroa_write_back_970(struct.new "core:prelude/string.wado//String" { repr: $sroa_out_repr_968, used: y }), $drop_spill_4);
+        $sroa_out_repr_968 = $sroa_write_back_970.repr;
+    }
+    start_115 = y;
+    y = $drop_spill_4;
+    "core:prelude/numeric.wado/write_decimal_digits"($sroa_out_repr_968, start_115, value_85, x);
+    $inline_core_prelude_string_wado_String__format_cm_component_import_resource_pure_wado__tmpl_01c1e66bded1f5fe__u32_u32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_54: block {
+        break $inline_core_prelude_string_wado_String__format_cm_component_import_resource_pure_wado__tmpl_01c1e66bded1f5fe__u32_u32___specialized0_specialized0_0__$inline_core_prelude_string_wado_String__internal_push_view_54;
+    };
+    x = builtin::i32_wrap_i64(local.tee value_85("wasi/stream-new"()));
+    $drop_spill_4 = builtin::i32_wrap_i64(value_85 >> 32_i64);
+    x = "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }; x);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(y + 1)), 0, $sroa_out_repr_968, 0, y);
+    builtin::array_set_u8(new_repr, y, 10);
+    drop(block -> "core:prelude/async.wado//enum:CopyResult" {
+        if @unlikely(ref.is_null(ref.null eq) == 0) {
+            unreachable;
+        }
+        y = y + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($drop_spill_4, new_repr, y);
+    });
+    if ref.is_null(ref.null eq) == 0 {
+    } else {
+        "wasi/stream-drop-writable"($drop_spill_4);
+    }
+    if ref.is_null(ref.null eq) == 0 {
+    } else {
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"(x);
+    }
     "wasi/task-return"(0);
 }
 

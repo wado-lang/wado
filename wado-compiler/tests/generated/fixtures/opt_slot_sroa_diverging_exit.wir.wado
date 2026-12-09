@@ -29,39 +29,37 @@ type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//opt_slot_sroa_diverging_exit.wado/fail" = fn(i32);  // TypeId(11)
 
-type "functype//opt_slot_sroa_diverging_exit.wado/run" = fn();  // TypeId(12)
+type "functype//opt_slot_sroa_diverging_exit.wado/$cm_export__run" = fn();  // TypeId(12)
 
-type "functype//opt_slot_sroa_diverging_exit.wado/$cm_export__run" = fn();  // TypeId(13)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(13)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(14)
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(14)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(15)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(15)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(16)
+type "functype//core:rt/unreachable" = fn();  // TypeId(16)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(17)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(17)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(18)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(18)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(19)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(20)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_slot_sroa_diverging_exit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(20)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_slot_sroa_diverging_exit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0" = fn(i32, ref "core:prelude/string.wado//String") -> [ref Array<u8>, i32];  // TypeId(21)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_slot_sroa_diverging_exit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(21)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<opt_slot_sroa_diverging_exit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]" = fn(i32) -> [ref Array<u8>, i32];  // TypeId(22)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(22)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(23)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(23)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(24)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(24)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(25)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(25)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(26)
+type "functype//opt_slot_sroa_diverging_exit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(26)
 
-type "functype//opt_slot_sroa_diverging_exit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(27)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(28)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(27)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -85,48 +83,6 @@ fn "opt_slot_sroa_diverging_exit.wado/fail"(n) {
     unreachable;
 }
 
-fn "opt_slot_sroa_diverging_exit.wado/run"() with Stdout {
-    let n: i32;
-    let $cm_pair_7: i64;
-    let $sroa_slot_16: i32;
-    let $sroa_$pattern_temp_0_1_18: i32;
-    let new_repr: ref Array<u8>;
-    $inline_pick_1: block {
-        if local.tee n(black_box(1)) == 0 {
-            n = 1;
-            break $inline_pick_1: $sroa_slot_16 = 2;
-        } else if n == 1 {
-            n = 3;
-            break $inline_pick_1: $sroa_slot_16 = 4;
-        } else {
-        }
-        "opt_slot_sroa_diverging_exit.wado/fail"(n);
-        unreachable;
-    };
-    let $mv$message_2$repr: ref Array<u8>;
-    multivalue_bind [$mv$message_2$repr, n] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_slot_sroa_diverging_exit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(n + $sroa_slot_16);
-    $sroa_slot_16 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_18 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_slot_16 = "opt_slot_sroa_diverging_exit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_slot_16);
-    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(n + 1)), 0, $mv$message_2$repr, 0, n);
-    builtin::array_set_u8(new_repr, n, 10);
-    drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
-        n = n + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_18, new_repr, n);
-    });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_18);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_slot_16);
-    }
-}
-
 fn "opt_slot_sroa_diverging_exit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -134,7 +90,45 @@ fn "opt_slot_sroa_diverging_exit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-v
 }
 
 fn "opt_slot_sroa_diverging_exit.wado/$cm_export__run"() {
-    "opt_slot_sroa_diverging_exit.wado/run"();
+    let n: i32;
+    let $sroa_slot_3: i32;
+    let $cm_pair_7: i64;
+    let $sroa_$pattern_temp_0_1_14: i32;
+    let new_repr: ref Array<u8>;
+    $inline_pick_3: block {
+        if local.tee n(black_box(1)) == 0 {
+            n = 1;
+            break $inline_pick_3: $sroa_slot_3 = 2;
+        } else if n == 1 {
+            n = 3;
+            break $inline_pick_3: $sroa_slot_3 = 4;
+        } else {
+        }
+        "opt_slot_sroa_diverging_exit.wado/fail"(n);
+        unreachable;
+    };
+    let $mv$message_4$repr: ref Array<u8>;
+    multivalue_bind [$mv$message_4$repr, n] = "core:prelude/string.wado/core:prelude/string.wado/String::format<opt_slot_sroa_diverging_exit.wado/$tmpl$fb51c04d54491732,[i32]>$specialized0$specialized0$sroa[t.h0]"(n + $sroa_slot_3);
+    $sroa_slot_3 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_slot_3 = "opt_slot_sroa_diverging_exit.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_slot_3);
+    builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>(n + 1)), 0, $mv$message_4$repr, 0, n);
+    builtin::array_set_u8(new_repr, n, 10);
+    drop(block -> "core:prelude/async.wado//enum:CopyResult" {
+        if @unlikely(ref.is_null(ref.null eq) == 0) {
+            unreachable;
+        }
+        n = n + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, n);
+    });
+    if ref.is_null(ref.null eq) == 0 {
+    } else {
+        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
+    }
+    if ref.is_null(ref.null eq) == 0 {
+    } else {
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_slot_3);
+    }
     "wasi/task-return"(0);
 }
 

@@ -18,21 +18,19 @@ array Array<core:prelude/string.wado/String> (mut ref "core:prelude/string.wado/
 
 type "functype//mem/realloc" = fn(i32, i32, i32, i32) -> i32;  // TypeId(4)
 
-type "functype//value_copy_share_nested_place.wado/run" = fn();  // TypeId(5)
+type "functype//value_copy_share_nested_place.wado/$cm_export__run" = fn();  // TypeId(5)
 
-type "functype//value_copy_share_nested_place.wado/$cm_export__run" = fn();  // TypeId(6)
+type "functype//value_copy_share_nested_place.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(6)
 
-type "functype//value_copy_share_nested_place.wado/$value_copy$core:prelude/string.wado/String" = fn(ref "core:prelude/string.wado//String") -> ref "core:prelude/string.wado//String";  // TypeId(7)
+type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/string.wado/String>");  // TypeId(7)
 
-type "functype//core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow" = fn(ref "core:prelude/list.wado//List<core:prelude/string.wado/String>");  // TypeId(8)
-
-type "functype//wasi/task-return" = fn(i32);  // TypeId(9)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(8)
 
 import fn mem/realloc from "mem/realloc";
 import memory (1) from "mem/memory";
 import fn wasi/task-return from "wasi/task-return";
 
-fn "value_copy_share_nested_place.wado/run"() {
+fn "value_copy_share_nested_place.wado/$cm_export__run"() {
     let $sroa_$sroa_$sroa_t_inner_28_tags_32_repr_33: ref "Array<core:prelude/string.wado/String>";
     let $sroa_write_back_35: ref "core:prelude/list.wado//List<core:prelude/string.wado/String>";
     $sroa_$sroa_$sroa_t_inner_28_tags_32_repr_33 = array.new_fixed<ref "core:prelude/string.wado//String">(struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(97), used: 1 });
@@ -56,10 +54,6 @@ fn "value_copy_share_nested_place.wado/run"() {
     };
     "core:prelude/list.wado/core:prelude/list.wado/List<core:prelude/string.wado/String>::grow"(local.tee $sroa_write_back_35(struct.new "core:prelude/list.wado//List<core:prelude/string.wado/String>" { repr: $sroa_$sroa_$sroa_t_inner_28_tags_32_repr_33, used: 1 }));
     builtin::array_set<ref "core:prelude/string.wado//String">($sroa_write_back_35.repr, 1, struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(99), used: 1 });
-}
-
-fn "value_copy_share_nested_place.wado/$cm_export__run"() {
-    "value_copy_share_nested_place.wado/run"();
     "wasi/task-return"(0);
 }
 

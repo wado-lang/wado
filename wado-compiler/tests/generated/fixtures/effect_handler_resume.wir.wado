@@ -64,43 +64,41 @@ type "functype//wasi/$wasi:cli/stderr@0.3.0#write-via-stream" = fn(i32) -> i32; 
 
 type "functype//wasi/$wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(16)
 
-type "functype//effect_handler_resume.wado/run" = fn();  // TypeId(17)
+type "functype//effect_handler_resume.wado/$cm_export__run" = fn();  // TypeId(17)
 
-type "functype//effect_handler_resume.wado/$cm_export__run" = fn();  // TypeId(18)
+type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(18)
 
-type "functype//core:prelude/numeric.wado/write_decimal_digits" = fn(ref Array<u8>, i32, u64, i32);  // TypeId(19)
+type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(19)
 
-type "functype//core:prelude/numeric.wado/count_digits_u64" = fn(u64) -> i32;  // TypeId(20)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(20)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(21)
+type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(21)
 
-type "functype//core:rt/log_stderr" = fn(ref Array<u8>, i32);  // TypeId(22)
+type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(22)
 
-type "functype//core:rt/panic" = fn(ref Array<u8>, i32);  // TypeId(23)
+type "functype//core:rt/unreachable" = fn();  // TypeId(23)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(24)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(24)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(25)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(25)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(26)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(26)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(27)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<effect_handler_resume.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>" = fn(ref "effect_handler_resume.wado//$tmpl$746b3bd30636aac0") -> [ref Array<u8>, i32];  // TypeId(27)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<effect_handler_resume.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>" = fn(ref "effect_handler_resume.wado//$tmpl$746b3bd30636aac0") -> [ref Array<u8>, i32];  // TypeId(28)
+type "functype//effect_handler_resume.wado/effect_handler_resume.wado/$Closure_0::$call" = fn(ref "effect_handler_resume.wado//$Closure_0") -> i32;  // TypeId(28)
 
-type "functype//effect_handler_resume.wado/effect_handler_resume.wado/$Closure_0::$call" = fn(ref "effect_handler_resume.wado//$Closure_0") -> i32;  // TypeId(29)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(29)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(30)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(30)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(31)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(31)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(32)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(32)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(33)
+type "functype//effect_handler_resume.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(33)
 
-type "functype//effect_handler_resume.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(34)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(35)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(34)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -119,7 +117,13 @@ import fn wasi/task-return from "wasi/task-return";
 global mut global:effect_handler_resume.wado::$effect_effect_handler_resume.wado/Counter: ref null "effect_handler_resume.wado//$Dispatch_effect_handler_resume.wado/Counter" = ref.null none;
 global global:effect_handler_resume.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(110, 111, 32, 104, 97, 110, 100, 108, 101, 114, 32, 105, 110, 115, 116, 97, 108, 108, 101, 100, 32, 102, 111, 114, 32, 96, 67, 111, 117, 110, 116, 101, 114, 58, 58, 110, 101, 120, 116, 96), used: 40 };
 
-fn "effect_handler_resume.wado/run"() with Stdout {
+fn "effect_handler_resume.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
+    return if @unlikely(ref.is_null(ref.null eq) == 0) {
+        unreachable;
+    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
+}
+
+fn "effect_handler_resume.wado/$cm_export__run"() {
     let c: ref "effect_handler_resume.wado//CounterState";
     let $save_effect_handler_resume.wado/Counter: ref null "effect_handler_resume.wado//$Dispatch_effect_handler_resume.wado/Counter";
     let $local_0_8: ref null "effect_handler_resume.wado//$Dispatch_effect_handler_resume.wado/Counter";
@@ -127,11 +131,11 @@ fn "effect_handler_resume.wado/run"() with Stdout {
     let $local_2_10: i32;
     let $local_2_13: i32;
     let $cm_pair_7: i64;
-    let $sroa_$pattern_temp_0_1_28: i32;
+    let $sroa_$pattern_temp_0_1_14: i32;
     let new_repr: ref Array<u8>;
     c = struct.new "effect_handler_resume.wado//CounterState" { value: 0 };
     global:effect_handler_resume.wado::$effect_effect_handler_resume.wado/Counter = struct.new "effect_handler_resume.wado//$Dispatch_effect_handler_resume.wado/Counter" { outer: local.tee $save_effect_handler_resume.wado/Counter(global:effect_handler_resume.wado::$effect_effect_handler_resume.wado/Counter), op_next: struct.new "canonical//CanonicalClosure_0" { env: struct.new "effect_handler_resume.wado//$Closure_0" { $capture_0: c }, func: ref.func "closure/effect_handler_resume.wado/$closure_wrapper_0" } };
-    $local_2_10 = $inline__effect_dispatch__effect_handler_resume_wado_Counter__next_1: block -> i32 {
+    $local_2_10 = $inline__effect_dispatch__effect_handler_resume_wado_Counter__next_3: block -> i32 {
         if @likely(ref.is_null(local.tee $local_0_8(global:effect_handler_resume.wado::$effect_effect_handler_resume.wado/Counter)) == 0) {
             global:effect_handler_resume.wado::$effect_effect_handler_resume.wado/Counter = local.tee $local_1_9(ref.as_non_null($local_0_8)).outer;
             $local_2_10 = block -> i32 {
@@ -139,7 +143,7 @@ fn "effect_handler_resume.wado/run"() with Stdout {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_9.op_next).env);
             };
             global:effect_handler_resume.wado::$effect_effect_handler_resume.wado/Counter = $local_0_8;
-            break $inline__effect_dispatch__effect_handler_resume_wado_Counter__next_1: $local_2_10;
+            break $inline__effect_dispatch__effect_handler_resume_wado_Counter__next_3: $local_2_10;
         } else {
             let $mv_arg_1: ref "core:prelude/string.wado//String";
             "core:rt/panic"(local.tee $mv_arg_1(global:effect_handler_resume.wado::$const_obj_0).repr, $mv_arg_1.used);
@@ -147,14 +151,14 @@ fn "effect_handler_resume.wado/run"() with Stdout {
         }
         unreachable;
     };
-    $local_2_13 = $inline__effect_dispatch__effect_handler_resume_wado_Counter__next_2: block -> i32 {
+    $local_2_13 = $inline__effect_dispatch__effect_handler_resume_wado_Counter__next_4: block -> i32 {
         if @likely(ref.is_null(local.tee $local_0_8(global:effect_handler_resume.wado::$effect_effect_handler_resume.wado/Counter)) == 0) {
             global:effect_handler_resume.wado::$effect_effect_handler_resume.wado/Counter = local.tee $local_1_9(ref.as_non_null($local_0_8)).outer;
             $local_2_13 = block -> i32 {
                 call_ref "functype/$canonical_closure_fn_0"($indirect_call_2.func, local.tee $indirect_call_2($local_1_9.op_next).env);
             };
             global:effect_handler_resume.wado::$effect_effect_handler_resume.wado/Counter = $local_0_8;
-            break $inline__effect_dispatch__effect_handler_resume_wado_Counter__next_2: $local_2_13;
+            break $inline__effect_dispatch__effect_handler_resume_wado_Counter__next_4: $local_2_13;
         } else {
             "core:rt/panic"(local.tee $mv_arg_1(global:effect_handler_resume.wado::$const_obj_0).repr, $mv_arg_1.used);
             unreachable;
@@ -164,7 +168,7 @@ fn "effect_handler_resume.wado/run"() with Stdout {
     let $mv$message_14$repr: ref Array<u8>;
     multivalue_bind [$mv$message_14$repr, $local_2_10] = "core:prelude/string.wado/core:prelude/string.wado/String::format<effect_handler_resume.wado/$tmpl$746b3bd30636aac0,[i32,i32,i32,i32]>"(struct.new "effect_handler_resume.wado//$tmpl$746b3bd30636aac0" { h0: $local_2_10, h1: $local_2_13, h2: $local_2_10 + $local_2_13, h3: c.value, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(43), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(43), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(61), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(61), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>(", final="), used: 8 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>(", final="), used: 8 }, s4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
     $local_2_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_28 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
     $local_2_13 = "effect_handler_resume.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($local_2_13);
     builtin::array_copy<u8>(local.tee new_repr(builtin::array_new<u8>($local_2_10 + 1)), 0, $mv$message_14$repr, 0, $local_2_10);
     builtin::array_set_u8(new_repr, $local_2_10, 10);
@@ -173,27 +177,17 @@ fn "effect_handler_resume.wado/run"() with Stdout {
             unreachable;
         }
         $local_2_10 = $local_2_10 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_28, new_repr, $local_2_10);
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, new_repr, $local_2_10);
     });
     if ref.is_null(ref.null eq) == 0 {
     } else {
-        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_28);
+        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
     }
     if ref.is_null(ref.null eq) == 0 {
     } else {
         "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($local_2_13);
     }
     global:effect_handler_resume.wado::$effect_effect_handler_resume.wado/Counter = $save_effect_handler_resume.wado/Counter;
-}
-
-fn "effect_handler_resume.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
-    return if @unlikely(ref.is_null(ref.null eq) == 0) {
-        unreachable;
-    }, , "wasi/$wasi:cli/stdout@0.3.0#write-via-stream"(data);
-}
-
-fn "effect_handler_resume.wado/$cm_export__run"() {
-    "effect_handler_resume.wado/run"();
     "wasi/task-return"(0);
 }
 

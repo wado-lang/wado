@@ -373,9 +373,7 @@ type "functype//http_fields_from_list.wado/$cm_binding__wasi:http/types@0.3.0#[c
 
 type "functype//http_fields_from_list.wado/$cm_binding__wasi:http/types@0.3.0#[static]response.new" = fn(i32, ref null "core:prelude/option.wado//Option<core:prelude/async.wado/Stream<u8>>", i32) -> ref null "tuple//[wasi:http/types.wado/Response, core:prelude/async.wado/Future<core:prelude/option.wado/Result<(),wasi:http/types.wado/ErrorCode>>]";  // TypeId(93)
 
-type "functype//http_fields_from_list.wado/$cm_task_entry__handle" = fn(i32);  // TypeId(94)
-
-type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(95)
+type "functype//core:rt/write_string_to_stream$dae[add_newline]" = fn(i32, ref Array<u8>, i32);  // TypeId(94)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -444,10 +442,6 @@ fn "http_fields_from_list.wado/$cm_binding__wasi:http/types@0.3.0#[static]respon
 }
 
 fn "http_fields_from_list.wado/$cm_export__handle"($p_0) {
-    "http_fields_from_list.wado/$cm_task_entry__handle"($p_0);
-}
-
-fn "http_fields_from_list.wado/$cm_task_entry__handle"(request) with Response {
     let result: ref null "core:prelude/option.wado//Result<wasi:http/types.wado/Fields,wasi:http/types.wado/HeaderError>";
     let fields: ref null "core:prelude//$Resource";
     let _tx_future: ref null "core:prelude//$Resource";
@@ -512,10 +506,10 @@ condition: fields.has(\"x-one\" as FieldName)
         } else {
         }
     }
-    if (request == 0) == 0 {
+    if ($p_0 == 0) == 0 {
         if ref.is_null(ref.null eq) == 0 {
         } else {
-            "wasi/resource-drop:wasi:http/types.wado#Request"(request);
+            "wasi/resource-drop:wasi:http/types.wado#Request"($p_0);
         }
     }
 }

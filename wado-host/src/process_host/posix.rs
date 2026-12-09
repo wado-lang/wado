@@ -239,6 +239,10 @@ fn start(
         if inherits {
             policy.grant_terminal();
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the sandbox judges a path where its links lead"
+        )]
         if let Ok(real) = fs::canonicalize(&path) {
             // `exec` answers it as it answers a refusal, with `EACCES`, and no
             // grant would let it run.
@@ -303,6 +307,10 @@ fn narrowed(guest: &Policy, asked: &types::Grants, cwd: &File) -> Result<Policy,
             // Checked before it is opened: opening a FIFO blocks, and lets a
             // writer that waits on it go on, so a path past the guest's
             // access is never opened.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the sandbox judges a path where its links lead"
+            )]
             let real = fs::canonicalize(start.join(path)).map_err(error_code)?;
             if !held.permits(&real, access) {
                 return Err(ErrorCode::NotPermitted);

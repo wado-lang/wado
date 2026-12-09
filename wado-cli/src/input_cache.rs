@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use wado_compiler::hashmap::IndexMap;
-use wado_lsp::host::discovery::{Disk, absolutize, normalize_path};
+use wado_lsp::host::discovery::{Disk, absolute};
 
 use crate::cache::derived_dir;
 use crate::compile::CompileFlags;
@@ -76,7 +76,7 @@ impl InputCache {
 
     /// `file`'s entry; `None` where no directory can hold it.
     pub(crate) fn slot(&self, file: &Path) -> Option<Slot<'_>> {
-        let file = normalize_path(&absolutize(file));
+        let file = absolute(file);
         let dir = file.parent().expect("a source file has a parent directory");
         let mut hasher = Sha256::new();
         hasher.update(self.options);

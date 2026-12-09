@@ -44,6 +44,7 @@ use cranelift_entity::EntityRef;
 
 use super::arena_query::{self, MarkerBuiltins, RareRuns, stmt_diverges, unreached_through};
 use super::body_memo::BodyMemo;
+use super::bounds;
 use super::gate::{FunctionGate, GatedPass};
 use crate::compiler_trace;
 use crate::nir::FuncId;
@@ -169,7 +170,9 @@ struct CostWalk<'a> {
     /// written. See [`ConstView`].
     consts: Option<&'a ConstView<'a>>,
     /// Per-callee price to charge a call, indexed by `FuncId`; `0` for one this
-    /// pass will leave as a call. See [`CostWalk::splicing`].
+    /// pass will leave as a call, or one charged as a call because its loops
+    /// run [fixed counts](bounds::loops_run_fixed_counts). See
+    /// [`CostWalk::splicing`].
     spliced: &'a [usize],
 }
 
@@ -228,7 +231,9 @@ impl<'a> CostWalk<'a> {
     /// A site handing the callee *any* constant is charged the edge regardless,
     /// because the constant may unroll the loop the table priced:
     /// `push_be(buf, bits, 8)` in `CborSerializer::serialize_f64` is that shape,
-    /// and charging it costs cbor-canada serialize 24%. The precise question —
+    /// and charging it costs cbor-canada serialize 24%. A callee whose own
+    /// constants fix its loops' counts is that call with the argument baked in,
+    /// and the table charges it the same way. The precise question —
     /// does the fold this constant licenses delete a loop — is
     /// [`fold_drops_loop`], but it reads a [`ConstView`] over the *callee's*
     /// parameters, not one site's arguments, so `null`, `false` and a radix
@@ -1330,8 +1335,9 @@ fn numeric_params(
         .collect()
 }
 
-/// [`is_constant_arg`], also seeing through a call to a `ctfe_eligible` callee
-/// given such arguments, which the compile-time engine runs to its value.
+/// [`is_constant_arg`], also seeing what the compile-time engine reads as a
+/// value given `ctfe_eligible`: a call to an eligible callee given such
+/// arguments, a field of such a value, and a block exiting with one.
 fn folds_to_constant(
     body: &Body,
     op: Operand,
@@ -1359,9 +1365,21 @@ fn folds_to_constant(
                 ctfe_eligible.is_some_and(|eligible| eligible[func_id.index()])
                     && args.iter().all(|a| recurse(a.expr))
             }
+            // The engine reads a field of a value it holds. `let_block_flatten`
+            // lays a block's statements out before the engine runs, so what
+            // reaches the call is the value the block exits with: one value
+            // where the block has one exit. Several leave the choice to the
+            // run, and none means the block never yields one.
+            ExprKind::FieldAccess { expr, .. } => ctfe_eligible.is_some() && recurse(*expr),
+            ExprKind::LabeledBlock { .. } => {
+                ctfe_eligible.is_some()
+                    && matches!(
+                        body.block_exits(e).expect("a labeled block")[..],
+                        [Some(v)] if recurse(v)
+                    )
+            }
             ExprKind::Dead
             | ExprKind::Binary { .. }
-            | ExprKind::FieldAccess { .. }
             | ExprKind::VariantTag { .. }
             | ExprKind::VariantTest { .. }
             | ExprKind::VariantPayload { .. }
@@ -1372,11 +1390,39 @@ fn folds_to_constant(
             | ExprKind::CmRawCall { .. }
             | ExprKind::IndirectCall { .. }
             | ExprKind::ClosureToCanonical { .. }
-            | ExprKind::LabeledBlock { .. }
             | ExprKind::If { .. }
             | ExprKind::Match { .. }
             | ExprKind::Switch { .. } => false,
         },
+    }
+}
+
+/// The locals of `body` the compile-time engine may hold a constant for: each
+/// immutable one [once bound](single_bindings) to a value [`folds_to_constant`]
+/// reads as one, given the others. The engine seeds no region from a `let mut`,
+/// written or not.
+fn engine_constant_locals(
+    body: &Body,
+    locals: &[NirLocal],
+    bindings: &IndexMap<u32, Operand>,
+    ctfe_eligible: &[bool],
+) -> IndexSet<u32> {
+    let mut out = IndexSet::default();
+    // A binding may read a local bound after it in `bindings`, such as one its
+    // own block binds, so settle until a sweep adds none.
+    loop {
+        let before = out.len();
+        for (&index, &value) in bindings {
+            if !out.contains(&index)
+                && !locals[index as usize].is_mut
+                && folds_to_constant(body, value, &out, Some(ctfe_eligible))
+            {
+                out.insert(index);
+            }
+        }
+        if out.len() == before {
+            return out;
+        }
     }
 }
 
@@ -2914,7 +2960,9 @@ fn inline_round(
     // charged as ABI edges, so the table is one level of lookahead and cannot
     // recurse. It keeps `0` for a function this pass leaves alone, reading
     // `splice_barred` / `effective_threshold` so it agrees with
-    // `classify_callee` on which those are.
+    // `classify_callee` on which those are, and for one whose loops run
+    // [fixed counts](bounds::loops_run_fixed_counts), charged as the call it
+    // is when a constant argument fixes them.
     //
     // The two disagree on one shape: this admission test reads the gross price,
     // while `classify_callee` reads the price this table produces, so a driver
@@ -2952,13 +3000,10 @@ fn inline_round(
             return 0;
         }
         let gross = inline_cost(body, type_table, &cold_runs[i], &[]);
-        if func.inline_hint == InlineHint::Always
-            || net_cost(gross, func.params.len()) <= effective_threshold(&func, inline_threshold)
-        {
-            gross
-        } else {
-            0
-        }
+        let admitted = func.inline_hint == InlineHint::Always
+            || (net_cost(gross, func.params.len()) <= effective_threshold(&func, inline_threshold)
+                && !bounds::loops_run_fixed_counts(body, type_table));
+        if admitted { gross } else { 0 }
     });
     let logging: Option<&InlineLog> = record.as_ref().map(|(log, _)| *log);
     // A callee a named caller calls is logged under its own name too: a call
@@ -3228,7 +3273,7 @@ fn inline_round(
         // Track which functions (by `FuncId`) were inlined into this function
         let mut inlined_funcs: Vec<FuncId> = Vec::new();
         let local_count = func.local_count();
-        let glue = func.is_cm_binding || func.is_dispatch_wrapper;
+        let glue = func.is_glue();
         let func = &mut *func;
         let mut frame = CallerFrame {
             local_count,
@@ -3241,6 +3286,7 @@ fn inline_round(
             hopeful: &hopeful_params[fid.index()],
             written: &scans[fid.index()].written,
             bindings: &bindings[fid.index()],
+            engine_constants: None,
             deferred: false,
             decisions: logging.map(|log| Decisions {
                 log,
@@ -3364,9 +3410,10 @@ struct CallerFrame<'f> {
     /// The arena only appends, so a call below it is one the round's site
     /// counts saw, and one above it came in with a splice.
     original_exprs: usize,
-    /// The caller is synthesized glue, a CM binding or a dispatch wrapper,
-    /// whose body `container_sroa` and `const_object_globalization` skip: a
-    /// callee moved into one goes without the cleanup it gets where it stands.
+    /// The caller is [glue](NirFunction::is_glue), whose body
+    /// `const_object_globalization` skips, and `container_sroa` too where it is
+    /// an ABI bridge: a callee moved into one goes without the cleanup it gets
+    /// where it stands.
     glue: bool,
     /// The caller may itself be spliced this round: see [`movable`]. A hot
     /// price inside it would grow it past what its own sites admit, trading the
@@ -3379,6 +3426,8 @@ struct CallerFrame<'f> {
     /// splice binds is in neither, so its argument never waits.
     written: &'f IndexSet<u32>,
     bindings: &'f IndexMap<u32, Operand>,
+    /// [`engine_constant_locals`] of the caller, once a site asks.
+    engine_constants: Option<IndexSet<u32>>,
     /// A call was left to the compile-time engine this visit.
     deferred: bool,
     /// What the visit decides at each site, where the package keeps a log.
@@ -4010,24 +4059,31 @@ fn try_inline_call_expr(
                 && !candidates.fits_cold.contains(&func_id))
             .then_some(Refusal::Cold),
             (Site::Plain | Site::Loop, Reach::Everywhere) => None,
-            (Site::Plain | Site::Loop, Reach::Sole) => sole_site(frame),
+            (Site::Loop, Reach::Sole | Reach::SoleClosure) => sole_site(frame),
             // A call the compile-time engine may run to its value is left to it
             // until the loop converges: spliced, it becomes statements
             // `let_block_flatten` lays into the caller before the fold reaches
             // them. One still standing then is one the engine could not fold.
-            (Site::Plain, Reach::SoleOutsideLoops | Reach::SoleClosure) => sole_site(frame)
-                .or_else(|| {
+            (Site::Plain, Reach::Sole | Reach::SoleOutsideLoops | Reach::SoleClosure) => {
+                sole_site(frame).or_else(|| {
                     let left = candidates.fold_pending
                         && folds_to_constant(
                             caller,
                             Operand::Expr(call_id),
-                            &IndexSet::default(),
+                            frame.engine_constants.get_or_insert_with(|| {
+                                engine_constant_locals(
+                                    caller,
+                                    frame.locals,
+                                    frame.bindings,
+                                    candidates.ctfe_eligible,
+                                )
+                            }),
                             Some(candidates.ctfe_eligible),
                         );
                     frame.deferred |= left;
                     left.then_some(Refusal::LeftToEngine)
-                }),
-            (Site::Loop, Reach::SoleClosure) => sole_site(frame),
+                })
+            }
             (Site::Loop, Reach::SoleOutsideLoops) => Some(Refusal::InLoop),
             (Site::Loop, Reach::Loops) => {
                 if frame.glue {

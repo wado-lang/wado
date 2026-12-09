@@ -419,7 +419,7 @@ impl FilesystemCompilerHost {
     fn observe_failure(&self, path: &str, error: &SourceError) {
         match error {
             SourceError::NotFound { .. } => {
-                self.run.observe_absent(&self.inner.base_path().join(path));
+                self.run.observe_absent(&self.inner.file(path));
             }
             SourceError::IoError { .. } | SourceError::NetworkError { .. } => {
                 self.run.observe_untracked();
@@ -531,9 +531,7 @@ impl CompilerHost for FilesystemCompilerHost {
         // run learns what tree it is describing.
         let loaded = self.inner.load_source_prefix(path, extent).await;
         match &loaded {
-            Ok(bytes) => self
-                .run
-                .observe(&self.inner.base_path().join(path), extent, bytes),
+            Ok(bytes) => self.run.observe(&self.inner.file(path), extent, bytes),
             Err(e) => self.observe_failure(path, e),
         }
         loaded
@@ -570,7 +568,7 @@ impl CompilerHost for FilesystemCompilerHost {
         let exists = self.inner.source_exists(path).await;
         // A present file is recorded once the compile reads it.
         if !exists {
-            self.run.observe_absent(&self.inner.base_path().join(path));
+            self.run.observe_absent(&self.inner.file(path));
         }
         exists
     }

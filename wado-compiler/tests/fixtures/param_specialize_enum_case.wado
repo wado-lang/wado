@@ -1,0 +1,46 @@
+// An enum case is a scalar constant argument like an integer: one every caller
+// passes is propagated into the callee, and callers that disagree each get a
+// clone. `core:zlib`'s `decompress(&data, Format::Gzip)` is the shape: left as
+// a parameter, every container's decoder stayed in a program that reads only
+// gzip, 931 bytes of it at `-Os`.
+
+use { println, Stdout } from "core:cli";
+
+enum Format {
+    Zlib,
+    Gzip,
+}
+
+#[inline(never)]
+fn header(n: i32, format: Format) -> i32 {
+    return match format {
+        _::Zlib => n * 4099 + 7,
+        _::Gzip => n * 17 + 3,
+    };
+}
+
+#[inline(never)]
+fn tag(n: i32, format: Format) -> i32 {
+    if format matches { _::Zlib } {
+        return n + 1;
+    }
+    return n - 1;
+}
+
+export fn run() with Stdout {
+    let n = builtin::black_box(2);
+    println(`${header(n, Format::Gzip)} ${header(n + 1, Format::Gzip)}`);
+    println(`${tag(n, Format::Zlib)} ${tag(n, Format::Gzip)}`);
+}
+
+__DATA__
+{
+    "stdout": "37 54\n3 1\n",
+    "wir_pass": {"O2": ["nir/param_specialize"]},
+    "wir_not_expect:O2": [
+        "4099"
+    ],
+    "wir_expect:O2": [
+        "tag$specialized"
+    ]
+}

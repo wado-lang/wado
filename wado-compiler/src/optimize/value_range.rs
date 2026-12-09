@@ -138,6 +138,8 @@ pub(super) struct CountedLoop {
     step: usize,
     /// No `continue` skips the step, so the loop ends.
     pub ends: bool,
+    /// The counter enters at one value, so the loop's count is a constant.
+    pub fixed_entry: bool,
 }
 
 impl CountedLoop {
@@ -422,7 +424,7 @@ fn counted_loop_at(env: &mut impl RangeEnv, loop_stmt: StmtId, depth: u32) -> Op
     if !outer[..position(outer, NodeRef::Stmt(loop_stmt))].contains(&def) {
         return None;
     }
-    let (lo, _) = range(env, entry, NodeRef::Stmt(def), depth + 1)?;
+    let (lo, hi) = range(env, entry, NodeRef::Stmt(def), depth + 1)?;
     let ends = !stmts[1..=step]
         .iter()
         .any(|&s| continues_this_loop(env.body(), NodeRef::Stmt(s)));
@@ -431,6 +433,7 @@ fn counted_loop_at(env: &mut impl RangeEnv, loop_stmt: StmtId, depth: u32) -> Op
         interior: (lo, last.max(lo)),
         step,
         ends,
+        fixed_entry: lo == hi,
     })
 }
 

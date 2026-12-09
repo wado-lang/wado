@@ -267,8 +267,8 @@ fn init_order(
     refs_by_function: &IndexMap<FunctionId, IndexSet<GlobalKey>>,
 ) -> Result<(Vec<usize>, Vec<ModuleSource>), Refusal> {
     let deps = init_dependencies(sites, refs_by_function);
-    let order =
-        topological_order(&deps).map_err(|in_degree| init_cycle(sites, &deps, &in_degree))?;
+    let order = topological_order(&deps)
+        .map_err(|in_degree| Box::new(init_cycle(sites, &deps, &in_degree)))?;
     Ok((order, module_order(sites, &deps)?))
 }
 
@@ -557,11 +557,15 @@ fn topological_order(deps: &[IndexSet<usize>]) -> Result<Vec<usize>, Vec<usize>>
     Ok(sorted)
 }
 
-fn init_cycle(sites: &[InitSite], deps: &[IndexSet<usize>], in_degree: &[usize]) -> Refusal {
+fn init_cycle(
+    sites: &[InitSite],
+    deps: &[IndexSet<usize>],
+    in_degree: &[usize],
+) -> (ModuleSource, Diagnostic) {
     let cycle = blocking_cycle(deps, in_degree);
     let names: Vec<&str> = cycle.iter().map(|&i| sites[i].global.as_str()).collect();
     let first = &sites[cycle[0]];
-    Box::new((
+    (
         first.module_source.clone(),
         Diagnostic {
             severity: Severity::Error,
@@ -580,7 +584,7 @@ fn init_cycle(sites: &[InitSite], deps: &[IndexSet<usize>], in_degree: &[usize])
             },
             span: Some(DiagnosticSpan::from_span(&first.span, None)),
         },
-    ))
+    )
 }
 
 /// One cycle among the nodes the sort left unplaced, in dependency order,

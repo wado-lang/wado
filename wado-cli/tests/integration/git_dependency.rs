@@ -1370,12 +1370,11 @@ fn a_path_generator_runs_as_each_consumer_s_lock_pins_it() {
     .success();
 }
 
-/// A path generator's own clause writes its output into the generator's
-/// package, under a name the consumer's lock is no part of. Two consumers
-/// pinning what that clause's generator depends on apart would write two
-/// outputs there, so the run stops rather than give either the other's.
+/// A path generator's own clause writes into each consumer's tree, never the
+/// generator's package, so two consumers pinning what that clause's generator
+/// depends on apart each get their own output.
 #[test]
-fn a_nested_git_generator_is_never_shared_across_consumer_locks() {
+fn a_path_generator_s_own_clause_writes_into_each_consumer() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let url = greet_repository(root, "hello from the first commit");
@@ -1386,11 +1385,8 @@ fn a_nested_git_generator_is_never_shared_across_consumer_locks() {
         "use { greeting as hello } from \"./schema.idl\" \
          with { generator: { module: \"lib:gen\", options: { verbose: false } } };",
     )
-    .failure()
-    .stdout(predicate::str::contains("not ok").not())
-    .stderr(predicate::str::contains(
-        "changed while the run was in progress",
-    ));
+    .success();
+    assert!(!root.join("mid/build/kiln").exists());
 }
 
 /// Test two packages, each on its own, whose locks pin `root`'s greet at
@@ -1885,7 +1881,6 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     fs::create_dir_all(&shared).unwrap();
     git_cfg(&shared, &["init", "-q", "-b", "main"]);
     package(&shared, "shared", "");
-    std::os::unix::fs::symlink("pkgs/inner/src", shared.join("up")).unwrap();
     git_cfg(&shared, &["submodule", "add", &sub_url, "vendor/reached"]);
     for name in ["inner", "outer", "remote"] {
         package(&shared.join("pkgs").join(name), name, "");
@@ -1895,12 +1890,12 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     git_cfg(&shared, &["add", "-A"]);
     git_cfg(&shared, &["commit", "-q", "-m", "shared"]);
 
-    // A monorepo holding `shared` twice as a submodule. `greet` holds a
-    // submodule, reaches the root of `whole`, and reaches `inner` inside
-    // `pkgs/shared`, whose own other submodule stays out. It reaches `extra`
-    // through a symlink, past which `..` climbs as the filesystem climbs. A
-    // last submodule sits outside them all. `greet` also reaches `remote` as a
-    // git dependency of its own, which `wado fetch` prepares as it does `greet`.
+    // A monorepo holding `shared` thrice as a submodule. `greet` holds a
+    // submodule, reaches the root of `whole`, `inner` inside `pkgs/shared`,
+    // whose own other submodule stays out, and `outer` inside `pkgs/far`. It
+    // reaches `extra` by a path whose `..` folds by text. A last submodule sits
+    // outside them all. `greet` also reaches `remote` as a git dependency of
+    // its own, which `wado fetch` prepares as it does `greet`.
     let mono = root.join("mono");
     fs::create_dir_all(&mono).unwrap();
     git_cfg(&mono, &["init", "-q", "-b", "main"]);
@@ -1909,25 +1904,17 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
         &mono.join("pkgs/greet"),
         "greet",
         &format!(
-            "[dependencies]\ninner = {{ path = \"../shared/up/../../inner\" }}\n\
+            "[dependencies]\ninner = {{ path = \"../shared/pkgs/inner\" }}\n\
              shared = {{ path = \"../whole\" }}\n\
-             extra = {{ path = \"alias/../extra\" }}\n\
-             linked = {{ path = \"link\" }}\n\
-             into = {{ path = \"into\" }}\n\
+             extra = {{ path = \"src/../../../real/extra\" }}\n\
+             outer = {{ path = \"../far/pkgs/outer\" }}\n\
              remote = {{ git = \"{shared_url}\", ref = \"main\", directory = \"pkgs/remote\" }}\n"
         ),
     );
     package(&mono.join("real/extra"), "extra", "");
-    package(&mono.join("real/linked"), "linked", "");
-    std::os::unix::fs::symlink("../../real/linked", mono.join("pkgs/greet/link")).unwrap();
-    std::os::unix::fs::symlink("../far/pkgs/outer", mono.join("pkgs/greet/into")).unwrap();
-    fs::create_dir_all(mono.join("real/sub")).unwrap();
-    fs::write(mono.join("real/sub/keep.txt"), "").unwrap();
-    std::os::unix::fs::symlink("../../real/sub", mono.join("pkgs/greet/alias")).unwrap();
     for (url, path) in [
         (&sub_url, "pkgs/greet/vendor/own"),
         (&sub_url, "real/extra/vendor/x"),
-        (&sub_url, "real/linked/vendor/y"),
         (&shared_url, "pkgs/shared"),
         (&shared_url, "pkgs/whole"),
         (&shared_url, "pkgs/far"),
@@ -1985,7 +1972,6 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
     assert!(checked_out("pkgs/greet/vendor/own"));
     assert!(checked_out("pkgs/shared/pkgs/inner/vendor/deep"));
     assert!(checked_out("real/extra/vendor/x"));
-    assert!(checked_out("real/linked/vendor/y"));
     assert!(checked_out("pkgs/far/pkgs/outer/vendor/deep"));
     assert!(checked_out("pkgs/whole/vendor/reached"));
     assert!(!checked_out("pkgs/shared/vendor/reached"));

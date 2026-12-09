@@ -60,33 +60,31 @@ type "functype//value_copy_write_through_returned_reference_field.wado/both" = f
 
 type "functype//value_copy_write_through_returned_reference_field.wado/passed_then_written" = fn(ref "value_copy_write_through_returned_reference_field.wado//Rec") -> ref "core:prelude/string.wado//String";  // TypeId(17)
 
-type "functype//value_copy_write_through_returned_reference_field.wado/run" = fn();  // TypeId(18)
+type "functype//value_copy_write_through_returned_reference_field.wado/$cm_export__run" = fn();  // TypeId(18)
 
-type "functype//value_copy_write_through_returned_reference_field.wado/$cm_export__run" = fn();  // TypeId(19)
+type "functype//value_copy_write_through_returned_reference_field.wado/bump$sroa[&mut(h.r.name)]" = fn(ref "core:prelude/string.wado//String") -> i32;  // TypeId(19)
 
-type "functype//value_copy_write_through_returned_reference_field.wado/bump$sroa[&mut(h.r.name)]" = fn(ref "core:prelude/string.wado//String") -> i32;  // TypeId(20)
+type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(20)
 
-type "functype//core:rt/gc_array_to_memory" = fn(ref Array<u8>, i32, i32, i32);  // TypeId(21)
+type "functype//core:rt/unreachable" = fn();  // TypeId(21)
 
-type "functype//core:rt/unreachable" = fn();  // TypeId(22)
+type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(22)
 
-type "functype//core:rt/cm_stream_write_raw_all_u8" = fn(i32, ref Array<u8>, i32) -> "core:prelude/async.wado//enum:CopyResult";  // TypeId(23)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(23)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::realloc_to" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(24)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(24)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::grow" = fn(ref "core:prelude/string.wado//String", i32);  // TypeId(25)
+type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<value_copy_write_through_returned_reference_field.wado/$tmpl$2be95d6da3244cc7,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>" = fn(ref "value_copy_write_through_returned_reference_field.wado//$tmpl$2be95d6da3244cc7") -> [ref Array<u8>, i32];  // TypeId(25)
 
-type "functype//core:prelude/string.wado/core:prelude/string.wado/String::format<value_copy_write_through_returned_reference_field.wado/$tmpl$2be95d6da3244cc7,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>" = fn(ref "value_copy_write_through_returned_reference_field.wado//$tmpl$2be95d6da3244cc7") -> [ref Array<u8>, i32];  // TypeId(26)
+type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(26)
 
-type "functype//wasi/stream-new" = fn() -> i64;  // TypeId(27)
+type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(27)
 
-type "functype//wasi/stream-drop-writable" = fn(i32);  // TypeId(28)
+type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(28)
 
-type "functype//wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode" = fn(i32);  // TypeId(29)
+type "functype//wasi/task-return" = fn(i32);  // TypeId(29)
 
-type "functype//wasi/task-return" = fn(i32);  // TypeId(30)
-
-type "functype//value_copy_write_through_returned_reference_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(31)
+type "functype//value_copy_write_through_returned_reference_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream" = fn(i32) -> i32;  // TypeId(30)
 
 import fn mem/realloc from "mem/realloc";
 import fn wasi/stream-write from "wasi/stream-write";
@@ -253,42 +251,6 @@ fn "value_copy_write_through_returned_reference_field.wado/passed_then_written"(
     return "value_copy_write_through_returned_reference_field.wado/both"("value_copy_write_through_returned_reference_field.wado/get"(local.tee h(struct.new "value_copy_write_through_returned_reference_field.wado//Holder" { r: other })).name, "value_copy_write_through_returned_reference_field.wado/bump$sroa[&mut(h.r.name)]"(h.r.name));
 }
 
-fn "value_copy_write_through_returned_reference_field.wado/run"() with Stdout {
-    let e: ref "value_copy_write_through_returned_reference_field.wado//Rec";
-    let v_1: ref "core:prelude/string.wado//String";
-    let q: ref "core:prelude/string.wado//String";
-    let $cm_pair_7: i64;
-    let $sroa_$pattern_temp_0_0_19: i32;
-    let $sroa_$pattern_temp_0_1_20: i32;
-    let v_36: ref "core:prelude/string.wado//String";
-    let $av_37: i32;
-    v_1 = "value_copy_write_through_returned_reference_field.wado/rename"(local.tee e(struct.new "value_copy_write_through_returned_reference_field.wado//Rec" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(101), used: 1 } }));
-    $av_37 = local.tee v_36("value_copy_write_through_returned_reference_field.wado/bound_then_written"(struct.new "value_copy_write_through_returned_reference_field.wado//Rec" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 } })).used;
-    v_36 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_36.repr; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($av_37)), 0, $array_clone_src_1, 0, $av_37); $array_clone_dst_2, used: $av_37 };
-    q = "value_copy_write_through_returned_reference_field.wado/passed_then_written"(struct.new "value_copy_write_through_returned_reference_field.wado//Rec" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(112), used: 1 } });
-    multivalue_bind [$array_clone_src_1, $av_37] = "core:prelude/string.wado/core:prelude/string.wado/String::format<value_copy_write_through_returned_reference_field.wado/$tmpl$2be95d6da3244cc7,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "value_copy_write_through_returned_reference_field.wado//$tmpl$2be95d6da3244cc7" { h0: v_1, h1: e.name, h2: v_36, h3: q, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
-    $sroa_$pattern_temp_0_0_19 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
-    $sroa_$pattern_temp_0_1_20 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
-    $sroa_$pattern_temp_0_0_19 = "value_copy_write_through_returned_reference_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_19);
-    builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($av_37 + 1)), 0, $array_clone_src_1, 0, $av_37);
-    builtin::array_set_u8($array_clone_dst_2, $av_37, 10);
-    drop(block -> "core:prelude/async.wado//enum:CopyResult" {
-        if @unlikely(ref.is_null(ref.null eq) == 0) {
-            unreachable;
-        }
-        $av_37 = $av_37 + 1;
-        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_20, $array_clone_dst_2, $av_37);
-    });
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_20);
-    }
-    if ref.is_null(ref.null eq) == 0 {
-    } else {
-        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_19);
-    }
-}
-
 fn "value_copy_write_through_returned_reference_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"(data) with Stdout {
     return if @unlikely(ref.is_null(ref.null eq) == 0) {
         unreachable;
@@ -296,7 +258,39 @@ fn "value_copy_write_through_returned_reference_field.wado/$cm_binding__wasi:cli
 }
 
 fn "value_copy_write_through_returned_reference_field.wado/$cm_export__run"() {
-    "value_copy_write_through_returned_reference_field.wado/run"();
+    let e: ref "value_copy_write_through_returned_reference_field.wado//Rec";
+    let v_1: ref "core:prelude/string.wado//String";
+    let q: ref "core:prelude/string.wado//String";
+    let $cm_pair_7: i64;
+    let $sroa_$pattern_temp_0_0_13: i32;
+    let $sroa_$pattern_temp_0_1_14: i32;
+    let v_36: ref "core:prelude/string.wado//String";
+    let $av_37: i32;
+    v_1 = "value_copy_write_through_returned_reference_field.wado/rename"(local.tee e(struct.new "value_copy_write_through_returned_reference_field.wado//Rec" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(101), used: 1 } }));
+    $av_37 = local.tee v_36("value_copy_write_through_returned_reference_field.wado/bound_then_written"(struct.new "value_copy_write_through_returned_reference_field.wado//Rec" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(98), used: 1 } })).used;
+    v_36 = struct.new "core:prelude/string.wado//String" { repr: let $array_clone_src_1: ref Array<u8>; $array_clone_src_1 = v_36.repr; let $array_clone_dst_2: ref Array<u8>; builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($av_37)), 0, $array_clone_src_1, 0, $av_37); $array_clone_dst_2, used: $av_37 };
+    q = "value_copy_write_through_returned_reference_field.wado/passed_then_written"(struct.new "value_copy_write_through_returned_reference_field.wado//Rec" { name: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(112), used: 1 } });
+    multivalue_bind [$array_clone_src_1, $av_37] = "core:prelude/string.wado/core:prelude/string.wado/String::format<value_copy_write_through_returned_reference_field.wado/$tmpl$2be95d6da3244cc7,[core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String,core:prelude/string.wado/String]>"(struct.new "value_copy_write_through_returned_reference_field.wado//$tmpl$2be95d6da3244cc7" { h0: v_1, h1: e.name, h2: v_36, h3: q, s0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r0: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, s1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r1: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r2: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, r3: struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32), used: 1 }, s4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 }, r4: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } });
+    $sroa_$pattern_temp_0_0_13 = builtin::i32_wrap_i64(local.tee $cm_pair_7("wasi/stream-new"()));
+    $sroa_$pattern_temp_0_1_14 = builtin::i32_wrap_i64($cm_pair_7 >> 32_i64);
+    $sroa_$pattern_temp_0_0_13 = "value_copy_write_through_returned_reference_field.wado/$cm_binding__wasi:cli/stdout@0.3.0#write-via-stream"($sroa_$pattern_temp_0_0_13);
+    builtin::array_copy<u8>(local.tee $array_clone_dst_2(builtin::array_new<u8>($av_37 + 1)), 0, $array_clone_src_1, 0, $av_37);
+    builtin::array_set_u8($array_clone_dst_2, $av_37, 10);
+    drop(block -> "core:prelude/async.wado//enum:CopyResult" {
+        if @unlikely(ref.is_null(ref.null eq) == 0) {
+            unreachable;
+        }
+        $av_37 = $av_37 + 1;
+        "core:rt/cm_stream_write_raw_all_u8"($sroa_$pattern_temp_0_1_14, $array_clone_dst_2, $av_37);
+    });
+    if ref.is_null(ref.null eq) == 0 {
+    } else {
+        "wasi/stream-drop-writable"($sroa_$pattern_temp_0_1_14);
+    }
+    if ref.is_null(ref.null eq) == 0 {
+    } else {
+        "wasi/future-drop-readable:transmission-wasi:cli/types.wado#ErrorCode"($sroa_$pattern_temp_0_0_13);
+    }
     "wasi/task-return"(0);
 }
 
