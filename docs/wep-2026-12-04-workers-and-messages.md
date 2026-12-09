@@ -70,6 +70,26 @@ worker runs only while it answers a request, so a trap ends one, and the host
 never restarts it: what a worker held before the trap is gone, and only the
 program knows what to send a new one first.
 
+### Typed requests
+
+An entry that takes and returns `Message` leaves every caller to encode and
+decode by hand, and its only way to fail is to trap, which ends the worker and
+everything it held. A typed entry, `fn(Req) -> Result<Resp, E>`, fixes both:
+an `Err` answers its request as a value and the worker keeps running.
+
+The wire stays the `Message` of the fixed WIT: the answer is a `Result` with a
+case for a malformed request, encoded with `core:cbor`. Only `core:message`
+knows this shape, so the interface stays one a standard could describe.
+
+It lands in two steps that share the wire:
+
+1. A library: `answer` wraps a typed function as a `Message` entry, and
+   `TypedResponder<Req, Resp, E>` sends to one. The program names the types
+   twice, and a mismatch answers `Failure::Malformed` when it runs.
+2. The compiler: `spawn` takes a typed entry and returns the
+   `TypedResponder`, and the `respond` it writes calls the entry through
+   `answer`. The types are then named once, and a mismatch cannot be written.
+
 ### Shared buffers
 
 `SharedBytes`, in `core:message`, is a buffer that cannot change once made. A
@@ -224,6 +244,11 @@ module assumes the receiver shares the sender's process.
    the copy and tests for both; then made from a file.
 6. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured
    against the benchmark.
+7. [x] Typed requests as a library: `answer`, `TypedResponder`, `Reply` and
+   `Failure` in `core:message`.
+8. [ ] Typed entries: `spawn` takes `fn(Req) -> Result<Resp, E>` and returns a
+   `TypedResponder<Req, Resp, E>`, so the types are checked where they are
+   named.
 
 ## Known gaps
 
@@ -244,6 +269,8 @@ module assumes the receiver shares the sender's process.
   initializers, and holds a GC heap and linear memories of its own.
 - A request cannot be cancelled once sent, and a worker takes one request at a
   time.
+- A typed request carries no `SharedBytes`, so a typed entry that needs one
+  takes the `Message` itself.
 - A `SharedBytes` is freed once every holder drops it. The host's limit on
   open memory files bounds how many a program holds at once, and a mapping
   covers whole pages.

@@ -1,5 +1,6 @@
 use { available_parallelism, spawn } from "core:worker";
-use { Message, RequestError, SharedBytes, decode, encode } from "core:message";
+use { Failure, Message, RequestError, SharedBytes, TypedResponder, answer, decode, encode } from "core:message";
+use { Serialize, SerializeError, Serializer } from "core:serde";
 use { InsecureSeed } from "wasi:random";
 
 global mut ANSWERED: i32 = 0;
@@ -20,6 +21,43 @@ fn doubled(request: Message) -> Message with SharedBytes {
         };
     }
     return encode(&[n * 2, ANSWERED]).unwrap();
+}
+
+global mut COUNTED: i32 = 0;
+
+/// How many requests the worker has counted, this one included. A negative
+/// number fails, and zero traps.
+fn counted(n: i32) -> Result<i32, String> {
+    if n == 0 {
+        panic("a zero request");
+    }
+    COUNTED += 1;
+    if n < 0 {
+        return Err(`${n} is negative`);
+    }
+    return Ok(COUNTED);
+}
+
+fn counting(request: Message) -> Message {
+    return answer(request, counted);
+}
+
+/// A value whose serialization always fails.
+struct Unencodable {
+}
+
+impl Serialize for Unencodable {
+    fn serialize<affine S: Serializer>(&self, s: &mut S) -> Result<(), SerializeError> {
+        return Err(SerializeError::unsupported_value("unencodable"));
+    }
+}
+
+fn unencodable(_n: i32) -> Result<Unencodable, String> {
+    return Ok(Unencodable {});
+}
+
+fn answering_unencodable(request: Message) -> Message {
+    return answer(request, unencodable);
 }
 
 /// The worker's insecure seed, whatever the request.
@@ -112,4 +150,41 @@ test "each worker has an insecure seed of its own" {
 
 test "the host runs at least one worker" {
     assert available_parallelism() >= 1;
+}
+
+test "a typed request answers what the entry returned" {
+    let worker = TypedResponder::<i32, i32, String>::new(spawn(counting).unwrap());
+    assert worker.request(&5).wait() matches { Ok(1) };
+}
+
+test "an entry's error answers its request and keeps the worker" {
+    let worker = TypedResponder::<i32, i32, String>::new(spawn(counting).unwrap());
+    assert worker.request(&-1).wait() matches { Err(Failure::Failed(e)) && e == "-1 is negative" };
+    assert worker.request(&5).wait() matches { Ok(2) };
+}
+
+test "a typed request the entry cannot decode is malformed" {
+    let misnamed = TypedResponder::<String, i32, String>::new(spawn(counting).unwrap());
+    assert misnamed.request(&"five").wait() matches { Err(Failure::Malformed(_)) };
+}
+
+test "an answer the requester cannot decode is malformed" {
+    let misnamed = TypedResponder::<i32, String, String>::new(spawn(counting).unwrap());
+    assert misnamed.request(&5).wait() matches { Err(Failure::Malformed(_)) };
+}
+
+test "an answer the entry cannot encode is malformed" {
+    let worker = TypedResponder::<i32, Unencodable, String>::new(spawn(answering_unencodable).unwrap());
+    assert worker.request(&1).wait() matches { Err(Failure::Malformed(why)) && why.contains("unencodable") };
+}
+
+test "a request the requester cannot encode is malformed, and never sent" {
+    let worker = TypedResponder::<Unencodable, i32, String>::new(spawn(counting).unwrap());
+    assert worker.request(&Unencodable {}).wait() matches { Err(Failure::Malformed(why)) && why.contains("unencodable") };
+}
+
+test "a trap in a typed entry answers as a request error" {
+    let worker = TypedResponder::<i32, i32, String>::new(spawn(counting).unwrap());
+    assert worker.request(&0).wait() matches { Err(Failure::Request(RequestError::Trapped(_))) };
+    assert worker.request(&5).wait() matches { Err(Failure::Request(RequestError::Closed)) };
 }

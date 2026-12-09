@@ -107,6 +107,34 @@ test "a trap answers its request with the reason, and every later one closed" {
 }
 ```
 
+## Typed Requests
+
+`answer(request, f)` answers a request with what `f`, of type
+`fn(Req) -> Result<Resp, E>`, returns for the `Req` the request holds. A
+`TypedResponder<Req, Resp, E>` sends a `Req` to a receiver that answers this
+way, and its reply waits for a `Result<Resp, Failure<E>>`:
+
+- `Failure::Failed(e)` is the `Err(e)` that `f` returned. It answers that
+  request alone, and the worker keeps running.
+- `Failure::Request(why)` is the `RequestError` the request answered, such as
+  a trap.
+- `Failure::Malformed(why)` says one side could not encode or decode what the
+  other sent. The two sides name different types. A worker that receives a
+  request it cannot decode answers it this way, and keeps running.
+
+<!-- {"source":"wado-compiler/lib/core/worker_test.wado"} -->
+
+```wado
+test "an entry's error answers its request and keeps the worker" {
+    let worker = TypedResponder::<i32, i32, String>::new(spawn(counting).unwrap());
+    assert worker.request(&-1).wait() matches { Err(Failure::Failed(e)) && e == "-1 is negative" };
+    assert worker.request(&5).wait() matches { Ok(2) };
+}
+```
+
+Nothing checks that the receiver's `Req`, `Resp` and `E` are the ones the
+`TypedResponder` names. A typed request carries no `SharedBytes`.
+
 ## Shared Buffers
 
 A `SharedBytes` is a buffer that cannot change once made. A message carries

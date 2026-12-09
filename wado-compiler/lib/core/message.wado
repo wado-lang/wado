@@ -17,6 +17,18 @@
 //! on this request, and `RequestError::Closed` that it had already trapped on
 //! an earlier one; nothing restarts it.
 //!
+//! A receiver that answers with [`answer`] takes and returns typed values, and
+//! a [`TypedResponder`] sends it one. An error its entry returns answers that
+//! request alone, and the receiver keeps running:
+//!
+//! ```wado
+//! fn counted(n: i32) -> Result<i32, String> { ... }
+//! fn counting(request: Message) -> Message { return answer(request, counted); }
+//!
+//! let worker = TypedResponder::<i32, i32, String>::new(spawn(counting)?);
+//! match worker.request(&5).wait() { ... }   // Result<i32, Failure<String>>
+//! ```
+//!
 //! A message copies what it carries. Put bytes that every receiver reads and
 //! none changes, such as a model's weights, in a [`SharedBytes`] in
 //! `Message::buffers`: a host may hand over its pages rather than a copy.
@@ -47,4 +59,98 @@ pub fn encode<T: Serialize>(value: &T) -> Result<Message, SerializeError> {
 /// The value `message` holds, as [`encode`] encoded it.
 pub fn decode<T: Deserialize>(message: &Message) -> Result<T, DeserializeError> {
     return cbor::from_bytes::<T, ByteSlice>(message.bytes.as_byte_slice());
+}
+
+/// What [`answer`] answers a request with.
+variant Answer<Resp, E> {
+    Answered(Resp),
+    Failed(E),
+    Malformed(String),
+}
+
+/// Answers `request` with what `entry` returns for the value it holds, for
+/// a [`TypedResponder`] to read. A request that holds no `Req` answers
+/// [`Failure::Malformed`] rather than trapping.
+pub fn answer<Req: Deserialize, Resp: Serialize, E: Serialize, effect X>(
+    request: Message,
+    entry: fn(Req) -> Result<Resp, E> with X,
+) -> Message with X {
+    let answered: Answer<Resp, E> = match decode::<Req>(&request) {
+        Ok(value) => match entry(value) {
+            Ok(response) => Answer::Answered(response),
+            Err(error) => Answer::Failed(error),
+        },
+        Err(why) => Answer::Malformed(`${why}`),
+    };
+    return match encode(&answered) {
+        Ok(message) => message,
+        Err(why) => encode(&Answer::<Resp, E>::Malformed(`${why}`)).unwrap(),
+    };
+}
+
+/// Why a typed request has no answer.
+pub variant Failure<E> {
+    /// What the entry returned in place of an answer.
+    Failed(E),
+    /// Why the request had no answer at all.
+    Request(RequestError),
+    /// One side could not encode or decode what the other sent, so the two
+    /// name different types.
+    Malformed(String),
+}
+
+/// A responder whose requests hold a `Req`, and whose receiver answers each
+/// with [`answer`], from an entry returning `Result<Resp, E>`. Nothing checks
+/// that the receiver's entry takes and returns these types: a mismatch
+/// answers [`Failure::Malformed`].
+pub affine struct TypedResponder<Req, Resp, E> {
+    responder: Responder,
+}
+
+impl<Req: Serialize, Resp: Deserialize, E: Deserialize> TypedResponder<Req, Resp, E> {
+    /// The typed view of `responder`.
+    pub fn new(responder: Responder) -> TypedResponder<Req, Resp, E> {
+        return TypedResponder { responder };
+    }
+
+    /// Sends `request`, and answers what the receiver returns. As with
+    /// [`Responder::request`], send to every responder before waiting on any.
+    pub fn request(&self, request: &Req) -> Reply<Resp, E> with Responder {
+        return Reply {
+            sent: match encode(request) {
+                Ok(message) => Ok(self.responder.request(message)),
+                Err(why) => Err(`${why}`),
+            },
+        };
+    }
+}
+
+/// The answer a [`TypedResponder`] request will have.
+pub affine struct Reply<Resp, E> {
+    /// The request in flight, or why it was never sent.
+    sent: Result<AsyncCall<Result<Message, RequestError>>, String>,
+}
+
+impl<Resp: Deserialize, E: Deserialize> Reply<Resp, E> {
+    /// Waits for the answer.
+    pub fn wait(self) -> Result<Resp, Failure<E>> with Subtask {
+        let call = match self.sent {
+            Ok(call) => call,
+            Err(why) => {
+                return Err(Failure::Malformed(why));
+            },
+        };
+        let reply = match call.wait() {
+            Ok(reply) => reply,
+            Err(why) => {
+                return Err(Failure::Request(why));
+            },
+        };
+        return match decode::<Answer<Resp, E>>(&reply) {
+            Ok(Answer::Answered(response)) => Ok(response),
+            Ok(Answer::Failed(error)) => Err(Failure::Failed(error)),
+            Ok(Answer::Malformed(why)) => Err(Failure::Malformed(why)),
+            Err(why) => Err(Failure::Malformed(`${why}`)),
+        };
+    }
 }
