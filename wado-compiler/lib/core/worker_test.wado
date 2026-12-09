@@ -72,11 +72,14 @@ fn takes_unencodable(_u: Unencodable) -> Result<i32, String> {
     unreachable();
 }
 
-/// An entry that only a generic function spawns, of a type no other entry has,
-/// so no worker starts on it.
-#[coverage(off)]
-fn generic_only(_b: bool) -> Result<i32, String> {
-    unreachable();
+/// An entry that only a generic function starts, of a type no other entry has.
+fn negated(b: bool) -> Result<bool, String> {
+    return Ok(!b);
+}
+
+/// An entry that only a generic impl starts, of a type no other entry has.
+fn lengthened(s: String) -> Result<i32, String> {
+    return Ok(s.len());
 }
 
 /// An entry no request reaches: the worker cannot decode one.
@@ -209,8 +212,22 @@ test "a typed entry passed on as a value is the same entry" {
     assert worker.request(&5).wait() matches { Ok(1) };
 }
 
-fn spawned_generically<Req: Serialize + Deserialize>(entry: fn(Req) -> Result<i32, String>) with Worker {
-    let _ = spawn_typed(entry);
+/// A worker on `entry`, started where its types are the function's parameters.
+fn started<Req: Serialize + Deserialize, Resp: Serialize + Deserialize>(
+    entry: fn(Req) -> Result<Resp, String>,
+) -> TypedResponder<Req, Resp, String> with Worker {
+    return spawn_typed(entry).unwrap();
+}
+
+/// A worker on `entry`, started where its types are the impl's parameters.
+affine struct Started<Req, Resp> {
+    worker: TypedResponder<Req, Resp, String>,
+}
+
+impl<Req: Serialize + Deserialize, Resp: Serialize + Deserialize> Started<Req, Resp> {
+    fn on(entry: fn(Req) -> Result<Resp, String>) -> Started<Req, Resp> with Worker {
+        return Started { worker: spawn_typed(entry).unwrap() };
+    }
 }
 
 /// An entry that only a reference to `spawn_typed` starts, of a type no other
@@ -225,9 +242,14 @@ test "a typed entry started through a reference to spawn_typed is an entry" {
     assert worker.request(&7).wait() matches { Ok(7) };
 }
 
-#[expect_trap]
-test "a typed entry spawned only inside a generic function is no entry" {
-    spawned_generically(generic_only);
+test "a typed entry started only inside a generic function is an entry" {
+    let worker = started(negated);
+    assert worker.request(&true).wait() matches { Ok(false) };
+}
+
+test "a typed entry started only inside a generic impl is an entry" {
+    let started = Started::on(lengthened);
+    assert started.worker.request(&"four").wait() matches { Ok(4) };
 }
 
 test "a request the entry cannot decode is malformed" {
