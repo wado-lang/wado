@@ -632,13 +632,12 @@ fn to_json(coverage: &Coverage) -> String {
     text
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
     // The profile is the one of the package the entry's path names, as the
     // compile that reads it finds that package.
-    #[cfg(unix)]
     #[test]
     fn a_profile_lies_in_the_package_the_entry_path_names() {
         let tmp = tempfile::tempdir().unwrap();
