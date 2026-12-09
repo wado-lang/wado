@@ -68,6 +68,9 @@ the RFCs are the standard instead:
 - `TranslatedCells.lean` checks the translation of `harness/cells.wado`,
   whose functions write a `Shared` cell through one copy and read it through
   another, and lower a list into a `ListView`, against what its tests assert.
+- `Translated/MatchWrites.lean` is `harness/match_writes.wado` as
+  `wado lean --tests` translates it: its tests write through a binding of a
+  `&mut` scrutinee, and each one's `#guard` runs it.
 - `TranslatedDeflate.lean` runs `core:zlib`'s whole compressor and
   decompressor, as `wado lean` translates `harness/zlib_entry.wado` into
   `Translated/Deflate.lean`. What `deflate` writes at each level, `inflate`
@@ -167,7 +170,8 @@ name, to `wado-compiler/src/lean_reserved_words.txt`. It then empties
 `Translated/`, which `.gitignore` keeps out of the repository, and translates
 into it the functions of `harness/loops.wado`, `harness/traps.wado`,
 `harness/globals.wado` and `harness/cells.wado`, and `inflate`, `decode_list`,
-`deflate`, `combine_adler32` and `combine_crc32` of `harness/zlib_entry.wado`. Every
+`deflate`, `combine_adler32` and `combine_crc32` of `harness/zlib_entry.wado`,
+and the tests of `harness/match_writes.wado`. Every
 `core:zlib` proof reads that last translation, `Translated/Deflate.lean`. Last,
 it builds every file `lakefile.toml` lists in the `Translated` library:
 `TranslatedLoops.lean`, `TranslatedTraps.lean`, `TranslatedGlobals.lean`,
