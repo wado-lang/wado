@@ -426,23 +426,28 @@ fn a_dependency_clause_names_its_files_from_its_own_root() {
         "[package]\nnamespace = \"acme\"\nname = \"lib\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
     )
     .unwrap();
-    fs::write(lib.join("src/schema.idl"), "anything\n").unwrap();
-    fs::write(
-        lib.join("src/gen.wado"),
-        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+    let generator = |package: &Path, tag: &str| {
+        fs::write(package.join("src/schema.idl"), "anything\n").unwrap();
+        fs::write(
+            package.join("src/gen.wado"),
+            format!(
+                r#"use {{ Request, Response, OutputFile, Error }} from "core:kiln";
 
-export fn generate(req: Request) -> Result<Response, Error> {
-    return Result::Ok(Response {
-        files: [OutputFile {
+export fn generate(req: Request) -> Result<Response, Error> {{
+    return Result::Ok(Response {{
+        files: [OutputFile {{
             path: "seen.wado",
-            content: `${req.origin().header()}pub fn seen() -> String { return "${req.module}|${req.primary.path}"; }`,
+            content: `${{req.origin().header()}}pub fn seen() -> String {{ return "{tag}:${{req.module}}|${{req.primary.path}}"; }}`,
             is_entry: true,
-        }],
-    });
-}
-"#,
-    )
-    .unwrap();
+        }}],
+    }});
+}}
+"#
+            ),
+        )
+        .unwrap();
+    };
+    generator(&lib, "lib");
     fs::write(
         lib.join("src/lib.wado"),
         r#"use { seen } from "./schema.idl" with { generator: { module: "./gen.wado" } };
@@ -463,13 +468,16 @@ pub fn hello() -> String {
          [dependencies]\n\"lib:lib\" = { path = \"../lib\" }\n",
     )
     .unwrap();
+    // The app names its own schema and generator alike: two files, two requests.
+    generator(&app, "app");
     fs::write(
         app.join("src/main.wado"),
         r#"use { println, Stdout } from "core:cli";
 use { hello } from "lib:lib";
+use { seen } from "./schema.idl" with { generator: { module: "./gen.wado" } };
 
 export fn run() with Stdout {
-    println(hello());
+    println(`${seen()} ${hello()}`);
 }
 "#,
     )
@@ -479,7 +487,9 @@ export fn run() with Stdout {
         .args(["run", "src/main.wado"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("src/gen.wado|src/schema.idl"));
+        .stdout(predicate::str::contains(
+            "app:src/gen.wado|src/schema.idl lib:src/gen.wado|src/schema.idl",
+        ));
     let header = fs::read_dir(app.join("build/kiln"))
         .unwrap()
         .map(|e| e.unwrap().path().join("seen.wado"))

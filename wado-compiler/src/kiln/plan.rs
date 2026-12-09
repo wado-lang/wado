@@ -4,7 +4,7 @@
 //! An edge `A -> B` means A depends on B: B must run first so A sees B's
 //! output directory populated. See WEP 2026-04-12 §"Build integration".
 
-use super::invocation::{DeclSite, Invocation, InvocationPath};
+use super::invocation::{DeclSite, Invocation};
 
 /// A scheduling plan for a set of invocations.
 #[derive(Debug, Clone)]
@@ -65,17 +65,23 @@ pub fn build_plan(invocations: Vec<Invocation>) -> Result<Plan, PlanError> {
 ///
 /// Preserves declaration order of the first occurrence.
 fn dedup_invocations(invocations: Vec<Invocation>) -> Result<Vec<Invocation>, PlanError> {
-    let mut by_from: Vec<(String, Vec<usize>)> = Vec::new();
+    // Each package names its files from its own root, so a `from` is one file
+    // only within one package.
+    let mut by_from: Vec<(&str, &str, Vec<usize>)> = Vec::new();
     for (i, inv) in invocations.iter().enumerate() {
-        if let Some(entry) = by_from.iter_mut().find(|(f, _)| f == inv.from.as_str()) {
-            entry.1.push(i);
+        let (package, from) = (inv.package.as_str(), inv.from.as_str());
+        if let Some(entry) = by_from
+            .iter_mut()
+            .find(|(p, f, _)| *p == package && *f == from)
+        {
+            entry.2.push(i);
         } else {
-            by_from.push((inv.from.as_str().to_string(), vec![i]));
+            by_from.push((package, from, vec![i]));
         }
     }
 
     let mut keep = vec![true; invocations.len()];
-    for (from, indices) in &by_from {
+    for (_, from, indices) in &by_from {
         if indices.len() < 2 {
             continue;
         }
@@ -91,7 +97,7 @@ fn dedup_invocations(invocations: Vec<Invocation>) -> Result<Vec<Invocation>, Pl
         }
         if !all_equal {
             return Err(PlanError::DuplicateGenerator {
-                from: from.clone(),
+                from: (*from).to_string(),
                 sites,
             });
         }
@@ -172,27 +178,22 @@ fn topo_sort(invocations: Vec<Invocation>) -> Result<Plan, PlanError> {
 /// Does `a`'s inputs (primary + declared inputs) fall inside `b`'s output
 /// directory?
 ///
-/// Path comparison is purely lexical: `b.output_dir` is treated as a prefix.
+/// Path comparison is purely lexical, on where each input lies
+/// ([`Invocation::read_path`]): `b.output_dir` is treated as a prefix.
 /// "Inside" means the input path equals `b.output_dir` or is a child. An
 /// `output_dir` of `.` holds every source beside the manifest, so it orders
 /// nothing: taking it as a prefix of each would make two such clauses a cycle.
 #[must_use]
 pub fn depends_on(a: &Invocation, b: &Invocation) -> bool {
-    if path_inside(&a.from, &b.output_dir) {
-        return true;
-    }
-    for input in &a.inputs {
-        if path_inside(&input.path, &b.output_dir) {
-            return true;
-        }
-    }
-    false
+    a.files()
+        .any(|(path, _, _)| path_inside(a.read_path(path), b.output_dir.as_str()))
 }
 
-fn path_inside(candidate: &InvocationPath, dir: &InvocationPath) -> bool {
-    let c = candidate.as_str();
-    let d = dir.as_str();
-    c == d || c.strip_prefix(d).is_some_and(|rest| rest.starts_with('/'))
+fn path_inside(candidate: &str, dir: &str) -> bool {
+    candidate == dir
+        || candidate
+            .strip_prefix(dir)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 #[cfg(test)]
@@ -200,7 +201,7 @@ mod tests {
     use super::*;
     use crate::ast::{AttrEntry, AttrObject, AttrValue};
     use crate::hashmap::IndexMap;
-    use crate::kiln::invocation::{DeclSite, GeneratorModule, InvocationInput};
+    use crate::kiln::invocation::{DeclSite, GeneratorModule, InvocationInput, InvocationPath};
     use crate::kiln::options_check::CanonicalOptions;
     use crate::token::Span;
 
@@ -235,22 +236,17 @@ mod tests {
 
     #[test]
     fn path_inside_direct_child() {
-        let dir = InvocationPath::normalize("build/kiln/a");
-        let file = InvocationPath::normalize("build/kiln/a/out.wado");
-        assert!(path_inside(&file, &dir));
+        assert!(path_inside("build/kiln/a/out.wado", "build/kiln/a"));
     }
 
     #[test]
     fn path_inside_equal() {
-        let dir = InvocationPath::normalize("build/kiln/a");
-        assert!(path_inside(&dir, &dir));
+        assert!(path_inside("build/kiln/a", "build/kiln/a"));
     }
 
     #[test]
     fn path_inside_rejects_prefix_without_slash() {
-        let dir = InvocationPath::normalize("build/kiln/a");
-        let sibling = InvocationPath::normalize("build/kiln/abc");
-        assert!(!path_inside(&sibling, &dir));
+        assert!(!path_inside("build/kiln/abc", "build/kiln/a"));
     }
 
     #[test]
@@ -263,9 +259,7 @@ mod tests {
 
     #[test]
     fn path_inside_rejects_unrelated() {
-        let dir = InvocationPath::normalize("build/kiln/a");
-        let file = InvocationPath::normalize("src/main.wado");
-        assert!(!path_inside(&file, &dir));
+        assert!(!path_inside("src/main.wado", "build/kiln/a"));
     }
 
     #[test]
@@ -354,6 +348,48 @@ mod tests {
             }
             other => panic!("expected duplicate, got {other:?}"),
         }
+    }
+
+    /// `name`'s clause in the package `package`, rooted at `root`: its
+    /// `from` is named from there, and lies where the walk's root spells it.
+    fn in_package(name: &str, package: &str, root: &str, from: &str, out: &str) -> Invocation {
+        let mut invocation = inv(name, from, &[], out);
+        invocation.package = package.to_string();
+        invocation
+            .located
+            .insert(invocation.from.clone(), format!("{root}/{from}"));
+        invocation
+    }
+
+    /// Two packages' clauses on their own `src/s.proto` are two files and two
+    /// requests, though both name it alike.
+    #[test]
+    fn a_name_shared_by_two_packages_is_no_duplicate() {
+        let ours = inv("a", "src/s.proto", &[], "build/kiln/a");
+        let theirs = in_package(
+            "b",
+            "acme:lib@0.1.0",
+            "../lib",
+            "src/s.proto",
+            "build/kiln/b",
+        );
+        let plan = build_plan(vec![ours, theirs]).expect("no duplicate");
+        assert_eq!(plan.order.len(), 2);
+    }
+
+    /// A clause of another package reads where its file lies, so a path its
+    /// package names alike to an output directory is no edge.
+    #[test]
+    fn a_dependency_is_read_where_its_file_lies() {
+        let producer = inv("producer", "s.proto", &[], "build/kiln/producer");
+        let theirs = in_package(
+            "theirs",
+            "acme:lib@0.1.0",
+            "../lib",
+            "build/kiln/producer/out.proto",
+            "build/kiln/theirs",
+        );
+        assert!(!depends_on(&theirs, &producer));
     }
 
     fn names(plan: &Plan) -> Vec<String> {
