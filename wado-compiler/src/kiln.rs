@@ -30,8 +30,8 @@ pub use inline::{
     disagreement, located_apart_message,
 };
 pub use invocation::{
-    ClausePackage, DeclSite, GENERATOR_WORLD_FQ, GeneratorModule, GeneratorSpec, Invocation, InvocationInput,
-    InvocationPath, SpecParts, parse_spec, spec_key,
+    ClausePackage, DeclSite, GENERATOR_WORLD_FQ, GeneratorModule, GeneratorSpec, Invocation,
+    InvocationInput, InvocationPath, SpecParts, parse_spec, spec_key,
 };
 pub use options::{
     CanonicalValue, OptionsDescriptor, OptionsField, OptionsType, extract_options_descriptor,

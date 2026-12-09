@@ -17,7 +17,8 @@ use crate::remote::{Integrity, is_remote, pin_of, url_fault};
 
 use super::cache::{encode_written_options, hex_digest};
 use super::invocation::{
-    ClausePackage, DeclSite, GeneratorModule, Invocation, InvocationInput, InvocationPath, SpecParts, parse_spec,
+    ClausePackage, DeclSite, GeneratorModule, Invocation, InvocationInput, InvocationPath,
+    SpecParts, parse_spec,
 };
 use super::options_check::{CanonicalOptions, clause_error};
 
@@ -154,9 +155,6 @@ where
 {
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     let mut by_tuple: IndexMap<String, Invocation> = IndexMap::default();
-    // `from` path → the identity key it resolved to, and the module that
-    // claimed it first.
-    let mut by_from: IndexMap<String, (String, String)> = IndexMap::default();
 
     for (module_path, module) in modules {
         for use_decl in use_decls_of(module) {
@@ -189,18 +187,18 @@ where
                         }
                         continue;
                     }
-                    let from_key = invocation.from.as_str().to_string();
-                    if let Some((prior_key, prior_mod)) = by_from.get(&from_key)
-                        && *prior_key != tuple_key
-                    {
+                    if let Some(prior) = disagreeing(by_tuple.values(), &invocation) {
                         diagnostics.push(use_error(
                             module_path,
                             use_decl,
-                            disagree_message(&invocation.from, prior_mod, module_path),
+                            disagree_message(
+                                &invocation.from,
+                                &prior.decl_site().module,
+                                module_path,
+                            ),
                         ));
                         continue;
                     }
-                    by_from.insert(from_key, (tuple_key.clone(), module_path.to_string()));
                     by_tuple.insert(tuple_key, invocation);
                 }
                 Err(mut errs) => diagnostics.append(&mut errs),
@@ -224,8 +222,11 @@ fn disagree_message(from: &InvocationPath, first: &str, second: &str) -> String 
 /// The invocation of `invocations` that names `invocation`'s `from` from the
 /// same package but disagrees elsewhere: the two cannot both generate it.
 #[must_use]
-pub fn disagreeing<'a>(invocations: &'a [Invocation], invocation: &Invocation) -> Option<&'a Invocation> {
-    invocations.iter().find(|other| {
+pub fn disagreeing<'a>(
+    invocations: impl IntoIterator<Item = &'a Invocation>,
+    invocation: &Invocation,
+) -> Option<&'a Invocation> {
+    invocations.into_iter().find(|other| {
         other.package == invocation.package
             && other.from == invocation.from
             && other.identity_tuple() != invocation.identity_tuple()
