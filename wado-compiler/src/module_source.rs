@@ -1418,6 +1418,12 @@ impl ModuleSource {
         matches!(self, Self::Core { name } if name == "worker")
     }
 
+    /// Check if this is the `core:message` module.
+    #[must_use]
+    pub fn is_core_message(&self) -> bool {
+        matches!(self, Self::Core { name } if name == "message")
+    }
+
     /// Whether declarations here are compiler intrinsics rather than compiled
     /// source: `core:builtin` and the bundled wasm assets.
     #[must_use]

@@ -22,6 +22,17 @@ Each answer is a `Result`. `RequestError::Trapped` says the receiver trapped
 on this request, and `RequestError::Closed` that it had already trapped on
 an earlier one; nothing restarts it.
 
+A [`TypedResponder`], such as `core:worker`'s `spawn_typed` started, sends
+and answers typed values, encoded for you. An error its receiver returns
+answers that request alone, and the receiver keeps running:
+
+```wado
+fn counted(n: i32) -> Result<i32, String> { ... }
+
+let worker = spawn_typed(counted)?;       // TypedResponder<i32, i32, String>
+match worker.request(&5).wait() { ... }   // Result<i32, Failure<String>>
+```
+
 A message copies what it carries. Put bytes that every receiver reads and
 none changes, such as a model's weights, in a [`SharedBytes`] in
 `Message::buffers`: a host may hand over its pages rather than a copy.
@@ -90,9 +101,8 @@ them.
 
 `#[cm("core:message/types@0.1.0#[method]responder.request")]` `#[cm_params("self", "message")]`
 
-Sends `message`, and answers what the receiver returns. The
-receiver answers one request at a time, in the order they were
-sent.
+Sends `message`, and answers what the receiver returns. Requests
+sent before an answer arrives may be answered in any order.
 
 #### `fn drop(self)`
 
@@ -101,6 +111,28 @@ sent.
 Drop the resource. Scope exit drops one that nothing moved.
 
 ## Structs
+
+### `pub affine struct TypedResponder<Req, Resp, E>`
+
+A responder whose requests hold a `Req`, and whose receiver answers each
+with a `Result<Resp, E>`.
+
+_Fields are private._
+
+#### `pub fn request(&self, request: &Req) -> Reply<Resp, E> with Responder`
+
+Sends `request`, and answers what the receiver returns. As with
+[`Responder::request`], send to every responder before waiting on any.
+
+### `pub affine struct Reply<Resp, E>`
+
+The answer a [`TypedResponder`] request will have.
+
+_Fields are private._
+
+#### `pub fn wait(self) -> Result<Resp, Failure<E>> with Subtask`
+
+Waits for the answer.
 
 ### `pub affine struct Message`
 
@@ -113,6 +145,27 @@ What a request sends, and what it answers.
 The buffers it carries.
 
 ## Variants
+
+### `pub variant Failure<E>`
+
+Why a typed request has no answer.
+
+#### `Failed(E)`
+
+What the entry returned in place of an answer.
+
+#### `Request(RequestError)`
+
+Why the request had no answer at all.
+
+#### `Malformed(String)`
+
+One side could not encode the value it sent, or decode the one it
+received.
+
+#### `impl Display for Failure<E>`
+
+##### `fn fmt(&self, f: &mut Formatter)`
 
 ### `pub variant RequestError`
 

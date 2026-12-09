@@ -6,20 +6,25 @@
 
 Runs work on the host's other cores.
 
-Write the work as a function from one `core:message` `Message` to another,
-and start a worker running it with [`spawn`]. Send it requests through the
-`Responder` that comes back:
+Write the work as a function from a request to a `Result`, and start a
+worker running it with [`spawn_typed`]. Send it requests through the
+`TypedResponder` that comes back:
 
 ```wado
-fn experts(request: Message) -> Message { ... }
+fn experts(rows: Rows) -> Result<Outputs, ExpertError> { ... }
 
-let worker = spawn(experts)?;
-let answer = worker.request(encode(&rows)?).wait()?;
+let worker = spawn_typed(experts)?;
+let outputs = worker.request(&rows).wait()?;
 ```
+
+An `Err` the function returns answers that request alone. A function from
+one `core:message` `Message` to another, started with [`spawn`], may also
+send and receive `SharedBytes`.
 
 A worker shares nothing with the program, so what it works on comes in its
 requests. It keeps what it holds between them: send a worker its share of
-the data in its first request, and only the work in the later ones.
+the data in its first request, and only the work in the later ones, sent
+once the first is answered.
 
 To use every core, start [`available_parallelism`] workers and send each a
 share. Combine their answers in an order the worker count does not change,
@@ -40,6 +45,14 @@ guest's lifetime.
 Starts a worker, which answers each request sent to the responder with
 `entry`.
 
+### `pub fn spawn_typed<Req: Serialize + Deserialize, Resp: Serialize + Deserialize, E: Serialize + Deserialize, effect X>(entry: fn(Req) -> Result<Resp, E> with X) -> Result<TypedResponder<Req, Resp, E>, SpawnError> with Worker`
+
+`#[compiler_item("worker_spawn_typed")]`
+
+Starts a worker, which answers each request sent to the responder with what
+`entry` returns for it. An `Err` answers that request alone, and the worker
+keeps running.
+
 ## Effects
 
 ### `pub interface Worker`
@@ -58,9 +71,9 @@ lifetime.
 `#[cm("core:worker/worker@0.1.0#spawn")]` `#[cm_params("entry")]`
 
 Starts a worker: another instance of this component, whose `respond`
-export answers each request sent to the responder with `entry`. Dropping
-the responder ends the worker once it has answered the request it is
-on, which a host may interrupt instead.
+export answers each request sent to the responder with `entry`, one
+request at a time. Dropping the responder ends the worker once it has
+answered the request it is on, which a host may interrupt instead.
 
 ## Variants
 

@@ -80,8 +80,10 @@ is another export.
 
 ## Requests
 
-- A worker answers one request at a time, in the order they were sent. A
-  program sends to several workers before it waits on any, so they answer in
+- A worker answers one request at a time, so no two of its requests
+  interleave. It promises no order among them: a program that needs one
+  request answered before the next is sent waits on its answer first.
+- A program sends to several workers before it waits on any, so they answer in
   parallel.
 - A worker keeps what it holds between requests, its globals and memory
   included. It runs the program's global initializers itself, and shares
@@ -104,6 +106,34 @@ test "a trap answers its request with the reason, and every later one closed" {
     assert worker.request(encode(&1).unwrap()).wait() matches { Err(RequestError::Closed) };
 }
 ```
+
+## Typed Requests
+
+`spawn_typed` takes a typed entry, of type `fn(Req) -> Result<Resp, E>`, where
+each of `Req`, `Resp` and `E` is `Serialize` and `Deserialize`. It returns a
+`TypedResponder<Req, Resp, E>`. A request sends a `Req`, encoded with
+`core:cbor`, and its reply waits for a `Result<Resp, Failure<E>>`:
+
+- `Failure::Failed(e)` is the `Err(e)` the entry returned. It answers that
+  request alone, and the worker keeps running.
+- `Failure::Request(why)` is the `RequestError` the request answered, such as
+  a trap.
+- `Failure::Malformed(why)` says one side could not encode the value it sent,
+  or decode the one it received. A worker that cannot decode a request answers
+  it this way, and keeps running.
+
+<!-- {"source":"wado-compiler/lib/core/worker_test.wado"} -->
+
+```wado
+test "an entry's error answers its request and keeps the worker" {
+    let worker = spawn_typed(counted).unwrap();
+    assert worker.request(&-1).wait() matches { Err(Failure::Failed(e)) && e == "-1 is negative" };
+    assert worker.request(&5).wait() matches { Ok(2) };
+}
+```
+
+A typed entry follows the rules of [Entries](#entries). A typed request carries
+no `SharedBytes`.
 
 ## Shared Buffers
 
