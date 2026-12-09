@@ -1153,13 +1153,20 @@ fn split_root(path: &str) -> Option<(String, &str)> {
 }
 
 /// `path` joined onto the directory `base` (`""` for none), with `.` and each
-/// `name/..` folded out by text. An absolute `path` names itself.
+/// `name/..` folded out by text. An absolute `path` names itself. No separator
+/// is added after a `base` that ends in one, or after a bare drive, whose
+/// `C:shared` is under the drive's current directory.
 pub(crate) fn join_path(base: &str, path: &str) -> String {
     if base.is_empty() || is_absolute(path) {
-        fold_path(path)
-    } else {
-        fold_path(&format!("{base}/{path}"))
+        return fold_path(path);
     }
+    let bare_drive = split_root(base).is_some_and(|(root, rest)| root == base && rest.is_empty());
+    let separator = if base.ends_with(SEPARATORS) || bare_drive {
+        ""
+    } else {
+        "/"
+    };
+    fold_path(&format!("{base}{separator}{path}"))
 }
 
 /// `path` with `.` and each `name/..` folded out by text, `/` between its
@@ -1226,6 +1233,7 @@ mod tests {
             ("/repo/app", "../b", "/repo/b"),
             ("/a", "../../x", "/x"),
             ("/repo", "/other/x", "/other/x"),
+            ("/", "x", "/x"),
         ];
         for (base, path, folded) in cases {
             assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
@@ -1257,6 +1265,10 @@ mod tests {
             (r"\repo\app", r"..\b", "/repo/b"),
             (r"C:\repo", "C:shared", "C:shared"),
             (r"C:\repo", r"C:..\x\.\y", "C:../x/y"),
+            ("C:", "shared", "C:shared"),
+            ("C:/", "x", "C:/x"),
+            ("/", "x", "/x"),
+            (r"\", "x", "/x"),
         ];
         for (base, path, folded) in cases {
             assert_eq!(join_path(base, path), folded, "{base:?} + {path:?}");
