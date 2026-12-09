@@ -1196,6 +1196,29 @@ export fn generate(req: Request) -> Result<Response, Error> {{
     project
 }
 
+/// `src/gen.wado`, a generator whose output imports `acme:util`, and the
+/// `src/input.txt` a clause runs it on.
+fn write_util_importing_generator(src: &Path) {
+    std::fs::write(src.join("input.txt"), "").unwrap();
+    std::fs::write(
+        src.join("gen.wado"),
+        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "out.wado",
+            content: `${req.origin().header()}use { exclaim } from "acme:util";
+pub fn hello() -> String { return exclaim("generated"); }`,
+            is_entry: true,
+        }],
+    });
+}
+"#,
+    )
+    .unwrap();
+}
+
 /// A declared dependency belongs to the graph whether or not hand-written code
 /// imports it, so what it reads is pinned before anything compiles, though
 /// only generated code imports it.
@@ -1221,24 +1244,7 @@ fn a_dependency_only_generated_code_imports_is_pinned_before_the_compile() {
          use { hello } from \"./input.txt\" with { generator: { module: \"./gen.wado\" } };\n\n\
          export fn run() with Stdout {\n    println(hello());\n}\n",
     );
-    std::fs::write(project.join("src/input.txt"), "").unwrap();
-    std::fs::write(
-        project.join("src/gen.wado"),
-        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
-
-export fn generate(req: Request) -> Result<Response, Error> {
-    return Result::Ok(Response {
-        files: [OutputFile {
-            path: "out.wado",
-            content: `${req.origin().header()}use { exclaim } from "acme:util";
-pub fn hello() -> String { return exclaim("generated"); }`,
-            is_entry: true,
-        }],
-    });
-}
-"#,
-    )
-    .unwrap();
+    write_util_importing_generator(&project.join("src"));
 
     wado(&project, tempfile::tempdir().unwrap().path())
         .args(["run", "src/main.wado"])
@@ -1275,24 +1281,7 @@ fn a_transitive_dependency_only_generated_code_imports_is_pinned_before_the_comp
         "lib.wado",
         "pub use { hello } from \"./input.txt\" with { generator: { module: \"./gen.wado\" } };\n",
     );
-    std::fs::write(lib.join("src/input.txt"), "").unwrap();
-    std::fs::write(
-        lib.join("src/gen.wado"),
-        r#"use { Request, Response, OutputFile, Error } from "core:kiln";
-
-export fn generate(req: Request) -> Result<Response, Error> {
-    return Result::Ok(Response {
-        files: [OutputFile {
-            path: "out.wado",
-            content: `${req.origin().header()}use { exclaim } from "acme:util";
-pub fn hello() -> String { return exclaim("generated"); }`,
-            is_entry: true,
-        }],
-    });
-}
-"#,
-    )
-    .unwrap();
+    write_util_importing_generator(&lib.join("src"));
     let project = root.path().join("app");
     write_app(
         &project,
