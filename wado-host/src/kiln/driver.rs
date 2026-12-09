@@ -1809,7 +1809,8 @@ mod tests {
                 by_reference.from.clone(),
                 "/r/app/../dep/schema.proto".to_string(),
             );
-            let errs = merge_across_packages(vec![by_path, by_reference], Path::new(ROOT)).unwrap_err();
+            let errs =
+                merge_across_packages(vec![by_path, by_reference], Path::new(ROOT)).unwrap_err();
             assert!(errs[0].message.contains("disagree"), "{}", errs[0].message);
         }
 

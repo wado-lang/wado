@@ -169,7 +169,12 @@ impl Harvest {
     /// names files, not as keys are. A module the host places in no package, a
     /// remote one or one whose manifest is gone since, names its files from
     /// the build's root.
-    fn package_of(&self, host: &impl PackageHost, key: &str, manifest_root: &str) -> (String, String) {
+    fn package_of(
+        &self,
+        host: &impl PackageHost,
+        key: &str,
+        manifest_root: &str,
+    ) -> (String, String) {
         let identity = decl_file_of(&self.sources[key]);
         let Some(package) = host.module_dir(identity).package else {
             return (String::new(), String::new());
