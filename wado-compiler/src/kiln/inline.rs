@@ -1023,9 +1023,9 @@ mod tests {
             name: "acme:lib@0.1.0",
         };
         let collected = expect_ok(collect_in_package(
-            [("../lib/src/lib.wado", &module)],
+            [("/r/lib/src/lib.wado", &module)],
             &no_exports,
-            "",
+            "/r/app",
             package,
         ));
         assert_eq!(collected[0].from.as_str(), "../app/src/schema.idl");
