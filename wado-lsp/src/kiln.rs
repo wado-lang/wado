@@ -246,6 +246,10 @@ async fn nearest_manifest_dir<H: CompilerHost>(start: &Path, host: &H) -> Option
 /// and a subsequent read on a non-existent file is harmless cache
 /// miss. There is no TOCTOU defense beyond this; callers operate
 /// read-only.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "an escape check asks where a link leads"
+)]
 fn safe_join(manifest_root: &Path, rel: &str) -> Option<PathBuf> {
     use std::path::Component;
     let rel_path = Path::new(rel);

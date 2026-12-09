@@ -1124,6 +1124,10 @@ fn a_dependency_file_reached_by_path_resolves_against_its_package() {
 /// A file of a package no manifest declares, reached by a path, resolves
 /// against that package's `[dependencies]`, never its importer's.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CLI starts from getcwd, which names the directory where its links lead"
+)]
 fn an_undeclared_package_file_resolves_against_its_own_manifest() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();

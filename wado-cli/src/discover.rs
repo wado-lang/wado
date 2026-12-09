@@ -147,6 +147,10 @@ struct DiscoveryResult {
 /// `excludes` are path patterns matched against paths relative to `root`.
 /// Returned paths are absolute (relative to whatever `root` was given) and
 /// sorted for stable output. Returned sub-package roots are sorted as well.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the visited set guards against a link back up, so it holds where each directory really is"
+)]
 fn discover_wado_files(
     root: &Path,
     excludes: &ExcludeSet,
@@ -199,6 +203,10 @@ struct Walk<'a> {
 
 /// `git` is what git keeps where `dir` lies, or `None` where git does not
 /// speak: outside a checkout, or below a symbolic link.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the visited set guards against a link back up, so it holds where each directory really is"
+)]
 fn walk_dir(
     walk: &Walk<'_>,
     dir: &Path,
@@ -769,6 +777,10 @@ mod tests {
 
     // The listing covers the walk, not the whole checkout.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the walk keys its listings by where its root really is"
+    )]
     fn git_lists_only_what_lies_under_the_walk_root() {
         let tmp = tempfile::tempdir().unwrap();
         let root = fs::canonicalize(tmp.path()).unwrap();

@@ -2496,6 +2496,10 @@ fn test_run_process_read_opens_a_path_to_the_child() {
 /// link, it is judged where the link leads.
 #[cfg(unix)]
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox judges a path where its links lead"
+)]
 fn test_run_names_a_program_the_sandbox_refuses_and_its_grant() {
     use std::os::unix::fs::PermissionsExt;
 
@@ -2574,6 +2578,10 @@ fn test_run_names_what_the_sandbox_refused_a_failing_child() {
 /// that would let it through; without it, `cat`'s failure is all there is.
 #[cfg(target_os = "linux")]
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox judges a path where its links lead"
+)]
 fn test_run_process_trace_names_a_refused_file_and_its_grant() {
     if sandbox::availability() != sandbox::Availability::Available {
         return;
@@ -3304,6 +3312,10 @@ fn test_publish_dry_run_reports_every_broken_world() {
 /// Run from a directory of a workspace that is no member, publish names the
 /// workspace root to run from.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the CLI starts from getcwd, which names the directory where its links lead"
+)]
 fn test_publish_outside_a_member_names_the_workspace_root() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();

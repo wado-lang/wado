@@ -19,6 +19,10 @@ const PT_INTERP: u64 = 3;
 /// is read only once the one before it is taken. The chain ends where the
 /// host cannot read or resolve the next file, and before anything but a
 /// regular file, which `exec` refuses before Landlock's hook.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox judges a path where its links lead"
+)]
 pub(super) fn interpreters(program: &Path) -> impl Iterator<Item = PathBuf> {
     std::iter::successors(Some(program.to_owned()), |current| {
         let file = open_regular(current)?;

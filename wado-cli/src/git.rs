@@ -420,6 +420,10 @@ fn check_out_submodules_under(
 /// Whether reading `path` stays inside `worktree`, or `path` is not there to
 /// read. A read follows a symlink, so this is the one question asked of where
 /// one leads.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "an escape check asks where a link leads"
+)]
 fn lands_inside(worktree: &Path, path: &Path) -> bool {
     let worktree = fs::canonicalize(worktree).expect("a checked-out worktree exists");
     fs::canonicalize(path).map_or(true, |path| path.starts_with(worktree))

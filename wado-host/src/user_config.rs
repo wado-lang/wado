@@ -143,6 +143,10 @@ impl UserConfig {
     /// `[process] read`, resolved on first use as `--process-read` resolves
     /// its path. One absent on this machine warns and is skipped, so a config
     /// shared across machines names each one's toolchains.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the sandbox judges a path where its links lead"
+    )]
     pub fn process_read(&self) -> &[PathBuf] {
         self.resolved_process_read.get_or_init(|| {
             self.process_read
