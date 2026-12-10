@@ -40,3 +40,8 @@ pub use options::{
 pub use options_check::{CanonicalOptions, OptionsAnchor, validate as validate_options};
 pub use plan::{Plan, PlanError, build_plan, depends_on};
 pub use probe_check::check_probe;
+
+/// How many times a build may run generators and walk what they wrote before
+/// it gives up on the graph settling. Each round runs only the clauses the
+/// last one's output reached, so a chain this deep is one no schema needs.
+pub const DEFAULT_GENERATION_ROUNDS: u32 = 8;

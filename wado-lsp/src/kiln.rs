@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 use wado_compiler::ast::{AstIdSpace, Item, Module};
 use wado_compiler::kiln::metadata::{METADATA_VERSION, Metadata, metadata_filename};
 use wado_compiler::kiln::{
-    InvocationIndex, InvocationPath, Unloaded, harvest_module_graph, remap_decl_files,
+    DEFAULT_GENERATION_ROUNDS, InvocationIndex, InvocationPath, Unloaded, harvest_module_graph,
+    remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 
@@ -42,6 +43,47 @@ pub async fn prepare_invocations<H: CompilerHost>(
         return override_index.unwrap_or_default();
     };
 
+    // What generated code reaches is walked once the index says where it was
+    // written, so the walk repeats until the index it finds is the one it
+    // walked with, as a build's rounds do.
+    let mut index = override_index.clone().unwrap_or_default();
+    let mut rounds = 0;
+    loop {
+        rounds += 1;
+        let round = walk_round(entry_filename, entry_ast, &manifest_root, &index, host).await;
+        let settled = override_index.is_some()
+            || round.index.entries().eq(index.entries())
+            || rounds == DEFAULT_GENERATION_ROUNDS;
+        if !settled {
+            index = round.index;
+            continue;
+        }
+        // Reported from the last round alone: an earlier one saw less of the
+        // graph, and each snapshot builds once.
+        for diagnostic in round.diagnostics {
+            host.emit_diagnostic(diagnostic);
+        }
+        options::check_all(&round.invocations, &manifest_root, &round.packages, host).await;
+        return override_index.unwrap_or(round.index);
+    }
+}
+
+/// What one walk under `index` found: the clauses, the index the on-disk
+/// outputs give them, and what to report of either.
+struct Round {
+    invocations: Vec<wado_compiler::kiln::Invocation>,
+    packages: wado_compiler::hashmap::IndexMap<String, Option<String>>,
+    index: InvocationIndex,
+    diagnostics: Vec<Diagnostic>,
+}
+
+async fn walk_round<H: CompilerHost>(
+    entry_filename: &str,
+    entry_ast: &Module,
+    manifest_root: &Path,
+    index: &InvocationIndex,
+    host: &H,
+) -> Round {
     // The entry's tree comes from the editor buffer; every module it imports is
     // read through the host, under the identity the loader will read it by.
     let harvest = harvest_module_graph(
@@ -49,6 +91,7 @@ pub async fn prepare_invocations<H: CompilerHost>(
         entry_filename,
         entry_ast.clone(),
         &wado_compiler::hashmap::IndexSet::default(),
+        index,
         &host.dependency_index(),
         host,
         async |identity, pin| {
@@ -63,17 +106,12 @@ pub async fn prepare_invocations<H: CompilerHost>(
     .await;
 
     let manifest_root_str = manifest_root.to_string_lossy();
-    // Emitting the clause diagnostics here is what reaches the editor: no later
-    // phase re-runs this collector, and each snapshot builds once.
-    let (mut invocations, diagnostics) = harvest.collect_invocations(
+    let (mut invocations, mut diagnostics) = harvest.collect_invocations(
         host,
         &|module, package, file| harvest.exported_file(host, module, package, file),
         &manifest_root_str,
         &manifest_root_str,
     );
-    for diagnostic in diagnostics {
-        host.emit_diagnostic(diagnostic);
-    }
     for invocation in &mut invocations {
         if harvest
             .packages
@@ -83,32 +121,29 @@ pub async fn prepare_invocations<H: CompilerHost>(
         }
     }
 
-    options::check_all(&invocations, &manifest_root, &harvest.packages, host).await;
-
-    if let Some(index) = override_index {
-        return index;
-    }
-
-    let mut index = InvocationIndex::new();
+    let mut found = InvocationIndex::new();
     for invocation in &invocations {
-        match resolve_invocation(&manifest_root, invocation, host).await {
-            Ok(entry_uri) => index.insert_invocation(invocation, &entry_uri),
+        match resolve_invocation(manifest_root, invocation, host).await {
+            Ok(entry_uri) => found.insert_invocation(invocation, &entry_uri),
             Err(reason) => {
                 for site in &invocation.decl_sites {
                     let decl_file = site.module.as_str();
                     let span =
                         use_decl_span_for(harvest.modules.get(decl_file), &site.source, decl_file);
-                    emit_stale(host, &site.synthetic_id, &reason, span);
+                    diagnostics.push(stale(&site.synthetic_id, &reason, span));
                 }
             }
         }
     }
     // The loader asks under the identity it resolved the declaring module by,
     // which is the harvest key only for the entry.
-    for diagnostic in remap_decl_files(&mut index, &harvest.identities) {
-        host.emit_diagnostic(diagnostic);
+    diagnostics.extend(remap_decl_files(&mut found, &harvest.identities));
+    Round {
+        invocations,
+        packages: harvest.packages,
+        index: found,
+        diagnostics,
     }
-    index
 }
 
 /// Locate the [`UseDecl::source_span`] of the use clause whose normalized
@@ -286,8 +321,8 @@ fn path_to_kiln_uri(path: &Path) -> String {
     wado_compiler::loader::path_to_kiln_uri(&path.display().to_string())
 }
 
-fn emit_stale<H: CompilerHost>(host: &H, invocation_id: &str, reason: &str, span: DiagnosticSpan) {
-    host.emit_diagnostic(Diagnostic {
+fn stale(invocation_id: &str, reason: &str, span: DiagnosticSpan) -> Diagnostic {
+    Diagnostic {
         severity: Severity::Warning,
         code: Code::KilnStaleCache,
         message: format!(
@@ -295,5 +330,5 @@ fn emit_stale<H: CompilerHost>(host: &H, invocation_id: &str, reason: &str, span
              re-run `wado compile` natively to generate it.",
         ),
         span: Some(span),
-    });
+    }
 }

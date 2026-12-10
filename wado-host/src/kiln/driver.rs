@@ -854,6 +854,24 @@ pub struct PipelineOutcome {
     pub invocations: wado_compiler::kiln::InvocationIndex,
 }
 
+impl PipelineOutcome {
+    /// Add what a later round of the same build did.
+    pub fn absorb(&mut self, round: PipelineOutcome) {
+        let PipelineOutcome {
+            cached,
+            executed,
+            deleted,
+            stale,
+            invocations,
+        } = round;
+        self.cached.extend(cached);
+        self.executed.extend(executed);
+        self.deleted.extend(deleted);
+        self.stale.extend(stale);
+        self.invocations.extend(invocations);
+    }
+}
+
 /// Failure modes from [`run_pipeline`].
 #[derive(Debug)]
 pub enum PipelineError {
@@ -894,6 +912,9 @@ pub enum PipelineError {
     /// Acquiring what a package the walk reached depends on failed. The host
     /// acquires, so the reason is its own.
     Acquisition(String),
+    /// After `limit` rounds of generation, the walk of what they wrote still
+    /// reached clauses no round had run, the schemas they name in `pending`.
+    Unsettled { limit: u32, pending: Vec<String> },
 }
 
 impl PipelineError {
@@ -909,7 +930,8 @@ impl PipelineError {
             | PipelineError::Io { .. }
             | PipelineError::MetadataSave { .. }
             | PipelineError::Manifest(_)
-            | PipelineError::Acquisition(_) => false,
+            | PipelineError::Acquisition(_)
+            | PipelineError::Unsettled { .. } => false,
         }
     }
 }
@@ -938,6 +960,16 @@ impl std::fmt::Display for PipelineError {
             }
             PipelineError::Manifest(e) => write!(f, "kiln: {e}"),
             PipelineError::Acquisition(e) => write!(f, "fetching dependencies: {e}"),
+            PipelineError::Unsettled { limit, pending } => write!(
+                f,
+                "kiln: generated code still asked for more generation after {limit} round(s), \
+                 for {}; raise `--max-generator-rounds` if the chain is meant to be this deep",
+                pending
+                    .iter()
+                    .map(|from| format!("`{from}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         }
     }
 }
@@ -1035,10 +1067,38 @@ impl Harvested {
     }
 }
 
+/// The invocations a round has yet to run: those declared at a site `ran` does
+/// not hold, by the loader identity `identities` gives its module and the
+/// `use`'s source. `ran` gains their sites. A site is never run twice, even
+/// when its generator wrote no entry and so left no redirect behind.
+#[must_use]
+pub fn unrun(
+    invocations: Vec<Invocation>,
+    identities: &IndexMap<String, String>,
+    ran: &mut wado_compiler::hashmap::IndexSet<(String, String)>,
+) -> Vec<Invocation> {
+    let pending: Vec<Invocation> = invocations
+        .into_iter()
+        .filter(|invocation| {
+            invocation.decl_sites.iter().any(|site| {
+                let identity = identities
+                    .get(&site.module)
+                    .expect("the walk names every module it reached");
+                !ran.contains(&(identity.clone(), site.source.to_string()))
+            })
+        })
+        .collect();
+    for site in pending.iter().flat_map(|invocation| &invocation.decl_sites) {
+        ran.insert((identities[&site.module].clone(), site.source.to_string()));
+    }
+    pending
+}
+
 /// The inline invocations declared by `entry_source`, the text of `entry_file`
 /// the compile that follows reads, and every Wado module it reaches through
-/// `host` past those in `settled`, which gains them: its own and its source
-/// dependencies' in `dependencies`.
+/// `host` past those in `settled`, which gains them: its own, its source
+/// dependencies' in `dependencies`, and the outputs `redirects` says earlier
+/// runs generated.
 ///
 /// `entry_identity` must be byte-identical to the name the compile that follows
 /// gives its entry, since that is what the loader interns the redirect under.
@@ -1052,6 +1112,7 @@ pub async fn harvest_invocations(
     entry_key: &str,
     manifest_root: &Path,
     settled: &mut IndexSet<String>,
+    redirects: &wado_compiler::kiln::InvocationIndex,
     dependencies: &DependencyIndex,
     host: &impl CompilerHost,
 ) -> Harvested {
@@ -1074,6 +1135,7 @@ pub async fn harvest_invocations(
         entry_identity,
         entry.ast,
         settled,
+        redirects,
         dependencies,
         host,
         async |identity, pin| {

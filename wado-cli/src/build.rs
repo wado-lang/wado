@@ -86,6 +86,7 @@ pub(crate) const KNOBS: &[CompileKnobOpt] = &[
     CompileKnobOpt::LogLevel,
     CompileKnobOpt::NoValidate,
     CompileKnobOpt::NoCache,
+    CompileKnobOpt::MaxGeneratorRounds,
     CompileKnobOpt::Allocator,
     CompileKnobOpt::Feature,
     CompileKnobOpt::NoLint,

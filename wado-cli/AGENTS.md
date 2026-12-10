@@ -14,7 +14,8 @@ How to _use_ the CLI is the `wado-cli` skill, not this file.
 - Shared knobs are declared once in `wado_host::options`, in four families.
   `knobs.rs` holds what applies them to `wado`'s own types.
   `CompileKnobs` / `CompileKnobOpt` carry what the compiler is told: `-O`,
-  `--log-level`, `--allocator`, `-f`, `--no-cache`. `RuntimeKnobs` /
+  `--log-level`, `--allocator`, `-f`, `--no-cache`, `--max-generator-rounds`.
+  `RuntimeKnobs` /
   `RuntimeKnobOpt` carry what the wasmtime engine is built with: `--collector`,
   `--gc-heap-initial`, `--max-memory`, `--function-alignment`,
   `--no-spectre-mitigation`, `--report-fuel`,

@@ -335,7 +335,7 @@ pub enum GeneratedImportFault {
 /// What keeps `use_decl`, written in a generated module, out of it: a module
 /// may import its own output, `core:`, `wasi:` and the consumer's declared
 /// dependencies, and generate from local files with a declared generator.
-fn generated_import_fault(use_decl: &UseDecl) -> Option<GeneratedImportFault> {
+pub(crate) fn generated_import_fault(use_decl: &UseDecl) -> Option<GeneratedImportFault> {
     let source = use_decl.source.as_str();
     if is_remote(source) {
         return Some(GeneratedImportFault::Url);

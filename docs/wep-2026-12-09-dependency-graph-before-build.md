@@ -61,20 +61,27 @@ gives that extent. The extent is part of the pin's content, not of the graph,
 so a build records it as its generators run, which is still before it compiles.
 
 The walk reads every file the compile will: each module, each remote Wasm asset
-and each remote module's include. Once it has read what the entry imports, it
-starts again from every source dependency at any depth, and every file one
-exports, since generated code may import one that no hand-written code does. A
-module only those reach adds the remote files it reads, and no clause: a clause
-is the build's once an import reaches its module. Once the walk and the generators have run, a remote
-read that finds no pin is refused as a file the walk missed: the compile never
-writes to the lock.
+and each remote module's include. A `with { generator }` import leads it into
+the module a generator wrote for it, so the build generates in rounds. Each
+round walks from the entry into what the rounds before it wrote, and runs the
+clauses that walk reached and no round has run: a clause generated code writes,
+or one in a module only generated code imports. The rounds end when a walk
+reaches no such clause. Generated code imports only packages a manifest
+declares, so the rounds find modules and runs, never a package.
+
+A chain of rounds that does not end is a generator's bug, so a build runs at
+most 8 rounds and then reports the clauses still unrun. `--max-generator-rounds`
+raises the bound for a chain meant to be deeper.
+
+Once the rounds have run, a remote read that finds no pin is refused as a file
+the walk missed: the compile never writes to the lock.
 
 ## Roadmap
 
 - [x] The loader refuses, in a generated module, every import and clause the
   rules above forbid, with a diagnostic naming the generator that emitted
   it.
-- [ ] A `with { generator }` clause in generated code runs its generator, and
+- [x] A `with { generator }` clause in generated code runs its generator, and
   the module-graph walk reaches what it generates.
 - [x] A build resolves its graph from the manifests and the module-graph walk,
   and writes the lock, before it compiles. The compile takes no pin.

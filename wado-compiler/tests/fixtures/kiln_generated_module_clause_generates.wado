@@ -1,0 +1,12 @@
+// A `with { generator }` clause in generated code runs its generator: the build
+// walks what a round of generation wrote and runs the clauses it reaches.
+
+use { hello } from "./sub/kiln/value.schema"
+    with { generator: { module: "./sub/kiln/generated_clause/outer.wado" } };
+
+test {
+    assert hello() == 42;
+}
+
+__DATA__
+{"test": {}, "build_dependencies": {"lib:inner": "./sub/kiln/generated_clause/inner.wado"}}
