@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796903739829,
+  "lastUpdate": 1796939424490,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90277,6 +90277,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 333528,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4d7fb985f8a60f3a6a28a771b4272af2c2fe605a",
+          "message": "Merge pull request #2974 from wado-lang/gfx/elegant-ptolemy-ohf5sl\n\nfeat(gale)!: token, node and mode kinds are constants of their newtypes",
+          "timestamp": "2026-12-11T06:37:12+09:00",
+          "tree_id": "3818bba92bc4628182036d9b485eba8af78a9491",
+          "url": "https://github.com/wado-lang/wado/commit/4d7fb985f8a60f3a6a28a771b4272af2c2fe605a"
+        },
+        "date": 1796939423650,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
             "unit": "bytes"
           }
         ]
