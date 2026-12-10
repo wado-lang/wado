@@ -400,6 +400,7 @@ Every generated parser module exports, at minimum:
 | `ParseResult { cst, tokens, diagnostics }`                        | `.ok()` is true on a clean parse                               |
 | `CstStore` + cursor methods                                       | the flat parse tree (see above)                                |
 | `NodeKind::<RULE>`                                                | node-kind constant for each rule (match on `s.kind(node)`)     |
+| `TokenKind::<NAME>`                                               | token-kind constant for each lexer rule, `EOF` and `ERROR`     |
 | `<Rule>Alt` enum + `s.<rule>_alt(node) -> Option<<Rule>Alt>`      | the matched `# Label`, for labeled rules (`None` if unstamped) |
 
 `Diagnostic` carries `line`, `col`, `message`, a `code`, and a severity

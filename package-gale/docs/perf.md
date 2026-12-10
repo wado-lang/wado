@@ -467,7 +467,9 @@ tournament apart from the fallback. SQLite's parse fuel: +5.4%.
 rest of a token (start, end, its trivia range and flags) side by side in one
 `List<i32>`, five slots per token. A trivia takes four slots in a second one.
 Past the `chars/4` pre-size, a token then grows two arrays where it grew six,
-and a trivia one where it grew four.
+and a trivia one where it grew four. Since a kind became a `TokenKind`, which
+no `List<i32>` holds, a trivia's kind has a column of its own and its other
+three fields stay together, so a trivia grows two arrays.
 
 | input                                    | ms/iter, ten arrays | ms/iter, two |   change |
 | ---------------------------------------- | ------------------: | -----------: | -------: |
