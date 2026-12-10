@@ -455,26 +455,16 @@ let second = b.wait();
   it is.
 - The operations declared `async fn` are those the Component Model offers in a
   synchronous and an asynchronous form: an `async func` import, a stream or
-  future read or write, and a cancel of a call or a copy. The prefix selects
-  the asynchronous form, and the plain call the synchronous one. The stream
-  and future copies and the cancels become `async fn` operations of their
-  resources, in place of today's `begin_read`, `begin_write`, `start_read` and
-  `start_write`.
-- An import the Component Model does not type `async` is declared `fn`, so it
-  takes no prefix. Lowering one asynchronously is allowed, but the callee
-  cannot block, so the call has returned before the caller resumes
-  (`CanonicalABI.md`, after `canon_lower`).
+  future read or write. The prefix selects the asynchronous form, and the plain
+  call the synchronous one. The stream and future copies become `async fn`
+  operations of their resources, in place of today's `begin_read`,
+  `begin_write`, `start_read` and `start_write`.
 - An operation a handler answers takes the prefix as any other does. The
   handler resumes with its result, so the value in flight has already settled.
 - An `export async fn` is not an operation, and takes no prefix. Its `async`
   selects the Component Model's async lift at the boundary, and its body runs
   on after `task return`, so starting it from Wado without waiting needs a
   thread of its own (Roadmap step 2).
-- Neither form changes what the call demands. The plain call performs what
-  starting and finishing the operation perform; the prefixed call performs what
-  starting it performs, and waiting on the value performs the rest, as
-  [Waiting demands what the base rules say](#waiting-demands-what-the-base-rules-say)
-  has it.
 - `async` is already a keyword, for `async fn`, so the prefix reserves no new
   word. `start` was the alternative, and is too common a name to reserve.
 
@@ -484,14 +474,10 @@ The plain form is the default because most calls are waited on at once:
 ([Waiting on calls](#waiting-on-calls)). The prefix marks the few places where
 something happens between starting and waiting.
 
-The two forms cost the same where the host makes the read wait. `read_stdin`
-over 256 MiB, read 4096 bytes at a time, blocked on every one of its 65537
-reads. Started asynchronously and awaited through a set of its own each time
-(`cm_await_copy`: five more built-ins per read), it ran as fast as with the
-read lowered synchronously, within the noise between runs. What the time
-follows is the number of reads that block: reading 65536 bytes at a time ran
-3.3 times as fast, and asking for 1 MiB changed nothing more, since wasmtime 51
-hands a copy from stdin at most 65536 bytes.
+The two forms cost the same. Reading 256 MiB of stdin, every read blocked, and
+a read started asynchronously and awaited through a set of its own
+(`cm_await_copy`, five more built-ins a read) ran as fast as one lowered
+synchronously; the time followed the number of reads.
 
 Swift's `async let` is the nearest form: it starts a call at once, and the
 program waits for it later. Zig's `io.async`, Kotlin's `async` and Java's
@@ -560,14 +546,10 @@ record. The record removes the hang and restricts nothing.
 
 #### A copy in flight holds its end
 
-Today a handler answers `begin_read` and `begin_write` with a `StartedRead` or
-`StartedWrite`, which borrows the end, while a program starts a `ReadCopy` or
-`WriteCopy`, which holds it. Now that a handler answers a copy as
-`fn read(…) -> T`, with the result itself
+A handler now answers a copy with its result
 ([A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)),
-nothing needs the handler's type. The Component Model layer's copy in flight
-takes the borrowing one's place, and the library layer's the holding one's, one
-type in each layer whoever answers the copy.
+so no type is the handler's own: each layer has one copy in flight, whoever
+answers it, in place of today's `StartedRead` and `ReadCopy` pairs.
 
 The library's copy holds the end it runs on: starting it moves the end in. With
 the end inside the copy, no program can start a second copy on it, so the
@@ -602,7 +584,7 @@ match write.wait() {
   cancelled knows it did. What is lost is only whether the copy completed
   before the cancel took, which the Component Model layer still reports.
 - `Closed` is a copy that ended `DROPPED`, after which the end is `DONE`, and a
-  copy on it traps (`trap_if(end.state != End.State.IDLE)`). `DROPPED` takes
+  copy on it traps as one on a busy end does. `DROPPED` takes
   precedence over the other results, so a copy that moved elements before the
   other end dropped ends `Closed` too: a read's `Closed` carries the last
   elements, and a write's what the reader did not take. The end, of no further
@@ -615,8 +597,7 @@ match write.wait() {
   read and write take the end by value and hand it back in `Open`. A borrowed
   end would stay with the program after `Closed`, and a copy on it would trap.
   The Component Model layer's plain copy borrows the end, as the Component
-  Model has it. Taking the end and handing it back moves a reference to the
-  handle's box, and costs no crossing of the boundary.
+  Model has it.
 
 Today the program reads `result` and drops the end itself where it is not
 `Completed`, as `core:http_client`'s `BodyReader::next` and `core:process`'s
@@ -707,6 +688,15 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
 ## Open questions
 
 - What each type is named, and whether one vocabulary covers calls and copies.
+- What a held effect implies once an operation is declared `async fn op(…) -> T`.
+  [Implied Resources](./spec-effects.md#implied-resources) reads the resources
+  a signature mentions, and `T` no longer mentions the call in flight, so
+  `with Client` stops holding what waiting on `async Client::send(…)` demands.
+- How a cancel is started without waiting. The Component Model reports an
+  asynchronous cancel as the event of the call or copy it cancels, so a cancel
+  is no operation in flight of its own.
+- How the compiler tells a promise-backed operation from a Component Model one,
+  and what a promise-backed call a handler settled hands to `Promise.*`.
 - Whether a function started on a thread may outlive the `with` block that
   started it. Effect handlers are installed in Wasm globals
   ([Effect Handler](./wep-2026-04-11-effect-handler.md)), which every thread of
