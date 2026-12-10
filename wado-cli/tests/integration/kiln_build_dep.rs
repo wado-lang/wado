@@ -411,6 +411,98 @@ export fn run() with Stdout {
     );
 }
 
+/// A dependency's clause names its files and its generator from the
+/// dependency's own root, so what the generator sees, and the header it
+/// writes, do not depend on which package depends on it.
+#[test]
+fn a_dependency_clause_names_its_files_from_its_own_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+
+    let lib = root.join("lib");
+    fs::create_dir_all(lib.join("src")).unwrap();
+    fs::write(
+        lib.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"lib\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
+    )
+    .unwrap();
+    let generator = |package: &Path, tag: &str| {
+        fs::write(package.join("src/schema.idl"), "anything\n").unwrap();
+        fs::write(
+            package.join("src/gen.wado"),
+            format!(
+                r#"use {{ Request, Response, OutputFile, Error }} from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> {{
+    return Result::Ok(Response {{
+        files: [OutputFile {{
+            path: "seen.wado",
+            content: `${{req.origin().header()}}pub fn seen() -> String {{ return "{tag}:${{req.module}}|${{req.primary.path}}"; }}`,
+            is_entry: true,
+        }}],
+    }});
+}}
+"#
+            ),
+        )
+        .unwrap();
+    };
+    generator(&lib, "lib");
+    fs::write(
+        lib.join("src/lib.wado"),
+        r#"use { seen } from "./schema.idl" with { generator: { module: "./gen.wado" } };
+
+pub fn hello() -> String {
+    return seen();
+}
+"#,
+    )
+    .unwrap();
+
+    let app = root.join("app");
+    fs::create_dir_all(app.join("src")).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+         [world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [dependencies]\n\"lib:lib\" = { path = \"../lib\" }\n",
+    )
+    .unwrap();
+    // The app names its own schema and generator alike: two files, two requests.
+    generator(&app, "app");
+    fs::write(
+        app.join("src/main.wado"),
+        r#"use { println, Stdout } from "core:cli";
+use { hello } from "lib:lib";
+use { seen } from "./schema.idl" with { generator: { module: "./gen.wado" } };
+
+export fn run() with Stdout {
+    println(`${seen()} ${hello()}`);
+}
+"#,
+    )
+    .unwrap();
+
+    wado_in(&app)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "app:src/gen.wado|src/schema.idl lib:src/gen.wado|src/schema.idl",
+        ));
+    let header = fs::read_dir(app.join("build/kiln"))
+        .unwrap()
+        .map(|e| e.unwrap().path().join("seen.wado"))
+        .find(|p| p.is_file())
+        .map(|p| fs::read_to_string(p).unwrap())
+        .expect("the consumer's tree holds the output");
+    assert!(
+        header
+            .starts_with("#![generated(by = \"src/gen.wado\", sources = [\"src/schema.idl\"])]\n"),
+        "the header names the dependency's files from its root:\n{header}"
+    );
+}
+
 /// A dependency's registry generator is declared by a requirement, which the
 /// build resolves against the registry rather than refusing as an inline
 /// version: here the registry is unreachable, so the listing is what fails.
@@ -942,10 +1034,10 @@ export fn run() with Stdout {
 }
 
 /// One schema two packages generate from: each clause resolves its generator
-/// through its own package, so the two agree only where those generators are
-/// one.
+/// through its own package and names the schema from its own root, so each
+/// generates its own output, whichever generator the other resolves.
 #[test]
-fn two_packages_clauses_on_one_schema_merge_only_when_they_resolve_alike() {
+fn two_packages_clauses_on_one_schema_each_generate_their_own() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     greeting_generator(&root.join("gen_a"), "from a");
@@ -997,8 +1089,8 @@ export fn run() with Stdout {
     wado_in(&app)
         .args(["run", "src/main.wado"])
         .assert()
-        .failure()
-        .stderr(predicate::str::contains("disagree"));
+        .success()
+        .stdout(predicate::str::contains("from a from b"));
 
     fs::write(app.join("wado.toml"), app_manifest("gen_b")).unwrap();
     wado_in(&app)

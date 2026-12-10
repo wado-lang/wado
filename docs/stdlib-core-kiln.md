@@ -83,7 +83,8 @@ See WEP 2026-04-12 §"Options are a typed argument in each generator's own world
 #### `module: String`
 
 How the use site named this generator: its `module:` specifier as
-written, or for a path, that path from the build's root.
+written, or for a path, that path from the root of the use site's
+package.
 
 #### `options: T`
 
@@ -95,7 +96,7 @@ which moves the input's content out of the request.
 ### `pub struct Origin`
 
 What a generated file came from: the generator, as the use site named it,
-and the inputs it read, each from the build's root.
+and the inputs it read, each from the root of the use site's package.
 
 #### `by: String`
 

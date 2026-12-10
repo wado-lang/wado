@@ -4,10 +4,11 @@ use kiln from "core:kiln";
 use { Response, OutputFile, Error } from "core:kiln";
 
 export fn generate(req: kiln::Request) -> Result<Response, Error> {
+    let primary = req.primary.path.ends_with("sub/kiln/value.schema");
     return Result::Ok(Response {
         files: [OutputFile {
             path: "out.wado",
-            content: `${req.origin().header()}pub fn total() -> i32 { return ${req.primary.path.len()}; }`,
+            content: `${req.origin().header()}pub fn read_primary() -> bool { return ${primary}; }`,
             is_entry: true,
         }],
     });

@@ -45,8 +45,12 @@ Each field has one type, and any other key or type is an error at the use site.
 The build's root is the root of the package the build starts from
 ([The Modules of a Package](./spec-packages.md#the-modules-of-a-package)). A
 build in no package has none, and the directory of its entry stands in for it.
-Every path a generator receives is relative to the build's root, and so is the
-default output directory.
+The default output directory is relative to the build's root.
+
+A clause's package is the package of the module that writes it. Every path a
+generator receives is relative to the root of the clause's package, so what a
+clause generates does not depend on which package's build runs it. A clause in
+no package names its paths from the build's root.
 
 A file's `type` says how the generator reads it, since no generator looks at
 an extension. The primary input's is the `type` beside `generator`; a
@@ -157,10 +161,12 @@ A `use` whose generator produced no module for that schema is
 `KILN_NO_GENERATED_MODULE`. The compiler never falls back to parsing the schema
 as Wado.
 
-Two clauses that agree on `module`, `version`, `registry`, the primary input,
-`inputs`, `options`, and `output_dir` are one invocation, wherever in the
-program they appear. The generator runs once for them. Two clauses that share a
-primary input but disagree on any of those are an error naming both.
+Two clauses of one package that agree on `module`, `version`, `registry`, the
+primary input, `inputs`, `options`, and `output_dir` are one invocation,
+wherever in the package they appear. The generator runs once for them. Two
+clauses of one package that share a primary input but disagree on any of those
+are an error naming both. Clauses of two packages are never one invocation:
+each names its files from its own root, so each generates its own output.
 
 ## Options
 
@@ -495,7 +501,8 @@ pub affine struct Request<T = NoOptions> {
     pub primary: InputFile,
     pub inputs: List<InputFile>,
     /// How the use site named this generator: its `module:` specifier as
-    /// written, or for a path, that path from the build's root.
+    /// written, or for a path, that path from the root of the use site's
+    /// package.
     pub module: String,
     pub options: T,
 }
@@ -504,11 +511,12 @@ pub affine struct Request<T = NoOptions> {
 - `primary` is the input after `from`. `inputs` are the `inputs` of the clause,
   in the order written.
 - `module` is how the use site named the generator: the `module:` specifier as
-  written, or for a relative path, that path from the build's root.
+  written, or for a relative path, that path from the root of the clause's
+  package.
 - `options` is the use site's options, with defaults filled in.
 
-An input file carries its path from the build's root, normalized, the content
-as a byte stream, and the `type` the use site gave it. So `./sub/../sub/v.txt`
+An input file carries its path from the root of the clause's package,
+normalized, the content as a byte stream, and the `type` the use site gave it. So `./sub/../sub/v.txt`
 written in `src/main.wado` arrives as `src/sub/v.txt`. A file a dependency
 exports arrives as the dependency's coordinate and the exported path,
 `acme:schemas@0.2.0/assets/a.idl`, never where the dependency lies on this
@@ -606,7 +614,7 @@ Outputs are written to the invocation's output directory. Each opens with a
 and Kiln checks: a run that returns a file without one fails, and writes
 nothing. `req.origin().header()` is that line, newline included. It names the
 generator as the use site named it (`Request.module`), and its inputs from the
-build's root, the primary first:
+root of the clause's package, the primary first:
 
 <!-- {"source": "package-gale/tests/generated/cst_calc/calc_ll.wado"} -->
 

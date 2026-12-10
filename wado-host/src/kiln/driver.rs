@@ -39,7 +39,7 @@ use wado_compiler::kiln::DeclSite;
 use wado_compiler::kiln::{
     DeclaringModule, FileHash, GENERATOR_WORLD_FQ, GeneratedHeader, GeneratorModule, Invocation,
     InvocationIndex, InvocationPath, OptionsAnchor, OptionsDescriptor, PackageUse, Plan, PlanError,
-    Unloaded, collect_inline_invocations, content_hash, file_hash, generator_identity,
+    Unloaded, content_hash, disagreeing, disagreement, file_hash, generator_identity,
     harvest_module_graph, has_generated_marker, hex_digest, located_apart_message, parse_header,
     validate_options,
 };
@@ -1042,14 +1042,15 @@ impl Harvested {
 ///
 /// `entry_identity` must be byte-identical to the name the compile that follows
 /// gives its entry, since that is what the loader interns the redirect under.
-/// `entry_key` spells the entry from the package root, so an invocation keeps
-/// one identity whether the entry is compiled on its own behalf or as a
-/// generator.
+/// `entry_key` spells the entry from the package root `manifest_root`, so an
+/// invocation keeps one identity whether the entry is compiled on its own
+/// behalf or as a generator.
 pub async fn harvest_invocations(
     entry_file: &Path,
     entry_source: &str,
     entry_identity: &str,
     entry_key: &str,
+    manifest_root: &Path,
     settled: &mut IndexSet<String>,
     dependencies: &DependencyIndex,
     host: &impl CompilerHost,
@@ -1096,17 +1097,6 @@ pub async fn harvest_invocations(
         let _ = host.load_remote(url, None, *pin).await;
     }
 
-    // A clause names its generator through its own package's manifest, so two
-    // packages' clauses merge only once each has resolved
-    // ([`merge_across_packages`]).
-    let mut by_package = IndexMap::<Option<&Option<String>>, Vec<_>>::default();
-    for (key, module) in &harvest.modules {
-        let package = harvest.packages.get(key);
-        by_package
-            .entry(package)
-            .or_default()
-            .push((key.as_str(), module));
-    }
     // A module's path is anchored on the entry's directory, and so is the
     // path of a file a dependency exports. The pipeline reads it from the
     // manifest root, so it is made absolute.
@@ -1117,13 +1107,17 @@ pub async fn harvest_invocations(
         found.path = path.display().to_string();
         Ok(found)
     };
-    let mut invocations = Vec::new();
-    let mut diagnostics = Vec::new();
-    for modules in by_package.into_values() {
-        let (mut collected, mut reported) = collect_inline_invocations(modules, &exported, "");
-        invocations.append(&mut collected);
-        diagnostics.append(&mut reported);
-    }
+    // A clause resolves its generator through its own package's manifest, so
+    // clauses sharing a package root merge only once each has resolved
+    // ([`merge_across_packages`]).
+    let manifest_dir = std::path::absolute(Path::new(".").join(manifest_root))
+        .expect("a path under `.` is not empty");
+    let (invocations, diagnostics) = harvest.collect_invocations(
+        host,
+        &exported,
+        "",
+        &normalize(&manifest_dir.to_string_lossy()),
+    );
     Harvested {
         invocations,
         identities: harvest.identities,
@@ -1137,10 +1131,11 @@ pub async fn harvest_invocations(
 
 /// Merge the invocations of [`harvest_invocations`]' packages once each clause
 /// has resolved its generator through its own package: clauses that resolve
-/// alike are one invocation, and two naming one `from` that resolve apart
-/// cannot both generate it, so they are reported. A `from` is the file it
-/// reads, from `manifest_root`: a dependency names its own file by a path and a
-/// consumer by a package reference.
+/// alike are one invocation, and two of one package naming one `from` that
+/// resolve apart cannot both generate it, so they are reported. Clauses of two
+/// packages are two requests, each generating its own output. A `from` is the
+/// file it reads, from `manifest_root`: one package may name a dependency's
+/// file by a path and by a package reference.
 pub fn merge_across_packages(
     invocations: Vec<Invocation>,
     manifest_root: &Path,
@@ -1176,21 +1171,8 @@ pub fn merge_across_packages(
             }
             continue;
         }
-        let file = primary_file(&invocation);
-        if let Some(existing) = merged.iter().find(|m| primary_file(m) == file) {
-            diagnostics.push(Diagnostic {
-                severity: Severity::Error,
-                code: Code::Log,
-                message: format!(
-                    "kiln: generator clauses of two packages disagree for `from = \"{}\"` \
-                     (first in {}, second in {}): each resolves its generator through its \
-                     own package's [build-dependencies]",
-                    invocation.from.as_str(),
-                    existing.decl_site().module,
-                    invocation.decl_site().module,
-                ),
-                span: None,
-            });
+        if let Some(existing) = disagreeing(&merged, &invocation, primary_file) {
+            diagnostics.push(disagreement(existing, &invocation));
             continue;
         }
         merged.push(invocation);
@@ -1751,6 +1733,7 @@ mod tests {
                 }],
                 module: GeneratorModule::Spec("ns:proto@1.0.0".into()),
                 invoked_as: "ns:proto@1.0.0".to_string(),
+                package: String::new(),
                 use_type: None,
                 from: InvocationPath::normalize("schema.proto"),
                 integrity: None,
@@ -1777,13 +1760,12 @@ mod tests {
                     .insert(invocation.from.clone(), path.to_string());
                 invocation
             };
-            let root = Path::new("/r");
             let same = merge_across_packages(
                 vec![
                     at("a/main.wado", "/x/schema.proto"),
                     at("b/main.wado", "/x/schema.proto"),
                 ],
-                root,
+                Path::new(ROOT),
             )
             .unwrap();
             assert_eq!(same.len(), 1);
@@ -1792,7 +1774,7 @@ mod tests {
                     at("a/main.wado", "/x/schema.proto"),
                     at("b/main.wado", "/y/schema.proto"),
                 ],
-                root,
+                Path::new(ROOT),
             )
             .unwrap_err();
             assert!(
@@ -1802,10 +1784,40 @@ mod tests {
             );
         }
 
+        /// Two clauses naming one `from` that resolve apart disagree within one
+        /// package, and are two requests across two.
+        #[test]
+        fn clauses_resolving_apart_disagree_only_within_one_package() {
+            let resolved_to = |package: &str, generator: &str| {
+                let mut invocation = sample_invocation();
+                invocation.package = package.to_string();
+                invocation.module =
+                    GeneratorModule::LocalPath(InvocationPath::normalize(generator));
+                invocation
+            };
+            let errs = merge_across_packages(
+                vec![
+                    resolved_to("", "../a/gen.wado"),
+                    resolved_to("", "../b/gen.wado"),
+                ],
+                Path::new(ROOT),
+            )
+            .unwrap_err();
+            assert!(errs[0].message.contains("disagree"), "{}", errs[0].message);
+            let merged = merge_across_packages(
+                vec![
+                    resolved_to("", "../a/gen.wado"),
+                    resolved_to("acme:lib@0.1.0", "../b/gen.wado"),
+                ],
+                Path::new(ROOT),
+            )
+            .unwrap();
+            assert_eq!(merged.len(), 2);
+        }
+
         #[test]
         fn one_file_spelled_as_a_path_and_as_a_reference_must_agree() {
             let mut by_path = sample_invocation();
-            by_path.decl_sites[0].module = "../dep/src/a.wado".to_string();
             by_path.from = InvocationPath::normalize("../dep/schema.proto");
             let mut by_reference = sample_invocation();
             by_reference.module =
@@ -1815,8 +1827,8 @@ mod tests {
                 by_reference.from.clone(),
                 "/r/app/../dep/schema.proto".to_string(),
             );
-            let errs = merge_across_packages(vec![by_path, by_reference], Path::new("/r/app"))
-                .unwrap_err();
+            let errs =
+                merge_across_packages(vec![by_path, by_reference], Path::new(ROOT)).unwrap_err();
             assert!(errs[0].message.contains("disagree"), "{}", errs[0].message);
         }
 
@@ -1827,9 +1839,11 @@ mod tests {
             let mut b = sample_invocation();
             b.module = GeneratorModule::LocalPath(InvocationPath::normalize("../b/gen.wado"));
             b.from = InvocationPath::normalize("https://h/m//model.onnx");
-            let merged = merge_across_packages(vec![a, b], Path::new("/r")).unwrap();
+            let merged = merge_across_packages(vec![a, b], Path::new(ROOT)).unwrap();
             assert_eq!(merged.len(), 2);
         }
+
+        const ROOT: &str = "/r/app";
 
         fn runtime() -> tokio::runtime::Runtime {
             tokio::runtime::Builder::new_current_thread()
@@ -2182,6 +2196,7 @@ mod tests {
                 }],
                 module: GeneratorModule::Spec("ns:proto@1.0.0".into()),
                 invoked_as: "ns:proto@1.0.0".to_string(),
+                package: String::new(),
                 use_type: None,
                 from: InvocationPath::normalize("schema.proto"),
                 integrity: None,

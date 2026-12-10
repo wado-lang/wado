@@ -210,14 +210,19 @@ pub struct Invocation {
     pub decl_sites: Vec<DeclSite>,
     pub module: GeneratorModule,
     /// How the use site named the generator, handed to it as `Request.module`:
-    /// a specifier verbatim, or a path resolved against the project root.
+    /// a specifier verbatim, or a path from the root of the clause's package.
     pub invoked_as: String,
+    /// The clause's package, as [`ClausePackage::name`] names it. Every local
+    /// path the invocation names is named from that package's root, and
+    /// `located` says where it lies.
+    pub package: String,
     /// The use site's `type` beside `generator`, handed to it as the primary
     /// input's `type`.
     pub use_type: Option<String>,
     /// Primary schema file, resolved relative to the declaring `.wado` file
-    /// (project-root-relative). Drives input loading, the cache key, and the
-    /// default `output_dir`. A URL where the primary is remote.
+    /// and named from the root of [`Self::package`]. Drives input loading, the
+    /// cache key, and the default `output_dir`. A URL where the primary is
+    /// remote.
     pub from: InvocationPath,
     /// The use site's `integrity` beside `generator`: what the part of a remote
     /// `from` the generator reads hashes to.
@@ -227,9 +232,9 @@ pub struct Invocation {
     pub inputs: Vec<InvocationInput>,
     /// Where each local file the invocation names is read: a file a dependency
     /// exports by its package reference (`ns:pkg@ver/path`) → its path on this
-    /// machine, and any other local path → itself. Excluded from
-    /// [`Invocation::identity_tuple`], which must not depend on where a
-    /// dependency's checkout lies.
+    /// machine, and any other local path → where the walk's root spells it.
+    /// Excluded from [`Invocation::identity_tuple`], which must not depend on
+    /// where a dependency's checkout lies.
     pub located: IndexMap<InvocationPath, String>,
     /// Resolved output directory (default: `build/kiln/<synthesized-id>`).
     pub output_dir: InvocationPath,
@@ -285,8 +290,8 @@ impl Invocation {
         )
     }
 
-    /// Where the file the invocation names `path` is read: a file a dependency
-    /// exports where it lies, any other as named.
+    /// Where the file the invocation names `path` is read: a local file where
+    /// it lies, a URL as named.
     #[must_use]
     pub fn read_path<'a>(&'a self, path: &'a InvocationPath) -> &'a str {
         self.located.get(path).map_or(path.as_str(), String::as_str)
@@ -326,6 +331,7 @@ impl Invocation {
         &[InvocationInput],
         &str,
         Vec<u8>,
+        &str,
     ) {
         (
             &self.module,
@@ -336,8 +342,35 @@ impl Invocation {
             self.inputs.as_slice(),
             self.output_dir.as_str(),
             encode_written_options(self.raw_options.as_ref()),
+            &self.package,
         )
     }
+}
+
+/// The package a clause is written in: where its root lies, which its paths
+/// are named from, and what names it in the clause's identity.
+#[derive(Debug, Clone, Copy)]
+pub struct ClausePackage<'a> {
+    /// The package root, spelled from the walk's root and normalized; empty
+    /// for the walk's own package and for no package.
+    pub root: &'a str,
+    /// The manifest root, absolute, which `root` and the paths of a clause are
+    /// spelled from: a path leaving `root` through a `..` is named through the
+    /// directories this holds. Empty only where `root` is.
+    pub manifest_dir: &'a str,
+    /// The package's coordinate, or where it has none, its root: a name that
+    /// does not depend on where a checkout lies wherever one exists. Empty for
+    /// the walk's own package, whose clauses keep the ids they had.
+    pub name: &'a str,
+}
+
+impl ClausePackage<'_> {
+    /// The walk's own package, and the modules in no package.
+    pub const OWN: Self = Self {
+        root: "",
+        manifest_dir: "",
+        name: "",
+    };
 }
 
 #[cfg(test)]
@@ -422,6 +455,7 @@ mod tests {
             }],
             module: GeneratorModule::Spec("ns:x@1.0.0".into()),
             invoked_as: "ns:x@1.0.0".to_string(),
+            package: String::new(),
             use_type: None,
             from: InvocationPath::normalize("s.proto"),
             integrity: None,

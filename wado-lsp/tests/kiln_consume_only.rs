@@ -32,7 +32,7 @@ use std::path::Path;
 use wado_compiler::kiln::metadata::{
     FileHash, METADATA_VERSION, Metadata, OutputEntry, metadata_filename,
 };
-use wado_compiler::kiln::{collect_inline_invocations, content_hash, hex_digest};
+use wado_compiler::kiln::{ClausePackage, collect_inline_invocations, content_hash, hex_digest};
 use wado_lsp::{Engine, FilesystemCompilerHost, Severity};
 
 const SCHEMA_BODY: &str = "// dummy calc grammar — body content is irrelevant\n";
@@ -248,11 +248,16 @@ fn another_packages_clause_reads_the_consumers_build() {
             [("dep/lib.wado", &lib)],
             &|_, _, _| unreachable!("the clause names a local file"),
             "",
+            ClausePackage {
+                root: "dep",
+                manifest_dir: "/r",
+                name: "acme:dep@0.0.0",
+            },
         );
         let out_dir = format!("build/kiln/{}", invocations[0].decl_site().synthetic_id);
         write_artifact(
             &fixture.root.path().join(&out_dir),
-            "dep/grammars/calc.g4",
+            "grammars/calc.g4",
             &format!("{out_dir}/calc.wado"),
         );
 

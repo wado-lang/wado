@@ -86,6 +86,7 @@ async fn run(
         entry.source,
         entry.identity,
         entry.key,
+        root,
         &mut IndexSet::default(),
         &host.dependency_index(),
         host,
