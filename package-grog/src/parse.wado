@@ -54,25 +54,25 @@ impl Reader {
         let mut features = Features {};
         for let c of self.nodes(0) {
             let kind = self.s.kind(c);
-            if kind == protobuf::RK_SYNTAX_DECL {
+            if kind == protobuf::NodeKind::SYNTAX_DECL {
                 syntax = self.read_syntax(c)?;
-            } else if kind == protobuf::RK_EDITION_DECL {
+            } else if kind == protobuf::NodeKind::EDITION_DECL {
                 syntax = self.read_edition(c)?;
-            } else if kind == protobuf::RK_TOP_LEVEL {
+            } else if kind == protobuf::NodeKind::TOP_LEVEL {
                 let item = self.only_node(c);
                 if item < 0 {
                     continue;
                 }
                 let item_kind = self.s.kind(item);
-                if item_kind == protobuf::RK_IMPORT_DECL {
+                if item_kind == protobuf::NodeKind::IMPORT_DECL {
                     imports.push(self.string_under(item));
-                } else if item_kind == protobuf::RK_PACKAGE_DECL {
-                    package = self.text(self.child(item, protobuf::RK_FULL_IDENT));
-                } else if item_kind == protobuf::RK_OPTION_DECL {
+                } else if item_kind == protobuf::NodeKind::PACKAGE_DECL {
+                    package = self.text(self.child(item, protobuf::NodeKind::FULL_IDENT));
+                } else if item_kind == protobuf::NodeKind::OPTION_DECL {
                     self.read_feature(&mut features, item);
-                } else if item_kind == protobuf::RK_MESSAGE_DEF {
+                } else if item_kind == protobuf::NodeKind::MESSAGE_DEF {
                     self.read_message(item, &[])?;
-                } else if item_kind == protobuf::RK_ENUM_DEF {
+                } else if item_kind == protobuf::NodeKind::ENUM_DEF {
                     self.read_enum(item, &[])?;
                 }
             }
@@ -109,27 +109,27 @@ impl Reader {
     /// A message, or a group's body, which is a message named for the group.
     fn read_message(&mut self, def: i32, outer: &List<String>) -> Result<(), String> {
         let mut path = *outer;
-        path.push(self.text(self.child(def, protobuf::RK_IDENT)));
+        path.push(self.text(self.child(def, protobuf::NodeKind::IDENT)));
         let mut fields: List<Field> = [];
         let mut features = Features {};
         let mut nested: List<i32> = [];
-        for let element of self.nodes(self.child(def, protobuf::RK_MESSAGE_BODY)) {
+        for let element of self.nodes(self.child(def, protobuf::NodeKind::MESSAGE_BODY)) {
             let item = self.only_node(element);
             if item < 0 {
                 continue;
             }
             let kind = self.s.kind(item);
-            if kind == protobuf::RK_FIELD {
+            if kind == protobuf::NodeKind::FIELD {
                 fields.push(self.read_field(item, null)?);
-            } else if kind == protobuf::RK_GROUP {
+            } else if kind == protobuf::NodeKind::GROUP {
                 fields.push(self.read_group(item, null)?);
                 nested.push(item);
-            } else if kind == protobuf::RK_MAP_FIELD {
+            } else if kind == protobuf::NodeKind::MAP_FIELD {
                 fields.push(self.read_map_field(item)?);
-            } else if kind == protobuf::RK_ONEOF {
-                let name = self.text(self.child(item, protobuf::RK_IDENT));
+            } else if kind == protobuf::NodeKind::ONEOF {
+                let name = self.text(self.child(item, protobuf::NodeKind::IDENT));
                 for let member of self.nodes(item) {
-                    if self.s.kind(member) != protobuf::RK_ONEOF_ELEMENT {
+                    if self.s.kind(member) != protobuf::NodeKind::ONEOF_ELEMENT {
                         continue;
                     }
                     let inner = self.only_node(member);
@@ -137,22 +137,22 @@ impl Reader {
                         continue;
                     }
                     let inner_kind = self.s.kind(inner);
-                    if inner_kind == protobuf::RK_ONEOF_FIELD {
+                    if inner_kind == protobuf::NodeKind::ONEOF_FIELD {
                         fields.push(self.read_field(inner, Option::Some(name))?);
-                    } else if inner_kind == protobuf::RK_GROUP {
+                    } else if inner_kind == protobuf::NodeKind::GROUP {
                         fields.push(self.read_group(inner, Option::Some(name))?);
                         nested.push(inner);
                     }
                 }
-            } else if kind == protobuf::RK_MESSAGE_DEF || kind == protobuf::RK_ENUM_DEF {
+            } else if kind == protobuf::NodeKind::MESSAGE_DEF || kind == protobuf::NodeKind::ENUM_DEF {
                 nested.push(item);
-            } else if kind == protobuf::RK_OPTION_DECL {
+            } else if kind == protobuf::NodeKind::OPTION_DECL {
                 self.read_feature(&mut features, item);
             }
         }
         self.messages.push(MessageDecl { path, fields, features, line: self.line(def) });
         for let item of nested {
-            if self.s.kind(item) == protobuf::RK_ENUM_DEF {
+            if self.s.kind(item) == protobuf::NodeKind::ENUM_DEF {
                 self.read_enum(item, &path)?;
             } else {
                 self.read_message(item, &path)?;
@@ -164,10 +164,10 @@ impl Reader {
     /// A `field` or a `oneofField`: the latter has no label.
     fn read_field(&self, node: i32, oneof: Option<String>) -> Result<Field, String> {
         return Result::Ok(Field {
-            name: self.text(self.child(node, protobuf::RK_IDENT)),
+            name: self.text(self.child(node, protobuf::NodeKind::IDENT)),
             number: self.field_number(node)?,
             label: self.label_of(node),
-            type_: type_of(self.text(self.child(node, protobuf::RK_TYPE_REF))),
+            type_: type_of(self.text(self.child(node, protobuf::NodeKind::TYPE_REF))),
             oneof,
             packed: self.packed_option(node),
             features: self.field_features(node),
@@ -176,7 +176,7 @@ impl Reader {
     }
 
     fn read_group(&self, node: i32, oneof: Option<String>) -> Result<Field, String> {
-        let name = self.text(self.child(node, protobuf::RK_IDENT));
+        let name = self.text(self.child(node, protobuf::NodeKind::IDENT));
         return Result::Ok(Field {
             name: name.to_ascii_lowercase(),
             number: self.field_number(node)?,
@@ -189,8 +189,8 @@ impl Reader {
     }
 
     fn read_map_field(&self, node: i32) -> Result<Field, String> {
-        let types = self.nodes_of(node, protobuf::RK_TYPE_REF);
-        let name = self.text(self.child(node, protobuf::RK_IDENT));
+        let types = self.nodes_of(node, protobuf::NodeKind::TYPE_REF);
+        let name = self.text(self.child(node, protobuf::NodeKind::IDENT));
         let key_text = self.text(types[0]);
         let key = match scalar_type(&key_text) {
             Some(t) && t.is_map_key() => t,
@@ -210,19 +210,19 @@ impl Reader {
 
     fn read_enum(&mut self, def: i32, outer: &List<String>) -> Result<(), String> {
         let mut path = *outer;
-        path.push(self.text(self.child(def, protobuf::RK_IDENT)));
+        path.push(self.text(self.child(def, protobuf::NodeKind::IDENT)));
         let mut values: List<EnumValue> = [];
         let mut features = Features {};
-        for let element of self.nodes(self.child(def, protobuf::RK_ENUM_BODY)) {
+        for let element of self.nodes(self.child(def, protobuf::NodeKind::ENUM_BODY)) {
             let item = self.only_node(element);
-            if item >= 0 && self.s.kind(item) == protobuf::RK_OPTION_DECL {
+            if item >= 0 && self.s.kind(item) == protobuf::NodeKind::OPTION_DECL {
                 self.read_feature(&mut features, item);
-            } else if item >= 0 && self.s.kind(item) == protobuf::RK_ENUM_VALUE {
-                let number_node = self.child(item, protobuf::RK_SIGNED_INT);
+            } else if item >= 0 && self.s.kind(item) == protobuf::NodeKind::ENUM_VALUE {
+                let number_node = self.child(item, protobuf::NodeKind::SIGNED_INT);
                 let Some(number) = int_value(&self.text(number_node)) else {
                     return Result::Err(`${self.line(item)}: ${self.text(number_node)} is not an enum number`);
                 };
-                values.push(EnumValue { name: self.text(self.child(item, protobuf::RK_IDENT)), number });
+                values.push(EnumValue { name: self.text(self.child(item, protobuf::NodeKind::IDENT)), number });
             }
         }
         self.enums.push(EnumDecl { path, values, features, line: self.line(def) });
@@ -230,7 +230,7 @@ impl Reader {
     }
 
     fn label_of(&self, node: i32) -> Label {
-        let label = self.s.find_child(node, protobuf::RK_LABEL);
+        let label = self.s.find_child(node, protobuf::NodeKind::LABEL);
         if label < 0 {
             return Label::None;
         }
@@ -259,11 +259,11 @@ impl Reader {
     }
 
     fn field_options(&self, node: i32) -> List<i32> {
-        let options = self.s.find_child(node, protobuf::RK_FIELD_OPTIONS);
+        let options = self.s.find_child(node, protobuf::NodeKind::FIELD_OPTIONS);
         if options < 0 {
             return [];
         }
-        return self.nodes_of(options, protobuf::RK_FIELD_OPTION);
+        return self.nodes_of(options, protobuf::NodeKind::FIELD_OPTION);
     }
 
     fn field_features(&self, node: i32) -> Features {
@@ -277,8 +277,8 @@ impl Reader {
     /// The `packed` option a field writes, if any.
     fn packed_option(&self, node: i32) -> Option<bool> {
         for let option of self.field_options(node) {
-            if self.text(self.child(option, protobuf::RK_OPTION_NAME)) == "packed" {
-                return Option::Some(self.text(self.child(option, protobuf::RK_CONSTANT)) == "true");
+            if self.text(self.child(option, protobuf::NodeKind::OPTION_NAME)) == "packed" {
+                return Option::Some(self.text(self.child(option, protobuf::NodeKind::CONSTANT)) == "true");
             }
         }
         return null;
@@ -286,8 +286,8 @@ impl Reader {
 
     /// An `optionDecl` or a `fieldOption` setting a feature Grog reads.
     fn read_feature(&self, features: &mut Features, option: i32) {
-        let name = self.text(self.child(option, protobuf::RK_OPTION_NAME));
-        let value = self.text(self.child(option, protobuf::RK_CONSTANT));
+        let name = self.text(self.child(option, protobuf::NodeKind::OPTION_NAME));
+        let value = self.text(self.child(option, protobuf::NodeKind::CONSTANT));
         if name == "features.field_presence" {
             features.field_presence = Option::Some(value);
         } else if name == "features.message_encoding" {
@@ -360,7 +360,7 @@ impl Reader {
     /// The value of the `strLit` under a node, its pieces joined.
     fn string_under(&self, node: i32) -> String {
         let mut out = "";
-        let lit = self.child(node, protobuf::RK_STR_LIT);
+        let lit = self.child(node, protobuf::NodeKind::STR_LIT);
         for let mut c = self.s.first_child(lit); c >= 0; c = self.s.next_sibling(c) {
             let quoted = self.toks.token_text(self.s.token_index(c));
             let view = quoted.as_str_slice();

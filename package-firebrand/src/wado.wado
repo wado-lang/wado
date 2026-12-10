@@ -1,29 +1,6 @@
 //! Wado, read through `wado-lang:wado`'s grammar.
 
-use {
-    parse,
-    NodeKind,
-    RK_ATTRIBUTE,
-    RK_BINDING_NAME,
-    RK_ENUM_DECL,
-    RK_FLAGS_DECL,
-    RK_FUNC_SIG,
-    RK_IMPL_BLOCK,
-    RK_IMPL_MEMBER,
-    RK_IMPL_TARGET,
-    RK_INTERFACE_DECL,
-    RK_ITEM,
-    RK_METHOD_HEAD,
-    RK_OPERATION,
-    RK_RESOURCE_DECL,
-    RK_STRUCT_DECL,
-    RK_TEST_DECL,
-    RK_TRAIT_DECL,
-    RK_TRAIT_MEMBER,
-    RK_TYPE_ALIAS_DECL,
-    RK_TYPE_NAME,
-    RK_VARIANT_DECL,
-} from "wado-lang:wado";
+use { parse, NodeKind } from "wado-lang:wado";
 use { HashMap } from "core:collections";
 use { Decl, DeclKind, Grammar, Role, decls } from "./decl.wado";
 
@@ -37,26 +14,26 @@ fn grammar() -> Grammar {
     let mut set = |k: NodeKind, role: Role| {
         roles[k as i32] = role;
     };
-    set(RK_ITEM, Role { item: true });
-    set(RK_IMPL_MEMBER, Role { item: true });
-    set(RK_TRAIT_MEMBER, Role { item: true });
-    set(RK_OPERATION, Role { item: true });
-    set(RK_ATTRIBUTE, Role { attr: true });
-    set(RK_TEST_DECL, Role { test: true });
-    set(RK_BINDING_NAME, Role { name: true });
-    set(RK_TYPE_NAME, Role { name: true });
-    set(RK_FUNC_SIG, Role { decl: Some(DeclKind::Fn) });
-    set(RK_METHOD_HEAD, Role { decl: Some(DeclKind::Fn) });
-    set(RK_STRUCT_DECL, Role { decl: Some(DeclKind::Struct) });
-    set(RK_ENUM_DECL, Role { decl: Some(DeclKind::Enum) });
-    set(RK_VARIANT_DECL, Role { decl: Some(DeclKind::Variant) });
-    set(RK_FLAGS_DECL, Role { decl: Some(DeclKind::Flags) });
-    set(RK_TYPE_ALIAS_DECL, Role { decl: Some(DeclKind::Type) });
-    set(RK_TRAIT_DECL, Role { decl: Some(DeclKind::Trait), owner: true });
-    set(RK_INTERFACE_DECL, Role { decl: Some(DeclKind::Interface), owner: true });
-    set(RK_RESOURCE_DECL, Role { decl: Some(DeclKind::Resource), owner: true });
-    set(RK_IMPL_BLOCK, Role { owner: true });
-    set(RK_IMPL_TARGET, Role { target: true });
+    set(NodeKind::ITEM, Role { item: true });
+    set(NodeKind::IMPL_MEMBER, Role { item: true });
+    set(NodeKind::TRAIT_MEMBER, Role { item: true });
+    set(NodeKind::OPERATION, Role { item: true });
+    set(NodeKind::ATTRIBUTE, Role { attr: true });
+    set(NodeKind::TEST_DECL, Role { test: true });
+    set(NodeKind::BINDING_NAME, Role { name: true });
+    set(NodeKind::TYPE_NAME, Role { name: true });
+    set(NodeKind::FUNC_SIG, Role { decl: Some(DeclKind::Fn) });
+    set(NodeKind::METHOD_HEAD, Role { decl: Some(DeclKind::Fn) });
+    set(NodeKind::STRUCT_DECL, Role { decl: Some(DeclKind::Struct) });
+    set(NodeKind::ENUM_DECL, Role { decl: Some(DeclKind::Enum) });
+    set(NodeKind::VARIANT_DECL, Role { decl: Some(DeclKind::Variant) });
+    set(NodeKind::FLAGS_DECL, Role { decl: Some(DeclKind::Flags) });
+    set(NodeKind::TYPE_ALIAS_DECL, Role { decl: Some(DeclKind::Type) });
+    set(NodeKind::TRAIT_DECL, Role { decl: Some(DeclKind::Trait), owner: true });
+    set(NodeKind::INTERFACE_DECL, Role { decl: Some(DeclKind::Interface), owner: true });
+    set(NodeKind::RESOURCE_DECL, Role { decl: Some(DeclKind::Resource), owner: true });
+    set(NodeKind::IMPL_BLOCK, Role { owner: true });
+    set(NodeKind::IMPL_TARGET, Role { target: true });
     return Grammar { roles, is_test_attribute };
 }
 

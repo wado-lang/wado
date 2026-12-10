@@ -168,17 +168,21 @@ internal fn rule_type_name<S: AsStrSlice>(name: S) -> String {
     return result;
 }
 
-/// A rule's `RK_` node-kind constant: its snake-case name uppercased, so
-/// `valueInfo` reaches `RK_VALUE_INFO`. The declaration and every `start_node`
-/// referring to it come through here, which is what keeps them one name.
-internal fn rule_kind_const<S: AsStrSlice>(name: S) -> String {
+/// A rule's node-kind constant, a member of `NodeKind`: its snake-case name
+/// uppercased, so `valueInfo` declares `VALUE_INFO`. The declaration and every
+/// reference come through here, which is what keeps them one name.
+internal fn rule_kind_member<S: AsStrSlice>(name: S) -> String {
     let snake = to_snake_case(name);
-    let mut out = String::with_capacity(snake.len() + 3);
-    out.push_str("RK_");
+    let mut out = String::with_capacity(snake.len());
     for let c of snake.chars() {
         out.push(c.to_ascii_uppercase());
     }
     return out;
+}
+
+/// A rule's node kind as generated code names it: `NodeKind::VALUE_INFO`.
+internal fn rule_kind_path<S: AsStrSlice>(name: S) -> String {
+    return `NodeKind::${rule_kind_member(name)}`;
 }
 
 internal fn literal_field_name<S: AsStrSlice>(text: S) -> String {

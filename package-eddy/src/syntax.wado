@@ -5,22 +5,11 @@
 use {
     is_test_attribute,
     parse_rust,
-    RK_ASSOCIATED_ITEM,
-    RK_EXTERNAL_ITEM,
-    RK_ITEM as RUST_ITEM,
-    RK_OUTER_ATTRIBUTE,
+    NodeKind as RustKind,
     TK_LINE_COMMENT as RUST_LINE_COMMENT,
     TK_OUTER_LINE_DOC,
 } from "wado-lang:gale-rust";
-use {
-    parse,
-    RK_ATTRIBUTE,
-    RK_IMPL_MEMBER,
-    RK_ITEM as WADO_ITEM,
-    RK_OPERATION,
-    RK_TRAIT_MEMBER,
-    TK_LINE_COMMENT as WADO_LINE_COMMENT,
-} from "wado-lang:wado";
+use { parse, NodeKind as WadoKind, TK_LINE_COMMENT as WADO_LINE_COMMENT } from "wado-lang:wado";
 
 /// A definition, by byte offsets into its file: where it starts, its
 /// attributes included, and where it ends.
@@ -88,11 +77,11 @@ fn rust_rows(source: &String) -> List<Row> {
     }
     result.walk(
         |kind, start, end| {
-            let role = if kind == RUST_ITEM as i32
-                || kind == RK_ASSOCIATED_ITEM as i32
-                || kind == RK_EXTERNAL_ITEM as i32 {
+            let role = if kind == RustKind::ITEM as i32
+                || kind == RustKind::ASSOCIATED_ITEM as i32
+                || kind == RustKind::EXTERNAL_ITEM as i32 {
                 Role::Definition;
-            } else if kind == RK_OUTER_ATTRIBUTE as i32 {
+            } else if kind == RustKind::OUTER_ATTRIBUTE as i32 {
                 Role::Attribute;
             } else {
                 Role::Other;
@@ -121,12 +110,12 @@ fn wado_rows(source: &String) -> List<Row> {
     }
     result.walk(
         |kind, start, end| {
-            let role = if kind == WADO_ITEM as i32
-                || kind == RK_IMPL_MEMBER as i32
-                || kind == RK_TRAIT_MEMBER as i32
-                || kind == RK_OPERATION as i32 {
+            let role = if kind == WadoKind::ITEM as i32
+                || kind == WadoKind::IMPL_MEMBER as i32
+                || kind == WadoKind::TRAIT_MEMBER as i32
+                || kind == WadoKind::OPERATION as i32 {
                 Role::Definition;
-            } else if kind == RK_ATTRIBUTE as i32 {
+            } else if kind == WadoKind::ATTRIBUTE as i32 {
                 Role::Attribute;
             } else {
                 Role::Other;

@@ -229,12 +229,10 @@ test "generate token kind" {
     assert !output.contains("enum TokenKind");
 }
 
-test "node-kind constants are pub so consumers can dispatch on CstNode.kind" {
+test "node kinds are pub constants of NodeKind, so re-exporting the type exports them all" {
     let output = gen_source("grammar T; prog : expr ; expr : INT ; INT : [0-9]+ ;");
-    assert output.contains("pub global RK_PROG:");
-    assert output.contains("pub global RK_EXPR:");
-    // No non-pub `global RK_` line should remain.
-    assert !output.contains("\nglobal RK_");
+    assert output.contains("impl NodeKind {\n    pub const PROG: NodeKind = 0;\n    pub const EXPR: NodeKind = 1;\n}");
+    assert !output.contains("RK_");
 }
 
 test "duplicate same-rule alt labels coalesce to one enum case (valid in ANTLR4)" {

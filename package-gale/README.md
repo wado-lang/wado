@@ -101,10 +101,12 @@ impl CstStore {
 }
 ```
 
-`kind` answers with a `RK_<RULE>` constant the parser exports, one per rule.
-The suffix is the rule's name in snake case, uppercased, so `valueInfo` is
-`RK_VALUE_INFO`. `NodeKind` prints its rule name through `Display`, so an
-unexpected node reads as its rule in a message.
+`kind` answers with a constant of `NodeKind`, one per rule. Its name is the
+rule's name in snake case, uppercased, so `valueInfo` is
+`NodeKind::VALUE_INFO`. The constants belong to the type, so a package that
+re-exports `NodeKind` exports every rule's kind with it. `NodeKind` prints its
+rule name through `Display`, so an unexpected node reads as its rule in a
+message.
 
 A reader that takes the whole tree in order, rather than a node at a time,
 calls `walk` on the `ParseResult`. It hands over each node's kind and byte
@@ -397,7 +399,7 @@ Every generated parser module exports, at minimum:
 | `to_string_tree(result: &ParseResult) -> String`                  | ANTLR4-style S-expression of the tree                          |
 | `ParseResult { cst, tokens, diagnostics }`                        | `.ok()` is true on a clean parse                               |
 | `CstStore` + cursor methods                                       | the flat parse tree (see above)                                |
-| `RK_<RULE>: NodeKind`                                             | node-kind constant for each rule (match on `s.kind(node)`)     |
+| `NodeKind::<RULE>`                                                | node-kind constant for each rule (match on `s.kind(node)`)     |
 | `<Rule>Alt` enum + `s.<rule>_alt(node) -> Option<<Rule>Alt>`      | the matched `# Label`, for labeled rules (`None` if unstamped) |
 
 `Diagnostic` carries `line`, `col`, `message`, a `code`, and a severity
@@ -408,7 +410,7 @@ Every generated parser module exports, at minimum:
 
 A rule with no labels stamps no alternative, so `s.alt(node)` is `-1` and there
 is no `<Rule>Alt` enum. Dispatch on the node's rule instead: `s.kind(node)`
-against the `RK_*` constants. Two shapes cover most of a reader.
+against the `NodeKind` constants. Two shapes cover most of a reader.
 
 ```wado
 // Every child that a given rule built.
@@ -423,7 +425,7 @@ fn children_of_kind(s: &g::CstStore, node: i32, kind: g::NodeKind) -> List<i32> 
 }
 
 // One child a rule is known to have exactly one of.
-let type_node = s.find_child(value_info, g::RK_TYPE);
+let type_node = s.find_child(value_info, g::NodeKind::TYPE);
 ```
 
 For a rule that mixes several sub-rules, walk its children once and switch on

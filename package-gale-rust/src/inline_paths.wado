@@ -34,14 +34,15 @@ fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
         |kind, _, _| {
             depth += 1;
             let kind = kind as rust::NodeKind;
-            if kind == rust::RK_BLOCK_EXPRESSION || kind == rust::RK_MODULE {
-                scopes.push([depth, kind == rust::RK_MODULE]);
+            if kind == rust::NodeKind::BLOCK_EXPRESSION || kind == rust::NodeKind::MODULE {
+                scopes.push([depth, kind == rust::NodeKind::MODULE]);
             }
             let at_module_top = match scopes.last() {
                 Some([_, is_module]) => is_module,
                 null => true,
             };
-            if exempt_depth < 0 && (kind == rust::RK_USE_DECLARATION && at_module_top || kind == rust::RK_VISIBILITY) {
+            if exempt_depth < 0
+                && (kind == rust::NodeKind::USE_DECLARATION && at_module_top || kind == rust::NodeKind::VISIBILITY) {
                 exempt_depth = depth;
             }
         },

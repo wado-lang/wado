@@ -1134,8 +1134,10 @@ pub fn token_kind_name(kind: i32) -> String {
     };
 }
 
-pub global RK_PROG: NodeKind = 0;
-pub global RK_EXPR: NodeKind = 1;
+impl NodeKind {
+    pub const PROG: NodeKind = 0;
+    pub const EXPR: NodeKind = 1;
+}
 
 global RULE_NAMES: List<String> = ["prog", "expr"];
 
@@ -1508,9 +1510,9 @@ fn _parse_prog__inner(p: &mut Parser) {
 }
 
 fn _parse_prog(p: &mut Parser) {
-    if !p.open_rule(RK_PROG) { return; }
+    if !p.open_rule(NodeKind::PROG) { return; }
     _parse_prog__inner(p);
-    p.close_rule(RK_PROG, "prog");
+    p.close_rule(NodeKind::PROG, "prog");
 }
 
 fn _parse_expr__inner(p: &mut Parser) {
@@ -1537,9 +1539,9 @@ fn _parse_expr__inner(p: &mut Parser) {
 }
 
 fn _parse_expr(p: &mut Parser) {
-    if !p.open_rule(RK_EXPR) { return; }
+    if !p.open_rule(NodeKind::EXPR) { return; }
     _parse_expr__inner(p);
-    p.close_rule(RK_EXPR, "expr");
+    p.close_rule(NodeKind::EXPR, "expr");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
