@@ -341,6 +341,51 @@ test "workers compute the experts bit for bit as one core does, however many" {
     }
 }
 
+test "workers compute as one core does from shares larger than one read" {
+    // The one worker's share of `up` packs 2.06 MiB and of `down` 1.03 MiB,
+    // neither a whole number of the 1 MiB reads a worker takes a buffer in.
+    let [width, inner] = [1024, 1056];
+    let mut weights = made_up(2 * inner, width / 32, 3);
+    for let w of made_up(width, inner / 32, 5) {
+        weights.push(w);
+    }
+    let up_at = ProjectionPlaces { packed: 0, scales: 1, bias: null, zero_points: null, end: 2 };
+    let down_at = ProjectionPlaces { packed: 2, scales: 3, bias: null, zero_points: null, end: 4 };
+    let up_shape = ProjectionShape { rows: 2 * inner, blocks: width / 32, blob: 16, zero_bytes: 0 };
+    let down_shape = ProjectionShape { rows: width, blocks: inner / 32, blob: 16, zero_bytes: 0 };
+    let experts = Experts {
+        k: 2,
+        normalized: true,
+        alpha: 1.702,
+        beta: 1.0,
+        limit: 7.0,
+        quantized: Quantized { bits: 4, block: 32 },
+        step: 0,
+    };
+    let x: List<f32> = (0..<width).into_iter().map(|i| (i * 5 % 13) as f32 * 0.1 - 0.6).collect();
+    let rows: List<List<f32>> = [x, x.into_iter().map(|v| 0.5 - v).collect()];
+    let picks: List<i32> = [1, 0];
+    let layer = HostLayer { pool: 0, step: 0 };
+    let mut alone = ExpertsOnHost::new();
+    for let place of 0..<weights.len() {
+        alone.held(layer, place, &weights[place]);
+    }
+    let expected = alone.outputs(layer, &up_at, &down_at, up_shape, down_shape, &experts, &rows, &picks);
+    let mut spread = ExpertsOnHost::new();
+    spread.spread(1);
+    for let place of 0..<weights.len() {
+        spread.held(layer, place, &weights[place]);
+    }
+    let got = spread.outputs(layer, &up_at, &down_at, up_shape, down_shape, &experts, &rows, &picks);
+    assert got.len() == expected.len();
+    for let i of 0..<got.len() {
+        assert got[i].len() == expected[i].len();
+        for let j of 0..<got[i].len() {
+            assert got[i][j].to_bits() == expected[i][j].to_bits();
+        }
+    }
+}
+
 test "the host widens every f16 to the f32 it stands for" {
     for let first of (0..<65536).into_iter().step_by(4) {
         let lanes: i32x4 = [first, first + 1, first + 2, first + 3];

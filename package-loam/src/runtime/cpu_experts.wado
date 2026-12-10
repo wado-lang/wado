@@ -11,7 +11,7 @@
 //! a block's sum as `zero · Σ v`.
 
 use { HashMap } from "core:collections";
-use { LinearArray, LinearArray64 } from "core:linear";
+use { LinearArray, LinearArray64, LinearBuffer } from "core:linear";
 use { f32x4, i16x8, i32x4, i64x2, i8x16, u8x16 } from "core:simd";
 use { Message, RequestError, Responder, SharedBytes, decode, encode } from "core:message";
 use { Worker, spawn } from "core:worker";
@@ -436,17 +436,21 @@ fn answered(request: Message) -> Message with SharedBytes {
     };
 }
 
-/// The most bytes a worker reads out of a buffer at once, so that what a read
-/// passes through takes a share's size of memory once, not twice.
+/// The most bytes a worker reads out of a buffer before moving them on, so that
+/// what a read passes through takes a share's size of memory once, not twice.
 global READ_AT_ONCE: i64 = 1 << 20;
 
-/// `buffer`'s bytes, read [`READ_AT_ONCE`] at a time.
-fn copied(buffer: &SharedBytes) -> LinearArray64<u8> with (SharedBytes, Stream) {
+/// `buffer`'s bytes, through one stream, [`READ_AT_ONCE`] at a time.
+fn copied(buffer: &SharedBytes) -> LinearArray64<u8> with SharedBytes {
     let len = buffer.len() as i64;
     let mut stored = LinearArray64::<u8>::filled(len, 0);
+    let mut read = LinearBuffer::of_stream(buffer.read_via_stream(0, len as u64));
     for let mut from: i64 = 0; from < len; from += READ_AT_ONCE {
         let n = i64::min(READ_AT_ONCE, len - from) as i32;
-        stored.copy_from(from, &buffer.read_linear(from as u64, n), 0, n);
+        let filled = read.fill(n);
+        assert filled, "the host streams every byte of the buffer";
+        stored.copy_from(from, read.bytes(), read.start(), n);
+        read.consume(n);
     }
     return stored;
 }
