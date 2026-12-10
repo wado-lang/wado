@@ -35,6 +35,11 @@ step 4 is posted.
    place the rule governs: the findings are a sample of it, not its extent. For
    each class, post the rule, the places, and the one change that closes it,
    made where the rule can be broken, so that no caller can break it again.
+
+   Before posting, ask of each change whether it is a smell, or spreads one the
+   code already has. Either makes it a defect, not an improvement. Redo the
+   analysis and ask again until no change is either, then post.
+
    This is the plan, not a request: then start.
 5. Fix. Change what admits each class, not the sites named. A fix is itself
    unreviewed: check what it breaks before committing it.
