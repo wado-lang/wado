@@ -597,7 +597,10 @@ match write.wait() {
 ```
 
 - `Open` is a copy that ended `COMPLETED` or `CANCELLED`, after which the end
-  is `IDLE` again and can start another copy.
+  is `IDLE` again and can start another copy. The two are not told apart: either
+  way the elements moved arrive and the stream goes on, and the program that
+  cancelled knows it did. What is lost is only whether the copy completed
+  before the cancel took, which the Component Model layer still reports.
 - `Closed` is a copy that ended `DROPPED`, after which the end is `DONE`, and a
   copy on it traps (`trap_if(end.state != End.State.IDLE)`). `DROPPED` takes
   precedence over the other results, so a copy that moved elements before the
@@ -608,6 +611,12 @@ match write.wait() {
   afterwards, the next copy ends `Closed` having moved nothing.
 - The Component Model settles both directions alike (`StreamEnd.notify` in
   `CanonicalABI.md`), so a read and a write take the same form.
+- A plain copy, one that waits, answers the same way, so the library's plain
+  read and write take the end by value and hand it back in `Open`. A borrowed
+  end would stay with the program after `Closed`, and a copy on it would trap.
+  The Component Model layer's plain copy borrows the end, as the Component
+  Model has it. Taking the end and handing it back moves a reference to the
+  handle's box, and costs no crossing of the boundary.
 
 Today the program reads `result` and drops the end itself where it is not
 `Completed`, as `core:http_client`'s `BodyReader::next` and `core:process`'s
@@ -649,9 +658,6 @@ does not have.
 
 - Whether a promise-backed call is the same type as a Component Model call.
 - What each type is named, and whether one vocabulary covers calls and copies.
-- Whether a wait tells a copy the program cancelled from one that completed.
-  Both are `Open`.
-- What the receiver of a plain, waiting copy is.
 - Whether a function started on a thread may outlive the `with` block that
   started it. Effect handlers are installed in Wasm globals
   ([Effect Handler](./wep-2026-04-11-effect-handler.md)), which every thread of
