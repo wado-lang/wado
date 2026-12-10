@@ -20,7 +20,7 @@ use crate::ast::Visibility;
 use crate::call_args::CallArgs;
 use crate::compiler_item::CompilerItem;
 use crate::flat_package::FlatPackage;
-use crate::hashmap::IndexMap;
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{global_init_function, worker_entry_global};
 use crate::package::Package;
@@ -37,20 +37,88 @@ use super::common::{
     return_stmt, synth_span, unreachable_call,
 };
 
-/// `core:worker` and its `respond`, where the program starts a worker: only
-/// `spawn` and `spawn_typed` keep it.
+/// `core:worker` and its `respond`, where the program starts a worker: where a
+/// module other than `core:worker` names one of its functions that reaches
+/// `entry_index`, `spawn` or `spawn_typed`.
 fn kept_respond(
     modules: &IndexMap<ModuleSource, TirModule>,
 ) -> Option<(ModuleSource, Rc<RefCell<TirFunction>>)> {
     let worker = modules
         .values()
         .find(|m| m.module_source.is_core_worker())?;
+    let key = |func: &TirFunction| (worker.module_source.clone(), func.name.clone());
+    let mut starters: IndexSet<FunctionKey> = worker
+        .functions
+        .iter()
+        .map(|f| f.borrow())
+        .filter(|f| f.compiler_item == Some(CompilerItem::WorkerEntryIndex))
+        .map(|f| key(&f))
+        .collect();
+    loop {
+        let known = starters.len();
+        for func in &worker.functions {
+            let func = func.borrow();
+            if names_any(&func, &starters) {
+                starters.insert(key(&func));
+            }
+        }
+        if starters.len() == known {
+            break;
+        }
+    }
+    let starts = modules
+        .values()
+        .filter(|m| !m.module_source.is_core_worker())
+        .flat_map(|m| &m.functions)
+        .any(|f| names_any(&f.borrow(), &starters));
     let respond = worker
         .functions
         .iter()
         .find(|f| f.borrow().compiler_item == Some(CompilerItem::WorkerRespond))
         .cloned()?;
-    Some((worker.module_source.clone(), respond))
+    starts.then(|| (worker.module_source.clone(), respond))
+}
+
+/// Whether `func`'s body calls one of `functions` or takes one as a value.
+fn names_any(func: &TirFunction, functions: &IndexSet<FunctionKey>) -> bool {
+    let mut finder = NameFinder {
+        functions,
+        found: false,
+    };
+    if let Some(body) = &func.body {
+        finder.visit_block(body);
+    }
+    finder.found
+}
+
+/// A function by the module that declares it and its name.
+type FunctionKey = (ModuleSource, String);
+
+struct NameFinder<'a> {
+    functions: &'a IndexSet<FunctionKey>,
+    found: bool,
+}
+
+impl TirRefVisitor for NameFinder<'_> {
+    fn visit_expr(&mut self, expr: &TirExpr) {
+        let named = match &expr.kind {
+            TirExprKind::Call { func, .. } => Some((&func.module_source, &func.name)),
+            TirExprKind::FuncRef {
+                module_source,
+                name,
+                ..
+            } => Some((&**module_source, name)),
+            _ => None,
+        };
+        if let Some((module, name)) = named
+            && self.functions.contains(&(module.clone(), name.clone()))
+        {
+            self.found = true;
+        }
+        if !self.found {
+            self.walk_expr(expr);
+        }
+    }
 }
 
 /// Whether the program starts a worker, and so exports `core:worker/respond`.
