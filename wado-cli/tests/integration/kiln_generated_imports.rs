@@ -245,7 +245,7 @@ fn the_editor_finds_what_a_build_generated_from_generated_code() {
     let entry = std::path::absolute(app.join("src/main.wado")).unwrap();
     let entry_name = entry.display().to_string();
     let ast = wado_compiler::parse(&fs::read_to_string(&entry).unwrap()).ast;
-    let host = wado_lsp::FilesystemCompilerHost::new(app.clone());
+    let host = wado_lsp::FilesystemCompilerHost::new(app);
     let index = futures::executor::block_on(wado_lsp::kiln::prepare_invocations(
         &entry_name,
         &ast,
