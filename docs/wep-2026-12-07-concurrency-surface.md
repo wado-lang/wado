@@ -470,6 +470,11 @@ Each of these follows from that:
   `with MonotonicClock` already holds `Subtask` through the private `subtask`
   field of the `AsyncCall` that `MonotonicClock::wait_for` returns. A function
   handed the value declares the resources itself.
+- An operation declared `async fn op(…) -> T` mentions, beside `T`, the value
+  `async` evaluates to, since the declaration's `async` says the operation can
+  be started. Implication reads both, so `with Client` holds what waiting on
+  `async Client::send(…)` demands, as it did when the declaration returned
+  `AsyncCall<T>`.
 
 #### One operation per built-in
 
@@ -490,6 +495,16 @@ library layer happens to declare.
 The operations today's resources declare that are no built-in, `stream-lift`,
 `future-lift`, `future-begin-read` and `stream-write-raw-all`, leave this
 layer.
+
+`task.return` is no operation: `task return expr;` already reaches it. Its
+canon takes the export's own result type, so one operation cannot be declared
+for every export, and the statement is what tells the compiler which type to
+lower.
+
+An asynchronous cancel, `cm_cancel_async`, starts the cancel and returns. The
+Component Model reports how it ended as the event of the call or copy it
+cancels, so the program waits on that waitable as before, and the cancel is no
+value in flight of its own.
 
 #### An operation in flight is its handle and its buffer
 
@@ -790,19 +805,20 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
   under one block and hand it out to finish elsewhere, as a function that sets
   up a mock and returns the request it started would. This is a gap, not a
   rule of the language.
+- A program that starts a function on a thread runs only on a host with
+  `cm_threading`. Wado supports what wasmtime implements, and wasmtime 51 runs
+  the cooperative family; whether jco, which `cloudflare-worker/` and the
+  browser run on, does is not known.
 
 ## Open questions
 
-- What a held effect implies once an operation is declared `async fn op(…) -> T`.
-  [Implied Resources](./spec-effects.md#implied-resources) reads the resources
-  a signature mentions, and `T` no longer mentions the call in flight, so
-  `with Client` stops holding what waiting on `async Client::send(…)` demands.
-- How a cancel is started without waiting. The Component Model reports an
-  asynchronous cancel as the event of the call or copy it cancels, so a cancel
-  is no operation in flight of its own.
+- Whether the library layer starts a cancel without waiting, and what waiting
+  on a call cancelled that way answers. Dropping one cancels and waits.
 - How the compiler tells a promise-backed operation from a Component Model one,
   and what a promise-backed call a handler settled hands to `Promise.*`.
+- Which resource a built-in that takes no handle is an operation of:
+  `thread.yield`, `thread.suspend`, `backpressure.inc` and `dec`,
+  `context.get` and `set`, and `task.cancel` act on the current task or thread,
+  and roadmap step 1 needs the ones that are not `thread.*`.
 - Which resource `thread.new-indirect` and the other `thread.*` built-ins are
   operations of, now that every handle reaches the host through one.
-- Which hosts run the `thread.*` built-ins. A program that starts a function on
-  a thread requires `cm_threading` of its host.
