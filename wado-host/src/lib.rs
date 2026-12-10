@@ -21,8 +21,8 @@ pub mod random;
 pub mod runner;
 #[cfg(unix)]
 pub mod sandbox;
-#[cfg(feature = "toolchain")]
 pub mod streams;
+#[cfg(feature = "toolchain")]
 pub mod stub_host;
 pub mod sync;
 pub mod ticker;
