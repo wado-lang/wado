@@ -137,7 +137,7 @@ _Fields are private._
 Sends `request`, and answers what the receiver returns. As with
 [`Responder::request`], send to every responder before waiting on any.
 
-#### `pub fn close(self) with (Responder, Subtask)`
+#### `pub fn close(self) with Responder`
 
 Ends the receiver, and returns once it has ended, as
 [`Responder::close`] does.
