@@ -19,14 +19,16 @@ use std::rc::Rc;
 use crate::ast::Visibility;
 use crate::call_args::CallArgs;
 use crate::compiler_item::CompilerItem;
+use crate::defs::DefId;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
 use crate::name::{global_init_function, worker_entry_global};
 use crate::package::Package;
 use crate::tir::{
-    CallArg, FunctionRef, GlobalInit, GlobalRole, LocalFrame, ResolvedType, TirBinaryOp, TirExpr,
-    TirExprKind, TirFunction, TirGlobal, TirModule, TypeId, initializer_body, placeholder_value,
+    CallArg, EffectRef, FunctionRef, GlobalInit, GlobalRole, LocalFrame, ResolvedType, TirBinaryOp,
+    TirExpr, TirExprKind, TirFunction, TirGlobal, TirModule, TypeId, initializer_body,
+    placeholder_value,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::TypeTable;
@@ -46,20 +48,22 @@ fn kept_respond(
     let worker = modules
         .values()
         .find(|m| m.module_source.is_core_worker())?;
-    let key = |func: &TirFunction| (worker.module_source.clone(), func.name.clone());
-    let mut starters: IndexSet<FunctionKey> = worker
+    let def = |func: &TirFunction| func.template_id().and_then(|t| t.def());
+    let mut starters: IndexSet<DefId> = worker
         .functions
         .iter()
         .map(|f| f.borrow())
         .filter(|f| f.compiler_item == Some(CompilerItem::WorkerEntryIndex))
-        .map(|f| key(&f))
+        .map(|f| def(&f).expect("`entry_index` is a written declaration"))
         .collect();
     loop {
         let known = starters.len();
         for func in &worker.functions {
             let func = func.borrow();
-            if names_any(&func, &starters) {
-                starters.insert(key(&func));
+            if names_any(&func, &starters)
+                && let Some(id) = def(&func)
+            {
+                starters.insert(id);
             }
         }
         if starters.len() == known {
@@ -80,7 +84,7 @@ fn kept_respond(
 }
 
 /// Whether `func`'s body calls one of `functions` or takes one as a value.
-fn names_any(func: &TirFunction, functions: &IndexSet<FunctionKey>) -> bool {
+fn names_any(func: &TirFunction, functions: &IndexSet<DefId>) -> bool {
     let mut finder = NameFinder {
         functions,
         found: false,
@@ -91,27 +95,17 @@ fn names_any(func: &TirFunction, functions: &IndexSet<FunctionKey>) -> bool {
     finder.found
 }
 
-/// A function by the module that declares it and its name.
-type FunctionKey = (ModuleSource, String);
-
 struct NameFinder<'a> {
-    functions: &'a IndexSet<FunctionKey>,
+    functions: &'a IndexSet<DefId>,
     found: bool,
 }
 
 impl TirRefVisitor for NameFinder<'_> {
     fn visit_expr(&mut self, expr: &TirExpr) {
-        let named = match &expr.kind {
-            TirExprKind::Call { func, .. } => Some((&func.module_source, &func.name)),
-            TirExprKind::FuncRef {
-                module_source,
-                name,
-                ..
-            } => Some((&**module_source, name)),
-            _ => None,
-        };
-        if let Some((module, name)) = named
-            && self.functions.contains(&(module.clone(), name.clone()))
+        if expr
+            .kind
+            .reached_def()
+            .is_some_and(|def| self.functions.contains(&def))
         {
             self.found = true;
         }
@@ -229,16 +223,20 @@ impl TirRefVisitor for EntryCollector<'_, '_> {
 /// Reads each entry's value out of its global.
 struct EntryRewriter<'a, 'b> {
     kinds: &'b EntryKinds<'a>,
-    globals: &'b IndexMap<WorkerEntry, String>,
+    entries: &'b IndexMap<WorkerEntry, (EntryKind, TypeId)>,
     worker: &'b ModuleSource,
 }
 
 impl TirMutVisitor for EntryRewriter<'_, '_> {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
         if let Some((entry, _)) = self.kinds.entry(expr) {
+            let index = self
+                .entries
+                .get_index_of(&entry)
+                .expect("the collector found every entry");
             expr.kind = TirExprKind::GlobalVarGet {
                 module_source: self.worker.clone(),
-                name: self.globals[&entry].clone(),
+                name: worker_entry_global(index),
             };
             return;
         }
@@ -263,13 +261,19 @@ fn instances(flat: &FlatPackage, item: CompilerItem) -> Vec<Rc<RefCell<TirFuncti
 /// Give each entry its global, read every value of it from there, and write
 /// every instance of `entry_index`, and `respond`.
 pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
+    let entry_indexes = instances(flat, CompilerItem::WorkerEntryIndex);
     let responds = instances(flat, CompilerItem::WorkerRespond);
     let [respond] = responds.as_slice() else {
-        assert!(responds.is_empty(), "`core:worker` declares one `respond`");
+        assert!(
+            responds.is_empty() && entry_indexes.is_empty(),
+            "a program that starts a worker exports one `respond`"
+        );
         return;
     };
+    if entry_indexes.is_empty() {
+        return;
+    }
     let respond = Rc::clone(respond);
-    let entry_indexes = instances(flat, CompilerItem::WorkerEntryIndex);
     let type_table_rc = Rc::clone(&flat.type_table);
     let type_table = type_table_rc.borrow();
     let message = respond.borrow().params[1].type_id;
@@ -299,15 +303,10 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
     let entries = collector.entries;
     let worker = respond.borrow().module_source.clone();
     assert!(worker.is_core_worker(), "link names `respond`'s module");
-    let globals: IndexMap<WorkerEntry, String> = entries
-        .keys()
-        .enumerate()
-        .map(|(index, entry)| (entry.clone(), worker_entry_global(index)))
-        .collect();
 
     let mut rewriter = EntryRewriter {
         kinds: &kinds,
-        globals: &globals,
+        entries: &entries,
         worker: &worker,
     };
     for func in &flat.functions {
@@ -317,8 +316,8 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
     }
 
     let span = synth_span();
-    for (entry, &(_, ty)) in &entries {
-        let name = globals[entry].clone();
+    for (index, (entry, &(_, ty))) in entries.iter().enumerate() {
+        let name = worker_entry_global(index);
         let value = TirExpr::new(
             TirExprKind::func_ref(entry.module.clone(), entry.name.clone(), Vec::new(), None),
             ty,
@@ -349,42 +348,43 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
     let values = EntryValues {
         worker: &worker,
         entries: &entries,
-        globals: &globals,
     };
     for func in &entry_indexes {
         write_entry_index(func, &values, &type_table);
     }
-    let respond_typed: Vec<(EntryKind, FunctionRef)> =
-        instances(flat, CompilerItem::MessageRespondTyped)
-            .iter()
-            .map(|func| {
-                let func = func.borrow();
-                let kind = kind_of(&type_table, message, func.params[1].type_id)
-                    .expect("`respond_typed` takes a typed entry");
-                (
-                    kind,
-                    FunctionRef::from_resolved(&func, func.module_source.clone()),
-                )
-            })
-            .collect();
-    write_respond(&respond, &values, &respond_typed);
+    let respond_typed: Vec<RespondTyped> = instances(flat, CompilerItem::MessageRespondTyped)
+        .iter()
+        .map(|func| {
+            let func = func.borrow();
+            RespondTyped {
+                entry_ty: func.params[1].type_id,
+                func: FunctionRef::from_resolved(&func, func.module_source.clone()),
+            }
+        })
+        .collect();
+    write_respond(&respond, &values, &respond_typed, &type_table);
 }
 
-/// The entries, each with its global and the type of its value.
+/// An instance of `respond_typed`, and the type of the entry it takes.
+struct RespondTyped {
+    entry_ty: TypeId,
+    func: FunctionRef,
+}
+
+/// The entries, each with the type of its value, which its global holds.
 struct EntryValues<'a> {
     worker: &'a ModuleSource,
     entries: &'a IndexMap<WorkerEntry, (EntryKind, TypeId)>,
-    globals: &'a IndexMap<WorkerEntry, String>,
 }
 
 impl EntryValues<'_> {
     /// The value of the entry at `index`, read from its global.
     fn value(&self, index: usize) -> TirExpr {
-        let (entry, &(_, ty)) = self.entries.get_index(index).expect("an entry's index");
+        let (_, &(_, ty)) = self.entries.get_index(index).expect("an entry's index");
         TirExpr::new(
             TirExprKind::GlobalVarGet {
                 module_source: self.worker.clone(),
-                name: self.globals[entry].clone(),
+                name: worker_entry_global(index),
             },
             ty,
             synth_span(),
@@ -423,13 +423,23 @@ fn write_entry_index(
     func.body = Some(block(stmts));
 }
 
+/// The effects a value of the function type `ty` may perform.
+fn effects_of(type_table: &TypeTable, ty: TypeId) -> &[EffectRef] {
+    let ResolvedType::Function { effects, .. } = type_table.get(ty) else {
+        unreachable!("an entry is a function");
+    };
+    effects
+}
+
 /// `respond(index, request)`: what the entry at `index` answers. A typed
-/// entry answers through the `respond_typed` instance at its types, which the
-/// `spawn_typed` instance that started it keeps.
+/// entry answers through a `respond_typed` instance at its types whose entry
+/// may perform every effect the entry does, as the instance of `spawn_typed`
+/// that started it keeps.
 fn write_respond(
     respond: &Rc<RefCell<TirFunction>>,
     values: &EntryValues<'_>,
-    respond_typed: &[(EntryKind, FunctionRef)],
+    respond_typed: &[RespondTyped],
+    type_table: &TypeTable,
 ) {
     let mut func = respond.borrow_mut();
     let (index_ty, message) = (func.params[0].type_id, func.params[1].type_id);
@@ -438,7 +448,7 @@ fn write_respond(
         .entries
         .iter()
         .enumerate()
-        .map(|(index, (entry, &(kind, _)))| {
+        .map(|(index, (entry, &(kind, ty)))| {
             let is_it = binary(
                 TirBinaryOp::Eq,
                 local_ref(0, "index", index_ty),
@@ -450,13 +460,19 @@ fn write_respond(
                     entry_call(&entry.name, vec![request()], message, entry.module.clone())
                 }
                 EntryKind::Typed(_) => {
-                    let (_, func) = respond_typed
+                    let performs = effects_of(type_table, ty);
+                    let typed = respond_typed
                         .iter()
-                        .find(|(typed, _)| *typed == kind)
+                        .find(|typed| {
+                            kind_of(type_table, message, typed.entry_ty) == Some(kind)
+                                && performs.iter().all(|effect| {
+                                    effects_of(type_table, typed.entry_ty).contains(effect)
+                                })
+                        })
                         .expect("`spawn_typed` keeps `respond_typed` at its entry's types");
                     TirExpr::new(
                         TirExprKind::Call {
-                            func: Box::new(func.clone()),
+                            func: Box::new(typed.func.clone()),
                             type_args: Vec::new(),
                             args: CallArgs::free(vec![
                                 CallArg::new(request(), false),

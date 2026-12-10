@@ -1263,6 +1263,16 @@ impl TirExprKind {
         }
     }
 
+    /// The written declaration [`Self::reached_function`] reaches, where the
+    /// producer selected one.
+    pub(crate) fn reached_def(&self) -> Option<DefId> {
+        match self {
+            TirExprKind::Call { func, .. } => func.template.as_ref()?.def(),
+            TirExprKind::FuncRef { template, .. } => template.as_deref()?.def(),
+            _ => None,
+        }
+    }
+
     /// The function this calls, or names as a value: one used as a value is
     /// called through it, so it is reached as a call is.
     pub(crate) fn reached_function(&self) -> Option<(&ModuleSource, &String)> {

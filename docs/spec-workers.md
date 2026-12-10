@@ -71,7 +71,8 @@ export fn run() with Worker {
 }
 ```
 
-A program that calls neither `spawn` nor `spawn_typed` exports no `respond`. The
+A program whose code names neither `spawn` nor `spawn_typed`, as a call or as
+a value, exports no `respond`. The
 program's own names are untouched, so a library's own export named `respond`
 is another export.
 

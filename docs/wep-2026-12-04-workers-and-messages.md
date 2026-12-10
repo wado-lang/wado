@@ -96,7 +96,8 @@ and the functions the program takes as values of those types are the entries.
 Before monomorphization the types of a call inside a generic function are not
 known, so a library generic over the entries it starts, such as a pool of
 workers, needs the pass to run after it. The decision to export `respond` does
-not wait: a program exports it where it calls `spawn` or `spawn_typed`.
+not wait: a program exports it where its code names `spawn` or `spawn_typed`,
+reached or not.
 
 ### Shared buffers
 
