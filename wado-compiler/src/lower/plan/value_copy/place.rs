@@ -4,15 +4,18 @@
 
 use super::funcset::{FuncKeyMap, FuncKeySet};
 use super::needs_value_copy;
-use crate::compiler_item::{CompilerItem, CompilerItems};
+use crate::compiler_item::CompilerItems;
 use crate::flat_package::FlatPackage;
 use crate::hashmap::IndexMap;
 use crate::lower::plan::value_copy::analyze::{carries_no_storage, returned_value};
 use crate::lower::plan::value_copy::callgraph;
-use crate::name::{LocalMethodName, is_contract_arg};
+use crate::name::is_contract_arg;
 use crate::tir::{
     BuiltinDeclarations, CallArg, FunctionRef, ResolvedType, TirExpr, TirExprKind, TirFunction,
     TirParam, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+};
+use crate::tir_place::{
+    Step, base_through, borrowed, is_index_accessor, local_index, root, source_root, step, step_mut,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
@@ -516,28 +519,11 @@ impl<'a> Resolver<'a> {
     }
 }
 
-/// The expression a place projection is taken over, or `None` for anything
-/// else. Names the node set every place walk here shares.
-#[must_use]
-pub fn projection_base(expr: &TirExpr) -> Option<&TirExpr> {
-    match &expr.kind {
-        TirExprKind::FieldAccess { expr: inner, .. }
-        | TirExprKind::VariantPayload { expr: inner, .. }
-        | TirExprKind::Index { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. }
-        | TirExprKind::Unary {
-            op: TirUnaryOp::Ref | TirUnaryOp::MutRef | TirUnaryOp::Deref,
-            expr: inner,
-        } => Some(inner),
-        _ => None,
-    }
-}
-
 /// Whether this is a local or a projection over one — the shapes the TIR itself
 /// spells as a place. Every other is something built.
 #[must_use]
 pub fn is_place(expr: &TirExpr) -> bool {
-    place_walk(expr, None)
+    matches!(root(expr).kind, TirExprKind::Local { .. })
 }
 
 /// [`is_place`] over the source's wider place grammar — a global reads as
@@ -545,7 +531,10 @@ pub fn is_place(expr: &TirExpr) -> bool {
 /// receiver is asked, since only a place may write through to the caller.
 #[must_use]
 pub fn is_source_place(expr: &TirExpr, items: &CompilerItems) -> bool {
-    place_walk(expr, Some(items))
+    matches!(
+        source_root(expr, items).kind,
+        TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
+    )
 }
 
 /// `{ local = value; local }`, a binding a contract check makes of a call's
@@ -635,23 +624,9 @@ pub fn names_storage(value: &TirExpr, type_table: &TypeTable) -> bool {
             op: TirUnaryOp::Deref,
             ..
         } => true,
-        _ => projection_base(value).is_some_and(|base| {
+        _ => step(value).is_some_and(|(_, base)| {
             type_table.is_reference(base.type_id) || names_storage(base, type_table)
         }),
-    }
-}
-
-fn place_walk(expr: &TirExpr, source_forms: Option<&CompilerItems>) -> bool {
-    match &expr.kind {
-        TirExprKind::Local { .. } => true,
-        TirExprKind::GlobalVarGet { .. } => source_forms.is_some(),
-        TirExprKind::Call { func, args, .. } => source_forms.is_some_and(|items| {
-            is_index_accessor(func, items)
-                && args
-                    .first()
-                    .is_some_and(|a| place_walk(&a.expr, source_forms))
-        }),
-        _ => projection_base(expr).is_some_and(|inner| place_walk(inner, source_forms)),
     }
 }
 
@@ -671,12 +646,23 @@ fn collect_subscripts<'e>(
     items: &CompilerItems,
     out: &mut Vec<&'e mut TirExpr>,
 ) {
+    let subscripted = match &expr.kind {
+        TirExprKind::Index { .. } => true,
+        TirExprKind::Call { func, .. } => is_index_accessor(func, items),
+        _ => false,
+    };
+    if !subscripted {
+        if let Some((_, base)) = step_mut(expr) {
+            collect_subscripts(base, items, out);
+        }
+        return;
+    }
     match &mut expr.kind {
         TirExprKind::Index { expr: inner, index } => {
             collect_subscripts(inner, items, out);
             out.push(index);
         }
-        TirExprKind::Call { func, args, .. } if is_index_accessor(func, items) => {
+        TirExprKind::Call { args, .. } => {
             let mut args = args.iter_mut();
             let container = args
                 .next()
@@ -684,55 +670,14 @@ fn collect_subscripts<'e>(
             collect_subscripts(&mut container.expr, items, out);
             out.extend(args.map(|arg| &mut arg.expr));
         }
-        TirExprKind::FieldAccess { expr: inner, .. }
-        | TirExprKind::VariantPayload { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. }
-        | TirExprKind::Unary {
-            op: TirUnaryOp::Ref | TirUnaryOp::MutRef | TirUnaryOp::Deref,
-            expr: inner,
-        } => collect_subscripts(inner, items, out),
-        _ => {}
+        _ => unreachable!("matched a subscripted place above"),
     }
-}
-
-/// Whether this callee is what `a[i]` dispatches to: the `Index*` trait method,
-/// or the `array_get_*` builtin under it. Both take the container as `args[0]`.
-fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
-    if let Some(intrinsic) = func.intrinsic() {
-        return matches!(
-            intrinsic,
-            "array_get_value" | "array_get_value_u8" | "array_get_ref" | "array_get_ref_mut"
-        );
-    }
-    let Some(declared) = func
-        .method_info
-        .as_ref()
-        .and_then(LocalMethodName::trait_decl)
-    else {
-        return false;
-    };
-    items
-        .trait_among(
-            declared,
-            &[
-                CompilerItem::IndexValue,
-                CompilerItem::IndexRef,
-                CompilerItem::IndexRefMut,
-            ],
-        )
-        .is_some()
 }
 
 /// The place an argument names, past the `&`/`&mut` it is wrapped in.
 #[must_use]
 pub fn unwrap_ref(argument: &TirExpr) -> &TirExpr {
-    match &argument.kind {
-        TirExprKind::Unary {
-            op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-            expr,
-        } => expr,
-        _ => argument,
-    }
+    borrowed(argument).unwrap_or(argument)
 }
 
 /// The place of this body a `&self` / `&mut self` receiver is taken of, or
@@ -741,38 +686,15 @@ pub fn unwrap_ref(argument: &TirExpr) -> &TirExpr {
 /// this body owns.
 #[must_use]
 pub fn receiver_place(receiver: &TirExpr) -> Option<&TirExpr> {
-    match &receiver.kind {
-        TirExprKind::Unary {
-            op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-            expr,
-        } if !matches!(
-            expr.kind,
-            TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                ..
-            }
-        ) =>
-        {
-            Some(expr)
-        }
-        _ => None,
-    }
+    borrowed(receiver).filter(|place| !step(place).is_some_and(|(step, _)| step == Step::Deref))
 }
 
 /// The root local a place expression is taken over. Needs no types, so a
-/// consumer wanting only the root needs no resolver.
+/// consumer wanting only the root needs no resolver. A deref leaves the root's
+/// own storage for whatever it points at, which is no local of this body.
 #[must_use]
 pub fn place_root(expr: &TirExpr) -> Option<u32> {
-    match &expr.kind {
-        TirExprKind::Local { index, .. } => Some(*index),
-        // A deref leaves the root's own storage for whatever it points at, which
-        // is no local of this body.
-        TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            ..
-        } => None,
-        _ => place_root(projection_base(expr)?),
-    }
+    local_index(base_through(expr, |step| step != Step::Deref))
 }
 
 /// The field indices `expr` selects from its [`place_root`] outward, up to the
@@ -780,27 +702,21 @@ pub fn place_root(expr: &TirExpr) -> Option<u32> {
 /// reaches.
 #[must_use]
 pub fn field_chain(expr: &TirExpr) -> Vec<u32> {
+    /// Whether every step from the root up to `expr` is a field or a cast.
     fn walk(expr: &TirExpr, chain: &mut Vec<u32>) -> bool {
-        match &expr.kind {
-            TirExprKind::Local { .. } => true,
-            TirExprKind::Cast { expr: inner, .. } => walk(inner, chain),
-            TirExprKind::FieldAccess {
-                expr: inner,
-                field_index,
-                ..
-            } => {
-                let whole = walk(inner, chain);
+        let Some((step, base)) = step(expr) else {
+            return matches!(expr.kind, TirExprKind::Local { .. });
+        };
+        let whole = walk(base, chain);
+        match (step, &expr.kind) {
+            (Step::Cast, _) => whole,
+            (Step::Field, TirExprKind::FieldAccess { field_index, .. }) => {
                 if whole {
                     chain.push(*field_index);
                 }
                 whole
             }
-            _ => {
-                if let Some(base) = projection_base(expr) {
-                    walk(base, chain);
-                }
-                false
-            }
+            _ => false,
         }
     }
     let mut chain = Vec::new();
@@ -822,13 +738,10 @@ pub enum PlaceKind {
 impl PlaceKind {
     #[must_use]
     pub fn of(place: &TirExpr) -> Self {
-        match &place.kind {
-            TirExprKind::Local { .. }
-            | TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                ..
-            } => Self::Storage,
-            TirExprKind::FieldAccess { .. } => Self::Field,
+        match step(place) {
+            Some((Step::Deref, _)) => Self::Storage,
+            Some((Step::Field, _)) => Self::Field,
+            None if matches!(place.kind, TirExprKind::Local { .. }) => Self::Storage,
             _ => Self::Value,
         }
     }

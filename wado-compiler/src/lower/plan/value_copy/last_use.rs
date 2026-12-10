@@ -22,6 +22,7 @@ use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction,
     TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
+use crate::tir_place::{Step, base_through, local_index, root, step};
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result, mentioned_locals};
 use crate::type_table::TypeTable;
 use std::rc::Rc;
@@ -939,11 +940,7 @@ impl<'a> Analyzer<'a> {
     /// referent where it lies, as `*p = v` to a `&mut` aggregate does, rather
     /// than a cell's.
     fn rebinds_place(&self, place: &TirExpr) -> bool {
-        let TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: inner,
-        } = &place.kind
-        else {
+        let Some((Step::Deref, inner)) = step(place) else {
             return true;
         };
         self.type_table.cell_payload(inner.type_id).is_some()
@@ -958,7 +955,7 @@ impl<'a> Analyzer<'a> {
     ) {
         // `p.c.n = 9` changes the `Counter` holding `n`, which a binding of
         // `p.c` shares, not an `i32` that reaches nothing.
-        let written = Some(place::projection_base(place).unwrap_or(place).type_id);
+        let written = Some(step(place).map_or(place, |(_, base)| base).type_id);
         if let Names::Place(path) = self.resolver.names(place) {
             self.mutations.push(Mutation {
                 path,
@@ -2816,7 +2813,7 @@ impl<'a> Analyzer<'a> {
                 Names::Value => {}
                 Names::Place(place) if place.through_ref => out.push(Storage::Referent(place.root)),
                 Names::Place(place) => out.push(Storage::Local(place.root)),
-                Names::Unknown => match (alias_root(leaf), &projected_from(leaf).kind) {
+                Names::Unknown => match (alias_root(leaf), &root(leaf).kind) {
                     (Some(root), _) => out.push(Storage::Local(root)),
                     // A named call hands back storage of its own, reached
                     // through its arguments, or read out of a global, and so
@@ -3819,30 +3816,14 @@ fn block_yielded_leaves(block: &TirBlock, type_table: &TypeTable, leaf: &mut dyn
     }
 }
 
-/// What a chain of projections is taken over.
-fn projected_from(mut expr: &TirExpr) -> &TirExpr {
-    while let Some(base) = place::projection_base(expr) {
-        expr = base;
-    }
-    expr
-}
-
 /// The reference a place chain bottoms out in, the shape a match takes on a
 /// referenced scrutinee: its op and the place it takes.
 fn referenced_place(expr: &TirExpr) -> Option<(TirUnaryOp, &TirExpr)> {
-    match &expr.kind {
-        TirExprKind::Unary {
-            op: op @ (TirUnaryOp::Ref | TirUnaryOp::MutRef),
-            expr: place,
-        } => Some((*op, place)),
-        TirExprKind::FieldAccess { expr: inner, .. }
-        | TirExprKind::VariantPayload { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. }
-        | TirExprKind::Index { expr: inner, .. }
-        | TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: inner,
-        } => referenced_place(inner),
+    match step(base_through(expr, |step| {
+        !matches!(step, Step::Ref | Step::MutRef)
+    }))? {
+        (Step::Ref, place) => Some((TirUnaryOp::Ref, place)),
+        (Step::MutRef, place) => Some((TirUnaryOp::MutRef, place)),
         _ => None,
     }
 }
@@ -3878,25 +3859,13 @@ fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet
 }
 
 pub(crate) fn alias_root(expr: &TirExpr) -> Option<u32> {
-    match &expr.kind {
-        TirExprKind::Local { index, .. } => Some(*index),
-        TirExprKind::FieldAccess { expr: inner, .. }
-        | TirExprKind::VariantPayload { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. }
-        | TirExprKind::Unary { expr: inner, .. }
-        | TirExprKind::Index { expr: inner, .. } => alias_root(inner),
-        _ => None,
-    }
+    local_index(root(expr))
 }
 
 /// The root of a pure struct-field projection chain. `None` where the place
 /// goes through a deref, index, cast, or variant payload, which may alias more.
 fn clean_root(expr: &TirExpr) -> Option<u32> {
-    match &expr.kind {
-        TirExprKind::Local { index, .. } => Some(*index),
-        TirExprKind::FieldAccess { expr: inner, .. } => clean_root(inner),
-        _ => None,
-    }
+    local_index(base_through(expr, |step| step == Step::Field))
 }
 
 /// `(root, field, root's type)` where an assignment's place is a field of a

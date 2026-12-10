@@ -11,6 +11,7 @@ use crate::tir::{
     CaptureSource, TirBlock, TirCapture, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
     TirUnaryOp, capture_at,
 };
+use crate::tir_place::{Step, local_index, root, step};
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result};
 
 /// Per-function parameter positions replaced by a whole-value write.
@@ -128,15 +129,7 @@ enum Root {
 /// The local an assignment target is rooted at, past the projections leading to
 /// the slot it writes.
 fn target_local(target: &TirExpr) -> Option<u32> {
-    match &target.kind {
-        TirExprKind::Local { index, .. } => Some(*index),
-        TirExprKind::Unary { expr: inner, .. }
-        | TirExprKind::FieldAccess { expr: inner, .. }
-        | TirExprKind::VariantPayload { expr: inner, .. }
-        | TirExprKind::Index { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. } => target_local(inner),
-        _ => None,
-    }
+    local_index(root(target))
 }
 
 struct WriteWalker<'a> {
@@ -183,17 +176,13 @@ impl<'a> WriteWalker<'a> {
                     .unwrap_or(Root::Local(*index)),
             ),
             TirExprKind::Capture { index, .. } => Some(Root::Capture(*index)),
-            TirExprKind::Unary {
-                op: TirUnaryOp::MutRef,
-                expr: inner,
-            } => match &inner.kind {
-                TirExprKind::Unary {
-                    op: TirUnaryOp::Deref,
-                    expr: root,
-                } => self.root_of(root),
+            _ => match step(expr)? {
+                (Step::MutRef, inner) => match step(inner)? {
+                    (Step::Deref, root) => self.root_of(root),
+                    _ => None,
+                },
                 _ => None,
             },
-            _ => None,
         }
     }
 

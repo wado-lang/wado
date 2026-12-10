@@ -1200,11 +1200,21 @@ The walks that take a place apart by its syntax:
 | `mut_ref_writeback::place_root`                            | local, capture                  | field, index, deref                                   | the root slot                           |
 | `whole_value_writes::root_of`                              | local, capture                  | `&mut *r`                                             | the root slot                           |
 | `lean::place_path`                                         | local                           | field, cast, any unary                                | the root and the field names            |
+| `observed::field_steps`                                    | anything                        | every step                                            | the fields along it                     |
+| `observed::mark_inner_refs`                                | anything                        | every step                                            | the borrows along it                    |
+| `whole_value_writes::target_local`                         | local                           | every step                                            | the root local                          |
+| `func_inst::expr_projects_local`                           | local, a struct literal         | every step but a payload                              | whether it projects a given local       |
 
-These walk the same steps while they evaluate, so they keep their own walk and
-step through the one decomposition instead: `place::Resolver::names`,
-`points_to`'s and `flow`'s `place`, `flow::storage_of`,
-`last_use::walk_place_base`, and `pattern::place_is_writable`.
+These walk the same steps while they do work at each one, so they keep their
+own walk and step through the one decomposition instead:
+`place::Resolver::names`, `points_to`'s and `flow`'s `place` and `eval_kind`,
+`flow::storage_of`, `last_use::walk_place_base` and `ref_read`,
+`analyze::source_root`, `confine::taint_of`, `ownership::projected` and
+`is_receiver_projection`, `retention::carried`, `whole_value_writes::carried`,
+and `pattern::place_is_writable`.
+
+A walk that passed through any unary passed through a negation too, which no
+place takes. Those walks stop at a negation now.
 
 The walks differ in which roots and steps they accept, not in what a step is.
 Each difference is the question its caller asks, so each stays a query of its

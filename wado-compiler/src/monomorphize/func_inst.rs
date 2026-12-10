@@ -21,6 +21,7 @@ use crate::tir::{
     TirStmtKind, TirUnaryOp, TypeArgMap, TypeId, TypeParamId, deref_to_layers, hold_hole,
     impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
 };
+use crate::tir_place::{Step, base_through, step};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::type_table::{AnonStructId, TypeTable};
 
@@ -522,12 +523,11 @@ fn local_type_in_block(block: &TirBlock, local_idx: u32) -> Option<TypeId> {
 /// `&expr` a reference *to the binding*, which is what pins a nested unroll's
 /// receiver type. Merely reading the binding yields something else.
 fn expr_projects_local(expr: &TirExpr, local_index: u32) -> bool {
+    if let Some((step, base)) = step(expr) {
+        return step != Step::Payload && expr_projects_local(base, local_index);
+    }
     match &expr.kind {
         TirExprKind::Local { index, .. } => *index == local_index,
-        TirExprKind::FieldAccess { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. }
-        | TirExprKind::Unary { expr: inner, .. }
-        | TirExprKind::Index { expr: inner, .. } => expr_projects_local(inner, local_index),
         TirExprKind::StructLiteral { fields, .. } => fields
             .iter()
             .any(|f| expr_projects_local(&f.value, local_index)),
@@ -3914,15 +3914,10 @@ impl Monomorphizer {
     /// Whether evaluating `expr` is observable. Only a place rooted at a local
     /// qualifies, so dropping an unread iterable changes nothing.
     fn is_pure_place(expr: &TirExpr) -> bool {
-        match &expr.kind {
-            TirExprKind::Local { .. } => true,
-            TirExprKind::FieldAccess { expr: inner, .. } => Self::is_pure_place(inner),
-            TirExprKind::Unary {
-                op: TirUnaryOp::Ref | TirUnaryOp::MutRef | TirUnaryOp::Deref,
-                expr: inner,
-            } => Self::is_pure_place(inner),
-            _ => false,
-        }
+        matches!(
+            base_through(expr, |step| step == Step::Field || step.is_reference()).kind,
+            TirExprKind::Local { .. }
+        )
     }
 
     /// How many leading `let`s of an unroll body read a field of `binding` —

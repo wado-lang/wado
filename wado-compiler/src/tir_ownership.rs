@@ -5,6 +5,7 @@
 
 use crate::hashmap::IndexMap;
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
+use crate::tir_place::{Step, base_through};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -66,13 +67,10 @@ pub(crate) fn mark_expr(expr: &mut TirExpr, root: Root, facts: &impl OwnershipFa
 
 /// A local, a closure's capture, a global, or a field path into one.
 fn is_place(expr: &TirExpr) -> bool {
-    match &expr.kind {
-        TirExprKind::Local { .. }
-        | TirExprKind::Capture { .. }
-        | TirExprKind::GlobalVarGet { .. } => true,
-        TirExprKind::FieldAccess { expr: base, .. } => is_place(base),
-        _ => false,
-    }
+    matches!(
+        base_through(expr, |step| step == Step::Field).kind,
+        TirExprKind::Local { .. } | TirExprKind::Capture { .. } | TirExprKind::GlobalVarGet { .. }
+    )
 }
 
 /// The mode a field read in `mode` reads its base in: taking an affine field

@@ -42,6 +42,7 @@ use crate::tir::{
     TirFunction, TirGlobal, TirLiteralPattern, TirMatchArm, TirPattern, TirStmt, TirStmtKind,
     TirStruct, TirUnaryOp, TypeId,
 };
+use crate::tir_place::{Step, local_index, step};
 use crate::tir_visitor::{TirRefVisitor, mentioned_locals};
 use crate::type_table::TypeTable;
 
@@ -3232,16 +3233,17 @@ type Path = (u32, Vec<String>);
 /// The place `expr` names: a local, or a field path into one, through the
 /// references and casts that leave the place as it is.
 fn place_path(expr: &TirExpr) -> Option<Path> {
-    match &expr.unmoved().kind {
-        TirExprKind::Local { index, .. } => Some((*index, Vec::new())),
-        TirExprKind::FieldAccess {
-            expr, field_name, ..
-        } => {
-            let mut path = place_path(expr)?;
+    let expr = expr.unmoved();
+    let Some((step, base)) = step(expr) else {
+        return local_index(expr).map(|index| (index, Vec::new()));
+    };
+    match (step, &expr.kind) {
+        (Step::Field, TirExprKind::FieldAccess { field_name, .. }) => {
+            let mut path = place_path(base)?;
             path.1.push(field_name.clone());
             Some(path)
         }
-        TirExprKind::Unary { expr, .. } | TirExprKind::Cast { expr, .. } => place_path(expr),
+        (Step::Cast | Step::Ref | Step::MutRef | Step::Deref, _) => place_path(base),
         _ => None,
     }
 }
