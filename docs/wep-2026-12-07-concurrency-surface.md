@@ -662,6 +662,20 @@ program from copying on an end that would trap by taking the end away, and the
 program then threads the end through every match. The library's own ends need
 no such care, since they hold the Component Model end and know when it is gone.
 
+#### A future answers as a stream does
+
+A `Future<T>` read answers `Option<T>`: `None` when the writer dropped without
+writing. A `FutureWriter<T>` write answers `Result<(), T>`: `Err` hands back the
+value the reader did not take, since it may be affine. Neither answers a count:
+a future carries one value, so `Ok` and `Err` say whether it crossed, as a
+stream read's `None` and a write's `Err(rest)` say how far a stream got.
+`FutureWrite<T>` and `FutureWriteResult` go, and with them
+`FutureWriteResult::Pending`: a write started with `async` is waited on as any
+other operation is. A count per copy stays at the Component Model layer.
+
+The outer `Option` says the value never came, apart from what it would have
+said: a `future<result<T, E>>` reads as `Option<Result<T, E>>`.
+
 #### A drop may wait
 
 A drop is ambient by the base rules, and `Drop::drop` is `#[ambient(_)]`, so
@@ -772,8 +786,6 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
 
 ## Open questions
 
-- What waiting on a future read or write answers. A future's writer may drop
-  without writing, so a read may end with no value.
 - What a held effect implies once an operation is declared `async fn op(…) -> T`.
   [Implied Resources](./spec-effects.md#implied-resources) reads the resources
   a signature mentions, and `T` no longer mentions the call in flight, so
