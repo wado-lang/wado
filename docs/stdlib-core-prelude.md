@@ -1315,6 +1315,10 @@ doubling past half the address space is what a large file cannot afford.
 
 `read_to_end`, as the byte buffer a byte stream carries.
 
+#### `pub fn read_to_end_bytes_sized(&self, expected: i32) -> ByteList`
+
+`read_to_end_sized`, as the byte buffer a byte stream carries.
+
 ### `pub resource StreamWritable<T>`
 
 Writable end of an async sequence (WASI Component Model stream).
