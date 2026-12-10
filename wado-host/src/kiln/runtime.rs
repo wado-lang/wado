@@ -41,6 +41,7 @@ use wado_compiler::{
 
 use crate::engine::fuel_engine;
 use crate::random;
+use crate::streams::read_capacity;
 use crate::sync::lock;
 
 wasmtime::component::bindgen!({
@@ -351,9 +352,7 @@ impl<D> StreamProducer<D> for RangeStream {
         _: bool,
     ) -> Poll<wasmtime::Result<StreamResult>> {
         let this = self.get_mut();
-        let Some(capacity) = dst.remaining(store.as_context_mut())? else {
-            unreachable!("only a guest reads a generator's input");
-        };
+        let capacity = read_capacity(&dst, store.as_context_mut())?;
         if capacity == 0 {
             return Poll::Ready(Ok(StreamResult::Completed));
         }

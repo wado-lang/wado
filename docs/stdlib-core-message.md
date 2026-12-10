@@ -86,6 +86,13 @@ Its length, in bytes.
 
 The `len` bytes from `offset`. Traps where they pass the end.
 
+#### `fn read_via_stream(&self, offset: u64, len: u64) -> Stream<u8>`
+
+`#[cm("core:message/types@0.1.0#[method]shared-bytes.read-via-stream")]` `#[cm_params("self", "offset", "len")]`
+
+The `len` bytes from `offset`, written to a stream, so a reader
+places them where it reads them to. Traps where they pass the end.
+
 #### `fn drop(self)`
 
 `#[cm("resource-drop")]`
@@ -103,6 +110,12 @@ them.
 
 Sends `message`, and answers what the receiver returns. Requests
 sent before an answer arrives may be answered in any order.
+
+#### `async fn close(this: Responder) -> AsyncCall<()>`
+
+`#[cm("core:message/types@0.1.0#[static]responder.close")]` `#[cm_params("this")]`
+
+Drops `this`, and returns once what answers it has ended.
 
 #### `fn drop(self)`
 
@@ -123,6 +136,11 @@ _Fields are private._
 
 Sends `request`, and answers what the receiver returns. As with
 [`Responder::request`], send to every responder before waiting on any.
+
+#### `pub fn close(self) with (Responder, Subtask)`
+
+Ends the receiver, and returns once it has ended, as
+[`Responder::close`] does.
 
 ### `pub affine struct Reply<Resp, E>`
 

@@ -1,5 +1,5 @@
 use { available_parallelism, spawn, spawn_typed, SpawnError, Worker } from "core:worker";
-use { Failure, Message, RequestError, SharedBytes, TypedResponder, decode, encode } from "core:message";
+use { Failure, Message, RequestError, Responder, SharedBytes, TypedResponder, decode, encode } from "core:message";
 use { Deserialize, DeserializeError, Deserializer, Serialize, SerializeError, Serializer } from "core:serde";
 use { InsecureSeed } from "wasi:random";
 
@@ -99,6 +99,25 @@ test "a worker answers each request, keeping what it holds between them" {
     assert decode::<[i32, i32]>(&first) matches { Ok([42, 1]) };
     let second = worker.request(encode(&5).unwrap()).wait().unwrap();
     assert decode::<[i32, i32]>(&second) matches { Ok([10, 2]) };
+}
+
+test "closing a worker returns once it has ended" {
+    let worker = spawn(doubled).unwrap();
+    let first = worker.request(encode(&21).unwrap()).wait().unwrap();
+    assert decode::<[i32, i32]>(&first) matches { Ok([42, 1]) };
+    Responder::close(worker).wait();
+}
+
+test "closing a worker that trapped returns" {
+    let worker = spawn(doubled).unwrap();
+    assert worker.request(encode(&-1).unwrap()).wait() matches { Err(_::Trapped(_)) };
+    Responder::close(worker).wait();
+}
+
+test "closing a typed worker returns once it has ended" {
+    let worker = spawn_typed(counted).unwrap();
+    assert worker.request(&1).wait() matches { Ok(_) };
+    worker.close();
 }
 
 test "a worker answers every request sent before it answered any" {
