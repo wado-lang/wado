@@ -19,6 +19,7 @@ use crate::tir::{
     LetStorage, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLocal, TirPattern,
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
+use crate::tir_place::{Step, root, step};
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -1028,25 +1029,19 @@ enum Root {
 /// Whether places `a` and `b` of one root are disjoint: some field steps
 /// apart where every step above it may agree.
 fn disjoint(a: &TirExpr, b: &TirExpr) -> bool {
-    /// The field taken at each step from the root, `None` at an element. A
-    /// dereference is no step: a field of a reference is the field of what it
-    /// refers to.
+    /// The field taken at each step from the [`root`], `None` at an element or
+    /// a payload. A reference step or a cast takes no part: a field of a
+    /// reference is the field of what it refers to.
     fn fields(expr: &TirExpr, out: &mut Vec<Option<u32>>) {
-        match &expr.kind {
-            TirExprKind::FieldAccess {
-                expr, field_index, ..
-            } => {
-                fields(expr, out);
+        let Some((step, base)) = step(expr) else {
+            return;
+        };
+        fields(base, out);
+        match (step, &expr.kind) {
+            (Step::Field, TirExprKind::FieldAccess { field_index, .. }) => {
                 out.push(Some(*field_index));
             }
-            TirExprKind::Index { expr, .. } => {
-                fields(expr, out);
-                out.push(None);
-            }
-            TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr,
-            } => fields(expr, out),
+            (Step::Index | Step::Payload, _) => out.push(None),
             _ => {}
         }
     }
@@ -1062,15 +1057,9 @@ fn disjoint(a: &TirExpr, b: &TirExpr) -> bool {
 /// The slot `expr` reads storage out of, where it names storage this body can
 /// spell again rather than a value a call produced.
 fn place_root(expr: &TirExpr) -> Option<Root> {
-    match &expr.kind {
-        TirExprKind::Local { index, .. } => Some(Root::Local(*index)),
-        TirExprKind::Capture { index, .. } => Some(Root::Capture(*index)),
-        TirExprKind::FieldAccess { expr, .. }
-        | TirExprKind::Index { expr, .. }
-        | TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr,
-        } => place_root(expr),
+    match root(expr).kind {
+        TirExprKind::Local { index, .. } => Some(Root::Local(index)),
+        TirExprKind::Capture { index, .. } => Some(Root::Capture(index)),
         _ => None,
     }
 }

@@ -12,6 +12,7 @@ use crate::tir::{
     TirExpr, TirExprKind, TirField, TirFunction, TirLiteralPattern, TirLocal, TirMatchArm,
     TirPattern, TirStmt, TirStmtKind, TirStructPatternField, TirUnaryOp, TypeId, struct_fields,
 };
+use crate::tir_place::step;
 use crate::tir_visitor::for_each_block_result;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -1716,7 +1717,7 @@ impl<'a> PatternLowerer<'a> {
                 });
                 writable
             }
-            _ => place::projection_base(expr).is_some_and(|inner| {
+            _ => step(expr).is_some_and(|(_, inner)| {
                 type_table.is_reference(inner.type_id) || self.place_is_writable(inner, type_table)
             }),
         }

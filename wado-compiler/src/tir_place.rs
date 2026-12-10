@@ -1,0 +1,232 @@
+//! A place taken apart: the steps from the expression toward its root, one at a
+//! time. A walk built on [`step`] asks its question by which roots and steps it
+//! accepts.
+
+use crate::compiler_item::{CompilerItem, CompilerItems};
+use crate::tir::{FunctionRef, TirExpr, TirExprKind, TirUnaryOp};
+
+/// One step from a place toward its root.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Step {
+    Field,
+    Payload,
+    Index,
+    Cast,
+    Ref,
+    MutRef,
+    Deref,
+}
+
+impl Step {
+    /// A step through a borrow or a dereference.
+    #[must_use]
+    pub fn is_reference(self) -> bool {
+        matches!(self, Step::Ref | Step::MutRef | Step::Deref)
+    }
+}
+
+/// The one list of the node kinds that are a step, for [`step`] and
+/// [`step_mut`] alike.
+macro_rules! step_of {
+    ($expr:ident $(, $mutability:tt)?) => {
+        match & $($mutability)? $expr.kind {
+            TirExprKind::FieldAccess { expr: base, .. } => Some((Step::Field, base)),
+            TirExprKind::VariantPayload { expr: base, .. } => Some((Step::Payload, base)),
+            TirExprKind::Index { expr: base, .. } => Some((Step::Index, base)),
+            TirExprKind::Cast { expr: base, .. } => Some((Step::Cast, base)),
+            TirExprKind::Unary { op, expr: base } => unary_step(*op).map(|step| (step, base)),
+            TirExprKind::IntLiteral { .. }
+            | TirExprKind::FloatLiteral { .. }
+            | TirExprKind::BoolLiteral(_)
+            | TirExprKind::CharLiteral(_)
+            | TirExprKind::StringLiteral(_)
+            | TirExprKind::BytesLiteral(_)
+            | TirExprKind::Null
+            | TirExprKind::Unit
+            | TirExprKind::Local { .. }
+            | TirExprKind::FuncRef { .. }
+            | TirExprKind::GlobalVarGet { .. }
+            | TirExprKind::GlobalVarSet { .. }
+            | TirExprKind::Binary { .. }
+            | TirExprKind::Assign { .. }
+            | TirExprKind::Move { .. }
+            | TirExprKind::Call { .. }
+            | TirExprKind::CmRawCall { .. }
+            | TirExprKind::Block(..)
+            | TirExprKind::If { .. }
+            | TirExprKind::Match { .. }
+            | TirExprKind::StructLiteral { .. }
+            | TirExprKind::TupleLiteral { .. }
+            | TirExprKind::ArrayLiteral { .. }
+            | TirExprKind::TupleSpread { .. }
+            | TirExprKind::TupleZip { .. }
+            | TirExprKind::TupleLen { .. }
+            | TirExprKind::TypePackExpansion { .. }
+            | TirExprKind::VariadicTupleComprehension { .. }
+            | TirExprKind::Capture { .. }
+            | TirExprKind::Closure { .. }
+            | TirExprKind::IndirectCall { .. }
+            | TirExprKind::VariantConstruct { .. }
+            | TirExprKind::EnumConstruct { .. }
+            | TirExprKind::LabeledBlock { .. }
+            | TirExprKind::VariantTag { .. }
+            | TirExprKind::VariantTest { .. }
+            | TirExprKind::ListViewOf { .. }
+            | TirExprKind::Widen { .. }
+            | TirExprKind::WithHandler { .. } => None,
+        }
+        .map(|(step, base)| (step, & $($mutability)? **base))
+    };
+}
+
+/// The step `expr` takes and the expression it takes it over, or `None` where
+/// `expr` is a root: a local, a capture, a global, or a value of its own.
+#[must_use]
+pub fn step(expr: &TirExpr) -> Option<(Step, &TirExpr)> {
+    step_of!(expr)
+}
+
+/// [`step`] over a mutable expression.
+pub fn step_mut(expr: &mut TirExpr) -> Option<(Step, &mut TirExpr)> {
+    step_of!(expr, mut)
+}
+
+fn unary_step(op: TirUnaryOp) -> Option<Step> {
+    match op {
+        TirUnaryOp::Ref => Some(Step::Ref),
+        TirUnaryOp::MutRef => Some(Step::MutRef),
+        TirUnaryOp::Deref => Some(Step::Deref),
+        TirUnaryOp::Neg | TirUnaryOp::Not | TirUnaryOp::BitNot => None,
+    }
+}
+
+/// [`step`] over the source's wider grammar, where `a[i]` reads as a call to
+/// the indexing accessor, an [`Step::Index`] over the container it takes first.
+#[must_use]
+fn source_step<'e>(expr: &'e TirExpr, items: &CompilerItems) -> Option<(Step, &'e TirExpr)> {
+    match &expr.kind {
+        TirExprKind::Call { func, args, .. } if is_index_accessor(func, items) => Some((
+            Step::Index,
+            &args
+                .first()
+                .expect("an index accessor takes its container first")
+                .expr,
+        )),
+        _ => step(expr),
+    }
+}
+
+/// `expr` followed toward its root through every step `passes` admits: the
+/// node a step it does not admit is taken at, or the root.
+#[must_use]
+pub fn base_through(expr: &TirExpr, passes: impl Fn(Step) -> bool) -> &TirExpr {
+    let mut at = expr;
+    while let Some((step, base)) = step(at) {
+        if !passes(step) {
+            break;
+        }
+        at = base;
+    }
+    at
+}
+
+/// What `expr` is rooted at, past every step.
+#[must_use]
+pub fn root(expr: &TirExpr) -> &TirExpr {
+    base_through(expr, |_| true)
+}
+
+/// [`root`] through the steps of [`source_step`].
+#[must_use]
+pub fn source_root<'e>(expr: &'e TirExpr, items: &CompilerItems) -> &'e TirExpr {
+    let mut at = expr;
+    while let Some((_, base)) = source_step(at, items) {
+        at = base;
+    }
+    at
+}
+
+/// The place `expr` borrows, where it is a `&` or a `&mut`.
+#[must_use]
+pub fn borrowed(expr: &TirExpr) -> Option<&TirExpr> {
+    match step(expr)? {
+        (Step::Ref | Step::MutRef, place) => Some(place),
+        _ => None,
+    }
+}
+
+/// The local `root` reads, where it is one.
+#[must_use]
+pub fn local_index(root: &TirExpr) -> Option<u32> {
+    match root.kind {
+        TirExprKind::Local { index, .. } => Some(index),
+        _ => None,
+    }
+}
+
+/// The local `expr` is rooted at, past every step.
+#[must_use]
+pub fn root_local(expr: &TirExpr) -> Option<u32> {
+    local_index(root(expr))
+}
+
+/// What `expr` is rooted at past its fields alone: the slot a move out of the
+/// field chain empties a part of. A deref, a subscript, a cast or a payload
+/// leaves the chain where it is taken.
+#[must_use]
+pub fn field_root(expr: &TirExpr) -> &TirExpr {
+    base_through(expr, |step| step == Step::Field)
+}
+
+/// The expression `place` is spelled from: past every step but a cast. A cast
+/// may make a value (`n as i64`), so the place starts at it; [`root`] reads
+/// past one, as a projection taken through it reaches the operand's object.
+pub fn spelled_base_mut(place: &mut TirExpr) -> &mut TirExpr {
+    base_through_mut(place, |step| step != Step::Cast)
+}
+
+/// [`base_through`] over a mutable expression.
+fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
+    if !step(expr).is_some_and(|(step, _)| passes(step)) {
+        return expr;
+    }
+    let Some((_, base)) = step_mut(expr) else {
+        unreachable!()
+    };
+    base_through_mut(base, passes)
+}
+
+/// Whether this callee is what `a[i]` dispatches to: the `Index*` trait method,
+/// or the `array_get_*` builtin under it. Both take the container as `args[0]`.
+#[must_use]
+pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
+    if let Some(intrinsic) = func.intrinsic() {
+        return matches!(
+            intrinsic,
+            "array_get_value" | "array_get_value_u8" | "array_get_ref" | "array_get_ref_mut"
+        );
+    }
+    let Some(method) = func.method_info.as_ref() else {
+        return false;
+    };
+    let Some(declared) = method.trait_decl() else {
+        return false;
+    };
+    // An impl may hold a method its trait does not declare, so the trait alone
+    // does not make a call `a[i]`.
+    let accessor = match items.trait_among(
+        declared,
+        &[
+            CompilerItem::IndexValue,
+            CompilerItem::IndexRef,
+            CompilerItem::IndexRefMut,
+        ],
+    ) {
+        Some(CompilerItem::IndexValue) => "index_value",
+        Some(CompilerItem::IndexRef) => "index_ref",
+        Some(CompilerItem::IndexRefMut) => "index_ref_mut",
+        Some(other) => unreachable!("`trait_among` answered `{other}`, not one it was given"),
+        None => return false,
+    };
+    method.declared_method_name() == accessor
+}
