@@ -464,6 +464,12 @@ and an asynchronous form, each is an operation of its own, the second ending
 operations apart on one resource, and is the layer's only addition to the
 language's surface: no namespace and no free function.
 
+Only the ends' `read` and `write` meet a library operation of the same name.
+The prefix goes on every operation of the layer all the same, `WaitableSet` and
+`Subtask` included, so the name says the operation traps where the Component
+Model does. Prefixing only where names meet was the alternative, and makes the
+rule depend on what the library layer happens to declare.
+
 The operations today's resources declare that are no built-in, `stream-lift`,
 `future-lift`, `future-begin-read` and `stream-write-raw-all`, leave this
 layer.
