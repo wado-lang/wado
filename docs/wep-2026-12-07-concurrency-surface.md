@@ -751,7 +751,8 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
    An `export async fn` is then started as any other function, and `async fn`
    no longer means two things: until then it marks an operation that can be
    started, and an export lifted asynchronously. It waits on the open questions
-   about threads below.
+   about threads below, and starts with a value in flight kept to its `with`
+   block ([Known gaps](#known-gaps)).
 
 ## Known gaps
 
@@ -759,6 +760,15 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
   promise joins no waitable set, and a Component Model waitable joins no
   JavaScript combinator, so a program waiting on both waits on one kind, then
   the other.
+- A value in flight does not leave the `with` block it was started under: a
+  call, a copy, and in step 5 a function started on a thread, are each
+  finished inside that block. Effect handlers are installed in Wasm globals
+  ([Effect Handler](./wep-2026-04-11-effect-handler.md)), which every thread of
+  an instance shares, and a value finished past its block would run under
+  handlers other than those it was started under. A program cannot start work
+  under one block and hand it out to finish elsewhere, as a function that sets
+  up a mock and returns the request it started would. This is a gap, not a
+  rule of the language.
 
 ## Open questions
 
@@ -773,12 +783,6 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
   is no operation in flight of its own.
 - How the compiler tells a promise-backed operation from a Component Model one,
   and what a promise-backed call a handler settled hands to `Promise.*`.
-- Whether a function started on a thread may outlive the `with` block that
-  started it. Effect handlers are installed in Wasm globals
-  ([Effect Handler](./wep-2026-04-11-effect-handler.md)), which every thread of
-  an instance shares, so a thread switch would otherwise show one thread
-  another's handlers. If the value may leave the block, the handlers it was
-  started under outlive their `do` body.
 - Which resource `thread.new-indirect` and the other `thread.*` built-ins are
   operations of, now that every handle reaches the host through one.
 - Which hosts run the `thread.*` built-ins. A program that starts a function on
