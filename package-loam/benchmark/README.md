@@ -217,16 +217,8 @@ the first 8 that `example/gpt-oss-20b/generate.json` records.
 | llama.cpp Vulkan, 24 layers on the CPU | 22.43 tokens/s | 1426.408 ms | 2.01x   |
 | **Loam** `WebGpuBackend`               | 44.99 tokens/s |  711.242 ms | 1.00x   |
 
-<<<<<<< HEAD
+<!-- END GENERATED -->
+
 These figures are the best of three runs of `mise run gpt-oss-20b`:
 llama.cpp's measured on 2026-12-08, and Loam's with the dev builds of `wado`
 and `wado-run-webgpu` it uses, of Wado 2026-12-10.
-||||||| 955897303a0
-These figures are the best of three runs of `mise run gpt-oss-20b`, with the
-dev builds of `wado` and `wado-run-webgpu` it uses, of Wado 2026-12-08.
-=======
-<!-- END GENERATED -->
-
-These figures are the best of three runs of `mise run gpt-oss-20b`, with the
-dev builds of `wado` and `wado-run-webgpu` it uses, of Wado 2026-12-08.
->>>>>>> origin/main
