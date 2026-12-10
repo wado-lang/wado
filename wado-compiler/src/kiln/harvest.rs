@@ -11,7 +11,7 @@ use crate::kiln::inline::{
     disagreement, primary_from,
 };
 use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
-use crate::loader::{resolve_relative_file, wasm_asset_kind_from_attrs};
+use crate::loader::{refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs};
 use crate::module_path::{
     canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
 };
@@ -261,15 +261,24 @@ impl Harvest {
 /// package the loader places it in. The caller supplies the entry's tree
 /// because the loader does not read the entry through a host either.
 ///
+/// A `with { generator }` import is followed into the module `redirects`
+/// says an earlier run generated for it, as the loader follows it; one with no
+/// redirect yet is not walked.
+///
 /// A module that fails to load, or whose parse recovered from an error, is
 /// skipped: a mid-edit source must not trigger codegen side effects. So is a
 /// key in `settled`, which an earlier walk from the same root harvested along
 /// with everything it imports.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument is an independent input of the walk"
+)]
 pub async fn harvest_module_graph<L>(
     entry_key: &str,
     entry_identity: &str,
     entry_ast: Module,
     settled: &IndexSet<String>,
+    redirects: &InvocationIndex,
     dependencies: &DependencyIndex,
     host: &impl PackageHost,
     load: L,
@@ -299,68 +308,65 @@ where
     // The first pin any import of a remote module wrote, the one the loader
     // asks the host for it with.
     let mut pins = IndexMap::<String, Integrity>::default();
+    // Each generated file a generated module imports by a path, rather than
+    // reaches through its clause.
+    let mut imported_by_output = IndexSet::<String>::default();
     let mut queue: VecDeque<(String, ModuleSource, Option<Module>)> =
         VecDeque::from([(entry_key.to_string(), entry.clone(), Some(entry_ast))]);
-    // Each source package the build depends on, at any depth, and each file one
-    // exports, is in the graph whether hand-written code imports it or only
-    // generated code does, which no walk reads. They are walked once what the
-    // entry imports is, and a module first reached from them gives only the
-    // remote files it reads: a clause in it is the build's only once an
-    // import reaches it. Placing a module in a package no manifest declares
-    // brings that package's dependencies in, so seeding repeats until it
-    // finds none new.
-    let mut seeded = IndexSet::<String>::default();
-    let mut seeding = false;
-    let mut seeded_only = IndexSet::<String>::default();
     let mut unpinned = VecDeque::new();
-    loop {
-        let Some((key, source, ast)) = next_in_pin_order(
-            &mut queue,
-            &mut unpinned,
-            |(_, s, _)| matches!(s, ModuleSource::Remote { url, .. } if !pins.contains_key(url.as_str())),
-        ) else {
-            let seeds = unseeded(&mut interner, &mut seeded);
-            if seeds.is_empty() {
-                break;
-            }
-            seeding = true;
-            for child in seeds {
-                let child_key = key_of(entry_key, decl_file_of(&child));
-                queue.push_back((child_key, child, None));
-            }
-            continue;
-        };
-        if modules.contains_key(&key) || settled.contains(&key) || seeded_only.contains(&key) {
+    while let Some((key, source, ast)) = next_in_pin_order(
+        &mut queue,
+        &mut unpinned,
+        |(_, s, _)| matches!(s, ModuleSource::Remote { url, .. } if !pins.contains_key(url.as_str())),
+    ) {
+        if modules.contains_key(&key) || settled.contains(&key) {
             continue;
         }
         let ast = if let Some(ast) = ast {
             ast
         } else {
-            let identity = decl_file_of(&source);
-            let pin = pins.get(identity).copied();
-            let text = match load(identity, pin).await {
+            let identity = read_path(&source);
+            let pin = pins.get(identity.as_str()).copied();
+            let text = match load(&identity, pin).await {
                 Ok(text) => text,
                 Err(Unloaded::Reported) => continue,
                 Err(Unloaded::Unread(reason)) => {
-                    if !seeding {
-                        unread.push(reason);
-                    }
+                    unread.push(reason);
                     continue;
                 }
             };
             let Ok(parsed) = parse(&text).into_fail_fast() else {
-                if !seeding {
-                    unread.push(format!("'{identity}' does not parse"));
-                }
+                unread.push(format!("'{identity}' does not parse"));
                 continue;
             };
             parsed.ast
         };
+        // Running a clause in, or reached through, a module the loader refuses
+        // would fail before that refusal is reported.
+        if matches!(source, ModuleSource::Redirected { .. })
+            && refuses_generated(&ast, imported_by_output.contains(&key))
+        {
+            continue;
+        }
 
+        for use_decl in generated_imports(&ast) {
+            let Some(uri) = redirects.redirect(decl_file_of(&source), &use_decl.source) else {
+                continue;
+            };
+            let child = interner.redirected(uri, &source);
+            let child_key = key_of(entry_key, &read_path(&child));
+            reach(
+                &child,
+                &child_key,
+                &interner,
+                &mut packages,
+                &mut identities,
+            );
+            queue.push_back((child_key, child, None));
+        }
         let site = PackageUseSite::of(&source, &interner);
         for use_decl in wado_source_imports(&ast) {
-            if !seeding
-                && let Some(site) = &site
+            if let Some(site) = &site
                 && may_name_inline_source(use_decl)
             {
                 package_uses.push(PackageUse {
@@ -402,6 +408,14 @@ where
                     let child_key = key_of(entry_key, path);
                     (child, child_key)
                 }
+                // Another file of a generated module's output.
+                ModuleSource::Redirected { .. } => {
+                    let child_key = key_of(entry_key, &read_path(&child));
+                    if ast.generated_meta("by").is_some() {
+                        imported_by_output.insert(child_key.clone());
+                    }
+                    (child, child_key)
+                }
                 // A dependency of a package a path reached first.
                 ModuleSource::Local { ref path, .. } if interner.is_placed(path) => {
                     let child_key = key_of(entry_key, path);
@@ -422,11 +436,6 @@ where
         }
         for (url, read) in remote_files_of(&source, &ast) {
             match read {
-                // A module only a seed reaches is not the loader's, so its pin
-                // stands for no other `use`.
-                RemoteRead::Asset(pin) if seeding => {
-                    remote_files.insert((url, pin));
-                }
                 RemoteRead::Asset(pin) => {
                     let shared = asset_pins.entry(url).or_insert(pin);
                     if shared.is_none() {
@@ -438,12 +447,8 @@ where
                 }
             }
         }
-        if seeding {
-            seeded_only.insert(key);
-        } else {
-            sources.insert(key.clone(), source);
-            modules.insert(key, ast);
-        }
+        sources.insert(key.clone(), source);
+        modules.insert(key, ast);
     }
 
     remote_files.extend(asset_pins);
@@ -459,37 +464,6 @@ where
     }
 }
 
-/// The entry module and the exported files of each source package `interner`
-/// knows of that `seeded` does not hold yet, which it then does.
-fn unseeded(
-    interner: &mut ModuleSourceInterner,
-    seeded: &mut IndexSet<String>,
-) -> Vec<ModuleSource> {
-    let dependencies = interner.dependencies();
-    let fresh: Vec<(String, Vec<String>)> = dependencies
-        .resolved
-        .values()
-        .chain(dependencies.packages.keys())
-        .filter(|lib| seeded.insert((*lib).clone()))
-        .map(|lib| {
-            let exports = dependencies
-                .packages
-                .get(lib)
-                .map(|own| own.exports.values().cloned().collect())
-                .unwrap_or_default();
-            (lib.clone(), exports)
-        })
-        .collect();
-    let mut seeds = Vec::new();
-    for (lib, exports) in fresh {
-        seeds.push(interner.dependency(&lib));
-        for path in exports {
-            seeds.push(interner.dependency_module(&lib, &path));
-        }
-    }
-    seeds
-}
-
 /// Record `child`, keyed `child_key`, as reached: under the identity the loader
 /// gives it, and in the package a relative path into another package's tree
 /// places it.
@@ -500,7 +474,9 @@ fn reach(
     packages: &mut IndexMap<String, Option<String>>,
     identities: &mut IndexMap<String, String>,
 ) {
-    if !child.is_entry_package() {
+    // A generated module is the consumer's: its output lies in the consumer's
+    // tree, and its clauses name generators the consumer declares.
+    if !child.is_entry_package() && !matches!(child, ModuleSource::Redirected { .. }) {
         let manifest = interner.dependency_manifest(child);
         packages.insert(child_key.to_string(), manifest.map(|m| m.path.clone()));
     }
@@ -570,6 +546,36 @@ fn wado_source_imports(module: &Module) -> impl Iterator<Item = &UseDecl> {
             .as_ref()
             .is_none_or(ImportAttributes::reads_as_source);
         is_source.then_some(use_decl)
+    })
+}
+
+/// What `load` reads `source` under: its loader identity, but for a generated
+/// module, named by its redirect's URI, the file that URI names.
+fn read_path(source: &ModuleSource) -> String {
+    match source {
+        ModuleSource::Redirected { .. } => source.file().expect("a redirect names a file"),
+        ModuleSource::Core { .. }
+        | ModuleSource::Binding { .. }
+        | ModuleSource::Local { .. }
+        | ModuleSource::Dependency { .. }
+        | ModuleSource::Remote { .. }
+        | ModuleSource::EntryPoint { .. }
+        | ModuleSource::Wasm { .. }
+        | ModuleSource::Effect(_) => decl_file_of(source).to_string(),
+    }
+}
+
+/// The imports of `module` that name a generator.
+fn generated_imports(module: &Module) -> impl Iterator<Item = &UseDecl> {
+    module.items.iter().filter_map(|item| {
+        let Item::Use(use_decl) = item else {
+            return None;
+        };
+        use_decl
+            .attributes
+            .as_ref()
+            .is_some_and(ImportAttributes::is_generated)
+            .then_some(use_decl)
     })
 }
 
@@ -671,6 +677,7 @@ mod tests {
             entry_identity,
             entry_ast,
             settled,
+            &InvocationIndex::default(),
             &dependencies,
             &no_packages(),
             load,
@@ -743,6 +750,80 @@ mod tests {
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
             ["src/main.wado", "src/helpers.g4"],
+        );
+    }
+
+    /// The walk from `src/main.wado`, whose `./Calc.g4` clause a generator
+    /// answered with `/out/calc.wado`.
+    fn walk_from_calc(sources: &'static [(&'static str, &'static str)]) -> Harvest {
+        let mut redirects = InvocationIndex::default();
+        redirects.insert("src/main.wado", "./Calc.g4", "kiln:/out/calc.wado");
+        block_on(harvest_module_graph(
+            "src/main.wado",
+            "src/main.wado",
+            ast_of("use calc from \"./Calc.g4\" with { generator: { module: \"lib:gale\" } };\n"),
+            &IndexSet::default(),
+            &redirects,
+            &DependencyIndex::default(),
+            &no_packages(),
+            exact(sources),
+        ))
+    }
+
+    #[test]
+    fn walks_into_what_a_generator_wrote_and_what_that_imports() {
+        let harvest = walk_from_calc(&[
+            (
+                "/out/calc.wado",
+                "#![generated(by = \"lib:gale\")]\n\
+                 use { t } from \"./tokens.wado\";\n\
+                 use { w } from \"./w.idl\" with { generator: { module: \"lib:inner\" } };\n",
+            ),
+            (
+                "/out/tokens.wado",
+                "#![generated(by = \"lib:gale\")]\npub fn t() {}\n",
+            ),
+        ]);
+
+        assert!(harvest.unread.is_empty(), "{:?}", harvest.unread);
+        // The second clause has no redirect yet, so nothing it names is read.
+        assert_eq!(
+            harvest.modules.keys().collect::<Vec<_>>(),
+            ["src/main.wado", "/out/calc.wado", "/out/tokens.wado"],
+        );
+    }
+
+    #[test]
+    fn harvests_nothing_from_a_file_generated_code_may_not_import() {
+        let harvest = walk_from_calc(&[
+            (
+                "/out/calc.wado",
+                "#![generated(by = \"lib:gale\")]\nuse { t } from \"../src/other.wado\";\n",
+            ),
+            (
+                "/src/other.wado",
+                "use { w } from \"./w.idl\" with { generator: { module: \"lib:inner\" } };\n",
+            ),
+        ]);
+
+        // The loader refuses `other.wado` for lacking the output's header.
+        assert_eq!(
+            harvest.modules.keys().collect::<Vec<_>>(),
+            ["src/main.wado", "/out/calc.wado"],
+        );
+    }
+
+    #[test]
+    fn walks_an_entry_whose_header_names_no_generator() {
+        let harvest = walk_from_calc(&[(
+            "/out/calc.wado",
+            "#![generated]\n\
+             use { w } from \"./w.idl\" with { generator: { module: \"lib:inner\" } };\n",
+        )]);
+
+        assert_eq!(
+            harvest.modules.keys().collect::<Vec<_>>(),
+            ["src/main.wado", "/out/calc.wado"],
         );
     }
 
@@ -884,6 +965,7 @@ mod tests {
                  use { q } from \"lib:absent\";\n",
             ),
             &IndexSet::default(),
+            &InvocationIndex::default(),
             &dependencies,
             &no_packages(),
             exact(sources),

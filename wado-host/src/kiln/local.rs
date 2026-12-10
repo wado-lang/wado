@@ -10,15 +10,15 @@ use indexmap::IndexMap;
 use wado_compiler::hashmap::IndexSet;
 use wado_compiler::kiln::inline::default_output_dir;
 use wado_compiler::kiln::{
-    GeneratorModule, Invocation, InvocationIndex, InvocationPath, generator_identity,
-    remap_decl_files,
+    DEFAULT_GENERATION_ROUNDS, GeneratorModule, Invocation, InvocationIndex, InvocationPath,
+    generator_identity, primary_from, remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, Severity};
 
 use super::driver::{
-    GeneratorProvider, Harvested, PipelineError, ProviderError, ResolvedGenerator,
-    emit_counting_errors, generator_compile_options, generator_cycle, harvest_invocations,
-    merge_across_packages, run_pipeline,
+    GeneratorProvider, Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites,
+    ResolvedGenerator, emit_counting_errors, generator_compile_options, generator_cycle,
+    harvest_invocations, merge_across_packages, run_generators, unrun,
 };
 use crate::sync::lock;
 use crate::{HostStubs, StubHost};
@@ -70,35 +70,67 @@ struct Entry<'a> {
 
 /// `chain` holds the generators being compiled around this run, outermost
 /// first, by their paths from `root`.
+///
+/// Each round walks what the last one wrote and runs the clauses it reached
+/// that no round has, until a walk reaches none.
 async fn run(
     root: &Path,
     entry: &Entry<'_>,
     host: &StubHost,
     chain: &[String],
 ) -> Result<InvocationIndex, PipelineError> {
-    let Harvested {
-        mut invocations,
-        identities,
-        diagnostics,
-        ..
-    } = harvest_invocations(
-        entry.file,
-        entry.source,
-        entry.identity,
-        entry.key,
-        root,
-        &mut IndexSet::default(),
-        &host.dependency_index(),
-        host,
-    )
-    .await;
-    let clause_errors = emit_counting_errors(host, diagnostics);
-    if clause_errors > 0 {
-        return Err(PipelineError::InlineClause(clause_errors));
+    let mut outcome = PipelineOutcome::default();
+    let mut ran = RanSites::default();
+    let mut rounds = 0;
+    loop {
+        let index = &outcome.invocations;
+        let Harvested {
+            invocations,
+            identities,
+            diagnostics,
+            ..
+        } = harvest_invocations(
+            entry.file,
+            entry.source,
+            entry.identity,
+            entry.key,
+            root,
+            &mut IndexSet::default(),
+            index,
+            &host.dependency_index(),
+            host,
+        )
+        .await;
+        let clause_errors = emit_counting_errors(host, diagnostics);
+        if clause_errors > 0 {
+            return Err(PipelineError::InlineClause(clause_errors));
+        }
+        let pending = unrun(invocations, &identities, &mut ran);
+        if pending.is_empty() {
+            outcome.reconcile(root)?;
+            return Ok(outcome.invocations);
+        }
+        if rounds == DEFAULT_GENERATION_ROUNDS {
+            return Err(PipelineError::Unsettled {
+                limit: rounds,
+                pending: pending.iter().map(primary_from).collect(),
+            });
+        }
+        rounds += 1;
+        outcome.absorb(run_round(root, pending, &identities, host, chain).await?);
     }
-    if invocations.is_empty() {
-        return Ok(InvocationIndex::default());
-    }
+}
+
+/// Run `invocations`, answering the redirects they write under the loader
+/// identities `identities` gives their modules. What they leave stale is the
+/// caller's to reconcile once every round has run.
+async fn run_round(
+    root: &Path,
+    mut invocations: Vec<Invocation>,
+    identities: &wado_compiler::hashmap::IndexMap<String, String>,
+    host: &StubHost,
+    chain: &[String],
+) -> Result<PipelineOutcome, PipelineError> {
     let shared_dirs = emit_counting_errors(host, refuse_own_output_dirs(&invocations));
     if shared_dirs > 0 {
         return Err(PipelineError::InlineClause(shared_dirs));
@@ -122,14 +154,13 @@ async fn run(
         }
     }
 
-    let mut index = run_pipeline(root, host, &provider, invocations, true)
-        .await?
-        .invocations;
-    let conflicts = emit_counting_errors(host, remap_decl_files(&mut index, &identities));
+    let mut outcome = run_generators(root, host, &provider, invocations, true).await?;
+    let conflicts =
+        emit_counting_errors(host, remap_decl_files(&mut outcome.invocations, identities));
     if conflicts > 0 {
         return Err(PipelineError::RedirectConflict(conflicts));
     }
-    Ok(index)
+    Ok(outcome)
 }
 
 fn emit_pipeline_error(host: &StubHost, error: PipelineError) {

@@ -44,10 +44,11 @@ use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
 use crate::run_cache::RunCache;
 use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
 use crate::wit::default_interface_name;
+use wado_compiler::kiln::primary_from;
 use wado_compiler::world_registry::WorldSurface;
 use wado_host::kiln::driver::{
-    Harvested, PipelineError, PipelineOutcome, ProviderError, emit_counting_errors,
-    harvest_invocations, merge_across_packages, run_pipeline,
+    Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites, emit_counting_errors,
+    harvest_invocations, merge_across_packages, run_generators, unrun,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -224,6 +225,7 @@ impl Opt {
         CompileKnobOpt::LogLevel,
         CompileKnobOpt::NoValidate,
         CompileKnobOpt::NoCache,
+        CompileKnobOpt::MaxGeneratorRounds,
         CompileKnobOpt::Allocator,
         CompileKnobOpt::Feature,
         CompileKnobOpt::NoLint,
@@ -402,8 +404,7 @@ pub async fn try_compile_with_run_cache(
     })?;
 
     let base_path = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    let base_host =
-        FilesystemCompilerHost::with_log_level(base_path.clone(), flags.knobs.log_level);
+    let base_host = flags.knobs.host(base_path.clone());
     let base_host = match run_cache {
         Some(cache) => base_host.with_shared_run_cache(cache),
         None => base_host,
@@ -1007,6 +1008,8 @@ pub(crate) struct KilnSetup {
 pub(crate) struct KilnRun {
     pub project: Option<manifest::ProjectManifest>,
     pub no_cache: bool,
+    /// How many rounds of generation each pipeline of the run may take.
+    pub generator_rounds: u32,
     /// The generators being compiled, outermost first. A generator whose source
     /// reaches itself has no order to run in, so finding it here is the cycle.
     pub active: Arc<Mutex<Vec<String>>>,
@@ -1042,6 +1045,7 @@ impl KilnRun {
             output_root: None,
             project,
             no_cache,
+            generator_rounds: host.generator_rounds(),
             active: Arc::new(Mutex::new(Vec::new())),
             lock,
             tier,
@@ -1054,15 +1058,17 @@ impl KilnRun {
 pub(crate) type Settled = wado_compiler::hashmap::IndexSet<String>;
 
 /// Walk from `entry_file` past the modules in `settled`, which then holds
-/// those the walk reached, acquiring what each package and inline source it
-/// reaches depends on. Acquiring may reach modules the walk could not, so it
-/// walks again until it reaches nothing new.
+/// those the walk reached, and into the outputs `redirects` names, acquiring
+/// what each package and inline source it reaches depends on. Acquiring may
+/// reach modules the walk could not, so it walks again until it reaches
+/// nothing new.
 pub(crate) async fn walk_acquiring(
     entry_file: &Path,
     entry_identity: Option<&str>,
     manifest_root: &Path,
     host: &FilesystemCompilerHost,
     settled: &mut Settled,
+    redirects: &wado_compiler::kiln::InvocationIndex,
 ) -> Result<Harvested, PipelineError> {
     let unwalked = settled.clone();
     loop {
@@ -1071,8 +1077,8 @@ pub(crate) async fn walk_acquiring(
             entry_identity,
             manifest_root,
             host,
-            &host.dependency_index(),
             settled,
+            redirects,
         )
         .await;
         let undeclared = acquire_undeclared_packages(host)
@@ -1090,22 +1096,27 @@ pub(crate) async fn walk_acquiring(
 }
 
 /// Collect the inline `with { generator: { ... } }` clauses `entry_file`
-/// declares and assemble everything the Kiln pipeline needs from them, past
-/// the modules in `settled`, which then holds those the walk reached.
-/// `Ok(None)` when the entry declares no generators.
+/// declares, and those of the outputs `redirects` names, and assemble
+/// everything the Kiln pipeline needs to run the ones declared at a site `ran`
+/// does not hold, past the modules in `settled`, which then holds those the
+/// walk reached. `ran` gains the sites run. `Ok(None)` when no clause is left
+/// to run.
 ///
-/// Shared by [`maybe_run_pipeline`], `wado check` and [`run_nested_pipeline`],
-/// so every tier resolves generators through one identical setup.
-pub(crate) async fn prepare_kiln(
+/// Shared by every round of [`generate`], so every tier resolves generators
+/// through one identical setup.
+async fn prepare_kiln(
     entry_file: &Path,
     entry_identity: Option<&str>,
     host: &FilesystemCompilerHost,
     run: &KilnRun,
     settled: &mut Settled,
+    redirects: &wado_compiler::kiln::InvocationIndex,
+    ran: &mut RanSites,
 ) -> Result<Option<KilnSetup>, PipelineError> {
     let KilnRun {
         project,
         no_cache,
+        generator_rounds: _,
         active,
         output_root,
         lock,
@@ -1131,7 +1142,15 @@ pub(crate) async fn prepare_kiln(
         packages,
         diagnostics: inline_diagnostics,
         ..
-    } = walk_acquiring(entry_file, entry_identity, &manifest_root, host, settled).await?;
+    } = walk_acquiring(
+        entry_file,
+        entry_identity,
+        &manifest_root,
+        host,
+        settled,
+        redirects,
+    )
+    .await?;
 
     // Fail on a malformed clause here, with its own diagnostics, so the clear
     // error is not buried under the downstream failure of the unredirected
@@ -1141,6 +1160,7 @@ pub(crate) async fn prepare_kiln(
         return Err(PipelineError::InlineClause(inline_errors));
     }
 
+    let invocations = unrun(invocations, &identities, ran);
     if invocations.is_empty() {
         return Ok(None);
     }
@@ -1266,9 +1286,10 @@ pub(crate) async fn prepare_kiln(
 }
 
 impl KilnSetup {
-    /// Run the harvested invocations, writing what they produce.
+    /// Run the harvested invocations, writing what they produce. What they
+    /// leave stale is the caller's to reconcile once every round has run.
     pub(crate) async fn run(&mut self) -> Result<PipelineOutcome, PipelineError> {
-        run_pipeline(
+        run_generators(
             &self.manifest_root,
             &self.host,
             &self.provider,
@@ -1330,16 +1351,58 @@ pub(crate) async fn maybe_run_pipeline_for(
     settled: &mut Settled,
 ) -> Result<PipelineOutcome, PipelineError> {
     let run = KilnRun::entry(project, no_cache, host);
-    let outcome = match prepare_kiln(entry_file, entry_identity, host, &run, settled).await? {
-        Some(mut kiln) => {
-            let mut outcome = kiln.run().await?;
-            kiln.remap_conflicts(&mut outcome.invocations, host)?;
-            outcome
-        }
-        None => PipelineOutcome::default(),
-    };
+    let outcome = generate(entry_file, entry_identity, host, &run, settled).await?;
     host.settle_pins();
     Ok(outcome)
+}
+
+/// Run the generators `entry_file` reaches, round after round: each walks what
+/// the rounds before it wrote and runs the clauses none of them ran, until a
+/// walk finds none. `settled` ends holding the modules the last walk reached.
+async fn generate(
+    entry_file: &Path,
+    entry_identity: Option<&str>,
+    host: &FilesystemCompilerHost,
+    run: &KilnRun,
+    settled: &mut Settled,
+) -> Result<PipelineOutcome, PipelineError> {
+    let unwalked = settled.clone();
+    let mut outcome = PipelineOutcome::default();
+    let mut ran = RanSites::default();
+    // Every round writes under the one root its run anchors.
+    let mut root: Option<PathBuf> = None;
+    let mut rounds = 0;
+    loop {
+        settled.clone_from(&unwalked);
+        let redirects = &outcome.invocations;
+        let Some(mut kiln) = prepare_kiln(
+            entry_file,
+            entry_identity,
+            host,
+            run,
+            settled,
+            redirects,
+            &mut ran,
+        )
+        .await?
+        else {
+            if let Some(root) = root {
+                outcome.reconcile(&root)?;
+            }
+            return Ok(outcome);
+        };
+        root = Some(kiln.manifest_root.clone());
+        if rounds == run.generator_rounds {
+            return Err(PipelineError::Unsettled {
+                limit: rounds,
+                pending: kiln.invocations.iter().map(primary_from).collect(),
+            });
+        }
+        rounds += 1;
+        let mut round = kiln.run().await?;
+        kiln.remap_conflicts(&mut round.invocations, host)?;
+        outcome.absorb(round);
+    }
 }
 
 /// `base_host` with what a build of `path` loads through: the dependencies of
@@ -1402,7 +1465,7 @@ pub(crate) async fn load_source(
     let (host, invocations) = Box::pin(build_load(
         path,
         project,
-        FilesystemCompilerHost::with_log_level(base_path, knobs.log_level),
+        knobs.host(base_path),
         knobs.no_cache,
         subcommand,
         settled,
@@ -1441,13 +1504,8 @@ pub(crate) async fn run_nested_pipeline(
     };
     // Its own root, so nothing the outer walk settled.
     let settled = &mut Settled::default();
-    let Some(mut kiln) = prepare_kiln(entry_file, Some(entry_identity), host, run, settled).await?
-    else {
-        return Ok(wado_compiler::kiln::InvocationIndex::default());
-    };
-    let mut invocations = kiln.run().await?.invocations;
-    kiln.remap_conflicts(&mut invocations, host)?;
-    Ok(invocations)
+    let outcome = generate(entry_file, Some(entry_identity), host, run, settled).await?;
+    Ok(outcome.invocations)
 }
 
 /// Rewrite an invocation whose `module` is a `[build-dependencies]` specifier
@@ -1622,8 +1680,8 @@ async fn collect_inline_invocations_for_entry_with_identities(
     entry_identity: Option<&str>,
     manifest_root: &Path,
     host: &FilesystemCompilerHost,
-    dependencies: &wado_compiler::DependencyIndex,
     settled: &mut Settled,
+    redirects: &wado_compiler::kiln::InvocationIndex,
 ) -> Harvested {
     // The identity must be byte-identical to the name the compile that follows
     // gives its entry, since that is what the loader interns the redirect under.
@@ -1645,7 +1703,8 @@ async fn collect_inline_invocations_for_entry_with_identities(
         &entry_key,
         manifest_root,
         settled,
-        dependencies,
+        redirects,
+        &host.dependency_index(),
         host,
     )
     .await
@@ -2038,8 +2097,8 @@ mod kiln_dir_module_tests {
                 None,
                 root,
                 &host,
-                &host.dependency_index(),
                 &mut Settled::default(),
+                &wado_compiler::kiln::InvocationIndex::default(),
             ));
         (
             harvested.invocations,

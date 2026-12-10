@@ -556,6 +556,7 @@ pub enum CompileKnobOpt {
     Allocator,
     Feature,
     NoCache,
+    MaxGeneratorRounds,
     NoValidate,
     NoLint,
     Lint,
@@ -657,6 +658,12 @@ impl CompileKnobOpt {
                 short: None,
                 value: None,
                 desc: "Bypass all build caches: re-run Kiln generators on every invocation,\nrecompile generator wasm components from source, re-evaluate\nevery `core:eval` program, and rerun every test file that passed before.\nThe cache refreshes automatically, so this is normally unnecessary —\nit exists for benchmarking and cache-bug debugging.",
+            },
+            Self::MaxGeneratorRounds => OptSpec {
+                long: Some("max-generator-rounds"),
+                short: None,
+                value: Some("<n>"),
+                desc: "How many rounds of Kiln generation a build may run: each round runs\nthe clauses the last one's output reached (default: 8)",
             },
             Self::NoValidate => OptSpec {
                 long: Some("no-validate"),

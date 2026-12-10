@@ -40,6 +40,7 @@ impl Opt {
     const KNOBS: &[CompileKnobOpt] = &[
         CompileKnobOpt::LogLevel,
         CompileKnobOpt::NoCache,
+        CompileKnobOpt::MaxGeneratorRounds,
         CompileKnobOpt::Feature,
         CompileKnobOpt::Allocator,
     ];

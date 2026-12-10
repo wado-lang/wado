@@ -53,6 +53,34 @@ fn injected_index_redirects_without_consume_only() {
 }
 
 #[test]
+fn an_injected_index_leaves_no_clause_stale() {
+    futures::executor::block_on(async {
+        // A clause the injected index answers, in a package with no
+        // generator metadata on disk.
+        let host = in_memory_host(&[
+            ("/gen/out.wado", GENERATED),
+            (
+                "/wado.toml",
+                "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n",
+            ),
+        ]);
+        let src = "use { parse } from \"./schema.g4\" with { generator: { module: \"./gen.wado\" } };\n\
+                   fn run() { let _ = parse(); }\n";
+        let mut index = InvocationIndex::new();
+        index.insert("/entry.wado", "./schema.g4", "kiln:/gen/out.wado");
+
+        let mut engine = Engine::new();
+        engine.open_document_with_invocations(ENTRY_URI, src.to_string(), index);
+
+        let diags = engine.diagnostics(ENTRY_URI, &host).await;
+        assert!(
+            !diags.iter().any(|d| d.code == "KILN_STALE_CACHE"),
+            "an injected index must bypass consume-only discovery, got {diags:#?}",
+        );
+    });
+}
+
+#[test]
 fn without_injection_the_bare_schema_import_fails() {
     futures::executor::block_on(async {
         // Same entry, no injected index and no inline `with` clause → no
