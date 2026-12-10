@@ -13,6 +13,6 @@ t : 'kw' { p.emit("KW") }
   | X    { p.emit("X") }
   ;
 
-K  : 'kw' { lx.count += 1; if lx.count % 2 == 0 { lx.set_type(TK_X) } } ;
+K  : 'kw' { lx.count += 1; if lx.count % 2 == 0 { lx.set_type(TokenKind::X) } } ;
 X  : 'x' ;
 WS : ' ' -> skip ;

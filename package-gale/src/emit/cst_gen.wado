@@ -12,16 +12,18 @@ use { LexerTokenTable } from "../gir/lexer_gir.wado";
 use { Rule, RuleHeader, rule_header } from "../gir/gir.wado";
 use { CodeWriter, EnumSpec, FnSpec, GlobalSpec, ImplSpec, Vis } from "wado-lang:wadopoet";
 use { formatter, reader } from "./gen_util.wado";
-use { to_pascal_case, escape_case, rule_kind_const } from "../ident.wado";
+use { to_pascal_case, escape_case, rule_kind_member } from "../ident.wado";
 
-/// Emit the per-rule `RK_<RULE>` node-kind constants and the `RULE_NAMES`
-/// table (rule-index order); the name table drives `to_string_tree`. The
-/// `RK_*` constants are `pub` so a consumer can dispatch on a node's kind
-/// (e.g. an interpreter walking the tree).
+/// Emit the per-rule node kinds, `pub` constants of `NodeKind`, and the
+/// `RULE_NAMES` table (rule-index order); the name table drives
+/// `to_string_tree`. Hung on the type, the kinds reach a consumer wherever
+/// `NodeKind` does, so a package re-exporting the type exports them all.
 internal fn gen_node_kinds(w: &mut CodeWriter, rules: &List<Rule>) {
-    for let mut i = 0; i < rules.len(); i += 1 {
-        GlobalSpec::new(rule_kind_const(&rule_header(&rules[i]).name), "NodeKind", `${i}`, Vis::Pub).emit(w);
-    }
+    ImplSpec::new("NodeKind").emit(w, |w| {
+        for let mut i = 0; i < rules.len(); i += 1 {
+            w.line(`pub const ${rule_kind_member(&rule_header(&rules[i]).name)}: NodeKind = ${i};`);
+        }
+    });
     w.blank();
     let mut names = String::with_capacity(rules.len() * 12);
     names.push('[');

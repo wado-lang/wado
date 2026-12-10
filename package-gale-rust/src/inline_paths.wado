@@ -33,15 +33,15 @@ fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
     result.walk(
         |kind, _, _| {
             depth += 1;
-            let kind = kind as rust::NodeKind;
-            if kind == rust::RK_BLOCK_EXPRESSION || kind == rust::RK_MODULE {
-                scopes.push([depth, kind == rust::RK_MODULE]);
+            if kind == rust::NodeKind::BLOCK_EXPRESSION || kind == rust::NodeKind::MODULE {
+                scopes.push([depth, kind == rust::NodeKind::MODULE]);
             }
             let at_module_top = match scopes.last() {
                 Some([_, is_module]) => is_module,
                 null => true,
             };
-            if exempt_depth < 0 && (kind == rust::RK_USE_DECLARATION && at_module_top || kind == rust::RK_VISIBILITY) {
+            if exempt_depth < 0
+                && (kind == rust::NodeKind::USE_DECLARATION && at_module_top || kind == rust::NodeKind::VISIBILITY) {
                 exempt_depth = depth;
             }
         },
@@ -55,9 +55,9 @@ fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
             depth -= 1;
         },
         |tok, kind, start, _| {
-            let root = kind == rust::TK_KW_CRATE || kind == rust::TK_KW_SUPER;
-            if exempt_depth < 0 && root && tok + 1 < toks.len() && toks.kind_at(tok + 1) == rust::TK_PATHSEP {
-                out.push([start, if kind == rust::TK_KW_CRATE { "crate::" } else { "super::" }]);
+            let root = kind == rust::TokenKind::KW_CRATE || kind == rust::TokenKind::KW_SUPER;
+            if exempt_depth < 0 && root && tok + 1 < toks.len() && toks.kind_at(tok + 1) == rust::TokenKind::PATHSEP {
+                out.push([start, if kind == rust::TokenKind::KW_CRATE { "crate::" } else { "super::" }]);
             }
         },
     );

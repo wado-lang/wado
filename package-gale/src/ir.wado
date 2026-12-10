@@ -1,7 +1,14 @@
 #![internal("./*.wado", "./g4/**", "../tests/**", "../tools/**")]
 use { Span } from "./runtime/lex.wado";
 use { ParseError } from "./g4/parse_error.wado";
-use { escape_ident, to_snake_case, to_lower, to_pascal_case, literal_const_name } from "./ident.wado";
+use {
+    escape_ident,
+    to_snake_case,
+    to_lower,
+    to_pascal_case,
+    literal_const_name,
+    numeric_type_target,
+} from "./ident.wado";
 use { HashMap } from "core:collections";
 use { dedup_append_arr, index_of_str, intern_str, push_unique } from "./list_util.wado";
 use {
@@ -164,7 +171,7 @@ internal fn synthesize_implicit_tokens(grammar: &mut Grammar) {
         if defined {
             continue;
         }
-        grammar.lexer_rules.push(LexerRule::virtual_token(r.referenced_name));
+        grammar.lexer_rules.push(LexerRule::virtual_token(r.referenced_name, TokenSource::Implicit));
     }
 }
 
@@ -264,7 +271,7 @@ internal fn check_references(grammar: &Grammar) -> Result<(), ParseError> {
                 // undefined rule.
                 let mut found = false;
                 for let lr of &grammar.lexer_rules {
-                    if lr.name == r.referenced_name && !lr.is_virtual {
+                    if lr.name == r.referenced_name && !lr.is_virtual() {
                         found = true;
                         break;
                     }
@@ -281,7 +288,33 @@ internal fn check_references(grammar: &Grammar) -> Result<(), ParseError> {
             },
         }
     }
+    for let lr of &grammar.lexer_rules {
+        if let Some(target) = &lr.type_override && !names_token_kind(grammar, target) {
+            return Result::Err(
+                ParseError::new(
+                    `${target} is not a recognized token name (in "-> type(...)" of "${lr.name}")`,
+                    Span::new(0, 0),
+                    ["a token name or an i32 type number"],
+                ),
+            );
+        }
+    }
     return Result::Ok(());
+}
+
+/// Whether `-> type(target)` names a kind: a token of the grammar, `EOF`, or a
+/// type number. ANTLR4 rejects anything else (error 175), a fragment and a
+/// number past `i32` included.
+fn names_token_kind(grammar: &Grammar, target: &String) -> bool {
+    if *target == "EOF" || numeric_type_target(target) matches { Some(_) } {
+        return true;
+    }
+    for let lr of &grammar.lexer_rules {
+        if lr.name == *target && !lr.is_fragment {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// Reject the rule shapes that have no terminating parse. Both walks read one
@@ -956,7 +989,7 @@ internal struct TokenRefElement {
     /// Cached `escape_ident(lower_name)` — standalone field name in CST structs.
     pub field_name: String = "",
     /// Canonical token kind id (`token_slot_order` position, i.e. the value of
-    /// the emitted `TK_${name}` global). Resolved once by `resolve_kind_ids` on
+    /// the emitted `TokenKind::${name}` constant). Resolved once by `resolve_kind_ids` on
     /// the `generate()` path so FIRST-set analysis carries the integer, not the
     /// name. -1 until resolved (or for an unresolved reference).
     pub kind_id: i32 = -1,
@@ -979,7 +1012,7 @@ impl TokenRefElement {
 internal struct LiteralElement {
     pub text: String,
     pub options: List<GrammarOption>,
-    /// The `TK_LIT_*` global naming this literal's token. Distinct literals can
+    /// The `TokenKind::LIT_*` constant naming this literal's token. Distinct literals can
     /// share a base name, so `resolve_kind_ids` restamps the grammar-unique one.
     pub const_name: String,
     /// Canonical token kind id for this literal's synthesized token (the
@@ -1061,6 +1094,17 @@ internal struct NotElement {
     pub element: Element,
 }
 
+/// Where a lexer token comes from, which decides its place in ANTLR4's
+/// numbering of token types.
+internal enum TokenSource {
+    /// A lexer rule with a body.
+    Rule,
+    /// A `tokens { }` entry no rule defines.
+    Tokens,
+    /// A token a parser rule names and nothing declares, numbered last.
+    Implicit,
+}
+
 /// LexerRule represents a lexer rule (uppercase name in .g4).
 ///
 /// Mode fields:
@@ -1091,11 +1135,10 @@ internal struct LexerRule {
     pub set_mode: i32,
     pub push_mode: i32,
     pub pop_mode: bool,
-    /// True when this entry originates from a `tokens { }` block and has no
-    /// matching lexer rule body. Generators should still emit a token-id
-    /// constant for it, but the tokenizer cannot produce it directly — only
-    /// grammar actions or `type(X)` rewrites can.
-    pub is_virtual: bool,
+    pub source: TokenSource,
+    /// Its place in a lexer grammar's `tokens { }`, which ANTLR4 numbers before
+    /// any rule, a rule's body or not.
+    pub tokens_at: Option<i32> = null,
     /// Rule-level options from `options { ... }` prequel blocks.
     pub options: List<GrammarOption>,
     /// The `caseInsensitive` the rule matches under: its own option, else the
@@ -1150,17 +1193,23 @@ impl LexerRule {
             set_mode: NO_MODE,
             push_mode: NO_MODE,
             pop_mode: false,
-            is_virtual: false,
+            source: TokenSource::Rule,
             options: [],
             body,
         };
     }
 
-    /// Construct a virtual lexer rule entry from a `tokens { }` declaration.
-    pub fn virtual_token<S: AsStrSlice>(name: S) -> LexerRule {
+    /// A token with no body: the tokenizer never produces it, only an action or
+    /// a `type(X)` rewrite does.
+    pub fn virtual_token<S: AsStrSlice>(name: S, source: TokenSource) -> LexerRule {
+        assert !source matches { _::Rule };
         let mut rule = LexerRule::new(name, false, false, []);
-        rule.is_virtual = true;
+        rule.source = source;
         return rule;
+    }
+
+    pub fn is_virtual(&self) -> bool {
+        return !self.source matches { _::Rule };
     }
 }
 
@@ -1457,7 +1506,15 @@ fn import_delegate(acc: &mut Grammar, d: &Grammar) {
         acc.parser_rules.push(*r);
     }
 
-    for let r of rebase_lexer_rules(d, &mut acc.mode_names, &mut acc.channels) {
+    // The jar numbers a delegate's `tokens { }` after the composite's.
+    let tokens_base = acc.lexer_rules.iter_ref().fold(0, |next, lr| match lr.tokens_at {
+        Some(t) => i32::max(next, t + 1),
+        null => next,
+    });
+    for let mut r of rebase_lexer_rules(d, &mut acc.mode_names, &mut acc.channels) {
+        if let Some(t) = r.tokens_at {
+            r.tokens_at = Some(tokens_base + t);
+        }
         let at = find_lexer_rule_index(&acc.lexer_rules, &r.name);
         if at < 0 {
             acc.lexer_rules.push(r);
@@ -1465,12 +1522,20 @@ fn import_delegate(acc: &mut Grammar, d: &Grammar) {
         }
         // One token space: a `tokens { }` placeholder yields its slot to a real
         // rule wherever that rule comes from, so `DelegatesSeeSameTokenType`
-        // composes three declarations of `A` into one token.
-        if acc.lexer_rules[at].is_virtual && !r.is_virtual {
+        // composes three declarations of `A` into one token. Whichever
+        // declaration survives, the token keeps the first place any
+        // `tokens { }` gives it.
+        let tokens_at = if acc.lexer_rules[at].tokens_at matches { Some(_) } {
+            acc.lexer_rules[at].tokens_at;
+        } else {
+            r.tokens_at;
+        };
+        if acc.lexer_rules[at].is_virtual() && !r.is_virtual() {
             acc.lexer_rules[at] = r;
         } else {
             dropped.push(r.name);
         }
+        acc.lexer_rules[at].tokens_at = tokens_at;
     }
 
     for let pr of &d.pending_refs {
@@ -1646,7 +1711,7 @@ internal fn canonicalize_empty_alt_groups(grammar: &mut Grammar) {
 /// shared literal matcher on its own. One ahead of the literal does block it,
 /// as the jar has it.
 internal fn lexer_alias_text(rule: &LexerRule) -> Option<String> {
-    if rule.is_fragment || rule.is_virtual || rule.mode != DEFAULT_MODE || rule.body.len() != 1 {
+    if rule.is_fragment || rule.is_virtual() || rule.body.len() != 1 {
         return null;
     }
     let alt = &rule.body[0];

@@ -348,16 +348,16 @@ fn gen_rule_recovery(w: &mut CodeWriter, fragment_recovery: bool) {
     w.blank();
 
     let k: List<ParamSpec> = [
-        { name: "k", type: "i32" },
+        { name: "k", type: "TokenKind" },
     ];
     reader("follows_rules_under_way", k, "bool").emit(w, |w| {
         w.begin("for let mut i = self.sites.len() - 1; i >= 0; i -= 1");
         w.line("let s = self.sites[i];");
-        w.line("if s < 0 { return i == 0 && k == TK_EOF; }");
+        w.line("if s < 0 { return i == 0 && k == TokenKind::EOF; }");
         w.line("if CALL_FOLLOW_SETS[CALL_FOLLOW[s]].has(k) { return true; }");
         w.line("if !CALL_FOLLOW_ENDS[s] { return false; }");
         w.end();
-        w.line("return k == TK_EOF;");
+        w.line("return k == TokenKind::EOF;");
     });
     w.blank();
 
@@ -387,7 +387,7 @@ fn gen_rule_recovery(w: &mut CodeWriter, fragment_recovery: bool) {
 
     let sync_expected: List<ParamSpec> = [
         { name: "sync", type: "&KindSet" },
-        { name: "expected", type: "&List<i32>" },
+        { name: "expected", type: "&List<TokenKind>" },
     ];
     mutator("sync_delete", sync_expected).set_return_type("bool").emit(w, |w| {
         w.begin(
@@ -435,7 +435,7 @@ fn gen_rule_recovery(w: &mut CodeWriter, fragment_recovery: bool) {
 
     // At EOF the wanted terminal closes a construct the input never finished.
     mutator("fail_expecting", [
-        { name: "expected", type: "&List<i32>" },
+        { name: "expected", type: "&List<TokenKind>" },
     ]).emit(
         w,
         |w| {
@@ -450,7 +450,7 @@ fn gen_rule_recovery(w: &mut CodeWriter, fragment_recovery: bool) {
     mutator(
         "report_extraneous",
         [
-            { name: "expected", type: "&List<i32>" },
+            { name: "expected", type: "&List<TokenKind>" },
             { name: "recovery", type: "RecoveryAction" },
         ],
     ).emit(
@@ -481,12 +481,12 @@ internal fn gen_parser_struct<S: AsStrSlice>(
     // A parser base handler names the recognizer in its operation signature.
     let mut s = StructSpec::new("Parser", if base_api { Vis::Pub } else { Vis::Private });
     s.add_field({ name: "tokens", type: "TokenStream" });
-    // Token kinds as a bare `Array<i32>` — the hot scan/peek read. A flat
-    // array (not the `List<i32>` wrapper) so reading `kinds[pos]` is a single
+    // Token kinds as a bare `Array<TokenKind>` — the hot scan/peek read. A flat
+    // array (not the `List<TokenKind>` wrapper) so reading `kinds[pos]` is a single
     // `array.get` with nothing for the optimizer to hoist into an extra local;
-    // a `&List<i32>` would cost every deeply-recursive scan frame one more
+    // a `&List<TokenKind>` would cost every deeply-recursive scan frame one more
     // slot, overflowing the wasm stack on pathological grammars.
-    s.add_field({ name: "kinds", type: "Array<i32>" });
+    s.add_field({ name: "kinds", type: "Array<TokenKind>" });
     s.add_field({ name: "pos", type: "i32" });
     // Deepest speculative failure seen (a scan-gated repetition re-parses a
     // malformed element to harvest a precise inner error). The input-entry
@@ -521,9 +521,9 @@ internal fn gen_parser_struct<S: AsStrSlice>(
     // What the latest failure expected, where recovery last left off, and the
     // failures recovered from since a token matched: the progress guard of
     // "Building: TreeBuilder + recovery" in `resilient-parser.md`.
-    s.add_field({ name: "failed_expected", type: "List<i32>" });
+    s.add_field({ name: "failed_expected", type: "List<TokenKind>" });
     s.add_field({ name: "recovery_pos", type: "i32" });
-    s.add_field({ name: "recovered_failures", type: "List<[NodeKind, List<i32>]>" });
+    s.add_field({ name: "recovered_failures", type: "List<[NodeKind, List<TokenKind>]>" });
     // Current recursive-descent depth, used only to indent trace output.
     if trace {
         s.add_field({ name: "trace_depth", type: "i32" });
@@ -571,12 +571,12 @@ internal fn gen_parser_struct<S: AsStrSlice>(
     w.blank();
 
     let mut kn = FnSpec::new("kind_names");
-    kn.add_param({ name: "kinds", type: "&List<i32>" });
+    kn.add_param({ name: "kinds", type: "&List<TokenKind>" });
     kn.set_return_type("List<String>");
     kn.emit(w, |w| {
         w.line("let mut out: List<String> = List::with_capacity(kinds.len());");
         w.begin("for let k of kinds");
-        w.line("out.push(TOKEN_NAMES[*k]);");
+        w.line("out.push(TOKEN_NAMES[*k as i32]);");
         w.end();
         w.line("return out;");
     });
@@ -631,7 +631,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
                 reader("token_text", token, "String", api).emit(w, |w| w.line("return self.tokens.token_text(i);"));
                 w.blank();
 
-                reader("token_kind", token, "i32", api).emit(w, |w| w.line("return self.tokens.kind_at(i);"));
+                reader("token_kind", token, "TokenKind", api).emit(w, |w| w.line("return self.tokens.kind_at(i);"));
                 w.blank();
 
                 // `$X.int` mirrors ANTLR's `Integer.parseInt`: a 32-bit value, so
@@ -688,7 +688,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
                 w.blank();
 
                 // `_input.LA(k)` — the kind of `LT(k)`.
-                reader("la", offset, "i32", api).emit(w, |w| w.line("return self.kinds[self.lt(k)];"));
+                reader("la", offset, "TokenKind", api).emit(w, |w| w.line("return self.kinds[self.lt(k)];"));
                 w.blank();
 
                 // Source text of the half-open byte range `[start, end)` — backs `$text`
@@ -785,7 +785,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
                 [
                     { name: "message", type: "String" },
                     { name: "span", type: "Span" },
-                    { name: "expected", type: "&List<i32>" },
+                    { name: "expected", type: "&List<TokenKind>" },
                     { name: "code", type: "DiagnosticCode" },
                 ],
             ).emit(
@@ -804,7 +804,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
             // `recover_rule` never runs under `speculating`, so a probe's failure is
             // not recorded.
             mutator("enter_recovery", [
-                { name: "expected", type: "&List<i32>" },
+                { name: "expected", type: "&List<TokenKind>" },
             ]).emit(w, |w| {
                 w.line("self.recovering = true;");
                 w.line("if !self.speculating { self.failed_expected = *expected; }");
@@ -816,7 +816,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
                 "fail_on_token",
                 [
                     { name: "what", type: "String" },
-                    { name: "expected", type: "&List<i32>" },
+                    { name: "expected", type: "&List<TokenKind>" },
                     { name: "code", type: "DiagnosticCode" },
                 ],
             ).emit(
@@ -832,14 +832,14 @@ internal fn gen_parser_struct<S: AsStrSlice>(
             w.blank();
 
             let kind: List<ParamSpec> = [
-                { name: "kind", type: "i32" },
+                { name: "kind", type: "TokenKind" },
             ];
             mutator("fail_on_kind", kind).emit(w, |w| {
                 w.begin("if self.speculating && !self.supersedes_pending(self.peek_start())");
                 w.line("self.recovering = true;");
                 w.line("return;");
                 w.end();
-                w.line("self.fail_expecting(&([kind] as List<i32>));");
+                w.line("self.fail_expecting(&([kind] as List<TokenKind>));");
             });
             w.blank();
 
@@ -851,7 +851,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
                 [
                     { name: "message", type: "String" },
                     { name: "span", type: "Span" },
-                    { name: "expected", type: "&List<i32>" },
+                    { name: "expected", type: "&List<TokenKind>" },
                 ],
             ).emit(w, |w| w.line("self.fail(message, span, expected, DiagnosticCode::NoViableAlternative);"));
             w.blank();
@@ -891,7 +891,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
                         "let recovery = if at_eof { RecoveryAction::FilledMissing } else { RecoveryAction::Inserted };",
                     );
                     w.line(
-                        "self.report(Diagnostic::error(code, `missing ${TOKEN_NAMES[kind]}`, self.peek_span(), [kind], self.peek_kind(), recovery));",
+                        "self.report(Diagnostic::error(code, `missing ${TOKEN_NAMES[kind as i32]}`, self.peek_span(), [kind], self.peek_kind(), recovery));",
                     );
                 },
             );
@@ -917,20 +917,20 @@ internal fn gen_parser_struct<S: AsStrSlice>(
             reader("peek_span", [], "Span").emit(w, |w| w.line("return self.tokens.span_at(self.pos);"));
             w.blank();
 
-            reader("peek_kind", [], "i32").emit(w, |w| w.line("return self.kinds[self.pos];"));
+            reader("peek_kind", [], "TokenKind").emit(w, |w| w.line("return self.kinds[self.pos];"));
             w.blank();
 
             reader("peek_text", [], "String").emit(w, |w| w.line("return self.tokens.token_text(self.pos);"));
             w.blank();
 
-            reader("at_eof", [], "bool").emit(w, |w| w.line("return self.peek_kind() == TK_EOF;"));
+            reader("at_eof", [], "bool").emit(w, |w| w.line("return self.peek_kind() == TokenKind::EOF;"));
             w.blank();
 
             reader("peek_at", [
                 { name: "offset", type: "i32" },
-            ], "i32").emit(w, |w| {
+            ], "TokenKind").emit(w, |w| {
                 w.line("let idx = self.pos + offset;");
-                w.line("if idx >= self.kinds.len() { return TK_EOF; }");
+                w.line("if idx >= self.kinds.len() { return TokenKind::EOF; }");
                 w.line("return self.kinds[idx];");
             });
             w.blank();
@@ -972,7 +972,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
             let mut f7 = mutator(
                 "expect",
                 [
-                    { name: "kind", type: "i32" },
+                    { name: "kind", type: "TokenKind" },
                     { name: "sync", type: "&KindSet" },
                     { name: "may_end_rule", type: "bool" },
                 ],
@@ -994,7 +994,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
                 w.line("return self.pos;");
                 w.end();
                 if fragment_recovery {
-                    w.begin("if kind == TK_EOF && !self.at_eof()");
+                    w.begin("if kind == TokenKind::EOF && !self.at_eof()");
                     w.line("self.report_unexpected(kind);");
                     w.line("self.b.start_error(self.peek_start());");
                     w.line("while !self.at_eof() { _recover_try_descend(self); }");
@@ -1103,7 +1103,7 @@ internal fn gen_parser_struct<S: AsStrSlice>(
             // set (EOF included unless listed); a listed EOF matches without advancing.
             mutator("expect_set", [
                 { name: "included", type: "&KindSet" },
-                { name: "expected", type: "&List<i32>" },
+                { name: "expected", type: "&List<TokenKind>" },
             ])
                 .set_return_type("i32")
                 .emit(w, |w| {

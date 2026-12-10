@@ -1,50 +1,30 @@
 //! Rust, read through Gale's Rust grammar.
 
-use {
-    parse_rust,
-    is_test_attribute,
-    NodeKind,
-    RK_ASSOCIATED_ITEM,
-    RK_ENUMERATION,
-    RK_EXTERNAL_ITEM,
-    RK_FUNCTION_,
-    RK_IDENTIFIER,
-    RK_INHERENT_IMPL,
-    RK_ITEM,
-    RK_MODULE,
-    RK_OUTER_ATTRIBUTE,
-    RK_STRUCT_,
-    RK_TRAIT_,
-    RK_TRAIT_IMPL,
-    RK_TYPE_,
-    RK_TYPE_ALIAS,
-    RK_TYPE_PATH,
-    RK_UNION_,
-} from "wado-lang:gale-rust";
+use { parse_rust, is_test_attribute, NodeKind } from "wado-lang:gale-rust";
 use { HashMap } from "core:collections";
 use { Decl, DeclKind, Grammar, Role, decls } from "./decl.wado";
 
-fn grammar() -> Grammar {
-    let mut roles = HashMap::<i32, Role>::new();
+fn grammar() -> Grammar<NodeKind> {
+    let mut roles = HashMap::<NodeKind, Role>::new();
     let mut set = |k: NodeKind, role: Role| {
-        roles[k as i32] = role;
+        roles[k] = role;
     };
-    set(RK_ITEM, Role { item: true });
-    set(RK_ASSOCIATED_ITEM, Role { item: true });
-    set(RK_EXTERNAL_ITEM, Role { item: true });
-    set(RK_OUTER_ATTRIBUTE, Role { attr: true });
-    set(RK_IDENTIFIER, Role { name: true });
-    set(RK_FUNCTION_, Role { decl: Some(DeclKind::Fn) });
-    set(RK_STRUCT_, Role { decl: Some(DeclKind::Struct) });
-    set(RK_ENUMERATION, Role { decl: Some(DeclKind::Enum) });
-    set(RK_UNION_, Role { decl: Some(DeclKind::Union) });
-    set(RK_TYPE_ALIAS, Role { decl: Some(DeclKind::Type) });
-    set(RK_TRAIT_, Role { decl: Some(DeclKind::Trait), owner: true });
-    set(RK_INHERENT_IMPL, Role { owner: true });
-    set(RK_TRAIT_IMPL, Role { owner: true });
-    set(RK_TYPE_, Role { target: true });
-    set(RK_TYPE_PATH, Role { target: true });
-    set(RK_MODULE, Role { module: true });
+    set(NodeKind::ITEM, Role { item: true });
+    set(NodeKind::ASSOCIATED_ITEM, Role { item: true });
+    set(NodeKind::EXTERNAL_ITEM, Role { item: true });
+    set(NodeKind::OUTER_ATTRIBUTE, Role { attr: true });
+    set(NodeKind::IDENTIFIER, Role { name: true });
+    set(NodeKind::FUNCTION_, Role { decl: Some(DeclKind::Fn) });
+    set(NodeKind::STRUCT_, Role { decl: Some(DeclKind::Struct) });
+    set(NodeKind::ENUMERATION, Role { decl: Some(DeclKind::Enum) });
+    set(NodeKind::UNION_, Role { decl: Some(DeclKind::Union) });
+    set(NodeKind::TYPE_ALIAS, Role { decl: Some(DeclKind::Type) });
+    set(NodeKind::TRAIT_, Role { decl: Some(DeclKind::Trait), owner: true });
+    set(NodeKind::INHERENT_IMPL, Role { owner: true });
+    set(NodeKind::TRAIT_IMPL, Role { owner: true });
+    set(NodeKind::TYPE_, Role { target: true });
+    set(NodeKind::TYPE_PATH, Role { target: true });
+    set(NodeKind::MODULE, Role { module: true });
     return Grammar { roles, is_test_attribute };
 }
 

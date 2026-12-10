@@ -697,12 +697,12 @@ rule : ID ;";
     for let r of &g.lexer_rules {
         if r.name == "VIRTUAL_A" {
             found_a = true;
-            assert r.is_virtual, "VIRTUAL_A must be tagged as virtual";
+            assert r.is_virtual(), "VIRTUAL_A must be tagged as virtual";
             assert r.body.is_empty();
         }
         if r.name == "VIRTUAL_B" {
             found_b = true;
-            assert r.is_virtual, "VIRTUAL_B must be tagged as virtual";
+            assert r.is_virtual(), "VIRTUAL_B must be tagged as virtual";
         }
     }
     assert found_a, "VIRTUAL_A must be declared";
@@ -716,7 +716,7 @@ ID : [a-z]+ ;";
     let g = parse(input).unwrap();
     assert g.lexer_rules.len() == 1;
     assert g.lexer_rules[0].name == "ID";
-    assert !g.lexer_rules[0].is_virtual;
+    assert !g.lexer_rules[0].is_virtual();
 }
 
 test "grammar with prequel any order" {
@@ -1934,7 +1934,7 @@ ID : [a-z]+ ;";
     let mut found = false;
     for let lr of &grammar.lexer_rules {
         if lr.name == "UNDEFINED_TOK" {
-            assert lr.is_virtual, "synthesized rule must be virtual";
+            assert lr.is_virtual(), "synthesized rule must be virtual";
             found = true;
         }
     }
@@ -1946,6 +1946,26 @@ test "parse_checked rejects undefined lexer rule reference in lexer grammar" {
 FOO : BAR ;";
     let result = parse_checked(input);
     assert result matches { Err(_) }, "expected undefined lexer rule reference to be rejected";
+}
+
+// The jar's error 175 for each rejected target; `EOF` and a number it accepts.
+
+test "parse_checked holds type() targets to the jar's token names" {
+    for let [target, ok] of [
+        ["B", true],
+        ["EOF", true],
+        ["0", true],
+        ["05", true],
+        ["UNDEF", false],
+        ["F", false],
+        ["99999999999", false],
+    ] {
+        let input = `lexer grammar Test;
+A : 'a' -> type(${target}) ;
+B : 'b' ;
+fragment F : 'f' ;`;
+        assert parse_checked(input) matches { Ok(_) } == ok, target;
+    }
 }
 
 test "parse_checked rejects undefined fragment reference" {

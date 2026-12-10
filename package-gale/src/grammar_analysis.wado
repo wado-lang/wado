@@ -19,6 +19,7 @@ use { RepeatKind, AltAction } from "./ir_vocab.wado";
 use { is_single_alt_group, single_alt_group_type_name, all_alts_are_single_token } from "./ir_shape.wado";
 use { dedup_append_arr, index_of_str, push_unique } from "./list_util.wado";
 use { TokenKinds } from "./token_kinds.wado";
+use { token_kind_path } from "./ident.wado";
 use { append_ids } from "./kind_sets.wado";
 use { TokenVocabulary } from "./gir/token_vocabulary.wado";
 use { HashMap } from "core:collections";
@@ -46,7 +47,7 @@ internal struct GrammarAnalysis {
     scan_cyclic: List<bool>,
     rule_index: HashMap<String, i32>,
     snake_index: HashMap<String, i32>,
-    /// Canonical token-kind table (id <-> `TK_*` name). FIRST sets are carried
+    /// Canonical token-kind table (id <-> `TokenKind::*` name). FIRST sets are carried
     /// as `List<i32>` of these ids; names are recovered here at the emit
     /// boundary. The production path passes the table the grammar's
     /// `Element::kind_id`s were resolved against; the test path starts empty
@@ -100,7 +101,7 @@ impl GrammarAnalysis {
         // A production table already holds the Eof slot; this extends only a
         // test-path table built without one.
         let mut token_kinds = token_kinds;
-        let eof_kind = token_kinds.intern("TK_EOF");
+        let eof_kind = token_kinds.intern(token_kind_path("EOF"));
         return GrammarAnalysis {
             parser_rules: *parser_rules,
             actions: action_facts(parser_rules),
@@ -252,7 +253,7 @@ impl GrammarAnalysis {
         return TokenVocabulary::new(self.token_kinds.names, self.vocab_names, self.eof_kind);
     }
 
-    /// Kind id of the EOF terminal (`TK_EOF`).
+    /// Kind id of the EOF terminal (`TokenKind::EOF`).
     pub fn eof_kind_id(&self) -> i32 {
         return self.eof_kind;
     }
@@ -261,13 +262,13 @@ impl GrammarAnalysis {
     /// for IR that was never resolved (unit tests), one interned for its name.
     pub fn terminal_kind(&mut self, elem: &Element) -> i32 {
         return match elem {
-            TokenRef(t) => if t.kind_id >= 0 { t.kind_id } else { self.token_kinds.intern(`TK_${t.name}`) },
+            TokenRef(t) => if t.kind_id >= 0 { t.kind_id } else { self.token_kinds.intern(token_kind_path(&t.name)) },
             Literal(l) => if l.kind_id >= 0 { l.kind_id } else { self.token_kinds.intern(&l.const_name) },
             _ => panic("terminal_kind: not a TokenRef or Literal"),
         };
     }
 
-    /// The ids of `TK_*` names, in order, interning a name the table lacks.
+    /// The ids of `TokenKind::*` names, in order, interning a name the table lacks.
     pub fn token_ids_of(&mut self, names: &List<String>) -> List<i32> {
         let mut out: List<i32> = [];
         for let name of names {
@@ -276,7 +277,7 @@ impl GrammarAnalysis {
         return out;
     }
 
-    /// The `TK_*` names of `ids`, in order: what generated code and reports spell.
+    /// The `TokenKind::*` names of `ids`, in order: what generated code and reports spell.
     pub fn token_names_of(&self, ids: &List<i32>) -> List<String> {
         return self.token_kinds.names_of(ids);
     }
@@ -314,7 +315,7 @@ impl GrammarAnalysis {
         return (0..<self.token_kind_count()).into_iter().filter(|k| k != eof && !excluded.contains(&k)).collect();
     }
 
-    /// The `TK_*` name of kind `id`.
+    /// The `TokenKind::*` name of kind `id`.
     pub fn token_name(&self, id: i32) -> String {
         return self.token_kinds.name_of(id);
     }

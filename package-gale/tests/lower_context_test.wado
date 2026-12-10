@@ -7,7 +7,7 @@ use { readings_of_position } from "../src/readings.wado";
 test "a site interns once whatever order its kinds were found in" {
     let rules: List<ParserRule> = [];
     let mut ctx = LowerContext::new(GrammarAnalysis::new(&rules), GenSettings {});
-    let names: List<String> = ["TK_X", "TK_Y", "TK_Z"];
+    let names: List<String> = ["TokenKind::X", "TokenKind::Y", "TokenKind::Z"];
     let k = ctx.analysis.token_ids_of(&names);
     let s1 = readings_of_position(&[k[0], k[1]], 4);
     let s1_reordered = readings_of_position(&[k[1], k[0]], 4);

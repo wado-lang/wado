@@ -467,7 +467,9 @@ tournament apart from the fallback. SQLite's parse fuel: +5.4%.
 rest of a token (start, end, its trivia range and flags) side by side in one
 `List<i32>`, five slots per token. A trivia takes four slots in a second one.
 Past the `chars/4` pre-size, a token then grows two arrays where it grew six,
-and a trivia one where it grew four.
+and a trivia one where it grew four. Since a kind became a `TokenKind`, which
+no `List<i32>` holds, a trivia's kind has a column of its own and its other
+three fields stay together, so a trivia grows two arrays.
 
 | input                                    | ms/iter, ten arrays | ms/iter, two |   change |
 | ---------------------------------------- | ------------------: | -----------: | -------: |
@@ -540,7 +542,7 @@ ranks, and all three were fixed in the compiler rather than here.
 - **`drop_value` kept a dead `Option`.** A discarded `pop()` closing an `if`
   body built one anyway, at 26 sites in the SQLite parser.
 - **Every `_kind_set_*` branched on its key.** They are all
-  `k matches { TK_… | … }`, which became a `br_table` from twelve members up —
+  `k matches { TokenKind::… | … }`, which became a `br_table` from twelve members up —
   an indirect branch on a data-dependent key, 4.5% self-time in `_kind_set_4`
   alone. `nir/match_to_bitset` makes it a branch-free mask test, and the
   functions then inline at every site. `_kind_set_37`'s members are
@@ -758,7 +760,7 @@ Measured findings, `wado run … gen` (`cargo run` host):
 
 - **The lever (landing): the token's identity _is_ a dense integer, carried on
   the IR, not a name we cache.** `token_slot_order` already numbers every token
-  (slot index == the emitted `TK_*` value); `token_kinds.wado`'s `TokenKinds`
+  (slot index == the emitted `TokenKind::*` value); `token_kinds.wado`'s `TokenKinds`
   table (id ↔ name) is built once and `resolve_kind_ids` stamps each
   `Element::kind_id`. FIRST/kind/FOLLOW sets are then `List<i32>`; names are
   recovered only at emit (`token_names_of` / `kind_check_str`).
@@ -766,7 +768,7 @@ Measured findings, `wado run … gen` (`cargo run` host):
   **Do NOT re-cache via a lazy `String→i32` intern in the hot path** — measured a
   net loss (SQLite 1.31 times as long under copying, 1.25 under null): the per-call intern is a
   String tree-lookup costing more than the compare it replaced, and it still
-  rebuilds `TK_{name}`. The fast path is `elem.kind_id` (resolved once); the only
+  rebuilds `TokenKind::{name}`. The fast path is `elem.kind_id` (resolved once); the only
   fallback intern is for unresolved IR in unit tests.
 
   Byte-identity rules: FIRST-set order = insertion order of ids (== today's name
@@ -940,7 +942,7 @@ These did not pay, measured on the same harness:
 
 Open levers on `benchmark/gale_gen`:
 
-- [ ] **Kind sets still arrive as names.** `kind_check_str` gets `TK_*` names
+- [ ] **Kind sets still arrive as names.** `kind_check_str` gets `TokenKind::*` names
   from the lowered IR, so `names_to_ids` interns each name again through a
   string-keyed map. Fixing this means threading ids through `lower` and
   prediction.
@@ -1132,7 +1134,7 @@ own shapes:
   zero-fills ~3342/array vs ~8191 for grow-from-`[]` doubling (~2.4× better), so
   `[]` would be worse. Exact-sizing every array gained only ~2%, two-thirds
   within jitter. Leave the `chars/4` pre-size.
-- **Kind-set membership** (`_kind_set_*`, ~3%). A `k matches { TK_… | … }` test
+- **Kind-set membership** (`_kind_set_*`, ~3%). A `k matches { TokenKind::… | … }` test
   over the large SQLite keyword set, called from scan dispatch and lookahead
   gates. Lowering it to a `br_table` left self-time unchanged, so kind-set is
   **call-frequency-bound, not dispatch-bound** — cut the calls, not the branch.
