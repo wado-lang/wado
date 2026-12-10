@@ -156,7 +156,7 @@ fn open_tag(src: &StrSlice, start: i32, end: i32) -> [List<Highlight>, List<Attr
 /// languages included.
 fn markup(source: &String) -> [List<Highlight>, List<Attribute>] {
     let src = &source.as_str_slice();
-    let result = html::parse_html_document(source);
+    let result = html::parse_htmlDocument(source);
     let tokens = &result.tokens;
     let mut visitor = html::HighlightVisitor::new(&html::HIGHLIGHT_MAPPING);
     html::highlight_walk(&mut visitor, tokens, &result.cst);

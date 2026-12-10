@@ -47,7 +47,7 @@ fn read_model<S: AsStrSlice>(source: S) -> Result<Graph, String> {
     }
     let s = &result.cst;
     let toks = &result.tokens;
-    let Some(graph) = first_child_of_kind(s, 0, onnx::NodeKind::GRAPH) else {
+    let Some(graph) = first_child_of_kind(s, 0, onnx::NodeKind::graph) else {
         return Result::Err("a model without a graph");
     };
     let opset = default_opset(&read_opset_imports(s, toks)?);
@@ -58,19 +58,19 @@ fn read_model<S: AsStrSlice>(source: S) -> Result<Graph, String> {
 /// The `(domain, version)` pairs the model's metadata lists under `opset_import`.
 fn read_opset_imports(s: &onnx::CstStore, toks: &onnx::TokenStream) -> Result<List<[String, i64]>, String> {
     let mut imports: List<[String, i64]> = [];
-    let Some(metadata) = first_child_of_kind(s, 0, onnx::NodeKind::METADATA) else {
+    let Some(metadata) = first_child_of_kind(s, 0, onnx::NodeKind::metadata) else {
         return Result::Ok(imports);
     };
-    for let entry of children_of_kind(s, metadata, onnx::NodeKind::META_ENTRY) {
+    for let entry of children_of_kind(s, metadata, onnx::NodeKind::metaEntry) {
         if first_token_text(s, toks, entry) != "opset_import" {
             continue;
         }
-        let value = first_child_of_kind(s, entry, onnx::NodeKind::META_VALUE).unwrap();
-        let Some(list) = first_child_of_kind(s, value, onnx::NodeKind::ATOM_LIST) else {
+        let value = first_child_of_kind(s, entry, onnx::NodeKind::metaValue).unwrap();
+        let Some(list) = first_child_of_kind(s, value, onnx::NodeKind::atomList) else {
             return Result::Err("opset_import is not a list");
         };
-        for let pair of children_of_kind(s, list, onnx::NodeKind::ATOM_PAIR) {
-            let atoms = children_of_kind(s, pair, onnx::NodeKind::ATOM);
+        for let pair of children_of_kind(s, list, onnx::NodeKind::atomPair) {
+            let atoms = children_of_kind(s, pair, onnx::NodeKind::atom);
             if atoms.len() != 2 {
                 return Result::Err("an opset_import entry is not `domain : version`");
             }
@@ -85,7 +85,7 @@ fn read_opset_imports(s: &onnx::CstStore, toks: &onnx::TokenStream) -> Result<Li
 }
 
 fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Result<Graph, String> {
-    let Some(name_node) = first_child_of_kind(s, graph, onnx::NodeKind::QUOTABLE_ID) else {
+    let Some(name_node) = first_child_of_kind(s, graph, onnx::NodeKind::quotableId) else {
         return Result::Err("a graph without a name");
     };
     let mut inputs: List<ValueInfo> = [];
@@ -98,12 +98,12 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
             continue;
         }
         let kind = s.kind(c);
-        if kind == onnx::NodeKind::INPUTS {
+        if kind == onnx::NodeKind::inputs {
             inputs = read_value_infos(s, toks, c)?;
-        } else if kind == onnx::NodeKind::OUTPUTS {
+        } else if kind == onnx::NodeKind::outputs {
             outputs = read_value_infos(s, toks, c)?;
-        } else if kind == onnx::NodeKind::INITIALIZERS {
-            for let vi of children_of_kind(s, c, onnx::NodeKind::VALUE_INFO) {
+        } else if kind == onnx::NodeKind::initializers {
+            for let vi of children_of_kind(s, c, onnx::NodeKind::valueInfo) {
                 let info = read_value_info(s, toks, vi)?;
                 if static_extents(&info.rank) matches { null } {
                     return Result::Err(`${info.name}: an initializer's extents are integers`);
@@ -114,7 +114,7 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
                     initializers.push(info);
                 }
             }
-        } else if kind == onnx::NodeKind::NODES {
+        } else if kind == onnx::NodeKind::nodes {
             nodes = read_nodes(s, toks, c)?;
         }
     }
@@ -130,22 +130,22 @@ fn read_graph(s: &onnx::CstStore, toks: &onnx::TokenStream, graph: i32) -> Resul
 
 fn read_value_infos(s: &onnx::CstStore, toks: &onnx::TokenStream, list: i32) -> Result<List<ValueInfo>, String> {
     let mut out: List<ValueInfo> = [];
-    for let c of children_of_kind(s, list, onnx::NodeKind::VALUE_INFO) {
+    for let c of children_of_kind(s, list, onnx::NodeKind::valueInfo) {
         out.push(read_value_info(s, toks, c)?);
     }
     return Result::Ok(out);
 }
 
 fn read_value_info(s: &onnx::CstStore, toks: &onnx::TokenStream, vi: i32) -> Result<ValueInfo, String> {
-    let Some(type_node) = first_child_of_kind(s, vi, onnx::NodeKind::TYPE) else {
+    let Some(type_node) = first_child_of_kind(s, vi, onnx::NodeKind::type) else {
         return Result::Err("a value without a type");
     };
-    let Some(name_node) = first_child_of_kind(s, vi, onnx::NodeKind::QUOTABLE_ID) else {
+    let Some(name_node) = first_child_of_kind(s, vi, onnx::NodeKind::quotableId) else {
         return Result::Err("a value without a name");
     };
     let name = quotable_text(s, toks, name_node);
     // `seq(...)` / `map(...)` parse as an `ID (` that no `tensorType` follows.
-    let Some(tensor) = first_child_of_kind(s, type_node, onnx::NodeKind::TENSOR_TYPE) else {
+    let Some(tensor) = first_child_of_kind(s, type_node, onnx::NodeKind::tensorType) else {
         return Result::Err(`${name}: only a tensor type is read, not a sequence or a map`);
     };
     let [dtype, rank] = read_tensor_type(s, toks, tensor, &name)?;
@@ -184,12 +184,12 @@ fn read_constant_data(
 /// A value's inline elements as their literal tokens, or `None` where the value
 /// is written without any.
 fn inline_tokens(s: &onnx::CstStore, vi: i32, name: &String, rank: &Rank) -> Result<Option<List<i32>>, String> {
-    let Some(data) = first_child_of_kind(s, vi, onnx::NodeKind::CONSTANT_DATA) else {
+    let Some(data) = first_child_of_kind(s, vi, onnx::NodeKind::constantData) else {
         return Result::Ok(null);
     };
     // Loam takes its weights from the graph or the checkpoint the invocation
     // names, so dropping this would leave a tensor whose data came from nowhere.
-    let Some(values) = first_child_of_kind(s, data, onnx::NodeKind::TENSOR_VALUES) else {
+    let Some(values) = first_child_of_kind(s, data, onnx::NodeKind::tensorValues) else {
         return Result::Err(`${name}: an initializer whose data lives in another file is not read`);
     };
     return Result::Ok(Option::Some(element_tokens(s, values, name, rank)?));
@@ -200,7 +200,7 @@ fn element_tokens(s: &onnx::CstStore, values: i32, name: &String, rank: &Rank) -
     let Some(extents) = static_extents(rank) else {
         return Result::Err(`${name}: inline values need every extent stated`);
     };
-    let elements = children_of_kind(s, values, onnx::NodeKind::TENSOR_ELEM);
+    let elements = children_of_kind(s, values, onnx::NodeKind::tensorElem);
     check_element_count(name, elements.len(), &extents)?;
     return Result::Ok(elements.into_iter().map(|e| first_token(s, e)).collect());
 }
@@ -277,12 +277,12 @@ fn known_of(
 
 /// A tensor attribute, which travels whole as the protobuf reader carries it.
 fn read_tensor_attr(s: &onnx::CstStore, toks: &onnx::TokenStream, tensor: i32, name: String) -> Result<Attr, String> {
-    let type_node = first_child_of_kind(s, tensor, onnx::NodeKind::TYPE).unwrap();
-    let Some(tensor_type) = first_child_of_kind(s, type_node, onnx::NodeKind::TENSOR_TYPE) else {
+    let type_node = first_child_of_kind(s, tensor, onnx::NodeKind::type).unwrap();
+    let Some(tensor_type) = first_child_of_kind(s, type_node, onnx::NodeKind::tensorType) else {
         return Result::Err(`${name}: only a tensor type is read, not a sequence or a map`);
     };
     let [dtype, rank] = read_tensor_type(s, toks, tensor_type, &name)?;
-    let values = first_child_of_kind(s, tensor, onnx::NodeKind::TENSOR_VALUES).unwrap();
+    let values = first_child_of_kind(s, tensor, onnx::NodeKind::tensorValues).unwrap();
     let tokens = element_tokens(s, values, &name, &rank)?;
     let known = known_of(toks, &name, &dtype, static_extents(&rank).unwrap(), &tokens)?;
     return Result::Ok(Attr {
@@ -360,7 +360,7 @@ fn read_tensor_type(
             }
         } else if s.is_node(c) {
             let mut dims: List<Dim> = [];
-            for let d of children_of_kind(s, c, onnx::NodeKind::DIM) {
+            for let d of children_of_kind(s, c, onnx::NodeKind::dim) {
                 dims.push(read_dim(s, toks, d, name)?);
             }
             rank = Rank::Dims(dims);
@@ -395,7 +395,7 @@ fn read_dim(s: &onnx::CstStore, toks: &onnx::TokenStream, dim: i32, tensor: &Str
 
 fn read_nodes(s: &onnx::CstStore, toks: &onnx::TokenStream, nodes: i32) -> Result<List<Node>, String> {
     let mut out: List<Node> = [];
-    for let c of children_of_kind(s, nodes, onnx::NodeKind::NODE) {
+    for let c of children_of_kind(s, nodes, onnx::NodeKind::node) {
         out.push(read_node(s, toks, c)?);
     }
     return Result::Ok(out);
@@ -411,13 +411,13 @@ fn read_node(s: &onnx::CstStore, toks: &onnx::TokenStream, node: i32) -> Result<
             continue;
         }
         let kind = s.kind(c);
-        if kind == onnx::NodeKind::QUALIFIED_ID {
+        if kind == onnx::NodeKind::qualifiedId {
             op = joined_text(s, toks, c);
-        } else if kind == onnx::NodeKind::OUTPUT_NAMES {
+        } else if kind == onnx::NodeKind::outputNames {
             outputs = read_names(s, toks, c);
-        } else if kind == onnx::NodeKind::INPUT_NAMES {
+        } else if kind == onnx::NodeKind::inputNames {
             inputs = read_names(s, toks, c);
-        } else if kind == onnx::NodeKind::ATTRS {
+        } else if kind == onnx::NodeKind::attrs {
             attrs = read_attrs(s, toks, c)?;
         }
     }
@@ -426,7 +426,7 @@ fn read_node(s: &onnx::CstStore, toks: &onnx::TokenStream, node: i32) -> Result<
 
 fn read_names(s: &onnx::CstStore, toks: &onnx::TokenStream, list: i32) -> List<String> {
     let mut out: List<String> = [];
-    for let c of children_of_kind(s, list, onnx::NodeKind::QUOTABLE_ID) {
+    for let c of children_of_kind(s, list, onnx::NodeKind::quotableId) {
         out.push(quotable_text(s, toks, c));
     }
     return out;
@@ -434,7 +434,7 @@ fn read_names(s: &onnx::CstStore, toks: &onnx::TokenStream, list: i32) -> List<S
 
 fn read_attrs(s: &onnx::CstStore, toks: &onnx::TokenStream, list: i32) -> Result<List<Attr>, String> {
     let mut out: List<Attr> = [];
-    for let c of children_of_kind(s, list, onnx::NodeKind::ATTR) {
+    for let c of children_of_kind(s, list, onnx::NodeKind::attr) {
         out.push(read_attr(s, toks, c)?);
     }
     return Result::Ok(out);
@@ -442,13 +442,13 @@ fn read_attrs(s: &onnx::CstStore, toks: &onnx::TokenStream, list: i32) -> Result
 
 fn read_attr(s: &onnx::CstStore, toks: &onnx::TokenStream, attr: i32) -> Result<Attr, String> {
     let name = first_token_text(s, toks, attr);
-    let Some(value) = first_child_of_kind(s, attr, onnx::NodeKind::ATTR_VALUE) else {
+    let Some(value) = first_child_of_kind(s, attr, onnx::NodeKind::attrValue) else {
         return Result::Err(`${name}: an attribute without a value`);
     };
-    if let Some(list) = first_child_of_kind(s, value, onnx::NodeKind::ATTR_VALUE_LIST) {
+    if let Some(list) = first_child_of_kind(s, value, onnx::NodeKind::attrValueList) {
         let mut values: List<String> = [];
         let mut strings = 0;
-        for let c of children_of_kind(s, list, onnx::NodeKind::SINGLE_ATTR_VALUE) {
+        for let c of children_of_kind(s, list, onnx::NodeKind::singleAttrValue) {
             let [text, is_string] = single_attr_text(s, toks, c, &name)?;
             values.push(text);
             strings += is_string as i32;
@@ -458,13 +458,13 @@ fn read_attr(s: &onnx::CstStore, toks: &onnx::TokenStream, attr: i32) -> Result<
         }
         return Result::Ok(Attr { name, values, is_list: true, is_string: strings > 0 });
     }
-    let Some(single) = first_child_of_kind(s, value, onnx::NodeKind::SINGLE_ATTR_VALUE) else {
+    let Some(single) = first_child_of_kind(s, value, onnx::NodeKind::singleAttrValue) else {
         return Result::Err(`${name}: an attribute without a value`);
     };
-    if let Some(tensor) = first_child_of_kind(s, single, onnx::NodeKind::TENSOR_CONSTANT) {
+    if let Some(tensor) = first_child_of_kind(s, single, onnx::NodeKind::tensorConstant) {
         return read_tensor_attr(s, toks, tensor, name);
     }
-    if let Some(graph) = first_child_of_kind(s, single, onnx::NodeKind::GRAPH) {
+    if let Some(graph) = first_child_of_kind(s, single, onnx::NodeKind::graph) {
         return Result::Ok(Attr {
             name,
             values: [],
@@ -497,7 +497,7 @@ fn single_attr_text(
             ]);
         }
         if s.is_node(c) {
-            if first_child_of_kind(s, single, onnx::NodeKind::TENSOR_CONSTANT) matches { Some(_) } {
+            if first_child_of_kind(s, single, onnx::NodeKind::tensorConstant) matches { Some(_) } {
                 return Result::Err(`${attr_name}: a list of tensors is not read`);
             }
             return Result::Err(`${attr_name}: a list of subgraphs is not read`);

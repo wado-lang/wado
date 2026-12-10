@@ -49,7 +49,7 @@ fn function_expression_text(source: String) -> Option<String> {
     let result = parse(&source);
     assert result.diagnostics.is_empty(), source;
     for let i of 0..<result.cst.row_count() {
-        if result.cst.is_node(i) && result.cst.kind(i) == NodeKind::FUNCTION_EXPRESSION {
+        if result.cst.is_node(i) && result.cst.kind(i) == NodeKind::functionExpression {
             let span = result.cst.span(i);
             return Some(source.as_str_slice().slice(span.start, span.end).to_string());
         }

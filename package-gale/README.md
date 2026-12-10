@@ -102,8 +102,12 @@ impl CstStore {
 ```
 
 `kind` answers with a constant of `NodeKind`, one per rule. Its name is the
-rule's name in snake case, uppercased, so `valueInfo` is
-`NodeKind::VALUE_INFO`. The constants belong to the type, so a package that
+rule's name as written, so `valueInfo` is `NodeKind::valueInfo`; a rule named
+after a Wado keyword takes a `_` (`match` is `NodeKind::match_`). Every name
+Gale generates from a rule keeps the rule's spelling the same way, as ANTLR4's
+do: `parse_valueInfo`, `ValueInfoAlt` and `s.valueInfo_alt(node)`, beside
+`parse_value_info` and `Value_infoAlt` for a rule `value_info`. The constants
+belong to the type, so a package that
 re-exports `NodeKind` exports every rule's kind with it. `NodeKind` prints its
 rule name through `Display`, so an unexpected node reads as its rule in a
 message.
@@ -401,7 +405,7 @@ Every generated parser module exports, at minimum:
 | `to_string_tree(result: &ParseResult) -> String`                  | ANTLR4-style S-expression of the tree                                                                                                   |
 | `ParseResult { cst, tokens, diagnostics }`                        | `.ok()` is true on a clean parse                                                                                                        |
 | `CstStore` + cursor methods                                       | the flat parse tree (see above)                                                                                                         |
-| `NodeKind::<RULE>`                                                | node-kind constant for each rule (match on `s.kind(node)`)                                                                              |
+| `NodeKind::<rule>`                                                | node-kind constant for each rule (match on `s.kind(node)`)                                                                              |
 | `TokenKind::<NAME>`                                               | token-kind constant for each lexer rule, `EOF` and `ERROR`, a `LIT_<WORD>` for each parser literal, and an `_<N>` for each `-> type(N)` |
 | `<Rule>Alt` enum + `s.<rule>_alt(node) -> Option<<Rule>Alt>`      | the matched `# Label`, for labeled rules (`None` if unstamped)                                                                          |
 
@@ -428,7 +432,7 @@ fn children_of_kind(s: &g::CstStore, node: i32, kind: g::NodeKind) -> List<i32> 
 }
 
 // One child a rule is known to have exactly one of.
-let type_node = s.find_child(value_info, g::NodeKind::TYPE);
+let type_node = s.find_child(value_info, g::NodeKind::type);
 ```
 
 For a rule that mixes several sub-rules, walk its children once and switch on
