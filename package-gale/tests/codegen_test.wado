@@ -1,6 +1,7 @@
 use { Grammar, ParserRule, Alternative, Element, TokenRefElement, LexerRule, merge_grammars } from "../src/ir.wado";
 use { GrammarKind, GrammarOption, OptionValue, ActionSource, NamedAction, Visibility } from "../src/ir_vocab.wado";
 use { generate, GenerateOptions, GeneratedOutput } from "../src/codegen.wado";
+use { generate_from_g4 } from "../src/generate.wado";
 use { Diagnostic } from "../src/gir/gir.wado";
 use { PredictionMode } from "../src/gen_settings.wado";
 use { parse_highlight_query } from "../src/highlight_query.wado";
@@ -130,7 +131,7 @@ global SHOW_VERIFIED_FN: String = "fn show_verified(input: String, r: Result<Par
 
 global SHOW_TOKENS_FN: String = "fn show_tokens(label: String, toks: &TokenStream) with Stdout {
     let mut line = `${label} =>`;
-    for let mut i = 0; toks.kind_at(i) != TK_EOF; i += 1 {
+    for let mut i = 0; toks.kind_at(i) != TokenKind::EOF; i += 1 {
         let name = if toks.is_lex_error(i) { \"error\" } else { token_kind_name(toks.kind_at(i)) };
         line.push_str(` ${name}:${toks.token_text(i)}`);
     }
@@ -221,20 +222,23 @@ test "generate token kind" {
         source_files: [],
     };
     let output = generate(&mut grammar, &DEFAULT_OPTIONS).source;
-    assert output.contains("pub global TK_NUMBER: i32 = 0;");
-    assert output.contains("pub global TK_WS: i32 = 1;");
-    assert output.contains("pub global TK_EOF: i32 = 2;");
-    assert output.contains("pub global TK_ERROR: i32 = 3;");
-    assert !output.contains("TK_DIGIT");
-    assert !output.contains("enum TokenKind");
+    assert output.contains(
+        "impl TokenKind {
+    pub const _0: TokenKind = 0;
+    pub const NUMBER: TokenKind = 1;
+    pub const WS: TokenKind = 2;
+    pub const EOF: TokenKind = 3;
+    pub const ERROR: TokenKind = 4;
+}",
+    );
+    assert !output.contains("DIGIT");
+    assert !output.contains("TK_");
 }
 
-test "node-kind constants are pub so consumers can dispatch on CstNode.kind" {
+test "node kinds are pub constants of NodeKind, so re-exporting the type exports them all" {
     let output = gen_source("grammar T; prog : expr ; expr : INT ; INT : [0-9]+ ;");
-    assert output.contains("pub global RK_PROG:");
-    assert output.contains("pub global RK_EXPR:");
-    // No non-pub `global RK_` line should remain.
-    assert !output.contains("\nglobal RK_");
+    assert output.contains("impl NodeKind {\n    pub const PROG: NodeKind = 0;\n    pub const EXPR: NodeKind = 1;\n}");
+    assert !output.contains("RK_");
 }
 
 test "duplicate same-rule alt labels coalesce to one enum case (valid in ANTLR4)" {
@@ -418,8 +422,8 @@ Y : 'Y' ;
 ";
     let output = longest_source(input);
     let body = extract_fn_body(&output, "fn scan_a(");
-    assert body.contains("while pos < tokens.len() && tokens[pos] == TK_LIT_COMMA");
-    assert !body.contains("tokens[pos] != TK_LIT_COMMA"), "the loop guard proved ','";
+    assert body.contains("while pos < tokens.len() && tokens[pos] == TokenKind::LIT_COMMA");
+    assert !body.contains("tokens[pos] != TokenKind::LIT_COMMA"), "the loop guard proved ','";
     assert !body.contains("_best"), "a single-token alternation is a set test, not a tournament";
 }
 
@@ -437,8 +441,8 @@ C2 : 'c' ;
     let output = gen_source(input);
     let r = extract_fn_body(&output, "fn _parse_r__inner(");
     assert r.contains("p.take();");
-    assert !r.contains("p.expect(TK_A,"), "the dispatch proved A";
-    assert r.contains("p.expect(TK_B,");
+    assert !r.contains("p.expect(TokenKind::A,"), "the dispatch proved A";
+    assert r.contains("p.expect(TokenKind::B,");
     let t = extract_fn_body(&output, "fn _parse_t__inner(");
     assert t.contains("p.take();");
     assert !t.contains("p.expect(kind"), "the dispatch proved the token";
@@ -565,10 +569,10 @@ A : 'a' ; B : 'b' ; C : 'c' ; D : 'd' ; E : 'e' ; F : 'f' ; G : 'g' ;
 ";
     let output = gen_source(input);
     let body = extract_fn_body(&output, "fn _parse_s__inner(");
-    assert !body.contains("p.expect(TK_B");
-    assert !body.contains("p.expect(TK_C");
+    assert !body.contains("p.expect(TokenKind::B");
+    assert !body.contains("p.expect(TokenKind::C");
     assert !body.contains("p.expect_set(");
-    assert body.contains("p.expect(TK_D");
+    assert body.contains("p.expect(TokenKind::D");
 }
 
 test "an LR suffix takes the operator its arm tested" {
@@ -579,8 +583,8 @@ ID : [a-z]+ ;
 ";
     let output = gen_source(input);
     let body = extract_fn_body(&output, "fn _parse_e__inner(");
-    assert !body.contains("p.expect(TK_LIT_PLUS");
-    assert !body.contains("p.expect(TK_LIT_DOT");
+    assert !body.contains("p.expect(TokenKind::LIT_PLUS");
+    assert !body.contains("p.expect(TokenKind::LIT_DOT");
 }
 
 test "a ternary's last operand climbs past a suffix that opens with its `?`" {
@@ -652,9 +656,9 @@ ID : [e-k]+ ;
     let output = longest_source(input);
     for let f of ["fn scan_l(", "fn _parse_l__inner("] {
         let body = extract_fn_body(&output, f);
-        assert !body.contains("if kind == TK_A {");
+        assert !body.contains("if kind == TokenKind::A {");
     }
-    for let arm of ["suffix_kind == TK_L", "_sk == TK_L"] {
+    for let arm of ["suffix_kind == TokenKind::L", "_sk == TokenKind::L"] {
         assert !output.contains(arm);
     }
 }
@@ -667,7 +671,7 @@ A : 'a' ; B : 'b' ; C : 'c' ; D : 'd' ; X : 'x' ; Y : 'y' ; Z : 'z' ; Q : 'q' ;
 ID : [e-p]+ ;
 ";
     let output = gen_source(input);
-    for let kind of ["TK_A", "TK_C", "TK_Y", "TK_Q"] {
+    for let kind of ["TokenKind::A", "TokenKind::C", "TokenKind::Y", "TokenKind::Q"] {
         assert !output.contains(`p.expect(${kind},`);
     }
 }
@@ -681,8 +685,8 @@ B : 'B' ;
 ";
     let output = gen_source(input);
     let body = extract_fn_body(&output, "fn _parse_s__inner(");
-    assert body.contains("let x = p.expect(TK_A");
-    assert body.contains("    p.expect(TK_B");
+    assert body.contains("let x = p.expect(TokenKind::A");
+    assert body.contains("    p.expect(TokenKind::B");
 }
 
 test "trace option instruments the scan tournament and alt picks" {
@@ -787,7 +791,7 @@ p.walk(|kind, start, end| out.push_str(`(${kind} ${start}-${end} `), || out.push
 println(out);
 ",
     ).stdout;
-    assert walked == "(0 0-5 (1 0-3 (2 0-3 0-1 2-3 ) ) 4-5 5-5 ) \n", walked;
+    assert walked == "(r 0-5 (a 0-3 (b 0-3 0-1 2-3 ) ) 4-5 5-5 ) \n", walked;
     let inspected = run_beside(source, "let m = parse(\"Z Z X\").unwrap_err();
 println(`${`${m:?}` == `${m}`}`);
 ").stdout;
@@ -2064,7 +2068,7 @@ WS : ' ' -> skip ;";
 }
 
 test "virtual tokens are marked and not match-generated" {
-    // A virtual token (`tokens { }`, no lexer rule) gets a TK_ constant and a name,
+    // A virtual token (`tokens { }`, no lexer rule) gets a TokenKind constant and a name,
     // documented as virtual, but no `try_` matcher: the tokenizer never produces it.
     let input = "grammar Test;
 tokens { VIRTUAL_TOK }
@@ -2073,9 +2077,9 @@ ID : [a-z]+ ;
 WS : [ \\t]+ -> skip ;";
     let output = gen_source(input);
     assert output.contains(
-        "/// Virtual: declared in `tokens { }`, matched by no lexer rule.\npub global TK_VIRTUAL_TOK: i32 = ",
+        "    /// Virtual: declared in `tokens { }`, matched by no lexer rule.\n    pub const VIRTUAL_TOK: TokenKind = ",
     );
-    assert output.contains("== TK_VIRTUAL_TOK => \"VIRTUAL_TOK\",  // virtual");
+    assert output.contains("== TokenKind::VIRTUAL_TOK => \"VIRTUAL_TOK\",  // virtual");
     assert !output.contains("fn try_VIRTUAL_TOK(");
 }
 
@@ -2377,7 +2381,7 @@ WS : (' '|'\\n') -> skip ;
 
 test "a sync set is tested as bits, and listed only where a diagnostic names it" {
     let output = gen_source("grammar T;\ns : A B C EOF ;\nA : 'a' ;\nB : 'b' ;\nC : 'c' ;\n");
-    assert output.contains("global SYNC_0: KindSet = [2];");
+    assert output.contains("global SYNC_0: KindSet = [4];");
     assert !output.contains("global EXPECTED_");
     assert !output.contains("fn in_set(");
 }
@@ -2396,8 +2400,8 @@ ifStmt : 'if' 'y' statement ('else' statement)?? ;
     assert body.contains(" = atn_decide_");
     assert body.contains("== 1 {");
     assert !body.contains("atn_ng_optional_enter(");
-    assert !body.contains("if p.peek_kind() == TK_LIT_else");
-    assert !body.contains("while p.peek_kind() == TK_LIT_else");
+    assert !body.contains("if p.peek_kind() == TokenKind::LIT_else");
+    assert !body.contains("while p.peek_kind() == TokenKind::LIT_else");
 }
 
 test "single-char literal with an ID carrier stays a keyword (no try_ matcher)" {
@@ -3416,7 +3420,7 @@ test "an open-ended alternative still contributes the first set it does have" {
     // The `no viable alternative` expected list and its SYNC set are unions over
     // the group's classes, so both must include an open-ended alternative's tokens.
     let output = longest_source(OPEN_ENDED_WITH_FIRST_G4);
-    let both = ": List<i32> = [TK_A, TK_B];";
+    let both = ": List<TokenKind> = [TokenKind::A, TokenKind::B];";
     assert output.contains(both);
 }
 
@@ -3440,7 +3444,7 @@ test "dispatch branches sharing a sub-dispatch are emitted once" {
     let copies = count_occurrences(&body, "p.peek_at(1)");
     assert copies > 0, "expected a depth-1 sub-dispatch in tp";
     assert copies <= 2;
-    assert !body.contains("if p.peek_kind() == TK_A"), "A got its own branch";
+    assert !body.contains("if p.peek_kind() == TokenKind::A"), "A got its own branch";
 }
 
 // Alts 0 and 1 share `A` and `B`, which the token after them tells apart. `s`
@@ -3464,7 +3468,7 @@ WS : [ \\t\\r\\n]+ -> skip ;
 test "a scan decides by the parse's lookahead, not by scanning every candidate" {
     let output = longest_source(REPEATED_SCAN_ALT_G4);
     let scan_e = extract_fn_body(&output, "fn scan_e(");
-    assert scan_e.contains("if la_1 == TK_LIT_LPAREN {");
+    assert scan_e.contains("if la_1 == TokenKind::LIT_LPAREN {");
     assert scan_e.contains("return scan_e__alt_0(tokens, start");
     assert scan_e.contains("return scan_e__alt_1(tokens, start");
 }
@@ -3740,7 +3744,7 @@ options { superClass = PBase; language = Wado; }
 shr : GT { this.next_gt() }? GT ;
 GT : '>' ;
 ");
-    assert src.contains("pub fn la(&self, k: i32) -> i32"), "the base reads lookahead through the recognizer";
+    assert src.contains("pub fn la(&self, k: i32) -> TokenKind"), "the base reads lookahead through the recognizer";
     assert src.contains("pub fn token_start(&self, i: i32) -> i32"), "and token positions";
 }
 
@@ -3951,11 +3955,11 @@ A : 'a' ;
 test "a modeless action grammar emits no mode-op API (gated)" {
     let src = gen_source("lexer grammar L;
 options { language = Wado; }
-A : 'a' { lx.set_type(TK_B) } ;
+A : 'a' { lx.set_type(TokenKind::B) } ;
 B : 'b' ;
 ");
     assert !src.contains("act_push_mode"), "no mode fields without modes";
-    assert !src.contains("MODE_"), "no mode constants without modes";
+    assert !src.contains("LexerMode"), "no mode constants without modes";
 }
 
 test "an actionless grammar keeps no action machinery (byte-identical guard)" {
@@ -4063,46 +4067,46 @@ r : A { this.p(\"of\") }? A ;
 A : 'a' ;
 ", "lexer grammar L;
 options { language = Wado; }
-A : 'a' { lx.set_type(TK_B) } ;
+A : 'a' { lx.set_type(TokenKind::B) } ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ", "lexer grammar L;
 options { language = Wado; }
-A : ('a' { lx.set_type(TK_B) } | 'c') ;
+A : ('a' { lx.set_type(TokenKind::B) } | 'c') ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ", "lexer grammar L;
 options { language = Wado; }
-A : ('a' { lx.set_type(TK_B) })+ ;
+A : ('a' { lx.set_type(TokenKind::B) })+ ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ", "lexer grammar L;
 options { language = Wado; }
-A : 'a' (~'b' { lx.set_type(TK_B) })+ 'c' ;
+A : 'a' (~'b' { lx.set_type(TokenKind::B) })+ 'c' ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ", "lexer grammar L;
 options { language = Wado; }
-A : 'a' .*? { pos > start + 2 }? 'c' { lx.set_type(TK_B) } ;
+A : 'a' .*? { pos > start + 2 }? 'c' { lx.set_type(TokenKind::B) } ;
 B : 'b' ;
 ", "lexer grammar L;
 options { language = Wado; }
-A : 'a' (~'b' { lx.set_type(TK_B) })*? 'c' ;
-B : 'b' ;
-WS : ' ' -> skip ;
-", "lexer grammar L;
-options { language = Wado; }
-A : 'a' ~('b')+ { lx.set_type(TK_B) } 'c' ;
+A : 'a' (~'b' { lx.set_type(TokenKind::B) })*? 'c' ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ", "lexer grammar L;
 options { language = Wado; }
-A : 'a' { lx.set_type(TK_X) } | 'c' { lx.set_type(TK_Y) } ;
+A : 'a' ~('b')+ { lx.set_type(TokenKind::B) } 'c' ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ", "lexer grammar L;
 options { language = Wado; }
-A : 'a' { if $mode == 0 { $mode = MODE_TAIL } } ;
+A : 'a' { lx.set_type(TokenKind::X) } | 'c' { lx.set_type(TokenKind::Y) } ;
+B : 'b' ;
+WS : ' ' -> skip ;
+", "lexer grammar L;
+options { language = Wado; }
+A : 'a' { if $mode == 0 { $mode = LexerMode::TAIL } } ;
 mode TAIL;
 B : 'b' ;
 ",
@@ -4400,7 +4404,7 @@ test "a multi-alt rule around a restructured repeat replays instead of running f
     // in place instead of the flat emit's `winning_alt_` helper.
     let src = gen_source("lexer grammar L;
 options { language = Wado; }
-A : 'a' ~('b')+ 'c' { lx.set_type(TK_X) } | 'd' { lx.set_type(TK_Y) } ;
+A : 'a' ~('b')+ 'c' { lx.set_type(TokenKind::X) } | 'd' { lx.set_type(TokenKind::Y) } ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ");
@@ -4467,7 +4471,7 @@ C : ']' ;
     // the commit repeats the invariant over the latches themselves.
     let assigns_mode = gen_source("lexer grammar L;
 options { language = Wado; }
-A : 'a' { $mode = MODE_TAIL } ;
+A : 'a' { $mode = LexerMode::TAIL } ;
 mode TAIL;
 B : 'b' ;
 ");
@@ -4515,7 +4519,7 @@ with B => &mut base do {
 println(`${base.emitted}`);
 ", "struct Count { emitted: i32 = 0 }
 impl B for Count {
-    fn emit(&mut self, view: LexerView, ty: i32, channel: i32) -> i32 {
+    fn emit(&mut self, view: LexerView, ty: TokenKind, channel: i32) -> TokenKind {
         self.emitted += 1;
         resume ty;
     }
@@ -4527,7 +4531,7 @@ impl B for Count {
 test "a grammar with no base has no emit hook" {
     let src = gen_source("lexer grammar L;
 options { language = Wado; }
-A : 'a' { lx.set_type(TK_B) } ;
+A : 'a' { lx.set_type(TokenKind::B) } ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ");
@@ -4669,7 +4673,7 @@ A : 'a' ;
 B : 'b' ;
 ");
     assert out.contains("scan_gate: ScanGate = ScanGate {}");
-    assert out.contains("fn scan_r(tokens: &Array<i32>, pos: i32, gate: &mut ScanGate,");
+    assert out.contains("fn scan_r(tokens: &Array<TokenKind>, pos: i32, gate: &mut ScanGate,");
     for let line of out.lines() {
         assert !(line.starts_with("global") && line.contains("ScanGate")), line;
     }
@@ -7604,8 +7608,8 @@ test "render_dump shows a token-led decision for disjoint multi-alt" {
     assert report.contains("expr");
     assert report.contains("MultiAlt: token-led");
     // Each disjoint alt's first set appears.
-    assert report.contains("TK_INT");
-    assert report.contains("TK_STRING");
+    assert report.contains("TokenKind::INT");
+    assert report.contains("TokenKind::STRING");
     assert report.contains("warnings: none");
 }
 
@@ -7640,7 +7644,7 @@ test "render_dump shows an overlapping decision the second token settles, warnin
 test "render_dump shows prediction tree for overlap group" {
     // `r : ID INT | ID STRING ;` — both alts start with ID, so the
     // overlap group runs the prediction tree: a depth-0 Consume on
-    // TK_ID followed by a depth-1 Dispatch keyed on TK_INT / TK_STRING.
+    // TokenKind::ID followed by a depth-1 Dispatch keyed on TokenKind::INT / TokenKind::STRING.
     let mut g = empty_grammar("T");
     g.parser_rules = [
         ParserRule::new(
@@ -7670,13 +7674,13 @@ test "render_dump shows prediction tree for overlap group" {
     // tokens and Leaf alt indices.
     assert report.contains("Dispatch");
     assert report.contains("Leaf");
-    assert report.contains("TK_INT");
-    assert report.contains("TK_STRING");
+    assert report.contains("TokenKind::INT");
+    assert report.contains("TokenKind::STRING");
 }
 
 test "render_dump shows prediction tree for LR atom overlap" {
     // `expr : ID INT | ID STRING | expr '+' expr ;` — atom alts share
-    // TK_ID; LR's atom dispatch therefore goes through the same
+    // TokenKind::ID; LR's atom dispatch therefore goes through the same
     // overlap-group prediction tree as a plain multi-alt rule.
     let mut g = empty_grammar("T");
     g.parser_rules = [
@@ -7707,8 +7711,8 @@ test "render_dump shows prediction tree for LR atom overlap" {
     assert report.contains("LeftRecursive");
     assert report.contains("prediction");
     assert report.contains("Consume");
-    assert report.contains("TK_INT");
-    assert report.contains("TK_STRING");
+    assert report.contains("TokenKind::INT");
+    assert report.contains("TokenKind::STRING");
 }
 
 test "render_dump annotates an Ambiguous leaf with its halt reason" {
@@ -7779,7 +7783,7 @@ STR : '\"' ;";
 
     let head = section_of(&report, "r");
     assert head.contains("warning: overlap-tournament");
-    assert head.contains("TK_ID");
+    assert head.contains("TokenKind::ID");
     // And it is still listed once in the summary, under the group's label.
     assert report.contains("General group rGroup0:");
 }
@@ -7858,7 +7862,7 @@ Z : 'Z' ;";
 test "render_dump offers an open-ended alt on a token it does not name" {
     // `A? . C` admits every token through its `.`, so `b` is its token too:
     // the second token separates it from `B D` and `B E`, and only there is
-    // `[TK_C]` a branch.
+    // `[TokenKind::C]` a branch.
     let g = "grammar W;
 r : A? . C | B D | B E ;
 A : 'a' ;
@@ -7870,7 +7874,7 @@ E : 'e' ;";
 
     assert r.contains("overlap group [alt 0, alt 1, alt 2]");
     assert r.contains("Dispatch[d=1]");
-    assert r.contains("[TK_C] →");
+    assert r.contains("[TokenKind::C] →");
     assert r.contains("Leaf(alt 1)");
     assert r.contains("Leaf(alt 2)");
 }
@@ -7921,7 +7925,7 @@ a : ('x' 'y' | 'x' 'z')? 'p'
   ;";
     let report = dump_source(&g);
 
-    assert !report.contains("Consume(TK_LIT_y)");
+    assert !report.contains("Consume(TokenKind::LIT_y)");
 }
 
 test "render_dump walks a multi-token repeat body reached through an opaque rule-ref" {
@@ -7961,7 +7965,7 @@ test "render_dump marks a right-associative LR alt" {
 e : <assoc=right> e '^' e | ID ;
 ID : [a-z]+ ;"), "e");
 
-    assert e.contains("alt 0 (Alt0) prec=1 conflict-min=1 right-assoc suffix-first=[TK_LIT_CARET]");
+    assert e.contains("alt 0 (Alt0) prec=1 conflict-min=1 right-assoc suffix-first=[TokenKind::LIT_CARET]");
 }
 
 test "render_dump names a shared literal prefix by its token constant" {
@@ -7969,7 +7973,7 @@ test "render_dump names a shared literal prefix by its token constant" {
 k : 'k' A | 'k' B ;
 A : 'a' ; B : 'b' ;"), "k");
 
-    assert k.contains("Consume(TK_LIT_k)");
+    assert k.contains("Consume(TokenKind::LIT_k)");
 }
 
 test "render_dump says why prediction halted: alts ending together, the depth limit, an open-ended alt" {
@@ -8396,4 +8400,269 @@ f(a)) y => error
 ";
     assert parses(g4, "s", inputs) == want;
     assert parses(g4, "s", inputs, &GenerateOptions { prediction: PredictionMode::Verify }) == want;
+}
+
+// A Java action holds a token type as an `int`, so every token kind the
+// runtime hands it, and every one it hands back, crosses that boundary.
+
+test "a Java parser predicate compares a token's type with a token constant" {
+    let g4 = "grammar J;
+options { language = Java; }
+s : t=ID { $t.type == ID }? EOF ;
+ID : [a-z]+ ;
+";
+    assert parses(g4, "s", ["a"]) == "a => (s a)\n";
+}
+
+// A rule's `returns [long type]` is its own value, not a token's type.
+
+test "a Java action reads a rule's returns named type as declared" {
+    let g4 = "grammar J;
+options { language = Java; }
+s : x=r { System.out.println($x.type); } EOF ;
+r returns [long type] : ID { $type = 2147483647; $type += 1; } ;
+ID : [a-z]+ ;
+";
+    assert parses(g4, "s", ["a"]) == "a => (s (r a)) [2147483648\n]\n";
+}
+
+// A kind constant stays apart from another the escaping or a literal's spelling
+// would give the same name.
+
+test "kind constants keep names apart that escaping or spelling would merge" {
+    let lexer = "lexer grammar K;
+Self : 's' -> pushMode(match) ;
+Self_ : 't' -> pushMode(match_) ;
+mode match;
+A : 'a' -> popMode ;
+mode match_;
+B : 'b' -> popMode ;
+";
+    assert lexes(lexer, ["satb"]) == "satb => Self:s A:a Self_:t B:b\n";
+    let combined = "grammar P;
+s : LIT_PLUS '+' EOF ;
+LIT_PLUS : 'p' ;
+";
+    assert parses(combined, "s", ["p+"]) == "p+ => (s p +)\n";
+}
+
+test "a Java lexer action reads and assigns the token type" {
+    let g4 = "lexer grammar J;
+options { language = Java; }
+A : 'a' { if ($type == A) { $type = B; } } ;
+B : 'b' ;
+";
+    assert lexes(g4, ["ab"]) == "ab => B:a B:b\n";
+}
+
+test "a Java lexer action names a mode, qualified or not" {
+    let g4 = "lexer grammar J;
+options { language = Java; }
+LT : '<' { pushMode(INNER); } ;
+W : [a-z]+ ;
+mode INNER;
+GT : '>' { popMode(); } ;
+N : [0-9]+ { mode(J.INNER); } ;
+";
+    assert lexes(g4, ["a<1>b"]) == "a<1>b => W:a LT:< N:1 GT:> W:b\n";
+}
+
+// ANTLR4 reads `type(05)` as type 5, so the constant the reference names is the
+// one the table declares.
+
+test "a numeric type target is read as a number" {
+    let g4 = "grammar N;
+s : .* EOF ;
+A : 'a' -> type(05) ;
+";
+    assert printed(g4, "println(`${tokenize(\"a\").kind_at(0) as i32}`);") == "5\n";
+}
+
+// A mode's or a token's name is the grammar's, and an ANTLR identifier may be a
+// Wado keyword.
+
+test "a mode or token named after a Wado keyword names a constant" {
+    let g4 = "lexer grammar K;
+options { language = Wado; }
+LT : '<' { lx.push_mode(LexerMode::match_) } ;
+Self : 'S' { lx.set_type(TokenKind::Self_) } ;
+W : [a-z]+ ;
+mode match;
+GT : '>' { lx.pop_mode() } ;
+N : [0-9]+ ;
+";
+    assert lexes(g4, ["a<1>b"]) == "a<1>b => W:a LT:< N:1 GT:> W:b\n";
+}
+
+// A kind id is the token type the jar assigns. Each expectation lists
+// `TOKEN_NAMES` by kind: slot 0 is the type ANTLR4 reserves, and the rest are
+// the jar's `.tokens` for the same grammar, then EOF and ERROR.
+
+fn token_names_of(source: String) -> String with EvalHost {
+    return run_beside(source, "println(TOKEN_NAMES.join(\" \"));\n").stdout;
+}
+
+test "a combined grammar numbers its literals, rules, deferred rules and tokens block as the jar does" {
+    let g4 = "grammar T5;
+tokens { V1, V2 }
+s : 'zz' B 'yy' C 'zz' 'aa' A EOF ;
+r : '+' ;
+A : 'a' ;
+B : 'b' -> more ;
+C : 'c' -> type(7) ;
+D : 'd' ;
+E : 'aa' ;
+";
+    assert token_names_of(gen_source(g4)) == "0 'zz' 'yy' '+' 'a' 'd' 'aa' 'b' 'c' V1 V2 Eof Error\n";
+}
+
+test "a combined grammar numbers an implicit token after its tokens block" {
+    let g4 = "grammar T7;
+tokens { V1 }
+s : 'q' IMP1 A 'r' IMP2 'q' B2 EOF ;
+A : 'a' ;
+B : 'b' -> more ;
+B2 : 'B' ;
+";
+    assert token_names_of(gen_source(g4)) == "0 'q' 'r' 'a' 'B' 'b' V1 IMP1 IMP2 Eof Error\n";
+}
+
+test "a lexer grammar numbers its tokens block first, across modes" {
+    let g4 = "lexer grammar L6;
+tokens { V1 }
+A : 'a' ;
+B : 'b' -> type(0) ;
+C : 'c' -> type(V1) ;
+mode M;
+D : 'd' ;
+";
+    assert token_names_of(gen_source(g4)) == "0 V1 'a' 'd' 'b' 'c' Eof Error\n";
+}
+
+test "a lexer grammar numbers a rule its tokens block names in the block's order" {
+    let g4 = "lexer grammar L11;
+tokens { A, V, C }
+A : 'a' ;
+B : 'b' -> type(1) ;
+C : 'c' -> more ;
+D : 'd' ;
+";
+    assert token_names_of(gen_source(g4)) == "0 'a' V 'c' 'd' 'b' Eof Error\n";
+}
+
+// D is 4, so EOF steps past the 5 `type(5)` takes; 9 stays past the table.
+
+test "a numeric type past the named ones is a kind of its own" {
+    let g4 = "lexer grammar L10;
+A : 'a' -> type(5) ;
+B : 'b' ;
+C : 'c' -> type(B) ;
+D : 'd' -> type(9) ;
+";
+    let source = gen_source(g4);
+    assert token_names_of(source) == "0 'b' 'a' 'c' 'd' 5 Eof Error\n";
+    assert run_beside(source, "println(`${TokenKind::_9 as i32} ${TokenKind::EOF as i32}`);\n").stdout == "9 6\n";
+}
+
+test "a split parser grammar numbers after its vocabulary" {
+    let lexer = "lexer grammar S8Lexer;
+tokens { W1 }
+X : 'x' ;
+Y : 'y' -> type(W1) ;
+";
+    let parser = "parser grammar S8Parser;
+options { tokenVocab = S8Lexer; }
+tokens { P1 }
+s : X W1 IMP 'x' EOF ;
+";
+    let source = generate_from_g4(&[
+        ["S8Lexer.g4", lexer],
+        ["S8Parser.g4", parser],
+    ], PredictionMode::Exact).unwrap();
+    assert token_names_of(source) == "0 W1 'x' 'y' P1 IMP Eof Error\n";
+}
+
+test "a split parser's literal names a rule of another mode" {
+    let lexer = "lexer grammar ML;
+A : 'a' -> pushMode(M) ;
+mode M;
+D : 'd' -> popMode ;
+";
+    let parser = "parser grammar MP;
+options { tokenVocab = ML; }
+s : A 'd' EOF ;
+";
+    let source = generate_from_g4(&[
+        ["ML.g4", lexer],
+        ["MP.g4", parser],
+    ], PredictionMode::Exact).unwrap();
+    assert run_beside(source, "show(\"ad\", parse(\"ad\"));\n", SHOW_FN).stdout == "ad => (s a d)\n";
+}
+
+// The composite's `tokens { }` comes first, a name an imported rule defines
+// included, then the delegate's.
+
+test "an imported lexer grammar numbers each tokens block in its place" {
+    let base = "lexer grammar Base;
+tokens { W }
+A : 'a' ;
+";
+    let composite = "lexer grammar L;
+import Base;
+tokens { V1, A, V2 }
+B : 'b' -> type(2) ;
+";
+    let source = generate_from_g4(&[
+        ["L.g4", composite],
+        ["Base.g4", base],
+    ], PredictionMode::Exact).unwrap();
+    assert token_names_of(source) == "0 V1 'a' V2 W 'b' Eof Error\n";
+}
+
+// A token keeps the first place any `tokens { }` gives it, whichever grammar
+// holds its body.
+
+test "an imported tokens block places a token the composite defines" {
+    let delegate = "lexer grammar Base;
+tokens { A, V }
+Z : 'z' ;
+";
+    let composite = "lexer grammar L;
+import Base;
+A : 'a' ;
+B : 'b' -> type(1) ;
+";
+    let source = generate_from_g4(&[
+        ["L.g4", composite],
+        ["Base.g4", delegate],
+    ], PredictionMode::Exact).unwrap();
+    assert token_names_of(source) == "0 'a' V 'z' 'b' Eof Error\n";
+    let both = "lexer grammar L3;
+import Base;
+tokens { W, A }
+B : 'b' ;
+";
+    let placed = generate_from_g4(&[
+        ["L3.g4", both],
+        ["Base.g4", delegate],
+    ], PredictionMode::Exact).unwrap();
+    assert token_names_of(placed) == "0 W A V 'b' 'z' Eof Error\n";
+}
+
+test "an imported grammar's rules follow the composite's own" {
+    let base = "lexer grammar Base9;
+B1 : 'b' ;
+SHARED : 's' ;
+";
+    let composite = "grammar T9;
+import Base9;
+s : 'k' B1 A SHARED EOF ;
+A : 'a' ;
+SHARED : 'S' ;
+";
+    let source = generate_from_g4(&[
+        ["T9.g4", composite],
+        ["Base9.g4", base],
+    ], PredictionMode::Exact).unwrap();
+    assert token_names_of(source) == "0 'k' 'a' 'S' 'b' Eof Error\n";
 }

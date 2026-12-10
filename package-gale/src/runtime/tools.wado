@@ -1,4 +1,4 @@
-use { TokenStream, push_escaped, char_count } from "./lex.wado";
+use { TokenKind, TokenStream, push_escaped, char_count } from "./lex.wado";
 
 struct SourceCursor {
     byte: i32,
@@ -23,7 +23,7 @@ impl SourceCursor {
     }
 }
 
-pub fn to_lexer_string(tokens: &TokenStream, eof_kind: i32) -> String {
+pub fn to_lexer_string(tokens: &TokenStream, eof_kind: TokenKind) -> String {
     let mut cursor = SourceCursor { byte: 0, char: 0, line: 1, line_char: 0 };
     let mut out = String::with_capacity(tokens.output.len() + tokens.len() * 32);
     out.push_str(&tokens.output);
@@ -66,16 +66,16 @@ pub fn to_lexer_string(tokens: &TokenStream, eof_kind: i32) -> String {
 fn emit_lexer_token(
     out: &mut String,
     tokens: &TokenStream,
-    kind: i32,
+    kind: TokenKind,
     start: i32,
     end: i32,
     channel: i32,
     cursor: &mut SourceCursor,
     index: i32,
-    eof_kind: i32,
+    eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
-    let type_id = if is_eof { -1 } else { kind + 1 };
+    let type_id = if is_eof { -1 } else { kind };
     cursor.advance_to(&tokens.src, start);
     let first = cursor.char;
     let stop = first + char_count(&tokens.src, start, end) - 1;

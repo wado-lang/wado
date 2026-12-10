@@ -195,8 +195,8 @@ internal fn canonicalize_for_analysis(grammar: &mut Grammar) -> TokenKinds {
     translate_attr_types(grammar);
     normalize_caches(grammar);
     // Stamp each terminal element with its canonical token kind id
-    // (`token_slot_order` position, == the emitted `TK_*` value) so FIRST-set
-    // analysis can carry the integer instead of the `TK_*` name. Inert until
+    // (`token_slot_order` position, == the emitted `TokenKind::*` value) so FIRST-set
+    // analysis can carry the integer instead of the `TokenKind::*` name. Inert until
     // the analysis reads `kind_id`; names are recovered from the table at emit.
     let token_kinds = TokenKinds::build(grammar);
     resolve_kind_ids(grammar, &token_kinds);
@@ -657,7 +657,7 @@ fn unhandled_lexer_action_reason(grammar_executes: bool, rule: &LexerRule) -> St
     if !grammar_executes {
         return "this grammar's lexer actions do not run at all: a superClass grammar runs one only when the base is wired and the body is nothing but base calls";
     }
-    if rule.is_fragment || rule.is_virtual {
+    if rule.is_fragment || rule.is_virtual() {
         return "its rule has no match of its own to replay; only a caller inlining it runs the action";
     }
     return "nested below an element the replay does not walk into (a `~`, or a recursive fragment the emit calls rather than inlines)";

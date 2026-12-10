@@ -213,6 +213,26 @@ on every such range the grammar writes out (`case-mixed-range`), though not on
 the runs a `\p{…}` expands to. The jar's warning 185 covers only
 ranges reaching across the ASCII gap between `Z` and `a`.
 
+### Token kinds are the jar's token types
+
+A `TokenKind` holds the number the jar writes for the same token in its
+`.tokens` file, so `-> type(N)`, a `$type` an action reads and a kind a caller
+stores mean one token in both. The jar numbers from 1:
+
+| Grammar  | Order                                                                                                                                                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| combined | the parser's literals no lexer rule spells, by first use; the lexer rules in declaration order, every mode included; the rules that end in `more` or `type(...)`; the `tokens {}` entries; the tokens a parser rule names undeclared |
+| lexer    | the `tokens {}` entries, a rule's name among them; the lexer rules; the rules that end in `more` or `type(...)`                                                                                                                      |
+| parser   | the `tokenVocab` grammar's numbering; the parser's own `tokens {}` entries; the tokens it names undeclared                                                                                                                           |
+
+A grammar that imports another numbers the composite's rules, then the
+delegate's rules it does not override. Kind 0 is a kind too, which
+`-> type(0)` gives. `EOF` and `ERROR` take the lowest numbers after the
+grammar's that no `-> type(N)` takes, and a larger `N` is a kind past the
+table, which `.` matches. The jar's `EOF` is −1, which `to_lexer_string`
+prints. Pinned by the "numbers" tests in
+`tests/codegen_test.wado`.
+
 ### EOF in parse trees
 
 `toStringTree()` prints an explicitly-matched `EOF` as `<EOF>`
@@ -308,13 +328,13 @@ that should be fixed before Stage C lands.
 >   `[input]` triggers an error, Gale's generated parser/lexer also
 >   detects it: `g::parse(&input)` returns `Err` for Parser-type
 >   grammars, or `g::tokenize(&input)` produces at least one
->   `TK_ERROR` token for Lexer-type grammars. Gale's recovery follows
+>   `TokenKind::ERROR` token for Lexer-type grammars. Gale's recovery follows
 >   ANTLR4's decision sync and rule resync but not yet all of its edits
 >   (`TODO.md`), so this claim is the well-defined "Gale noticed the
 >   error" check against the descriptor's canonical bad input.
 > - **(d)** For every Lexer-type descriptor whose `[output]` is a
 >   clean `Token.toString()` dump, `g::tokenize(&input)` rendered
->   through `to_lexer_string(&tokens, &input, TK_EOF)` equals the
+>   through `to_lexer_string(&tokens, &input, TokenKind::EOF)` equals the
 >   descriptor's `[output]` verbatim.
 
 Stage A is the hard contract. Any breakage here is a Gale bug, not a
@@ -341,7 +361,7 @@ Test sources covering Stage A:
      `Ok`. Eligibility: `[type]` is `Parser`, non-empty `[input]`,
      empty `[errors]`.
    - claim (c): assert `t_<N>::parse(&input)` returns
-     `Err` (or `t_<N>::tokenize(&input)` produces a `TK_ERROR`).
+     `Err` (or `t_<N>::tokenize(&input)` produces a `TokenKind::ERROR`).
      Eligibility: category is `ParserErrors` or `LexerErrors`,
      non-empty `[input]` and `[errors]`.
    - claim (d): assert `t_<N>::to_lexer_string(...)`

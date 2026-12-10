@@ -1,4 +1,4 @@
-use { parse, diagnose, RK_FUNCTION_EXPRESSION } from "../src/lib.wado";
+use { parse, diagnose, NodeKind } from "../src/lib.wado";
 
 test "the component reports a syntax error and nothing for valid Dart" {
     assert diagnose("int x = 1;").is_empty();
@@ -49,7 +49,7 @@ fn function_expression_text(source: String) -> Option<String> {
     let result = parse(&source);
     assert result.diagnostics.is_empty(), source;
     for let i of 0..<result.cst.row_count() {
-        if result.cst.is_node(i) && result.cst.kind(i) == RK_FUNCTION_EXPRESSION {
+        if result.cst.is_node(i) && result.cst.kind(i) == NodeKind::FUNCTION_EXPRESSION {
             let span = result.cst.span(i);
             return Some(source.as_str_slice().slice(span.start, span.end).to_string());
         }

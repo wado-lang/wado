@@ -6,14 +6,14 @@ use g from "./grammars/lexer_keyword_carrier_len.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/cst_lexer_keyword_carrier" },
     };
-use { TK_EOF } from "./grammars/lexer_keyword_carrier_len.g4";
+use { TokenKind } from "./grammars/lexer_keyword_carrier_len.g4";
 use lit from "./grammars/lexer_keyword_literal.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/cst_lexer_keyword_literal" },
     };
 
 fn assert_tokens<S: AsStrSlice, S1: AsStrSlice>(input: S, expected: S1) {
-    let actual = g::to_lexer_string(&g::tokenize(input), TK_EOF);
+    let actual = g::to_lexer_string(&g::tokenize(input), TokenKind::EOF);
     assert actual == expected.to_string();
 }
 
@@ -52,7 +52,7 @@ test "an ordinary dispatched rule is unaffected" {
 }
 
 fn assert_literal_tokens<S: AsStrSlice, S1: AsStrSlice>(input: S, expected: S1) {
-    let actual = lit::to_lexer_string(&lit::tokenize(input), lit::TK_EOF);
+    let actual = lit::to_lexer_string(&lit::tokenize(input), lit::TokenKind::EOF);
     assert actual == expected.to_string();
 }
 

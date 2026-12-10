@@ -16,7 +16,7 @@ use ao from "./grammars/alt_opt.g4"
 fn count_stamped(s: &ao::CstStore) -> i32 {
     let mut n = 0;
     for let mut r = 0; r < s.row_count(); r += 1 {
-        if s.is_node(r) && s.kind(r) == ao::RK_EXPR && s.alt(r) >= 0 {
+        if s.is_node(r) && s.kind(r) == ao::NodeKind::EXPR && s.alt(r) >= 0 {
             assert s.expr_alt(r) matches { Some(_) };
             n += 1;
         }
@@ -27,7 +27,7 @@ fn count_stamped(s: &ao::CstStore) -> i32 {
 fn count_unstamped(s: &ao::CstStore) -> i32 {
     let mut n = 0;
     for let mut r = 0; r < s.row_count(); r += 1 {
-        if s.is_node(r) && s.kind(r) == ao::RK_EXPR && s.alt(r) < 0 {
+        if s.is_node(r) && s.kind(r) == ao::NodeKind::EXPR && s.alt(r) < 0 {
             assert s.expr_alt(r) matches { null }, "unstamped expr must map to None, not a silent first alt";
             n += 1;
         }
@@ -45,7 +45,7 @@ test "a stamped expr node maps to Some(label)" {
 
 test "an unstamped error-recovery expr node maps to None, not a silent first alt" {
     // `( )`: the inner expr position's lookahead `)` matches no alternative,
-    // so the parser opens an RK_EXPR node, picks no alt, and closes it with
+    // so the parser opens an `expr` node, picks no alt, and closes it with
     // alt unset. Were the accessor to panic, this test would crash; were it
     // to fall back to the first label, count_unstamped's assert would fail.
     let result = ao::parse("()");

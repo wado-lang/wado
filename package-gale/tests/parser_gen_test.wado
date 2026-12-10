@@ -26,7 +26,7 @@ use {
 
 fn test_kinds() -> TokenKinds {
     let mut kinds = TokenKinds::empty();
-    kinds.intern("TK_X");
+    kinds.intern("TokenKind::X");
     return kinds;
 }
 
@@ -86,7 +86,7 @@ fn self_ref_call(min_prec_arg: Option<i32>) -> ScanElement {
 test "alt-scan passes a self-ref's stamped min_prec verbatim" {
     let mut ctx = lr_ctx();
     let mut w = CodeWriter::new();
-    let x = test_kinds().id_of("TK_X");
+    let x = test_kinds().id_of("TokenKind::X");
     let elements: List<ScanElement> = [
         ScanElement::Token(ScanTokenElement { kind: x }),
         self_ref_call(null),

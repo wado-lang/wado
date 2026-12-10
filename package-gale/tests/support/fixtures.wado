@@ -23,7 +23,7 @@ use { LowerContext } from "../../src/lower_context.wado";
 use { GrammarAnalysis } from "../../src/grammar_analysis.wado";
 use { GenSettings } from "../../src/gen_settings.wado";
 use { render_lexer_dump } from "../../src/lexer_dump.wado";
-use { TokenStream } from "../../src/runtime/lex.wado";
+use { TokenKind, TokenStream } from "../../src/runtime/lex.wado";
 
 /// A dangling `else` behind a non-greedy `??`, which binds it to the outer
 /// rule.
@@ -139,7 +139,7 @@ internal fn lexer_dump<S: AsStrSlice>(input: S) -> String {
 
 /// A TokenStream over `src` from `[kind, start, end]` token specs (no
 /// trivia), the bounds byte offsets.
-internal fn stream_of<S: AsStrSlice>(src: S, specs: List<[i32, i32, i32]>) -> TokenStream {
+internal fn stream_of<S: AsStrSlice>(src: S, specs: List<[TokenKind, i32, i32]>) -> TokenStream {
     let mut ts = TokenStream::new(src.as_str_slice());
     for let s of &specs {
         let lo = ts.trivia_mark();

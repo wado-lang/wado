@@ -852,7 +852,7 @@ expression
 // gone. The Dart SDK's `=>` body takes a cascade here too, so `x..f = () =>
 // b..c` assigns `() => b..c`; the function expression now comes through
 // `primary`. The rule stays, unreachable, to keep the diff from upstream small
-// and `RK_FUNCTION_EXPRESSION_WITHOUT_CASCADE` exported for consumers.
+// and `NodeKind::FUNCTION_EXPRESSION_WITHOUT_CASCADE` there for consumers.
 expressionWithoutCascade
     :    throwExpressionWithoutCascade
     |    assignableExpression assignmentOperator expressionWithoutCascade

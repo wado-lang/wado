@@ -879,7 +879,7 @@ internal struct AltBody {
 /// collide with `ir::Element` cases of the same spelling.
 internal variant Op {
     /// Named token reference (`ID`, `INT`, ...). `kind` is the
-    /// global `TK_<name>` constant; emit produces
+    /// `TokenKind::<name>` constant; emit produces
     /// `let <field> = p.expect(<kind>)?;`.
     Token(TokenOp),
     /// Inline string literal (`'+'`, `'fn'`). `kind` is the
@@ -915,7 +915,7 @@ internal variant Op {
 }
 
 internal struct TokenOp {
-    /// Kind id of the global `TK_<name>` token kind constant.
+    /// Kind id of the `TokenKind::<name>` constant.
     pub kind: i32,
     /// Dedupped field name in the enclosing alt's CST struct.
     /// Already includes the `_2` / `_3` suffix where needed.
@@ -938,7 +938,7 @@ internal struct TokenOp {
 }
 
 internal struct LiteralOp {
-    /// Kind id of the `TK_LIT_*` constant assigned during literal collection.
+    /// Kind id of the `TokenKind::LIT_*` constant assigned during literal collection.
     pub kind: i32,
     /// Dedupped field name. `lower` derives the base name from
     /// `literal_field_name` and applies dedup.
@@ -1188,7 +1188,7 @@ internal struct RepeatOp {
     /// continues no caller. Empty admits every token.
     pub caller_follow_kinds: List<i32> = [],
     /// Emit a runtime caller-FOLLOW yield gate
-    /// (`if follow_yields(&p.kinds, p.pos, follow, TK_EOF) { break }`)
+    /// (`if follow_yields(&p.kinds, p.pos, follow, TokenKind::EOF) { break }`)
     /// at this iteration's entry. Set by lower when the Repeat sits at a
     /// deep-nullable-suffix tail position — i.e. exactly where the
     /// caller's continuation can collide with another iteration. The
@@ -1503,7 +1503,7 @@ internal struct ScanRepeatElement {
     /// Empty when the Repeat is at the alt's tail.
     pub caller_follow_first: List<i32>,
     /// Scan-side mirror of `RepeatOp.gate_caller_follow`: emit
-    /// `if follow_yields(tokens, pos, follow, TK_EOF) { ... }` at iter
+    /// `if follow_yields(tokens, pos, follow, TokenKind::EOF) { ... }` at iter
     /// entry so the longest-match tournament yields to the caller in
     /// lockstep with the parse side.
     pub gate_caller_follow: bool,

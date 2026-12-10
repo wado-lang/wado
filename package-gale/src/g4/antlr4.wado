@@ -9,34 +9,24 @@ use antlr4 from "../../assets/grammar/ANTLRv4Lexer.g4"
             inputs: ["../../assets/grammar/ANTLRv4Parser.g4"],
         },
     };
-use {
-    TK_ID,
-    TK_SEMI,
-    TK_TOKEN_REF,
-    TK_RULE_REF,
-    TK_OPTIONS,
-    TK_TOKENS,
-    TK_CHANNELS,
-    TK_RBRACE,
-    MODE_LexerCharSet,
-} from "../../assets/grammar/ANTLRv4Lexer.g4";
-pub use { tokenize, parse, token_kind_name, TokenStream, ParseResult } from "../../assets/grammar/ANTLRv4Lexer.g4";
-pub use { LexerAdaptor, LexerView, Lexer, MODE_Argument } from "../../assets/grammar/ANTLRv4Lexer.g4";
 pub use {
-    TK_ARGUMENT_CONTENT,
-    TK_END_ARGUMENT,
-    TK_LINE_COMMENT,
-    TK_BLOCK_COMMENT,
-    TK_INT,
+    tokenize,
+    parse,
+    token_kind_name,
+    NodeKind,
+    TokenKind,
+    TokenStream,
+    ParseResult,
 } from "../../assets/grammar/ANTLRv4Lexer.g4";
+pub use { LexerAdaptor, LexerView, Lexer, LexerMode } from "../../assets/grammar/ANTLRv4Lexer.g4";
 use { ReduceTree } from "../reduce.wado";
 use { is_rule_name_upper } from "./scan.wado";
 
 /// The grammar's lexer base, `LexerAdaptor` upstream.
 pub struct Antlr4Base {
-    /// The kind the enclosing rule's name was retyped to, or `-1` between
+    /// The kind the enclosing rule's name was retyped to, or none between
     /// rules — ANTLR's `currentRuleType`, reset by each `;`.
-    current_rule_type: i32 = -1,
+    current_rule_type: Option<TokenKind> = null,
     /// Inside an `options`, `tokens` or `channels` block, whose names and
     /// semicolons neither name nor end a rule.
     in_block: bool = false,
@@ -59,38 +49,38 @@ impl Antlr4Base {
 
     /// The kind a token of kind `ty` is emitted as: an `ID` becomes a
     /// `TOKEN_REF` or a `RULE_REF` by the case of its first character.
-    pub fn emitted(&mut self, view: &LexerView, ty: i32) -> i32 {
-        if ty == TK_OPTIONS || ty == TK_TOKENS || ty == TK_CHANNELS {
+    pub fn emitted(&mut self, view: &LexerView, ty: TokenKind) -> TokenKind {
+        if ty == TokenKind::OPTIONS || ty == TokenKind::TOKENS || ty == TokenKind::CHANNELS {
             self.in_block = true;
             return ty;
         }
-        if ty == TK_RBRACE {
+        if ty == TokenKind::RBRACE {
             self.in_block = false;
             return ty;
         }
-        if ty == TK_SEMI {
+        if ty == TokenKind::SEMI {
             if !self.in_block {
-                self.current_rule_type = -1;
+                self.current_rule_type = null;
             }
             return ty;
         }
-        if ty != TK_ID {
+        if ty != TokenKind::ID {
             return ty;
         }
-        let retyped = if is_token_ref_name(view) { TK_TOKEN_REF } else { TK_RULE_REF };
-        if self.current_rule_type < 0 && !self.in_block {
-            self.current_rule_type = retyped;
+        let retyped = if is_token_ref_name(view) { TokenKind::TOKEN_REF } else { TokenKind::RULE_REF };
+        if self.current_rule_type matches { null } && !self.in_block {
+            self.current_rule_type = Some(retyped);
         }
         return retyped;
     }
 
     pub fn begin_argument(&self, lx: &mut Lexer) {
         // Inside a lexer rule a `[` opens a char set, not an argument list.
-        if self.current_rule_type == TK_TOKEN_REF {
-            lx.push_mode(MODE_LexerCharSet);
+        if self.current_rule_type == Some(TokenKind::TOKEN_REF) {
+            lx.push_mode(LexerMode::LexerCharSet);
             lx.more();
         } else {
-            lx.push_mode(MODE_Argument);
+            lx.push_mode(LexerMode::Argument);
         }
     }
 
@@ -99,13 +89,13 @@ impl Antlr4Base {
         // A nested `[` pushed another Argument mode, so the closing bracket of
         // an inner pair is content, not the end of the argument list.
         if lx.mode_depth() > 0 {
-            lx.set_type(TK_ARGUMENT_CONTENT);
+            lx.set_type(TokenKind::ARGUMENT_CONTENT);
         }
     }
 }
 
 impl LexerAdaptor for Antlr4Base {
-    fn emit(&mut self, view: LexerView, ty: i32, channel: i32) -> i32 {
+    fn emit(&mut self, view: LexerView, ty: TokenKind, channel: i32) -> TokenKind {
         resume self.emitted(&view, ty);
     }
 
@@ -135,9 +125,9 @@ pub fn parse_grammar<S: AsStrSlice>(text: S) -> ParseResult {
 }
 
 /// The tree of a grammar's text, each node a rule of the ANTLRv4 grammar.
-pub fn grammar_tree(text: &String) -> ReduceTree {
+pub fn grammar_tree(text: &String) -> ReduceTree<NodeKind> {
     let p = parse_grammar(text);
-    let mut tree = ReduceTree::new();
+    let mut tree = ReduceTree::<NodeKind>::new();
     p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
     return tree;
 }

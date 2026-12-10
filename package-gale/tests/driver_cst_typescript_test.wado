@@ -10,14 +10,7 @@ use ts from "./grammars/TypeScriptLexer.g4"
         },
     };
 use { normalize_tree } from "./support/tree_compare.wado";
-use {
-    TK_BackTick,
-    TK_BackTickInside,
-    TK_WhiteSpaces,
-    TK_Let,
-    TK_Divide,
-    TK_RegularExpressionLiteral,
-} from "./grammars/TypeScriptLexer.g4";
+use { TokenKind } from "./grammars/TypeScriptLexer.g4";
 use { with_typescript_bases } from "../tools/typescript_recognizer.wado";
 
 fn ts_tokenize<S: AsStrSlice>(input: S) -> ts::TokenStream {
@@ -339,8 +332,8 @@ test "type override: BackTickInside rewrites kind to BackTick" {
     let tokens = ts_tokenize("`hi`");
     let mut backtick_count = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        assert tokens.kinds[i] != TK_BackTickInside, "BackTickInside leaked into stream — type(BackTick) override dropped";
-        if tokens.kinds[i] == TK_BackTick {
+        assert tokens.kinds[i] != TokenKind::BackTickInside, "BackTickInside leaked into stream — type(BackTick) override dropped";
+        if tokens.kinds[i] == TokenKind::BackTick {
             backtick_count += 1;
         }
     }
@@ -355,15 +348,15 @@ test "HIDDEN channel: TypeScript WhiteSpaces routed to trivia" {
     // non-EOF main-channel token).
     let tokens = ts_tokenize("let x");
     for let mut i = 0; i < tokens.len(); i += 1 {
-        assert tokens.kinds[i] != TK_WhiteSpaces, "WhiteSpaces leaked into main stream — HIDDEN routing dropped";
+        assert tokens.kinds[i] != TokenKind::WhiteSpaces, "WhiteSpaces leaked into main stream — HIDDEN routing dropped";
     }
     // `let` must be the first main-channel token.
-    assert tokens.kinds[0] == TK_Let, "expected first token = Let";
+    assert tokens.kinds[0] == TokenKind::Let, "expected first token = Let";
     // The second token (the `x` identifier) must carry the HIDDEN
     // whitespace as leading trivia on channel 1.
     let mut found_hidden = false;
     for let mut j = tokens.trivia_lo_at(1); j < tokens.trivia_hi_at(1); j += 1 {
-        if tokens.trivia_kind_at(j) == TK_WhiteSpaces {
+        if tokens.trivia_kind_at(j) == TokenKind::WhiteSpaces {
             assert tokens.trivia_channel_at(j) == 1, "expected HIDDEN channel 1";
             found_hidden = true;
         }
@@ -381,8 +374,8 @@ test "regex vs division: a slash after an operand is a division" {
     let tokens = ts_tokenize("a / b / c");
     let mut divides = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        assert tokens.kinds[i] != TK_RegularExpressionLiteral, "a division was tokenized as a regex";
-        if tokens.kinds[i] == TK_Divide {
+        assert tokens.kinds[i] != TokenKind::RegularExpressionLiteral, "a division was tokenized as a regex";
+        if tokens.kinds[i] == TokenKind::Divide {
             divides += 1;
         }
     }
@@ -393,7 +386,7 @@ test "regex vs division: a slash after an operator starts a regex" {
     let tokens = ts_tokenize("x = /ab+/;");
     let mut regexes = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == TK_RegularExpressionLiteral {
+        if tokens.kinds[i] == TokenKind::RegularExpressionLiteral {
             regexes += 1;
         }
     }
@@ -406,8 +399,8 @@ test "regex vs division: a slash after a keyword starts a regex" {
     let tokens = ts_tokenize("return /ab+/;");
     let mut regexes = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        assert tokens.kinds[i] != TK_Divide, "a regex was tokenized as a division";
-        if tokens.kinds[i] == TK_RegularExpressionLiteral {
+        assert tokens.kinds[i] != TokenKind::Divide, "a regex was tokenized as a division";
+        if tokens.kinds[i] == TokenKind::RegularExpressionLiteral {
             regexes += 1;
         }
     }
@@ -420,8 +413,8 @@ test "regex vs division: a comment between the operand and the slash is skipped"
     let tokens = ts_tokenize("a /* note */ / c");
     let mut divides = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        assert tokens.kinds[i] != TK_RegularExpressionLiteral, "a division was tokenized as a regex";
-        if tokens.kinds[i] == TK_Divide {
+        assert tokens.kinds[i] != TokenKind::RegularExpressionLiteral, "a division was tokenized as a regex";
+        if tokens.kinds[i] == TokenKind::Divide {
             divides += 1;
         }
     }
@@ -435,8 +428,8 @@ test "template interpolation: the base tracks which brace closes the hole" {
     let tokens = ts_tokenize("`v=${ { a: 1 } }`");
     let mut backticks = 0;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        assert tokens.kinds[i] != TK_BackTickInside, "BackTickInside leaked into stream";
-        if tokens.kinds[i] == TK_BackTick {
+        assert tokens.kinds[i] != TokenKind::BackTickInside, "BackTickInside leaked into stream";
+        if tokens.kinds[i] == TokenKind::BackTick {
             backticks += 1;
         }
     }

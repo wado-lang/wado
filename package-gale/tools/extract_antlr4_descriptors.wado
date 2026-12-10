@@ -1275,7 +1275,7 @@ fn classify_output_for_tokens<S: AsStrSlice>(input: S) -> Option<String> {
 /// Inverts Stage A claim (b): instead of asserting `Ok`, asserts that
 /// `g::parse(&input)` (for Parser-type grammars) returns `Err`, or
 /// that `g::tokenize(&input)` (for Lexer-type grammars) produces at
-/// least one `TK_ERROR` token. ANTLR4 may report errors yet continue
+/// least one `TokenKind::ERROR` token. ANTLR4 may report errors yet continue
 /// via error recovery and produce a tree — Gale does not (yet) do
 /// error recovery, so `Err` is the well-defined "Gale noticed the
 /// error" check.
@@ -1300,7 +1300,7 @@ fn emit_stage_a_err_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
             "//",
             "// Stage A claim (c): the generated parser/lexer must report an error for [input].",
             "//   - Parser-type: parse(&input) must return Err.",
-            "//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.",
+            "//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.",
         ],
         module: *module,
         test_label: "stage_a_err",
@@ -1312,12 +1312,12 @@ fn emit_stage_a_err_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice, S3
             w.line(`let tokens = ${*ns}::tokenize(&input);`);
             w.line("let mut has_err = false;");
             w.begin("for let mut i = 0; i < tokens.len(); i += 1");
-            w.begin(`if tokens.kinds[i] == ${*ns}::TK_ERROR`);
+            w.begin(`if tokens.kinds[i] == ${*ns}::TokenKind::ERROR`);
             w.line("has_err = true;");
             w.line("break;");
             w.end();
             w.end();
-            w.line("assert has_err, `expected at least one TK_ERROR token in tokenize output`;");
+            w.line("assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;");
         } else {
             w.line(`let result = ${*ns}::${parse_call_for_start(start)}(&input);`);
             w.line("assert !result.ok(), `expected parse to fail but it succeeded`;");
@@ -1361,7 +1361,7 @@ fn emit_stage_a_tokens_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
         w.line(wado`let input = "${input}";`);
         w.line(wado`let expected = "${expected}";`);
         w.line(`let tokens = ${*ns}::tokenize(&input);`);
-        w.line(`let actual = ${*ns}::to_lexer_string(&tokens, ${*ns}::TK_EOF);`);
+        w.line(`let actual = ${*ns}::to_lexer_string(&tokens, ${*ns}::TokenKind::EOF);`);
         w.line("assert actual == expected;");
     });
 }
@@ -2946,15 +2946,15 @@ test "emit_test_chunk: each claim calls through its module's namespace" {
     assert b.text.contains("t_N::parse(&input)");
 
     let lexer_err = emit_stage_a_err_test_chunk("C", "N", "i", "", true, &Triage::Pass, &module).text;
-    assert lexer_err.contains("t_N::TK_ERROR");
+    assert lexer_err.contains("t_N::TokenKind::ERROR");
     assert lexer_err.contains("has_err");
 
     let parser_err = emit_stage_a_err_test_chunk("C", "N", "i", "r", false, &Triage::Pass, &module).text;
-    assert !parser_err.contains("t_N::TK_ERROR");
+    assert !parser_err.contains("t_N::TokenKind::ERROR");
     assert parser_err.contains("expected parse to fail");
 
     let tokens = emit_stage_a_tokens_test_chunk("C", "N", "i", "[@0]", &Triage::Pass, &module).text;
-    assert tokens.contains("t_N::to_lexer_string(&tokens, t_N::TK_EOF)");
+    assert tokens.contains("t_N::to_lexer_string(&tokens, t_N::TokenKind::EOF)");
 }
 
 // A module's `use` must name every grammar the descriptor supplies, or the
