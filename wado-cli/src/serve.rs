@@ -45,7 +45,7 @@ use wado_host::guest::Guest as _;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::ticker::Ticker;
-use wado_host::worker_host::WorkersCtx;
+use wado_host::worker_host::{WorkersCtx, available_parallelism};
 
 /// First-byte timeout cuts off guests stuck in the host; the epoch
 /// deadline (see `worker_loop`) catches runaway pure-wasm loops.
@@ -999,9 +999,8 @@ async fn run_http_server(
         u32::try_from(max_concurrency).expect("max_concurrency bounded to u32 in run");
     // The guest's own workers, over every request together: one per core, as
     // more add no parallelism. Each is an instance from the pool.
-    let guest_workers = cores();
-    let guest_workers_u32 =
-        u32::try_from(guest_workers).expect("a machine's core count fits in a u32");
+    let guest_workers_u32 = available_parallelism();
+    let guest_workers = usize::try_from(guest_workers_u32).expect("a core count fits in a usize");
     // Pool head-room: at most `workers` instances are live at once (a
     // recycle drops the old instance before building the new), plus the
     // guest's workers, plus slack.

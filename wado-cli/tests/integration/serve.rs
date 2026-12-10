@@ -286,6 +286,14 @@ fn a_service_may_start_workers() {
     assert_eq!(body, "42");
 }
 
+#[test]
+fn a_service_starts_as_many_workers_as_run_in_parallel() {
+    let (_guard, port, _stderr) = start_serve("serve_worker_limit.wado", &[]);
+    let (status, body) = http_get(port, "/", Duration::from_secs(30));
+    assert_eq!(status, 200);
+    assert_eq!(body, "exhausted 42");
+}
+
 /// The compiler lowers `ErrorContext` to the Component Model's error-context
 /// builtins, which wasmtime refuses to load unless that feature is enabled.
 #[test]

@@ -58,9 +58,7 @@ impl SharedBytes {
         contract len >= 0
     {
         let stream = self.read_via_stream(offset, len as u64);
-        let array = LinearArray::<u8>::read_stream(&stream, len);
-        stream.drop();
-        return array;
+        return LinearArray::<u8>::read_stream_prefix(&stream, len);
     }
 }
 

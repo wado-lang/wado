@@ -22,6 +22,7 @@ use wasmtime::component::{
 use wasmtime::{AsContextMut, Store, StoreContextMut, Trap, UpdateDeadline};
 
 use crate::guest::{Guest, GuestState, new_store};
+use crate::streams::read_capacity;
 use crate::sync::spawn_detached;
 
 wasmtime::component::bindgen!({
@@ -80,7 +81,7 @@ pub struct SharedBytes(Arc<[u8]>);
 /// Where a guest sends the requests a worker answers. Dropping it ends the
 /// worker: at once while the worker waits on the host, and once the request it
 /// is running wasm for is answered, or where the engine ticks an epoch
-/// (`wado test`'s does), at the next tick.
+/// (`wado test`'s and `wado serve`'s do), at the next tick.
 pub struct Responder {
     jobs: mpsc::UnboundedSender<Job>,
     /// Never sent on: dropping it is the signal.
@@ -314,9 +315,7 @@ impl<D> StreamProducer<D> for BytesStream {
         if this.range.is_empty() {
             return Poll::Ready(Ok(StreamResult::Dropped));
         }
-        let Some(capacity) = dst.remaining(store.as_context_mut())? else {
-            unreachable!("only a guest reads a shared buffer's stream");
-        };
+        let capacity = read_capacity(&dst, store.as_context_mut())?.min(this.range.len());
         if capacity == 0 {
             return Poll::Ready(Ok(StreamResult::Completed));
         }
@@ -381,16 +380,22 @@ impl<U: WorkerState> types::HostResponderWithStore<U> for WorkerHost {
 
 impl worker::Host for WorkerView<'_> {
     fn available_parallelism(&mut self) -> wasmtime::Result<u32> {
-        // Asked once: the guest is promised one answer, and the OS's changes
-        // with the process's affinity.
-        static PARALLELISM: OnceLock<u32> = OnceLock::new();
-        Ok(*PARALLELISM.get_or_init(|| {
-            // The OS may not say, and one core is the parallelism every host has.
-            std::thread::available_parallelism().map_or(1, |n| {
-                u32::try_from(n.get()).expect("a machine's core count fits in a u32")
-            })
-        }))
+        Ok(available_parallelism())
     }
+}
+
+/// How many workers run in parallel: what a guest's `available-parallelism`
+/// answers, and what a host bounding its workers sizes the bound by.
+pub fn available_parallelism() -> u32 {
+    // Asked once: the guest is promised one answer, and the OS's changes with
+    // the process's affinity.
+    static PARALLELISM: OnceLock<u32> = OnceLock::new();
+    *PARALLELISM.get_or_init(|| {
+        // The OS may not say, and one core is the parallelism every host has.
+        std::thread::available_parallelism().map_or(1, |n| {
+            u32::try_from(n.get()).expect("a machine's core count fits in a u32")
+        })
+    })
 }
 
 impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
@@ -409,16 +414,15 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
         let Some(respond) = template.respond.clone() else {
             return Ok(Err(SpawnError::NoRespond));
         };
-        let permit = match store
+        let Ok(permit) = store
             .get()
             .ctx
             .limit
             .clone()
             .map(Semaphore::try_acquire_owned)
-        {
-            Some(Err(_)) => return Ok(Err(SpawnError::ResourceExhausted)),
-            Some(Ok(permit)) => Some(permit),
-            None => None,
+            .transpose()
+        else {
+            return Ok(Err(SpawnError::ResourceExhausted));
         };
         let state = store.data_mut().for_worker();
         let (jobs, received) = mpsc::unbounded_channel();
@@ -430,9 +434,11 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
             max_memory: template.max_memory,
         };
         let serve = move || {
-            let _permit = permit;
-            let _finishing = finishing;
             worker.serve(state, received, ending);
+            // The slot frees before `close` hears the worker finished, so a
+            // spawn after `close` finds it free.
+            drop(permit);
+            drop(finishing);
         };
         if spawn_detached("wado-worker", serve).is_err() {
             return Ok(Err(SpawnError::ResourceExhausted));

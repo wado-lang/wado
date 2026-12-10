@@ -22,6 +22,7 @@ pub mod runner;
 #[cfg(unix)]
 pub mod sandbox;
 #[cfg(feature = "toolchain")]
+pub mod streams;
 pub mod stub_host;
 pub mod sync;
 pub mod ticker;
