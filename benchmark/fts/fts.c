@@ -9,8 +9,9 @@
 //   mise run benchmark-fts
 
 #include <stdio.h>
-#include <string.h>
 #include <time.h>
+
+#include "../record.h"
 
 #define TARGET_NS 1000000000LL  // ~1s budget
 
@@ -30,24 +31,6 @@ static long long next_iters(long long n, long long elapsed, long long target) {
     return est;
 }
 
-static void print_throughput(double work_per_iter, long long n, long long elapsed_ns, const char *unit) {
-    double secs = (double)elapsed_ns / 1e9;
-    double rate = secs > 0.0 ? (work_per_iter * (double)n) / secs : 0.0;
-    double per_ms = (double)elapsed_ns / (double)n / 1e6;
-    char rbuf[64];
-    if (strcmp(unit, "B") == 0) {
-        if (rate >= 1e9) snprintf(rbuf, sizeof rbuf, "%.2f GB/s", rate / 1e9);
-        else if (rate >= 1e6) snprintf(rbuf, sizeof rbuf, "%.2f MB/s", rate / 1e6);
-        else if (rate >= 1e3) snprintf(rbuf, sizeof rbuf, "%.2f KB/s", rate / 1e3);
-        else snprintf(rbuf, sizeof rbuf, "%.2f B/s", rate);
-    } else {
-        if (rate >= 1e9) snprintf(rbuf, sizeof rbuf, "%.2f G %s/s", rate / 1e9, unit);
-        else if (rate >= 1e6) snprintf(rbuf, sizeof rbuf, "%.2f M %s/s", rate / 1e6, unit);
-        else if (rate >= 1e3) snprintf(rbuf, sizeof rbuf, "%.2f k %s/s", rate / 1e3, unit);
-        else snprintf(rbuf, sizeof rbuf, "%.2f %s/s", rate, unit);
-    }
-    printf("Throughput: %s   (%.3f ms/iter, %lld iter)\n", rbuf, per_ms, n);
-}
 
 static unsigned long g_byte_sum;
 
@@ -95,6 +78,6 @@ int main(void) {
 
     printf("fts: %d f64 conversions (%%.6f)\n", n);
     printf("Total bytes: %ld, byte sum: %lu\n", total_bytes, g_byte_sum);
-    print_throughput((double)n, iters, elapsed, "conversions");
+    report("fts", "", (double)n, iters, elapsed, "conversions");
     return 0;
 }

@@ -66,9 +66,9 @@ public class Antlr4GenBench {
             n = Math.min(next, n * 100);
         }
 
-        double rate = (double) size * n / (elapsed / 1e9);
-        double msPerIter = elapsed / 1e6 / n;
-        System.out.printf("antlr4 (generate): %.2f KB/s   (%.3f ms/iter, %d iter)%n",
-            rate / 1e3, msPerIter, n);
+        System.out.printf(
+            "{\"benchmark\":\"gale-gen\",\"phase\":\"\",\"iterations\":%d,\"elapsed_ns\":%d,"
+                + "\"work_per_iter\":%d,\"unit\":\"B\"}%n",
+            n, elapsed, size);
     }
 }

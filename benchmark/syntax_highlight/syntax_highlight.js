@@ -27,69 +27,13 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SQL_PATH = join(__dirname, "..", "sqlite_parse", "queries.sql");
 const sql = readFileSync(SQL_PATH, "utf-8");
 
-const TARGET_NS = 1_000_000_000; // ~1s budget per highlighter
-
-function nowNs() {
-  return Math.round(performance.now() * 1e6);
-}
-
-function nextIters(n, elapsed, target) {
-  const e = elapsed > 0 ? elapsed : 1;
-  let est = Math.floor((n * target) / e);
-  const hi = n * 100;
-  if (est > hi) est = hi;
-  if (est > 1_000_000_000) est = 1_000_000_000;
-  if (est < 1) est = 1;
-  return est;
-}
-
-function report(label, workPerIter, n, elapsedNs, unit) {
-  const secs = elapsedNs / 1e9;
-  const rate = secs > 0 ? (workPerIter * n) / secs : 0;
-  const perMs = elapsedNs / n / 1e6;
-  let rbuf;
-  if (unit === "B") {
-    if (rate >= 1e9) rbuf = `${(rate / 1e9).toFixed(2)} GB/s`;
-    else if (rate >= 1e6) rbuf = `${(rate / 1e6).toFixed(2)} MB/s`;
-    else if (rate >= 1e3) rbuf = `${(rate / 1e3).toFixed(2)} KB/s`;
-    else rbuf = `${rate.toFixed(2)} B/s`;
-  } else {
-    if (rate >= 1e9) rbuf = `${(rate / 1e9).toFixed(2)} G ${unit}/s`;
-    else if (rate >= 1e6) rbuf = `${(rate / 1e6).toFixed(2)} M ${unit}/s`;
-    else if (rate >= 1e3) rbuf = `${(rate / 1e3).toFixed(2)} k ${unit}/s`;
-    else rbuf = `${rate.toFixed(2)} ${unit}/s`;
-  }
-  console.log(`${label}: ${rbuf}   (${perMs.toFixed(3)} ms/iter, ${n} iter)`);
-}
+import harness from "../harness.cjs";
 
 function bench(label, run) {
-  console.log(`\n=== ${label} ===`);
-  console.log(`syntax-highlight (${label}): ${sql.length} bytes`);
-
-  const warm = run();
-  if (!warm || warm.length === 0) {
-    throw new Error(`${label}: warm-up produced empty output`);
-  }
-
-  let iters = 1;
-  let elapsed = 0;
-  let lastLen = 0;
-  for (;;) {
-    const start = nowNs();
-    for (let i = 0; i < iters; i++) {
-      lastLen = run().length;
-    }
-    elapsed = nowNs() - start;
-    if (elapsed >= TARGET_NS) break;
-    const nx = nextIters(iters, elapsed, TARGET_NS);
-    if (nx <= iters) break;
-    iters = nx;
-  }
-
-  if (lastLen === 0) {
+  const html = harness.bench("syntax-highlight", "", sql.length, "B", run, label);
+  if (html.length === 0) {
     throw new Error(`${label}: produced empty output`);
   }
-  report(label, sql.length, iters, elapsed, "B");
 }
 
 const ESC = { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#x27;" };

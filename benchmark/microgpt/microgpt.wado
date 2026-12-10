@@ -591,11 +591,12 @@ test "fuel" {
 
 export fn run() with (Stdout, MonotonicClock) {
     let mut b = Benchmark {
-        name: `microgpt ${STEPS} training steps, ${SAMPLES} samples`,
+        name: "microgpt",
         // Fixed rather than calibrated, so the three arms time equal work.
         iterations: 3,
         unit: "tokens",
     };
+    b.println(`${STEPS} training steps, ${SAMPLES} samples`);
 
     b.work_per_iter = Option::Some(train_tokens(&Tokenizer::new(&DOCS), STEPS));
     let loss = b.run("train", || train(STEPS));
