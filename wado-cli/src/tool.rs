@@ -14,15 +14,9 @@ use crate::build::build_tool;
 use crate::compile::attach_manifest_and_component_deps;
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
-use crate::knobs::{CompileKnobs, GraphKnobs, HostKnobs};
+use crate::knobs::CompileKnobs;
 use crate::manifest::{self, EntryPointKind, ProjectManifest};
 use crate::run::{self, RunOptions};
-
-pub struct ToolOptions {
-    pub host: HostKnobs,
-    pub graph: GraphKnobs,
-    run: RunOptions,
-}
 
 /// What `wado tool` was asked to run.
 enum Tool<'a> {
@@ -34,7 +28,7 @@ enum Tool<'a> {
 
 impl<'a> Tool<'a> {
     /// An argument naming an existing file is that file. Otherwise one with a
-    /// `:` is a dependency key, as no relative path to a file holds one.
+    /// `:` is a dependency key, as every key holds one.
     fn of(input: &'a str) -> Result<Self, CliExit> {
         if Path::new(input).is_file() {
             Ok(Self::File(input))
@@ -69,24 +63,19 @@ fn format_usage() -> String {
     buf
 }
 
-pub fn parse_args(parser: lexopt::Parser) -> Result<ToolOptions, CliExit> {
-    let run = run::parse_runner(parser, &format_usage(), |input, usage| {
+pub fn parse_args(parser: lexopt::Parser) -> Result<RunOptions, CliExit> {
+    run::parse_runner(parser, &format_usage(), |input, usage| {
         input.ok_or_else(|| CliExit::error_with_usage("no tool named", usage))
-    })?;
-    Ok(ToolOptions {
-        host: run.host,
-        graph: run.graph,
-        run,
     })
 }
 
-pub async fn run(opts: ToolOptions) -> Result<(), CliExit> {
-    let knobs = opts.run.knobs.clone();
-    let wasm = match Tool::of(&opts.run.input)? {
+pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
+    let knobs = opts.knobs.clone();
+    let wasm = match Tool::of(&opts.input)? {
         Tool::File(file) => Box::pin(build_tool(file, knobs, DevDependencies::Imported)).await?,
         Tool::Dependency(key) => Box::pin(dependency_tool(key, knobs)).await?,
     };
-    run::execute(&opts.run, &wasm).await
+    run::execute(&opts, &wasm).await
 }
 
 /// The component the dependency `key` of the package at the current directory

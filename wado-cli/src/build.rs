@@ -516,7 +516,7 @@ pub async fn build_for_driver(
         .map_err(CliExit::error)?
         .filter(|project| manifest::declares_entry(project, target_world, entry_path));
     let Some(project) = project else {
-        return build_in_memory(entry, &flags, target_world).await;
+        return Box::pin(build_in_memory(entry, &flags, target_world)).await;
     };
     let sections = compile::package_metadata(&project, EmbedOptions::default(), &flags.knobs);
     let metadata = sha256_hex(format!("{sections:?}").as_bytes());
@@ -557,7 +557,7 @@ pub async fn build_tool(
     let target_world = EntryPointKind::Command
         .world_fq()
         .expect("a command is a hosted world");
-    build_in_memory(entry, &flags, target_world).await
+    Box::pin(build_in_memory(entry, &flags, target_world)).await
 }
 
 /// `entry` compiled under `flags` with nothing embedded and no artifact on
@@ -568,7 +568,7 @@ async fn build_in_memory(
     target_world: &str,
 ) -> Result<Vec<u8>, CliExit> {
     cached_build(entry, flags, target_world, String::new(), async {
-        let (result, reads) = compile::compile_recording_reads(entry, flags).await?;
+        let (result, reads) = Box::pin(compile::compile_recording_reads(entry, flags)).await?;
         Ok((result.wasm, reads))
     })
     .await

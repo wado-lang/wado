@@ -121,15 +121,20 @@ impl Manifest {
     /// declare where `dev` imports them. A dependency's own build imports none
     /// of its dev-dependencies.
     pub fn imported(&self, dev: DevDependencies) -> impl Iterator<Item = (&String, &Dependency)> {
-        let dev_dependencies = match dev {
-            DevDependencies::Imported => Some(&self.dev_dependencies),
+        let dev_only = match dev {
+            DevDependencies::Imported => Some(self.dev_only()),
             DevDependencies::Excluded => None,
         };
-        let dev_only = dev_dependencies
-            .into_iter()
-            .flatten()
-            .filter(|(key, _)| !self.dependencies.contains_key(*key));
-        self.dependencies.iter().chain(dev_only)
+        self.dependencies
+            .iter()
+            .chain(dev_only.into_iter().flatten())
+    }
+
+    /// The `[dev-dependencies]` that `[dependencies]` does not also declare.
+    pub fn dev_only(&self) -> impl Iterator<Item = (&String, &Dependency)> {
+        self.dev_dependencies
+            .iter()
+            .filter(|(key, _)| !self.dependencies.contains_key(*key))
     }
 
     /// Entry-point source path for the given CM world FQ name, if declared in

@@ -518,13 +518,8 @@ pub fn package_index(
     let root = absolute(manifest_dir);
     let exports = manifest.package.iter().flat_map(|p| &p.exports);
     let excluded_dev = match dev {
-        DevDependencies::Imported => Default::default(),
-        DevDependencies::Excluded => manifest
-            .dev_dependencies
-            .keys()
-            .filter(|key| !manifest.dependencies.contains_key(*key))
-            .cloned()
-            .collect(),
+        DevDependencies::Imported => wado_compiler::hashmap::IndexSet::default(),
+        DevDependencies::Excluded => manifest.dev_only().map(|(key, _)| key.clone()).collect(),
     };
     let mut index = DependencyIndex {
         manifest: Some(DependencyManifest {
