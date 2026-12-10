@@ -1,4 +1,4 @@
-use { parse, diagnose } from "../src/lib.wado";
+use { parse, diagnose, RK_FUNCTION_EXPRESSION } from "../src/lib.wado";
 
 test "the component reports a syntax error and nothing for valid Dart" {
     assert diagnose("int x = 1;").is_empty();
@@ -30,18 +30,54 @@ int await = 1;
     assert result.diagnostics.is_empty(), `${result.diagnostics.len()}`;
 }
 
-// The analyzer accepts a `=>` function expression as the right operand of
-// `??`, but upstream `Dart.g4` does not: `ifNullExpression` takes
-// `logicalOrExpression` operands, and `functionExpression` is reachable only
-// from `expression`. The ANTLR4 jar rejects this input at the same `=>`.
-
-#[TODO]
-test "a `=>` function expression after `??` parses" {
-    let result = parse("Callback f(Callback? a) => a ?? () => print('default');");
-    assert result.diagnostics.is_empty(), `${result.diagnostics.len()}`;
+test "a `=>` function expression is an operand of any operator" {
+    for let operand of [
+        "a ?? () => print('default')", "a ?? (m) => '[$m]'", "a ?? () async => 1", "a || () => true", "a + () => 1",
+        "-() => 1", "!() => true", "await () => 1", "c ? 1 : () => 2", "a ?? () async { await g(); }",
+    ] as List<String> {
+        let source = `f(a, c) async => ${operand};`;
+        assert parse(&source).diagnostics.is_empty(), source;
+    }
 }
 
-test "a block-bodied function expression after `??` parses" {
-    let result = parse("Callback f(Callback? a) => a ?? () async { await g(); };");
-    assert result.diagnostics.is_empty(), `${result.diagnostics.len()}`;
+test "a `=>` function expression is not a type" {
+    assert parse("f(a) => a is () => 1;").diagnostics.len() > 0;
+}
+
+/// The source text of the first function expression in `source`.
+fn function_expression_text(source: String) -> String {
+    let result = parse(&source);
+    assert result.diagnostics.is_empty(), source;
+    for let i of 0..<result.cst.row_count() {
+        if result.cst.is_node(i) && result.cst.kind(i) == RK_FUNCTION_EXPRESSION {
+            let span = result.cst.span(i);
+            return source.as_str_slice().slice(span.start, span.end).to_string();
+        }
+    }
+    panic(`no function expression: ${source}`);
+}
+
+test "a `=>` body takes the cascade after it" {
+    assert function_expression_text("f(a, b) => a ?? () => b..c;") == "() => b..c";
+    assert function_expression_text("f(c, b) => c ? 1 : () => b..c;") == "() => b..c";
+    assert function_expression_text("f(x, b) => x..f = () => b..c;") == "() => b..c";
+}
+
+// The SDK reads no function expression at the top of a constructor's
+// initializer, only inside brackets there: `f = () => 1` is `f = ()` and a
+// `=> 1` body.
+
+#[TODO]
+test "a function expression is not an initializer's operand" {
+    for let initializer of ["f = () => 1 {}", "f = g ?? () => 1 {}", "f = c ? () => 1 : 2;", "f = () { return 1; };"] as List<String> {
+        let source = `class C { final Object? f; C() : ${initializer} }`;
+        assert parse(&source).diagnostics.len() > 0, source;
+    }
+}
+
+test "a function expression is an operand inside an initializer's brackets" {
+    for let initializer of ["f = [() => 1];", "f = h(() => 1);", "f = (g ?? () => 1);"] as List<String> {
+        let source = `class C { final Object? f; C() : ${initializer} }`;
+        assert parse(&source).diagnostics.is_empty(), source;
+    }
 }

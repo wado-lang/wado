@@ -824,9 +824,12 @@ expression
     |    cascade
     ;
 
+// LOCAL: upstream's first alternative, `functionExpressionWithoutCascade`, is
+// gone. The Dart SDK's `=>` body takes a cascade here too, so `x..f = () =>
+// b..c` assigns `() => b..c`; the function expression now comes through
+// `primary`.
 expressionWithoutCascade
-    :    functionExpressionWithoutCascade
-    |    throwExpressionWithoutCascade
+    :    throwExpressionWithoutCascade
     |    assignableExpression assignmentOperator expressionWithoutCascade
     |    conditionalExpression
     ;
@@ -848,6 +851,10 @@ primary
     |    '(' expression ')'
     |    constructorTearoff
     |    switchExpression
+    // LOCAL: the Dart SDK takes a `=>` function expression as any operand,
+    // as in `a ?? () => b` and `-() => 1`; upstream only as a whole
+    // expression.
+    |    functionExpression
     ;
 
 constructorInvocation
@@ -984,9 +991,12 @@ functionExpression
     :    formalParameterPart functionExpressionBody
     ;
 
+// LOCAL: upstream's body is `expression`. Where an enclosing cascade could
+// also take a following `..`, `cascade` comes first, so the body keeps it as
+// the Dart SDK does: `a ?? () => b..c` is `a ?? (() => b..c)`.
 functionExpressionBody
-    :    '=>' { _startNonAsyncFunction(); } expression { _endFunction(); }
-    |    ASYNC '=>' { _startAsyncFunction(); } expression { _endFunction(); }
+    :    '=>' { _startNonAsyncFunction(); } (cascade | expression) { _endFunction(); }
+    |    ASYNC '=>' { _startAsyncFunction(); } (cascade | expression) { _endFunction(); }
     ;
 
 functionExpressionWithoutCascade
