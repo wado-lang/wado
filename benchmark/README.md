@@ -551,9 +551,10 @@ mise run benchmark-http-routing     # HTTP routing (wado serve vs Hono vs Axum)
 mise run -C benchmark http-routing-wado # wado serve alone, one worker, GET /user
 ```
 
-A run records each phase of each row in `results/<time>.jsonl`, or in the file
-`BENCH_OUT` names. The tables above, marked `BEGIN GENERATED`, are rewritten
-from the best of several runs. `tools/pick.wado` prints that choice, and
+A run records each phase of each row that exits successfully in
+`results/<time>.jsonl`, or in the new file `BENCH_OUT` names. The tables above,
+marked `BEGIN GENERATED`, are rewritten from the best of several runs; a table
+whose arm the runs lack is kept as it was. `tools/pick.wado` prints that choice, and
 `tools/ab.wado` compares two compilers' runs:
 
 ```sh

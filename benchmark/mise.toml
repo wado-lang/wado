@@ -299,8 +299,7 @@ dir=../package-re/benchmark
 
 row "JavaScript (RegExp)" node $dir/node.mjs
 
-echo "=== Wado (Re) ==="
-wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS $dir/re.wado | record "Wado (Re)" true
+wado_row "Wado (Re)" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS $dir/re.wado
 """
 
 [tasks.gale-gen]
@@ -382,8 +381,7 @@ while IFS='|' read -r f impl; do
         done
         [ -n "$keep" ] || continue
     fi
-    echo "=== $impl: $f ==="
-    wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$f" </dev/null | record "$impl" true
+    wado_row "$impl" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$f" </dev/null
 done <<<"$ROWS"
 """
 

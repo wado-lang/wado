@@ -55,6 +55,7 @@ public class Antlr4SqliteBench {
         }
 
         System.out.printf(
+            java.util.Locale.ROOT,
             "{\"benchmark\":\"sqlite-parse\",\"phase\":\"\",\"iterations\":%d,\"elapsed_ns\":%d,"
                 + "\"work_per_iter\":%d,\"unit\":\"B\"}%n",
             n, elapsed, size);

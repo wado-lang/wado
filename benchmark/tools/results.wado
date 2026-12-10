@@ -127,6 +127,7 @@ pub fn group(paths: &List<String>) -> List<Series> with Preopens {
             let row = from_string::<Row, _>(line).unwrap();
             let key = `${row.benchmark}\n${row.implementation}\n${row.phase}`;
             if let Some(s) = at.get(key) {
+                assert series[s].runs[series[s].runs.len() - 1] != i + 1, `${path} holds ${row.label()} twice: one file is one run`;
                 series[s].rows.push(row);
                 series[s].runs.push(i + 1);
             } else {

@@ -17,18 +17,25 @@ wado() {
 # JavaScript row. V8 left to resize it makes that row swing between runs.
 MICROGPT_NODE_SEMI_SPACE=128
 
-# One file per run: `all` sets it once, so the tasks it runs append to the same
-# file. `tools/pick.wado`, `tools/ab.wado` and `tools/update_readme.wado` read it.
-if [ -z "${BENCH_OUT:-}" ]; then
-    BENCH_OUT="results/$(date +%Y%m%d-%H%M%S).jsonl"
+# One file per run: the task a person starts names it, and the tasks it runs
+# (`BENCH_RUN` set) append to the same file. A run starts a file of its own, so
+# `tools/pick.wado`, `tools/ab.wado` and `tools/update_readme.wado` read one run
+# per file.
+if [ -z "${BENCH_RUN:-}" ]; then
+    if [ -z "${BENCH_OUT:-}" ]; then
+        BENCH_OUT="results/$(date +%Y%m%d-%H%M%S).jsonl"
+    elif [ -e "$BENCH_OUT" ]; then
+        echo "$BENCH_OUT holds an earlier run: name a new file" >&2
+        exit 1
+    fi
     echo "# results: $BENCH_OUT" >&2
+    mkdir -p "$(dirname "$BENCH_OUT")"
+    export BENCH_OUT BENCH_RUN=1
 fi
-mkdir -p "$(dirname "$BENCH_OUT")"
-export BENCH_OUT
 
-# Passes a program's output through, and appends each record it prints to
-# `BENCH_OUT`, tagged with the implementation `$1` unless the program named
-# one itself. `$2` is `true` for a Wado row, which the README sets in bold.
+# Passes a program's output through, and writes each record it prints to `$3`,
+# tagged with the implementation `$1` unless the program named one itself. `$2`
+# is `true` for a Wado row, which the README sets in bold.
 record() {
     local line
     while IFS= read -r line; do
@@ -38,26 +45,37 @@ record() {
             if [[ $line != *'"impl":'* ]]; then
                 line="${line%\}},\"impl\":\"$1\"}"
             fi
-            printf '%s\n' "${line%\}},\"wado\":$2}" >>"$BENCH_OUT"
+            printf '%s\n' "${line%\}},\"wado\":$2}" >>"$3"
             ;;
         esac
     done
 }
 
+# Runs `$3...` as the row `$1`, and appends its records to `BENCH_OUT` only if
+# it succeeds: a program that fails a check after timing has printed a record
+# of a wrong result.
+recorded() {
+    local impl=$1 wado=$2 status=0
+    shift 2
+    local part="$BENCH_OUT.part"
+    echo "=== $impl ==="
+    : >"$part"
+    "$@" | record "$impl" "$wado" "$part" || status=$?
+    if [ "$status" -eq 0 ]; then
+        cat "$part" >>"$BENCH_OUT"
+    fi
+    rm "$part"
+    return "$status"
+}
+
 # One row of a reference implementation: `row <impl> <command...>`.
 row() {
-    local impl=$1
-    shift
-    echo "=== $impl ==="
-    "$@" | record "$impl" false
+    recorded "$1" false "${@:2}"
 }
 
 # One row of Wado: `wado_row <impl> <command...>`.
 wado_row() {
-    local impl=$1
-    shift
-    echo "=== $impl ==="
-    "$@" | record "$impl" true
+    recorded "$1" true "${@:2}"
 }
 
 # One benchmark's two Wado rows: `$1` with its recorded profile, and again

@@ -429,8 +429,9 @@ BENCH_OUT=results/h1.jsonl WADO_BIN="$PWD/scratchpad/wado-head" mise run benchma
 cd benchmark && wado run tools/ab.wado -- --base results/b{1,2,3}.jsonl --head results/h{1,2,3}.jsonl
 ```
 
-`BENCH_OUT` names the file a run records to, relative to `benchmark/`; unset,
-each run takes one of its own under `benchmark/results/`.
+`BENCH_OUT` names the file a run records to, relative to `benchmark/`, and the
+file must not exist yet: one file is one run. Unset, each run takes one of its
+own under `benchmark/results/`.
 
 **Time the Wado rows alone, with `mise run all-wado`.** The reference arms (C,
 Rust, JavaScript, the Java ones) run the same binary whatever the compiler does,

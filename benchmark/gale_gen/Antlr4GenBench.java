@@ -67,6 +67,7 @@ public class Antlr4GenBench {
         }
 
         System.out.printf(
+            java.util.Locale.ROOT,
             "{\"benchmark\":\"gale-gen\",\"phase\":\"\",\"iterations\":%d,\"elapsed_ns\":%d,"
                 + "\"work_per_iter\":%d,\"unit\":\"B\"}%n",
             n, elapsed, size);

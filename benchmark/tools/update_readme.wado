@@ -54,11 +54,16 @@ export fn run() with (Stderr, Environment, Preopens) {
             old.push_str(inner);
             old.push_str("\n");
         }
-        if let Some(table) = generate(&id, &series) {
-            out.push_str(`\n${table}\n`);
-        } else {
+        let rows = generate(&id, &series);
+        let missing = missing_rows(&old, &rows);
+        if rows.is_empty() {
             eprintln(`# no records for ${id}: kept as it was`);
             out.push_str(old);
+        } else if !missing.is_empty() {
+            eprintln(`# ${id} has no record of ${missing.join(", ")}: kept as it was`);
+            out.push_str(old);
+        } else {
+            out.push_str(`\n${render_table(&columns_of(&id), &rows)}\n`);
         }
         out.push_str(END);
         out.push_str("\n");
@@ -66,7 +71,8 @@ export fn run() with (Stderr, Environment, Preopens) {
     fs::write(README, &out).unwrap();
 }
 
-fn generate(id: &String, series: &List<Series>) -> Option<String> {
+/// The rows of the table `id`, empty where the runs hold no record for it.
+fn generate(id: &String, series: &List<Series>) -> List<List<String>> {
     if id == "pgo" {
         return pgo(series);
     }
@@ -78,27 +84,47 @@ fn generate(id: &String, series: &List<Series>) -> Option<String> {
             best.push(s.rows[s.best()]);
         }
     }
-    if best.is_empty() {
-        return null;
-    }
     best.sort_by(|a, b| a.ms().cmp(&b.ms()));
-    let fastest = best[0].ms();
     let mut rows: List<List<String>> = [];
     for let r of &best {
         rows.push([
             name(r),
             r.rate(),
             `${r.ms():.3} ms`,
-            `${r.ms() / fastest:.2}x`,
+            `${r.ms() / best[0].ms():.2}x`,
         ]);
     }
-    let columns: List<Column> = [
+    return rows;
+}
+
+fn columns_of(id: &String) -> List<Column> {
+    if id == "pgo" {
+        return [
+            Column { title: "Benchmark", align: _::Left },
+            Column { title: "PGO vs `no-pgo`", align: _::Right },
+        ];
+    }
+    return [
         Column { title: "Implementation", align: _::Left },
         Column { title: "Throughput", align: _::Right },
         Column { title: "ms/iter", align: _::Right },
         Column { title: "vs best", align: _::Left },
     ];
-    return Some(render_table(&columns, &rows));
+}
+
+/// The rows the old table `old` names in its first column and `rows` lacks. A
+/// run that skipped an arm, such as a host without `java`, would otherwise drop
+/// that arm's figures.
+fn missing_rows(old: &String, rows: &List<List<String>>) -> List<String> {
+    let mut missing: List<String> = [];
+    // The header and the rule come first.
+    for let line of old.lines().filter(|l| l.starts_with("| ")).skip(2) {
+        let cell = line.split("|").nth(1).unwrap().trim().to_string();
+        if !rows.into_iter().any(|row| row[0] == cell) {
+            missing.push(cell);
+        }
+    }
+    return missing;
 }
 
 /// A Wado row names Wado (or what it builds on Wado) first, set in bold:
@@ -123,7 +149,7 @@ fn no_pgo(implementation: &String) -> String {
     return `${*implementation} (no-pgo)`;
 }
 
-fn pgo(series: &List<Series>) -> Option<String> {
+fn pgo(series: &List<Series>) -> List<List<String>> {
     let at = by_label(series);
     let mut rows: List<List<String>> = [];
     for let s of series {
@@ -147,14 +173,7 @@ fn pgo(series: &List<Series>) -> Option<String> {
         let label = if r.phase.is_empty() { r.benchmark } else { `${r.benchmark} / ${r.phase}` };
         rows.push([label, verdict]);
     }
-    if rows.is_empty() {
-        return null;
-    }
-    let columns: List<Column> = [
-        Column { title: "Benchmark", align: _::Left },
-        Column { title: "PGO vs `no-pgo`", align: _::Right },
-    ];
-    return Some(render_table(&columns, &rows));
+    return rows;
 }
 
 /// A Markdown table, each column padded to its widest cell, as the formatter

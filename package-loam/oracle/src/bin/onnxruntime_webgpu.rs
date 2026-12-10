@@ -62,10 +62,10 @@ fn main() {
         generated = continued();
     }
     let elapsed_ns = started.elapsed().as_nanos();
-    // An export is one of the quantized ones, which share a table.
-    let benchmark = match export {
-        Some(_) => format!("{name}-quantized"),
-        None => name,
+    // The quantized exports share a table of their own.
+    let benchmark = match export.as_deref() {
+        Some("model_q4" | "model_q4f16") => format!("{name}-quantized"),
+        Some(_) | None => name,
     };
     println!(
         "{{\"benchmark\":\"{benchmark}\",\"phase\":\"generate\",\"iterations\":{ITERATIONS},\
