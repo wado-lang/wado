@@ -11,7 +11,7 @@ use crate::kiln::inline::{
     disagreement, primary_from,
 };
 use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
-use crate::loader::{generated_import_fault, resolve_relative_file, wasm_asset_kind_from_attrs};
+use crate::loader::{refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs};
 use crate::module_path::{
     canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
 };
@@ -338,13 +338,9 @@ where
             };
             parsed.ast
         };
-        // The loader refuses a generated module that writes a refused import.
-        // Running its clauses first would fail before that refusal is reported.
-        if matches!(source, ModuleSource::Redirected { .. })
-            && ast.items.iter().any(|item| {
-                matches!(item, Item::Use(use_decl) if generated_import_fault(use_decl).is_some())
-            })
-        {
+        // Running a clause in, or reached through, a module the loader refuses
+        // would fail before that refusal is reported.
+        if matches!(source, ModuleSource::Redirected { .. }) && refuses_generated(&ast) {
             continue;
         }
 
@@ -747,19 +743,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn walks_into_what_a_generator_wrote_and_what_that_imports() {
-        let sources: &[(&str, &str)] = &[
-            (
-                "/out/calc.wado",
-                "use { t } from \"./tokens.wado\";\n\
-                 use { w } from \"./w.idl\" with { generator: { module: \"lib:inner\" } };\n",
-            ),
-            ("/out/tokens.wado", "pub fn t() {}\n"),
-        ];
+    /// The walk from `src/main.wado`, whose `./Calc.g4` clause a generator
+    /// answered with `/out/calc.wado`.
+    fn walk_from_calc(sources: &'static [(&'static str, &'static str)]) -> Harvest {
         let mut redirects = InvocationIndex::default();
         redirects.insert("src/main.wado", "./Calc.g4", "kiln:/out/calc.wado");
-        let harvest = block_on(harvest_module_graph(
+        block_on(harvest_module_graph(
             "src/main.wado",
             "src/main.wado",
             ast_of("use calc from \"./Calc.g4\" with { generator: { module: \"lib:gale\" } };\n"),
@@ -768,13 +757,49 @@ mod tests {
             &DependencyIndex::default(),
             &no_packages(),
             exact(sources),
-        ));
+        ))
+    }
+
+    #[test]
+    fn walks_into_what_a_generator_wrote_and_what_that_imports() {
+        let harvest = walk_from_calc(&[
+            (
+                "/out/calc.wado",
+                "#![generated(by = \"lib:gale\")]\n\
+                 use { t } from \"./tokens.wado\";\n\
+                 use { w } from \"./w.idl\" with { generator: { module: \"lib:inner\" } };\n",
+            ),
+            (
+                "/out/tokens.wado",
+                "#![generated(by = \"lib:gale\")]\npub fn t() {}\n",
+            ),
+        ]);
 
         assert!(harvest.unread.is_empty(), "{:?}", harvest.unread);
         // The second clause has no redirect yet, so nothing it names is read.
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
             ["src/main.wado", "/out/calc.wado", "/out/tokens.wado"],
+        );
+    }
+
+    #[test]
+    fn harvests_nothing_from_a_file_generated_code_may_not_import() {
+        let harvest = walk_from_calc(&[
+            (
+                "/out/calc.wado",
+                "#![generated(by = \"lib:gale\")]\nuse { t } from \"../src/other.wado\";\n",
+            ),
+            (
+                "/src/other.wado",
+                "use { w } from \"./w.idl\" with { generator: { module: \"lib:inner\" } };\n",
+            ),
+        ]);
+
+        // The loader refuses `other.wado` for lacking the output's header.
+        assert_eq!(
+            harvest.modules.keys().collect::<Vec<_>>(),
+            ["src/main.wado", "/out/calc.wado"],
         );
     }
 

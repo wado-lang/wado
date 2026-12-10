@@ -335,7 +335,7 @@ pub enum GeneratedImportFault {
 /// What keeps `use_decl`, written in a generated module, out of it: a module
 /// may import its own output, `core:`, `wasi:` and the consumer's declared
 /// dependencies, and generate from local files with a declared generator.
-pub(crate) fn generated_import_fault(use_decl: &UseDecl) -> Option<GeneratedImportFault> {
+fn generated_import_fault(use_decl: &UseDecl) -> Option<GeneratedImportFault> {
     let source = use_decl.source.as_str();
     if is_remote(source) {
         return Some(GeneratedImportFault::Url);
@@ -375,6 +375,16 @@ pub(crate) fn generated_import_fault(use_decl: &UseDecl) -> Option<GeneratedImpo
     } else {
         None
     }
+}
+
+/// Whether the loader refuses `module`, which a generator's output reaches: a
+/// file without the header Kiln writes lies outside the output, and an import
+/// `generated_import_fault` names is refused in it.
+pub(crate) fn refuses_generated(module: &Module) -> bool {
+    module.generated_meta("by").is_none()
+        || module.items.iter().any(|item| {
+            matches!(item, Item::Use(use_decl) if generated_import_fault(use_decl).is_some())
+        })
 }
 
 impl LoadError {

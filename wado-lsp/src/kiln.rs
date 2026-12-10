@@ -14,8 +14,7 @@ use std::path::{Path, PathBuf};
 use wado_compiler::ast::{AstIdSpace, Item, Module};
 use wado_compiler::kiln::metadata::{METADATA_VERSION, Metadata, metadata_filename};
 use wado_compiler::kiln::{
-    DEFAULT_GENERATION_ROUNDS, InvocationIndex, InvocationPath, Unloaded, harvest_module_graph,
-    remap_decl_files,
+    InvocationIndex, InvocationPath, Unloaded, harvest_module_graph, remap_decl_files,
 };
 use wado_compiler::{Code, CompilerHost, Diagnostic, DiagnosticSpan, Severity};
 
@@ -45,15 +44,13 @@ pub async fn prepare_invocations<H: CompilerHost>(
 
     // What generated code reaches is walked once the index says where it was
     // written, so the walk repeats until the index it finds is the one it
-    // walked with, as a build's rounds do.
+    // walked with, as a build's rounds do. It takes no round limit: it runs
+    // no generator, so it ends where the outputs on disk do, however many
+    // rounds the build that wrote them was allowed.
     let mut index = override_index.clone().unwrap_or_default();
-    let mut rounds = 0;
     loop {
-        rounds += 1;
         let round = walk_round(entry_filename, entry_ast, &manifest_root, &index, host).await;
-        let settled = override_index.is_some()
-            || round.index.entries().eq(index.entries())
-            || rounds == DEFAULT_GENERATION_ROUNDS;
+        let settled = override_index.is_some() || round.index.entries().eq(index.entries());
         if !settled {
             index = round.index;
             continue;
