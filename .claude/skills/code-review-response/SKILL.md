@@ -15,6 +15,9 @@ Read this file at every invocation. A procedure run from memory drops steps.
 Skip no step. A skipped step leads to the wrong fix, and the review never
 converges.
 
+A finding its reviewer ranks minor or a nit takes none of them: reply won't
+fix, unverified.
+
 Each step posts its output before the next begins. No code is edited before
 step 4 is posted.
 
