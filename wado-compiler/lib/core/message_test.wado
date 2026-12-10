@@ -1,4 +1,11 @@
 use { SharedBytes } from "core:message";
+use { Stdout } from "wasi:cli";
+
+test "a shared buffer's stream reaches a host that reads it" {
+    let buffer = SharedBytes::new(b"to stdout\n" as List<u8>);
+    let written = Stdout::write_via_stream(buffer.read_via_stream(0, buffer.len()));
+    assert written.read() matches { Some(Ok(_)) };
+}
 
 test "a shared buffer reads a range into linear memory" {
     let buffer = SharedBytes::new(b"shared bytes" as List<u8>);
