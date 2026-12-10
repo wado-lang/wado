@@ -110,7 +110,7 @@ use crate::tir::{
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
-use crate::tir_place::{Step, base_through, local_index, root_mut};
+use crate::tir_place::{Step, base_through, local_index, spelled_base_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -7643,7 +7643,7 @@ impl<'a> Reify<'a> {
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        let base = root_mut(&mut place);
+        let base = spelled_base_mut(&mut place);
         let names_storage = matches!(
             base.kind,
             TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }

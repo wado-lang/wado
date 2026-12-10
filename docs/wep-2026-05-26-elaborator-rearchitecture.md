@@ -1225,11 +1225,19 @@ place takes. Those walks stop at a negation now.
 Where two walks asked one question, their steps differed by accident, and one
 query now answers both:
 
-- `root` is the storage a place reads out of, past every step. The bind-ahead
-  in reify and `mut_ref_writeback::place_root` stopped at a cast and a payload,
-  so a `&mut` through a newtype cast missed a sibling argument reaching the
-  same storage (`detached_variant_ref_through_cast_shared_with_sibling`).
+- `root` is the object a place reaches, past every step.
+  `mut_ref_writeback::place_root` and its `disjoint` stopped at a cast and a
+  payload, so a `&mut` through a newtype cast missed a sibling argument
+  reaching the same storage
+  (`detached_variant_ref_through_cast_shared_with_sibling`,
+  `detached_variant_ref_through_nested_cast_shared_with_sibling`).
 - `field_root` is the slot a move out of a field chain empties a part of.
+
+One `Cast` node holds two operations. A cast along a newtype chain keeps the
+representation, and a projection taken through it reaches the operand's
+object. Any other cast makes a value. So the expression reify binds a place's
+base ahead from, `spelled_base_mut`, stops at every cast, where `root` reads
+past one (`match_mut_ref_of_numeric_cast`).
 
 `lean::place_path` alone reads past a `Move`; every other walk stops at one.
 Whether a `Move` is a step is settled with the layers, in the third step below.
@@ -1246,6 +1254,12 @@ Each step below lands on its own pull request.
   it. The WIR goldens stay unchanged.
 - [ ] Move the evaluating walks onto the same steps. The WIR goldens stay
   unchanged.
+- [ ] Split `Cast` into a conversion, which makes a value, and a
+  reinterpretation along a newtype chain, which reify alone tells apart and
+  every place query reads as a step. Then a cast of a place is that place, as
+  the user decided: `(c as i32) = 4` and `&mut (c as i32)` write `c` and need
+  `let mut c`, a field moved out through one moves only that field, and
+  `spelled_base_mut` becomes `root`.
 - [ ] Emit every layer in reify, and delete `via_reference`. The decomposition
   learns the layers once, as steps of their own.
 - [ ] Port the move check to TIR, as "The checks read sugar rather than TIR"

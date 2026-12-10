@@ -179,9 +179,11 @@ pub fn field_root(expr: &TirExpr) -> &TirExpr {
     base_through(expr, |step| step == Step::Field)
 }
 
-/// [`root`] over a mutable expression.
-pub fn root_mut(expr: &mut TirExpr) -> &mut TirExpr {
-    base_through_mut(expr, |_| true)
+/// The expression `place` is spelled from: past every step but a cast. A cast
+/// may make a value (`n as i64`), so the place starts at it; [`root`] reads
+/// past one, as a projection taken through it reaches the operand's object.
+pub fn spelled_base_mut(place: &mut TirExpr) -> &mut TirExpr {
+    base_through_mut(place, |step| step != Step::Cast)
 }
 
 /// [`base_through`] over a mutable expression.
