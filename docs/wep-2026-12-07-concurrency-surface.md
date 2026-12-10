@@ -376,16 +376,23 @@ anything the Component Model does not do lives: a set that owns its members, a c
 either, and a library of its own may take the library layer's place.
 
 Both layers are `core:prelude`, each in files of its own, since the prelude's
-own `println` and `read_stdin` are written on them. The operations of the
-resources (a stream read, an `async func` import) belong to the library layer:
-`async` on one evaluates to the library's value in flight, and a handler answers
-one as it answers any operation. The Component Model layer is the functions
-their default implementations are written with, one per built-in.
+own `println` and `read_stdin` are written on them. Both are operations of the
+same resources: a stream's readable end has the Component Model layer's
+`cm_read` and the library layer's `read` side by side. Each is an operation as
+any other is, so the base rules say what it demands, and a handler answers it.
 
 The prelude imports both layers into every program, the Component Model layer
 included, as [Wasm in plain sight](./design-philosophy.md#wasm-in-plain-sight)
-asks: a program reaches a built-in without first learning where it is kept. The
-cost is the names: a program that never calls one still finds them taken.
+asks: a program reaches a built-in without first learning where it is kept.
+
+The library layer's types are named for the expression that makes them: `async`
+on a call evaluates to an `AsyncCall<T>`, on a stream read to an `AsyncRead<T>`,
+on a stream write to an `AsyncWrite<T>`, on a future read or write to an
+`AsyncFutureRead<T>` or `AsyncFutureWrite<T>`, and on a web member returning a
+`Promise<T>` to an `AsyncPromise<T>`. The set that holds them is `AsyncSet<W>`.
+The Component Model layer's resources take the Component Model's names:
+`Stream<T>`, `Future<T>`, `Subtask`, `WaitableSet` and `ErrorContext`. A name
+says which layer it belongs to.
 
 ### The Component Model layer
 
@@ -408,7 +415,9 @@ Each of these follows from that:
   Model has it, not a move of the value into the set. A waitable stays joined
   across copies, moves to another set, or leaves one, at the program's choice,
   and a wait reports the event as the host delivered it. A set that owns its
-  members, as today's `WaitableSet<W>` does, belongs to the library layer.
+  members, as today's `WaitableSet<W>` does, belongs to the library layer, as
+  `AsyncSet<W>`. The Component Model layer's `WaitableSet` is what it waits
+  through, so waiting demands a resource the base rules can name.
 - `{stream,future}.forward` and the parallel `thread.spawn-*` family wait for
   wasmtime, which refuses them today.
 
@@ -426,34 +435,42 @@ Each of these follows from that:
   through one demands it. `#[ambient(RawWaitableSet)]` on `WaitableSet::new`,
   `wait` and `poll` goes, and the resource can no longer be `internal`: a
   function that waits has to be able to name it, or to hold it by implication.
-- A handle reaches the host only through a function that demands its resource. The
+- A handle reaches the host only through an operation of its resource. The
   `builtin::waitable_*` and `builtin::subtask_*` calls in
   `lib/core/prelude/async.wado` take the handle as an `i32` and so escape the
   rule. `cm_await_copy` makes and waits on a set of its own that way, and
   `insert`, `drain`, `ready_cancel` and `AsyncCall`'s drop join and leave sets
-  that way. Each becomes a function of this layer that demands the resource
-  whose handle it takes.
+  that way. Each becomes an operation of this layer on the resource whose
+  handle it takes.
 - An in-flight value's effects are then what finishing it performs: the set it
-  waits through, and the resource of the handle it holds. A declaration says
+  waits through, and the operations of the handle it holds. A declaration says
   no more than that, so `AsyncCall::wait` keeps `with Subtask` only if its body
-  calls a function that demands `Subtask`.
+  calls a `Subtask` operation.
 - A function that started the value holds what finishing it needs only where
   the value's type holds those resources, since that is what implication reads.
   `with MonotonicClock` already holds `Subtask` through the private `subtask`
   field of the `AsyncCall` that `MonotonicClock::wait_for` returns. A function
   handed the value declares the resources itself.
 
-#### One function per built-in
+#### One operation per built-in
 
-The Component Model layer is a function per built-in, taking the handles the
-built-in takes and demanding their resources. Where the Component Model offers
-a synchronous and an asynchronous form, each is a function of its own, so the
-layer needs no `async` prefix. None is an operation, so no handler answers one:
-they are what the operations' default implementations call.
+Each built-in is an operation of the resource whose handle it takes, named
+`cm_` and the built-in's name within that resource: `stream.read` is
+`Stream::cm_read`, `waitable-set.wait` is `WaitableSet::cm_wait`, and
+`subtask.cancel` is `Subtask::cm_cancel`. `waitable.join` is `cm_join` on each
+resource that can be waited on. Where the Component Model offers a synchronous
+and an asynchronous form, each is an operation of its own, the second ending
+`_async`, so the layer needs no `async` prefix. The prefix keeps the two layers'
+operations apart on one resource, and is the layer's only addition to the
+language's surface: no namespace and no free function.
+
+The operations today's resources declare that are no built-in, `stream-lift`,
+`future-lift`, `future-begin-read` and `stream-write-raw-all`, leave this
+layer.
 
 #### An operation in flight is its handle and its buffer
 
-An asynchronous function of this layer returns what the Component Model hands
+An asynchronous operation of this layer returns what the Component Model hands
 back and nothing more: the subtask's handle, or the handle of the end a copy
 runs on, beside the buffer the result lands in. The buffer is the one addition,
 since a result in linear memory has to be lifted into a Wado value once it
@@ -529,13 +546,13 @@ library call rather than a prefix.
 
 #### A set owns what it waits on
 
-The library's set is `WaitableSet<W>`, as today: inserting a call or copy in
+The library's set is `AsyncSet<W>`, today's `WaitableSet<W>`: inserting a call or copy in
 flight moves it into the set, and a wait hands back the member that settled,
 its event already taken. What the member is, the program says by `W`, a
 variant where the members are of several kinds or carry a meaning:
 
 ```text
-variant Pipe { Out(ReadCopy<u8>), Err(ReadCopy<u8>) }
+variant Pipe { Out(AsyncRead<u8>), Err(AsyncRead<u8>) }
 
 set.insert(Pipe::Out(async out.read(STREAM_CHUNK_BYTES)));
 match set.wait() {
@@ -651,8 +668,7 @@ A JavaScript promise is not a Component Model waitable, so it belongs to neither
 layer above. A web member that returns a `Promise<T>` stays an `async fn`
 operation ([Extern Handles](./wep-2026-11-14-extern-handles.md)): the plain call
 waits for the promise through JSPI, and `async` evaluates to a promise in
-flight of a type of its own, written `PromiseCall<T>` here until the names are
-settled. Today an `AsyncCall` holds either a subtask or a promise, and a set
+flight of a type of its own, `AsyncPromise<T>`. Today an `AsyncCall` holds either a subtask or a promise, and a set
 handed a promise-backed one compiles and traps; with a type of its own, joining
 a set is a type error.
 
@@ -668,13 +684,13 @@ let rb = b.wait()?;
 
 Waiting on several at once goes through JavaScript's own combinators. The glue
 applies `Promise.all`, `Promise.allSettled`, `Promise.any` or `Promise.race` to
-the promises of a `List<PromiseCall<T>>` and waits on the one promise that
+the promises of a `List<AsyncPromise<T>>` and waits on the one promise that
 returns, as a single call is waited on:
 
 ```text
-let all = PromiseCall::all(calls);                // Result<List<T>, Rejection>
-let settled = PromiseCall::all_settled(calls);    // List<Result<T, Rejection>>
-let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and the rest
+let all = AsyncPromise::all(calls);                // Result<List<T>, Rejection>
+let settled = AsyncPromise::all_settled(calls);    // List<Result<T, Rejection>>
+let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and the rest
 ```
 
 - `race` and `any` say which call settled, by its index in the list: the glue
@@ -691,8 +707,8 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
 ## Roadmap
 
 1. The Component Model layer. Done when each built-in Wado enables, other than
-   `thread.*`, is a function of the layer in `core:prelude`
-   ([One function per built-in](#one-function-per-built-in)), each item in
+   `thread.*`, is an operation of the layer in `core:prelude`
+   ([One operation per built-in](#one-operation-per-built-in)), each item in
    [What the Component Model offers that Wado does not](#what-the-component-model-offers-that-wado-does-not)
    other than `thread.yield` among them, and dropping its value in flight
    cancels and waits before the buffer is freed.
@@ -707,8 +723,8 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
    is declared `async fn` and takes the prefix, the plain call waits, `async`
    on any other call is a compile error, and the library's copies, sets and
    drops are as [The library layer](#the-library-layer) states. `StartedRead`,
-   `StartedWrite`, `ReadCopy` and `WriteCopy` are gone, and the types take the
-   names the open question below settles.
+   `StartedWrite`, `ReadCopy` and `WriteCopy` are gone, and the types are named
+   as [Decision](#decision) states.
 4. Promises. Done when `async` on a web member that returns a `Promise<T>`
    evaluates to a type of its own, and `all`, `all_settled`, `any` and `race`
    wait on a `List` of them
@@ -716,8 +732,8 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
 5. `async` on any function, run on a cooperative thread of its own. The
    [Threads](#threads) section shows that the Component Model and wasmtime 51
    can run it. Done when `cm_threading` is on, the cooperative `thread.*`
-   built-ins are functions of the Component Model layer, a call of a Wado
-   function takes the prefix, and the value in flight joins a `WaitableSet<W>` beside a Component Model operation.
+   built-ins are operations of the Component Model layer, a call of a Wado
+   function takes the prefix, and the value in flight joins an `AsyncSet<W>` beside a Component Model operation.
    An `export async fn` is then started as any other function, and `async fn`
    no longer means two things: until then it marks an operation that can be
    started, and an export lifted asynchronously. It waits on the open questions
@@ -732,7 +748,10 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
 
 ## Open questions
 
-- What each type is named, and whether one vocabulary covers calls and copies.
+- What the writable ends are named. `StreamWritable` and `FutureWritable` take
+  neither the Component Model's name nor the `Async*` pattern.
+- What waiting on a future read or write answers. A future's writer may drop
+  without writing, so a read may end with no value.
 - What a held effect implies once an operation is declared `async fn op(…) -> T`.
   [Implied Resources](./spec-effects.md#implied-resources) reads the resources
   a signature mentions, and `T` no longer mentions the call in flight, so
@@ -748,8 +767,7 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
   an instance shares, so a thread switch would otherwise show one thread
   another's handlers. If the value may leave the block, the handlers it was
   started under outlive their `do` body.
-- Which resource the functions for `thread.new-indirect` and the other
-  `thread.*` built-ins demand, now that every handle reaches the host through a
-  function that demands one.
+- Which resource `thread.new-indirect` and the other `thread.*` built-ins are
+  operations of, now that every handle reaches the host through one.
 - Which hosts run the `thread.*` built-ins. A program that starts a function on
   a thread requires `cm_threading` of its host.
