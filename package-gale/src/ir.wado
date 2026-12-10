@@ -1522,16 +1522,20 @@ fn import_delegate(acc: &mut Grammar, d: &Grammar) {
         }
         // One token space: a `tokens { }` placeholder yields its slot to a real
         // rule wherever that rule comes from, so `DelegatesSeeSameTokenType`
-        // composes three declarations of `A` into one token. The rule keeps the
-        // placeholder's place in the composite's `tokens { }`.
+        // composes three declarations of `A` into one token. Whichever
+        // declaration survives, the token keeps the first place any
+        // `tokens { }` gives it.
+        let tokens_at = if acc.lexer_rules[at].tokens_at matches { Some(_) } {
+            acc.lexer_rules[at].tokens_at;
+        } else {
+            r.tokens_at;
+        };
         if acc.lexer_rules[at].is_virtual() && !r.is_virtual() {
-            if let Some(t) = acc.lexer_rules[at].tokens_at {
-                r.tokens_at = Some(t);
-            }
             acc.lexer_rules[at] = r;
         } else {
             dropped.push(r.name);
         }
+        acc.lexer_rules[at].tokens_at = tokens_at;
     }
 
     for let pr of &d.pending_refs {

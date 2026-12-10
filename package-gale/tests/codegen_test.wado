@@ -8619,6 +8619,36 @@ B : 'b' -> type(2) ;
     assert token_names_of(source) == "0 V1 'a' V2 W 'b' Eof Error\n";
 }
 
+// A token keeps the first place any `tokens { }` gives it, whichever grammar
+// holds its body.
+
+test "an imported tokens block places a token the composite defines" {
+    let delegate = "lexer grammar Base;
+tokens { A, V }
+Z : 'z' ;
+";
+    let composite = "lexer grammar L;
+import Base;
+A : 'a' ;
+B : 'b' -> type(1) ;
+";
+    let source = generate_from_g4(&[
+        ["L.g4", composite],
+        ["Base.g4", delegate],
+    ], PredictionMode::Exact).unwrap();
+    assert token_names_of(source) == "0 'a' V 'z' 'b' Eof Error\n";
+    let both = "lexer grammar L3;
+import Base;
+tokens { W, A }
+B : 'b' ;
+";
+    let placed = generate_from_g4(&[
+        ["L3.g4", both],
+        ["Base.g4", delegate],
+    ], PredictionMode::Exact).unwrap();
+    assert token_names_of(placed) == "0 W A V 'b' 'z' Eof Error\n";
+}
+
 test "an imported grammar's rules follow the composite's own" {
     let base = "lexer grammar Base9;
 B1 : 'b' ;
