@@ -46,7 +46,6 @@ internal struct GrammarAnalysis {
     /// mandatory groups are emitted strict to break that zero-consumption cycle.
     scan_cyclic: List<bool>,
     rule_index: HashMap<String, i32>,
-    snake_index: HashMap<String, i32>,
     /// Canonical token-kind table (id <-> `TokenKind::*` name). FIRST sets are carried
     /// as `List<i32>` of these ids; names are recovered here at the emit
     /// boundary. The production path passes the table the grammar's
@@ -92,10 +91,8 @@ impl GrammarAnalysis {
         vocab_names: List<String> = [],
     ) -> GrammarAnalysis {
         let mut rule_index = HashMap::<String, i32>::new();
-        let mut snake_index = HashMap::<String, i32>::new();
         for let mut i = 0; i < parser_rules.len(); i += 1 {
             rule_index[parser_rules[i].name] = i;
-            snake_index[parser_rules[i].snake_name] = i;
         }
         let rule_count = parser_rules.len();
         // A production table already holds the Eof slot; this extends only a
@@ -107,7 +104,6 @@ impl GrammarAnalysis {
             actions: action_facts(parser_rules),
             scan_cyclic: compute_scan_cyclic(parser_rules),
             rule_index,
-            snake_index,
             token_kinds,
             eof_kind,
             vocab_names,
@@ -159,9 +155,9 @@ impl GrammarAnalysis {
         return -1;
     }
 
-    /// Index of the parser rule whose snake name is `snake`.
-    pub fn snake_rule_index<S: AsStrSlice>(&self, snake: S) -> i32 {
-        return self.snake_index[snake.to_string()];
+    /// Index of the parser rule named `name`, which the grammar defines.
+    pub fn defined_rule_index<S: AsStrSlice>(&self, name: S) -> i32 {
+        return self.rule_index[name.to_string()];
     }
 
     pub fn find_rule<S: AsStrSlice>(&self, name: S) -> Option<&ParserRule> {
@@ -188,12 +184,12 @@ impl GrammarAnalysis {
         return self.scan_cyclic[idx];
     }
 
-    /// Whether the scan of the rule called by `snake` always consumes a token
-    /// when it matches: a single-alt scan guards that itself, and a multi-alt
-    /// one does where every alternative opens on an element that consumes.
-    pub fn scan_callee_consumes<S: AsStrSlice>(&mut self, snake: S) -> bool {
+    /// Whether the scan of the rule `name` always consumes a token when it
+    /// matches: a single-alt scan guards that itself, and a multi-alt one does
+    /// where every alternative opens on an element that consumes.
+    pub fn scan_callee_consumes<S: AsStrSlice>(&mut self, name: S) -> bool {
         let mut visiting: List<i32> = [];
-        return self.rule_scan_consumes(self.snake_index[snake.to_string()], &mut visiting);
+        return self.rule_scan_consumes(self.defined_rule_index(name), &mut visiting);
     }
 
     fn rule_scan_consumes(&mut self, i: i32, visiting: &mut List<i32>) -> bool {

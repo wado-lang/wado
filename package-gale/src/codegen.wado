@@ -170,7 +170,7 @@ internal fn canonicalize_for_analysis(grammar: &mut Grammar) -> TokenKinds {
     drop_fragment_actions(&mut grammar.lexer_rules);
     // Before `collect_literal_tokens`, which must not see an aliased text.
     alias_parser_literals(grammar);
-    // Fill in `snake_name` / `field_name` caches on every name-bearing IR
+    // Fill in `field_name` / `type_name` caches on every name-bearing IR
     // node before any codegen pass touches the grammar. Production IR built
     // through `RuleRefElement::with_options` etc. already has these set —
     // `normalize_caches` is a one-time `is_empty()` sweep and a fallback

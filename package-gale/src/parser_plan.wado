@@ -42,13 +42,13 @@ internal struct ParserPlan {
     /// `FOLLOW_TABLES` global). Off, `follow` would be threaded but never
     /// read, so it is pruned entirely.
     pub emit_follow: bool = false,
-    /// Rules whose functions carry the FOLLOW slots, by snake name: the same
+    /// Rules whose functions carry the FOLLOW slots, by name: the same
     /// answer for the declaration and every call site.
-    follow_rule_snakes: HashSet<String> = HashSet::new(),
+    follow_rule_names: HashSet<String> = HashSet::new(),
     /// Per rule index, the continuation site `parse_<rule>` passes, or -1.
     entry_follow_sites: List<i32> = [],
-    /// Only a `LeftRecursive` rule carries a `min_prec` parameter, by snake name.
-    pub lr_rule_snakes: HashSet<String> = HashSet::new(),
+    /// Only a `LeftRecursive` rule carries a `min_prec` parameter, by name.
+    pub lr_rule_names: HashSet<String> = HashSet::new(),
     /// A decision routes to the runtime ATN simulator: the parser carries its
     /// infrastructure (the `ATN_SIM` blob, `Parser.atn`, rule-entry stack
     /// maintenance), and every scan takes the parser's ATN state by `&mut`.
@@ -115,10 +115,10 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
     let needs_atn = marks.needs_atn();
     let rescanned = analysis.rule_rescans();
     let any_lr = lowered.parser_rules.iter_ref().any(|r| r matches { LeftRecursive(_) });
-    let lr_snakes: List<String> = lowered.parser_rules
+    let lr_names: List<String> = lowered.parser_rules
         .iter_ref()
         .filter(|r| r matches { LeftRecursive(_) })
-        .map(|r| rule_header(r).snake_name)
+        .map(|r| rule_header(r).name)
         .collect();
     let mut lr_decs: List<i32> = [];
     let mut body_decs: List<i32> = [];
@@ -135,9 +135,9 @@ internal("./*.wado", "../tests/**", "../tools/**") fn plan_parser(
     }
     return ParserPlan {
         emit_follow: marks.caller_follow_gate,
-        follow_rule_snakes: name_set(&marks.follow_rule_snakes),
+        follow_rule_names: name_set(&marks.follow_rule_names),
         entry_follow_sites: marks.entry_follow_sites,
-        lr_rule_snakes: name_set(&lr_snakes),
+        lr_rule_names: name_set(&lr_names),
         needs_atn,
         needs_lr_atn: marks.needs_lr_atn,
         rule_asks_simulator: marks.rule_asks_simulator,
@@ -181,10 +181,10 @@ impl ParserPlan {
         };
     }
 
-    /// Whether `snake`'s functions carry the FOLLOW slots. Asked at the
+    /// Whether rule `name`'s functions carry the FOLLOW slots. Asked at the
     /// declaration and at every call site, so the two cannot disagree.
-    pub fn rule_reads_follow<S: AsStrSlice>(&self, snake: S) -> bool {
-        return self.emit_follow && self.follow_rule_snakes.contains_str(snake);
+    pub fn rule_reads_follow<S: AsStrSlice>(&self, name: S) -> bool {
+        return self.emit_follow && self.follow_rule_names.contains_str(name);
     }
 
     /// The continuation site rule `rule`'s entry passes, if any.
@@ -195,9 +195,9 @@ impl ParserPlan {
         return Option::Some(self.entry_follow_sites[rule]);
     }
 
-    /// Whether a call to `snake` passes `min_prec`: only a left-recursive rule takes one.
-    pub fn rule_takes_min_prec_arg<S: AsStrSlice>(&self, snake: S) -> bool {
-        return self.lr_rule_snakes.contains_str(snake);
+    /// Whether a call to rule `name` passes `min_prec`: only a left-recursive rule takes one.
+    pub fn rule_takes_min_prec_arg<S: AsStrSlice>(&self, name: S) -> bool {
+        return self.lr_rule_names.contains_str(name);
     }
 
     /// Whether rule `rule` makes a decision the simulator decides.

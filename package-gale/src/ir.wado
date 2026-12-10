@@ -5,7 +5,7 @@ use {
     escape_ident,
     to_snake_case,
     to_lower,
-    to_pascal_case,
+    rule_type_name,
     literal_const_name,
     numeric_type_target,
 } from "./ident.wado";
@@ -827,18 +827,12 @@ internal struct ParserRule {
     /// Rule-level options from `options { ... }` prequel blocks.
     pub options: List<GrammarOption>,
     pub alternatives: List<Alternative>,
-    /// Cached `to_snake_case(name)` — used as the fragment in
-    /// `parse_X` / `scan_X` function names. Populated by `ParserRule::new`
-    /// so codegen never recomputes `to_snake_case` for the same rule name.
-    /// Empty until populated; `normalize_caches` fills any leftover empties.
-    pub snake_name: String = "",
-    /// Cached `escape_ident(snake_name)` — used as the standalone field name
-    /// when the rule itself appears as a field (e.g. the LR self-ref slot in
-    /// the precedence-climbing helper struct).
+    /// Cached `escape_ident(to_snake_case(name))` — used as the standalone
+    /// field name when the rule itself appears as a field (e.g. the LR
+    /// self-ref slot in the precedence-climbing helper struct). Empty until
+    /// populated; `normalize_caches` fills any leftover empties.
     pub field_name: String = "",
-    /// Cached `${to_pascal_case(name)}Node` — the rule's CST type name.
-    /// Equivalent to `rule_type_name(name)`; populated so codegen never
-    /// re-runs `to_pascal_case` for the same rule name.
+    /// Cached `rule_type_name(name)` — the rule's CST type name.
     pub type_name: String = "",
     /// Rule signature and prequel actions, retained for the action pipeline
     /// (see `action.md`). All defaulted so codegen that ignores them and
@@ -860,17 +854,13 @@ impl ParserRule {
         options: List<GrammarOption>,
         alternatives: List<Alternative>,
     ) -> ParserRule {
-        let snake_name = to_snake_case(&name);
-        let field_name = escape_ident(&snake_name);
-        let type_name = `${to_pascal_case(&name)}Node`;
         return ParserRule {
             name: name.to_string(),
             visibility,
             options,
             alternatives,
-            snake_name,
-            field_name,
-            type_name,
+            field_name: escape_ident(&to_snake_case(&name)),
+            type_name: rule_type_name(&name),
         };
     }
 }
@@ -951,11 +941,9 @@ internal variant Element {
 internal struct RuleRefElement {
     pub name: String,
     pub options: List<GrammarOption>,
-    /// Cached `to_snake_case(name)` — fragment in `scan_X` / `parse_X`.
-    /// Empty by default; populated eagerly by `with_options` or lazily by
-    /// `normalize_caches` on the path through `generate()`.
-    pub snake_name: String = "",
-    /// Cached `escape_ident(snake_name)` — standalone field name in CST structs.
+    /// Cached `escape_ident(to_snake_case(name))` — standalone field name in
+    /// CST structs. Empty by default; populated eagerly by `with_options` or
+    /// lazily by `normalize_caches` on the path through `generate()`.
     pub field_name: String = "",
     /// Unique call-site id, assigned by `assign_atn_call_sites` on the path
     /// through `generate()` (before lowering / `build_atn_with`). It is the stable
@@ -975,9 +963,7 @@ impl RuleRefElement {
     }
 
     pub fn with_options<S: AsStrSlice>(name: S, options: List<GrammarOption>) -> RuleRefElement {
-        let snake_name = to_snake_case(&name);
-        let field_name = escape_ident(&snake_name);
-        return RuleRefElement { name: name.to_string(), options, snake_name, field_name };
+        return RuleRefElement { name: name.to_string(), options, field_name: escape_ident(&to_snake_case(&name)) };
     }
 }
 
@@ -1076,17 +1062,14 @@ internal struct LabelElement {
     /// `=` for single-value labels, `+=` for list labels.
     pub list: bool,
     pub element: Element,
-    /// Cached `to_snake_case(name)`.
-    pub snake_name: String = "",
-    /// Cached `escape_ident(snake_name)` — standalone field name in CST structs.
+    /// Cached `escape_ident(to_snake_case(name))` — standalone field name in
+    /// CST structs.
     pub field_name: String = "",
 }
 
 impl LabelElement {
     pub fn new<S: AsStrSlice>(name: S, list: bool, element: Element) -> LabelElement {
-        let snake_name = to_snake_case(&name);
-        let field_name = escape_ident(&snake_name);
-        return LabelElement { name: name.to_string(), list, element, snake_name, field_name };
+        return LabelElement { name: name.to_string(), list, element, field_name: escape_ident(&to_snake_case(&name)) };
     }
 }
 
@@ -1653,7 +1636,7 @@ fn find_or_add_channel<S: AsStrSlice>(channels: &mut List<String>, name: S) -> i
     return intern_str(channels, name) + 2;
 }
 
-/// Walk every parser rule in `grammar` and fill any `snake_name` / `field_name`
+/// Walk every parser rule in `grammar` and fill any `field_name` / `type_name`
 /// caches that were left empty (e.g. by struct-literal construction in tests).
 /// IR nodes built via the smart constructors already have these populated, so
 /// the production path only pays one `is_empty()` check per node — no array
@@ -1662,14 +1645,11 @@ fn find_or_add_channel<S: AsStrSlice>(channels: &mut List<String>, name: S) -> i
 internal fn normalize_caches(grammar: &mut Grammar) {
     for let mut ri = 0; ri < grammar.parser_rules.len(); ri += 1 {
         let rule = &mut grammar.parser_rules[ri];
-        if rule.snake_name.is_empty() {
-            rule.snake_name = to_snake_case(&rule.name);
-        }
         if rule.field_name.is_empty() {
-            rule.field_name = escape_ident(&rule.snake_name);
+            rule.field_name = escape_ident(&to_snake_case(&rule.name));
         }
         if rule.type_name.is_empty() {
-            rule.type_name = `${to_pascal_case(&rule.name)}Node`;
+            rule.type_name = rule_type_name(&rule.name);
         }
         for let mut ai = 0; ai < rule.alternatives.len(); ai += 1 {
             let alt = &mut rule.alternatives[ai];
@@ -1781,7 +1761,6 @@ fn alias_element(elem: &Element, texts: &List<String>, names: &List<String>) -> 
             name: lab.name,
             list: lab.list,
             element: alias_element(&lab.element, texts, names),
-            snake_name: lab.snake_name,
             field_name: lab.field_name,
         }),
         Group(g) => Element::Group(GroupElement {
@@ -1894,7 +1873,6 @@ fn stamp_element(elem: &Element, mode: StampMode, next: &mut i32) -> Element {
             name: lab.name,
             list: lab.list,
             element: stamp_element(&lab.element, mode, next),
-            snake_name: lab.snake_name,
             field_name: lab.field_name,
         }),
         Not(n) => Element::Not(NotElement {
@@ -2049,7 +2027,6 @@ fn canon_empty_alt_element(elem: &Element) -> Element {
             name: lab.name,
             list: lab.list,
             element: canon_empty_alt_element(&lab.element),
-            snake_name: lab.snake_name,
             field_name: lab.field_name,
         }),
         Repeat(rep) => canon_repeat(rep.kind, &canon_empty_alt_element(&rep.element), rep.non_greedy),
@@ -2165,7 +2142,6 @@ fn peel_nested_repeat(element: &Element) -> Option<RepeatElement> {
                     name: lab.name,
                     list: lab.list,
                     element: inner.element,
-                    snake_name: lab.snake_name,
                     field_name: lab.field_name,
                 }),
                 non_greedy: inner.non_greedy,
@@ -2228,11 +2204,8 @@ fn empty_alt_group_as_optional(g: &GroupElement) -> Option<Element> {
 fn normalize_element(elem: &mut Element) {
     match elem {
         RuleRef(r) => {
-            if r.snake_name.is_empty() {
-                r.snake_name = to_snake_case(&r.name);
-            }
             if r.field_name.is_empty() {
-                r.field_name = escape_ident(&r.snake_name);
+                r.field_name = escape_ident(&to_snake_case(&r.name));
             }
         },
         TokenRef(t) => {
@@ -2244,11 +2217,8 @@ fn normalize_element(elem: &mut Element) {
             }
         },
         Label(lab) => {
-            if lab.snake_name.is_empty() {
-                lab.snake_name = to_snake_case(&lab.name);
-            }
             if lab.field_name.is_empty() {
-                lab.field_name = escape_ident(&lab.snake_name);
+                lab.field_name = escape_ident(&to_snake_case(&lab.name));
             }
             normalize_element(&mut lab.element);
         },

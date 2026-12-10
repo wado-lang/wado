@@ -45,11 +45,10 @@ internal fn compute_fragment_entries(lowered: &LoweredGrammar, ctx: &mut EmitCon
             continue;
         };
         let header = rule_header(rule);
-        let snake = header.snake_name;
         let call = if entry_emits_vals(ctx, &header.name) {
-            `let _ = _parse_${snake}(p);`;
+            `let _ = _parse_${header.name}(p);`;
         } else {
-            `_parse_${snake}(p);`;
+            `_parse_${header.name}(p);`;
         };
         result.push(RecoverFragmentEntry { call, first_ids: header.first });
     }
@@ -158,7 +157,7 @@ internal fn gen_parse_entry(w: &mut CodeWriter, lowered: &LoweredGrammar, ctx: &
     // ANTLR4-compat descriptors name one), mirroring the typed parser.
     let start = rule_header(&lowered.parser_rules[0]);
     parse_entry_spec("parse", Vis::Pub, ctx).add_param(max_errors_param()).emit(w, |w| {
-        w.line(`return parse_${start.snake_name}(input, max_errors);`);
+        w.line(`return parse_${start.name}(input, max_errors);`);
     });
     w.blank();
     for let ri of 0..<lowered.parser_rules.len() {
@@ -236,7 +235,7 @@ fn gen_run_parse_entry(w: &mut CodeWriter, ctx: &EmitContext) {
 /// `min_prec` fills in.
 fn gen_parse_rule_entry(w: &mut CodeWriter, rule: &Rule, rule_index: i32, ctx: &EmitContext) {
     let header = rule_header(rule);
-    parse_entry_spec(`parse_${header.snake_name}`, Vis::Pub, ctx).add_param(max_errors_param()).emit(w, |w| {
+    parse_entry_spec(`parse_${header.name}`, Vis::Pub, ctx).add_param(max_errors_param()).emit(w, |w| {
         let follow = if let Some(site) = ctx.plan.entry_follow_site(rule_index) {
             let name = follow_site_name(site);
             w.note(&name);
@@ -244,7 +243,7 @@ fn gen_parse_rule_entry(w: &mut CodeWriter, rule: &Rule, rule_index: i32, ctx: &
         } else {
             "";
         };
-        let call = `_parse_${header.snake_name}(p${follow})`;
+        let call = `_parse_${header.name}(p${follow})`;
         let entry = if entry_emits_vals(ctx, &header.name) {
             `|p: &mut Parser| { let _ = ${call}; }`;
         } else {

@@ -291,11 +291,10 @@ internal variant Rule {
 /// returns this regardless of the variant.
 internal struct RuleHeader {
     /// Rule name as it appears in the .g4 source (`expr`, `select_stmt`).
+    /// The generated `parse_<name>` / `scan_<name>` keep it as written, as
+    /// ANTLR4's do, so no two rules share a function.
     pub name: String,
-    /// `to_snake_case(name)` cached at lowering time. Drives
-    /// `parse_<snake>` / `scan_<snake>` function names.
-    pub snake_name: String,
-    /// `escape_ident(snake_name)` cached at lowering time. Used as a
+    /// `escape_ident(to_snake_case(name))` cached at lowering time. Used as a
     /// standalone field name when the rule appears inside another
     /// struct.
     pub field_name: String,
@@ -326,8 +325,8 @@ internal struct RuleHeader {
     /// The scan gate member the rule sets for its own extent and puts back
     /// after (`scan_gate_fields::runnable_gate_scope`), where the scan simulates it.
     pub scan_gate_scope: Option<GateScope> = null,
-    /// The rule a rule whose whole body is one bare call to it forwards to, by
-    /// snake name; `null` where the rule does anything else.
+    /// The rule a rule whose whole body is one bare call to it forwards to;
+    /// `null` where the rule does anything else.
     pub forwards_to: Option<String> = null,
     /// The labels `@after` reads in a rule of several alternatives.
     pub after_labels: List<LabelCapture> = [],
@@ -348,7 +347,7 @@ impl RuleHeader {
 }
 
 /// Single-alternative rule. The body is emitted directly inside
-/// `parse_<snake>` / `scan_<snake>` with no dispatch.
+/// `parse_<name>` / `scan_<name>` with no dispatch.
 internal struct SimpleRule {
     pub header: RuleHeader,
     pub body: AltBody,
@@ -357,7 +356,7 @@ internal struct SimpleRule {
 
 /// Multi-alternative rule (no left recursion). Each alt is emitted
 /// either inline (when the alt is the only one in its overlap
-/// group) or as a `parse_<snake>_alt_<idx>` helper plus a
+/// group) or as a `parse_<name>_alt_<idx>` helper plus a
 /// dispatch entry.
 internal struct MultiAltRule {
     pub header: RuleHeader,
@@ -973,12 +972,9 @@ internal struct FollowSite {
 }
 
 internal struct RuleCallOp {
-    /// Target rule name as it appears in `.g4`. Drives parser-rule
-    /// lookup at lower time; emit uses `target_snake` for the
-    /// generated function name.
+    /// Target rule name as it appears in `.g4`, which names the generated
+    /// function too.
     pub target_name: String,
-    /// `to_snake_case(target_name)` cached at lowering.
-    pub target_snake: String,
     /// Runtime FOLLOW continuation passed to the callee, threaded as data
     /// rather than baked into a cloned callee. See `FollowArg`.
     pub follow_arg: FollowArg,
@@ -1468,7 +1464,7 @@ internal struct ScanTokenElement {
 }
 
 internal struct ScanRuleCallElement {
-    pub target_snake: String,
+    pub target_name: String,
     /// Scan-side mirror of `RuleCallOp.follow_arg`. See `FollowArg`.
     pub follow_arg: FollowArg,
     /// Scan-side mirror of `RuleCallOp.lr_cont`, so the scan's LR loop
