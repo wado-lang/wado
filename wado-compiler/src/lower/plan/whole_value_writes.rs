@@ -11,7 +11,7 @@ use crate::tir::{
     CaptureSource, TirBlock, TirCapture, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
     TirUnaryOp, capture_at,
 };
-use crate::tir_place::{Step, local_index, root, step};
+use crate::tir_place::{Step, root_local, step};
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result};
 
 /// Per-function parameter positions replaced by a whole-value write.
@@ -124,12 +124,6 @@ enum Root {
     Local(u32),
     /// A capture index, which only the enclosing closure can name a slot for.
     Capture(u32),
-}
-
-/// The local an assignment target is rooted at, past the projections leading to
-/// the slot it writes.
-fn target_local(target: &TirExpr) -> Option<u32> {
-    local_index(root(target))
 }
 
 struct WriteWalker<'a> {
@@ -366,7 +360,7 @@ impl TirRefVisitor for WriteWalker<'_> {
                     if let TirExprKind::Local { index, .. } = operand.kind {
                         self.grew |= self.found.insert(index);
                     }
-                } else if let Some(local) = target_local(target) {
+                } else if let Some(local) = root_local(target) {
                     self.hold(local, value);
                 }
             }

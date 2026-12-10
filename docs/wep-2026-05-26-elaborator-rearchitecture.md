@@ -1186,15 +1186,16 @@ The walks that take a place apart by its syntax:
 | `reify::scoped_temp`                                       | local                           | ref, mut ref, deref                                   | the local an argument names             |
 | `reify::place_base_mut`                                    | anything                        | field, index, deref                                   | the base to bind ahead of a call        |
 | `reify::is_place_hole`                                     | local, global                   | field, index                                          | whether a template hole reads in situ   |
-| `place::is_place`, `is_source_place`                       | local; global and accessor call | field, payload, index, cast, any unary                | whether it is a place                   |
+| `place::is_place`, `is_source_place`                       | local; global and accessor call | field, payload, index, cast, ref, mut ref, deref      | whether it is a place                   |
 | `place::source_place_subscripts_mut`                       | as `is_source_place`            | as `is_source_place`                                  | the subscripts along it                 |
 | `place::place_root`                                        | local                           | as `is_place`, stopping at a deref                    | the root local                          |
 | `place::field_chain`                                       | local                           | field, cast                                           | the fields from the root                |
 | `place::unwrap_ref`, `receiver_place`                      | anything                        | one ref or mut ref, `receiver_place` not over a deref | the borrowed place                      |
 | `place::PlaceKind::of`                                     | local, deref                    | none                                                  | storage, field or value                 |
-| `last_use::alias_root`                                     | local                           | field, payload, index, cast, any unary                | the root local                          |
+| `last_use::alias_root`, `whole_value_writes::target_local` | local                           | every step                                            | the root local                          |
 | `last_use::clean_root`                                     | local                           | field                                                 | the root of a field chain               |
-| `last_use::referenced_place`, `observed::referenced_place` | a ref or mut ref                | field, payload, index, cast, deref                    | the borrow a chain bottoms out in       |
+| `last_use::referenced_place`                               | a ref or mut ref                | field, payload, index, cast, deref                    | the borrow a chain bottoms out in       |
+| `observed::referenced_place`                               | a ref or mut ref                | none                                                  | the place a borrow takes                |
 | `last_use::rebinds_place`                                  | a deref of a cell               | none                                                  | whether a write rebinds its place       |
 | `retention::place_root`                                    | local                           | field, payload, index, cast, any unary                | the root local and its type             |
 | `mut_ref_writeback::place_root`                            | local, capture                  | field, index, deref                                   | the root slot                           |
@@ -1202,7 +1203,6 @@ The walks that take a place apart by its syntax:
 | `lean::place_path`                                         | local                           | field, cast, any unary                                | the root and the field names            |
 | `observed::field_steps`                                    | anything                        | every step                                            | the fields along it                     |
 | `observed::mark_inner_refs`                                | anything                        | every step                                            | the borrows along it                    |
-| `whole_value_writes::target_local`                         | local                           | every step                                            | the root local                          |
 | `func_inst::expr_projects_local`                           | local, a struct literal         | every step but a payload                              | whether it projects a given local       |
 
 These walk the same steps while they do work at each one, so they keep their
@@ -1212,6 +1212,12 @@ own walk and step through the one decomposition instead:
 `analyze::source_root`, `confine::taint_of`, `ownership::projected` and
 `is_receiver_projection`, `retention::carried`, `whole_value_writes::carried`,
 and `pattern::place_is_writable`.
+
+Other walks still match a reference node themselves, outside the table: a
+`TirUnaryOp::Ref | TirUnaryOp::MutRef` or `TirUnaryOp::Deref` arm over a
+place, as in `lean::Translator::place`, `lean`'s `referenced_place` and
+`lent_place`, `contract_checks::bind_ahead`, and `place::names_storage`. The
+second step moves them onto the steps too.
 
 A walk that passed through any unary passed through a negation too, which no
 place takes. Those walks stop at a negation now.
@@ -1224,7 +1230,7 @@ query over it and is deleted.
 
 Each step below lands on its own pull request.
 
-- [ ] Take a place apart in one function, and move every walk in the table onto
+- [x] Take a place apart in one function, and move every walk in the table onto
   it. The WIR goldens stay unchanged.
 - [ ] Move the evaluating walks onto the same steps. The WIR goldens stay
   unchanged.

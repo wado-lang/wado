@@ -1,6 +1,6 @@
 //! A place taken apart: the steps from the expression toward its root, one at a
-//! time. Every walk that asks a question of a place's syntax steps through
-//! [`step`], and which roots and steps it accepts is the question it asks.
+//! time. A walk built on [`step`] asks its question by which roots and steps it
+//! accepts.
 
 use crate::compiler_item::{CompilerItem, CompilerItems};
 use crate::name::LocalMethodName;
@@ -36,7 +36,45 @@ macro_rules! step_of {
             TirExprKind::Index { expr: base, .. } => Some((Step::Index, base)),
             TirExprKind::Cast { expr: base, .. } => Some((Step::Cast, base)),
             TirExprKind::Unary { op, expr: base } => unary_step(*op).map(|step| (step, base)),
-            _ => None,
+            TirExprKind::IntLiteral { .. }
+            | TirExprKind::FloatLiteral { .. }
+            | TirExprKind::BoolLiteral(_)
+            | TirExprKind::CharLiteral(_)
+            | TirExprKind::StringLiteral(_)
+            | TirExprKind::BytesLiteral(_)
+            | TirExprKind::Null
+            | TirExprKind::Unit
+            | TirExprKind::Local { .. }
+            | TirExprKind::FuncRef { .. }
+            | TirExprKind::GlobalVarGet { .. }
+            | TirExprKind::GlobalVarSet { .. }
+            | TirExprKind::Binary { .. }
+            | TirExprKind::Assign { .. }
+            | TirExprKind::Move { .. }
+            | TirExprKind::Call { .. }
+            | TirExprKind::CmRawCall { .. }
+            | TirExprKind::Block(..)
+            | TirExprKind::If { .. }
+            | TirExprKind::Match { .. }
+            | TirExprKind::StructLiteral { .. }
+            | TirExprKind::TupleLiteral { .. }
+            | TirExprKind::ArrayLiteral { .. }
+            | TirExprKind::TupleSpread { .. }
+            | TirExprKind::TupleZip { .. }
+            | TirExprKind::TupleLen { .. }
+            | TirExprKind::TypePackExpansion { .. }
+            | TirExprKind::VariadicTupleComprehension { .. }
+            | TirExprKind::Capture { .. }
+            | TirExprKind::Closure { .. }
+            | TirExprKind::IndirectCall { .. }
+            | TirExprKind::VariantConstruct { .. }
+            | TirExprKind::EnumConstruct { .. }
+            | TirExprKind::LabeledBlock { .. }
+            | TirExprKind::VariantTag { .. }
+            | TirExprKind::VariantTest { .. }
+            | TirExprKind::ListViewOf { .. }
+            | TirExprKind::Widen { .. }
+            | TirExprKind::WithHandler { .. } => None,
         }
         .map(|(step, base)| (step, & $($mutability)? **base))
     };
@@ -127,13 +165,20 @@ pub fn local_index(root: &TirExpr) -> Option<u32> {
     }
 }
 
+/// The local `expr` is rooted at, past every step.
+#[must_use]
+pub fn root_local(expr: &TirExpr) -> Option<u32> {
+    local_index(root(expr))
+}
+
 /// [`base_through`] over a mutable expression.
 pub fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
-    let descends = step(expr).is_some_and(|(step, _)| passes(step));
-    if !descends {
+    if !step(expr).is_some_and(|(step, _)| passes(step)) {
         return expr;
     }
-    let (_, base) = step_mut(expr).expect("checked above");
+    let Some((_, base)) = step_mut(expr) else {
+        unreachable!()
+    };
     base_through_mut(base, passes)
 }
 

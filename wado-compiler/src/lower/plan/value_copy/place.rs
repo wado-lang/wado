@@ -670,7 +670,7 @@ fn collect_subscripts<'e>(
             collect_subscripts(&mut container.expr, items, out);
             out.extend(args.map(|arg| &mut arg.expr));
         }
-        _ => unreachable!("matched a subscripted place above"),
+        _ => unreachable!(),
     }
 }
 
