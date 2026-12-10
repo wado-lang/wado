@@ -7,14 +7,19 @@
 
 use std::any::Any;
 use std::convert::Infallible;
-use std::pin::pin;
+use std::ops::Range;
+use std::pin::{Pin, pin};
 use std::sync::{Arc, OnceLock};
+use std::task::{Context, Poll};
 
 use anyhow::Result;
 use futures::future::select;
 use tokio::sync::{Semaphore, mpsc, oneshot, watch};
-use wasmtime::component::{Access, Accessor, Component, HasData, Linker, Resource, ResourceTable};
-use wasmtime::{Store, Trap, UpdateDeadline};
+use wasmtime::component::{
+    Access, Accessor, Component, Destination, HasData, Linker, Resource, ResourceTable,
+    StreamProducer, StreamReader, StreamResult,
+};
+use wasmtime::{AsContextMut, Store, StoreContextMut, Trap, UpdateDeadline};
 
 use crate::guest::{Guest, GuestState, new_store};
 use crate::sync::spawn_detached;
@@ -29,6 +34,7 @@ wasmtime::component::bindgen!({
     require_store_data_send: true,
     imports: {
         "core:worker/worker.spawn": store | trappable,
+        "core:message/types.[method]shared-bytes.read-via-stream": store | trappable,
         default: trappable,
     },
     exports: { default: async | store },
@@ -79,6 +85,8 @@ pub struct Responder {
     jobs: mpsc::UnboundedSender<Job>,
     /// Never sent on: dropping it is the signal.
     _ended: watch::Sender<()>,
+    /// Resolves once the worker's thread has finished, its store dropped.
+    finished: oneshot::Receiver<Infallible>,
 }
 
 /// A message between stores: its bytes, and the buffers it carries.
@@ -246,23 +254,84 @@ impl types::HostSharedBytes for WorkerView<'_> {
         len: u64,
     ) -> wasmtime::Result<Vec<u8>> {
         let bytes = &self.table.get(&buffer)?.0;
-        let range = usize::try_from(offset)
-            .ok()
-            .zip(usize::try_from(len).ok())
-            .and_then(|(start, len)| Some(start..start.checked_add(len)?))
-            .filter(|range| range.end <= bytes.len());
-        let Some(range) = range else {
-            wasmtime::bail!(
-                "read of {len} bytes at {offset} passes the end of a {}-byte buffer",
-                bytes.len()
-            );
-        };
-        Ok(bytes[range].to_vec())
+        Ok(bytes[within(bytes, offset, len)?].to_vec())
     }
 
     fn drop(&mut self, buffer: Resource<SharedBytes>) -> wasmtime::Result<()> {
         self.table.delete(buffer)?;
         Ok(())
+    }
+}
+
+/// The `len` bytes of `bytes` from `offset`, which a read traps past the end of.
+fn within(bytes: &[u8], offset: u64, len: u64) -> wasmtime::Result<Range<usize>> {
+    let range = usize::try_from(offset)
+        .ok()
+        .zip(usize::try_from(len).ok())
+        .and_then(|(start, len)| Some(start..start.checked_add(len)?))
+        .filter(|range| range.end <= bytes.len());
+    let Some(range) = range else {
+        wasmtime::bail!(
+            "read of {len} bytes at {offset} passes the end of a {}-byte buffer",
+            bytes.len()
+        );
+    };
+    Ok(range)
+}
+
+impl<U: WorkerState> types::HostSharedBytesWithStore<U> for WorkerHost {
+    fn read_via_stream(
+        mut store: Access<'_, U, Self>,
+        buffer: Resource<SharedBytes>,
+        offset: u64,
+        len: u64,
+    ) -> wasmtime::Result<StreamReader<u8>> {
+        let bytes = Arc::clone(&store.get().table.get(&buffer)?.0);
+        let range = within(&bytes, offset, len)?;
+        StreamReader::new(&mut store, BytesStream { bytes, range })
+    }
+}
+
+/// A range of a buffer as a `stream<u8>`, written into each read's own buffer.
+struct BytesStream {
+    bytes: Arc<[u8]>,
+    /// What is left to write.
+    range: Range<usize>,
+}
+
+impl<D> StreamProducer<D> for BytesStream {
+    type Item = u8;
+    type Buffer = Option<u8>;
+
+    fn poll_produce<'a>(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        mut store: StoreContextMut<'a, D>,
+        dst: Destination<'a, u8, Option<u8>>,
+        _: bool,
+    ) -> Poll<wasmtime::Result<StreamResult>> {
+        let this = self.get_mut();
+        if this.range.is_empty() {
+            return Poll::Ready(Ok(StreamResult::Dropped));
+        }
+        let Some(capacity) = dst.remaining(store.as_context_mut())? else {
+            unreachable!("only a guest reads a shared buffer's stream");
+        };
+        if capacity == 0 {
+            return Poll::Ready(Ok(StreamResult::Completed));
+        }
+        let mut direct = dst.as_direct(store, capacity);
+        let into = direct.remaining()?;
+        let written = into.len().min(this.range.len());
+        let start = this.range.start;
+        into[..written].copy_from_slice(&this.bytes[start..start + written]);
+        direct.mark_written(written);
+        this.range.start += written;
+        Poll::Ready(Ok(if this.range.is_empty() {
+            StreamResult::Dropped
+        } else {
+            StreamResult::Completed
+        }))
     }
 }
 
@@ -297,6 +366,16 @@ impl<U: WorkerState> types::HostResponderWithStore<U> for WorkerHost {
                 Err(error) => Err(error),
             })
         })
+    }
+
+    async fn close(store: &Accessor<U, Self>, this: Resource<Responder>) -> wasmtime::Result<()> {
+        let Responder { finished, .. } =
+            store.with(|mut access| access.get().table.delete(this))?;
+        // The rest of the responder dropped, so the worker is ending.
+        if let Ok(never) = finished.await {
+            match never {}
+        }
+        Ok(())
     }
 }
 
@@ -344,6 +423,7 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
         let state = store.data_mut().for_worker();
         let (jobs, received) = mpsc::unbounded_channel();
         let (ended, ending) = watch::channel(());
+        let (finishing, finished) = oneshot::channel();
         let worker = Worker {
             respond,
             entry,
@@ -351,6 +431,7 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
         };
         let serve = move || {
             let _permit = permit;
+            let _finishing = finishing;
             worker.serve(state, received, ending);
         };
         if spawn_detached("wado-worker", serve).is_err() {
@@ -359,6 +440,7 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
         Ok(Ok(store.get().table.push(Responder {
             jobs,
             _ended: ended,
+            finished,
         })?))
     }
 }

@@ -12,6 +12,9 @@ interface types {
         len: func() -> u64;
         /// The `len` bytes from `offset`. Traps where they pass the end.
         read: func(offset: u64, len: u64) -> list<u8>;
+        /// The `len` bytes from `offset`, written to a stream, so a reader
+        /// places them where it reads them to. Traps where they pass the end.
+        read-via-stream: func(offset: u64, len: u64) -> stream<u8>;
     }
 
     /// What a request sends, and what it answers.
@@ -36,5 +39,7 @@ interface types {
         /// Sends `message`, and answers what the receiver returns. Requests
         /// sent before an answer arrives may be answered in any order.
         request: async func(message: message) -> result<message, request-error>;
+        /// Drops `this`, and returns once what answers it has ended.
+        close: static async func(this: responder);
     }
 }

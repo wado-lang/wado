@@ -1,0 +1,29 @@
+use { SharedBytes } from "core:message";
+
+test "a shared buffer reads a range into linear memory" {
+    let buffer = SharedBytes::new(b"shared bytes" as List<u8>);
+    let read = buffer.read_linear(7, 5);
+    assert read.to_list() == b"bytes" as List<u8>;
+}
+
+test "a shared buffer reads a range larger than one stream copy" {
+    let mut bytes: List<u8> = [];
+    for let i of 0..<1 << 20 {
+        bytes.push((i % 251) as u8);
+    }
+    let buffer = SharedBytes::new(bytes);
+    let read = buffer.read_linear(1, (1 << 20) - 1);
+    assert read.len() == (1 << 20) - 1;
+    assert read.at(0) == 1 && read.at(250) == 0 && read.at((1 << 20) - 2) == (((1 << 20) - 1) % 251) as u8;
+}
+
+test "a shared buffer reads an empty range at its end" {
+    let buffer = SharedBytes::new(b"abc" as List<u8>);
+    assert buffer.read_linear(3, 0).len() == 0;
+}
+
+#[expect_trap]
+test "a shared buffer traps on a read past its end" {
+    let buffer = SharedBytes::new(b"abc" as List<u8>);
+    let _ = buffer.read_linear(2, 2);
+}

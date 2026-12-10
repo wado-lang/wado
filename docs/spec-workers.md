@@ -98,6 +98,9 @@ is another export.
   answering, without waiting for either: what the worker holds may outlive
   the drop. A request running code may still run to its answer
   first, except under `wado test`, which interrupts it.
+- `Responder::close` ends the worker as a drop does, and returns once it has
+  ended and released what it held. `TypedResponder::close` closes the
+  responder it holds.
 
 <!-- {"source":"wado-compiler/lib/core/worker_test.wado"} -->
 
@@ -143,6 +146,10 @@ A `SharedBytes` is a buffer that cannot change once made. A message carries
 its buffers in `Message::buffers`, and like any value a buffer is copied when
 sent. No one can write to one, so a receiver cannot tell a copy from the buffer
 itself, and a host may hand over the same pages instead of a copy.
+
+A receiver reads a buffer's bytes into the GC heap with `read`, or into linear
+memory with `read_linear`, where they land without passing through the GC heap.
+Either traps on a range that passes the buffer's end.
 
 ## What a Worker Reaches
 

@@ -132,6 +132,26 @@ is what a responder beyond this machine would do too. A host switch turns the
 mapping off on any OS, so the copy is tested on Linux as well and the tests
 reach the Windows path.
 
+A worker computes on its share in linear memory, as a `LinearArray`, so `read`'s
+`list<u8>` would cost a pass through the GC heap. A Wado import takes a list
+into linear memory as an argument but returns one into the GC heap, so the
+interface adds `read-via-stream`, the shape `wasi:filesystem` gives a file's
+reads: `LinearArray::read_stream` copies a stream into the array's own block.
+The read still copies into the receiver's memory; a mapping read in place
+would need an address in that memory, which no Component Model type carries.
+
+### Closing a responder
+
+A drop cannot wait, so a program learns that a worker ended, and released its
+instance, only through `close`, which consumes the responder and returns once
+the worker has ended. Under `wado serve`, whose pool counts a worker's
+instance, a request that closes its workers before starting others stays
+within the pool. The Component Model refuses to move a handle a call still
+borrows, so no request of this handle is in flight when it closes.
+
+The two functions are additions to `@0.1.0`: a component built against the
+interface before them imports neither and still links.
+
 ### `core:worker`
 
 `available_parallelism()` takes the name of the Component Model's built-in.
@@ -261,6 +281,8 @@ module assumes the receiver shares the sender's process.
 7. [x] Typed requests: `TypedResponder`, `Reply` and `Failure` in
    `core:message`, and `spawn_typed` in `core:worker`, whose entry the
    compiler answers through `respond_typed`.
+8. [x] `read-via-stream` and `SharedBytes::read_linear`, and `close` on a
+   responder.
 
 ## Known gaps
 

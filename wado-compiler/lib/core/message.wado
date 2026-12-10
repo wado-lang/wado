@@ -35,6 +35,7 @@
 //! [Workers and Messages](./spec-workers.md) states what a request does.
 
 use cbor from "core:cbor";
+use { LinearArray } from "core:linear";
 use { Deserialize, DeserializeError, Serialize, SerializeError } from "core:serde";
 
 pub use { Message, RequestError, Responder, SharedBytes } from "core:message/types.wado";
@@ -48,6 +49,20 @@ test {
 
     let sent = encode(&Rows { first: 4, count: 2 }).unwrap();
     assert decode::<Rows>(&sent) matches { Ok(r) && r.first == 4 && r.count == 2 };
+}
+
+impl SharedBytes {
+    /// The `len` bytes from `offset`, in linear memory: they pass through
+    /// nothing on the way, so a share of weights lands where code reads it.
+    /// Traps where they pass the end.
+    pub fn read_linear(&self, offset: u64, len: i32) -> LinearArray<u8> with (SharedBytes, Stream)
+        contract len >= 0
+    {
+        let stream = self.read_via_stream(offset, len as u64);
+        let array = LinearArray::<u8>::read_stream(&stream, len);
+        stream.drop();
+        return array;
+    }
 }
 
 /// A message of `value`, encoded with `core:cbor`, that carries no buffer.
@@ -146,6 +161,12 @@ impl<Req: Serialize, Resp: Deserialize, E: Deserialize> TypedResponder<Req, Resp
                 Err(why) => Err(`${why}`),
             },
         };
+    }
+
+    /// Ends the receiver, and returns once it has ended, as
+    /// [`Responder::close`] does.
+    pub fn close(self) with (Responder, Subtask) {
+        Responder::close(self.responder).wait();
     }
 }
 
