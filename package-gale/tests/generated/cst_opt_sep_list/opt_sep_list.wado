@@ -3706,12 +3706,12 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const LIST: NodeKind = 1;
-    pub const STMT: NodeKind = 2;
-    pub const WRAPPED: NodeKind = 3;
-    pub const BRACED: NodeKind = 4;
-    pub const ARM: NodeKind = 5;
+    pub const prog: NodeKind = 0;
+    pub const list: NodeKind = 1;
+    pub const stmt: NodeKind = 2;
+    pub const wrapped: NodeKind = 3;
+    pub const braced: NodeKind = 4;
+    pub const arm: NodeKind = 5;
 }
 
 global RULE_NAMES: List<String> = ["prog", "list", "stmt", "wrapped", "braced", "arm"];
@@ -4077,9 +4077,9 @@ fn _parse_prog__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_prog(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p, follow);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_list__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4109,9 +4109,9 @@ fn _parse_list__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_list(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::LIST) { return; }
+    if !p.open_rule(NodeKind::list) { return; }
     _parse_list__inner(p, follow);
-    p.close_rule(NodeKind::LIST, "list");
+    p.close_rule(NodeKind::list, "list");
 }
 
 fn _parse_stmt__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4123,9 +4123,9 @@ fn _parse_stmt__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_stmt(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::STMT) { return; }
+    if !p.open_rule(NodeKind::stmt) { return; }
     _parse_stmt__inner(p, follow);
-    p.close_rule(NodeKind::STMT, "stmt");
+    p.close_rule(NodeKind::stmt, "stmt");
 }
 
 fn _parse_wrapped__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4151,9 +4151,9 @@ fn _parse_wrapped__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_wrapped(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::WRAPPED) { return; }
+    if !p.open_rule(NodeKind::wrapped) { return; }
     _parse_wrapped__inner(p, follow);
-    p.close_rule(NodeKind::WRAPPED, "wrapped");
+    p.close_rule(NodeKind::wrapped, "wrapped");
 }
 
 fn _parse_braced__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4185,15 +4185,15 @@ fn _parse_braced__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_braced(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::BRACED) { return; }
+    if !p.open_rule(NodeKind::braced) { return; }
     _parse_braced__inner(p, follow);
-    p.close_rule(NodeKind::BRACED, "braced");
+    p.close_rule(NodeKind::braced, "braced");
 }
 
 fn _parse_arm(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ARM) { return; }
+    if !p.open_rule(NodeKind::arm) { return; }
     p.expect(TokenKind::IDENT, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::ARM, "arm");
+    p.close_rule(NodeKind::arm, "arm");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

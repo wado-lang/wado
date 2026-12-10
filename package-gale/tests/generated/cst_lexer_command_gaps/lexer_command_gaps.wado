@@ -1327,8 +1327,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const TEXT: NodeKind = 0;
-    pub const NUMBERS: NodeKind = 1;
+    pub const text: NodeKind = 0;
+    pub const numbers: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["text", "numbers"];
@@ -1690,9 +1690,9 @@ fn _parse_text__inner(p: &mut Parser) {
 }
 
 fn _parse_text(p: &mut Parser) {
-    if !p.open_rule(NodeKind::TEXT) { return; }
+    if !p.open_rule(NodeKind::text) { return; }
     _parse_text__inner(p);
-    p.close_rule(NodeKind::TEXT, "text");
+    p.close_rule(NodeKind::text, "text");
 }
 
 fn _parse_numbers__inner(p: &mut Parser) {
@@ -1708,9 +1708,9 @@ fn _parse_numbers__inner(p: &mut Parser) {
 }
 
 fn _parse_numbers(p: &mut Parser) {
-    if !p.open_rule(NodeKind::NUMBERS) { return; }
+    if !p.open_rule(NodeKind::numbers) { return; }
     _parse_numbers__inner(p);
-    p.close_rule(NodeKind::NUMBERS, "numbers");
+    p.close_rule(NodeKind::numbers, "numbers");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

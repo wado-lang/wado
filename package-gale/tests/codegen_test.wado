@@ -2414,7 +2414,7 @@ statement : 'x' | ifStmt ;
 ifStmt : 'if' 'y' statement ('else' statement)?? ;
 ";
     let output = gen_source(input);
-    let body = extract_fn_body(&output, "fn _parse_if_stmt__inner(");
+    let body = extract_fn_body(&output, "fn _parse_ifStmt__inner(");
     // The `??` enter/skip decision is the ATN simulator's, stamped at compile time,
     // so the shape stays one `if` on the simulator's pick.
     assert body.contains("let rs_pick_");

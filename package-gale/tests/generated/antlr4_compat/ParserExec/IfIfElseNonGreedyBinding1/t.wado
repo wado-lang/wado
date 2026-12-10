@@ -3730,9 +3730,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const START: NodeKind = 0;
-    pub const STATEMENT: NodeKind = 1;
-    pub const IF_STATEMENT: NodeKind = 2;
+    pub const start: NodeKind = 0;
+    pub const statement: NodeKind = 1;
+    pub const ifStatement: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["start", "statement", "ifStatement"];
@@ -4196,9 +4196,9 @@ fn _parse_start__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_start(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::START) { return; }
+    if !p.open_rule(NodeKind::start) { return; }
     _parse_start__inner(p, follow);
-    p.close_rule(NodeKind::START, "start");
+    p.close_rule(NodeKind::start, "start");
 }
 
 fn _parse_statement__inner(p: &mut Parser) {
@@ -4210,7 +4210,7 @@ fn _parse_statement__inner(p: &mut Parser) {
     } else if kind == TokenKind::LIT_if {
         p.site = 1;
         p.atn_ret_pending = 17;
-        _parse_if_statement(p);
+        _parse_ifStatement(p);
         return;
     }
     p.no_viable(
@@ -4222,12 +4222,12 @@ fn _parse_statement__inner(p: &mut Parser) {
 }
 
 fn _parse_statement(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STATEMENT) { return; }
+    if !p.open_rule(NodeKind::statement) { return; }
     _parse_statement__inner(p);
-    p.close_rule(NodeKind::STATEMENT, "statement");
+    p.close_rule(NodeKind::statement, "statement");
 }
 
-fn _parse_if_statement__inner(p: &mut Parser) {
+fn _parse_ifStatement__inner(p: &mut Parser) {
     let _rule_start_tok = p.pos;
     p.expect(TokenKind::LIT_if, &SYNC_1, false);
     p.expect(TokenKind::LIT_y, &SYNC_0, false);
@@ -4248,10 +4248,10 @@ fn _parse_if_statement__inner(p: &mut Parser) {
     return;
 }
 
-fn _parse_if_statement(p: &mut Parser) {
-    if !p.open_rule(NodeKind::IF_STATEMENT) { return; }
-    _parse_if_statement__inner(p);
-    p.close_rule(NodeKind::IF_STATEMENT, "ifStatement");
+fn _parse_ifStatement(p: &mut Parser) {
+    if !p.open_rule(NodeKind::ifStatement) { return; }
+    _parse_ifStatement__inner(p);
+    p.close_rule(NodeKind::ifStatement, "ifStatement");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4282,8 +4282,8 @@ pub fn parse_statement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> P
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_statement(p));
 }
 
-pub fn parse_if_statement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_if_statement(p));
+pub fn parse_ifStatement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_ifStatement(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[6], [], [16]];

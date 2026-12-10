@@ -3698,11 +3698,11 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const IF_STATEMENT: NodeKind = 0;
-    pub const ELSE_IF_STATEMENT: NodeKind = 1;
-    pub const EXPRESSION: NodeKind = 2;
-    pub const EXECUTABLE_STATEMENT: NodeKind = 3;
-    pub const ELSE_STATEMENT: NodeKind = 4;
+    pub const ifStatement: NodeKind = 0;
+    pub const elseIfStatement: NodeKind = 1;
+    pub const expression: NodeKind = 2;
+    pub const executableStatement: NodeKind = 3;
+    pub const elseStatement: NodeKind = 4;
 }
 
 global RULE_NAMES: List<String> = ["ifStatement", "elseIfStatement", "expression", "executableStatement", "elseStatement"];
@@ -4146,7 +4146,7 @@ impl Parser {
     }
 }
 
-fn _parse_if_statement__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_ifStatement__inner(p: &mut Parser, follow: i64 = 0) {
     let lit_if = p.expect(TokenKind::LIT_if, &SYNC_0, false);
     p.site = 0;
     p.atn_ret_pending = 15;
@@ -4163,41 +4163,41 @@ fn _parse_if_statement__inner(p: &mut Parser, follow: i64 = 0) {
             if rs_pick_2 != 0 { break; }
             p.site = 1;
             p.atn_ret_pending = 25;
-            let executable_statement = _parse_executable_statement(p);
+            let executable_statement = _parse_executableStatement(p);
             if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_2, &EXPECTED_2); }
         }
         if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_2, &EXPECTED_2); }
         while !p.recovering && p.peek_kind() == TokenKind::LIT_else {
             p.site = 2;
             p.atn_ret_pending = 30;
-            let else_if_statement = _parse_else_if_statement(p, follow_push(FOLLOW_SITE_2, follow));
+            let else_if_statement = _parse_elseIfStatement(p, follow_push(FOLLOW_SITE_2, follow));
             if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_2, &EXPECTED_2); }
         }
         if !SYNC_3.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_3, &EXPECTED_3); }
         if p.peek_kind() == TokenKind::LIT_a {
             p.site = 3;
             p.atn_ret_pending = 35;
-            let else_statement = _parse_else_statement(p);
+            let else_statement = _parse_elseStatement(p);
         }
         let lit_end = p.expect(TokenKind::LIT_end, &SYNC_4, false);
         let lit_if = p.expect(TokenKind::LIT_if, &EMPTY_SYNC, true);
     } else if grp_kind == TokenKind::LIT_a {
         p.site = 4;
         p.atn_ret_pending = 41;
-        let executable_statement = _parse_executable_statement(p);
+        let executable_statement = _parse_executableStatement(p);
     } else {
         p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_1);
     }
     return;
 }
 
-fn _parse_if_statement(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::IF_STATEMENT) { return; }
-    _parse_if_statement__inner(p, follow);
-    p.close_rule(NodeKind::IF_STATEMENT, "ifStatement");
+fn _parse_ifStatement(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::ifStatement) { return; }
+    _parse_ifStatement__inner(p, follow);
+    p.close_rule(NodeKind::ifStatement, "ifStatement");
 }
 
-fn _parse_else_if_statement__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_elseIfStatement__inner(p: &mut Parser, follow: i64 = 0) {
     p.expect(TokenKind::LIT_else, &SYNC_4, false);
     p.expect(TokenKind::LIT_if, &SYNC_0, false);
     p.site = 5;
@@ -4211,33 +4211,33 @@ fn _parse_else_if_statement__inner(p: &mut Parser, follow: i64 = 0) {
         if rs_pick_5 != 0 { break; }
         p.site = 6;
         p.atn_ret_pending = 55;
-        _parse_executable_statement(p);
+        _parse_executableStatement(p);
     }
     return;
 }
 
-fn _parse_else_if_statement(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ELSE_IF_STATEMENT) { return; }
-    _parse_else_if_statement__inner(p, follow);
-    p.close_rule(NodeKind::ELSE_IF_STATEMENT, "elseIfStatement");
+fn _parse_elseIfStatement(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::elseIfStatement) { return; }
+    _parse_elseIfStatement__inner(p, follow);
+    p.close_rule(NodeKind::elseIfStatement, "elseIfStatement");
 }
 
 fn _parse_expression(p: &mut Parser) {
-    if !p.open_rule(NodeKind::EXPRESSION) { return; }
+    if !p.open_rule(NodeKind::expression) { return; }
     p.expect(TokenKind::LIT_a, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::EXPRESSION, "expression");
+    p.close_rule(NodeKind::expression, "expression");
 }
 
-fn _parse_executable_statement(p: &mut Parser) {
-    if !p.open_rule(NodeKind::EXECUTABLE_STATEMENT) { return; }
+fn _parse_executableStatement(p: &mut Parser) {
+    if !p.open_rule(NodeKind::executableStatement) { return; }
     p.expect(TokenKind::LIT_a, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::EXECUTABLE_STATEMENT, "executableStatement");
+    p.close_rule(NodeKind::executableStatement, "executableStatement");
 }
 
-fn _parse_else_statement(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ELSE_STATEMENT) { return; }
+fn _parse_elseStatement(p: &mut Parser) {
+    if !p.open_rule(NodeKind::elseStatement) { return; }
     p.expect(TokenKind::LIT_a, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::ELSE_STATEMENT, "elseStatement");
+    p.close_rule(NodeKind::elseStatement, "elseStatement");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4257,27 +4257,27 @@ fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Par
 }
 
 pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return parse_if_statement(input, max_errors);
+    return parse_ifStatement(input, max_errors);
 }
 
-pub fn parse_if_statement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_if_statement(p, FOLLOW_SITE_6));
+pub fn parse_ifStatement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_ifStatement(p, FOLLOW_SITE_6));
 }
 
-pub fn parse_else_if_statement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_else_if_statement(p, FOLLOW_SITE_7));
+pub fn parse_elseIfStatement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_elseIfStatement(p, FOLLOW_SITE_7));
 }
 
 pub fn parse_expression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expression(p));
 }
 
-pub fn parse_executable_statement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_executable_statement(p));
+pub fn parse_executableStatement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_executableStatement(p));
 }
 
-pub fn parse_else_statement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_else_statement(p));
+pub fn parse_elseStatement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_elseStatement(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[36], [56], [8], [], [4], [32]];

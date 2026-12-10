@@ -3511,10 +3511,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const NG_LABELLED: NodeKind = 0;
-    pub const NG_BARE: NodeKind = 1;
-    pub const OPT_LABELLED: NodeKind = 2;
-    pub const OPT_BARE: NodeKind = 3;
+    pub const ng_labelled: NodeKind = 0;
+    pub const ng_bare: NodeKind = 1;
+    pub const opt_labelled: NodeKind = 2;
+    pub const opt_bare: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["ng_labelled", "ng_bare", "opt_labelled", "opt_bare"];
@@ -3891,9 +3891,9 @@ fn _parse_ng_labelled__inner(p: &mut Parser) {
 }
 
 fn _parse_ng_labelled(p: &mut Parser) {
-    if !p.open_rule(NodeKind::NG_LABELLED) { return; }
+    if !p.open_rule(NodeKind::ng_labelled) { return; }
     _parse_ng_labelled__inner(p);
-    p.close_rule(NodeKind::NG_LABELLED, "ng_labelled");
+    p.close_rule(NodeKind::ng_labelled, "ng_labelled");
 }
 
 fn _parse_ng_bare__inner(p: &mut Parser) {
@@ -3916,9 +3916,9 @@ fn _parse_ng_bare__inner(p: &mut Parser) {
 }
 
 fn _parse_ng_bare(p: &mut Parser) {
-    if !p.open_rule(NodeKind::NG_BARE) { return; }
+    if !p.open_rule(NodeKind::ng_bare) { return; }
     _parse_ng_bare__inner(p);
-    p.close_rule(NodeKind::NG_BARE, "ng_bare");
+    p.close_rule(NodeKind::ng_bare, "ng_bare");
 }
 
 fn _parse_opt_labelled__inner(p: &mut Parser) {
@@ -3936,9 +3936,9 @@ fn _parse_opt_labelled__inner(p: &mut Parser) {
 }
 
 fn _parse_opt_labelled(p: &mut Parser) {
-    if !p.open_rule(NodeKind::OPT_LABELLED) { return; }
+    if !p.open_rule(NodeKind::opt_labelled) { return; }
     _parse_opt_labelled__inner(p);
-    p.close_rule(NodeKind::OPT_LABELLED, "opt_labelled");
+    p.close_rule(NodeKind::opt_labelled, "opt_labelled");
 }
 
 fn _parse_opt_bare__inner(p: &mut Parser) {
@@ -3956,9 +3956,9 @@ fn _parse_opt_bare__inner(p: &mut Parser) {
 }
 
 fn _parse_opt_bare(p: &mut Parser) {
-    if !p.open_rule(NodeKind::OPT_BARE) { return; }
+    if !p.open_rule(NodeKind::opt_bare) { return; }
     _parse_opt_bare__inner(p);
-    p.close_rule(NodeKind::OPT_BARE, "opt_bare");
+    p.close_rule(NodeKind::opt_bare, "opt_bare");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

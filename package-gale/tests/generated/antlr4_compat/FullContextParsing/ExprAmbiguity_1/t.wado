@@ -3695,8 +3695,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const EXPR: NodeKind = 1;
+    pub const s: NodeKind = 0;
+    pub const expr: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["s", "expr"];
@@ -4161,9 +4161,9 @@ fn _parse_s__inner(p: &mut Parser, follow: i64 = 0) -> SVals {
 }
 
 fn _parse_s(p: &mut Parser, follow: i64 = 0) -> SVals {
-    if !p.open_rule(NodeKind::S) { return SVals {}; }
+    if !p.open_rule(NodeKind::s) { return SVals {}; }
     let __vals = _parse_s__inner(p, follow);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
     return __vals;
 }
 
@@ -4196,9 +4196,9 @@ fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0, _p: i32 = 0) -> ExprVals 
 }
 
 fn _parse_expr(p: &mut Parser, follow: i64 = 0, _p: i32 = 0) -> ExprVals {
-    if !p.open_rule(NodeKind::EXPR) { return ExprVals {}; }
+    if !p.open_rule(NodeKind::expr) { return ExprVals {}; }
     let __vals = _parse_expr__inner(p, follow, _p);
-    p.close_rule(NodeKind::EXPR, "expr");
+    p.close_rule(NodeKind::expr, "expr");
     return __vals;
 }
 

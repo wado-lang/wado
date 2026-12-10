@@ -3684,10 +3684,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const SEXPR: NodeKind = 0;
-    pub const ITEM: NodeKind = 1;
-    pub const LIST_: NodeKind = 2;
-    pub const ATOM: NodeKind = 3;
+    pub const sexpr: NodeKind = 0;
+    pub const item: NodeKind = 1;
+    pub const list_: NodeKind = 2;
+    pub const atom: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["sexpr", "item", "list_", "atom"];
@@ -4058,9 +4058,9 @@ fn _parse_sexpr__inner(p: &mut Parser) {
 }
 
 fn _parse_sexpr(p: &mut Parser) {
-    if !p.open_rule(NodeKind::SEXPR) { return; }
+    if !p.open_rule(NodeKind::sexpr) { return; }
     _parse_sexpr__inner(p);
-    p.close_rule(NodeKind::SEXPR, "sexpr");
+    p.close_rule(NodeKind::sexpr, "sexpr");
 }
 
 fn _parse_item__inner_alt_2(p: &mut Parser) {
@@ -4107,9 +4107,9 @@ fn _parse_item__inner(p: &mut Parser) {
 }
 
 fn _parse_item(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ITEM) { return; }
+    if !p.open_rule(NodeKind::item) { return; }
     _parse_item__inner(p);
-    p.close_rule(NodeKind::ITEM, "item");
+    p.close_rule(NodeKind::item, "item");
 }
 
 fn _parse_list___inner(p: &mut Parser) {
@@ -4126,9 +4126,9 @@ fn _parse_list___inner(p: &mut Parser) {
 }
 
 fn _parse_list_(p: &mut Parser) {
-    if !p.open_rule(NodeKind::LIST_) { return; }
+    if !p.open_rule(NodeKind::list_) { return; }
     _parse_list___inner(p);
-    p.close_rule(NodeKind::LIST_, "list_");
+    p.close_rule(NodeKind::list_, "list_");
 }
 
 fn _parse_atom__inner(p: &mut Parser) {
@@ -4147,9 +4147,9 @@ fn _parse_atom__inner(p: &mut Parser) {
 }
 
 fn _parse_atom(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ATOM) { return; }
+    if !p.open_rule(NodeKind::atom) { return; }
     _parse_atom__inner(p);
-    p.close_rule(NodeKind::ATOM, "atom");
+    p.close_rule(NodeKind::atom, "atom");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

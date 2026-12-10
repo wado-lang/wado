@@ -1198,11 +1198,11 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROGRAM: NodeKind = 0;
-    pub const STMT: NodeKind = 1;
-    pub const LIST_STMT: NodeKind = 2;
-    pub const NOT_STMT: NodeKind = 3;
-    pub const ANY_STMT: NodeKind = 4;
+    pub const program: NodeKind = 0;
+    pub const stmt: NodeKind = 1;
+    pub const list_stmt: NodeKind = 2;
+    pub const not_stmt: NodeKind = 3;
+    pub const any_stmt: NodeKind = 4;
 }
 
 global RULE_NAMES: List<String> = ["program", "stmt", "list_stmt", "not_stmt", "any_stmt"];
@@ -1565,9 +1565,9 @@ fn _parse_program__inner(p: &mut Parser) {
 }
 
 fn _parse_program(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PROGRAM) { return; }
+    if !p.open_rule(NodeKind::program) { return; }
     _parse_program__inner(p);
-    p.close_rule(NodeKind::PROGRAM, "program");
+    p.close_rule(NodeKind::program, "program");
 }
 
 fn _parse_stmt__inner(p: &mut Parser) {
@@ -1595,9 +1595,9 @@ fn _parse_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STMT) { return; }
+    if !p.open_rule(NodeKind::stmt) { return; }
     _parse_stmt__inner(p);
-    p.close_rule(NodeKind::STMT, "stmt");
+    p.close_rule(NodeKind::stmt, "stmt");
 }
 
 fn _parse_list_stmt__inner(p: &mut Parser) {
@@ -1614,9 +1614,9 @@ fn _parse_list_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_list_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::LIST_STMT) { return; }
+    if !p.open_rule(NodeKind::list_stmt) { return; }
     _parse_list_stmt__inner(p);
-    p.close_rule(NodeKind::LIST_STMT, "list_stmt");
+    p.close_rule(NodeKind::list_stmt, "list_stmt");
 }
 
 fn _parse_not_stmt__inner(p: &mut Parser) {
@@ -1642,9 +1642,9 @@ fn _parse_not_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_not_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::NOT_STMT) { return; }
+    if !p.open_rule(NodeKind::not_stmt) { return; }
     _parse_not_stmt__inner(p);
-    p.close_rule(NodeKind::NOT_STMT, "not_stmt");
+    p.close_rule(NodeKind::not_stmt, "not_stmt");
 }
 
 fn _parse_any_stmt__inner(p: &mut Parser) {
@@ -1655,9 +1655,9 @@ fn _parse_any_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_any_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ANY_STMT) { return; }
+    if !p.open_rule(NodeKind::any_stmt) { return; }
     _parse_any_stmt__inner(p);
-    p.close_rule(NodeKind::ANY_STMT, "any_stmt");
+    p.close_rule(NodeKind::any_stmt, "any_stmt");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

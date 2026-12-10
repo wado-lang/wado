@@ -4599,17 +4599,17 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const HTML_DOCUMENT: NodeKind = 0;
-    pub const SCRIPTLET_OR_SEA_WS: NodeKind = 1;
-    pub const HTML_ELEMENTS: NodeKind = 2;
-    pub const HTML_ELEMENT: NodeKind = 3;
-    pub const HTML_CONTENT: NodeKind = 4;
-    pub const HTML_ATTRIBUTE: NodeKind = 5;
-    pub const HTML_CHARDATA: NodeKind = 6;
-    pub const HTML_MISC: NodeKind = 7;
-    pub const HTML_COMMENT: NodeKind = 8;
-    pub const SCRIPT: NodeKind = 9;
-    pub const STYLE: NodeKind = 10;
+    pub const htmlDocument: NodeKind = 0;
+    pub const scriptletOrSeaWs: NodeKind = 1;
+    pub const htmlElements: NodeKind = 2;
+    pub const htmlElement: NodeKind = 3;
+    pub const htmlContent: NodeKind = 4;
+    pub const htmlAttribute: NodeKind = 5;
+    pub const htmlChardata: NodeKind = 6;
+    pub const htmlMisc: NodeKind = 7;
+    pub const htmlComment: NodeKind = 8;
+    pub const script: NodeKind = 9;
+    pub const style: NodeKind = 10;
 }
 
 global RULE_NAMES: List<String> = ["htmlDocument", "scriptletOrSeaWs", "htmlElements", "htmlElement", "htmlContent", "htmlAttribute", "htmlChardata", "htmlMisc", "htmlComment", "script", "style"];
@@ -4967,7 +4967,7 @@ impl Parser {
     }
 }
 
-fn _parse_html_document__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_htmlDocument__inner(p: &mut Parser, follow: i64 = 0) {
     loop {
         if p.recovering { break; }
         let rs_pick_0 = atn_decide_0(&mut p.atn, &p.kinds, p.pos, 0);
@@ -4975,7 +4975,7 @@ fn _parse_html_document__inner(p: &mut Parser, follow: i64 = 0) {
         if rs_pick_0 != 0 { break; }
         p.site = 0;
         p.atn_ret_pending = 27;
-        _parse_scriptlet_or_sea_ws(p);
+        _parse_scriptletOrSeaWs(p);
     }
     let rs_pick_1 = atn_decide_1(&mut p.atn, &p.kinds, p.pos, 0);
     if rs_pick_1 < 0 && rs_pick_1 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
@@ -4989,7 +4989,7 @@ fn _parse_html_document__inner(p: &mut Parser, follow: i64 = 0) {
         if rs_pick_2 != 0 { break; }
         p.site = 1;
         p.atn_ret_pending = 36;
-        _parse_scriptlet_or_sea_ws(p);
+        _parse_scriptletOrSeaWs(p);
     }
     let rs_pick_3 = atn_decide_3(&mut p.atn, &p.kinds, p.pos, 0);
     if rs_pick_3 < 0 && rs_pick_3 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
@@ -5003,7 +5003,7 @@ fn _parse_html_document__inner(p: &mut Parser, follow: i64 = 0) {
         if rs_pick_4 != 0 { break; }
         p.site = 2;
         p.atn_ret_pending = 45;
-        _parse_scriptlet_or_sea_ws(p);
+        _parse_scriptletOrSeaWs(p);
     }
     loop {
         if p.recovering { break; }
@@ -5012,18 +5012,18 @@ fn _parse_html_document__inner(p: &mut Parser, follow: i64 = 0) {
         if rs_pick_5 != 0 { break; }
         p.site = 3;
         p.atn_ret_pending = 50;
-        _parse_html_elements(p, follow_push(FOLLOW_SITE_5, follow));
+        _parse_htmlElements(p, follow_push(FOLLOW_SITE_5, follow));
     }
     return;
 }
 
-fn _parse_html_document(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::HTML_DOCUMENT) { return; }
-    _parse_html_document__inner(p, follow);
-    p.close_rule(NodeKind::HTML_DOCUMENT, "htmlDocument");
+fn _parse_htmlDocument(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::htmlDocument) { return; }
+    _parse_htmlDocument__inner(p, follow);
+    p.close_rule(NodeKind::htmlDocument, "htmlDocument");
 }
 
-fn _parse_scriptlet_or_sea_ws__inner(p: &mut Parser) {
+fn _parse_scriptletOrSeaWs__inner(p: &mut Parser) {
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_2, &EXPECTED_2); }
     let kind = p.peek_kind();
     if _kind_set_0(kind) {
@@ -5038,23 +5038,23 @@ fn _parse_scriptlet_or_sea_ws__inner(p: &mut Parser) {
     return;
 }
 
-fn _parse_scriptlet_or_sea_ws(p: &mut Parser) {
-    if !p.open_rule(NodeKind::SCRIPTLET_OR_SEA_WS) { return; }
-    _parse_scriptlet_or_sea_ws__inner(p);
-    p.close_rule(NodeKind::SCRIPTLET_OR_SEA_WS, "scriptletOrSeaWs");
+fn _parse_scriptletOrSeaWs(p: &mut Parser) {
+    if !p.open_rule(NodeKind::scriptletOrSeaWs) { return; }
+    _parse_scriptletOrSeaWs__inner(p);
+    p.close_rule(NodeKind::scriptletOrSeaWs, "scriptletOrSeaWs");
 }
 
-fn _parse_html_elements__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_htmlElements__inner(p: &mut Parser, follow: i64 = 0) {
     if !SYNC_1.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_1, &EXPECTED_1); }
     while !p.recovering && _kind_set_1(p.peek_kind()) {
         p.site = 4;
         p.atn_ret_pending = 61;
-        _parse_html_misc(p);
+        _parse_htmlMisc(p);
         if !SYNC_1.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_1, &EXPECTED_1); }
     }
     p.site = 5;
     p.atn_ret_pending = 64;
-    _parse_html_element(p, follow_push(FOLLOW_SITE_7, follow));
+    _parse_htmlElement(p, follow_push(FOLLOW_SITE_7, follow));
     loop {
         if p.recovering { break; }
         let rs_pick_7 = atn_decide_8(&mut p.atn, &p.kinds, p.pos, 0);
@@ -5062,18 +5062,18 @@ fn _parse_html_elements__inner(p: &mut Parser, follow: i64 = 0) {
         if rs_pick_7 != 0 { break; }
         p.site = 6;
         p.atn_ret_pending = 68;
-        _parse_html_misc(p);
+        _parse_htmlMisc(p);
     }
     return;
 }
 
-fn _parse_html_elements(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::HTML_ELEMENTS) { return; }
-    _parse_html_elements__inner(p, follow);
-    p.close_rule(NodeKind::HTML_ELEMENTS, "htmlElements");
+fn _parse_htmlElements(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::htmlElements) { return; }
+    _parse_htmlElements__inner(p, follow);
+    p.close_rule(NodeKind::htmlElements, "htmlElements");
 }
 
-fn _parse_html_element__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_htmlElement__inner(p: &mut Parser, follow: i64 = 0) {
     if !SYNC_3.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_3, &EXPECTED_3); }
     let kind = p.peek_kind();
     if kind == TokenKind::TAG_OPEN {
@@ -5083,7 +5083,7 @@ fn _parse_html_element__inner(p: &mut Parser, follow: i64 = 0) {
         while !p.recovering && p.peek_kind() == TokenKind::TAG_NAME {
             p.site = 7;
             p.atn_ret_pending = 79;
-            _parse_html_attribute(p, follow_push(FOLLOW_SITE_8, follow));
+            _parse_htmlAttribute(p, follow_push(FOLLOW_SITE_8, follow));
             if !SYNC_4.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_4, &EXPECTED_4); }
         }
         if !SYNC_5.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_5, &EXPECTED_5); }
@@ -5095,7 +5095,7 @@ fn _parse_html_element__inner(p: &mut Parser, follow: i64 = 0) {
             if rs_pick_10 == 0 {
                 p.site = 8;
                 p.atn_ret_pending = 90;
-                _parse_html_content(p, FOLLOW_SITE_9);
+                _parse_htmlContent(p, FOLLOW_SITE_9);
                 p.expect(TokenKind::TAG_OPEN, &SYNC_6, false);
                 p.expect(TokenKind::TAG_SLASH, &SYNC_7, false);
                 p.expect(TokenKind::TAG_NAME, &SYNC_8, false);
@@ -5129,19 +5129,19 @@ fn _parse_html_element__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_html_element(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::HTML_ELEMENT) { return; }
-    _parse_html_element__inner(p, follow);
-    p.close_rule(NodeKind::HTML_ELEMENT, "htmlElement");
+fn _parse_htmlElement(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::htmlElement) { return; }
+    _parse_htmlElement__inner(p, follow);
+    p.close_rule(NodeKind::htmlElement, "htmlElement");
 }
 
-fn _parse_html_content__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_htmlContent__inner(p: &mut Parser, follow: i64 = 0) {
     let rs_pick_12 = atn_decide_13(&mut p.atn, &p.kinds, p.pos, 0);
     if rs_pick_12 < 0 && rs_pick_12 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
     if rs_pick_12 == 0 {
         p.site = 11;
         p.atn_ret_pending = 112;
-        _parse_html_chardata(p);
+        _parse_htmlChardata(p);
     }
     loop {
         if p.recovering { break; }
@@ -5153,13 +5153,13 @@ fn _parse_html_content__inner(p: &mut Parser, follow: i64 = 0) {
         if _kind_set_2(grp_kind) {
             p.site = 12;
             p.atn_ret_pending = 120;
-            _parse_html_element(p, follow_push(FOLLOW_SITE_11, follow));
+            _parse_htmlElement(p, follow_push(FOLLOW_SITE_11, follow));
         } else if grp_kind == TokenKind::CDATA {
             p.take();
         } else if _kind_set_3(grp_kind) {
             p.site = 13;
             p.atn_ret_pending = 124;
-            _parse_html_comment(p);
+            _parse_htmlComment(p);
         } else {
             p.no_viable("no viable alternative", p.peek_span(), &EXPECTED_9);
         }
@@ -5168,19 +5168,19 @@ fn _parse_html_content__inner(p: &mut Parser, follow: i64 = 0) {
         if rs_pick_16 == 0 {
             p.site = 14;
             p.atn_ret_pending = 128;
-            _parse_html_chardata(p);
+            _parse_htmlChardata(p);
         }
     }
     return;
 }
 
-fn _parse_html_content(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::HTML_CONTENT) { return; }
-    _parse_html_content__inner(p, follow);
-    p.close_rule(NodeKind::HTML_CONTENT, "htmlContent");
+fn _parse_htmlContent(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::htmlContent) { return; }
+    _parse_htmlContent__inner(p, follow);
+    p.close_rule(NodeKind::htmlContent, "htmlContent");
 }
 
-fn _parse_html_attribute__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_htmlAttribute__inner(p: &mut Parser, follow: i64 = 0) {
     p.expect(TokenKind::TAG_NAME, &SYNC_10, true);
     let rs_pick_17 = atn_decide_17(&mut p.atn, &p.kinds, p.pos, 0);
     if rs_pick_17 < 0 && rs_pick_17 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
@@ -5191,13 +5191,13 @@ fn _parse_html_attribute__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_html_attribute(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::HTML_ATTRIBUTE) { return; }
-    _parse_html_attribute__inner(p, follow);
-    p.close_rule(NodeKind::HTML_ATTRIBUTE, "htmlAttribute");
+fn _parse_htmlAttribute(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::htmlAttribute) { return; }
+    _parse_htmlAttribute__inner(p, follow);
+    p.close_rule(NodeKind::htmlAttribute, "htmlAttribute");
 }
 
-fn _parse_html_chardata__inner(p: &mut Parser) {
+fn _parse_htmlChardata__inner(p: &mut Parser) {
     if !SYNC_12.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_12, &EXPECTED_12); }
     let kind = p.peek_kind();
     if _kind_set_4(kind) {
@@ -5212,19 +5212,19 @@ fn _parse_html_chardata__inner(p: &mut Parser) {
     return;
 }
 
-fn _parse_html_chardata(p: &mut Parser) {
-    if !p.open_rule(NodeKind::HTML_CHARDATA) { return; }
-    _parse_html_chardata__inner(p);
-    p.close_rule(NodeKind::HTML_CHARDATA, "htmlChardata");
+fn _parse_htmlChardata(p: &mut Parser) {
+    if !p.open_rule(NodeKind::htmlChardata) { return; }
+    _parse_htmlChardata__inner(p);
+    p.close_rule(NodeKind::htmlChardata, "htmlChardata");
 }
 
-fn _parse_html_misc__inner(p: &mut Parser) {
+fn _parse_htmlMisc__inner(p: &mut Parser) {
     if !SYNC_13.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_13, &EXPECTED_13); }
     let kind = p.peek_kind();
     if _kind_set_3(kind) {
         p.site = 15;
         p.atn_ret_pending = 149;
-        _parse_html_comment(p);
+        _parse_htmlComment(p);
         return;
     } else if kind == TokenKind::SEA_WS {
         p.take();
@@ -5238,13 +5238,13 @@ fn _parse_html_misc__inner(p: &mut Parser) {
     return;
 }
 
-fn _parse_html_misc(p: &mut Parser) {
-    if !p.open_rule(NodeKind::HTML_MISC) { return; }
-    _parse_html_misc__inner(p);
-    p.close_rule(NodeKind::HTML_MISC, "htmlMisc");
+fn _parse_htmlMisc(p: &mut Parser) {
+    if !p.open_rule(NodeKind::htmlMisc) { return; }
+    _parse_htmlMisc__inner(p);
+    p.close_rule(NodeKind::htmlMisc, "htmlMisc");
 }
 
-fn _parse_html_comment__inner(p: &mut Parser) {
+fn _parse_htmlComment__inner(p: &mut Parser) {
     if !SYNC_14.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_14, &EXPECTED_14); }
     let kind = p.peek_kind();
     if _kind_set_3(kind) {
@@ -5259,10 +5259,10 @@ fn _parse_html_comment__inner(p: &mut Parser) {
     return;
 }
 
-fn _parse_html_comment(p: &mut Parser) {
-    if !p.open_rule(NodeKind::HTML_COMMENT) { return; }
-    _parse_html_comment__inner(p);
-    p.close_rule(NodeKind::HTML_COMMENT, "htmlComment");
+fn _parse_htmlComment(p: &mut Parser) {
+    if !p.open_rule(NodeKind::htmlComment) { return; }
+    _parse_htmlComment__inner(p);
+    p.close_rule(NodeKind::htmlComment, "htmlComment");
 }
 
 fn _parse_script__inner(p: &mut Parser) {
@@ -5273,9 +5273,9 @@ fn _parse_script__inner(p: &mut Parser) {
 }
 
 fn _parse_script(p: &mut Parser) {
-    if !p.open_rule(NodeKind::SCRIPT) { return; }
+    if !p.open_rule(NodeKind::script) { return; }
     _parse_script__inner(p);
-    p.close_rule(NodeKind::SCRIPT, "script");
+    p.close_rule(NodeKind::script, "script");
 }
 
 fn _parse_style__inner(p: &mut Parser) {
@@ -5286,9 +5286,9 @@ fn _parse_style__inner(p: &mut Parser) {
 }
 
 fn _parse_style(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STYLE) { return; }
+    if !p.open_rule(NodeKind::style) { return; }
     _parse_style__inner(p);
-    p.close_rule(NodeKind::STYLE, "style");
+    p.close_rule(NodeKind::style, "style");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -5308,43 +5308,43 @@ fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Par
 }
 
 pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return parse_html_document(input, max_errors);
+    return parse_htmlDocument(input, max_errors);
 }
 
-pub fn parse_html_document<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_html_document(p, FOLLOW_SITE_12));
+pub fn parse_htmlDocument<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_htmlDocument(p, FOLLOW_SITE_12));
 }
 
-pub fn parse_scriptlet_or_sea_ws<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_scriptlet_or_sea_ws(p));
+pub fn parse_scriptletOrSeaWs<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_scriptletOrSeaWs(p));
 }
 
-pub fn parse_html_elements<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_html_elements(p, FOLLOW_SITE_13));
+pub fn parse_htmlElements<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_htmlElements(p, FOLLOW_SITE_13));
 }
 
-pub fn parse_html_element<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_html_element(p, FOLLOW_SITE_14));
+pub fn parse_htmlElement<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_htmlElement(p, FOLLOW_SITE_14));
 }
 
-pub fn parse_html_content<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_html_content(p, FOLLOW_SITE_9));
+pub fn parse_htmlContent<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_htmlContent(p, FOLLOW_SITE_9));
 }
 
-pub fn parse_html_attribute<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_html_attribute(p, FOLLOW_SITE_15));
+pub fn parse_htmlAttribute<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_htmlAttribute(p, FOLLOW_SITE_15));
 }
 
-pub fn parse_html_chardata<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_html_chardata(p));
+pub fn parse_htmlChardata<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_htmlChardata(p));
 }
 
-pub fn parse_html_misc<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_html_misc(p));
+pub fn parse_htmlMisc<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_htmlMisc(p));
 }
 
-pub fn parse_html_comment<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_html_comment(p));
+pub fn parse_htmlComment<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_htmlComment(p));
 }
 
 pub fn parse_script<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {

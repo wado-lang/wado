@@ -1138,8 +1138,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const TAKES: NodeKind = 0;
-    pub const REJECTS: NodeKind = 1;
+    pub const takes: NodeKind = 0;
+    pub const rejects: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["takes", "rejects"];
@@ -1602,9 +1602,9 @@ fn _parse_takes__inner(p: &mut Parser) {
 }
 
 fn _parse_takes(p: &mut Parser) {
-    if !p.open_rule(NodeKind::TAKES) { return; }
+    if !p.open_rule(NodeKind::takes) { return; }
     _parse_takes__inner(p);
-    p.close_rule(NodeKind::TAKES, "takes");
+    p.close_rule(NodeKind::takes, "takes");
 }
 
 fn _parse_rejects__inner(p: &mut Parser) {
@@ -1632,9 +1632,9 @@ fn _parse_rejects__inner(p: &mut Parser) {
 }
 
 fn _parse_rejects(p: &mut Parser) {
-    if !p.open_rule(NodeKind::REJECTS) { return; }
+    if !p.open_rule(NodeKind::rejects) { return; }
     _parse_rejects__inner(p);
-    p.close_rule(NodeKind::REJECTS, "rejects");
+    p.close_rule(NodeKind::rejects, "rejects");
 }
 
 fn pred_1(p: &Parser) -> bool {

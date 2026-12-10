@@ -3717,11 +3717,11 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const PAIR: NodeKind = 1;
-    pub const OP: NodeKind = 2;
-    pub const OPT_TAIL: NodeKind = 3;
-    pub const ITEM: NodeKind = 4;
+    pub const s: NodeKind = 0;
+    pub const pair: NodeKind = 1;
+    pub const op: NodeKind = 2;
+    pub const opt_tail: NodeKind = 3;
+    pub const item: NodeKind = 4;
 }
 
 global RULE_NAMES: List<String> = ["s", "pair", "op", "opt_tail", "item"];
@@ -4113,9 +4113,9 @@ fn _parse_s__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_s(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     _parse_s__inner(p, follow);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
 fn _parse_pair__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4141,9 +4141,9 @@ fn _parse_pair__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_pair(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PAIR) { return; }
+    if !p.open_rule(NodeKind::pair) { return; }
     _parse_pair__inner(p, follow);
-    p.close_rule(NodeKind::PAIR, "pair");
+    p.close_rule(NodeKind::pair, "pair");
 }
 
 fn _parse_op__inner(p: &mut Parser) {
@@ -4162,9 +4162,9 @@ fn _parse_op__inner(p: &mut Parser) {
 }
 
 fn _parse_op(p: &mut Parser) {
-    if !p.open_rule(NodeKind::OP) { return; }
+    if !p.open_rule(NodeKind::op) { return; }
     _parse_op__inner(p);
-    p.close_rule(NodeKind::OP, "op");
+    p.close_rule(NodeKind::op, "op");
 }
 
 fn _parse_opt_tail__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4177,15 +4177,15 @@ fn _parse_opt_tail__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_opt_tail(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::OPT_TAIL) { return; }
+    if !p.open_rule(NodeKind::opt_tail) { return; }
     _parse_opt_tail__inner(p, follow);
-    p.close_rule(NodeKind::OPT_TAIL, "opt_tail");
+    p.close_rule(NodeKind::opt_tail, "opt_tail");
 }
 
 fn _parse_item(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ITEM) { return; }
+    if !p.open_rule(NodeKind::item) { return; }
     p.expect(TokenKind::ID, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::ITEM, "item");
+    p.close_rule(NodeKind::item, "item");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

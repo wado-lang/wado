@@ -4168,7 +4168,7 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const EXPRESSION: NodeKind = 0;
+    pub const expression: NodeKind = 0;
 }
 
 global RULE_NAMES: List<String> = ["expression"];
@@ -4637,7 +4637,7 @@ fn _parse_expression__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 
 fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::EXPRESSION, _start);
+    p.b.start_node(NodeKind::expression, _start);
     _parse_expression__inner_atom(p, follow, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -4645,7 +4645,7 @@ fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) 
         let _atn_alt = atn_lr_decide_1(&mut p.atn, &p.kinds, p.pos, min_prec, follow);
         let _lr_pos0 = p.pos;
         if _atn_alt == 0 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             if !SYNC_1.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_1, &EXPECTED_1); }
             _first_iter: {
                 p.expect(TokenKind::AND, &SYNC_0, false);
@@ -4665,7 +4665,7 @@ fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) 
             }
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 1 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_2, &EXPECTED_2); }
             _first_iter_2: {
                 p.expect(TokenKind::OR, &SYNC_0, false);
@@ -4698,7 +4698,7 @@ fn _parse_expression(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_expression__inner(p, follow, min_prec);
-    p.close_lr_rule(NodeKind::EXPRESSION, "expression", _row);
+    p.close_lr_rule(NodeKind::expression, "expression", _row);
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

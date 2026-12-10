@@ -1169,8 +1169,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const A: NodeKind = 1;
+    pub const s: NodeKind = 0;
+    pub const a: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["s", "a"];
@@ -1664,9 +1664,9 @@ fn _parse_s__inner(p: &mut Parser) {
 }
 
 fn _parse_s(p: &mut Parser) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     _parse_s__inner(p);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
 fn _parse_a__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
@@ -1686,7 +1686,7 @@ fn _parse_a__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
 fn _parse_a__inner(p: &mut Parser, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::A, _start);
+    p.b.start_node(NodeKind::a, _start);
     _parse_a__inner_atom(p, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -1697,7 +1697,7 @@ fn _parse_a__inner(p: &mut Parser, min_prec: i32 = 0) {
                 if scan_a_lr_0(&p.kinds, p.pos, &mut p.memo) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::A, _start);
+                p.b.start_node_at(_cp, NodeKind::a, _start);
                 p.take();
                 if !p.speculating {
                     if !false {
@@ -1720,7 +1720,7 @@ fn _parse_a(p: &mut Parser, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_a__inner(p, min_prec);
-    p.close_lr_rule(NodeKind::A, "a", _row);
+    p.close_lr_rule(NodeKind::a, "a", _row);
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

@@ -3842,9 +3842,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const E: NodeKind = 1;
-    pub const E_LIST: NodeKind = 2;
+    pub const s: NodeKind = 0;
+    pub const e: NodeKind = 1;
+    pub const eList: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["s", "e", "eList"];
@@ -4317,7 +4317,7 @@ fn scan_e_lr_0(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, grou
     if pos >= tokens.len() || tokens[pos] != TokenKind::LIT_LPAREN { return -1; }
     pos += 1;
     atn.stack.push(20);
-    pos = scan_e_list(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_0, follow));
+    pos = scan_eList(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_0, follow));
     atn.stack.pop();
     if pos < 0 { return -1; }
     if pos >= tokens.len() || tokens[pos] != TokenKind::LIT_RPAREN { return -1; }
@@ -4357,7 +4357,7 @@ fn scan_e__walk(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, gro
     return pos;
 }
 
-fn scan_e_list(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, follow: i64 = 0) -> i32 {
+fn scan_eList(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, follow: i64 = 0) -> i32 {
     let scan_start = pos;
     let mut pos = pos;
     atn.stack.push(26);
@@ -4392,9 +4392,9 @@ fn _parse_s__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_s(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     _parse_s__inner(p, follow);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
 fn _parse_e__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
@@ -4415,7 +4415,7 @@ fn _parse_e__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
 fn _parse_e__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::E, _start);
+    p.b.start_node(NodeKind::e, _start);
     _parse_e__inner_atom(p, follow, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -4426,12 +4426,12 @@ fn _parse_e__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
                 if scan_e_lr_0(&p.kinds, p.pos, &mut p.atn, &p.group_ends, &mut p.memo, follow) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::E, _start);
+                p.b.start_node_at(_cp, NodeKind::e, _start);
                 p.b.set_alt(0);
                 p.take();
                 p.site = 2;
                 p.atn_ret_pending = 20;
-                _parse_e_list(p, follow_push(FOLLOW_SITE_0, follow));
+                _parse_eList(p, follow_push(FOLLOW_SITE_0, follow));
                 p.expect(TokenKind::LIT_RPAREN, &SYNC_1, true);
                 p.b.finish_node(p.last_end());
             } else {
@@ -4448,10 +4448,10 @@ fn _parse_e(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_e__inner(p, follow, min_prec);
-    p.close_lr_rule(NodeKind::E, "e", _row);
+    p.close_lr_rule(NodeKind::e, "e", _row);
 }
 
-fn _parse_e_list__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_eList__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 3;
     p.atn_ret_pending = 26;
     _parse_e(p, follow_push(FOLLOW_SITE_1, follow));
@@ -4468,10 +4468,10 @@ fn _parse_e_list__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_e_list(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::E_LIST) { return; }
-    _parse_e_list__inner(p, follow);
-    p.close_rule(NodeKind::E_LIST, "eList");
+fn _parse_eList(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::eList) { return; }
+    _parse_eList__inner(p, follow);
+    p.close_rule(NodeKind::eList, "eList");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4502,8 +4502,8 @@ pub fn parse_e<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResu
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_e(p, FOLLOW_SITE_3));
 }
 
-pub fn parse_e_list<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_e_list(p, FOLLOW_SITE_4));
+pub fn parse_eList<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_eList(p, FOLLOW_SITE_4));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[], [4], [8]];

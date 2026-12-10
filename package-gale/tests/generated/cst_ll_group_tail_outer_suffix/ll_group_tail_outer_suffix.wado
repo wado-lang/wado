@@ -3699,11 +3699,11 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const START: NodeKind = 0;
-    pub const BLOCK: NodeKind = 1;
-    pub const NAMES: NodeKind = 2;
-    pub const NAME: NodeKind = 3;
-    pub const BODY: NodeKind = 4;
+    pub const start: NodeKind = 0;
+    pub const block: NodeKind = 1;
+    pub const names: NodeKind = 2;
+    pub const name: NodeKind = 3;
+    pub const body: NodeKind = 4;
 }
 
 global RULE_NAMES: List<String> = ["start", "block", "names", "name", "body"];
@@ -4069,9 +4069,9 @@ fn _parse_start__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_start(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::START) { return; }
+    if !p.open_rule(NodeKind::start) { return; }
     _parse_start__inner(p, follow);
-    p.close_rule(NodeKind::START, "start");
+    p.close_rule(NodeKind::start, "start");
 }
 
 fn _parse_block__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4090,9 +4090,9 @@ fn _parse_block__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_block(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::BLOCK) { return; }
+    if !p.open_rule(NodeKind::block) { return; }
     _parse_block__inner(p, follow);
-    p.close_rule(NodeKind::BLOCK, "block");
+    p.close_rule(NodeKind::block, "block");
 }
 
 fn _parse_names__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4113,9 +4113,9 @@ fn _parse_names__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_names(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::NAMES) { return; }
+    if !p.open_rule(NodeKind::names) { return; }
     _parse_names__inner(p, follow);
-    p.close_rule(NodeKind::NAMES, "names");
+    p.close_rule(NodeKind::names, "names");
 }
 
 fn _parse_name__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4132,15 +4132,15 @@ fn _parse_name__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_name(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::NAME) { return; }
+    if !p.open_rule(NodeKind::name) { return; }
     _parse_name__inner(p, follow);
-    p.close_rule(NodeKind::NAME, "name");
+    p.close_rule(NodeKind::name, "name");
 }
 
 fn _parse_body(p: &mut Parser) {
-    if !p.open_rule(NodeKind::BODY) { return; }
+    if !p.open_rule(NodeKind::body) { return; }
     p.expect(TokenKind::ID, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::BODY, "body");
+    p.close_rule(NodeKind::body, "body");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

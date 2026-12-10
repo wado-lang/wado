@@ -1215,10 +1215,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const ITEM: NodeKind = 1;
-    pub const MAIN: NodeKind = 2;
-    pub const STMT: NodeKind = 3;
+    pub const prog: NodeKind = 0;
+    pub const item: NodeKind = 1;
+    pub const main: NodeKind = 2;
+    pub const stmt: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["prog", "item", "main", "stmt"];
@@ -1581,9 +1581,9 @@ fn _parse_prog__inner(p: &mut Parser) {
 }
 
 fn _parse_prog(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_item__inner(p: &mut Parser) {
@@ -1608,9 +1608,9 @@ fn _parse_item__inner(p: &mut Parser) {
 }
 
 fn _parse_item(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ITEM) { return; }
+    if !p.open_rule(NodeKind::item) { return; }
     _parse_item__inner(p);
-    p.close_rule(NodeKind::ITEM, "item");
+    p.close_rule(NodeKind::item, "item");
 }
 
 fn _parse_main__inner(p: &mut Parser) {
@@ -1627,9 +1627,9 @@ fn _parse_main__inner(p: &mut Parser) {
 }
 
 fn _parse_main(p: &mut Parser) {
-    if !p.open_rule(NodeKind::MAIN) { return; }
+    if !p.open_rule(NodeKind::main) { return; }
     _parse_main__inner(p);
-    p.close_rule(NodeKind::MAIN, "main");
+    p.close_rule(NodeKind::main, "main");
 }
 
 fn _parse_stmt__inner(p: &mut Parser) {
@@ -1640,9 +1640,9 @@ fn _parse_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STMT) { return; }
+    if !p.open_rule(NodeKind::stmt) { return; }
     _parse_stmt__inner(p);
-    p.close_rule(NodeKind::STMT, "stmt");
+    p.close_rule(NodeKind::stmt, "stmt");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

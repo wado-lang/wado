@@ -1118,8 +1118,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const R: NodeKind = 0;
-    pub const E: NodeKind = 1;
+    pub const r: NodeKind = 0;
+    pub const e: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["r", "e"];
@@ -1572,9 +1572,9 @@ fn _parse_r__inner(p: &mut Parser) {
 }
 
 fn _parse_r(p: &mut Parser) {
-    if !p.open_rule(NodeKind::R) { return; }
+    if !p.open_rule(NodeKind::r) { return; }
     _parse_r__inner(p);
-    p.close_rule(NodeKind::R, "r");
+    p.close_rule(NodeKind::r, "r");
 }
 
 fn _parse_e__inner(p: &mut Parser) -> EVals {
@@ -1587,9 +1587,9 @@ fn _parse_e__inner(p: &mut Parser) -> EVals {
 }
 
 fn _parse_e(p: &mut Parser) -> EVals {
-    if !p.open_rule(NodeKind::E) { return EVals {}; }
+    if !p.open_rule(NodeKind::e) { return EVals {}; }
     let __vals = _parse_e__inner(p);
-    p.close_rule(NodeKind::E, "e");
+    p.close_rule(NodeKind::e, "e");
     return __vals;
 }
 

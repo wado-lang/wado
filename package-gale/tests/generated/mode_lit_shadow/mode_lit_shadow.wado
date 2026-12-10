@@ -1211,10 +1211,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const BLOCK: NodeKind = 1;
-    pub const TSTR: NodeKind = 2;
-    pub const INTERP: NodeKind = 3;
+    pub const prog: NodeKind = 0;
+    pub const block: NodeKind = 1;
+    pub const tstr: NodeKind = 2;
+    pub const interp: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["prog", "block", "tstr", "interp"];
@@ -1575,9 +1575,9 @@ fn _parse_prog__inner(p: &mut Parser) {
 }
 
 fn _parse_prog(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_block__inner(p: &mut Parser) {
@@ -1587,9 +1587,9 @@ fn _parse_block__inner(p: &mut Parser) {
 }
 
 fn _parse_block(p: &mut Parser) {
-    if !p.open_rule(NodeKind::BLOCK) { return; }
+    if !p.open_rule(NodeKind::block) { return; }
     _parse_block__inner(p);
-    p.close_rule(NodeKind::BLOCK, "block");
+    p.close_rule(NodeKind::block, "block");
 }
 
 fn _parse_tstr__inner(p: &mut Parser) {
@@ -1601,9 +1601,9 @@ fn _parse_tstr__inner(p: &mut Parser) {
 }
 
 fn _parse_tstr(p: &mut Parser) {
-    if !p.open_rule(NodeKind::TSTR) { return; }
+    if !p.open_rule(NodeKind::tstr) { return; }
     _parse_tstr__inner(p);
-    p.close_rule(NodeKind::TSTR, "tstr");
+    p.close_rule(NodeKind::tstr, "tstr");
 }
 
 fn _parse_interp__inner(p: &mut Parser) {
@@ -1614,9 +1614,9 @@ fn _parse_interp__inner(p: &mut Parser) {
 }
 
 fn _parse_interp(p: &mut Parser) {
-    if !p.open_rule(NodeKind::INTERP) { return; }
+    if !p.open_rule(NodeKind::interp) { return; }
     _parse_interp__inner(p);
-    p.close_rule(NodeKind::INTERP, "interp");
+    p.close_rule(NodeKind::interp, "interp");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

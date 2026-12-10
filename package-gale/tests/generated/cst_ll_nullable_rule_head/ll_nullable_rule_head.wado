@@ -3744,10 +3744,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const MEMBER: NodeKind = 1;
-    pub const FN_DECL: NodeKind = 2;
-    pub const MODS: NodeKind = 3;
+    pub const prog: NodeKind = 0;
+    pub const member: NodeKind = 1;
+    pub const fnDecl: NodeKind = 2;
+    pub const mods: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["prog", "member", "fnDecl", "mods"];
@@ -4117,9 +4117,9 @@ fn _parse_prog__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_prog(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p, follow);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_member__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4133,7 +4133,7 @@ fn _parse_member__inner(p: &mut Parser, follow: i64 = 0) {
     } else if _kind_set_1(kind) {
         p.site = 1;
         p.atn_ret_pending = 26;
-        _parse_fn_decl(p, follow);
+        _parse_fnDecl(p, follow);
         return;
     }
     p.no_viable(
@@ -4145,12 +4145,12 @@ fn _parse_member__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_member(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::MEMBER) { return; }
+    if !p.open_rule(NodeKind::member) { return; }
     _parse_member__inner(p, follow);
-    p.close_rule(NodeKind::MEMBER, "member");
+    p.close_rule(NodeKind::member, "member");
 }
 
-fn _parse_fn_decl__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_fnDecl__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 2;
     p.atn_ret_pending = 30;
     _parse_mods(p, follow_push(FOLLOW_SITE_1, follow));
@@ -4160,10 +4160,10 @@ fn _parse_fn_decl__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_fn_decl(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::FN_DECL) { return; }
-    _parse_fn_decl__inner(p, follow);
-    p.close_rule(NodeKind::FN_DECL, "fnDecl");
+fn _parse_fnDecl(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::fnDecl) { return; }
+    _parse_fnDecl__inner(p, follow);
+    p.close_rule(NodeKind::fnDecl, "fnDecl");
 }
 
 fn _parse_mods__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4176,9 +4176,9 @@ fn _parse_mods__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_mods(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::MODS) { return; }
+    if !p.open_rule(NodeKind::mods) { return; }
     _parse_mods__inner(p, follow);
-    p.close_rule(NodeKind::MODS, "mods");
+    p.close_rule(NodeKind::mods, "mods");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4209,8 +4209,8 @@ pub fn parse_member<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Pars
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_member(p, FOLLOW_SITE_3));
 }
 
-pub fn parse_fn_decl<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_fn_decl(p, FOLLOW_SITE_3));
+pub fn parse_fnDecl<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_fnDecl(p, FOLLOW_SITE_3));
 }
 
 pub fn parse_mods<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {

@@ -3635,9 +3635,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const START: NodeKind = 0;
-    pub const STMT: NodeKind = 1;
-    pub const E: NodeKind = 2;
+    pub const start: NodeKind = 0;
+    pub const stmt: NodeKind = 1;
+    pub const e: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["start", "stmt", "e"];
@@ -4169,9 +4169,9 @@ fn _parse_start__inner(p: &mut Parser) {
 }
 
 fn _parse_start(p: &mut Parser) {
-    if !p.open_rule(NodeKind::START) { return; }
+    if !p.open_rule(NodeKind::start) { return; }
     _parse_start__inner(p);
-    p.close_rule(NodeKind::START, "start");
+    p.close_rule(NodeKind::start, "start");
 }
 
 fn _parse_stmt__inner_alt_0(p: &mut Parser) {
@@ -4207,9 +4207,9 @@ fn _parse_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STMT) { return; }
+    if !p.open_rule(NodeKind::stmt) { return; }
     _parse_stmt__inner(p);
-    p.close_rule(NodeKind::STMT, "stmt");
+    p.close_rule(NodeKind::stmt, "stmt");
 }
 
 fn _parse_e__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
@@ -4237,7 +4237,7 @@ fn _parse_e__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
 fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::E, _start);
+    p.b.start_node(NodeKind::e, _start);
     _parse_e__inner_atom(p, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -4250,7 +4250,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) {
                 if scan_e_lr_0(&p.kinds, p.pos, &mut p.scan_gate, &mut p.atn, &p.group_ends, &mut p.memo) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::E, _start);
+                p.b.start_node_at(_cp, NodeKind::e, _start);
                 p.take();
                 p.site = 4;
                 p.atn_ret_pending = 37;
@@ -4270,7 +4270,7 @@ fn _parse_e(p: &mut Parser, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_e__inner(p, min_prec);
-    p.close_lr_rule(NodeKind::E, "e", _row);
+    p.close_lr_rule(NodeKind::e, "e", _row);
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

@@ -1173,13 +1173,13 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const STREAM: NodeKind = 0;
-    pub const LEADING_LIST: NodeKind = 1;
-    pub const TRAILING_LIST: NodeKind = 2;
-    pub const LIST_GROUP: NodeKind = 3;
-    pub const LAZY_PLUS: NodeKind = 4;
-    pub const LAZY_PLUS_AFTER: NodeKind = 5;
-    pub const LAZY_PLUS_LIST_AFTER: NodeKind = 6;
+    pub const stream: NodeKind = 0;
+    pub const leading_list: NodeKind = 1;
+    pub const trailing_list: NodeKind = 2;
+    pub const list_group: NodeKind = 3;
+    pub const lazy_plus: NodeKind = 4;
+    pub const lazy_plus_after: NodeKind = 5;
+    pub const lazy_plus_list_after: NodeKind = 6;
 }
 
 global RULE_NAMES: List<String> = ["stream", "leading_list", "trailing_list", "list_group", "lazy_plus", "lazy_plus_after", "lazy_plus_list_after"];
@@ -1542,9 +1542,9 @@ fn _parse_stream__inner(p: &mut Parser) {
 }
 
 fn _parse_stream(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STREAM) { return; }
+    if !p.open_rule(NodeKind::stream) { return; }
     _parse_stream__inner(p);
-    p.close_rule(NodeKind::STREAM, "stream");
+    p.close_rule(NodeKind::stream, "stream");
 }
 
 fn _parse_leading_list__inner(p: &mut Parser) {
@@ -1555,9 +1555,9 @@ fn _parse_leading_list__inner(p: &mut Parser) {
 }
 
 fn _parse_leading_list(p: &mut Parser) {
-    if !p.open_rule(NodeKind::LEADING_LIST) { return; }
+    if !p.open_rule(NodeKind::leading_list) { return; }
     _parse_leading_list__inner(p);
-    p.close_rule(NodeKind::LEADING_LIST, "leading_list");
+    p.close_rule(NodeKind::leading_list, "leading_list");
 }
 
 fn _parse_trailing_list__inner(p: &mut Parser) {
@@ -1568,9 +1568,9 @@ fn _parse_trailing_list__inner(p: &mut Parser) {
 }
 
 fn _parse_trailing_list(p: &mut Parser) {
-    if !p.open_rule(NodeKind::TRAILING_LIST) { return; }
+    if !p.open_rule(NodeKind::trailing_list) { return; }
     _parse_trailing_list__inner(p);
-    p.close_rule(NodeKind::TRAILING_LIST, "trailing_list");
+    p.close_rule(NodeKind::trailing_list, "trailing_list");
 }
 
 fn _parse_list_group__inner(p: &mut Parser) {
@@ -1582,9 +1582,9 @@ fn _parse_list_group__inner(p: &mut Parser) {
 }
 
 fn _parse_list_group(p: &mut Parser) {
-    if !p.open_rule(NodeKind::LIST_GROUP) { return; }
+    if !p.open_rule(NodeKind::list_group) { return; }
     _parse_list_group__inner(p);
-    p.close_rule(NodeKind::LIST_GROUP, "list_group");
+    p.close_rule(NodeKind::list_group, "list_group");
 }
 
 fn _parse_lazy_plus__inner(p: &mut Parser) {
@@ -1604,9 +1604,9 @@ fn _parse_lazy_plus__inner(p: &mut Parser) {
 }
 
 fn _parse_lazy_plus(p: &mut Parser) {
-    if !p.open_rule(NodeKind::LAZY_PLUS) { return; }
+    if !p.open_rule(NodeKind::lazy_plus) { return; }
     _parse_lazy_plus__inner(p);
-    p.close_rule(NodeKind::LAZY_PLUS, "lazy_plus");
+    p.close_rule(NodeKind::lazy_plus, "lazy_plus");
 }
 
 fn _parse_lazy_plus_after__inner(p: &mut Parser) {
@@ -1626,9 +1626,9 @@ fn _parse_lazy_plus_after__inner(p: &mut Parser) {
 }
 
 fn _parse_lazy_plus_after(p: &mut Parser) {
-    if !p.open_rule(NodeKind::LAZY_PLUS_AFTER) { return; }
+    if !p.open_rule(NodeKind::lazy_plus_after) { return; }
     _parse_lazy_plus_after__inner(p);
-    p.close_rule(NodeKind::LAZY_PLUS_AFTER, "lazy_plus_after");
+    p.close_rule(NodeKind::lazy_plus_after, "lazy_plus_after");
 }
 
 fn _parse_lazy_plus_list_after__inner(p: &mut Parser) {
@@ -1646,9 +1646,9 @@ fn _parse_lazy_plus_list_after__inner(p: &mut Parser) {
 }
 
 fn _parse_lazy_plus_list_after(p: &mut Parser) {
-    if !p.open_rule(NodeKind::LAZY_PLUS_LIST_AFTER) { return; }
+    if !p.open_rule(NodeKind::lazy_plus_list_after) { return; }
     _parse_lazy_plus_list_after__inner(p);
-    p.close_rule(NodeKind::LAZY_PLUS_LIST_AFTER, "lazy_plus_list_after");
+    p.close_rule(NodeKind::lazy_plus_list_after, "lazy_plus_list_after");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

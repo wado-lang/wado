@@ -3465,9 +3465,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const CPP_COMPILATION_UNIT: NodeKind = 0;
-    pub const CONTENT: NodeKind = 1;
-    pub const ANYTHING: NodeKind = 2;
+    pub const cppCompilationUnit: NodeKind = 0;
+    pub const content: NodeKind = 1;
+    pub const anything: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["cppCompilationUnit", "content", "anything"];
@@ -3912,7 +3912,7 @@ impl Parser {
     }
 }
 
-fn _parse_cpp_compilation_unit__inner(p: &mut Parser) {
+fn _parse_cppCompilationUnit__inner(p: &mut Parser) {
     if !(SYNC_0.has(p.peek_kind()) || p.peek_kind() >= 4) { builtin::cold_path(); p.sync_enter(&SYNC_0, &EXPECTED_0); }
     _first_iter: {
         p.site = 0;
@@ -3934,10 +3934,10 @@ fn _parse_cpp_compilation_unit__inner(p: &mut Parser) {
     return;
 }
 
-fn _parse_cpp_compilation_unit(p: &mut Parser) {
-    if !p.open_rule(NodeKind::CPP_COMPILATION_UNIT) { return; }
-    _parse_cpp_compilation_unit__inner(p);
-    p.close_rule(NodeKind::CPP_COMPILATION_UNIT, "cppCompilationUnit");
+fn _parse_cppCompilationUnit(p: &mut Parser) {
+    if !p.open_rule(NodeKind::cppCompilationUnit) { return; }
+    _parse_cppCompilationUnit__inner(p);
+    p.close_rule(NodeKind::cppCompilationUnit, "cppCompilationUnit");
 }
 
 fn scan_content__alt_0(tokens: &Array<TokenKind>, pos: i32, gate: &mut ScanGate, atn: &mut AtnPredictor) -> i32 {
@@ -4012,15 +4012,15 @@ fn _parse_content__inner(p: &mut Parser) {
 }
 
 fn _parse_content(p: &mut Parser) {
-    if !p.open_rule(NodeKind::CONTENT) { return; }
+    if !p.open_rule(NodeKind::content) { return; }
     _parse_content__inner(p);
-    p.close_rule(NodeKind::CONTENT, "content");
+    p.close_rule(NodeKind::content, "content");
 }
 
 fn _parse_anything(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ANYTHING) { return; }
+    if !p.open_rule(NodeKind::anything) { return; }
     p.expect(TokenKind::ANY_CHAR, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::ANYTHING, "anything");
+    p.close_rule(NodeKind::anything, "anything");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4038,11 +4038,11 @@ fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Par
 }
 
 pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return parse_cpp_compilation_unit(input, max_errors);
+    return parse_cppCompilationUnit(input, max_errors);
 }
 
-pub fn parse_cpp_compilation_unit<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_cpp_compilation_unit(p));
+pub fn parse_cppCompilationUnit<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_cppCompilationUnit(p));
 }
 
 pub fn parse_content<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {

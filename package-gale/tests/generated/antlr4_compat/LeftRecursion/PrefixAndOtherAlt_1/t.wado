@@ -3986,10 +3986,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const EXPR: NodeKind = 1;
-    pub const LITERAL: NodeKind = 2;
-    pub const OP: NodeKind = 3;
+    pub const s: NodeKind = 0;
+    pub const expr: NodeKind = 1;
+    pub const literal: NodeKind = 2;
+    pub const op: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["s", "expr", "literal", "op"];
@@ -4517,9 +4517,9 @@ fn _parse_s__inner(p: &mut Parser) {
 }
 
 fn _parse_s(p: &mut Parser) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     _parse_s__inner(p);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
 fn scan_expr__alt_0(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, min_prec: i32) -> i32 {
@@ -4582,7 +4582,7 @@ fn _parse_expr__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
 fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::EXPR, _start);
+    p.b.start_node(NodeKind::expr, _start);
     _parse_expr__inner_atom(p, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -4590,7 +4590,7 @@ fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
         let _atn_alt = atn_lr_decide_1(&mut p.atn, &p.kinds, p.pos, min_prec);
         let _lr_pos0 = p.pos;
         if _atn_alt == 0 {
-            p.b.start_node_at(_cp, NodeKind::EXPR, _start);
+            p.b.start_node_at(_cp, NodeKind::expr, _start);
             p.site = 5;
             p.atn_ret_pending = 26;
             _parse_op(p);
@@ -4612,7 +4612,7 @@ fn _parse_expr(p: &mut Parser, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_expr__inner(p, min_prec);
-    p.close_lr_rule(NodeKind::EXPR, "expr", _row);
+    p.close_lr_rule(NodeKind::expr, "expr", _row);
 }
 
 fn _parse_literal__inner(p: &mut Parser) {
@@ -4625,9 +4625,9 @@ fn _parse_literal__inner(p: &mut Parser) {
 }
 
 fn _parse_literal(p: &mut Parser) {
-    if !p.open_rule(NodeKind::LITERAL) { return; }
+    if !p.open_rule(NodeKind::literal) { return; }
     _parse_literal__inner(p);
-    p.close_rule(NodeKind::LITERAL, "literal");
+    p.close_rule(NodeKind::literal, "literal");
 }
 
 fn _parse_op__inner(p: &mut Parser) {
@@ -4646,9 +4646,9 @@ fn _parse_op__inner(p: &mut Parser) {
 }
 
 fn _parse_op(p: &mut Parser) {
-    if !p.open_rule(NodeKind::OP) { return; }
+    if !p.open_rule(NodeKind::op) { return; }
     _parse_op__inner(p);
-    p.close_rule(NodeKind::OP, "op");
+    p.close_rule(NodeKind::op, "op");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

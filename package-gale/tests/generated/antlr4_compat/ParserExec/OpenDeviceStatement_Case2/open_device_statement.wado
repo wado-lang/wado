@@ -3754,8 +3754,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROGRAM: NodeKind = 0;
-    pub const STATEMENT: NodeKind = 1;
+    pub const program: NodeKind = 0;
+    pub const statement: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["program", "statement"];
@@ -4214,9 +4214,9 @@ fn _parse_program__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_program(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PROGRAM) { return; }
+    if !p.open_rule(NodeKind::program) { return; }
     _parse_program__inner(p, follow);
-    p.close_rule(NodeKind::PROGRAM, "program");
+    p.close_rule(NodeKind::program, "program");
 }
 
 fn _parse_statement__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4260,9 +4260,9 @@ fn _parse_statement__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_statement(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::STATEMENT) { return; }
+    if !p.open_rule(NodeKind::statement) { return; }
     _parse_statement__inner(p, follow);
-    p.close_rule(NodeKind::STATEMENT, "statement");
+    p.close_rule(NodeKind::statement, "statement");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

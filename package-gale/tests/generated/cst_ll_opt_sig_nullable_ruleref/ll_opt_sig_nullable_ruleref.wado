@@ -3699,9 +3699,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const START: NodeKind = 0;
-    pub const FIELD: NodeKind = 1;
-    pub const MODS: NodeKind = 2;
+    pub const start: NodeKind = 0;
+    pub const field: NodeKind = 1;
+    pub const mods: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["start", "field", "mods"];
@@ -4067,9 +4067,9 @@ fn _parse_start__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_start(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::START) { return; }
+    if !p.open_rule(NodeKind::start) { return; }
     _parse_start__inner(p, follow);
-    p.close_rule(NodeKind::START, "start");
+    p.close_rule(NodeKind::start, "start");
 }
 
 fn _parse_field__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4086,9 +4086,9 @@ fn _parse_field__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_field(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::FIELD) { return; }
+    if !p.open_rule(NodeKind::field) { return; }
     _parse_field__inner(p, follow);
-    p.close_rule(NodeKind::FIELD, "field");
+    p.close_rule(NodeKind::field, "field");
 }
 
 fn _parse_mods__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4101,9 +4101,9 @@ fn _parse_mods__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_mods(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::MODS) { return; }
+    if !p.open_rule(NodeKind::mods) { return; }
     _parse_mods__inner(p, follow);
-    p.close_rule(NodeKind::MODS, "mods");
+    p.close_rule(NodeKind::mods, "mods");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

@@ -3569,9 +3569,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const ENTRY: NodeKind = 1;
-    pub const TYPESPEC: NodeKind = 2;
+    pub const prog: NodeKind = 0;
+    pub const entry: NodeKind = 1;
+    pub const typespec: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["prog", "entry", "typespec"];
@@ -3943,9 +3943,9 @@ fn _parse_prog__inner(p: &mut Parser) {
 }
 
 fn _parse_prog(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_entry__inner(p: &mut Parser) {
@@ -3977,9 +3977,9 @@ fn _parse_entry__inner(p: &mut Parser) {
 }
 
 fn _parse_entry(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ENTRY) { return; }
+    if !p.open_rule(NodeKind::entry) { return; }
     _parse_entry__inner(p);
-    p.close_rule(NodeKind::ENTRY, "entry");
+    p.close_rule(NodeKind::entry, "entry");
 }
 
 fn _parse_typespec__inner_alt_0(p: &mut Parser) {
@@ -4017,9 +4017,9 @@ fn _parse_typespec__inner(p: &mut Parser) {
 }
 
 fn _parse_typespec(p: &mut Parser) {
-    if !p.open_rule(NodeKind::TYPESPEC) { return; }
+    if !p.open_rule(NodeKind::typespec) { return; }
     _parse_typespec__inner(p);
-    p.close_rule(NodeKind::TYPESPEC, "typespec");
+    p.close_rule(NodeKind::typespec, "typespec");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

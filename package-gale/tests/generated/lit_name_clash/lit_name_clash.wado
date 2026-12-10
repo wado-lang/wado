@@ -1164,8 +1164,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const ATOM: NodeKind = 1;
+    pub const prog: NodeKind = 0;
+    pub const atom: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["prog", "atom"];
@@ -1530,9 +1530,9 @@ fn _parse_prog__inner(p: &mut Parser) {
 }
 
 fn _parse_prog(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_atom__inner(p: &mut Parser) {
@@ -1551,9 +1551,9 @@ fn _parse_atom__inner(p: &mut Parser) {
 }
 
 fn _parse_atom(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ATOM) { return; }
+    if !p.open_rule(NodeKind::atom) { return; }
     _parse_atom__inner(p);
-    p.close_rule(NodeKind::ATOM, "atom");
+    p.close_rule(NodeKind::atom, "atom");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

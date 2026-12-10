@@ -3996,8 +3996,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const CHECKLIST_FILE: NodeKind = 0;
-    pub const ITEM_LINE: NodeKind = 1;
+    pub const checklistFile: NodeKind = 0;
+    pub const itemLine: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["checklistFile", "itemLine"];
@@ -4354,21 +4354,21 @@ impl Parser {
     }
 }
 
-fn _parse_checklist_file__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_checklistFile__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 0;
     p.atn_ret_pending = 7;
-    _parse_item_line(p, follow_push(FOLLOW_SITE_0, follow));
+    _parse_itemLine(p, follow_push(FOLLOW_SITE_0, follow));
     p.expect(TokenKind::EOF, &EMPTY_SYNC, true);
     return;
 }
 
-fn _parse_checklist_file(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::CHECKLIST_FILE) { return; }
-    _parse_checklist_file__inner(p, follow);
-    p.close_rule(NodeKind::CHECKLIST_FILE, "checklistFile");
+fn _parse_checklistFile(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::checklistFile) { return; }
+    _parse_checklistFile__inner(p, follow);
+    p.close_rule(NodeKind::checklistFile, "checklistFile");
 }
 
-fn _parse_item_line__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_itemLine__inner(p: &mut Parser, follow: i64 = 0) {
     p.expect(TokenKind::ITEM_LINE_CONTENT, &SYNC_0, false);
     if !SYNC_0.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_0, &EXPECTED_0); }
     _first_iter: {
@@ -4384,10 +4384,10 @@ fn _parse_item_line__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_item_line(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ITEM_LINE) { return; }
-    _parse_item_line__inner(p, follow);
-    p.close_rule(NodeKind::ITEM_LINE, "itemLine");
+fn _parse_itemLine(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::itemLine) { return; }
+    _parse_itemLine__inner(p, follow);
+    p.close_rule(NodeKind::itemLine, "itemLine");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4407,15 +4407,15 @@ fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Par
 }
 
 pub fn parse<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return parse_checklist_file(input, max_errors);
+    return parse_checklistFile(input, max_errors);
 }
 
-pub fn parse_checklist_file<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_checklist_file(p, FOLLOW_SITE_2));
+pub fn parse_checklistFile<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_checklistFile(p, FOLLOW_SITE_2));
 }
 
-pub fn parse_item_line<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_item_line(p, FOLLOW_SITE_2));
+pub fn parse_itemLine<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_itemLine(p, FOLLOW_SITE_2));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[32]];

@@ -3818,12 +3818,12 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const ORDER_BY: NodeKind = 1;
-    pub const ORDER_BY_CLAUSE: NodeKind = 2;
-    pub const PATH: NodeKind = 3;
-    pub const EXPR: NodeKind = 4;
-    pub const ATOM: NodeKind = 5;
+    pub const s: NodeKind = 0;
+    pub const orderBy: NodeKind = 1;
+    pub const orderByClause: NodeKind = 2;
+    pub const path: NodeKind = 3;
+    pub const expr: NodeKind = 4;
+    pub const atom: NodeKind = 5;
 }
 
 global RULE_NAMES: List<String> = ["s", "orderBy", "orderByClause", "path", "expr", "atom"];
@@ -4184,21 +4184,21 @@ impl Parser {
 fn _parse_s__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 0;
     p.atn_ret_pending = 15;
-    _parse_order_by(p, follow_push(FOLLOW_SITE_0, follow));
+    _parse_orderBy(p, follow_push(FOLLOW_SITE_0, follow));
     p.expect(TokenKind::EOF, &EMPTY_SYNC, true);
     return;
 }
 
 fn _parse_s(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     _parse_s__inner(p, follow);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
-fn _parse_order_by__inner_alt_1(p: &mut Parser, follow: i64 = 0) {
+fn _parse_orderBy__inner_alt_1(p: &mut Parser, follow: i64 = 0) {
     p.site = 2;
     p.atn_ret_pending = 23;
-    _parse_order_by_clause(p, follow_push(FOLLOW_SITE_1, follow));
+    _parse_orderByClause(p, follow_push(FOLLOW_SITE_1, follow));
     loop {
         if p.recovering { break; }
         let rs_pick_0 = atn_decide_1(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
@@ -4207,12 +4207,12 @@ fn _parse_order_by__inner_alt_1(p: &mut Parser, follow: i64 = 0) {
         p.expect(TokenKind::LIT_COMMA, &SYNC_0, false);
         p.site = 3;
         p.atn_ret_pending = 31;
-        _parse_order_by(p, follow_push(FOLLOW_SITE_1, follow));
+        _parse_orderBy(p, follow_push(FOLLOW_SITE_1, follow));
     }
     return;
 }
 
-fn _parse_order_by__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_orderBy__inner(p: &mut Parser, follow: i64 = 0) {
     if !SYNC_0.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_0, &EXPECTED_0); }
     let kind = p.peek_kind();
     if _kind_set_0(kind) {
@@ -4224,9 +4224,9 @@ fn _parse_order_by__inner(p: &mut Parser, follow: i64 = 0) {
         if _atn_alt == 0 {
             p.site = 1;
             p.atn_ret_pending = 21;
-            return _parse_order_by_clause(p, follow);
+            return _parse_orderByClause(p, follow);
         }
-        return _parse_order_by__inner_alt_1(p, follow);
+        return _parse_orderBy__inner_alt_1(p, follow);
     }
     p.no_viable(
         "no alternative of orderBy matches",
@@ -4236,13 +4236,13 @@ fn _parse_order_by__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_order_by(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ORDER_BY) { return; }
-    _parse_order_by__inner(p, follow);
-    p.close_rule(NodeKind::ORDER_BY, "orderBy");
+fn _parse_orderBy(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::orderBy) { return; }
+    _parse_orderBy__inner(p, follow);
+    p.close_rule(NodeKind::orderBy, "orderBy");
 }
 
-fn _parse_order_by_clause__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_orderByClause__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 4;
     p.atn_ret_pending = 36;
     _parse_path(p, follow_push(FOLLOW_SITE_2, follow));
@@ -4250,18 +4250,18 @@ fn _parse_order_by_clause__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_order_by_clause(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ORDER_BY_CLAUSE) { return; }
-    _parse_order_by_clause__inner(p, follow);
-    p.close_rule(NodeKind::ORDER_BY_CLAUSE, "orderByClause");
+fn _parse_orderByClause(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::orderByClause) { return; }
+    _parse_orderByClause__inner(p, follow);
+    p.close_rule(NodeKind::orderByClause, "orderByClause");
 }
 
 fn _parse_path(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PATH) { return; }
+    if !p.open_rule(NodeKind::path) { return; }
     p.site = 5;
     p.atn_ret_pending = 42;
     _parse_expr(p, follow);
-    p.close_rule(NodeKind::PATH, "path");
+    p.close_rule(NodeKind::path, "path");
 }
 
 fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4283,9 +4283,9 @@ fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_expr(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::EXPR) { return; }
+    if !p.open_rule(NodeKind::expr) { return; }
     _parse_expr__inner(p, follow);
-    p.close_rule(NodeKind::EXPR, "expr");
+    p.close_rule(NodeKind::expr, "expr");
 }
 
 fn _parse_atom__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4319,9 +4319,9 @@ fn _parse_atom__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_atom(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ATOM) { return; }
+    if !p.open_rule(NodeKind::atom) { return; }
     _parse_atom__inner(p, follow);
-    p.close_rule(NodeKind::ATOM, "atom");
+    p.close_rule(NodeKind::atom, "atom");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4348,12 +4348,12 @@ pub fn parse_s<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResu
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_s(p, FOLLOW_SITE_6));
 }
 
-pub fn parse_order_by<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_order_by(p, FOLLOW_SITE_7));
+pub fn parse_orderBy<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_orderBy(p, FOLLOW_SITE_7));
 }
 
-pub fn parse_order_by_clause<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_order_by_clause(p, FOLLOW_SITE_7));
+pub fn parse_orderByClause<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_orderByClause(p, FOLLOW_SITE_7));
 }
 
 pub fn parse_path<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {

@@ -3717,8 +3717,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const FILE_: NodeKind = 0;
-    pub const ITEM: NodeKind = 1;
+    pub const file_: NodeKind = 0;
+    pub const item: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["file_", "item"];
@@ -4190,9 +4190,9 @@ fn _parse_file___inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_file_(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::FILE_) { return; }
+    if !p.open_rule(NodeKind::file_) { return; }
     _parse_file___inner(p, follow);
-    p.close_rule(NodeKind::FILE_, "file_");
+    p.close_rule(NodeKind::file_, "file_");
 }
 
 fn _parse_item__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4206,9 +4206,9 @@ fn _parse_item__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_item(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ITEM) { return; }
+    if !p.open_rule(NodeKind::item) { return; }
     _parse_item__inner(p, follow);
-    p.close_rule(NodeKind::ITEM, "item");
+    p.close_rule(NodeKind::item, "item");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
