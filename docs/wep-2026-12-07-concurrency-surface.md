@@ -771,10 +771,10 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
 
 ## Open questions
 
-- Whether a settled copy still answers `Open` or `Closed`. A `Stream<T>` or
-  `Sink<T>` is a library value that can remember its end is gone and answer a
-  later copy without one, where the form was chosen to keep a program from
-  copying on a Component Model end that would trap.
+- Whether a settled copy still answers `Open` or `Closed`. The form keeps a
+  program from copying on a Component Model end that would trap. A `Stream<T>`
+  or `Sink<T>` can instead remember that its end is gone, and answer a later
+  copy with no elements and no trap.
 - What waiting on a future read or write answers. A future's writer may drop
   without writing, so a read may end with no value.
 - What a held effect implies once an operation is declared `async fn op(…) -> T`.
