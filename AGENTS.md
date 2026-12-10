@@ -187,7 +187,6 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-bundled-icu/` — the ICU4X component behind `core:icu`, bundled into the compiler as a Wasm component; also where `core:icu` is designed and its open work tracked.
 - `docs/` — the language spec (`docs/spec-*.md`), the compiler and formatter guides (`docs/compiler.md`, `docs/optimizer.md`, `docs/formatter.md`), stdlib docs, and the Wado Evolution Proposals (`docs/wep-*.md`).
 - `benchmark/`, `wasm-size/` — performance and code-size measurement.
-- `benchmark-wasm/` — what Wasm does well and badly: one algorithm in C, Rust and Wado, natively, on wasmtime and on Node.
 - `example/` — standalone Wado programs: CLI tools, HTTP servers and clients, SIMD and numeric demos.
 - `tools/` — the scripts `mise` tasks and CI run, the baselines they check against, and `tools/bin`, the wrappers on `PATH`.
 - `cloudflare-worker/` — serves a `wasi:http/service` component from a Cloudflare Worker, via jco.
@@ -219,6 +218,7 @@ needs it.
 
 - [`wado-lang/wado-lang.github.io`](https://github.com/wado-lang/wado-lang.github.io) — the official site, wado-lang.org. A small CMS written in Wado turns its Markdown into the site. It also hosts the playground and examples that run Wado in a browser.
 - [`wado-lang/setup-wado`](https://github.com/wado-lang/setup-wado) — a GitHub Action that installs the `wado` CLI.
+- [`wado-lang/benchmark-wasm`](https://github.com/wado-lang/benchmark-wasm) — what Wasm does well and badly: one algorithm in C, Rust and Wado, natively, on wasmtime and on Node, with the released `wado`.
 - [`wado-lang/windrow`](https://github.com/wado-lang/windrow) — finds similar code fragments. It is written in Wado on Gale and the parsers built with it: `package-gale-rust`, `package-gale-dart` and `package-wado`. The `distill` skill uses it.
 
 ## Wasm and WASI
