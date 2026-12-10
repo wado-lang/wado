@@ -580,8 +580,8 @@ variant Pipe { Out(AsyncRead<u8>), Err(AsyncRead<u8>) }
 set.insert(Pipe::Out(async out.read(STREAM_CHUNK_BYTES)));
 match set.wait() {
     Out(copy) => match copy.wait() {      // answers at once
-        Open([items, out]) => set.insert(Pipe::Out(async out.read(…))),
-        Closed(items) => …,
+        [Some(items), out] => set.insert(Pipe::Out(async out.read(…))),
+        [None, _] => …,                   // stdout ended
     },
     Err(copy) => …,
 }
@@ -626,50 +626,41 @@ compile the second copy and trap when it ran, the kind of error
 copy through `begin_read`. It either moves the ends into library copies, or
 stays on the Component Model layer and keeps the trap.
 
-#### A settled copy hands the end back only while the stream goes on
+#### A stream remembers that its other end is gone
 
-Waiting on the library's stream read or write answers one of two cases. The end
-comes back only in the first, so a program cannot copy on a stream whose other
-end is gone:
+A `Stream<T>` or `Sink<T>` records when a copy ends `DROPPED`, drops the
+Component Model end it holds, and answers every later copy itself, so no copy
+of the library reaches an end that would trap:
 
 ```text
-match read.wait() {
-    Open([items, stream]) => …,   // read on with `stream`
-    Closed(items) => …,           // the writer dropped; no stream comes back
-}
-match write.wait() {
-    Open([rest, sink]) => …,      // write on with `sink`
-    Closed(rest) => …,            // the reader dropped; no sink comes back
-}
+while let Some(items) = stream.read(n) { … }   // None once the writer is gone
+sink.write(items)?;                            // Err(rest) once the reader is gone
 ```
 
-- `Open` is a copy that ended `COMPLETED` or `CANCELLED`, after which the end
-  is `IDLE` again and can start another copy. The two are not told apart: either
-  way the elements moved arrive and the stream goes on, and the program that
-  cancelled knows it did. What is lost is only whether the copy completed
-  before the cancel took, which the Component Model layer still reports.
-- `Closed` is a copy that ended `DROPPED`, after which the end is `DONE`, and a
-  copy on it traps as one on a busy end does. `DROPPED` takes
-  precedence over the other results, so a copy that moved elements before the
-  other end dropped ends `Closed` too: a read's `Closed` carries the last
-  elements, and a write's what the reader did not take. The end, of no further
-  use, drops inside the wait.
-- `Open` says only that this copy did not see the other end drop. If it drops
-  afterwards, the next copy ends `Closed` having moved nothing.
+- A read answers `Some` with the elements a copy moved, and `None` once the
+  writer has dropped and every element has been read. A copy that moved
+  elements before the writer dropped answers `Some` with them; the next read
+  answers `None` without a copy.
+- A write delivers every element it is handed, copy after copy, and answers
+  `Err` with those the reader did not take once it has dropped. Every later
+  write answers `Err` with all it was handed, without a copy.
+- `COMPLETED` and `CANCELLED` are not told apart: either way the elements moved
+  arrive and the stream goes on, and the program that cancelled knows it did.
+  What is lost is only whether the copy completed before the cancel took, which
+  the Component Model layer still reports.
+- A plain read or write borrows the `Stream<T>` or `Sink<T>`, and `async` moves
+  it into the copy, which hands it back beside the answer when waited on
+  ([A copy in flight holds its end](#a-copy-in-flight-holds-its-end)).
 - The Component Model settles both directions alike (`StreamEnd.notify` in
-  `CanonicalABI.md`), so a read and a write take the same form.
-- A plain copy, one that waits, answers the same way, so the library's plain
-  read and write take the end by value and hand it back in `Open`. A borrowed
-  end would stay with the program after `Closed`, and a copy on it would trap.
-  The Component Model layer's plain copy borrows the end, as the Component
-  Model has it.
+  `CanonicalABI.md`), so a read and a write follow the same rule.
 
 Today the program reads `result` and drops the end itself where it is not
 `Completed`, as `core:http_client`'s `BodyReader::next` and `core:process`'s
-`capture` do. The match puts that branch in the type. A pair of the end and
-the chunk, as `ReadCopy::finish` and `WriteCopy::finish` return, and a struct
-naming the same three fields were the alternatives: each hands back an end on
-which a copy traps.
+`capture` do. A copy that handed the end back only while the stream went on,
+`Open([items, end])` or `Closed(items)`, was the alternative. It keeps a
+program from copying on an end that would trap by taking the end away, and the
+program then threads the end through every match. The library's own ends need
+no such care, since they hold the Component Model end and know when it is gone.
 
 #### A drop may wait
 
@@ -771,10 +762,6 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
 
 ## Open questions
 
-- Whether a settled copy still answers `Open` or `Closed`. The form keeps a
-  program from copying on a Component Model end that would trap. A `Stream<T>`
-  or `Sink<T>` can instead remember that its end is gone, and answer a later
-  copy with no elements and no trap.
 - What waiting on a future read or write answers. A future's writer may drop
   without writing, so a read may end with no value.
 - What a held effect implies once an operation is declared `async fn op(…) -> T`.
