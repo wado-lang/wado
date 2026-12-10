@@ -84,6 +84,8 @@ pub enum LoadError {
         name: String,
         manifest: Option<String>,
     },
+    /// An import of a dev-dependency by a build that does not import them.
+    ExcludedDevDependency { name: String },
     /// Invalid module path format (e.g., "foo.wado" without "./" prefix)
     InvalidModulePath { path: String },
     /// A URL naming no file Wado fetches, for `reason`.
@@ -226,6 +228,10 @@ impl std::fmt::Display for LoadError {
                      and the `use` gives no inline source"
                 )
             }
+            LoadError::ExcludedDevDependency { name } => write!(
+                f,
+                "'{name}' is a dev-dependency, which only `wado test` and `wado tool` import"
+            ),
             LoadError::InvalidModulePath { path } => {
                 write!(
                     f,
@@ -441,6 +447,7 @@ impl LoadError {
             LoadError::GeneratedImport { .. } => Code::KilnGeneratedImport,
             LoadError::ModuleNotFound { .. }
             | LoadError::UndeclaredDependency { .. }
+            | LoadError::ExcludedDevDependency { .. }
             | LoadError::InvalidModulePath { .. }
             | LoadError::InvalidIncludePath { .. }
             | LoadError::InvalidRemoteUrl { .. }

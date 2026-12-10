@@ -1,0 +1,67 @@
+//! `[dev-dependencies]`: imported under `wado test`, `wado tool` and the
+//! analysis commands, and refused with its reason by a build or a run.
+
+use predicates::prelude::*;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::common::{wado_in, write_app, write_library};
+
+const DEV_TABLE: &str = "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+                         [dev-dependencies]\n\"lib:probe\" = { path = \"../probe\" }\n";
+
+const PLAIN_MAIN: &str = "use { println, Stdout } from \"core:cli\";\n\n\
+                          export fn run() with Stdout {\n    println(\"app\");\n}\n";
+
+/// An app `acme:app` beside a library `acme:probe` it declares as a
+/// dev-dependency, whose `src/main.wado` is `main`. Returns the app's root.
+fn app_with_dev_dependency(root: &Path, main: &str) -> PathBuf {
+    write_library(
+        &root.join("probe"),
+        "probe",
+        "export fn answer() -> i32 {\n    return 42;\n}\n",
+    );
+    let app = root.join("app");
+    write_app(&app, DEV_TABLE, main);
+    app
+}
+
+#[test]
+fn a_test_imports_a_dev_dependency() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = app_with_dev_dependency(tmp.path(), PLAIN_MAIN);
+    fs::create_dir_all(app.join("tests")).unwrap();
+    fs::write(
+        app.join("tests/app_test.wado"),
+        "use { answer } from \"lib:probe\";\n\ntest {\n    assert answer() == 42;\n}\n",
+    )
+    .unwrap();
+
+    wado_in(&app)
+        .args(["test", "--no-cache"])
+        .assert()
+        .success();
+    wado_in(&app)
+        .args(["check", "tests/app_test.wado"])
+        .assert()
+        .success();
+}
+
+#[test]
+fn a_run_refuses_a_dev_dependency_by_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = app_with_dev_dependency(
+        tmp.path(),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { answer } from \"lib:probe\";\n\n\
+         export fn run() with Stdout {\n    println(`${answer()}`);\n}\n",
+    );
+
+    wado_in(&app)
+        .args(["run", "src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("lib:probe").and(predicate::str::contains(
+            "a dev-dependency, which only `wado test` and `wado tool` import",
+        )));
+}

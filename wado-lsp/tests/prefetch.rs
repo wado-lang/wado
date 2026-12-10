@@ -45,7 +45,13 @@ fn a_cold_pin_is_handed_to_the_prefetcher_and_still_reads_unresolved() {
 
     let manifest = std::fs::read_to_string(project.join("wado.toml")).unwrap();
     let manifest: wado_manifest::Manifest = manifest.parse().unwrap();
-    let resolved = resolve_all(&manifest, &project, &RootLock::of(&project, &Disk), &Disk);
+    let resolved = resolve_all(
+        &manifest,
+        wado_manifest::DevDependencies::Excluded,
+        &project,
+        &RootLock::of(&project, &Disk),
+        &Disk,
+    );
 
     assert_eq!(
         *seen.lock().unwrap(),

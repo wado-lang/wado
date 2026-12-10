@@ -16,7 +16,8 @@ use wado_manifest::dependency::{
 };
 use wado_manifest::workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME, workspace_governs};
 use wado_manifest::{
-    DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest, ManifestError,
+    DependencySource, DevDependencies, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest,
+    ManifestError,
     PinKey, read_workspace_members, registry_url,
 };
 
@@ -332,14 +333,16 @@ pub enum DependencyEntry {
     Component(PathBuf),
 }
 
-/// Resolve every `[dependencies]` entry of `manifest` against the disk, offline,
-/// pinned by `lock`, the lock of the build's root package.
+/// Resolve every dependency of `manifest` a build importing what `dev` says
+/// imports against the disk, offline, pinned by `lock`, the lock of the
+/// build's root package.
 ///
 /// `Err` carries a reason phrased for the `use` site. `workspace` entries resolve
 /// through the workspace itself and are absent.
 #[must_use]
 pub fn resolve_all(
     manifest: &Manifest,
+    dev: DevDependencies,
     manifest_dir: &Path,
     lock: &RootLock,
     files: &dyn PackageFiles,
@@ -348,8 +351,7 @@ pub fn resolve_all(
     let root = cache_root();
 
     let mut out: Vec<(String, Result<DependencyEntry, String>)> = manifest
-        .dependencies
-        .iter()
+        .imported(dev)
         .filter_map(|(name, dep)| {
             let entry = match &dep.source {
                 DependencySource::Path { path, .. } => {
@@ -389,7 +391,7 @@ pub fn resolve_all(
 
     let mut cold = Vec::new();
     out.extend(
-        take_needs(lock, registry_component_needs(manifest, lock))
+        take_needs(lock, registry_component_needs(manifest, dev, lock))
             .into_iter()
             .map(|need| match need {
                 Ok(need) if need.cache_path.is_file() => {
@@ -413,19 +415,21 @@ pub fn resolve_all(
     out
 }
 
-/// Every registry `[dependencies]` entry with its lock-pinned version and cache
-/// path, present or not, pinned by `lock`. Shared so the LSP index and the CLI
-/// fetch agree.
+/// Every registry dependency a build importing what `dev` says imports, with
+/// its lock-pinned version and cache path, present or not, pinned by `lock`.
+/// Shared so the LSP index and the CLI fetch agree.
 #[must_use]
 pub fn registry_component_needs(
     manifest: &Manifest,
+    dev: DevDependencies,
     lock: &RootLock,
 ) -> Vec<Result<RegistryComponentNeed, (String, String)>> {
-    match pinned_registry_versions(manifest, lock) {
-        Ok(pins) => registry_component_needs_locked(manifest, &pins, cache_root().as_deref()),
+    match pinned_registry_versions(manifest, dev, lock) {
+        Ok(pins) => {
+            registry_component_needs_locked(manifest, dev, &pins, cache_root().as_deref())
+        }
         Err(reason) => manifest
-            .dependencies
-            .iter()
+            .imported(dev)
             .filter(|(_, dep)| matches!(dep.source, DependencySource::Registry { .. }))
             .map(|(name, _)| Err((name.clone(), reason.clone())))
             .collect(),
@@ -455,8 +459,9 @@ pub fn take_needs(
         .collect()
 }
 
-/// The pin, by lock id, of each registry dependency of `manifest`: what the
-/// build took before or the lock pins. Reading them takes none: a resolution
+/// The pin, by lock id, of each registry dependency of `manifest` a build
+/// importing what `dev` says imports: what the build took before or the lock
+/// pins. Reading them takes none: a resolution
 /// of the whole graph may still select another version.
 ///
 /// # Errors
@@ -464,18 +469,22 @@ pub fn take_needs(
 /// The reason the lock cannot be read.
 fn pinned_registry_versions(
     manifest: &Manifest,
+    dev: DevDependencies,
     lock: &RootLock,
 ) -> Result<BTreeMap<String, LockedPackage>, String> {
     lock.get()?;
-    Ok(admitted_registry_pins(manifest, &lock.pinned()))
+    Ok(admitted_registry_pins(manifest, dev, &lock.pinned()))
 }
 
-/// The registry dependencies of `manifest` by lock id: the declaration of
-/// each key naming it. Two aliases of one package take one version, which
-/// each one's requirement admits.
-fn registry_deps_by_id(manifest: &Manifest) -> BTreeMap<String, Vec<&DependencySource>> {
+/// The registry dependencies of `manifest` a build importing what `dev` says
+/// imports, by lock id: the declaration of each key naming it. Two aliases of
+/// one package take one version, which each one's requirement admits.
+fn registry_deps_by_id(
+    manifest: &Manifest,
+    dev: DevDependencies,
+) -> BTreeMap<String, Vec<&DependencySource>> {
     let mut by_id: BTreeMap<String, Vec<&DependencySource>> = BTreeMap::new();
-    for dep in manifest.dependencies.values() {
+    for (_, dep) in manifest.imported(dev) {
         let DependencySource::Registry {
             registry, package, ..
         } = &dep.source
@@ -498,9 +507,10 @@ fn registry_deps_by_id(manifest: &Manifest) -> BTreeMap<String, Vec<&DependencyS
 /// moved past pins nothing.
 fn admitted_registry_pins(
     manifest: &Manifest,
+    dev: DevDependencies,
     pinned: &[LockedPackage],
 ) -> BTreeMap<String, LockedPackage> {
-    registry_deps_by_id(manifest)
+    registry_deps_by_id(manifest, dev)
         .into_iter()
         .filter_map(|(id, sources)| {
             let pin = pinned.iter().find(|p| p.id == id)?;
@@ -728,16 +738,22 @@ impl RootLock {
     }
 
     /// Record the git dependencies `manifest`, the package at `declarer`,
-    /// declares. Every package a build reaches is built together, so their
-    /// declarations of each git package must agree ([`GitPin::agrees_with`]).
+    /// declares among those its build imports, as `dev` says. Every package a
+    /// build reaches is built together, so their declarations of each git
+    /// package must agree ([`GitPin::agrees_with`]).
     ///
     /// # Errors
     ///
     /// A declaration choosing another commit than an earlier one, named with
     /// both.
-    pub fn declare_git(&self, declarer: &Path, manifest: &Manifest) -> Result<(), String> {
+    pub fn declare_git(
+        &self,
+        declarer: &Path,
+        manifest: &Manifest,
+        dev: DevDependencies,
+    ) -> Result<(), String> {
         let mut declared = self.shared.pins.declared.lock().expect("never poisoned");
-        for dep in manifest.dependencies.values() {
+        for (_, dep) in manifest.imported(dev) {
             let DependencySource::Git {
                 url,
                 pin,
@@ -1458,7 +1474,9 @@ mod tests {
                 "1.1.0".to_string(),
                 "sha256:110".to_string(),
             )];
-            assert!(admitted_registry_pins(&manifest, &pinned).is_empty());
+            assert!(
+                admitted_registry_pins(&manifest, DevDependencies::Excluded, &pinned).is_empty()
+            );
         }
     }
 
@@ -1628,7 +1646,12 @@ mod tests {
     #[test]
     fn reading_the_pins_takes_none_of_them() {
         let lock = lock_pinning_marl("0.1.2");
-        let pins = pinned_registry_versions(&manifest_with_registry_dep("^0.1"), &lock).unwrap();
+        let pins = pinned_registry_versions(
+            &manifest_with_registry_dep("^0.1"),
+            DevDependencies::Excluded,
+            &lock,
+        )
+        .unwrap();
         assert_eq!(pins[MARL].version, "0.1.2");
         lock.take(vec![LockedPackage::registry(
             MARL.to_string(),

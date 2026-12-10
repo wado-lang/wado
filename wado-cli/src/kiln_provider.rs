@@ -56,7 +56,7 @@ use wado_compiler::{CompilerHost, CompilerOptions, Diagnostic, LogLevel, ModuleD
 use wado_lsp::host::discovery::{
     Disk, Graph, absolute, nearest_manifest_dir, normalize_path, relative_path,
 };
-use wado_manifest::{LOCK_FILENAME, LockedPackage, LockedSource};
+use wado_manifest::{DevDependencies, LOCK_FILENAME, LockedPackage, LockedSource};
 
 use crate::build_dep::{GENERATOR_WORLD_FQ, ResolvedBuildDep, pull_generator};
 use crate::compile::{KilnRun, acquired_index, run_nested_pipeline};
@@ -1042,7 +1042,15 @@ impl CliGeneratorProvider {
             && let Some(manifest) =
                 manifest_in(&root, &*files).map_err(|e| internal(e.to_string()))?
         {
-            let index = acquired_index(&manifest, &root, &base, &lock, kiln.tier, &*files)
+            let index = acquired_index(
+                &manifest,
+                DevDependencies::Excluded,
+                &root,
+                &base,
+                &lock,
+                kiln.tier,
+                &*files,
+            )
                 .await
                 .map_err(internal)?;
             host = host.with_dependency_index(index);

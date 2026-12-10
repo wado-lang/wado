@@ -27,6 +27,7 @@ use wado_host::kiln::driver::KilnSpan;
 use wado_host::kiln::runtime::{generate_for, probe_for};
 use wado_host::sync::lock;
 use wado_lsp::host::dependency_key;
+use wado_manifest::DevDependencies;
 use wado_lsp::host::discovery::RootLock;
 
 pub struct FilesystemCompilerHost {
@@ -107,6 +108,7 @@ fn rekeyed(index: DependencyIndex, from: &Path, to: &Path) -> DependencyIndex {
         manifest,
         packages,
         exports,
+        excluded_dev,
     } = index;
     let path = |p: String| dependency_key(&from.join(p), to);
     let paths = |m: hashmap::IndexMap<String, String>| {
@@ -122,6 +124,7 @@ fn rekeyed(index: DependencyIndex, from: &Path, to: &Path) -> DependencyIndex {
             .map(|(entry, package)| (path(entry), rekeyed(package, from, to)))
             .collect(),
         exports: paths(exports),
+        excluded_dev,
     }
 }
 
@@ -196,6 +199,21 @@ impl FilesystemCompilerHost {
     #[must_use]
     pub fn generator_rounds(&self) -> u32 {
         self.generator_rounds
+    }
+
+    /// This host, importing its package's dev-dependencies where `dev` says.
+    #[must_use]
+    pub fn with_dev_dependencies(mut self, dev: DevDependencies) -> Self {
+        let base = self.inner.base_path().to_path_buf();
+        self.inner = Arc::new(self.inner.rebased(base).with_dev_dependencies(dev));
+        self
+    }
+
+    /// Whether a build through this host imports its package's
+    /// dev-dependencies.
+    #[must_use]
+    pub fn dev_dependencies(&self) -> DevDependencies {
+        self.inner.dev_dependencies()
     }
 
     /// Supply a precomputed `[dependencies]` index so the inner host does not

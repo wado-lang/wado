@@ -1091,6 +1091,9 @@ pub struct DependencyIndex {
     /// The files the package's own `[package].exports` offers, each
     /// NFC-normalized entry → its path relative to the host base.
     pub exports: hashmap::IndexMap<String, String>,
+    /// The package's dev-dependencies this build does not import, named so
+    /// an import of one says why it finds nothing.
+    pub excluded_dev: hashmap::IndexSet<String>,
 }
 
 /// The `wado.toml` a [`DependencyIndex`] was read from.

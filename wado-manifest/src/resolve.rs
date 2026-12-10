@@ -26,7 +26,8 @@ use pubgrub::{
 use crate::dependency::{git_lock_id, git_package_version, registry_lock_id};
 use crate::lockfile::{LockedGit, LockedPackage, LockedSource};
 use crate::manifest::{
-    Dependency, DependencySource, GitPin, Manifest, Package, join_path, registry_url,
+    Dependency, DependencySource, DevDependencies, GitPin, Manifest, Package, join_path,
+    registry_url,
 };
 use crate::provider::{DependencyProvider, ProviderError, RegistryPackageInfo};
 use crate::version::{Version, VersionSpecifier};
@@ -302,14 +303,27 @@ pub struct Solution {
     pub packages: Vec<LockedPackage>,
     /// Per root, then `beyond`: the ids its `[dependencies]` reach.
     reached: Vec<BTreeSet<String>>,
+    /// Per root: the ids its `[dev-dependencies]` reach.
+    dev_reached: Vec<BTreeSet<String>>,
 }
 
 impl Solution {
-    /// The packages the `[dependencies]` of root `root` reach, `beyond` being
-    /// the one after the last root.
-    pub fn reached_by(&self, root: usize) -> impl Iterator<Item = &LockedPackage> {
+    /// The packages a build of root `root` imports, as `dev` says, reach,
+    /// `beyond` being the one after the last root, which imports no
+    /// dev-dependency.
+    pub fn reached_by(
+        &self,
+        root: usize,
+        dev: DevDependencies,
+    ) -> impl Iterator<Item = &LockedPackage> {
         let reached = &self.reached[root];
-        self.packages.iter().filter(|p| reached.contains(&p.id))
+        let dev_reached = match dev {
+            DevDependencies::Imported => self.dev_reached.get(root),
+            DevDependencies::Excluded => None,
+        };
+        self.packages
+            .iter()
+            .filter(move |p| reached.contains(&p.id) || dev_reached.is_some_and(|d| d.contains(&p.id)))
     }
 }
 
@@ -327,7 +341,7 @@ pub async fn resolve_with_beyond(
 
     // Root edges: `[dependencies]` are runtime, `[dev-dependencies]` dev-only.
     let mut runtime_edges: Vec<Vec<Edge>> = Vec::new();
-    let mut dev_edges = Vec::new();
+    let mut dev_edges_by_root: Vec<Vec<Edge>> = Vec::new();
     for (manifest, dir) in roots {
         let base = Base::Local((*dir).to_string());
         runtime_edges.push(
@@ -335,12 +349,13 @@ pub async fn resolve_with_beyond(
                 .expand(&manifest.dependencies, &manifest.registries, base.clone())
                 .await?,
         );
-        dev_edges.extend(
+        dev_edges_by_root.push(
             crawl
                 .expand(&manifest.dev_dependencies, &manifest.registries, base)
                 .await?,
         );
     }
+    let dev_edges: Vec<Edge> = dev_edges_by_root.iter().flatten().cloned().collect();
     let declared_roots: BTreeSet<String> = runtime_edges
         .iter()
         .flatten()
@@ -395,6 +410,10 @@ pub async fn resolve_with_beyond(
     Ok(Solution {
         packages: crawl.to_locked(&selected, &nondev_roots, &declared_roots),
         reached: runtime_edges
+            .iter()
+            .map(|edges| crawl.closure(&selected, &ids(edges)))
+            .collect(),
+        dev_reached: dev_edges_by_root
             .iter()
             .map(|edges| crawl.closure(&selected, &ids(edges)))
             .collect(),
@@ -1693,18 +1712,25 @@ default = "https://wa.dev"
             )
             .await
             .unwrap();
-            let reached = |root: usize| -> Vec<&str> {
-                resolved.reached_by(root).map(|p| p.id.as_str()).collect()
+            let reached = |root: usize, dev| -> Vec<&str> {
+                resolved.reached_by(root, dev).map(|p| p.id.as_str()).collect()
             };
             assert_eq!(
-                reached(0),
+                reached(0, DevDependencies::Excluded),
                 [
                     "registry+https://wa.dev/acme:leaf",
                     "registry+https://wa.dev/acme:mid"
                 ]
             );
-            assert_eq!(reached(1), [] as [&str; 0]);
-            assert_eq!(reached(2), ["registry+https://wa.dev/acme:own"]);
+            assert_eq!(reached(1, DevDependencies::Excluded), [] as [&str; 0]);
+            assert_eq!(
+                reached(1, DevDependencies::Imported),
+                ["registry+https://wa.dev/acme:test"]
+            );
+            assert_eq!(
+                reached(2, DevDependencies::Imported),
+                ["registry+https://wa.dev/acme:own"]
+            );
         });
     }
 

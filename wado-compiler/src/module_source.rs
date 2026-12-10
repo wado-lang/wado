@@ -677,11 +677,17 @@ impl ModuleSourceInterner {
     }
 
     /// Why `name` reaches no dependency of `importer`'s package: declared but
-    /// unresolvable (say, no `[package].lib`), its manifest invalid, or a
-    /// namespaced name it does not declare. `None` for a name with no
-    /// namespace, which names no dependency at all.
+    /// unresolvable (say, no `[package].lib`), a dev-dependency this build
+    /// does not import, its manifest invalid, or a namespaced name it does not
+    /// declare. `None` for a name with no namespace, which names no dependency
+    /// at all.
     #[must_use]
     pub fn missing_dependency(&self, importer: &ModuleSource, name: &str) -> Option<LoadError> {
+        if self.dependencies_of(importer).excluded_dev.contains(name) {
+            return Some(LoadError::ExcludedDevDependency {
+                name: name.to_string(),
+            });
+        }
         if let Some(reason) = self.unresolved_dependency(importer, name) {
             return Some(LoadError::DependencyUnresolved {
                 name: name.to_string(),

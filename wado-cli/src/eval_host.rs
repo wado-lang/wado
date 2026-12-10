@@ -28,6 +28,7 @@ use wado_compiler::{
 use wado_lsp::FilesystemCompilerHost;
 use wado_lsp::host::discovery::{Disk, PackageFiles, absolute};
 use wado_lsp::host::{dependency_index_from, is_absent};
+use wado_manifest::DevDependencies;
 
 use crate::COMPILER_STACK_SIZE;
 use crate::cache::derived_dir;
@@ -427,7 +428,13 @@ impl Dependencies {
             Ok(None) => return none(derived_dir(None, "eval")),
             Err(_) => return none(None),
         };
-        let index = dependency_index_from(&project.manifest, &project.root, &base, &Disk);
+        let index = dependency_index_from(
+            &project.manifest,
+            DevDependencies::Excluded,
+            &project.root,
+            &base,
+            &Disk,
+        );
         let from_base = |entry: &String| absolute(&base.join(entry));
         Self {
             roots: index
@@ -471,6 +478,7 @@ fn hash_index(hasher: &mut Sha256, index: &DependencyIndex) {
         manifest,
         packages: _,
         exports,
+        excluded_dev,
     } = index;
     for entries in [resolved, components, unresolved, exports] {
         hasher.update((entries.len() as u64).to_le_bytes());
@@ -478,6 +486,10 @@ fn hash_index(hasher: &mut Sha256, index: &DependencyIndex) {
             hash_field(hasher, name.as_bytes());
             hash_field(hasher, entry.as_bytes());
         }
+    }
+    hasher.update((excluded_dev.len() as u64).to_le_bytes());
+    for name in excluded_dev {
+        hash_field(hasher, name.as_bytes());
     }
     let manifest = manifest.as_ref().map(|m| (&m.path, &m.error));
     hash_field(hasher, format!("{manifest:?}").as_bytes());
