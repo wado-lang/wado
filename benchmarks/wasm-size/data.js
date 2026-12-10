@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796892066045,
+  "lastUpdate": 1796894643502,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90081,6 +90081,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/955897303a0631dfb6888ec91ab922d8cc93afe3"
         },
         "date": 1796892065411,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333528,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "786d7afe1af3476323ab62609ed701a1defc2102",
+          "message": "Merge pull request #2968 from wado-lang/gfx/youthful-edison-cxcl2g\n\nfeat(gale-dart): export RK_METADATA, so a reader can see what an annotation marks",
+          "timestamp": "2026-12-10T18:01:04+09:00",
+          "tree_id": "31e75897539a450c37f67e6fe6fb3d941e919e72",
+          "url": "https://github.com/wado-lang/wado/commit/786d7afe1af3476323ab62609ed701a1defc2102"
+        },
+        "date": 1796894642077,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
