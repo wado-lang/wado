@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796879958687,
+  "lastUpdate": 1796883675344,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89993,6 +89993,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7cfa196ef3ae869efaa4f9a063408401e7a73033"
         },
         "date": 1796879957758,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333528,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "19dc66ee2a489c7d41b923667e670c1939d757ac",
+          "message": "Merge pull request #2965 from wado-lang/claude/generated-imports-harvest-1796863437\n\nfeat(kiln): clauses in generated code generate, in bounded rounds",
+          "timestamp": "2026-12-10T15:01:55+09:00",
+          "tree_id": "5736a2a50e85c846024ee76a7d54111df4a3a8a0",
+          "url": "https://github.com/wado-lang/wado/commit/19dc66ee2a489c7d41b923667e670c1939d757ac"
+        },
+        "date": 1796883674462,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
