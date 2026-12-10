@@ -29,3 +29,18 @@ int await = 1;
     let result = parse(source);
     assert result.diagnostics.is_empty(), `${result.diagnostics.len()}`;
 }
+
+// The analyzer accepts a `=>` function expression as the right operand of
+// `??`, but upstream `Dart.g4` does not: `ifNullExpression` takes
+// `logicalOrExpression` operands, and `functionExpression` is reachable only
+// from `expression`. The ANTLR4 jar rejects this input at the same `=>`.
+#[TODO]
+test "a `=>` function expression after `??` parses" {
+    let result = parse("Callback f(Callback? a) => a ?? () => print('default');");
+    assert result.diagnostics.is_empty(), `${result.diagnostics.len()}`;
+}
+
+test "a block-bodied function expression after `??` parses" {
+    let result = parse("Callback f(Callback? a) => a ?? () async { await g(); };");
+    assert result.diagnostics.is_empty(), `${result.diagnostics.len()}`;
+}
