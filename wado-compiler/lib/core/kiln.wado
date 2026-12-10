@@ -13,6 +13,7 @@ use { Deserialize } from "core:serde";
 use { Error as CoreError } from "core:prelude/traits.wado";
 use { Log, Event, Level, write_fields_text } from "core:log";
 use { log_stdout, log_stderr } from "core:rt";
+use { STREAM_CHUNK_BYTES } from "core:prelude/async.wado";
 
 pub use { InputFile, OutputFile, Response, Error } from "core:kiln/types.wado";
 
@@ -82,32 +83,20 @@ internal fn kiln_line(event: &Event) -> Option<[KilnStream, String]> {
     return Option::Some([stream, line]);
 }
 
-/// How many bytes each copy asks for while draining an input. Large enough
-/// that a schema-sized file costs a handful of reads, small enough that the
-/// guest never holds a second copy of anything big.
-global READ_CHUNK: i32 = 65536;
-
 /// Read an input file's content to the end. A generator that needs the whole
 /// file calls this; one that needs a prefix reads `content` itself and drops
 /// it early.
 pub fn read_all(content: Stream<u8>) -> ByteList with Stream {
-    let mut out = List::<u8>::with_capacity(READ_CHUNK);
-    loop {
-        let chunk = content.begin_read(READ_CHUNK, ReadInto::fresh()).settle(&content);
-        out.extend(&chunk.items);
-        if chunk.result != CopyResult::Completed {
-            break;
-        }
-    }
+    let out = content.read_to_end_bytes_sized(STREAM_CHUNK_BYTES);
     content.drop();
-    return out as ByteList;
+    return out;
 }
 
 fn decode_to_end(content: &Stream<u8>) -> Result<String, Utf8Error> with Stream {
-    let mut out = String::with_capacity(READ_CHUNK);
+    let mut out = String::with_capacity(STREAM_CHUNK_BYTES);
     let mut pending: List<u8> = [];
     loop {
-        let chunk = content.begin_read(READ_CHUNK, ReadInto::fresh()).settle(content);
+        let chunk = content.begin_read(STREAM_CHUNK_BYTES, ReadInto::fresh()).settle(content);
         pending.extend(&chunk.items);
         let pending_at = out.len();
         let taken = out.push_utf8(&(pending as ByteList)).map_err(|e| e.rebased(pending_at))?;

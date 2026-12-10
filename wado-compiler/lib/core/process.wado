@@ -68,6 +68,7 @@ use types from "core:process/types.wado";
 use { Child as ChildResource, Input, Spawned } from "core:process/types.wado";
 use { Stdin, Stdout, Stderr } from "wasi:cli";
 use { Duration, MonotonicClock } from "wasi:clocks";
+use { STREAM_CHUNK_BYTES } from "core:prelude/async.wado";
 
 pub use { Process } from "core:process/process.wado";
 pub use { Availability, ErrorCode, ExitStatus } from "core:process/types.wado";
@@ -450,8 +451,8 @@ impl Waitable for Pipe;
 fn capture(child: &mut Child, limit: i32) -> Captured with Process {
     let mut captured = Captured { stdout: [], stderr: [], too_large: false };
     let mut set = WaitableSet::<Pipe>::new();
-    set.insert(Pipe::Out(child.stdout.take().unwrap().start_read(CAPTURE_CHUNK)));
-    set.insert(Pipe::Err(child.stderr.take().unwrap().start_read(CAPTURE_CHUNK)));
+    set.insert(Pipe::Out(child.stdout.take().unwrap().start_read(STREAM_CHUNK_BYTES)));
+    set.insert(Pipe::Err(child.stderr.take().unwrap().start_read(STREAM_CHUNK_BYTES)));
     while !set.is_empty() {
         match set.wait().member {
             Out(copy) => {
@@ -462,7 +463,7 @@ fn capture(child: &mut Child, limit: i32) -> Captured with Process {
                     captured.stdout = [];
                     child.kill();
                 } else if chunk.result == CopyResult::Completed {
-                    set.insert(Pipe::Out(end.start_read(CAPTURE_CHUNK)));
+                    set.insert(Pipe::Out(end.start_read(STREAM_CHUNK_BYTES)));
                 }
             },
             Err(copy) => {
@@ -473,7 +474,7 @@ fn capture(child: &mut Child, limit: i32) -> Captured with Process {
                     keep_tail(&mut captured.stderr, limit);
                 }
                 if chunk.result == CopyResult::Completed {
-                    set.insert(Pipe::Err(end.start_read(CAPTURE_CHUNK)));
+                    set.insert(Pipe::Err(end.start_read(STREAM_CHUNK_BYTES)));
                 }
             },
         }
@@ -487,8 +488,6 @@ fn keep_tail(bytes: &mut ByteList, limit: i32) {
         *bytes = bytes.split_off(bytes.len() - limit);
     }
 }
-
-global CAPTURE_CHUNK: i32 = 65536;
 
 /// Why a program did not run, or did not run as asked. Names the program, as
 /// `FsError` names its path.
