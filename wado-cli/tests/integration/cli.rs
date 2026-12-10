@@ -641,7 +641,7 @@ fn test_run_spawn_refuses_a_closure() {
         .assert()
         .failure()
         .stderr(predicate::str::contains(
-            "no worker's entry is this function: an entry is one the program declares",
+            "a worker's entry is a function the program declares",
         ));
 }
 

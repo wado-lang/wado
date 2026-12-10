@@ -89,11 +89,16 @@ a program that sends `SharedBytes` still needs. The `respond` the compiler
 writes calls a typed entry through `core:message`'s `respond_typed`, which decodes the
 request and encodes the `Result`.
 
-A typed entry is found as a `Message` one is, by its type: the types it may
-have are the type arguments of the references to `spawn_typed`, a call or a
-function value. This runs before
-monomorphization, where the types of a call inside a generic function are not
-known yet.
+An entry is found by its type, after monomorphization. `spawn` and
+`spawn_typed` hand their entry to `entry_index<F>`, so each instance of it
+names a type the program starts a worker at, through a generic caller or not,
+and the functions the program takes as values of those types are the entries.
+Before monomorphization the types of a call inside a generic function are not
+known, so a library generic over the entries it starts, such as a pool of
+workers, needs the pass to run after it. The decision to export `respond` does
+not wait: a program exports it where its code names `spawn` or `spawn_typed`,
+reached or not. After monomorphization a generic function's instance is a
+function like any other, so it is an entry too.
 
 ### Shared buffers
 
@@ -255,11 +260,6 @@ module assumes the receiver shares the sender's process.
 
 ## Known gaps
 
-- A generic function is no entry: `spawn` traps on an instance of one, as on a
-  closure.
-- A typed entry whose types only references to `spawn_typed` inside a generic
-  function take is no entry, and starting it traps. A library generic over the
-  types of the entries it starts, such as a pool of workers, cannot start them.
 - A worker is linked every import its program is, with the program's grants,
   whatever its entry declares: the effect system alone keeps the entry to its
   effects.

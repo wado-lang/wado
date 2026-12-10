@@ -642,8 +642,8 @@ import fn wasi/subtask-cancel from "wasi/subtask-cancel";
 
 global mut global:core:prelude/async.wado::SETTLED_COPIES: ref null "core:prelude/list.wado//List<core:prelude/async.wado/CopySettlement>" = ref.null none;
 global mut global:core:prelude/async.wado::DELIVERED: ref null "core:prelude/list.wado//List<core:prelude/async.wado/Resolution>" = ref.null none;
-global global:core:worker::$worker_entry$0: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "worker_entry_held_by_global.wado//$Closure_3" {}, func: ref.func "closure/worker_entry_held_by_global.wado/$closure_wrapper_2" };
 global mut global:worker_entry_held_by_global.wado::RELAY: ref null "canonical//CanonicalClosure_2" = ref.null none;
+global global:core:worker::$worker_entry$0: ref "canonical//CanonicalClosure_2" = struct.new "canonical//CanonicalClosure_2" { env: struct.new "worker_entry_held_by_global.wado//$Closure_3" {}, func: ref.func "closure/worker_entry_held_by_global.wado/$closure_wrapper_2" };
 global mut global:worker_entry_held_by_global.wado::$modules_initialized: bool = 0;
 global global:core:prelude/format.wado::$const_obj_0: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(32, 32), used: 2 };
 global global:worker_entry_held_by_global.wado::$const_obj_1: ref "core:prelude/string.wado//String" = struct.new "core:prelude/string.wado//String" { repr: array.new_fixed<u8>(99, 97, 108, 108, 101, 100, 32, 82, 101, 115, 117, 108, 116, 58, 58, 117, 110, 119, 114, 97, 112, 40, 41, 32, 111, 110, 32, 97, 110, 32, 69, 114, 114, 32, 118, 97, 108, 117, 101), used: 39 };
@@ -2070,7 +2070,7 @@ self.is_empty(): "), used: 46 }, s2: struct.new "core:prelude/string.wado//Strin
 }
 
 fn "core:worker/core:worker/declared_entry_index<fn(core:message/types.wado/Message)->core:message/types.wado/Messagewith(core:message/types.wado/Responder,core:worker/worker.wado/Worker)>$cold0$dae[entry]"() {
-    "core:rt/panic"(array.new_data<u8>("no worker's entry is this function: an entry is one the program declares, neither a closure nor a generic function's instance, and a typed one needs a reference to `spawn_typed` outside a generic function"), 204);
+    "core:rt/panic"(array.new_data<u8>("a worker's entry is a function the program declares, not a closure"), 66);
     unreachable;
 }
 

@@ -734,9 +734,6 @@ pub enum CompilerItem {
     WorkerEntryIndex,
     /// `core:worker::respond`, whose body `synthesis::worker_entries` writes.
     WorkerRespond,
-    /// `core:worker::spawn_typed`, whose references name the types a typed
-    /// entry may have.
-    WorkerSpawnTyped,
     /// `core:message::respond_typed`, which the written `respond` calls.
     MessageRespondTyped,
     /// `core:rt::i64_add128_soft`.
@@ -1070,7 +1067,6 @@ impl CompilerItem {
         Self::AssertFailed,
         Self::WorkerEntryIndex,
         Self::WorkerRespond,
-        Self::WorkerSpawnTyped,
         Self::MessageRespondTyped,
         Self::I64Add128Soft,
         Self::I64Sub128Soft,
@@ -1311,7 +1307,6 @@ impl CompilerItem {
             Self::AssertFailed => "assert_failed",
             Self::WorkerEntryIndex => "worker_entry_index",
             Self::WorkerRespond => "worker_respond",
-            Self::WorkerSpawnTyped => "worker_spawn_typed",
             Self::MessageRespondTyped => "message_respond_typed",
             Self::I64Add128Soft => "i64_add128_soft",
             Self::I64Sub128Soft => "i64_sub128_soft",
@@ -1654,7 +1649,6 @@ impl CompilerItem {
             // Loaded only when a module imports `core:worker`.
             Self::WorkerEntryIndex
             | Self::WorkerRespond
-            | Self::WorkerSpawnTyped
             | Self::MessageRespondTyped => false,
             // Loaded only when the user imports `core:collections`.
             Self::HashMap
@@ -1788,7 +1782,6 @@ impl CompilerItem {
             Self::AssertFailed
             | Self::WorkerEntryIndex
             | Self::WorkerRespond
-            | Self::WorkerSpawnTyped
             | Self::MessageRespondTyped
             | Self::I64Add128Soft
             | Self::I64Sub128Soft
