@@ -26,32 +26,32 @@ impl Step {
     }
 }
 
+/// The one list of the node kinds that are a step, for [`step`] and
+/// [`step_mut`] alike.
+macro_rules! step_of {
+    ($expr:ident $(, $mutability:tt)?) => {
+        match & $($mutability)? $expr.kind {
+            TirExprKind::FieldAccess { expr: base, .. } => Some((Step::Field, base)),
+            TirExprKind::VariantPayload { expr: base, .. } => Some((Step::Payload, base)),
+            TirExprKind::Index { expr: base, .. } => Some((Step::Index, base)),
+            TirExprKind::Cast { expr: base, .. } => Some((Step::Cast, base)),
+            TirExprKind::Unary { op, expr: base } => unary_step(*op).map(|step| (step, base)),
+            _ => None,
+        }
+        .map(|(step, base)| (step, & $($mutability)? **base))
+    };
+}
+
 /// The step `expr` takes and the expression it takes it over, or `None` where
 /// `expr` is a root: a local, a capture, a global, or a value of its own.
 #[must_use]
 pub fn step(expr: &TirExpr) -> Option<(Step, &TirExpr)> {
-    let (step, base) = match &expr.kind {
-        TirExprKind::FieldAccess { expr: base, .. } => (Step::Field, base),
-        TirExprKind::VariantPayload { expr: base, .. } => (Step::Payload, base),
-        TirExprKind::Index { expr: base, .. } => (Step::Index, base),
-        TirExprKind::Cast { expr: base, .. } => (Step::Cast, base),
-        TirExprKind::Unary { op, expr: base } => (unary_step(*op)?, base),
-        _ => return None,
-    };
-    Some((step, base))
+    step_of!(expr)
 }
 
 /// [`step`] over a mutable expression.
 pub fn step_mut(expr: &mut TirExpr) -> Option<(Step, &mut TirExpr)> {
-    let (step, base) = match &mut expr.kind {
-        TirExprKind::FieldAccess { expr: base, .. } => (Step::Field, base),
-        TirExprKind::VariantPayload { expr: base, .. } => (Step::Payload, base),
-        TirExprKind::Index { expr: base, .. } => (Step::Index, base),
-        TirExprKind::Cast { expr: base, .. } => (Step::Cast, base),
-        TirExprKind::Unary { op, expr: base } => (unary_step(*op)?, base),
-        _ => return None,
-    };
-    Some((step, base))
+    step_of!(expr, mut)
 }
 
 fn unary_step(op: TirUnaryOp) -> Option<Step> {
