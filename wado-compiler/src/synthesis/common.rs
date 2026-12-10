@@ -227,7 +227,7 @@ pub fn bare_cast(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
         return expr;
     }
     TirExpr::new(
-        TirExprKind::Cast {
+        TirExprKind::Convert {
             expr: Box::new(expr),
             target_type: to,
         },

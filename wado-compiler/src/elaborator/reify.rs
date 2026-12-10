@@ -2974,7 +2974,7 @@ impl<'a> Reify<'a> {
                                 span,
                             );
                         }
-                        TirExprKind::Cast {
+                        TirExprKind::Convert {
                             expr: cast_inner,
                             target_type,
                         } => {

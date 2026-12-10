@@ -467,7 +467,7 @@ impl TirMutVisitor for Rewriter<'_, '_> {
                 span,
             );
             let reference = TirExpr::new(
-                TirExprKind::Cast {
+                TirExprKind::Convert {
                     expr: Box::new(place),
                     target_type: ref_type,
                 },

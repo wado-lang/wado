@@ -343,7 +343,7 @@ impl<'a> Resolver<'a> {
             TirExprKind::Index { expr: inner, .. } => {
                 self.part(self.project(inner, Selector::Index), expr.type_id)
             }
-            TirExprKind::Cast { expr: inner, .. }
+            TirExprKind::Convert { expr: inner, .. }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                 expr: inner,

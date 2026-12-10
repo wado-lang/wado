@@ -349,7 +349,7 @@ fn key_get_byte_as_i32_expr(
         span,
     );
     TirExpr::new(
-        TirExprKind::Cast {
+        TirExprKind::Convert {
             expr: Box::new(get_byte_call),
             target_type: TypeTable::I32,
         },

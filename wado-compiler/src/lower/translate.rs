@@ -1062,7 +1062,7 @@ impl FunctionTranslator<'_, '_> {
                     // A cast names its operand's storage, and outlives the
                     // inlining of the call that produced the `&`.
                     let cast = TirExpr::new(
-                        TirExprKind::Cast {
+                        TirExprKind::Convert {
                             expr: reference.clone(),
                             target_type: ref_type,
                         },
@@ -2092,7 +2092,7 @@ impl FunctionTranslator<'_, '_> {
         // Only a compound: a bare literal took the caller's path above.
         if !matches!(
             expr.kind,
-            TirExprKind::Binary { .. } | TirExprKind::Unary { .. } | TirExprKind::Cast { .. }
+            TirExprKind::Binary { .. } | TirExprKind::Unary { .. } | TirExprKind::Convert { .. }
         ) || !self.is_constant_arith(expr)
         {
             return None;
@@ -2128,7 +2128,7 @@ impl FunctionTranslator<'_, '_> {
                 matches!(op, TirUnaryOp::Neg | TirUnaryOp::Not | TirUnaryOp::BitNot)
                     && self.is_constant_arith(expr)
             }
-            TirExprKind::Cast { expr, .. } => self.is_constant_arith(expr),
+            TirExprKind::Convert { expr, .. } => self.is_constant_arith(expr),
             _ => false,
         }
     }
@@ -2160,7 +2160,7 @@ impl FunctionTranslator<'_, '_> {
                 let operand = self.constant_arith_in(inner, pool, type_table)?;
                 pool.unary_folded(convert_unary_op(*op), operand, expr.type_id, type_table)
             }
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: inner,
                 target_type,
             } => {
@@ -2513,7 +2513,7 @@ impl FunctionTranslator<'_, '_> {
                     value,
                 }
             }
-            TirExprKind::Cast { expr, target_type } => ExprKind::Cast {
+            TirExprKind::Convert { expr, target_type } => ExprKind::Cast {
                 expr: self.convert_operand(expr),
                 target_type: *target_type,
             },

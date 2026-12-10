@@ -143,7 +143,7 @@ pub(crate) fn create_conversion(
         (WideIntCtor::FromU64.method(item), TypeTable::U64)
     };
     let operand = TirExpr::new(
-        TirExprKind::Cast {
+        TirExprKind::Convert {
             expr: Box::new(operand),
             target_type: via,
         },

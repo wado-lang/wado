@@ -5257,7 +5257,7 @@ impl<'a> TirUnparser<'a> {
                 self.output.push_str(" = ");
                 self.unparse_expr(value);
             }
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: inner,
                 target_type,
             } => {

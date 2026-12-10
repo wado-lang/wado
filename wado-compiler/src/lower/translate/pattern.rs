@@ -2136,7 +2136,7 @@ impl<'a> PatternLowerer<'a> {
                 self.lower_expr(right, type_table);
             }
             TirExprKind::Unary { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
             | TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::TupleSpread { expr: inner }
             | TirExprKind::TupleZip { expr: inner }

@@ -217,7 +217,7 @@ impl<'a> WriteWalker<'a> {
             | TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
             | TirExprKind::Index { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. } => {
+            | TirExprKind::Convert { expr: inner, .. } => {
                 if self.carrying.type_table().is_reference(expr.type_id) {
                     self.carried(inner)
                 } else {

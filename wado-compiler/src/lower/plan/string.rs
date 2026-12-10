@@ -185,7 +185,7 @@ impl StringCollector {
                 self.collect_expr(target);
                 self.collect_expr(value);
             }
-            TirExprKind::Cast { expr: inner, .. } => {
+            TirExprKind::Convert { expr: inner, .. } => {
                 self.collect_expr(inner);
             }
             TirExprKind::FieldAccess { expr: inner, .. }

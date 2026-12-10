@@ -1631,7 +1631,7 @@ impl Monomorphizer {
         let mut value = arg.expr.clone();
         self.substitute_types_in_expr(&mut value, substitution, type_table, local_count, locals);
         Some(TirExpr::new(
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: Box::new(value),
                 target_type: target,
             },
@@ -2324,7 +2324,7 @@ impl Monomorphizer {
                 );
                 self.substitute_types_in_expr(value, substitution, type_table, local_count, locals);
             }
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: inner,
                 target_type,
             } => {

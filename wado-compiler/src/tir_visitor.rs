@@ -376,7 +376,7 @@ pub trait TirMutVisitor {
                 self.visit_expr(left);
                 self.visit_expr(right);
             }
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: inner,
                 target_type,
             } => {
@@ -704,7 +704,7 @@ pub trait TirRefVisitor {
                 self.visit_expr(right);
             }
             TirExprKind::Unary { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
             | TirExprKind::Move { expr: inner }
             | TirExprKind::ListViewOf { value: inner, .. }
             | TirExprKind::Widen { value: inner }
@@ -951,7 +951,7 @@ pub fn opt_walk_expr(visitor: &mut impl TirOptVisitor, expr: &mut TirExpr) -> bo
         | TirExprKind::TypePackExpansion {
             call_expr: inner, ..
         }
-        | TirExprKind::Cast { expr: inner, .. }
+        | TirExprKind::Convert { expr: inner, .. }
         | TirExprKind::Move { expr: inner }
         | TirExprKind::ListViewOf { value: inner, .. }
         | TirExprKind::Widen { value: inner }
@@ -1144,7 +1144,7 @@ pub fn expr_has_break_to(label: &str, expr: &TirExpr) -> bool {
             expr_has_break_to(label, iterable) || expr_has_break_to(label, body)
         }
         TirExprKind::Unary { expr, .. }
-        | TirExprKind::Cast { expr, .. }
+        | TirExprKind::Convert { expr, .. }
         | TirExprKind::Move { expr }
         | TirExprKind::ListViewOf { value: expr, .. }
         | TirExprKind::Widen { value: expr }

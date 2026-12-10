@@ -33,7 +33,7 @@ macro_rules! step_of {
             TirExprKind::FieldAccess { expr: base, .. } => Some((Step::Field, base)),
             TirExprKind::VariantPayload { expr: base, .. } => Some((Step::Payload, base)),
             TirExprKind::Index { expr: base, .. } => Some((Step::Index, base)),
-            TirExprKind::Cast { expr: base, .. } => Some((Step::Cast, base)),
+            TirExprKind::Convert { expr: base, .. } => Some((Step::Cast, base)),
             TirExprKind::Unary { op, expr: base } => unary_step(*op).map(|step| (step, base)),
             TirExprKind::IntLiteral { .. }
             | TirExprKind::FloatLiteral { .. }

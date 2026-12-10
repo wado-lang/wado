@@ -630,7 +630,7 @@ pub fn wrapped_reference(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
         };
         let span = expr.span;
         expr = TirExpr::new(
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: Box::new(expr),
                 target_type: base_type,
             },
@@ -649,7 +649,7 @@ pub fn cell_as_mut_ref(expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
     };
     let span = expr.span;
     TirExpr::new(
-        TirExprKind::Cast {
+        TirExprKind::Convert {
             expr: Box::new(expr),
             target_type: reference,
         },
@@ -1396,7 +1396,7 @@ pub enum TirExprKind {
         target: Box<TirExpr>,
         value: Box<TirExpr>,
     },
-    Cast {
+    Convert {
         expr: Box<TirExpr>,
         target_type: TypeId,
     },
@@ -2770,7 +2770,7 @@ pub fn is_constant_initializer(expr: &TirExpr, type_table: &TypeTable) -> bool {
         | TirExprKind::CharLiteral(_)
         | TirExprKind::Unit
         | TirExprKind::Null => true,
-        TirExprKind::Cast { expr: inner, .. } => is_constant_initializer(inner, type_table),
+        TirExprKind::Convert { expr: inner, .. } => is_constant_initializer(inner, type_table),
         TirExprKind::Unary { op, expr: inner } => {
             matches!(op, TirUnaryOp::Neg) && is_constant_initializer(inner, type_table)
         }

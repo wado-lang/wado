@@ -451,7 +451,7 @@ fn trait_fmt_call(
     } else {
         // A cast to the base is a no-op on the transparent GC representation.
         let cast = TirExpr::new(
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: Box::new(val),
                 target_type: target,
             },

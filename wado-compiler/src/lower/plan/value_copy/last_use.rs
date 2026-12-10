@@ -1837,7 +1837,7 @@ impl<'a> Analyzer<'a> {
             }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,
@@ -1897,7 +1897,7 @@ impl<'a> Analyzer<'a> {
             }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
             | TirExprKind::Unary { expr: inner, .. } => self.ref_read(inner, live, record),
             TirExprKind::Index { expr: inner, index } => {
                 self.walk_expr(index, live, record);
@@ -3675,14 +3675,14 @@ impl<'a> Analyzer<'a> {
             }
             // A newtype cast hands over the storage it wraps, so a local under
             // one is taken as the bare local would be.
-            TirExprKind::Cast { .. } if local_read(expr).is_some() => {
+            TirExprKind::Convert { .. } if local_read(expr).is_some() => {
                 self.walk_expr(strip_casts(expr), live, record);
             }
             // A projection hands on a piece of its root, so the root is read but
             // not taken. A deref is the same step, naming the referent.
             TirExprKind::FieldAccess { .. } => self.walk_place_base(expr, live, record),
             TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,
@@ -3942,7 +3942,7 @@ fn as_materialize(expr: &TirExpr) -> Option<(u32, Option<u32>)> {
 /// Peel representation-preserving casts off a materialization: a newtype hands
 /// over the storage it wraps (WEP 2026-01-29), as freshness already reads it.
 pub fn strip_casts(mut expr: &TirExpr) -> &TirExpr {
-    while let TirExprKind::Cast { expr: inner, .. } = &expr.kind {
+    while let TirExprKind::Convert { expr: inner, .. } = &expr.kind {
         expr = inner;
     }
     expr
@@ -3977,7 +3977,7 @@ pub(super) fn collect_child_exprs<'e>(expr: &'e TirExpr, out: &mut Vec<&'e TirEx
             out.push(right);
         }
         K::Unary { expr: inner, .. }
-        | K::Cast { expr: inner, .. }
+        | K::Convert { expr: inner, .. }
         | K::FieldAccess { expr: inner, .. }
         | K::VariantTag { expr: inner, .. }
         | K::VariantTest { expr: inner, .. }

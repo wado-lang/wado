@@ -2007,7 +2007,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 expr,
             } => self.place(expr),
             // A newtype is erased by now, so this cast changes no type.
-            TirExprKind::Cast { expr, .. } => self.lent_place(expr),
+            TirExprKind::Convert { expr, .. } => self.lent_place(expr),
             _ if matches!(self.tr.tt.get(arg.type_id), ResolvedType::MutRef(_)) => self.place(arg),
             _ => None,
         }
@@ -2264,7 +2264,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                     }
                 }
             }
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: inner,
                 target_type,
             } => self.cast(inner, *target_type)?,

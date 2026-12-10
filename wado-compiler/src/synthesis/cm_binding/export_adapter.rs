@@ -335,7 +335,7 @@ fn lower_to_flat_inner(
 
             // Discriminant: VariantTest(Some) → 1 = Some, 0 = None
             let disc_expr = TirExpr::new(
-                TirExprKind::Cast {
+                TirExprKind::Convert {
                     expr: Box::new(variant_test(
                         local_ref(opt_local, "$opt_val", type_id),
                         names.some_index,

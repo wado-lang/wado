@@ -333,7 +333,7 @@ fn tir_expr_always_exits(tt: &TypeTable, expr: &TirExpr) -> bool {
     match &expr.kind {
         TirExprKind::GlobalVarSet { value: inner, .. }
         | TirExprKind::Unary { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. }
+        | TirExprKind::Convert { expr: inner, .. }
         | TirExprKind::Move { expr: inner }
         | TirExprKind::ListViewOf { value: inner, .. }
         | TirExprKind::Widen { value: inner }
