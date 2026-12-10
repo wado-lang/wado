@@ -30,7 +30,7 @@ int await = 1;
     assert result.diagnostics.is_empty(), `${result.diagnostics.len()}`;
 }
 
-test "a `=>` function expression is an operand of any operator" {
+test "a function expression is an operand of any operator" {
     for let operand of [
         "a ?? () => print('default')", "a ?? (m) => '[$m]'", "a ?? () async => 1", "a || () => true", "a + () => 1",
         "-() => 1", "!() => true", "await () => 1", "c ? 1 : () => 2", "a ?? () async { await g(); }",
@@ -77,8 +77,10 @@ test "a function expression is not a field initializer's operand" {
 
 test "a function expression is an operand inside a field initializer's brackets" {
     for let initializer of [
-        "f = [() => 1];", "f = <Object?>{() => 1};", "f = (0, () => 1);", "f = (g ?? () => 1);", "f = h(() => 1);", "f = g[() => 1];",
-        "f = '${() => 1}';", "f = switch (c) { _ => () => 1 };",
+        "f = (g ?? () => 1);", "f = [() => 1];", "f = <Object?>{() => 1};", "f = (() => 1,);", "f = (a: () => 1);",
+        "f = (0, () => 1);", "f = h(() => 1);", "f = switch (() => 1) { _ => 0 };", "f = switch (c) { _ => () => 1 };",
+        "f = g[() => 1];", "f = g?[() => 1];", "f = g..[() => 1];", "f = '${() => 1}';", #"f = "${() => 1}";"#,
+        "f = '''${() => 1}''';", #"f = """${() => 1}""";"#,
     ] as List<String> {
         assert function_expression_text(constructor(initializer)) == Some("() => 1"), initializer;
     }
