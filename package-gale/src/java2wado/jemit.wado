@@ -23,7 +23,8 @@ use {
     RULE_START_TOK_LOCAL,
     LR_ACC_LOCAL,
 } from "../action_translate.wado";
-use { to_snake_case, escape_ident, token_kind_path, LEXER_VIEW_HERE } from "../ident.wado";
+use { to_snake_case, escape_ident, mode_kind_path, token_kind_path, LEXER_VIEW_HERE } from "../ident.wado";
+use { find_attr_refs } from "../attr_scan.wado";
 use { AltBinding } from "../gir/gir.wado";
 use { wado } from "wado-lang:wadopoet";
 use { JExpr, JMember, JCall, JStmt, JLocal, JAssign, JBinary } from "./jparser.wado";
@@ -69,9 +70,9 @@ internal struct JEnv {
     /// Whether the recognizer handle here is a shared reference. True only in a
     /// lexer predicate; every other body may write.
     pub read_only: bool = false,
-    /// Whether the grammar declares a lexer mode, which is what gives `$mode` a
-    /// latch to write.
-    pub uses_modes: bool = false,
+    /// The lexer's modes, by mode number; empty unless the grammar declares a
+    /// mode, which is what gives `$mode` a latch to write.
+    pub mode_names: List<String> = [],
     /// True inside a `@members` method body. A member is a method on the
     /// recognizer struct, so it reaches the fields and the sibling methods but
     /// stands outside any one match: the cursor locals and the rule's start
@@ -479,6 +480,15 @@ fn emit_stmt(
                     emit_expr(rule, rules, &a.value, vals_in_scope, bindings, env)?;
                 },
             };
+            let target_kind = if let Attr(text) = &a.target {
+                attr_kind_type(text, env);
+            } else {
+                null;
+            };
+            let value = match target_kind {
+                Some(ty) => `(${value}) as ${ty}`,
+                null => value,
+            };
             let store = `${target} ${a.op} ${value};`;
             match stored {
                 Some([name, v]) && env.nullable_locals.contains(&name) => {
@@ -517,7 +527,7 @@ fn emit_stmt(
 }
 
 fn lexer_attr_env(env: &JEnv) -> LexerAttrEnv {
-    return LexerAttrEnv { in_action: !env.read_only, uses_modes: env.uses_modes };
+    return LexerAttrEnv { in_action: !env.read_only, uses_modes: !env.mode_names.is_empty() };
 }
 
 /// An assignment's left-hand side. A `$`-attribute there is a write, and
@@ -594,9 +604,43 @@ fn emit_print(
     return Result::Ok(`${env.this_bind}.emit(${tmpl})`);
 }
 
-/// A token type as Java holds one: an `int`.
-fn java_token_type<S: AsStrSlice>(name: S) -> String {
-    return `(${token_kind_path(name)} as i32)`;
+/// A grammar constant as Java holds one: an `int`. In a lexer, a mode's name
+/// names the mode, as the Java lexer class declares both; any other names a
+/// token type.
+fn java_kind_constant<S: AsStrSlice>(env: &JEnv, name: S) -> String {
+    let path = if env.mode_names.contains_str(name) { mode_kind_path(name) } else { token_kind_path(name) };
+    return `(${path} as i32)`;
+}
+
+/// The kind type a `$`-attribute holds, where Java holds an `int`: a token's
+/// type, and in a lexer the mode.
+fn attr_kind_type<S: AsStrSlice>(text: S, env: &JEnv) -> Option<String> {
+    let refs = find_attr_refs(text);
+    if refs.len() != 1 {
+        return null;
+    }
+    let r = &refs[0];
+    return match &r.member {
+        Some(m) => if m == "type" { Some("TokenKind") } else { null },
+        null => if !env.lexer {
+            null;
+        } else if r.name == "type" {
+            Some("TokenKind");
+        } else if r.name == "mode" {
+            Some("LexerMode");
+        } else {
+            null;
+        },
+    };
+}
+
+/// The kind type a lexer command's argument is, where Java passes an `int`.
+fn command_kind_type<S: AsStrSlice>(cmd: S) -> Option<String> {
+    return match cmd.as_str_slice() {
+        "set_type" => Some("TokenKind"),
+        "push_mode" | "set_mode" => Some("LexerMode"),
+        _ => null,
+    };
 }
 
 /// Java primitive / `String` type text to its Wado type, or `None` if outside
@@ -660,10 +704,13 @@ internal fn emit_expr(
                 Result::Err(
                     `java2wado: @members: '${*text}' is an attribute of a match, which a member method stands outside of`,
                 );
-            } else if env.lexer {
-                resolve_lexer_attr_ref(text, &lexer_attr_env(env));
             } else {
-                resolve_attr_ref(rule, rules, text, vals_in_scope, bindings, &env.this_bind);
+                let read = if env.lexer {
+                    resolve_lexer_attr_ref(text, &lexer_attr_env(env))?;
+                } else {
+                    resolve_attr_ref(rule, rules, text, vals_in_scope, bindings, &env.this_bind)?;
+                };
+                Result::Ok(if attr_kind_type(text, env) matches { Some(_) } { `(${read} as i32)` } else { read });
             }
         },
         Name(n) => {
@@ -740,7 +787,7 @@ fn emit_member(
     }
     if let Name(qualifier) = &m.recv && is_upper_ident(&m.name) {
         if is_grammar_class(env, qualifier) {
-            return Result::Ok(java_token_type(&m.name));
+            return Result::Ok(java_kind_constant(env, &m.name));
         }
         return Result::Err(`java2wado: unknown constant '${*qualifier}.${m.name}'`);
     }
@@ -821,7 +868,10 @@ fn emit_recognizer_call<S: AsStrSlice, S1: AsStrSlice>(env: &JEnv, name: S, args
                 `java2wado: '${name}()' is a lexer command, which a lexer predicate — evaluated for losing candidates too — must not issue`,
             );
         }
-        let args = if cmd == "set_type" { `(${args_w}) as TokenKind` } else { args_w.to_string() };
+        let args = match command_kind_type(&cmd) {
+            Some(ty) => `(${args_w}) as ${ty}`,
+            null => args_w.to_string(),
+        };
         return api_expr(env, ApiCall::LexerCommand, `${env.this_bind}.${cmd}(${args})`);
     }
     check_member_call_reachable(env, name)?;
@@ -1180,12 +1230,12 @@ fn name_expr<S: AsStrSlice>(
         _::Local => Result::Ok(escape_ident(name)),
         _::RuleArg => resolve_attr_ref(rule, rules, `$${name}`, vals_in_scope, bindings, &env.this_bind),
         _::Field => this_field_expr(env, name),
-        _::Unknown => if env.lexer {
+        _::Unknown => if env.mode_names.contains_str(name) || is_upper_ident(name) {
+            // The recognizer class's own constant, reached unqualified.
+            Result::Ok(java_kind_constant(env, name));
+        } else if env.lexer {
             builtin::cold_path();
             Result::Err(`java2wado: unsupported lexer name '${name}': not a @members field`);
-        } else if is_upper_ident(name) {
-            // The parser class's own token-type constant, reached unqualified.
-            Result::Ok(java_token_type(name));
         } else {
             Result::Ok(name.to_string());
         },

@@ -236,8 +236,8 @@ internal fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>)
 /// A token kind as generated code names it, a constant of `TokenKind`:
 /// `TokenKind::NUMBER`. Every reference comes through here, and the
 /// declaration through `token_kind_member`, which is what keeps them one name.
-internal fn token_kind_path<S: AsStrSlice>(member: S) -> String {
-    return `${TOKEN_KIND_QUALIFIER}${member}`;
+internal fn token_kind_path<S: AsStrSlice>(name: S) -> String {
+    return `${TOKEN_KIND_QUALIFIER}${escape_case(name)}`;
 }
 
 /// The constant `path` names, as `impl TokenKind` declares it.
@@ -250,10 +250,31 @@ global TOKEN_KIND_QUALIFIER: String = "TokenKind::";
 /// The kind `-> type(target)` emits. A number `N` names `TokenKind::_N`: no
 /// lexer rule's name starts with `_`, so the constant shares a name with none.
 internal fn type_target_path(target: &String) -> String {
-    if target.chars().all(|c| c.is_ascii_digit()) {
-        return token_kind_path(`_${target}`);
+    if let Some(n) = numeric_type_target(target) {
+        return token_kind_path(`_${n}`);
     }
     return token_kind_path(target);
+}
+
+/// The type id a numeric `-> type(N)` assigns, as ANTLR4 reads it (`05` is 5).
+internal fn numeric_type_target(target: &String) -> Option<i32> {
+    if !target.chars().all(|c| c.is_ascii_digit()) {
+        return null;
+    }
+    let Ok(n) = i32::from_str(target) else {
+        return null;
+    };
+    return Some(n);
+}
+
+/// A lexer mode's constant as `impl LexerMode` declares it.
+internal fn mode_kind_member<S: AsStrSlice>(name: S) -> String {
+    return escape_case(name);
+}
+
+/// A lexer mode as generated code names it: `LexerMode::INNER`.
+internal fn mode_kind_path<S: AsStrSlice>(name: S) -> String {
+    return `LexerMode::${mode_kind_member(name)}`;
 }
 
 /// A literal's base `TokenKind::LIT_*` path. A symbol's word can spell a letter

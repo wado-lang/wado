@@ -26,8 +26,8 @@ use { body_names_word } from "./super_calls.wado";
 internal fn stage_lexer_bodies(grammar: &mut Grammar, lang: &ActionLanguage, members: &MemberNames) -> List<String> {
     let mut errors: List<String> = [];
     // The default mode is always index 0, so a second entry is the first `mode`.
-    let uses_modes = grammar.mode_names.len() > 1;
-    let env = lexer_env(&grammar.name, members, uses_modes);
+    let mode_names: List<String> = if grammar.mode_names.len() > 1 { grammar.mode_names } else { [] };
+    let env = lexer_env(&grammar.name, members, mode_names);
     for let rule of &mut grammar.lexer_rules {
         for let alt of &mut rule.body {
             stage_lexer_alt(alt, lang, &env, &mut errors);
@@ -49,7 +49,7 @@ fn stage_lexer_body(a: &AltAction, lang: &ActionLanguage, env: &JEnv) -> Result<
         _::Wado => {
             let text = translate_lexer_body(
                 &a.source.text,
-                &LexerAttrEnv { in_action: !is_pred, uses_modes: env.uses_modes },
+                &LexerAttrEnv { in_action: !is_pred, uses_modes: !env.mode_names.is_empty() },
             )?;
             Result::Ok(if body_names_word(&text, &LEXER_VIEW_LOCAL) { bind_lexer_view(&text) } else { text });
         },
@@ -104,13 +104,13 @@ fn stage_lexer_elem(elem: &LexerElement, lang: &ActionLanguage, env: &JEnv, erro
     };
 }
 
-fn lexer_env<S: AsStrSlice>(grammar_name: S, members: &MemberNames, uses_modes: bool) -> JEnv {
+fn lexer_env<S: AsStrSlice>(grammar_name: S, members: &MemberNames, mode_names: List<String>) -> JEnv {
     return JEnv {
         this_bind: LEXER_HANDLE,
         grammar: grammar_name.to_string(),
         members: *members,
         lexer: true,
-        uses_modes,
+        mode_names,
     };
 }
 

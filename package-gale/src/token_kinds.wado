@@ -22,7 +22,7 @@ use {
     lexer_alias_text,
 } from "./ir.wado";
 use { LexerTokenTable, LexerTokenKind } from "./gir/lexer_gir.wado";
-use { literal_const_name, token_kind_path } from "./ident.wado";
+use { literal_const_name, numeric_type_target, token_kind_path } from "./ident.wado";
 use { push_unique } from "./list_util.wado";
 use { wado } from "wado-lang:wadopoet";
 use { HashMap } from "core:collections";
@@ -207,7 +207,10 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
     // is the regular `TokenKind::<name>` path.
     let mut numeric_types: List<i32> = [];
     for let rule of lexer_rules {
-        if !rule.is_fragment && let Some(target) = &rule.type_override && let Ok(n) = i32::from_str(target) && n >= 1 {
+        if !rule.is_fragment
+            && let Some(target) = &rule.type_override
+            && let Some(n) = numeric_type_target(target)
+            && n >= 1 {
             push_unique(&mut numeric_types, n);
         }
     }

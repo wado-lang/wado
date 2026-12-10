@@ -20,7 +20,7 @@ use {
 use { char_pat, src_byte, byte_lit, literal_char_mismatches } from "./lexer_char_emit.wado";
 use { gen_lexer_match_fns, gen_lexer_apply_fns, gen_lexer_leaf, apply_fn_name } from "./lexer_matcher_gen.wado";
 use { constant_patterns, mutator, open_chain_arm, reader } from "./gen_util.wado";
-use { token_kind_member, token_kind_path, type_target_path } from "../ident.wado";
+use { mode_kind_member, token_kind_member, token_kind_path, type_target_path } from "../ident.wado";
 use { dedup_append_arr } from "../list_util.wado";
 use { SuperOp, gen_super_interface, super_emit_hook_expr } from "../superclass_emit.wado";
 use { MemberDecls } from "../java2wado/jmembers.wado";
@@ -268,7 +268,7 @@ fn gen_mode_constants(w: &mut CodeWriter, mode_names: &List<String>) {
     w.blank();
     ImplSpec::new("LexerMode").emit(w, |w| {
         for let mut i = 0; i < mode_names.len(); i += 1 {
-            w.line(`pub const ${mode_names[i]}: LexerMode = ${i};`);
+            w.line(`pub const ${mode_kind_member(&mode_names[i])}: LexerMode = ${i};`);
         }
     });
     w.blank();

@@ -8399,3 +8399,63 @@ f(a)) y => error
     assert parses(g4, "s", inputs) == want;
     assert parses(g4, "s", inputs, &GenerateOptions { prediction: PredictionMode::Verify }) == want;
 }
+
+// A Java action holds a token type as an `int`, so every token kind the
+// runtime hands it, and every one it hands back, crosses that boundary.
+
+test "a Java parser predicate compares a token's type with a token constant" {
+    let g4 = "grammar J;
+options { language = Java; }
+s : t=ID { $t.type == ID }? EOF ;
+ID : [a-z]+ ;
+";
+    assert parses(g4, "s", ["a"]) == "a => (s a)\n";
+}
+
+test "a Java lexer action reads and assigns the token type" {
+    let g4 = "lexer grammar J;
+options { language = Java; }
+A : 'a' { if ($type == A) { $type = B; } } ;
+B : 'b' ;
+";
+    assert lexes(g4, ["ab"]) == "ab => B:a B:b\n";
+}
+
+test "a Java lexer action names a mode, qualified or not" {
+    let g4 = "lexer grammar J;
+options { language = Java; }
+LT : '<' { pushMode(INNER); } ;
+W : [a-z]+ ;
+mode INNER;
+GT : '>' { popMode(); } ;
+N : [0-9]+ { mode(J.INNER); } ;
+";
+    assert lexes(g4, ["a<1>b"]) == "a<1>b => W:a LT:< N:1 GT:> W:b\n";
+}
+
+// ANTLR4 reads `type(05)` as type 5, so the constant the reference names is the
+// one the table declares.
+
+test "a numeric type target is read as a number" {
+    let g4 = "grammar N;
+s : .* EOF ;
+A : 'a' -> type(05) ;
+";
+    assert printed(g4, "println(`${tokenize(\"a\").kind_at(0) as i32}`);") == "4\n";
+}
+
+// A mode's or a token's name is the grammar's, and an ANTLR identifier may be a
+// Wado keyword.
+
+test "a mode or token named after a Wado keyword names a constant" {
+    let g4 = "lexer grammar K;
+options { language = Wado; }
+LT : '<' { lx.push_mode(LexerMode::match_) } ;
+Self : 'S' { lx.set_type(TokenKind::Self_) } ;
+W : [a-z]+ ;
+mode match;
+GT : '>' { lx.pop_mode() } ;
+N : [0-9]+ ;
+";
+    assert lexes(g4, ["a<1>b"]) == "a<1>b => W:a LT:< N:1 GT:> W:b\n";
+}
