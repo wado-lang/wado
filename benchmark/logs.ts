@@ -29,8 +29,8 @@ export function parse(text: string, run: number): Row[] {
   let task = "";
   let impl = "";
   for (const raw of text.split("\n")) {
-    // A task run under another, as `all` runs `microgpt`, carries
-    // the outer tasks' `[name] ` in front of its own lines.
+    // A task run under another, as `all` runs `microgpt`, carries the outer
+    // tasks' `[name] ` in front of its own lines.
     const line = raw.replace(/^(\[[\w-]+\] (?!\$))+/, "");
     const taskMarker = line.match(/^\[([\w-]+)\] \$/);
     if (taskMarker) {
