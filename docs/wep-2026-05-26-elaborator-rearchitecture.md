@@ -1222,6 +1222,18 @@ second step moves them onto the steps too.
 A walk that passed through any unary passed through a negation too, which no
 place takes. Those walks stop at a negation now.
 
+Where two walks asked one question, their steps differed by accident, and one
+query now answers both:
+
+- `root` is the storage a place reads out of, past every step. The bind-ahead
+  in reify and `mut_ref_writeback::place_root` stopped at a cast and a payload,
+  so a `&mut` through a newtype cast missed a sibling argument reaching the
+  same storage (`detached_variant_ref_through_cast_shared_with_sibling`).
+- `field_root` is the slot a move out of a field chain empties a part of.
+
+`lean::place_path` alone reads past a `Move`; every other walk stops at one.
+Whether a `Move` is a step is settled with the layers, in the third step below.
+
 The walks differ in which roots and steps they accept, not in what a step is.
 Each difference is the question its caller asks, so each stays a query of its
 own over one decomposition. One function takes a place apart into its root and

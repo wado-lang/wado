@@ -22,7 +22,7 @@ use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction,
     TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
-use crate::tir_place::{Step, base_through, local_index, root, root_local, step};
+use crate::tir_place::{Step, base_through, field_root, local_index, root, root_local, step};
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result, mentioned_locals};
 use crate::type_table::TypeTable;
 use std::rc::Rc;
@@ -3858,10 +3858,11 @@ fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet
     scan.found
 }
 
-/// The root of a pure struct-field projection chain. `None` where the place
-/// goes through a deref, index, cast, or variant payload, which may alias more.
+/// The local a pure struct-field projection chain is rooted at. `None` where
+/// the place goes through a deref, index, cast, or variant payload, which may
+/// alias more.
 fn clean_root(expr: &TirExpr) -> Option<u32> {
-    local_index(base_through(expr, |step| step == Step::Field))
+    local_index(field_root(expr))
 }
 
 /// `(root, field, root's type)` where an assignment's place is a field of a

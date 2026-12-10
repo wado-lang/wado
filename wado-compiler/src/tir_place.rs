@@ -171,20 +171,17 @@ pub fn root_local(expr: &TirExpr) -> Option<u32> {
     local_index(root(expr))
 }
 
-/// The expression `place` reads its storage out of: its variable, or the value
-/// a call produced.
+/// What `expr` is rooted at past its fields alone: the slot a move out of the
+/// field chain empties a part of. A deref, a subscript, a cast or a payload
+/// leaves the chain where it is taken.
 #[must_use]
-pub fn storage_base(place: &TirExpr) -> &TirExpr {
-    base_through(place, reads_storage_through)
+pub fn field_root(expr: &TirExpr) -> &TirExpr {
+    base_through(expr, |step| step == Step::Field)
 }
 
-/// [`storage_base`] over a mutable expression.
-pub fn storage_base_mut(place: &mut TirExpr) -> &mut TirExpr {
-    base_through_mut(place, reads_storage_through)
-}
-
-fn reads_storage_through(step: Step) -> bool {
-    matches!(step, Step::Field | Step::Index | Step::Deref)
+/// [`root`] over a mutable expression.
+pub fn root_mut(expr: &mut TirExpr) -> &mut TirExpr {
+    base_through_mut(expr, |_| true)
 }
 
 /// [`base_through`] over a mutable expression.

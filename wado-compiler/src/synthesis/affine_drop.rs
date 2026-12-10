@@ -35,7 +35,7 @@ use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId,
 };
-use crate::tir_place::{Step, base_through, step_mut};
+use crate::tir_place::{Step, field_root, step_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::{TypeMemo, TypeTable};
@@ -2146,7 +2146,7 @@ fn elab_closure(
 /// Whether `expr` names a place a move can empty: a local owning an affine
 /// value, or a field of one. A field read through a reference owns nothing.
 fn is_place(expr: &TirExpr, cx: &Cx) -> bool {
-    let root = base_through(expr, |step| step == Step::Field);
+    let root = field_root(expr);
     matches!(root.kind, TirExprKind::Local { .. }) && cx.carries_affine(root.type_id)
 }
 

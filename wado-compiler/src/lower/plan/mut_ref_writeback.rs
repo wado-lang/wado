@@ -19,7 +19,7 @@ use crate::tir::{
     LetStorage, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLocal, TirPattern,
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
-use crate::tir_place::storage_base;
+use crate::tir_place::root;
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -1063,7 +1063,7 @@ fn disjoint(a: &TirExpr, b: &TirExpr) -> bool {
 /// The slot `expr` reads storage out of, where it names storage this body can
 /// spell again rather than a value a call produced.
 fn place_root(expr: &TirExpr) -> Option<Root> {
-    match storage_base(expr).kind {
+    match root(expr).kind {
         TirExprKind::Local { index, .. } => Some(Root::Local(index)),
         TirExprKind::Capture { index, .. } => Some(Root::Capture(index)),
         _ => None,
