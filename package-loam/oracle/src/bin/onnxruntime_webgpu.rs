@@ -61,12 +61,16 @@ fn main() {
     for _ in 0..ITERATIONS {
         generated = continued();
     }
-    let elapsed = started.elapsed().as_secs_f64() * 1000.0;
-    #[allow(clippy::cast_precision_loss)]
-    let rate = (STEPS * ITERATIONS) as f64 / (elapsed / 1000.0);
-    #[allow(clippy::cast_precision_loss)]
-    let per_iteration = elapsed / ITERATIONS as f64;
-    println!("generate: {rate:.2} tokens/s   ({per_iteration:.3} ms/iter, {ITERATIONS} iter)");
+    let elapsed_ns = started.elapsed().as_nanos();
+    // An export is one of the quantized ones, which share a table.
+    let benchmark = match export {
+        Some(_) => format!("{name}-quantized"),
+        None => name,
+    };
+    println!(
+        "{{\"benchmark\":\"{benchmark}\",\"phase\":\"generate\",\"iterations\":{ITERATIONS},\
+         \"elapsed_ns\":{elapsed_ns},\"work_per_iter\":{STEPS},\"unit\":\"tokens\"}}"
+    );
     let words: Vec<String> = generated.iter().map(ToString::to_string).collect();
     println!("generated = [{}]", words.join(", "));
 }

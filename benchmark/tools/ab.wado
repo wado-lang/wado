@@ -1,0 +1,102 @@
+//! Compares two arms, each two or more runs: per row, each arm's best ms/iter,
+//! the delta, and a verdict.
+//!
+//! The verdict is range overlap, not the delta: a row whose two arms'
+//! [min, max] overlap is noise however far apart their bests land, and one
+//! whose ranges are disjoint is real however small the gap. Reading the deltas
+//! alone turns a 6% swing on a 5 ms benchmark into a regression that is not
+//! there.
+//!
+//! The reference rows (C, Rust, JavaScript) run the same binary in both arms,
+//! so they are the control: a `SLOWER` or `FASTER` among them means the host
+//! was not idle, and the Wado rows cannot be read either.
+//!
+//! ```sh
+//! wado run tools/ab.wado -- --base b1.jsonl b2.jsonl --head h1.jsonl h2.jsonl
+//! ```
+
+use { args, eprintln, println, Environment, Stderr, Stdout } from "core:cli";
+use { HashMap, HashSet } from "core:collections";
+use { Preopens } from "core:fs";
+use { Comparison, group, percent, Series } from "./results.wado";
+
+struct Verdict {
+    label: String,
+    base: Series,
+    head: Series,
+    c: Comparison,
+}
+
+fn split_args(argv: List<String>) -> [List<String>, List<String>] {
+    let mut base: List<String> = [];
+    let mut head: List<String> = [];
+    let mut into = "";
+    for let a of argv {
+        if a == "--base" || a == "--head" {
+            into = a;
+        } else if into == "--base" {
+            base.push(a);
+        } else if into == "--head" {
+            head.push(a);
+        } else {
+            panic(`unexpected argument before --base/--head: ${a}`);
+        }
+    }
+    return [base, head];
+}
+
+export fn run() with (Stdout, Stderr, Environment, Preopens) {
+    let [base, head] = split_args(args());
+    // One run per arm leaves each range a point, and two points never overlap:
+    // every row would read as real.
+    assert base.len() >= 2 && head.len() >= 2, "usage: ab.wado --base <results.jsonl>... --head <results.jsonl>... (2+ runs per arm)";
+
+    let base_rows = group(&base);
+    let mut base_at = HashMap::<String, i32>::new();
+    for let [i, s] of base_rows.into_iter().enumerate() {
+        base_at[s.first().label()] = i;
+    }
+    let mut head_labels = HashSet::<String>::new();
+    let mut out: List<Verdict> = [];
+    for let h of group(&head) {
+        let label = h.first().label();
+        head_labels.insert(label);
+        let Some(at) = base_at.get(label) else {
+            eprintln(`# warning: only in head: ${label}`);
+            continue;
+        };
+        let b = base_rows[at];
+        let c = Comparison::of(&b, &h);
+        out.push(Verdict { label, base: b, head: h, c });
+    }
+    for let b of &base_rows {
+        let label = b.first().label();
+        if !head_labels.contains(label) {
+            eprintln(`# warning: only in base: ${label}`);
+        }
+    }
+
+    // Regressions first: what a tuning run has to explain before it lands.
+    out.sort_by(|x, y| {
+        if x.c.real != y.c.real {
+            return if x.c.real { Ordering::Less } else { Ordering::Greater };
+        }
+        return x.c.delta.cmp(&y.c.delta);
+    });
+    for let v of &out {
+        let verdict = if !v.c.sampled {
+            "1-run";
+        } else if !v.c.real {
+            "noise";
+        } else if v.c.delta > 0.0 {
+            "FASTER";
+        } else {
+            "SLOWER";
+        };
+        let b = &v.base;
+        let h = &v.head;
+        let times = `${b.min_ms():.3} -> ${h.min_ms():.3} ms`;
+        let ranges = `[${b.min_ms():.3}-${b.max_ms():.3}] [${h.min_ms():.3}-${h.max_ms():.3}]`;
+        println(`${percent(v.c.delta):>7}  ${verdict:<6}  ${times:>24}  ${ranges:>31}  ${v.label}`);
+    }
+}

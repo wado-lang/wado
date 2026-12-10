@@ -1044,7 +1044,7 @@ run = "./tools/exclusive.sh test-fuel node benchmark/fuel.ts check"
 # rebuilds rather than quietly comparing against a stale compiler. Prints the
 # binary's path, which is what `WADO_BIN` takes.
 [tasks.benchmark-baseline]
-description = "Build (once) the origin/main compiler that `benchmark/ab.ts` compares against, or WADO_BASELINE_REV's, in WADO_BASELINE_PROFILE (dev or release)"
+description = "Build (once) the origin/main compiler that `benchmark/tools/ab.wado` compares against, or WADO_BASELINE_REV's, in WADO_BASELINE_PROFILE (dev or release)"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
@@ -1126,6 +1126,10 @@ else
 fi
 echo "$fork"
 """
+
+[tasks.benchmark-update-readme]
+description = "Rewrite benchmark/README.md's tables from the best of the results files given, relative to benchmark/"
+run = "mise run -C benchmark update-readme"
 
 [tasks.benchmark-microgpt]
 description = "Run microgpt benchmark"

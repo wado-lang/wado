@@ -424,10 +424,13 @@ cp "$(mise run benchmark-baseline)" scratchpad/wado-main   # slow the first time
 
 ```sh
 # alternate, so neither arm always goes second
-WADO_BIN="$PWD/scratchpad/wado-main" mise run benchmark-all > scratchpad/b1.log 2>&1
-WADO_BIN="$PWD/scratchpad/wado-head" mise run benchmark-all > scratchpad/h1.log 2>&1  # …and so on, 3 each
-mise exec -- node benchmark/ab.ts --base scratchpad/b{1,2,3}.log --head scratchpad/h{1,2,3}.log
+BENCH_OUT=results/b1.jsonl WADO_BIN="$PWD/scratchpad/wado-main" mise run benchmark-all > scratchpad/b1.log 2>&1
+BENCH_OUT=results/h1.jsonl WADO_BIN="$PWD/scratchpad/wado-head" mise run benchmark-all > scratchpad/h1.log 2>&1  # …and so on, 3 each
+cd benchmark && wado run tools/ab.wado -- --base results/b{1,2,3}.jsonl --head results/h{1,2,3}.jsonl
 ```
+
+`BENCH_OUT` names the file a run records to, relative to `benchmark/`; unset,
+each run takes one of its own under `benchmark/results/`.
 
 **Time the Wado rows alone, with `mise run all-wado`.** The reference arms (C,
 Rust, JavaScript, the Java ones) run the same binary whatever the compiler does,
@@ -447,7 +450,9 @@ mise run all-wado                                # every Wado row
 mise run all-wado json_catalog sieve             # those, by name
 ```
 
-Its log feeds `ab.ts` and `pick.ts` like any other, one row per benchmark file.
+Its records feed `ab.wado` and `pick.wado` like any other run's, under the
+names `all` gives the profiled rows, so either task's run compares with the
+other's.
 
 **Hash the wasm before you time anything.** Compile every benchmark under both
 compilers and compare. A row whose bytes are identical cannot have moved, so
@@ -503,7 +508,7 @@ deserialize by 1.5%. Time both arms again with
 `WADO_RUN_FLAGS="--function-alignment 64"`: a gap that closes was placement, and
 the arms with it pinned are the ones to read.
 
-`ab.ts` decides each row by whether the arms' `[min, max]` overlap, not by the
+`ab.wado` decides each row by whether the arms' `[min, max]` overlap, not by the
 delta: on a 5 ms benchmark a 6% gap between bests sits inside one arm's own
 spread. **Read the reference rows first** — C, Rust and JavaScript run the same
 binary in both arms, so a `SLOWER` among them is the host drifting and no Wado
@@ -536,7 +541,7 @@ refuses to run over uncommitted edits under `lib/` or to the profiles. Toggling
 reading.
 
 Iterate on the build without a profile: time `wado run -O2 -f no-pgo` on each
-arm back to back, or read the `(no-pgo)` rows of a harness log. Never pass
+arm back to back, or read the `(no-pgo)` rows of a harness run. Never pass
 `-f no-pgo` through `WADO_BENCH_FLAGS`, which turns the row labelled PGO into a
 second no-pgo build. The PGO and `(no-pgo)` rows both decide, so the A/B that
 settles a change reads both, each arm under the profiles its own commit
