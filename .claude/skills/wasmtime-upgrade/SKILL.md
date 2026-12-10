@@ -5,8 +5,7 @@ description: The procedure for moving the repository to a new wasmtime release. 
 
 # wasmtime Upgrade
 
-`OLD` and `NEW` below are the two releases' tags, such as `v50.0.1` and
-`v51.0.0`.
+`OLD` and `NEW` below are the two releases' tags, `v<version>`.
 
 ## 1. Read the release notes
 
@@ -29,7 +28,7 @@ flight, until `guest_store` lifted it.
 In the root `Cargo.toml`:
 
 - `wasmtime`, `wasmtime-wasi`, `wasmtime-wasi-http` and `wasmtime-wasi-tls`
-  take the exact version (`=51.0.0`, say).
+  take the exact version (`=<version>`).
 - `cranelift-entity` takes the cranelift version that wasmtime release depends
   on.
 - The wasm-tools family moves to wasmtime's generation, as the comment above
@@ -66,8 +65,7 @@ Use clippy rather than `cargo build --all-targets`: the latter builds
 `wado-runtime`'s lib test, which its `main` symbol makes fail on any version.
 
 Read the new signature in the registry source before adapting a call. A fallible
-return that wasmtime added (`Result` from a stream's `remaining()`, say)
-propagates with `?`: `Poll<Result<…>>` accepts it.
+return that wasmtime added propagates with `?`: `Poll<Result<…>>` accepts it.
 
 ## 5. Move `wado-run-webgpu` with it
 

@@ -23,6 +23,6 @@ int main(int argc, char** argv) {
     const decoder::Shape shape = {18, 1, 256, false};
     const decoder::Names names(shape);
     const std::vector<int64_t> ids = harness::prompt_ids(std::string(MODEL) + "/generate.json");
-    harness::time([&] { return decoder::continued(session, shape, names, ids); });
+    harness::time("gemma3-270m", [&] { return decoder::continued(session, shape, names, ids); });
     return 0;
 }

@@ -1,0 +1,24 @@
+//! Prints the best of N runs of every row: the run with the lowest ms/iter.
+//! Selecting on time rather than the displayed rate avoids the tie where two
+//! runs round to the same rate. To compare two compilers, use `ab.wado`.
+//!
+//! ```sh
+//! wado run tools/pick.wado -- results/<run1>.jsonl results/<run2>.jsonl ...
+//! ```
+
+use { args, eprintln, println, Environment, Stderr, Stdout } from "core:cli";
+use { Preopens } from "core:fs";
+use { group } from "./results.wado";
+
+export fn run() with (Stdout, Stderr, Environment, Preopens) {
+    let files = args();
+    assert !files.is_empty(), "usage: pick.wado <results.jsonl>...";
+    for let s of group(&files) {
+        let at = s.best();
+        let best = &s.rows[at];
+        if s.rows.len() < files.len() {
+            eprintln(`# warning: present in ${s.rows.len()}/${files.len()} runs: ${best.label()}`);
+        }
+        println(`${best.rate()}\t${best.ms():.3} ms\trun${s.runs[at]}\t${best.label()}`);
+    }
+}

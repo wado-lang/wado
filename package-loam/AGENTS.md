@@ -34,9 +34,8 @@ oracles.
 - An interface may be read, as a specification: any `.proto` file, and
   `xla/pjrt/c/pjrt_c_api.h`, the PJRT plugin's. The rest of XLA may not.
 - onnxruntime's operator documentation may be read, for the operators it
-  defines beyond ONNX, such as `com.microsoft::GroupQueryAttention`
-  (`docs/ContribOperators.md`). Its code may not. Where the documentation
-  leaves a behavior open, onnxruntime is run as an oracle for it.
+  defines beyond ONNX (`docs/ContribOperators.md`). Its code may not. Where the
+  documentation leaves a behavior open, onnxruntime is run as an oracle for it.
 - Test data and models may be copied in and read, each directory carrying its
   source and license, as `tests/onnx/` and `tests/models/` do.
 
@@ -53,7 +52,7 @@ touched. Test outward from the change, as
 once, last.
 
 CI tests the logic on every device with very small programs, which should
-reach as many operations and paths as they can. A real model such as Gemma 3
+reach as many operations and paths as they can. A real model
 runs by hand, and its figures go in a measurement table.
 
 ## Measuring speed
@@ -72,5 +71,5 @@ does not match onnxruntime yet is a `#[TODO]` test, so the run lists where the
 two part.
 
 Loam does not reproduce a bug of onnxruntime's. It may part from onnxruntime
-for a plain and sound reason, such as computing closer to the exact value. The
+for a plain and sound reason. The
 case then states that reason beside the bound it holds Loam to.

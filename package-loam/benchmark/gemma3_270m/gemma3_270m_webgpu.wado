@@ -39,8 +39,8 @@ export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Res
     };
     let mut model = Model::load(gpu, &FileSource { dir: "build" }).unwrap();
     if args().contains_str("decode") {
-        timed_by("Gemma 3 (270M), Loam WebGPU decode", &mut model, |m, ids| m.next_tokens(ids, STEPS, &Sampling {}));
+        timed_by("gemma3-270m", &mut model, |m, ids| m.next_tokens(ids, STEPS, &Sampling {}));
     } else {
-        timed("Gemma 3 (270M), Loam WebGPU", &mut model);
+        timed("gemma3-270m", &mut model);
     }
 }
