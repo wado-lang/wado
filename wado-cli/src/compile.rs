@@ -44,12 +44,12 @@ use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
 use crate::run_cache::RunCache;
 use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
 use crate::wit::default_interface_name;
+use wado_compiler::kiln::primary_from;
 use wado_compiler::world_registry::WorldSurface;
 use wado_host::kiln::driver::{
-    Harvested, PipelineError, PipelineOutcome, ProviderError, emit_counting_errors,
+    Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites, emit_counting_errors,
     harvest_invocations, merge_across_packages, run_pipeline, unrun,
 };
-use wado_compiler::kiln::primary_from;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum OutputFormat {
@@ -404,8 +404,7 @@ pub async fn try_compile_with_run_cache(
     })?;
 
     let base_path = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    let base_host =
-        flags.knobs.host(base_path.clone());
+    let base_host = flags.knobs.host(base_path.clone());
     let base_host = match run_cache {
         Some(cache) => base_host.with_shared_run_cache(cache),
         None => base_host,
@@ -1112,7 +1111,7 @@ async fn prepare_kiln(
     run: &KilnRun,
     settled: &mut Settled,
     redirects: &wado_compiler::kiln::InvocationIndex,
-    ran: &mut wado_compiler::hashmap::IndexSet<(String, String)>,
+    ran: &mut RanSites,
 ) -> Result<Option<KilnSetup>, PipelineError> {
     let KilnRun {
         project,
@@ -1368,7 +1367,7 @@ async fn generate(
 ) -> Result<PipelineOutcome, PipelineError> {
     let unwalked = settled.clone();
     let mut outcome = PipelineOutcome::default();
-    let mut ran = wado_compiler::hashmap::IndexSet::default();
+    let mut ran = RanSites::default();
     let mut rounds = 0;
     loop {
         settled.clone_from(&unwalked);

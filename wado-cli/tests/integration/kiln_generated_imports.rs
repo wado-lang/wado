@@ -30,7 +30,9 @@ export fn generate(req: Request) -> Result<Response, Error> {{
 
 /// An output file `path` whose text after the header is `body`.
 fn output(path: &str, body: &str, is_entry: bool) -> String {
-    format!(r#"OutputFile {{ path: "{path}", content: `${{header}}{body}`, is_entry: {is_entry} }}"#)
+    format!(
+        r#"OutputFile {{ path: "{path}", content: `${{header}}{body}`, is_entry: {is_entry} }}"#
+    )
 }
 
 /// `acme:inner`, whose output defines `word()`.

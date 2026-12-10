@@ -16,7 +16,7 @@ use wado_compiler::kiln::{
 use wado_compiler::{Code, CompilerHost, Diagnostic, Severity};
 
 use super::driver::{
-    GeneratorProvider, Harvested, PipelineError, ProviderError, ResolvedGenerator,
+    GeneratorProvider, Harvested, PipelineError, ProviderError, RanSites, ResolvedGenerator,
     emit_counting_errors, generator_compile_options, generator_cycle, harvest_invocations,
     merge_across_packages, run_pipeline, unrun,
 };
@@ -80,7 +80,7 @@ async fn run(
     chain: &[String],
 ) -> Result<InvocationIndex, PipelineError> {
     let mut index = InvocationIndex::default();
-    let mut ran = IndexSet::default();
+    let mut ran = RanSites::default();
     let mut rounds = 0;
     loop {
         let Harvested {

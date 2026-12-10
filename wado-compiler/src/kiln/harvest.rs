@@ -11,9 +11,7 @@ use crate::kiln::inline::{
     disagreement, primary_from,
 };
 use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
-use crate::loader::{
-    generated_import_fault, resolve_relative_file, wasm_asset_kind_from_attrs,
-};
+use crate::loader::{generated_import_fault, resolve_relative_file, wasm_asset_kind_from_attrs};
 use crate::module_path::{
     canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
 };
@@ -340,8 +338,8 @@ where
             };
             parsed.ast
         };
-        // The loader refuses such a module, naming the import; running its
-        // clauses first would fail on what the refusal explains.
+        // The loader refuses a generated module that writes a refused import.
+        // Running its clauses first would fail before that refusal is reported.
         if matches!(source, ModuleSource::Redirected { .. })
             && ast.items.iter().any(|item| {
                 matches!(item, Item::Use(use_decl) if generated_import_fault(use_decl).is_some())

@@ -1067,30 +1067,40 @@ impl Harvested {
     }
 }
 
+/// The clause sites a build's rounds have run: each the loader identity of its
+/// module and the `use`'s source.
+pub type RanSites = IndexSet<(String, String)>;
+
 /// The invocations a round has yet to run: those declared at a site `ran` does
-/// not hold, by the loader identity `identities` gives its module and the
-/// `use`'s source. `ran` gains their sites. A site is never run twice, even
-/// when its generator wrote no entry and so left no redirect behind.
+/// not hold, under the loader identity `identities` gives its module. `ran`
+/// gains their sites. A site is never run twice, even when its generator wrote
+/// no entry and so left no redirect behind.
 #[must_use]
 pub fn unrun(
     invocations: Vec<Invocation>,
     identities: &IndexMap<String, String>,
-    ran: &mut wado_compiler::hashmap::IndexSet<(String, String)>,
+    ran: &mut RanSites,
 ) -> Vec<Invocation> {
+    let site_of = |site: &wado_compiler::kiln::DeclSite| {
+        let identity = identities
+            .get(&site.module)
+            .expect("the walk names every module it reached");
+        (identity.clone(), site.source.to_string())
+    };
     let pending: Vec<Invocation> = invocations
         .into_iter()
         .filter(|invocation| {
-            invocation.decl_sites.iter().any(|site| {
-                let identity = identities
-                    .get(&site.module)
-                    .expect("the walk names every module it reached");
-                !ran.contains(&(identity.clone(), site.source.to_string()))
-            })
+            invocation
+                .decl_sites
+                .iter()
+                .any(|site| !ran.contains(&site_of(site)))
         })
         .collect();
-    for site in pending.iter().flat_map(|invocation| &invocation.decl_sites) {
-        ran.insert((identities[&site.module].clone(), site.source.to_string()));
-    }
+    ran.extend(
+        pending
+            .iter()
+            .flat_map(|invocation| invocation.decl_sites.iter().map(site_of)),
+    );
     pending
 }
 
