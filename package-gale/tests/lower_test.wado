@@ -3275,17 +3275,17 @@ test "gen_token_constants: more rules numbered after non-more rules (ANTLR4 orde
     // declaration order, then numbers the remaining `more` / `type` rules.
     // A `more` rule declared first must therefore receive the highest type.
     let out = token_consts_for("lexer grammar L; A: 'a' -> more; B: 'b'; C: 'c';");
-    assert out.contains("pub const B: TokenKind = 0;");
-    assert out.contains("pub const C: TokenKind = 1;");
-    assert out.contains("pub const A: TokenKind = 2;");
+    assert out.contains("pub const B: TokenKind = 1;");
+    assert out.contains("pub const C: TokenKind = 2;");
+    assert out.contains("pub const A: TokenKind = 3;");
 }
 
-test "gen_token_constants: numeric type(N) override emits _<N> = N - 1" {
+test "gen_token_constants: numeric type(N) override emits _<N> = N" {
     let out = token_consts_for("lexer grammar L; T_FFFF: 'FFFF' -> type(65535);");
-    assert out.contains("pub const T_FFFF: TokenKind = 0;");
-    assert out.contains("pub const EOF: TokenKind = 1;");
-    assert out.contains("pub const ERROR: TokenKind = 2;");
-    assert out.contains("pub const _65535: TokenKind = 65534;");
+    assert out.contains("pub const T_FFFF: TokenKind = 1;");
+    assert out.contains("pub const EOF: TokenKind = 2;");
+    assert out.contains("pub const ERROR: TokenKind = 3;");
+    assert out.contains("pub const _65535: TokenKind = 65535;");
 }
 
 test "gen_token_constants: duplicate type(N) overrides emit one constant" {
@@ -3293,15 +3293,15 @@ test "gen_token_constants: duplicate type(N) overrides emit one constant" {
     assert count_occurrences(&out, "pub const _99:") == 1;
 }
 
-test "gen_token_constants: type(0) is skipped" {
+test "gen_token_constants: type(0) names the reserved kind" {
     let out = token_consts_for("lexer grammar L; A: 'a' -> type(0);");
-    assert !out.contains("_0:");
+    assert count_occurrences(&out, "pub const _0: TokenKind = 0;") == 1;
 }
 
 test "gen_token_constants: named type(X) override emits no extra constant" {
     let out = token_consts_for("lexer grammar L; A: 'a' -> type(B); B: 'b';");
-    // Expected: A, B, EOF, ERROR.
-    assert count_occurrences(&out, "pub const ") == 4;
+    // Expected: _0, A, B, EOF, ERROR.
+    assert count_occurrences(&out, "pub const ") == 5;
 }
 
 test "gen_token_constants: user ERROR rule suppresses sentinel emit" {
@@ -4294,7 +4294,7 @@ r : A B ;
 A : 'a' ;
 B : 'b' ;
 ", "(r (B) @string)");
-    assert out.contains("overrides_by_kind: [\n        [],  // TokenKind::A\n        [  // TokenKind::B\n");
+    assert out.contains("overrides_by_kind: [\n        [],  // TokenKind::_0\n        [],  // TokenKind::A\n        [  // TokenKind::B\n");
 }
 
 test "an unknown literal in a query warns, naming it as a literal" {
@@ -4335,13 +4335,8 @@ use {
     atn_unasked,
 } from "../src/runtime/atn_predict.wado";
 use { atn_lr_loop_decision, atn_with_lr_tables } from "../src/runtime/atn_lr.wado";
-use { Span, TokenKind } from "../src/runtime/lex.wado";
-use { Token } from "../src/g4/token.wado";
+use { TokenKind } from "../src/runtime/lex.wado";
 use { assign_action_ids } from "../src/ir.wado";
-
-fn mk(kind: i32) -> Token {
-    return Token::new(kind, "", Span::new(0, 0));
-}
 
 fn decode(atn: &Atn) -> AtnSim {
     return atn_with_lr_tables(atn_decode(&atn_blob_bytes(atn)));
@@ -4351,16 +4346,6 @@ fn decode(atn: &Atn) -> AtnSim {
 fn adaptive_predict(sim: &AtnSim, decision: i32, tokens: &Array<TokenKind>, start_pos: i32, eof: TokenKind) -> i32 {
     let empty: List<i32> = [];
     return atn_predict_with_stack(sim, decision, &empty, tokens, start_pos, eof);
-}
-
-/// The flat kinds array the ATN sim reads (the only token data prediction
-/// uses), matching the generated parser's `&Array<TokenKind>` scan currency.
-fn to_kinds(toks: &List<Token>) -> Array<TokenKind> {
-    let mut kinds: List<TokenKind> = [];
-    for let t of toks {
-        kinds.push(t.kind as TokenKind);
-    }
-    return kinds.to_array();
 }
 
 /// Decision number of parser rule `rule`'s top-level alternation block.
@@ -4420,6 +4405,28 @@ fn kind_of<S: AsStrSlice>(tk: &TokenKinds, name: S) -> TokenKind {
     return tk.id_of(name) as TokenKind;
 }
 
+/// The kinds of the tokens `TOKEN_NAMES` shows as `names`: a rule by its name,
+/// a literal as `'x'`, and `Eof`.
+fn kinds_named(g: &Grammar, names: List<String>) -> Array<TokenKind> {
+    let tk = TokenKinds::build(g);
+    let mut kinds: List<TokenKind> = [];
+    for let name of &names {
+        kinds.push(named_kind(&tk, name));
+    }
+    return kinds.to_array();
+}
+
+/// The kind `TOKEN_NAMES` shows as `name`, as `kinds_named` reads it.
+fn named_kind<S: AsStrSlice>(tk: &TokenKinds, name: S) -> TokenKind {
+    for let mut i = 0; i < tk.table.kinds.len(); i += 1 {
+        let kind = &tk.table.kinds[i];
+        if kind.name == name.as_str_slice() || kind.display == name.as_str_slice() {
+            return i as TokenKind;
+        }
+    }
+    panic(`no token kind shows as ${name.to_string()}`);
+}
+
 fn kinds_then(head: List<TokenKind>, tail: TokenKind, count: i32) -> Array<TokenKind> {
     let mut kinds = head;
     for let _ of 0..<count {
@@ -4432,14 +4439,16 @@ fn kinds_then(head: List<TokenKind>, tail: TokenKind, count: i32) -> Array<Token
 // invocation dies at `X`, and nothing after it can matter.
 
 test "predict stops a summary at the token its invocation cannot take" {
-    let atn = build_atn(&parse(
+    let g = parse(
         "grammar T;\ns : r X | r Y ;\nr : A r B | Z ;\nA : 'a' ;\nB : 'b' ;\nZ : 'z' ;\nX : 'x' ;\nY : 'y' ;\n",
-    ).unwrap());
+    ).unwrap();
+    let atn = build_atn(&g);
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 0);
-    let eof: TokenKind = 5;
-    let short = adaptive_predict(&sim, d, &kinds_then([0, 2, 3], 3, 0), 0, eof);
-    assert adaptive_predict(&sim, d, &kinds_then([0, 2, 3], 3, 100000), 0, eof) == short;
+    let tk = TokenKinds::build(&g);
+    let [a, z, x, eof] = [named_kind(&tk, "A"), named_kind(&tk, "Z"), named_kind(&tk, "X"), named_kind(&tk, "Eof")];
+    let short = adaptive_predict(&sim, d, &kinds_then([a, z, x], x, 0), 0, eof);
+    assert adaptive_predict(&sim, d, &kinds_then([a, z, x], x, 100000), 0, eof) == short;
 }
 
 test "predict resolves a two-token shared-prefix decision" {
@@ -4448,31 +4457,24 @@ test "predict resolves a two-token shared-prefix decision" {
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 0);
     assert d >= 0, "rule `a` must have an alternation decision";
-    // kinds: ID=0, WS=1, EOF=2, ERROR=3, '('=4, ')'=5, '['=6, ']'=7.
-    let eof: TokenKind = 2;
-    let paren: List<Token> = [
-        mk(0),
-        mk(4),
-        mk(5),
-    ];
-    let brack: List<Token> = [
-        mk(0),
-        mk(6),
-        mk(7),
-    ];
-    assert adaptive_predict(&sim, d, &to_kinds(&paren), 0, eof) == 0, "ID '(' ')' should pick alt 0";
-    assert adaptive_predict(&sim, d, &to_kinds(&brack), 0, eof) == 1, "ID '[' ']' should pick alt 1";
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
+    let paren = kinds_named(&g, ["ID", "'('", "')'"]);
+    let brack = kinds_named(&g, ["ID", "'['", "']'"]);
+    assert adaptive_predict(&sim, d, &paren, 0, eof) == 0, "ID '(' ')' should pick alt 0";
+    assert adaptive_predict(&sim, d, &brack, 0, eof) == 1, "ID '[' ']' should pick alt 1";
 }
 
 // A numeric `type(N)` lexes a kind past the grammar's, which `.` and `~X` match
 // (see "Bugs in ANTLR4 itself").
 
 test "a wildcard predicts a kind past the grammar's" {
-    let atn = build_atn(&parse("grammar T;\na : A X | . X | ~A X ;\nA : 'a' ;\nX : 'x' ;\n").unwrap());
+    let g = parse("grammar T;\na : A X | . X | ~A X ;\nA : 'a' ;\nX : 'x' ;\n").unwrap();
+    let atn = build_atn(&g);
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 0);
-    let x: TokenKind = 1;
-    let eof: TokenKind = 2;
+    let tk = TokenKinds::build(&g);
+    let x = named_kind(&tk, "X");
+    let eof = named_kind(&tk, "Eof");
     let foreign = (atn.num_tokens + 5) as TokenKind;
     assert adaptive_predict(&sim, d, &([x, x] as List<TokenKind>).to_array(), 0, eof) == 1;
     assert adaptive_predict(&sim, d, &([foreign, x] as List<TokenKind>).to_array(), 0, eof) == 1;
@@ -4493,13 +4495,11 @@ test "the shared DFA refuses a second ATN of the same size" {
     let first = build_atn(&parse(K2_G4).unwrap());
     let second = build_atn(&parse(K2_BRACE_G4).unwrap());
     assert first.states.len() == second.states.len();
-    let kinds = to_kinds(&[
-        mk(0),
-        mk(4),
-        mk(5),
-    ]);
-    atn_predict_once(&decode(&first), rule_block_decision(&first, 0), &mut AtnPredictor::new(), &kinds, 0, 2);
-    atn_predict_once(&decode(&second), rule_block_decision(&second, 0), &mut AtnPredictor::new(), &kinds, 0, 2);
+    let g = parse(K2_G4).unwrap();
+    let kinds = kinds_named(&g, ["ID", "'('", "')'"]);
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
+    atn_predict_once(&decode(&first), rule_block_decision(&first, 0), &mut AtnPredictor::new(), &kinds, 0, eof);
+    atn_predict_once(&decode(&second), rule_block_decision(&second, 0), &mut AtnPredictor::new(), &kinds, 0, eof);
 }
 
 global K2_PRED_G4: String = "
@@ -4527,14 +4527,9 @@ test "predict drops an alternative whose predicate fails from the viable ones" {
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 0);
     assert d >= 0, "rule `a` must have an alternation decision";
-    let eof: TokenKind = 2;
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let empty: List<i32> = [];
-    let paren: List<Token> = [
-        mk(0),
-        mk(4),
-        mk(5),
-    ];  // ID '(' ')' — only alt 0 is viable
-    let kinds = to_kinds(&paren);
+    let kinds = kinds_named(&g, ["ID", "'('", "')'"]);  // only alt 0 is viable
     let bracket = left_edge_pred_id(&g, 0, 1);
     let pick = |false_preds: List<i32>| atn_predict_with_stack(
         &sim,
@@ -4673,12 +4668,8 @@ test "non-greedy ?? picks the exit alt on the dangling-else conflict" {
     let sim = decode(&atn);
     let d = optional_decision(&atn);
     assert d >= 0, "the `??` must produce an optional decision";
-    // 'else'=7, 'x'=4 — both alts stay viable to EOF (true ambiguity).
-    let toks: List<Token> = [
-        mk(7),
-        mk(4),
-    ];
-    let chosen = adaptive_predict(&sim, d, &to_kinds(&toks), 0, eof);
+    // Both alts stay viable to EOF (true ambiguity).
+    let chosen = adaptive_predict(&sim, d, &kinds_named(&g, ["'else'", "'x'"]), 0, eof);
     // The chosen alt's edge must lead to BlockEnd: non-greedy prefers EXIT.
     assert alt_target_kind(&atn, d, chosen) == ATN_BLOCK_END, "non-greedy must choose the exit alt";
 }
@@ -4691,11 +4682,7 @@ test "greedy ? picks the enter alt on the same conflict" {
     let sim = decode(&atn);
     let d = optional_decision(&atn);
     assert d >= 0, "the `?` must produce an optional decision";
-    let toks: List<Token> = [
-        mk(7),
-        mk(4),
-    ];
-    let chosen = adaptive_predict(&sim, d, &to_kinds(&toks), 0, eof);
+    let chosen = adaptive_predict(&sim, d, &kinds_named(&g, ["'else'", "'x'"]), 0, eof);
     // Greedy prefers ENTER: the chosen alt's edge must NOT go to BlockEnd.
     assert alt_target_kind(&atn, d, chosen) != ATN_BLOCK_END, "greedy must choose the enter alt";
 }
@@ -4722,11 +4709,7 @@ test "full-context: inner ifStatement ?? skips the else (binds to outer)" {
     // Inner ifStatement reached via
     // start >(cs0) statement >(cs1) ifStatement >(cs2) statement >(cs1) ifStatement.
     let stack: List<i32> = [-1, csr[0], csr[1], csr[2], csr[1]];
-    let toks: List<Token> = [
-        mk(7),
-        mk(4),
-    ];
-    let chosen = atn_predict_with_stack(&sim, d, &stack, &to_kinds(&toks), 0, eof);
+    let chosen = atn_predict_with_stack(&sim, d, &stack, &kinds_named(&g, ["'else'", "'x'"]), 0, eof);
     assert alt_target_kind(&atn, d, chosen) == ATN_BLOCK_END, "inner ?? must EXIT (let the outer take the else)";
 }
 
@@ -4740,11 +4723,7 @@ test "full-context: outer ifStatement ?? consumes the else" {
     let csr = &atn.call_site_returns;
     // Outermost ifStatement: start >(cs0) statement >(cs1) ifStatement.
     let stack: List<i32> = [-1, csr[0], csr[1]];
-    let toks: List<Token> = [
-        mk(7),
-        mk(4),
-    ];
-    let chosen = atn_predict_with_stack(&sim, d, &stack, &to_kinds(&toks), 0, eof);
+    let chosen = atn_predict_with_stack(&sim, d, &stack, &kinds_named(&g, ["'else'", "'x'"]), 0, eof);
     assert alt_target_kind(&atn, d, chosen) != ATN_BLOCK_END, "outer ?? must ENTER (consume the else)";
 }
 
@@ -4759,10 +4738,7 @@ test "a recorded verdict is keyed by the caller stack" {
     let sim = decode(&atn);
     let d = optional_decision(&atn);
     let csr = &atn.call_site_returns;
-    let kinds = to_kinds(&[
-        mk(7),
-        mk(4),
-    ]);
+    let kinds = kinds_named(&g, ["'else'", "'x'"]);
     let mut state = AtnPredictor::new();
     state.stack = [-1, csr[0], csr[1], csr[2], csr[1]];
     let inner = atn_predict_once(&sim, d, &mut state, &kinds, 0, eof);
@@ -4793,12 +4769,9 @@ test "caller stacks that differ below the frames read share their states" {
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 1);
     let csr = &atn.call_site_returns;
-    // `a` on `ID ( )` (ID=0, '('=4, ')'=5) settles inside `a`, reading no caller.
-    let kinds = to_kinds(&[
-        mk(0),
-        mk(4),
-        mk(5),
-    ]);
+    // `a` on `ID ( )` settles inside `a`, reading no caller.
+    let kinds = kinds_named(&g, ["ID", "'('", "')'"]);
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let nested = |parens: i32| {
         let mut stack: List<i32> = [-1];
         for let _i of 0..<parens {
@@ -4809,10 +4782,10 @@ test "caller stacks that differ below the frames read share their states" {
     };
     let mut state = AtnPredictor::new();
     state.stack = nested(3);
-    assert atn_predict_once(&sim, d, &mut state, &kinds, 0, 2) == 0;
+    assert atn_predict_once(&sim, d, &mut state, &kinds, 0, eof) == 0;
     let built = ATN_DFA.state_verdict.len();
     state.stack = nested(5);
-    assert atn_predict_once(&sim, d, &mut state, &kinds, 0, 2) == 0;
+    assert atn_predict_once(&sim, d, &mut state, &kinds, 0, eof) == 0;
     assert ATN_DFA.state_verdict.len() == built;
 }
 
@@ -4827,10 +4800,7 @@ test "a prediction that needs a hidden caller reads the whole stack and says so"
     let sim = decode(&atn);
     let d = optional_decision(&atn);
     let csr = &atn.call_site_returns;
-    let kinds = to_kinds(&[
-        mk(7),
-        mk(4),
-    ]);
+    let kinds = kinds_named(&g, ["'else'", "'x'"]);
     let mut state = AtnPredictor::new();
     state.stack = [-1, csr[0], csr[1], csr[2], csr[1]];
     let hidden = state.hide_callers();
@@ -4852,7 +4822,7 @@ test "a prediction settled inside the visible frames reads no hidden caller" {
     let mut state = AtnPredictor::new();
     state.stack = [-1, atn.call_site_returns[0]];
     let hidden = state.hide_callers();
-    let x = to_kinds(&[mk(4)]);
+    let x = kinds_named(&g, ["'x'"]);
     assert atn_predict_once(&sim, d, &mut state, &x, 0, kind_of(&tk, "TokenKind::EOF")) == 0;
     assert !state.reveal_callers(hidden);
 }
@@ -4910,14 +4880,10 @@ test "LR loop-entry prediction terminates (no naive left recursion)" {
     let sim = decode(&atn);
     let d = loop_entry_decision(&atn, 0);
     assert d >= 0, "expr must have an LR loop-entry decision";
-    // After the first atom, input continues with `'+' INT` (tk: INT=0,
-    // WS=1, EOF=2, ERROR=3, '*'=4, '+'=5). Three loop-entry edges exist
-    // (enter '*', enter '+', exit); the predictor must return one of them.
-    let toks: List<Token> = [
-        mk(5),
-        mk(0),
-    ];
-    let chosen = adaptive_predict(&sim, d, &to_kinds(&toks), 0, eof);
+    // After the first atom, input continues with `'+' INT`. Three loop-entry
+    // edges exist (enter '*', enter '+', exit); the predictor must return one
+    // of them.
+    let chosen = adaptive_predict(&sim, d, &kinds_named(&g, ["'+'", "INT"]), 0, eof);
     assert chosen >= 0 && chosen < 3, "LR loop-entry prediction out of range";
 }
 
@@ -4934,18 +4900,15 @@ test "precedence pruning gates LR loop-entry enter alts by min_prec" {
     let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = loop_entry_decision(&atn, 0);
-    // Tokens after the first atom: `'+' INT` (INT=0, '*'=4, '+'=5).
-    let toks: List<Token> = [
-        mk(5),
-        mk(0),
-    ];
+    // Tokens after the first atom: `'+' INT`.
+    let toks = kinds_named(&g, ["'+'", "INT"]);
     let empty: List<i32> = [];
     // pr=0: the '+' alt (own_prec 1) is enabled and matches → enter it (1).
-    let lo = atn_predict_with_stack(&sim, d, &empty, &to_kinds(&toks), 0, eof, 0);
+    let lo = atn_predict_with_stack(&sim, d, &empty, &toks, 0, eof, 0);
     assert lo == 1, "min_prec 0 should enter the '+' alt (1)";
     // pr=2: the '+' alt is pruned (1 < 2) and '*' does not match '+', so only
     // the exit edge survives → exit alt (2).
-    let hi = atn_predict_with_stack(&sim, d, &empty, &to_kinds(&toks), 0, eof, 2);
+    let hi = atn_predict_with_stack(&sim, d, &empty, &toks, 0, eof, 2);
     assert hi == 2, "min_prec 2 should prune '+' and exit (2)";
 }
 
@@ -4978,16 +4941,13 @@ test "LR loop decision: precedence gates enter/exit" {
     let sim = decode(&atn);
     let d = loop_entry_decision(&atn, 0);
     let mut empty = AtnPredictor::new();
-    // After the first atom, `'+' INT` (INT=0, '*'=4, '+'=5). The exit edge is
-    // the last (index 2); enter '*'=0, enter '+'=1.
-    let toks: List<Token> = [
-        mk(5),
-        mk(0),
-    ];
+    // After the first atom, `'+' INT`. The exit edge is the last (index 2);
+    // enter '*'=0, enter '+'=1.
+    let toks = kinds_named(&g, ["'+'", "INT"]);
     // min_prec 0: enter the '+' alt (own_prec 1 >= 0, suffix starts with '+').
-    assert atn_lr_loop_decision(&sim, &mut empty, d, &to_kinds(&toks), 0, eof, 0) == 1, "min_prec 0 enters '+'";
+    assert atn_lr_loop_decision(&sim, &mut empty, d, &toks, 0, eof, 0) == 1, "min_prec 0 enters '+'";
     // min_prec 2: '+' (own_prec 1 < 2) pruned, '*' suffix !startswith '+', exit.
-    assert atn_lr_loop_decision(&sim, &mut empty, d, &to_kinds(&toks), 0, eof, 2) == 2, "min_prec 2 exits";
+    assert atn_lr_loop_decision(&sim, &mut empty, d, &toks, 0, eof, 2) == 2, "min_prec 2 exits";
 }
 
 // A `~SEMI` operator suffix must match any token EXCEPT `SEMI`. The FIRST
@@ -5009,21 +4969,14 @@ test "atn_lr_loop_decision: ~SEMI suffix excludes the SEMI token" {
     let sim = decode(&atn);
     let d = loop_entry_decision(&atn, 0);
     assert d >= 0, "rule `e` must have a loop-entry decision";
-    // kinds (lexer order): INT=0, SEMI=1, WS=2, EOF=3.
     let mut empty = AtnPredictor::new();
-    let eof: TokenKind = 3;
-    // suffix `~SEMI e` must NOT admit SEMI(1): no enter edge matches → exit (alt 1).
-    let on_semi: List<Token> = [
-        mk(1),
-        mk(0),
-    ];
-    assert atn_lr_loop_decision(&sim, &mut empty, d, &to_kinds(&on_semi), 0, eof) == 1, "~SEMI must not match SEMI";
-    // it admits INT(0): enter the suffix (alt 0).
-    let on_int: List<Token> = [
-        mk(0),
-        mk(0),
-    ];
-    assert atn_lr_loop_decision(&sim, &mut empty, d, &to_kinds(&on_int), 0, eof) == 0, "~SEMI matches INT";
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
+    // suffix `~SEMI e` must NOT admit SEMI: no enter edge matches → exit (alt 1).
+    let on_semi = kinds_named(&g, ["SEMI", "INT"]);
+    assert atn_lr_loop_decision(&sim, &mut empty, d, &on_semi, 0, eof) == 1, "~SEMI must not match SEMI";
+    // it admits INT: enter the suffix (alt 0).
+    let on_int = kinds_named(&g, ["INT", "INT"]);
+    assert atn_lr_loop_decision(&sim, &mut empty, d, &on_int, 0, eof) == 0, "~SEMI matches INT";
 }
 
 // A caller stack becomes context nodes rather than a depth in the config key,
@@ -5039,13 +4992,10 @@ test "a deep caller stack predicts normally" {
     for let mut i = 0; i < 1000; i += 1 {
         deep.push(-1);
     }
-    // `a : ID '(' ')' | ID '[' ']'` on `ID ( )` → alt 0. (ID=0, '('=4, ')'=5.)
-    let toks: List<Token> = [
-        mk(0),
-        mk(4),
-        mk(5),
-    ];
-    assert atn_predict_with_stack(&sim, d, &deep, &to_kinds(&toks), 0, 2) == 0, "deep stack must still predict alt 0";
+    // `a : ID '(' ')' | ID '[' ']'` on `ID ( )` → alt 0.
+    let toks = kinds_named(&g, ["ID", "'('", "')'"]);
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
+    assert atn_predict_with_stack(&sim, d, &deep, &toks, 0, eof) == 0, "deep stack must still predict alt 0";
 }
 
 // An LR rule whose atom alternative is nullable (`a : ID?`) can begin with a
@@ -5065,9 +5015,10 @@ test "atn_decode: a nullable atom LR rule carries the operator in its FIRST" {
     let g = parse(LR_NULLABLE_ATOM_G4).unwrap();
     let atn = build_atn(&g);
     let sim = decode(&atn);
-    // kinds (lexer order): ID=0, WS=1, EOF=2, ERROR=3, '+'=4. Rule 0 is `e`.
-    assert sim.rule_first[0].contains(&4), "e's FIRST must include '+' (a is nullable)";
-    assert sim.rule_first[0].contains(&0), "e's FIRST must include ID (via a)";
+    // Rule 0 is `e`.
+    let tk = TokenKinds::build(&g);
+    assert sim.rule_first[0].contains(&(named_kind(&tk, "'+'") as i32)), "e's FIRST must include '+' (a is nullable)";
+    assert sim.rule_first[0].contains(&(named_kind(&tk, "ID") as i32)), "e's FIRST must include ID (via a)";
 }
 
 // ===========================================================================
@@ -6177,8 +6128,21 @@ test "lookahead DFA branches apart only in a long edge's last token stay apart" 
 
 use { atn_groups, no_atn_groups } from "../src/gir/atn_groups.wado";
 
-// Kinds: ID 0, L 1, R 2, C 3, S 4, LT 5, GT 6. `LT` closes nothing in `e`, so
-// only `t`'s angle brackets nest.
+/// The kinds of the tokens `names` lists by name, space-separated.
+fn kind_ids(g: &Grammar, names: String) -> List<i32> {
+    let tk = TokenKinds::build(g);
+    let mut ids: List<i32> = [];
+    for let name of names.split(" ") {
+        ids.push(named_kind(&tk, name) as i32);
+    }
+    return ids;
+}
+
+fn kind_id(g: &Grammar, name: String) -> i32 {
+    return kind_ids(g, name)[0];
+}
+
+// `LT` closes nothing in `e`, so only `t`'s angle brackets nest.
 
 global PAIRED_G4: String = "
 grammar T;
@@ -6196,19 +6160,28 @@ GT : '>' ;
 ";
 
 test "groups: a pair every rule between takes matched nests" {
-    let atn = build_atn(&parse(PAIRED_G4).unwrap());
+    let g = parse(PAIRED_G4).unwrap();
+    let atn = build_atn(&g);
     let groups = atn_groups(&atn);
-    assert groups.closers[1] == 2;
-    assert groups.closers[5] == 6;
-    assert groups.closers[0] == -1 && groups.closers[3] == -1;
+    let [id, l, r, c, lt, gt] = [
+        kind_id(&g, "ID"),
+        kind_id(&g, "L"),
+        kind_id(&g, "R"),
+        kind_id(&g, "C"),
+        kind_id(&g, "LT"),
+        kind_id(&g, "GT"),
+    ];
+    assert groups.closers[l] == r;
+    assert groups.closers[lt] == gt;
+    assert groups.closers[id] == -1 && groups.closers[c] == -1;
     let mut parens = 0;
     let mut angles = 0;
     for let [state, exit] of groups.exits.entries() {
         let label = atn.states[*state].transitions[0].label;
-        if label == 1 {
+        if label == l {
             parens += 1;
         } else {
-            assert label == 5;
+            assert label == lt;
             angles += 1;
         }
         assert exit.states.len() == 1;
@@ -6273,41 +6246,44 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[]) -> i32 {
     }
 }
 
-// Kinds: ID 0, L 1, R 2, C 3, X 4, Y 5, EOF 6. The arguments may run longer
-// than any fixed lookahead, so only stepping over them reaches `X` or `Y`.
+// The arguments may run longer than any fixed lookahead, so only stepping over
+// them reaches `X` or `Y`.
 
 test "a lookahead DFA steps over a group to the token after it" {
-    let atn = build_atn(
-        &parse(
-            "grammar T;\ns : ID args X | ID args Y ;\nargs : L (e (C e)*)? R ;\ne : ID | ID args | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nC : ',' ;\nX : 'x' ;\nY : 'y' ;\n",
-        ).unwrap(),
-    );
+    let g = parse(
+        "grammar T;\ns : ID args X | ID args Y ;\nargs : L (e (C e)*)? R ;\ne : ID | ID args | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nC : ',' ;\nX : 'x' ;\nY : 'y' ;\n",
+    ).unwrap();
+    let atn = build_atn(&g);
+    let eof = kind_id(&g, "Eof");
     let groups = atn_groups(&atn);
-    let dfa = SllExplorer::new(&atn, 6, false, &groups).explore(rule_block_decision(&atn, 0));
+    let dfa = SllExplorer::new(&atn, eof, false, &groups).explore(rule_block_decision(&atn, 0));
     let closers = groups.closers;
-    assert dfa_pick(&dfa, [0, 1, 2, 4], &closers) == 0;
-    let nested: List<i32> = [0, 1, 0, 1, 0, 2, 3, 1, 1, 0, 2, 2, 3, 0, 2, 5];
+    assert dfa_pick(&dfa, kind_ids(&g, "ID L R X"), &closers) == 0;
+    let nested = kind_ids(&g, "ID L ID L ID R C L L ID R R C ID R Y");
     assert dfa_pick(&dfa, nested, &closers) == 1;
-    let plain = SllExplorer::new(&atn, 6, false, &no_atn_groups(atn.num_tokens)).explore(rule_block_decision(&atn, 0));
+    let plain = SllExplorer::new(&atn, eof, false, &no_atn_groups(atn.num_tokens)).explore(rule_block_decision(&atn, 0));
     assert dfa_pick(&plain, nested) == -1, "read one token at a time, the arguments outrun the lookahead";
 }
 
-// Kinds: ID 0, DOT 1, X 2, Y 3, EOF 4. Only the token after the chain tells the
-// alternatives apart, however long the chain is.
+// Only the token after the chain tells the alternatives apart, however long the
+// chain is.
 
 test "a lookahead DFA loops where a chain repeats" {
-    let atn = build_atn(&parse(
+    let g = parse(
         "grammar T;\ns : ID (DOT ID)* X | ID (DOT ID)* Y ;\nID : [a-z]+ ;\nDOT : '.' ;\nX : 'x' ;\nY : 'y' ;\n",
-    ).unwrap());
-    let dfa = SllExplorer::new(&atn, 4, false, &no_atn_groups(atn.num_tokens)).explore(rule_block_decision(&atn, 0));
-    assert dfa_pick(&dfa, [0, 2]) == 0;
-    assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 3]) == 1;
-    assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2]) == 0;
+    ).unwrap();
+    let atn = build_atn(&g);
+    let dfa = SllExplorer::new(&atn, kind_id(&g, "Eof"), false, &no_atn_groups(atn.num_tokens)).explore(
+        rule_block_decision(&atn, 0),
+    );
+    assert dfa_pick(&dfa, kind_ids(&g, "ID X")) == 0;
+    assert dfa_pick(&dfa, kind_ids(&g, "ID DOT ID DOT ID DOT ID DOT ID Y")) == 1;
+    assert dfa_pick(&dfa, kind_ids(&g, "ID DOT ID DOT ID DOT ID DOT ID DOT ID DOT ID X")) == 0;
 }
 
-// Kinds: X 0, then T0, T1, … from 1. An alternative's index shares its key
-// with the marks a configuration carries, so a decision with more alternatives
-// than fit below them is the simulator's.
+// An alternative's index shares its key with the marks a configuration
+// carries, so a decision with more alternatives than fit below them is the
+// simulator's.
 
 test "a lookahead DFA asks for a decision whose alternatives outnumber the encoding" {
     let explore_alts = |count: i32| {
@@ -6319,40 +6295,42 @@ test "a lookahead DFA asks for a decision whose alternatives outnumber the encod
         for let i of 0..<count {
             g4.push_str(`T${i} : 't${i}' ;\n`);
         }
-        let atn = build_atn(&parse(g4).unwrap());
-        return SllExplorer::new(&atn, count + 1, false, &no_atn_groups(atn.num_tokens)).explore(
+        let g = parse(g4).unwrap();
+        let atn = build_atn(&g);
+        let dfa = SllExplorer::new(&atn, kind_id(&g, "Eof"), false, &no_atn_groups(atn.num_tokens)).explore(
             rule_block_decision(&atn, 0),
         );
+        return dfa_pick(&dfa, kind_ids(&g, `X T${count - 1}`));
     };
-    assert dfa_pick(&explore_alts(512), [0, 512]) == 511;
-    assert dfa_pick(&explore_alts(513), [0, 1]) == -1;
+    assert explore_alts(512) == 511;
+    assert explore_alts(513) == -1;
 }
 
-// Kinds: L 0, R 1, A 2, B 3, X 4, ID 5, EOF 6. Past the group `a` has completed
-// and `b` waits for `X`, but only the group's content tells whether `b` stands:
-// the jar takes `a` on `(ia)x` and leaves the `x`.
+// Past the group `a` has completed and `b` waits for `X`, but only the group's
+// content tells whether `b` stands: the jar takes `a` on `(ia)x` and leaves the
+// `x`.
 
 test "a lookahead DFA does not drop an alternative that completed past a group" {
-    let atn = build_atn(
-        &parse(
-            "grammar T;\ns : a | b X ;\na : L e A R ;\nb : L e B R ;\ne : ID | L e R ;\nL : '(' ;\nR : ')' ;\nA : 'a' ;\nB : 'b' ;\nX : 'x' ;\nID : 'i' ;\n",
-        ).unwrap(),
-    );
+    let g = parse(
+        "grammar T;\ns : a | b X ;\na : L e A R ;\nb : L e B R ;\ne : ID | L e R ;\nL : '(' ;\nR : ')' ;\nA : 'a' ;\nB : 'b' ;\nX : 'x' ;\nID : 'i' ;\n",
+    ).unwrap();
+    let atn = build_atn(&g);
     let groups = atn_groups(&atn);
-    let dfa = SllExplorer::new(&atn, 6, false, &groups).explore(rule_block_decision(&atn, 0));
-    assert dfa_pick(&dfa, [0, 5, 2, 1, 4], &groups.closers) != 1;
+    let dfa = SllExplorer::new(&atn, kind_id(&g, "Eof"), false, &groups).explore(rule_block_decision(&atn, 0));
+    assert dfa_pick(&dfa, kind_ids(&g, "L ID A R X"), &groups.closers) != 1;
 }
 
-// Kinds: ID 0, L 1, R 2, X 3, EOF 4. Past the group the two alternatives stand
-// at one place, but only what the group holds tells which one does: empty, the
-// first; an `e`, the second. The lower one does not cover the other there.
+// Past the group the two alternatives stand at one place, but only what the
+// group holds tells which one does: empty, the first; an `e`, the second. The
+// lower one does not cover the other there.
 
 test "a lookahead DFA does not settle on an alternative only the group's content tells apart" {
-    let atn = build_atn(&parse(
+    let g = parse(
         "grammar T;\ns : L R X | L e R X ;\ne : ID | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nX : 'x' ;\n",
-    ).unwrap());
+    ).unwrap();
+    let atn = build_atn(&g);
     let groups = atn_groups(&atn);
-    assert groups.closers[1] == 2;
-    let dfa = SllExplorer::new(&atn, 4, false, &groups).explore(rule_block_decision(&atn, 0));
-    assert dfa_pick(&dfa, [1, 0, 2, 3], &groups.closers) != 0;
+    assert groups.closers[kind_id(&g, "L")] == kind_id(&g, "R");
+    let dfa = SllExplorer::new(&atn, kind_id(&g, "Eof"), false, &groups).explore(rule_block_decision(&atn, 0));
+    assert dfa_pick(&dfa, kind_ids(&g, "L ID R X"), &groups.closers) != 0;
 }

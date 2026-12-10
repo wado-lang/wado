@@ -22,7 +22,7 @@ use {
     lexer_alias_text,
 } from "./ir.wado";
 use { LexerTokenTable, LexerTokenKind } from "./gir/lexer_gir.wado";
-use { literal_const_name, numeric_type_target, token_kind_path } from "./ident.wado";
+use { literal_const_name, numeric_type_target, token_kind_path, type_target_path } from "./ident.wado";
 use { push_unique } from "./list_util.wado";
 use { wado } from "wado-lang:wadopoet";
 use { HashMap } from "core:collections";
@@ -114,6 +114,9 @@ fn collect_lits_from_element(elem: &Element, seen: &mut List<String>, result: &m
 /// One position in the canonical token numbering: slot `i` of
 /// `token_slot_order` is the token whose kind id is `i`.
 variant TokenSlot {
+    /// A token type no rule names: 0, which ANTLR4 reserves, and each one a
+    /// `-> type(N)` takes where a sentinel would go.
+    Number(i32),
     /// Index into the lexer-rule list (non-fragment).
     Rule(i32),
     /// The `TokenKind::EOF` sentinel.
@@ -131,46 +134,77 @@ variant TokenSlot {
 /// `TokenKinds` table the analysis and ATN builder read. Keeping them on one
 /// source prevents the tables from drifting out of alignment.
 ///
-/// Order mirrors ANTLR4's SemanticPipeline.assignLexerTokenTypes:
-/// non-fragment rules WITHOUT a `more` / `type(...)` command get the low
-/// token types in declaration order, then the `more` / `type` rules are
-/// numbered (a rule that always `more`s never produces a parser-visible
-/// token, so ANTLR4 pushes its type to the back). Then `TokenKind::EOF`, then the
-/// `TokenKind::ERROR` sentinel — unless a user rule named `ERROR` claims the same
-/// identifier (`ERROR : .;` is itself a catch-all aligned with the
-/// sentinel's role; `EOF` stays uncollapsed as an ANTLR4-reserved
-/// built-in). Literal tokens close the numbering.
+/// A kind id is the token type ANTLR4 assigns, as the jar's `.tokens` file
+/// lists it: 0 is reserved; then a combined grammar's parser literals that no
+/// lexer rule spells, in order of first use; a lexer grammar's `tokens { }`;
+/// the rules without a `more` / `type(...)` command, in declaration order
+/// across modes; the rules with one; a parser or combined grammar's
+/// `tokens { }`; and the tokens a parser rule names that nothing declares.
+/// ANTLR4's EOF is -1, which no table can index, so `TokenKind::EOF` follows
+/// them, then the `TokenKind::ERROR` sentinel — unless a user rule named
+/// `ERROR` claims the identifier (`ERROR : .;` is itself a catch-all aligned
+/// with the sentinel's role). Each sentinel steps past a type a numeric
+/// `type(N)` takes (`push_sentinel`).
 fn token_slot_order(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> List<TokenSlot> {
-    let mut slots: List<TokenSlot> = [];
-    for let want_deferred of [false, true] {
-        for let mut i = 0; i < lexer_rules.len(); i += 1 {
-            let rule = &lexer_rules[i];
-            if rule.is_fragment {
-                continue;
-            }
-            let deferred = rule.more || rule.type_override matches { Some(_) };
-            if deferred != want_deferred {
-                continue;
-            }
-            slots.push(TokenSlot::Rule(i));
-        }
-    }
-    slots.push(TokenSlot::Eof);
-    if !rule_name_exists(lexer_rules, "ERROR") {
-        slots.push(TokenSlot::Error);
-    }
+    let mut slots: List<TokenSlot> = [TokenSlot::Number(0)];
     for let mut i = 0; i < lit_tokens.len(); i += 1 {
         slots.push(TokenSlot::Lit(i));
     }
+    push_rules(&mut slots, lexer_rules, |r| r.source matches { _::LexerTokens });
+    push_rules(&mut slots, lexer_rules, |r| r.source matches { _::Rule } && !is_deferred(r));
+    push_rules(&mut slots, lexer_rules, |r| r.source matches { _::Rule } && is_deferred(r));
+    push_rules(&mut slots, lexer_rules, |r| r.source matches { _::Tokens });
+    push_rules(&mut slots, lexer_rules, |r| r.source matches { _::Implicit });
+    let targets = numeric_targets(lexer_rules);
+    push_sentinel(&mut slots, &targets, TokenSlot::Eof);
+    if !rule_name_exists(lexer_rules, "ERROR") {
+        push_sentinel(&mut slots, &targets, TokenSlot::Error);
+    }
     return slots;
+}
+
+/// Push `sentinel` at the lowest kind no `-> type(N)` takes, each one it skips
+/// as a `Number` slot. A larger `N` stays past the table, as `.` takes it.
+fn push_sentinel(slots: &mut List<TokenSlot>, targets: &List<i32>, sentinel: TokenSlot) {
+    while targets.contains(&slots.len()) {
+        slots.push(TokenSlot::Number(slots.len()));
+    }
+    slots.push(sentinel);
+}
+
+/// A rule ANTLR4 numbers after the others: one that always `more`s produces
+/// no parser-visible token of its own, and a `type(...)` one emits another's.
+fn is_deferred(rule: &LexerRule) -> bool {
+    return rule.more || rule.type_override matches { Some(_) };
+}
+
+fn push_rules(slots: &mut List<TokenSlot>, lexer_rules: &List<LexerRule>, mut wanted: fn mut(&LexerRule) -> bool) {
+    for let mut i = 0; i < lexer_rules.len(); i += 1 {
+        if !lexer_rules[i].is_fragment && wanted(&lexer_rules[i]) {
+            slots.push(TokenSlot::Rule(i));
+        }
+    }
+}
+
+/// The token types the rules' numeric `-> type(N)` commands name.
+fn numeric_targets(lexer_rules: &List<LexerRule>) -> List<i32> {
+    let mut targets: List<i32> = [];
+    for let rule of lexer_rules {
+        if !rule.is_fragment && let Some(target) = &rule.type_override && let Some(n) = numeric_type_target(target) {
+            push_unique(&mut targets, n);
+        }
+    }
+    return targets;
 }
 
 /// The token kinds by kind id, with the names `token_kind_name` and
 /// `TOKEN_NAMES` give them.
 internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) -> LexerTokenTable {
     let mut kinds: List<LexerTokenKind> = [];
-    for let slot of &token_slot_order(lexer_rules, lit_tokens) {
+    let slots = token_slot_order(lexer_rules, lit_tokens);
+    for let slot of &slots {
         kinds.push(match *slot {
+            Number(n) => LexerTokenKind { const_name: type_target_path(&`${n}`), name: `${n}`, display: `${n}` },
             Rule(ri) => {
                 let rule = &lexer_rules[ri];
                 let alias = lexer_alias_text(rule);
@@ -181,7 +215,7 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
                         Some(text) => `${lit_name(text)}`,
                         null => rule.name,
                     },
-                    is_virtual: rule.is_virtual,
+                    is_virtual: rule.is_virtual(),
                     rule_name: Option::Some(rule.name),
                     literal: alias,
                 };
@@ -200,20 +234,10 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
             },
         });
     }
-    // `-> type(N)` (numeric) assigns the emitted token an explicit ANTLR4
-    // type id of exactly N (vendor/antlr4/doc/lexer-rules.md). `N == 0` would
-    // yield a negative kind clashing with `best_end = -1` and is reserved as
-    // INVALID_TYPE upstream; it is left out. A name, or a number past `i32`,
-    // is the regular `TokenKind::<name>` path.
-    let mut numeric_types: List<i32> = [];
-    for let rule of lexer_rules {
-        if !rule.is_fragment
-            && let Some(target) = &rule.type_override
-            && let Some(n) = numeric_type_target(target)
-            && n >= 1 {
-            push_unique(&mut numeric_types, n);
-        }
-    }
+    let numeric_types = numeric_targets(lexer_rules)
+        .into_iter()
+        .filter(|n| n >= slots.len() || !slots[n] matches { Number(_) })
+        .collect();
     return LexerTokenTable { kinds, numeric_types };
 }
 

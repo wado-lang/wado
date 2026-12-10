@@ -657,7 +657,7 @@ fn unhandled_lexer_action_reason(grammar_executes: bool, rule: &LexerRule) -> St
     if !grammar_executes {
         return "this grammar's lexer actions do not run at all: a superClass grammar runs one only when the base is wired and the body is nothing but base calls";
     }
-    if rule.is_fragment || rule.is_virtual {
+    if rule.is_fragment || rule.is_virtual() {
         return "its rule has no match of its own to replay; only a caller inlining it runs the action";
     }
     return "nested below an element the replay does not walk into (a `~`, or a recursive fragment the emit calls rather than inlines)";

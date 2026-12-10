@@ -71,7 +71,8 @@ fn gen_lexer_struct(w: &mut CodeWriter, members: &MemberDecls, surface: &LexerSu
         s.add_field({ name: "act_output", type: "String", default: Option::Some("\"\"") });
     }
     if surface.commit_latches {
-        s.add_field({ name: "act_type", type: "TokenKind", default: Option::Some("-1") });
+        // `reset_actions` seeds the latch before any body reads it.
+        s.add_field({ name: "act_type", type: "TokenKind", default: Option::Some("TokenKind::ERROR") });
         s.add_field({ name: "act_channel", type: "i32", default: Option::Some("-1") });
         s.add_field({ name: "act_skip", type: "bool", default: Option::Some("false") });
         s.add_field({ name: "act_more", type: "bool", default: Option::Some("false") });
@@ -282,7 +283,7 @@ fn gen_keyword_classifier_fn(w: &mut CodeWriter, keywords: &List<KeywordInfo>) {
     f.add_param({ name: "src", type: "&StrSlice" });
     f.add_param({ name: "start", type: "i32" });
     f.add_param({ name: "end", type: "i32" });
-    f.set_return_type("TokenKind");
+    f.set_return_type("Option<TokenKind>");
     let mut lens: List<i32> = [];
     for let kw of keywords {
         if !lens.contains(&kw.text.len()) {
@@ -302,7 +303,7 @@ fn gen_keyword_classifier_fn(w: &mut CodeWriter, keywords: &List<KeywordInfo>) {
         }
         w.line("_ => {},");
         w.end();
-        w.line("return -1;");
+        w.line("return null;");
     });
     w.blank();
 }
@@ -347,7 +348,7 @@ fn keyword_shared_tests(group: &List<KeywordInfo>, pos: i32) -> List<String> {
 /// The one statement that settles `group` once its keywords no longer diverge.
 /// A duplicate text goes to the first declared.
 fn keyword_trie_leaf(group: &List<KeywordInfo>, shared: &List<String>) -> String {
-    let ret = `return ${token_kind_path(&group[0].rule_name)};`;
+    let ret = `return Some(${token_kind_path(&group[0].rule_name)});`;
     return if shared.is_empty() { ret } else { `if ${shared.join(" && ")} { ${ret} }` };
 }
 
@@ -556,8 +557,9 @@ fn gen_tokenize_fn<S: AsStrSlice>(
                     dropped.push_str(" best_act = -1;");
                 }
                 w.begin(`if ${gate}`);
-                w.line("let kw_kind = classify_keyword(&lexer.src, start, best_end);");
-                w.line(`if kw_kind >= 0 { best_kind = kw_kind;${dropped} }`);
+                w.line(
+                    `if let Some(kw_kind) = classify_keyword(&lexer.src, start, best_end) { best_kind = kw_kind;${dropped} }`,
+                );
                 w.end();
             }
 
@@ -870,7 +872,7 @@ internal fn gen_token_constants(w: &mut CodeWriter, table: &LexerTokenTable) {
             w.line(`pub const ${token_kind_member(&kind.const_name)}: TokenKind = ${id};`);
         }
         for let n of &table.numeric_types {
-            w.line(`pub const ${token_kind_member(&type_target_path(&`${*n}`))}: TokenKind = ${*n - 1};`);
+            w.line(`pub const ${token_kind_member(&type_target_path(&`${*n}`))}: TokenKind = ${*n};`);
         }
     });
     w.blank();

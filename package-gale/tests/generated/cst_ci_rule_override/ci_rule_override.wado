@@ -375,7 +375,7 @@ pub struct Diagnostic {
     pub line: i32 = 1,
     pub col: i32 = 0,
     pub expected: List<TokenKind> = [],
-    pub found: TokenKind = -1,
+    pub found: TokenKind,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -998,7 +998,7 @@ fn emit_lexer_token(
     eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
-    let type_id = if is_eof { -1 } else { kind + 1 };
+    let type_id = if is_eof { -1 } else { kind };
     cursor.advance_to(&tokens.src, start);
     let first = cursor.char;
     let stop = first + char_count(&tokens.src, start, end) - 1;
@@ -1015,12 +1015,13 @@ fn emit_lexer_token(
     out.push_str(`${cursor.line}:${first - cursor.line_char}]\n`);
 }
 impl TokenKind {
-    pub const KEYWORD: TokenKind = 0;
-    pub const IDENT: TokenKind = 1;
-    pub const EXACT: TokenKind = 2;
-    pub const WS: TokenKind = 3;
-    pub const EOF: TokenKind = 4;
-    pub const ERROR: TokenKind = 5;
+    pub const _0: TokenKind = 0;
+    pub const KEYWORD: TokenKind = 1;
+    pub const IDENT: TokenKind = 2;
+    pub const EXACT: TokenKind = 3;
+    pub const WS: TokenKind = 4;
+    pub const EOF: TokenKind = 5;
+    pub const ERROR: TokenKind = 6;
 }
 
 struct Lexer {
@@ -1087,12 +1088,12 @@ fn try_WS(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn classify_keyword(src: &StrSlice, start: i32, end: i32) -> TokenKind {
+fn classify_keyword(src: &StrSlice, start: i32, end: i32) -> Option<TokenKind> {
     match end - start {
-        2 => { if (unchecked src.byte_at(start)).eq_ignore_ascii_case(&b'i') && (unchecked src.byte_at(start + 1)).eq_ignore_ascii_case(&b'f') { return TokenKind::KEYWORD; } },
+        2 => { if (unchecked src.byte_at(start)).eq_ignore_ascii_case(&b'i') && (unchecked src.byte_at(start + 1)).eq_ignore_ascii_case(&b'f') { return Some(TokenKind::KEYWORD); } },
         _ => {},
     }
-    return -1;
+    return null;
 }
 
 pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
@@ -1136,8 +1137,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
             lexer.pos = error_end;
         } else {
             if best_kind == TokenKind::IDENT {
-                let kw_kind = classify_keyword(&lexer.src, start, best_end);
-                if kw_kind >= 0 { best_kind = kw_kind; }
+                if let Some(kw_kind) = classify_keyword(&lexer.src, start, best_end) { best_kind = kw_kind; }
             }
             let tok_start = start;
             let is_skip = best_kind matches { == TokenKind::WS };
@@ -1156,6 +1156,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
+        == TokenKind::_0 => "0",
         == TokenKind::KEYWORD => "KEYWORD",
         == TokenKind::IDENT => "IDENT",
         == TokenKind::EXACT => "EXACT",
@@ -1566,7 +1567,7 @@ global CALL_FOLLOW_SETS: List<KindSet> = [];
 global CALL_FOLLOW: List<i32> = [];
 global CALL_FOLLOW_ENDS: List<bool> = [];
 
-global TOKEN_NAMES: List<String> = ["'if'", "IDENT", "'EXACT'", "WS", "Eof", "Error"];
+global TOKEN_NAMES: List<String> = ["0", "'if'", "IDENT", "'EXACT'", "WS", "Eof", "Error"];
 
 pub fn to_string_tree(result: &ParseResult) -> String {
     return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);
@@ -1585,8 +1586,8 @@ fn _kind_set_0(k: TokenKind) -> bool {
 
 global EMPTY_SYNC: KindSet = [];
 global NO_EXPECTED: List<TokenKind> = [];
-global SYNC_0: KindSet = [7];
+global SYNC_0: KindSet = [14];
 global EXPECTED_0: List<TokenKind> = [TokenKind::EXACT, TokenKind::IDENT, TokenKind::KEYWORD];
-global SYNC_1: KindSet = [23];
+global SYNC_1: KindSet = [46];
 global EXPECTED_1: List<TokenKind> = [TokenKind::EOF, TokenKind::EXACT, TokenKind::IDENT, TokenKind::KEYWORD];
 

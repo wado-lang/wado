@@ -375,7 +375,7 @@ pub struct Diagnostic {
     pub line: i32 = 1,
     pub col: i32 = 0,
     pub expected: List<TokenKind> = [],
-    pub found: TokenKind = -1,
+    pub found: TokenKind,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -998,7 +998,7 @@ fn emit_lexer_token(
     eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
-    let type_id = if is_eof { -1 } else { kind + 1 };
+    let type_id = if is_eof { -1 } else { kind };
     cursor.advance_to(&tokens.src, start);
     let first = cursor.char;
     let stop = first + char_count(&tokens.src, start, end) - 1;
@@ -1015,15 +1015,16 @@ fn emit_lexer_token(
     out.push_str(`${cursor.line}:${first - cursor.line_char}]\n`);
 }
 impl TokenKind {
-    pub const ON: TokenKind = 0;
-    pub const OFF: TokenKind = 1;
-    pub const LB: TokenKind = 2;
-    pub const RB: TokenKind = 3;
-    pub const LP: TokenKind = 4;
-    pub const ID: TokenKind = 5;
-    pub const WS: TokenKind = 6;
-    pub const EOF: TokenKind = 7;
-    pub const ERROR: TokenKind = 8;
+    pub const _0: TokenKind = 0;
+    pub const ON: TokenKind = 1;
+    pub const OFF: TokenKind = 2;
+    pub const LB: TokenKind = 3;
+    pub const RB: TokenKind = 4;
+    pub const LP: TokenKind = 5;
+    pub const ID: TokenKind = 6;
+    pub const WS: TokenKind = 7;
+    pub const EOF: TokenKind = 8;
+    pub const ERROR: TokenKind = 9;
 }
 
 struct Lexer {
@@ -1096,13 +1097,13 @@ fn try_WS(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn classify_keyword(src: &StrSlice, start: i32, end: i32) -> TokenKind {
+fn classify_keyword(src: &StrSlice, start: i32, end: i32) -> Option<TokenKind> {
     match end - start {
-        2 => { if unchecked src.byte_at(start) == b'o' && unchecked src.byte_at(start + 1) == b'n' { return TokenKind::ON; } },
-        3 => { if unchecked src.byte_at(start) == b'o' && unchecked src.byte_at(start + 1) == b'f' && unchecked src.byte_at(start + 2) == b'f' { return TokenKind::OFF; } },
+        2 => { if unchecked src.byte_at(start) == b'o' && unchecked src.byte_at(start + 1) == b'n' { return Some(TokenKind::ON); } },
+        3 => { if unchecked src.byte_at(start) == b'o' && unchecked src.byte_at(start + 1) == b'f' && unchecked src.byte_at(start + 2) == b'f' { return Some(TokenKind::OFF); } },
         _ => {},
     }
-    return -1;
+    return null;
 }
 
 pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
@@ -1145,8 +1146,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
             lexer.pos = error_end;
         } else {
             if best_kind == TokenKind::ID {
-                let kw_kind = classify_keyword(&lexer.src, start, best_end);
-                if kw_kind >= 0 { best_kind = kw_kind; }
+                if let Some(kw_kind) = classify_keyword(&lexer.src, start, best_end) { best_kind = kw_kind; }
             }
             let tok_start = start;
             let is_skip = best_kind matches { == TokenKind::WS };
@@ -1165,6 +1165,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
+        == TokenKind::_0 => "0",
         == TokenKind::ON => "ON",
         == TokenKind::OFF => "OFF",
         == TokenKind::LB => "LB",
@@ -1710,7 +1711,7 @@ global CALL_FOLLOW_SETS: List<KindSet> = [[]];
 global CALL_FOLLOW: List<i32> = [0, 0];
 global CALL_FOLLOW_ENDS: List<bool> = [true, true];
 
-global TOKEN_NAMES: List<String> = ["'on'", "'off'", "'{'", "'}'", "'('", "ID", "WS", "Eof", "Error"];
+global TOKEN_NAMES: List<String> = ["0", "'on'", "'off'", "'{'", "'}'", "'('", "ID", "WS", "Eof", "Error"];
 
 pub fn to_string_tree(result: &ParseResult) -> String {
     return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);
@@ -1725,11 +1726,11 @@ pub fn to_string_subtree<S: AsStrSlice>(result: &ParseResult, rule: S) -> String
 
 global EMPTY_SYNC: KindSet = [];
 global NO_EXPECTED: List<TokenKind> = [];
-global SYNC_0: KindSet = [3];
+global SYNC_0: KindSet = [6];
 global EXPECTED_0: List<TokenKind> = [TokenKind::OFF, TokenKind::ON];
-global SYNC_1: KindSet = [56];
+global SYNC_1: KindSet = [112];
 global EXPECTED_1: List<TokenKind> = [TokenKind::ID, TokenKind::LP, TokenKind::RB];
-global SYNC_2: KindSet = [40];
+global SYNC_2: KindSet = [80];
 global EXPECTED_2: List<TokenKind> = [TokenKind::ID, TokenKind::RB];
 global EXPECTED_3: List<TokenKind> = [TokenKind::ID, TokenKind::LP];
 

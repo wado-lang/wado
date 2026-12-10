@@ -374,7 +374,7 @@ pub struct Diagnostic {
     pub line: i32 = 1,
     pub col: i32 = 0,
     pub expected: List<TokenKind> = [],
-    pub found: TokenKind = -1,
+    pub found: TokenKind,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -997,7 +997,7 @@ fn emit_lexer_token(
     eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
-    let type_id = if is_eof { -1 } else { kind + 1 };
+    let type_id = if is_eof { -1 } else { kind };
     cursor.advance_to(&tokens.src, start);
     let first = cursor.char;
     let stop = first + char_count(&tokens.src, start, end) - 1;
@@ -3392,17 +3392,18 @@ impl AtnDfa {
     }
 }
 impl TokenKind {
-    pub const ID: TokenKind = 0;
-    pub const INT: TokenKind = 1;
-    pub const OP: TokenKind = 2;
-    pub const SEMI: TokenKind = 3;
-    pub const WS: TokenKind = 4;
-    pub const EOF: TokenKind = 5;
-    pub const ERROR: TokenKind = 6;
-    pub const LIT_public: TokenKind = 7;
-    pub const LIT_static: TokenKind = 8;
-    pub const LIT_final: TokenKind = 9;
-    pub const LIT_int: TokenKind = 10;
+    pub const _0: TokenKind = 0;
+    pub const LIT_public: TokenKind = 1;
+    pub const LIT_static: TokenKind = 2;
+    pub const LIT_final: TokenKind = 3;
+    pub const LIT_int: TokenKind = 4;
+    pub const ID: TokenKind = 5;
+    pub const INT: TokenKind = 6;
+    pub const OP: TokenKind = 7;
+    pub const SEMI: TokenKind = 8;
+    pub const WS: TokenKind = 9;
+    pub const EOF: TokenKind = 10;
+    pub const ERROR: TokenKind = 11;
 }
 
 struct Lexer {
@@ -3614,6 +3615,11 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
+        == TokenKind::_0 => "0",
+        == TokenKind::LIT_public => "'public'",
+        == TokenKind::LIT_static => "'static'",
+        == TokenKind::LIT_final => "'final'",
+        == TokenKind::LIT_int => "'int'",
         == TokenKind::ID => "ID",
         == TokenKind::INT => "INT",
         == TokenKind::OP => "OP",
@@ -3621,10 +3627,6 @@ pub fn token_kind_name(kind: TokenKind) -> String {
         == TokenKind::WS => "WS",
         == TokenKind::EOF => "Eof",
         == TokenKind::ERROR => "Error",
-        == TokenKind::LIT_public => "'public'",
-        == TokenKind::LIT_static => "'static'",
-        == TokenKind::LIT_final => "'final'",
-        == TokenKind::LIT_int => "'int'",
         _ => "Unknown",
     };
 }
@@ -3989,7 +3991,7 @@ impl Parser {
 }
 
 fn _parse_file__inner(p: &mut Parser) {
-    if !(SYNC_0.has(p.peek_kind()) || p.peek_kind() >= 11) { builtin::cold_path(); p.sync_enter(&SYNC_0, &EXPECTED_0); }
+    if !(SYNC_0.has(p.peek_kind()) || p.peek_kind() >= 12) { builtin::cold_path(); p.sync_enter(&SYNC_0, &EXPECTED_0); }
     loop {
         let rs_pick_0 = if !_kind_set_0(p.peek_kind()) { 1 } else { atn_decide_0(&mut p.atn, &p.kinds, p.pos, 0) };
         if rs_pick_0 < 0 && rs_pick_0 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
@@ -4003,7 +4005,7 @@ fn _parse_file__inner(p: &mut Parser) {
         p.site = 0;
         p.atn_ret_pending = 14;
         _parse_constant(p);
-        if !(SYNC_2.has(p.peek_kind()) || p.peek_kind() >= 11) { builtin::cold_path(); p.sync_enter(&SYNC_2, &EXPECTED_2); }
+        if !(SYNC_2.has(p.peek_kind()) || p.peek_kind() >= 12) { builtin::cold_path(); p.sync_enter(&SYNC_2, &EXPECTED_2); }
         loop {
             let rs_pick_3 = atn_decide_1(&mut p.atn, &p.kinds, p.pos, 0);
             if rs_pick_3 < 0 && rs_pick_3 != ATN_NOTHING_STARTS { p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED); }
@@ -4063,11 +4065,11 @@ pub fn parse_constant<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Pa
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_constant(p));
 }
 
-global CALL_FOLLOW_SETS: List<KindSet> = [[2047]];
+global CALL_FOLLOW_SETS: List<KindSet> = [[4095]];
 global CALL_FOLLOW: List<i32> = [0];
 global CALL_FOLLOW_ENDS: List<bool> = [false];
 
-global TOKEN_NAMES: List<String> = ["ID", "INT", "OP", "';'", "WS", "Eof", "Error", "'public'", "'static'", "'final'", "'int'"];
+global TOKEN_NAMES: List<String> = ["0", "'public'", "'static'", "'final'", "'int'", "ID", "INT", "OP", "';'", "WS", "Eof", "Error"];
 
 pub fn to_string_tree(result: &ParseResult) -> String {
     return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);
@@ -4086,20 +4088,20 @@ fn _kind_set_0(k: TokenKind) -> bool {
 
 global EMPTY_SYNC: KindSet = [];
 global NO_EXPECTED: List<TokenKind> = [];
-global SYNC_0: KindSet = [2015];
-global EXPECTED_0: List<TokenKind> = [TokenKind::ERROR, TokenKind::ID, TokenKind::INT, TokenKind::LIT_final, TokenKind::LIT_int, TokenKind::LIT_public, TokenKind::LIT_static, TokenKind::OP, TokenKind::SEMI, TokenKind::WS];
-global SYNC_1: KindSet = [128];
+global SYNC_0: KindSet = [3071];
+global EXPECTED_0: List<TokenKind> = [TokenKind::ERROR, TokenKind::ID, TokenKind::INT, TokenKind::LIT_final, TokenKind::LIT_int, TokenKind::LIT_public, TokenKind::LIT_static, TokenKind::OP, TokenKind::SEMI, TokenKind::WS, TokenKind::_0];
+global SYNC_1: KindSet = [2];
 global EXPECTED_1: List<TokenKind> = [TokenKind::LIT_public];
-global SYNC_2: KindSet = [2047];
-global EXPECTED_2: List<TokenKind> = [TokenKind::EOF, TokenKind::ERROR, TokenKind::ID, TokenKind::INT, TokenKind::LIT_final, TokenKind::LIT_int, TokenKind::LIT_public, TokenKind::LIT_static, TokenKind::OP, TokenKind::SEMI, TokenKind::WS];
-global SYNC_3: KindSet = [160];
+global SYNC_2: KindSet = [4095];
+global EXPECTED_2: List<TokenKind> = [TokenKind::EOF, TokenKind::ERROR, TokenKind::ID, TokenKind::INT, TokenKind::LIT_final, TokenKind::LIT_int, TokenKind::LIT_public, TokenKind::LIT_static, TokenKind::OP, TokenKind::SEMI, TokenKind::WS, TokenKind::_0];
+global SYNC_3: KindSet = [1026];
 global EXPECTED_3: List<TokenKind> = [TokenKind::EOF, TokenKind::LIT_public];
-global SYNC_4: KindSet = [256];
-global SYNC_5: KindSet = [512];
-global SYNC_6: KindSet = [1024];
-global SYNC_7: KindSet = [1];
+global SYNC_4: KindSet = [4];
+global SYNC_5: KindSet = [8];
+global SYNC_6: KindSet = [16];
+global SYNC_7: KindSet = [32];
 
-global ATN_SIM: AtnSim = atn_decode(&b"\x02\x00\x03\x00\x24\x00\x0b\x00\x00\x00\x02\x00\x06\x00\x0f\x00\x14\x00\x02\x03\x02\x03\x04\x05\x06\x09\x01\x01\x07\x04\x05\x01\x01\x06\x09\x01\x01\x07\x08\x09\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x04\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x05\x00\x19\x00\x07\x00\x02\x00\x08\x00\x09\x00\x0c\x00\x0a\x00\x0b\x00\x07\x00\x0e\x00\x15\x00\x03\x00\x10\x00\x11\x00\x12\x00\x0d\x00\x13\x00\x14\x00\x10\x00\x0c\x00\x16\x00\x17\x00\x18\x00\x06\x00\x1b\x00\x04\x00\x1c\x00\x1d\x00\x1e\x00\x1f\x00\x20\x00\x21\x00\x22\x00\x23\x00\x24\x00\x1a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x0b\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
+global ATN_SIM: AtnSim = atn_decode(&b"\x02\x00\x03\x00\x24\x00\x0c\x00\x00\x00\x02\x00\x06\x00\x0f\x00\x14\x00\x02\x03\x02\x03\x04\x05\x06\x09\x01\x01\x07\x04\x05\x01\x01\x06\x09\x01\x01\x07\x08\x09\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x04\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x05\x00\x19\x00\x07\x00\x02\x00\x08\x00\x09\x00\x0c\x00\x0a\x00\x0b\x00\x07\x00\x0e\x00\x15\x00\x03\x00\x10\x00\x11\x00\x12\x00\x0d\x00\x13\x00\x14\x00\x10\x00\x0c\x00\x16\x00\x17\x00\x18\x00\x06\x00\x1b\x00\x04\x00\x1c\x00\x1d\x00\x1e\x00\x1f\x00\x20\x00\x21\x00\x22\x00\x23\x00\x24\x00\x1a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0b\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
 
 fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
     let alt = atn_dfa_4(tokens, pos);
@@ -4114,18 +4116,18 @@ fn atn_decide_1(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min
 }
 
 fn atn_dfa_4(tokens: &Array<TokenKind>, pos: i32) -> i32 {
-    if pos < tokens.len() && tokens[pos] < 11 {
+    if pos < tokens.len() && tokens[pos] < 12 {
         match tokens[pos] {
             == TokenKind::LIT_public => {
-                if pos + 1 < tokens.len() && tokens[pos + 1] < 11 {
+                if pos + 1 < tokens.len() && tokens[pos + 1] < 12 {
                     match tokens[pos + 1] {
                         == TokenKind::LIT_static => {
-                            if pos + 2 < tokens.len() && tokens[pos + 2] < 11 {
+                            if pos + 2 < tokens.len() && tokens[pos + 2] < 12 {
                                 match tokens[pos + 2] {
                                     == TokenKind::LIT_final => {
-                                        if pos + 3 < tokens.len() && tokens[pos + 3] < 11 {
+                                        if pos + 3 < tokens.len() && tokens[pos + 3] < 12 {
                                             match tokens[pos + 3] {
-                                                == TokenKind::EOF | == TokenKind::LIT_int => {},
+                                                == TokenKind::LIT_int | == TokenKind::EOF => {},
                                                 _ => {
                                                     return 1;
                                                 },

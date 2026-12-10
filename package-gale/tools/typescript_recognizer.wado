@@ -73,9 +73,9 @@ struct TsBase {
     /// backtick drops what its interpolations left behind.
     template_marks: List<i32>,
     strict: bool,
-    /// `-1` before the first token. Upstream tracks this by overriding
-    /// `nextToken`.
-    last_token: TokenKind = -1,
+    /// The last default-channel token's kind. Upstream tracks this by
+    /// overriding `nextToken`.
+    last_token: Option<TokenKind> = null,
 }
 
 /// Whether a token ends an operand, so a following `/` is a division rather
@@ -87,13 +87,13 @@ fn ends_operand(kind: TokenKind) -> bool {
 impl TypeScriptLexerBase for TsBase {
     fn emit(&mut self, view: LexerView, ty: TokenKind, channel: i32) -> TokenKind {
         if channel == 0 {
-            self.last_token = ty;
+            self.last_token = Some(ty);
         }
         resume ty;
     }
 
     fn is_regex_possible(&self, view: LexerView) -> bool {
-        resume !ends_operand(self.last_token);
+        resume !(self.last_token matches { Some(k) && ends_operand(k) });
     }
 
     fn is_in_template_string(&self, view: LexerView) -> bool {

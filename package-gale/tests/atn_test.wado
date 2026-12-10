@@ -177,16 +177,16 @@ test "ATN has one start/stop per parser rule" {
 test "token kinds mirror gen_token_constants numbering" {
     let g = parse(NON_GREEDY_G4).unwrap();
     let tk = TokenKinds::build(&g);
-    // Non-deferred lexer rules first, in declaration order: ID=0, WS=1.
-    assert tk.id_of("TokenKind::ID") == 0;
-    assert tk.id_of("TokenKind::WS") == 1;
+    // 0 is reserved; the literals come first, in first-seen order across
+    // rules: 'x', 'if', 'y', 'else'.
+    assert tk.id_of("TokenKind::LIT_x") == 1;
+    // Then the lexer rules, in declaration order.
+    assert tk.id_of("TokenKind::ID") == 5;
+    assert tk.id_of("TokenKind::WS") == 6;
     // Then TokenKind::EOF, then TokenKind::ERROR (no ERROR rule here).
-    assert tk.id_of("TokenKind::EOF") == 2;
-    assert tk.id_of("TokenKind::ERROR") == 3;
-    // Literal tokens follow, in first-seen order across rules:
-    // 'x', 'if', 'y', 'else'.
-    assert tk.id_of("TokenKind::LIT_x") == 4;
-    assert tk.len() == 8;
+    assert tk.id_of("TokenKind::EOF") == 7;
+    assert tk.id_of("TokenKind::ERROR") == 8;
+    assert tk.len() == 9;
 }
 
 test "non-greedy optional puts the exit edge first" {

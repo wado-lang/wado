@@ -372,7 +372,7 @@ pub struct Diagnostic {
     pub line: i32 = 1,
     pub col: i32 = 0,
     pub expected: List<TokenKind> = [],
-    pub found: TokenKind = -1,
+    pub found: TokenKind,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -995,7 +995,7 @@ fn emit_lexer_token(
     eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
-    let type_id = if is_eof { -1 } else { kind + 1 };
+    let type_id = if is_eof { -1 } else { kind };
     cursor.advance_to(&tokens.src, start);
     let first = cursor.char;
     let stop = first + char_count(&tokens.src, start, end) - 1;
@@ -1012,21 +1012,22 @@ fn emit_lexer_token(
     out.push_str(`${cursor.line}:${first - cursor.line_char}]\n`);
 }
 impl TokenKind {
-    pub const AS: TokenKind = 0;
-    pub const SELF_TYPE: TokenKind = 1;
-    pub const SELF_VALUE: TokenKind = 2;
-    pub const Q: TokenKind = 3;
-    pub const DO: TokenKind = 4;
-    pub const HIDE: TokenKind = 5;
-    pub const ID: TokenKind = 6;
-    pub const OPEN: TokenKind = 7;
-    pub const WS: TokenKind = 8;
-    pub const K1: TokenKind = 9;
-    pub const NUM: TokenKind = 10;
-    pub const TEXT: TokenKind = 11;
-    pub const CLOSE: TokenKind = 12;
-    pub const EOF: TokenKind = 13;
-    pub const ERROR: TokenKind = 14;
+    pub const _0: TokenKind = 0;
+    pub const AS: TokenKind = 1;
+    pub const SELF_TYPE: TokenKind = 2;
+    pub const SELF_VALUE: TokenKind = 3;
+    pub const Q: TokenKind = 4;
+    pub const DO: TokenKind = 5;
+    pub const HIDE: TokenKind = 6;
+    pub const ID: TokenKind = 7;
+    pub const OPEN: TokenKind = 8;
+    pub const WS: TokenKind = 9;
+    pub const K1: TokenKind = 10;
+    pub const NUM: TokenKind = 11;
+    pub const TEXT: TokenKind = 12;
+    pub const CLOSE: TokenKind = 13;
+    pub const EOF: TokenKind = 14;
+    pub const ERROR: TokenKind = 15;
 }
 
 struct Lexer {
@@ -1141,26 +1142,26 @@ fn try_CLOSE(src: &StrSlice, start: i32) -> i32 {
     return pos;
 }
 
-fn classify_keyword(src: &StrSlice, start: i32, end: i32) -> TokenKind {
+fn classify_keyword(src: &StrSlice, start: i32, end: i32) -> Option<TokenKind> {
     match end - start {
-        1 => { if unchecked src.byte_at(start) == b'Q' { return TokenKind::Q; } },
+        1 => { if unchecked src.byte_at(start) == b'Q' { return Some(TokenKind::Q); } },
         2 => {
             match unchecked src.byte_at(start) {
-                b'a' => { if unchecked src.byte_at(start + 1) == b's' { return TokenKind::AS; } },
-                b'd' => { if unchecked src.byte_at(start + 1) == b'o' { return TokenKind::DO; } },
+                b'a' => { if unchecked src.byte_at(start + 1) == b's' { return Some(TokenKind::AS); } },
+                b'd' => { if unchecked src.byte_at(start + 1) == b'o' { return Some(TokenKind::DO); } },
                 _ => {},
             }
         },
         4 => {
             match unchecked src.byte_at(start) {
-                b'S' => { if unchecked src.byte_at(start + 1) == b'e' && unchecked src.byte_at(start + 2) == b'l' && unchecked src.byte_at(start + 3) == b'f' { return TokenKind::SELF_TYPE; } },
-                b's' => { if unchecked src.byte_at(start + 1) == b'e' && unchecked src.byte_at(start + 2) == b'l' && unchecked src.byte_at(start + 3) == b'f' { return TokenKind::SELF_VALUE; } },
+                b'S' => { if unchecked src.byte_at(start + 1) == b'e' && unchecked src.byte_at(start + 2) == b'l' && unchecked src.byte_at(start + 3) == b'f' { return Some(TokenKind::SELF_TYPE); } },
+                b's' => { if unchecked src.byte_at(start + 1) == b'e' && unchecked src.byte_at(start + 2) == b'l' && unchecked src.byte_at(start + 3) == b'f' { return Some(TokenKind::SELF_VALUE); } },
                 _ => {},
             }
         },
         _ => {},
     }
-    return -1;
+    return null;
 }
 
 pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
@@ -1237,8 +1238,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
             lexer.pos = error_end;
         } else {
             if current_mode == 0 && best_kind matches { == TokenKind::HIDE | == TokenKind::ID } {
-                let kw_kind = classify_keyword(&lexer.src, start, best_end);
-                if kw_kind >= 0 { best_kind = kw_kind; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
+                if let Some(kw_kind) = classify_keyword(&lexer.src, start, best_end) { best_kind = kw_kind; best_push_mode = -1; best_pop_mode = false; best_channel = 0; }
             }
             let tok_start = start;
             let is_skip = best_kind matches { == TokenKind::WS };
@@ -1273,6 +1273,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
+        == TokenKind::_0 => "0",
         == TokenKind::AS => "AS",
         == TokenKind::SELF_TYPE => "SELF_TYPE",
         == TokenKind::SELF_VALUE => "SELF_VALUE",
@@ -1647,7 +1648,7 @@ global CALL_FOLLOW_SETS: List<KindSet> = [];
 global CALL_FOLLOW: List<i32> = [];
 global CALL_FOLLOW_ENDS: List<bool> = [];
 
-global TOKEN_NAMES: List<String> = ["'as'", "'Self'", "'self'", "'Q'", "'do'", "HIDE", "ID", "'<'", "' '", "'1a'", "NUM", "TEXT", "CLOSE", "Eof", "Error"];
+global TOKEN_NAMES: List<String> = ["0", "'as'", "'Self'", "'self'", "'Q'", "'do'", "HIDE", "ID", "'<'", "' '", "'1a'", "NUM", "TEXT", "'>'", "Eof", "Error"];
 
 pub fn to_string_tree(result: &ParseResult) -> String {
     return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);

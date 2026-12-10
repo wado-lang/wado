@@ -213,6 +213,26 @@ on every such range the grammar writes out (`case-mixed-range`), though not on
 the runs a `\p{…}` expands to. The jar's warning 185 covers only
 ranges reaching across the ASCII gap between `Z` and `a`.
 
+### Token kinds are the jar's token types
+
+A `TokenKind` holds the number the jar writes for the same token in its
+`.tokens` file, so `-> type(N)`, a `$type` an action reads and a kind a caller
+stores mean one token in both. The jar numbers from 1:
+
+| Grammar  | Order                                                                                                                                                                                                                              |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| combined | the parser's literals no lexer rule spells, by first use; the lexer rules in declaration order, every mode included; the rules that end in `more` or `type(...)`; the `tokens {}` entries; the tokens a parser rule names undeclared |
+| lexer    | the `tokens {}` entries; the lexer rules; the rules that end in `more` or `type(...)`                                                                                                                                              |
+| parser   | the `tokenVocab` grammar's numbering; the parser's own `tokens {}` entries; the tokens it names undeclared                                                                                                                         |
+
+A grammar that imports another numbers the composite's rules, then the
+delegate's rules it does not override. Kind 0 is a kind too, which
+`-> type(0)` gives. `EOF` and `ERROR` take the lowest numbers after the
+grammar's that no `-> type(N)` takes, and a larger `N` is a kind past the
+table, which `.` matches. The jar's `EOF` is −1, which `to_lexer_string`
+prints. Pinned by the "numbers" tests in
+`tests/codegen_test.wado`.
+
 ### EOF in parse trees
 
 `toStringTree()` prints an explicitly-matched `EOF` as `<EOF>`

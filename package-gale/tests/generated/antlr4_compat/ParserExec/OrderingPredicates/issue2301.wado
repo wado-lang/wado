@@ -374,7 +374,7 @@ pub struct Diagnostic {
     pub line: i32 = 1,
     pub col: i32 = 0,
     pub expected: List<TokenKind> = [],
-    pub found: TokenKind = -1,
+    pub found: TokenKind,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -997,7 +997,7 @@ fn emit_lexer_token(
     eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
-    let type_id = if is_eof { -1 } else { kind + 1 };
+    let type_id = if is_eof { -1 } else { kind };
     cursor.advance_to(&tokens.src, start);
     let first = cursor.char;
     let stop = first + char_count(&tokens.src, start, end) - 1;
@@ -3619,14 +3619,15 @@ impl AtnDfa {
     }
 }
 impl TokenKind {
-    pub const SPACES: TokenKind = 0;
-    pub const AT: TokenKind = 1;
-    pub const X: TokenKind = 2;
-    pub const Y: TokenKind = 3;
-    pub const ID: TokenKind = 4;
-    pub const EOF: TokenKind = 5;
-    pub const ERROR: TokenKind = 6;
-    pub const LIT_DUMMY: TokenKind = 7;
+    pub const _0: TokenKind = 0;
+    pub const LIT_DUMMY: TokenKind = 1;
+    pub const SPACES: TokenKind = 2;
+    pub const AT: TokenKind = 3;
+    pub const X: TokenKind = 4;
+    pub const Y: TokenKind = 5;
+    pub const ID: TokenKind = 6;
+    pub const EOF: TokenKind = 7;
+    pub const ERROR: TokenKind = 8;
 }
 
 struct Lexer {
@@ -3683,19 +3684,19 @@ fn try_lit_DUMMY(src: &StrSlice, start: i32) -> i32 {
     return start + 5;
 }
 
-fn classify_keyword(src: &StrSlice, start: i32, end: i32) -> TokenKind {
+fn classify_keyword(src: &StrSlice, start: i32, end: i32) -> Option<TokenKind> {
     match end - start {
         1 => {
             match unchecked src.byte_at(start) {
-                b'X' => { return TokenKind::X; },
-                b'Y' => { return TokenKind::Y; },
+                b'X' => { return Some(TokenKind::X); },
+                b'Y' => { return Some(TokenKind::Y); },
                 _ => {},
             }
         },
-        2 => { if unchecked src.byte_at(start) == b'A' && unchecked src.byte_at(start + 1) == b'T' { return TokenKind::AT; } },
+        2 => { if unchecked src.byte_at(start) == b'A' && unchecked src.byte_at(start + 1) == b'T' { return Some(TokenKind::AT); } },
         _ => {},
     }
-    return -1;
+    return null;
 }
 
 pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
@@ -3739,8 +3740,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
             lexer.pos = error_end;
         } else {
             if best_kind == TokenKind::ID {
-                let kw_kind = classify_keyword(&lexer.src, start, best_end);
-                if kw_kind >= 0 { best_kind = kw_kind; }
+                if let Some(kw_kind) = classify_keyword(&lexer.src, start, best_end) { best_kind = kw_kind; }
             }
             let tok_start = start;
             let is_skip = best_kind matches { == TokenKind::SPACES };
@@ -3759,6 +3759,8 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
+        == TokenKind::_0 => "0",
+        == TokenKind::LIT_DUMMY => "'DUMMY'",
         == TokenKind::SPACES => "SPACES",
         == TokenKind::AT => "AT",
         == TokenKind::X => "X",
@@ -3766,7 +3768,6 @@ pub fn token_kind_name(kind: TokenKind) -> String {
         == TokenKind::ID => "ID",
         == TokenKind::EOF => "Eof",
         == TokenKind::ERROR => "Error",
-        == TokenKind::LIT_DUMMY => "'DUMMY'",
         _ => "Unknown",
     };
 }
@@ -4308,11 +4309,11 @@ pub fn parse_expr<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseR
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expr(p, FOLLOW_SITE_0));
 }
 
-global CALL_FOLLOW_SETS: List<KindSet> = [[2]];
+global CALL_FOLLOW_SETS: List<KindSet> = [[8]];
 global CALL_FOLLOW: List<i32> = [0];
 global CALL_FOLLOW_ENDS: List<bool> = [true];
 
-global TOKEN_NAMES: List<String> = ["SPACES", "'AT'", "'X'", "'Y'", "ID", "Eof", "Error", "'DUMMY'"];
+global TOKEN_NAMES: List<String> = ["0", "'DUMMY'", "SPACES", "'AT'", "'X'", "'Y'", "ID", "Eof", "Error"];
 
 pub fn to_string_tree(result: &ParseResult) -> String {
     return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);
@@ -4328,27 +4329,27 @@ pub fn to_string_subtree<S: AsStrSlice>(result: &ParseResult, rule: S) -> String
 global EMPTY_SYNC: KindSet = [];
 global NO_EXPECTED: List<TokenKind> = [];
 global EXPECTED_0: List<TokenKind> = [TokenKind::ID];
-global SYNC_1: KindSet = [2];
+global SYNC_1: KindSet = [8];
 
 global FOLLOW_TABLES: FollowTables = FollowTables {
     stride: 1,
-    sets: [34, 44],
+    sets: [136, 176],
     heads: [0],
     starts: [0, 5],
     readings: [8, 0, 1, 0, 1],
 };
 global FOLLOW_SITE_0: i64 = 1;
 
-global ATN_SIM: AtnSim = atn_decode(&b"\x02\x00\x02\x00\x1b\x00\x08\x00\x00\x00\x02\x00\x0c\x00\x10\x00\x02\x03\x02\x03\x04\x05\x01\x01\x04\x05\x01\x01\x04\x05\x01\x01\x06\x09\x07\x01\x01\x01\x01\x01\x01\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x03\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x04\x00\x05\x05\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x05\x00\x09\x00\x07\x00\x02\x00\x08\x00\x06\x00\x0b\x00\x11\x00\x0c\x00\x0d\x00\x0f\x00\x0e\x00\x0a\x00\x01\x00\x0e\x00\x14\x00\x18\x00\x12\x00\x04\x00\x11\x00\x15\x00\x16\x00\x17\x00\x13\x00\x19\x00\x1a\x00\x1b\x00\x13\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
+global ATN_SIM: AtnSim = atn_decode(&b"\x02\x00\x02\x00\x1b\x00\x09\x00\x00\x00\x02\x00\x0c\x00\x10\x00\x02\x03\x02\x03\x04\x05\x01\x01\x04\x05\x01\x01\x04\x05\x01\x01\x06\x09\x07\x01\x01\x01\x01\x01\x01\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x03\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x04\x00\x05\x05\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x05\x00\x09\x00\x07\x00\x02\x00\x08\x00\x06\x00\x0b\x00\x11\x00\x0c\x00\x0d\x00\x0f\x00\x0e\x00\x0a\x00\x01\x00\x0e\x00\x14\x00\x18\x00\x12\x00\x04\x00\x11\x00\x15\x00\x16\x00\x17\x00\x13\x00\x19\x00\x1a\x00\x1b\x00\x13\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
 
 fn atn_decide_0(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
-            == TokenKind::AT => {
-                return 1;
-            },
             == TokenKind::LIT_DUMMY => {
                 return 0;
+            },
+            == TokenKind::AT => {
+                return 1;
             },
             _ => {},
         };

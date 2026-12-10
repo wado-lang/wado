@@ -436,8 +436,9 @@ impl LexerRuleRoute {
 internal struct LexerTokenTable {
     /// By kind id.
     pub kinds: List<LexerTokenKind>,
-    /// The `-> type(N)` targets, each a `TokenKind::_<N>` of value `N - 1`, so
-    /// `to_lexer_string`'s `kind + 1` gives back N.
+    /// The `-> type(N)` targets that land on a named kind, each declared again
+    /// as `TokenKind::_<N>` of value `N`. One past the named kinds is a kind of
+    /// its own.
     pub numeric_types: List<i32>,
 }
 

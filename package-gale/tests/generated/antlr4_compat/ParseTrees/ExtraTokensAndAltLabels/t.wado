@@ -372,7 +372,7 @@ pub struct Diagnostic {
     pub line: i32 = 1,
     pub col: i32 = 0,
     pub expected: List<TokenKind> = [],
-    pub found: TokenKind = -1,
+    pub found: TokenKind,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -995,7 +995,7 @@ fn emit_lexer_token(
     eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
-    let type_id = if is_eof { -1 } else { kind + 1 };
+    let type_id = if is_eof { -1 } else { kind };
     cursor.advance_to(&tokens.src, start);
     let first = cursor.char;
     let stop = first + char_count(&tokens.src, start, end) - 1;
@@ -1012,13 +1012,14 @@ fn emit_lexer_token(
     out.push_str(`${cursor.line}:${first - cursor.line_char}]\n`);
 }
 impl TokenKind {
-    pub const A: TokenKind = 0;
-    pub const B: TokenKind = 1;
-    pub const WHITESPACE: TokenKind = 2;
-    pub const ERROR: TokenKind = 3;
-    pub const EOF: TokenKind = 4;
-    pub const LIT_DOLLARLBRACE: TokenKind = 5;
-    pub const LIT_RBRACE: TokenKind = 6;
+    pub const _0: TokenKind = 0;
+    pub const LIT_DOLLARLBRACE: TokenKind = 1;
+    pub const LIT_RBRACE: TokenKind = 2;
+    pub const A: TokenKind = 3;
+    pub const B: TokenKind = 4;
+    pub const WHITESPACE: TokenKind = 5;
+    pub const ERROR: TokenKind = 6;
+    pub const EOF: TokenKind = 7;
 }
 
 struct Lexer {
@@ -1070,18 +1071,18 @@ fn try_lit_RBRACE(src: &StrSlice, start: i32) -> i32 {
     return start + 1;
 }
 
-fn classify_keyword(src: &StrSlice, start: i32, end: i32) -> TokenKind {
+fn classify_keyword(src: &StrSlice, start: i32, end: i32) -> Option<TokenKind> {
     match end - start {
         1 => {
             match unchecked src.byte_at(start) {
-                b'a' => { return TokenKind::A; },
-                b'b' => { return TokenKind::B; },
+                b'a' => { return Some(TokenKind::A); },
+                b'b' => { return Some(TokenKind::B); },
                 _ => {},
             }
         },
         _ => {},
     }
-    return -1;
+    return null;
 }
 
 pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
@@ -1128,8 +1129,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
             lexer.pos = error_end;
         } else {
             if best_kind == TokenKind::ERROR {
-                let kw_kind = classify_keyword(&lexer.src, start, best_end);
-                if kw_kind >= 0 { best_kind = kw_kind; best_channel = 0; }
+                if let Some(kw_kind) = classify_keyword(&lexer.src, start, best_end) { best_kind = kw_kind; best_channel = 0; }
             }
             let tok_start = start;
             if best_channel != 0 {
@@ -1147,13 +1147,14 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
+        == TokenKind::_0 => "0",
+        == TokenKind::LIT_DOLLARLBRACE => "'${'",
+        == TokenKind::LIT_RBRACE => "'}'",
         == TokenKind::A => "A",
         == TokenKind::B => "B",
         == TokenKind::WHITESPACE => "WHITESPACE",
         == TokenKind::ERROR => "ERROR",
         == TokenKind::EOF => "Eof",
-        == TokenKind::LIT_DOLLARLBRACE => "'${'",
-        == TokenKind::LIT_RBRACE => "'}'",
         _ => "Unknown",
     };
 }
@@ -1682,11 +1683,11 @@ pub fn parse_v<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResu
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_v(p));
 }
 
-global CALL_FOLLOW_SETS: List<KindSet> = [[64]];
+global CALL_FOLLOW_SETS: List<KindSet> = [[4]];
 global CALL_FOLLOW: List<i32> = [0];
 global CALL_FOLLOW_ENDS: List<bool> = [false];
 
-global TOKEN_NAMES: List<String> = ["'a'", "'b'", "WHITESPACE", "ERROR", "Eof", "'${'", "'}'"];
+global TOKEN_NAMES: List<String> = ["0", "'${'", "'}'", "'a'", "'b'", "WHITESPACE", "ERROR", "Eof"];
 
 pub fn to_string_tree(result: &ParseResult) -> String {
     return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);
@@ -1701,6 +1702,6 @@ pub fn to_string_subtree<S: AsStrSlice>(result: &ParseResult, rule: S) -> String
 
 global EMPTY_SYNC: KindSet = [];
 global NO_EXPECTED: List<TokenKind> = [];
-global SYNC_0: KindSet = [3];
+global SYNC_0: KindSet = [24];
 global EXPECTED_0: List<TokenKind> = [TokenKind::A, TokenKind::B];
 

@@ -24,9 +24,9 @@ use { is_rule_name_upper } from "./scan.wado";
 
 /// The grammar's lexer base, `LexerAdaptor` upstream.
 pub struct Antlr4Base {
-    /// The kind the enclosing rule's name was retyped to, or `-1` between
+    /// The kind the enclosing rule's name was retyped to, or none between
     /// rules — ANTLR's `currentRuleType`, reset by each `;`.
-    current_rule_type: TokenKind = -1,
+    current_rule_type: Option<TokenKind> = null,
     /// Inside an `options`, `tokens` or `channels` block, whose names and
     /// semicolons neither name nor end a rule.
     in_block: bool = false,
@@ -60,7 +60,7 @@ impl Antlr4Base {
         }
         if ty == TokenKind::SEMI {
             if !self.in_block {
-                self.current_rule_type = -1;
+                self.current_rule_type = null;
             }
             return ty;
         }
@@ -68,15 +68,15 @@ impl Antlr4Base {
             return ty;
         }
         let retyped = if is_token_ref_name(view) { TokenKind::TOKEN_REF } else { TokenKind::RULE_REF };
-        if self.current_rule_type < 0 && !self.in_block {
-            self.current_rule_type = retyped;
+        if self.current_rule_type matches { null } && !self.in_block {
+            self.current_rule_type = Some(retyped);
         }
         return retyped;
     }
 
     pub fn begin_argument(&self, lx: &mut Lexer) {
         // Inside a lexer rule a `[` opens a char set, not an argument list.
-        if self.current_rule_type == TokenKind::TOKEN_REF {
+        if self.current_rule_type == Some(TokenKind::TOKEN_REF) {
             lx.push_mode(LexerMode::LexerCharSet);
             lx.more();
         } else {

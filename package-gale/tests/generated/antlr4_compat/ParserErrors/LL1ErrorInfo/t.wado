@@ -372,7 +372,7 @@ pub struct Diagnostic {
     pub line: i32 = 1,
     pub col: i32 = 0,
     pub expected: List<TokenKind> = [],
-    pub found: TokenKind = -1,
+    pub found: TokenKind,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -995,7 +995,7 @@ fn emit_lexer_token(
     eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
-    let type_id = if is_eof { -1 } else { kind + 1 };
+    let type_id = if is_eof { -1 } else { kind };
     cursor.advance_to(&tokens.src, start);
     let first = cursor.char;
     let stop = first + char_count(&tokens.src, start, end) - 1;
@@ -1012,14 +1012,15 @@ fn emit_lexer_token(
     out.push_str(`${cursor.line}:${first - cursor.line_char}]\n`);
 }
 impl TokenKind {
-    pub const AND: TokenKind = 0;
-    pub const DOG: TokenKind = 1;
-    pub const CAT: TokenKind = 2;
-    pub const HARDWARE: TokenKind = 3;
-    pub const SOFTWARE: TokenKind = 4;
-    pub const WS: TokenKind = 5;
-    pub const EOF: TokenKind = 6;
-    pub const ERROR: TokenKind = 7;
+    pub const _0: TokenKind = 0;
+    pub const AND: TokenKind = 1;
+    pub const DOG: TokenKind = 2;
+    pub const CAT: TokenKind = 3;
+    pub const HARDWARE: TokenKind = 4;
+    pub const SOFTWARE: TokenKind = 5;
+    pub const WS: TokenKind = 6;
+    pub const EOF: TokenKind = 7;
+    pub const ERROR: TokenKind = 8;
 }
 
 struct Lexer {
@@ -1214,6 +1215,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
+        == TokenKind::_0 => "0",
         == TokenKind::AND => "AND",
         == TokenKind::DOG => "DOG",
         == TokenKind::CAT => "CAT",
@@ -1760,11 +1762,11 @@ pub fn parse_ac_class<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Pa
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_ac_class(p));
 }
 
-global CALL_FOLLOW_SETS: List<KindSet> = [[25], [24], [64]];
+global CALL_FOLLOW_SETS: List<KindSet> = [[50], [48], [128]];
 global CALL_FOLLOW: List<i32> = [0, 1, 2];
 global CALL_FOLLOW_ENDS: List<bool> = [false, false, false];
 
-global TOKEN_NAMES: List<String> = ["'and'", "'dog'", "'cat'", "'hardware'", "'software'", "' '", "Eof", "Error"];
+global TOKEN_NAMES: List<String> = ["0", "'and'", "'dog'", "'cat'", "'hardware'", "'software'", "' '", "Eof", "Error"];
 
 pub fn to_string_tree(result: &ParseResult) -> String {
     return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);
@@ -1779,10 +1781,10 @@ pub fn to_string_subtree<S: AsStrSlice>(result: &ParseResult, rule: S) -> String
 
 global EMPTY_SYNC: KindSet = [];
 global NO_EXPECTED: List<TokenKind> = [];
-global SYNC_0: KindSet = [25];
+global SYNC_0: KindSet = [50];
 global EXPECTED_0: List<TokenKind> = [TokenKind::AND, TokenKind::HARDWARE, TokenKind::SOFTWARE];
-global SYNC_1: KindSet = [6];
+global SYNC_1: KindSet = [12];
 global EXPECTED_1: List<TokenKind> = [TokenKind::CAT, TokenKind::DOG];
-global SYNC_2: KindSet = [24];
+global SYNC_2: KindSet = [48];
 global EXPECTED_2: List<TokenKind> = [TokenKind::HARDWARE, TokenKind::SOFTWARE];
 

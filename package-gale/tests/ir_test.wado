@@ -18,6 +18,7 @@ use {
     assign_action_ids,
     alias_parser_literals,
     normalize_caches,
+    TokenSource,
 } from "../src/ir.wado";
 use {
     GrammarKind,
@@ -239,14 +240,14 @@ test "compose_grammars composes one token space out of tokens blocks" {
     ]);
     assert token_names(&g) == ["B", "A", "C"];
     for let r of &g.lexer_rules {
-        assert !r.is_virtual;
+        assert !r.is_virtual();
     }
 }
 
 test "compose_grammars lets a delegate's real rule take a master placeholder's slot" {
     let g = compose(["grammar M;\nimport S;\ntokens { INT }\ns : INT ;", "lexer grammar S;\nINT : '0'..'9'+ ;"]);
     assert token_names(&g) == ["INT"];
-    assert !g.lexer_rules[0].is_virtual, "the real rule must win the slot";
+    assert !g.lexer_rules[0].is_virtual(), "the real rule must win the slot";
     assert !g.lexer_rules[0].body.is_empty(), "the real rule's body must survive";
 }
 
@@ -319,22 +320,16 @@ test "compose_grammars rejects an input the composite never reaches" {
     assert rule_names(&g) == ["p", "m", "s"];
 }
 
-test "an embedded delegate names its tokens rather than spelling them" {
-    // A parser literal aliases only to a DEFAULT_MODE rule. In a delegate whose
-    // rules live in a mode, `':'` therefore mints an anonymous DEFAULT_MODE
-    // token the lexer never reaches, and the parser waits for one that cannot
-    // arrive. The gate is deliberate: a parser rule is reached in whatever mode
-    // its caller pushed, and nothing records that.
+// A literal names the token whose rule spells it, in whichever mode the rule
+// lives: the jar numbers a split parser's `':'` as the moded `COLON`.
+test "an embedded delegate's literal is the moded rule's token" {
     let host = "grammar H;\nimport C;\nd : OPEN s CLOSE ;\nOPEN : '<' -> pushMode(M) ;";
     let tail = "mode M;\nCLOSE : '>' -> popMode ;\nCOLON : ':' ;\nID : [a-z]+ ;";
-
-    let mut spelled = compose([host, `grammar C;\ns : ID ':' ID ;\n${tail}`]);
-    alias_parser_literals(&mut spelled);
-    assert has_literal(&spelled, "s"), "a spelled literal stays one, and mints a token nothing emits";
-
-    let mut named = compose([host, `grammar C;\ns : ID COLON ID ;\n${tail}`]);
-    alias_parser_literals(&mut named);
-    assert !has_literal(&named, "s"), "a named token is what the lexer produces";
+    for let s of ["s : ID ':' ID ;", "s : ID COLON ID ;"] {
+        let mut g = compose([host, `grammar C;\n${s}\n${tail}`]);
+        alias_parser_literals(&mut g);
+        assert !has_literal(&g, "s");
+    }
 }
 
 /// Whether the named parser rule's first alternative still holds a `Literal`.
@@ -588,7 +583,7 @@ test "LexerRule construction" {
         set_mode: -1,
         push_mode: -1,
         pop_mode: false,
-        is_virtual: false,
+        source: TokenSource::Rule,
         options: [],
         body: [
             LexerAlternative {
@@ -628,7 +623,7 @@ test "synthesize_implicit_tokens: undefined parser-rule TokenRef becomes a virtu
     for let lr of &g.lexer_rules {
         if lr.name == "K_IN" {
             found_k_in = true;
-            assert lr.is_virtual;
+            assert lr.is_virtual();
             assert lr.body.len() == 0;
         }
     }
@@ -665,7 +660,7 @@ test "synthesize_implicit_tokens: defined tokens are left alone" {
     assert g.lexer_rules.len() == before;
     for let lr of &g.lexer_rules {
         if lr.name == "K_IN" {
-            assert !lr.is_virtual;
+            assert !lr.is_virtual();
         }
     }
 }
@@ -765,14 +760,18 @@ test "alias_parser_literals: a trailing predicate does not block the alias" {
     }
 }
 
-test "alias_parser_literals: a fragment or a non-default-mode rule does not alias" {
+test "alias_parser_literals: a fragment does not alias" {
     let mut frag = parsed("grammar T; s : 'kw'; fragment K : 'kw'; WS : ' ' -> skip;");
     alias_parser_literals(&mut frag);
-    assert sole_element(&frag) matches { Literal(_) }, "a fragment must not alias";
+    assert sole_element(&frag) matches { Literal(_) };
+}
 
+// The jar aliases a split parser's literal to a rule of any mode, and a mode in
+// a combined grammar means that split.
+test "alias_parser_literals: a rule of another mode aliases" {
     let mut moded = parsed("grammar T; s : 'kw'; BT : '`' -> pushMode(M); mode M; K : 'kw';");
     alias_parser_literals(&mut moded);
-    assert sole_element(&moded) matches { Literal(_) }, "a moded rule must not alias";
+    assert sole_element(&moded) matches { TokenRef(_) };
 }
 
 test "alias_parser_literals: the first rule with the text wins" {

@@ -1,6 +1,7 @@
 use { Grammar, ParserRule, Alternative, Element, TokenRefElement, LexerRule, merge_grammars } from "../src/ir.wado";
 use { GrammarKind, GrammarOption, OptionValue, ActionSource, NamedAction, Visibility } from "../src/ir_vocab.wado";
 use { generate, GenerateOptions, GeneratedOutput } from "../src/codegen.wado";
+use { generate_from_g4 } from "../src/generate.wado";
 use { Diagnostic } from "../src/gir/gir.wado";
 use { PredictionMode } from "../src/gen_settings.wado";
 use { parse_highlight_query } from "../src/highlight_query.wado";
@@ -223,10 +224,11 @@ test "generate token kind" {
     let output = generate(&mut grammar, &DEFAULT_OPTIONS).source;
     assert output.contains(
         "impl TokenKind {
-    pub const NUMBER: TokenKind = 0;
-    pub const WS: TokenKind = 1;
-    pub const EOF: TokenKind = 2;
-    pub const ERROR: TokenKind = 3;
+    pub const _0: TokenKind = 0;
+    pub const NUMBER: TokenKind = 1;
+    pub const WS: TokenKind = 2;
+    pub const EOF: TokenKind = 3;
+    pub const ERROR: TokenKind = 4;
 }",
     );
     assert !output.contains("DIGIT");
@@ -2379,7 +2381,7 @@ WS : (' '|'\\n') -> skip ;
 
 test "a sync set is tested as bits, and listed only where a diagnostic names it" {
     let output = gen_source("grammar T;\ns : A B C EOF ;\nA : 'a' ;\nB : 'b' ;\nC : 'c' ;\n");
-    assert output.contains("global SYNC_0: KindSet = [2];");
+    assert output.contains("global SYNC_0: KindSet = [4];");
     assert !output.contains("global EXPECTED_");
     assert !output.contains("fn in_set(");
 }
@@ -8441,7 +8443,7 @@ test "a numeric type target is read as a number" {
 s : .* EOF ;
 A : 'a' -> type(05) ;
 ";
-    assert printed(g4, "println(`${tokenize(\"a\").kind_at(0) as i32}`);") == "4\n";
+    assert printed(g4, "println(`${tokenize(\"a\").kind_at(0) as i32}`);") == "5\n";
 }
 
 // A mode's or a token's name is the grammar's, and an ANTLR identifier may be a
@@ -8458,4 +8460,106 @@ GT : '>' { lx.pop_mode() } ;
 N : [0-9]+ ;
 ";
     assert lexes(g4, ["a<1>b"]) == "a<1>b => W:a LT:< N:1 GT:> W:b\n";
+}
+
+// A kind id is the token type the jar assigns. Each expectation lists
+// `TOKEN_NAMES` by kind: slot 0 is the type ANTLR4 reserves, and the rest are
+// the jar's `.tokens` for the same grammar, then EOF and ERROR.
+
+fn token_names_of(source: String) -> String with EvalHost {
+    return run_beside(source, "println(TOKEN_NAMES.join(\" \"));\n").stdout;
+}
+
+test "a combined grammar numbers its literals, rules, deferred rules and tokens block as the jar does" {
+    let g4 = "grammar T5;
+tokens { V1, V2 }
+s : 'zz' B 'yy' C 'zz' 'aa' A EOF ;
+r : '+' ;
+A : 'a' ;
+B : 'b' -> more ;
+C : 'c' -> type(7) ;
+D : 'd' ;
+E : 'aa' ;
+";
+    assert token_names_of(gen_source(g4)) == "0 'zz' 'yy' '+' 'a' 'd' 'aa' 'b' 'c' V1 V2 Eof Error\n";
+}
+
+test "a combined grammar numbers an implicit token after its tokens block" {
+    let g4 = "grammar T7;
+tokens { V1 }
+s : 'q' IMP1 A 'r' IMP2 'q' B2 EOF ;
+A : 'a' ;
+B : 'b' -> more ;
+B2 : 'B' ;
+";
+    assert token_names_of(gen_source(g4)) == "0 'q' 'r' 'a' 'B' 'b' V1 IMP1 IMP2 Eof Error\n";
+}
+
+test "a lexer grammar numbers its tokens block first, across modes" {
+    let g4 = "lexer grammar L6;
+tokens { V1 }
+A : 'a' ;
+B : 'b' -> type(0) ;
+C : 'c' -> type(V1) ;
+mode M;
+D : 'd' ;
+";
+    assert token_names_of(gen_source(g4)) == "0 V1 'a' 'd' 'b' 'c' Eof Error\n";
+}
+
+// D is 4, so EOF steps past the 5 `type(5)` takes; 9 stays past the table.
+test "a numeric type past the named ones is a kind of its own" {
+    let g4 = "lexer grammar L10;
+A : 'a' -> type(5) ;
+B : 'b' ;
+C : 'c' -> type(B) ;
+D : 'd' -> type(9) ;
+";
+    let source = gen_source(g4);
+    assert token_names_of(source) == "0 'b' 'a' 'c' 'd' 5 Eof Error\n";
+    assert run_beside(source, "println(`${TokenKind::_9 as i32} ${TokenKind::EOF as i32}`);\n").stdout == "9 6\n";
+}
+
+test "a split parser grammar numbers after its vocabulary" {
+    let lexer = "lexer grammar S8Lexer;
+tokens { W1 }
+X : 'x' ;
+Y : 'y' -> type(W1) ;
+";
+    let parser = "parser grammar S8Parser;
+options { tokenVocab = S8Lexer; }
+tokens { P1 }
+s : X W1 IMP 'x' EOF ;
+";
+    let source = generate_from_g4(&[["S8Lexer.g4", lexer], ["S8Parser.g4", parser]], PredictionMode::Exact).unwrap();
+    assert token_names_of(source) == "0 W1 'x' 'y' P1 IMP Eof Error\n";
+}
+
+test "a split parser's literal names a rule of another mode" {
+    let lexer = "lexer grammar ML;
+A : 'a' -> pushMode(M) ;
+mode M;
+D : 'd' -> popMode ;
+";
+    let parser = "parser grammar MP;
+options { tokenVocab = ML; }
+s : A 'd' EOF ;
+";
+    let source = generate_from_g4(&[["ML.g4", lexer], ["MP.g4", parser]], PredictionMode::Exact).unwrap();
+    assert run_beside(source, "show(\"ad\", parse(\"ad\"));\n", SHOW_FN).stdout == "ad => (s a d)\n";
+}
+
+test "an imported grammar's rules follow the composite's own" {
+    let base = "lexer grammar Base9;
+B1 : 'b' ;
+SHARED : 's' ;
+";
+    let composite = "grammar T9;
+import Base9;
+s : 'k' B1 A SHARED EOF ;
+A : 'a' ;
+SHARED : 'S' ;
+";
+    let source = generate_from_g4(&[["T9.g4", composite], ["Base9.g4", base]], PredictionMode::Exact).unwrap();
+    assert token_names_of(source) == "0 'k' 'a' 'S' 'b' Eof Error\n";
 }

@@ -374,7 +374,7 @@ pub struct Diagnostic {
     pub line: i32 = 1,
     pub col: i32 = 0,
     pub expected: List<TokenKind> = [],
-    pub found: TokenKind = -1,
+    pub found: TokenKind,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -997,7 +997,7 @@ fn emit_lexer_token(
     eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
-    let type_id = if is_eof { -1 } else { kind + 1 };
+    let type_id = if is_eof { -1 } else { kind };
     cursor.advance_to(&tokens.src, start);
     let first = cursor.char;
     let stop = first + char_count(&tokens.src, start, end) - 1;
@@ -3392,9 +3392,10 @@ impl AtnDfa {
     }
 }
 impl TokenKind {
-    pub const ANY_CHAR: TokenKind = 0;
-    pub const EOF: TokenKind = 1;
-    pub const ERROR: TokenKind = 2;
+    pub const _0: TokenKind = 0;
+    pub const ANY_CHAR: TokenKind = 1;
+    pub const EOF: TokenKind = 2;
+    pub const ERROR: TokenKind = 3;
 }
 
 struct Lexer {
@@ -3455,6 +3456,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
+        == TokenKind::_0 => "0",
         == TokenKind::ANY_CHAR => "ANY_CHAR",
         == TokenKind::EOF => "Eof",
         == TokenKind::ERROR => "Error",
@@ -3911,13 +3913,13 @@ impl Parser {
 }
 
 fn _parse_cpp_compilation_unit__inner(p: &mut Parser) {
-    if !(SYNC_0.has(p.peek_kind()) || p.peek_kind() >= 3) { builtin::cold_path(); p.sync_enter(&SYNC_0, &EXPECTED_0); }
+    if !(SYNC_0.has(p.peek_kind()) || p.peek_kind() >= 4) { builtin::cold_path(); p.sync_enter(&SYNC_0, &EXPECTED_0); }
     _first_iter: {
         p.site = 0;
         p.atn_ret_pending = 9;
         _parse_content(p);
     }
-    if !(SYNC_1.has(p.peek_kind()) || p.peek_kind() >= 3) { builtin::cold_path(); p.sync_back(&SYNC_1, &EXPECTED_1); }
+    if !(SYNC_1.has(p.peek_kind()) || p.peek_kind() >= 4) { builtin::cold_path(); p.sync_back(&SYNC_1, &EXPECTED_1); }
     loop {
         if p.recovering { break; }
         let rs_pick_0 = p.atn.predict(atn_gated_0(&p.kinds, p.pos), &ATN_SIM, 0, &p.kinds, p.pos, TokenKind::EOF, 0, &[0], &[], |_pred| match _pred { 0 => false, _ => unreachable() });
@@ -3926,7 +3928,7 @@ fn _parse_cpp_compilation_unit__inner(p: &mut Parser) {
         p.site = 0;
         p.atn_ret_pending = 9;
         _parse_content(p);
-        if !(SYNC_1.has(p.peek_kind()) || p.peek_kind() >= 3) { builtin::cold_path(); p.sync_back(&SYNC_1, &EXPECTED_1); }
+        if !(SYNC_1.has(p.peek_kind()) || p.peek_kind() >= 4) { builtin::cold_path(); p.sync_back(&SYNC_1, &EXPECTED_1); }
     }
     p.expect(TokenKind::EOF, &EMPTY_SYNC, true);
     return;
@@ -3959,7 +3961,7 @@ fn scan_content__alt_1(tokens: &Array<TokenKind>, pos: i32, gate: &mut ScanGate,
 }
 
 fn _parse_content__inner(p: &mut Parser) {
-    if !(SYNC_0.has(p.peek_kind()) || p.peek_kind() >= 3) { builtin::cold_path(); p.sync_alts(&SYNC_0, &EXPECTED_0); }
+    if !(SYNC_0.has(p.peek_kind()) || p.peek_kind() >= 4) { builtin::cold_path(); p.sync_alts(&SYNC_0, &EXPECTED_0); }
     let kind = p.peek_kind();
     if true {
         if kind == TokenKind::ANY_CHAR {
@@ -4051,11 +4053,11 @@ pub fn parse_anything<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Pa
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_anything(p));
 }
 
-global CALL_FOLLOW_SETS: List<KindSet> = [[7], []];
+global CALL_FOLLOW_SETS: List<KindSet> = [[15], []];
 global CALL_FOLLOW: List<i32> = [0, 1];
 global CALL_FOLLOW_ENDS: List<bool> = [false, true];
 
-global TOKEN_NAMES: List<String> = ["ANY_CHAR", "Eof", "Error"];
+global TOKEN_NAMES: List<String> = ["0", "ANY_CHAR", "Eof", "Error"];
 
 pub fn to_string_tree(result: &ParseResult) -> String {
     return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);
@@ -4070,13 +4072,13 @@ pub fn to_string_subtree<S: AsStrSlice>(result: &ParseResult, rule: S) -> String
 
 global EMPTY_SYNC: KindSet = [];
 global NO_EXPECTED: List<TokenKind> = [];
-global SYNC_0: KindSet = [5];
-global EXPECTED_0: List<TokenKind> = [TokenKind::ANY_CHAR, TokenKind::ERROR];
-global SYNC_1: KindSet = [7];
-global EXPECTED_1: List<TokenKind> = [TokenKind::ANY_CHAR, TokenKind::EOF, TokenKind::ERROR];
+global SYNC_0: KindSet = [11];
+global EXPECTED_0: List<TokenKind> = [TokenKind::ANY_CHAR, TokenKind::ERROR, TokenKind::_0];
+global SYNC_1: KindSet = [15];
+global EXPECTED_1: List<TokenKind> = [TokenKind::ANY_CHAR, TokenKind::EOF, TokenKind::ERROR, TokenKind::_0];
 global EXPECTED_2: List<TokenKind> = [TokenKind::ANY_CHAR];
 
-global ATN_SIM: AtnSim = atn_decode(&b"\x03\x00\x02\x00\x19\x00\x03\x00\x00\x00\x02\x00\x04\x00\x0a\x00\x0e\x00\x02\x03\x02\x03\x02\x03\x04\x05\x01\x01\x08\x09\x01\x01\x04\x05\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x01\x00\x00\x00\x00\x04\x00\x03\x00\x00\x00\x00\x01\x00\x07\x00\x0f\x00\x16\x00\x09\x00\x02\x00\x03\x00\x0b\x00\x09\x00\x0c\x00\x0d\x00\x0e\x00\x08\x00\x11\x00\x15\x00\x04\x00\x05\x00\x10\x00\x14\x00\x10\x00\x13\x00\x18\x00\x06\x00\x19\x00\x17\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x12\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
+global ATN_SIM: AtnSim = atn_decode(&b"\x03\x00\x02\x00\x19\x00\x04\x00\x00\x00\x02\x00\x04\x00\x0a\x00\x0e\x00\x02\x03\x02\x03\x02\x03\x04\x05\x01\x01\x08\x09\x01\x01\x04\x05\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x01\x00\x00\x00\x00\x04\x00\x03\x00\x00\x00\x00\x01\x00\x07\x00\x0f\x00\x16\x00\x09\x00\x02\x00\x03\x00\x0b\x00\x09\x00\x0c\x00\x0d\x00\x0e\x00\x08\x00\x11\x00\x15\x00\x04\x00\x05\x00\x10\x00\x14\x00\x10\x00\x13\x00\x18\x00\x06\x00\x19\x00\x17\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x12\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
 
 fn atn_gated_0(tokens: &Array<TokenKind>, pos: i32) -> i32 {
     return -1;

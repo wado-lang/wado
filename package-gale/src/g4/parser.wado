@@ -27,6 +27,7 @@ use {
     compose_grammars,
     superclass_bases,
     resolve_case_insensitivity,
+    TokenSource,
 } from "../ir.wado";
 use {
     GrammarKind,
@@ -457,6 +458,7 @@ impl G4Parser {
             }
         }
 
+        let declared = if self.kind matches { _::Lexer } { TokenSource::LexerTokens } else { TokenSource::Tokens };
         for let vt of virtual_tokens {
             let mut found = false;
             for let rule of &lexer_rules {
@@ -465,7 +467,7 @@ impl G4Parser {
                 }
             }
             if !found {
-                lexer_rules.push(LexerRule::virtual_token(vt));
+                lexer_rules.push(LexerRule::virtual_token(vt, declared));
             }
         }
 
@@ -1294,7 +1296,7 @@ impl G4Parser {
                 set_mode: actions.set_mode,
                 push_mode: actions.push_mode,
                 pop_mode: actions.pop_mode,
-                is_virtual: false,
+                source: TokenSource::Rule,
                 options,
                 body,
                 written_ranges,

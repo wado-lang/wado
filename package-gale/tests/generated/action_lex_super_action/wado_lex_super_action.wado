@@ -376,7 +376,7 @@ pub struct Diagnostic {
     pub line: i32 = 1,
     pub col: i32 = 0,
     pub expected: List<TokenKind> = [],
-    pub found: TokenKind = -1,
+    pub found: TokenKind,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -999,7 +999,7 @@ fn emit_lexer_token(
     eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
-    let type_id = if is_eof { -1 } else { kind + 1 };
+    let type_id = if is_eof { -1 } else { kind };
     cursor.advance_to(&tokens.src, start);
     let first = cursor.char;
     let stop = first + char_count(&tokens.src, start, end) - 1;
@@ -1064,13 +1064,14 @@ impl LexerView {
     }
 }
 impl TokenKind {
-    pub const AB: TokenKind = 0;
-    pub const A: TokenKind = 1;
-    pub const KW: TokenKind = 2;
-    pub const ID: TokenKind = 3;
-    pub const WS: TokenKind = 4;
-    pub const EOF: TokenKind = 5;
-    pub const ERROR: TokenKind = 6;
+    pub const _0: TokenKind = 0;
+    pub const AB: TokenKind = 1;
+    pub const A: TokenKind = 2;
+    pub const KW: TokenKind = 3;
+    pub const ID: TokenKind = 4;
+    pub const WS: TokenKind = 5;
+    pub const EOF: TokenKind = 6;
+    pub const ERROR: TokenKind = 7;
 }
 
 pub interface SaBase {
@@ -1089,7 +1090,7 @@ pub struct Lexer {
     src: StrSlice,
     pos: i32,
     act_output: String = "",
-    act_type: TokenKind = -1,
+    act_type: TokenKind = TokenKind::ERROR,
     act_channel: i32 = -1,
     act_skip: bool = false,
     act_more: bool = false,
@@ -1306,6 +1307,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream with SaBase {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
+        == TokenKind::_0 => "0",
         == TokenKind::AB => "AB",
         == TokenKind::A => "A",
         == TokenKind::KW => "KW",
@@ -1759,7 +1761,7 @@ global CALL_FOLLOW_SETS: List<KindSet> = [];
 global CALL_FOLLOW: List<i32> = [];
 global CALL_FOLLOW_ENDS: List<bool> = [];
 
-global TOKEN_NAMES: List<String> = ["AB", "'a'", "KW", "ID", "WS", "Eof", "Error"];
+global TOKEN_NAMES: List<String> = ["0", "AB", "'a'", "KW", "ID", "WS", "Eof", "Error"];
 
 pub fn to_string_tree(result: &ParseResult) -> String {
     return result.cst.to_string_tree(0, &result.tokens, &RULE_NAMES, &TOKEN_NAMES);
