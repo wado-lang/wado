@@ -338,6 +338,23 @@ boolean _asyncEtcPredicate() {
   }
   return false;
 }
+
+// LOCAL: not upstream's. The Dart SDK reads no function expression at the
+// top of a field initializer, where `f = () => 1` is `f = ()` and a `=> 1`
+// constructor body, but does inside brackets there. The top of the stack says
+// whether the innermost of the two is brackets; an empty stack allows one.
+java.util.ArrayDeque<Boolean> _functionExpressionsAllowed = new java.util.ArrayDeque<>();
+
+void _enterFieldInitializer() { _functionExpressionsAllowed.push(false); }
+
+// Call it after accepting the opening bracket.
+void _enterBrackets() { _functionExpressionsAllowed.push(true); }
+
+void _exitFunctionExpressionContext() { _functionExpressionsAllowed.pop(); }
+
+boolean _functionExpressionPredicate() {
+  return _functionExpressionsAllowed.isEmpty() || _functionExpressionsAllowed.peek();
+}
 }
 
 // ---------------------------------------- Grammar rules.
@@ -739,8 +756,11 @@ initializerListEntry
     |    assertion
     ;
 
+// LOCAL: the actions are not upstream's; see `_functionExpressionsAllowed`.
 fieldInitializer
-    :    (THIS '.')? identifier '=' initializerExpression
+    :    (THIS '.')? identifier '='
+         { _enterFieldInitializer(); } initializerExpression
+         { _exitFunctionExpressionContext(); }
     ;
 
 initializerExpression
@@ -848,7 +868,7 @@ primary
     |    newExpression
     |    constObjectExpression
     |    constructorInvocation
-    |    '(' expression ')'
+    |    '(' { _enterBrackets(); } expression ')' { _exitFunctionExpressionContext(); }
     |    constructorTearoff
     |    switchExpression
     // LOCAL: the Dart SDK takes a `=>` function expression as any operand,
@@ -891,12 +911,16 @@ stringLiteral
     :    (multiLineString | singleLineString)+
     ;
 
+// LOCAL: the bracket actions here and below are not upstream's; see
+// `_functionExpressionsAllowed`.
 setOrMapLiteral
-    :    CONST? typeArguments? LBRACE elements? RBRACE
+    :    CONST? typeArguments?
+         LBRACE { _enterBrackets(); } elements? RBRACE { _exitFunctionExpressionContext(); }
     ;
 
 listLiteral
-    :    CONST? typeArguments? '[' elements? ']'
+    :    CONST? typeArguments?
+         '[' { _enterBrackets(); } elements? ']' { _exitFunctionExpressionContext(); }
     ;
 
 recordLiteral
@@ -905,9 +929,11 @@ recordLiteral
 
 recordLiteralNoConst
     :    '(' ')'
-    |    '(' expression ',' ')'
-    |    '(' label expression ','? ')'
-    |    '(' recordField (',' recordField)+ ','? ')'
+    |    '(' { _enterBrackets(); } expression ',' ')' { _exitFunctionExpressionContext(); }
+    |    '(' { _enterBrackets(); } label expression ','? ')'
+         { _exitFunctionExpressionContext(); }
+    |    '(' { _enterBrackets(); } recordField (',' recordField)+ ','? ')'
+         { _exitFunctionExpressionContext(); }
     ;
 
 recordField
@@ -962,8 +988,10 @@ constructorTearoff
     ;
 
 switchExpression
-    :    SWITCH '(' expression ')'
-         LBRACE (switchExpressionCase (',' switchExpressionCase)* ','?)? RBRACE
+    :    SWITCH '(' { _enterBrackets(); } expression ')' { _exitFunctionExpressionContext(); }
+         LBRACE { _enterBrackets(); }
+         (switchExpressionCase (',' switchExpressionCase)* ','?)?
+         RBRACE { _exitFunctionExpressionContext(); }
     ;
 
 switchExpressionCase
@@ -987,8 +1015,9 @@ throwExpressionWithoutCascade
     :    THROW expressionWithoutCascade
     ;
 
+// LOCAL: the predicate is not upstream's; see `_functionExpressionsAllowed`.
 functionExpression
-    :    formalParameterPart functionExpressionBody
+    :    { _functionExpressionPredicate() }? formalParameterPart functionExpressionBody
     ;
 
 // LOCAL: upstream's body is `expression`. Where an enclosing cascade could
@@ -1010,8 +1039,9 @@ functionExpressionWithoutCascadeBody
          expressionWithoutCascade { _endFunction(); }
     ;
 
+// LOCAL: the predicate is not upstream's; see `_functionExpressionsAllowed`.
 functionPrimary
-    :    formalParameterPart functionPrimaryBody
+    :    { _functionExpressionPredicate() }? formalParameterPart functionPrimaryBody
     ;
 
 functionPrimaryBody
@@ -1032,8 +1062,9 @@ constObjectExpression
     :    CONST constructorDesignation arguments
     ;
 
+// LOCAL: the actions are not upstream's; see `_functionExpressionsAllowed`.
 arguments
-    :    '(' (argumentList ','?)? ')'
+    :    '(' { _enterBrackets(); } (argumentList ','?)? ')' { _exitFunctionExpressionContext(); }
     ;
 
 argumentList
@@ -1053,8 +1084,9 @@ cascadeSection
     :    cascadeSelector cascadeSectionTail
     ;
 
+// LOCAL: the actions are not upstream's; see `_functionExpressionsAllowed`.
 cascadeSelector
-    :    '[' expression ']'
+    :    '[' { _enterBrackets(); } expression ']' { _exitFunctionExpressionContext(); }
     |    identifier
     ;
 
@@ -1248,15 +1280,17 @@ assignableSelectorPart
     :    selector* assignableSelector
     ;
 
+// LOCAL: the actions here and in `assignableSelector` are not upstream's; see
+// `_functionExpressionsAllowed`.
 unconditionalAssignableSelector
-    :    '[' expression ']'
+    :    '[' { _enterBrackets(); } expression ']' { _exitFunctionExpressionContext(); }
     |    '.' identifier
     ;
 
 assignableSelector
     :    unconditionalAssignableSelector
     |    '?.' identifier
-    |    '?' '[' expression ']'
+    |    '?' '[' { _enterBrackets(); } expression ']' { _exitFunctionExpressionContext(); }
     ;
 
 identifier
@@ -1807,28 +1841,30 @@ symbolLiteral
     :    '#' (operator | (identifier ('.' identifier)*) | VOID)
     ;
 
+// LOCAL: the actions here and in `multiLineString` are not upstream's; see
+// `_functionExpressionsAllowed`.
 singleLineString
     :    RAW_SINGLE_LINE_STRING
     |    SINGLE_LINE_STRING_SQ_BEGIN_END
-    |    SINGLE_LINE_STRING_SQ_BEGIN_MID expression
+    |    SINGLE_LINE_STRING_SQ_BEGIN_MID { _enterBrackets(); } expression
          (SINGLE_LINE_STRING_SQ_MID_MID expression)*
-         SINGLE_LINE_STRING_SQ_MID_END
+         SINGLE_LINE_STRING_SQ_MID_END { _exitFunctionExpressionContext(); }
     |    SINGLE_LINE_STRING_DQ_BEGIN_END
-    |    SINGLE_LINE_STRING_DQ_BEGIN_MID expression
+    |    SINGLE_LINE_STRING_DQ_BEGIN_MID { _enterBrackets(); } expression
          (SINGLE_LINE_STRING_DQ_MID_MID expression)*
-         SINGLE_LINE_STRING_DQ_MID_END
+         SINGLE_LINE_STRING_DQ_MID_END { _exitFunctionExpressionContext(); }
     ;
 
 multiLineString
     :    RAW_MULTI_LINE_STRING
     |    MULTI_LINE_STRING_SQ_BEGIN_END
-    |    MULTI_LINE_STRING_SQ_BEGIN_MID expression
+    |    MULTI_LINE_STRING_SQ_BEGIN_MID { _enterBrackets(); } expression
          (MULTI_LINE_STRING_SQ_MID_MID expression)*
-         MULTI_LINE_STRING_SQ_MID_END
+         MULTI_LINE_STRING_SQ_MID_END { _exitFunctionExpressionContext(); }
     |    MULTI_LINE_STRING_DQ_BEGIN_END
-    |    MULTI_LINE_STRING_DQ_BEGIN_MID expression
+    |    MULTI_LINE_STRING_DQ_BEGIN_MID { _enterBrackets(); } expression
          (MULTI_LINE_STRING_DQ_MID_MID expression)*
-         MULTI_LINE_STRING_DQ_MID_END
+         MULTI_LINE_STRING_DQ_MID_END { _exitFunctionExpressionContext(); }
     ;
 
 reservedWord
