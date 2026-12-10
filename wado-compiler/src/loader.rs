@@ -386,9 +386,9 @@ pub(crate) fn refuses_generated(module: &Module, imported_by_output: bool) -> bo
     if module.generated_meta("by").is_none() {
         return imported_by_output;
     }
-    module.items.iter().any(|item| {
-        matches!(item, Item::Use(use_decl) if generated_import_fault(use_decl).is_some())
-    })
+    module.items.iter().any(
+        |item| matches!(item, Item::Use(use_decl) if generated_import_fault(use_decl).is_some()),
+    )
 }
 
 impl LoadError {

@@ -55,8 +55,15 @@ pub async fn prepare_invocations<H: CompilerHost>(
     };
     let mut index = override_index.clone().unwrap_or_default();
     loop {
-        let round =
-            walk_round(entry_filename, entry_ast, &manifest_root, &index, outputs, host).await;
+        let round = walk_round(
+            entry_filename,
+            entry_ast,
+            &manifest_root,
+            &index,
+            outputs,
+            host,
+        )
+        .await;
         let settled = match outputs {
             Outputs::Supplied => true,
             Outputs::OnDisk => round.index.entries().eq(index.entries()),

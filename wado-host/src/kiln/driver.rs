@@ -897,10 +897,12 @@ impl PipelineOutcome {
         }
         for dir in &self.outputs.written {
             let abs = manifest_root.join(dir);
-            let deleted = reconcile_outputs(manifest_root, &abs, &self.outputs.kept)
-                .map_err(|source| PipelineError::Io {
-                    path: abs.clone(),
-                    source,
+            let deleted =
+                reconcile_outputs(manifest_root, &abs, &self.outputs.kept).map_err(|source| {
+                    PipelineError::Io {
+                        path: abs.clone(),
+                        source,
+                    }
                 })?;
             self.deleted.extend(deleted);
         }

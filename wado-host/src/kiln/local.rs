@@ -17,9 +17,8 @@ use wado_compiler::{Code, CompilerHost, Diagnostic, Severity};
 
 use super::driver::{
     GeneratorProvider, Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites,
-    ResolvedGenerator,
-    emit_counting_errors, generator_compile_options, generator_cycle, harvest_invocations,
-    merge_across_packages, run_generators, unrun,
+    ResolvedGenerator, emit_counting_errors, generator_compile_options, generator_cycle,
+    harvest_invocations, merge_across_packages, run_generators, unrun,
 };
 use crate::sync::lock;
 use crate::{HostStubs, StubHost};
@@ -156,10 +155,8 @@ async fn run_round(
     }
 
     let mut outcome = run_generators(root, host, &provider, invocations, true).await?;
-    let conflicts = emit_counting_errors(
-        host,
-        remap_decl_files(&mut outcome.invocations, identities),
-    );
+    let conflicts =
+        emit_counting_errors(host, remap_decl_files(&mut outcome.invocations, identities));
     if conflicts > 0 {
         return Err(PipelineError::RedirectConflict(conflicts));
     }
