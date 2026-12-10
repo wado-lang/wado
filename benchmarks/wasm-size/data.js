@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796939424490,
+  "lastUpdate": 1796940283992,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90301,6 +90301,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4d7fb985f8a60f3a6a28a771b4272af2c2fe605a"
         },
         "date": 1796939423650,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "71371c8b78ed213f123b6a68261b9460fe47510d",
+          "message": "Merge pull request #2975 from wado-lang/claude/tir-reference-layers-1796853312\n\nrefactor(compiler): take a TIR place apart in one function",
+          "timestamp": "2026-12-11T06:39:12+09:00",
+          "tree_id": "5526962f5df559951468cab40cffd32096588de7",
+          "url": "https://github.com/wado-lang/wado/commit/71371c8b78ed213f123b6a68261b9460fe47510d"
+        },
+        "date": 1796940283003,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
