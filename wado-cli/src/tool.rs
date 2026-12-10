@@ -1,0 +1,144 @@
+//! `wado tool` — run a dependency's `wasi:cli/command` at its locked version,
+//! or a file of the package with its `[dev-dependencies]` imported.
+
+use std::env;
+use std::fmt::Write as _;
+use std::path::Path;
+
+use wado_host::options::CliExit;
+use wado_host::runner::run_options_help;
+use wado_lsp::host::discovery::{DependencyLocation, Disk, RootLock, locate_all};
+use wado_manifest::DevDependencies;
+
+use crate::build::build_tool;
+use crate::compile::attach_manifest_and_component_deps;
+use crate::compiler_host::FilesystemCompilerHost;
+use crate::dep_component::Acquisition;
+use crate::knobs::{CompileKnobs, GraphKnobs, HostKnobs};
+use crate::manifest::{self, EntryPointKind, ProjectManifest};
+use crate::run::{self, RunOptions};
+
+pub struct ToolOptions {
+    pub host: HostKnobs,
+    pub graph: GraphKnobs,
+    run: RunOptions,
+}
+
+/// What `wado tool` was asked to run.
+enum Tool<'a> {
+    /// A file, which imports the package's dev-dependencies.
+    File(&'a str),
+    /// A `[dependencies]` or `[dev-dependencies]` key.
+    Dependency(&'a str),
+}
+
+impl<'a> Tool<'a> {
+    /// An argument naming an existing file is that file. Otherwise one with a
+    /// `:` is a dependency key, as no relative path to a file holds one.
+    fn of(input: &'a str) -> Result<Self, CliExit> {
+        if Path::new(input).is_file() {
+            Ok(Self::File(input))
+        } else if input.contains(':') {
+            Ok(Self::Dependency(input))
+        } else {
+            Err(CliExit::error(format!(
+                "'{input}' is neither a file nor a dependency key"
+            )))
+        }
+    }
+}
+
+fn format_usage() -> String {
+    let mut buf = String::new();
+    writeln!(
+        buf,
+        "Usage: wado tool [options] <dependency | file.wado> [-- args]"
+    )
+    .unwrap();
+    writeln!(buf).unwrap();
+    writeln!(
+        buf,
+        "Run the wasi:cli/command entry of a dependency the package declares in\n\
+         [dependencies] or [dev-dependencies], at the version wado.lock pins, or\n\
+         run a file as `wado run` does, with the package's dev-dependencies imported."
+    )
+    .unwrap();
+    writeln!(buf).unwrap();
+    writeln!(buf, "Options:").unwrap();
+    write!(buf, "{}", run_options_help(&[])).unwrap();
+    buf
+}
+
+pub fn parse_args(parser: lexopt::Parser) -> Result<ToolOptions, CliExit> {
+    let run = run::parse_runner(parser, &format_usage(), |input, usage| {
+        input.ok_or_else(|| CliExit::error_with_usage("no tool named", usage))
+    })?;
+    Ok(ToolOptions {
+        host: run.host,
+        graph: run.graph,
+        run,
+    })
+}
+
+pub async fn run(opts: ToolOptions) -> Result<(), CliExit> {
+    let knobs = opts.run.knobs.clone();
+    let wasm = match Tool::of(&opts.run.input)? {
+        Tool::File(file) => Box::pin(build_tool(file, knobs, DevDependencies::Imported)).await?,
+        Tool::Dependency(key) => Box::pin(dependency_tool(key, knobs)).await?,
+    };
+    run::execute(&opts.run, &wasm).await
+}
+
+/// The component the dependency `key` of the package at the current directory
+/// runs: a registry dependency's own, or a source dependency's
+/// `wasi:cli/command` entry built as its package builds it.
+async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<Vec<u8>, CliExit> {
+    let project = current_project()?;
+    // Acquires what the lock pins and the cache lacks, the dev-dependencies
+    // among it.
+    attach_manifest_and_component_deps(
+        FilesystemCompilerHost::new(project.root.clone())
+            .with_dev_dependencies(DevDependencies::Imported),
+        Some(&project),
+        &project.root,
+        Acquisition::Build,
+    )
+    .await
+    .map_err(CliExit::error)?;
+    let lock = RootLock::of(&project.root, &Disk);
+    let location = locate_all(
+        &project.manifest,
+        DevDependencies::Imported,
+        &project.root,
+        &lock,
+    )
+    .into_iter()
+    .find_map(|(name, location)| (name == key).then_some(location))
+    .ok_or_else(|| {
+        CliExit::error(format!(
+            "'{key}' is not declared in [dependencies] or [dev-dependencies] of {}",
+            project.root.join(wado_manifest::MANIFEST_FILENAME).display()
+        ))
+    })?
+    .map_err(|reason| CliExit::error(format!("{key}: {reason}")))?;
+    match location {
+        DependencyLocation::Component(path) => std::fs::read(&path)
+            .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display()))),
+        DependencyLocation::Package { path, source: _ } => {
+            let entry = manifest::resolve_input(
+                Some(path.to_string_lossy().into_owned()),
+                EntryPointKind::Command,
+                "",
+            )?;
+            Box::pin(build_tool(&entry, knobs, DevDependencies::Excluded)).await
+        }
+    }
+}
+
+fn current_project() -> Result<ProjectManifest, CliExit> {
+    let cwd = env::current_dir()
+        .map_err(|e| CliExit::error(format!("cannot get current directory: {e}")))?;
+    manifest::discover(&cwd, &Disk)
+        .map_err(CliExit::error)?
+        .ok_or_else(|| CliExit::error("no wado.toml found to declare the dependency"))
+}

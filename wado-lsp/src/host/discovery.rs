@@ -333,6 +333,20 @@ pub enum DependencyEntry {
     Component(PathBuf),
 }
 
+/// Where one `[dependencies]` entry is on disk, before its entry module is
+/// looked up: a package `wado tool` runs need not declare one.
+#[derive(Debug)]
+pub enum DependencyLocation<'m> {
+    /// A source dependency (`path` / `git`): its package directory, or the
+    /// file a path names, and the source declaring it.
+    Package {
+        path: PathBuf,
+        source: &'m DependencySource,
+    },
+    /// A registry dependency: the prebuilt component in the warm cache.
+    Component(PathBuf),
+}
+
 /// Resolve every dependency of `manifest` a build importing what `dev` says
 /// imports against the disk, offline, pinned by `lock`, the lock of the
 /// build's root package.
@@ -347,17 +361,37 @@ pub fn resolve_all(
     lock: &RootLock,
     files: &dyn PackageFiles,
 ) -> Vec<(String, Result<DependencyEntry, String>)> {
+    locate_all(manifest, dev, manifest_dir, lock)
+        .into_iter()
+        .map(|(name, location)| {
+            let entry = location.and_then(|location| match location {
+                DependencyLocation::Package { path, source } => {
+                    keyed_lib_entry(&name, Some(source), &path, files).map(DependencyEntry::Source)
+                }
+                DependencyLocation::Component(path) => Ok(DependencyEntry::Component(path)),
+            });
+            (name, entry)
+        })
+        .collect()
+}
+
+/// Where each dependency [`resolve_all`] resolves is on disk, offline, pinned
+/// by `lock`.
+#[must_use]
+pub fn locate_all<'m>(
+    manifest: &'m Manifest,
+    dev: DevDependencies,
+    manifest_dir: &Path,
+    lock: &RootLock,
+) -> Vec<(String, Result<DependencyLocation<'m>, String>)> {
     let git = lock.git_pins();
     let root = cache_root();
 
-    let mut out: Vec<(String, Result<DependencyEntry, String>)> = manifest
+    let mut out: Vec<(String, Result<DependencyLocation<'m>, String>)> = manifest
         .imported(dev)
         .filter_map(|(name, dep)| {
-            let entry = match &dep.source {
-                DependencySource::Path { path, .. } => {
-                    keyed_lib_entry(name, Some(&dep.source), &manifest_dir.join(path), files)
-                        .map(DependencyEntry::Source)
-                }
+            let path = match &dep.source {
+                DependencySource::Path { path, .. } => Ok(manifest_dir.join(path)),
                 DependencySource::Git { url, directory, .. } => git
                     .as_ref()
                     .map_err(Clone::clone)
@@ -371,21 +405,16 @@ pub fn resolve_all(
                                 pin.version
                             ));
                         }
-                        git_dependency_entry(
-                            git,
-                            name,
-                            &dep.source,
-                            url,
-                            directory.as_deref(),
-                            files,
-                            root.as_deref(),
-                        )
-                    })
-                    .map(DependencyEntry::Source),
+                        git_dependency_dir(git, name, url, directory.as_deref(), root.as_deref())
+                    }),
                 DependencySource::Registry { .. } => return None,
                 DependencySource::Workspace => return None,
             };
-            Some((name.clone(), entry))
+            let location = path.map(|path| DependencyLocation::Package {
+                path,
+                source: &dep.source,
+            });
+            Some((name.clone(), location))
         })
         .collect();
 
@@ -395,7 +424,7 @@ pub fn resolve_all(
             .into_iter()
             .map(|need| match need {
                 Ok(need) if need.cache_path.is_file() => {
-                    (need.name, Ok(DependencyEntry::Component(need.cache_path)))
+                    (need.name, Ok(DependencyLocation::Component(need.cache_path)))
                 }
                 Ok(need) => {
                     let entry = Err(format!(
@@ -522,16 +551,14 @@ fn admitted_registry_pins(
         .collect()
 }
 
-/// The entry module of a git dependency, from `wado.lock` + the warm worktree
-/// cache under `cache_root`: the `[package].lib` of the package in `directory`,
-/// once its submodules are checked out.
-fn git_dependency_entry(
+/// The package directory of a git dependency, from `wado.lock` + the warm
+/// worktree cache under `cache_root`: `directory` in the worktree, once its
+/// submodules are checked out.
+fn git_dependency_dir(
     locked: &BTreeMap<String, LockedPackage>,
     name: &str,
-    source: &DependencySource,
     url: &str,
     directory: Option<&str>,
-    files: &dyn PackageFiles,
     cache_root: Option<&Path>,
 ) -> Result<PathBuf, String> {
     let id = git_lock_id(url, directory);
@@ -549,11 +576,10 @@ fn git_dependency_entry(
         return Err(format!("{name:?} is not cached; run `wado fetch`"));
     }
     let worktree_root = root.join(relative);
-    let pkg_dir = match directory {
+    Ok(match directory {
         Some(dir) => worktree_root.join(dir),
         None => worktree_root,
-    };
-    keyed_lib_entry(name, Some(source), &pkg_dir, files)
+    })
 }
 
 /// The directory whose `wado.lock` pins the package at `manifest_dir`: its
@@ -1152,15 +1178,8 @@ mod tests {
             directory: Some("pkgs/foo".to_string()),
         };
         let entry = || {
-            git_dependency_entry(
-                &locked,
-                "foo",
-                &source,
-                url,
-                Some("pkgs/foo"),
-                &Disk,
-                Some(tmp.path()),
-            )
+            git_dependency_dir(&locked, "foo", url, Some("pkgs/foo"), Some(tmp.path()))
+                .and_then(|dir| keyed_lib_entry("foo", Some(&source), &dir, &Disk))
         };
 
         let reason = entry().expect_err("checked out, submodules not yet");

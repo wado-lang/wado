@@ -5,7 +5,7 @@ use predicates::prelude::*;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::common::{wado_in, write_app, write_library};
+use crate::common::{wado_in, write_app, write_library, write_package};
 
 const DEV_TABLE: &str = "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
                          [dev-dependencies]\n\"lib:probe\" = { path = \"../probe\" }\n";
@@ -45,6 +45,58 @@ fn a_test_imports_a_dev_dependency() {
         .args(["check", "tests/app_test.wado"])
         .assert()
         .success();
+}
+
+#[test]
+fn a_tool_file_imports_a_dev_dependency() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = app_with_dev_dependency(tmp.path(), PLAIN_MAIN);
+    fs::create_dir_all(app.join("tools")).unwrap();
+    fs::write(
+        app.join("tools/probe.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { answer } from \"lib:probe\";\n\n\
+         export fn run() with Stdout {\n    println(`${answer()}`);\n}\n",
+    )
+    .unwrap();
+
+    wado_in(&app)
+        .args(["tool", "tools/probe.wado"])
+        .assert()
+        .success()
+        .stdout("42\n");
+}
+
+#[test]
+fn a_tool_runs_a_dev_dependency_command_with_its_arguments() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_package(
+        &tmp.path().join("echo"),
+        "echo",
+        "\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        "main.wado",
+        "use { args, println, Environment, Stdout } from \"core:cli\";\n\n\
+         export fn run() with (Environment, Stdout) {\n    for let a of args() {\n        println(a);\n    }\n}\n",
+    );
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        "[dev-dependencies]\n\"tool:echo\" = { path = \"../echo\" }\n",
+        PLAIN_MAIN,
+    );
+
+    wado_in(&app)
+        .args(["tool", "tool:echo", "--", "one", "two"])
+        .assert()
+        .success()
+        .stdout("one\ntwo\n");
+    wado_in(&app)
+        .args(["tool", "tool:absent"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "'tool:absent' is not declared in [dependencies] or [dev-dependencies]",
+        ));
 }
 
 #[test]
