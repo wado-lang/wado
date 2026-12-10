@@ -306,6 +306,8 @@ module assumes the receiver shares the sender's process.
   its worker, which keeps its slot and, where it runs away, a core, until the
   instance is recycled: after `--recycle-requests` requests or a trap, and
   under `--recycle-requests 0` only at a trap.
+- A message carries no responder, so a worker reaches only the workers it
+  started: two workers a third started cannot send to each other.
 - A typed request carries no `SharedBytes`, so a typed entry that needs one
   takes the `Message` itself.
 - A `SharedBytes` is freed once every holder drops it. The host's limit on
