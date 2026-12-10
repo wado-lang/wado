@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796898041242,
+  "lastUpdate": 1796900066181,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90169,6 +90169,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/2627f2b1efe4ee3952bcf05b83049e113caa394c"
         },
         "date": 1796898040471,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333528,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e454cf00706bfab7407f060877aba8be09f18a4f",
+          "message": "Merge pull request #2971 from wado-lang/gfx/magical-cerf-1sm7ck\n\nfix(gale-dart): parse a `=>` function expression as any operand, as the Dart SDK does",
+          "timestamp": "2026-12-10T19:38:44+09:00",
+          "tree_id": "21ac53e4672592fb19882fd638c70decc4bbf894",
+          "url": "https://github.com/wado-lang/wado/commit/e454cf00706bfab7407f060877aba8be09f18a4f"
+        },
+        "date": 1796900064992,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
