@@ -3,7 +3,6 @@
 //! accepts.
 
 use crate::compiler_item::{CompilerItem, CompilerItems};
-use crate::name::LocalMethodName;
 use crate::tir::{FunctionRef, TirExpr, TirExprKind, TirUnaryOp};
 
 /// One step from a place toward its root.
@@ -207,21 +206,27 @@ pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
             "array_get_value" | "array_get_value_u8" | "array_get_ref" | "array_get_ref_mut"
         );
     }
-    let Some(declared) = func
-        .method_info
-        .as_ref()
-        .and_then(LocalMethodName::trait_decl)
-    else {
+    let Some(method) = func.method_info.as_ref() else {
         return false;
     };
-    items
-        .trait_among(
-            declared,
-            &[
-                CompilerItem::IndexValue,
-                CompilerItem::IndexRef,
-                CompilerItem::IndexRefMut,
-            ],
-        )
-        .is_some()
+    let Some(declared) = method.trait_decl() else {
+        return false;
+    };
+    // An impl may hold a method its trait does not declare, so the trait alone
+    // does not make a call `a[i]`.
+    let accessor = match items.trait_among(
+        declared,
+        &[
+            CompilerItem::IndexValue,
+            CompilerItem::IndexRef,
+            CompilerItem::IndexRefMut,
+        ],
+    ) {
+        Some(CompilerItem::IndexValue) => "index_value",
+        Some(CompilerItem::IndexRef) => "index_ref",
+        Some(CompilerItem::IndexRefMut) => "index_ref_mut",
+        Some(other) => unreachable!("`trait_among` answered `{other}`, not one it was given"),
+        None => return false,
+    };
+    method.method_name == accessor
 }

@@ -1251,7 +1251,9 @@ query over it and is deleted.
 Each step below lands on its own pull request.
 
 - [x] Take a place apart in one function, and move every walk in the table onto
-  it. The WIR goldens stay unchanged.
+  it. One WIR golden changes: `for_of_through_mut_ref_walks_pointee` writes
+  the variant it walks in place, since its storage root now reads past the
+  payload.
 - [ ] Move the evaluating walks onto the same steps. The WIR goldens stay
   unchanged.
 - [ ] Split `Cast` into a conversion, which makes a value, and a
