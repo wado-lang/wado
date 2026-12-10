@@ -507,7 +507,7 @@ let second = b.wait();
 - An `export async fn` is not an operation, and takes no prefix. Its `async`
   selects the Component Model's async lift at the boundary, and its body runs
   on after `task return`, so starting it from Wado without waiting needs a
-  thread of its own (Roadmap step 2).
+  thread of its own (Roadmap step 5).
 - `async` is already a keyword, for `async fn`, so the prefix reserves no new
   word. `start` was the alternative, and is too common a name to reserve.
 
@@ -690,14 +690,34 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
 
 ## Roadmap
 
-1. `async` on operations declared `async fn`. Done when every operation listed
-   in [A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)
-   is declared `async fn` and takes the prefix, the plain call waits, and
-   `async` on any other call is a compile error.
-2. `async` on any function, run on a cooperative thread of its own. The
+1. The Component Model layer. Done when each built-in Wado enables, other than
+   `thread.*`, is a function of the layer in `core:prelude`
+   ([One function per built-in](#one-function-per-built-in)), each item in
+   [What the Component Model offers that Wado does not](#what-the-component-model-offers-that-wado-does-not)
+   other than `thread.yield` among them, and dropping its value in flight
+   cancels and waits before the buffer is freed.
+2. Waiting by the base rules. Done when no `#[ambient]` waives a waiting
+   demand, no `builtin::waitable_*` or `builtin::subtask_*` call remains
+   outside the Component Model layer, and each in-flight value declares what
+   finishing it performs
+   ([Waiting demands what the base rules say](#waiting-demands-what-the-base-rules-say)).
+3. The library layer, with `async` on operations declared `async fn`. Done when
+   every operation listed in
+   [A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)
+   is declared `async fn` and takes the prefix, the plain call waits, `async`
+   on any other call is a compile error, and the library's copies, sets and
+   drops are as [The library layer](#the-library-layer) states. `StartedRead`,
+   `StartedWrite`, `ReadCopy` and `WriteCopy` are gone, and the types take the
+   names the open question below settles.
+4. Promises. Done when `async` on a web member that returns a `Promise<T>`
+   evaluates to a type of its own, and `all`, `all_settled`, `any` and `race`
+   wait on a `List` of them
+   ([A promise is a call of its own kind](#a-promise-is-a-call-of-its-own-kind)).
+5. `async` on any function, run on a cooperative thread of its own. The
    [Threads](#threads) section shows that the Component Model and wasmtime 51
-   can run it. Done when a call of a Wado function takes the prefix, and the
-   value in flight joins a `WaitableSet<W>` beside a Component Model operation.
+   can run it. Done when `cm_threading` is on, the cooperative `thread.*`
+   built-ins are functions of the Component Model layer, a call of a Wado
+   function takes the prefix, and the value in flight joins a `WaitableSet<W>` beside a Component Model operation.
    An `export async fn` is then started as any other function, and `async fn`
    no longer means two things: until then it marks an operation that can be
    started, and an export lifted asynchronously. It waits on the open questions
