@@ -104,7 +104,7 @@ fn unary_step(op: TirUnaryOp) -> Option<Step> {
 /// [`step`] over the source's wider grammar, where `a[i]` reads as a call to
 /// the indexing accessor, an [`Step::Index`] over the container it takes first.
 #[must_use]
-pub fn source_step<'e>(expr: &'e TirExpr, items: &CompilerItems) -> Option<(Step, &'e TirExpr)> {
+fn source_step<'e>(expr: &'e TirExpr, items: &CompilerItems) -> Option<(Step, &'e TirExpr)> {
     match &expr.kind {
         TirExprKind::Call { func, args, .. } if is_index_accessor(func, items) => Some((
             Step::Index,
@@ -187,7 +187,7 @@ pub fn spelled_base_mut(place: &mut TirExpr) -> &mut TirExpr {
 }
 
 /// [`base_through`] over a mutable expression.
-pub fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
+fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
     if !step(expr).is_some_and(|(step, _)| passes(step)) {
         return expr;
     }
