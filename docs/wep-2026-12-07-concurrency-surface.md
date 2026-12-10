@@ -376,10 +376,11 @@ anything the Component Model does not do lives: a set that owns its members, a c
 either, and a library of its own may take the library layer's place.
 
 Both layers are `core:prelude`, each in files of its own, since the prelude's
-own `println` and `read_stdin` are written on them. Both are operations of the
-same resources: a stream's readable end has the Component Model layer's
-`cm_read` and the library layer's `read` side by side. Each is an operation as
-any other is, so the base rules say what it demands, and a handler answers it.
+own `println` and `read_stdin` are written on them. Each layer's types are
+resources, the library's backed by a guest value
+([Every Resource Can Be Backed by a Guest Value](./wep-2026-11-19-guest-backed-resources.md)),
+so each of their methods is an operation as any other is: the base rules say
+what it demands, and a handler answers it.
 
 The prelude imports both layers into every program, the Component Model layer
 included, as [Wasm in plain sight](./design-philosophy.md#wasm-in-plain-sight)
@@ -390,9 +391,27 @@ on a call evaluates to an `AsyncCall<T>`, on a stream read to an `AsyncRead<T>`,
 on a stream write to an `AsyncWrite<T>`, on a future read or write to an
 `AsyncFutureRead<T>` or `AsyncFutureWrite<T>`, and on a web member returning a
 `Promise<T>` to an `AsyncPromise<T>`. The set that holds them is `AsyncSet<W>`.
-The Component Model layer's resources take the Component Model's names:
-`Stream<T>`, `Future<T>`, `Subtask`, `WaitableSet` and `ErrorContext`. A name
-says which layer it belongs to.
+The library's own ends are `Stream<T>`, `Sink<T>` and `Future<T>`, each holding
+a Component Model end.
+
+The Component Model layer's resources take the Component Model's names, with
+each end named for its direction: `StreamReader<T>`, `StreamWriter<T>`,
+`FutureReader<T>`, `FutureWriter<T>`, `Subtask`, `WaitableSet` and
+`ErrorContext`. A `stream<T>` or `future<T>` in a WIT signature is a
+`StreamReader<T>` or `FutureReader<T>`, since the boundary is this layer. A
+name says which layer it belongs to.
+
+- `Stream<T>` and `Sink<T>` are the pair the Rust `futures` crate names, and
+  `Future<T>` is a value still to arrive, as the word reads everywhere else.
+  Naming the Component Model's readable end `Future<T>`, as Wado did, made it
+  read as a pending result ([Names that disagree](#names-that-disagree)).
+- A future's writer needs no library type: it writes once and is consumed by
+  the write, so it has no state for one to keep. The library uses
+  `FutureWriter<T>` as it is.
+- `ReadStream<T>` and `WriteStream<T>`, as Node and WHATWG name theirs, was the
+  alternative. Beside `StreamReader<T>` it leaves the layer unreadable from the
+  name. `core:log` calls its handlers sinks (`TextSink`, `JsonSink`), which are
+  not `Sink<T>`.
 
 ### The Component Model layer
 
@@ -456,19 +475,17 @@ Each of these follows from that:
 
 Each built-in is an operation of the resource whose handle it takes, named
 `cm_` and the built-in's name within that resource: `stream.read` is
-`Stream::cm_read`, `waitable-set.wait` is `WaitableSet::cm_wait`, and
+`StreamReader::cm_read`, `waitable-set.wait` is `WaitableSet::cm_wait`, and
 `subtask.cancel` is `Subtask::cm_cancel`. `waitable.join` is `cm_join` on each
 resource that can be waited on. Where the Component Model offers a synchronous
 and an asynchronous form, each is an operation of its own, the second ending
-`_async`, so the layer needs no `async` prefix. The prefix keeps the two layers'
-operations apart on one resource, and is the layer's only addition to the
-language's surface: no namespace and no free function.
+`_async`, so the layer needs no `async` prefix. The prefix is the layer's only
+addition to the language's surface: no namespace and no free function.
 
-Only the ends' `read` and `write` meet a library operation of the same name.
-The prefix goes on every operation of the layer all the same, `WaitableSet` and
-`Subtask` included, so the name says the operation traps where the Component
-Model does. Prefixing only where names meet was the alternative, and makes the
-rule depend on what the library layer happens to declare.
+The prefix goes on every operation of the layer, so the name says the operation
+traps where the Component Model does. Prefixing only where a name would meet a
+library operation's was the alternative, and makes the rule depend on what the
+library layer happens to declare.
 
 The operations today's resources declare that are no built-in, `stream-lift`,
 `future-lift`, `future-begin-read` and `stream-write-raw-all`, leave this
@@ -523,7 +540,7 @@ let second = b.wait();
   synchronous and an asynchronous form: an `async func` import, a stream or
   future read or write. The prefix selects the asynchronous form, and the plain
   call the synchronous one. The stream and future copies become `async fn`
-  operations of their resources, in place of today's `begin_read`,
+  operations of `Stream<T>`, `Sink<T>` and `Future<T>`, in place of today's `begin_read`,
   `begin_write`, `start_read` and `start_write`.
 - An operation a handler answers takes the prefix as any other does. The
   handler resumes with its result, so the value in flight has already settled.
@@ -617,12 +634,12 @@ end is gone:
 
 ```text
 match read.wait() {
-    Open([items, reader]) => …,   // read on with `reader`
-    Closed(items) => …,           // the writer dropped; no reader comes back
+    Open([items, stream]) => …,   // read on with `stream`
+    Closed(items) => …,           // the writer dropped; no stream comes back
 }
 match write.wait() {
-    Open([rest, writer]) => …,    // write on with `writer`
-    Closed(rest) => …,            // the reader dropped; no writer comes back
+    Open([rest, sink]) => …,      // write on with `sink`
+    Closed(rest) => …,            // the reader dropped; no sink comes back
 }
 ```
 
@@ -754,8 +771,10 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
 
 ## Open questions
 
-- What the writable ends are named. `StreamWritable` and `FutureWritable` take
-  neither the Component Model's name nor the `Async*` pattern.
+- Whether a settled copy still answers `Open` or `Closed`. A `Stream<T>` or
+  `Sink<T>` is a library value that can remember its end is gone and answer a
+  later copy without one, where the form was chosen to keep a program from
+  copying on a Component Model end that would trap.
 - What waiting on a future read or write answers. A future's writer may drop
   without writing, so a read may end with no value.
 - What a held effect implies once an operation is declared `async fn op(…) -> T`.
