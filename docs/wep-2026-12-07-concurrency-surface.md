@@ -639,6 +639,49 @@ returned would leave the subtask and its buffer to be reclaimed later, since
 drop of an in-flight value would need a type that must be consumed, which Wado
 does not have.
 
+### A promise is a call of its own kind
+
+A JavaScript promise is not a Component Model waitable, so it belongs to neither
+layer above. A web member that returns a `Promise<T>` stays an `async fn`
+operation ([Extern Handles](./wep-2026-11-14-extern-handles.md)): the plain call
+waits for the promise through JSPI, and `async` evaluates to a promise in
+flight of a type of its own, written `PromiseCall<T>` here until the names are
+settled. Today an `AsyncCall` holds either a subtask or a promise, and a set
+handed a promise-backed one compiles and traps; with a type of its own, joining
+a set is a type error.
+
+Calls start as soon as they are made, so requests run side by side however they
+are waited on:
+
+```text
+let a = async window.fetch("/a");   // the request starts here
+let b = async window.fetch("/b");   // and this one beside it
+let ra = a.wait()?;                 // `b` goes on in the browser meanwhile
+let rb = b.wait()?;
+```
+
+Waiting on several at once goes through JavaScript's own combinators. The glue
+applies `Promise.all`, `Promise.allSettled`, `Promise.any` or `Promise.race` to
+the promises of a `List<PromiseCall<T>>` and waits on the one promise that
+returns, as a single call is waited on:
+
+```text
+let all = PromiseCall::all(calls);                // Result<List<T>, Rejection>
+let settled = PromiseCall::all_settled(calls);    // List<Result<T, Rejection>>
+let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and the rest
+```
+
+- `race` and `any` say which call settled, as a set reports a tag: the glue
+  maps each promise to its index before handing them to JavaScript, whose
+  `Promise.race` answers the value alone.
+- They hand back the calls that have not settled. JavaScript lets a losing
+  promise run on unobserved, but a call in flight is affine, so the program gets
+  the rest back to wait on again or to drop.
+- A list holds one `T`. Calls of different result types share a list only under
+  a type that holds each, such as a variant. A tuple of calls of different types
+  cannot be written, since a pack cannot be mapped through a type
+  ([What the language can express](#what-the-language-can-express)).
+
 ## Roadmap
 
 1. `async` on operations declared `async fn`. Done when every operation listed
@@ -654,9 +697,15 @@ does not have.
    started, and an export lifted asynchronously. It waits on the open questions
    about threads below.
 
+## Known gaps
+
+- A promise and a Component Model waitable cannot be waited on together. A
+  promise joins no waitable set, and a Component Model waitable joins no
+  JavaScript combinator, so a program waiting on both waits on one kind, then
+  the other.
+
 ## Open questions
 
-- Whether a promise-backed call is the same type as a Component Model call.
 - What each type is named, and whether one vocabulary covers calls and copies.
 - Whether a function started on a thread may outlive the `with` block that
   started it. Effect handlers are installed in Wasm globals
