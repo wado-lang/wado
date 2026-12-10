@@ -2,14 +2,8 @@
 //! language builds. A file that does not parse yields none: recovery leaves a
 //! node's extent wherever it stopped.
 
-use {
-    is_test_attribute,
-    parse_rust,
-    NodeKind as RustKind,
-    TK_LINE_COMMENT as RUST_LINE_COMMENT,
-    TK_OUTER_LINE_DOC,
-} from "wado-lang:gale-rust";
-use { parse, NodeKind as WadoKind, TK_LINE_COMMENT as WADO_LINE_COMMENT } from "wado-lang:wado";
+use { is_test_attribute, parse_rust, NodeKind as RustKind, TokenKind as RustToken } from "wado-lang:gale-rust";
+use { parse, NodeKind as WadoKind, TokenKind as WadoToken } from "wado-lang:wado";
 
 /// A definition, by byte offsets into its file: where it starts, its
 /// attributes included, and where it ends.
@@ -92,7 +86,7 @@ fn rust_rows(source: &String) -> List<Row> {
         |t, _, start, end| {
             for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
                 let kind = toks.trivia_kind_at(j);
-                let line_comment = kind == RUST_LINE_COMMENT || kind == TK_OUTER_LINE_DOC;
+                let line_comment = kind == RustToken::LINE_COMMENT || kind == RustToken::OUTER_LINE_DOC;
                 push_trivia(&mut out, source, toks.trivia_start_at(j), toks.trivia_end_at(j), line_comment);
             }
             out.push(Row::Token([start, end]));
@@ -125,7 +119,7 @@ fn wado_rows(source: &String) -> List<Row> {
         || out.push(Row::Close),
         |t, _, start, end| {
             for let j of toks.trivia_lo_at(t)..<toks.trivia_hi_at(t) {
-                let line_comment = toks.trivia_kind_at(j) == WADO_LINE_COMMENT;
+                let line_comment = toks.trivia_kind_at(j) == WadoToken::LINE_COMMENT;
                 push_trivia(&mut out, source, toks.trivia_start_at(j), toks.trivia_end_at(j), line_comment);
             }
             out.push(Row::Token([start, end]));

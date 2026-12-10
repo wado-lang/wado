@@ -6,7 +6,7 @@ use g from "./grammars/lit_alias_ref.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/cst_lit_alias_ref" },
     };
-use { TK_EOF } from "./grammars/lit_alias_ref.g4";
+use { TokenKind } from "./grammars/lit_alias_ref.g4";
 
 fn tree<S: AsStrSlice>(input: S) -> String {
     let result = g::parse(input);
@@ -24,5 +24,5 @@ test "the literal-only alternative still parses" {
 
 test "both spellings tokenize to one kind" {
     let toks = g::tokenize("kw");
-    assert g::to_lexer_string(&toks, TK_EOF) == "[@0,0:1='kw',<1>,1:0]\n[@1,2:1='<EOF>',<-1>,1:2]\n";
+    assert g::to_lexer_string(&toks, TokenKind::EOF) == "[@0,0:1='kw',<1>,1:0]\n[@1,2:1='<EOF>',<-1>,1:2]\n";
 }

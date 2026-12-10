@@ -12,6 +12,7 @@ use {
     ATN_TR_SET,
 } from "./atn.wado";
 use { AtnPredictor, atn_invocation_prec, atn_predict_once } from "./atn_predict.wado";
+use { TokenKind } from "./lex.wado";
 
 global ATN_CONT_ANY: i32 = -1;
 global ATN_CONT_NONE: i32 = -2;
@@ -261,21 +262,22 @@ fn atn_cont_first(sim: &AtnSim, state: i32, walk: &mut AtnContWalk) -> bool {
     return open;
 }
 
-internal fn atn_state_cont_admits(sim: &AtnSim, state: i32, t: i32, eof: i32) -> bool {
+internal fn atn_state_cont_admits(sim: &AtnSim, state: i32, t: TokenKind, eof: TokenKind) -> bool {
     let any_but = sim.state_cont_any_but[state];
-    if t != eof && (any_but == ATN_CONT_ANY || any_but >= 0 && t != any_but) {
+    if t != eof && (any_but == ATN_CONT_ANY || any_but >= 0 && t != any_but as TokenKind) {
         return true;
     }
-    return t < sim.num_tokens && sim.state_cont_first[state * sim.cont_words + t / 64] >> (t % 64) as i64 & 1 != 0;
+    let k = t as i32;
+    return k < sim.num_tokens && sim.state_cont_first[state * sim.cont_words + k / 64] >> (k % 64) as i64 & 1 != 0;
 }
 
 internal fn atn_lr_loop_decision(
     sim: &AtnSim,
     atn: &mut AtnPredictor,
     decision: i32,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32 = 0,
 ) -> i32 {
     let dstate = sim.decision_state[decision];
@@ -310,9 +312,9 @@ internal fn atn_lr_enter_or_ask(
     atn: &mut AtnPredictor,
     decision: i32,
     enter: i32,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32,
 ) -> i32 {
     let t = if pos < tokens.len() { tokens[pos] } else { eof };
@@ -326,10 +328,10 @@ fn atn_lr_predict(
     sim: &AtnSim,
     atn: &mut AtnPredictor,
     decision: i32,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     pos: i32,
-    t: i32,
-    eof: i32,
+    t: TokenKind,
+    eof: TokenKind,
     min_prec: i32,
 ) -> i32 {
     let alt = atn_predict_once(sim, decision, atn, tokens, pos, eof, min_prec);
@@ -345,8 +347,8 @@ fn atn_record_callers_exit(
     decision: i32,
     pos: i32,
     min_prec: i32,
-    t: i32,
-    eof: i32,
+    t: TokenKind,
+    eof: TokenKind,
 ) {
     let dstate = sim.decision_state[decision];
     let exit_alt = sim.state_tr_count[dstate] - 1;
@@ -367,7 +369,7 @@ fn atn_record_callers_exit(
     }
 }
 
-fn atn_caller_alone_enters(sim: &AtnSim, dstate: i32, t: i32, eof: i32, caller_mp: i32, mp: i32) -> bool {
+fn atn_caller_alone_enters(sim: &AtnSim, dstate: i32, t: TokenKind, eof: TokenKind, caller_mp: i32, mp: i32) -> bool {
     let s = sim.state_tr_start[dstate];
     for let mut j = s; j < s + sim.state_tr_count[dstate]; j += 1 {
         if sim.tr_kind[j] == ATN_TR_PRECEDENCE
@@ -380,7 +382,14 @@ fn atn_caller_alone_enters(sim: &AtnSim, dstate: i32, t: i32, eof: i32, caller_m
     return false;
 }
 
-fn atn_caller_contests(sim: &AtnSim, atn: &mut AtnPredictor, dstate: i32, t: i32, eof: i32, min_prec: i32) -> bool {
+fn atn_caller_contests(
+    sim: &AtnSim,
+    atn: &mut AtnPredictor,
+    dstate: i32,
+    t: TokenKind,
+    eof: TokenKind,
+    min_prec: i32,
+) -> bool {
     let [contests, lowest_read] = atn_callers_contest(sim, &atn.stack, dstate, t, eof, min_prec);
     atn.read_down_to(lowest_read);
     return contests;
@@ -390,8 +399,8 @@ fn atn_callers_contest(
     sim: &AtnSim,
     rule_stack: &List<i32>,
     dstate: i32,
-    t: i32,
-    eof: i32,
+    t: TokenKind,
+    eof: TokenKind,
     min_prec: i32,
 ) -> [bool, i32] {
     let mut mp = min_prec;

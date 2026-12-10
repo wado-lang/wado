@@ -208,7 +208,7 @@ fn element_tokens(s: &onnx::CstStore, values: i32, name: &String, rank: &Rank) -
 /// A tensor element's token as text, as ONNX's parser reads it
 /// (`onnx/defs/parser.cc`).
 fn element_text(toks: &onnx::TokenStream, token: i32, name: &String) -> Result<String, String> {
-    if toks.kind_at(token) == onnx::TK_STRING {
+    if toks.kind_at(token) == onnx::TokenKind::STRING {
         return Result::Err(`${name}: ${toks.token_text(token)} is a string, and the tensor holds numbers`);
     }
     return literal_text(toks, token, name);
@@ -314,14 +314,14 @@ fn element_bits(name: &String, text: &String, dtype: &String, width: i32) -> Res
 fn literal_text(toks: &onnx::TokenStream, token: i32, name: &String) -> Result<String, String> {
     let mut text = toks.token_text(token);
     let kind = toks.kind_at(token);
-    if kind == onnx::TK_STRING {
+    if kind == onnx::TokenKind::STRING {
         return Result::Ok(unquote(text));
     }
-    if kind == onnx::TK_INT || is_float_word(&text) {
+    if kind == onnx::TokenKind::INT || is_float_word(&text) {
         return Result::Ok(text);
     }
     // The grammar lexes a signed word as a `FLOAT`, and only a number has a digit.
-    if kind == onnx::TK_ID || !text.chars().any(|c| c.is_ascii_digit()) {
+    if kind == onnx::TokenKind::ID || !text.chars().any(|c| c.is_ascii_digit()) {
         return Result::Err(`${name}: ${text} is not a value`);
     }
     digit_after_point(&mut text);
@@ -380,7 +380,7 @@ fn read_dim(s: &onnx::CstStore, toks: &onnx::TokenStream, dim: i32, tensor: &Str
         if s.is_token(c) {
             // The grammar's only tokens here are `?` and `INT`: a name is a node.
             let token = s.token_index(c);
-            if toks.kind_at(token) != onnx::TK_INT {
+            if toks.kind_at(token) != onnx::TokenKind::INT {
                 return Result::Ok(Dim::Unknown);
             }
             let text = toks.token_text(token);
@@ -493,7 +493,7 @@ fn single_attr_text(
             let token = s.token_index(c);
             return Result::Ok([
                 literal_text(toks, token, attr_name)?,
-                toks.kind_at(token) == onnx::TK_STRING,
+                toks.kind_at(token) == onnx::TokenKind::STRING,
             ]);
         }
         if s.is_node(c) {

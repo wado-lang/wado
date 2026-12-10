@@ -308,13 +308,13 @@ that should be fixed before Stage C lands.
 >   `[input]` triggers an error, Gale's generated parser/lexer also
 >   detects it: `g::parse(&input)` returns `Err` for Parser-type
 >   grammars, or `g::tokenize(&input)` produces at least one
->   `TK_ERROR` token for Lexer-type grammars. Gale's recovery follows
+>   `TokenKind::ERROR` token for Lexer-type grammars. Gale's recovery follows
 >   ANTLR4's decision sync and rule resync but not yet all of its edits
 >   (`TODO.md`), so this claim is the well-defined "Gale noticed the
 >   error" check against the descriptor's canonical bad input.
 > - **(d)** For every Lexer-type descriptor whose `[output]` is a
 >   clean `Token.toString()` dump, `g::tokenize(&input)` rendered
->   through `to_lexer_string(&tokens, &input, TK_EOF)` equals the
+>   through `to_lexer_string(&tokens, &input, TokenKind::EOF)` equals the
 >   descriptor's `[output]` verbatim.
 
 Stage A is the hard contract. Any breakage here is a Gale bug, not a
@@ -341,7 +341,7 @@ Test sources covering Stage A:
      `Ok`. Eligibility: `[type]` is `Parser`, non-empty `[input]`,
      empty `[errors]`.
    - claim (c): assert `t_<N>::parse(&input)` returns
-     `Err` (or `t_<N>::tokenize(&input)` produces a `TK_ERROR`).
+     `Err` (or `t_<N>::tokenize(&input)` produces a `TokenKind::ERROR`).
      Eligibility: category is `ParserErrors` or `LexerErrors`,
      non-empty `[input]` and `[errors]`.
    - claim (d): assert `t_<N>::to_lexer_string(...)`

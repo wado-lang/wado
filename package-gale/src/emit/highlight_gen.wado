@@ -116,7 +116,7 @@ fn build_kind_index(tokens: &LexerTokenTable) -> KindIndex {
         }
     }
     // A query writes punctuation by text (`"(" @punctuation.bracket`). An
-    // aliased text mints no `TK_LIT_*`, so it resolves through its rule's kind.
+    // aliased text mints no `TokenKind::LIT_*`, so it resolves through its rule's kind.
     for let mut i = 0; i < tokens.kinds.len(); i += 1 {
         let kind = &tokens.kinds[i];
         if kind.rule_name matches { Some(_) } && let Some(text) = &kind.literal {

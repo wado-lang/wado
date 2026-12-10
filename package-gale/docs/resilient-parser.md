@@ -57,7 +57,7 @@ The three recovery edits — insert, delete, region — are each first-class:
 | Inserted terminal | `Miss` row          | `Synthetic` (zero-width)  |
 | Deleted terminal  | `Skip` row          | `Skipped`                 |
 | Error region      | `Open` of `K_ERROR` | —                         |
-| Lexer no-match    | `Tok` of `TK_ERROR` | `LexError`                |
+| Lexer no-match    | `Tok` of `TokenKind::ERROR` | `LexError`                |
 
 A `Missing` token keeps the _expected_ kind in the stream, so a `Missing` slot is
 still "a STRING", just synthetic.

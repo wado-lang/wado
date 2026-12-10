@@ -56,9 +56,10 @@ fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
             depth -= 1;
         },
         |tok, kind, start, _| {
-            let root = kind == rust::TK_KW_CRATE || kind == rust::TK_KW_SUPER;
-            if exempt_depth < 0 && root && tok + 1 < toks.len() && toks.kind_at(tok + 1) == rust::TK_PATHSEP {
-                out.push([start, if kind == rust::TK_KW_CRATE { "crate::" } else { "super::" }]);
+            let kind = kind as rust::TokenKind;
+            let root = kind == rust::TokenKind::KW_CRATE || kind == rust::TokenKind::KW_SUPER;
+            if exempt_depth < 0 && root && tok + 1 < toks.len() && toks.kind_at(tok + 1) == rust::TokenKind::PATHSEP {
+                out.push([start, if kind == rust::TokenKind::KW_CRATE { "crate::" } else { "super::" }]);
             }
         },
     );

@@ -326,8 +326,8 @@ test "wado_type_default covers the corpus surface" {
 
 test "a lexer body reads $index and $pos off the match window" {
     // `wado_lex_attrs.g4`: `$index` is the cursor, `$pos` its column in the line.
-    let out = translate_lexer_body(" if $index - start == 2 && $pos >= 1 { $type = TK_B } ", &LexerAttrEnv {}).unwrap();
-    assert out == " if pos - start == 2 && char_pos_in_line(src, pos) >= 1 { lx.act_type = TK_B } ";
+    let out = translate_lexer_body(" if $index - start == 2 && $pos >= 1 { $type = TokenKind::B } ", &LexerAttrEnv {}).unwrap();
+    assert out == " if pos - start == 2 && char_pos_in_line(src, pos) >= 1 { lx.act_type = TokenKind::B } ";
 }
 
 test "translate reads an unlabeled rule reference's value channel" {

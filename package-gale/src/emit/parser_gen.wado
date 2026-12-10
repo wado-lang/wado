@@ -501,7 +501,7 @@ fn add_scan_params(f: &mut FnSpec, ctx: &EmitContext, walker: bool = false) {
 
 /// The token kinds, the position, and the parser state `scan_state_args` passes.
 fn add_scan_state_params(f: &mut FnSpec, ctx: &EmitContext) {
-    f.add_param({ name: "tokens", type: "&Array<i32>" });
+    f.add_param({ name: "tokens", type: "&Array<TokenKind>" });
     f.add_param({ name: "pos", type: "i32" });
     if ctx.settings.emit_scan_gate() {
         f.add_param({ name: SCAN_GATE_HANDLE, type: `&mut ${SCAN_GATE_TYPE}` });
@@ -1200,7 +1200,7 @@ fn gen_lr_suffix_dispatch<S: AsStrSlice>(
     mid_operand_gated: bool = false,
 ) {
     w.begin("loop");
-    w.line("let suffix_kind = if pos < tokens.len() { tokens[pos] } else { TK_EOF };");
+    w.line("let suffix_kind = if pos < tokens.len() { tokens[pos] } else { TokenKind::EOF };");
     emit_lr_group_chain(w, &scan_lr_site(fn_name), lr_alts, lr_dispatch, ctx, mid_operand_gated);
     w.end();  // loop
 }
@@ -1289,7 +1289,7 @@ fn scan_lr_site<S: AsStrSlice>(fn_name: S) -> LrOverlapSite {
     return LrOverlapSite {
         kind_expr: "suffix_kind",
         second_expr: "second_kind",
-        second_init: "if pos + 1 < tokens.len() { tokens[pos + 1] } else { TK_EOF }",
+        second_init: "if pos + 1 < tokens.len() { tokens[pos + 1] } else { TokenKind::EOF }",
         scan_fn: fn_name.to_string(),
         scan_args: "tokens, pos",
         branch: LrBranch::ScanCall,
@@ -1811,12 +1811,12 @@ fn gen_scan_op_element<S: AsStrSlice>(
             w.line(`if pos < 0 { ${fail_stmt} }`);
         },
         _::Wildcard => {
-            w.line(`if pos >= tokens.len() || tokens[pos] == TK_EOF { ${fail_stmt} }`);
+            w.line(`if pos >= tokens.len() || tokens[pos] == TokenKind::EOF { ${fail_stmt} }`);
             w.line("pos += 1;");
         },
         Excluded(e) => {
             let check = excluded_token_check(&e.kinds, ctx);
-            w.line(`if pos >= tokens.len() || tokens[pos] == TK_EOF || ${check} { ${fail_stmt} }`);
+            w.line(`if pos >= tokens.len() || tokens[pos] == TokenKind::EOF || ${check} { ${fail_stmt} }`);
             w.line("pos += 1;");
         },
         Repeat(re) => gen_scan_op_repeat(w, re, ctx, fail_stmt, known),
@@ -1894,11 +1894,13 @@ fn gen_scan_op_element_assign(w: &mut CodeWriter, se: &ScanElement, ctx: &mut Em
             gen_scan_rule_call(w, rc, ctx);
         },
         _::Wildcard => {
-            w.line("if pos >= tokens.len() || tokens[pos] == TK_EOF { pos = -1; } else { pos += 1; }");
+            w.line("if pos >= tokens.len() || tokens[pos] == TokenKind::EOF { pos = -1; } else { pos += 1; }");
         },
         Excluded(e) => {
             let check = excluded_token_check(&e.kinds, ctx);
-            w.line(`if pos >= tokens.len() || tokens[pos] == TK_EOF || ${check} { pos = -1; } else { pos += 1; }`);
+            w.line(
+                `if pos >= tokens.len() || tokens[pos] == TokenKind::EOF || ${check} { pos = -1; } else { pos += 1; }`,
+            );
         },
         Group(ge) => {
             // Group inside a repeat body — emit strict scan so a
@@ -2060,13 +2062,13 @@ global PEEK_KIND: String = "p.peek_kind()";
 
 /// What a repeat's entry or iteration tests on the parse side: the body admits
 /// the lookahead, and there is a token here to admit. `Everything` is every
-/// *token* and EOF is not one, so it tests `!= TK_EOF` — matching the scan
+/// *token* and EOF is not one, so it tests `!= TokenKind::EOF` — matching the scan
 /// side's bound. `Untestable` renders `true`: a body deriving only the empty
 /// string matches everywhere. Total on purpose, so no caller can forget a case.
 fn repeat_guard_cond<S: AsStrSlice>(admits: &Admits, excluded: &List<i32>, expr: S, ctx: &mut EmitContext) -> String {
     let mut parts: List<String> = [];
     if admits_is_everything(admits) {
-        parts.push(`${expr} != TK_EOF`);
+        parts.push(`${expr} != TokenKind::EOF`);
     }
     let narrowed = admits_check_excluding(admits, excluded, expr, ctx);
     if narrowed != "true" {
@@ -2550,7 +2552,7 @@ fn scan_advance(kinds: &List<i32>, ctx: &mut EmitContext) -> String {
     if kinds.len() == 1 {
         return "";
     }
-    return "if tokens[pos] != TK_EOF { pos += 1; }";
+    return "if tokens[pos] != TokenKind::EOF { pos += 1; }";
 }
 
 /// One token out of `kinds`: a single set test rather than an arm per token.
@@ -4267,7 +4269,7 @@ fn emit_continuation_verdict<S: AsStrSlice>(
         w.line(`${verdict} = true;`);
         return;
     }
-    w.line("let cont_kind = if pos < tokens.len() { tokens[pos] } else { TK_EOF };");
+    w.line("let cont_kind = if pos < tokens.len() { tokens[pos] } else { TokenKind::EOF };");
     w.line(`if ${ctx.kind_check_str(caller_follow_kinds, "cont_kind")} { ${verdict} = true; }`);
 }
 
@@ -6412,7 +6414,7 @@ fn gen_kind_read<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(w: &mut CodeWrit
 
 /// The kind at `at` as an expression, EOF past the end.
 fn kind_at<S: AsStrSlice, S1: AsStrSlice>(stream: S, at: S1) -> String {
-    return `if ${at} < ${stream}.len() { ${stream}[${at}] } else { TK_EOF }`;
+    return `if ${at} < ${stream}.len() { ${stream}[${at}] } else { TokenKind::EOF }`;
 }
 
 fn gen_rep_decided_entry<S: AsStrSlice>(
@@ -7381,7 +7383,7 @@ fn atn_gated_predict_call(
         _::First => gated_dfa_pick(atn_dec, gates, side, &prec, ctx),
         _::Skip => "-1",
     };
-    return `${ctx.atn_path()}.predict(${known}, &ATN_SIM, ${atn_dec}, ${tokens}, ${pos}, TK_EOF, ${prec}, ${atn_gate_args(
+    return `${ctx.atn_path()}.predict(${known}, &ATN_SIM, ${atn_dec}, ${tokens}, ${pos}, TokenKind::EOF, ${prec}, ${atn_gate_args(
         gates,
     )})`;
 }
@@ -7400,7 +7402,7 @@ fn gated_dfa_pick(atn_dec: i32, gates: &List<AtnGate>, side: PickSide, prec: &St
         return call;
     }
     ctx.cursor.note_ref(&ATN_VERIFIED);
-    let walk = `atn_predict_walk(&ATN_SIM, ${atn_dec}, &${ctx.atn_path()}.stack, ${tokens}, ${pos}, TK_EOF, ${prec}, ${atn_gate_labels(
+    let walk = `atn_predict_walk(&ATN_SIM, ${atn_dec}, &${ctx.atn_path()}.stack, ${tokens}, ${pos}, TokenKind::EOF, ${prec}, ${atn_gate_labels(
         gates,
     )}, |_pred| true)`;
     return atn_verified_known_call(atn_dec, pos, walk, call);
@@ -7425,7 +7427,7 @@ fn atn_gate_labels(gates: &List<AtnGate>) -> String {
 fn atn_gated_verdict<S: AsStrSlice>(decision: i32, met: &List<MetPredicate>, pos: S, ctx: &mut EmitContext) -> String {
     let gates = atn_decision_gates(met, ctx, false);
     let prec = atn_prec_arg(ctx);
-    return `atn_predict_walk(&ATN_SIM, ${decision}, &${ctx.atn_path()}.stack, &p.kinds, ${pos}, TK_EOF, ${prec}, ${atn_gate_args(
+    return `atn_predict_walk(&ATN_SIM, ${decision}, &${ctx.atn_path()}.stack, &p.kinds, ${pos}, TokenKind::EOF, ${prec}, ${atn_gate_args(
         &gates,
     )})`;
 }

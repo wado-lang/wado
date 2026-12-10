@@ -247,7 +247,7 @@ impl Reader {
     /// The field number: the one `INT` token directly under the field.
     fn field_number(&self, node: i32) -> Result<i32, String> {
         for let mut c = self.s.first_child(node); c >= 0; c = self.s.next_sibling(c) {
-            if self.s.is_token(c) && self.toks.kind_at(self.s.token_index(c)) == protobuf::TK_INT {
+            if self.s.is_token(c) && self.toks.kind_at(self.s.token_index(c)) == protobuf::TokenKind::INT {
                 let text = self.toks.token_text(self.s.token_index(c));
                 let Some(number) = int_value(&text) else {
                     return Result::Err(`${self.line(node)}: ${text} is not a field number`);

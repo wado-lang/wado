@@ -23,7 +23,7 @@ use {
     RULE_START_TOK_LOCAL,
     LR_ACC_LOCAL,
 } from "../action_translate.wado";
-use { to_snake_case, escape_ident, LEXER_VIEW_HERE } from "../ident.wado";
+use { to_snake_case, escape_ident, token_kind_path, LEXER_VIEW_HERE } from "../ident.wado";
 use { AltBinding } from "../gir/gir.wado";
 use { wado } from "wado-lang:wadopoet";
 use { JExpr, JMember, JCall, JStmt, JLocal, JAssign, JBinary } from "./jparser.wado";
@@ -594,6 +594,11 @@ fn emit_print(
     return Result::Ok(`${env.this_bind}.emit(${tmpl})`);
 }
 
+/// A token type as Java holds one: an `int`.
+fn java_token_type<S: AsStrSlice>(name: S) -> String {
+    return `(${token_kind_path(name)} as i32)`;
+}
+
 /// Java primitive / `String` type text to its Wado type, or `None` if outside
 /// the subset (a loud error — the subset grows on demand).
 internal fn map_java_type<S: AsStrSlice>(ty: S) -> Option<String> {
@@ -735,7 +740,7 @@ fn emit_member(
     }
     if let Name(qualifier) = &m.recv && is_upper_ident(&m.name) {
         if is_grammar_class(env, qualifier) {
-            return Result::Ok(`TK_${m.name}`);
+            return Result::Ok(java_token_type(&m.name));
         }
         return Result::Err(`java2wado: unknown constant '${*qualifier}.${m.name}'`);
     }
@@ -816,7 +821,8 @@ fn emit_recognizer_call<S: AsStrSlice, S1: AsStrSlice>(env: &JEnv, name: S, args
                 `java2wado: '${name}()' is a lexer command, which a lexer predicate — evaluated for losing candidates too — must not issue`,
             );
         }
-        return api_expr(env, ApiCall::LexerCommand, `${env.this_bind}.${cmd}(${args_w})`);
+        let args = if cmd == "set_type" { `(${args_w}) as TokenKind` } else { args_w.to_string() };
+        return api_expr(env, ApiCall::LexerCommand, `${env.this_bind}.${cmd}(${args})`);
     }
     check_member_call_reachable(env, name)?;
     return Result::Ok(`${env.this_bind}.${to_snake_case(name)}(${args_w})`);
@@ -1063,7 +1069,7 @@ fn emit_member_call<S: AsStrSlice>(
         if env.lexer {
             return api_expr(env, ApiCall::CharLa, `${LEXER_VIEW_HERE}.la(${args_w})`);
         }
-        return api_expr(env, ApiCall::La, `${env.this_bind}.la(${args_w})`);
+        return api_expr(env, ApiCall::La, `(${env.this_bind}.la(${args_w}) as i32)`);
     }
     if meth == "LT" && name_is(&m.recv, "_input") {
         return api_expr(env, ApiCall::Lt, `${env.this_bind}.lt(${args_w})`);
@@ -1179,7 +1185,7 @@ fn name_expr<S: AsStrSlice>(
             Result::Err(`java2wado: unsupported lexer name '${name}': not a @members field`);
         } else if is_upper_ident(name) {
             // The parser class's own token-type constant, reached unqualified.
-            Result::Ok(`TK_${name}`);
+            Result::Ok(java_token_type(name));
         } else {
             Result::Ok(name.to_string());
         },

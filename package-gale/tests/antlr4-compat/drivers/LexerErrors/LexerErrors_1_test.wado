@@ -65,18 +65,18 @@ use t_StringsEmbeddedInActions_1 from "../../grammars/LexerErrors/StringsEmbedde
 //
 // Stage A claim (c): the generated parser/lexer must report an error for [input].
 //   - Parser-type: parse(&input) must return Err.
-//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.
+//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.
 test "stage_a_err: LexerErrors/DFAToATNThatFailsBackToDFA" {
     let input = "ababx";
     let tokens = t_DFAToATNThatFailsBackToDFA::tokenize(&input);
     let mut has_err = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == t_DFAToATNThatFailsBackToDFA::TK_ERROR {
+        if tokens.kinds[i] == t_DFAToATNThatFailsBackToDFA::TokenKind::ERROR {
             has_err = true;
             break;
         }
     }
-    assert has_err, `expected at least one TK_ERROR token in tokenize output`;
+    assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;
 }
 
 // Source descriptor: LexerErrors/DFAToATNThatMatchesThenFailsInATN (ANTLR4 runtime-testsuite).
@@ -84,18 +84,18 @@ test "stage_a_err: LexerErrors/DFAToATNThatFailsBackToDFA" {
 //
 // Stage A claim (c): the generated parser/lexer must report an error for [input].
 //   - Parser-type: parse(&input) must return Err.
-//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.
+//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.
 test "stage_a_err: LexerErrors/DFAToATNThatMatchesThenFailsInATN" {
     let input = "ababcx";
     let tokens = t_DFAToATNThatMatchesThenFailsInATN::tokenize(&input);
     let mut has_err = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == t_DFAToATNThatMatchesThenFailsInATN::TK_ERROR {
+        if tokens.kinds[i] == t_DFAToATNThatMatchesThenFailsInATN::TokenKind::ERROR {
             has_err = true;
             break;
         }
     }
-    assert has_err, `expected at least one TK_ERROR token in tokenize output`;
+    assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;
 }
 
 // Source descriptor: LexerErrors/EnforcedGreedyNestedBraces_1 (ANTLR4 runtime-testsuite).
@@ -107,7 +107,7 @@ test "stage_a_tokens: LexerErrors/EnforcedGreedyNestedBraces_1" {
     let input = "{ { } }";
     let expected = "[@0,0:6='{ { } }',<1>,1:0]\n[@1,7:6='<EOF>',<-1>,1:7]\n";
     let tokens = t_EnforcedGreedyNestedBraces_1::tokenize(&input);
-    let actual = t_EnforcedGreedyNestedBraces_1::to_lexer_string(&tokens, t_EnforcedGreedyNestedBraces_1::TK_EOF);
+    let actual = t_EnforcedGreedyNestedBraces_1::to_lexer_string(&tokens, t_EnforcedGreedyNestedBraces_1::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -116,18 +116,18 @@ test "stage_a_tokens: LexerErrors/EnforcedGreedyNestedBraces_1" {
 //
 // Stage A claim (c): the generated parser/lexer must report an error for [input].
 //   - Parser-type: parse(&input) must return Err.
-//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.
+//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.
 test "stage_a_err: LexerErrors/EnforcedGreedyNestedBraces_2" {
     let input = "{ { }";
     let tokens = t_EnforcedGreedyNestedBraces_1::tokenize(&input);
     let mut has_err = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == t_EnforcedGreedyNestedBraces_1::TK_ERROR {
+        if tokens.kinds[i] == t_EnforcedGreedyNestedBraces_1::TokenKind::ERROR {
             has_err = true;
             break;
         }
     }
-    assert has_err, `expected at least one TK_ERROR token in tokenize output`;
+    assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;
 }
 
 // Source descriptor: LexerErrors/ErrorInMiddle (ANTLR4 runtime-testsuite).
@@ -135,18 +135,18 @@ test "stage_a_err: LexerErrors/EnforcedGreedyNestedBraces_2" {
 //
 // Stage A claim (c): the generated parser/lexer must report an error for [input].
 //   - Parser-type: parse(&input) must return Err.
-//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.
+//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.
 test "stage_a_err: LexerErrors/ErrorInMiddle" {
     let input = "abx";
     let tokens = t_ErrorInMiddle::tokenize(&input);
     let mut has_err = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == t_ErrorInMiddle::TK_ERROR {
+        if tokens.kinds[i] == t_ErrorInMiddle::TokenKind::ERROR {
             has_err = true;
             break;
         }
     }
-    assert has_err, `expected at least one TK_ERROR token in tokenize output`;
+    assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;
 }
 
 // Source descriptor: LexerErrors/InvalidCharAtStart (ANTLR4 runtime-testsuite).
@@ -154,18 +154,18 @@ test "stage_a_err: LexerErrors/ErrorInMiddle" {
 //
 // Stage A claim (c): the generated parser/lexer must report an error for [input].
 //   - Parser-type: parse(&input) must return Err.
-//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.
+//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.
 test "stage_a_err: LexerErrors/InvalidCharAtStart" {
     let input = "x";
     let tokens = t_InvalidCharAtStart::tokenize(&input);
     let mut has_err = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == t_InvalidCharAtStart::TK_ERROR {
+        if tokens.kinds[i] == t_InvalidCharAtStart::TokenKind::ERROR {
             has_err = true;
             break;
         }
     }
-    assert has_err, `expected at least one TK_ERROR token in tokenize output`;
+    assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;
 }
 
 // Source descriptor: LexerErrors/InvalidCharAtStartAfterDFACache (ANTLR4 runtime-testsuite).
@@ -173,18 +173,18 @@ test "stage_a_err: LexerErrors/InvalidCharAtStart" {
 //
 // Stage A claim (c): the generated parser/lexer must report an error for [input].
 //   - Parser-type: parse(&input) must return Err.
-//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.
+//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.
 test "stage_a_err: LexerErrors/InvalidCharAtStartAfterDFACache" {
     let input = "abx";
     let tokens = t_InvalidCharAtStart::tokenize(&input);
     let mut has_err = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == t_InvalidCharAtStart::TK_ERROR {
+        if tokens.kinds[i] == t_InvalidCharAtStart::TokenKind::ERROR {
             has_err = true;
             break;
         }
     }
-    assert has_err, `expected at least one TK_ERROR token in tokenize output`;
+    assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;
 }
 
 // Source descriptor: LexerErrors/InvalidCharInToken (ANTLR4 runtime-testsuite).
@@ -192,18 +192,18 @@ test "stage_a_err: LexerErrors/InvalidCharAtStartAfterDFACache" {
 //
 // Stage A claim (c): the generated parser/lexer must report an error for [input].
 //   - Parser-type: parse(&input) must return Err.
-//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.
+//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.
 test "stage_a_err: LexerErrors/InvalidCharInToken" {
     let input = "ax";
     let tokens = t_InvalidCharAtStart::tokenize(&input);
     let mut has_err = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == t_InvalidCharAtStart::TK_ERROR {
+        if tokens.kinds[i] == t_InvalidCharAtStart::TokenKind::ERROR {
             has_err = true;
             break;
         }
     }
-    assert has_err, `expected at least one TK_ERROR token in tokenize output`;
+    assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;
 }
 
 // Source descriptor: LexerErrors/InvalidCharInTokenAfterDFACache (ANTLR4 runtime-testsuite).
@@ -211,18 +211,18 @@ test "stage_a_err: LexerErrors/InvalidCharInToken" {
 //
 // Stage A claim (c): the generated parser/lexer must report an error for [input].
 //   - Parser-type: parse(&input) must return Err.
-//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.
+//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.
 test "stage_a_err: LexerErrors/InvalidCharInTokenAfterDFACache" {
     let input = "abax";
     let tokens = t_InvalidCharAtStart::tokenize(&input);
     let mut has_err = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == t_InvalidCharAtStart::TK_ERROR {
+        if tokens.kinds[i] == t_InvalidCharAtStart::TokenKind::ERROR {
             has_err = true;
             break;
         }
     }
-    assert has_err, `expected at least one TK_ERROR token in tokenize output`;
+    assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;
 }
 
 // Source descriptor: LexerErrors/LexerExecDFA (ANTLR4 runtime-testsuite).
@@ -230,18 +230,18 @@ test "stage_a_err: LexerErrors/InvalidCharInTokenAfterDFACache" {
 //
 // Stage A claim (c): the generated parser/lexer must report an error for [input].
 //   - Parser-type: parse(&input) must return Err.
-//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.
+//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.
 test "stage_a_err: LexerErrors/LexerExecDFA" {
     let input = "x : x";
     let tokens = t_LexerExecDFA::tokenize(&input);
     let mut has_err = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == t_LexerExecDFA::TK_ERROR {
+        if tokens.kinds[i] == t_LexerExecDFA::TokenKind::ERROR {
             has_err = true;
             break;
         }
     }
-    assert has_err, `expected at least one TK_ERROR token in tokenize output`;
+    assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;
 }
 
 // Source descriptor: LexerErrors/StringsEmbeddedInActions_1 (ANTLR4 runtime-testsuite).
@@ -253,7 +253,7 @@ test "stage_a_tokens: LexerErrors/StringsEmbeddedInActions_1" {
     let input = "[\"foo\"]";
     let expected = "[@0,0:6='[\"foo\"]',<1>,1:0]\n[@1,7:6='<EOF>',<-1>,1:7]\n";
     let tokens = t_StringsEmbeddedInActions_1::tokenize(&input);
-    let actual = t_StringsEmbeddedInActions_1::to_lexer_string(&tokens, t_StringsEmbeddedInActions_1::TK_EOF);
+    let actual = t_StringsEmbeddedInActions_1::to_lexer_string(&tokens, t_StringsEmbeddedInActions_1::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -262,16 +262,16 @@ test "stage_a_tokens: LexerErrors/StringsEmbeddedInActions_1" {
 //
 // Stage A claim (c): the generated parser/lexer must report an error for [input].
 //   - Parser-type: parse(&input) must return Err.
-//   - Lexer-type:  tokenize(&input) must produce at least one TK_ERROR.
+//   - Lexer-type:  tokenize(&input) must produce at least one TokenKind::ERROR.
 test "stage_a_err: LexerErrors/StringsEmbeddedInActions_2" {
     let input = "[\"foo]";
     let tokens = t_StringsEmbeddedInActions_1::tokenize(&input);
     let mut has_err = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == t_StringsEmbeddedInActions_1::TK_ERROR {
+        if tokens.kinds[i] == t_StringsEmbeddedInActions_1::TokenKind::ERROR {
             has_err = true;
             break;
         }
     }
-    assert has_err, `expected at least one TK_ERROR token in tokenize output`;
+    assert has_err, `expected at least one TokenKind::ERROR token in tokenize output`;
 }

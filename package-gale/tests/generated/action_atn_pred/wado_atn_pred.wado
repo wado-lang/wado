@@ -68,15 +68,17 @@ internal fn push_escaped(out: &mut String, src: &StrSlice, start: i32, end: i32)
     out.push_str(unchecked src.slice(run, end));
 }
 
+pub type TokenKind = i32;
+
 pub type KindSet = List<i32>;
 
 impl KindSet {
-    pub fn has(&self, kind: i32) -> bool {
-        let w = kind >> 5;
+    pub fn has(&self, kind: TokenKind) -> bool {
+        let w = (kind >> 5) as i32;
         if w >= self.len() {
             return false;
         }
-        return self[w] >> (kind & 31) & 1 == 1;
+        return self[w] >> (kind & 31) as i32 & 1 == 1;
     }
 
     internal fn union_with(&mut self, other: &KindSet) {
@@ -152,9 +154,10 @@ pub flags TokenFlags {
 }
 
 pub struct TokenStream {
-    pub kinds: List<i32>,
+    pub kinds: List<TokenKind>,
     token_fields: List<i32>,
     pub src: StrSlice,
+    trivia_kinds: List<TokenKind>,
     trivia_fields: List<i32>,
     pub output: String = "",
 }
@@ -166,7 +169,8 @@ impl TokenStream {
             kinds: List::with_capacity(cap),
             token_fields: List::with_capacity(cap * 5),
             src,
-            trivia_fields: List::with_capacity(cap * 4),
+            trivia_kinds: List::with_capacity(cap),
+            trivia_fields: List::with_capacity(cap * 3),
         };
     }
 
@@ -190,45 +194,46 @@ impl TokenStream {
         return self.token_fields[i * 5 + 3];
     }
 
-    pub fn trivia_kind_at(&self, t: i32) -> i32 {
-        return self.trivia_fields[t * 4];
+    pub fn trivia_kind_at(&self, t: i32) -> TokenKind {
+        return self.trivia_kinds[t];
     }
 
     pub fn trivia_start_at(&self, t: i32) -> i32 {
-        return self.trivia_fields[t * 4 + 1];
+        return self.trivia_fields[t * 3];
     }
 
     pub fn trivia_end_at(&self, t: i32) -> i32 {
-        return self.trivia_fields[t * 4 + 2];
+        return self.trivia_fields[t * 3 + 1];
     }
 
     pub fn trivia_channel_at(&self, t: i32) -> i32 {
-        return self.trivia_fields[t * 4 + 3];
+        return self.trivia_fields[t * 3 + 2];
     }
 
     internal fn trivia_mark(&self) -> i32 {
-        return self.trivia_fields.len() >> 2;
+        return self.trivia_kinds.len();
     }
 
-    internal fn push_trivia(&mut self, kind: i32, start: i32, end: i32, channel: i32) {
-        if self.trivia_fields.len() >= self.trivia_fields.capacity() {
+    internal fn push_trivia(&mut self, kind: TokenKind, start: i32, end: i32, channel: i32) {
+        if self.trivia_kinds.len() >= self.trivia_kinds.capacity() {
             builtin::cold_path();
-            self.trivia_fields.grow();
-            assert self.trivia_fields.capacity() % 4 == 0, "TokenStream trivia_fields must hold whole trivia";
+            self.trivia_kinds.grow();
+            self.trivia_fields.reserve(self.trivia_kinds.capacity() * 3 - self.trivia_fields.len());
+            assert self.trivia_fields.capacity() == self.trivia_kinds.capacity() * 3, "TokenStream trivia_fields must grow with trivia_kinds";
         }
-        unchecked self.trivia_fields.push_within_capacity(kind);
+        unchecked self.trivia_kinds.push_within_capacity(kind);
         unchecked self.trivia_fields.push_within_capacity(start);
         unchecked self.trivia_fields.push_within_capacity(end);
         unchecked self.trivia_fields.push_within_capacity(channel);
     }
 
-    internal fn push_token(&mut self, kind: i32, start: i32, end: i32, triv_lo: i32, triv_hi: i32) {
+    internal fn push_token(&mut self, kind: TokenKind, start: i32, end: i32, triv_lo: i32, triv_hi: i32) {
         self.push_token_flagged(kind, start, end, triv_lo, triv_hi, TokenFlags::none());
     }
 
     internal fn push_token_flagged(
         &mut self,
-        kind: i32,
+        kind: TokenKind,
         start: i32,
         end: i32,
         triv_lo: i32,
@@ -251,7 +256,7 @@ impl TokenStream {
         return idx;
     }
 
-    internal fn push_synthetic(&mut self, expected_kind: i32, at: i32) -> i32 {
+    internal fn push_synthetic(&mut self, expected_kind: TokenKind, at: i32) -> i32 {
         let m = self.trivia_mark();
         return self.push_token_flagged(expected_kind, at, at, m, m, TokenFlags::Synthetic);
     }
@@ -284,7 +289,7 @@ impl TokenStream {
         return self.has_flag(i, TokenFlags::LexError);
     }
 
-    pub fn kind_at(&self, i: i32) -> i32 {
+    pub fn kind_at(&self, i: i32) -> TokenKind {
         return self.kinds[i];
     }
 
@@ -371,8 +376,8 @@ pub struct Diagnostic {
     pub span: Span,
     pub line: i32 = 1,
     pub col: i32 = 0,
-    pub expected: List<i32> = [],
-    pub found: i32 = -1,
+    pub expected: List<TokenKind> = [],
+    pub found: TokenKind = -1,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -382,8 +387,8 @@ impl Diagnostic {
         code: DiagnosticCode,
         message: S,
         span: Span,
-        expected: List<i32>,
-        found: i32,
+        expected: List<TokenKind>,
+        found: TokenKind,
         recovery: RecoveryAction,
     ) -> Diagnostic {
         return Diagnostic { code, message: message.to_string(), span, expected, found, recovery };
@@ -611,7 +616,7 @@ impl ParseResult {
                 _::Tok => {
                     let t = cst.token_index(i);
                     let span = self.tokens.span_at(t);
-                    token(t, self.tokens.kind_at(t), span.start, span.end);
+                    token(t, self.tokens.kind_at(t) as i32, span.start, span.end);
                 },
                 _::Miss | _::Skip => {
                 },
@@ -905,7 +910,7 @@ fn render_node(
                 c += 1;
             },
             _::Miss => {
-                out.push_str(` <missing ${token_names[toks.kind_at(id[c])]}>`);
+                out.push_str(` <missing ${token_names[toks.kind_at(id[c]) as i32]}>`);
                 c += 1;
             },
             _::Skip => {
@@ -943,7 +948,7 @@ impl SourceCursor {
     }
 }
 
-pub fn to_lexer_string(tokens: &TokenStream, eof_kind: i32) -> String {
+pub fn to_lexer_string(tokens: &TokenStream, eof_kind: TokenKind) -> String {
     let mut cursor = SourceCursor { byte: 0, char: 0, line: 1, line_char: 0 };
     let mut out = String::with_capacity(tokens.output.len() + tokens.len() * 32);
     out.push_str(&tokens.output);
@@ -986,13 +991,13 @@ pub fn to_lexer_string(tokens: &TokenStream, eof_kind: i32) -> String {
 fn emit_lexer_token(
     out: &mut String,
     tokens: &TokenStream,
-    kind: i32,
+    kind: TokenKind,
     start: i32,
     end: i32,
     channel: i32,
     cursor: &mut SourceCursor,
     index: i32,
-    eof_kind: i32,
+    eof_kind: TokenKind,
 ) {
     let is_eof = kind == eof_kind;
     let type_id = if is_eof { -1 } else { kind + 1 };
@@ -1278,9 +1283,9 @@ impl AtnPredictor {
         known: i32,
         sim: &AtnSim,
         decision: i32,
-        tokens: &Array<i32>,
+        tokens: &Array<TokenKind>,
         pos: i32,
-        eof: i32,
+        eof: TokenKind,
         min_prec: i32,
         met: &List<i32>,
         own: &List<i32>,
@@ -1302,9 +1307,9 @@ impl AtnPredictor {
         &mut self,
         sim: &AtnSim,
         decision: i32,
-        tokens: &Array<i32>,
+        tokens: &Array<TokenKind>,
         pos: i32,
-        eof: i32,
+        eof: TokenKind,
         min_prec: i32,
         met: &List<i32>,
         own: &List<i32>,
@@ -2542,7 +2547,7 @@ fn atn_pop_into_callers(sim: &AtnSim, arena: &mut CtxArena, cur: &AtnConfig, scr
     }
 }
 
-fn atn_move(sim: &AtnSim, configs: &List<AtnConfig>, token: i32, eof: i32) -> List<AtnConfig> {
+fn atn_move(sim: &AtnSim, configs: &List<AtnConfig>, token: TokenKind, eof: TokenKind) -> List<AtnConfig> {
     let mut out: List<AtnConfig> = [];
     let mut ended: List<AtnConfig> = [];
     for let c of configs {
@@ -2562,13 +2567,13 @@ fn atn_move(sim: &AtnSim, configs: &List<AtnConfig>, token: i32, eof: i32) -> Li
             let k = sim.tr_kind[start + j];
             let label = sim.tr_label[start + j];
             let matched = if k == ATN_TR_ATOM {
-                label == token;
+                token == label as TokenKind;
             } else if k == ATN_TR_SET {
-                atn_set_contains(sim, label, token);
+                atn_set_contains(sim, label, token as i32);
             } else if k == ATN_TR_WILDCARD {
                 token != eof;
             } else if k == ATN_TR_NOT_ATOM {
-                token != label && token != eof;
+                token != label as TokenKind && token != eof;
             } else {
                 false;
             };
@@ -2669,9 +2674,9 @@ internal fn atn_predict_once(
     sim: &AtnSim,
     decision: i32,
     atn: &mut AtnPredictor,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32 = 0,
 ) -> i32 {
     let depth = atn.stack.len();
@@ -2700,9 +2705,9 @@ internal fn atn_predict_with_stack(
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     start_pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32 = 0,
     met: &List<i32> = &ATN_NO_PREDS.met,
     own: &List<i32> = &ATN_NO_PREDS.own,
@@ -2732,9 +2737,9 @@ fn atn_predict_above<effect E>(
     decision: i32,
     rule_stack: &List<i32>,
     floor: i32,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     start_pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32,
     preds: &mut AtnPreds,
     asked: &mut List<i32>,
@@ -2777,9 +2782,9 @@ fn atn_predict_walk<effect E>(
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     start_pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32,
     met: &List<i32>,
     own: &List<i32>,
@@ -2808,9 +2813,9 @@ fn atn_walk(
     decision: i32,
     rule_stack: &List<i32>,
     floor: i32,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     start_pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32,
     preds: &AtnPreds,
     held: &mut List<i32>,
@@ -2892,7 +2897,7 @@ struct AtnSummaries {
     class_guard: List<i32>,
     class_base: List<i32>,
     jumps: AtnKeyMap,
-    tokens: Option<&Array<i32>>,
+    tokens: Option<&Array<TokenKind>>,
     index: AtnKeyMap,
     reached: List<i32>,
     state: List<i32>,
@@ -2914,7 +2919,7 @@ impl AtnSummaries {
         };
     }
 
-    fn enter_tokens(&mut self, tokens: &Array<i32>) {
+    fn enter_tokens(&mut self, tokens: &Array<TokenKind>) {
         if let Some(known) = self.tokens && ref_eq(known, tokens) {
             return;
         }
@@ -3085,10 +3090,10 @@ impl AtnDfa {
         return [next, next_env];
     }
 
-    fn edge_of(&mut self, sim: &AtnSim, s: i32, token: i32, eof: i32) -> i32
-        contract token >= 0 && (token as i64) < ATN_DFA_TOKEN_SLOT
+    fn edge_of(&mut self, sim: &AtnSim, s: i32, token: TokenKind, eof: TokenKind) -> i32
+        contract token >= 0 && (token as i32 as i64) < ATN_DFA_TOKEN_SLOT
     {
-        let edge = s as i64 * ATN_DFA_TOKEN_SLOT + token as i64;
+        let edge = s as i64 * ATN_DFA_TOKEN_SLOT + token as i32 as i64;
         if let Some(known) = self.edges.get(edge) {
             return known;
         }
@@ -3130,7 +3135,14 @@ impl AtnDfa {
         return self.add_state(sim, configs, seed);
     }
 
-    fn summarized(&mut self, sim: &AtnSim, taken: i32, tokens: &Array<i32>, after: i32, eof: i32) -> [i32, i32] {
+    fn summarized(
+        &mut self,
+        sim: &AtnSim,
+        taken: i32,
+        tokens: &Array<TokenKind>,
+        after: i32,
+        eof: TokenKind,
+    ) -> [i32, i32] {
         let sub = self.summaries.edge_sub[taken];
         if sub < 0 {
             return [after, taken];
@@ -3142,7 +3154,7 @@ impl AtnDfa {
         return [reached, self.jump_of(taken, state)];
     }
 
-    fn summarize(&mut self, sim: &AtnSim, sub: i32, tokens: &Array<i32>, from: i32, eof: i32) -> [i32, i32] {
+    fn summarize(&mut self, sim: &AtnSim, sub: i32, tokens: &Array<TokenKind>, from: i32, eof: TokenKind) -> [i32, i32] {
         let key = atn_node_pair_key(sub, from);
         if let Some(row) = self.summaries.index.get(key) {
             return [self.summaries.reached[row], self.summaries.state[row]];
@@ -3382,15 +3394,17 @@ impl AtnDfa {
         return ATN_DFA_UNDECIDED;
     }
 }
-pub global TK_WS: i32 = 0;
-pub global TK_EOF: i32 = 1;
-pub global TK_ERROR: i32 = 2;
-pub global TK_LIT_c: i32 = 3;
-pub global TK_LIT_a: i32 = 4;
-pub global TK_LIT_b: i32 = 5;
-pub global TK_LIT_k: i32 = 6;
-pub global TK_LIT_x: i32 = 7;
-pub global TK_LIT_y: i32 = 8;
+impl TokenKind {
+    pub const WS: TokenKind = 0;
+    pub const EOF: TokenKind = 1;
+    pub const ERROR: TokenKind = 2;
+    pub const LIT_c: TokenKind = 3;
+    pub const LIT_a: TokenKind = 4;
+    pub const LIT_b: TokenKind = 5;
+    pub const LIT_k: TokenKind = 6;
+    pub const LIT_x: TokenKind = 7;
+    pub const LIT_y: TokenKind = 8;
+}
 
 struct Lexer {
     src: StrSlice,
@@ -3451,48 +3465,48 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
     while !lexer.at_end() {
         let start = lexer.pos;
         let mut best_end: i32 = -1;
-        let mut best_kind: i32 = TK_ERROR;
+        let mut best_kind = TokenKind::ERROR;
         let mut end: i32 = -1;
         let first_char = char_at(&lexer.src, start);
         match first_char {
             ' ' => {
                 end = try_WS(&lexer.src, start);
-                if end > best_end { best_end = end; best_kind = TK_WS; }
+                if end > best_end { best_end = end; best_kind = TokenKind::WS; }
             },
             'a' => {
                 end = try_lit_a(&lexer.src, start);
-                if end > best_end { best_end = end; best_kind = TK_LIT_a; }
+                if end > best_end { best_end = end; best_kind = TokenKind::LIT_a; }
             },
             'b' => {
                 end = try_lit_b(&lexer.src, start);
-                if end > best_end { best_end = end; best_kind = TK_LIT_b; }
+                if end > best_end { best_end = end; best_kind = TokenKind::LIT_b; }
             },
             'c' => {
                 end = try_lit_c(&lexer.src, start);
-                if end > best_end { best_end = end; best_kind = TK_LIT_c; }
+                if end > best_end { best_end = end; best_kind = TokenKind::LIT_c; }
             },
             'k' => {
                 end = try_lit_k(&lexer.src, start);
-                if end > best_end { best_end = end; best_kind = TK_LIT_k; }
+                if end > best_end { best_end = end; best_kind = TokenKind::LIT_k; }
             },
             'x' => {
                 end = try_lit_x(&lexer.src, start);
-                if end > best_end { best_end = end; best_kind = TK_LIT_x; }
+                if end > best_end { best_end = end; best_kind = TokenKind::LIT_x; }
             },
             'y' => {
                 end = try_lit_y(&lexer.src, start);
-                if end > best_end { best_end = end; best_kind = TK_LIT_y; }
+                if end > best_end { best_end = end; best_kind = TokenKind::LIT_y; }
             },
             _ => {},
         }
         if best_end <= start {
             let error_end = lexer.src.ceil_char_boundary(start + 1);
-            let _ = ts.push_token_flagged(TK_ERROR, start, error_end, triv_lo, ts.trivia_mark(), TokenFlags::LexError);
+            let _ = ts.push_token_flagged(TokenKind::ERROR, start, error_end, triv_lo, ts.trivia_mark(), TokenFlags::LexError);
             triv_lo = ts.trivia_mark();
             lexer.pos = error_end;
         } else {
             let tok_start = start;
-            let is_skip = best_kind matches { == TK_WS };
+            let is_skip = best_kind matches { == TokenKind::WS };
             if is_skip {
                 ts.push_trivia(best_kind, tok_start, best_end, 0);
             } else {
@@ -3502,37 +3516,39 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
             lexer.pos = best_end;
         }
     }
-    ts.push_token(TK_EOF, lexer.pos, lexer.pos, triv_lo, ts.trivia_mark());
+    ts.push_token(TokenKind::EOF, lexer.pos, lexer.pos, triv_lo, ts.trivia_mark());
     return ts;
 }
 
-pub fn token_kind_name(kind: i32) -> String {
+pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
-        == TK_WS => "WS",
-        == TK_EOF => "Eof",
-        == TK_ERROR => "Error",
-        == TK_LIT_c => "'c'",
-        == TK_LIT_a => "'a'",
-        == TK_LIT_b => "'b'",
-        == TK_LIT_k => "'k'",
-        == TK_LIT_x => "'x'",
-        == TK_LIT_y => "'y'",
+        == TokenKind::WS => "WS",
+        == TokenKind::EOF => "Eof",
+        == TokenKind::ERROR => "Error",
+        == TokenKind::LIT_c => "'c'",
+        == TokenKind::LIT_a => "'a'",
+        == TokenKind::LIT_b => "'b'",
+        == TokenKind::LIT_k => "'k'",
+        == TokenKind::LIT_x => "'x'",
+        == TokenKind::LIT_y => "'y'",
         _ => "Unknown",
     };
 }
 
-pub global RK_TAKES: NodeKind = 0;
-pub global RK_XT: NodeKind = 1;
-pub global RK_REJECTS: NodeKind = 2;
-pub global RK_XR: NodeKind = 3;
-pub global RK_CTXKEEP: NodeKind = 4;
-pub global RK_CK: NodeKind = 5;
-pub global RK_CTXDROP: NodeKind = 6;
-pub global RK_CD: NodeKind = 7;
-pub global RK_ALLFALSE: NodeKind = 8;
-pub global RK_AF: NodeKind = 9;
-pub global RK_SCANNED: NodeKind = 10;
-pub global RK_XG: NodeKind = 11;
+impl NodeKind {
+    pub const TAKES: NodeKind = 0;
+    pub const XT: NodeKind = 1;
+    pub const REJECTS: NodeKind = 2;
+    pub const XR: NodeKind = 3;
+    pub const CTXKEEP: NodeKind = 4;
+    pub const CK: NodeKind = 5;
+    pub const CTXDROP: NodeKind = 6;
+    pub const CD: NodeKind = 7;
+    pub const ALLFALSE: NodeKind = 8;
+    pub const AF: NodeKind = 9;
+    pub const SCANNED: NodeKind = 10;
+    pub const XG: NodeKind = 11;
+}
 
 global RULE_NAMES: List<String> = ["takes", "xt", "rejects", "xr", "ctxkeep", "ck", "ctxdrop", "cd", "allfalse", "af", "scanned", "xg"];
 
@@ -3551,7 +3567,7 @@ impl Inspect for NodeKind {
 
 struct Parser {
     tokens: TokenStream,
-    kinds: Array<i32>,
+    kinds: Array<TokenKind>,
     pos: i32,
     pending: Option<Diagnostic>,
     recovering: bool,
@@ -3559,9 +3575,9 @@ struct Parser {
     max_errors: i32,
     site: i32,
     sites: List<i32>,
-    failed_expected: List<i32>,
+    failed_expected: List<TokenKind>,
     recovery_pos: i32,
-    recovered_failures: List<[NodeKind, List<i32>]>,
+    recovered_failures: List<[NodeKind, List<TokenKind>]>,
     atn: AtnPredictor,
     atn_ret_pending: i32,
     b: TreeBuilder,
@@ -3570,10 +3586,10 @@ struct Parser {
     scan_gate: ScanGate = ScanGate {},
 }
 
-fn kind_names(kinds: &List<i32>) -> List<String> {
+fn kind_names(kinds: &List<TokenKind>) -> List<String> {
     let mut out: List<String> = List::with_capacity(kinds.len());
     for let k of kinds {
-        out.push(TOKEN_NAMES[*k]);
+        out.push(TOKEN_NAMES[*k as i32]);
     }
     return out;
 }
@@ -3592,7 +3608,7 @@ impl Parser {
         return self.tokens.token_text(i);
     }
 
-    fn token_kind(&self, i: i32) -> i32 {
+    fn token_kind(&self, i: i32) -> TokenKind {
         return self.tokens.kind_at(i);
     }
 
@@ -3634,7 +3650,7 @@ impl Parser {
         return idx;
     }
 
-    fn la(&self, k: i32) -> i32 {
+    fn la(&self, k: i32) -> TokenKind {
         return self.kinds[self.lt(k)];
     }
 
@@ -3675,19 +3691,19 @@ impl Parser {
         return true;
     }
 
-    fn fail(&mut self, message: String, span: Span, expected: &List<i32>, code: DiagnosticCode) {
+    fn fail(&mut self, message: String, span: Span, expected: &List<TokenKind>, code: DiagnosticCode) {
         if self.supersedes_pending(span.start) {
             self.pending = Option::Some(Diagnostic::error(code, with_expected(message, &kind_names(expected)), span, *expected, self.peek_kind(), RecoveryAction::None));
         }
         self.enter_recovery(expected);
     }
 
-    fn enter_recovery(&mut self, expected: &List<i32>) {
+    fn enter_recovery(&mut self, expected: &List<TokenKind>) {
         self.recovering = true;
         if !self.speculating { self.failed_expected = *expected; }
     }
 
-    fn fail_on_token(&mut self, what: String, expected: &List<i32>, code: DiagnosticCode) {
+    fn fail_on_token(&mut self, what: String, expected: &List<TokenKind>, code: DiagnosticCode) {
         if self.supersedes_pending(self.peek_start()) {
             self.fail(`${what} "${self.peek_text()}"`, self.peek_span(), expected, code);
             return;
@@ -3695,15 +3711,15 @@ impl Parser {
         self.enter_recovery(expected);
     }
 
-    fn fail_on_kind(&mut self, kind: i32) {
+    fn fail_on_kind(&mut self, kind: TokenKind) {
         if self.speculating && !self.supersedes_pending(self.peek_start()) {
             self.recovering = true;
             return;
         }
-        self.fail_expecting(&([kind] as List<i32>));
+        self.fail_expecting(&([kind] as List<TokenKind>));
     }
 
-    fn no_viable(&mut self, message: String, span: Span, expected: &List<i32>) {
+    fn no_viable(&mut self, message: String, span: Span, expected: &List<TokenKind>) {
         self.fail(message, span, expected, DiagnosticCode::NoViableAlternative);
     }
 
@@ -3756,14 +3772,14 @@ impl Parser {
         return set;
     }
 
-    fn follows_rules_under_way(&self, k: i32) -> bool {
+    fn follows_rules_under_way(&self, k: TokenKind) -> bool {
         for let mut i = self.sites.len() - 1; i >= 0; i -= 1 {
             let s = self.sites[i];
-            if s < 0 { return i == 0 && k == TK_EOF; }
+            if s < 0 { return i == 0 && k == TokenKind::EOF; }
             if CALL_FOLLOW_SETS[CALL_FOLLOW[s]].has(k) { return true; }
             if !CALL_FOLLOW_ENDS[s] { return false; }
         }
-        return k == TK_EOF;
+        return k == TokenKind::EOF;
     }
 
     fn skip_until(&mut self, set: &KindSet) {
@@ -3778,7 +3794,7 @@ impl Parser {
         self.b.skip(_sk);
     }
 
-    fn sync_delete(&mut self, sync: &KindSet, expected: &List<i32>) -> bool {
+    fn sync_delete(&mut self, sync: &KindSet, expected: &List<TokenKind>) -> bool {
         if self.speculating || self.at_eof() || !sync.has(self.peek_at(1)) {
             return false;
         }
@@ -3787,19 +3803,19 @@ impl Parser {
         return true;
     }
 
-    fn sync_enter(&mut self, sync: &KindSet, expected: &List<i32>) {
+    fn sync_enter(&mut self, sync: &KindSet, expected: &List<TokenKind>) {
         if !self.recovering && !self.sync_delete(sync, expected) {
             self.fail_expecting(expected);
         }
     }
 
-    fn sync_alts(&mut self, sync: &KindSet, expected: &List<i32>) {
+    fn sync_alts(&mut self, sync: &KindSet, expected: &List<TokenKind>) {
         if !self.recovering && !self.sync_delete(sync, expected) {
             self.no_viable("no viable alternative", self.peek_span(), expected);
         }
     }
 
-    fn sync_back(&mut self, sync: &KindSet, expected: &List<i32>) {
+    fn sync_back(&mut self, sync: &KindSet, expected: &List<TokenKind>) {
         if self.recovering || self.at_eof() { return; }
         if self.speculating {
             self.fail_expecting(expected);
@@ -3809,25 +3825,25 @@ impl Parser {
         self.skip_until(&self.resync_set(sync));
     }
 
-    fn fail_expecting(&mut self, expected: &List<i32>) {
+    fn fail_expecting(&mut self, expected: &List<TokenKind>) {
         let code = if self.at_eof() { DiagnosticCode::UnterminatedConstruct } else { DiagnosticCode::UnexpectedToken };
         self.fail_on_token("got", expected, code);
     }
 
-    fn report_extraneous(&mut self, expected: &List<i32>, recovery: RecoveryAction) {
+    fn report_extraneous(&mut self, expected: &List<TokenKind>, recovery: RecoveryAction) {
         if self.diagnostics.len() >= self.max_errors { self.recovering = true; return; }
         self.report(Diagnostic::error(DiagnosticCode::ExtraToken, `extraneous input "${self.peek_text()}"`, self.peek_span(), *expected, self.peek_kind(), recovery));
     }
 
-    fn report_missing(&mut self, kind: i32) {
+    fn report_missing(&mut self, kind: TokenKind) {
         if self.diagnostics.len() >= self.max_errors { self.recovering = true; return; }
         let at_eof = self.at_eof();
         let code = if at_eof { DiagnosticCode::UnterminatedConstruct } else { DiagnosticCode::MissingToken };
         let recovery = if at_eof { RecoveryAction::FilledMissing } else { RecoveryAction::Inserted };
-        self.report(Diagnostic::error(code, `missing ${TOKEN_NAMES[kind]}`, self.peek_span(), [kind], self.peek_kind(), recovery));
+        self.report(Diagnostic::error(code, `missing ${TOKEN_NAMES[kind as i32]}`, self.peek_span(), [kind], self.peek_kind(), recovery));
     }
 
-    fn report_unexpected(&mut self, kind: i32) {
+    fn report_unexpected(&mut self, kind: TokenKind) {
         if self.diagnostics.len() >= self.max_errors { self.recovering = true; return; }
         self.report(Diagnostic::error(DiagnosticCode::UnexpectedToken, `unexpected input "${self.peek_text()}"`, self.peek_span(), [kind], self.peek_kind(), RecoveryAction::SkippedTo));
     }
@@ -3840,7 +3856,7 @@ impl Parser {
         return self.tokens.span_at(self.pos);
     }
 
-    fn peek_kind(&self) -> i32 {
+    fn peek_kind(&self) -> TokenKind {
         return self.kinds[self.pos];
     }
 
@@ -3849,12 +3865,12 @@ impl Parser {
     }
 
     fn at_eof(&self) -> bool {
-        return self.peek_kind() == TK_EOF;
+        return self.peek_kind() == TokenKind::EOF;
     }
 
-    fn peek_at(&self, offset: i32) -> i32 {
+    fn peek_at(&self, offset: i32) -> TokenKind {
         let idx = self.pos + offset;
-        if idx >= self.kinds.len() { return TK_EOF; }
+        if idx >= self.kinds.len() { return TokenKind::EOF; }
         return self.kinds[idx];
     }
 
@@ -3907,13 +3923,13 @@ impl Parser {
         return i;
     }
 
-    fn insert_missing(&mut self, kind: i32) -> i32 {
+    fn insert_missing(&mut self, kind: TokenKind) -> i32 {
         let i = self.tokens.push_synthetic(kind, self.peek_start());
         self.b.missing(i);
         return i;
     }
 
-    fn expect(&mut self, kind: i32, sync: &KindSet, may_end_rule: bool) -> i32 {
+    fn expect(&mut self, kind: TokenKind, sync: &KindSet, may_end_rule: bool) -> i32 {
         if self.recovering { return self.pos; }
         if self.peek_kind() == kind { return self.consume(); }
         if self.speculating {
@@ -3968,7 +3984,7 @@ impl Parser {
         return self.pos;
     }
 
-    fn expect_set(&mut self, included: &KindSet, expected: &List<i32>) -> i32 {
+    fn expect_set(&mut self, included: &KindSet, expected: &List<TokenKind>) -> i32 {
         if self.recovering { return self.pos; }
         if included.has(self.peek_kind()) { return self.consume(); }
         self.fail_on_token("got", expected, DiagnosticCode::UnexpectedToken);
@@ -3988,19 +4004,19 @@ fn _parse_takes__inner(p: &mut Parser) {
     p.site = 0;
     p.atn_ret_pending = 27;
     _parse_xt(p);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     return;
 }
 
 fn _parse_takes(p: &mut Parser) {
-    if !p.open_rule(RK_TAKES) { return; }
+    if !p.open_rule(NodeKind::TAKES) { return; }
     _parse_takes__inner(p);
-    p.close_rule(RK_TAKES, "takes");
+    p.close_rule(NodeKind::TAKES, "takes");
 }
 
 fn _parse_xt__inner_alt_0(p: &mut Parser) {
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("ab"); 
     }
@@ -4008,9 +4024,9 @@ fn _parse_xt__inner_alt_0(p: &mut Parser) {
 }
 
 fn _parse_xt__inner_alt_1(p: &mut Parser) {
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &SYNC_1, false);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &SYNC_1, false);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("abc"); 
     }
@@ -4020,8 +4036,8 @@ fn _parse_xt__inner_alt_1(p: &mut Parser) {
 fn _parse_xt__inner(p: &mut Parser) {
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_2, &EXPECTED_2); }
     let kind = p.peek_kind();
-    if kind == TK_LIT_a {
-        let _atn_alt = p.atn.predict(atn_gated_0(&p.kinds, p.pos), &ATN_SIM, 0, &p.kinds, p.pos, TK_EOF, 0, &[1], &[], |_pred| match _pred { 1 => pred_1(p), _ => unreachable() });
+    if kind == TokenKind::LIT_a {
+        let _atn_alt = p.atn.predict(atn_gated_0(&p.kinds, p.pos), &ATN_SIM, 0, &p.kinds, p.pos, TokenKind::EOF, 0, &[1], &[], |_pred| match _pred { 1 => pred_1(p), _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return;
@@ -4040,28 +4056,28 @@ fn _parse_xt__inner(p: &mut Parser) {
 }
 
 fn _parse_xt(p: &mut Parser) {
-    if !p.open_rule(RK_XT) { return; }
+    if !p.open_rule(NodeKind::XT) { return; }
     _parse_xt__inner(p);
-    p.close_rule(RK_XT, "xt");
+    p.close_rule(NodeKind::XT, "xt");
 }
 
 fn _parse_rejects__inner(p: &mut Parser) {
     p.site = 1;
     p.atn_ret_pending = 50;
     _parse_xr(p);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     return;
 }
 
 fn _parse_rejects(p: &mut Parser) {
-    if !p.open_rule(RK_REJECTS) { return; }
+    if !p.open_rule(NodeKind::REJECTS) { return; }
     _parse_rejects__inner(p);
-    p.close_rule(RK_REJECTS, "rejects");
+    p.close_rule(NodeKind::REJECTS, "rejects");
 }
 
 fn _parse_xr__inner_alt_0(p: &mut Parser) {
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("ab"); 
     }
@@ -4069,9 +4085,9 @@ fn _parse_xr__inner_alt_0(p: &mut Parser) {
 }
 
 fn _parse_xr__inner_alt_1(p: &mut Parser) {
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &SYNC_1, false);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &SYNC_1, false);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("abc"); 
     }
@@ -4081,8 +4097,8 @@ fn _parse_xr__inner_alt_1(p: &mut Parser) {
 fn _parse_xr__inner(p: &mut Parser) {
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_2, &EXPECTED_2); }
     let kind = p.peek_kind();
-    if kind == TK_LIT_a {
-        let _atn_alt = p.atn.predict(atn_gated_1(&p.kinds, p.pos), &ATN_SIM, 1, &p.kinds, p.pos, TK_EOF, 0, &[4], &[], |_pred| match _pred { 4 => pred_4(p), _ => unreachable() });
+    if kind == TokenKind::LIT_a {
+        let _atn_alt = p.atn.predict(atn_gated_1(&p.kinds, p.pos), &ATN_SIM, 1, &p.kinds, p.pos, TokenKind::EOF, 0, &[4], &[], |_pred| match _pred { 4 => pred_4(p), _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return;
@@ -4101,29 +4117,29 @@ fn _parse_xr__inner(p: &mut Parser) {
 }
 
 fn _parse_xr(p: &mut Parser) {
-    if !p.open_rule(RK_XR) { return; }
+    if !p.open_rule(NodeKind::XR) { return; }
     _parse_xr__inner(p);
-    p.close_rule(RK_XR, "xr");
+    p.close_rule(NodeKind::XR, "xr");
 }
 
 fn _parse_ctxkeep__inner(p: &mut Parser) {
     p.site = 2;
     p.atn_ret_pending = 73;
     _parse_ck(p);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     return;
 }
 
 fn _parse_ctxkeep(p: &mut Parser) {
-    if !p.open_rule(RK_CTXKEEP) { return; }
+    if !p.open_rule(NodeKind::CTXKEEP) { return; }
     _parse_ctxkeep__inner(p);
-    p.close_rule(RK_CTXKEEP, "ctxkeep");
+    p.close_rule(NodeKind::CTXKEEP, "ctxkeep");
 }
 
 fn _parse_ck__inner_alt_0(p: &mut Parser, vals: CkVals = CkVals {}) -> CkVals {
     let mut vals = vals;
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("ab"); 
     }
@@ -4132,9 +4148,9 @@ fn _parse_ck__inner_alt_0(p: &mut Parser, vals: CkVals = CkVals {}) -> CkVals {
 
 fn _parse_ck__inner_alt_1(p: &mut Parser, vals: CkVals = CkVals {}) -> CkVals {
     let mut vals = vals;
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &SYNC_1, false);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &SYNC_1, false);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("abc"); 
     }
@@ -4148,8 +4164,8 @@ fn _parse_ck__inner(p: &mut Parser) -> CkVals {
     }
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_2, &EXPECTED_2); }
     let kind = p.peek_kind();
-    if kind == TK_LIT_a {
-        let _atn_alt = p.atn.predict(atn_gated_2(&p.kinds, p.pos), &ATN_SIM, 2, &p.kinds, p.pos, TK_EOF, 0, &[8], &[8], |_pred| match _pred { 8 =>  vals.mode == 1 , _ => unreachable() });
+    if kind == TokenKind::LIT_a {
+        let _atn_alt = p.atn.predict(atn_gated_2(&p.kinds, p.pos), &ATN_SIM, 2, &p.kinds, p.pos, TokenKind::EOF, 0, &[8], &[8], |_pred| match _pred { 8 =>  vals.mode == 1 , _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return vals;
@@ -4168,9 +4184,9 @@ fn _parse_ck__inner(p: &mut Parser) -> CkVals {
 }
 
 fn _parse_ck(p: &mut Parser) -> CkVals {
-    if !p.open_rule(RK_CK) { return CkVals {}; }
+    if !p.open_rule(NodeKind::CK) { return CkVals {}; }
     let __vals = _parse_ck__inner(p);
-    p.close_rule(RK_CK, "ck");
+    p.close_rule(NodeKind::CK, "ck");
     return __vals;
 }
 
@@ -4178,20 +4194,20 @@ fn _parse_ctxdrop__inner(p: &mut Parser) {
     p.site = 3;
     p.atn_ret_pending = 96;
     _parse_cd(p);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     return;
 }
 
 fn _parse_ctxdrop(p: &mut Parser) {
-    if !p.open_rule(RK_CTXDROP) { return; }
+    if !p.open_rule(NodeKind::CTXDROP) { return; }
     _parse_ctxdrop__inner(p);
-    p.close_rule(RK_CTXDROP, "ctxdrop");
+    p.close_rule(NodeKind::CTXDROP, "ctxdrop");
 }
 
 fn _parse_cd__inner_alt_0(p: &mut Parser, vals: CdVals = CdVals {}) -> CdVals {
     let mut vals = vals;
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("ab"); 
     }
@@ -4200,9 +4216,9 @@ fn _parse_cd__inner_alt_0(p: &mut Parser, vals: CdVals = CdVals {}) -> CdVals {
 
 fn _parse_cd__inner_alt_1(p: &mut Parser, vals: CdVals = CdVals {}) -> CdVals {
     let mut vals = vals;
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &SYNC_1, false);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &SYNC_1, false);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("abc"); 
     }
@@ -4216,8 +4232,8 @@ fn _parse_cd__inner(p: &mut Parser) -> CdVals {
     }
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_2, &EXPECTED_2); }
     let kind = p.peek_kind();
-    if kind == TK_LIT_a {
-        let _atn_alt = p.atn.predict(atn_gated_3(&p.kinds, p.pos), &ATN_SIM, 3, &p.kinds, p.pos, TK_EOF, 0, &[12], &[12], |_pred| match _pred { 12 =>  vals.mode == 0 , _ => unreachable() });
+    if kind == TokenKind::LIT_a {
+        let _atn_alt = p.atn.predict(atn_gated_3(&p.kinds, p.pos), &ATN_SIM, 3, &p.kinds, p.pos, TokenKind::EOF, 0, &[12], &[12], |_pred| match _pred { 12 =>  vals.mode == 0 , _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return vals;
@@ -4236,9 +4252,9 @@ fn _parse_cd__inner(p: &mut Parser) -> CdVals {
 }
 
 fn _parse_cd(p: &mut Parser) -> CdVals {
-    if !p.open_rule(RK_CD) { return CdVals {}; }
+    if !p.open_rule(NodeKind::CD) { return CdVals {}; }
     let __vals = _parse_cd__inner(p);
-    p.close_rule(RK_CD, "cd");
+    p.close_rule(NodeKind::CD, "cd");
     return __vals;
 }
 
@@ -4246,19 +4262,19 @@ fn _parse_allfalse__inner(p: &mut Parser) {
     p.site = 4;
     p.atn_ret_pending = 119;
     _parse_af(p);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     return;
 }
 
 fn _parse_allfalse(p: &mut Parser) {
-    if !p.open_rule(RK_ALLFALSE) { return; }
+    if !p.open_rule(NodeKind::ALLFALSE) { return; }
     _parse_allfalse__inner(p);
-    p.close_rule(RK_ALLFALSE, "allfalse");
+    p.close_rule(NodeKind::ALLFALSE, "allfalse");
 }
 
 fn _parse_af__inner_alt_0(p: &mut Parser) {
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("ab"); 
     }
@@ -4266,9 +4282,9 @@ fn _parse_af__inner_alt_0(p: &mut Parser) {
 }
 
 fn _parse_af__inner_alt_1(p: &mut Parser) {
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &SYNC_1, false);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &SYNC_1, false);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("abc"); 
     }
@@ -4278,8 +4294,8 @@ fn _parse_af__inner_alt_1(p: &mut Parser) {
 fn _parse_af__inner(p: &mut Parser) {
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_2, &EXPECTED_2); }
     let kind = p.peek_kind();
-    if kind == TK_LIT_a {
-        let _atn_alt = p.atn.predict(atn_gated_4(&p.kinds, p.pos), &ATN_SIM, 4, &p.kinds, p.pos, TK_EOF, 0, &[14, 16], &[], |_pred| match _pred { 14 => pred_4(p), 16 => pred_4(p), _ => unreachable() });
+    if kind == TokenKind::LIT_a {
+        let _atn_alt = p.atn.predict(atn_gated_4(&p.kinds, p.pos), &ATN_SIM, 4, &p.kinds, p.pos, TokenKind::EOF, 0, &[14, 16], &[], |_pred| match _pred { 14 => pred_4(p), 16 => pred_4(p), _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return;
@@ -4298,9 +4314,9 @@ fn _parse_af__inner(p: &mut Parser) {
 }
 
 fn _parse_af(p: &mut Parser) {
-    if !p.open_rule(RK_AF) { return; }
+    if !p.open_rule(NodeKind::AF) { return; }
     _parse_af__inner(p);
-    p.close_rule(RK_AF, "af");
+    p.close_rule(NodeKind::AF, "af");
 }
 
 fn _parse_scanned__inner_alt_0(p: &mut Parser) {
@@ -4308,15 +4324,15 @@ fn _parse_scanned__inner_alt_0(p: &mut Parser) {
     p.atn_ret_pending = 143;
     _parse_xg(p);
     if !SYNC_3.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_3, &EXPECTED_3); }
-    if p.peek_kind() == TK_LIT_c {
+    if p.peek_kind() == TokenKind::LIT_c {
         p.take();
     }
     if !SYNC_4.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_4, &EXPECTED_4); }
-    while !p.recovering && p.peek_kind() == TK_LIT_k {
+    while !p.recovering && p.peek_kind() == TokenKind::LIT_k {
         p.take();
         if !SYNC_4.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_4, &EXPECTED_4); }
     }
-    p.expect(TK_LIT_x, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_x, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("x"); 
     }
@@ -4328,15 +4344,15 @@ fn _parse_scanned__inner_alt_1(p: &mut Parser) {
     p.atn_ret_pending = 158;
     _parse_xg(p);
     if !SYNC_5.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_5, &EXPECTED_5); }
-    if p.peek_kind() == TK_LIT_c {
+    if p.peek_kind() == TokenKind::LIT_c {
         p.take();
     }
     if !SYNC_6.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_6, &EXPECTED_6); }
-    while !p.recovering && p.peek_kind() == TK_LIT_k {
+    while !p.recovering && p.peek_kind() == TokenKind::LIT_k {
         p.take();
         if !SYNC_6.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_6, &EXPECTED_6); }
     }
-    p.expect(TK_LIT_y, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_y, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("y"); 
     }
@@ -4346,8 +4362,8 @@ fn _parse_scanned__inner_alt_1(p: &mut Parser) {
 fn _parse_scanned__inner(p: &mut Parser) {
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_2, &EXPECTED_2); }
     let kind = p.peek_kind();
-    if kind == TK_LIT_a {
-        let _atn_alt = p.atn.predict(atn_gated_5(&p.kinds, p.pos), &ATN_SIM, 5, &p.kinds, p.pos, TK_EOF, 0, &[20], &[], |_pred| match _pred { 20 => pred_4(p), _ => unreachable() });
+    if kind == TokenKind::LIT_a {
+        let _atn_alt = p.atn.predict(atn_gated_5(&p.kinds, p.pos), &ATN_SIM, 5, &p.kinds, p.pos, TokenKind::EOF, 0, &[20], &[], |_pred| match _pred { 20 => pred_4(p), _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return;
@@ -4366,14 +4382,14 @@ fn _parse_scanned__inner(p: &mut Parser) {
 }
 
 fn _parse_scanned(p: &mut Parser) {
-    if !p.open_rule(RK_SCANNED) { return; }
+    if !p.open_rule(NodeKind::SCANNED) { return; }
     _parse_scanned__inner(p);
-    p.close_rule(RK_SCANNED, "scanned");
+    p.close_rule(NodeKind::SCANNED, "scanned");
 }
 
 fn _parse_xg__inner_alt_0(p: &mut Parser) {
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("ab"); 
     }
@@ -4381,9 +4397,9 @@ fn _parse_xg__inner_alt_0(p: &mut Parser) {
 }
 
 fn _parse_xg__inner_alt_1(p: &mut Parser) {
-    p.expect(TK_LIT_a, &SYNC_0, false);
-    p.expect(TK_LIT_b, &SYNC_1, false);
-    p.expect(TK_LIT_c, &EMPTY_SYNC, true);
+    p.expect(TokenKind::LIT_a, &SYNC_0, false);
+    p.expect(TokenKind::LIT_b, &SYNC_1, false);
+    p.expect(TokenKind::LIT_c, &EMPTY_SYNC, true);
     if !p.speculating {
          p.emit("abc"); 
     }
@@ -4393,8 +4409,8 @@ fn _parse_xg__inner_alt_1(p: &mut Parser) {
 fn _parse_xg__inner(p: &mut Parser) {
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_2, &EXPECTED_2); }
     let kind = p.peek_kind();
-    if kind == TK_LIT_a {
-        let _atn_alt = p.atn.predict(atn_gated_10(&p.kinds, p.pos), &ATN_SIM, 10, &p.kinds, p.pos, TK_EOF, 0, &[20], &[], |_pred| match _pred { 20 => pred_4(p), _ => unreachable() });
+    if kind == TokenKind::LIT_a {
+        let _atn_alt = p.atn.predict(atn_gated_10(&p.kinds, p.pos), &ATN_SIM, 10, &p.kinds, p.pos, TokenKind::EOF, 0, &[20], &[], |_pred| match _pred { 20 => pred_4(p), _ => unreachable() });
         if _atn_alt < 0 {
             p.no_viable("no viable alternative", p.peek_span(), &NO_EXPECTED);
             return;
@@ -4413,9 +4429,9 @@ fn _parse_xg__inner(p: &mut Parser) {
 }
 
 fn _parse_xg(p: &mut Parser) {
-    if !p.open_rule(RK_XG) { return; }
+    if !p.open_rule(NodeKind::XG) { return; }
     _parse_xg__inner(p);
-    p.close_rule(RK_XG, "xg");
+    p.close_rule(NodeKind::XG, "xg");
 }
 
 fn pred_1(p: &Parser) -> bool {
@@ -4510,59 +4526,59 @@ pub fn to_string_subtree<S: AsStrSlice>(result: &ParseResult, rule: S) -> String
 }
 
 global EMPTY_SYNC: KindSet = [];
-global NO_EXPECTED: List<i32> = [];
+global NO_EXPECTED: List<TokenKind> = [];
 global SYNC_0: KindSet = [32];
 global SYNC_1: KindSet = [8];
 global SYNC_2: KindSet = [16];
-global EXPECTED_2: List<i32> = [TK_LIT_a];
+global EXPECTED_2: List<TokenKind> = [TokenKind::LIT_a];
 global SYNC_3: KindSet = [200];
-global EXPECTED_3: List<i32> = [TK_LIT_c, TK_LIT_k, TK_LIT_x];
+global EXPECTED_3: List<TokenKind> = [TokenKind::LIT_c, TokenKind::LIT_k, TokenKind::LIT_x];
 global SYNC_4: KindSet = [192];
-global EXPECTED_4: List<i32> = [TK_LIT_k, TK_LIT_x];
+global EXPECTED_4: List<TokenKind> = [TokenKind::LIT_k, TokenKind::LIT_x];
 global SYNC_5: KindSet = [328];
-global EXPECTED_5: List<i32> = [TK_LIT_c, TK_LIT_k, TK_LIT_y];
+global EXPECTED_5: List<TokenKind> = [TokenKind::LIT_c, TokenKind::LIT_k, TokenKind::LIT_y];
 global SYNC_6: KindSet = [320];
-global EXPECTED_6: List<i32> = [TK_LIT_k, TK_LIT_y];
+global EXPECTED_6: List<TokenKind> = [TokenKind::LIT_k, TokenKind::LIT_y];
 
 global ATN_SIM: AtnSim = atn_decode(&b"\x0c\x00\x0b\x00\xbd\x00\x09\x00\x00\x00\x02\x00\x04\x00\x06\x00\x08\x00\x0a\x00\x0c\x00\x0e\x00\x10\x00\x12\x00\x14\x00\x16\x00\x1e\x00\x35\x00\x4c\x00\x63\x00\x7a\x00\x8c\x00\x90\x00\x94\x00\x9f\x00\xa3\x00\xac\x00\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x02\x03\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x04\x05\x01\x01\x06\x09\x01\x01\x07\x01\x01\x01\x01\x01\x01\x04\x05\x01\x01\x06\x09\x01\x01\x07\x01\x01\x01\x01\x04\x05\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x02\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x00\x01\x00\x01\x00\x00\x00\x01\x00\x00\x01\x00\x01\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x00\x01\x00\x01\x00\x00\x00\x01\x00\x00\x01\x00\x01\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x00\x01\x00\x01\x00\x00\x00\x01\x00\x00\x01\x00\x01\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x00\x01\x00\x01\x00\x00\x00\x01\x00\x00\x01\x00\x01\x00\x00\x00\x00\x00\x04\x00\x01\x00\x00\x00\x00\x01\x00\x00\x01\x00\x00\x00\x01\x00\x00\x01\x00\x01\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x01\x00\x00\x00\x00\x01\x00\x00\x01\x00\x00\x00\x04\x00\x00\x00\x00\x01\x00\x00\x00\x00\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x01\x00\x00\x01\x00\x00\x00\x01\x00\x01\x00\x01\x00\x00\x00\x19\x00\x1f\x00\x30\x00\x36\x00\x47\x00\x4d\x00\x5e\x00\x64\x00\x75\x00\x7b\x00\x8d\x00\xad\x00\x1b\x00\x02\x00\x03\x00\x1d\x00\x1e\x00\x1a\x00\x21\x00\x29\x00\x04\x00\x22\x00\x23\x00\x24\x00\x26\x00\x20\x00\x25\x00\x28\x00\x2a\x00\x27\x00\x2b\x00\x2c\x00\x2d\x00\x2f\x00\x20\x00\x2e\x00\x32\x00\x06\x00\x07\x00\x34\x00\x35\x00\x31\x00\x38\x00\x40\x00\x08\x00\x39\x00\x3a\x00\x3b\x00\x3d\x00\x37\x00\x3c\x00\x3f\x00\x41\x00\x3e\x00\x42\x00\x43\x00\x44\x00\x46\x00\x37\x00\x45\x00\x49\x00\x0a\x00\x0b\x00\x4b\x00\x4c\x00\x48\x00\x4f\x00\x57\x00\x0c\x00\x50\x00\x51\x00\x52\x00\x54\x00\x4e\x00\x53\x00\x56\x00\x58\x00\x55\x00\x59\x00\x5a\x00\x5b\x00\x5d\x00\x4e\x00\x5c\x00\x60\x00\x0e\x00\x0f\x00\x62\x00\x63\x00\x5f\x00\x66\x00\x6e\x00\x10\x00\x67\x00\x68\x00\x69\x00\x6b\x00\x65\x00\x6a\x00\x6d\x00\x6f\x00\x6c\x00\x70\x00\x71\x00\x72\x00\x74\x00\x65\x00\x73\x00\x77\x00\x12\x00\x13\x00\x79\x00\x7a\x00\x76\x00\x7f\x00\x86\x00\x14\x00\x7e\x00\x80\x00\x7d\x00\x81\x00\x83\x00\x7c\x00\x82\x00\x85\x00\x87\x00\x84\x00\x88\x00\x89\x00\x8a\x00\x8c\x00\x7c\x00\x8b\x00\x8f\x00\x9e\x00\x16\x00\x17\x00\x91\x00\x93\x00\x92\x00\x95\x00\x94\x00\x92\x00\x97\x00\x96\x00\x9a\x00\x98\x00\x99\x00\x95\x00\x9b\x00\x9d\x00\x8e\x00\x9c\x00\x17\x00\xa0\x00\xa2\x00\xa1\x00\xa4\x00\xa3\x00\xa1\x00\xa6\x00\xa5\x00\xa9\x00\xa7\x00\xa8\x00\xa4\x00\xaa\x00\xac\x00\x8e\x00\xab\x00\xb1\x00\xb6\x00\x18\x00\xb0\x00\xb2\x00\xaf\x00\xb3\x00\xb5\x00\xae\x00\xb4\x00\xb7\x00\xb8\x00\xb9\x00\xba\x00\xbb\x00\xbd\x00\xae\x00\xbc\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x05\x00\x00\x00\x00\x00\x02\x00\x00\x06\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x05\x00\x00\x00\x00\x00\x05\x00\x00\x06\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x05\x00\x00\x00\x00\x00\x09\x00\x00\x06\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x00\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x05\x00\x00\x00\x00\x00\x0d\x00\x00\x06\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x00\x00\x00\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x0f\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x05\x00\x00\x00\x00\x00\x11\x00\x00\x06\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0c\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x0c\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x00\x00\x00\x09\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x15\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x05\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1c\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x33\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x4a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x61\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x78\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x90\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x9f\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
 
-fn atn_gated_0(tokens: &Array<i32>, pos: i32) -> i32 {
+fn atn_gated_0(tokens: &Array<TokenKind>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_gated_1(tokens: &Array<i32>, pos: i32) -> i32 {
+fn atn_gated_1(tokens: &Array<TokenKind>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_gated_2(tokens: &Array<i32>, pos: i32) -> i32 {
+fn atn_gated_2(tokens: &Array<TokenKind>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_gated_3(tokens: &Array<i32>, pos: i32) -> i32 {
+fn atn_gated_3(tokens: &Array<TokenKind>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_gated_4(tokens: &Array<i32>, pos: i32) -> i32 {
+fn atn_gated_4(tokens: &Array<TokenKind>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_gated_5(tokens: &Array<i32>, pos: i32) -> i32 {
+fn atn_gated_5(tokens: &Array<TokenKind>, pos: i32) -> i32 {
     return -1;
 }
 
-fn atn_gated_10(tokens: &Array<i32>, pos: i32) -> i32 {
+fn atn_gated_10(tokens: &Array<TokenKind>, pos: i32) -> i32 {
     if pos < tokens.len() {
         match tokens[pos] {
-            == TK_LIT_a => {
+            == TokenKind::LIT_a => {
                 if pos + 1 < tokens.len() {
                     match tokens[pos + 1] {
-                        == TK_LIT_b => {
+                        == TokenKind::LIT_b => {
                             if pos + 2 < tokens.len() {
                                 match tokens[pos + 2] {
-                                    == TK_LIT_c => {
+                                    == TokenKind::LIT_c => {
                                         if pos + 3 < tokens.len() {
                                             match tokens[pos + 3] {
-                                                == TK_LIT_c => {
+                                                == TokenKind::LIT_c => {
                                                     return 1;
                                                 },
                                                 _ => {},

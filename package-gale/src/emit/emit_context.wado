@@ -684,7 +684,7 @@ impl EmitContext {
 
     /// Render a token-set membership check on `expr`.
     ///
-    ///   - 1 token  → `<expr> == TK_X` (no `matches` overhead).
+    ///   - 1 token  → `<expr> == TokenKind::X` (no `matches` overhead).
     ///   - ≥2 tokens → `_kind_set_<id>(<expr>)` after interning.
     ///
     /// Multi-element sets always go through the helper indirection so
@@ -704,7 +704,7 @@ impl EmitContext {
 
     /// Render the negation of a token-set membership check —
     /// `!_kind_set_<id>(<expr>)` for ≥2 tokens, else
-    /// `<expr> != TK_X`. Used by non-greedy emit sites.
+    /// `<expr> != TokenKind::X`. Used by non-greedy emit sites.
     pub fn kind_negate_check_str<S: AsStrSlice>(&mut self, tokens: &List<i32>, expr: S) -> String
         contract !tokens.is_empty(), "an empty exclusion set is not a condition; say what it admits with `Admits`"
     {
@@ -723,7 +723,7 @@ impl EmitContext {
         let vocabulary = &self.vocabulary;
         let helper = self.kind_set_fns.intern_fn(`${canonical:?}`, "_kind_set_", |w, name| {
             let mut f = FnSpec::new(name);
-            f.add_param({ name: "k", type: "i32" });
+            f.add_param({ name: "k", type: "TokenKind" });
             f.set_return_type("bool");
             f.set_prunable();
             f.emit(w, |w| w.line(`return k matches { ${constant_patterns(&vocabulary.token_names_of(&canonical))} };`));

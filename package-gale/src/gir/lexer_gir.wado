@@ -4,6 +4,7 @@
 //! rules it was planned from.
 
 use { CharClass, CharRange, RepeatKind, AltAction, ActionKind, Visibility } from "../ir_vocab.wado";
+use { token_kind_member } from "../ident.wado";
 
 /// The emit an alternation takes, tail position included: the whole
 /// `gen_lexer_alts` decision as one value.
@@ -360,8 +361,8 @@ impl KeywordInfo {
 
 /// The shared matcher of the parser literal whose kind is `const_name`.
 internal fn lit_try_fn_name(const_name: &String) -> String {
-    let suffix = const_name
-        .strip_prefix("TK_LIT_")
+    let suffix = token_kind_member(const_name)
+        .strip_prefix("LIT_")
         .expect(`lit_try_fn_name: \`${const_name}\` is not a literal's token name`);
     return `try_lit_${suffix}`;
 }
@@ -435,7 +436,7 @@ impl LexerRuleRoute {
 internal struct LexerTokenTable {
     /// By kind id.
     pub kinds: List<LexerTokenKind>,
-    /// The `-> type(N)` targets, each a `TK_<N>` of value `N - 1`, so
+    /// The `-> type(N)` targets, each a `TokenKind::_<N>` of value `N - 1`, so
     /// `to_lexer_string`'s `kind + 1` gives back N.
     pub numeric_types: List<i32>,
 }

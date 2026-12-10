@@ -158,7 +158,7 @@ impl ParseResult {
                 _::Tok => {
                     let t = cst.token_index(i);
                     let span = self.tokens.span_at(t);
-                    token(t, self.tokens.kind_at(t), span.start, span.end);
+                    token(t, self.tokens.kind_at(t) as i32, span.start, span.end);
                 },
                 _::Miss | _::Skip => {
                 },
@@ -452,7 +452,7 @@ fn render_node(
                 c += 1;
             },
             _::Miss => {
-                out.push_str(` <missing ${token_names[toks.kind_at(id[c])]}>`);
+                out.push_str(` <missing ${token_names[toks.kind_at(id[c]) as i32]}>`);
                 c += 1;
             },
             _::Skip => {

@@ -233,8 +233,31 @@ internal fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>)
     return base.to_string();
 }
 
-/// A literal's base `TK_LIT_*` name. A symbol's word can spell a letter
+/// A token kind as generated code names it, a constant of `TokenKind`:
+/// `TokenKind::NUMBER`. Every reference comes through here, and the
+/// declaration through `token_kind_member`, which is what keeps them one name.
+internal fn token_kind_path<S: AsStrSlice>(member: S) -> String {
+    return `${TOKEN_KIND_QUALIFIER}${member}`;
+}
+
+/// The constant `path` names, as `impl TokenKind` declares it.
+internal fn token_kind_member(path: &String) -> StrSlice {
+    return path.strip_prefix(TOKEN_KIND_QUALIFIER).expect(`\`${path}\` must be a token kind's path`);
+}
+
+global TOKEN_KIND_QUALIFIER: String = "TokenKind::";
+
+/// The kind `-> type(target)` emits. A number `N` names `TokenKind::_N`: no
+/// lexer rule's name starts with `_`, so the constant shares a name with none.
+internal fn type_target_path(target: &String) -> String {
+    if target.chars().all(|c| c.is_ascii_digit()) {
+        return token_kind_path(`_${target}`);
+    }
+    return token_kind_path(target);
+}
+
+/// A literal's base `TokenKind::LIT_*` path. A symbol's word can spell a letter
 /// literal (`'<'`, `'LT'`), so `collect_literal_tokens` suffixes the collisions.
 internal fn literal_const_name<S: AsStrSlice>(text: S) -> String {
-    return spell_literal("TK_LIT_", text, LiteralSpelling::Const);
+    return token_kind_path(spell_literal("LIT_", text, LiteralSpelling::Const));
 }

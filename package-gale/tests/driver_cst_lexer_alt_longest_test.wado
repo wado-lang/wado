@@ -6,10 +6,10 @@ use g from "./grammars/lexer_alt_longest.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/cst_lexer_alt_longest" },
     };
-use { TK_EOF } from "./grammars/lexer_alt_longest.g4";
+use { TokenKind } from "./grammars/lexer_alt_longest.g4";
 
 fn dump<S: AsStrSlice>(input: S) -> String {
-    return g::to_lexer_string(&g::tokenize(input), TK_EOF);
+    return g::to_lexer_string(&g::tokenize(input), TokenKind::EOF);
 }
 
 test "tail alternation takes the longest alternative" {

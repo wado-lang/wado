@@ -75,6 +75,7 @@ use { calls_method } from "./g4/scan.wado";
 use { action_language_is_emittable } from "./action_stage.wado";
 use { clip_to_scalars, complement_code_points, scalar_count, SCALAR_COUNT } from "./g4/unicode.wado";
 use { is_ident_char } from "./text.wado";
+use { token_kind_path, type_target_path } from "./ident.wado";
 use { ModeAttrUse, body_mode_attr_use, LEXER_MODE_READER } from "./action_translate.wado";
 use { HashMap, HashSet } from "core:collections";
 
@@ -2822,12 +2823,12 @@ fn literal_commands(lit: &LitToken, lexer_rules: &List<LexerRule>, grammar_ci: b
 }
 
 /// The kind a match of `rule` is emitted as. `type(X)` renames it; the rule
-/// still has its own `TK_<name>` constant.
+/// still has its own constant.
 fn lexer_rule_token_kind(rule: &LexerRule) -> String {
-    if let Some(override_name) = rule.type_override {
-        return `TK_${override_name}`;
+    if let Some(target) = rule.type_override {
+        return type_target_path(&target);
     }
-    return `TK_${rule.name}`;
+    return token_kind_path(&rule.name);
 }
 
 fn build_rule_try_call(rule: &LexerRule, all_rules: &List<LexerRule>, act_index: i32) -> TryCall {
@@ -3347,7 +3348,7 @@ fn lexer_tokenize_plan(
         use_modes,
         commits,
         keyword_carriers,
-        skip_kinds: lexer_rules.iter_ref().filter(|rule| rule.skip).map(|rule| `TK_${rule.name}`).collect(),
+        skip_kinds: lexer_rules.iter_ref().filter(|rule| rule.skip).map(|rule| token_kind_path(&rule.name)).collect(),
         replayed: *act_rule_names,
     };
 }
