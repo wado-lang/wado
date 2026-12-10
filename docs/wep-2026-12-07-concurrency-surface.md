@@ -383,6 +383,11 @@ resources (a stream read, an `async func` import) belong to the library layer:
 one as it answers any operation. The Component Model layer is the functions
 their default implementations are written with, one per built-in.
 
+The prelude imports both layers into every program, the Component Model layer
+included, as [Wasm in plain sight](./design-philosophy.md#wasm-in-plain-sight)
+asks: a program reaches a built-in without first learning where it is kept. The
+cost is the names: a program that never calls one still finds them taken.
+
 ### The Component Model layer
 
 #### Every feature is reachable
@@ -705,9 +710,6 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
 ## Open questions
 
 - What each type is named, and whether one vocabulary covers calls and copies.
-- Whether the prelude imports the Component Model layer into every program.
-  Its functions are one per built-in, and a program that never calls one would
-  still find their names taken.
 - What a held effect implies once an operation is declared `async fn op(…) -> T`.
   [Implied Resources](./spec-effects.md#implied-resources) reads the resources
   a signature mentions, and `T` no longer mentions the call in flight, so
