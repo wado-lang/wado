@@ -673,8 +673,8 @@ stream read's `None` and a write's `Err(rest)` say how far a stream got.
 `FutureWriteResult::Pending`: a write started with `async` is waited on as any
 other operation is. A count per copy stays at the Component Model layer.
 
-The outer `Option` says the value never came, apart from what it would have
-said: a `future<result<T, E>>` reads as `Option<Result<T, E>>`.
+The outer `Option` says only that no value came, so it never mixes with the
+value's own type: a `future<result<T, E>>` reads as `Option<Result<T, E>>`.
 
 #### A drop may wait
 
