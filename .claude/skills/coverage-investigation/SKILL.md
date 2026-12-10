@@ -71,9 +71,9 @@ E2E tests are `.wado` files in `wado-compiler/tests/fixtures/`. Each file has a 
 
 **Guidelines for test files:**
 
-- Name files based on **language features**, not compiler components (e.g., `closure_nested.wado` not `codegen_closure.wado`)
+- Name files based on **language features**, not compiler components
 - Prefer adding test cases to existing fixture files when the feature group matches
-- Each fixture group shares a filename prefix (e.g., `closure_*`, `global_*`, `match_*`)
+- Each fixture group shares a filename prefix
 - After adding new files: `touch wado-compiler/tests/e2e.rs` to trigger rediscovery
 
 **Test patterns that maximize coverage:**
@@ -90,7 +90,7 @@ After changes, run Step 1 again and compare
 
 ### Key Insights from Past Investigations
 
-- `synthesis/inspect.rs` (~1400 lines) has dead code for type variants that never appear in practice (e.g., `Never` type inspect). Deleting dead code directly improves coverage.
+- `synthesis/inspect.rs` (~1400 lines) has dead code for type variants that never appear in practice. Deleting dead code directly improves coverage.
 - `codegen.rs` and `emit.rs` are the largest files but have relatively high coverage. Incremental improvements here require many targeted tests.
 - The compiler's test suite is driven by `datatest_mini` which discovers `.wado` fixtures at compile time — new files need `touch wado-compiler/tests/e2e.rs`.
 - `wado test` runs test-world fixtures; `wado run` runs CLI-world fixtures. Choose the right world for your test.

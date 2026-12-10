@@ -27,6 +27,9 @@
 #
 # Every row runs at the 256 MiB default GC heap. Each benchmark's task times
 # Wado twice, with and without the recorded profile (`wado_rows` in `wado.sh`).
+#
+# `row`, `wado_row` and `wado_rows` name each row and append its records to the
+# run's results file, which `tools/` reads; the README's table names them.
 
 [settings]
 lockfile = true
@@ -47,11 +50,8 @@ source ./wado.sh
 echo "=== Compiling Rust benchmark ==="
 rustc -O --edition 2024 -o microgpt/microgpt_rs microgpt/microgpt.rs
 
-echo "=== Rust ==="
-./microgpt/microgpt_rs
-
-echo "=== JavaScript ==="
-node --min-semi-space-size=$MICROGPT_NODE_SEMI_SPACE --max-semi-space-size=$MICROGPT_NODE_SEMI_SPACE microgpt/microgpt.js
+row Rust ./microgpt/microgpt_rs
+row JavaScript node --min-semi-space-size=$MICROGPT_NODE_SEMI_SPACE --max-semi-space-size=$MICROGPT_NODE_SEMI_SPACE microgpt/microgpt.js
 
 wado_rows Wado microgpt/microgpt.wado
 """
@@ -69,11 +69,8 @@ wado compile -O2 $WADO_BENCH_FLAGS -o mandelbrot/mandelbrot.wasm mandelbrot/mand
 echo "=== Compiling C benchmark ==="
 cc -O3 -ffp-contract=off -o mandelbrot/mandelbrot_c mandelbrot/mandelbrot.c
 
-echo "=== C ==="
-./mandelbrot/mandelbrot_c
-
-echo "=== JavaScript ==="
-node mandelbrot/mandelbrot.js
+row C ./mandelbrot/mandelbrot_c
+row JavaScript node mandelbrot/mandelbrot.js
 
 wado_rows Wado mandelbrot/mandelbrot.wado
 """
@@ -91,11 +88,8 @@ wado compile -O2 $WADO_BENCH_FLAGS -o sieve/sieve.wasm sieve/sieve.wado
 echo "=== Compiling C benchmark ==="
 cc -O3 -o sieve/sieve_c sieve/sieve.c
 
-echo "=== C ==="
-./sieve/sieve_c
-
-echo "=== JavaScript ==="
-node sieve/sieve.js
+row C ./sieve/sieve_c
+row JavaScript node sieve/sieve.js
 
 wado_rows Wado sieve/sieve.wado
 """
@@ -140,22 +134,19 @@ else
     HAVE_C_WASM=0
 fi
 
-echo "=== zlib-rs (native Rust) ==="
-./zlib/target/release/zlib_rs_bench
+row "Rust (zlib-rs)" ./zlib/target/release/zlib_rs_bench
 
 if [ "$HAVE_C_WASM" -eq 1 ]; then
     if command -v wasmtime >/dev/null 2>&1; then
-        echo "=== C zlib (Wasm/wasmtime) ==="
-        wasmtime --dir .::. zlib/zlib_c.wasm
+        row "C (zlib 1.3.1, Wasm)" wasmtime --dir .::. zlib/zlib_c.wasm
     else
         echo "SKIP: C zlib Wasm run (wasmtime CLI not found; run 'mise run build-wasmtime')"
     fi
 fi
 
-echo "=== JavaScript (Node) ==="
-node zlib/zlib.js
+row "JavaScript (node:zlib)" node zlib/zlib.js
 
-wado_rows Wado zlib/zlib_bench.wado
+wado_rows "Wado (core:zlib)" zlib/zlib_bench.wado
 """
 
 [tasks.fts]
@@ -171,11 +162,8 @@ cc -O3 -o fts/fts_c fts/fts.c
 echo "=== Compiling Rust benchmark ==="
 rustc -O -o fts/fts_rs fts/fts.rs
 
-echo "=== C ==="
-./fts/fts_c
-
-echo "=== Rust ==="
-./fts/fts_rs
+row "C (printf)" ./fts/fts_c
+row "Rust (core::fmt)" ./fts/fts_rs
 
 wado_rows Wado fts/fts.wado
 """
@@ -190,13 +178,10 @@ source ./wado.sh
 echo "=== Compiling Rust serde_json benchmark ==="
 cargo build --release --manifest-path json_twitter/Cargo.toml --quiet
 
-echo "=== Rust serde_json ==="
-./json_twitter/target/release/json_twitter_bench
+row "Rust (serde_json)" ./json_twitter/target/release/json_twitter_bench
+row "JavaScript (JSON)" node json_twitter/json_twitter.js
 
-echo "=== JavaScript ==="
-node json_twitter/json_twitter.js
-
-wado_rows Wado json_twitter/json_twitter.wado
+wado_rows "Wado (core:json)" json_twitter/json_twitter.wado
 """
 
 [tasks.cbor]
@@ -210,10 +195,8 @@ echo "=== Compiling Rust serde_cbor benchmarks ==="
 cargo build --release --manifest-path cbor/Cargo.toml --quiet
 
 for ds in twitter canada catalog; do
-    echo "=== Rust serde_cbor ($ds) ==="
-    ./cbor/target/release/cbor_${ds}_bench
-
-    wado_rows "Wado core:cbor ($ds)" cbor/cbor_${ds}.wado
+    row "Rust (serde_cbor)" ./cbor/target/release/cbor_${ds}_bench
+    wado_rows "Wado (core:cbor)" cbor/cbor_${ds}.wado
 done
 """
 
@@ -227,13 +210,10 @@ source ./wado.sh
 echo "=== Compiling Rust serde_json benchmark ==="
 cargo build --release --manifest-path json_canada/Cargo.toml --quiet
 
-echo "=== Rust serde_json ==="
-./json_canada/target/release/json_canada_bench
+row "Rust (serde_json)" ./json_canada/target/release/json_canada_bench
+row "JavaScript (JSON)" node json_canada/json_canada.js
 
-echo "=== JavaScript ==="
-node json_canada/json_canada.js
-
-wado_rows Wado json_canada/json_canada.wado
+wado_rows "Wado (core:json)" json_canada/json_canada.wado
 """
 
 [tasks.json-catalog]
@@ -246,13 +226,10 @@ source ./wado.sh
 echo "=== Compiling Rust serde_json benchmark ==="
 cargo build --release --manifest-path json_catalog/Cargo.toml --quiet
 
-echo "=== Rust serde_json ==="
-./json_catalog/target/release/json_catalog_bench
+row "Rust (serde_json)" ./json_catalog/target/release/json_catalog_bench
+row "JavaScript (JSON)" node json_catalog/json_catalog.js
 
-echo "=== JavaScript ==="
-node json_catalog/json_catalog.js
-
-wado_rows Wado json_catalog/json_catalog.wado
+wado_rows "Wado (core:json)" json_catalog/json_catalog.wado
 """
 
 [tasks.sqlite-parse]
@@ -265,11 +242,9 @@ source ./wado.sh
 echo "=== Compiling Rust sqlparser-rs benchmark ==="
 cargo build --release --manifest-path sqlite_parse/Cargo.toml --quiet
 
-echo "=== Rust sqlparser-rs ==="
-./sqlite_parse/target/release/sqlite_parse_bench
-
-echo "=== ANTLR4 (Java, generated from the same SQLite.g4) ==="
-node sqlite_parse/antlr4_java_bench.mjs
+row "Rust (sqlparser-rs)" ./sqlite_parse/target/release/sqlite_parse_bench
+# Generated from the same SQLite.g4.
+row "Java (ANTLR4)" node sqlite_parse/antlr4_java_bench.mjs
 
 wado_rows "Wado (Gale)" sqlite_parse/sqlite_parse.wado
 """
@@ -287,13 +262,11 @@ cargo build --release --manifest-path syntax_highlight/Cargo.toml --quiet
 echo "=== Installing JS highlighter dependencies ==="
 npm install --prefix syntax_highlight --silent --no-audit --no-fund
 
-echo "=== tree-sitter (Rust native) ==="
-./syntax_highlight/target/release/syntax_highlight_bench
+row "tree-sitter (Rust native)" ./syntax_highlight/target/release/syntax_highlight_bench
+# Each highlighter names its own row.
+row "JavaScript highlighters (Node.js)" node syntax_highlight/syntax_highlight.js
 
-echo "=== JavaScript highlighters (Node.js) ==="
-node syntax_highlight/syntax_highlight.js
-
-wado_rows "Wado (Gale)" syntax_highlight/syntax_highlight.wado
+wado_rows "Gale (Wado)" syntax_highlight/syntax_highlight.wado
 """
 
 [tasks.gale-highlight-html]
@@ -310,13 +283,10 @@ cargo build --release --manifest-path $dir/Cargo.toml --quiet
 echo "=== Installing JS highlighter dependencies ==="
 npm install --prefix $dir --silent --no-audit --no-fund
 
-echo "=== tree-sitter (Rust native) ==="
-$dir/target/release/tree_sitter_html_bench
+row "tree-sitter (Rust native)" $dir/target/release/tree_sitter_html_bench
+row "JavaScript highlighters (Node.js)" node $dir/highlighters.js
 
-echo "=== JavaScript highlighters (Node.js) ==="
-node $dir/highlighters.js
-
-wado_rows "Wado (Gale)" $dir/gale_html.wado
+wado_rows "Gale (Wado)" $dir/gale_html.wado
 """
 
 [tasks.re]
@@ -327,11 +297,9 @@ set -e
 source ./wado.sh
 dir=../package-re/benchmark
 
-echo "=== JavaScript (Node.js RegExp) ==="
-node $dir/node.mjs
+row "JavaScript (RegExp)" node $dir/node.mjs
 
-echo "=== Wado (Re) ==="
-wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS $dir/re.wado
+wado_row "Wado (Re)" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS $dir/re.wado
 """
 
 [tasks.gale-gen]
@@ -341,10 +309,10 @@ run = """
 set -e
 source ./wado.sh
 
-echo "=== ANTLR4 (generate, same RustLexer.g4 + RustParser.g4) ==="
-node gale_gen/antlr4_gen.mjs
+# The same RustLexer.g4 + RustParser.g4.
+row "Java (ANTLR4)" node gale_gen/antlr4_gen.mjs
 
-wado_rows "Wado (Gale generator, Rust grammar)" gale_gen/gale_gen.wado
+wado_rows "Wado (Gale)" gale_gen/gale_gen.wado
 """
 
 [tasks.http-routing]
@@ -389,13 +357,23 @@ run = """
 #!/usr/bin/env bash
 set -e
 source ./wado.sh
-FILES="microgpt/microgpt.wado mandelbrot/mandelbrot.wado sieve/sieve.wado
-fts/fts.wado json_twitter/json_twitter.wado cbor/cbor_twitter.wado
-cbor/cbor_canada.wado cbor/cbor_catalog.wado json_canada/json_canada.wado
-json_catalog/json_catalog.wado
-zlib/zlib_bench.wado sqlite_parse/sqlite_parse.wado
-syntax_highlight/syntax_highlight.wado gale_gen/gale_gen.wado"
-for f in $FILES; do
+# Each file with the row name `all` gives its profiled run, so the records of
+# the two tasks line up.
+ROWS="microgpt/microgpt.wado|Wado
+mandelbrot/mandelbrot.wado|Wado
+sieve/sieve.wado|Wado
+fts/fts.wado|Wado
+json_twitter/json_twitter.wado|Wado (core:json)
+cbor/cbor_twitter.wado|Wado (core:cbor)
+cbor/cbor_canada.wado|Wado (core:cbor)
+cbor/cbor_catalog.wado|Wado (core:cbor)
+json_canada/json_canada.wado|Wado (core:json)
+json_catalog/json_catalog.wado|Wado (core:json)
+zlib/zlib_bench.wado|Wado (core:zlib)
+sqlite_parse/sqlite_parse.wado|Wado (Gale)
+syntax_highlight/syntax_highlight.wado|Gale (Wado)
+gale_gen/gale_gen.wado|Wado (Gale)"
+while IFS='|' read -r f impl; do
     if [ $# -gt 0 ]; then
         keep=""
         for want in "$@"; do
@@ -403,13 +381,16 @@ for f in $FILES; do
         done
         [ -n "$keep" ] || continue
     fi
-    # `logs.ts` keys a row by (task, impl, phase) and mise prints one marker
-    # for the whole task, so the loop prints one per benchmark.
-    name=${f##*/}
-    echo "[${name%.wado}] \\$ wado run -O2 $f"
-    echo "=== Wado ==="
-    wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$f"
-done
+    wado_row "$impl" wado run -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS $WADO_RUN_FLAGS "$f" </dev/null
+done <<<"$ROWS"
+"""
+
+[tasks.update-readme]
+description = "Rewrite README.md's tables from the best of the results files given"
+run = """
+#!/usr/bin/env bash
+set -e
+wado run tools/update_readme.wado -- "$@"
 """
 
 [tasks.clean]

@@ -36,7 +36,7 @@ export fn run() with (Environment, Stdout, Stderr, Preopens, MonotonicClock, Res
         return;
     };
     let mut model = Q4f16Model::load(gpu).unwrap();
-    timed_by("Gemma 3 (270M) q4f16, Loam WebGPU decode", &mut model, |m, ids| m.continued(ids, STEPS).0);
+    timed_by("gemma3-270m-quantized", &mut model, |m, ids| m.continued(ids, STEPS).0);
 }
 
 impl<affine Bk: Backend> Generator for Q4f16Model<Bk> {

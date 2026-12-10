@@ -1,5 +1,27 @@
 # Changelog
 
+## [v0.0.50](https://github.com/wado-lang/wado/compare/v0.0.49...v0.0.50) - 2026-12-10
+
+- feat(lean): prove gzip decompress over every member by @gfx in https://github.com/wado-lang/wado/pull/2947
+- fix(optimizer): constant folding keeps a declaration a later drop reads by @gfx in https://github.com/wado-lang/wado/pull/2950
+- fix(kiln): a generator's own clauses write into the build's tree by @gfx in https://github.com/wado-lang/wado/pull/2948
+- feat(lean): prove decode for every format, and decompress for raw DEFLATE by @gfx in https://github.com/wado-lang/wado/pull/2951
+- perf(optimize): recover CBOR serialize and optimize export bodies by @gfx in https://github.com/wado-lang/wado/pull/2952
+- feat(lean): check translations against the e2e fixtures' tests by @gfx in https://github.com/wado-lang/wado/pull/2953
+- refactor: a path is text, folded the same way by the manifest, the CLI and the LSP by @gfx in https://github.com/wado-lang/wado/pull/2954
+- fix(lean): translate 128-bit literal patterns and deep loop nests by @gfx in https://github.com/wado-lang/wado/pull/2955
+- refactor(elaborator): decide ownership once, over TIR by @gfx in https://github.com/wado-lang/wado/pull/2958
+- feat(kiln): the dependency graph is resolved and locked before anything compiles by @gfx in https://github.com/wado-lang/wado/pull/2956
+- feat(core:worker): typed workers whose errors leave them running by @gfx in https://github.com/wado-lang/wado/pull/2959
+- fix(kiln): name a clause's paths from its own package's root by @gfx in https://github.com/wado-lang/wado/pull/2957
+- perf(core): read byte streams 64 KiB a copy, 3.3x faster on large stdin by @gfx in https://github.com/wado-lang/wado/pull/2962
+- feat(core:worker): start workers from generic code by @gfx in https://github.com/wado-lang/wado/pull/2963
+- chore: move benchmark-wasm/ to its own repository by @gfx in https://github.com/wado-lang/wado/pull/2964
+- docs(skill): stop code-review-response from answering a finding with a smell by @gfx in https://github.com/wado-lang/wado/pull/2966
+- feat(kiln): clauses in generated code generate, in bounded rounds by @gfx in https://github.com/wado-lang/wado/pull/2965
+- feat(serve): workers under wado serve, a shared buffer read as a stream, and closing a responder by @gfx in https://github.com/wado-lang/wado/pull/2967
+- feat(gale-dart): export RK_METADATA, so a reader can see what an annotation marks by @gfx in https://github.com/wado-lang/wado/pull/2968
+
 ## [v0.0.49](https://github.com/wado-lang/wado/compare/v0.0.48...v0.0.49) - 2026-12-08
 
 - perf(loam): gpt-oss-20b at 29.91 tokens/s on WebGPU by @gfx in https://github.com/wado-lang/wado/pull/2920

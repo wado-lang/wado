@@ -132,6 +132,26 @@ is what a responder beyond this machine would do too. A host switch turns the
 mapping off on any OS, so the copy is tested on Linux as well and the tests
 reach the Windows path.
 
+A worker computes on its share in linear memory, as a `LinearArray`, so `read`'s
+`list<u8>` would cost a pass through the GC heap. A Wado import takes a list
+into linear memory as an argument but returns one into the GC heap, so the
+interface adds `read-via-stream`, the shape `wasi:filesystem` gives a file's
+reads: `LinearArray::read_stream` copies a stream into the array's own block.
+The read still copies into the receiver's memory; a mapping read in place
+would need an address in that memory, which no Component Model type carries.
+
+### Closing a responder
+
+A drop cannot wait, so a program learns that a worker ended, and released its
+instance, only through `close`, which consumes the responder and returns once
+the worker has ended. Under `wado serve`, whose pool counts a worker's
+instance, a request that closes its workers before starting others stays
+within the pool. The Component Model refuses to move a handle a call still
+borrows, so no request of this handle is in flight when it closes.
+
+The two functions are additions to `@0.1.0`: a component built against the
+interface before them imports neither and still links.
+
 ### `core:worker`
 
 `available_parallelism()` takes the name of the Component Model's built-in.
@@ -217,7 +237,10 @@ workers; they part on whether a `SharedBytes` is mapped:
 | any of them on Windows, or with the mapping switched off | either              | copied                          |
 
 `wado serve`'s pool also counts a worker's instance against the instances it
-holds, so its limit bounds the workers of all requests together.
+holds, so its limit bounds the workers of all requests together. It sizes that
+share at one worker per core, since more add no parallelism, and `spawn`
+answers `resource-exhausted` past it rather than leave a worker without an
+instance.
 
 The interfaces ship as `core:worker@0.1.0` and `core:message@0.1.0`, written in
 the shape a WASI proposal takes, as `core:process` does.
@@ -249,7 +272,7 @@ module assumes the receiver shares the sender's process.
 3. [x] The host: instances on threads of their own, in `wado run`,
    `wado test`, `run-webgpu`, `run-pjrt` and `wado exe`, with a `SharedBytes`
    copied into each receiver.
-4. [ ] Workers under `wado serve`, from its pool.
+4. [x] Workers under `wado serve`, from its pool.
 5. [ ] `SharedBytes`: mapped where the OS allows, with the switch that forces
    the copy and tests for both; then made from a file.
 6. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured
@@ -257,6 +280,8 @@ module assumes the receiver shares the sender's process.
 7. [x] Typed requests: `TypedResponder`, `Reply` and `Failure` in
    `core:message`, and `spawn_typed` in `core:worker`, whose entry the
    compiler answers through `respond_typed`.
+8. [x] `read-via-stream` and `SharedBytes::read_linear`, and `close` on a
+   responder.
 
 ## Known gaps
 
@@ -275,6 +300,12 @@ module assumes the receiver shares the sender's process.
   initializers, and holds a GC heap and linear memories of its own.
 - A request cannot be cancelled once sent, and a worker takes one request at a
   time.
+- Under `wado serve`, a request the server gave up on (a 504, or a client that
+  disconnected) does not end the guest task that handled it, since wasmtime
+  cannot cancel a guest task from the host. A responder that task holds keeps
+  its worker, which keeps its slot and, where it runs away, a core, until the
+  instance is recycled: after `--recycle-requests` requests or a trap, and
+  under `--recycle-requests 0` only at a trap.
 - A typed request carries no `SharedBytes`, so a typed entry that needs one
   takes the `Message` itself.
 - A `SharedBytes` is freed once every holder drops it. The host's limit on
