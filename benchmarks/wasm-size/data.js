@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796900066181,
+  "lastUpdate": 1796903739829,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90213,6 +90213,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/e454cf00706bfab7407f060877aba8be09f18a4f"
         },
         "date": 1796900064992,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333528,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "227bc71a5cd8f95217f21e7acfeb8506f7615608",
+          "message": "Merge pull request #2969 from wado-lang/gfx/keen-allen-8o52o2\n\nfeat(benchmark): JSON records from every implementation, and README tables regenerated from them",
+          "timestamp": "2026-12-10T20:39:34+09:00",
+          "tree_id": "a468413bc620993703b4a6915dedd9240f4aa7f6",
+          "url": "https://github.com/wado-lang/wado/commit/227bc71a5cd8f95217f21e7acfeb8506f7615608"
+        },
+        "date": 1796903738772,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
