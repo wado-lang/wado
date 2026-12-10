@@ -464,10 +464,9 @@ fn write_respond(
                     let typed = respond_typed
                         .iter()
                         .find(|typed| {
+                            let admits = effects_of(type_table, typed.entry_ty);
                             kind_of(type_table, message, typed.entry_ty) == Some(kind)
-                                && performs.iter().all(|effect| {
-                                    effects_of(type_table, typed.entry_ty).contains(effect)
-                                })
+                                && performs.iter().all(|effect| admits.contains(effect))
                         })
                         .expect("`spawn_typed` keeps `respond_typed` at its entry's types");
                     TirExpr::new(
