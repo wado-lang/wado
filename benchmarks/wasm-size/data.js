@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796877887808,
+  "lastUpdate": 1796879958687,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89949,6 +89949,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/97a47f353abd6f44427627596d30ea966ffc79c2"
         },
         "date": 1796877886745,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333528,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7cfa196ef3ae869efaa4f9a063408401e7a73033",
+          "message": "Merge pull request #2964 from wado-lang/gfx/keen-allen-8o52o2\n\nchore: move benchmark-wasm/ to its own repository",
+          "timestamp": "2026-12-10T13:58:55+09:00",
+          "tree_id": "b38448e69803e456b1e38ea78fc55dcb97bfc7d7",
+          "url": "https://github.com/wado-lang/wado/commit/7cfa196ef3ae869efaa4f9a063408401e7a73033"
+        },
+        "date": 1796879957758,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
