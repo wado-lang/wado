@@ -185,7 +185,14 @@ impl Benchmark {
 
     fn report(&self, label: String, elapsed_ns: u64, iterations: i32, work_per_iter: f64, unit: String) with Stdout {
         if !TEXT {
-            println(record_line(&Record { benchmark: self.name, phase: label, iterations, elapsed_ns, work_per_iter, unit }));
+            println(record_line(&Record {
+                benchmark: self.name,
+                phase: label,
+                iterations,
+                elapsed_ns,
+                work_per_iter,
+                unit,
+            }));
             return;
         }
         let rate = format_rate(work_per_iter * iterations as f64, elapsed_ns, unit);
@@ -247,7 +254,14 @@ fn record_line(record: &Record) -> String {
 }
 
 test "a record is one line of JSON" {
-    let r = Record { benchmark: "sum", phase: "", iterations: 3, elapsed_ns: 1_500, work_per_iter: 100.0, unit: "numbers" };
+    let r = Record {
+        benchmark: "sum",
+        phase: "",
+        iterations: 3,
+        elapsed_ns: 1_500,
+        work_per_iter: 100.0,
+        unit: "numbers",
+    };
     assert record_line(&r) == #"{"benchmark":"sum","phase":"","iterations":3,"elapsed_ns":1500,"work_per_iter":100,"unit":"numbers"}"#;
 }
 

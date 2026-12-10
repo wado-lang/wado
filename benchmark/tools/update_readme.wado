@@ -11,10 +11,9 @@
 //! ```
 
 use { args, eprintln, Environment, Stderr } from "core:cli";
-use { HashMap } from "core:collections";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
-use { Comparison, group, percent, Row, Series } from "./results.wado";
+use { by_label, Comparison, group, percent, Row, Series } from "./results.wado";
 
 global README: String = "README.md";
 global BEGIN: String = "<!-- BEGIN GENERATED: ";
@@ -125,10 +124,7 @@ fn no_pgo(implementation: &String) -> String {
 }
 
 fn pgo(series: &List<Series>) -> Option<String> {
-    let mut at = HashMap::<String, i32>::new();
-    for let [i, s] of series.into_iter().enumerate() {
-        at[s.first().label()] = i;
-    }
+    let at = by_label(series);
     let mut rows: List<List<String>> = [];
     for let s of series {
         let r = s.first();

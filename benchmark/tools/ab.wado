@@ -16,9 +16,9 @@
 //! ```
 
 use { args, eprintln, println, Environment, Stderr, Stdout } from "core:cli";
-use { HashMap, HashSet } from "core:collections";
+use { HashSet } from "core:collections";
 use { Preopens } from "core:fs";
-use { Comparison, group, percent, Series } from "./results.wado";
+use { by_label, Comparison, group, percent, Series } from "./results.wado";
 
 struct Verdict {
     label: String,
@@ -52,10 +52,7 @@ export fn run() with (Stdout, Stderr, Environment, Preopens) {
     assert base.len() >= 2 && head.len() >= 2, "usage: ab.wado --base <results.jsonl>... --head <results.jsonl>... (2+ runs per arm)";
 
     let base_rows = group(&base);
-    let mut base_at = HashMap::<String, i32>::new();
-    for let [i, s] of base_rows.into_iter().enumerate() {
-        base_at[s.first().label()] = i;
-    }
+    let base_at = by_label(&base_rows);
     let mut head_labels = HashSet::<String>::new();
     let mut out: List<Verdict> = [];
     for let h of group(&head) {

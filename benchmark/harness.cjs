@@ -49,4 +49,4 @@ function bench(benchmark, phase, workPerIter, unit, f, impl) {
   }
 }
 
-module.exports = { nowNs, report, bench };
+module.exports = { report, bench };

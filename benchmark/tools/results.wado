@@ -77,6 +77,15 @@ impl Series {
     }
 }
 
+/// Each series' index in `series`, by its first row's label.
+pub fn by_label(series: &List<Series>) -> HashMap<String, i32> {
+    let mut at = HashMap::<String, i32>::new();
+    for let [i, s] of series.into_iter().enumerate() {
+        at[s.first().label()] = i;
+    }
+    return at;
+}
+
 /// One row's two arms, each a series over the same runs.
 pub struct Comparison {
     /// A speedup of `head` over `base`: positive is faster.
