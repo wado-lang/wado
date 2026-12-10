@@ -19,7 +19,6 @@ use super::coercion::{
 };
 use super::control_flow::break_values;
 use super::expr::{IndexAccess, int_literal_repr, negated_literal};
-use super::method_lookup::SourceStep;
 use super::pending_selection::{PendingOp, PendingOperator};
 use super::scope::ScopedBound;
 use super::synth::KeyedAccess;
@@ -1544,7 +1543,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         target: &ast::Expr,
         ctx: &mut FunctionContext,
     ) -> Result<TypeId, ()> {
-        let projected = self.projected_subscripts_of_place(target);
+        let projected = projected_subscripts_of_place(target);
         let resolved = self.resolve_expr(expr, &mut ctx.marking_mut_places(&projected), None);
         if let Some(refusal) = self
             .subscripts_written_through(target)
@@ -1559,33 +1558,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         Ok(resolved)
     }
 
-    /// Every subscript an assignment target projects through, as in `h[0].n` or
-    /// `o[0][0].n` — the one place a subscript names a `&mut` rather than a
-    /// value read. A target that is the subscript itself is excluded:
-    /// `IndexAssign` writes into that one.
-    fn projected_subscripts_of_place(&self, target: &ast::Expr) -> Vec<AstId> {
-        self.place_bases(target).filter_map(subscript_id).collect()
-    }
-
-    /// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
-    /// and `o` for `o[0][0].n`, ending at the first that projects from nothing.
-    /// A dereference projects nothing: what it reaches is another place's.
-    fn place_bases<'a>(&'a self, target: &'a ast::Expr) -> impl Iterator<Item = &'a ast::Expr> {
-        let base_of = |place: &'a ast::Expr| match self.source_place_step(place)? {
-            (SourceStep::Deref, _) => None,
-            (_, base) => Some(base),
-        };
-        std::iter::successors(base_of(target), move |&at| base_of(at))
-    }
-
-    /// The subscripts of [`Self::projected_subscripts_of_place`] the write lands in.
+    /// The subscripts of [`projected_subscripts_of_place`] the write lands in.
     /// One behind a reference is not: `l[0].a` on a `List<&mut P>` writes into
     /// the `P` the element points to, whatever hands the element out.
     fn subscripts_written_through<'a>(
         &'a self,
         target: &'a ast::Expr,
     ) -> impl Iterator<Item = AstId> + 'a {
-        self.place_bases(target)
+        place_bases(target)
             .take_while(|expr| !self.is_reference_expr(expr))
             .filter_map(subscript_id)
     }
@@ -1602,12 +1582,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// meets no reference and ends at a value no variable holds, such as a
     /// by-value call's result, which the write would be discarded with.
     fn writes_into_temporary(&self, target: &ast::Expr) -> bool {
-        self.place_bases(target)
+        place_bases(target)
             .find(|base| {
                 self.is_reference_expr(base)
-                    || !self
-                        .source_place_step(base)
-                        .is_some_and(|(step, _)| step != SourceStep::Deref)
+                    || !matches!(base, ast::Expr::FieldAccess(_) | ast::Expr::Index(_))
             })
             .is_some_and(|stop| {
                 !self.is_reference_expr(stop)
@@ -1929,7 +1907,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         // Reject &T assigned where non-ref T expected
         self.typecheck(value_type, place.value_type(), value_span);
-        let target_ast = self.reinterpreted_place(target_ast);
         if self.writes_into_temporary(target_ast) {
             let _ = self.emit(TypeError::CannotMutate {
                 message: "cannot assign into a temporary; the write would be discarded".to_string(),
@@ -2062,8 +2039,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         let mut scope = ctx.enter_scope();
         // `h[0].n += 3` reads and writes one place, so the read side takes the
         // same `&mut` subscript the write side does.
-        let mut marked =
-            scope.marking_mut_places(&self.projected_subscripts_of_place(&compound.target));
+        let mut marked = scope.marking_mut_places(&projected_subscripts_of_place(&compound.target));
         let mut frame = marked.replacing(|ctx| &mut ctx.compound_hoist_types, IndexMap::default());
         let ctx = &mut *frame;
         let mut hoists: Vec<CompoundHoist<'_>> = Vec::new();
@@ -2878,6 +2854,27 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             method_info: Some(method_info),
         }
     }
+}
+
+/// Every subscript an assignment target projects through, as in `h[0].n` or
+/// `o[0][0].n` — the one place a subscript names a `&mut` rather than a value
+/// read. A target that is the subscript itself is excluded: `IndexAssign`
+/// writes into that one.
+fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
+    place_bases(target).filter_map(subscript_id).collect()
+}
+
+/// The expressions a place projects from, innermost last: `o[0][0]`, `o[0]`
+/// and `o` for `o[0][0].n`, ending at the first that projects from nothing.
+fn place_bases(target: &ast::Expr) -> impl Iterator<Item = &ast::Expr> {
+    fn base_of(place: &ast::Expr) -> Option<&ast::Expr> {
+        match place {
+            ast::Expr::FieldAccess(field) => Some(&field.expr),
+            ast::Expr::Index(index) => Some(&index.expr),
+            _ => None,
+        }
+    }
+    std::iter::successors(base_of(target), |&at| base_of(at))
 }
 
 fn subscript_id(expr: &ast::Expr) -> Option<AstId> {

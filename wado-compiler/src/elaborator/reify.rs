@@ -209,7 +209,7 @@ pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
 /// whole).
 fn ast_expr_is_place(expr: &ast::Expr) -> bool {
     match expr {
-        Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) | Expr::Cast(_) => true,
+        Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => true,
         Expr::Unary(u) => u.op == UnaryOp::Deref,
         _ => false,
     }
@@ -235,9 +235,6 @@ pub(super) fn collect_compound_hoists<'e>(expr: &'e ast::Expr, out: &mut Vec<Com
         Expr::Unary(u) if u.op == UnaryOp::Deref => {
             collect_hoists_of_base(&u.expr, out);
         }
-        // A cast a projection is taken through keeps the representation, so
-        // the projection lands in the operand's storage.
-        Expr::Cast(cast) => collect_hoists_of_base(&cast.expr, out),
         _ => {}
     }
 }
@@ -306,9 +303,6 @@ impl WritePlace {
             }
             Self::Place(target) => target,
         };
-        // A cast annotate admits as a target keeps the representation, so the
-        // write lands on its operand, the value cast back to the operand's type.
-        let (target, value) = uncast_write(target, value);
         let kind = match target.kind {
             TirExprKind::GlobalVarGet {
                 module_source,
@@ -325,14 +319,6 @@ impl WritePlace {
         };
         TirExpr::new(kind, TypeTable::UNIT, span)
     }
-}
-
-fn uncast_write(target: TirExpr, value: TirExpr) -> (TirExpr, TirExpr) {
-    let TirExprKind::Cast { expr: operand, .. } = target.kind else {
-        return (target, value);
-    };
-    let value = bare_cast(value, operand.type_id, target.span);
-    uncast_write(*operand, value)
 }
 
 /// An element a call takes `&mut` of, read into `temp` ahead of the call and
@@ -3010,32 +2996,27 @@ impl<'a> Reify<'a> {
                     }
                 }
 
-                // A cast that keeps the representation names its operand's
-                // storage, so a reference to it is one to the operand, cast.
+                // The boxing pass (`lower::plan::boxing`) reads
+                // `TirFunction::address_taken_locals` to retag a referenced
+                // local's declaration to its box type, so that a write through
+                // the reference (`*slot = other_fn`) reaches the original
+                // slot. Unrecorded, the local stays unboxed and `&mut local`
+                // boxes a throwaway copy.
                 if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef)
-                    && let TirExprKind::Cast { expr: operand, .. } = &inner.kind
-                    && self
-                        .tysys
-                        .type_table
-                        .borrow()
-                        .reinterprets(operand.type_id, inner.type_id)
+                    && let TirExprKind::Local { index, .. } = &inner.kind
                 {
-                    let TirExprKind::Cast { expr: operand, .. } = inner.kind else {
-                        unreachable!()
-                    };
-                    let reference_type = {
-                        let mut tt = self.tysys.type_table.borrow_mut();
-                        if op == TirUnaryOp::Ref {
-                            tt.make_ref(operand.type_id)
-                        } else {
-                            tt.make_mut_ref(operand.type_id)
-                        }
-                    };
-                    let reference = self.reference_to(op, *operand, reference_type, ctx, span);
-                    return bare_cast(reference, recorded_type, span);
+                    ctx.address_taken_locals.insert(*index);
                 }
-                if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef) {
-                    return self.reference_to(op, inner, recorded_type, ctx, span);
+                // `&*r` / `&mut *r` names the storage `r` already refers to;
+                // taking `&` of the deref would box a copy of a scalar.
+                if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef)
+                    && let TirExprKind::Unary {
+                        op: TirUnaryOp::Deref,
+                        expr: referent,
+                    } = &inner.kind
+                    && referent.type_id == recorded_type
+                {
+                    return *referent.clone();
                 }
                 TirExpr::new(
                     TirExprKind::Unary {
@@ -7671,43 +7652,6 @@ impl<'a> Reify<'a> {
             *base = bind_fresh(ctx, what, base.clone(), stmts);
         }
         place
-    }
-
-    /// `&place` or `&mut place`, typed `reference_type`.
-    fn reference_to(
-        &self,
-        op: TirUnaryOp,
-        place: TirExpr,
-        reference_type: TypeId,
-        ctx: &mut FunctionContext,
-        span: Span,
-    ) -> TirExpr {
-        // The boxing pass (`lower::plan::boxing`) reads
-        // `TirFunction::address_taken_locals` to retag a referenced local's
-        // declaration to its box type, so that a write through the reference
-        // (`*slot = other_fn`) reaches the original slot. Unrecorded, the local
-        // stays unboxed and `&mut local` boxes a throwaway copy.
-        if let TirExprKind::Local { index, .. } = &place.kind {
-            ctx.address_taken_locals.insert(*index);
-        }
-        // `&*r` / `&mut *r` names the storage `r` already refers to; taking `&`
-        // of the deref would box a copy of a scalar.
-        if let TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: referent,
-        } = &place.kind
-            && referent.type_id == reference_type
-        {
-            return *referent.clone();
-        }
-        TirExpr::new(
-            TirExprKind::Unary {
-                op,
-                expr: Box::new(place),
-            },
-            reference_type,
-            span,
-        )
     }
 
     /// `&mut place`, as `&mut` written in the source takes it: a reference is

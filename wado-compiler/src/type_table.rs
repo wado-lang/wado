@@ -5906,14 +5906,6 @@ impl TypeTable {
         self.newtype_chain_holds(target, source) || self.newtype_chain_holds(source, target)
     }
 
-    /// Whether a cast from `source` to `target` keeps one representation: the
-    /// two share the type their newtype chains wrap. Such a cast of a place is
-    /// that place.
-    #[must_use]
-    pub fn reinterprets(&self, source: TypeId, target: TypeId) -> bool {
-        self.newtype_chain(source).last() == self.newtype_chain(target).last()
-    }
-
     /// Whether `link` is `id` or lies down its newtype chain. A reference is a
     /// type of its own here, never stepped over: `&Meters` does not wrap `i64`
     /// the way `Meters` does.
