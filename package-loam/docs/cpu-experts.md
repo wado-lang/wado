@@ -220,10 +220,10 @@ holds rather than a second share.
 | One expert of gpt-oss-20b, on the machine above | Time, the host alone's as 1 |
 | ----------------------------------------------- | --------------------------- |
 | On the host alone                               | 1.00                        |
-| 1 worker                                        | 1.16                        |
-| 4 workers                                       | 0.38                        |
-| 8 workers                                       | 0.32                        |
-| 16 workers                                      | 0.40                        |
+| 1 worker                                        | 1.05                        |
+| 4 workers                                       | 0.36                        |
+| 8 workers                                       | 0.30                        |
+| 16 workers                                      | 0.32                        |
 
 ```sh
 (cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_workers.wado -- 8)
