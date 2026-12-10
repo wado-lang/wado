@@ -8414,6 +8414,38 @@ ID : [a-z]+ ;
     assert parses(g4, "s", ["a"]) == "a => (s a)\n";
 }
 
+// A rule's `returns [long type]` is its own value, not a token's type.
+
+test "a Java action reads a rule's returns named type as declared" {
+    let g4 = "grammar J;
+options { language = Java; }
+s : x=r { System.out.println($x.type); } EOF ;
+r returns [long type] : ID { $type = 2147483647; $type += 1; } ;
+ID : [a-z]+ ;
+";
+    assert parses(g4, "s", ["a"]) == "a => (s (r a)) [2147483648\n]\n";
+}
+
+// A kind constant stays apart from another the escaping or a literal's spelling
+// would give the same name.
+
+test "kind constants keep names apart that escaping or spelling would merge" {
+    let lexer = "lexer grammar K;
+Self : 's' -> pushMode(match) ;
+Self_ : 't' -> pushMode(match_) ;
+mode match;
+A : 'a' -> popMode ;
+mode match_;
+B : 'b' -> popMode ;
+";
+    assert lexes(lexer, ["satb"]) == "satb => Self:s A:a Self_:t B:b\n";
+    let combined = "grammar P;
+s : LIT_PLUS '+' EOF ;
+LIT_PLUS : 'p' ;
+";
+    assert parses(combined, "s", ["p+"]) == "p+ => (s p +)\n";
+}
+
 test "a Java lexer action reads and assigns the token type" {
     let g4 = "lexer grammar J;
 options { language = Java; }
@@ -8505,6 +8537,17 @@ mode M;
 D : 'd' ;
 ";
     assert token_names_of(gen_source(g4)) == "0 V1 'a' 'd' 'b' 'c' Eof Error\n";
+}
+
+test "a lexer grammar numbers a rule its tokens block names in the block's order" {
+    let g4 = "lexer grammar L11;
+tokens { A, V, C }
+A : 'a' ;
+B : 'b' -> type(1) ;
+C : 'c' -> more ;
+D : 'd' ;
+";
+    assert token_names_of(gen_source(g4)) == "0 'a' V 'c' 'd' 'b' Eof Error\n";
 }
 
 // D is 4, so EOF steps past the 5 `type(5)` takes; 9 stays past the table.

@@ -54,9 +54,14 @@ internal fn escape_ident<S: AsStrSlice>(name: S) -> String {
 }
 
 /// Escape an enum case name that is a keyword by appending '_'. A case lives in
-/// its enum, so it cannot collide with anything else.
+/// its enum, so only another case can take its name: a name that is a keyword
+/// with `_`s after it gets one more, so `Self_` stays apart from `Self`'s.
 internal fn escape_case<S: AsStrSlice>(name: S) -> String {
-    if is_keyword(name) {
+    let mut stem = name.as_str_slice();
+    while stem.ends_with("_") {
+        stem = stem.trim_suffix("_");
+    }
+    if is_keyword(stem) {
         return `${name}_`;
     }
     return name.to_string();

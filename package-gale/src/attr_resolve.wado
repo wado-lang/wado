@@ -249,6 +249,17 @@ fn check_member<S: AsStrSlice>(
     return Result::Err(`invalid member '.$${member}' on '$${r.name}'`);
 }
 
+/// Whether `r` reads a token's type: `.type` on a token, `$start` or `$stop`,
+/// rather than a rule's `returns` field of that name.
+internal fn is_token_type(r: &ResolvedAttr) -> bool {
+    let on_token = match r.target {
+        _::TokenLabel | _::TokenRef => true,
+        _::ParserSpecial => r.name matches { "start" | "stop" },
+        _::LexerSpecial | _::RuleAttr | _::RuleLabel | _::ListLabel | _::RuleRef => false,
+    };
+    return on_token && r.member matches { Some("type") };
+}
+
 fn is_token_member<S: AsStrSlice>(m: S) -> bool {
     return m matches { "text" | "type" | "line" | "pos" | "index" | "channel" | "int" };
 }

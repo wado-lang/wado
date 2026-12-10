@@ -458,16 +458,21 @@ impl G4Parser {
             }
         }
 
-        let declared = if self.kind matches { _::Lexer } { TokenSource::LexerTokens } else { TokenSource::Tokens };
-        for let vt of virtual_tokens {
+        let numbered_first = self.kind matches { _::Lexer };
+        for let mut at = 0; at < virtual_tokens.len(); at += 1 {
+            let vt = &virtual_tokens[at];
+            let tokens_at: Option<i32> = if numbered_first { Some(at) } else { null };
             let mut found = false;
-            for let rule of &lexer_rules {
-                if rule.name == vt {
+            for let rule of &mut lexer_rules {
+                if rule.name == *vt {
                     found = true;
+                    rule.tokens_at = tokens_at;
                 }
             }
             if !found {
-                lexer_rules.push(LexerRule::virtual_token(vt, declared));
+                let mut rule = LexerRule::virtual_token(vt, TokenSource::Tokens);
+                rule.tokens_at = tokens_at;
+                lexer_rules.push(rule);
             }
         }
 

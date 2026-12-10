@@ -18,7 +18,6 @@ use {
     NotElement,
     Alternative,
     LexerRule,
-    ParserRule,
     lexer_alias_text,
 } from "./ir.wado";
 use { LexerTokenTable, LexerTokenKind } from "./gir/lexer_gir.wado";
@@ -50,64 +49,76 @@ internal struct LitToken {
     pub const_name: String,
 }
 
-internal fn collect_literal_tokens(parser_rules: &List<ParserRule>) -> List<LitToken> {
-    let mut seen: List<String> = [];
-    let mut result: List<LitToken> = [];
-    for let rule of parser_rules {
+internal fn collect_literal_tokens(grammar: &Grammar) -> List<LitToken> {
+    let mut lits = LitCollector {
+        seen: [],
+        result: [],
+        rule_paths: grammar.lexer_rules.iter_ref().map(|r| token_kind_path(&r.name)).collect(),
+    };
+    for let rule of &grammar.parser_rules {
         for let alt of &rule.alternatives {
-            collect_lits_from_elements(&alt.elements, &mut seen, &mut result);
+            lits.collect_all(&alt.elements);
         }
     }
-    return result;
+    return lits.result;
 }
 
-/// `literal_const_name` spells symbols as words, so distinct literals (`'<'` /
-/// `'LT'`) can share a base name. Later ones get a suffix (`TokenKind::LIT_LT_2`), which
-/// `resolve_kind_ids` stamps on the IR.
-fn disambiguate_const_name<S: AsStrSlice>(base: S, result: &List<LitToken>) -> String {
-    let mut candidate = base.to_string();
-    let mut n = 2;
-    while const_name_taken(result, &candidate) {
-        candidate = `${base}_${n}`;
-        n += 1;
+struct LitCollector {
+    seen: List<String>,
+    result: List<LitToken>,
+    /// The constants the lexer rules declare, which a literal's must not take.
+    rule_paths: List<String>,
+}
+
+impl LitCollector {
+    /// `literal_const_name` spells symbols as words, so distinct literals
+    /// (`'<'` / `'LT'`) can share a base name, and a lexer rule may be named
+    /// what a literal spells. A later one gets a suffix
+    /// (`TokenKind::LIT_LT_2`), which `resolve_kind_ids` stamps on the IR.
+    fn disambiguate<S: AsStrSlice>(&self, base: S) -> String {
+        let mut candidate = base.to_string();
+        let mut n = 2;
+        while self.taken(&candidate) {
+            candidate = `${base}_${n}`;
+            n += 1;
+        }
+        return candidate;
     }
-    return candidate;
-}
 
-fn const_name_taken<S: AsStrSlice>(result: &List<LitToken>, name: S) -> bool {
-    return result.iter_ref().any(|lit| lit.const_name == name.as_str_slice());
-}
-
-fn collect_lits_from_elements(elements: &List<Element>, seen: &mut List<String>, result: &mut List<LitToken>) {
-    for let elem of elements {
-        collect_lits_from_element(elem, seen, result);
+    fn taken(&self, name: &String) -> bool {
+        return self.rule_paths.contains_str(name) || self.result.iter_ref().any(|lit| lit.const_name == *name);
     }
-}
 
-fn collect_lits_from_element(elem: &Element, seen: &mut List<String>, result: &mut List<LitToken>) {
-    match *elem {
-        Literal(l) => {
-            if !seen.contains_str(&l.text) {
-                seen.push(l.text);
-                let base = literal_const_name(&l.text);
-                let const_name = disambiguate_const_name(&base, result);
-                result.push(LitToken { text: l.text, const_name });
-            }
-        },
-        Repeat(rep) => collect_lits_from_element(&rep.element, seen, result),
-        Group(g) => {
-            for let alt of &g.alternatives {
-                collect_lits_from_elements(&alt.elements, seen, result);
-            }
-        },
-        Label(lab) => collect_lits_from_element(&lab.element, seen, result),
-        // `~ X` is a set-complement transformer. The literal `'x'` inside
-        // still needs to be hoisted to an anonymous lexer token so the
-        // runtime `expect_not` call resolves. Without this arm
-        // any parser-rule `~'x'` / `~('x'|'y')` emits a reference to an
-        // undefined TokenKind::LIT_x (Sets/ParserNotToken, Sets/ParserNotSet, …).
-        Not(n) => collect_lits_from_element(&n.element, seen, result),
-        _ => (),
+    fn collect_all(&mut self, elements: &List<Element>) {
+        for let elem of elements {
+            self.collect(elem);
+        }
+    }
+
+    fn collect(&mut self, elem: &Element) {
+        match *elem {
+            Literal(l) => {
+                if !self.seen.contains_str(&l.text) {
+                    self.seen.push(l.text);
+                    let const_name = self.disambiguate(literal_const_name(&l.text));
+                    self.result.push(LitToken { text: l.text, const_name });
+                }
+            },
+            Repeat(rep) => self.collect(&rep.element),
+            Group(g) => {
+                for let alt of &g.alternatives {
+                    self.collect_all(&alt.elements);
+                }
+            },
+            Label(lab) => self.collect(&lab.element),
+            // `~ X` is a set-complement transformer. The literal `'x'` inside
+            // still needs to be hoisted to an anonymous lexer token so the
+            // runtime `expect_not` call resolves. Without this arm
+            // any parser-rule `~'x'` / `~('x'|'y')` emits a reference to an
+            // undefined TokenKind::LIT_x (Sets/ParserNotToken, Sets/ParserNotSet, …).
+            Not(n) => self.collect(&n.element),
+            _ => (),
+        }
     }
 }
 
@@ -136,7 +147,8 @@ variant TokenSlot {
 ///
 /// A kind id is the token type ANTLR4 assigns, as the jar's `.tokens` file
 /// lists it: 0 is reserved; then a combined grammar's parser literals that no
-/// lexer rule spells, in order of first use; a lexer grammar's `tokens { }`;
+/// lexer rule spells, in order of first use; a lexer grammar's `tokens { }`, a
+/// rule it names included;
 /// the rules without a `more` / `type(...)` command, in declaration order
 /// across modes; the rules with one; a parser or combined grammar's
 /// `tokens { }`; and the tokens a parser rule names that nothing declares.
@@ -150,10 +162,13 @@ fn token_slot_order(lexer_rules: &List<LexerRule>, lit_tokens: &List<LitToken>) 
     for let mut i = 0; i < lit_tokens.len(); i += 1 {
         slots.push(TokenSlot::Lit(i));
     }
-    push_rules(&mut slots, lexer_rules, |r| r.source matches { _::LexerTokens });
-    push_rules(&mut slots, lexer_rules, |r| r.source matches { _::Rule } && !is_deferred(r));
-    push_rules(&mut slots, lexer_rules, |r| r.source matches { _::Rule } && is_deferred(r));
-    push_rules(&mut slots, lexer_rules, |r| r.source matches { _::Tokens });
+    for let at of lexer_tokens_block(lexer_rules) {
+        slots.push(TokenSlot::Rule(at));
+    }
+    let unlisted = |r: &LexerRule| r.tokens_at matches { null };
+    push_rules(&mut slots, lexer_rules, |r| unlisted(r) && r.source matches { _::Rule } && !is_deferred(r));
+    push_rules(&mut slots, lexer_rules, |r| unlisted(r) && r.source matches { _::Rule } && is_deferred(r));
+    push_rules(&mut slots, lexer_rules, |r| unlisted(r) && r.source matches { _::Tokens });
     push_rules(&mut slots, lexer_rules, |r| r.source matches { _::Implicit });
     let targets = numeric_targets(lexer_rules);
     push_sentinel(&mut slots, &targets, TokenSlot::Eof);
@@ -170,6 +185,18 @@ fn push_sentinel(slots: &mut List<TokenSlot>, targets: &List<i32>, sentinel: Tok
         slots.push(TokenSlot::Number(slots.len()));
     }
     slots.push(sentinel);
+}
+
+/// The rules a lexer grammar's `tokens { }` lists, in its order.
+fn lexer_tokens_block(lexer_rules: &List<LexerRule>) -> List<i32> {
+    let mut listed: List<[i32, i32]> = [];
+    for let mut i = 0; i < lexer_rules.len(); i += 1 {
+        if !lexer_rules[i].is_fragment && let Some(at) = lexer_rules[i].tokens_at {
+            listed.push([at, i]);
+        }
+    }
+    listed.sort();
+    return listed.into_iter().map(|p| p.1).collect();
 }
 
 /// A rule ANTLR4 numbers after the others: one that always `more`s produces
@@ -297,7 +324,7 @@ impl TokenKinds {
     }
 
     pub fn build(grammar: &Grammar) -> TokenKinds {
-        let lit_tokens = collect_literal_tokens(&grammar.parser_rules);
+        let lit_tokens = collect_literal_tokens(grammar);
         let table = lexer_token_table(&grammar.lexer_rules, &lit_tokens);
         let mut names: List<String> = [];
         let mut by_name = HashMap::<String, i32>::new();

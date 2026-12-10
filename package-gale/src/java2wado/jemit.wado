@@ -25,6 +25,7 @@ use {
 } from "../action_translate.wado";
 use { to_snake_case, escape_ident, mode_kind_path, token_kind_path, LEXER_VIEW_HERE } from "../ident.wado";
 use { find_attr_refs } from "../attr_scan.wado";
+use { is_token_type, resolve_attrs } from "../attr_resolve.wado";
 use { AltBinding } from "../gir/gir.wado";
 use { wado } from "wado-lang:wadopoet";
 use { JExpr, JMember, JCall, JStmt, JLocal, JAssign, JBinary } from "./jparser.wado";
@@ -481,7 +482,7 @@ fn emit_stmt(
                 },
             };
             let target_kind = if let Attr(text) = &a.target {
-                attr_kind_type(text, env);
+                attr_kind_type(text, rule, rules, bindings, env)?;
             } else {
                 null;
             };
@@ -620,24 +621,23 @@ fn java_kind_constant<S: AsStrSlice>(env: &JEnv, name: S) -> String {
 
 /// The kind type a `$`-attribute holds, where Java holds an `int`: a token's
 /// type, and in a lexer the mode.
-fn attr_kind_type<S: AsStrSlice>(text: S, env: &JEnv) -> Option<String> {
-    let refs = find_attr_refs(text);
-    if refs.len() != 1 {
-        return null;
+fn attr_kind_type<S: AsStrSlice>(
+    text: S,
+    rule: &RuleAttrs,
+    rules: &List<RuleAttrs>,
+    bindings: &List<AltBinding>,
+    env: &JEnv,
+) -> Result<Option<String>, String> {
+    if !env.lexer {
+        let resolved = resolve_attrs(text, rule, rules, bindings)?;
+        return Result::Ok(if resolved.iter_ref().any(|r| is_token_type(r)) { Some("TokenKind") } else { null });
     }
-    let r = &refs[0];
-    return match &r.member {
-        Some(m) => if m == "type" { Some("TokenKind") } else { null },
-        null => if !env.lexer {
-            null;
-        } else if r.name == "type" {
-            Some("TokenKind");
-        } else if r.name == "mode" {
-            Some("LexerMode");
-        } else {
-            null;
-        },
-    };
+    let refs = find_attr_refs(text);
+    return Result::Ok(match refs[0].name {
+        "type" => Some("TokenKind"),
+        "mode" => Some("LexerMode"),
+        _ => null,
+    });
 }
 
 /// The kind type a lexer command's argument is, where Java passes an `int`.
@@ -716,7 +716,13 @@ internal fn emit_expr(
                 } else {
                     resolve_attr_ref(rule, rules, text, vals_in_scope, bindings, &env.this_bind)?;
                 };
-                Result::Ok(if attr_kind_type(text, env) matches { Some(_) } { `(${read} as i32)` } else { read });
+                Result::Ok(
+                    if attr_kind_type(text, rule, rules, bindings, env)? matches { Some(_) } {
+                        `(${read} as i32)`;
+                    } else {
+                        read;
+                    },
+                );
             }
         },
         Name(n) => {

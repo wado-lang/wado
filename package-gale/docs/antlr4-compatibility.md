@@ -222,7 +222,7 @@ stores mean one token in both. The jar numbers from 1:
 | Grammar  | Order                                                                                                                                                                                                                                |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | combined | the parser's literals no lexer rule spells, by first use; the lexer rules in declaration order, every mode included; the rules that end in `more` or `type(...)`; the `tokens {}` entries; the tokens a parser rule names undeclared |
-| lexer    | the `tokens {}` entries; the lexer rules; the rules that end in `more` or `type(...)`                                                                                                                                                |
+| lexer    | the `tokens {}` entries, a rule's name among them; the lexer rules; the rules that end in `more` or `type(...)`                                                                                                                      |
 | parser   | the `tokenVocab` grammar's numbering; the parser's own `tokens {}` entries; the tokens it names undeclared                                                                                                                           |
 
 A grammar that imports another numbers the composite's rules, then the

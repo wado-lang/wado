@@ -1099,9 +1099,7 @@ internal struct NotElement {
 internal enum TokenSource {
     /// A lexer rule with a body.
     Rule,
-    /// A lexer grammar's `tokens { }` entry, numbered before the rules.
-    LexerTokens,
-    /// A parser or combined grammar's `tokens { }` entry, numbered after them.
+    /// A `tokens { }` entry no rule defines.
     Tokens,
     /// A token a parser rule names and nothing declares, numbered last.
     Implicit,
@@ -1138,6 +1136,9 @@ internal struct LexerRule {
     pub push_mode: i32,
     pub pop_mode: bool,
     pub source: TokenSource,
+    /// Its place in a lexer grammar's `tokens { }`, which ANTLR4 numbers before
+    /// any rule, a rule's body or not.
+    pub tokens_at: Option<i32> = null,
     /// Rule-level options from `options { ... }` prequel blocks.
     pub options: List<GrammarOption>,
     /// The `caseInsensitive` the rule matches under: its own option, else the
