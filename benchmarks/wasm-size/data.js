@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796863790325,
+  "lastUpdate": 1796872824188,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89881,6 +89881,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "sqlite_highlight",
             "value": 333525,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f67b754d17dad4ded2594c0e71737c87d3799b2f",
+          "message": "Merge pull request #2962 from wado-lang/claude/stream-chunk-64k-1796865974\n\nperf(core): read byte streams 64 KiB a copy, 3.3x faster on large stdin",
+          "timestamp": "2026-12-10T12:01:34+09:00",
+          "tree_id": "ddf828fdac845be0aad9981f2f574d976034efdf",
+          "url": "https://github.com/wado-lang/wado/commit/f67b754d17dad4ded2594c0e71737c87d3799b2f"
+        },
+        "date": 1796872823387,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333528,
             "unit": "bytes"
           }
         ]
