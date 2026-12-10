@@ -192,11 +192,7 @@ where
                         diagnostics.push(use_error(
                             module_path,
                             use_decl,
-                            disagree_message(
-                                &invocation.from,
-                                &prior.decl_site().module,
-                                module_path,
-                            ),
+                            disagree_message(prior, &invocation),
                         ));
                         continue;
                     }
@@ -210,13 +206,21 @@ where
     (by_tuple.into_iter().map(|(_, v)| v).collect(), diagnostics)
 }
 
-/// The refusal of two clauses of one package that name one `from` but disagree
-/// elsewhere.
-fn disagree_message(from: &InvocationPath, first: &str, second: &str) -> String {
+/// The refusal of two clauses of one package that read one `from` but disagree
+/// elsewhere, naming the file as each clause does.
+fn disagree_message(first: &Invocation, second: &Invocation) -> String {
+    let [first_in, second_in] = [first, second].map(|i| &i.decl_site().module);
+    if first.from == second.from {
+        return format!(
+            "kiln: two inline generator clauses disagree for `from = \"{}\"` \
+             (first in {first_in}, second in {second_in})",
+            second.from,
+        );
+    }
     format!(
-        "kiln: two inline generator clauses disagree for `from = \"{}\"` \
-         (first in {first}, second in {second})",
-        from.as_str(),
+        "kiln: two inline generator clauses disagree for one file, named \
+         `from = \"{}\"` in {first_in} and `from = \"{}\"` in {second_in}",
+        first.from, second.from,
     )
 }
 
@@ -243,11 +247,7 @@ pub fn disagreement(first: &Invocation, second: &Invocation) -> Diagnostic {
     Diagnostic {
         severity: Severity::Error,
         code: Code::Log,
-        message: disagree_message(
-            &second.from,
-            &first.decl_site().module,
-            &second.decl_site().module,
-        ),
+        message: disagree_message(first, second),
         span: None,
     }
 }
@@ -1191,7 +1191,10 @@ mod tests {
             "",
         ));
         assert!(
-            errs.iter().any(|d| d.message.contains("disagree")),
+            errs.iter().any(|d| d.message.contains("disagree")
+                && d.message.contains("\"../dep/a.idl\"` in main.wado")
+                && d.message
+                    .contains("\"acme:dep@0.1.0/a.idl\"` in other.wado")),
             "{errs:?}"
         );
     }
