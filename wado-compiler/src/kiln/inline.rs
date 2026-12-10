@@ -651,7 +651,11 @@ fn resolve_source(
         return match exported(module_path, package, file) {
             Ok(ExportedInput { reference, path }) => {
                 let reference = InvocationPath(reference);
-                place(&reference, from_manifest_root(manifest_root, &path).0, errors);
+                place(
+                    &reference,
+                    from_manifest_root(manifest_root, &path).0,
+                    errors,
+                );
                 reference
             }
             Err(reason) => {
@@ -1186,7 +1190,10 @@ mod tests {
             &exported,
             "",
         ));
-        assert!(errs.iter().any(|d| d.message.contains("disagree")), "{errs:?}");
+        assert!(
+            errs.iter().any(|d| d.message.contains("disagree")),
+            "{errs:?}"
+        );
     }
 
     #[test]

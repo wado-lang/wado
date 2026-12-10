@@ -275,7 +275,7 @@ fn another_packages_clause_reads_the_consumers_build() {
 }
 
 /// One file named by a path and by its package reference is one primary, so
-/// two generators for it disagree, wherever the host's base lies.
+/// two generators for it disagree.
 #[test]
 fn a_path_and_a_reference_to_one_file_must_agree() {
     futures::executor::block_on(async {
@@ -312,7 +312,9 @@ fn a_path_and_a_reference_to_one_file_must_agree() {
         let diags = engine.diagnostics(&entry_uri, &host).await;
 
         assert!(
-            errors(&diags).iter().any(|d| d.message.contains("disagree")),
+            errors(&diags)
+                .iter()
+                .any(|d| d.message.contains("disagree")),
             "{diags:#?}"
         );
     });

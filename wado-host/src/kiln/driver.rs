@@ -1102,11 +1102,8 @@ pub async fn harvest_invocations(
     // ([`merge_across_packages`]).
     let manifest_dir = std::path::absolute(Path::new(".").join(manifest_root))
         .expect("a path under `.` is not empty");
-    let (invocations, diagnostics) = harvest.collect_invocations(
-        host,
-        "",
-        &normalize(&manifest_dir.to_string_lossy()),
-    );
+    let (invocations, diagnostics) =
+        harvest.collect_invocations(host, "", &normalize(&manifest_dir.to_string_lossy()));
     Harvested {
         invocations,
         identities: harvest.identities,
@@ -1736,20 +1733,16 @@ mod tests {
                     .insert(invocation.from.clone(), path.to_string());
                 invocation
             };
-            let same = merge_across_packages(
-                vec![
-                    at("a/main.wado", "/x/schema.proto"),
-                    at("b/main.wado", "/x/schema.proto"),
-                ],
-            )
+            let same = merge_across_packages(vec![
+                at("a/main.wado", "/x/schema.proto"),
+                at("b/main.wado", "/x/schema.proto"),
+            ])
             .unwrap();
             assert_eq!(same.len(), 1);
-            let apart = merge_across_packages(
-                vec![
-                    at("a/main.wado", "/x/schema.proto"),
-                    at("b/main.wado", "/y/schema.proto"),
-                ],
-            )
+            let apart = merge_across_packages(vec![
+                at("a/main.wado", "/x/schema.proto"),
+                at("b/main.wado", "/y/schema.proto"),
+            ])
             .unwrap_err();
             assert!(
                 apart[0].message.contains("/y/schema.proto"),
@@ -1769,20 +1762,16 @@ mod tests {
                     GeneratorModule::LocalPath(InvocationPath::normalize(generator));
                 invocation
             };
-            let errs = merge_across_packages(
-                vec![
-                    resolved_to("", "../a/gen.wado"),
-                    resolved_to("", "../b/gen.wado"),
-                ],
-            )
+            let errs = merge_across_packages(vec![
+                resolved_to("", "../a/gen.wado"),
+                resolved_to("", "../b/gen.wado"),
+            ])
             .unwrap_err();
             assert!(errs[0].message.contains("disagree"), "{}", errs[0].message);
-            let merged = merge_across_packages(
-                vec![
-                    resolved_to("", "../a/gen.wado"),
-                    resolved_to("acme:lib@0.1.0", "../b/gen.wado"),
-                ],
-            )
+            let merged = merge_across_packages(vec![
+                resolved_to("", "../a/gen.wado"),
+                resolved_to("acme:lib@0.1.0", "../b/gen.wado"),
+            ])
             .unwrap();
             assert_eq!(merged.len(), 2);
         }
@@ -1791,7 +1780,8 @@ mod tests {
         fn one_file_spelled_as_a_path_and_as_a_reference_must_agree() {
             let named = |from: &str, generator: &str| {
                 let mut invocation = sample_invocation();
-                invocation.module = GeneratorModule::LocalPath(InvocationPath::normalize(generator));
+                invocation.module =
+                    GeneratorModule::LocalPath(InvocationPath::normalize(generator));
                 invocation.from = InvocationPath::normalize(from);
                 invocation
                     .located
