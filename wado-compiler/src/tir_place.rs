@@ -228,5 +228,5 @@ pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
         Some(other) => unreachable!("`trait_among` answered `{other}`, not one it was given"),
         None => return false,
     };
-    method.method_name == accessor
+    method.declared_method_name() == accessor
 }
