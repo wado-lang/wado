@@ -372,8 +372,7 @@ A design has to fit these, each checked by compiling a program:
 The surface has two layers. The Component Model layer gives each built-in a
 Wado form and adds nothing it does not need to: what the Component Model
 traps, it traps. The library layer is written on that layer alone, and is where
-anything the Component Model does not do lives: a set's tags, the events it
-remembers, a copy that holds its end, a drop that cancels. A program may use
+anything the Component Model does not do lives: a set that owns its members, a copy that holds its end, a drop that cancels. A program may use
 either, and a library of its own may take the library layer's place.
 
 Both layers are `core:prelude`, each in files of its own, since the prelude's
@@ -528,43 +527,47 @@ program waits for it later. Zig's `io.async`, Kotlin's `async` and Java's
 `StructuredTaskScope.fork` start work and hand back a value to wait on, as a
 library call rather than a prefix.
 
-#### A set reports the tag a waitable joined with
+#### A set owns what it waits on
 
-A set is `WaitableSet<K>`. Joining a waitable to it names a tag of type `K`,
-and every event the set reports for that waitable carries the tag beside the
-event as the host delivered it:
+The library's set is `WaitableSet<W>`, as today: inserting a call or copy in
+flight moves it into the set, and a wait hands back the member that settled,
+its event already taken. What the member is, the program says by `W`, a
+variant where the members are of several kinds or carry a meaning:
 
 ```text
-enum Pipe { Out, Err }
+variant Pipe { Out(ReadCopy<u8>), Err(ReadCopy<u8>) }
 
-let mut set = WaitableSet::<Pipe>::new();
-set.join(&out_copy, Pipe::Out);
-set.join(&err_copy, Pipe::Err);
-let event = set.wait();
-match event.tag { _::Out => …, _::Err => … }
+set.insert(Pipe::Out(async out.read(STREAM_CHUNK_BYTES)));
+match set.wait() {
+    Out(copy) => match copy.wait() {      // answers at once
+        Open([items, out]) => set.insert(Pipe::Out(async out.read(…))),
+        Closed(items) => …,
+    },
+    Err(copy) => …,
+}
 ```
 
-- `K` is any type that is not affine. A waitable stays joined across events,
-  so the set hands out its tag more than once.
-- A set has one `K`. Waiting on several kinds takes a variant for `K`.
-- The Component Model stores no tag, so the set keeps a table from handle to
-  `K`.
+- One place holds what is in flight: the set. A program keeping the values and
+  a set keeping a tag for each would hold the same fact twice, and nothing
+  checks that the two agree.
+- The member carries the event the set took, so waiting on it answers at once
+  rather than waiting for an event the Component Model will not deliver again.
+- A copy settles once and comes back as a new value, so it leaves the set and
+  is inserted again on each copy. That costs a `waitable.join` either way, and
+  the measurement in
+  [A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)
+  found five more built-ins a read cost nothing measurable.
 
-The tag replaces matching an event's handle against the program's values. A
-handle is reused once its waitable drops, so a stale comparison would name the
-wrong value. A tag also carries what `core:process` and `core:linear` now wrap
-their members for: which pipe, and which stream's index.
-
-A fixed `i32`, as epoll's `data` is, was the alternative. It needs no type
-parameter, but leaves the program to turn the number back into a meaning,
-where a `match` over a `K` is checked for exhaustiveness.
-
-#### A delivered event is remembered
-
-The Component Model delivers an event once. A waitable whose event a set took
-would block for good if it were then waited on alone, so the set records each
-event it takes, and a later wait on that waitable alone answers from the
-record. The record removes the hang and restricts nothing.
+A set that borrows its members and reports a tag of the program's choosing was
+the alternative, as epoll's `data` and io_uring's `user_data` are. It is the
+Component Model's relation with a name attached, and leaves the program holding
+the values and the set holding the tags. Their users complain of the two
+drifting apart: an event arriving for a descriptor closed and reused. The
+libraries built over them own what they wait on, as Tokio's `StreamMap<K, S>`,
+`JoinSet` and `FuturesUnordered` and Swift's `TaskGroup` do. Each of the
+repository's set users, `core:process`'s `wait_timeout` and `capture` and
+`core:linear`'s `read_streams_prefix`, takes the member that settled and
+inserts the next one, and none waits on one waitable across copies.
 
 #### A copy in flight holds its end
 
@@ -674,7 +677,7 @@ let settled = PromiseCall::all_settled(calls);    // List<Result<T, Rejection>>
 let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and the rest
 ```
 
-- `race` and `any` say which call settled, as a set reports a tag: the glue
+- `race` and `any` say which call settled, by its index in the list: the glue
   maps each promise to its index before handing them to JavaScript, whose
   `Promise.race` answers the value alone.
 - They hand back the calls that have not settled. JavaScript lets a losing
@@ -694,7 +697,7 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
 2. `async` on any function, run on a cooperative thread of its own. The
    [Threads](#threads) section shows that the Component Model and wasmtime 51
    can run it. Done when a call of a Wado function takes the prefix, and the
-   value in flight joins a `WaitableSet<K>` beside a Component Model operation.
+   value in flight joins a `WaitableSet<W>` beside a Component Model operation.
    An `export async fn` is then started as any other function, and `async fn`
    no longer means two things: until then it marks an operation that can be
    started, and an export lifted asynchronously. It waits on the open questions
