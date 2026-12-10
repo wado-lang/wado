@@ -69,7 +69,10 @@ fn constructor(initializer: String) -> String {
 }
 
 test "a non-generic function expression is not a field initializer's operand" {
-    for let initializer of ["f = () => 1 {}", "f = g ?? () => 1 {}", "f = c ? () => 1 : 2;", "f = () { return 1; };"] as List<String> {
+    for let initializer of [
+        "f = () => 1 {}", "f = g ?? () => 1 {}", "f = c ? () => 1 : 2;", "f = () { return 1; };",
+        "f = <T>() { return () => 1; };",
+    ] as List<String> {
         assert parse(&constructor(initializer)).diagnostics.len() > 0, initializer;
     }
     assert function_expression_text(constructor("f = () => 1;")) == null;
