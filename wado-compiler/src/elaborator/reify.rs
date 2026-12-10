@@ -110,7 +110,7 @@ use crate::tir::{
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
-use crate::tir_place::{Step, base_through, base_through_mut, local_index};
+use crate::tir_place::{Step, base_through, local_index, storage_base_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -7643,7 +7643,7 @@ impl<'a> Reify<'a> {
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        let base = place_base_mut(&mut place);
+        let base = storage_base_mut(&mut place);
         let names_storage = matches!(
             base.kind,
             TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
@@ -11327,14 +11327,6 @@ fn is_literal(expr: &TirExpr) -> bool {
 
 fn unit_placeholder(span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
-}
-
-/// The expression `place` reads its storage out of: its variable, or the
-/// value a call produced.
-fn place_base_mut(place: &mut TirExpr) -> &mut TirExpr {
-    base_through_mut(place, |step| {
-        matches!(step, Step::Field | Step::Index | Step::Deref)
-    })
 }
 
 /// The local an argument names, through the references a receiver takes and

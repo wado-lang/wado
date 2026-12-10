@@ -171,6 +171,22 @@ pub fn root_local(expr: &TirExpr) -> Option<u32> {
     local_index(root(expr))
 }
 
+/// The expression `place` reads its storage out of: its variable, or the value
+/// a call produced.
+#[must_use]
+pub fn storage_base(place: &TirExpr) -> &TirExpr {
+    base_through(place, reads_storage_through)
+}
+
+/// [`storage_base`] over a mutable expression.
+pub fn storage_base_mut(place: &mut TirExpr) -> &mut TirExpr {
+    base_through_mut(place, reads_storage_through)
+}
+
+fn reads_storage_through(step: Step) -> bool {
+    matches!(step, Step::Field | Step::Index | Step::Deref)
+}
+
 /// [`base_through`] over a mutable expression.
 pub fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
     if !step(expr).is_some_and(|(step, _)| passes(step)) {
