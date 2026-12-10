@@ -217,7 +217,11 @@ workers; they part on whether a `SharedBytes` is mapped:
 | any of them on Windows, or with the mapping switched off | either              | copied                          |
 
 `wado serve`'s pool also counts a worker's instance against the instances it
-holds, so its limit bounds the workers of all requests together.
+holds, so its limit bounds the workers of all requests together. It sizes that
+share at one worker per core, since more add no parallelism, and `spawn`
+answers `resource-exhausted` past it rather than leave a worker without an
+instance. Every runtime host offering workers, no `spawn` fails because its host
+offers none.
 
 The interfaces ship as `core:worker@0.1.0` and `core:message@0.1.0`, written in
 the shape a WASI proposal takes, as `core:process` does.
@@ -249,7 +253,7 @@ module assumes the receiver shares the sender's process.
 3. [x] The host: instances on threads of their own, in `wado run`,
    `wado test`, `run-webgpu`, `run-pjrt` and `wado exe`, with a `SharedBytes`
    copied into each receiver.
-4. [ ] Workers under `wado serve`, from its pool.
+4. [x] Workers under `wado serve`, from its pool.
 5. [ ] `SharedBytes`: mapped where the OS allows, with the switch that forces
    the copy and tests for both; then made from a file.
 6. [ ] Loam: the CPU experts of gpt-oss-20b, a share to each worker, measured

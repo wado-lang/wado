@@ -155,11 +155,14 @@ Only a `wado` host offers workers, so the
 warns on a program that imports `core:worker` or `core:message` where another
 host would run it. These hosts offer them:
 
-| Host                                              | Workers                      |
-| ------------------------------------------------- | ---------------------------- |
-| `wado run`, `wado test`, `run-webgpu`, `run-pjrt` | yes                          |
-| `wado exe`                                        | yes                          |
-| `wado serve`                                      | not yet: `spawn` fails there |
+| Host                                              | Workers                                  |
+| ------------------------------------------------- | ---------------------------------------- |
+| `wado run`, `wado test`, `run-webgpu`, `run-pjrt` | yes                                      |
+| `wado exe`                                        | yes                                      |
+| `wado serve`                                      | one per core at once, over every request |
+
+Where a host runs as many workers as it allows, `spawn` fails with
+`ResourceExhausted` until one ends.
 
 ## Under `wado test`
 

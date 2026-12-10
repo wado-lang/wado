@@ -41,9 +41,11 @@ use crate::knobs::{
 };
 use crate::manifest;
 use crate::runtime::{self, Preopens, ProfileMode, WasiState};
+use wado_host::guest::Guest as _;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::ticker::Ticker;
+use wado_host::worker_host::WorkersCtx;
 
 /// First-byte timeout cuts off guests stuck in the host; the epoch
 /// deadline (see `worker_loop`) catches runaway pure-wasm loops.
@@ -810,6 +812,7 @@ async fn worker_loop(
     profiler: Option<GuestProfilerHandle>,
     max_memory: Option<u64>,
     eval_host: Arc<EvalHost>,
+    guest_workers: WorkersCtx,
 ) {
     // Grace over the client-facing timeout and the 1s tick granularity, so
     // the first-byte 504 precedes the epoch trap. Under `--profile guest`
@@ -829,6 +832,10 @@ async fn worker_loop(
         let eval = EvalSession::for_program(Arc::clone(&eval_host), &argv[0]);
         let state = WasiState::new_no_inherit_env_with_preopens(&preopens, &argv, eval);
         let mut store = runtime::new_store(&engine, state, max_memory);
+        store
+            .data_mut()
+            .guest_mut()
+            .offer_workers(guest_workers.clone());
         store.set_hostcall_fuel(HOSTCALL_FUEL);
         // Arm the epoch deadline. The dispatch loop refreshes it every
         // turn (see below), so a healthy worker never trips it; a guest
@@ -990,9 +997,17 @@ async fn run_http_server(
     let workers_u32 = u32::try_from(workers).expect("workers bounded to u32 in parse_args");
     let max_concurrency_u32 =
         u32::try_from(max_concurrency).expect("max_concurrency bounded to u32 in run");
+    // The guest's own workers, over every request together: one per core, as
+    // more add no parallelism. Each is an instance from the pool.
+    let guest_workers = cores();
+    let guest_workers_u32 =
+        u32::try_from(guest_workers).expect("a machine's core count fits in a u32");
     // Pool head-room: at most `workers` instances are live at once (a
-    // recycle drops the old instance before building the new), plus slack.
-    let max_instances = workers_u32.saturating_add(8);
+    // recycle drops the old instance before building the new), plus the
+    // guest's workers, plus slack.
+    let max_instances = workers_u32
+        .saturating_add(guest_workers_u32)
+        .saturating_add(8);
     // Two stacks per in-flight request: a cancelled handler returns its slot
     // while the thread it dropped is still unwinding, and a peer closing many
     // connections at once cancels up to the whole bound. Keep the margin
@@ -1000,7 +1015,8 @@ async fn run_http_server(
     // traps the store and loses every request on it.
     let stack_pool = max_concurrency_u32
         .saturating_mul(2)
-        .saturating_add(workers_u32.saturating_mul(8));
+        .saturating_add(workers_u32.saturating_mul(8))
+        .saturating_add(guest_workers_u32.saturating_mul(2));
     let engine =
         runtime::create_serve_engine(cranelift_opt, max_instances, stack_pool, &runtime_knobs)?;
     let component = Component::new(&engine, &wasm)?;
@@ -1011,6 +1027,8 @@ async fn run_http_server(
     let argv: Arc<[String]> = Arc::new([program.to_owned()]);
     let instance_pre = linker.instantiate_pre(&component)?;
     let service_pre = Arc::new(ServicePre::<WasiState>::new(instance_pre)?);
+    let guest_workers =
+        WorkersCtx::new(&linker, &component, runtime_knobs.max_memory)?.limited(guest_workers);
     drop(linker);
 
     // Set up the guest profiler before the component handle is dropped.
@@ -1079,6 +1097,7 @@ async fn run_http_server(
             profiler_handle.clone(),
             runtime_knobs.max_memory,
             Arc::clone(&eval_host),
+            guest_workers.clone(),
         ));
     }
     let dispatch = Arc::new(Dispatch {

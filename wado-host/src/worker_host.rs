@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 
 use anyhow::Result;
 use futures::future::select;
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{Semaphore, mpsc, oneshot, watch};
 use wasmtime::component::{Access, Accessor, Component, HasData, Linker, Resource, ResourceTable};
 use wasmtime::{Store, Trap, UpdateDeadline};
 
@@ -133,6 +133,9 @@ struct Template<T: 'static> {
 #[derive(Clone, Default)]
 pub struct WorkersCtx {
     template: Option<Arc<dyn Any + Send + Sync>>,
+    /// How many workers may run at once, over every store sharing it, where
+    /// the host bounds them: a permit each, held while its thread runs.
+    limit: Option<Arc<Semaphore>>,
     /// Held by every store of a tree [`WorkersCtx::joined`] started, so the
     /// tree has ended once none holds it. Never sent on.
     _tree: Option<mpsc::Sender<Infallible>>,
@@ -197,8 +200,19 @@ impl WorkersCtx {
                 respond,
                 max_memory,
             })),
+            limit: None,
             _tree: None,
         })
+    }
+
+    /// These workers, at most `workers` of them running at once over every
+    /// store this is offered to. `spawn` answers `resource-exhausted` past it.
+    #[must_use]
+    pub fn limited(self, workers: usize) -> Self {
+        Self {
+            limit: Some(Arc::new(Semaphore::new(workers))),
+            ..self
+        }
     }
 }
 
@@ -316,6 +330,17 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
         let Some(respond) = template.respond.clone() else {
             return Ok(Err(SpawnError::NoRespond));
         };
+        let permit = match store
+            .get()
+            .ctx
+            .limit
+            .clone()
+            .map(Semaphore::try_acquire_owned)
+        {
+            Some(Err(_)) => return Ok(Err(SpawnError::ResourceExhausted)),
+            Some(Ok(permit)) => Some(permit),
+            None => None,
+        };
         let state = store.data_mut().for_worker();
         let (jobs, received) = mpsc::unbounded_channel();
         let (ended, ending) = watch::channel(());
@@ -324,7 +349,11 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
             entry,
             max_memory: template.max_memory,
         };
-        if spawn_detached("wado-worker", move || worker.serve(state, received, ending)).is_err() {
+        let serve = move || {
+            let _permit = permit;
+            worker.serve(state, received, ending);
+        };
+        if spawn_detached("wado-worker", serve).is_err() {
             return Ok(Err(SpawnError::ResourceExhausted));
         }
         Ok(Ok(store.get().table.push(Responder {
