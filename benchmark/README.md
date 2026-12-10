@@ -494,30 +494,30 @@ ranges overlap, as `tools/ab.wado` judges:
 
 <!-- BEGIN GENERATED: pgo -->
 
-| Benchmark                      | PGO vs `no-pgo` |
-| ------------------------------ | --------------: |
-| microgpt / Wado / train        |           +0.4% |
-| microgpt / Wado / infer        |           noise |
-| mandelbrot / Wado              |           noise |
-| sieve / Wado                   |           noise |
-| fts / Wado                     |           +2.9% |
-| json_twitter / Wado / ser      |          +18.6% |
-| json_twitter / Wado / de       |           +2.1% |
-| cbor_twitter / Wado / ser      |          +21.9% |
-| cbor_twitter / Wado / de       |           +7.1% |
-| cbor_canada / Wado / ser       |          +32.3% |
-| cbor_canada / Wado / de        |          +34.9% |
-| cbor_catalog / Wado / ser      |          +33.3% |
-| cbor_catalog / Wado / de       |          +12.9% |
-| json_canada / Wado / ser       |           +9.3% |
-| json_canada / Wado / de        |          +13.7% |
-| json_catalog / Wado / ser      |          +17.0% |
-| json_catalog / Wado / de       |           noise |
-| zlib_bench / Wado / compress   |           noise |
-| zlib_bench / Wado / decompress |           noise |
-| sqlite_parse / Wado            |           noise |
-| syntax_highlight / Wado        |           -1.3% |
-| gale_gen / Wado                |           noise |
+| Benchmark          | PGO vs `no-pgo` |
+| ------------------ | --------------: |
+| microgpt / train   |           +0.4% |
+| microgpt / infer   |           noise |
+| mandelbrot         |           noise |
+| sieve              |           noise |
+| fts                |           +2.9% |
+| json-twitter / ser |          +18.6% |
+| json-twitter / de  |           +2.1% |
+| cbor-twitter / ser |          +21.9% |
+| cbor-twitter / de  |           +7.1% |
+| cbor-canada / ser  |          +32.3% |
+| cbor-canada / de   |          +34.9% |
+| cbor-catalog / ser |          +33.3% |
+| cbor-catalog / de  |          +12.9% |
+| json-canada / ser  |           +9.3% |
+| json-canada / de   |          +13.7% |
+| json-catalog / ser |          +17.0% |
+| json-catalog / de  |           noise |
+| zlib / compress    |           noise |
+| zlib / decompress  |           noise |
+| sqlite-parse       |           noise |
+| syntax-highlight   |           -1.3% |
+| gale-gen           |           noise |
 
 <!-- END GENERATED -->
 
