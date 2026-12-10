@@ -423,6 +423,7 @@ cp "$(mise run benchmark-baseline)" scratchpad/wado-main   # slow the first time
 ```
 
 ```sh
+set -e  # a failed run would leave ab.wado comparing the rest
 # alternate, so neither arm always goes second
 BENCH_OUT=results/b1.jsonl WADO_BIN="$PWD/scratchpad/wado-main" mise run benchmark-all > scratchpad/b1.log 2>&1
 BENCH_OUT=results/h1.jsonl WADO_BIN="$PWD/scratchpad/wado-head" mise run benchmark-all > scratchpad/h1.log 2>&1  # …and so on, 3 each
