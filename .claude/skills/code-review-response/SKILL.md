@@ -37,9 +37,8 @@ step 4 is posted.
    made where the rule can be broken, so that no caller can break it again.
 
    Before posting, ask of each change whether it is a smell, or spreads one the
-   code already has. A change that spreads a smell is a defect, not an
-   improvement. Redo the analysis and ask again until no change spreads one,
-   then post.
+   code already has. Either makes it a defect, not an improvement. Redo the
+   analysis and ask again until no change is either, then post.
 
    This is the plan, not a request: then start.
 5. Fix. Change what admits each class, not the sites named. A fix is itself
