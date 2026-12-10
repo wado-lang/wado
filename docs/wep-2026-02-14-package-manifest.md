@@ -269,7 +269,27 @@ The artifact carries both a prebuilt component and the package's Wado source, so
 
 Each key is the specifier used in Wado source code, byte-for-byte (`"docs:regex"`, `"lib:shared"`). Values are inline tables specifying the dependency source. See [Package and Module Specifier Syntax](./wep-2026-06-17-package-module-syntax.md) for the key forms and resolution rules.
 
-`[dev-dependencies]` are only available during `wado test` and are excluded from production builds.
+`[dev-dependencies]` are imported by command, as Cargo's are, never by where a
+module sits: the toolchain gives no directory a meaning, and
+[the standard layout](./spec-package-standard.md) is a convention.
+
+- `wado test`, `wado tool`, the analysis commands (`check`, `query`, `dump`,
+  `lean`) and the language server import them. The analysis commands and the
+  language server read tests as readily as the body.
+- `compile`, `build`, `run`, `serve`, `exe`, `publish`, `wit` and `doc` build or
+  describe what the package ships, and do not. There a `use` of a
+  dev-dependency is an error naming it as one.
+- Only the root package of a build imports its own. A dependency's
+  dev-dependencies stay out of every build that reaches it.
+
+So a body module that imports a dev-dependency passes `wado test` and fails
+`wado build`, as in Cargo. Judging the body by which modules a test reaches
+would make one module's diagnostics depend on another's imports.
+
+A dependency is a tool when its package declares a `[world]."wasi:cli/command"`
+entry. `wado tool <key>` runs it at the version `wado.lock` pins (see
+[CLI Subcommands](./wep-2026-02-22-cli-subcommands.md#wado-tool)), whichever
+table declares it. A tool needs no `lib`.
 
 ### Dependency Source Types
 
@@ -357,7 +377,7 @@ A dependency-backed specifier is one of:
 - a `lib:` nickname.
 
 Both resolve by looking up the byte-identical key in `[dependencies]` (or
-`[dev-dependencies]` during test). `wasi:`/`core:` resolve to bundled sources,
+`[dev-dependencies]`, under the commands that import them). `wasi:`/`core:` resolve to bundled sources,
 `./`/`../` to local files, `http(s)://` to a remote URL.
 
 ```wado
@@ -964,9 +984,9 @@ This enables seamless local development while ensuring published packages are se
 
 ## Known gaps
 
-- `[dev-dependencies]` resolve into the lock file and reach nothing else. The
-  compiler host indexes `[dependencies]` only, so a `use` of a dev-dependency
-  under `wado test` is an unknown module.
+- `wado tool <key>` builds a source dependency's command as the root of its
+  own package, so what that package depends on is pinned by the dependency's
+  own `wado.lock`, not by the consumer's.
 - Semver-incompatible versions of one package cannot coexist. The resolver
   gives each package one version, so two requirements from different
   compatibility ranges conflict instead of resolving to two instances. The same

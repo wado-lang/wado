@@ -17,30 +17,31 @@ Inside the wado repository, `wado` means `cargo run --bin wado --`.
 Usage: wado <command> [options]
 
 Commands:
-  init [options]                            Create a package in the current directory
-  new <dir> [options]                       Create a directory and a package in it
-  workspace <init | new | add> [options]    Create a workspace, or add a package to its members
-  update [options]                          Resolve dependencies and write wado.lock
-  fetch [options]                           Download the project's dependencies and build-dependencies
-  clean [options]                           Evict derived cache state (git worktrees)
-  build [options]                           Build the project's worlds from wado.toml
-  exe [options] [file.wado]                 Link a Wado CLI program into a native executable
-  compile [options] <file.wado>             Compile a single Wado source file
-  check [options] [file.wado | dir]         Verify a source file and its Kiln generators
-  run [options] [file.wado]                 Compile and run a Wado CLI program
-  serve [options] [file.wado]               Compile and serve a Wado HTTP service
-  test [options] [files or dirs...]         Run tests in Wado source files
-  format [options] <file.wado>...           Format a Wado source file
-  doc [options] <file.wado | module>...     Generate or search the API reference of modules
-  spec [options] [<name>[#section]]         Read or search the bundled language specification
-  dump [options] <file.wado>...             Dump compiler internal state
-  lean [options] <file.wado> <function>...  Translate functions into Lean definitions
-  wit [options] [file.wado | dir]           Emit the WIT contract for a Wado program
-  syntax [options]                          Generate syntax definition files
-  lsp [options]                             Start the language server (LSP over stdio)
-  query <kind> [options] <file.wado>        Query language service information
-  publish [options]                         Check whether the package can be published
-  help [command]                            Show a command's help, builtin or external
+  init [options]                                     Create a package in the current directory
+  new <dir> [options]                                Create a directory and a package in it
+  workspace <init | new | add> [options]             Create a workspace, or add a package to its members
+  update [options]                                   Resolve dependencies and write wado.lock
+  fetch [options]                                    Download the project's dependencies and build-dependencies
+  clean [options]                                    Evict derived cache state (git worktrees)
+  build [options]                                    Build the project's worlds from wado.toml
+  exe [options] [file.wado]                          Link a Wado CLI program into a native executable
+  compile [options] <file.wado>                      Compile a single Wado source file
+  check [options] [file.wado | dir]                  Verify a source file and its Kiln generators
+  run [options] [file.wado]                          Compile and run a Wado CLI program
+  serve [options] [file.wado]                        Compile and serve a Wado HTTP service
+  test [options] [files or dirs...]                  Run tests in Wado source files
+  tool [options] <dependency | file.wado> [-- args]  Run a dependency's CLI, or a file with dev-dependencies
+  format [options] <file.wado>...                    Format a Wado source file
+  doc [options] <file.wado | module>...              Generate or search the API reference of modules
+  spec [options] [<name>[#section]]                  Read or search the bundled language specification
+  dump [options] <file.wado>...                      Dump compiler internal state
+  lean [options] <file.wado> <function>...           Translate functions into Lean definitions
+  wit [options] [file.wado | dir]                    Emit the WIT contract for a Wado program
+  syntax [options]                                   Generate syntax definition files
+  lsp [options]                                      Start the language server (LSP over stdio)
+  query <kind> [options] <file.wado>                 Query language service information
+  publish [options]                                  Check whether the package can be published
+  help [command]                                     Show a command's help, builtin or external
 
 Global options:
   --help     Show this help message
@@ -180,6 +181,18 @@ The network is not granted piecemeal. `run`, `test` and `serve` all let a guest
 open TCP and UDP sockets and resolve names, as a native tool can. A guest that
 performs none of `wasi:sockets`' effects imports none of them. To keep a service
 off the network, confine the `wado serve` process itself.
+
+## Tool
+
+```sh
+wado tool tool:fmt -- --check src   # a declared dependency's wasi:cli/command entry
+wado tool tools/gen.wado            # a file, run with the dev-dependencies imported
+```
+
+A key runs at the version `wado.lock` pins, from `[dependencies]` or
+`[dev-dependencies]`. Dev-dependencies are imported by `test`, `tool`, `check`,
+`query`, `dump`, `lean` and the language server; `run`, `build` and the other
+commands that build what the package ships refuse a `use` of one.
 
 ## Test
 

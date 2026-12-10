@@ -17,8 +17,7 @@ use wado_manifest::dependency::{
 use wado_manifest::workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME, workspace_governs};
 use wado_manifest::{
     DependencySource, DevDependencies, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest,
-    ManifestError,
-    PinKey, read_workspace_members, registry_url,
+    ManifestError, PinKey, read_workspace_members, registry_url,
 };
 
 use crate::host::{is_absent, prefetch};
@@ -392,10 +391,8 @@ pub fn locate_all<'m>(
         .filter_map(|(name, dep)| {
             let path = match &dep.source {
                 DependencySource::Path { path, .. } => Ok(manifest_dir.join(path)),
-                DependencySource::Git { url, directory, .. } => git
-                    .as_ref()
-                    .map_err(Clone::clone)
-                    .and_then(|git| {
+                DependencySource::Git { url, directory, .. } => {
+                    git.as_ref().map_err(Clone::clone).and_then(|git| {
                         if let Some(pin) = git.get(&git_lock_id(url, directory.as_deref()))
                             && !admits(&dep.source, pin)
                         {
@@ -406,7 +403,8 @@ pub fn locate_all<'m>(
                             ));
                         }
                         git_dependency_dir(git, name, url, directory.as_deref(), root.as_deref())
-                    }),
+                    })
+                }
                 DependencySource::Registry { .. } => return None,
                 DependencySource::Workspace => return None,
             };
@@ -423,9 +421,10 @@ pub fn locate_all<'m>(
         take_needs(lock, registry_component_needs(manifest, dev, lock))
             .into_iter()
             .map(|need| match need {
-                Ok(need) if need.cache_path.is_file() => {
-                    (need.name, Ok(DependencyLocation::Component(need.cache_path)))
-                }
+                Ok(need) if need.cache_path.is_file() => (
+                    need.name,
+                    Ok(DependencyLocation::Component(need.cache_path)),
+                ),
                 Ok(need) => {
                     let entry = Err(format!(
                         "{:?} is not cached; run `wado fetch`",
@@ -454,9 +453,7 @@ pub fn registry_component_needs(
     lock: &RootLock,
 ) -> Vec<Result<RegistryComponentNeed, (String, String)>> {
     match pinned_registry_versions(manifest, dev, lock) {
-        Ok(pins) => {
-            registry_component_needs_locked(manifest, dev, &pins, cache_root().as_deref())
-        }
+        Ok(pins) => registry_component_needs_locked(manifest, dev, &pins, cache_root().as_deref()),
         Err(reason) => manifest
             .imported(dev)
             .filter(|(_, dep)| matches!(dep.source, DependencySource::Registry { .. }))

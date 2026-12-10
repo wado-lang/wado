@@ -13,11 +13,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use wado_compiler::remote::Integrity;
-use wado_manifest::DevDependencies;
 use wado_compiler::{
     CompilerHost, DependencyIndex, DependencyManifest, Diagnostic, ModuleDir, PackageDir, Severity,
     SourceError, SourceReader,
 };
+use wado_manifest::DevDependencies;
 
 pub mod discovery;
 pub mod prefetch;

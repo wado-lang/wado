@@ -1051,8 +1051,8 @@ impl CliGeneratorProvider {
                 kiln.tier,
                 &*files,
             )
-                .await
-                .map_err(internal)?;
+            .await
+            .map_err(internal)?;
             host = host.with_dependency_index(index);
         }
         Ok(host.acquiring(kiln.tier, lock))

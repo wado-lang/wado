@@ -919,8 +919,7 @@ async fn acquire_package(
         .imported(dev)
         .any(|(_, d)| matches!(d.source, DependencySource::Registry { .. }));
     if has_registry_dep {
-        let fetched =
-            fetch_component_dependencies(manifest, dev, root, tier, lock, files).await?;
+        let fetched = fetch_component_dependencies(manifest, dev, root, tier, lock, files).await?;
         out.resolved.extend(fetched.resolved);
         out.unresolved.extend(fetched.unresolved);
     }

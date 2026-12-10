@@ -27,8 +27,8 @@ use wado_host::kiln::driver::KilnSpan;
 use wado_host::kiln::runtime::{generate_for, probe_for};
 use wado_host::sync::lock;
 use wado_lsp::host::dependency_key;
-use wado_manifest::DevDependencies;
 use wado_lsp::host::discovery::RootLock;
+use wado_manifest::DevDependencies;
 
 pub struct FilesystemCompilerHost {
     inner: Arc<wado_lsp::FilesystemCompilerHost>,

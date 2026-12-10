@@ -321,9 +321,9 @@ impl Solution {
             DevDependencies::Imported => self.dev_reached.get(root),
             DevDependencies::Excluded => None,
         };
-        self.packages
-            .iter()
-            .filter(move |p| reached.contains(&p.id) || dev_reached.is_some_and(|d| d.contains(&p.id)))
+        self.packages.iter().filter(move |p| {
+            reached.contains(&p.id) || dev_reached.is_some_and(|d| d.contains(&p.id))
+        })
     }
 }
 
@@ -1713,7 +1713,10 @@ default = "https://wa.dev"
             .await
             .unwrap();
             let reached = |root: usize, dev| -> Vec<&str> {
-                resolved.reached_by(root, dev).map(|p| p.id.as_str()).collect()
+                resolved
+                    .reached_by(root, dev)
+                    .map(|p| p.id.as_str())
+                    .collect()
             };
             assert_eq!(
                 reached(0, DevDependencies::Excluded),

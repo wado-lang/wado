@@ -9,8 +9,7 @@ use std::path::{Path, PathBuf};
 use crate::cache::{git_identity, package_directory, registry_cache_relative};
 use crate::{
     DependencySource, DevDependencies, GitPin, LockedPackage, Manifest, Package, ProviderError,
-    Version,
-    VersionSpecifier, registry_url,
+    Version, VersionSpecifier, registry_url,
 };
 
 /// A registry `[dependencies]` entry resolved to its exact lock-pinned version

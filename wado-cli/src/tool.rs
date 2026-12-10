@@ -117,7 +117,10 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<Vec<u8>, CliE
     .ok_or_else(|| {
         CliExit::error(format!(
             "'{key}' is not declared in [dependencies] or [dev-dependencies] of {}",
-            project.root.join(wado_manifest::MANIFEST_FILENAME).display()
+            project
+                .root
+                .join(wado_manifest::MANIFEST_FILENAME)
+                .display()
         ))
     })?
     .map_err(|reason| CliExit::error(format!("{key}: {reason}")))?;

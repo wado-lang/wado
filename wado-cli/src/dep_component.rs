@@ -466,9 +466,9 @@ pub fn inline_path(
 /// Checks that `manifest` does not declare `name`, whose source a clause
 /// writes inline.
 fn undeclared_in(name: &str, manifest: Option<&Manifest>) -> Result<(), String> {
-    if manifest.is_some_and(|m| {
-        m.dependencies.contains_key(name) || m.dev_dependencies.contains_key(name)
-    }) {
+    if manifest
+        .is_some_and(|m| m.dependencies.contains_key(name) || m.dev_dependencies.contains_key(name))
+    {
         return Err(format!(
             "dependency {name:?}: an inline `with` and a [dependencies] or \
              [dev-dependencies] entry are mutually exclusive"

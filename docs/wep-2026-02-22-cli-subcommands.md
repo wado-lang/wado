@@ -522,18 +522,29 @@ and `EntryPointKind::Lib` resolution are retained as the data model; the CLI
 flag and its build path return once a proper library/component-export world is
 designed.
 
-### `wado exec`
+### `wado tool`
 
-Run a dependency's command entry point.
+Run a dependency's command entry point, or a file of the package with its
+dev-dependencies imported.
 
 ```sh
-wado exec <dep-name>               # run dependency's command entry point
-wado exec <dep-name> [args...]     # pass arguments to the dependency
+wado tool <dep-key> [-- args...]       # a dependency's wasi:cli/command entry
+wado tool ./tools/x.wado [-- args...]  # a file, as `wado run` runs it
 ```
 
-`wado exec` looks up `<dep-name>` in `[dependencies]` and `[dev-dependencies]`, resolves the dependency (using `wado.lock` if present), and runs its `command` entry point. This enables tool packages (formatters, linters, generators) to be installed as dependencies and executed directly.
+A dependency key is looked up in `[dependencies]` and `[dev-dependencies]` and
+run at the version `wado.lock` pins, acquiring it first if the cache lacks it.
+A registry dependency runs as its own component. A source dependency runs its
+`[world]."wasi:cli/command"` entry, built as its package builds it, so it need
+not declare a `lib`. This lets tool packages (formatters, linters, generators)
+be declared as dependencies and run directly. The name is Go's (`go tool`): it
+says what is run, not that only development runs it.
 
-The lock file's `command` field for the dependency determines which source file to compile and run. If the dependency has no `command` entry point, `wado exec` reports an error. If the dependency is a dev-dependency and dev-dependencies have not been fetched, `wado exec` reports an error.
+An argument naming an existing file is that file; otherwise one holding a `:`
+is a key, since a dependency key always holds one.
+
+A file runs as `wado run` runs it, except that it imports the package's
+dev-dependencies, and its build is never written as the package's artifact.
 
 ## Roadmap
 

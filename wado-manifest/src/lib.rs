@@ -15,9 +15,9 @@ pub use lockfile::{
     PinKey,
 };
 pub use manifest::{
-    Dependency, DependencySource, DevDependencies, FormatSettings, GitPin, Manifest, ManifestError, ManifestWarning,
-    Package, TestSettings, Workspace, WorkspaceManifest, WorkspacePackage, WorldEntry,
-    check_git_directory, read_workspace_members, registry_url, resolve_member,
+    Dependency, DependencySource, DevDependencies, FormatSettings, GitPin, Manifest, ManifestError,
+    ManifestWarning, Package, TestSettings, Workspace, WorkspaceManifest, WorkspacePackage,
+    WorldEntry, check_git_directory, read_workspace_members, registry_url, resolve_member,
 };
 pub use metadata::{
     LICENSE_SECTION, MetadataSection, REPOSITORY_DIRECTORY_SECTION, license_ref_id,

@@ -113,7 +113,9 @@ fn a_run_refuses_a_dev_dependency_by_name() {
         .args(["run", "src/main.wado"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("lib:probe").and(predicate::str::contains(
-            "a dev-dependency, which only `wado test` and `wado tool` import",
-        )));
+        .stderr(
+            predicate::str::contains("lib:probe").and(predicate::str::contains(
+                "a dev-dependency, which only `wado test` and `wado tool` import",
+            )),
+        );
 }
