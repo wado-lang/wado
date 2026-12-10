@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796883675344,
+  "lastUpdate": 1796892066045,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90037,6 +90037,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/19dc66ee2a489c7d41b923667e670c1939d757ac"
         },
         "date": 1796883674462,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333528,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "955897303a0631dfb6888ec91ab922d8cc93afe3",
+          "message": "Merge pull request #2967 from wado-lang/feat/worker-serve-stream-close\n\nfeat(serve): workers under wado serve, a shared buffer read as a stream, and closing a responder",
+          "timestamp": "2026-12-10T17:26:34+09:00",
+          "tree_id": "31a357fb79fe1f1396891ea2dccfc9595db14f0e",
+          "url": "https://github.com/wado-lang/wado/commit/955897303a0631dfb6888ec91ab922d8cc93afe3"
+        },
+        "date": 1796892065411,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
