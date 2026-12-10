@@ -252,7 +252,7 @@ impl Scan<'_> {
     /// A value a local of this body takes: a reference there is held, and so is
     /// one a call keeps in the result the local takes.
     fn bind_local(&mut self, value: &TirExpr) {
-        let value = base_through(value, |step| step == Step::Cast);
+        let value = base_through(value, |step| step == Step::Reinterpret);
         if let Some(place) = borrowed(value) {
             let steps = self.steps(place);
             self.held.push(steps);

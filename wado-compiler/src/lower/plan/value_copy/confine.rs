@@ -475,6 +475,7 @@ fn taint_of(ctx: &Ctx, taint: &IndexMap<u32, Taint>, expr: &TirExpr) -> Taint {
         TirExprKind::Local { index, .. } => taint.get(index).cloned().unwrap_or_default(),
         TirExprKind::Unary { expr: inner, .. }
         | TirExprKind::Convert { expr: inner, .. }
+        | TirExprKind::Reinterpret { expr: inner }
         | TirExprKind::FieldAccess { expr: inner, .. }
         | TirExprKind::VariantPayload { expr: inner, .. }
         | TirExprKind::VariantTag { expr: inner }

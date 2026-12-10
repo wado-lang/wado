@@ -433,11 +433,7 @@ impl CallRewriteWalker<'_> {
                     is_gc_passthrough,
                 );
                 let param_type = adapter.params[param_idx].type_id;
-                let arg = if arg.type_id == param_type {
-                    arg
-                } else {
-                    cast(arg, param_type)
-                };
+                let arg = cast(&self.type_table.borrow(), arg, param_type);
                 CallArg::new(arg, false)
             })
             .collect()

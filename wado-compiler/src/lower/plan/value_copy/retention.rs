@@ -1579,7 +1579,8 @@ impl StoresWalker<'_> {
             | TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
             | TirExprKind::Index { expr: inner, .. }
-            | TirExprKind::Convert { expr: inner, .. } => {
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner } => {
                 self.placed(expr.type_id, self.carried(inner).all())
             }
             TirExprKind::StructLiteral { fields, .. } => Carried::held(

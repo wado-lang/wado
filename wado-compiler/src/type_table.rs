@@ -6101,6 +6101,17 @@ impl TypeTable {
         self.representation_head(a) == self.representation_head(b)
     }
 
+    /// Whether `source as target` keeps the representation: the two share a
+    /// base, or either is still generic, where the checker admits only a
+    /// newtype step (`cast_needs_no_judgment`). Such a cast of a place is that
+    /// place; any other makes a value.
+    #[must_use]
+    pub fn reinterprets(&self, source: TypeId, target: TypeId) -> bool {
+        self.share_common_base(source, target)
+            || self.representation_awaits_substitution(source)
+            || self.representation_awaits_substitution(target)
+    }
+
     /// Whether `id` is `List<u8>` or a newtype chain over it (`ByteList`): what
     /// a byte-string literal coerces to.
     pub fn is_byte_list_representation(&self, id: TypeId) -> bool {

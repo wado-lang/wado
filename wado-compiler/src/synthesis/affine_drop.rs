@@ -1641,6 +1641,7 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         // `&(h as Fields)` must still see `h` as referenced.
         TirExprKind::Unary { expr: inner, .. }
         | TirExprKind::Convert { expr: inner, .. }
+        | TirExprKind::Reinterpret { expr: inner }
         | TirExprKind::TupleSpread { expr: inner }
         | TirExprKind::TupleZip { expr: inner }
         | TirExprKind::TupleLen { expr: inner } => {

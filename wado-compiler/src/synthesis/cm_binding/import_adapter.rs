@@ -18,10 +18,10 @@ use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
     alloc_local, assign, binary, block, break_stmt, builtin_call, case_chain, cast, cm_raw_call,
-    deref_expr, expr_stmt, field_access, handle_in_memory, i32_const, if_stmt, internal_call,
-    is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt,
-    option_none, option_some, return_stmt, split_packed_ptr_len, struct_literal, synth_param,
-    synth_span, unreachable_call,
+    convert, deref_expr, expr_stmt, field_access, handle_in_memory, i32_const, if_stmt,
+    internal_call, is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free,
+    local_ref, loop_stmt, option_none, option_some, return_stmt, split_packed_ptr_len,
+    struct_literal, synth_param, synth_span, unreachable_call,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
@@ -252,15 +252,15 @@ fn lift_subtask(
     let handle_local = alloc_local(next_local, locals, TypeTable::I32);
     let upper = binary(
         TirBinaryOp::Shr,
-        cast(packed, TypeTable::U32),
-        cast(i32_const(4), TypeTable::U32),
+        convert(packed, TypeTable::U32),
+        convert(i32_const(4), TypeTable::U32),
         TypeTable::U32,
     );
     stmts.push(let_stmt(
         "$subtask_handle",
         handle_local,
         TypeTable::I32,
-        cast(upper, TypeTable::I32),
+        convert(upper, TypeTable::I32),
     ));
     let handle = || local_ref(handle_local, "$subtask_handle", TypeTable::I32);
     let result_local = alloc_local(next_local, locals, option_type);
@@ -269,7 +269,7 @@ fn lift_subtask(
         (
             option_none(option_type, tt.compiler_items()),
             option_some(
-                cast(handle(), subtask_type),
+                cast(&tt, handle(), subtask_type),
                 option_type,
                 tt.compiler_items(),
             ),

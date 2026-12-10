@@ -2822,7 +2822,7 @@ fn generate_enum_discriminant_fn(
     let method_info = trait_method_info(&target.receiver, enum_trait_name, &env.value_method);
     let qualified_name = method_info.to_mangled_name();
 
-    let as_i32 = common::cast(
+    let as_i32 = common::convert(
         deref_local(0, "self", ref_enum_type, enum_type, span),
         TypeTable::I32,
     );
@@ -3168,7 +3168,7 @@ fn generate_flags_members_fn(
                 TypeTable::U32,
                 span,
             );
-            let value = common::cast(bit_u32, target.flags_type);
+            let value = common::convert(bit_u32, target.flags_type);
             vec![
                 reflect_meta_int_field("bit", i64::from(member.bitmask), TypeTable::U64, 0, span),
                 TirStructField {
@@ -3212,11 +3212,11 @@ fn generate_flags_bits_fn(
     let method_info = trait_method_info(&target.receiver, flags_trait_name, &env.value_method);
     let qualified_name = method_info.to_mangled_name();
 
-    let as_u32 = common::cast(
+    let as_u32 = common::convert(
         deref_local(0, "self", ref_flags_type, target.flags_type, span),
         TypeTable::U32,
     );
-    let as_u64 = common::cast(as_u32, TypeTable::U64);
+    let as_u64 = common::convert(as_u32, TypeTable::U64);
     let body = TirBlock::new(vec![return_stmt(as_u64, span)], span);
 
     make_synthetic_method(
@@ -3286,8 +3286,8 @@ fn generate_flags_from_bits_fn(
         span,
     );
 
-    let as_u32 = common::cast(local_expr(0, "raw", TypeTable::U64, span), TypeTable::U32);
-    let as_flags = common::cast(as_u32, target.flags_type);
+    let as_u32 = common::convert(local_expr(0, "raw", TypeTable::U64, span), TypeTable::U32);
+    let as_flags = common::convert(as_u32, target.flags_type);
     let some = option_some(
         as_flags,
         option_flags_type,
@@ -4579,7 +4579,7 @@ fn generate_opaque_inspect_fn(
         )
     } else {
         let handle_stmt = inspect_call(
-            common::cast(deref_self, TypeTable::I32),
+            common::convert(deref_self, TypeTable::I32),
             TypeTable::I32,
             fmt(),
             trait_env,

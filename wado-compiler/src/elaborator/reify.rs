@@ -99,7 +99,7 @@ use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
     field_access, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
-    not_expr, ord_bool_from_cmp, ref_expr, rt_call,
+    not_expr, ord_bool_from_cmp, ref_expr, reinterpret, rt_call,
 };
 use crate::tir::{
     EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
@@ -433,7 +433,7 @@ fn build_literal_from_call(array: TirExpr, call: &LiteralFromCall, span: Span) -
 /// one.
 fn cast_to_newtype(built: TirExpr, newtype_cast_to: Option<tir::TypeId>, span: Span) -> TirExpr {
     match newtype_cast_to {
-        Some(target_type) => bare_cast(built, target_type, span),
+        Some(target_type) => reinterpret(built, target_type, span),
         None => built,
     }
 }
@@ -2975,9 +2975,9 @@ impl<'a> Reify<'a> {
                             );
                         }
                         TirExprKind::Convert {
-                            expr: cast_inner,
-                            target_type,
-                        } => {
+                            expr: cast_inner, ..
+                        }
+                        | TirExprKind::Reinterpret { expr: cast_inner } => {
                             if let TirExprKind::IntLiteral { value, repr } = &cast_inner.kind {
                                 let neg_literal = TirExpr::new(
                                     TirExprKind::IntLiteral {
@@ -2989,7 +2989,12 @@ impl<'a> Reify<'a> {
                                     cast_inner.type_id,
                                     span,
                                 );
-                                return bare_cast(neg_literal, *target_type, span);
+                                return bare_cast(
+                                    &self.tysys.type_table.borrow(),
+                                    neg_literal,
+                                    inner.type_id,
+                                    span,
+                                );
                             }
                         }
                         _ => {}
@@ -6272,7 +6277,12 @@ impl<'a> Reify<'a> {
         // one; otherwise the two convert with no impl, and `e` is cast.
         let converted_err = match self.ann_from_call_facts(qm_id) {
             Some(facts) => self.reify_from_call(outer_err_type, e_expr, span, facts),
-            None => bare_cast(e_expr, outer_err_type, span),
+            None => bare_cast(
+                &self.tysys.type_table.borrow(),
+                e_expr,
+                outer_err_type,
+                span,
+            ),
         };
         let err_variant = TirExpr::new(
             TirExprKind::VariantConstruct {
@@ -7756,7 +7766,7 @@ impl<'a> Reify<'a> {
         };
         let arg = self.reify_expr(&args[0], ctx, None);
         Some(if cast {
-            bare_cast(arg, recorded_type, span)
+            bare_cast(&self.tysys.type_table.borrow(), arg, recorded_type, span)
         } else {
             arg
         })
@@ -10629,7 +10639,12 @@ impl<'a> Reify<'a> {
             let rebuilt = if rebuilt.type_id == place.type_id {
                 rebuilt
             } else {
-                bare_cast(rebuilt, place.type_id, span)
+                bare_cast(
+                    &self.tysys.type_table.borrow(),
+                    rebuilt,
+                    place.type_id,
+                    span,
+                )
             };
             return assign(place, rebuilt);
         }

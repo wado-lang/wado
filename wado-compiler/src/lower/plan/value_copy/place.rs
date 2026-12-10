@@ -344,6 +344,7 @@ impl<'a> Resolver<'a> {
                 self.part(self.project(inner, Selector::Index), expr.type_id)
             }
             TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
                 expr: inner,
@@ -709,7 +710,7 @@ pub fn field_chain(expr: &TirExpr) -> Vec<u32> {
         };
         let whole = walk(base, chain);
         match (step, &expr.kind) {
-            (Step::Cast, _) => whole,
+            (Step::Reinterpret, _) => whole,
             (Step::Field, TirExprKind::FieldAccess { field_index, .. }) => {
                 if whole {
                     chain.push(*field_index);

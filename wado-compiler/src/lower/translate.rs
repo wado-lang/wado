@@ -23,7 +23,7 @@ use crate::lower::plan::value_copy::place::{self, PlaceRef};
 use crate::lower::plan::value_copy::points_to::PointsTo;
 use crate::lower::plan::{LowerPlan, closure, value_copy};
 use crate::name::{MethodName, minted_name};
-use crate::synthesis::common::builtin_call;
+use crate::synthesis::common::{builtin_call, reinterpret};
 use cranelift_entity::EntityRef;
 
 use crate::compiler_item::{CompilerItem, SeqField};
@@ -1061,14 +1061,7 @@ impl FunctionTranslator<'_, '_> {
                 if mints_mut {
                     // A cast names its operand's storage, and outlives the
                     // inlining of the call that produced the `&`.
-                    let cast = TirExpr::new(
-                        TirExprKind::Convert {
-                            expr: reference.clone(),
-                            target_type: ref_type,
-                        },
-                        ref_type,
-                        span,
-                    );
+                    let cast = reinterpret((**reference).clone(), ref_type, span);
                     Some(self.convert_expr(&cast))
                 } else {
                     Some(self.convert_expr(reference))
@@ -2092,7 +2085,10 @@ impl FunctionTranslator<'_, '_> {
         // Only a compound: a bare literal took the caller's path above.
         if !matches!(
             expr.kind,
-            TirExprKind::Binary { .. } | TirExprKind::Unary { .. } | TirExprKind::Convert { .. }
+            TirExprKind::Binary { .. }
+                | TirExprKind::Unary { .. }
+                | TirExprKind::Convert { .. }
+                | TirExprKind::Reinterpret { .. }
         ) || !self.is_constant_arith(expr)
         {
             return None;
@@ -2128,7 +2124,9 @@ impl FunctionTranslator<'_, '_> {
                 matches!(op, TirUnaryOp::Neg | TirUnaryOp::Not | TirUnaryOp::BitNot)
                     && self.is_constant_arith(expr)
             }
-            TirExprKind::Convert { expr, .. } => self.is_constant_arith(expr),
+            TirExprKind::Convert { expr, .. } | TirExprKind::Reinterpret { expr } => {
+                self.is_constant_arith(expr)
+            }
             _ => false,
         }
     }
@@ -2166,6 +2164,10 @@ impl FunctionTranslator<'_, '_> {
             } => {
                 let operand = self.constant_arith_in(inner, pool, type_table)?;
                 pool.cast_folded(operand, *target_type, type_table)
+            }
+            TirExprKind::Reinterpret { expr: inner } => {
+                let operand = self.constant_arith_in(inner, pool, type_table)?;
+                pool.cast_folded(operand, expr.type_id, type_table)
             }
             _ => return None,
         };
@@ -2516,6 +2518,10 @@ impl FunctionTranslator<'_, '_> {
             TirExprKind::Convert { expr, target_type } => ExprKind::Cast {
                 expr: self.convert_operand(expr),
                 target_type: *target_type,
+            },
+            TirExprKind::Reinterpret { expr } => ExprKind::Cast {
+                expr: self.convert_operand(expr),
+                target_type: result_type,
             },
             TirExprKind::Call {
                 func,

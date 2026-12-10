@@ -383,6 +383,7 @@ pub trait TirMutVisitor {
                 self.visit_type_id(target_type);
                 self.visit_expr(inner);
             }
+            TirExprKind::Reinterpret { expr: inner } => self.visit_expr(inner),
             TirExprKind::TypePackExpansion {
                 call_expr,
                 pack_type_id,
@@ -705,6 +706,7 @@ pub trait TirRefVisitor {
             }
             TirExprKind::Unary { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Move { expr: inner }
             | TirExprKind::ListViewOf { value: inner, .. }
             | TirExprKind::Widen { value: inner }
@@ -952,6 +954,7 @@ pub fn opt_walk_expr(visitor: &mut impl TirOptVisitor, expr: &mut TirExpr) -> bo
             call_expr: inner, ..
         }
         | TirExprKind::Convert { expr: inner, .. }
+        | TirExprKind::Reinterpret { expr: inner }
         | TirExprKind::Move { expr: inner }
         | TirExprKind::ListViewOf { value: inner, .. }
         | TirExprKind::Widen { value: inner }
@@ -1145,6 +1148,7 @@ pub fn expr_has_break_to(label: &str, expr: &TirExpr) -> bool {
         }
         TirExprKind::Unary { expr, .. }
         | TirExprKind::Convert { expr, .. }
+        | TirExprKind::Reinterpret { expr }
         | TirExprKind::Move { expr }
         | TirExprKind::ListViewOf { value: expr, .. }
         | TirExprKind::Widen { value: expr }

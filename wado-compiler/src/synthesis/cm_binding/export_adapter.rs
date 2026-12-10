@@ -29,9 +29,10 @@ use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
     alloc_local, assign, binary, block, break_stmt, builtin_call, case_arm, case_chain, cast,
-    cm_canonical_call, expr_stmt, i32_const, if_stmt, internal_call, let_mut_stmt, let_stmt,
-    linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none, option_some,
-    param_local, return_stmt, split_packed_ptr_len, struct_literal, synth_param, synth_span,
+    cm_canonical_call, convert, expr_stmt, i32_const, if_stmt, internal_call, let_mut_stmt,
+    let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none,
+    option_some, param_local, reinterpret, return_stmt, split_packed_ptr_len, struct_literal,
+    synth_param, synth_span,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
@@ -117,7 +118,7 @@ fn lower_to_flat_inner(
             let cast_value = if flat_type_id == type_id {
                 value
             } else {
-                cast(value, flat_type_id)
+                cast(&ctx.type_table.borrow(), value, flat_type_id)
             };
             let local = alloc_local(next_local, locals, flat_type_id);
             stmts.push(let_stmt("$flat", local, flat_type_id, cast_value));
@@ -136,7 +137,7 @@ fn lower_to_flat_inner(
                 "$flat",
                 local,
                 TypeTable::I32,
-                cast(value, TypeTable::I32),
+                cast(&ctx.type_table.borrow(), value, TypeTable::I32),
             ));
             vec![FlatLocal {
                 index: local,
@@ -334,17 +335,13 @@ fn lower_to_flat_inner(
             stmts.push(let_stmt("$opt_val", opt_local, type_id, value));
 
             // Discriminant: VariantTest(Some) → 1 = Some, 0 = None
-            let disc_expr = TirExpr::new(
-                TirExprKind::Convert {
-                    expr: Box::new(variant_test(
-                        local_ref(opt_local, "$opt_val", type_id),
-                        names.some_index,
-                        &names.some_name,
-                    )),
-                    target_type: TypeTable::I32,
-                },
+            let disc_expr = convert(
+                variant_test(
+                    local_ref(opt_local, "$opt_val", type_id),
+                    names.some_index,
+                    &names.some_name,
+                ),
                 TypeTable::I32,
-                synth_span(),
             );
             let disc_local = alloc_local(next_local, locals, TypeTable::I32);
             stmts.push(let_stmt("$opt_disc", disc_local, TypeTable::I32, disc_expr));
@@ -469,7 +466,7 @@ fn lower_to_flat_inner(
             };
 
             // disc: variant_test(Err) → 1 when Err, 0 when Ok.
-            let disc_expr = cast(
+            let disc_expr = convert(
                 variant_test(
                     local_ref(res_local, "$res_val", type_id),
                     err_index,
@@ -645,7 +642,7 @@ fn lower_to_flat_inner(
             let base = *base_type;
             let base_resolved = ctx.type_table.borrow().get(base).clone();
             lower_to_flat_inner(
-                cast(value, base),
+                reinterpret(value, base, synth_span()),
                 base,
                 &base_resolved,
                 next_local,
@@ -825,7 +822,10 @@ pub(super) fn synthesize_lift_from_flat_params(
                         "{EXTERN_HANDLE_AT_EXPORT}"
                     );
                     let handle = flat(cm_val_type_to_type_id(flat_types[0]));
-                    (cast(handle.0, target_type_id), handle.1)
+                    (
+                        cast(&type_table_cell.borrow(), handle.0, target_type_id),
+                        handle.1,
+                    )
                 }
                 other @ (ResolvedType::Never
                 | ResolvedType::Newtype { .. }
@@ -962,6 +962,7 @@ pub(super) fn synthesize_lift_from_flat_params(
             // A stream, a future or a generic resource: an i32 handle.
             _ => (
                 cast(
+                    &type_table_cell.borrow(),
                     local_ref(flat_param_locals[0], "$p", TypeTable::I32),
                     target_type_id,
                 ),

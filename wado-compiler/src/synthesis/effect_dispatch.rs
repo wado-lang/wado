@@ -1370,6 +1370,7 @@ fn walk_dispatch_children(expr: &mut TirExpr, env: &DispatchEnv, ctx: &mut Lower
         TirExprKind::Unary { expr, .. }
         | TirExprKind::Widen { value: expr }
         | TirExprKind::Convert { expr, .. }
+        | TirExprKind::Reinterpret { expr }
         | TirExprKind::Move { expr }
         | TirExprKind::FieldAccess { expr, .. }
         | TirExprKind::TupleSpread { expr }
@@ -2098,6 +2099,7 @@ impl<'a, 'b> ExitRedirector<'a, 'b> {
             TirExprKind::Unary { expr: inner, .. }
             | TirExprKind::Widen { value: inner }
             | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Move { expr: inner }
             | TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::TupleSpread { expr: inner }
@@ -2886,6 +2888,7 @@ fn rewrite_call_children(expr: &mut TirExpr, ctx: &RewriteCtx<'_>) {
         TirExprKind::Unary { expr, .. }
         | TirExprKind::Widen { value: expr }
         | TirExprKind::Convert { expr, .. }
+        | TirExprKind::Reinterpret { expr }
         | TirExprKind::Move { expr }
         | TirExprKind::FieldAccess { expr, .. }
         | TirExprKind::TupleSpread { expr }

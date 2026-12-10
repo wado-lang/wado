@@ -875,7 +875,8 @@ impl<'p, 'a> Body<'p, 'a> {
             } => Some(self.referent(inner)),
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Convert { expr: inner, .. } => self.projected(inner),
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner } => self.projected(inner),
             TirExprKind::Index { expr: inner, index } => {
                 let place = self.projected(inner)?;
                 self.eval(index);
@@ -1177,7 +1178,8 @@ impl<'p, 'a> Body<'p, 'a> {
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
             | TirExprKind::Index { expr: inner, .. }
-            | TirExprKind::Convert { expr: inner, .. } => {
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner } => {
                 if tt.is_reference(inner.type_id) {
                     value_of(self, inner)
                 } else {
@@ -1425,7 +1427,7 @@ impl<'p, 'a> Body<'p, 'a> {
             }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. } => self.part_of(inner),
-            TirExprKind::Convert { expr: inner, .. } => {
+            TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
                 let v = self.eval(inner);
                 if tt.is_reference(inner.type_id) && !tt.is_reference(expr.type_id) {
                     self.deref(v)

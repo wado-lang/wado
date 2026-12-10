@@ -2137,6 +2137,7 @@ impl<'a> PatternLowerer<'a> {
             }
             TirExprKind::Unary { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::TupleSpread { expr: inner }
             | TirExprKind::TupleZip { expr: inner }

@@ -14,7 +14,7 @@ use crate::lower::cast::widen_half;
 use crate::name::{range_local_name, widened_half_local_name};
 use crate::primitive::PrimitiveType;
 use crate::resolve::Resolutions;
-use crate::synthesis::common::{bare_cast, builtin_call};
+use crate::synthesis::common::{builtin_call, reinterpret};
 use crate::tir::{
     FloatBound, FloatBoundKind, InstancePattern, LetStorage, PatternLiteral, RangeBound,
     ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLiteralPattern, TirPattern,
@@ -427,13 +427,13 @@ fn float_range_narrow(
                 (value, TypeTable::F32, "f32", Some(widen))
             }
             (Some(PrimitiveType::F32), None) => (
-                bare_cast(scrutinee, TypeTable::F32, span),
+                reinterpret(scrutinee, TypeTable::F32, span),
                 TypeTable::F32,
                 "f32",
                 None,
             ),
             (Some(PrimitiveType::F64), None) => (
-                bare_cast(scrutinee, TypeTable::F64, span),
+                reinterpret(scrutinee, TypeTable::F64, span),
                 TypeTable::F64,
                 "f64",
                 None,

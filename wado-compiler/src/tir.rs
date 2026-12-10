@@ -630,9 +630,8 @@ pub fn wrapped_reference(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
         };
         let span = expr.span;
         expr = TirExpr::new(
-            TirExprKind::Convert {
+            TirExprKind::Reinterpret {
                 expr: Box::new(expr),
-                target_type: base_type,
             },
             base_type,
             span,
@@ -649,9 +648,8 @@ pub fn cell_as_mut_ref(expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
     };
     let span = expr.span;
     TirExpr::new(
-        TirExprKind::Convert {
+        TirExprKind::Reinterpret {
             expr: Box::new(expr),
-            target_type: reference,
         },
         reference,
         span,
@@ -1396,9 +1394,17 @@ pub enum TirExprKind {
         target: Box<TirExpr>,
         value: Box<TirExpr>,
     },
+    /// `expr` converted to `target_type`: a value of its own, made from the
+    /// operand's.
     Convert {
         expr: Box<TirExpr>,
         target_type: TypeId,
+    },
+    /// `expr` read as the node's type, which shares its representation
+    /// ([`TypeTable::reinterprets`]). A reinterpretation of a place is that
+    /// place.
+    Reinterpret {
+        expr: Box<TirExpr>,
     },
     /// The affine value of the place `expr` names, moved out of it: the place
     /// is empty afterwards (WEP: Affine Types). [`crate::tir_ownership`] marks
@@ -2770,7 +2776,9 @@ pub fn is_constant_initializer(expr: &TirExpr, type_table: &TypeTable) -> bool {
         | TirExprKind::CharLiteral(_)
         | TirExprKind::Unit
         | TirExprKind::Null => true,
-        TirExprKind::Convert { expr: inner, .. } => is_constant_initializer(inner, type_table),
+        TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
+            is_constant_initializer(inner, type_table)
+        }
         TirExprKind::Unary { op, expr: inner } => {
             matches!(op, TirUnaryOp::Neg) && is_constant_initializer(inner, type_table)
         }

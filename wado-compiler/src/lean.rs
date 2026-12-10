@@ -2007,7 +2007,9 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 expr,
             } => self.place(expr),
             // A newtype is erased by now, so this cast changes no type.
-            TirExprKind::Convert { expr, .. } => self.lent_place(expr),
+            TirExprKind::Convert { expr, .. } | TirExprKind::Reinterpret { expr } => {
+                self.lent_place(expr)
+            }
             _ if matches!(self.tr.tt.get(arg.type_id), ResolvedType::MutRef(_)) => self.place(arg),
             _ => None,
         }
@@ -2268,6 +2270,7 @@ impl<'t, 'a> FunctionWriter<'t, 'a> {
                 expr: inner,
                 target_type,
             } => self.cast(inner, *target_type)?,
+            TirExprKind::Reinterpret { expr: inner } => self.cast(inner, expr.type_id)?,
             TirExprKind::FieldAccess {
                 expr: inner,
                 field_name,
@@ -3243,7 +3246,7 @@ fn place_path(expr: &TirExpr) -> Option<Path> {
             path.1.push(field_name.clone());
             Some(path)
         }
-        (Step::Cast | Step::Ref | Step::MutRef | Step::Deref, _) => place_path(base),
+        (Step::Reinterpret | Step::Ref | Step::MutRef | Step::Deref, _) => place_path(base),
         _ => None,
     }
 }

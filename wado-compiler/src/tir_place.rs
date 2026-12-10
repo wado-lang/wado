@@ -11,7 +11,7 @@ pub enum Step {
     Field,
     Payload,
     Index,
-    Cast,
+    Reinterpret,
     Ref,
     MutRef,
     Deref,
@@ -33,7 +33,7 @@ macro_rules! step_of {
             TirExprKind::FieldAccess { expr: base, .. } => Some((Step::Field, base)),
             TirExprKind::VariantPayload { expr: base, .. } => Some((Step::Payload, base)),
             TirExprKind::Index { expr: base, .. } => Some((Step::Index, base)),
-            TirExprKind::Convert { expr: base, .. } => Some((Step::Cast, base)),
+            TirExprKind::Reinterpret { expr: base } => Some((Step::Reinterpret, base)),
             TirExprKind::Unary { op, expr: base } => unary_step(*op).map(|step| (step, base)),
             TirExprKind::IntLiteral { .. }
             | TirExprKind::FloatLiteral { .. }
@@ -48,6 +48,7 @@ macro_rules! step_of {
             | TirExprKind::GlobalVarGet { .. }
             | TirExprKind::GlobalVarSet { .. }
             | TirExprKind::Binary { .. }
+            | TirExprKind::Convert { .. }
             | TirExprKind::Assign { .. }
             | TirExprKind::Move { .. }
             | TirExprKind::Call { .. }
@@ -182,7 +183,7 @@ pub fn field_root(expr: &TirExpr) -> &TirExpr {
 /// may make a value (`n as i64`), so the place starts at it; [`root`] reads
 /// past one, as a projection taken through it reaches the operand's object.
 pub fn spelled_base_mut(place: &mut TirExpr) -> &mut TirExpr {
-    base_through_mut(place, |step| step != Step::Cast)
+    base_through_mut(place, |step| step != Step::Reinterpret)
 }
 
 /// [`base_through`] over a mutable expression.

@@ -5265,6 +5265,11 @@ impl<'a> TirUnparser<'a> {
                 self.output.push_str(" as ");
                 self.output.push_str(&self.type_spelling(*target_type));
             }
+            TirExprKind::Reinterpret { expr: inner } => {
+                self.unparse_expr(inner);
+                self.output.push_str(" as ");
+                self.output.push_str(&self.type_spelling(expr.type_id));
+            }
             // A move is how the source reads the place, so it has no spelling.
             TirExprKind::Move { expr: inner } => self.unparse_expr(inner),
             // The conversion is implicit, so the source spells only the value.

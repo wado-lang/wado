@@ -30,9 +30,9 @@ use crate::type_table::TypeTable;
 use crate::canonical::{CanonicalIntrinsic, CmDecl, CmStreamPayload};
 use crate::synthesis::common::{
     affine_handle, alloc_named_local, assign, binary, block, break_stmt, builtin_call, cast,
-    cm_canonical_call, entry_call, expr_stmt, i32_const, i64_const, if_stmt, internal_call,
-    is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt,
-    option_none, option_some, return_stmt, struct_literal, synth_span,
+    cm_canonical_call, convert, entry_call, expr_stmt, i32_const, i64_const, if_stmt,
+    internal_call, is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free,
+    local_ref, loop_stmt, option_none, option_some, return_stmt, struct_literal, synth_span,
 };
 
 use super::synthesize_lift;
@@ -1825,6 +1825,7 @@ impl CmMethodRewriter<'_> {
             }
             // A `core:rt` binding returns a resource as its bare handle.
             BindingTarget::Internal(item) if is_affine_resource(self.tt, expr.type_id) => cast(
+                self.tt,
                 internal_call(item.attr_name(), taken_args, TypeTable::I32),
                 expr.type_id,
             ),
@@ -1873,7 +1874,7 @@ impl CmMethodRewriter<'_> {
             } else {
                 binary(TirBinaryOp::Shr, packed, i64_const(shift), TypeTable::I64)
             };
-            cast(cast(bits, TypeTable::I32), end)
+            cast(self.tt, convert(bits, TypeTable::I32), end)
         };
         let ends = TirExpr::new(
             TirExprKind::TupleLiteral {

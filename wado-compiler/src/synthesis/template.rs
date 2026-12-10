@@ -22,7 +22,7 @@ use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, FqTypeName, LocalMethodName, MarkerBridge, RefKind};
 use crate::synthesis::common::{
     field_access, int_literal, locals_from_params, make_synthetic_free_function, mut_ref_expr,
-    ref_expr,
+    ref_expr, reinterpret,
 };
 use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
@@ -449,16 +449,7 @@ fn trait_fmt_call(
     let (val, type_id) = if target == type_id {
         (val, type_id)
     } else {
-        // A cast to the base is a no-op on the transparent GC representation.
-        let cast = TirExpr::new(
-            TirExprKind::Convert {
-                expr: Box::new(val),
-                target_type: target,
-            },
-            target,
-            span,
-        );
-        (cast, target)
+        (reinterpret(val, target, span), target)
     };
 
     let MethodCallInfo {

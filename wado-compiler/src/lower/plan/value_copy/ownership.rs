@@ -262,6 +262,7 @@ fn is_receiver_projection(
         | TirExprKind::FieldAccess { expr: inner, .. }
         | TirExprKind::VariantPayload { expr: inner, .. }
         | TirExprKind::Convert { expr: inner, .. }
+        | TirExprKind::Reinterpret { expr: inner }
         | TirExprKind::Index { expr: inner, .. } => recurse(inner),
         // A builtin hands out a parameter its result is part of, which need
         // not be the first: `struct_field_get(v, i)` reads `v`. It aliases
@@ -577,6 +578,7 @@ impl Projector<'_> {
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Index { expr: inner, .. } => self.projected(inner, visiting),
             TirExprKind::Call { func, args, .. } => {
                 let handed_back = self.oracle.projected_args(func, args)?.collect();

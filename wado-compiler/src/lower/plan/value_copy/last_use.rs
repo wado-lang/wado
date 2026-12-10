@@ -1838,6 +1838,7 @@ impl<'a> Analyzer<'a> {
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,
@@ -1898,6 +1899,7 @@ impl<'a> Analyzer<'a> {
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Unary { expr: inner, .. } => self.ref_read(inner, live, record),
             TirExprKind::Index { expr: inner, index } => {
                 self.walk_expr(index, live, record);
@@ -3675,7 +3677,9 @@ impl<'a> Analyzer<'a> {
             }
             // A newtype cast hands over the storage it wraps, so a local under
             // one is taken as the bare local would be.
-            TirExprKind::Convert { .. } if local_read(expr).is_some() => {
+            TirExprKind::Convert { .. } | TirExprKind::Reinterpret { .. }
+                if local_read(expr).is_some() =>
+            {
                 self.walk_expr(strip_casts(expr), live, record);
             }
             // A projection hands on a piece of its root, so the root is read but
@@ -3683,6 +3687,7 @@ impl<'a> Analyzer<'a> {
             TirExprKind::FieldAccess { .. } => self.walk_place_base(expr, live, record),
             TirExprKind::VariantPayload { expr: inner, .. }
             | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,
@@ -3942,7 +3947,9 @@ fn as_materialize(expr: &TirExpr) -> Option<(u32, Option<u32>)> {
 /// Peel representation-preserving casts off a materialization: a newtype hands
 /// over the storage it wraps (WEP 2026-01-29), as freshness already reads it.
 pub fn strip_casts(mut expr: &TirExpr) -> &TirExpr {
-    while let TirExprKind::Convert { expr: inner, .. } = &expr.kind {
+    while let TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } =
+        &expr.kind
+    {
         expr = inner;
     }
     expr
