@@ -273,7 +273,7 @@ impl ExpertsOnHost {
         for let call of pending {
             let answer = call.wait().unwrap();
             let shared = &answer.buffers[0];
-            let part = LinearArray::<u8>::of_bytes(&shared.read(0, shared.len()), 0, shared.len() as i32);
+            let part = shared.read_linear(0, shared.len() as i32);
             let [first, count] = rows_of(shape.rows, self.workers.len(), w);
             let [start, share] = [first / per_value, count / per_value];
             for let i of 0..<rows {
@@ -427,7 +427,7 @@ fn answered(request: Message) -> Message with SharedBytes {
         },
         Work(w) => {
             let rows = &request.buffers[0];
-            let out = LinearArray::from_slice(&HELD.computed(&w, &rows.read(0, rows.len()))).cast::<u8>();
+            let out = LinearArray::from_slice(&HELD.computed(&w, &rows.read_linear(0, rows.len() as i32))).cast::<u8>();
             Message {
                 bytes: [],
                 buffers: [SharedBytes::new(&out)],
@@ -436,18 +436,17 @@ fn answered(request: Message) -> Message with SharedBytes {
     };
 }
 
-/// The most bytes a worker reads out of a buffer at once. A read answers a
-/// `ByteList`, garbage once copied, so reading a share whole left a copy of it
-/// on each worker's heap.
+/// The most bytes a worker reads out of a buffer at once, so that what a read
+/// passes through takes a share's size of memory once, not twice.
 global READ_AT_ONCE: i64 = 1 << 20;
 
 /// `buffer`'s bytes, read [`READ_AT_ONCE`] at a time.
-fn copied(buffer: &SharedBytes) -> LinearArray64<u8> with SharedBytes {
+fn copied(buffer: &SharedBytes) -> LinearArray64<u8> with (SharedBytes, Stream) {
     let len = buffer.len() as i64;
     let mut stored = LinearArray64::<u8>::filled(len, 0);
     for let mut from: i64 = 0; from < len; from += READ_AT_ONCE {
         let n = i64::min(READ_AT_ONCE, len - from) as i32;
-        stored.copy_from(from, &LinearArray::<u8>::of_bytes(&buffer.read(from as u64, n as u64), 0, n), 0, n);
+        stored.copy_from(from, &buffer.read_linear(from as u64, n), 0, n);
     }
     return stored;
 }
@@ -455,7 +454,7 @@ fn copied(buffer: &SharedBytes) -> LinearArray64<u8> with SharedBytes {
 impl ExpertsOnHost {
     /// What `work` asks of the rows held for `rows`, the bytes of a
     /// `QuantizedRow` for each pick, one stretch of values for each row.
-    fn computed(&self, work: &Work, rows: &ByteList) -> List<f32> {
+    fn computed(&self, work: &Work, rows: &LinearArray<u8>) -> List<f32> {
         let p = self.projection(&work.at, work.shape, work.layer);
         let each = row_bytes(work.width);
         let mut out: List<f32> = [];
@@ -493,11 +492,11 @@ impl QuantizedRow {
     }
 
     /// The row of `width` values `bytes` holds from `from`, as `of` lays one.
-    fn read(bytes: &ByteList, from: i32, width: i32) -> QuantizedRow {
-        return QuantizedRow {
-            bytes: LinearArray::<u8>::of_bytes(bytes, from, row_bytes(width)),
-            blocks: width / BLOCK,
-        };
+    fn read(bytes: &LinearArray<u8>, from: i32, width: i32) -> QuantizedRow {
+        let size = row_bytes(width);
+        let mut row = LinearArray::<u8>::filled(size, 0);
+        row.copy_from(0, bytes, from, size);
+        return QuantizedRow { bytes: row, blocks: width / BLOCK };
     }
 
     /// The 16 bytes of the values from `at`.

@@ -213,8 +213,9 @@ bit, whatever the worker count.
 
 A request carries its rows, and an answer its values, as f32 in a
 `SharedBytes`: encoded as CBOR, a round of 6 workers took ten times as long. A
-worker reads its share of a weight 1 MiB at a time: a whole share read at once
-left a garbage copy of it on each worker's heap.
+buffer is read straight into linear memory, never through the GC heap. A worker
+reads its share of a weight 1 MiB at a time, so the read adds 1 MiB to what it
+holds rather than a second share.
 
 | One expert of gpt-oss-20b, on the machine above | Time, the host alone's as 1 |
 | ----------------------------------------------- | --------------------------- |
