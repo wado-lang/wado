@@ -20,10 +20,10 @@ MICROGPT_NODE_SEMI_SPACE=128
 # One file per run: `all` sets it once, so the tasks it runs append to the same
 # file. `tools/pick.wado`, `tools/ab.wado` and `tools/update_readme.wado` read it.
 if [ -z "${BENCH_OUT:-}" ]; then
-    mkdir -p results
     BENCH_OUT="results/$(date +%Y%m%d-%H%M%S).jsonl"
     echo "# results: $BENCH_OUT" >&2
 fi
+mkdir -p "$(dirname "$BENCH_OUT")"
 export BENCH_OUT
 
 # Passes a program's output through, and appends each record it prints to
