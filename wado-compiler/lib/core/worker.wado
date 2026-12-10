@@ -83,15 +83,11 @@ fn declared_entry_index<F>(entry: F) -> u32 {
 }
 
 /// Where `entry` is among the functions the program takes as a worker's entry.
-/// The compiler writes the body where the program takes one; this body is what
-/// a program taking none answers.
+/// The compiler writes the body of each instance.
 #[coverage(off)]
 #[compiler_item("worker_entry_index")]
 fn entry_index<F>(entry: F) -> Option<u32> {
-    // A program that starts a worker keeps `respond`, which nothing it writes
-    // calls.
-    let _ = respond;
-    return null;
+    unreachable();
 }
 
 /// What the entry at `index` answers `request` with. The compiler writes the
