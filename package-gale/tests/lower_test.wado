@@ -4294,7 +4294,9 @@ r : A B ;
 A : 'a' ;
 B : 'b' ;
 ", "(r (B) @string)");
-    assert out.contains("overrides_by_kind: [\n        [],  // TokenKind::_0\n        [],  // TokenKind::A\n        [  // TokenKind::B\n");
+    assert out.contains(
+        "overrides_by_kind: [\n        [],  // TokenKind::_0\n        [],  // TokenKind::A\n        [  // TokenKind::B\n",
+    );
 }
 
 test "an unknown literal in a query warns, naming it as a literal" {
@@ -4446,7 +4448,12 @@ test "predict stops a summary at the token its invocation cannot take" {
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 0);
     let tk = TokenKinds::build(&g);
-    let [a, z, x, eof] = [named_kind(&tk, "A"), named_kind(&tk, "Z"), named_kind(&tk, "X"), named_kind(&tk, "Eof")];
+    let [a, z, x, eof] = [
+        named_kind(&tk, "A"),
+        named_kind(&tk, "Z"),
+        named_kind(&tk, "X"),
+        named_kind(&tk, "Eof"),
+    ];
     let short = adaptive_predict(&sim, d, &kinds_then([a, z, x], x, 0), 0, eof);
     assert adaptive_predict(&sim, d, &kinds_then([a, z, x], x, 100000), 0, eof) == short;
 }

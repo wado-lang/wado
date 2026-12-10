@@ -8508,6 +8508,7 @@ D : 'd' ;
 }
 
 // D is 4, so EOF steps past the 5 `type(5)` takes; 9 stays past the table.
+
 test "a numeric type past the named ones is a kind of its own" {
     let g4 = "lexer grammar L10;
 A : 'a' -> type(5) ;
@@ -8531,7 +8532,10 @@ options { tokenVocab = S8Lexer; }
 tokens { P1 }
 s : X W1 IMP 'x' EOF ;
 ";
-    let source = generate_from_g4(&[["S8Lexer.g4", lexer], ["S8Parser.g4", parser]], PredictionMode::Exact).unwrap();
+    let source = generate_from_g4(&[
+        ["S8Lexer.g4", lexer],
+        ["S8Parser.g4", parser],
+    ], PredictionMode::Exact).unwrap();
     assert token_names_of(source) == "0 W1 'x' 'y' P1 IMP Eof Error\n";
 }
 
@@ -8545,7 +8549,10 @@ D : 'd' -> popMode ;
 options { tokenVocab = ML; }
 s : A 'd' EOF ;
 ";
-    let source = generate_from_g4(&[["ML.g4", lexer], ["MP.g4", parser]], PredictionMode::Exact).unwrap();
+    let source = generate_from_g4(&[
+        ["ML.g4", lexer],
+        ["MP.g4", parser],
+    ], PredictionMode::Exact).unwrap();
     assert run_beside(source, "show(\"ad\", parse(\"ad\"));\n", SHOW_FN).stdout == "ad => (s a d)\n";
 }
 
@@ -8560,6 +8567,9 @@ s : 'k' B1 A SHARED EOF ;
 A : 'a' ;
 SHARED : 'S' ;
 ";
-    let source = generate_from_g4(&[["T9.g4", composite], ["Base9.g4", base]], PredictionMode::Exact).unwrap();
+    let source = generate_from_g4(&[
+        ["T9.g4", composite],
+        ["Base9.g4", base],
+    ], PredictionMode::Exact).unwrap();
     assert token_names_of(source) == "0 'k' 'a' 'S' 'b' Eof Error\n";
 }
