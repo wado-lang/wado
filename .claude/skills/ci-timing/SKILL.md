@@ -42,8 +42,7 @@ mise exec -- node .claude/skills/ci-timing/ci-times.mjs --sha <before> --job 'Te
 mise exec -- node .claude/skills/ci-timing/ci-times.mjs --sha <after>  --job 'Test \(O3\)|stdlib O3'
 ```
 
-`--run <run id>` does the same for a run that is not on `main`, such as a pull
-request's run.
+`--run <run id>` does the same for a run that is not on `main`.
 
 ## Read the Numbers
 

@@ -1,8 +1,8 @@
 # Loam Benchmarks
 
 Loam's backends against onnxruntime, and on Gemma 3 against llama.cpp, in the
-format of [`benchmark/`](../../benchmark/README.md): each arm prints a
-throughput line, so `benchmark/pick.ts` and `benchmark/ab.ts` read the logs.
+format of [`benchmark/`](../../benchmark/README.md): each arm records its
+throughput in the run's results file, which `benchmark/tools/` reads.
 
 ## Setup
 
@@ -39,6 +39,13 @@ mise run gemma3-270m   # Gemma 3 (270M) greedy generation
 mise run gemma3-270m-quantized   # its q4 and q4f16 exports
 mise run gpt-oss-20b   # gpt-oss-20b greedy generation
 mise run all
+```
+
+A run's records go to `results/<time>.jsonl`. The tables below are rewritten
+from the best of several runs:
+
+```sh
+wado run ../../benchmark/tools/update_readme.wado -- results/<run1>.jsonl results/<run2>.jsonl results/<run3>.jsonl
 ```
 
 Each arm continues "Hello, my name is" by 32 tokens, greedily, after one warmup
@@ -100,12 +107,16 @@ runs.
 Every arm generated "John. I'm a writer, and I'm a writer. I'm a writer. I'm a
 writer. I'm a writer. I'm a writer".
 
+<!-- BEGIN GENERATED: gpt2-124m/generate -->
+
 | Implementation           |      Throughput |     ms/iter | vs best |
 | ------------------------ | --------------: | ----------: | ------- |
 | onnxruntime CUDA         | 380.94 tokens/s |   84.003 ms | 1.00x   |
 | **Loam** `WebGpuBackend` | 311.19 tokens/s |  102.832 ms | 1.22x   |
 | onnxruntime WebGPU       |  52.07 tokens/s |  614.575 ms | 7.32x   |
 | **Loam** `Cpu`           |   7.55 tokens/s | 4237.188 ms | 50.44x  |
+
+<!-- END GENERATED -->
 
 ## Gemma 3 (270M)
 
@@ -130,6 +141,8 @@ Profession/Area of Expertise]. I am passionate about [Mention 1-2 key areas of
 your passion].", the tokens the example's `generate.json` records. llama.cpp
 picks other tokens from the 19th on.
 
+<!-- BEGIN GENERATED: gemma3-270m/generate -->
+
 | Implementation                  |      Throughput |      ms/iter | vs best |
 | ------------------------------- | --------------: | -----------: | ------- |
 | **Loam** `WebGpuBackend` decode | 295.50 tokens/s |   108.291 ms | 1.00x   |
@@ -138,6 +151,8 @@ picks other tokens from the 19th on.
 | onnxruntime CUDA                | 155.15 tokens/s |   206.249 ms | 1.90x   |
 | onnxruntime WebGPU              | 107.12 tokens/s |   298.743 ms | 2.76x   |
 | **Loam** `Cpu`                  |   3.04 tokens/s | 10526.001 ms | 97.20x  |
+
+<!-- END GENERATED -->
 
 ### The `q4` and `q4f16` exports
 
@@ -156,6 +171,8 @@ Loam picks the tokens `generate_q4.json` and `generate_q4f16.json` record.
 onnxruntime's WebGPU provider picks other tokens from one run to the next on
 both exports.
 
+<!-- BEGIN GENERATED: gemma3-270m-quantized/generate -->
+
 | Implementation                          |      Throughput |    ms/iter | vs best |
 | --------------------------------------- | --------------: | ---------: | ------- |
 | **Loam** `WebGpuBackend` decode `q4`    | 487.80 tokens/s |  65.600 ms | 1.00x   |
@@ -164,6 +181,8 @@ both exports.
 | **Loam** `WebGpuBackend` decode `q4f16` | 338.58 tokens/s |  94.511 ms | 1.44x   |
 | onnxruntime WebGPU `q4`                 | 174.58 tokens/s | 183.299 ms | 2.79x   |
 | onnxruntime WebGPU `q4f16`              | 139.89 tokens/s | 228.754 ms | 3.49x   |
+
+<!-- END GENERATED -->
 
 ## gpt-oss-20b
 
@@ -189,6 +208,8 @@ runs the same prompt, so the timed run starts with the slots it filled.
 The two read other weights, and pick other tokens from the first on. Loam picks
 the first 8 that `example/gpt-oss-20b/generate.json` records.
 
+<!-- BEGIN GENERATED: gpt-oss-20b/generate -->
+
 | Implementation                         |     Throughput |     ms/iter | vs best |
 | -------------------------------------- | -------------: | ----------: | ------- |
 | llama.cpp Vulkan, 10 layers on the CPU | 40.22 tokens/s |  795.604 ms | 1.12x   |
@@ -196,6 +217,16 @@ the first 8 that `example/gpt-oss-20b/generate.json` records.
 | llama.cpp Vulkan, 24 layers on the CPU | 22.43 tokens/s | 1426.408 ms | 2.01x   |
 | **Loam** `WebGpuBackend`               | 44.99 tokens/s |  711.242 ms | 1.00x   |
 
+<<<<<<< HEAD
 These figures are the best of three runs of `mise run gpt-oss-20b`:
 llama.cpp's measured on 2026-12-08, and Loam's with the dev builds of `wado`
 and `wado-run-webgpu` it uses, of Wado 2026-12-10.
+||||||| 955897303a0
+These figures are the best of three runs of `mise run gpt-oss-20b`, with the
+dev builds of `wado` and `wado-run-webgpu` it uses, of Wado 2026-12-08.
+=======
+<!-- END GENERATED -->
+
+These figures are the best of three runs of `mise run gpt-oss-20b`, with the
+dev builds of `wado` and `wado-run-webgpu` it uses, of Wado 2026-12-08.
+>>>>>>> origin/main

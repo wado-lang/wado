@@ -23,6 +23,6 @@ int main(int argc, char** argv) {
     const decoder::Shape shape = {12, 12, 64, true};
     const decoder::Names names(shape);
     const std::vector<int64_t> ids = harness::prompt_ids(std::string(MODEL) + "/tokenize.json");
-    harness::time([&] { return decoder::continued(session, shape, names, ids); });
+    harness::time("gpt2-124m", [&] { return decoder::continued(session, shape, names, ids); });
     return 0;
 }

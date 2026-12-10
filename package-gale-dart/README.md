@@ -4,7 +4,8 @@ A Dart parser for Wado programs: the Dart SDK's
 [spec grammar](https://github.com/dart-lang/sdk/blob/main/tools/spec_parser/dart_spec_parser/Dart.g4),
 built by [Gale](../package-gale/README.md). It reads Dart 3: records,
 patterns, sealed and extension types, and string interpolation nested to any
-depth.
+depth. Where the grammar is found to disagree with the Dart SDK, it is changed
+to parse as the SDK does.
 
 ```wado
 use { parse } from "wado-lang:gale-dart";

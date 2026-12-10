@@ -184,8 +184,7 @@ Transpiled output is one large JS file. Useful canonical-builtin → JS mappings
 - **`JCO_DEBUG=1 node run.mjs`** — verbose trace of every instruction/trampoline.
   A trailing `[ComponentAsyncState#suspendTask()]` with no progress = a
   rendezvous deadlock.
-- **Inject logging** by string-replacing a function header in the transpiled JS
-  (e.g. add `console.error(...)` to `streamRead`/`generatedStreamHostInject`).
+- **Inject logging** by string-replacing a function header in the transpiled JS.
 - **Timeout hangs**: `timeout 12 node run.mjs` so a deadlock doesn't wedge.
 
 ### Common error patterns

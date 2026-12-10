@@ -31,8 +31,8 @@ from ECMA-262's tables or from an engine, `core:icu` is right.
 ## Tests
 
 A test writes a pattern as a raw string, `#"\d+"#`, so that it reads as the
-pattern it is. A cooked one needs a reason, such as a newline ending a `rex`
-comment. A program uses `re` and `rex`, whose templates are raw already.
+pattern it is. A cooked one needs a reason. A program uses `re` and `rex`, whose
+templates are raw already.
 
 ```sh
 wado test package-re

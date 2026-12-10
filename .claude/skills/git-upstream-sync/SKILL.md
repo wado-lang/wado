@@ -84,6 +84,5 @@ changed: resolve that by running `mise run update-fuel`, as any generated file.
 - **Always regenerate golden / generated files and commit.**
   Re-run the generator (do not hand-resolve the markers) and commit its output.
   Do not skip them or defer them to `on-task-done` / CI.
-- **Never silently discard generated output** (e.g. `git restore` to clean the
-  tree or quiet a hook). Commit it, or ask. Discarding generated work without
+- **Never silently discard generated output.** Commit it, or ask. Discarding generated work without
   asking is always wrong.
