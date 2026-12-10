@@ -634,7 +634,7 @@ of the library reaches an end that would trap:
 
 ```text
 while let Some(items) = stream.read(n) { … }   // None once the writer is gone
-sink.write(items)?;                            // Err(rest) once the reader is gone
+sink.write(items)?;                            // a WriteError once the reader is gone
 ```
 
 - A read answers `Some` with the elements a copy moved, and `None` once the
@@ -642,8 +642,15 @@ sink.write(items)?;                            // Err(rest) once the reader is g
   elements before the writer dropped answers `Some` with them; the next read
   answers `None` without a copy.
 - A write delivers every element it is handed, copy after copy, and answers
-  `Err` with those the reader did not take once it has dropped. Every later
-  write answers `Err` with all it was handed, without a copy.
+  `Result<(), WriteError<List<T>>>`. Once the reader has dropped, the error
+  holds the elements it did not take; every later write answers the error with
+  all it was handed, without a copy.
+- `WriteError<V>` implements `Error`, so `?` carries it into a program's own
+  error, and `into_inner` hands back what it holds, which may be affine. It is
+  Rust's `std::sync::mpsc::SendError<T>`, named for the operation. A read's end
+  is no error: an I/O read reaches its end as Rust's `read` answers `Ok(0)`, and
+  a Component Model stream or future has no error channel of its own, carrying
+  an error in its element type instead.
 - `COMPLETED` and `CANCELLED` are not told apart: either way the elements moved
   arrive and the stream goes on, and the program that cancelled knows it did.
   What is lost is only whether the copy completed before the cancel took, which
@@ -665,10 +672,10 @@ no such care, since they hold the Component Model end and know when it is gone.
 #### A future answers as a stream does
 
 A `Future<T>` read answers `Option<T>`: `None` when the writer dropped without
-writing. A `FutureWriter<T>` write answers `Result<(), T>`: `Err` hands back the
-value the reader did not take, since it may be affine. Neither answers a count:
-a future carries one value, so `Ok` and `Err` say whether it crossed, as a
-stream read's `None` and a write's `Err(rest)` say how far a stream got.
+writing. A `FutureWriter<T>` write answers `Result<(), WriteError<T>>`, the
+error holding the value the reader did not take. Neither answers a count: a
+future carries one value, so `Ok` and `Err` say whether it crossed, as a stream
+read's `None` and a write's `WriteError` say how far a stream got.
 `FutureWrite<T>` and `FutureWriteResult` go, and with them
 `FutureWriteResult::Pending`: a write started with `async` is waited on as any
 other operation is. A count per copy stays at the Component Model layer.
