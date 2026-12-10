@@ -21,5 +21,5 @@ changes the grammar in the same change.
 `mise run check-grammar` holds the grammar to accept exactly what the
 compiler's parser accepts, over the stdlib + fixture corpus. It may accept more
 only where the parser's error is a `ParseErrorKind::Restriction`, a rule no
-context-free grammar states, such as a nesting limit.
+context-free grammar states.
 `package-gale-highlight-wado` holds the colouring to the compiler's.

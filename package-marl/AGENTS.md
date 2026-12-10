@@ -8,8 +8,8 @@ Marl renders Markdown to HTML, and formats it back to canonical Markdown. The
 
 Marl is based on GFM, but does not aim at full compatibility. The goal is that
 a GFM renderer displays what Marl accepts and prints without breaking it. Marl
-leaves out on purpose the parts of CommonMark that are a liability, such as
-setext headings and trailing-space hard breaks; the WEP lists them.
+leaves out on purpose the parts of CommonMark that are a liability; the WEP
+lists them.
 
 ## Architecture
 

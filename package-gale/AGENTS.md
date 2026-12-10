@@ -27,7 +27,7 @@ exception is a bug in ANTLR4 itself, which Gale does not reproduce: the test
 pins the corrected answer and says why, by an upstream report or the jar
 contradicting itself.
 
-- Parse trees, tokens, and semantics must match; a rendering difference that carries no structure may diverge (e.g. the `<EOF>` marker in `toStringTree()`).
+- Parse trees, tokens, and semantics must match; a rendering difference that carries no structure may diverge.
 - Gale may accept a grammar ANTLR4 rejects only when Gale's language model fixes its meaning, and rejects loudly where accepting would mean guessing. Each such grammar is listed, with its meaning confirmed against the jar, under "Grammars Gale accepts and ANTLR4 rejects" in [`docs/antlr4-compatibility.md`](./docs/antlr4-compatibility.md).
 
 ## License Hygiene

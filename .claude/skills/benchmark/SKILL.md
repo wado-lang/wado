@@ -54,8 +54,7 @@ mise run on-task-started
    tables are written by hand: req/s (higher is better), one table per worker
    shape. Keep measured figures inside tables — prose around them is not
    re-measured and drifts. An input size in the prose comes from the program's
-   output, such as `gale-gen (Rust): 42786 bytes`, so compare each one with the
-   run.
+   output, so compare each one with the run.
 6. wasm-size: `mise run report-wasm-size`, then update `wasm-size/README.md`.
    `mise -C wasm-size ls` names Zig, and `moon version` names Moonbit.
 7. Compare every Wado row with the README's previous figure, and report the
@@ -110,8 +109,8 @@ cd benchmark && wado run tools/pick.wado -- results/thr{13,20,32}.jsonl
 Read the sweep with `pick.wado` the same way as a best-of-three: it keys rows by
 (benchmark, implementation, phase), so its `runN` column names the winning arm
 per row, in the order the files were given. Only a knob both `wado compile` and `wado run` accept can be swept this
-way, since the harness passes the flags to both. A knob only the engine reads,
-such as `--function-alignment`, goes in `WADO_RUN_FLAGS`, which the harness
+way, since the harness passes the flags to both. A knob only the engine reads
+goes in `WADO_RUN_FLAGS`, which the harness
 appends to `wado run` and `wado serve` alone. The knob a sweep settles on is
 a default in `optimize.rs`, not a flag the README's numbers were taken under —
 re-run the suite unflagged before updating the tables.
