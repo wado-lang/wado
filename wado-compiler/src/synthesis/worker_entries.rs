@@ -175,16 +175,37 @@ struct WorkerEntry {
     name: String,
 }
 
-/// The kinds of entry the program starts workers on, read off the instances
-/// of `entry_index`.
+/// The effects a value of the function type `ty` may perform.
+fn effects_of(type_table: &TypeTable, ty: TypeId) -> &[EffectRef] {
+    let ResolvedType::Function { effects, .. } = type_table.get(ty) else {
+        unreachable!("an entry is a function");
+    };
+    effects
+}
+
+/// The types the program starts workers at, read off the instances of
+/// `entry_index`.
 struct EntryKinds<'a> {
     type_table: &'a TypeTable,
     message: TypeId,
-    started: Vec<EntryKind>,
+    started: Vec<TypeId>,
 }
 
 impl EntryKinds<'_> {
-    /// The entry the function value `expr` is, of the kind its type has.
+    /// Whether a value of type `ty` can be handed on as a value of the entry
+    /// type `started`: of its kind, and performing none of the effects it does
+    /// not admit.
+    fn admits(&self, started: TypeId, ty: TypeId) -> bool {
+        let admitted = effects_of(self.type_table, started);
+        kind_of(self.type_table, self.message, started)
+            == kind_of(self.type_table, self.message, ty)
+            && effects_of(self.type_table, ty)
+                .iter()
+                .all(|effect| admitted.contains(effect))
+    }
+
+    /// The entry the function value `expr` is, where a worker can start on it,
+    /// of the kind its type has.
     fn entry(&self, expr: &TirExpr) -> Option<(WorkerEntry, EntryKind)> {
         let TirExprKind::FuncRef {
             module_source,
@@ -195,8 +216,13 @@ impl EntryKinds<'_> {
         else {
             return None;
         };
-        let kind = kind_of(self.type_table, self.message, expr.type_id)
-            .filter(|kind| type_args.is_empty() && self.started.contains(kind))?;
+        let kind = kind_of(self.type_table, self.message, expr.type_id).filter(|_| {
+            type_args.is_empty()
+                && self
+                    .started
+                    .iter()
+                    .any(|&started| self.admits(started, expr.type_id))
+        })?;
         let entry = WorkerEntry {
             module: (**module_source).clone(),
             name: name.clone(),
@@ -277,13 +303,15 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
     let type_table_rc = Rc::clone(&flat.type_table);
     let type_table = type_table_rc.borrow();
     let message = respond.borrow().params[1].type_id;
-    let mut started = Vec::new();
-    for func in &entry_indexes {
-        let kind = kind_of(&type_table, message, func.borrow().params[0].type_id)
-            .expect("`spawn` and `spawn_typed` hand `entry_index` an entry's type");
-        if !started.contains(&kind) {
-            started.push(kind);
-        }
+    let started: Vec<TypeId> = entry_indexes
+        .iter()
+        .map(|func| func.borrow().params[0].type_id)
+        .collect();
+    for &ty in &started {
+        assert!(
+            kind_of(&type_table, message, ty).is_some(),
+            "`spawn` and `spawn_typed` hand `entry_index` an entry's type"
+        );
     }
     let kinds = EntryKinds {
         type_table: &type_table,
@@ -362,7 +390,7 @@ pub fn synthesize_worker_entries(flat: &mut FlatPackage) {
             }
         })
         .collect();
-    write_respond(&respond, &values, &respond_typed, &type_table);
+    write_respond(&respond, &values, &respond_typed, &kinds);
 }
 
 /// An instance of `respond_typed`, and the type of the entry it takes.
@@ -423,23 +451,14 @@ fn write_entry_index(
     func.body = Some(block(stmts));
 }
 
-/// The effects a value of the function type `ty` may perform.
-fn effects_of(type_table: &TypeTable, ty: TypeId) -> &[EffectRef] {
-    let ResolvedType::Function { effects, .. } = type_table.get(ty) else {
-        unreachable!("an entry is a function");
-    };
-    effects
-}
-
 /// `respond(index, request)`: what the entry at `index` answers. A typed
-/// entry answers through a `respond_typed` instance at its types whose entry
-/// may perform every effect the entry does, as the instance of `spawn_typed`
-/// that started it keeps.
+/// entry answers through a `respond_typed` instance whose entry type admits
+/// it, as the instance of `spawn_typed` at the type it was started at keeps.
 fn write_respond(
     respond: &Rc<RefCell<TirFunction>>,
     values: &EntryValues<'_>,
     respond_typed: &[RespondTyped],
-    type_table: &TypeTable,
+    kinds: &EntryKinds<'_>,
 ) {
     let mut func = respond.borrow_mut();
     let (index_ty, message) = (func.params[0].type_id, func.params[1].type_id);
@@ -460,14 +479,9 @@ fn write_respond(
                     entry_call(&entry.name, vec![request()], message, entry.module.clone())
                 }
                 EntryKind::Typed(_) => {
-                    let performs = effects_of(type_table, ty);
                     let typed = respond_typed
                         .iter()
-                        .find(|typed| {
-                            let admits = effects_of(type_table, typed.entry_ty);
-                            kind_of(type_table, message, typed.entry_ty) == Some(kind)
-                                && performs.iter().all(|effect| admits.contains(effect))
-                        })
+                        .find(|typed| kinds.admits(typed.entry_ty, ty))
                         .expect("`spawn_typed` keeps `respond_typed` at its entry's types");
                     TirExpr::new(
                         TirExprKind::Call {

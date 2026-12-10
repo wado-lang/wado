@@ -1,0 +1,25 @@
+// A function of a typed entry's types but of effects no worker is started
+// with is no entry, though the program takes it as a value.
+#[allow(unportable_import)]
+use { spawn_typed, Worker } from "core:worker";
+use { println, Stdout } from "core:cli";
+
+fn pure(n: i32) -> Result<i32, String> {
+    return Ok(n + 1);
+}
+
+fn loud(n: i32) -> Result<i32, String> with Stdout {
+    println("loud");
+    return Ok(n + 2);
+}
+
+export fn run() with (Worker, Stdout) {
+    let _ = spawn_typed(pure);
+    let f = loud;
+    let _ = f(0);
+}
+
+__DATA__
+{
+    "compile_only": true
+}
