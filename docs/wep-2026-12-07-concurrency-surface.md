@@ -422,16 +422,17 @@ Each of these follows from that:
   through one demands it. `#[ambient(RawWaitableSet)]` on `WaitableSet::new`,
   `wait` and `poll` goes, and the resource can no longer be `internal`: a
   function that waits has to be able to name it, or to hold it by implication.
-- A handle reaches the host only through an operation of its resource. The
+- A handle reaches the host only through a function that demands its resource. The
   `builtin::waitable_*` and `builtin::subtask_*` calls in
   `lib/core/prelude/async.wado` take the handle as an `i32` and so escape the
   rule. `cm_await_copy` makes and waits on a set of its own that way, and
   `insert`, `drain`, `ready_cancel` and `AsyncCall`'s drop join and leave sets
-  that way. Each becomes an operation of the resource whose handle it takes.
+  that way. Each becomes a function of this layer that demands the resource
+  whose handle it takes.
 - An in-flight value's effects are then what finishing it performs: the set it
-  waits through, and the operations of the handle it holds. A declaration says
+  waits through, and the resource of the handle it holds. A declaration says
   no more than that, so `AsyncCall::wait` keeps `with Subtask` only if its body
-  calls a `Subtask` operation.
+  calls a function that demands `Subtask`.
 - A function that started the value holds what finishing it needs only where
   the value's type holds those resources, since that is what implication reads.
   `with MonotonicClock` already holds `Subtask` through the private `subtask`
@@ -441,10 +442,10 @@ Each of these follows from that:
 #### One function per built-in
 
 The Component Model layer is a function per built-in, taking the handles the
-built-in takes. Where the Component Model offers a synchronous and an
-asynchronous form, each is a function of its own, so the layer needs no
-`async` prefix. No handler answers one: they are what a handler is bypassed
-for, and what the operations' default implementations call.
+built-in takes and demanding their resources. Where the Component Model offers
+a synchronous and an asynchronous form, each is a function of its own, so the
+layer needs no `async` prefix. None is an operation, so no handler answers one:
+they are what the operations' default implementations call.
 
 #### An operation in flight is its handle and its buffer
 
@@ -722,7 +723,8 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
   an instance shares, so a thread switch would otherwise show one thread
   another's handlers. If the value may leave the block, the handlers it was
   started under outlive their `do` body.
-- Which resource `thread.new-indirect` and the other `thread.*` built-ins are
-  operations of, now that every handle reaches the host through one.
+- Which resource the functions for `thread.new-indirect` and the other
+  `thread.*` built-ins demand, now that every handle reaches the host through a
+  function that demands one.
 - Which hosts run the `thread.*` built-ins. A program that starts a function on
   a thread requires `cm_threading` of its host.
