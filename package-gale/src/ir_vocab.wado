@@ -142,6 +142,11 @@ fn is_members<S: AsStrSlice>(act: &NamedAction, scope: S, bare_is_mine: bool) ->
 internal global DEFAULT_MODE: i32 = 0;
 internal global NO_MODE: i32 = -1;
 
+/// Whether a lexer declares a `mode`: the default mode is always entry 0.
+internal fn has_modes(mode_names: &List<String>) -> bool {
+    return mode_names.len() > 1;
+}
+
 /// Predefined ANTLR4 channel ids. User channels declared via
 /// `channels { }` start at 2.
 internal global DEFAULT_CHANNEL: i32 = 0;

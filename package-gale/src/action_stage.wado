@@ -12,7 +12,7 @@ use {
     Alternative,
     Element,
 } from "./ir.wado";
-use { ActionLanguage, AttrDecl, AltAction } from "./ir_vocab.wado";
+use { ActionLanguage, AttrDecl, AltAction, has_modes } from "./ir_vocab.wado";
 use { translate_lexer_body, LexerAttrEnv } from "./action_translate.wado";
 use { LEXER_HANDLE, LEXER_VIEW_LOCAL, LEXER_VIEW_HERE } from "./ident.wado";
 use { map_java_type, translate_java_lexer_expr, translate_java_lexer_stmts, JEnv } from "./java2wado/jemit.wado";
@@ -25,8 +25,7 @@ use { body_names_word } from "./super_calls.wado";
 /// is dropped here and reported, never left to panic from inside an emitter.
 internal fn stage_lexer_bodies(grammar: &mut Grammar, lang: &ActionLanguage, members: &MemberNames) -> List<String> {
     let mut errors: List<String> = [];
-    // The default mode is always index 0, so a second entry is the first `mode`.
-    let mode_names: List<String> = if grammar.mode_names.len() > 1 { grammar.mode_names } else { [] };
+    let mode_names: List<String> = if has_modes(&grammar.mode_names) { grammar.mode_names } else { [] };
     let env = lexer_env(&grammar.name, members, mode_names);
     for let rule of &mut grammar.lexer_rules {
         for let alt of &mut rule.body {

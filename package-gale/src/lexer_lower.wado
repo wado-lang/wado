@@ -12,7 +12,7 @@ use {
     find_lexer_rule,
     grammar_case_insensitive,
 } from "./ir.wado";
-use { RepeatKind, CharClass, CharRange, AltAction, ActionKind, NO_MODE } from "./ir_vocab.wado";
+use { RepeatKind, CharClass, CharRange, AltAction, ActionKind, NO_MODE, has_modes } from "./ir_vocab.wado";
 use { LitToken } from "./token_kinds.wado";
 use {
     LexerAltsEmit,
@@ -2711,10 +2711,6 @@ fn literal_duplicate_const(
         }
     }
     return null;
-}
-
-fn has_modes(mode_names: &List<String>) -> bool {
-    return mode_names.len() > 1;
 }
 
 fn has_set_mode(rules: &List<LexerRule>) -> bool {

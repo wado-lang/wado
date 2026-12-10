@@ -604,6 +604,12 @@ fn emit_print(
     return Result::Ok(`${env.this_bind}.emit(${tmpl})`);
 }
 
+/// Whether a name the body does not declare is one of the recognizer class's
+/// constants: a mode, or a token type, which ANTLR spells in capitals.
+fn names_kind_constant<S: AsStrSlice>(env: &JEnv, name: S) -> bool {
+    return env.mode_names.contains_str(name) || is_upper_ident(name);
+}
+
 /// A grammar constant as Java holds one: an `int`. In a lexer, a mode's name
 /// names the mode, as the Java lexer class declares both; any other names a
 /// token type.
@@ -785,7 +791,7 @@ fn emit_member(
     if name_is(&m.recv, "this") {
         return this_field_expr(env, &m.name);
     }
-    if let Name(qualifier) = &m.recv && is_upper_ident(&m.name) {
+    if let Name(qualifier) = &m.recv && names_kind_constant(env, &m.name) {
         if is_grammar_class(env, qualifier) {
             return Result::Ok(java_kind_constant(env, &m.name));
         }
@@ -1230,8 +1236,7 @@ fn name_expr<S: AsStrSlice>(
         _::Local => Result::Ok(escape_ident(name)),
         _::RuleArg => resolve_attr_ref(rule, rules, `$${name}`, vals_in_scope, bindings, &env.this_bind),
         _::Field => this_field_expr(env, name),
-        _::Unknown => if env.mode_names.contains_str(name) || is_upper_ident(name) {
-            // The recognizer class's own constant, reached unqualified.
+        _::Unknown => if names_kind_constant(env, name) {
             Result::Ok(java_kind_constant(env, name));
         } else if env.lexer {
             builtin::cold_path();
