@@ -300,6 +300,12 @@ module assumes the receiver shares the sender's process.
   initializers, and holds a GC heap and linear memories of its own.
 - A request cannot be cancelled once sent, and a worker takes one request at a
   time.
+- Under `wado serve`, a request the server gave up on (a 504, or a client that
+  disconnected) does not end the guest task that handled it, since wasmtime
+  cannot cancel a guest task from the host. A responder that task holds keeps
+  its worker, which keeps its slot and, where it runs away, a core, until the
+  instance is recycled: after `--recycle-requests` requests or a trap, and
+  under `--recycle-requests 0` only at a trap.
 - A typed request carries no `SharedBytes`, so a typed entry that needs one
   takes the `Message` itself.
 - A `SharedBytes` is freed once every holder drops it. The host's limit on
