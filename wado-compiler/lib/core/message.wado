@@ -52,9 +52,8 @@ test {
 }
 
 impl SharedBytes {
-    /// The `len` bytes from `offset`, in linear memory: they pass through
-    /// nothing on the way, so a share of weights lands where code reads it.
-    /// Traps where they pass the end.
+    /// The `len` bytes from `offset`, copied into linear memory without
+    /// passing through the GC heap. Traps where they pass the end.
     pub fn read_linear(&self, offset: u64, len: i32) -> LinearArray<u8> with (SharedBytes, Stream)
         contract len >= 0
     {

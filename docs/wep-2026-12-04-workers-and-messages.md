@@ -240,8 +240,7 @@ workers; they part on whether a `SharedBytes` is mapped:
 holds, so its limit bounds the workers of all requests together. It sizes that
 share at one worker per core, since more add no parallelism, and `spawn`
 answers `resource-exhausted` past it rather than leave a worker without an
-instance. Every runtime host offering workers, no `spawn` fails because its host
-offers none.
+instance.
 
 The interfaces ship as `core:worker@0.1.0` and `core:message@0.1.0`, written in
 the shape a WASI proposal takes, as `core:process` does.
