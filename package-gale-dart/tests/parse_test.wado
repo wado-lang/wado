@@ -85,3 +85,29 @@ test "a function expression is an operand inside a field initializer's brackets"
         assert function_expression_text(constructor(initializer)) == Some("() => 1"), initializer;
     }
 }
+
+test "a generic function expression is a field initializer's operand" {
+    for let initializer of ["f = <T>(T x) => x;", "f = <T>(T x) { return x; };", "f = g ?? <T>(T x) => x;"] as List<String> {
+        assert parse(&constructor(initializer)).diagnostics.is_empty(), initializer;
+    }
+}
+
+/// A switch expression whose one case is `case_`.
+fn switch_case(case_: String) -> String {
+    return `f(x, a, c) => switch (x) { ${case_}, _ => 0 };`;
+}
+
+test "a function expression is not a switch expression guard's operand" {
+    assert parse(&switch_case("_ when a ?? () => true => 1")).diagnostics.len() > 0;
+    for let case_ of ["_ when (a ?? () => true)() => 1", "_ when c => () => 1", "_ when <T>(T y) => true => 1"] as List<String> {
+        assert parse(&switch_case(case_)).diagnostics.is_empty(), case_;
+    }
+}
+
+test "a function expression is the operand of a switch statement's or an if-case's guard" {
+    for let source of [
+        "f(x) { switch (x) { case _ when () => true: break; } }", "f(x) { if (x case _ when () => true) {} }",
+    ] as List<String> {
+        assert parse(&source).diagnostics.is_empty(), source;
+    }
+}

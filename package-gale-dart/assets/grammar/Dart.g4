@@ -339,13 +339,16 @@ boolean _asyncEtcPredicate() {
   return false;
 }
 
-// LOCAL: not upstream's. The Dart SDK reads no function expression at the
-// top of a field initializer, where `f = () => 1` is `f = ()` and a `=> 1`
-// constructor body, but does inside brackets there. The top of the stack says
-// whether the innermost of the two is brackets; an empty stack allows one.
+// LOCAL: not upstream's. The Dart SDK reads no function expression without
+// type parameters where a `=>` would end the construct around it: at the top
+// of a field initializer, where `f = () => 1` is `f = ()` and a `=> 1`
+// constructor body, and in a switch expression's guard. It does inside
+// brackets there, and reads a generic one, `<T>(T x) => x`, anywhere. The top
+// of the stack says whether the innermost of these contexts is brackets; an
+// empty stack allows one.
 java.util.ArrayDeque<Boolean> _functionExpressionsAllowed = new java.util.ArrayDeque<>();
 
-void _enterFieldInitializer() { _functionExpressionsAllowed.push(false); }
+void _enterArrowDelimited() { _functionExpressionsAllowed.push(false); }
 
 // Call it after accepting the opening bracket.
 void _enterBrackets() { _functionExpressionsAllowed.push(true); }
@@ -353,7 +356,8 @@ void _enterBrackets() { _functionExpressionsAllowed.push(true); }
 void _exitFunctionExpressionContext() { _functionExpressionsAllowed.pop(); }
 
 boolean _functionExpressionPredicate() {
-  return _functionExpressionsAllowed.isEmpty() || _functionExpressionsAllowed.peek();
+  return _functionExpressionsAllowed.isEmpty() || _functionExpressionsAllowed.peek()
+      || _input.LT(1).getText().equals("<");
 }
 }
 
@@ -759,7 +763,7 @@ initializerListEntry
 // LOCAL: the actions are not upstream's; see `_functionExpressionsAllowed`.
 fieldInitializer
     :    (THIS '.')? identifier '='
-         { _enterFieldInitializer(); } initializerExpression
+         { _enterArrowDelimited(); } initializerExpression
          { _exitFunctionExpressionContext(); }
     ;
 
@@ -995,8 +999,10 @@ switchExpression
          RBRACE { _exitFunctionExpressionContext(); }
     ;
 
+// LOCAL: the actions are not upstream's; see `_functionExpressionsAllowed`.
 switchExpressionCase
-    :    guardedPattern '=>' expression
+    :    { _enterArrowDelimited(); } guardedPattern { _exitFunctionExpressionContext(); }
+         '=>' expression
     ;
 
 staticMemberShorthand
