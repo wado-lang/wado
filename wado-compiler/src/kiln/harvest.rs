@@ -308,6 +308,9 @@ where
     // The first pin any import of a remote module wrote, the one the loader
     // asks the host for it with.
     let mut pins = IndexMap::<String, Integrity>::default();
+    // Each generated file a generated module imports by a path, rather than
+    // reaches through its clause.
+    let mut imported_by_output = IndexSet::<String>::default();
     let mut queue: VecDeque<(String, ModuleSource, Option<Module>)> =
         VecDeque::from([(entry_key.to_string(), entry.clone(), Some(entry_ast))]);
     let mut unpinned = VecDeque::new();
@@ -340,7 +343,9 @@ where
         };
         // Running a clause in, or reached through, a module the loader refuses
         // would fail before that refusal is reported.
-        if matches!(source, ModuleSource::Redirected { .. }) && refuses_generated(&ast) {
+        if matches!(source, ModuleSource::Redirected { .. })
+            && refuses_generated(&ast, imported_by_output.contains(&key))
+        {
             continue;
         }
 
@@ -406,6 +411,9 @@ where
                 // Another file of a generated module's output.
                 ModuleSource::Redirected { .. } => {
                     let child_key = key_of(entry_key, &read_path(&child));
+                    if ast.generated_meta("by").is_some() {
+                        imported_by_output.insert(child_key.clone());
+                    }
                     (child, child_key)
                 }
                 // A dependency of a package a path reached first.
@@ -466,7 +474,9 @@ fn reach(
     packages: &mut IndexMap<String, Option<String>>,
     identities: &mut IndexMap<String, String>,
 ) {
-    if !child.is_entry_package() {
+    // A generated module is the consumer's: its output lies in the consumer's
+    // tree, and its clauses name generators the consumer declares.
+    if !child.is_entry_package() && !matches!(child, ModuleSource::Redirected { .. }) {
         let manifest = interner.dependency_manifest(child);
         packages.insert(child_key.to_string(), manifest.map(|m| m.path.clone()));
     }
@@ -797,6 +807,20 @@ mod tests {
         ]);
 
         // The loader refuses `other.wado` for lacking the output's header.
+        assert_eq!(
+            harvest.modules.keys().collect::<Vec<_>>(),
+            ["src/main.wado", "/out/calc.wado"],
+        );
+    }
+
+    #[test]
+    fn walks_an_entry_whose_header_names_no_generator() {
+        let harvest = walk_from_calc(&[(
+            "/out/calc.wado",
+            "#![generated]\n\
+             use { w } from \"./w.idl\" with { generator: { module: \"lib:inner\" } };\n",
+        )]);
+
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
             ["src/main.wado", "/out/calc.wado"],

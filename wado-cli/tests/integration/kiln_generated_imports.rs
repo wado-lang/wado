@@ -194,6 +194,45 @@ export fn run() with Stdout {
 }
 
 #[test]
+fn a_generated_clause_writes_where_its_output_dir_says() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write_inner(root);
+    // The nested clause writes beside the module that declares it, into the
+    // directory the outer generator's own output is in.
+    let files = [
+        output(
+            "greeting.wado",
+            r#"use { word } from \"./word.idl\" with { generator: { module: \"lib:inner\", output_dir: \"./\" } };\npub fn greeting() -> String { return word(); }"#,
+            true,
+        ),
+        output("word.idl", "anything", false),
+    ]
+    .join(", ");
+    write_generator(&root.join("outer"), "outer", &files);
+    let app = root.join("app");
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [build-dependencies]\n\"lib:outer\" = { path = \"../outer\" }\n\
+         \"lib:inner\" = { path = \"../inner\" }\n",
+        MAIN,
+    );
+    fs::write(app.join("src/schema.idl"), "anything\n").unwrap();
+    run_prints(
+        &app,
+        &["run", "src/main.wado"],
+        "from a clause generated code reached",
+    );
+    let outer_dir = fs::read_dir(app.join("build/kiln"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|dir| dir.join("greeting.wado").exists())
+        .expect("the outer generator wrote greeting.wado");
+    assert!(outer_dir.join("word.wado").exists());
+}
+
+#[test]
 fn the_editor_finds_what_a_build_generated_from_generated_code() {
     let tmp = tempfile::tempdir().unwrap();
     let app = write_nesting_app(tmp.path());

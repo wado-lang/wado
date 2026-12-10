@@ -47,10 +47,20 @@ pub async fn prepare_invocations<H: CompilerHost>(
     // walked with, as a build's rounds do. It takes no round limit: it runs
     // no generator, so it ends where the outputs on disk do, however many
     // rounds the build that wrote them was allowed.
+    // A supplied index replaces the outputs on disk, so nothing is read from
+    // there, and its walk is the only one.
+    let outputs = match override_index {
+        Some(_) => Outputs::Supplied,
+        None => Outputs::OnDisk,
+    };
     let mut index = override_index.clone().unwrap_or_default();
     loop {
-        let round = walk_round(entry_filename, entry_ast, &manifest_root, &index, host).await;
-        let settled = override_index.is_some() || round.index.entries().eq(index.entries());
+        let round =
+            walk_round(entry_filename, entry_ast, &manifest_root, &index, outputs, host).await;
+        let settled = match outputs {
+            Outputs::Supplied => true,
+            Outputs::OnDisk => round.index.entries().eq(index.entries()),
+        };
         if !settled {
             index = round.index;
             continue;
@@ -63,6 +73,15 @@ pub async fn prepare_invocations<H: CompilerHost>(
         options::check_all(&round.invocations, &manifest_root, &round.packages, host).await;
         return override_index.unwrap_or(round.index);
     }
+}
+
+/// Where the outputs a walk follows are recorded.
+#[derive(Clone, Copy)]
+enum Outputs {
+    /// In the metadata a native build wrote beside them.
+    OnDisk,
+    /// In the index the caller supplied.
+    Supplied,
 }
 
 /// What one walk under `index` found: the clauses, the index the on-disk
@@ -79,6 +98,7 @@ async fn walk_round<H: CompilerHost>(
     entry_ast: &Module,
     manifest_root: &Path,
     index: &InvocationIndex,
+    outputs: Outputs,
     host: &H,
 ) -> Round {
     // The entry's tree comes from the editor buffer; every module it imports is
@@ -119,7 +139,11 @@ async fn walk_round<H: CompilerHost>(
     }
 
     let mut found = InvocationIndex::new();
-    for invocation in &invocations {
+    let on_disk = match outputs {
+        Outputs::OnDisk => invocations.as_slice(),
+        Outputs::Supplied => &[],
+    };
+    for invocation in on_disk {
         match resolve_invocation(manifest_root, invocation, host).await {
             Ok(entry_uri) => found.insert_invocation(invocation, &entry_uri),
             Err(reason) => {
