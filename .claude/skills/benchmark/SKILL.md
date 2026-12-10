@@ -30,7 +30,7 @@ mise run on-task-started
    `tools/dev-bin.sh wado test --pgo benchmark package-gale-highlight-html`,
    and commit the profiles it rewrites.
 2. Run `mise run benchmark-all` **three times**. Each run appends its records
-   to a file of its own, `benchmark/results/<time>-<pid>.jsonl`, and names it on
+   to a file of its own, `benchmark/results/<time>.jsonl`, and names it on
    stderr. Which benchmarks run, and in what order, is `benchmark/mise.toml`'s
    `all` task.
 3. Run http-routing only when the user names it: its time is in the host, so a

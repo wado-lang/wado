@@ -41,7 +41,7 @@ mise run gpt-oss-20b   # gpt-oss-20b greedy generation
 mise run all
 ```
 
-A run's records go to `results/<time>-<pid>.jsonl`. The tables below are rewritten
+A run's records go to `results/<time>.jsonl`. The tables below are rewritten
 from the best of several runs:
 
 ```sh

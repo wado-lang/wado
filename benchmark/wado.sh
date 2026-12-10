@@ -22,9 +22,9 @@ MICROGPT_NODE_SEMI_SPACE=128
 # `tools/pick.wado`, `tools/ab.wado` and `tools/update_readme.wado` read one run
 # per file.
 if [ -z "${BENCH_RUN:-}" ]; then
-    # The pid keeps two runs started in one second apart.
-    BENCH_OUT=${BENCH_OUT:-results/$(date +%Y%m%d-%H%M%S)-$$.jsonl}
-    if [ -e "$BENCH_OUT" ]; then
+    if [ -z "${BENCH_OUT:-}" ]; then
+        BENCH_OUT="results/$(date +%Y%m%d-%H%M%S).jsonl"
+    elif [ -e "$BENCH_OUT" ]; then
         echo "$BENCH_OUT holds an earlier run: name a new file" >&2
         exit 1
     fi
