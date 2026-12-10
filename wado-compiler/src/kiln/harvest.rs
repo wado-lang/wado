@@ -7,8 +7,7 @@ use crate::ast::{ImportAttributes, Item, Module, UseDecl};
 use crate::compiler_host::{Code, DependencyIndex, Diagnostic, Severity};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::inline::{
-    ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
-    disagreement, primary_from,
+    ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing, disagreement,
 };
 use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
 use crate::loader::{resolve_relative_file, wasm_asset_kind_from_attrs};
@@ -56,6 +55,8 @@ pub struct Harvest {
     pub unread: Vec<String>,
     /// Module path → the module the loader resolves it as.
     sources: IndexMap<String, ModuleSource>,
+    /// The entry's module path, which every other is spelled against.
+    entry_key: String,
     interner: ModuleSourceInterner,
 }
 
@@ -131,9 +132,9 @@ impl Harvest {
     /// The inline invocations of every module reached, collected package by
     /// package: each package's clauses name their files from its root, and a
     /// clause resolves its generator through its own package's manifest.
-    /// `exported` and `manifest_root` are as [`collect_inline_invocations`]
-    /// takes them, `manifest_dir` is where the manifest root lies, absolute, and
-    /// `host` names a package by its coordinate.
+    /// `manifest_root` is as [`collect_inline_invocations`] takes it,
+    /// `manifest_dir` is where the manifest root lies, absolute, and `host`
+    /// names a package by its coordinate.
     ///
     /// The walk's own package and the modules in no package share the build's
     /// root, so two of their clauses naming one `from` must agree, though each
@@ -141,10 +142,12 @@ impl Harvest {
     pub fn collect_invocations(
         &self,
         host: &impl PackageHost,
-        exported: ExportedFiles<'_>,
         manifest_root: &str,
         manifest_dir: &str,
     ) -> (Vec<Invocation>, Vec<Diagnostic>) {
+        let exported = |module: &str, package: &str, file: &str| {
+            self.exported_file(host, module, package, file)
+        };
         // Keyed by the manifest too: a clause resolves its generator through
         // it, even where it names its files from the build's root.
         let mut by_package = IndexMap::<_, Vec<_>>::default();
@@ -168,10 +171,10 @@ impl Harvest {
                 name: &name,
             };
             let (collected, mut reported) =
-                collect_inline_invocations(modules, exported, manifest_root, package);
+                collect_inline_invocations(modules, &exported, manifest_root, package);
             diagnostics.append(&mut reported);
             for invocation in collected {
-                if let Some(other) = disagreeing(&invocations, &invocation, primary_from) {
+                if let Some(other) = disagreeing(&invocations, &invocation) {
                     diagnostics.push(disagreement(other, &invocation));
                     continue;
                 }
@@ -216,12 +219,13 @@ impl Harvest {
 
     /// The file `file` of the package `package` that the module keyed `module`
     /// names in a clause, with `host` naming that package's coordinate, or why
-    /// the module reaches no such file. The path is relative to the host base.
+    /// the module reaches no such file. The path is spelled as a module's key
+    /// is, since the host spells it as it does a dependency's modules.
     ///
     /// # Errors
     /// The loader's wording of a dependency the module does not declare, or a
     /// file the package does not export.
-    pub fn exported_file(
+    fn exported_file(
         &self,
         host: &impl PackageHost,
         module: &str,
@@ -239,7 +243,7 @@ impl Harvest {
             .ok_or_else(|| format!("package `{package}` has no `[package]` to name it by"))?;
         Ok(ExportedInput {
             reference: packaged_module_name(&coordinate, &exported.entry),
-            path: exported.path,
+            path: key_of(&self.entry_key, &exported.path),
         })
     }
 }
@@ -455,6 +459,7 @@ where
         remote_files,
         unread,
         sources,
+        entry_key: entry_key.to_string(),
         interner,
     }
 }

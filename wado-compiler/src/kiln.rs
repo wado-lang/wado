@@ -28,7 +28,7 @@ pub use harvest::{
 pub use header::{GeneratedHeader, has_generated_marker, parse_header};
 pub use inline::{
     ExportedFiles, ExportedInput, InvocationIndex, collect_inline_invocations, disagreeing,
-    disagreement, located_apart_message, primary_from,
+    disagreement, located_apart_message,
 };
 pub use invocation::{
     ClausePackage, DeclSite, GENERATOR_WORLD_FQ, GeneratorModule, GeneratorSpec, Invocation,

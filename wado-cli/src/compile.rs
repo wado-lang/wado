@@ -1233,7 +1233,7 @@ pub(crate) async fn prepare_kiln(
         .collect();
     rewrite_local_dir_modules(&mut invocations, &manifest_root, &*files).map_err(manifest_error)?;
     let invocations =
-        merge_across_packages(invocations, &manifest_root).map_err(|disagreements| {
+        merge_across_packages(invocations).map_err(|disagreements| {
             PipelineError::InlineClause(emit_counting_errors(host, disagreements))
         })?;
     // A generator's outputs are products of this run, not a tree moving under
