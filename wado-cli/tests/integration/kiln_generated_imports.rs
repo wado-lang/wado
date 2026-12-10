@@ -156,6 +156,68 @@ fn a_clause_generated_code_writes_generates() {
 }
 
 #[test]
+fn rerunning_one_clause_keeps_what_another_wrote_into_their_shared_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write_inner(root);
+    write_generator(
+        &root.join("second"),
+        "second",
+        &output(
+            "second.wado",
+            r#"pub fn second() -> String { return \"second\"; }"#,
+            true,
+        ),
+    );
+    let app = root.join("app");
+    write_app(
+        &app,
+        "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+         [build-dependencies]\n\"lib:inner\" = { path = \"../inner\" }\n\
+         \"lib:second\" = { path = \"../second\" }\n",
+        r#"use { println, Stdout } from "core:cli";
+use { word } from "./a.idl" with { generator: { module: "lib:inner", output_dir: "./gen" } };
+use { second } from "./b.idl" with { generator: { module: "lib:second", output_dir: "./gen" } };
+
+export fn run() with Stdout {
+    println(`${word()} ${second()}`);
+}
+"#,
+    );
+    fs::write(app.join("src/a.idl"), "a\n").unwrap();
+    fs::write(app.join("src/b.idl"), "b\n").unwrap();
+    let expected = "from a clause generated code reached second";
+    run_prints(&app, &["run", "src/main.wado"], expected);
+    // `b.idl`'s clause runs again; `a.idl`'s is cached.
+    fs::write(app.join("src/b.idl"), "changed\n").unwrap();
+    run_prints(&app, &["run", "src/main.wado"], expected);
+}
+
+#[test]
+fn the_editor_finds_what_a_build_generated_from_generated_code() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = write_nesting_app(tmp.path());
+    run_prints(
+        &app,
+        &["run", "src/main.wado"],
+        "from a clause generated code reached",
+    );
+
+    let entry = std::path::absolute(app.join("src/main.wado")).unwrap();
+    let entry_name = entry.display().to_string();
+    let ast = wado_compiler::parse(&fs::read_to_string(&entry).unwrap()).ast;
+    let host = wado_lsp::FilesystemCompilerHost::new(app.clone());
+    let index = futures::executor::block_on(wado_lsp::kiln::prepare_invocations(
+        &entry_name,
+        &ast,
+        None,
+        &host,
+    ));
+    // The entry's clause and the one its generated code writes.
+    assert_eq!(index.entries().count(), 2, "{index:?}");
+}
+
+#[test]
 fn generation_stops_at_the_round_limit() {
     let tmp = tempfile::tempdir().unwrap();
     let app = write_nesting_app(tmp.path());

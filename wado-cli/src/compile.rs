@@ -48,7 +48,7 @@ use wado_compiler::kiln::primary_from;
 use wado_compiler::world_registry::WorldSurface;
 use wado_host::kiln::driver::{
     Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites, emit_counting_errors,
-    harvest_invocations, merge_across_packages, run_pipeline, unrun,
+    harvest_invocations, merge_across_packages, run_generators, unrun,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1286,9 +1286,10 @@ async fn prepare_kiln(
 }
 
 impl KilnSetup {
-    /// Run the harvested invocations, writing what they produce.
+    /// Run the harvested invocations, writing what they produce. What they
+    /// leave stale is the caller's to reconcile once every round has run.
     pub(crate) async fn run(&mut self) -> Result<PipelineOutcome, PipelineError> {
-        run_pipeline(
+        run_generators(
             &self.manifest_root,
             &self.host,
             &self.provider,
@@ -1368,6 +1369,8 @@ async fn generate(
     let unwalked = settled.clone();
     let mut outcome = PipelineOutcome::default();
     let mut ran = RanSites::default();
+    // Every round writes under the one root its run anchors.
+    let mut root: Option<PathBuf> = None;
     let mut rounds = 0;
     loop {
         settled.clone_from(&unwalked);
@@ -1383,8 +1386,12 @@ async fn generate(
         )
         .await?
         else {
+            if let Some(root) = root {
+                outcome.reconcile(&root)?;
+            }
             return Ok(outcome);
         };
+        root = Some(kiln.manifest_root.clone());
         if rounds == run.generator_rounds {
             return Err(PipelineError::Unsettled {
                 limit: rounds,

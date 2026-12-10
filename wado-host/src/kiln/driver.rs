@@ -852,6 +852,17 @@ pub struct PipelineOutcome {
     /// compiler can redirect `use { X } from "<schema>"` to the generated
     /// entry module. Empty when no invocations ran.
     pub invocations: wado_compiler::kiln::InvocationIndex,
+    /// What [`Self::reconcile`] deletes around.
+    pub outputs: OutputDirs,
+}
+
+/// The output directories a run wrote into, and every output an invocation
+/// of it holds, written or cached: what reconciling those directories keeps.
+/// Two invocations may share a directory, or one may lie inside another's.
+#[derive(Debug, Default, Clone)]
+pub struct OutputDirs {
+    written: IndexSet<String>,
+    kept: Vec<String>,
 }
 
 impl PipelineOutcome {
@@ -863,12 +874,38 @@ impl PipelineOutcome {
             deleted,
             stale,
             invocations,
+            outputs,
         } = round;
         self.cached.extend(cached);
         self.executed.extend(executed);
         self.deleted.extend(deleted);
         self.stale.extend(stale);
         self.invocations.extend(invocations);
+        self.outputs.written.extend(outputs.written);
+        self.outputs.kept.extend(outputs.kept);
+    }
+
+    /// Delete the stale `#![generated]` files in each directory the run wrote
+    /// into, keeping every output an invocation of it holds. A run that fell
+    /// back to consume-only mode deletes nothing.
+    ///
+    /// # Errors
+    /// [`PipelineError::Io`] when reading or deleting under a directory fails.
+    pub fn reconcile(&mut self, manifest_root: &Path) -> Result<(), PipelineError> {
+        if !self.stale.is_empty() {
+            return Ok(());
+        }
+        for dir in &self.outputs.written {
+            let abs = manifest_root.join(dir);
+            let deleted = reconcile_outputs(manifest_root, &abs, &self.outputs.kept)
+                .map_err(|source| PipelineError::Io {
+                    path: abs.clone(),
+                    source,
+                })?;
+            self.deleted.extend(deleted);
+        }
+        self.deleted.sort();
+        Ok(())
     }
 }
 
@@ -1182,14 +1219,14 @@ pub async fn harvest_invocations(
     // A clause resolves its generator through its own package's manifest, so
     // clauses sharing a package root merge only once each has resolved
     // ([`merge_across_packages`]).
+    // Paths are spelled from the manifest's directory, as the language server
+    // spells them: a clause's id hashes them, and its default output directory
+    // is named for the id. A generated module is keyed by its absolute path.
     let manifest_dir = std::path::absolute(Path::new(".").join(manifest_root))
         .expect("a path under `.` is not empty");
-    let (invocations, diagnostics) = harvest.collect_invocations(
-        host,
-        &exported,
-        "",
-        &normalize(&manifest_dir.to_string_lossy()),
-    );
+    let manifest_dir = normalize(&manifest_dir.to_string_lossy());
+    let (invocations, diagnostics) =
+        harvest.collect_invocations(host, &exported, &manifest_dir, &manifest_dir);
     Harvested {
         invocations,
         identities: harvest.identities,
@@ -1329,6 +1366,29 @@ where
     H: CompilerHost,
     P: GeneratorProvider,
 {
+    let mut outcome =
+        run_generators(manifest_root, host, provider, inline_invocations, no_cache).await?;
+    outcome.reconcile(manifest_root)?;
+    Ok(outcome)
+}
+
+/// [`run_pipeline`] short of reconciling: a build that generates in rounds
+/// reconciles once all of them have run, so a round deletes nothing an
+/// earlier one wrote.
+///
+/// # Errors
+/// See [`PipelineError`].
+pub async fn run_generators<H, P>(
+    manifest_root: &Path,
+    host: &H,
+    provider: &P,
+    inline_invocations: Vec<wado_compiler::kiln::Invocation>,
+    no_cache: bool,
+) -> Result<PipelineOutcome, PipelineError>
+where
+    H: CompilerHost,
+    P: GeneratorProvider,
+{
     let _pipeline_span = KilnSpan::new(host, "kiln");
     let plan_order =
         wado_compiler::kiln::build_plan(inline_invocations).map_err(DriverError::Plan)?;
@@ -1351,7 +1411,6 @@ where
     }
 
     let mut outcome = PipelineOutcome::default();
-    let mut kept_by_dir: indexmap::IndexMap<String, Vec<String>> = indexmap::IndexMap::new();
 
     for invocation in &planned.plan.order {
         let invocation_name = invocation_id(invocation);
@@ -1488,12 +1547,13 @@ where
         if let Some(metadata) = entry {
             warn_on_foreign_headers(host, invocation, &metadata.outputs, manifest_root);
             if executed {
-                let dir = invocation.output_dir.as_str().to_string();
-                let kept = kept_by_dir.entry(dir).or_default();
-                for o in &metadata.outputs {
-                    kept.push(o.path.clone());
-                }
+                outcome
+                    .outputs
+                    .written
+                    .insert(invocation.output_dir.as_str().to_string());
             }
+            let kept = metadata.outputs.iter().map(|o| o.path.clone());
+            outcome.outputs.kept.extend(kept);
             if let Some(entry_path) = metadata.outputs.iter().find(|o| o.entry).map(|o| &o.path) {
                 record_redirects(
                     &mut outcome.invocations,
@@ -1517,21 +1577,6 @@ where
             }
         }
     }
-
-    if !outcome.stale.is_empty() {
-        return Ok(outcome);
-    }
-
-    for (dir, kept) in &kept_by_dir {
-        let abs = manifest_root.join(dir);
-        let deleted =
-            reconcile_outputs(manifest_root, &abs, kept).map_err(|source| PipelineError::Io {
-                path: abs.clone(),
-                source,
-            })?;
-        outcome.deleted.extend(deleted);
-    }
-    outcome.deleted.sort();
 
     Ok(outcome)
 }

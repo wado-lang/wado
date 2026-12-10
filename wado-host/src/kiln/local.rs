@@ -16,9 +16,10 @@ use wado_compiler::kiln::{
 use wado_compiler::{Code, CompilerHost, Diagnostic, Severity};
 
 use super::driver::{
-    GeneratorProvider, Harvested, PipelineError, ProviderError, RanSites, ResolvedGenerator,
+    GeneratorProvider, Harvested, PipelineError, PipelineOutcome, ProviderError, RanSites,
+    ResolvedGenerator,
     emit_counting_errors, generator_compile_options, generator_cycle, harvest_invocations,
-    merge_across_packages, run_pipeline, unrun,
+    merge_across_packages, run_generators, unrun,
 };
 use crate::sync::lock;
 use crate::{HostStubs, StubHost};
@@ -79,10 +80,11 @@ async fn run(
     host: &StubHost,
     chain: &[String],
 ) -> Result<InvocationIndex, PipelineError> {
-    let mut index = InvocationIndex::default();
+    let mut outcome = PipelineOutcome::default();
     let mut ran = RanSites::default();
     let mut rounds = 0;
     loop {
+        let index = &outcome.invocations;
         let Harvested {
             invocations,
             identities,
@@ -95,7 +97,7 @@ async fn run(
             entry.key,
             root,
             &mut IndexSet::default(),
-            &index,
+            index,
             &host.dependency_index(),
             host,
         )
@@ -106,7 +108,8 @@ async fn run(
         }
         let pending = unrun(invocations, &identities, &mut ran);
         if pending.is_empty() {
-            return Ok(index);
+            outcome.reconcile(root)?;
+            return Ok(outcome.invocations);
         }
         if rounds == DEFAULT_GENERATION_ROUNDS {
             return Err(PipelineError::Unsettled {
@@ -115,19 +118,20 @@ async fn run(
             });
         }
         rounds += 1;
-        index.extend(run_round(root, pending, &identities, host, chain).await?);
+        outcome.absorb(run_round(root, pending, &identities, host, chain).await?);
     }
 }
 
 /// Run `invocations`, answering the redirects they write under the loader
-/// identities `identities` gives their modules.
+/// identities `identities` gives their modules. What they leave stale is the
+/// caller's to reconcile once every round has run.
 async fn run_round(
     root: &Path,
     mut invocations: Vec<Invocation>,
     identities: &wado_compiler::hashmap::IndexMap<String, String>,
     host: &StubHost,
     chain: &[String],
-) -> Result<InvocationIndex, PipelineError> {
+) -> Result<PipelineOutcome, PipelineError> {
     let shared_dirs = emit_counting_errors(host, refuse_own_output_dirs(&invocations));
     if shared_dirs > 0 {
         return Err(PipelineError::InlineClause(shared_dirs));
@@ -151,14 +155,15 @@ async fn run_round(
         }
     }
 
-    let mut index = run_pipeline(root, host, &provider, invocations, true)
-        .await?
-        .invocations;
-    let conflicts = emit_counting_errors(host, remap_decl_files(&mut index, identities));
+    let mut outcome = run_generators(root, host, &provider, invocations, true).await?;
+    let conflicts = emit_counting_errors(
+        host,
+        remap_decl_files(&mut outcome.invocations, identities),
+    );
     if conflicts > 0 {
         return Err(PipelineError::RedirectConflict(conflicts));
     }
-    Ok(index)
+    Ok(outcome)
 }
 
 fn emit_pipeline_error(host: &StubHost, error: PipelineError) {
