@@ -40,7 +40,7 @@ test "a `=>` function expression is an operand of any operator" {
     }
 }
 
-test "a `=>` function expression is not a type" {
+test "`is` takes a type, not a `=>` function expression" {
     assert parse("f(a) => a is () => 1;").diagnostics.len() > 0;
 }
 
@@ -63,6 +63,11 @@ test "a `=>` body takes the cascade after it" {
     assert function_expression_text("f(x, b) => x..f = () => b..c;") == "() => b..c";
 }
 
+/// Whether a constructor whose initializer list and body are `initializer` parses.
+fn initializer_parses(initializer: String) -> bool {
+    return parse(&`class C { final Object? f; C() : ${initializer} }`).diagnostics.is_empty();
+}
+
 // The SDK reads no function expression at the top of a constructor's
 // initializer, only inside brackets there: `f = () => 1` is `f = ()` and a
 // `=> 1` body.
@@ -70,14 +75,12 @@ test "a `=>` body takes the cascade after it" {
 #[TODO]
 test "a function expression is not an initializer's operand" {
     for let initializer of ["f = () => 1 {}", "f = g ?? () => 1 {}", "f = c ? () => 1 : 2;", "f = () { return 1; };"] as List<String> {
-        let source = `class C { final Object? f; C() : ${initializer} }`;
-        assert parse(&source).diagnostics.len() > 0, source;
+        assert !initializer_parses(initializer), initializer;
     }
 }
 
 test "a function expression is an operand inside an initializer's brackets" {
     for let initializer of ["f = [() => 1];", "f = h(() => 1);", "f = (g ?? () => 1);"] as List<String> {
-        let source = `class C { final Object? f; C() : ${initializer} }`;
-        assert parse(&source).diagnostics.is_empty(), source;
+        assert initializer_parses(initializer), initializer;
     }
 }
