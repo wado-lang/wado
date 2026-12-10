@@ -90,7 +90,7 @@ if [ -x build/onnxruntime_gpt2_124m ]; then
     row "onnxruntime CUDA" build/onnxruntime_gpt2_124m "$graph"
 fi
 
-./onnxruntime_webgpu.sh $model
+./onnxruntime_webgpu.sh gpt2-124m $model
 
 wado_row 'Loam `WebGpuBackend`' env WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gpt2_124m/gpt2_124m_webgpu.wado
 
@@ -116,7 +116,7 @@ if [ -x build/onnxruntime_gemma3_270m ]; then
     row "onnxruntime CUDA" build/onnxruntime_gemma3_270m "$graph"
 fi
 
-./onnxruntime_webgpu.sh $model
+./onnxruntime_webgpu.sh gemma3-270m $model
 
 ./llama_cpp.sh gemma3-270m "llama.cpp Vulkan" $model/generate.json 0 gemma3_270m/fetch_gguf.sh F16
 
@@ -142,8 +142,8 @@ if [ ! -f $model/build/model_q4.onnx_data ] || [ ! -f $model/build/model_q4f16.o
 fi
 wado_exe="${WADO_BIN:-$(cd ../.. && pwd)/target/debug/wado}"
 
-./onnxruntime_webgpu.sh $model model_q4
-./onnxruntime_webgpu.sh $model model_q4f16
+./onnxruntime_webgpu.sh gemma3-270m-quantized $model model_q4
+./onnxruntime_webgpu.sh gemma3-270m-quantized $model model_q4f16
 
 for export in q4 q4f16; do
     wado_row "Loam \\`WebGpuBackend\\` decode \\`$export\\`" env WADO="$wado_exe" ../../wado-run-webgpu/target/debug/wado-run-webgpu -O2 --no-spectre-mitigation $WADO_BENCH_FLAGS --dir $model gemma3_270m/${export}_webgpu.wado

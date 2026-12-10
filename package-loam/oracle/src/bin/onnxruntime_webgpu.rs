@@ -3,7 +3,10 @@
 //! reads back only the next token, which the graph picks
 //! ([`loam_oracle::edit::picking`]), and keeps the cache on the device.
 //!
-//!     onnxruntime_webgpu <example> [export]
+//!     onnxruntime_webgpu <benchmark> <example> [export]
+//!
+//! `<benchmark>` names the table the record goes to, which only the caller
+//! knows: one example's exports may share a table or each have one.
 
 use std::time::Instant;
 
@@ -16,10 +19,10 @@ const WARMUP: usize = 1;
 const ITERATIONS: usize = 3;
 
 fn main() {
+    const USAGE: &str = "usage: onnxruntime_webgpu <benchmark> <example> [export]";
     let mut args = std::env::args().skip(1);
-    let name = args
-        .next()
-        .expect("usage: onnxruntime_webgpu <example> [export]");
+    let benchmark = args.next().expect(USAGE);
+    let name = args.next().expect(USAGE);
     let export = args.next();
     let d = decoder(&name, export.as_deref());
     let ids = recorded_ids(&name, PROMPT);
@@ -62,11 +65,6 @@ fn main() {
         generated = continued();
     }
     let elapsed_ns = started.elapsed().as_nanos();
-    // The quantized exports share a table of their own.
-    let benchmark = match export.as_deref() {
-        Some("model_q4" | "model_q4f16") => format!("{name}-quantized"),
-        Some(_) | None => name,
-    };
     println!(
         "{{\"benchmark\":\"{benchmark}\",\"phase\":\"generate\",\"iterations\":{ITERATIONS},\
          \"elapsed_ns\":{elapsed_ns},\"work_per_iter\":{STEPS},\"unit\":\"tokens\"}}"

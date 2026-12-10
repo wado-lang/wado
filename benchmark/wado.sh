@@ -22,9 +22,9 @@ MICROGPT_NODE_SEMI_SPACE=128
 # `tools/pick.wado`, `tools/ab.wado` and `tools/update_readme.wado` read one run
 # per file.
 if [ -z "${BENCH_RUN:-}" ]; then
-    if [ -z "${BENCH_OUT:-}" ]; then
-        BENCH_OUT="results/$(date +%Y%m%d-%H%M%S).jsonl"
-    elif [ -e "$BENCH_OUT" ]; then
+    # The pid keeps two runs started in one second apart.
+    BENCH_OUT=${BENCH_OUT:-results/$(date +%Y%m%d-%H%M%S)-$$.jsonl}
+    if [ -e "$BENCH_OUT" ]; then
         echo "$BENCH_OUT holds an earlier run: name a new file" >&2
         exit 1
     fi
@@ -45,7 +45,8 @@ record() {
             if [[ $line != *'"impl":'* ]]; then
                 line="${line%\}},\"impl\":\"$1\"}"
             fi
-            printf '%s\n' "${line%\}},\"wado\":$2}" >>"$3"
+            # `recorded` runs this under `||`, which turns `set -e` off.
+            printf '%s\n' "${line%\}},\"wado\":$2}" >>"$3" || return
             ;;
         esac
     done
