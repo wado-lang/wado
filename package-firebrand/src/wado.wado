@@ -9,10 +9,10 @@ fn is_test_attribute(_text: StrSlice) -> bool {
     return false;
 }
 
-fn grammar() -> Grammar {
-    let mut roles = HashMap::<i32, Role>::new();
+fn grammar() -> Grammar<NodeKind> {
+    let mut roles = HashMap::<NodeKind, Role>::new();
     let mut set = |k: NodeKind, role: Role| {
-        roles[k as i32] = role;
+        roles[k] = role;
     };
     set(NodeKind::ITEM, Role { item: true });
     set(NodeKind::IMPL_MEMBER, Role { item: true });

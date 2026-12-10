@@ -71,11 +71,11 @@ fn rust_rows(source: &String) -> List<Row> {
     }
     result.walk(
         |kind, start, end| {
-            let role = if kind == RustKind::ITEM as i32
-                || kind == RustKind::ASSOCIATED_ITEM as i32
-                || kind == RustKind::EXTERNAL_ITEM as i32 {
+            let role = if kind == RustKind::ITEM
+                || kind == RustKind::ASSOCIATED_ITEM
+                || kind == RustKind::EXTERNAL_ITEM {
                 Role::Definition;
-            } else if kind == RustKind::OUTER_ATTRIBUTE as i32 {
+            } else if kind == RustKind::OUTER_ATTRIBUTE {
                 Role::Attribute;
             } else {
                 Role::Other;
@@ -104,12 +104,12 @@ fn wado_rows(source: &String) -> List<Row> {
     }
     result.walk(
         |kind, start, end| {
-            let role = if kind == WadoKind::ITEM as i32
-                || kind == WadoKind::IMPL_MEMBER as i32
-                || kind == WadoKind::TRAIT_MEMBER as i32
-                || kind == WadoKind::OPERATION as i32 {
+            let role = if kind == WadoKind::ITEM
+                || kind == WadoKind::IMPL_MEMBER
+                || kind == WadoKind::TRAIT_MEMBER
+                || kind == WadoKind::OPERATION {
                 Role::Definition;
-            } else if kind == WadoKind::ATTRIBUTE as i32 {
+            } else if kind == WadoKind::ATTRIBUTE {
                 Role::Attribute;
             } else {
                 Role::Other;

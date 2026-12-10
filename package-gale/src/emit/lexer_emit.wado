@@ -25,7 +25,17 @@ use { dedup_append_arr } from "../list_util.wado";
 use { SuperOp, gen_super_interface, super_emit_hook_expr } from "../superclass_emit.wado";
 use { MemberDecls } from "../java2wado/jmembers.wado";
 use { LEXER_MODE_FIELD, LEXER_MODE_READER, LEXER_SET_MODE_FIELD } from "../action_translate.wado";
-use { CodeWriter, StructSpec, ImplSpec, FnSpec, GlobalSpec, ParamSpec, Vis, wado } from "wado-lang:wadopoet";
+use {
+    CodeWriter,
+    StructSpec,
+    ImplSpec,
+    FnSpec,
+    GlobalSpec,
+    NewtypeSpec,
+    ParamSpec,
+    Vis,
+    wado,
+} from "wado-lang:wadopoet";
 
 internal fn gen_lexer<S: AsStrSlice>(
     w: &mut CodeWriter,
@@ -67,16 +77,16 @@ fn gen_lexer_struct(w: &mut CodeWriter, members: &MemberDecls, surface: &LexerSu
         s.add_field({ name: "act_more", type: "bool", default: Option::Some("false") });
     }
     if surface.mode_commands {
-        s.add_field({ name: "act_push_mode", type: "i32", default: Option::Some("-1") });
+        s.add_field({ name: "act_push_mode", type: "LexerMode", default: Option::Some("-1") });
         s.add_field({ name: "act_pop_mode", type: "bool", default: Option::Some("false") });
-        s.add_field({ name: LEXER_SET_MODE_FIELD, type: "i32", default: Option::Some("-1") });
+        s.add_field({ name: LEXER_SET_MODE_FIELD, type: "LexerMode", default: Option::Some("-1") });
         // ANTLR's `_modeStack.size()`, which a base branches on.
         s.add_field({ name: "act_mode_depth", type: "i32", default: Option::Some("0") });
     }
     if surface.current_mode {
         // ANTLR's `_mode`: the mode the token is being matched in, seeded per
         // token. Only a body that reads `$mode` needs it.
-        s.add_field({ name: LEXER_MODE_FIELD, type: "i32", default: Option::Some("0") });
+        s.add_field({ name: LEXER_MODE_FIELD, type: "LexerMode", default: Option::Some("0") });
     }
     s.emit(w);
     w.blank();
@@ -127,7 +137,7 @@ fn gen_lexer_action_methods(w: &mut CodeWriter, surface: &LexerSurface, vis: Vis
     if surface.mode_commands {
         fr.add_param({ name: "depth", type: "i32" });
         if surface.current_mode {
-            fr.add_param({ name: "mode", type: "i32" });
+            fr.add_param({ name: "mode", type: "LexerMode" });
         }
     }
     fr.emit(w, |w| {
@@ -175,7 +185,7 @@ fn gen_lexer_action_methods(w: &mut CodeWriter, surface: &LexerSurface, vis: Vis
 /// just left.
 fn gen_lexer_mode_commands(w: &mut CodeWriter, vis: Vis, surface: &LexerSurface) {
     let mode: List<ParamSpec> = [
-        { name: "m", type: "i32" },
+        { name: "m", type: "LexerMode" },
     ];
     mutator("push_mode", mode, vis).emit(w, |w| {
         gen_one_mode_command_assert(w);
@@ -219,7 +229,7 @@ fn gen_current_mode_write<S: AsStrSlice>(w: &mut CodeWriter, surface: &LexerSurf
 /// `X`. The assert covers the one mode the `Lexer` cannot name — `pop_mode`'s
 /// restore target.
 fn gen_current_mode_reader(w: &mut CodeWriter, vis: Vis) {
-    reader(&LEXER_MODE_READER, [], "i32", vis).emit(w, |w| {
+    reader(&LEXER_MODE_READER, [], "LexerMode", vis).emit(w, |w| {
         w.line(`if self.${LEXER_SET_MODE_FIELD} >= 0 { return self.${LEXER_SET_MODE_FIELD}; }`);
         w.line(
             `assert self.${LEXER_MODE_FIELD} >= 0, "\$mode after pop_mode reads a mode only the mode stack holds";`,
@@ -247,15 +257,20 @@ fn lexer_flag<S: AsStrSlice, S1: AsStrSlice>(w: &mut CodeWriter, name: S, field:
     mutator(name, [], vis).emit(w, |w| w.line(`self.${field} = true;`));
 }
 
-/// Emit a `MODE_<NAME>` constant per lexer mode so a `language = Wado` action
-/// can name a target mode (`lx.push_mode(MODE_TAG)`) instead of a bare index.
+/// Emit a `LexerMode::<NAME>` constant per lexer mode so a `language = Wado`
+/// action can name a target mode (`lx.push_mode(LexerMode::TAG)`) instead of a
+/// bare index.
 fn gen_mode_constants(w: &mut CodeWriter, mode_names: &List<String>) {
     if mode_names.is_empty() {
         return;
     }
-    for let mut i = 0; i < mode_names.len(); i += 1 {
-        GlobalSpec::new(`MODE_${mode_names[i]}`, "i32", `${i}`, Vis::Pub).emit(w);
-    }
+    NewtypeSpec::new("LexerMode", "i32", Vis::Pub).emit(w);
+    w.blank();
+    ImplSpec::new("LexerMode").emit(w, |w| {
+        for let mut i = 0; i < mode_names.len(); i += 1 {
+            w.line(`pub const ${mode_names[i]}: LexerMode = ${i};`);
+        }
+    });
     w.blank();
 }
 
@@ -451,9 +466,11 @@ fn gen_tokenize_fn<S: AsStrSlice>(
                 w.line("let mut more_start: i32 = -1;");
             }
 
+            // `LexerMode` is declared only where an action can name a mode.
+            let mode_type = if surface.mode_commands { "LexerMode" } else { "i32" };
             if use_modes {
-                w.line("let mut mode_stack: List<i32> = [];");
-                w.line("let mut current_mode: i32 = 0;");
+                w.line(`let mut mode_stack: List<${mode_type}> = [];`);
+                w.line(`let mut current_mode: ${mode_type} = 0;`);
             }
 
             w.begin("while !lexer.at_end()");
@@ -472,11 +489,11 @@ fn gen_tokenize_fn<S: AsStrSlice>(
             w.line("let first_char = char_at(&lexer.src, start);");
 
             if use_modes {
-                w.line("let mut best_push_mode: i32 = -1;");
+                w.line(`let mut best_push_mode: ${mode_type} = -1;`);
                 w.line("let mut best_pop_mode = false;");
             }
             if commits.set_mode {
-                w.line("let mut best_set_mode: i32 = -1;");
+                w.line(`let mut best_set_mode: ${mode_type} = -1;`);
             }
             if commits.more {
                 w.line("let mut best_more = false;");

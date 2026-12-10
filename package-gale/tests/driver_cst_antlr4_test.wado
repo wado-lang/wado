@@ -4,7 +4,7 @@
 /// retypes each `ID` by the case of its first character.
 use antlr4 from "../src/g4/antlr4.wado";
 use { TokenKind } from "../src/g4/antlr4.wado";
-use { Antlr4Base, LexerAdaptor, LexerView, Lexer, MODE_Argument } from "../src/g4/antlr4.wado";
+use { Antlr4Base, LexerAdaptor, LexerView, Lexer, LexerMode } from "../src/g4/antlr4.wado";
 use { parse_grammar as a4_parse, tokenize_grammar as a4_tokenize, grammar_tree } from "../src/g4/antlr4.wado";
 use { reduce } from "../src/reduce.wado";
 
@@ -40,8 +40,8 @@ struct DoublePushBase {
 impl LexerAdaptor for DoublePushBase {
     fn handle_begin_argument(&mut self, view: LexerView, lx: &mut Lexer) {
         self.hits += 1;
-        lx.push_mode(MODE_Argument);
-        lx.push_mode(MODE_Argument);
+        lx.push_mode(LexerMode::Argument);
+        lx.push_mode(LexerMode::Argument);
         resume ();
     }
 

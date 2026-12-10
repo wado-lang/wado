@@ -33,7 +33,6 @@ fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
     result.walk(
         |kind, _, _| {
             depth += 1;
-            let kind = kind as rust::NodeKind;
             if kind == rust::NodeKind::BLOCK_EXPRESSION || kind == rust::NodeKind::MODULE {
                 scopes.push([depth, kind == rust::NodeKind::MODULE]);
             }
@@ -56,7 +55,6 @@ fn path_roots(result: &rust::ParseResult) -> List<[i32, String]> {
             depth -= 1;
         },
         |tok, kind, start, _| {
-            let kind = kind as rust::TokenKind;
             let root = kind == rust::TokenKind::KW_CRATE || kind == rust::TokenKind::KW_SUPER;
             if exempt_depth < 0 && root && tok + 1 < toks.len() && toks.kind_at(tok + 1) == rust::TokenKind::PATHSEP {
                 out.push([start, if kind == rust::TokenKind::KW_CRATE { "crate::" } else { "super::" }]);

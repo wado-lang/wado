@@ -4,10 +4,10 @@ use { parse_rust, is_test_attribute, NodeKind } from "wado-lang:gale-rust";
 use { HashMap } from "core:collections";
 use { Decl, DeclKind, Grammar, Role, decls } from "./decl.wado";
 
-fn grammar() -> Grammar {
-    let mut roles = HashMap::<i32, Role>::new();
+fn grammar() -> Grammar<NodeKind> {
+    let mut roles = HashMap::<NodeKind, Role>::new();
     let mut set = |k: NodeKind, role: Role| {
-        roles[k as i32] = role;
+        roles[k] = role;
     };
     set(NodeKind::ITEM, Role { item: true });
     set(NodeKind::ASSOCIATED_ITEM, Role { item: true });

@@ -110,9 +110,11 @@ message.
 
 A reader that takes the whole tree in order, rather than a node at a time,
 calls `walk` on the `ParseResult`. It hands over each node's kind and byte
-span as it opens, each close, and each token's stream index, kind and span,
-all as `i32`, so one reader serves the parsers of several grammars, whose types
-are each their own. A token that recovery inserted or skipped is left out.
+span as it opens, each close, and each token's stream index, kind and span. A
+kind comes as the grammar's own `NodeKind` or `TokenKind`. Each grammar's
+types are its own, so a reader serving the parsers of several grammars takes
+the kind type as a type parameter. A token that recovery inserted or skipped is
+left out.
 
 ```wado
 let result = arith::parse(input);
@@ -279,12 +281,12 @@ and span:
 
 ```wado
 use { reduce, ReduceTree } from "wado-lang:gale";
-use { parse } from "./Arith.g4"
+use { parse, NodeKind } from "./Arith.g4"
     with { generator: { module: "wado-lang:gale", options: { prediction: "verify" } } };
 
-fn tree_of(text: &String) -> ReduceTree {
+fn tree_of(text: &String) -> ReduceTree<NodeKind> {
     let p = parse(text).unwrap_err().parse;
-    let mut tree = ReduceTree::new();
+    let mut tree = ReduceTree::<NodeKind>::new();
     p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
     return tree;
 }

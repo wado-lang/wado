@@ -5,15 +5,15 @@
 //! `wado run package-gale-rust/tools/reduce.wado <file.rs>`.
 
 use { reduce, ReduceTree } from "wado-lang:gale";
-use { verified } from "../src/verified.wado";
+use { verified, NodeKind } from "../src/verified.wado";
 use { args, eprintln, exit, println, Environment, Exit, Stderr, Stdout } from "core:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
 
 /// The tree of a source `verified` reports a mismatch on.
-fn tree_of(source: &String) -> ReduceTree {
+fn tree_of(source: &String) -> ReduceTree<NodeKind> {
     let p = verified(source).unwrap_err().parse;
-    let mut tree = ReduceTree::new();
+    let mut tree = ReduceTree::<NodeKind>::new();
     p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
     return tree;
 }

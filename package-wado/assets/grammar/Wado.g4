@@ -1151,7 +1151,7 @@ RBRACKET
 
 // The specifier replaces the hole's mode, so its `}` returns to the template.
 COLON
-    : ':' { if lx.at_hole_top() { lx.set_mode(MODE_FORMAT); } }
+    : ':' { if lx.at_hole_top() { lx.set_mode(LexerMode::FORMAT); } }
     ;
 
 // A template touching the name before it is tagged. Whitespace never reaches

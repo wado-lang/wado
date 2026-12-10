@@ -3957,7 +3957,7 @@ A : 'a' { lx.set_type(TokenKind::B) } ;
 B : 'b' ;
 ");
     assert !src.contains("act_push_mode"), "no mode fields without modes";
-    assert !src.contains("MODE_"), "no mode constants without modes";
+    assert !src.contains("LexerMode"), "no mode constants without modes";
 }
 
 test "an actionless grammar keeps no action machinery (byte-identical guard)" {
@@ -4104,7 +4104,7 @@ B : 'b' ;
 WS : ' ' -> skip ;
 ", "lexer grammar L;
 options { language = Wado; }
-A : 'a' { if $mode == 0 { $mode = MODE_TAIL } } ;
+A : 'a' { if $mode == 0 { $mode = LexerMode::TAIL } } ;
 mode TAIL;
 B : 'b' ;
 ",
@@ -4469,7 +4469,7 @@ C : ']' ;
     // the commit repeats the invariant over the latches themselves.
     let assigns_mode = gen_source("lexer grammar L;
 options { language = Wado; }
-A : 'a' { $mode = MODE_TAIL } ;
+A : 'a' { $mode = LexerMode::TAIL } ;
 mode TAIL;
 B : 'b' ;
 ");

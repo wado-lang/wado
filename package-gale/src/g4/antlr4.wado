@@ -9,16 +9,16 @@ use antlr4 from "../../assets/grammar/ANTLRv4Lexer.g4"
             inputs: ["../../assets/grammar/ANTLRv4Parser.g4"],
         },
     };
-use { MODE_LexerCharSet } from "../../assets/grammar/ANTLRv4Lexer.g4";
 pub use {
     tokenize,
     parse,
     token_kind_name,
+    NodeKind,
     TokenKind,
     TokenStream,
     ParseResult,
 } from "../../assets/grammar/ANTLRv4Lexer.g4";
-pub use { LexerAdaptor, LexerView, Lexer, MODE_Argument } from "../../assets/grammar/ANTLRv4Lexer.g4";
+pub use { LexerAdaptor, LexerView, Lexer, LexerMode } from "../../assets/grammar/ANTLRv4Lexer.g4";
 use { ReduceTree } from "../reduce.wado";
 use { is_rule_name_upper } from "./scan.wado";
 
@@ -77,10 +77,10 @@ impl Antlr4Base {
     pub fn begin_argument(&self, lx: &mut Lexer) {
         // Inside a lexer rule a `[` opens a char set, not an argument list.
         if self.current_rule_type == TokenKind::TOKEN_REF {
-            lx.push_mode(MODE_LexerCharSet);
+            lx.push_mode(LexerMode::LexerCharSet);
             lx.more();
         } else {
-            lx.push_mode(MODE_Argument);
+            lx.push_mode(LexerMode::Argument);
         }
     }
 
@@ -125,9 +125,9 @@ pub fn parse_grammar<S: AsStrSlice>(text: S) -> ParseResult {
 }
 
 /// The tree of a grammar's text, each node a rule of the ANTLRv4 grammar.
-pub fn grammar_tree(text: &String) -> ReduceTree {
+pub fn grammar_tree(text: &String) -> ReduceTree<NodeKind> {
     let p = parse_grammar(text);
-    let mut tree = ReduceTree::new();
+    let mut tree = ReduceTree::<NodeKind>::new();
     p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
     return tree;
 }

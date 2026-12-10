@@ -599,22 +599,22 @@ impl ParseResult {
 
     pub fn walk(
         &self,
-        mut open: fn mut(i32, i32, i32) with _,
+        mut open: fn mut(NodeKind, i32, i32) with _,
         mut close: fn mut() with _,
-        mut token: fn mut(i32, i32, i32, i32) with _,
+        mut token: fn mut(i32, TokenKind, i32, i32) with _,
     ) with _ {
         let cst = &self.cst;
         for let mut i = 0; i < cst.row_count(); i += 1 {
             match cst.tag[i] {
                 _::Open => {
                     let span = cst.span(i);
-                    open(cst.kind(i) as i32, span.start, span.end);
+                    open(cst.kind(i), span.start, span.end);
                 },
                 _::Close => close(),
                 _::Tok => {
                     let t = cst.token_index(i);
                     let span = self.tokens.span_at(t);
-                    token(t, self.tokens.kind_at(t) as i32, span.start, span.end);
+                    token(t, self.tokens.kind_at(t), span.start, span.end);
                 },
                 _::Miss | _::Skip => {
                 },
@@ -1033,11 +1033,11 @@ struct Lexer {
     act_channel: i32 = -1,
     act_skip: bool = false,
     act_more: bool = false,
-    act_push_mode: i32 = -1,
+    act_push_mode: LexerMode = -1,
     act_pop_mode: bool = false,
-    act_set_mode: i32 = -1,
+    act_set_mode: LexerMode = -1,
     act_mode_depth: i32 = 0,
-    act_mode: i32 = 0,
+    act_mode: LexerMode = 0,
 }
 
 impl Lexer {
@@ -1053,7 +1053,7 @@ impl Lexer {
         self.act_output.push_str(&s);
     }
 
-    fn reset_actions(&mut self, kind: TokenKind, channel: i32, depth: i32, mode: i32) {
+    fn reset_actions(&mut self, kind: TokenKind, channel: i32, depth: i32, mode: LexerMode) {
         self.act_type = kind;
         self.act_channel = channel;
         self.act_skip = false;
@@ -1081,7 +1081,7 @@ impl Lexer {
         self.act_more = true;
     }
 
-    fn push_mode(&mut self, m: i32) {
+    fn push_mode(&mut self, m: LexerMode) {
         assert self.act_push_mode < 0 && !self.act_pop_mode && self.act_set_mode < 0, "a lexer action may issue at most one mode command per token";
         self.act_push_mode = m;
         self.act_mode_depth += 1;
@@ -1095,12 +1095,12 @@ impl Lexer {
         self.act_mode = -1;
     }
 
-    fn set_mode(&mut self, m: i32) {
+    fn set_mode(&mut self, m: LexerMode) {
         assert self.act_push_mode < 0 && !self.act_pop_mode && self.act_set_mode < 0, "a lexer action may issue at most one mode command per token";
         self.act_set_mode = m;
     }
 
-    fn mode(&self) -> i32 {
+    fn mode(&self) -> LexerMode {
         if self.act_set_mode >= 0 { return self.act_set_mode; }
         assert self.act_mode >= 0, "$mode after pop_mode reads a mode only the mode stack holds";
         return self.act_mode;
@@ -1111,15 +1111,19 @@ impl Lexer {
     }
 }
 
-pub global MODE_DEFAULT_MODE: i32 = 0;
-pub global MODE_INNER: i32 = 1;
+pub type LexerMode = i32;
+
+impl LexerMode {
+    pub const DEFAULT_MODE: LexerMode = 0;
+    pub const INNER: LexerMode = 1;
+}
 
 fn apply_LT_actions(lx: &mut Lexer, start: i32, end: i32) {
     let src = &lx.src;
     let mut pos = start;
     if pos >= src.len() || unchecked src.byte_at(pos) != b'<' { return; }
     pos += 1;
-    lx.push_mode(MODE_INNER);
+    lx.push_mode(LexerMode::INNER);
 }
 
 fn apply_M_actions(lx: &mut Lexer, start: i32, end: i32) {
@@ -1127,7 +1131,7 @@ fn apply_M_actions(lx: &mut Lexer, start: i32, end: i32) {
     let mut pos = start;
     if pos >= src.len() || unchecked src.byte_at(pos) != b'm' { return; }
     pos += 1;
-    if lx.mode() == MODE_DEFAULT_MODE { lx.act_set_mode = MODE_INNER }
+    if lx.mode() == LexerMode::DEFAULT_MODE { lx.act_set_mode = LexerMode::INNER }
 }
 
 fn apply_GT_actions(lx: &mut Lexer, start: i32, end: i32) {
@@ -1205,8 +1209,8 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
     let mut ts = TokenStream::new(lexer.src);
     let mut triv_lo = ts.trivia_mark();
     let mut more_start: i32 = -1;
-    let mut mode_stack: List<i32> = [];
-    let mut current_mode: i32 = 0;
+    let mut mode_stack: List<LexerMode> = [];
+    let mut current_mode: LexerMode = 0;
     while !lexer.at_end() {
         let start = lexer.pos;
         let mut best_end: i32 = -1;
@@ -1215,9 +1219,9 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
         let mut best_act: i32 = -1;
         let mut best_act_skip = false;
         let first_char = char_at(&lexer.src, start);
-        let mut best_push_mode: i32 = -1;
+        let mut best_push_mode: LexerMode = -1;
         let mut best_pop_mode = false;
-        let mut best_set_mode: i32 = -1;
+        let mut best_set_mode: LexerMode = -1;
         let mut best_more = false;
         let mut best_channel: i32 = 0;
         if current_mode == 0 {
