@@ -8599,6 +8599,26 @@ s : A 'd' EOF ;
     assert run_beside(source, "show(\"ad\", parse(\"ad\"));\n", SHOW_FN).stdout == "ad => (s a d)\n";
 }
 
+// The composite's `tokens { }` comes first, a name an imported rule defines
+// included, then the delegate's.
+
+test "an imported lexer grammar numbers each tokens block in its place" {
+    let base = "lexer grammar Base;
+tokens { W }
+A : 'a' ;
+";
+    let composite = "lexer grammar L;
+import Base;
+tokens { V1, A, V2 }
+B : 'b' -> type(2) ;
+";
+    let source = generate_from_g4(&[
+        ["L.g4", composite],
+        ["Base.g4", base],
+    ], PredictionMode::Exact).unwrap();
+    assert token_names_of(source) == "0 V1 'a' V2 W 'b' Eof Error\n";
+}
+
 test "an imported grammar's rules follow the composite's own" {
     let base = "lexer grammar Base9;
 B1 : 'b' ;
