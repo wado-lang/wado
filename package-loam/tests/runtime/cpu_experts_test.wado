@@ -60,15 +60,7 @@ fn computes_as_decomposed<E: Element>() {
         kind: down_experts[1].kind,
         shape: ProjectionShape { rows: c.down.0.extents[1], blocks: 1, blob: c.down.0.extents[2], zero_bytes: 0 },
     };
-    let experts = Experts {
-        k: 2,
-        normalized: true,
-        alpha: 1.702,
-        beta: 1.0,
-        limit: 7.0,
-        quantized: Quantized { bits: 4, block: 32 },
-        step: 0,
-    };
+    let experts = experts_at(0);
     let x = cpu.upload(&c.x);
     for let e of 0..<4 {
         let mut logits = List::<f32>::filled(4, -f32::INFINITY);
@@ -115,15 +107,7 @@ test "a block's zero point takes off what the center does of values shifted by i
             shape: ProjectionShape { rows: if at == 0 { 128 } else { 64 }, blocks: 2, blob: 16, zero_bytes: 1 },
         };
     };
-    let experts = Experts {
-        k: 2,
-        normalized: true,
-        alpha: 1.702,
-        beta: 1.0,
-        limit: 7.0,
-        quantized: Quantized { bits: 4, block: 32 },
-        step: 0,
-    };
+    let experts = experts_at(0);
     let x: List<f32> = (0..<64).into_iter().map(|i| (i * 7 % 11) as f32 * 0.1 - 0.5).collect();
     for let e of 0..<2 {
         let pointed = expert_row(&projection(0, true), &projection(1, true), e, &x, &experts);
@@ -184,15 +168,7 @@ test "an expert of many blocks computes as its dequantized weights do" {
         kind: ElementKind::F16,
         shape: ProjectionShape { rows, blocks, blob: 16, zero_bytes: 0 },
     };
-    let experts = Experts {
-        k: 2,
-        normalized: true,
-        alpha: 1.702,
-        beta: 1.0,
-        limit: 7.0,
-        quantized: Quantized { bits: 4, block: 32 },
-        step: 0,
-    };
+    let experts = experts_at(0);
     let x: List<f32> = (0..<width).into_iter().map(|i| (i * 5 % 13) as f32 * 0.1 - 0.6).collect();
     for let e of 0..<2 {
         let got = expert_row(&projection(0, 2 * inner, width / 32), &projection(2, width, inner / 32), e, &x, &experts);
@@ -207,6 +183,30 @@ test "an expert of many blocks computes as its dequantized weights do" {
         let largest = expected.into_iter().map(|v| f32::abs(v)).max().unwrap();
         for let i of 0..<got.len() {
             assert f32::abs(got[i] - expected[i]) <= 1e-2 * largest;
+        }
+    }
+}
+
+/// Experts picked 2 at a time, 4-bit in blocks of 32, at host step `step`.
+fn experts_at(step: i32) -> Experts {
+    return Experts {
+        k: 2,
+        normalized: true,
+        alpha: 1.702,
+        beta: 1.0,
+        limit: 7.0,
+        quantized: Quantized { bits: 4, block: 32 },
+        step,
+    };
+}
+
+/// Each of `got`'s values has the bits of `expected`'s.
+fn assert_same_bits(got: &List<List<f32>>, expected: &List<List<f32>>) {
+    assert got.len() == expected.len();
+    for let i of 0..<got.len() {
+        assert got[i].len() == expected[i].len();
+        for let j of 0..<got[i].len() {
+            assert got[i][j].to_bits() == expected[i][j].to_bits();
         }
     }
 }
@@ -287,15 +287,7 @@ test "workers compute the experts bit for bit as one core does, however many" {
     let up_at = ProjectionPlaces { packed: 0, scales: 1, bias: Option::Some(2), zero_points: null, end: 3 };
     let down_at = ProjectionPlaces { packed: 3, scales: 4, bias: Option::Some(5), zero_points: null, end: 6 };
     let shape = |w: &HostWeight| ProjectionShape { rows: w.extents[1], blocks: 1, blob: w.extents[2], zero_bytes: 0 };
-    let experts = Experts {
-        k: 2,
-        normalized: true,
-        alpha: 1.702,
-        beta: 1.0,
-        limit: 7.0,
-        quantized: Quantized { bits: 4, block: 32 },
-        step: 3,
-    };
+    let experts = experts_at(3);
     let rows: List<List<f32>> = [c.x.data, c.x.data.into_iter().map(|v| 0.5 - v).collect(), c.x.data];
     let picks: List<i32> = [1, 3, 2];
     let layer = HostLayer { pool: 7, step: experts.step };
@@ -331,13 +323,7 @@ test "workers compute the experts bit for bit as one core does, however many" {
             &rows,
             &picks,
         );
-        assert got.len() == expected.len();
-        for let i of 0..<got.len() {
-            assert got[i].len() == expected[i].len();
-            for let j of 0..<got[i].len() {
-                assert got[i][j].to_bits() == expected[i][j].to_bits();
-            }
-        }
+        assert_same_bits(&got, &expected);
     }
 }
 
@@ -353,15 +339,7 @@ test "workers compute as one core does from shares larger than one read" {
     let down_at = ProjectionPlaces { packed: 2, scales: 3, bias: null, zero_points: null, end: 4 };
     let up_shape = ProjectionShape { rows: 2 * inner, blocks: width / 32, blob: 16, zero_bytes: 0 };
     let down_shape = ProjectionShape { rows: width, blocks: inner / 32, blob: 16, zero_bytes: 0 };
-    let experts = Experts {
-        k: 2,
-        normalized: true,
-        alpha: 1.702,
-        beta: 1.0,
-        limit: 7.0,
-        quantized: Quantized { bits: 4, block: 32 },
-        step: 0,
-    };
+    let experts = experts_at(0);
     let x: List<f32> = (0..<width).into_iter().map(|i| (i * 5 % 13) as f32 * 0.1 - 0.6).collect();
     let rows: List<List<f32>> = [x, x.into_iter().map(|v| 0.5 - v).collect()];
     let picks: List<i32> = [1, 0];
@@ -377,13 +355,7 @@ test "workers compute as one core does from shares larger than one read" {
         spread.held(layer, place, &weights[place]);
     }
     let got = spread.outputs(layer, &up_at, &down_at, up_shape, down_shape, &experts, &rows, &picks);
-    assert got.len() == expected.len();
-    for let i of 0..<got.len() {
-        assert got[i].len() == expected[i].len();
-        for let j of 0..<got[i].len() {
-            assert got[i][j].to_bits() == expected[i][j].to_bits();
-        }
-    }
+    assert_same_bits(&got, &expected);
 }
 
 test "the host widens every f16 to the f32 it stands for" {
