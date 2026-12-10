@@ -376,6 +376,13 @@ anything the Component Model does not do lives: a set's tags, the events it
 remembers, a copy that holds its end, a drop that cancels. A program may use
 either, and a library of its own may take the library layer's place.
 
+Both layers are `core:prelude`, each in files of its own, since the prelude's
+own `println` and `read_stdin` are written on them. The operations of the
+resources (a stream read, an `async func` import) belong to the library layer:
+`async` on one evaluates to the library's value in flight, and a handler answers
+one as it answers any operation. The Component Model layer is the functions
+their default implementations are written with, one per built-in.
+
 ### The Component Model layer
 
 #### Every feature is reachable
@@ -431,6 +438,37 @@ Each of these follows from that:
   field of the `AsyncCall` that `MonotonicClock::wait_for` returns. A function
   handed the value declares the resources itself.
 
+#### One function per built-in
+
+The Component Model layer is a function per built-in, taking the handles the
+built-in takes. Where the Component Model offers a synchronous and an
+asynchronous form, each is a function of its own, so the layer needs no
+`async` prefix. No handler answers one: they are what a handler is bypassed
+for, and what the operations' default implementations call.
+
+#### An operation in flight is its handle and its buffer
+
+An asynchronous function of this layer returns what the Component Model hands
+back and nothing more: the subtask's handle, or the handle of the end a copy
+runs on, beside the buffer the result lands in. The buffer is the one addition,
+since a result in linear memory has to be lifted into a Wado value once it
+lands.
+
+What the Component Model traps, this layer traps too. A second copy on an end
+with one in flight (`trap_if(end.state != End.State.IDLE)` in
+`CanonicalABI.md`), dropping an end mid-copy
+(`trap_if(end.copying_or_cancelling())`), and dropping a subtask whose
+resolution has not been delivered (`trap_if(not self.resolve_delivered())`)
+each trap here as they do there.
+
+The buffer is the one exception. It cannot be freed while the host may still
+write into it, so dropping a value in flight cancels the call or copy and waits
+for the cancel to settle, and only then frees the buffer.
+
+### The library layer
+
+The library layer is written on the Component Model layer alone.
+
 #### A call waits unless `async` starts it
 
 A call of an operation declared `async fn` waits for it and evaluates to its
@@ -483,28 +521,6 @@ Swift's `async let` is the nearest form: it starts a call at once, and the
 program waits for it later. Zig's `io.async`, Kotlin's `async` and Java's
 `StructuredTaskScope.fork` start work and hand back a value to wait on, as a
 library call rather than a prefix.
-
-#### An operation in flight is its handle and its buffer
-
-At the Component Model layer, the value `async` evaluates to holds what the
-Component Model hands back and nothing more: the subtask's handle, or the
-handle of the end a copy runs on, beside the buffer the result lands in. The
-buffer is the one addition, since a result in linear memory has to be lifted
-into a Wado value once it lands.
-
-What the Component Model traps, this layer traps too. A second copy on an end
-with one in flight (`trap_if(end.state != End.State.IDLE)` in
-`CanonicalABI.md`), dropping an end mid-copy
-(`trap_if(end.copying_or_cancelling())`), and dropping a subtask whose
-resolution has not been delivered (`trap_if(not self.resolve_delivered())`)
-each trap here as they do there.
-
-### The library layer
-
-The library layer is written on the Component Model layer alone. Its own
-values are ordinary functions' results, so until a function can be started on
-a thread (Roadmap step 2), it starts an operation through a function of its
-own that calls the operation with `async`.
 
 #### A set reports the tag a waitable joined with
 
@@ -688,6 +704,9 @@ let [at, first, rest] = PromiseCall::race(calls); // the one that settled, and t
 ## Open questions
 
 - What each type is named, and whether one vocabulary covers calls and copies.
+- Whether the prelude imports the Component Model layer into every program.
+  Its functions are one per built-in, and a program that never calls one would
+  still find their names taken.
 - What a held effect implies once an operation is declared `async fn op(…) -> T`.
   [Implied Resources](./spec-effects.md#implied-resources) reads the resources
   a signature mentions, and `T` no longer mentions the call in flight, so
