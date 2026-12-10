@@ -97,7 +97,8 @@ Before monomorphization the types of a call inside a generic function are not
 known, so a library generic over the entries it starts, such as a pool of
 workers, needs the pass to run after it. The decision to export `respond` does
 not wait: a program exports it where its code names `spawn` or `spawn_typed`,
-reached or not.
+reached or not. After monomorphization a generic function's instance is a
+function like any other, so it is an entry too.
 
 ### Shared buffers
 
@@ -259,8 +260,6 @@ module assumes the receiver shares the sender's process.
 
 ## Known gaps
 
-- A generic function is no entry: `spawn` traps on an instance of one, as on a
-  closure.
 - A worker is linked every import its program is, with the program's grants,
   whatever its entry declares: the effect system alone keeps the entry to its
   effects.

@@ -242,6 +242,16 @@ test "a typed entry started through a reference to spawn_typed is an entry" {
     assert worker.request(&7).wait() matches { Ok(7) };
 }
 
+/// An entry the program declares generically, started at one instance.
+fn returned<T>(request: Message) -> Message {
+    return request;
+}
+
+test "a generic function's instance is an entry" {
+    let worker = spawn(returned::<i32>).unwrap();
+    assert decode::<i32>(&worker.request(encode(&9).unwrap()).wait().unwrap()) matches { Ok(9) };
+}
+
 test "a typed entry started only inside a generic function is an entry" {
     let worker = started(negated);
     assert worker.request(&true).wait() matches { Ok(false) };

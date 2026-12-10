@@ -43,9 +43,10 @@ test "an entry passed on as a value is the same entry" {
 }
 ```
 
-Neither a closure nor a generic function's instance is an entry, and `spawn`
-traps on either. A worker runs the code its instance holds, and what a closure
-captured lives in the starter's instance alone.
+A closure is no entry, and `spawn` traps on one. A worker runs the code its
+instance holds, and what a closure captured lives in the starter's instance
+alone. A generic function's instance, such as `echo::<i32>`, is an entry: every
+instance holds its code.
 
 A global may hold an entry, and an entry may start a worker of its own, even
 through a global that holds it.
