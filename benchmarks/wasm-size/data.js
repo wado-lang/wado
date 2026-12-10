@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796860691851,
+  "lastUpdate": 1796863790325,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -89817,6 +89817,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/7e360eef5d3e19ea0b82e120731a2124eafd9c65"
         },
         "date": 1796860690784,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25985,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 333525,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fe6d0d32e565e054ba9bcaf51eaecefc90ea694a",
+          "message": "Merge pull request #2957 from wado-lang/ccr-07f8fec4-kubm6k\n\nfix(kiln): name a clause's paths from its own package's root",
+          "timestamp": "2026-12-10T09:34:36+09:00",
+          "tree_id": "9943310c0e1dcb76a71e642a84a509bb1a454c14",
+          "url": "https://github.com/wado-lang/wado/commit/fe6d0d32e565e054ba9bcaf51eaecefc90ea694a"
+        },
+        "date": 1796863789574,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
