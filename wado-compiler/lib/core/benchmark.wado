@@ -12,12 +12,40 @@
 //!   (`MB/s`).
 //! - Otherwise, throughput falls back to iterations per second (`ops/s`).
 //!
+//! Each phase prints one JSON object on a line of its own, a `Record`, for a
+//! script to read. `-D benchmark.format=text` prints a header and a line a
+//! person reads instead.
+//!
 //! A benchmark program is an `export fn run() with (Stdout, MonotonicClock)`
 //! called from a `test` block, so one file both runs under `wado run` and is
 //! checked by `wado test`; `benchmark/` holds the real ones.
 
 use { println, Stdout } from "core:cli";
 use { MonotonicClock } from "wasi:clocks";
+use json from "core:json";
+
+/// `json`, or `text` for a person to read.
+#[param(name = "benchmark.format", from_env = "WADO_BENCHMARK_FORMAT")]
+global FORMAT: String = "json";
+
+global TEXT: bool = is_text(FORMAT);
+
+fn is_text(format: String) -> bool {
+    assert format == "json" || format == "text", "benchmark.format must be `json` or `text`";
+    return format == "text";
+}
+
+/// What one phase measured: `iterations` timed calls of the phase took
+/// `elapsed_ns` in all, each doing `work_per_iter` of `unit`. The unit is `B`
+/// for a byte rate and `ops` where the benchmark names none.
+pub struct Record {
+    pub benchmark: String,
+    pub phase: String,
+    pub iterations: i32,
+    pub elapsed_ns: u64,
+    pub work_per_iter: f64,
+    pub unit: String,
+}
 
 #[synopsis]
 test {
@@ -105,7 +133,7 @@ impl Benchmark {
                 result = f();
             }
             let end = MonotonicClock::now();
-            report(label, (end - start) as u64, self.iterations, work, unit);
+            self.report(label, (end - start) as u64, self.iterations, work, unit);
             return result;
         }
         // Clamp a negative budget to 0 (one iteration) so a stray negative
@@ -131,7 +159,7 @@ impl Benchmark {
             }
             n = next;
         }
-        report(label, elapsed, n, work, unit);
+        self.report(label, elapsed, n, work, unit);
         return result;
     }
 
@@ -155,8 +183,22 @@ impl Benchmark {
         println(`  ${msg}`);
     }
 
+    fn report(&self, label: String, elapsed_ns: u64, iterations: i32, work_per_iter: f64, unit: String) with Stdout {
+        if !TEXT {
+            println(record_line(&Record { benchmark: self.name, phase: label, iterations, elapsed_ns, work_per_iter, unit }));
+            return;
+        }
+        let rate = format_rate(work_per_iter * iterations as f64, elapsed_ns, unit);
+        let per_str = format_ms(elapsed_ns / iterations as u64);
+        if label.len() > 0 {
+            println(`  ${label}: ${rate}   (${per_str} ms/iter, ${iterations} iter)`);
+        } else {
+            println(`  ${rate}   (${per_str} ms/iter, ${iterations} iter)`);
+        }
+    }
+
     fn ensure_header(&mut self) with Stdout {
-        if self.header_printed {
+        if self.header_printed || !TEXT {
             return;
         }
         self.header_printed = true;
@@ -200,14 +242,13 @@ impl Benchmark {
     }
 }
 
-fn report(label: String, elapsed_ns: u64, iterations: i32, work_per_iter: f64, unit: String) with Stdout {
-    let rate = format_rate(work_per_iter * iterations as f64, elapsed_ns, unit);
-    let per_str = format_ms(elapsed_ns / iterations as u64);
-    if label.len() > 0 {
-        println(`  ${label}: ${rate}   (${per_str} ms/iter, ${iterations} iter)`);
-    } else {
-        println(`  ${rate}   (${per_str} ms/iter, ${iterations} iter)`);
-    }
+fn record_line(record: &Record) -> String {
+    return json::to_string(record).unwrap();
+}
+
+test "a record is one line of JSON" {
+    let r = Record { benchmark: "sum", phase: "", iterations: 3, elapsed_ns: 1_500, work_per_iter: 100.0, unit: "numbers" };
+    assert record_line(&r) == #"{"benchmark":"sum","phase":"","iterations":3,"elapsed_ns":1500,"work_per_iter":100,"unit":"numbers"}"#;
 }
 
 /// Estimate the iteration count for the next calibration batch: scale the
