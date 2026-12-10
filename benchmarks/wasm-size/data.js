@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796940283992,
+  "lastUpdate": 1796944353217,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90345,6 +90345,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/71371c8b78ed213f123b6a68261b9460fe47510d"
         },
         "date": 1796940283003,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9a29e9fa8c085641b52ce54242fb4b8ed544c55a",
+          "message": "Merge pull request #2972 from wado-lang/perf/loam-read-linear\n\nperf(loam): the expert workers read shared buffers straight into linear memory",
+          "timestamp": "2026-12-11T07:56:21+09:00",
+          "tree_id": "11b009aba6b9683bd5a73cb7e670706555339638",
+          "url": "https://github.com/wado-lang/wado/commit/9a29e9fa8c085641b52ce54242fb4b8ed544c55a"
+        },
+        "date": 1796944352033,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
