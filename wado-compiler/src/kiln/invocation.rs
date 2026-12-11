@@ -230,9 +230,10 @@ pub struct Invocation {
     /// Supplementary schema files, resolved relative to the declaring `.wado`
     /// file, preserving declaration order.
     pub inputs: Vec<InvocationInput>,
-    /// Where each local file the invocation names is read: a file a dependency
-    /// exports by its package reference (`ns:pkg@ver/path`) → its path on this
-    /// machine, and any other local path → where the walk's root spells it.
+    /// Where each local file the invocation names is read, as the walk's root
+    /// spells it, by the path or package reference (`ns:pkg@ver/path`) naming
+    /// it. One spelling for both is what lets a path and a reference to one
+    /// file be compared.
     /// Excluded from [`Invocation::identity_tuple`], which must not depend on
     /// where a dependency's checkout lies.
     pub located: IndexMap<InvocationPath, String>,

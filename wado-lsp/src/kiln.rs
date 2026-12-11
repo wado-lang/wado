@@ -130,12 +130,8 @@ async fn walk_round<H: CompilerHost>(
     .await;
 
     let manifest_root_str = manifest_root.to_string_lossy();
-    let (mut invocations, mut diagnostics) = harvest.collect_invocations(
-        host,
-        &|module, package, file| harvest.exported_file(host, module, package, file),
-        &manifest_root_str,
-        &manifest_root_str,
-    );
+    let (mut invocations, mut diagnostics) =
+        harvest.collect_invocations(host, &manifest_root_str, &manifest_root_str);
     for invocation in &mut invocations {
         if harvest
             .packages

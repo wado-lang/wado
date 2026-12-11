@@ -977,6 +977,24 @@ export fn run() with Stdout {{
         .success()
         .stdout("4\n");
 
+    // Named by a path and by its reference, the file is one primary.
+    fs::write(
+        app.join("src/main.wado"),
+        r#"use { a } from "../../schemas/assets/a.idl" with { generator: { module: "lib:gen" } };
+use { a as again } from "lib:schemas/assets/a.idl" with {
+    generator: { module: "lib:gen", inputs: ["lib:schemas/assets/b.idl"] },
+};
+
+export fn run() {}
+"#,
+    )
+    .unwrap();
+    wado_in(root)
+        .args(["run", "app/src/main.wado"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("disagree"));
+
     main("assets/hidden.idl")
         .failure()
         .stderr(predicate::str::contains(

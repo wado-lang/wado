@@ -165,7 +165,10 @@ Two clauses of one package that agree on `module`, `version`, `registry`, the
 primary input, `inputs`, `options`, and `output_dir` are one invocation,
 wherever in the package they appear. The generator runs once for them. Two
 clauses of one package that share a primary input but disagree on any of those
-are an error naming both. Clauses of two packages are never one invocation:
+are an error naming both. A file a package names by a path and by a package
+reference is one primary input under two names, and the generator sees the name
+a clause writes, so the two clauses are an error even where they agree on the
+rest. Clauses of two packages are never one invocation:
 each names its files from its own root, so each generates its own output.
 
 ## Options
