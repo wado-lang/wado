@@ -127,7 +127,8 @@ impl InvocationIndex {
 }
 
 /// A file a dependency exports, as a clause names it: the package reference
-/// the invocation's identity holds (`ns:pkg@ver/path`), and where it is read.
+/// the invocation's identity holds (`ns:pkg@ver/path`), and where it is read,
+/// spelled as a module's key is, so it lies where a local path does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportedInput {
     pub reference: String,
@@ -192,15 +193,11 @@ where
                         }
                         continue;
                     }
-                    if let Some(prior) = disagreeing(by_tuple.values(), &invocation, primary_from) {
+                    if let Some(prior) = disagreeing(by_tuple.values(), &invocation) {
                         diagnostics.push(use_error(
                             module_path,
                             use_decl,
-                            disagree_message(
-                                &invocation.from,
-                                &prior.decl_site().module,
-                                module_path,
-                            ),
+                            disagree_message(prior, &invocation),
                         ));
                         continue;
                     }
@@ -214,38 +211,35 @@ where
     (by_tuple.into_iter().map(|(_, v)| v).collect(), diagnostics)
 }
 
-/// The refusal of two clauses of one package that name one `from` but disagree
-/// elsewhere.
-fn disagree_message(from: &InvocationPath, first: &str, second: &str) -> String {
+/// The refusal of two clauses of one package that read one `from` but disagree
+/// elsewhere, naming the file as each clause does.
+fn disagree_message(first: &Invocation, second: &Invocation) -> String {
+    let [first, second] = [first, second].map(Invocation::decl_site);
     format!(
-        "kiln: two inline generator clauses disagree for `from = \"{}\"` \
-         (first in {first}, second in {second})",
-        from.as_str(),
+        "kiln: two inline generator clauses disagree over one file, \
+         `from \"{}\"` in {} and `from \"{}\"` in {}",
+        first.source, first.module, second.source, second.module,
     )
 }
 
 /// The invocation of `invocations` of `invocation`'s package that reads its
 /// primary file but disagrees elsewhere: the two cannot both generate it. One
-/// file may be named two ways, by a path and by a package reference, so
-/// `primary` says which file an invocation reads.
+/// file may be named two ways, by a path and by a package reference, so the
+/// file read is compared, not its name.
 #[must_use]
 pub fn disagreeing<'a>(
     invocations: impl IntoIterator<Item = &'a Invocation>,
     invocation: &Invocation,
-    primary: impl Fn(&Invocation) -> String,
 ) -> Option<&'a Invocation> {
-    let file = primary(invocation);
+    let file = invocation.read_path(&invocation.from);
     invocations.into_iter().find(|other| {
         other.package == invocation.package
-            && primary(other) == file
+            && other.read_path(&other.from) == file
             && other.identity_tuple() != invocation.identity_tuple()
     })
 }
 
-/// The file `invocation` reads first, as its package names it. A host spells
-/// a dependency's exported file from a base of its own, so a path and a
-/// package reference naming one file are told apart only where both are
-/// anchored, as the host's merge across packages does.
+/// The file `invocation` reads first, as its clause names it.
 #[must_use]
 pub fn primary_from(invocation: &Invocation) -> String {
     invocation.from.as_str().to_string()
@@ -257,11 +251,7 @@ pub fn disagreement(first: &Invocation, second: &Invocation) -> Diagnostic {
     Diagnostic {
         severity: Severity::Error,
         code: Code::Log,
-        message: disagree_message(
-            &second.from,
-            &first.decl_site().module,
-            &second.decl_site().module,
-        ),
+        message: disagree_message(first, second),
         span: None,
     }
 }
@@ -665,7 +655,11 @@ fn resolve_source(
         return match exported(module_path, package, file) {
             Ok(ExportedInput { reference, path }) => {
                 let reference = InvocationPath(reference);
-                place(&reference, path, errors);
+                place(
+                    &reference,
+                    from_manifest_root(manifest_root, &path).0,
+                    errors,
+                );
                 reference
             }
             Err(reason) => {
@@ -739,8 +733,12 @@ fn lower_pin(
 /// must ensure `raw` is `./`/`../`-prefixed (the `module` form gates on the
 /// prefix; `from`/`inputs`/`output_dir` go through [`resolve_or_reject`]).
 fn resolve_decl_relative(module_path: &str, raw: &str, manifest_root: &str) -> InvocationPath {
-    let resolved = resolve_module_path(module_path, raw);
-    InvocationPath::normalize(&relative_path(manifest_root, &resolved))
+    from_manifest_root(manifest_root, &resolve_module_path(module_path, raw))
+}
+
+/// `path`, spelled as a module's key is, re-anchored to the manifest root.
+fn from_manifest_root(manifest_root: &str, path: &str) -> InvocationPath {
+    InvocationPath::normalize(&relative_path(manifest_root, path))
 }
 
 /// Resolve a `from` / `inputs` / `output_dir` path, enforcing the Wado path
@@ -1172,10 +1170,11 @@ mod tests {
         );
     }
 
-    /// A host spells an exported file from its own base, so a local path that
-    /// reads alike names another file, which two clauses may each generate.
+    /// An exported file is spelled as a local path is, so a path and a
+    /// reference naming one file are one primary, and two generators of it
+    /// disagree.
     #[test]
-    fn an_export_spelled_like_a_local_path_is_another_file() {
+    fn a_path_and_a_reference_to_one_file_must_agree() {
         let exported = |_: &str, _: &str, file: &str| {
             Ok(ExportedInput {
                 reference: format!("acme:dep@0.1.0/{file}"),
@@ -1190,12 +1189,17 @@ mod tests {
         };
         let local = by("../dep/a.idl", "./a.wado");
         let reference = by("lib:dep/a.idl", "./b.wado");
-        let collected = expect_ok(collect_inline_invocations(
+        let errs = expect_errors(collect_inline_invocations(
             [("main.wado", &local), ("other.wado", &reference)],
             &exported,
             "",
         ));
-        assert_eq!(collected.len(), 2);
+        assert!(
+            errs.iter().any(|d| d.message.contains("disagree")
+                && d.message.contains("\"../dep/a.idl\"` in main.wado")
+                && d.message.contains("\"lib:dep/a.idl\"` in other.wado")),
+            "{errs:?}"
+        );
     }
 
     #[test]
