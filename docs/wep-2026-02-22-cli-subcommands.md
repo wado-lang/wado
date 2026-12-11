@@ -534,8 +534,9 @@ wado tool ./tools/x.wado [-- args...]  # a file, as `wado run` runs it
 
 A dependency key is looked up in `[dependencies]` and `[dev-dependencies]` and
 run at the version `wado.lock` pins, acquiring it first if the cache lacks it.
-A registry dependency runs as its own component. A source dependency runs its
-`[world]."wasi:cli/command"` entry, so it need not declare a `lib`. What that
+A path or git dependency runs its `[world]."wasi:cli/command"` entry, so it
+need not declare a `lib`. A registry dependency is refused: see
+[Known gaps](./wep-2026-02-14-package-manifest.md#known-gaps). What that
 entry depends on is pinned by the consumer's `wado.lock`, as every transitive
 dependency is. This lets tool packages (formatters, linters, generators)
 be declared as dependencies and run directly. The name is Go's (`go tool`): it

@@ -995,6 +995,10 @@ This enables seamless local development while ensuring published packages are se
   `[workspace.dev-dependencies]` are parsed but not resolved. The resolver
   reports "workspace resolution is not yet supported", and the compiler host
   skips such an entry, so a `use` of it is an unknown module.
+- `wado tool` refuses a registry dependency. Publishing pushes each world as
+  an artifact of its own (`<package>/wasi-cli-command`), apart from the library
+  image, and only a generator's world artifact is pinned and pulled. A tool
+  runs from a path or git source until the command world's artifact is too.
 - The lock records no `lib` for a package, so it is not self-sufficient: a
   build still reads each dependency's `wado.toml` to find its entry module.
 - The lock's `integrity` is not checked against the bytes. `wado fetch` and a

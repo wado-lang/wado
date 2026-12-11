@@ -1,9 +1,9 @@
-//! `wado tool` — run a dependency's `wasi:cli/command` at its locked version,
+//! `wado tool` — run a source dependency's `wasi:cli/command` at its locked version,
 //! or a file of the package with its `[dev-dependencies]` imported.
 
+use std::env;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::{env, fs};
 
 use wado_host::options::CliExit;
 use wado_host::runner::run_options_help;
@@ -53,9 +53,9 @@ fn format_usage() -> String {
     writeln!(buf).unwrap();
     writeln!(
         buf,
-        "Run the wasi:cli/command entry of a dependency the package declares in\n\
-         [dependencies] or [dev-dependencies], at the version wado.lock pins, or\n\
-         run a file as `wado run` does, with the package's dev-dependencies imported."
+        "Run the wasi:cli/command entry of a path or git dependency the package\n\
+         declares in [dependencies] or [dev-dependencies], at the version wado.lock\n\
+         pins, or run a file as `wado run` does, with the package's dev-dependencies imported."
     )
     .unwrap();
     writeln!(buf).unwrap();
@@ -85,12 +85,12 @@ pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
     run::execute(&opts, &wasm, caller).await
 }
 
-/// The component the dependency `key` of the package at the current directory
-/// runs, and the caller a program it evaluates is built for: a registry
-/// dependency's own component, or a source dependency's `wasi:cli/command`
-/// entry, built as a dependency of this package is.
+/// The component the source dependency `key` of the package at the current
+/// directory runs, its `wasi:cli/command` entry built as a dependency of this
+/// package is, and the caller a program it evaluates is built for.
 async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Caller), CliExit> {
     let project = current_project()?;
+    refuse_unrunnable(key, &project)?;
     // Acquires what the lock pins and the cache lacks, the dev-dependencies
     // among it.
     let host = attach_manifest_and_component_deps(
@@ -111,14 +111,12 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
     )
     .into_iter()
     .find_map(|(name, location)| (name == key).then_some(location))
-    .ok_or_else(|| unlocated(key, &project))?
+    .expect("`locate_all` answers every path and git key")
     .map_err(|reason| CliExit::error(format!("{key}: {reason}")))?;
     let owner = host.owner();
     match location {
-        DependencyLocation::Component(path) => {
-            let wasm = fs::read(&path)
-                .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
-            Ok((wasm, Caller::detached(path, owner)))
+        DependencyLocation::Component(_) => {
+            unreachable!("`refuse_unrunnable` refuses a registry key")
         }
         DependencyLocation::Package(dir) => {
             let (entry, caller) = match dir
@@ -145,28 +143,29 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
     }
 }
 
-/// Why `key` has no location: the package declares it with a source nothing
-/// resolves yet, or does not declare it.
-fn unlocated(key: &str, project: &ProjectManifest) -> CliExit {
+/// Refuse `key` unless the package declares it with a source `wado tool` runs:
+/// a path or a git one.
+fn refuse_unrunnable(key: &str, project: &ProjectManifest) -> Result<(), CliExit> {
     let manifest = project.root.join(MANIFEST_FILENAME);
     let declared = project
         .manifest
         .imported(DevDependencies::Imported)
         .find_map(|(name, dep)| (name == key).then_some(&dep.source));
     match declared {
-        Some(DependencySource::Workspace) => CliExit::error(format!(
+        Some(DependencySource::Path { .. } | DependencySource::Git { .. }) => Ok(()),
+        // A registry package publishes its command world apart from its
+        // library, and only a generator's world artifact is pinned and pulled.
+        Some(DependencySource::Registry { .. }) => Err(CliExit::error(format!(
+            "'{key}' is a registry dependency, whose wasi:cli/command `wado tool` cannot fetch yet"
+        ))),
+        Some(DependencySource::Workspace) => Err(CliExit::error(format!(
             "'{key}' is declared with `workspace = true` in {}, which no build resolves yet",
             manifest.display()
-        )),
-        Some(
-            DependencySource::Path { .. }
-            | DependencySource::Git { .. }
-            | DependencySource::Registry { .. },
-        ) => unreachable!("`locate_all` answers every path, git and registry key"),
-        None => CliExit::error(format!(
+        ))),
+        None => Err(CliExit::error(format!(
             "'{key}' is not declared in [dependencies] or [dev-dependencies] of {}",
             manifest.display()
-        )),
+        ))),
     }
 }
 

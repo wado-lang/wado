@@ -410,8 +410,8 @@ struct Dependencies {
 }
 
 impl Dependencies {
-    /// Empty where the caller is in no package, a prebuilt component among
-    /// them, or its manifest is invalid, which the caller's own compile reports.
+    /// Empty where the caller is in no package, a detached one among them, or
+    /// its manifest is invalid, which the caller's own compile reports.
     fn of(caller: &Caller) -> Self {
         let base = caller
             .file
@@ -876,8 +876,8 @@ impl Caller {
         }
     }
 
-    /// A caller at `file` that no manifest governs, run for `owner`: a
-    /// single-file dependency, or a prebuilt component.
+    /// A caller at `file` that no manifest governs, a single-file dependency,
+    /// run for `owner`.
     #[must_use]
     pub fn detached(file: PathBuf, owner: BuildOwner) -> Self {
         Self {

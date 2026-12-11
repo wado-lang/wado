@@ -1752,8 +1752,8 @@ pub enum EntryPackage {
     /// The one nearest the entry.
     #[default]
     Nearest,
-    /// None: the entry is a single-file dependency, or a prebuilt component,
-    /// which no manifest governs wherever it lies.
+    /// None: the entry is a single-file dependency, which no manifest governs
+    /// wherever it lies.
     Detached,
 }
 

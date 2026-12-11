@@ -198,54 +198,33 @@ fn a_single_file_tool_reaches_no_package_around_it() {
         ));
 }
 
-/// A registry tool is a prebuilt component of no package here, so a program it
-/// evaluates reaches no package's dependencies, even with the cache inside the
-/// consumer's tree.
+/// A registry package publishes its command world apart from its library, and
+/// no build fetches that artifact yet, so `wado tool` refuses a registry key
+/// rather than run the library.
 #[test]
-fn a_registry_tools_evaluated_program_reaches_no_package() {
+fn a_tool_refuses_a_registry_dependency() {
     let tmp = tempfile::tempdir().unwrap();
-    write_library(
-        &tmp.path().join("probe"),
-        "probe",
-        "export fn answer() -> i32 {\n    return 42;\n}\n",
-    );
-    let tool = tmp.path().join("evaltool");
-    write_package(
-        &tool,
-        "evaltool",
-        "\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
-        "main.wado",
-        "use { println, Stdout } from \"core:cli\";\n\
-         use { eval, EvalHost } from \"core:eval\";\n\n\
-         export fn run() with (Stdout, EvalHost) {\n    \
-             let reached = eval(`use { answer } from \"lib:probe\";\n\
-             export fn run() { answer(); }`).is_ok();\n    \
-             println(`${reached}`);\n}\n",
-    );
-    let wasm = tmp.path().join("evaltool.wasm");
-    wado_in(&tool)
-        .args(["build", "-o"])
-        .arg(&wasm)
-        .assert()
-        .success();
+    let library = tmp.path().join("library.wasm");
+    fs::write(&library, b"not a command").unwrap();
     let app = tmp.path().join("app");
     write_app(
         &app,
         "[registries]\ndefault = \"oci://ghcr.io\"\n\n\
-         [dependencies]\n\"lib:probe\" = { path = \"../probe\" }\n\n\
-         [dev-dependencies]\n\"acme:evaltool\" = { version = \"^0.1\" }\n",
+         [dev-dependencies]\n\"acme:fmt\" = { version = \"^0.1\" }\n",
         PLAIN_MAIN,
     );
     let cache = app.join(".wado");
-    cache_registry_component(&cache, "evaltool", "0.1.0", &wasm, "sha256:0123");
-    lock_registry_component(&app, "evaltool", "0.1.0", "sha256:0123");
+    cache_registry_component(&cache, "fmt", "0.1.0", &library, "sha256:0123");
+    lock_registry_component(&app, "fmt", "0.1.0", "sha256:0123");
 
     wado_in(&app)
         .env("WADO_ROOT", &cache)
-        .args(["tool", "acme:evaltool"])
+        .args(["tool", "acme:fmt"])
         .assert()
-        .success()
-        .stdout("false\n");
+        .failure()
+        .stderr(predicate::str::contains(
+            "'acme:fmt' is a registry dependency, whose wasi:cli/command `wado tool` cannot fetch yet",
+        ));
 }
 
 #[test]
