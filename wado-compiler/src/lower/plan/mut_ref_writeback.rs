@@ -5,6 +5,7 @@
 
 use super::value_copy::analyze::{Slot, for_each_pattern_binding_in};
 use super::value_copy::callgraph::CallGraph;
+use super::value_copy::last_use::strip_casts;
 use super::value_copy::place::PlaceKind;
 use super::value_copy::reach::ClosureCaptures;
 use super::value_copy::retention::{CallRetention, FunctorRows, RESULT, RefCarrying, Retained};
@@ -17,7 +18,7 @@ use crate::name::minted_name;
 use crate::synthesis::common::{handle_identical, not_expr};
 use crate::tir::{
     LetStorage, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLocal, TirPattern,
-    TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
+    TirStmt, TirStmtKind, TirUnaryOp, TypeId, assign, capture_source_locals,
 };
 use crate::tir_place::{Step, root, step};
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
@@ -553,7 +554,7 @@ impl WriteBack<'_> {
         let TirExprKind::Unary {
             op: TirUnaryOp::MutRef,
             expr: place,
-        } = &arg.kind
+        } = &strip_casts(arg).kind
         else {
             return None;
         };
@@ -561,6 +562,7 @@ impl WriteBack<'_> {
             TirExprKind::FieldAccess { .. }
             | TirExprKind::Index { .. }
             | TirExprKind::Capture { .. }
+            | TirExprKind::GlobalVarGet { .. }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 ..
@@ -587,6 +589,7 @@ impl WriteBack<'_> {
         let place = self.detached_ref(arg)?;
         match &place.kind {
             TirExprKind::Local { .. }
+            | TirExprKind::GlobalVarGet { .. }
             | TirExprKind::FieldAccess { .. }
             | TirExprKind::Index { .. } => Some(place),
             TirExprKind::Unary {
@@ -631,6 +634,10 @@ impl WriteBack<'_> {
                 self.hoist_place(expr, prefix);
                 self.hoist_operand(index, prefix);
             }
+            // A cast makes a value of its own, which the write lands on.
+            TirExprKind::Convert { .. } | TirExprKind::Reinterpret { .. } => {
+                self.hoist_argument(place, prefix, LetStorage::Planned);
+            }
             _ => self.hoist_operand(place, prefix),
         }
     }
@@ -642,7 +649,7 @@ impl WriteBack<'_> {
     fn hoist_operand(&mut self, expr: &mut TirExpr, prefix: &mut Vec<TirStmt>) {
         if matches!(
             expr.kind,
-            TirExprKind::Local { .. } | TirExprKind::Capture { .. }
+            TirExprKind::Local { .. } | TirExprKind::Capture { .. } | TirExprKind::GlobalVarGet { .. }
         ) {
             return;
         }
@@ -907,16 +914,16 @@ impl WriteBack<'_> {
                 LetStorage::Aliased,
             );
             self.ref_temps.push(temp.index);
-            let lent_to = TirExpr::new(
+            let lent = lent_mut(arg);
+            *lent = TirExpr::new(
                 TirExprKind::Unary {
                     op: TirUnaryOp::MutRef,
                     expr: Box::new(temp.read()),
                 },
-                arg.type_id,
+                lent.type_id,
                 span,
             );
             if !replaced.contains(&u32::try_from(position).unwrap()) {
-                *arg = lent_to;
                 continue;
             }
             // The store is the temp's last read, so it hands the storage over
@@ -931,21 +938,13 @@ impl WriteBack<'_> {
                 LetStorage::Taken,
             );
             store_back.push(TirStmt::new(
-                TirStmtKind::Expr(TirExpr::new(
-                    TirExprKind::Assign {
-                        target: Box::new(place),
-                        value: Box::new(moved.read()),
-                    },
-                    TypeTable::UNIT,
-                    span,
-                )),
+                TirStmtKind::Expr(assign(place, moved.read(), span)),
                 span,
             ));
             // Nothing but the temp reaches a lent local, so its store needs no
             // witness.
             if lent_local {
                 write_backs.append(&mut store_back);
-                *arg = lent_to;
                 continue;
             }
             // Store back only what the callee replaced. An unconditional store
@@ -986,7 +985,6 @@ impl WriteBack<'_> {
                 },
                 span,
             ));
-            *arg = lent_to;
         }
         if prefix.is_empty() {
             return;
@@ -1021,6 +1019,17 @@ impl WriteBack<'_> {
 enum Root {
     Local(u32),
     Capture(u32),
+}
+
+/// The `&mut` an argument lends under the casts to another reference over it:
+/// `&mut g` of `&mut g as &mut T`.
+fn lent_mut(arg: &mut TirExpr) -> &mut TirExpr {
+    match arg.kind {
+        TirExprKind::Convert { ref mut expr, .. } | TirExprKind::Reinterpret { ref mut expr } => {
+            lent_mut(expr)
+        }
+        _ => arg,
+    }
 }
 
 /// Whether places `a` and `b` of one root are disjoint: some field steps

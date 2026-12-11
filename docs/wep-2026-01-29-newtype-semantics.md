@@ -207,9 +207,9 @@ for let b of &bytes { b: &u8  }   // impl IntoIterator for &List<u8>
 | `&T`          | `&U`                    | Yes, via `as` |
 | `Fn(T)`       | `Fn(U)`                 | No            |
 
-A cast along a newtype chain changes no representation, so a cast of a place
-is that place: `(c as i32) = 4` and `&mut (c as i32)` write `c` and need
-`let mut c`, and a field moved out through one moves that field alone.
+A cast is a value, as in Rust, so `&mut (c as i32)` lends a temporary. The
+storage of a newtype is reached by casting a reference to it:
+`&mut c as &mut i32` lends `c` itself.
 
 ### Chained Newtypes
 

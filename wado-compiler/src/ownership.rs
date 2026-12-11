@@ -8,7 +8,6 @@ use crate::ast::{
     Pattern, Stmt, UnaryOp,
 };
 use crate::hashmap::{IndexMap, IndexSet};
-use crate::source_place::{Casts, reinterpreted};
 use crate::symbol::{Symbol, SymbolKind};
 
 /// Whether `symbol` is a variable, a local or a global: what
@@ -18,7 +17,7 @@ pub(crate) fn is_variable(symbol: &Symbol) -> bool {
 }
 
 /// What the modes of a body read from its types.
-pub(crate) trait BodyFacts: Casts {
+pub(crate) trait BodyFacts {
     /// Whether the method call `call` takes its receiver by value.
     fn consumes_receiver(&self, call: AstId) -> bool;
     /// Whether `base[i]` subscripts a tuple, whose `t[0]` is its field `t.0`.
@@ -50,7 +49,6 @@ impl PlacePath<'_> {
 
 /// The place `expr` names, if it names one.
 pub(crate) fn place_path<'e>(expr: &'e Expr, facts: &impl BodyFacts) -> Option<PlacePath<'e>> {
-    let expr = reinterpreted(expr, facts);
     if let Expr::Ident(root) = expr {
         return facts.names_variable(root).then(|| PlacePath {
             root,
@@ -64,17 +62,11 @@ pub(crate) fn place_path<'e>(expr: &'e Expr, facts: &impl BodyFacts) -> Option<P
 }
 
 /// The aggregate `expr` reads a field of, and the field: `h.f`, or a tuple's
-/// `t[0]`, which is its field `t.0`. The aggregate is past the casts that
-/// reinterpret it.
+/// `t[0]`, which is its field `t.0`.
 pub(crate) fn field_step<'e>(
     expr: &'e Expr,
     facts: &impl BodyFacts,
 ) -> Option<(&'e Expr, &'e str)> {
-    let (base, field) = written_field_step(expr, facts)?;
-    Some((reinterpreted(base, facts), field))
-}
-
-fn written_field_step<'e>(expr: &'e Expr, facts: &impl BodyFacts) -> Option<(&'e Expr, &'e str)> {
     match expr {
         Expr::FieldAccess(fa) => Some((&fa.expr, &fa.field)),
         Expr::Index(ix) if facts.indexes_tuple(&ix.expr) => {

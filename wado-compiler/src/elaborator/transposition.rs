@@ -11,7 +11,7 @@ use crate::ast::{
 use crate::escape::string_value;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::module_source::ModuleSource;
-use crate::source_place::{self, AnyCast};
+use crate::source_place;
 use crate::token::Span;
 
 pub(super) enum Reading<'a> {
@@ -392,7 +392,7 @@ fn collect_idents<'a>(expr: &'a Expr, out: &mut Vec<&'a IdentExpr>) {
 
 /// The local a place expression starts from.
 fn root_local(place: &Expr) -> Option<&str> {
-    match source_place::root(place, &AnyCast) {
+    match source_place::root(place) {
         Expr::Ident(ident) if ident.segments.is_empty() => Some(&ident.name),
         _ => None,
     }

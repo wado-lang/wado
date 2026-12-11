@@ -785,7 +785,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !fn_is_mut {
             return;
         }
-        let Some(root) = source_place::binding(callee, self) else {
+        let Some(root) = source_place::binding(callee) else {
             return; // Temporary root — no binding to require `mut` on.
         };
         if root.name.contains("::") {

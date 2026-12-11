@@ -1,5 +1,5 @@
-// A cast of a place is that place, so moving a field out through one moves
-// that field alone: its sibling is still there.
+// A cast is a value, as in Rust, so a field taken out of a cast moves the
+// whole variable: its sibling is gone with it.
 
 affine struct Tok {
     v: i32,
@@ -20,9 +20,15 @@ fn take(t: Tok) -> i32 {
     return t.v;
 }
 
-test {
+export fn run() {
     let p: P = { a: Tok { v: 1 }, b: Tok { v: 2 } };
     let a = (p as Pair).a;
     let b = (p as Pair).b;
-    assert take(a) + take(b) == 3;
+    take(a);
+    take(b);
+}
+
+__DATA__
+{
+    "compile_error": ":26:14: analysis error: affine value `p` used after it was moved (moved at 25:14)"
 }

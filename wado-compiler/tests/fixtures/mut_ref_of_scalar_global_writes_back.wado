@@ -1,0 +1,21 @@
+// A `&mut` of a scalar global lends a cell, which the global takes back once
+// the call returns, as a local's does.
+
+type Count = i32;
+
+global mut PLAIN: i32 = 0;
+global mut COUNT: Count = 0;
+
+fn bump(n: &mut i32) {
+    *n += 1;
+}
+
+test "a scalar global lent mutably" {
+    bump(&mut PLAIN);
+    assert PLAIN == 1;
+}
+
+test "a scalar newtype global lent through a reference cast" {
+    bump(&mut COUNT as &mut i32);
+    assert COUNT == 1;
+}

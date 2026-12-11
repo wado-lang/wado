@@ -13,6 +13,7 @@
 //! - is handed to a call that may write the field.
 
 use super::funcset::FuncKeySet;
+use super::last_use::strip_casts;
 use super::is_scalar_type;
 use super::modref::ModRef;
 use super::place::field_owner;
@@ -24,7 +25,7 @@ use crate::tir::{
     FunctionRef, ResolvedType, StructFields, TirExpr, TirExprKind, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId, struct_fields,
 };
-use crate::tir_place::{Step, base_through, borrowed, step};
+use crate::tir_place::{Step, borrowed, step};
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 
@@ -252,7 +253,7 @@ impl Scan<'_> {
     /// A value a local of this body takes: a reference there is held, and so is
     /// one a call keeps in the result the local takes.
     fn bind_local(&mut self, value: &TirExpr) {
-        let value = base_through(value, |step| step == Step::Reinterpret);
+        let value = strip_casts(value);
         if let Some(place) = borrowed(value) {
             let steps = self.steps(place);
             self.held.push(steps);

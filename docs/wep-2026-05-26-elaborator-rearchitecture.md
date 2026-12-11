@@ -1234,13 +1234,12 @@ query now answers both:
 - `field_root` is the slot a move out of a field chain empties a part of.
 
 A cast is two operations, and TIR holds them as two nodes, the kind decided
-once by `TypeTable::reinterprets`. A `Reinterpret` keeps the representation and
-is a step, so a projection, a write, a borrow or a move taken through it
-reaches the operand's place. A `Convert` makes a value and is a root
-(`match_mut_ref_of_numeric_cast`). The checks read the tree as written;
-`lower::reinterpreted_places`, ahead of the plan, turns a borrow of a
-`Reinterpret` into a `Reinterpret` of the borrow and a write into one into a
-write into the operand, so the plan meets only the places it knew.
+once by `TypeTable::reinterprets`: a `Reinterpret` keeps the representation,
+and a `Convert` makes a value. Either is a root, since a cast is a value as in
+Rust, so a borrow or a write taken through one lands on a temporary
+(`match_mut_ref_of_numeric_cast`). A cast of a reference whose referents share
+a base is a `Reinterpret` of the reference, which the walks following a
+reference to its place read past.
 
 `lean::place_path` alone reads past a `Move`; every other walk stops at one.
 Whether a `Move` is a step is settled with the layers, in the third step below.
@@ -1260,10 +1259,9 @@ Each step below lands on its own pull request.
 - [ ] Move the evaluating walks onto the same steps. The WIR goldens stay
   unchanged.
 - [x] Split `Cast` into a conversion, which makes a value, and a
-  reinterpretation along a newtype chain, which every place query reads as a
-  step. A cast of a place is that place: `(c as i32) = 4` and
-  `&mut (c as i32)` write `c` and need `let mut c`, a field moved out through
-  one moves only that field, and the base reify binds ahead is the `root`.
+  reinterpretation along a newtype chain, which keeps the representation. Each
+  is a root, as a cast is a value in Rust, so the base reify binds ahead is the
+  `root`.
 - [ ] Emit every layer in reify, and delete `via_reference`. The decomposition
   learns the layers once, as steps of their own.
 - [ ] Port the move check to TIR, as "The checks read sugar rather than TIR"

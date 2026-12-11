@@ -19,7 +19,7 @@ use crate::name::{
     ARRAY_TYPE_NAME, LocalMethodName, MethodName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME,
     display_generic_name,
 };
-use crate::source_place::{self, Casts, Step};
+use crate::source_place::{self, Step};
 use crate::tir::{
     EffectRows, FunctionRef, MonomorphInfo, ProjectionAnswer, ResolvedType, SlotProjections,
     StructDef, TemplateId, TraitRef, TypeArgMap, TypeId, TypeParamId, impl_args_in_slot_order,
@@ -59,17 +59,6 @@ use crate::name::{FqTraitName, FqTypeName, RefKind, UNIT_TYPE_NAME};
 use crate::resolve::Resolution;
 use crate::synthesis::template::blanket_settled_slots;
 use crate::unparse::binary_op_str;
-
-impl<H: CompilerHost> Casts for Elaborator<'_, H> {
-    fn reinterprets(&self, cast: &ast::CastExpr) -> bool {
-        let types = &self.sem.types.expression_types;
-        let (Some(&source), Some(&target)) = (types.get(&cast.expr.id()), types.get(&cast.id))
-        else {
-            return false;
-        };
-        self.tysys.type_table.borrow().reinterprets(source, target)
-    }
-}
 
 /// Keep the `candidates`, each leaving a slot to the call, that `reaches`: two
 /// such impls cover one function only where both bounds hold. Where none does
@@ -2221,14 +2210,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// The name whose storage the place `expr` writes: `x`, `x.f`, `x[i]`,
-    /// `*x`, `x as T`, and any nesting of those. `None` past a reference step.
+    /// `*x`, and any nesting of those. `None` past a reference step.
     fn place_root<'e>(&self, expr: &'e ast::Expr) -> Option<&'e str> {
         if let Some(ty) = self.sem.types.expression_types.get(&expr.id()).copied()
             && self.reference_mutability(ty).is_some()
         {
             return None;
         }
-        match source_place::step(expr, self) {
+        match source_place::step(expr) {
             Some((_, base)) => self.place_root(base),
             None => match expr {
                 ast::Expr::Ident(id) => Some(&id.name),
@@ -2277,14 +2266,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// reference layer of its base, so any `&` among them refuses; an explicit
     /// `*` crosses only the outermost, and a deeper `*` judges the next.
     pub(super) fn place_roots_at_immutable_ref(&self, expr: &ast::Expr) -> bool {
-        let (inner, explicit_deref) = match source_place::step(expr, self) {
+        let (inner, explicit_deref) = match source_place::step(expr) {
             Some((Step::Index, _))
                 if self.subscript_shares(expr.id()) && self.mutated_in_place(expr.id()) =>
             {
                 return true;
-            }
-            Some((Step::Reinterpret, inner)) => {
-                return self.place_roots_at_immutable_ref(inner);
             }
             Some((step, inner)) => (inner, step == Step::Deref),
             None => return false,
@@ -2311,8 +2297,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether the place `expr` reaches its storage through a cell, which no
     /// binding's `mut` governs.
     pub(super) fn place_crosses_cell(&self, expr: &ast::Expr) -> bool {
-        let (inner, explicit_deref) = match source_place::step(expr, self) {
-            Some((Step::Reinterpret, inner)) => return self.place_crosses_cell(inner),
+        let (inner, explicit_deref) = match source_place::step(expr) {
             Some((step, inner)) => (inner, step == Step::Deref),
             None => return false,
         };

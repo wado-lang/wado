@@ -3246,7 +3246,7 @@ fn place_path(expr: &TirExpr) -> Option<Path> {
             path.1.push(field_name.clone());
             Some(path)
         }
-        (Step::Reinterpret | Step::Ref | Step::MutRef | Step::Deref, _) => place_path(base),
+        (Step::Ref | Step::MutRef | Step::Deref, _) => place_path(base),
         _ => None,
     }
 }

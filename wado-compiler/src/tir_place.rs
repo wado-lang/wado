@@ -11,7 +11,6 @@ pub enum Step {
     Field,
     Payload,
     Index,
-    Reinterpret,
     Ref,
     MutRef,
     Deref,
@@ -33,7 +32,6 @@ macro_rules! step_of {
             TirExprKind::FieldAccess { expr: base, .. } => Some((Step::Field, base)),
             TirExprKind::VariantPayload { expr: base, .. } => Some((Step::Payload, base)),
             TirExprKind::Index { expr: base, .. } => Some((Step::Index, base)),
-            TirExprKind::Reinterpret { expr: base } => Some((Step::Reinterpret, base)),
             TirExprKind::Unary { op, expr: base } => unary_step(*op).map(|step| (step, base)),
             TirExprKind::IntLiteral { .. }
             | TirExprKind::FloatLiteral { .. }
@@ -49,6 +47,7 @@ macro_rules! step_of {
             | TirExprKind::GlobalVarSet { .. }
             | TirExprKind::Binary { .. }
             | TirExprKind::Convert { .. }
+            | TirExprKind::Reinterpret { .. }
             | TirExprKind::Assign { .. }
             | TirExprKind::Move { .. }
             | TirExprKind::Call { .. }
@@ -82,14 +81,33 @@ macro_rules! step_of {
 
 /// The step `expr` takes and the expression it takes it over, or `None` where
 /// `expr` is a root: a local, a capture, a global, or a value of its own.
+/// A dereference reads past the reinterpretations of its reference: `*(r as
+/// &mut T)` is the place `*r` is.
 #[must_use]
 pub fn step(expr: &TirExpr) -> Option<(Step, &TirExpr)> {
-    step_of!(expr)
+    let (step, mut base) = step_of!(expr)?;
+    if step == Step::Deref {
+        while let TirExprKind::Reinterpret { expr: reference } = &base.kind {
+            base = reference;
+        }
+    }
+    Some((step, base))
 }
 
 /// [`step`] over a mutable expression.
 pub fn step_mut(expr: &mut TirExpr) -> Option<(Step, &mut TirExpr)> {
-    step_of!(expr, mut)
+    fn past_reinterprets(expr: &mut TirExpr) -> &mut TirExpr {
+        match expr.kind {
+            TirExprKind::Reinterpret { ref mut expr } => past_reinterprets(expr),
+            _ => expr,
+        }
+    }
+    let (step, base) = step_of!(expr, mut)?;
+    Some(if step == Step::Deref {
+        (step, past_reinterprets(base))
+    } else {
+        (step, base)
+    })
 }
 
 fn unary_step(op: TirUnaryOp) -> Option<Step> {
@@ -171,12 +189,12 @@ pub fn root_local(expr: &TirExpr) -> Option<u32> {
     local_index(root(expr))
 }
 
-/// What `expr` is rooted at past its fields and reinterpretations alone: the
-/// slot a move out of the field chain empties a part of. A deref, a subscript
-/// or a payload leaves the chain where it is taken.
+/// What `expr` is rooted at past its fields alone: the slot a move out of the
+/// field chain empties a part of. A deref, a subscript, a cast or a payload
+/// leaves the chain where it is taken.
 #[must_use]
 pub fn field_root(expr: &TirExpr) -> &TirExpr {
-    base_through(expr, |step| matches!(step, Step::Field | Step::Reinterpret))
+    base_through(expr, |step| step == Step::Field)
 }
 
 /// [`root`] over a mutable expression.

@@ -25,7 +25,6 @@ use crate::name::{
 };
 use crate::reach::{Reach, Reaches};
 use crate::resolve::{Resolution, Resolutions};
-use crate::source_place::{self, AnyCast};
 use crate::tir::{ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -3717,10 +3716,9 @@ pub(super) struct FunctionContext {
 }
 
 /// The subscripts a call with `receiver` and `args` may take as a scoped `&mut`
-/// (WEP: Writable References): a receiver `xs[i]`, and an argument `&mut xs[i]`
-/// or `&mut (xs[i] as T)`. Whether one is depends on its element and on whether
-/// the casts reinterpret it, which the resolution decides; read before it, this
-/// passes every cast.
+/// (WEP: Writable References): a receiver `xs[i]`, and an argument `&mut xs[i]`,
+/// cast to another reference or not. Whether one is depends on its element,
+/// which the subscript's resolution decides.
 pub(super) fn scoped_subscripts<'e>(
     receiver: Option<&'e ast::Expr>,
     args: &'e [ast::Expr],
@@ -3729,13 +3727,11 @@ pub(super) fn scoped_subscripts<'e>(
         Some(ast::Expr::Index(index)) => Some(&**index),
         _ => None,
     };
-    let args = args.iter().filter_map(|arg| match arg {
-        ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::MutRef => {
-            match source_place::reinterpreted(&unary.expr, &AnyCast) {
-                ast::Expr::Index(index) => Some(&**index),
-                _ => None,
-            }
-        }
+    let args = args.iter().filter_map(|arg| match arg.past_casts() {
+        ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::MutRef => match &unary.expr {
+            ast::Expr::Index(index) => Some(&**index),
+            _ => None,
+        },
         _ => None,
     });
     receiver.into_iter().chain(args)

@@ -52,7 +52,7 @@ use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
-use crate::source_place::{self, AnyCast};
+use crate::source_place;
 use crate::tir::StructDef;
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
@@ -168,14 +168,6 @@ impl IndexAccess {
             Self::Mutable => KeyedAccess::Write,
         }
     }
-}
-
-/// Where a subscript's key type comes from.
-pub(super) enum SubscriptKey<'c> {
-    /// The key, resolved against the key type of the impl selected.
-    Unresolved(&'c mut FunctionContext),
-    /// The type a read of the subscript resolved its key to.
-    Resolved(TypeId),
 }
 
 /// Per spread base in an anonymous literal: whether it is a key-value map, and
@@ -2434,12 +2426,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
 
         let through_shared = self.reads_through_shared(&index.expr, expr_type);
-        if let Some(read) = self.dispatch_index_through_bounds(
-            index,
-            base_type_id,
-            access,
-            SubscriptKey::Unresolved(ctx),
-        ) {
+        if let Some(read) = self.dispatch_index_through_bounds(index, base_type_id, access, ctx) {
             return self.read_through(through_shared, read);
         }
 
@@ -2558,16 +2545,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> TypeId {
         let type_id = self.resolve_index_access(index, ctx, IndexAccess::Mutable);
-        self.refuse_unless_scoped(index, ctx);
-        type_id
-    }
-
-    /// [`Self::refuse_unscoped_element`] unless the call being resolved takes
-    /// `&mut index` as a scoped argument.
-    pub(super) fn refuse_unless_scoped(&self, index: &ast::IndexExpr, ctx: &FunctionContext) {
         if !ctx.scoped_subscripts.contains(&index.id) {
             self.refuse_unscoped_element(index);
         }
+        type_id
     }
 
     /// Refuse `&mut index` where it outlives a call: its element is a copy the
@@ -6353,7 +6334,7 @@ struct CaptureWritesCollector {
 impl CaptureWritesCollector {
     /// The outer binding `place` roots at, unless the closure binds that name.
     fn outer_root<'e>(&self, place: &'e ast::Expr) -> Option<&'e str> {
-        source_place::binding(place, &AnyCast)
+        source_place::binding(place)
             .map(|id| id.name.as_str())
             .filter(|name| !self.shadowed.iter().any(|s| s == name))
     }

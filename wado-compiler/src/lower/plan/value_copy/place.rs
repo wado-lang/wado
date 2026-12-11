@@ -703,14 +703,13 @@ pub fn place_root(expr: &TirExpr) -> Option<u32> {
 /// reaches.
 #[must_use]
 pub fn field_chain(expr: &TirExpr) -> Vec<u32> {
-    /// Whether every step from the root up to `expr` is a field or a cast.
+    /// Whether every step from the root up to `expr` is a field.
     fn walk(expr: &TirExpr, chain: &mut Vec<u32>) -> bool {
         let Some((step, base)) = step(expr) else {
             return matches!(expr.kind, TirExprKind::Local { .. });
         };
         let whole = walk(base, chain);
         match (step, &expr.kind) {
-            (Step::Reinterpret, _) => whole,
             (Step::Field, TirExprKind::FieldAccess { field_index, .. }) => {
                 if whole {
                     chain.push(*field_index);

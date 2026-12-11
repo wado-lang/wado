@@ -665,26 +665,26 @@ global global:core:prelude/traits.wado::$const_obj_142: ref "core:prelude/string
 fn "shared_cell.wado/$test_4_an_index_and_a_for_loop_dereference_a_cell"() {
     let $v_0: i32;
     let ref_val: ref "shared_cell.wado//Point";
-    let $sroa_held_repr_66: ref Array<i32>;
-    let $sroa_held_repr_68: ref "Array<shared_cell.wado/Point>";
-    builtin::array_set<i32>(local.tee $sroa_held_repr_66(array.new_fixed<i32>(1, 2, 3)), 0, 9);
-    if @unlikely(local.tee $v_0(builtin::array_get_value<i32>($sroa_held_repr_66, 0)) != 9) {
+    let $sroa_held_repr_68: ref Array<i32>;
+    let $sroa_held_repr_70: ref "Array<shared_cell.wado/Point>";
+    builtin::array_set<i32>(local.tee $sroa_held_repr_68(array.new_fixed<i32>(1, 2, 3)), 0, 9);
+    if @unlikely(local.tee $v_0(builtin::array_get_value<i32>($sroa_held_repr_68, 0)) != 9) {
         cold_path;
         "shared_cell.wado/$test_4_an_index_and_a_for_loop_dereference_a_cell$cold2"($v_0);
         unreachable;
     }
-    $sroa_held_repr_68 = array.new_fixed<ref "shared_cell.wado//Point">(struct.new "shared_cell.wado//Point" { x: 1, y: 2 });
+    $sroa_held_repr_70 = array.new_fixed<ref "shared_cell.wado//Point">(struct.new "shared_cell.wado//Point" { x: 1, y: 2 });
     $v_0 = 0;
     b1: block {
         l2: loop {
             break_if b1 $v_0 >= 1;
-            ref_val = builtin::array_get_value<ref "shared_cell.wado//Point">($sroa_held_repr_68, $v_0);
+            ref_val = builtin::array_get_value<ref "shared_cell.wado//Point">($sroa_held_repr_70, $v_0);
             $v_0 = $v_0 + 1;
             ref_val.x = ref_val.x + 10;
             continue l2;
         };
     };
-    if @unlikely(local.tee $v_0(local.tee ref_val(builtin::array_get_value<ref "shared_cell.wado//Point">($sroa_held_repr_68, 0)).x + ref_val.y) != 13) {
+    if @unlikely(local.tee $v_0(local.tee ref_val(builtin::array_get_value<ref "shared_cell.wado//Point">($sroa_held_repr_70, 0)).x + ref_val.y) != 13) {
         cold_path;
         "shared_cell.wado/$test_4_an_index_and_a_for_loop_dereference_a_cell$cold0"($v_0);
         unreachable;

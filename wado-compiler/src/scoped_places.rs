@@ -249,12 +249,8 @@ impl Checker<'_> {
                 });
                 Some(place)
             }
-            _ => match source_place::step(expr, self.sem) {
-                Some((source_place::Step::Deref | source_place::Step::Reinterpret, base)) => {
-                    self.place(base)
-                }
-                _ => None,
-            },
+            Expr::Unary(unary) if unary.op == UnaryOp::Deref => self.place(&unary.expr),
+            _ => None,
         }
     }
 
@@ -282,7 +278,7 @@ impl Checker<'_> {
     /// The subscripts of the place `expr`, which a read of the place
     /// evaluates.
     fn visit_subscripts(&mut self, expr: &Expr) {
-        let Some((_, base)) = source_place::step(expr, self.sem) else {
+        let Some((_, base)) = source_place::step(expr) else {
             return;
         };
         self.visit_subscripts(base);
@@ -294,7 +290,7 @@ impl Checker<'_> {
     /// A write to `target`: where it is a variable an open scope's index
     /// reads, that index may name another element from here on.
     fn shift_scopes(&mut self, target: &Expr) {
-        if let Expr::Ident(ident) = source_place::root(target, self.sem)
+        if let Expr::Ident(ident) = source_place::root(target)
             && let Some(var) = self.sem.referenced_symbol(ident.id)
         {
             for scope in &mut self.scopes {

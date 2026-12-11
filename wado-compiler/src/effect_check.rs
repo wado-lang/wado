@@ -4156,7 +4156,7 @@ impl<'a> PurityWalker<'a> {
     /// Flags a write the clause makes through `place`, named by what it starts
     /// from.
     fn flag_mutate(&mut self, place: &Expr) {
-        let root = source_place::root(place, self.sem);
+        let root = source_place::root(place);
         self.flag(Impurity::Mutate(unparse_expr_source(root)), root.span());
     }
 

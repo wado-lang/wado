@@ -17,6 +17,7 @@ use crate::const_eval::{format_float_repr, truncate_int};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::cast::lower_cast;
 use crate::lower::contract_checks::is_contract_clause;
+use crate::lower::plan::value_copy::last_use::strip_casts;
 use crate::lower::plan::value_copy::place::{
     is_place, is_source_place, source_place_subscripts_mut,
 };
@@ -95,7 +96,7 @@ use crate::name::{
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
-use crate::source_place::{self, AnyCast};
+use crate::source_place;
 use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
@@ -209,7 +210,7 @@ pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
 /// hoist impure subscripts) rather than an owned value like `get_obj()` (bound
 /// whole).
 fn ast_expr_is_place(expr: &ast::Expr) -> bool {
-    matches!(expr, Expr::Ident(_)) || source_place::step(expr, &AnyCast).is_some()
+    matches!(expr, Expr::Ident(_)) || source_place::step(expr).is_some()
 }
 
 /// The side-effecting value operands of a compound-assign target — index
@@ -218,7 +219,7 @@ fn ast_expr_is_place(expr: &ast::Expr) -> bool {
 /// reify (binds `let $ca_N`, overrides) and annotate (reserves the matching
 /// frame slots).
 pub(super) fn collect_compound_hoists<'e>(expr: &'e ast::Expr, out: &mut Vec<CompoundHoist<'e>>) {
-    let Some((_, base)) = source_place::step(expr, &AnyCast) else {
+    let Some((_, base)) = source_place::step(expr) else {
         return;
     };
     collect_hoists_of_base(base, out);
@@ -265,9 +266,6 @@ enum WritePlace {
         receiver: TirExpr,
         index: Box<TirExpr>,
         dispatch: Box<OperatorDispatch>,
-        /// The element's type, where the write casts reach it through
-        /// (`(recv[i] as T) = v`), which the value is reinterpreted to.
-        through_casts: Option<TypeId>,
     },
     /// Any other place; a global's becomes a `GlobalVarSet`.
     Place(TirExpr),
@@ -287,21 +285,14 @@ impl WritePlace {
                 receiver,
                 index,
                 dispatch,
-                through_casts,
-            } => {
-                let value = match through_casts {
-                    Some(element) => reinterpret(value, element, span),
-                    None => value,
-                };
-                build_tir_method_call(
-                    receiver,
-                    dispatch.function_ref,
-                    vec![],
-                    vec![CallArg::new(*index, false), CallArg::new(value, false)],
-                    dispatch.return_type,
-                    span,
-                )
-            }
+            } => build_tir_method_call(
+                receiver,
+                dispatch.function_ref,
+                vec![],
+                vec![CallArg::new(*index, false), CallArg::new(value, false)],
+                dispatch.return_type,
+                span,
+            ),
             Self::Place(target) => tir::assign(target, value, span),
         }
     }
@@ -2992,11 +2983,9 @@ impl<'a> Reify<'a> {
                 // local's declaration to its box type, so that a write through
                 // the reference (`*slot = other_fn`) reaches the original
                 // slot. Unrecorded, the local stays unboxed and `&mut local`
-                // boxes a throwaway copy. A reinterpretation of a local is
-                // that local.
+                // boxes a throwaway copy.
                 if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef)
-                    && let TirExprKind::Local { index, .. } =
-                        &base_through(&inner, |step| step == Step::Reinterpret).kind
+                    && let TirExprKind::Local { index, .. } = &inner.kind
                 {
                     ctx.address_taken_locals.insert(*index);
                 }
@@ -5751,7 +5740,9 @@ impl<'a> Reify<'a> {
     /// The place `target` names. An `IndexAssign` target replays the
     /// dispatch `resolve_write_place` recorded on the subscript.
     fn reify_write_place(&mut self, target: &ast::Expr, ctx: &mut FunctionContext) -> WritePlace {
-        if let Some((index_expr, dispatch, through_casts)) = self.index_assigned(target) {
+        if let ast::Expr::Index(index_expr) = target
+            && let Some(dispatch) = self.ann_index_assign_dispatch(index_expr.id)
+        {
             let receiver = self.reify_expr(&index_expr.expr, ctx, None);
             let receiver = self.adjust_operator_receiver(receiver, &dispatch, ctx);
             let index = self.reify_expr(&index_expr.index, ctx, None);
@@ -5759,28 +5750,9 @@ impl<'a> Reify<'a> {
                 receiver,
                 index: Box::new(index),
                 dispatch: Box::new(dispatch),
-                through_casts,
             };
         }
         WritePlace::Place(self.reify_expr(target, ctx, None))
-    }
-
-    /// The subscript a write to `target` stores through `index_assign`: `xs[i]`,
-    /// or the element `(xs[i] as T)` reinterprets, whose type then comes too.
-    fn index_assigned<'e>(
-        &self,
-        target: &'e ast::Expr,
-    ) -> Option<(&'e ast::IndexExpr, OperatorDispatch, Option<TypeId>)> {
-        let element = source_place::reinterpreted(target, &AnyCast);
-        let ast::Expr::Index(index) = element else {
-            return None;
-        };
-        let dispatch = self.ann_index_assign_dispatch(index.id)?;
-        let through_casts = (!std::ptr::eq(element, target)).then(|| {
-            self.ann_expression_types(index.id)
-                .expect("an element written through casts is read first")
-        });
-        Some((index, dispatch, through_casts))
     }
 
     /// `[t0, t1, …] = value` as `{ let [$da_0, $da_1, …] = value; t0 = $da_0;
@@ -6027,20 +5999,13 @@ impl<'a> Reify<'a> {
         // `recv[idx] OP= v` on an `IndexAssign` type: the read
         // (`*recv.index(idx)`) and the write (`recv.index_assign(idx, …)`) are
         // different methods built from the same reified receiver / subscript.
-        if let Some((index_expr, dispatch, through_casts)) = self.index_assigned(&compound.target) {
+        if let ast::Expr::Index(index_expr) = &compound.target
+            && let Some(dispatch) = self.ann_index_assign_dispatch(index_expr.id)
+        {
             let recv = self.reify_expr(&index_expr.expr, ctx, None);
             let index = self.reify_expr(&index_expr.index, ctx, None);
 
             let read = self.build_index_trait_read(&recv, &index, index_expr, span, ctx);
-            let read = match through_casts {
-                Some(_) => {
-                    let written = self
-                        .ann_expression_types(compound.target.id())
-                        .expect("a resolved target records its type");
-                    reinterpret(read, written, span)
-                }
-                None => read,
-            };
             let rhs = self.reify_expr(&compound.value, ctx, Some(read.type_id));
             let combined = self.build_compound_combined(read, rhs, op, compound);
 
@@ -6049,7 +6014,6 @@ impl<'a> Reify<'a> {
                 receiver,
                 index: Box::new(index),
                 dispatch: Box::new(dispatch),
-                through_casts,
             };
             return self.wrap_prelude(prelude, place.write(combined, span), span);
         }
@@ -6642,7 +6606,6 @@ impl<'a> Reify<'a> {
             receiver: store_receiver,
             index: Box::new(key),
             dispatch: Box::new(assign),
-            through_casts: None,
         }
         .write(held.clone(), span);
         let store = self.store_if_replaced(held.type_id, store, span);
@@ -11348,12 +11311,10 @@ fn unit_placeholder(span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
 }
 
-/// The local an argument names, through the references a receiver takes and
-/// the ones it auto-derefs.
+/// The local an argument names, through the references a receiver takes, the
+/// ones it auto-derefs, and a cast to another reference (`&mut xs[i] as &mut T`).
 fn scoped_temp(arg: &TirExpr) -> Option<u32> {
-    local_index(base_through(arg, |step| {
-        step.is_reference() || step == Step::Reinterpret
-    }))
+    local_index(base_through(strip_casts(arg), Step::is_reference))
 }
 
 /// The call `expr` ends in, under the blocks that bind its defaults ahead.

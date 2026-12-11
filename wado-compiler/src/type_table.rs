@@ -6101,15 +6101,18 @@ impl TypeTable {
         self.representation_head(a) == self.representation_head(b)
     }
 
-    /// Whether `source as target` keeps the representation: the two share a
-    /// base, or either is still generic, where the checker admits only a
-    /// newtype step (`cast_needs_no_judgment`). Such a cast of a place is that
-    /// place; any other makes a value.
+    /// Whether `source as target` keeps the representation: under the same
+    /// references, the two share a base, or either is still generic, where the
+    /// checker admits only a newtype step (`cast_needs_no_judgment`). A cast of
+    /// a reference that does reaches the place the reference does.
     #[must_use]
     pub fn reinterprets(&self, source: TypeId, target: TypeId) -> bool {
-        self.share_common_base(source, target)
-            || self.representation_awaits_substitution(source)
-            || self.representation_awaits_substitution(target)
+        let (source_refs, source) = self.reference_path(source);
+        let (target_refs, target) = self.reference_path(target);
+        source_refs == target_refs
+            && (self.share_common_base(source, target)
+                || self.representation_awaits_substitution(source)
+                || self.representation_awaits_substitution(target))
     }
 
     /// Whether `id` is `List<u8>` or a newtype chain over it (`ByteList`): what

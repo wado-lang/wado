@@ -6,9 +6,8 @@
 use std::rc::Rc;
 
 use crate::ast::{
-    self, AssignExpr, AssignTarget, AstId, Block, CastExpr, ClosureExpr, Condition,
-    ConditionElement, Expr, Function, IdentExpr, ImplBlock, Item, Pattern, SelfKind, Stmt,
-    for_each_pattern_binding,
+    self, AssignExpr, AssignTarget, AstId, Block, ClosureExpr, Condition, ConditionElement, Expr,
+    Function, IdentExpr, ImplBlock, Item, Pattern, SelfKind, Stmt, for_each_pattern_binding,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
@@ -20,7 +19,7 @@ use crate::module_source::ModuleSource;
 use crate::name::RefKind;
 use crate::ownership::{self, BodyFacts, Modes, OperandMode, PlacePath};
 use crate::semantics::{Destination, Operand, Semantics};
-use crate::source_place::{self, AnyCast, Casts};
+use crate::source_place;
 use crate::symbol::SymbolKind;
 use crate::tir::TypeId;
 use crate::token::Span;
@@ -925,12 +924,6 @@ impl BodyFacts for SemFacts<'_> {
 
     fn walks_in_place(&self, for_of: AstId) -> bool {
         self.sem.walks_in_place(for_of)
-    }
-}
-
-impl Casts for SemFacts<'_> {
-    fn reinterprets(&self, cast: &CastExpr) -> bool {
-        self.sem.reinterprets(cast)
     }
 }
 
@@ -2022,7 +2015,7 @@ impl MoveWalker<'_, '_> {
         let mut owners = Owners::default();
         match expr {
             Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => {
-                match source_place::binding(expr, self.sem()) {
+                match source_place::binding(expr) {
                     // The value is formed at this read, which a `&mut` use through
                     // the holder before it does not disturb.
                     Some(root) => {
@@ -2848,8 +2841,9 @@ fn write_root(expr: &Expr) -> Option<&IdentExpr> {
     match expr {
         Expr::Ident(ident) => Some(ident),
         Expr::Unary(u) => write_root(&u.expr),
+        Expr::Cast(c) => write_root(&c.expr),
         Expr::MethodCall(mc) => write_root(&mc.receiver),
-        _ => write_root(source_place::step(expr, &AnyCast)?.1),
+        _ => write_root(source_place::step(expr)?.1),
     }
 }
 

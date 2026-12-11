@@ -1898,8 +1898,6 @@ impl<'a> Analyzer<'a> {
             }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Convert { expr: inner, .. }
-            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Unary { expr: inner, .. } => self.ref_read(inner, live, record),
             TirExprKind::Index { expr: inner, index } => {
                 self.walk_expr(index, live, record);

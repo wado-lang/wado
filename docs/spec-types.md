@@ -928,12 +928,10 @@ A cast to a reference takes a reference and converts its referent the same way:
 anything else reads through its operand's references and converts what they
 point at, so `(&x) as i64` converts `x`.
 
-A cast between types whose newtype chains wrap the same type keeps the
-representation, so a cast of a place is that place. An assignment, a compound
-assignment, a `&mut`, a move and a field or element taken through it reach the
-operand's storage, and need what writing the operand needs: `(c as i32) = 4`
-requires `let mut c`. Any other cast converts the value, and a write through it
-lands on a temporary.
+A cast is a value, as in Rust. `&mut (c as i32)` lends a temporary, an
+assignment into one is an error, and a field taken out of one moves the whole
+operand. A cast of a reference whose referents share a base type keeps the
+reference, so `&mut c as &mut i32` lends `c` itself.
 
 <!-- {"fixture":"spec_types_newtype.wado"} -->
 
