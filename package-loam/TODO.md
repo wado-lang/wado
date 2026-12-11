@@ -5,32 +5,19 @@ Open work on Loam. [`AGENTS.md`](./AGENTS.md) says how to work here, and
 on. A section name below, such as The Graph Is ONNX, is one of
 [WEP: Loam](../docs/wep-2026-09-20-loam.md)'s.
 
-The roadmap and onnxruntime parity are ordered, and each item says what
-finishing it means. A known gap
+The roadmap is ordered, and each item says what finishing it means. A known gap
 says what is missing and what it admits, not how to close it. A finished item
 leaves this file, and `design.md` states what it built.
 
 ## Roadmap
 
-The roadmap leads from gpt-oss-20b running to it running at speed.
+The roadmap leads to onnxruntime parity: Loam runs every model onnxruntime's
+inference runs, computing what it computes within the tolerance. Training is
+out of scope (see Training).
 
 The devices keep in step. An item is finished on `Cpu`, `WebGpuBackend` and
 `PjrtBackend` alike, the last under the CPU plugin. A run on a TPU is measured
 beside the roadmap and holds no item up.
-
-1. [ ] gpt-oss-20b at speed. Finished when Loam's `WebGpuBackend` generates
-   tokens on the RTX 4060 Ti with the latency of the fastest of llama.cpp's
-   Vulkan arms ([measured](./benchmark/README.md#gpt-oss-20b)). Loading the
-   model is not
-   timed. [The Experts on WebGPU](./docs/experts-on-webgpu.md) sketches
-   making a pass cheap on the host, and [Experts on the CPU](./docs/cpu-experts.md)
-   computing the experts the device lacks.
-
-## onnxruntime parity
-
-Loam aims to run every model onnxruntime's inference runs, computing what it
-computes within the tolerance. Training is out of scope (see Training).
-Parity is finished when every item below is.
 
 1. [ ] The ONNX backend node tests. `onnx/backend/test/data/node` is generated
    rather than checked in, so `tests/conformance/` reaches only the whole

@@ -1,7 +1,7 @@
 # The Experts on WebGPU
 
-A design sketch for roadmap item 1 of [TODO.md](../TODO.md): gpt-oss-20b with
-llama.cpp's latency on the RTX 4060 Ti. It makes a pass cheap on the
+A design sketch for gpt-oss-20b with llama.cpp's latency on the RTX 4060 Ti,
+which Loam [reached](../benchmark/README.md#gpt-oss-20b). It makes a pass cheap on the
 host. Holding the experts the device lacks is a separate part of the item.
 
 ## What a token costs
