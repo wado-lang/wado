@@ -59,6 +59,15 @@ use crate::resolve::Resolution;
 use crate::synthesis::template::blanket_settled_slots;
 use crate::unparse::binary_op_str;
 
+/// One step a source place takes toward its root.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum SourceStep {
+    Field,
+    Index(ast::AstId),
+    Deref,
+    Reinterpret,
+}
+
 /// Keep the `candidates`, each leaving a slot to the call, that `reaches`: two
 /// such impls cover one function only where both bounds hold. Where none does
 /// the call is an error either way, and the first reports the bound it misses.
@@ -2208,20 +2217,57 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
     }
 
+    /// The step the source place `expr` takes toward its root, and the
+    /// expression it takes it over. A cast is a step where it reinterprets, so
+    /// a cast of a place is that place.
+    pub(super) fn source_place_step<'e>(
+        &self,
+        expr: &'e ast::Expr,
+    ) -> Option<(SourceStep, &'e ast::Expr)> {
+        match expr {
+            ast::Expr::FieldAccess(fa) => Some((SourceStep::Field, &fa.expr)),
+            ast::Expr::Index(ix) => Some((SourceStep::Index(ix.id), &ix.expr)),
+            ast::Expr::Unary(u) if u.op == ast::UnaryOp::Deref => {
+                Some((SourceStep::Deref, &u.expr))
+            }
+            ast::Expr::Cast(cast) if self.reinterprets(cast) => {
+                Some((SourceStep::Reinterpret, &cast.expr))
+            }
+            _ => None,
+        }
+    }
+
+    /// The place `expr` names past the casts that reinterpret it.
+    pub(super) fn reinterpreted_place<'e>(&self, expr: &'e ast::Expr) -> &'e ast::Expr {
+        match self.source_place_step(expr) {
+            Some((SourceStep::Reinterpret, operand)) => self.reinterpreted_place(operand),
+            _ => expr,
+        }
+    }
+
+    fn reinterprets(&self, cast: &ast::CastExpr) -> bool {
+        let types = &self.sem.types.expression_types;
+        let (Some(&source), Some(&target)) = (types.get(&cast.expr.id()), types.get(&cast.id))
+        else {
+            return false;
+        };
+        self.tysys.type_table.borrow().reinterprets(source, target)
+    }
+
     /// The name whose storage the place `expr` writes: `x`, `x.f`, `x[i]`,
-    /// `*x`, and any nesting of those. `None` past a reference step.
+    /// `*x`, `x as T`, and any nesting of those. `None` past a reference step.
     fn place_root<'e>(&self, expr: &'e ast::Expr) -> Option<&'e str> {
         if let Some(ty) = self.sem.types.expression_types.get(&expr.id()).copied()
             && self.reference_mutability(ty).is_some()
         {
             return None;
         }
-        match expr {
-            ast::Expr::Ident(id) => Some(&id.name),
-            ast::Expr::FieldAccess(fa) => self.place_root(&fa.expr),
-            ast::Expr::Index(ix) => self.place_root(&ix.expr),
-            ast::Expr::Unary(u) if u.op == ast::UnaryOp::Deref => self.place_root(&u.expr),
-            _ => None,
+        match self.source_place_step(expr) {
+            Some((_, base)) => self.place_root(base),
+            None => match expr {
+                ast::Expr::Ident(id) => Some(&id.name),
+                _ => None,
+            },
         }
     }
 
@@ -2265,16 +2311,17 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// reference layer of its base, so any `&` among them refuses; an explicit
     /// `*` crosses only the outermost, and a deeper `*` judges the next.
     pub(super) fn place_roots_at_immutable_ref(&self, expr: &ast::Expr) -> bool {
-        let (inner, explicit_deref) = match expr {
-            ast::Expr::FieldAccess(fa) => (&fa.expr, false),
-            ast::Expr::Index(ix)
-                if self.subscript_shares(ix.id) && self.mutated_in_place(ix.id) =>
+        let (inner, explicit_deref) = match self.source_place_step(expr) {
+            Some((SourceStep::Index(id), _))
+                if self.subscript_shares(id) && self.mutated_in_place(id) =>
             {
                 return true;
             }
-            ast::Expr::Index(ix) => (&ix.expr, false),
-            ast::Expr::Unary(u) if u.op == ast::UnaryOp::Deref => (&u.expr, true),
-            _ => return false,
+            Some((SourceStep::Reinterpret, inner)) => {
+                return self.place_roots_at_immutable_ref(inner);
+            }
+            Some((step, inner)) => (inner, step == SourceStep::Deref),
+            None => return false,
         };
         let Some(inner_type) = self.sem.types.expression_types.get(&inner.id()).copied() else {
             return false;
@@ -2298,11 +2345,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether the place `expr` reaches its storage through a cell, which no
     /// binding's `mut` governs.
     pub(super) fn place_crosses_cell(&self, expr: &ast::Expr) -> bool {
-        let (inner, explicit_deref) = match expr {
-            ast::Expr::FieldAccess(fa) => (&fa.expr, false),
-            ast::Expr::Index(ix) => (&ix.expr, false),
-            ast::Expr::Unary(u) if u.op == ast::UnaryOp::Deref => (&u.expr, true),
-            _ => return false,
+        let (inner, explicit_deref) = match self.source_place_step(expr) {
+            Some((SourceStep::Reinterpret, inner)) => return self.place_crosses_cell(inner),
+            Some((step, inner)) => (inner, step == SourceStep::Deref),
+            None => return false,
         };
         self.sem
             .types

@@ -9,6 +9,7 @@ pub(crate) mod cast;
 mod cold_paths;
 pub mod contract_checks;
 pub mod plan;
+mod reinterpreted_places;
 pub mod translate;
 pub mod wide_arith;
 pub(crate) mod wide_int_literal;
@@ -27,6 +28,7 @@ pub fn check(
     errors: &dyn ErrorSink,
     profiler: &dyn SpanEmitter,
 ) -> Result<(), Bail> {
+    reinterpreted_places::fold(flat);
     // Ahead of the write-backs, which bind the locals a copied clause brings.
     contract_checks::lower(flat);
     in_span(profiler, "lower/check", || {

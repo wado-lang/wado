@@ -1,0 +1,28 @@
+// A cast of a place is that place, so moving a field out through one moves
+// that field alone: its sibling is still there.
+
+affine struct Tok {
+    v: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+affine struct Pair {
+    a: Tok,
+    b: Tok,
+}
+
+type P = Pair;
+
+fn take(t: Tok) -> i32 {
+    return t.v;
+}
+
+test {
+    let p: P = { a: Tok { v: 1 }, b: Tok { v: 2 } };
+    let a = (p as Pair).a;
+    let b = (p as Pair).b;
+    assert take(a) + take(b) == 3;
+}

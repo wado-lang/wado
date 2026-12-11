@@ -4,8 +4,8 @@
 //! the move check reads them too.
 
 use crate::ast::{
-    AssignTarget, AstId, Block, Condition, ConditionElement, Expr, IdentExpr, Literal, MatchArm,
-    Pattern, Stmt, UnaryOp,
+    AssignTarget, AstId, Block, CastExpr, Condition, ConditionElement, Expr, IdentExpr, Literal,
+    MatchArm, Pattern, Stmt, UnaryOp,
 };
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::symbol::{Symbol, SymbolKind};
@@ -33,6 +33,19 @@ pub(crate) trait BodyFacts {
     /// Whether the `for` at `for_of` advances the iterator in its operand's
     /// place, which it then reaches through rather than takes.
     fn walks_in_place(&self, for_of: AstId) -> bool;
+    /// Whether `cast` reinterprets its operand ([`TypeTable::reinterprets`]),
+    /// so a cast of a place is that place.
+    fn reinterprets(&self, cast: &CastExpr) -> bool;
+}
+
+/// The place `expr` names past the casts that reinterpret it.
+pub(crate) fn past_reinterprets<'e>(mut expr: &'e Expr, facts: &impl BodyFacts) -> &'e Expr {
+    while let Expr::Cast(cast) = expr
+        && facts.reinterprets(cast)
+    {
+        expr = &cast.expr;
+    }
+    expr
 }
 
 /// A place a body reads: a binding and the field path into it (`h.f.g`).
@@ -49,6 +62,7 @@ impl PlacePath<'_> {
 
 /// The place `expr` names, if it names one.
 pub(crate) fn place_path<'e>(expr: &'e Expr, facts: &impl BodyFacts) -> Option<PlacePath<'e>> {
+    let expr = past_reinterprets(expr, facts);
     if let Expr::Ident(root) = expr {
         return facts.names_variable(root).then(|| PlacePath {
             root,
@@ -62,11 +76,17 @@ pub(crate) fn place_path<'e>(expr: &'e Expr, facts: &impl BodyFacts) -> Option<P
 }
 
 /// The aggregate `expr` reads a field of, and the field: `h.f`, or a tuple's
-/// `t[0]`, which is its field `t.0`.
+/// `t[0]`, which is its field `t.0`. The aggregate is past the casts that
+/// reinterpret it.
 pub(crate) fn field_step<'e>(
     expr: &'e Expr,
     facts: &impl BodyFacts,
 ) -> Option<(&'e Expr, &'e str)> {
+    let (base, field) = written_field_step(expr, facts)?;
+    Some((past_reinterprets(base, facts), field))
+}
+
+fn written_field_step<'e>(expr: &'e Expr, facts: &impl BodyFacts) -> Option<(&'e Expr, &'e str)> {
     match expr {
         Expr::FieldAccess(fa) => Some((&fa.expr, &fa.field)),
         Expr::Index(ix) if facts.indexes_tuple(&ix.expr) => {

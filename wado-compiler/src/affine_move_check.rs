@@ -6,8 +6,9 @@
 use std::rc::Rc;
 
 use crate::ast::{
-    self, AssignExpr, AssignTarget, AstId, Block, ClosureExpr, Condition, ConditionElement, Expr,
-    Function, IdentExpr, ImplBlock, Item, Pattern, SelfKind, Stmt, for_each_pattern_binding,
+    self, AssignExpr, AssignTarget, AstId, Block, CastExpr, ClosureExpr, Condition,
+    ConditionElement, Expr, Function, IdentExpr, ImplBlock, Item, Pattern, SelfKind, Stmt,
+    for_each_pattern_binding,
 };
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::compiler_item::CompilerItem;
@@ -923,6 +924,16 @@ impl BodyFacts for SemFacts<'_> {
 
     fn walks_in_place(&self, for_of: AstId) -> bool {
         self.sem.walks_in_place(for_of)
+    }
+
+    fn reinterprets(&self, cast: &CastExpr) -> bool {
+        let (Some(source), Some(target)) = (
+            self.sem.expression_type(cast.expr.id()),
+            self.sem.expression_type(cast.id),
+        ) else {
+            return false;
+        };
+        self.sem.types.reinterprets(source, target)
     }
 }
 

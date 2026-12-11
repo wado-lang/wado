@@ -2291,11 +2291,7 @@ impl TirRefVisitor for MovedLocals {
         match &expr.kind {
             TirExprKind::Closure { .. } => return,
             TirExprKind::Move { expr: moved } => {
-                let mut place = &**moved;
-                while let TirExprKind::FieldAccess { expr: base, .. } = &place.kind {
-                    place = base;
-                }
-                if let TirExprKind::Local { index, .. } = &place.kind {
+                if let TirExprKind::Local { index, .. } = &field_root(moved).kind {
                     self.0.insert(*index);
                 }
             }

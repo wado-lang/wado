@@ -1233,11 +1233,14 @@ query now answers both:
   `detached_variant_ref_through_nested_cast_shared_with_sibling`).
 - `field_root` is the slot a move out of a field chain empties a part of.
 
-One `Cast` node holds two operations. A cast along a newtype chain keeps the
-representation, and a projection taken through it reaches the operand's
-object. Any other cast makes a value. So the expression reify binds a place's
-base ahead from, `spelled_base_mut`, stops at every cast, where `root` reads
-past one (`match_mut_ref_of_numeric_cast`).
+A cast is two operations, and TIR holds them as two nodes, the kind decided
+once by `TypeTable::reinterprets`. A `Reinterpret` keeps the representation and
+is a step, so a projection, a write, a borrow or a move taken through it
+reaches the operand's place. A `Convert` makes a value and is a root
+(`match_mut_ref_of_numeric_cast`). The checks read the tree as written;
+`lower::reinterpreted_places`, ahead of the plan, turns a borrow of a
+`Reinterpret` into a `Reinterpret` of the borrow and a write into one into a
+write into the operand, so the plan meets only the places it knew.
 
 `lean::place_path` alone reads past a `Move`; every other walk stops at one.
 Whether a `Move` is a step is settled with the layers, in the third step below.
@@ -1256,12 +1259,11 @@ Each step below lands on its own pull request.
   payload.
 - [ ] Move the evaluating walks onto the same steps. The WIR goldens stay
   unchanged.
-- [ ] Split `Cast` into a conversion, which makes a value, and a
-  reinterpretation along a newtype chain, which reify alone tells apart and
-  every place query reads as a step. Then a cast of a place is that place, as
-  the user decided: `(c as i32) = 4` and `&mut (c as i32)` write `c` and need
-  `let mut c`, a field moved out through one moves only that field, and
-  `spelled_base_mut` becomes `root`.
+- [x] Split `Cast` into a conversion, which makes a value, and a
+  reinterpretation along a newtype chain, which every place query reads as a
+  step. A cast of a place is that place: `(c as i32) = 4` and
+  `&mut (c as i32)` write `c` and need `let mut c`, a field moved out through
+  one moves only that field, and the base reify binds ahead is the `root`.
 - [ ] Emit every layer in reify, and delete `via_reference`. The decomposition
   learns the layers once, as steps of their own.
 - [ ] Port the move check to TIR, as "The checks read sugar rather than TIR"

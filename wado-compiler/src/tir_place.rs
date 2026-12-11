@@ -171,23 +171,21 @@ pub fn root_local(expr: &TirExpr) -> Option<u32> {
     local_index(root(expr))
 }
 
-/// What `expr` is rooted at past its fields alone: the slot a move out of the
-/// field chain empties a part of. A deref, a subscript, a cast or a payload
-/// leaves the chain where it is taken.
+/// What `expr` is rooted at past its fields and reinterpretations alone: the
+/// slot a move out of the field chain empties a part of. A deref, a subscript
+/// or a payload leaves the chain where it is taken.
 #[must_use]
 pub fn field_root(expr: &TirExpr) -> &TirExpr {
-    base_through(expr, |step| step == Step::Field)
+    base_through(expr, |step| matches!(step, Step::Field | Step::Reinterpret))
 }
 
-/// The expression `place` is spelled from: past every step but a cast. A cast
-/// may make a value (`n as i64`), so the place starts at it; [`root`] reads
-/// past one, as a projection taken through it reaches the operand's object.
-pub fn spelled_base_mut(place: &mut TirExpr) -> &mut TirExpr {
-    base_through_mut(place, |step| step != Step::Reinterpret)
+/// [`root`] over a mutable expression.
+pub fn root_mut(expr: &mut TirExpr) -> &mut TirExpr {
+    base_through_mut(expr, |_| true)
 }
 
 /// [`base_through`] over a mutable expression.
-fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
+pub fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
     if !step(expr).is_some_and(|(step, _)| passes(step)) {
         return expr;
     }

@@ -1,0 +1,94 @@
+// A cast between a newtype and its base changes no representation, so a cast
+// of a place is that place: a write through it reaches the variable. Any
+// other cast converts the value, and a write through it lands on a temporary.
+
+struct Holder {
+    n: i32,
+}
+
+type H = Holder;
+type HH = H;
+type Count = i32;
+
+struct Outer {
+    h: H,
+}
+
+fn bump(n: &mut i32) {
+    *n += 1;
+}
+
+fn bump_wide(n: &mut i64) {
+    *n += 1;
+}
+
+test "a field assigned through a cast" {
+    let mut h: H = { n: 0 };
+    (h as Holder).n = 5;
+    assert h.n == 5;
+}
+
+test "a field compound-assigned through a cast" {
+    let mut h: H = { n: 1 };
+    (h as Holder).n += 2;
+    assert h.n == 3;
+}
+
+test "a field lent through a cast" {
+    let mut h: H = { n: 0 };
+    bump(&mut (h as Holder).n);
+    assert h.n == 1;
+}
+
+test "a field lent through nested casts" {
+    let mut h: HH = { n: 0 };
+    bump(&mut ((h as H) as Holder).n);
+    ((h as H) as Holder).n += 10;
+    assert h.n == 11;
+}
+
+test "a field of a field lent through a cast" {
+    let mut o = Outer { h: { n: 0 } };
+    bump(&mut (o.h as Holder).n);
+    (o.h as Holder).n += 10;
+    assert o.h.n == 11;
+}
+
+test "an element lent and assigned through a cast" {
+    let mut xs: List<H> = [{ n: 0 }];
+    bump(&mut (xs[0] as Holder).n);
+    (xs[0] as Holder).n += 10;
+    assert xs[0].n == 11;
+}
+
+test "a scalar newtype lent through a cast" {
+    let mut c: Count = 0;
+    bump(&mut (c as i32));
+    assert c == 1;
+}
+
+test "a scalar newtype assigned through a cast" {
+    let mut c: Count = 0;
+    (c as i32) = 4;
+    assert c == 4;
+}
+
+test "a scalar newtype compound-assigned through a cast" {
+    let mut c: Count = 1;
+    (c as i32) += 2;
+    assert c == 3;
+}
+
+test "a numeric cast lends a temporary" {
+    let mut n: i32 = 0;
+    bump_wide(&mut (n as i64));
+    assert n == 0;
+}
+
+test "a matched reference to a numeric cast lends a temporary" {
+    let mut n: i32 = 0;
+    match &mut (n as i64) {
+        x => { *x = 5; }
+    }
+    assert n == 0;
+}

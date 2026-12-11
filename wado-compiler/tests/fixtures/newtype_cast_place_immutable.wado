@@ -1,0 +1,25 @@
+// A cast of a place is that place, so it is as writable as the variable.
+
+struct Holder {
+    n: i32,
+}
+
+type H = Holder;
+type Count = i32;
+
+fn bump(n: &mut i32) {
+    *n += 1;
+}
+
+export fn run() {
+    let h: H = { n: 0 };
+    bump(&mut (h as Holder).n);
+    (h as Holder).n = 5;
+    let c: Count = 0;
+    (c as i32) = 4;
+}
+
+__DATA__
+{
+    "compile_error": ":16:10: analysis error: cannot take &mut of immutable variable 'h'; 17:5: cannot assign into immutable 'h'; 19:5: cannot assign into immutable 'c'"
+}

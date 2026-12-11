@@ -110,7 +110,7 @@ use crate::tir::{
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
-use crate::tir_place::{Step, base_through, local_index, spelled_base_mut};
+use crate::tir_place::{Step, base_through, local_index, root_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -209,7 +209,7 @@ pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
 /// whole).
 fn ast_expr_is_place(expr: &ast::Expr) -> bool {
     match expr {
-        Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => true,
+        Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) | Expr::Cast(_) => true,
         Expr::Unary(u) => u.op == UnaryOp::Deref,
         _ => false,
     }
@@ -235,6 +235,8 @@ pub(super) fn collect_compound_hoists<'e>(expr: &'e ast::Expr, out: &mut Vec<Com
         Expr::Unary(u) if u.op == UnaryOp::Deref => {
             collect_hoists_of_base(&u.expr, out);
         }
+        // A projection taken through a cast lands in the operand's storage.
+        Expr::Cast(cast) => collect_hoists_of_base(&cast.expr, out),
         _ => {}
     }
 }
@@ -3006,9 +3008,11 @@ impl<'a> Reify<'a> {
                 // local's declaration to its box type, so that a write through
                 // the reference (`*slot = other_fn`) reaches the original
                 // slot. Unrecorded, the local stays unboxed and `&mut local`
-                // boxes a throwaway copy.
+                // boxes a throwaway copy. A reinterpretation of a local is
+                // that local.
                 if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef)
-                    && let TirExprKind::Local { index, .. } = &inner.kind
+                    && let TirExprKind::Local { index, .. } =
+                        &base_through(&inner, |step| step == Step::Reinterpret).kind
                 {
                     ctx.address_taken_locals.insert(*index);
                 }
@@ -7653,7 +7657,7 @@ impl<'a> Reify<'a> {
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        let base = spelled_base_mut(&mut place);
+        let base = root_mut(&mut place);
         let names_storage = matches!(
             base.kind,
             TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }

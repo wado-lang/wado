@@ -207,6 +207,10 @@ for let b of &bytes { b: &u8  }   // impl IntoIterator for &List<u8>
 | `&T`          | `&U`                    | Yes, via `as` |
 | `Fn(T)`       | `Fn(U)`                 | No            |
 
+A cast along a newtype chain changes no representation, so a cast of a place
+is that place: `(c as i32) = 4` and `&mut (c as i32)` write `c` and need
+`let mut c`, and a field moved out through one moves that field alone.
+
 ### Chained Newtypes
 
 ```wado
@@ -296,14 +300,6 @@ Newtypes support the full feature set today:
 - Generic newtypes (`type MyArray<T> = List<T>`)
 - Newtypes over the raw GC `Array<T>` inherit `Index` traits and associated functions (`ByteArray`)
 - `for-of` inherits `IntoIterator`, both by value (`Item = T`) and by reference (`Item = &T`)
-
-## Known Gaps
-
-- A cast along a newtype chain is not a place, though it changes no
-  representation. A field lent through one, `&mut (h as Holder).n`, writes
-  `h` even where `h` is not `let mut`, while `(h as Holder).n = 5` is refused
-  as a write into a temporary, and `&mut (c as i32)` lends a copy. The
-  elaborator rearchitecture WEP's roadmap makes such a cast a place.
 
 ## See Also
 
