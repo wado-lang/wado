@@ -496,6 +496,15 @@ The operations today's resources declare that are no built-in, `stream-lift`,
 `future-lift`, `future-begin-read` and `stream-write-raw-all`, leave this
 layer.
 
+A built-in that takes no handle acts on the current task or thread:
+`backpressure.inc` and `dec`, `context.get` and `set`, `task.cancel`, and
+`thread.yield`, `thread.suspend` and `thread.index`. No resource is its
+receiver, so it is no operation of this layer. Each is an operation of an
+`interface` in `core:prelude`, whose default implementation calls the
+built-in. Calling one demands its interface, as any operation does, and a
+handler can stand in for it. A resource for the current task was the
+alternative, and would add a resource whose only value is the implicit one.
+
 `task.return` is no operation: `task return expr;` already reaches it. Its
 canon takes the export's own result type, so one operation cannot be declared
 for every export, and the statement is what tells the compiler which type to
@@ -757,7 +766,8 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
 ## Roadmap
 
 1. The Component Model layer. Done when each built-in Wado enables, other than
-   `thread.*`, is an operation of the layer in `core:prelude`
+   `thread.*`, is an operation of the layer in `core:prelude`, or of a prelude
+   `interface` where it takes no handle
    ([One operation per built-in](#one-operation-per-built-in)), each item in
    [What the Component Model offers that Wado does not](#what-the-component-model-offers-that-wado-does-not)
    other than `thread.yield` among them, and dropping its value in flight
@@ -816,9 +826,7 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
   on a call cancelled that way answers. Dropping one cancels and waits.
 - How the compiler tells a promise-backed operation from a Component Model one,
   and what a promise-backed call a handler settled hands to `Promise.*`.
-- Which resource a built-in that takes no handle is an operation of:
-  `thread.yield`, `thread.suspend`, `backpressure.inc` and `dec`,
-  `context.get` and `set`, and `task.cancel` act on the current task or thread,
-  and roadmap step 1 needs the ones that are not `thread.*`.
+- Which interfaces hold the built-ins that take no handle, and what their
+  operations are named. Roadmap step 1 needs the ones that are not `thread.*`.
 - Which resource `thread.new-indirect` and the other `thread.*` built-ins are
   operations of, now that every handle reaches the host through one.
