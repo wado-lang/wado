@@ -593,6 +593,7 @@ pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, Str
     let version = opset.unwrap_or(i64::MAX);
     let mut out: List<Node> = [];
     for let read of nodes {
+        attributes_checked(&read)?;
         let node = Node { ..read, attrs: upgraded_subgraphs(read.attrs, opset)? };
         if is_binary_elementwise(&node.op) && node.attr("axis") matches { Some(_) } {
             let aligns = version < 7 && node.int_attr("broadcast", 0).map_err(|e| at_node(&node, e))? != 0;
@@ -626,6 +627,82 @@ pub global GROUP_QUERY_ATTENTION: String = "com.microsoft.GroupQueryAttention";
 pub global MATMUL_NBITS: String = "com.microsoft.MatMulNBits";
 pub global GATHER_BLOCK_QUANTIZED: String = "com.microsoft.GatherBlockQuantized";
 pub global QMOE: String = "com.microsoft.QMoE";
+
+/// The attributes Loam lowers `op` with, at any opset, or `None` for an
+/// operator Loam does not lower. Any other attribute would change what the
+/// node computes unseen, so it stops the read. Listed without being consulted:
+/// `consumed_inputs`, a hint before opset 6 that changes nothing computed;
+/// `Cast`'s `saturate` and `round_mode` and `MaxPool`'s `storage_order`, which
+/// only an f8 type or a second output reads, each refused; `accuracy_level`,
+/// which only permits a coarser product; and `GroupQueryAttention`'s norm
+/// epsilons and cache width, which only operands it refuses read.
+pub fn attributes_lowered(op: &String) -> Option<List<String>> {
+    if *op == GROUP_QUERY_ATTENTION {
+        return Option::Some([
+            "causal", "do_rotary", "k_norm_epsilon", "k_quant_type", "kv_cache_bit_width", "kv_num_heads",
+            "local_window_size", "num_heads", "q_norm_epsilon", "qk_norm_epsilon", "qk_output", "rotary_interleaved",
+            "scale", "sliding_window_cache", "smooth_softmax", "softcap", "v_quant_type",
+        ]);
+    }
+    if *op == MATMUL_NBITS {
+        return Option::Some(["K", "N", "accuracy_level", "bits", "block_size", "weight_prepacked"]);
+    }
+    if *op == GATHER_BLOCK_QUANTIZED {
+        return Option::Some(["bits", "block_size", "gather_axis", "quantize_axis"]);
+    }
+    if *op == QMOE {
+        return Option::Some([
+            "accuracy_level", "activation_alpha", "activation_beta", "activation_type", "block_size",
+            "expert_weight_bits", "fc1_expert_weight_bits", "fc2_expert_weight_bits", "fc3_expert_weight_bits", "k",
+            "normalize_routing_weights", "quant_type", "routed_scaling_factor", "routing_type", "swiglu_fusion",
+            "swiglu_limit", "swiglu_limit_after_activation", "use_sparse_mixer", "weights_prepacked",
+        ]);
+    }
+    let lowered: List<String> = match op.as_str_slice() {
+        "Add" | "Sub" | "Mul" | "Div" | "Pow" => ["axis", "broadcast", "consumed_inputs"],
+        "Abs" | "Exp" | "Log" | "Neg" | "Relu" | "Sigmoid" | "Sqrt" | "Tanh" | "Max" | "Min" => ["consumed_inputs"],
+        "Erf" | "Identity" | "MatMul" | "Expand" | "Where" | "Range" => [],
+        "Clip" => ["min", "max", "consumed_inputs"],
+        "ArgMax" => ["axis", "keepdims", "select_last_index"],
+        "Cast" => ["to", "saturate", "round_mode"],
+        "CastLike" => ["saturate", "round_mode"],
+        "Concat" | "Flatten" | "Gather" | "Softmax" => ["axis"],
+        "Constant" => ["value", "value_float", "value_floats", "value_int", "value_ints"],
+        "ConstantOfShape" => ["value"],
+        "Conv" => ["auto_pad", "dilations", "kernel_shape", "pads", "strides", "group"],
+        "MaxPool" => ["auto_pad", "dilations", "kernel_shape", "pads", "strides", "ceil_mode", "storage_order"],
+        "Gelu" => ["approximate"],
+        "Gemm" => ["alpha", "beta", "broadcast", "transA", "transB"],
+        "If" => ["then_branch", "else_branch"],
+        "ReduceMean" | "ReduceSum" => ["axes", "keepdims", "noop_with_empty_axes"],
+        "Reshape" => ["allowzero"],
+        "Shape" => ["start", "end"],
+        "Slice" => ["starts", "ends", "axes"],
+        "Split" => ["axis", "split", "num_outputs"],
+        "Squeeze" | "Unsqueeze" => ["axes"],
+        "Transpose" => ["perm"],
+        "SimplifiedLayerNormalization" => ["axis", "epsilon", "stash_type"],
+        "com.microsoft.SkipSimplifiedLayerNormalization" => ["epsilon"],
+        _ => {
+            return null;
+        },
+    };
+    return Option::Some(lowered);
+}
+
+/// `node`, refused where it carries an attribute its operator is lowered
+/// without.
+fn attributes_checked(node: &Node) -> Result<(), String> {
+    let Some(lowered) = attributes_lowered(&node.op) else {
+        return Result::Ok(());
+    };
+    for let a of &node.attrs {
+        if !lowered.contains(&a.name) {
+            return Result::Err(at_node(node, AttrError { attr: a.name, reason: "is not supported" }));
+        }
+    }
+    return Result::Ok(());
+}
 
 /// The nodes an operator defined as a function of others stands for, in the
 /// operators Loam lowers, or `None` for any other operator. Each kernel the body

@@ -151,7 +151,7 @@ test "an operator keeps its domain" {
 test "an attribute is read as the text the operator's schema types" {
     let g = read(
         `agraph (float[1, 3, 8, 8] X, float[4, 3, 3, 3] W) => (float[1, 4, 8, 8] Y) {
-            Y = Conv <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X, W)
+            Y = custom.Conv <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X, W)
         }`,
     ).unwrap();
     let a = &g.nodes[0].attrs;
@@ -321,6 +321,32 @@ test "a function short of the operands its body reads stops the read" {
     assert gelu == "Y = Gelu: reads 1 operand and was given 0";
     let norm = read(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X) }`).unwrap_err().reason;
     assert norm == "Y = SimplifiedLayerNormalization: reads 2 operands and was given 1";
+}
+
+test "an attribute the operator is lowered without stops the read" {
+    let relu = read(`agraph (float[2] X) => (float[2] Y) { Y = Relu <alpha = 0.1> (X) }`).unwrap_err().reason;
+    assert relu == "Y = Relu: attribute alpha is not supported";
+    let gelu = read(`agraph (float[2] X) => (float[2] Y) { Y = Gelu <approximate = "tanh", mode = 1> (X) }`).unwrap_err().reason;
+    assert gelu == "Y = Gelu: attribute mode is not supported";
+    let experts = read(
+        `agraph (float[2] X) => (float[2] Y) { Y = com.microsoft.QMoE <k = 1, situ_beta = 1.0> (X) }`,
+    ).unwrap_err().reason;
+    assert experts == "Y = com.microsoft.QMoE: attribute situ_beta is not supported";
+}
+
+test "an attribute only a form Loam refuses reads, or one only precision reads, does not stop the read" {
+    read(
+        `<ir_version: 3, opset_import: ["" : 5]> g (float[2] X) => (float[2] Y) { Y = Relu <consumed_inputs = [0]> (X) }`,
+    ).unwrap();
+    read(`agraph (float[2] X) => (int32[2] Y) { Y = Cast <to = 6, saturate = 1, round_mode = "up"> (X) }`).unwrap();
+    read(
+        `agraph (float[1, 1, 4] X) => (float[1, 1, 2] Y) { Y = MaxPool <kernel_shape = [2], strides = [2], storage_order = 0> (X) }`,
+    ).unwrap();
+}
+
+test "an operator Loam does not lower is read with whatever attributes it carries" {
+    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = LeakyRelu <alpha = 0.1> (X) }`).unwrap();
+    assert g.nodes[0].op == "LeakyRelu";
 }
 
 test "a SkipSimplifiedLayerNormalization naming a training's output stops the read" {

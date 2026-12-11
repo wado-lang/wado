@@ -174,10 +174,9 @@ A node other than `Split`, `If` and `GroupQueryAttention` produces one output.
 `TopK` and the recurrent operators name several, and stage 0 gives only those
 three a shape per output.
 
-An operator reads only the attributes its shape rule, fold or kernel consults,
-and is checked as if the rest were absent. A `Constant` or `ConstantOfShape`
-whose `value` holds a type other than float, float16, bfloat16, int32, int64 or
-bool stops the build. A `double` would narrow to f32, which is the element-type
+An attribute Loam lowers its operator without stops the read naming it. A
+`Constant` or `ConstantOfShape` whose `value` holds a type other than float,
+float16, bfloat16, int32, int64 or bool stops the build. A `double` would narrow to f32, which is the element-type
 gap under Element types and precision.
 
 ONNX local functions. The textual format lets a model carry its own function
