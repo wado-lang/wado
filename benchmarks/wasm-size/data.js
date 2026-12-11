@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796967636720,
+  "lastUpdate": 1796991605407,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90521,6 +90521,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/74b02a5a829a08f3de57307be2a554b90be52873"
         },
         "date": 1796967636215,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "069316824db292934537d28f149b7d1df7f59537",
+          "message": "Merge pull request #2979 from wado-lang/gfx/youthful-edison-cxcl2g\n\nfix(gale): reject what the ANTLR4 jar rejects in a name and an angle block",
+          "timestamp": "2026-12-11T21:04:13+09:00",
+          "tree_id": "8c4d6fa6b01b38a6f32e81783c5065da260ec375",
+          "url": "https://github.com/wado-lang/wado/commit/069316824db292934537d28f149b7d1df7f59537"
+        },
+        "date": 1796991604523,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
