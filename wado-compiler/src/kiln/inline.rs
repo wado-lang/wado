@@ -246,6 +246,12 @@ pub fn disagreeing<'a>(
     })
 }
 
+/// The file `invocation` reads first, as its clause names it.
+#[must_use]
+pub fn primary_from(invocation: &Invocation) -> String {
+    invocation.from.as_str().to_string()
+}
+
 /// The refusal of `second`, which [`disagreeing`] found `first` for.
 #[must_use]
 pub fn disagreement(first: &Invocation, second: &Invocation) -> Diagnostic {

@@ -130,34 +130,8 @@ async fn walk_round<H: CompilerHost>(
     .await;
 
     let manifest_root_str = manifest_root.to_string_lossy();
-<<<<<<< HEAD
-    // Emitting the clause diagnostics here is what reaches the editor: no later
-    // phase re-runs this collector, and each snapshot builds once.
-    let (mut invocations, diagnostics) =
+    let (mut invocations, mut diagnostics) =
         harvest.collect_invocations(host, &manifest_root_str, &manifest_root_str);
-    for diagnostic in diagnostics {
-        host.emit_diagnostic(diagnostic);
-    }
-||||||| fe6d0d32e56
-    // Emitting the clause diagnostics here is what reaches the editor: no later
-    // phase re-runs this collector, and each snapshot builds once.
-    let (mut invocations, diagnostics) = harvest.collect_invocations(
-        host,
-        &|module, package, file| harvest.exported_file(host, module, package, file),
-        &manifest_root_str,
-        &manifest_root_str,
-    );
-    for diagnostic in diagnostics {
-        host.emit_diagnostic(diagnostic);
-    }
-=======
-    let (mut invocations, mut diagnostics) = harvest.collect_invocations(
-        host,
-        &|module, package, file| harvest.exported_file(host, module, package, file),
-        &manifest_root_str,
-        &manifest_root_str,
-    );
->>>>>>> origin/main
     for invocation in &mut invocations {
         if harvest
             .packages

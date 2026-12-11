@@ -1216,21 +1216,9 @@ pub async fn harvest_invocations(
     // is named for the id. A generated module is keyed by its absolute path.
     let manifest_dir = std::path::absolute(Path::new(".").join(manifest_root))
         .expect("a path under `.` is not empty");
-<<<<<<< HEAD
-    let (invocations, diagnostics) =
-        harvest.collect_invocations(host, "", &normalize(&manifest_dir.to_string_lossy()));
-||||||| fe6d0d32e56
-    let (invocations, diagnostics) = harvest.collect_invocations(
-        host,
-        &exported,
-        "",
-        &normalize(&manifest_dir.to_string_lossy()),
-    );
-=======
     let manifest_dir = normalize(&manifest_dir.to_string_lossy());
     let (invocations, diagnostics) =
-        harvest.collect_invocations(host, &exported, &manifest_dir, &manifest_dir);
->>>>>>> origin/main
+        harvest.collect_invocations(host, &manifest_dir, &manifest_dir);
     Harvested {
         invocations,
         identities: harvest.identities,
