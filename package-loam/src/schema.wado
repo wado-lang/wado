@@ -38,11 +38,7 @@ global FORMS: HashMap<String, List<OperatorForm>> = parsed([#include_str("./sche
 fn parsed(texts: List<String>) -> HashMap<String, List<OperatorForm>> {
     let mut forms = HashMap::<String, List<OperatorForm>>::new();
     let mut current: Option<OperatorForm> = null;
-    let mut kept = |form: OperatorForm| {
-        let mut versions = forms.get(form.name).unwrap_or([]);
-        versions.push(form);
-        forms[form.name] = versions;
-    };
+    let mut kept = |form: OperatorForm| forms.update(form.name, [], |versions| versions.push(form));
     for let text of texts {
         for let piece of text.split("\n") {
             let words: List<String> = piece.split(" ").map(|w| w.to_string()).collect();
@@ -59,20 +55,17 @@ fn parsed(texts: List<String>) -> HashMap<String, List<OperatorForm>> {
                         most_outputs: 0,
                     });
                 },
-                "attr" => {
-                    let mut form = current.unwrap();
-                    form.attributes.push(words[1]);
-                    current = Option::Some(form);
-                },
-                "inputs" | "outputs" => {
-                    let mut form = current.unwrap();
-                    let most = i32::from_str(&words[2]).unwrap();
-                    if words[0] == "inputs" {
-                        form.most_inputs = most;
+                "attr" | "inputs" | "outputs" => {
+                    let Some(form) = &mut current else {
+                        unreachable();
+                    };
+                    if words[0] == "attr" {
+                        form.attributes.push(words[1]);
+                    } else if words[0] == "inputs" {
+                        form.most_inputs = i32::from_str(&words[2]).unwrap();
                     } else {
-                        form.most_outputs = most;
+                        form.most_outputs = i32::from_str(&words[2]).unwrap();
                     }
-                    current = Option::Some(form);
                 },
                 _ => {
                 },

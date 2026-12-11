@@ -141,24 +141,23 @@ beside the roadmap and holds no item up.
    question, as Gale's is, rather than as a heuristic. Finished when such a
    graph builds and runs, its shapes checked where the run computes them.
 10. [ ] Every model file. Finished when each of these builds:
-
-- ONNX local functions. The textual format lets a model carry its own
-  function definitions and call them as operators, and the grammar covers
-  neither, nor the `@name` attribute reference only a function body can
-  carry, so a model holding one does not parse. A local function is an
-  operator set the model brings with it rather than one Loam knows, which
-  the shape algebra has no account of.
-- A branch that declares inputs or initializers of its own, and an
-  attribute holding a list of graphs.
-- An `If` output whose branches give it two lengths, read by a node after
-  the `If`. Its length is one nothing binds, so the build stops.
-- An initializer the textual format gives a `["location": ...]` list, which
-  stops the build naming the tensor. The protobuf form's `external_data` is
-  read in place instead, as `design.md` describes.
-- A constant kept in a data file. The build reads a constant, and Kiln hands
-  the generator the model alone.
-- A tensor stored past a data file's first 2 GiB. A range into a data file
-  fits 32 bits, which each of gpt-oss-20b's seven does.
+    - ONNX local functions. The textual format lets a model carry its own
+      function definitions and call them as operators, and the grammar covers
+      neither, nor the `@name` attribute reference only a function body can
+      carry, so a model holding one does not parse. A local function is an
+      operator set the model brings with it rather than one Loam knows, which
+      the shape algebra has no account of.
+    - A branch that declares inputs or initializers of its own, and an
+      attribute holding a list of graphs.
+    - An `If` output whose branches give it two lengths, read by a node after
+      the `If`. Its length is one nothing binds, so the build stops.
+    - An initializer the textual format gives a `["location": ...]` list, which
+      stops the build naming the tensor. The protobuf form's `external_data` is
+      read in place instead, as `design.md` describes.
+    - A constant kept in a data file. The build reads a constant, and Kiln
+      hands the generator the model alone.
+    - A tensor stored past a data file's first 2 GiB. A range into a data file
+      fits 32 bits, which each of gpt-oss-20b's seven does.
 
 ## Later
 

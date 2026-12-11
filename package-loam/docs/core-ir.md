@@ -11,15 +11,15 @@ ONNX's default domain defines about 200 operators. onnxruntime defines a few
 hundred more of its own, and `ai.onnx.ml` adds more again. Loam lowers about 45
 of them.
 
-Each analysis Loam runs reads the ONNX operator by its name: the attribute
-lists in `graph.wado`, stage 0's shape rules in `infer.wado`, the build-time
+Each analysis Loam runs reads the ONNX operator by its name: the list of
+operators lowered in `graph.wado`, stage 0's shape rules in `infer.wado`, the build-time
 evaluation in `fold.wado`, the rows of `rows.wado`, the padding of `pad.wado`,
 the lowering in `lowering.wado`, and the emission in `emit_ops.wado`. One
 operator is named in up to seven of them, and each analysis has a default of
 its own for an operator it does not name. So an operator added to some
 analyses and not to another passes unseen and computes the wrong thing. That
-is how an attribute could be dropped without notice until the attribute lists
-were checked against `Changelog.md`.
+is how an attribute could be dropped without notice until the reader checked
+each node against the specification's form of its operator.
 
 Adding operators this way multiplies the work and the risk alike: each new
 operator means a decision in every analysis.
@@ -76,7 +76,8 @@ node and its operator, as now, never the core operation alone.
 
 ## What this changes
 
-- The attribute lists in `graph.wado` are generated rather than written.
+- An operator's attributes, operands and outputs are generated into
+  `src/schema.txt` rather than written.
 - `function_body` becomes the one way an ONNX operator enters Loam.
 - Stage 0's shape rules, folding, rows and padding are written for core
   operations, and StableHLO's specification states each one's shape. The rules
@@ -90,8 +91,9 @@ node and its operator, as now, never the core operation alone.
 
 1. New operators are added as decompositions into the operators Loam already
    lowers, which serve as the core set for now. No analysis changes.
-2. The schemas are generated, and the hand-written attribute lists go. Then a
-   build checks that each decomposition read every attribute its node carries.
+2. The schemas are generated, and the hand-written attribute lists go; both
+   are done. Then a build checks that each decomposition read every attribute
+   its node carries.
 3. The operators Loam lowers move one at a time from ONNX operators to core
    operations, until every analysis reads core operations alone. Each analysis
    then matches them with no default arm.

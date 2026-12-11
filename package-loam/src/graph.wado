@@ -630,8 +630,12 @@ pub global GATHER_BLOCK_QUANTIZED: String = "com.microsoft.GatherBlockQuantized"
 pub global QMOE: String = "com.microsoft.QMoE";
 
 /// Every operator Loam lowers. Each reads every attribute its forms declare,
-/// or refuses a value it does not compute; `consumed_inputs`, a hint before
-/// opset 6, is the one each leaves unread, since it changes nothing computed.
+/// or refuses a value it does not compute, except those that change nothing it
+/// computes: `consumed_inputs`, a hint before opset 6; `Cast`'s `saturate` and
+/// `round_mode` and `MaxPool`'s `storage_order`, which only an f8 type or a
+/// second output reads, each refused; `accuracy_level`, which only permits a
+/// coarser product; and `GroupQueryAttention`'s norm epsilons and cache width,
+/// which only operands it refuses read.
 global LOWERED: List<String> = [
     "Abs", "Add", "ArgMax", "Cast", "CastLike", "Clip", "Concat", "Constant", "ConstantOfShape", "Conv", "Div", "Erf",
     "Exp", "Expand", "Flatten", "Gather", "Gelu", "Gemm", "Identity", "If", "Log", "MatMul", "Max", "MaxPool", "Min",
