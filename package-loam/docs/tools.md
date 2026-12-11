@@ -24,6 +24,19 @@ wado run package-loam dump --type onnx --options options.json model.onnx
 `--type` takes the words a use site's `type` does, and `--options` names a
 JSON file holding what its `generator.options` holds.
 
+## Operator forms
+
+`mise run loam-schema` regenerates `src/schema.txt`: each operator's form at
+each opset version it changed in, as the specifications document it. A form
+holds its attributes with their kinds and defaults, and how many operands and
+outputs it takes. The task reads ONNX's `docs/Changelog.md` and
+`docs/Changelog-ml.md`, and onnxruntime's `docs/ContribOperators.md`, which it
+fetches at the commit it pins. `tools/onnx_schema.wado` writes the file.
+
+The reader checks each node of an operator Loam lowers against its form at the
+model's opset, and stops at an attribute, an operand or an output the form does
+not take.
+
 ## Testing
 
 Test outward from the change:

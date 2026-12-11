@@ -1,0 +1,131 @@
+//! The forms the specifications give each operator, from `schema.txt`, which
+//! `tools/onnx_schema.wado` writes from their documentation.
+
+use { HashMap } from "core:collections";
+
+/// An attribute as an operator's form declares it.
+pub struct AttributeForm {
+    pub name: String,
+    /// As the documentation writes it, a list's without `list of `: `int`,
+    /// `ints`, `string`, `tensor`, `graph` and so on.
+    pub kind: String,
+    pub required: bool,
+    /// The default's text as the documentation writes it.
+    pub default: Option<String>,
+}
+
+/// An operator as the specification defines it from opset version `since` on.
+pub struct OperatorForm {
+    pub name: String,
+    pub since: i64,
+    pub attributes: List<AttributeForm>,
+    /// The fewest and the most operands, `-1` for no bound.
+    pub inputs: [i32, i32],
+    pub outputs: [i32, i32],
+}
+
+impl OperatorForm {
+    pub fn attribute(&self, name: &String) -> Option<AttributeForm> {
+        return self.attributes.into_iter().find(|a| a.name == *name);
+    }
+}
+
+impl Display for OperatorForm {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`${self.name}-${self.since}`);
+    }
+}
+
+/// onnxruntime's `SimplifiedLayerNormalization`, which it defines in ONNX's
+/// default domain and documents nowhere. Its attributes are the ones its
+/// oracle cases set; Loam reads one output, which is all they read.
+global UNDOCUMENTED: String = "op SimplifiedLayerNormalization 1
+attr axis int default -1
+attr epsilon float default 1e-05
+attr stash_type int default 1
+inputs 2 2
+outputs 1 1
+";
+
+global FORMS: HashMap<String, List<OperatorForm>> = parsed([#include_str("./schema.txt"), UNDOCUMENTED]);
+
+fn parsed(texts: List<String>) -> HashMap<String, List<OperatorForm>> {
+    let mut forms = HashMap::<String, List<OperatorForm>>::new();
+    let mut current: Option<OperatorForm> = null;
+    let mut kept = |form: OperatorForm| {
+        let mut versions = forms.get(form.name).unwrap_or([]);
+        versions.push(form);
+        forms[form.name] = versions;
+    };
+    for let text of texts {
+        for let piece of text.split("\n") {
+            let words: List<String> = piece.split(" ").map(|w| w.to_string()).collect();
+            match words[0].as_str_slice() {
+                "op" => {
+                    if let Some(form) = current {
+                        kept(form);
+                    }
+                    current = Option::Some(OperatorForm {
+                        name: words[1],
+                        since: i64::from_str(&words[2]).unwrap(),
+                        attributes: [],
+                        inputs: [0, 0],
+                        outputs: [0, 0],
+                    });
+                },
+                "attr" => {
+                    let mut form = current.unwrap();
+                    let rest: List<String> = words.into_iter().skip(3).collect();
+                    form.attributes.push(AttributeForm {
+                        name: words[1],
+                        kind: words[2],
+                        required: rest.len() == 1 && rest[0] == "required",
+                        default: if rest.len() > 1 {
+                            Option::Some(rest.into_iter().skip(1).collect::<List<String>>().join(" "));
+                        } else {
+                            null;
+                        },
+                    });
+                    current = Option::Some(form);
+                },
+                "inputs" | "outputs" => {
+                    let mut form = current.unwrap();
+                    let bounds = [
+                        i32::from_str(&words[1]).unwrap(),
+                        i32::from_str(&words[2]).unwrap(),
+                    ];
+                    if words[0] == "inputs" {
+                        form.inputs = bounds;
+                    } else {
+                        form.outputs = bounds;
+                    }
+                    current = Option::Some(form);
+                },
+                _ => {
+                },
+            }
+        }
+    }
+    if let Some(form) = current {
+        kept(form);
+    }
+    return forms;
+}
+
+/// `op`'s form at `opset`, the default domain's version the model imports: the
+/// newest one defined from that version or before. An operator of another
+/// domain, or a model naming no opset, takes the newest form. `None` where the
+/// specification defines no form of `op` by then.
+pub fn operator_form(op: &String, opset: Option<i64>) -> Option<OperatorForm> {
+    let Some(versions) = FORMS.get(*op) else {
+        return null;
+    };
+    let version = if op.contains(".") { i64::MAX } else { opset.unwrap_or(i64::MAX) };
+    let mut found: Option<OperatorForm> = null;
+    for let form of versions {
+        if form.since <= version && !found matches { Some(f) && f.since > form.since } {
+            found = Option::Some(form);
+        }
+    }
+    return found;
+}
