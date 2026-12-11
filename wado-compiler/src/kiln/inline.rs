@@ -89,6 +89,11 @@ impl InvocationIndex {
         }
     }
 
+    /// Record every redirect of `other`, over any of this index's.
+    pub fn extend(&mut self, other: InvocationIndex) {
+        self.entries.extend(other.entries);
+    }
+
     /// Look up the entry URI for a `(decl_file, from)` pair. Returns the
     /// opaque URI of the entry module, or `None` if no invocation
     /// matches.

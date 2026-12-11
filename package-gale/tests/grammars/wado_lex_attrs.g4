@@ -16,11 +16,11 @@ t : A { p.emit("a") }
   | R { p.emit("r") }
   ;
 
-A : 'a'+ { if $index - start == 2 { $type = TK_B } } ;
-D : 'd'+ { if $text == "dd" { $type = TK_B } } ;
-P : 'p'+ { if $pos == 2 { $type = TK_B } } ;
+A : 'a'+ { if $index - start == 2 { $type = TokenKind::B } } ;
+D : 'd'+ { if $text == "dd" { $type = TokenKind::B } } ;
+P : 'p'+ { if $pos == 2 { $type = TokenKind::B } } ;
 // Reading `$type` answers what the tournament settled on before any action ran.
-R : 'r' { if $type == TK_R { $type = TK_B } } ;
+R : 'r' { if $type == TokenKind::R { $type = TokenKind::B } } ;
 // No `t` alternative takes a `C`, so only the channel keeps it out of the parse.
 C : 'c' { $channel = 1 } ;
 B : 'b' ;

@@ -26,7 +26,7 @@ use crate::module_source::ModuleSource;
 use crate::name::to_cm_name;
 use crate::primitive::PrimitiveType;
 use crate::semantics::Semantics;
-use crate::synthesis::worker_entries::worker_entries;
+use crate::synthesis::worker_entries::starts_workers;
 use crate::tir::{
     ResolvedType, StructDef, TirEnum, TirFlags, TirModule, TirNewtype, TirStruct, TirVariantDecl,
     TypeId,
@@ -386,7 +386,7 @@ impl<'a> Emitter<'a> {
             }
             user_funcs.push(self.render_function(export)?);
         }
-        if !worker_entries(self.tir_modules).is_empty() {
+        if starts_workers(self.tir_modules) {
             export_fqs.insert(WORKER_RESPOND_FQ.to_string());
         }
 

@@ -1,4 +1,4 @@
-//! Stage C context-free predicate reading `p`: a `{ p.la(1) == TK_NUM }?`
+//! Stage C context-free predicate reading `p`: a `{ p.la(1) == TokenKind::NUM }?`
 //! alt-initial predicate is extracted to `pred_<id>(p: &Parser) -> bool` and
 //! called from the token-led dispatch. Pins that a `p`-using predicate body
 //! compiles under the `&Parser` receiver and evaluates correctly.
@@ -10,7 +10,7 @@ use pl from "./grammars/wado_pred_la.g4"
 
 test "a p-reading predicate gates the token-led branch" {
     let num = pl::parse_takes("5");
-    assert num.ok(), "clean parse when p.la(1) == TK_NUM holds";
+    assert num.ok(), "clean parse when p.la(1) == TokenKind::NUM holds";
     assert num.output == "num";
 
     let id = pl::parse_takes("x");
@@ -20,5 +20,5 @@ test "a p-reading predicate gates the token-led branch" {
 
 test "a false p-reading predicate fails the selected branch" {
     let bad = pl::parse_rejects("5");
-    assert !bad.ok(), "p.la(1) == TK_ID is false on a NUM token, so no viable alternative";
+    assert !bad.ok(), "p.la(1) == TokenKind::ID is false on a NUM token, so no viable alternative";
 }

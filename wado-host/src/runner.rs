@@ -90,6 +90,7 @@ impl RunOpt {
 /// The compile knobs `wado run` and the runners take.
 pub const RUN_KNOBS: &[CompileKnobOpt] = &[
     CompileKnobOpt::NoCache,
+    CompileKnobOpt::MaxGeneratorRounds,
     CompileKnobOpt::OptLevel,
     CompileKnobOpt::InlineThreshold,
     CompileKnobOpt::InlineHotCallsiteThreshold,

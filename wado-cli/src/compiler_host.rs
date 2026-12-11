@@ -33,6 +33,8 @@ pub struct FilesystemCompilerHost {
     inner: Arc<wado_lsp::FilesystemCompilerHost>,
     print_diagnostics: bool,
     log_level: LogLevel,
+    /// How many rounds of Kiln generation a build through this host may run.
+    generator_rounds: u32,
     start_time: Instant,
     /// Per-host by default; a `wado test` run shares one across all
     /// fixtures via [`Self::with_shared_run_cache`].
@@ -157,6 +159,7 @@ impl FilesystemCompilerHost {
             index_base: base_path,
             print_diagnostics,
             log_level,
+            generator_rounds: wado_compiler::kiln::DEFAULT_GENERATION_ROUNDS,
             start_time: Instant::now(),
             run: Arc::new(RunCache::new()),
             dep_index: None,
@@ -182,6 +185,17 @@ impl FilesystemCompilerHost {
     #[must_use]
     pub fn with_log_level(base_path: PathBuf, log_level: LogLevel) -> Self {
         Self::configured(base_path, true, log_level)
+    }
+
+    #[must_use]
+    pub fn with_generator_rounds(mut self, rounds: u32) -> Self {
+        self.generator_rounds = rounds;
+        self
+    }
+
+    #[must_use]
+    pub fn generator_rounds(&self) -> u32 {
+        self.generator_rounds
     }
 
     /// Supply a precomputed `[dependencies]` index so the inner host does not
@@ -403,6 +417,7 @@ impl FilesystemCompilerHost {
             inner: Arc::new(self.inner.rebased(base_path)),
             print_diagnostics: self.print_diagnostics,
             log_level: self.log_level,
+            generator_rounds: self.generator_rounds,
             start_time: self.start_time,
             run: Arc::clone(&self.run),
             dep_index: self.dep_index.clone(),

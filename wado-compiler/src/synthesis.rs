@@ -1,8 +1,9 @@
 //! TIR synthesis: the functions user code cannot express — auto-derived `Eq` /
 //! `Ord` for enums, `Inspect` / `Display` fallback impls, a template shape's
 //! per-hole formatting bridge, and Component Model import / export adapters.
-//! All of it runs pre-monomorphize, so the trait calls it emits resolve to
-//! concrete implementations there.
+//! What emits a trait call runs pre-monomorphize, so the call resolves to a
+//! concrete implementation there. What needs an instance's concrete types, a
+//! monomorphized struct's reflect bridges or a worker's entries, runs after it.
 
 pub mod affine_drop;
 pub mod cm_binding;
@@ -135,8 +136,8 @@ pub fn synthesize(project: Package) -> Result<Package, Vec<SynthesisError>> {
     affine_drop::elaborate_affine_drops(&mut project);
     effect_dispatch::rewrite_resource_drops(&project);
 
-    // Before CM bindings, which export the `respond` it writes.
-    worker_entries::synthesize_worker_entries(&mut project);
+    // Before CM bindings, which export `respond`.
+    worker_entries::synthesize_worker_export(&mut project);
 
     let project = cm_binding::generate_adapters(project)?;
     Ok(project)

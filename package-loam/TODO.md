@@ -11,27 +11,150 @@ leaves this file, and `design.md` states what it built.
 
 ## Roadmap
 
-The roadmap leads from gpt-oss-20b running to it running at speed.
+The roadmap leads to onnxruntime parity: Loam runs every model onnxruntime's
+inference runs, computing what it computes within the tolerance. Training is
+out of scope (see Training).
 
 The devices keep in step. An item is finished on `Cpu`, `WebGpuBackend` and
 `PjrtBackend` alike, the last under the CPU plugin. A run on a TPU is measured
 beside the roadmap and holds no item up.
 
-1. [ ] gpt-oss-20b at speed. Finished when Loam's `WebGpuBackend` generates
-   tokens on the RTX 4060 Ti with the latency of the fastest of llama.cpp's
-   Vulkan arms ([measured](./benchmark/README.md#gpt-oss-20b)). Loading the
-   model is not
-   timed. [The Experts on WebGPU](./docs/experts-on-webgpu.md) sketches
-   making a pass cheap on the host, and [Experts on the CPU](./docs/cpu-experts.md)
-   computing the experts the device lacks.
+1. [ ] The ONNX backend node tests. `onnx/backend/test/data/node` is generated
+   rather than checked in, so `tests/conformance/` reaches only the whole
+   graphs in `pytorch-operator/` and `pytorch-converted/`. ONNX's tooling, run
+   as a black box, generates the cases. Finished when `tests/conformance/` runs
+   every case, and each one Loam fails is a `#[TODO]` test, so the run counts
+   the parity left.
+2. [ ] A tolerance. What it is is open: for one operator and for a whole model,
+   and for a half graph, where onnxruntime computes some operators in f32 and
+   others in half. So is how a decoder's token check treats two logits the
+   tolerance cannot tell apart. Finished when `design.md` states the tolerance
+   and every oracle holds Loam to it.
+3. [ ] Several outputs per node. Only `Split`, `If` and `GroupQueryAttention`
+   produce more than one. Stage 0 gives only those three a shape per output.
+   `TopK`, `Dropout`'s mask, `MaxPool`'s indices, `LayerNormalization`'s mean
+   and inverse deviation, and the recurrent operators name several. Finished
+   when a node of any operator produces each output its definition gives.
+4. [ ] Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
+   `i64`, `i32` or `bool` (see Element types and precision). A `Constant` or
+   `ConstantOfShape` whose `value` holds another type stops the build, and a
+   `double` would narrow to f32. Finished when each operator computes over every
+   type onnxruntime computes it over: `double`, every integer width, the f8
+   and 4-bit types, and `string`. Quantization beyond int4 (see Element types
+   and precision) says how a block format's type is carried.
+5. [ ] The operators of ONNX's default domain. `operators_test.wado` lists the
+   ones Loam lowers. Any other operator stops the build naming itself. Each
+   group is finished when `operators_test.wado` holds each of its operators to
+   onnxruntime at every opset version the operator has.
+   - [ ] Comparison and logic: `Equal`, `Less`, `LessOrEqual`, `Greater`,
+     `GreaterOrEqual`, `Not`, `And`, `Or`, `Xor`, `IsNaN`, `IsInf`, and the
+     bitwise operators. A comparison is an `Expr` step that yields a `bool`, and
+     a mask built from one joins the kernel of the `Where` reading it.
+   - [ ] Elementwise arithmetic and activations: `Reciprocal`, `Softplus`,
+     `Floor`, `Ceil`, `Round`, `Sign`, `Mod`, the trigonometric and hyperbolic
+     functions, `LeakyRelu`, `PRelu`, `Elu`, `Selu`, `Celu`, `HardSigmoid`,
+     `HardSwish`, `Mish`, `Swish`, `Softsign`, `ThresholdedRelu`, `Shrink`,
+     `Sum`, `Mean`, `Dropout` and `Size`.
+   - [ ] Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
+     `ReduceL1`, `ReduceL2`, `ReduceLogSum`, `ReduceLogSumExp`,
+     `ReduceSumSquare`, `ArgMin`, `CumSum`, `CumProd`, `LogCumSumExp`,
+     `LogSoftmax` and `Hardmax`.
+   - [ ] Normalization: `LayerNormalization`, `RMSNormalization`,
+     `BatchNormalization`, `InstanceNormalization`, `GroupNormalization`,
+     `LpNormalization`, `MeanVarianceNormalization` and `LRN`.
+   - [ ] Indexing and layout: `GatherElements`, `GatherND`, `ScatterND`,
+     `ScatterElements`, `OneHot`, `Trilu`, `Tile`, `Pad`, `TopK`, `NonZero`,
+     `Compress`, `Unique`, `ReverseSequence`, `DepthToSpace`, `SpaceToDepth`,
+     `EyeLike`, `CenterCropPad`, `TensorScatter` and `BitCast`.
+   - [ ] Convolution, pooling and images: `ConvTranspose`, `DeformConv`,
+     `AveragePool`, `GlobalAveragePool`, `GlobalMaxPool`, `LpPool`,
+     `GlobalLpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`, `Upsample`,
+     `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression` and
+     `ImageDecoder`.
+   - [ ] Attention and its parts: `Attention`, `RotaryEmbedding`, `SwiGLU`,
+     `GeGLU`, `GroupedMatMul`, `LinearAttention` with each of its update rules,
+     and `CausalConvWithState`. The cases cover each with and without a past
+     state, the ones that read a second output among them.
+   - [ ] Quantization: `QuantizeLinear`, `DequantizeLinear`, `DequantizePacked`,
+     `DynamicQuantizeLinear`, `MatMulInteger`, `ConvInteger`, `QLinearMatMul`
+     and `QLinearConv`. A `DequantizeLinear` with a `block_size` before the
+     `MatMul` it feeds is a quantized product, as `MatMulNBits` is, and an int4
+     checkpoint from GPTQ or AWQ then produces the f16 checkpoint's output
+     within the tolerance.
+   - [ ] Control flow and recurrence: `Loop`, `Scan`, `RNN`, `GRU` and `LSTM`.
+   - [ ] Sequences and optionals: the `Sequence*` operators, `SplitToSequence`,
+     `ConcatFromSequence`, `Optional`, `OptionalHasElement` and
+     `OptionalGetElement`, over the value types they need.
+   - [ ] Strings: `StringConcat`, `StringNormalizer`, `StringSplit`,
+     `RegexFullMatch` and `TfIdfVectorizer`.
+   - [ ] Random numbers: `RandomNormal`, `RandomUniform`, their `Like` forms,
+     `Bernoulli` and `Multinomial`, held to onnxruntime by their distributions
+     rather than by their values.
+   - [ ] Signal processing and linear algebra: `DFT`, `STFT`,
+     `MelWeightMatrix`, the window operators, `Einsum` and `Det`.
+   - [ ] The losses: `SoftmaxCrossEntropyLoss` and `NegativeLogLikelihoodLoss`.
+6. [ ] The operators of `ai.onnx.ml`. Loam lowers none. Finished when
+   `operators_test.wado` holds each to onnxruntime at every opset version the
+   operator has.
+7. [ ] The operators onnxruntime defines beyond ONNX. Loam lowers five, each in
+   part:
+   - `GroupQueryAttention`, without position ids, interleaved rotation, a
+     quantized or windowed cache, a smooth softmax, the scores as an output,
+     query and key norm weights, or query lengths. A `seqlens_k` computed at
+     run time, as from a mask's values, bounds each row's keys, which matches
+     onnxruntime for a mask padded on the right; a mask with a zero before a
+     one is held to nothing.
+   - `MatMulNBits`, without `g_idx`, a prepacked weight, or zero points in the
+     input's float.
+   - `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
+     quantized along its columns.
+   - `SkipSimplifiedLayerNormalization`, without the mean and the inverse
+     deviation training reads.
+   - `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
+     weights packed in blocks, routed by an unscaled softmax: without another
+     activation or routing, separate gate weights or router weights, a sparse
+     mixer, a prepacked weight, or a bit width apart for each projection.
+
+   Finished when `operators_test.wado` holds every operator of onnxruntime's
+   `docs/ContribOperators.md` to onnxruntime in each form it documents. The
+   first are the ones onnxruntime's transformer optimizer and its generative
+   models' builder write: `Attention`, `MultiHeadAttention`,
+   `SkipLayerNormalization`, `EmbedLayerNormalization`, `BiasGelu`,
+   `FastGelu`, `QuickGelu`, `RotaryEmbedding` (a rotation of part of each head
+   by `rotary_embedding_dim` and one by position ids among the cases) and
+   `DynamicQuantizeMatMul`.
+8. [ ] Shapes the run computes. Stage 0 evaluates `Shape`, so one whose
+   operand the build does not know stops the build. `Slice`, `Range` and
+   `ConstantOfShape` read their bounds or their shape at build time, so one the
+   run computes stops the build as well. So does a `Range` whose delta has a
+   sign the build cannot tell, since that decides which way it counts, and an
+   operator whose output's extent is a value, as `NonZero`'s is. This is tier
+   3, dynamic dispatch: speculative decoding and early exit are data-dependent
+   too, and no bucketing covers them. Closing this needs the escalation boundary drawn as a decidability
+   question, as Gale's is, rather than as a heuristic. Finished when such a
+   graph builds and runs, its shapes checked where the run computes them.
+9. [ ] Every model file. Finished when each of these builds:
+   - ONNX local functions. The textual format lets a model carry its own
+     function definitions and call them as operators, and the grammar covers
+     neither, nor the `@name` attribute reference only a function body can
+     carry, so a model holding one does not parse. A local function is an
+     operator set the model brings with it rather than one Loam knows, which
+     the shape algebra has no account of.
+   - A branch that declares inputs or initializers of its own, and an
+     attribute holding a list of graphs.
+   - An `If` output whose branches give it two lengths, read by a node after
+     the `If`. Its length is one nothing binds, so the build stops.
+   - An initializer the textual format gives a `["location": ...]` list, which
+     stops the build naming the tensor. The protobuf form's `external_data` is
+     read in place instead, as `design.md` describes.
+   - A constant kept in a data file. The build reads a constant, and Kiln hands
+     the generator the model alone.
+   - A tensor stored past a data file's first 2 GiB. A range into a data file
+     fits 32 bits, which each of gpt-oss-20b's seven does.
 
 ## Later
 
 Work no roadmap item holds yet. It is unordered.
-
-- [ ] A data file of 2 GiB or more. A range into a data file fits 32 bits,
-  which each of gpt-oss-20b's seven does. Finished when a tensor stored past
-  a data file's first 2 GiB loads on every device.
 
 - [ ] TPU and WebGPU at their best speed. A pass is a graph built once per
   shape class and compiled for each device: StableHLO through `wado-lang:pjrt` for
@@ -97,20 +220,9 @@ Work no roadmap item holds yet. It is unordered.
   checkpoint a tensor at a time rather than holding the model. Finished when
   Gemma 4 E2B's export splits and `loam dump` reports its decoder and its
   embedding graph, each refusal naming the operator it stops at.
-- [ ] More elementwise operators. `Equal`, `Less`, `LessOrEqual`, `Greater`,
-  `GreaterOrEqual`, `Not`, `And` and `Or`, as `Expr` steps that yield a
-  `bool`, and `Softplus` and `Reciprocal`. Finished when `operators_test.wado`
-  holds each to onnxruntime, and a mask built from a comparison joins the
-  kernel of the `Where` reading it.
-- [ ] The onnxruntime operators of a recurrent decoder: `LinearAttention`
-  with each of its update rules and `CausalConvWithState`, and a
-  `GroupQueryAttention` that rotates part of each head. Finished when
-  `operators_test.wado` holds each to onnxruntime, with and without a past
-  state, the cases that read a second output among them.
-- [ ] onnxruntime's `RotaryEmbedding` and `FastGelu`. Finished when
-  `operators_test.wado` holds each to onnxruntime, a rotation of part of each
-  head by `rotary_embedding_dim` and one by position ids among the cases.
-- [ ] Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. Finished
+- [ ] Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs
+  `LinearAttention`, `CausalConvWithState` and a `GroupQueryAttention` that
+  rotates part of each head, from the roadmap. Finished
   when `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
   text model, with no line that names a layer, and its tokenizer gives the
@@ -138,53 +250,15 @@ Work no roadmap item holds yet. It is unordered.
   it, and its tokens are unchanged.
 - [ ] The StableHLO front end. Finished when the MLP exported from JAX checks
   and runs through the same pipeline as its ONNX form.
-- [ ] int4 through ONNX's own operators. `DequantizeLinear` with a
-  `block_size` before the `MatMul` it feeds is a quantized product, as
-  `MatMulNBits` is. Finished when
-  an int4 checkpoint from GPTQ or AWQ produces the f16 checkpoint's output
-  within tolerance.
 
 ## Known gaps
 
+The roadmap lists what Loam does not run yet, by kind. A gap below is a limit of
+a part already built, and some of them also stop a build.
+
 ### Operators
 
-`tests/conformance/operators_test.wado` lists the operators Loam lowers. Five
-outside ONNX's default domain are among them, onnxruntime's:
-
-- `GroupQueryAttention`, without position ids, interleaved rotation, a
-  quantized or windowed cache, a smooth softmax, the scores as an output,
-  query and key norm weights, or query lengths. A `seqlens_k` computed at run
-  time, as from a mask's values, bounds each row's keys, which matches
-  onnxruntime for a mask padded on the right; a mask with a zero before a one
-  is held to nothing.
-- `MatMulNBits`, without `g_idx`, a prepacked weight, or zero points in the
-  input's float.
-- `GatherBlockQuantized`, over a table of rank 2 gathered along its rows and
-  quantized along its columns.
-- `SkipSimplifiedLayerNormalization`, without the mean and the inverse
-  deviation training reads.
-- `QMoE`, only as a SwiGLU of interleaved gate and up rows over integer
-  weights packed in blocks: without another activation, separate gate
-  weights, a sparse mixer, a prepacked weight, or a bit width apart for each
-  projection.
-
-ONNX's `Attention` is not. Any other operator stops the build naming itself.
-
-A node other than `Split`, `If` and `GroupQueryAttention` produces one output.
-`TopK` and the recurrent operators name several, and stage 0 gives only those
-three a shape per output.
-
-An operator reads only the attributes its shape rule, fold or kernel consults,
-and is checked as if the rest were absent. A `Constant` or `ConstantOfShape`
-whose `value` holds a type other than float, float16, bfloat16, int32, int64 or
-bool stops the build. A `double` would narrow to f32, which is the element-type
-gap under Element types and precision.
-
-ONNX local functions. The textual format lets a model carry its own function
-definitions and call them as operators, and the grammar covers neither, nor the
-`@name` attribute reference only a function body can carry, so a model holding
-one does not parse. What they admit is an operator set a model brings with it
-rather than one Loam knows, which the shape algebra has no account of.
+An attribute Loam lowers its operator without stops the read naming it.
 
 ### Stage 0
 
@@ -194,12 +268,6 @@ does, and the generated call spells the lists stage 0 computed. A permutation of
 three or more axes is one such operation, since each of the `n!` orders is its
 own type. So is a product that drops a rank-1 operand's axis or stretches a batch
 axis of 1, and an elementwise operand that stretches an axis of 1.
-
-Stage 0 evaluates `Shape`, so one whose operand the build does not know stops
-the build. `Slice`, `Range` and `ConstantOfShape` read their bounds or their
-shape at build time, so one the run computes stops the build as well. So does a
-`Range` whose delta has a sign the build cannot tell, since that decides which
-way it counts.
 
 Stage 0 bounds each term of a condition apart, takes a bound past 2^64 as none,
 and stops comparing through derived symbols after a fixed number of failures. So
@@ -234,24 +302,12 @@ its decoder with a past each name every weight, so each generated module's
 `Weights` holds a copy, and a program running both holds two. The merged export
 is one graph and holds them once.
 
-A branch that declares inputs or initializers of its own stops the build. So
-does an attribute holding a list of graphs.
-
-An `If` output whose branches give it two lengths has a length nothing binds.
-A node after the `If` that reads that length stops the build.
-
 A condition the build knows still compiles both branches.
 
 A join one branch makes holds in the other, since the branches share their
 classes. A merged decoder's branch without a past joins its keys with its
 queries, so in the branch with one a key and a query are one type, and so are
 the mask and the input ids at the boundary.
-
-An initializer the textual format gives a `["location": ...]` list stops the
-build, naming the tensor. The protobuf form's `external_data` is read in place
-instead, as `design.md` describes. A constant kept in a data file stops the
-build, since the build reads a constant and Kiln hands the generator the model
-alone.
 
 ### Element types and precision
 
@@ -280,25 +336,12 @@ A half graph computes at the precision its exporter chose, and a caller cannot
 keep a node's output in f32 instead. An exporter that keeps a softmax or a norm
 in f32 says so in the graph; one that does not leaves the rounding to Loam.
 
-What the tolerance is is open: for one operator and for a whole model, and for
-a half graph, where onnxruntime computes some operators in f32 and others in
-half. So is how a decoder's token check treats two logits the tolerance cannot
-tell apart.
-
 Quantization beyond int4. Block formats are parameterized by block size, scale
 representation, and rotation, so the type that carries one must be
 parameterized the same way rather than named after a format; f8 belongs here,
 since it is never shipped without its scales. GGUF as an input format arrives
 with this, not before it, and its metadata is a binary key-value block rather
 than JSON, so its probe has to parse one to report an extent.
-
-### Conformance
-
-The conformance suite reaches the graphs ONNX commits, not the per-operator
-cases. `onnx/backend/test/data/node` is generated rather than checked in, so
-what `tests/conformance/` runs against is `pytorch-operator/` and
-`pytorch-converted/`: whole small graphs with their inputs and outputs beside
-them.
 
 ### WebGPU
 
@@ -358,12 +401,7 @@ twice in linear memory.
 [Loam on TPU and WebGPU](./docs/devices.md#known-gaps) lists the gaps of the device
 design.
 
-### Beyond tier 2
+### Training
 
-Tier 3, dynamic dispatch. Speculative decoding and early exit are
-data-dependent and no bucketing covers them. Closing it needs the escalation
-boundary drawn as a decidability question, as Gale's is, rather than as a
-heuristic.
-
-Training. Loam is an inference design. An autograd layer over the same shape
+Loam is an inference design. An autograd layer over the same shape
 algebra is plausible and unowned.

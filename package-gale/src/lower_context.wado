@@ -41,21 +41,21 @@ internal struct LowerMarks {
     pub needs_lr_atn: bool = false,
     /// The rule runs a caller-FOLLOW gate or a continuation scan reaching its
     /// tail, so it reads the slots
-    /// itself; the seeds of `follow_rule_snakes`.
+    /// itself; the seeds of `follow_rule_names`.
     pub rule_reads_follow: List<bool>,
     /// The callees a call in the rule hands its own continuation to. Such a
     /// call spells `follow0…` only where the callee declares the slots, which is
-    /// what makes `follow_rule_snakes` a fixpoint rather than a local test.
+    /// what makes `follow_rule_names` a fixpoint rather than a local test.
     pub follow_forward_edges: List<List<String>>,
     /// The rule makes a decision the simulator decides.
     pub rule_asks_simulator: List<bool>,
     /// Under `prediction: "verify"`, the simulator checks a pick the rule's static
     /// path made.
     pub rule_checks_simulator: List<bool>,
-    /// The rules whose functions carry the FOLLOW slots, by snake name: the
+    /// The rules whose functions carry the FOLLOW slots, by name: the
     /// closure of `rule_reads_follow` over `follow_forward_edges`, settled once
     /// every rule is lowered.
-    pub follow_rule_snakes: List<String> = [],
+    pub follow_rule_names: List<String> = [],
     /// Per rule index, the continuation site its `parse_<rule>` entry passes,
     /// or -1 where the rule reads no continuation or none follows it.
     pub entry_follow_sites: List<i32> = [],

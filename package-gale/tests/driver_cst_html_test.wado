@@ -7,7 +7,7 @@ use html from "./grammars/HTMLLexer.g4"
         },
     };
 use { normalize_tree } from "./support/tree_compare.wado";
-use { TK_TAG_WHITESPACE, TK_TAG_NAME } from "./grammars/HTMLLexer.g4";
+use { TokenKind } from "./grammars/HTMLLexer.g4";
 
 fn assert_tree<S: AsStrSlice, S1: AsStrSlice>(input: S, expected: S1) {
     let result = html::parse(input);
@@ -109,7 +109,7 @@ test "HIDDEN channel: TAG_WHITESPACE routed to trivia" {
     // No main-channel token may have kind TAG_WHITESPACE — HIDDEN tokens
     // are hidden from the parser.
     for let mut i = 0; i < tokens.len(); i += 1 {
-        assert tokens.kinds[i] != TK_TAG_WHITESPACE, "TAG_WHITESPACE leaked into main token stream";
+        assert tokens.kinds[i] != TokenKind::TAG_WHITESPACE, "TAG_WHITESPACE leaked into main token stream";
     }
     // After `<p` the next non-hidden token is the TAG_NAME `class`; the
     // space between `p` and `class` must show up in its leading_trivia.
@@ -117,11 +117,11 @@ test "HIDDEN channel: TAG_WHITESPACE routed to trivia" {
     let mut tag_name_count = 0;
     let mut found_hidden_ws = false;
     for let mut i = 0; i < tokens.len(); i += 1 {
-        if tokens.kinds[i] == TK_TAG_NAME {
+        if tokens.kinds[i] == TokenKind::TAG_NAME {
             tag_name_count += 1;
             if tag_name_count == 2 {
                 for let mut j = tokens.trivia_lo_at(i); j < tokens.trivia_hi_at(i); j += 1 {
-                    if tokens.trivia_kind_at(j) == TK_TAG_WHITESPACE {
+                    if tokens.trivia_kind_at(j) == TokenKind::TAG_WHITESPACE {
                         assert tokens.trivia_channel_at(j) == 1, "expected HIDDEN channel 1";
                         found_hidden_ws = true;
                     }

@@ -42,10 +42,10 @@ internal global ATN_PREDICTOR_TYPE: String = "AtnPredictor";
 /// parameter a scan function takes it through.
 internal global SCAN_MEMO_HANDLE: String = "memo";
 
-/// `scan_<snake>`, the name of the rule `snake`'s scan function where it is
+/// `scan_<rule>`, the name of the rule `rule`'s scan function where it is
 /// defined. A call takes the name from `EmitContext::scan_fn_of`.
-internal fn scan_fn_name<S: AsStrSlice>(snake: S) -> String {
-    return `scan_${snake}`;
+internal fn scan_fn_name<S: AsStrSlice>(rule: S) -> String {
+    return `scan_${rule}`;
 }
 
 /// Where the emit walk stands, and what it has emitted so far.
@@ -312,9 +312,8 @@ impl EmitCursor {
 internal struct EmitContext {
     /// Each parser rule's header, by rule index.
     rules: List<RuleHeader>,
-    /// Rule indices by name and by snake name.
+    /// Rule indices by name.
     index_by_name: HashMap<String, i32>,
-    index_by_snake: HashMap<String, i32>,
     pub vocabulary: TokenVocabulary,
     pub actions: ActionFacts,
     pub settings: GenSettings,
@@ -346,15 +345,12 @@ impl EmitContext {
     {
         let cursor = EmitCursor::new(rules.len());
         let mut index_by_name = HashMap::<String, i32>::new();
-        let mut index_by_snake = HashMap::<String, i32>::new();
         for let i of 0..<rules.len() {
             index_by_name[rules[i].name] = i;
-            index_by_snake[rules[i].snake_name] = i;
         }
         return EmitContext {
             rules,
             index_by_name,
-            index_by_snake,
             vocabulary,
             actions,
             settings,
@@ -383,15 +379,6 @@ impl EmitContext {
         return &self.rules[self.rule_index_named(name)];
     }
 
-    fn snake_index<S: AsStrSlice>(&self, snake: S) -> i32 {
-        return self.index_by_snake.get_str(snake).expect("a parser rule by that snake name");
-    }
-
-    /// The header of the parser rule whose snake name is `snake`.
-    pub fn rule_of_snake<S: AsStrSlice>(&self, snake: S) -> &RuleHeader {
-        return &self.rules[self.snake_index(snake)];
-    }
-
     /// `current_rule` as its action bodies see it.
     pub fn current_rule_attrs(&self) -> &RuleAttrs {
         return &self.actions.rule_attrs()[self.cursor.current_rule_index()];
@@ -406,7 +393,7 @@ impl EmitContext {
     /// The declaration side of `ParserPlan::rule_reads_follow`, answered off the
     /// same set so a rule cannot declare what its callers do not pass.
     pub fn current_rule_reads_follow(&self) -> bool {
-        return self.plan.rule_reads_follow(&self.current_rule().snake_name);
+        return self.plan.rule_reads_follow(&self.current_rule().name);
     }
 
     /// Whether the functions the current rule's body is emitted into, beside a
@@ -429,10 +416,10 @@ impl EmitContext {
         return self.follow.precedes_eof_token(&self.current_rule().name);
     }
 
-    /// Whether a call to the rule `snake` can reach a decision the simulator
+    /// Whether a call to the rule `name` can reach a decision the simulator
     /// decides, so the scan pushes the return state the prediction reads.
-    pub fn scan_reaches_simulator<S: AsStrSlice>(&self, snake: S) -> bool {
-        return self.plan.rule_reaches_simulator(self.snake_index(snake));
+    pub fn scan_reaches_simulator<S: AsStrSlice>(&self, name: S) -> bool {
+        return self.plan.rule_reaches_simulator(self.rule_index_named(name));
     }
 
     /// Whether the simulator decides the current rule's body decision, so an
@@ -517,17 +504,17 @@ impl EmitContext {
         return self.plan.reads_binding(self.cursor.current_rule_index(), base);
     }
 
-    /// `scan_<snake>`, the name of a scan function rule `snake` defines, for
+    /// `scan_<name>`, the name of a scan function rule `name` defines, for
     /// a call: the call is what has the rule's scan functions emitted.
-    pub fn scan_fn_of<S: AsStrSlice>(&mut self, snake: S) -> String {
-        self.cursor.call_scan(self.snake_index(snake));
-        return self.cursor.noted(scan_fn_name(snake));
+    pub fn scan_fn_of<S: AsStrSlice>(&mut self, name: S) -> String {
+        self.cursor.call_scan(self.rule_index_named(name));
+        return self.cursor.noted(scan_fn_name(name));
     }
 
-    /// The rule whose scan a scan call to `snake` can call instead: past every
+    /// The rule whose scan a scan call to `name` can call instead: past every
     /// rule that only forwards to another, with nothing a call site passes.
-    pub fn scan_alias<S: AsStrSlice>(&self, snake: S) -> String {
-        let mut cur = snake.to_string();
+    pub fn scan_alias<S: AsStrSlice>(&self, name: S) -> String {
+        let mut cur = name.to_string();
         let mut seen: List<String> = [];
         while !seen.contains(&cur) {
             seen.push(cur);
@@ -539,11 +526,11 @@ impl EmitContext {
         return cur;
     }
 
-    fn scan_forward_target(&self, snake: &String) -> Option<String> {
-        if self.scan_reaches_simulator(snake) || self.plan.rule_reads_follow(snake) {
+    fn scan_forward_target(&self, name: &String) -> Option<String> {
+        if self.scan_reaches_simulator(name) || self.plan.rule_reads_follow(name) {
             return null;
         }
-        let Some(target) = &self.rule_of_snake(snake).forwards_to else {
+        let Some(target) = &self.rule_named(name).forwards_to else {
             return null;
         };
         if self.plan.rule_reads_follow(target) || self.plan.rule_takes_min_prec_arg(target) {
@@ -553,8 +540,8 @@ impl EmitContext {
     }
 
     /// The kinds a rule matches when its scan is one token test, or `null`.
-    pub fn one_token_rule<S: AsStrSlice>(&self, snake: S) -> Option<List<i32>> {
-        return self.rule_of_snake(self.scan_alias(snake)).one_token_kinds;
+    pub fn one_token_rule<S: AsStrSlice>(&self, name: S) -> Option<List<i32>> {
+        return self.rule_named(self.scan_alias(name)).one_token_kinds;
     }
 
     /// The scan gate as a place: the parameter's target inside a scan
@@ -684,7 +671,7 @@ impl EmitContext {
 
     /// Render a token-set membership check on `expr`.
     ///
-    ///   - 1 token  → `<expr> == TK_X` (no `matches` overhead).
+    ///   - 1 token  → `<expr> == TokenKind::X` (no `matches` overhead).
     ///   - ≥2 tokens → `_kind_set_<id>(<expr>)` after interning.
     ///
     /// Multi-element sets always go through the helper indirection so
@@ -704,7 +691,7 @@ impl EmitContext {
 
     /// Render the negation of a token-set membership check —
     /// `!_kind_set_<id>(<expr>)` for ≥2 tokens, else
-    /// `<expr> != TK_X`. Used by non-greedy emit sites.
+    /// `<expr> != TokenKind::X`. Used by non-greedy emit sites.
     pub fn kind_negate_check_str<S: AsStrSlice>(&mut self, tokens: &List<i32>, expr: S) -> String
         contract !tokens.is_empty(), "an empty exclusion set is not a condition; say what it admits with `Admits`"
     {
@@ -723,7 +710,7 @@ impl EmitContext {
         let vocabulary = &self.vocabulary;
         let helper = self.kind_set_fns.intern_fn(`${canonical:?}`, "_kind_set_", |w, name| {
             let mut f = FnSpec::new(name);
-            f.add_param({ name: "k", type: "i32" });
+            f.add_param({ name: "k", type: "TokenKind" });
             f.set_return_type("bool");
             f.set_prunable();
             f.emit(w, |w| w.line(`return k matches { ${constant_patterns(&vocabulary.token_names_of(&canonical))} };`));

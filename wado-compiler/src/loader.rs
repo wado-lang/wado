@@ -377,6 +377,20 @@ fn generated_import_fault(use_decl: &UseDecl) -> Option<GeneratedImportFault> {
     }
 }
 
+/// Whether the loader refuses `module`, which a generator's output reaches.
+/// One naming the generator that wrote it is held to `generated_import_fault`;
+/// one that names none is refused only where a module that does imported it
+/// (`imported_by_output`), since it then lies outside that output. A generator's
+/// entry is reached through its clause, and Kiln checked its header.
+pub(crate) fn refuses_generated(module: &Module, imported_by_output: bool) -> bool {
+    if module.generated_meta("by").is_none() {
+        return imported_by_output;
+    }
+    module.items.iter().any(
+        |item| matches!(item, Item::Use(use_decl) if generated_import_fault(use_decl).is_some()),
+    )
+}
+
 impl LoadError {
     pub(crate) fn at_path(self, at: DiagnosticSpan) -> Self {
         LoadError::AtPath {

@@ -62,9 +62,9 @@ fn text_of(src: &StrSlice, start: i32, end: i32) -> String {
 fn attributes(tokens: &html::TokenStream, src: &StrSlice) -> List<Attribute> {
     let mut out: List<Attribute> = [];
     for let i of 2..<tokens.len() {
-        if tokens.kind_at(i - 2) == html::TK_TAG_NAME
-            && tokens.kind_at(i - 1) == html::TK_TAG_EQUALS
-            && tokens.kind_at(i) == html::TK_ATTVALUE_VALUE {
+        if tokens.kind_at(i - 2) == html::TokenKind::TAG_NAME
+            && tokens.kind_at(i - 1) == html::TokenKind::TAG_EQUALS
+            && tokens.kind_at(i) == html::TokenKind::ATTVALUE_VALUE {
             let name = tokens.span_at(i - 2);
             let value = tokens.span_at(i);
             out.push(Attribute {
@@ -156,7 +156,7 @@ fn open_tag(src: &StrSlice, start: i32, end: i32) -> [List<Highlight>, List<Attr
 /// languages included.
 fn markup(source: &String) -> [List<Highlight>, List<Attribute>] {
     let src = &source.as_str_slice();
-    let result = html::parse_html_document(source);
+    let result = html::parse_htmlDocument(source);
     let tokens = &result.tokens;
     let mut visitor = html::HighlightVisitor::new(&html::HIGHLIGHT_MAPPING);
     html::highlight_walk(&mut visitor, tokens, &result.cst);
@@ -192,11 +192,15 @@ fn markup(source: &String) -> [List<Highlight>, List<Attribute>] {
     for let i of 0..<tokens.len() {
         let span = tokens.span_at(i);
         let kind = tokens.kind_at(i);
-        if kind == html::TK_SCRIPT_OPEN || kind == html::TK_STYLE_OPEN {
+        if kind == html::TokenKind::SCRIPT_OPEN || kind == html::TokenKind::STYLE_OPEN {
             let [tag, tag_attrs] = open_tag(src, span.start, span.end);
             out.extend(&tag);
-            body_language = if kind == html::TK_STYLE_OPEN { Language::Css } else { script_language(src, &tag_attrs) };
-        } else if kind matches { html::TK_SCRIPT_BODY | html::TK_SCRIPT_SHORT_BODY | html::TK_STYLE_BODY | html::TK_STYLE_SHORT_BODY } {
+            body_language = if kind == html::TokenKind::STYLE_OPEN {
+                Language::Css;
+            } else {
+                script_language(src, &tag_attrs);
+            };
+        } else if kind matches { html::TokenKind::SCRIPT_BODY | html::TokenKind::SCRIPT_SHORT_BODY | html::TokenKind::STYLE_BODY | html::TokenKind::STYLE_SHORT_BODY } {
             out.extend(&embedded(src, span.start, span.end, body_language));
         }
     }

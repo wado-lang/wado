@@ -20,11 +20,22 @@ use {
 use { char_pat, src_byte, byte_lit, literal_char_mismatches } from "./lexer_char_emit.wado";
 use { gen_lexer_match_fns, gen_lexer_apply_fns, gen_lexer_leaf, apply_fn_name } from "./lexer_matcher_gen.wado";
 use { constant_patterns, mutator, open_chain_arm, reader } from "./gen_util.wado";
+use { mode_kind_member, token_kind_member, token_kind_path, type_target_path } from "../ident.wado";
 use { dedup_append_arr } from "../list_util.wado";
 use { SuperOp, gen_super_interface, super_emit_hook_expr } from "../superclass_emit.wado";
 use { MemberDecls } from "../java2wado/jmembers.wado";
 use { LEXER_MODE_FIELD, LEXER_MODE_READER, LEXER_SET_MODE_FIELD } from "../action_translate.wado";
-use { CodeWriter, StructSpec, ImplSpec, FnSpec, GlobalSpec, ParamSpec, Vis, wado } from "wado-lang:wadopoet";
+use {
+    CodeWriter,
+    StructSpec,
+    ImplSpec,
+    FnSpec,
+    GlobalSpec,
+    NewtypeSpec,
+    ParamSpec,
+    Vis,
+    wado,
+} from "wado-lang:wadopoet";
 
 internal fn gen_lexer<S: AsStrSlice>(
     w: &mut CodeWriter,
@@ -60,22 +71,23 @@ fn gen_lexer_struct(w: &mut CodeWriter, members: &MemberDecls, surface: &LexerSu
         s.add_field({ name: "act_output", type: "String", default: Option::Some("\"\"") });
     }
     if surface.commit_latches {
-        s.add_field({ name: "act_type", type: "i32", default: Option::Some("-1") });
+        // `reset_actions` seeds the latch before any body reads it.
+        s.add_field({ name: "act_type", type: "TokenKind", default: Option::Some("TokenKind::ERROR") });
         s.add_field({ name: "act_channel", type: "i32", default: Option::Some("-1") });
         s.add_field({ name: "act_skip", type: "bool", default: Option::Some("false") });
         s.add_field({ name: "act_more", type: "bool", default: Option::Some("false") });
     }
     if surface.mode_commands {
-        s.add_field({ name: "act_push_mode", type: "i32", default: Option::Some("-1") });
+        s.add_field({ name: "act_push_mode", type: "LexerMode", default: Option::Some("-1") });
         s.add_field({ name: "act_pop_mode", type: "bool", default: Option::Some("false") });
-        s.add_field({ name: LEXER_SET_MODE_FIELD, type: "i32", default: Option::Some("-1") });
+        s.add_field({ name: LEXER_SET_MODE_FIELD, type: "LexerMode", default: Option::Some("-1") });
         // ANTLR's `_modeStack.size()`, which a base branches on.
         s.add_field({ name: "act_mode_depth", type: "i32", default: Option::Some("0") });
     }
     if surface.current_mode {
         // ANTLR's `_mode`: the mode the token is being matched in, seeded per
         // token. Only a body that reads `$mode` needs it.
-        s.add_field({ name: LEXER_MODE_FIELD, type: "i32", default: Option::Some("0") });
+        s.add_field({ name: LEXER_MODE_FIELD, type: "LexerMode", default: Option::Some("0") });
     }
     s.emit(w);
     w.blank();
@@ -120,13 +132,13 @@ fn gen_lexer_action_methods(w: &mut CodeWriter, surface: &LexerSurface, vis: Vis
     // an action reading `$type` sees the token's current type as ANTLR's would,
     // and one that writes neither leaves the outcome unchanged.
     let mut fr = mutator("reset_actions", [
-        { name: "kind", type: "i32" },
+        { name: "kind", type: "TokenKind" },
         { name: "channel", type: "i32" },
     ]);
     if surface.mode_commands {
         fr.add_param({ name: "depth", type: "i32" });
         if surface.current_mode {
-            fr.add_param({ name: "mode", type: "i32" });
+            fr.add_param({ name: "mode", type: "LexerMode" });
         }
     }
     fr.emit(w, |w| {
@@ -146,9 +158,9 @@ fn gen_lexer_action_methods(w: &mut CodeWriter, surface: &LexerSurface, vis: Vis
     });
     w.blank();
 
-    lexer_setter(w, "set_type", "t", "act_type", vis);
+    lexer_setter(w, "set_type", { name: "t", type: "TokenKind" }, "act_type", vis);
     w.blank();
-    lexer_setter(w, "set_channel", "c", "act_channel", vis);
+    lexer_setter(w, "set_channel", { name: "c", type: "i32" }, "act_channel", vis);
     w.blank();
     lexer_flag(w, "skip", "act_skip", vis);
     w.blank();
@@ -174,7 +186,7 @@ fn gen_lexer_action_methods(w: &mut CodeWriter, surface: &LexerSurface, vis: Vis
 /// just left.
 fn gen_lexer_mode_commands(w: &mut CodeWriter, vis: Vis, surface: &LexerSurface) {
     let mode: List<ParamSpec> = [
-        { name: "m", type: "i32" },
+        { name: "m", type: "LexerMode" },
     ];
     mutator("push_mode", mode, vis).emit(w, |w| {
         gen_one_mode_command_assert(w);
@@ -218,7 +230,7 @@ fn gen_current_mode_write<S: AsStrSlice>(w: &mut CodeWriter, surface: &LexerSurf
 /// `X`. The assert covers the one mode the `Lexer` cannot name — `pop_mode`'s
 /// restore target.
 fn gen_current_mode_reader(w: &mut CodeWriter, vis: Vis) {
-    reader(&LEXER_MODE_READER, [], "i32", vis).emit(w, |w| {
+    reader(&LEXER_MODE_READER, [], "LexerMode", vis).emit(w, |w| {
         w.line(`if self.${LEXER_SET_MODE_FIELD} >= 0 { return self.${LEXER_SET_MODE_FIELD}; }`);
         w.line(
             `assert self.${LEXER_MODE_FIELD} >= 0, "\$mode after pop_mode reads a mode only the mode stack holds";`,
@@ -237,31 +249,29 @@ fn lexer_reader<S: AsStrSlice, S1: AsStrSlice>(w: &mut CodeWriter, name: S, fiel
     reader(name, [], "i32", vis).emit(w, |w| w.line(`return self.${field};`));
 }
 
-fn lexer_setter<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
-    w: &mut CodeWriter,
-    name: S,
-    arg: S1,
-    field: S2,
-    vis: Vis,
-) {
-    mutator(name, [
-        { name: arg.to_string(), type: "i32" },
-    ], vis).emit(w, |w| w.line(`self.${field} = ${arg};`));
+fn lexer_setter<S: AsStrSlice, S2: AsStrSlice>(w: &mut CodeWriter, name: S, arg: ParamSpec, field: S2, vis: Vis) {
+    let arg_name = arg.name;
+    mutator(name, [arg], vis).emit(w, |w| w.line(`self.${field} = ${arg_name};`));
 }
 
 fn lexer_flag<S: AsStrSlice, S1: AsStrSlice>(w: &mut CodeWriter, name: S, field: S1, vis: Vis) {
     mutator(name, [], vis).emit(w, |w| w.line(`self.${field} = true;`));
 }
 
-/// Emit a `MODE_<NAME>` constant per lexer mode so a `language = Wado` action
-/// can name a target mode (`lx.push_mode(MODE_TAG)`) instead of a bare index.
+/// Emit a `LexerMode::<NAME>` constant per lexer mode so a `language = Wado`
+/// action can name a target mode (`lx.push_mode(LexerMode::TAG)`) instead of a
+/// bare index.
 fn gen_mode_constants(w: &mut CodeWriter, mode_names: &List<String>) {
     if mode_names.is_empty() {
         return;
     }
-    for let mut i = 0; i < mode_names.len(); i += 1 {
-        GlobalSpec::new(`MODE_${mode_names[i]}`, "i32", `${i}`, Vis::Pub).emit(w);
-    }
+    NewtypeSpec::new("LexerMode", "i32", Vis::Pub).emit(w);
+    w.blank();
+    ImplSpec::new("LexerMode").emit(w, |w| {
+        for let mut i = 0; i < mode_names.len(); i += 1 {
+            w.line(`pub const ${mode_kind_member(&mode_names[i])}: LexerMode = ${i};`);
+        }
+    });
     w.blank();
 }
 
@@ -273,7 +283,7 @@ fn gen_keyword_classifier_fn(w: &mut CodeWriter, keywords: &List<KeywordInfo>) {
     f.add_param({ name: "src", type: "&StrSlice" });
     f.add_param({ name: "start", type: "i32" });
     f.add_param({ name: "end", type: "i32" });
-    f.set_return_type("i32");
+    f.set_return_type("Option<TokenKind>");
     let mut lens: List<i32> = [];
     for let kw of keywords {
         if !lens.contains(&kw.text.len()) {
@@ -293,7 +303,7 @@ fn gen_keyword_classifier_fn(w: &mut CodeWriter, keywords: &List<KeywordInfo>) {
         }
         w.line("_ => {},");
         w.end();
-        w.line("return -1;");
+        w.line("return null;");
     });
     w.blank();
 }
@@ -338,7 +348,7 @@ fn keyword_shared_tests(group: &List<KeywordInfo>, pos: i32) -> List<String> {
 /// The one statement that settles `group` once its keywords no longer diverge.
 /// A duplicate text goes to the first declared.
 fn keyword_trie_leaf(group: &List<KeywordInfo>, shared: &List<String>) -> String {
-    let ret = `return TK_${group[0].rule_name};`;
+    let ret = `return Some(${token_kind_path(&group[0].rule_name)});`;
     return if shared.is_empty() { ret } else { `if ${shared.join(" && ")} { ${ret} }` };
 }
 
@@ -457,15 +467,17 @@ fn gen_tokenize_fn<S: AsStrSlice>(
                 w.line("let mut more_start: i32 = -1;");
             }
 
+            // `LexerMode` is declared only where an action can name a mode.
+            let mode_type = if surface.mode_commands { "LexerMode" } else { "i32" };
             if use_modes {
-                w.line("let mut mode_stack: List<i32> = [];");
-                w.line("let mut current_mode: i32 = 0;");
+                w.line(`let mut mode_stack: List<${mode_type}> = [];`);
+                w.line(`let mut current_mode: ${mode_type} = 0;`);
             }
 
             w.begin("while !lexer.at_end()");
             w.line("let start = lexer.pos;");
             w.line("let mut best_end: i32 = -1;");
-            w.line("let mut best_kind: i32 = TK_ERROR;");
+            w.line("let mut best_kind = TokenKind::ERROR;");
             w.line("let mut end: i32 = -1;");
             if commits.actions {
                 // Which winning rule's `apply_<rule>_actions` to replay post-tournament
@@ -478,11 +490,11 @@ fn gen_tokenize_fn<S: AsStrSlice>(
             w.line("let first_char = char_at(&lexer.src, start);");
 
             if use_modes {
-                w.line("let mut best_push_mode: i32 = -1;");
+                w.line(`let mut best_push_mode: ${mode_type} = -1;`);
                 w.line("let mut best_pop_mode = false;");
             }
             if commits.set_mode {
-                w.line("let mut best_set_mode: i32 = -1;");
+                w.line(`let mut best_set_mode: ${mode_type} = -1;`);
             }
             if commits.more {
                 w.line("let mut best_more = false;");
@@ -523,7 +535,7 @@ fn gen_tokenize_fn<S: AsStrSlice>(
             w.begin(`if ${no_match_guard}`);
             w.line("let error_end = lexer.src.ceil_char_boundary(start + 1);");
             w.line(
-                "let _ = ts.push_token_flagged(TK_ERROR, start, error_end, triv_lo, ts.trivia_mark(), TokenFlags::LexError);",
+                "let _ = ts.push_token_flagged(TokenKind::ERROR, start, error_end, triv_lo, ts.trivia_mark(), TokenFlags::LexError);",
             );
             w.line("triv_lo = ts.trivia_mark();");
             w.line("lexer.pos = error_end;");
@@ -545,8 +557,9 @@ fn gen_tokenize_fn<S: AsStrSlice>(
                     dropped.push_str(" best_act = -1;");
                 }
                 w.begin(`if ${gate}`);
-                w.line("let kw_kind = classify_keyword(&lexer.src, start, best_end);");
-                w.line(`if kw_kind >= 0 { best_kind = kw_kind;${dropped} }`);
+                w.line(
+                    `if let Some(kw_kind) = classify_keyword(&lexer.src, start, best_end) { best_kind = kw_kind;${dropped} }`,
+                );
                 w.end();
             }
 
@@ -657,7 +670,7 @@ fn gen_tokenize_fn<S: AsStrSlice>(
             // EOF sentinel: zero-length, carrying any trailing trivia. No reset
             // follows (the stream ends here), so this stays inline rather than
             // using `emit_token_commit`.
-            w.line("ts.push_token(TK_EOF, lexer.pos, lexer.pos, triv_lo, ts.trivia_mark());");
+            w.line("ts.push_token(TokenKind::EOF, lexer.pos, lexer.pos, triv_lo, ts.trivia_mark());");
             if surface.sink {
                 w.line("ts.output = lexer.act_output;");
             }
@@ -846,24 +859,28 @@ fn gen_lexer_emit_hook<S: AsStrSlice>(w: &mut CodeWriter, sc_name: S, has_skip: 
     w.end();
 }
 
+/// The token kinds, `pub` constants of `TokenKind`. Hung on the type, they
+/// reach a consumer wherever `TokenKind` does, so a package re-exporting the
+/// type exports them all.
 internal fn gen_token_constants(w: &mut CodeWriter, table: &LexerTokenTable) {
-    for let mut id = 0; id < table.kinds.len(); id += 1 {
-        let kind = &table.kinds[id];
-        let mut g = GlobalSpec::new(&kind.const_name, "i32", `${id}`, Vis::Pub);
-        if kind.is_virtual {
-            g.set_doc("Virtual: declared in `tokens { }`, matched by no lexer rule.");
+    ImplSpec::new("TokenKind").emit(w, |w| {
+        for let mut id = 0; id < table.kinds.len(); id += 1 {
+            let kind = &table.kinds[id];
+            if kind.is_virtual {
+                w.line("/// Virtual: declared in `tokens { }`, matched by no lexer rule.");
+            }
+            w.line(`pub const ${token_kind_member(&kind.const_name)}: TokenKind = ${id};`);
         }
-        g.emit(w);
-    }
-    for let n of &table.numeric_types {
-        GlobalSpec::new(`TK_${*n}`, "i32", `${*n - 1}`, Vis::Pub).emit(w);
-    }
+        for let n of &table.numeric_types {
+            w.line(`pub const ${token_kind_member(&type_target_path(&`${*n}`))}: TokenKind = ${*n};`);
+        }
+    });
     w.blank();
 }
 
 internal fn gen_token_kind_name_fn(w: &mut CodeWriter, table: &LexerTokenTable) {
     let mut f = FnSpec::new("token_kind_name", Vis::Pub);
-    f.add_param({ name: "kind", type: "i32" });
+    f.add_param({ name: "kind", type: "TokenKind" });
     f.set_return_type("String");
     f.emit(w, |w| {
         w.line("return match kind {");

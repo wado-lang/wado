@@ -7,6 +7,8 @@ each:
 - [Loam on TPU and WebGPU](./devices.md): running at the best speed on both
   devices.
 - [Loam on WebGPU](./webgpu.md): how a pass runs on a WebGPU device.
+- [The Experts on WebGPU](./experts-on-webgpu.md) and
+  [Experts on the CPU](./cpu-experts.md): gpt-oss-20b at llama.cpp's latency.
 - [Loam Tokenizer](./tokenizer.md): the tokenizer.
 - [Runtime Assets](./remote-import.md): files a program reads at run time, not
   settled.

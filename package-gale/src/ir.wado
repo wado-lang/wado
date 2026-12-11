@@ -1,7 +1,14 @@
 #![internal("./*.wado", "./g4/**", "../tests/**", "../tools/**")]
 use { Span } from "./runtime/lex.wado";
 use { ParseError } from "./g4/parse_error.wado";
-use { escape_ident, to_snake_case, to_lower, to_pascal_case, literal_const_name } from "./ident.wado";
+use {
+    escape_ident,
+    to_snake_case,
+    to_lower,
+    rule_type_name,
+    literal_const_name,
+    numeric_type_target,
+} from "./ident.wado";
 use { HashMap } from "core:collections";
 use { dedup_append_arr, index_of_str, intern_str, push_unique } from "./list_util.wado";
 use {
@@ -164,7 +171,7 @@ internal fn synthesize_implicit_tokens(grammar: &mut Grammar) {
         if defined {
             continue;
         }
-        grammar.lexer_rules.push(LexerRule::virtual_token(r.referenced_name));
+        grammar.lexer_rules.push(LexerRule::virtual_token(r.referenced_name, TokenSource::Implicit));
     }
 }
 
@@ -264,7 +271,7 @@ internal fn check_references(grammar: &Grammar) -> Result<(), ParseError> {
                 // undefined rule.
                 let mut found = false;
                 for let lr of &grammar.lexer_rules {
-                    if lr.name == r.referenced_name && !lr.is_virtual {
+                    if lr.name == r.referenced_name && !lr.is_virtual() {
                         found = true;
                         break;
                     }
@@ -281,7 +288,33 @@ internal fn check_references(grammar: &Grammar) -> Result<(), ParseError> {
             },
         }
     }
+    for let lr of &grammar.lexer_rules {
+        if let Some(target) = &lr.type_override && !names_token_kind(grammar, target) {
+            return Result::Err(
+                ParseError::new(
+                    `${target} is not a recognized token name (in "-> type(...)" of "${lr.name}")`,
+                    Span::new(0, 0),
+                    ["a token name or an i32 type number"],
+                ),
+            );
+        }
+    }
     return Result::Ok(());
+}
+
+/// Whether `-> type(target)` names a kind: a token of the grammar, `EOF`, or a
+/// type number. ANTLR4 rejects anything else (error 175), a fragment and a
+/// number past `i32` included.
+fn names_token_kind(grammar: &Grammar, target: &String) -> bool {
+    if *target == "EOF" || numeric_type_target(target) matches { Some(_) } {
+        return true;
+    }
+    for let lr of &grammar.lexer_rules {
+        if lr.name == *target && !lr.is_fragment {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// Reject the rule shapes that have no terminating parse. Both walks read one
@@ -794,18 +827,12 @@ internal struct ParserRule {
     /// Rule-level options from `options { ... }` prequel blocks.
     pub options: List<GrammarOption>,
     pub alternatives: List<Alternative>,
-    /// Cached `to_snake_case(name)` — used as the fragment in
-    /// `parse_X` / `scan_X` function names. Populated by `ParserRule::new`
-    /// so codegen never recomputes `to_snake_case` for the same rule name.
-    /// Empty until populated; `normalize_caches` fills any leftover empties.
-    pub snake_name: String = "",
-    /// Cached `escape_ident(snake_name)` — used as the standalone field name
-    /// when the rule itself appears as a field (e.g. the LR self-ref slot in
-    /// the precedence-climbing helper struct).
+    /// Cached `escape_ident(to_snake_case(name))` — used as the standalone
+    /// field name when the rule itself appears as a field (e.g. the LR
+    /// self-ref slot in the precedence-climbing helper struct). Empty until
+    /// populated; `normalize_caches` fills any leftover empties.
     pub field_name: String = "",
-    /// Cached `${to_pascal_case(name)}Node` — the rule's CST type name.
-    /// Equivalent to `rule_type_name(name)`; populated so codegen never
-    /// re-runs `to_pascal_case` for the same rule name.
+    /// Cached `rule_type_name(name)` — the rule's CST type name.
     pub type_name: String = "",
     /// Rule signature and prequel actions, retained for the action pipeline
     /// (see `action.md`). All defaulted so codegen that ignores them and
@@ -827,17 +854,13 @@ impl ParserRule {
         options: List<GrammarOption>,
         alternatives: List<Alternative>,
     ) -> ParserRule {
-        let snake_name = to_snake_case(&name);
-        let field_name = escape_ident(&snake_name);
-        let type_name = `${to_pascal_case(&name)}Node`;
         return ParserRule {
             name: name.to_string(),
             visibility,
             options,
             alternatives,
-            snake_name,
-            field_name,
-            type_name,
+            field_name: escape_ident(&to_snake_case(&name)),
+            type_name: rule_type_name(&name),
         };
     }
 }
@@ -918,11 +941,9 @@ internal variant Element {
 internal struct RuleRefElement {
     pub name: String,
     pub options: List<GrammarOption>,
-    /// Cached `to_snake_case(name)` — fragment in `scan_X` / `parse_X`.
-    /// Empty by default; populated eagerly by `with_options` or lazily by
-    /// `normalize_caches` on the path through `generate()`.
-    pub snake_name: String = "",
-    /// Cached `escape_ident(snake_name)` — standalone field name in CST structs.
+    /// Cached `escape_ident(to_snake_case(name))` — standalone field name in
+    /// CST structs. Empty by default; populated eagerly by `with_options` or
+    /// lazily by `normalize_caches` on the path through `generate()`.
     pub field_name: String = "",
     /// Unique call-site id, assigned by `assign_atn_call_sites` on the path
     /// through `generate()` (before lowering / `build_atn_with`). It is the stable
@@ -942,9 +963,11 @@ impl RuleRefElement {
     }
 
     pub fn with_options<S: AsStrSlice>(name: S, options: List<GrammarOption>) -> RuleRefElement {
-        let snake_name = to_snake_case(&name);
-        let field_name = escape_ident(&snake_name);
-        return RuleRefElement { name: name.to_string(), options, snake_name, field_name };
+        return RuleRefElement {
+            name: name.to_string(),
+            options,
+            field_name: escape_ident(&to_snake_case(&name)),
+        };
     }
 }
 
@@ -956,7 +979,7 @@ internal struct TokenRefElement {
     /// Cached `escape_ident(lower_name)` — standalone field name in CST structs.
     pub field_name: String = "",
     /// Canonical token kind id (`token_slot_order` position, i.e. the value of
-    /// the emitted `TK_${name}` global). Resolved once by `resolve_kind_ids` on
+    /// the emitted `TokenKind::${name}` constant). Resolved once by `resolve_kind_ids` on
     /// the `generate()` path so FIRST-set analysis carries the integer, not the
     /// name. -1 until resolved (or for an unresolved reference).
     pub kind_id: i32 = -1,
@@ -979,7 +1002,7 @@ impl TokenRefElement {
 internal struct LiteralElement {
     pub text: String,
     pub options: List<GrammarOption>,
-    /// The `TK_LIT_*` global naming this literal's token. Distinct literals can
+    /// The `TokenKind::LIT_*` constant naming this literal's token. Distinct literals can
     /// share a base name, so `resolve_kind_ids` restamps the grammar-unique one.
     pub const_name: String,
     /// Canonical token kind id for this literal's synthesized token (the
@@ -1043,22 +1066,35 @@ internal struct LabelElement {
     /// `=` for single-value labels, `+=` for list labels.
     pub list: bool,
     pub element: Element,
-    /// Cached `to_snake_case(name)`.
-    pub snake_name: String = "",
-    /// Cached `escape_ident(snake_name)` — standalone field name in CST structs.
+    /// Cached `escape_ident(to_snake_case(name))` — standalone field name in
+    /// CST structs.
     pub field_name: String = "",
 }
 
 impl LabelElement {
     pub fn new<S: AsStrSlice>(name: S, list: bool, element: Element) -> LabelElement {
-        let snake_name = to_snake_case(&name);
-        let field_name = escape_ident(&snake_name);
-        return LabelElement { name: name.to_string(), list, element, snake_name, field_name };
+        return LabelElement {
+            name: name.to_string(),
+            list,
+            element,
+            field_name: escape_ident(&to_snake_case(&name)),
+        };
     }
 }
 
 internal struct NotElement {
     pub element: Element,
+}
+
+/// Where a lexer token comes from, which decides its place in ANTLR4's
+/// numbering of token types.
+internal enum TokenSource {
+    /// A lexer rule with a body.
+    Rule,
+    /// A `tokens { }` entry no rule defines.
+    Tokens,
+    /// A token a parser rule names and nothing declares, numbered last.
+    Implicit,
 }
 
 /// LexerRule represents a lexer rule (uppercase name in .g4).
@@ -1091,11 +1127,10 @@ internal struct LexerRule {
     pub set_mode: i32,
     pub push_mode: i32,
     pub pop_mode: bool,
-    /// True when this entry originates from a `tokens { }` block and has no
-    /// matching lexer rule body. Generators should still emit a token-id
-    /// constant for it, but the tokenizer cannot produce it directly — only
-    /// grammar actions or `type(X)` rewrites can.
-    pub is_virtual: bool,
+    pub source: TokenSource,
+    /// Its place in a lexer grammar's `tokens { }`, which ANTLR4 numbers before
+    /// any rule, a rule's body or not.
+    pub tokens_at: Option<i32> = null,
     /// Rule-level options from `options { ... }` prequel blocks.
     pub options: List<GrammarOption>,
     /// The `caseInsensitive` the rule matches under: its own option, else the
@@ -1150,17 +1185,23 @@ impl LexerRule {
             set_mode: NO_MODE,
             push_mode: NO_MODE,
             pop_mode: false,
-            is_virtual: false,
+            source: TokenSource::Rule,
             options: [],
             body,
         };
     }
 
-    /// Construct a virtual lexer rule entry from a `tokens { }` declaration.
-    pub fn virtual_token<S: AsStrSlice>(name: S) -> LexerRule {
+    /// A token with no body: the tokenizer never produces it, only an action or
+    /// a `type(X)` rewrite does.
+    pub fn virtual_token<S: AsStrSlice>(name: S, source: TokenSource) -> LexerRule {
+        assert !source matches { _::Rule };
         let mut rule = LexerRule::new(name, false, false, []);
-        rule.is_virtual = true;
+        rule.source = source;
         return rule;
+    }
+
+    pub fn is_virtual(&self) -> bool {
+        return !self.source matches { _::Rule };
     }
 }
 
@@ -1457,7 +1498,15 @@ fn import_delegate(acc: &mut Grammar, d: &Grammar) {
         acc.parser_rules.push(*r);
     }
 
-    for let r of rebase_lexer_rules(d, &mut acc.mode_names, &mut acc.channels) {
+    // The jar numbers a delegate's `tokens { }` after the composite's.
+    let tokens_base = acc.lexer_rules.iter_ref().fold(0, |next, lr| match lr.tokens_at {
+        Some(t) => i32::max(next, t + 1),
+        null => next,
+    });
+    for let mut r of rebase_lexer_rules(d, &mut acc.mode_names, &mut acc.channels) {
+        if let Some(t) = r.tokens_at {
+            r.tokens_at = Some(tokens_base + t);
+        }
         let at = find_lexer_rule_index(&acc.lexer_rules, &r.name);
         if at < 0 {
             acc.lexer_rules.push(r);
@@ -1465,12 +1514,20 @@ fn import_delegate(acc: &mut Grammar, d: &Grammar) {
         }
         // One token space: a `tokens { }` placeholder yields its slot to a real
         // rule wherever that rule comes from, so `DelegatesSeeSameTokenType`
-        // composes three declarations of `A` into one token.
-        if acc.lexer_rules[at].is_virtual && !r.is_virtual {
+        // composes three declarations of `A` into one token. Whichever
+        // declaration survives, the token keeps the first place any
+        // `tokens { }` gives it.
+        let tokens_at = if acc.lexer_rules[at].tokens_at matches { Some(_) } {
+            acc.lexer_rules[at].tokens_at;
+        } else {
+            r.tokens_at;
+        };
+        if acc.lexer_rules[at].is_virtual() && !r.is_virtual() {
             acc.lexer_rules[at] = r;
         } else {
             dropped.push(r.name);
         }
+        acc.lexer_rules[at].tokens_at = tokens_at;
     }
 
     for let pr of &d.pending_refs {
@@ -1588,7 +1645,7 @@ fn find_or_add_channel<S: AsStrSlice>(channels: &mut List<String>, name: S) -> i
     return intern_str(channels, name) + 2;
 }
 
-/// Walk every parser rule in `grammar` and fill any `snake_name` / `field_name`
+/// Walk every parser rule in `grammar` and fill any `field_name` / `type_name`
 /// caches that were left empty (e.g. by struct-literal construction in tests).
 /// IR nodes built via the smart constructors already have these populated, so
 /// the production path only pays one `is_empty()` check per node — no array
@@ -1597,14 +1654,11 @@ fn find_or_add_channel<S: AsStrSlice>(channels: &mut List<String>, name: S) -> i
 internal fn normalize_caches(grammar: &mut Grammar) {
     for let mut ri = 0; ri < grammar.parser_rules.len(); ri += 1 {
         let rule = &mut grammar.parser_rules[ri];
-        if rule.snake_name.is_empty() {
-            rule.snake_name = to_snake_case(&rule.name);
-        }
         if rule.field_name.is_empty() {
-            rule.field_name = escape_ident(&rule.snake_name);
+            rule.field_name = escape_ident(&to_snake_case(&rule.name));
         }
         if rule.type_name.is_empty() {
-            rule.type_name = `${to_pascal_case(&rule.name)}Node`;
+            rule.type_name = rule_type_name(&rule.name);
         }
         for let mut ai = 0; ai < rule.alternatives.len(); ai += 1 {
             let alt = &mut rule.alternatives[ai];
@@ -1646,7 +1700,7 @@ internal fn canonicalize_empty_alt_groups(grammar: &mut Grammar) {
 /// shared literal matcher on its own. One ahead of the literal does block it,
 /// as the jar has it.
 internal fn lexer_alias_text(rule: &LexerRule) -> Option<String> {
-    if rule.is_fragment || rule.is_virtual || rule.mode != DEFAULT_MODE || rule.body.len() != 1 {
+    if rule.is_fragment || rule.is_virtual() || rule.body.len() != 1 {
         return null;
     }
     let alt = &rule.body[0];
@@ -1716,7 +1770,6 @@ fn alias_element(elem: &Element, texts: &List<String>, names: &List<String>) -> 
             name: lab.name,
             list: lab.list,
             element: alias_element(&lab.element, texts, names),
-            snake_name: lab.snake_name,
             field_name: lab.field_name,
         }),
         Group(g) => Element::Group(GroupElement {
@@ -1829,7 +1882,6 @@ fn stamp_element(elem: &Element, mode: StampMode, next: &mut i32) -> Element {
             name: lab.name,
             list: lab.list,
             element: stamp_element(&lab.element, mode, next),
-            snake_name: lab.snake_name,
             field_name: lab.field_name,
         }),
         Not(n) => Element::Not(NotElement {
@@ -1984,7 +2036,6 @@ fn canon_empty_alt_element(elem: &Element) -> Element {
             name: lab.name,
             list: lab.list,
             element: canon_empty_alt_element(&lab.element),
-            snake_name: lab.snake_name,
             field_name: lab.field_name,
         }),
         Repeat(rep) => canon_repeat(rep.kind, &canon_empty_alt_element(&rep.element), rep.non_greedy),
@@ -2100,7 +2151,6 @@ fn peel_nested_repeat(element: &Element) -> Option<RepeatElement> {
                     name: lab.name,
                     list: lab.list,
                     element: inner.element,
-                    snake_name: lab.snake_name,
                     field_name: lab.field_name,
                 }),
                 non_greedy: inner.non_greedy,
@@ -2163,11 +2213,8 @@ fn empty_alt_group_as_optional(g: &GroupElement) -> Option<Element> {
 fn normalize_element(elem: &mut Element) {
     match elem {
         RuleRef(r) => {
-            if r.snake_name.is_empty() {
-                r.snake_name = to_snake_case(&r.name);
-            }
             if r.field_name.is_empty() {
-                r.field_name = escape_ident(&r.snake_name);
+                r.field_name = escape_ident(&to_snake_case(&r.name));
             }
         },
         TokenRef(t) => {
@@ -2179,11 +2226,8 @@ fn normalize_element(elem: &mut Element) {
             }
         },
         Label(lab) => {
-            if lab.snake_name.is_empty() {
-                lab.snake_name = to_snake_case(&lab.name);
-            }
             if lab.field_name.is_empty() {
-                lab.field_name = escape_ident(&lab.snake_name);
+                lab.field_name = escape_ident(&to_snake_case(&lab.name));
             }
             normalize_element(&mut lab.element);
         },

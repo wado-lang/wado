@@ -80,14 +80,13 @@ test "lower simple rule with single TokenRef" {
 
     if let Simple(s) = rule {
         assert s.header.name == "value";
-        assert s.header.snake_name == "value";
         assert s.header.type_name == "ValueNode";
         assert s.body.alt_index == 0;
         assert s.body.case_name == "";
         assert s.body.struct_name == "ValueNode";
         assert s.body.ops.len() == 1;
         if let Token(t) = &s.body.ops[0] {
-            assert an.token_name(t.kind) == "TK_INT";
+            assert an.token_name(t.kind) == "TokenKind::INT";
             assert t.field == "int";
         } else {
             panic("expected Op::Token");
@@ -111,7 +110,7 @@ test "lower simple rule with Literal" {
     let [lowered, an] = lower_keeping_kinds(&g);
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Literal(l) = &s.body.ops[0] {
-            assert an.token_name(l.kind) == "TK_LIT_PLUS";
+            assert an.token_name(l.kind) == "TokenKind::LIT_PLUS";
             assert l.field == "plus";
         } else {
             panic("expected Op::Literal");
@@ -137,7 +136,6 @@ test "lower simple rule with RuleRef" {
     if let Simple(s) = &lowered.parser_rules[0] {
         if let RuleCall(r) = &s.body.ops[0] {
             assert r.target_name == "expr";
-            assert r.target_snake == "expr";
             assert r.field == "expr";
             assert r.min_prec_arg matches { null };
         } else {
@@ -192,7 +190,7 @@ test "lower simple rule with Not" {
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Excluded(e) = &s.body.ops[0] {
             assert e.kinds.len() == 1;
-            assert an.token_name(e.kinds[0]) == "TK_INT";
+            assert an.token_name(e.kinds[0]) == "TokenKind::INT";
             assert e.field == "not_int";
         } else {
             panic("expected Op::Excluded");
@@ -229,8 +227,8 @@ test "lower simple rule with Not over multi-token Group" {
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Excluded(e) = &s.body.ops[0] {
             assert e.kinds.len() == 2;
-            assert an.token_name(e.kinds[0]) == "TK_INT";
-            assert an.token_name(e.kinds[1]) == "TK_FLOAT";
+            assert an.token_name(e.kinds[0]) == "TokenKind::INT";
+            assert an.token_name(e.kinds[1]) == "TokenKind::FLOAT";
         } else {
             panic("expected Op::Excluded");
         }
@@ -307,9 +305,9 @@ test "lower multi-alt rule with disjoint first sets decides token-led" {
         let d = &m.decision;
         assert !d.has_overlaps();
         assert d.non_lr_indices == [0, 1, 2] as List<i32>;
-        assert first_names(&an, &d.classes[0])[0] == "TK_INT";
-        assert first_names(&an, &d.classes[1])[0] == "TK_STRING";
-        assert first_names(&an, &d.classes[2])[0] == "TK_ID";
+        assert first_names(&an, &d.classes[0])[0] == "TokenKind::INT";
+        assert first_names(&an, &d.classes[1])[0] == "TokenKind::STRING";
+        assert first_names(&an, &d.classes[2])[0] == "TokenKind::ID";
     } else {
         panic("expected Rule::MultiAlt");
     }
@@ -371,7 +369,7 @@ test "lower transparent Group wraps single leaf element" {
             assert go.alts.len() == 1;
             assert go.alts[0].ops.len() == 1;
             if let Token(t) = &go.alts[0].ops[0] {
-                assert an.token_name(t.kind) == "TK_INT";
+                assert an.token_name(t.kind) == "TokenKind::INT";
                 // Transparent: inner field is bound in the
                 // surrounding alt's scope, so dedup uses the same
                 // name table.
@@ -382,7 +380,7 @@ test "lower transparent Group wraps single leaf element" {
             assert go.scan_group.alts.len() == 1;
             assert go.scan_group.alts[0].elements.len() == 1;
             if let Token(t) = &go.scan_group.alts[0].elements[0] {
-                assert an.token_name(t.kind) == "TK_INT";
+                assert an.token_name(t.kind) == "TokenKind::INT";
             } else {
                 panic("expected scan-side inner Token");
             }
@@ -625,8 +623,8 @@ test "lower token-only Group produces TokenOnly shape with single field" {
             // Each alt is selected by its single token kind.
             let classes = &go.scan_group.alt_classes;
             assert classes.len() == 2;
-            assert first_names(&an, &classes[0]) == ["TK_K_INSERT"];
-            assert first_names(&an, &classes[1]) == ["TK_K_REPLACE"];
+            assert first_names(&an, &classes[0]) == ["TokenKind::K_INSERT"];
+            assert first_names(&an, &classes[1]) == ["TokenKind::K_REPLACE"];
             assert go.scan_group.alts.len() == 2;
         } else {
             panic("expected Op::Group");
@@ -771,7 +769,6 @@ test "lower SimpleCst Group with single-RuleRef alts produces SimpleCst shape" {
             // Each body op is the matched RuleCall.
             if let RuleCall(rc) = &go.alts[0].ops[0] {
                 assert rc.target_name == "stmt";
-                assert rc.target_snake == "stmt";
                 assert rc.field == "stmt";
             } else {
                 panic("expected RuleCall for first alt");
@@ -779,8 +776,8 @@ test "lower SimpleCst Group with single-RuleRef alts produces SimpleCst shape" {
             // Each alt is selected by its rule's first set.
             let classes = &go.scan_group.alt_classes;
             assert classes.len() == 2;
-            assert first_names(&an, &classes[0])[0] == "TK_ID";
-            assert first_names(&an, &classes[1])[0] == "TK_INT";
+            assert first_names(&an, &classes[0])[0] == "TokenKind::ID";
+            assert first_names(&an, &classes[1])[0] == "TokenKind::INT";
         } else {
             panic("expected Op::Group");
         }
@@ -896,8 +893,8 @@ test "lower General Group with disjoint multi-shape alts produces General shape"
             // Each alt is selected by its own first set.
             let classes = &go.scan_group.alt_classes;
             assert classes.len() == 2;
-            assert first_names(&an, &classes[0])[0] == "TK_ID";
-            assert first_names(&an, &classes[1])[0] == "TK_INT";
+            assert first_names(&an, &classes[0])[0] == "TokenKind::ID";
+            assert first_names(&an, &classes[1])[0] == "TokenKind::INT";
         } else {
             panic("expected Op::Group");
         }
@@ -1164,7 +1161,7 @@ test "lower Optional Repeat with TokenRef inner uses Plain strategy" {
                 panic("expected RepeatStrategy::Plain");
             }
             if let Token(t) = &rep.body {
-                assert an.token_name(t.kind) == "TK_INT";
+                assert an.token_name(t.kind) == "TokenKind::INT";
             } else {
                 panic("expected Token body");
             }
@@ -1216,7 +1213,7 @@ test "lower greedy Star Repeat with TokenRef inner" {
             // — the binding name inside the loop body, not the
             // surrounding alt's list-typed field.
             if let Token(t) = &r.body {
-                assert an.token_name(t.kind) == "TK_INT";
+                assert an.token_name(t.kind) == "TokenKind::INT";
                 assert t.field == "int";
             } else {
                 panic("expected inner Token");
@@ -1305,7 +1302,7 @@ test "lower Repeat scan body mirrors parse body" {
             // which is what the parse side's `Plain` mirrors.
             assert !r.non_greedy;
             if let Token(t) = &r.body {
-                assert an.token_name(t.kind) == "TK_INT";
+                assert an.token_name(t.kind) == "TokenKind::INT";
             } else {
                 panic("expected inner ScanElement::Token");
             }
@@ -1348,17 +1345,17 @@ test "lower simple rule produces scan body mirroring leaf ops" {
     if let Simple(s) = &lowered.parser_rules[0] {
         assert s.scan_body.elements.len() == 5;
         if let Token(t) = &s.scan_body.elements[0] {
-            assert an.token_name(t.kind) == "TK_ID";
+            assert an.token_name(t.kind) == "TokenKind::ID";
         } else {
             panic("scan_body[0] != Token");
         }
         if let Token(t) = &s.scan_body.elements[1] {
-            assert an.token_name(t.kind) == "TK_LIT_EQ";
+            assert an.token_name(t.kind) == "TokenKind::LIT_EQ";
         } else {
             panic("scan_body[1] != Token (literal)");
         }
         if let RuleCall(r) = &s.scan_body.elements[2] {
-            assert r.target_snake == "expr";
+            assert r.target_name == "expr";
         } else {
             panic("scan_body[2] != RuleCall");
         }
@@ -1369,7 +1366,7 @@ test "lower simple rule produces scan body mirroring leaf ops" {
         }
         if let Excluded(e) = &s.scan_body.elements[4] {
             assert e.kinds.len() == 1;
-            assert an.token_name(e.kinds[0]) == "TK_INT";
+            assert an.token_name(e.kinds[0]) == "TokenKind::INT";
         } else {
             panic("scan_body[4] != Excluded");
         }
@@ -1401,7 +1398,7 @@ test "lower scan element flattens scalar Label" {
     if let Simple(s) = &lowered.parser_rules[0] {
         assert s.scan_body.elements.len() == 1;
         if let Token(t) = &s.scan_body.elements[0] {
-            assert an.token_name(t.kind) == "TK_ID";
+            assert an.token_name(t.kind) == "TokenKind::ID";
         } else {
             panic("expected Token in scan_body");
         }
@@ -1433,7 +1430,7 @@ test "lower scalar Label rebinds inner field name" {
     if let Simple(s) = &lowered.parser_rules[0] {
         assert s.body.ops.len() == 1;
         if let Token(t) = &s.body.ops[0] {
-            assert an.token_name(t.kind) == "TK_ID";
+            assert an.token_name(t.kind) == "TokenKind::ID";
             assert t.field == "lhs";
         } else {
             panic("expected Op::Token");
@@ -2087,7 +2084,7 @@ test "lower non-greedy Wildcard Repeat carries outer_follow as exit_first" {
             if let NonGreedy(ng) = &rep.strategy {
                 // exit_first carries the trailing `*/` literal kind.
                 assert ng.exit_first.len() == 1;
-                assert an.token_name(ng.exit_first[0]) == "TK_LIT_STARSLASH";
+                assert an.token_name(ng.exit_first[0]) == "TokenKind::LIT_STARSLASH";
                 assert ng.exit_second.is_empty();
             } else {
                 panic("expected RepeatStrategy::NonGreedy");
@@ -2142,7 +2139,7 @@ test "lower non-greedy single-element Group Repeat lowers body to TransparentGro
             assert enumerated.is_empty(), "expected no enumerated kinds";
             if let NonGreedy(ng) = &rep.strategy {
                 assert ng.exit_first.len() == 1;
-                assert an.token_name(ng.exit_first[0]) == "TK_LIT_EQ";
+                assert an.token_name(ng.exit_first[0]) == "TokenKind::LIT_EQ";
             } else {
                 panic("expected RepeatStrategy::NonGreedy");
             }
@@ -2180,7 +2177,7 @@ test "lower non-greedy TokenRef Repeat carries outer_follow as exit_first" {
         if let Repeat(rep) = &s.body.ops[0] {
             if let NonGreedy(ng) = &rep.strategy {
                 assert ng.exit_first.len() == 1;
-                assert an.token_name(ng.exit_first[0]) == "TK_LIT_EQ";
+                assert an.token_name(ng.exit_first[0]) == "TokenKind::LIT_EQ";
             } else {
                 panic("expected RepeatStrategy::NonGreedy");
             }
@@ -2226,20 +2223,20 @@ test "lower non-greedy Group Repeat fills exit_second from inner suffix" {
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(rep) = &s.body.ops[0] {
             if let NonGreedy(ng) = &rep.strategy {
-                // exit_first = first(',' STRING) = { TK_LIT_COMMA }.
+                // exit_first = first(',' STRING) = { TokenKind::LIT_COMMA }.
                 assert ng.exit_first.len() == 1;
-                assert an.token_name(ng.exit_first[0]) == "TK_LIT_COMMA";
-                // exit_second = first of inner-after-first = { TK_INT }.
+                assert an.token_name(ng.exit_first[0]) == "TokenKind::LIT_COMMA";
+                // exit_second = first of inner-after-first = { TokenKind::INT }.
                 assert ng.exit_second.len() == 1;
-                assert an.token_name(ng.exit_second[0]) == "TK_INT";
+                assert an.token_name(ng.exit_second[0]) == "TokenKind::INT";
             } else {
                 panic("expected RepeatStrategy::NonGreedy");
             }
             // body_second_position_first = first of inner-Group's
-            // elements from index 1 = { TK_INT }. Consumed by emit's
+            // elements from index 1 = { TokenKind::INT }. Consumed by emit's
             // `non_greedy_static_cond` 2-token disambiguation arm.
             assert rep.body_second_position_first.len() == 1;
-            assert an.token_name(rep.body_second_position_first[0]) == "TK_INT";
+            assert an.token_name(rep.body_second_position_first[0]) == "TokenKind::INT";
             // body_shape classifies the body op for emit's exhaustive
             // dispatch. The inner is a single-alt Group of two leaves
             // → SingleAlt shape → StorableGroup.
@@ -2341,7 +2338,7 @@ test "lower warns once where a scan tournament decides" {
     }
     // The message should name the shared lookahead token so a grammar
     // author can see why the alts overlapped.
-    assert d.message.contains("TK_ID"), "message lacks shared token";
+    assert d.message.contains("TokenKind::ID"), "message lacks shared token";
 }
 
 test "lower raises no diagnostics for disjoint alts" {
@@ -2544,10 +2541,10 @@ test "lower Optional Repeat over multi-token Group uses OptionalLookahead strate
     if let Simple(s) = &lowered.parser_rules[0] {
         if let Repeat(rep) = &s.body.ops[0] {
             if let OptionalLookahead(ol) = &rep.strategy {
-                // Per-position signature: [[TK_LIT_MINUS], [TK_LIT_GT]].
+                // Per-position signature: [[TokenKind::LIT_MINUS], [TokenKind::LIT_GT]].
                 assert ol.sig.len() == 2;
-                assert an.token_name(ol.sig[0][0]) == "TK_LIT_MINUS";
-                assert an.token_name(ol.sig[1][0]) == "TK_LIT_GT";
+                assert an.token_name(ol.sig[0][0]) == "TokenKind::LIT_MINUS";
+                assert an.token_name(ol.sig[1][0]) == "TokenKind::LIT_GT";
             } else {
                 panic("expected RepeatStrategy::OptionalLookahead");
             }
@@ -2742,7 +2739,7 @@ test "lower Optional Repeat over a token-only Group inner stays Plain" {
 }
 
 test "lower Optional Repeat over a token-only Group containing EOF keeps the scan guard" {
-    // `r : (X | EOF)? ;` — `p.peek_kind()` reports `TK_EOF` past the end of
+    // `r : (X | EOF)? ;` — `p.peek_kind()` reports `TokenKind::EOF` past the end of
     // the stream while a scan fails there, so the peek is not the scan's
     // answer and the guard has to stay.
     let mut g = parse("grammar S;\nr : (X | EOF)? ;\nX : 'x' ;\n").unwrap();
@@ -3029,81 +3026,81 @@ fn const_names(lits: &List<LitToken>) -> List<String> {
 
 test "collect_literal_tokens: plain top-level literals" {
     let g = parse_grammar("grammar T; a : 'x' 'y' ;");
-    let lits = collect_literal_tokens(&g.parser_rules);
+    let lits = collect_literal_tokens(&g);
     let names = const_names(&lits);
     assert names.len() == 2;
-    assert names[0] == "TK_LIT_x";
-    assert names[1] == "TK_LIT_y";
+    assert names[0] == "TokenKind::LIT_x";
+    assert names[1] == "TokenKind::LIT_y";
 }
 
 test "collect_literal_tokens: a symbol word spelling a literal is disambiguated" {
     let g = parse_grammar("grammar T; a : '<' 'LT' ;");
-    let names = const_names(&collect_literal_tokens(&g.parser_rules));
-    assert names == ["TK_LIT_LT", "TK_LIT_LT_2"] as List<String>;
+    let names = const_names(&collect_literal_tokens(&g));
+    assert names == ["TokenKind::LIT_LT", "TokenKind::LIT_LT_2"] as List<String>;
 }
 
 test "collect_literal_tokens: literals inside Group alternatives" {
     // `('x' | 'y')` — Group with two single-literal alts. The walker
     // already handles this through the `Group` arm.
     let g = parse_grammar("grammar T; a : ('x' | 'y') 'z' ;");
-    let lits = collect_literal_tokens(&g.parser_rules);
+    let lits = collect_literal_tokens(&g);
     let names = const_names(&lits);
     assert names.len() == 3;
-    assert names[0] == "TK_LIT_x";
-    assert names[1] == "TK_LIT_y";
-    assert names[2] == "TK_LIT_z";
+    assert names[0] == "TokenKind::LIT_x";
+    assert names[1] == "TokenKind::LIT_y";
+    assert names[2] == "TokenKind::LIT_z";
 }
 
 test "collect_literal_tokens: literal inside Not — single token" {
     // `~'x'` — the canonical complement-of-a-literal shape. Source:
     // ANTLR4 runtime-testsuite descriptor Sets/ParserNotToken.txt.
     // The literal `'x'` defines the *exclusion* token, so it still
-    // needs an anonymous TK_LIT_x token in the lexer for the runtime
+    // needs an anonymous TokenKind::LIT_x token in the lexer for the runtime
     // `expect_not` call to reference.
     let g = parse_grammar("grammar T; a : ~'x' 'z' ;");
-    let lits = collect_literal_tokens(&g.parser_rules);
+    let lits = collect_literal_tokens(&g);
     let names = const_names(&lits);
-    assert names.len() == 2, "expected ['TK_LIT_x', 'TK_LIT_z']";
-    assert names[0] == "TK_LIT_x";
-    assert names[1] == "TK_LIT_z";
+    assert names.len() == 2, "expected ['TokenKind::LIT_x', 'TokenKind::LIT_z']";
+    assert names[0] == "TokenKind::LIT_x";
+    assert names[1] == "TokenKind::LIT_z";
 }
 
 test "collect_literal_tokens: literals inside Not(Group(...)) — multi-alt set" {
     // `~('x'|'y')` — Sets/ParserNotSet.txt. The walker must descend
     // through the Not into the inner Group.
     let g = parse_grammar("grammar T; a : ~('x' | 'y') 'z' ;");
-    let lits = collect_literal_tokens(&g.parser_rules);
+    let lits = collect_literal_tokens(&g);
     let names = const_names(&lits);
     assert names.len() == 3;
-    assert names[0] == "TK_LIT_x";
-    assert names[1] == "TK_LIT_y";
-    assert names[2] == "TK_LIT_z";
+    assert names[0] == "TokenKind::LIT_x";
+    assert names[1] == "TokenKind::LIT_y";
+    assert names[2] == "TokenKind::LIT_z";
 }
 
 test "collect_literal_tokens: literal inside Label(Not(Literal)) — labeled complement" {
     // `t=~'x' 'z'` — Sets/ParserNotTokenWithLabel.txt. Label wraps Not
     // wraps Literal; both transformers must transparently recurse.
     let g = parse_grammar("grammar T; a : t=~'x' 'z' ;");
-    let lits = collect_literal_tokens(&g.parser_rules);
+    let lits = collect_literal_tokens(&g);
     let names = const_names(&lits);
     assert names.len() == 2;
-    assert names[0] == "TK_LIT_x";
-    assert names[1] == "TK_LIT_z";
+    assert names[0] == "TokenKind::LIT_x";
+    assert names[1] == "TokenKind::LIT_z";
 }
 
 test "collect_literal_tokens: literal inside Wildcard is ignored" {
     // Wildcard `.` is its own atom and carries no literal. Including
     // it next to a literal verifies the walker doesn't get confused.
     let g = parse_grammar("grammar T; a : 'x' . ;");
-    let lits = collect_literal_tokens(&g.parser_rules);
+    let lits = collect_literal_tokens(&g);
     let names = const_names(&lits);
     assert names.len() == 1;
-    assert names[0] == "TK_LIT_x";
+    assert names[0] == "TokenKind::LIT_x";
 }
 
-fn token_globals_for<S: AsStrSlice>(input: S) -> String {
+fn token_consts_for<S: AsStrSlice>(input: S) -> String {
     let g = parse_grammar(input);
-    let lits = collect_literal_tokens(&g.parser_rules);
+    let lits = collect_literal_tokens(&g);
     let mut w = CodeWriter::new();
     gen_token_constants(&mut w, &lexer_token_table(&g.lexer_rules, &lits));
     return w.to_string();
@@ -3274,44 +3271,44 @@ test "gen_token_constants: more rules numbered after non-more rules (ANTLR4 orde
     // non-fragment rules WITHOUT a `more` / `type(...)` command first, in
     // declaration order, then numbers the remaining `more` / `type` rules.
     // A `more` rule declared first must therefore receive the highest type.
-    let out = token_globals_for("lexer grammar L; A: 'a' -> more; B: 'b'; C: 'c';");
-    assert out.contains("global TK_B: i32 = 0");
-    assert out.contains("global TK_C: i32 = 1");
-    assert out.contains("global TK_A: i32 = 2");
+    let out = token_consts_for("lexer grammar L; A: 'a' -> more; B: 'b'; C: 'c';");
+    assert out.contains("pub const B: TokenKind = 1;");
+    assert out.contains("pub const C: TokenKind = 2;");
+    assert out.contains("pub const A: TokenKind = 3;");
 }
 
-test "gen_token_constants: numeric type(N) override emits TK_<N> = N - 1" {
-    let out = token_globals_for("lexer grammar L; T_FFFF: 'FFFF' -> type(65535);");
-    assert out.contains("global TK_T_FFFF: i32 = 0");
-    assert out.contains("global TK_EOF: i32 = 1");
-    assert out.contains("global TK_ERROR: i32 = 2");
-    assert out.contains("global TK_65535: i32 = 65534");
+test "gen_token_constants: numeric type(N) override emits _<N> = N" {
+    let out = token_consts_for("lexer grammar L; T_FFFF: 'FFFF' -> type(65535);");
+    assert out.contains("pub const T_FFFF: TokenKind = 1;");
+    assert out.contains("pub const EOF: TokenKind = 2;");
+    assert out.contains("pub const ERROR: TokenKind = 3;");
+    assert out.contains("pub const _65535: TokenKind = 65535;");
 }
 
-test "gen_token_constants: duplicate type(N) overrides emit one global" {
-    let out = token_globals_for("lexer grammar L; A: 'a' -> type(99); B: 'b' -> type(99);");
-    assert count_occurrences(&out, "global TK_99:") == 1;
+test "gen_token_constants: duplicate type(N) overrides emit one constant" {
+    let out = token_consts_for("lexer grammar L; A: 'a' -> type(99); B: 'b' -> type(99);");
+    assert count_occurrences(&out, "pub const _99:") == 1;
 }
 
-test "gen_token_constants: type(0) is skipped" {
-    let out = token_globals_for("lexer grammar L; A: 'a' -> type(0);");
-    assert !out.contains("TK_0:");
+test "gen_token_constants: type(0) names the reserved kind" {
+    let out = token_consts_for("lexer grammar L; A: 'a' -> type(0);");
+    assert count_occurrences(&out, "pub const _0: TokenKind = 0;") == 1;
 }
 
-test "gen_token_constants: named type(X) override emits no extra global" {
-    let out = token_globals_for("lexer grammar L; A: 'a' -> type(B); B: 'b';");
-    // Expected globals: TK_A, TK_B, TK_EOF, TK_ERROR.
-    assert count_occurrences(&out, "global TK_") == 4;
+test "gen_token_constants: named type(X) override emits no extra constant" {
+    let out = token_consts_for("lexer grammar L; A: 'a' -> type(B); B: 'b';");
+    // Expected: _0, A, B, EOF, ERROR.
+    assert count_occurrences(&out, "pub const ") == 5;
 }
 
 test "gen_token_constants: user ERROR rule suppresses sentinel emit" {
-    let out = token_globals_for("grammar T; a : ID; ID: [a-z]+; ERROR: .;");
-    assert count_occurrences(&out, "global TK_ERROR:") == 1;
+    let out = token_consts_for("grammar T; a : ID; ID: [a-z]+; ERROR: .;");
+    assert count_occurrences(&out, "pub const ERROR:") == 1;
 }
 
-test "gen_token_constants: TK_EOF sentinel is always emitted" {
-    let out = token_globals_for("grammar T; a : ID; ID: [a-z]+;");
-    assert count_occurrences(&out, "global TK_EOF:") == 1;
+test "gen_token_constants: EOF sentinel is always emitted" {
+    let out = token_consts_for("grammar T; a : ID; ID: [a-z]+;");
+    assert count_occurrences(&out, "pub const EOF:") == 1;
 }
 
 fn ranges_contain(ranges: &List<[char, char]>, c: char) -> bool {
@@ -3709,7 +3706,7 @@ test "lexer dump reports a rule the shared literal matcher covers" {
 r : 'xy' X ;
 X : 'x' 'y' ;");
 
-    assert report.contains("shared literal matcher (TK_LIT_xy)");
+    assert report.contains("shared literal matcher (TokenKind::LIT_xy)");
 }
 
 test "lexer dump reports a rule the parser also writes inline keeping its matcher" {
@@ -3998,7 +3995,7 @@ fn highlight_run<S: AsStrSlice, S1: AsStrSlice>(input: S, query_src: S1) -> [Str
     let query = parse_highlight_query(&query_src).unwrap();
     let mut diagnostics = Diagnostics {};
     let mut w = CodeWriter::new();
-    let tokens = lexer_token_table(&g.lexer_rules, &collect_literal_tokens(&g.parser_rules));
+    let tokens = lexer_token_table(&g.lexer_rules, &collect_literal_tokens(&g));
     gen_highlight(&mut w, &lowered, &tokens, &query, &GenSettings {}, &mut diagnostics);
     return [
         w.to_string(),
@@ -4034,11 +4031,11 @@ A : 'a' -> more ;
 B : 'b' ;
 WS : ' ' -> skip ;
 ");
-    let a = out.find("// TK_A").expect(out);
-    let b = out.find("// TK_B").expect(out);
-    let ws = out.find("// TK_WS").expect(out);
-    assert b < a, "TK_B row must precede deferred TK_A row";
-    assert ws < a, "TK_WS row must precede deferred TK_A row";
+    let a = out.find("// TokenKind::A").expect(out);
+    let b = out.find("// TokenKind::B").expect(out);
+    let ws = out.find("// TokenKind::WS").expect(out);
+    assert b < a, "TokenKind::B row must precede deferred TokenKind::A row";
+    assert ws < a, "TokenKind::WS row must precede deferred TokenKind::A row";
 }
 
 test "highlight fn: lexer-only grammar is tokenize-only (no walk_ call)" {
@@ -4053,15 +4050,15 @@ WS : ' ' -> skip ;
 }
 
 test "highlight defaults: user ERROR rule suppresses the sentinel row" {
-    // `gen_token_constants` emits no `TK_ERROR` sentinel here, so a defaults row
+    // `gen_token_constants` emits no `TokenKind::ERROR` sentinel here, so a defaults row
     // for one would shift every later row by one.
     let out = highlight_output("grammar T;
 r : B ;
 B : 'b' ;
 ERROR : . ;
 ");
-    let n = count_occurrences(&out, "// TK_ERROR");
-    assert n == 1, "expected exactly one TK_ERROR row (the user rule)";
+    let n = count_occurrences(&out, "// TokenKind::ERROR");
+    assert n == 1, "expected exactly one TokenKind::ERROR row (the user rule)";
 }
 
 test "query maps a token to its default capture" {
@@ -4069,7 +4066,7 @@ test "query maps a token to its default capture" {
 r : B ;
 B : 'b' ;
 ", "(B) @keyword");
-    assert out.contains("0,  // TK_B @keyword");
+    assert out.contains("0,  // TokenKind::B @keyword");
 }
 
 test "query maps a literal token to its default capture" {
@@ -4105,7 +4102,9 @@ name : IDENTIFIER | 'test' | 'task' ;
 IDENTIFIER : [a-z]+ ;
 ", "(name) @variable");
     assert count_occurrences(&out, "RuleCapture {") == 1;
-    assert out.contains("rule_captures: [\n        RuleCapture { rule_id: RK_NAME as i32, capture_id: 0, order: 0 },");
+    assert out.contains(
+        "rule_captures: [\n        RuleCapture { rule_id: NodeKind::name as i32, capture_id: 0, order: 0 },",
+    );
     assert out.contains("overrides_by_kind: [],");
 }
 
@@ -4137,7 +4136,7 @@ r : B ;
 B : 'b' ;
 ", "(r (B) @string)\n(r) @keyword");
     assert !out.contains("string");
-    assert count_occurrences(&out, "RuleCapture { rule_id: RK_R as i32, capture_id: 0, order: 0 },  // @keyword") == 1;
+    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::r as i32, capture_id: 0, order: 0 },  // @keyword") == 1;
 }
 
 test "an override on a kind a rule capture covers takes the capture's order" {
@@ -4146,8 +4145,11 @@ r : name ;
 name : IDENTIFIER ;
 IDENTIFIER : [a-z]+ ;
 ", "(name) @variable\n(name (IDENTIFIER) @type)");
-    assert count_occurrences(&out, "RuleCapture { rule_id: RK_NAME as i32, capture_id: 0, order: 0 },  // @type") == 1;
-    assert count_occurrences(&out, "RuleCapture { rule_id: RK_NAME as i32, capture_id: 1, order: 0 },  // @variable") == 1;
+    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::name as i32, capture_id: 0, order: 0 },  // @type") == 1;
+    assert count_occurrences(
+        &out,
+        "RuleCapture { rule_id: NodeKind::name as i32, capture_id: 1, order: 0 },  // @variable",
+    ) == 1;
 }
 
 test "rule capture follows a rule that delegates to a naming rule" {
@@ -4159,7 +4161,7 @@ field : name ;
 name : IDENTIFIER | 'test' | 'task' ;
 IDENTIFIER : [a-z]+ ;
 ", "(field) @property");
-    assert count_occurrences(&out, "RuleCapture { rule_id: RK_FIELD as i32") == 1;
+    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::field as i32") == 1;
 }
 
 test "rule capture follows a delegation chain as long as the grammar makes it" {
@@ -4173,7 +4175,7 @@ e : name ;
 name : IDENTIFIER | 'test' ;
 IDENTIFIER : [a-z]+ ;
 ", "(a) @property");
-    assert count_occurrences(&out, "RuleCapture { rule_id: RK_A as i32") == 1;
+    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::a as i32") == 1;
 }
 
 test "rule capture on a delegation cycle warns instead of recurring forever" {
@@ -4199,7 +4201,7 @@ r : B ;
 B : 'b' ;
 ", "(r (B) @string)");
     assert out.contains(
-        "[  // TK_B\n            RuleCapture { rule_id: RK_R as i32, capture_id: 0, order: 0 },  // @string\n        ],",
+        "[  // TokenKind::B\n            RuleCapture { rule_id: NodeKind::r as i32, capture_id: 0, order: 0 },  // @string\n        ],",
     );
     assert out.contains("rule_captures: [],");
 }
@@ -4211,7 +4213,7 @@ B : 'b' ;
 LP : '(' ;
 RP : ')' ;
 ", "(LP) @punctuation.bracket");
-    assert out.contains("0,  // TK_LP @punctuation.bracket");
+    assert out.contains("0,  // TokenKind::LP @punctuation.bracket");
 }
 
 test "default on an action-bearing named token the parser also writes inline" {
@@ -4222,8 +4224,8 @@ B : 'b' ;
 LP : '(' { lx.count += 1 } ;
 RP : ')' ;
 ", "(LP) @punctuation.bracket");
-    assert out.contains("0,  // TK_LP @punctuation.bracket");
-    assert !out.contains("TK_LIT_LP");
+    assert out.contains("0,  // TokenKind::LP @punctuation.bracket");
+    assert !out.contains("TokenKind::LIT_LP");
 }
 
 test "later override for the same rule and token wins (last-wins)" {
@@ -4280,7 +4282,7 @@ name : IDENTIFIER ;
 IDENTIFIER : [a-z]+ ;
 ", "(name) @variable\n(name) @type");
     assert count_occurrences(&out, "RuleCapture {") == 1;
-    assert out.contains("RuleCapture { rule_id: RK_NAME as i32, capture_id: 0, order: 0 },  // @type");
+    assert out.contains("RuleCapture { rule_id: NodeKind::name as i32, capture_id: 0, order: 0 },  // @type");
 }
 
 test "an override on a later token kind leaves an empty row for each kind before it" {
@@ -4289,7 +4291,9 @@ r : A B ;
 A : 'a' ;
 B : 'b' ;
 ", "(r (B) @string)");
-    assert out.contains("overrides_by_kind: [\n        [],  // TK_A\n        [  // TK_B\n");
+    assert out.contains(
+        "overrides_by_kind: [\n        [],  // TokenKind::_0\n        [],  // TokenKind::A\n        [  // TokenKind::B\n",
+    );
 }
 
 test "an unknown literal in a query warns, naming it as a literal" {
@@ -4330,32 +4334,17 @@ use {
     atn_unasked,
 } from "../src/runtime/atn_predict.wado";
 use { atn_lr_loop_decision, atn_with_lr_tables } from "../src/runtime/atn_lr.wado";
-use { Span } from "../src/runtime/lex.wado";
-use { Token } from "../src/g4/token.wado";
+use { TokenKind } from "../src/runtime/lex.wado";
 use { assign_action_ids } from "../src/ir.wado";
-
-fn mk(kind: i32) -> Token {
-    return Token::new(kind, "", Span::new(0, 0));
-}
 
 fn decode(atn: &Atn) -> AtnSim {
     return atn_with_lr_tables(atn_decode(&atn_blob_bytes(atn)));
 }
 
 /// Prediction with no caller context: the SLL question.
-fn adaptive_predict(sim: &AtnSim, decision: i32, tokens: &Array<i32>, start_pos: i32, eof: i32) -> i32 {
+fn adaptive_predict(sim: &AtnSim, decision: i32, tokens: &Array<TokenKind>, start_pos: i32, eof: TokenKind) -> i32 {
     let empty: List<i32> = [];
     return atn_predict_with_stack(sim, decision, &empty, tokens, start_pos, eof);
-}
-
-/// The flat kinds array the ATN sim reads (the only token data prediction
-/// uses), matching the generated parser's `&Array<i32>` scan currency.
-fn to_kinds(toks: &List<Token>) -> Array<i32> {
-    let mut kinds: List<i32> = [];
-    for let t of toks {
-        kinds.push(t.kind);
-    }
-    return kinds.to_array();
 }
 
 /// Decision number of parser rule `rule`'s top-level alternation block.
@@ -4410,7 +4399,34 @@ ID : 'a'..'z'+ ;
 WS : ' ' -> skip ;
 ";
 
-fn kinds_then(head: List<i32>, tail: i32, count: i32) -> Array<i32> {
+/// The kind the generated lexer gives the token named `name`.
+fn kind_of<S: AsStrSlice>(tk: &TokenKinds, name: S) -> TokenKind {
+    return tk.id_of(name) as TokenKind;
+}
+
+/// The kinds of the tokens `TOKEN_NAMES` shows as `names`: a rule by its name,
+/// a literal as `'x'`, and `Eof`.
+fn kinds_named(g: &Grammar, names: List<String>) -> Array<TokenKind> {
+    let tk = TokenKinds::build(g);
+    let mut kinds: List<TokenKind> = [];
+    for let name of &names {
+        kinds.push(named_kind(&tk, name));
+    }
+    return kinds.to_array();
+}
+
+/// The kind `TOKEN_NAMES` shows as `name`, as `kinds_named` reads it.
+fn named_kind<S: AsStrSlice>(tk: &TokenKinds, name: S) -> TokenKind {
+    for let mut i = 0; i < tk.table.kinds.len(); i += 1 {
+        let kind = &tk.table.kinds[i];
+        if kind.name == name.as_str_slice() || kind.display == name.as_str_slice() {
+            return i as TokenKind;
+        }
+    }
+    panic(`no token kind shows as ${name.to_string()}`);
+}
+
+fn kinds_then(head: List<TokenKind>, tail: TokenKind, count: i32) -> Array<TokenKind> {
     let mut kinds = head;
     for let _ of 0..<count {
         kinds.push(tail);
@@ -4422,14 +4438,21 @@ fn kinds_then(head: List<i32>, tail: i32, count: i32) -> Array<i32> {
 // invocation dies at `X`, and nothing after it can matter.
 
 test "predict stops a summary at the token its invocation cannot take" {
-    let atn = build_atn(&parse(
+    let g = parse(
         "grammar T;\ns : r X | r Y ;\nr : A r B | Z ;\nA : 'a' ;\nB : 'b' ;\nZ : 'z' ;\nX : 'x' ;\nY : 'y' ;\n",
-    ).unwrap());
+    ).unwrap();
+    let atn = build_atn(&g);
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 0);
-    let eof = 5;
-    let short = adaptive_predict(&sim, d, &kinds_then([0, 2, 3], 3, 0), 0, eof);
-    assert adaptive_predict(&sim, d, &kinds_then([0, 2, 3], 3, 100000), 0, eof) == short;
+    let tk = TokenKinds::build(&g);
+    let [a, z, x, eof] = [
+        named_kind(&tk, "A"),
+        named_kind(&tk, "Z"),
+        named_kind(&tk, "X"),
+        named_kind(&tk, "Eof"),
+    ];
+    let short = adaptive_predict(&sim, d, &kinds_then([a, z, x], x, 0), 0, eof);
+    assert adaptive_predict(&sim, d, &kinds_then([a, z, x], x, 100000), 0, eof) == short;
 }
 
 test "predict resolves a two-token shared-prefix decision" {
@@ -4438,34 +4461,27 @@ test "predict resolves a two-token shared-prefix decision" {
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 0);
     assert d >= 0, "rule `a` must have an alternation decision";
-    // kinds: ID=0, WS=1, EOF=2, ERROR=3, '('=4, ')'=5, '['=6, ']'=7.
-    let eof = 2;
-    let paren: List<Token> = [
-        mk(0),
-        mk(4),
-        mk(5),
-    ];
-    let brack: List<Token> = [
-        mk(0),
-        mk(6),
-        mk(7),
-    ];
-    assert adaptive_predict(&sim, d, &to_kinds(&paren), 0, eof) == 0, "ID '(' ')' should pick alt 0";
-    assert adaptive_predict(&sim, d, &to_kinds(&brack), 0, eof) == 1, "ID '[' ']' should pick alt 1";
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
+    let paren = kinds_named(&g, ["ID", "'('", "')'"]);
+    let brack = kinds_named(&g, ["ID", "'['", "']'"]);
+    assert adaptive_predict(&sim, d, &paren, 0, eof) == 0, "ID '(' ')' should pick alt 0";
+    assert adaptive_predict(&sim, d, &brack, 0, eof) == 1, "ID '[' ']' should pick alt 1";
 }
 
 // A numeric `type(N)` lexes a kind past the grammar's, which `.` and `~X` match
 // (see "Bugs in ANTLR4 itself").
 
 test "a wildcard predicts a kind past the grammar's" {
-    let atn = build_atn(&parse("grammar T;\na : A X | . X | ~A X ;\nA : 'a' ;\nX : 'x' ;\n").unwrap());
+    let g = parse("grammar T;\na : A X | . X | ~A X ;\nA : 'a' ;\nX : 'x' ;\n").unwrap();
+    let atn = build_atn(&g);
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 0);
-    let x = 1;
-    let eof = 2;
-    let foreign = atn.num_tokens + 5;
-    assert adaptive_predict(&sim, d, &([x, x] as List<i32>).to_array(), 0, eof) == 1;
-    assert adaptive_predict(&sim, d, &([foreign, x] as List<i32>).to_array(), 0, eof) == 1;
+    let tk = TokenKinds::build(&g);
+    let x = named_kind(&tk, "X");
+    let eof = named_kind(&tk, "Eof");
+    let foreign = (atn.num_tokens + 5) as TokenKind;
+    assert adaptive_predict(&sim, d, &([x, x] as List<TokenKind>).to_array(), 0, eof) == 1;
+    assert adaptive_predict(&sim, d, &([foreign, x] as List<TokenKind>).to_array(), 0, eof) == 1;
 }
 
 global K2_BRACE_G4: String = "
@@ -4483,13 +4499,11 @@ test "the shared DFA refuses a second ATN of the same size" {
     let first = build_atn(&parse(K2_G4).unwrap());
     let second = build_atn(&parse(K2_BRACE_G4).unwrap());
     assert first.states.len() == second.states.len();
-    let kinds = to_kinds(&[
-        mk(0),
-        mk(4),
-        mk(5),
-    ]);
-    atn_predict_once(&decode(&first), rule_block_decision(&first, 0), &mut AtnPredictor::new(), &kinds, 0, 2);
-    atn_predict_once(&decode(&second), rule_block_decision(&second, 0), &mut AtnPredictor::new(), &kinds, 0, 2);
+    let g = parse(K2_G4).unwrap();
+    let kinds = kinds_named(&g, ["ID", "'('", "')'"]);
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
+    atn_predict_once(&decode(&first), rule_block_decision(&first, 0), &mut AtnPredictor::new(), &kinds, 0, eof);
+    atn_predict_once(&decode(&second), rule_block_decision(&second, 0), &mut AtnPredictor::new(), &kinds, 0, eof);
 }
 
 global K2_PRED_G4: String = "
@@ -4517,14 +4531,9 @@ test "predict drops an alternative whose predicate fails from the viable ones" {
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 0);
     assert d >= 0, "rule `a` must have an alternation decision";
-    let eof = 2;
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let empty: List<i32> = [];
-    let paren: List<Token> = [
-        mk(0),
-        mk(4),
-        mk(5),
-    ];  // ID '(' ')' — only alt 0 is viable
-    let kinds = to_kinds(&paren);
+    let kinds = kinds_named(&g, ["ID", "'('", "')'"]);  // only alt 0 is viable
     let bracket = left_edge_pred_id(&g, 0, 1);
     let pick = |false_preds: List<i32>| atn_predict_with_stack(
         &sim,
@@ -4562,17 +4571,17 @@ test "a failed alternative covering the others does not settle the decision" {
     assign_action_ids(&mut g);
     let atn = build_atn(&g);
     let tk = TokenKinds::build(&g);
-    let eof = tk.id_of("TK_EOF");
+    let eof = kind_of(&tk, "TokenKind::EOF");
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 1);
     let stack: List<i32> = [-1, atn.call_site_returns[0]];
-    let x_only = ([tk.id_of("TK_X"), eof] as List<i32>).to_array();
+    let x_only = ([kind_of(&tk, "TokenKind::X"), eof] as List<TokenKind>).to_array();
     let x_y = ([
-        tk.id_of("TK_X"),
-        tk.id_of("TK_Y"),
+        kind_of(&tk, "TokenKind::X"),
+        kind_of(&tk, "TokenKind::Y"),
         eof,
-    ] as List<i32>).to_array();
-    let pick = |kinds: &Array<i32>, false_preds: List<i32>| atn_predict_with_stack(
+    ] as List<TokenKind>).to_array();
+    let pick = |kinds: &Array<TokenKind>, false_preds: List<i32>| atn_predict_with_stack(
         &sim,
         d,
         &stack,
@@ -4605,7 +4614,7 @@ test "a failed predicate in a called rule closes only its own path" {
     assign_action_ids(&mut g);
     let atn = build_atn(&g);
     let tk = TokenKinds::build(&g);
-    let eof = tk.id_of("TK_EOF");
+    let eof = kind_of(&tk, "TokenKind::EOF");
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 0);
     let empty: List<i32> = [];
@@ -4615,10 +4624,10 @@ test "a failed predicate in a called rule closes only its own path" {
         d,
         &empty,
         &([
-            tk.id_of(first),
-            tk.id_of("TK_X"),
+            kind_of(&tk, first),
+            kind_of(&tk, "TokenKind::X"),
             eof,
-        ] as List<i32>).to_array(),
+        ] as List<TokenKind>).to_array(),
         0,
         eof,
         0,
@@ -4626,9 +4635,9 @@ test "a failed predicate in a called rule closes only its own path" {
         &[],
         |_| false,
     );
-    assert pick("TK_A", &[]) == 0;
-    assert pick("TK_A", &q) == 1;
-    assert pick("TK_B", &q) == 0;
+    assert pick("TokenKind::A", &[]) == 0;
+    assert pick("TokenKind::A", &q) == 1;
+    assert pick("TokenKind::B", &q) == 0;
 }
 
 global OWN_PRED_G4: String = "grammar O;
@@ -4646,11 +4655,11 @@ test "a failed own-invocation predicate closes no other invocation's path" {
     assign_action_ids(&mut g);
     let atn = build_atn(&g);
     let tk = TokenKinds::build(&g);
-    let eof = tk.id_of("TK_EOF");
+    let eof = kind_of(&tk, "TokenKind::EOF");
     let sim = decode(&atn);
     let p = [left_edge_pred_id(&g, 1, 0)] as List<i32>;
     let stack: List<i32> = [-1, atn.call_site_returns[0]];
-    let a = ([tk.id_of("TK_A"), eof] as List<i32>).to_array();
+    let a = ([kind_of(&tk, "TokenKind::A"), eof] as List<TokenKind>).to_array();
     let picked = atn_predict_with_stack(&sim, rule_block_decision(&atn, 1), &stack, &a, 0, eof, 0, &p, &p, |_| false);
     assert picked == 1;
 }
@@ -4659,16 +4668,12 @@ test "non-greedy ?? picks the exit alt on the dangling-else conflict" {
     let g = parse(NON_GREEDY_G4).unwrap();
     let atn = build_atn(&g);
     let tk = TokenKinds::build(&g);
-    let eof = tk.id_of("TK_EOF");
+    let eof = kind_of(&tk, "TokenKind::EOF");
     let sim = decode(&atn);
     let d = optional_decision(&atn);
     assert d >= 0, "the `??` must produce an optional decision";
-    // 'else'=7, 'x'=4 — both alts stay viable to EOF (true ambiguity).
-    let toks: List<Token> = [
-        mk(7),
-        mk(4),
-    ];
-    let chosen = adaptive_predict(&sim, d, &to_kinds(&toks), 0, eof);
+    // Both alts stay viable to EOF (true ambiguity).
+    let chosen = adaptive_predict(&sim, d, &kinds_named(&g, ["'else'", "'x'"]), 0, eof);
     // The chosen alt's edge must lead to BlockEnd: non-greedy prefers EXIT.
     assert alt_target_kind(&atn, d, chosen) == ATN_BLOCK_END, "non-greedy must choose the exit alt";
 }
@@ -4677,15 +4682,11 @@ test "greedy ? picks the enter alt on the same conflict" {
     let g = parse(GREEDY_G4).unwrap();
     let atn = build_atn(&g);
     let tk = TokenKinds::build(&g);
-    let eof = tk.id_of("TK_EOF");
+    let eof = kind_of(&tk, "TokenKind::EOF");
     let sim = decode(&atn);
     let d = optional_decision(&atn);
     assert d >= 0, "the `?` must produce an optional decision";
-    let toks: List<Token> = [
-        mk(7),
-        mk(4),
-    ];
-    let chosen = adaptive_predict(&sim, d, &to_kinds(&toks), 0, eof);
+    let chosen = adaptive_predict(&sim, d, &kinds_named(&g, ["'else'", "'x'"]), 0, eof);
     // Greedy prefers ENTER: the chosen alt's edge must NOT go to BlockEnd.
     assert alt_target_kind(&atn, d, chosen) != ATN_BLOCK_END, "greedy must choose the enter alt";
 }
@@ -4705,18 +4706,14 @@ test "full-context: inner ifStatement ?? skips the else (binds to outer)" {
     let mut g = parse(NON_GREEDY_G4).unwrap();
     assign_atn_call_sites(&mut g);
     let atn = build_atn(&g);
-    let eof = TokenKinds::build(&g).id_of("TK_EOF");
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = optional_decision(&atn);
     let csr = &atn.call_site_returns;
     // Inner ifStatement reached via
     // start >(cs0) statement >(cs1) ifStatement >(cs2) statement >(cs1) ifStatement.
     let stack: List<i32> = [-1, csr[0], csr[1], csr[2], csr[1]];
-    let toks: List<Token> = [
-        mk(7),
-        mk(4),
-    ];
-    let chosen = atn_predict_with_stack(&sim, d, &stack, &to_kinds(&toks), 0, eof);
+    let chosen = atn_predict_with_stack(&sim, d, &stack, &kinds_named(&g, ["'else'", "'x'"]), 0, eof);
     assert alt_target_kind(&atn, d, chosen) == ATN_BLOCK_END, "inner ?? must EXIT (let the outer take the else)";
 }
 
@@ -4724,17 +4721,13 @@ test "full-context: outer ifStatement ?? consumes the else" {
     let mut g = parse(NON_GREEDY_G4).unwrap();
     assign_atn_call_sites(&mut g);
     let atn = build_atn(&g);
-    let eof = TokenKinds::build(&g).id_of("TK_EOF");
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = optional_decision(&atn);
     let csr = &atn.call_site_returns;
     // Outermost ifStatement: start >(cs0) statement >(cs1) ifStatement.
     let stack: List<i32> = [-1, csr[0], csr[1]];
-    let toks: List<Token> = [
-        mk(7),
-        mk(4),
-    ];
-    let chosen = atn_predict_with_stack(&sim, d, &stack, &to_kinds(&toks), 0, eof);
+    let chosen = atn_predict_with_stack(&sim, d, &stack, &kinds_named(&g, ["'else'", "'x'"]), 0, eof);
     assert alt_target_kind(&atn, d, chosen) != ATN_BLOCK_END, "outer ?? must ENTER (consume the else)";
 }
 
@@ -4745,14 +4738,11 @@ test "a recorded verdict is keyed by the caller stack" {
     let mut g = parse(NON_GREEDY_G4).unwrap();
     assign_atn_call_sites(&mut g);
     let atn = build_atn(&g);
-    let eof = TokenKinds::build(&g).id_of("TK_EOF");
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = optional_decision(&atn);
     let csr = &atn.call_site_returns;
-    let kinds = to_kinds(&[
-        mk(7),
-        mk(4),
-    ]);
+    let kinds = kinds_named(&g, ["'else'", "'x'"]);
     let mut state = AtnPredictor::new();
     state.stack = [-1, csr[0], csr[1], csr[2], csr[1]];
     let inner = atn_predict_once(&sim, d, &mut state, &kinds, 0, eof);
@@ -4783,12 +4773,9 @@ test "caller stacks that differ below the frames read share their states" {
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 1);
     let csr = &atn.call_site_returns;
-    // `a` on `ID ( )` (ID=0, '('=4, ')'=5) settles inside `a`, reading no caller.
-    let kinds = to_kinds(&[
-        mk(0),
-        mk(4),
-        mk(5),
-    ]);
+    // `a` on `ID ( )` settles inside `a`, reading no caller.
+    let kinds = kinds_named(&g, ["ID", "'('", "')'"]);
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let nested = |parens: i32| {
         let mut stack: List<i32> = [-1];
         for let _i of 0..<parens {
@@ -4799,10 +4786,10 @@ test "caller stacks that differ below the frames read share their states" {
     };
     let mut state = AtnPredictor::new();
     state.stack = nested(3);
-    assert atn_predict_once(&sim, d, &mut state, &kinds, 0, 2) == 0;
+    assert atn_predict_once(&sim, d, &mut state, &kinds, 0, eof) == 0;
     let built = ATN_DFA.state_verdict.len();
     state.stack = nested(5);
-    assert atn_predict_once(&sim, d, &mut state, &kinds, 0, 2) == 0;
+    assert atn_predict_once(&sim, d, &mut state, &kinds, 0, eof) == 0;
     assert ATN_DFA.state_verdict.len() == built;
 }
 
@@ -4813,14 +4800,11 @@ test "a prediction that needs a hidden caller reads the whole stack and says so"
     let mut g = parse(NON_GREEDY_G4).unwrap();
     assign_atn_call_sites(&mut g);
     let atn = build_atn(&g);
-    let eof = TokenKinds::build(&g).id_of("TK_EOF");
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = optional_decision(&atn);
     let csr = &atn.call_site_returns;
-    let kinds = to_kinds(&[
-        mk(7),
-        mk(4),
-    ]);
+    let kinds = kinds_named(&g, ["'else'", "'x'"]);
     let mut state = AtnPredictor::new();
     state.stack = [-1, csr[0], csr[1], csr[2], csr[1]];
     let hidden = state.hide_callers();
@@ -4842,8 +4826,8 @@ test "a prediction settled inside the visible frames reads no hidden caller" {
     let mut state = AtnPredictor::new();
     state.stack = [-1, atn.call_site_returns[0]];
     let hidden = state.hide_callers();
-    let x = to_kinds(&[mk(4)]);
-    assert atn_predict_once(&sim, d, &mut state, &x, 0, tk.id_of("TK_EOF")) == 0;
+    let x = kinds_named(&g, ["'x'"]);
+    assert atn_predict_once(&sim, d, &mut state, &x, 0, kind_of(&tk, "TokenKind::EOF")) == 0;
     assert !state.reveal_callers(hidden);
 }
 
@@ -4866,17 +4850,17 @@ test "a cached prediction answers only its own caller stack" {
     assign_atn_call_sites(&mut g);
     let atn = build_atn(&g);
     let tk = TokenKinds::build(&g);
-    let eof = tk.id_of("TK_EOF");
+    let eof = kind_of(&tk, "TokenKind::EOF");
     let sim = decode(&atn);
     let d = rule_block_decision(&atn, 2);
     let csr = &atn.call_site_returns;
     let kinds = ([
-        tk.id_of("TK_A"),
-        tk.id_of("TK_B"),
-        tk.id_of("TK_C"),
-        tk.id_of("TK_D"),
+        kind_of(&tk, "TokenKind::A"),
+        kind_of(&tk, "TokenKind::B"),
+        kind_of(&tk, "TokenKind::C"),
+        kind_of(&tk, "TokenKind::D"),
         eof,
-    ] as List<i32>).to_array();
+    ] as List<TokenKind>).to_array();
     let mut state = AtnPredictor::new();
     for let round of 0..<2 {
         state.stack = [-1, csr[0], csr[1]];
@@ -4896,18 +4880,14 @@ test "a cached prediction answers only its own caller stack" {
 test "LR loop-entry prediction terminates (no naive left recursion)" {
     let g = parse(LR_G4).unwrap();
     let atn = build_atn(&g);
-    let eof = TokenKinds::build(&g).id_of("TK_EOF");
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = loop_entry_decision(&atn, 0);
     assert d >= 0, "expr must have an LR loop-entry decision";
-    // After the first atom, input continues with `'+' INT` (tk: INT=0,
-    // WS=1, EOF=2, ERROR=3, '*'=4, '+'=5). Three loop-entry edges exist
-    // (enter '*', enter '+', exit); the predictor must return one of them.
-    let toks: List<Token> = [
-        mk(5),
-        mk(0),
-    ];
-    let chosen = adaptive_predict(&sim, d, &to_kinds(&toks), 0, eof);
+    // After the first atom, input continues with `'+' INT`. Three loop-entry
+    // edges exist (enter '*', enter '+', exit); the predictor must return one
+    // of them.
+    let chosen = adaptive_predict(&sim, d, &kinds_named(&g, ["'+'", "INT"]), 0, eof);
     assert chosen >= 0 && chosen < 3, "LR loop-entry prediction out of range";
 }
 
@@ -4921,21 +4901,18 @@ test "LR loop-entry prediction terminates (no naive left recursion)" {
 test "precedence pruning gates LR loop-entry enter alts by min_prec" {
     let g = parse(LR_G4).unwrap();
     let atn = build_atn(&g);
-    let eof = TokenKinds::build(&g).id_of("TK_EOF");
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = loop_entry_decision(&atn, 0);
-    // Tokens after the first atom: `'+' INT` (INT=0, '*'=4, '+'=5).
-    let toks: List<Token> = [
-        mk(5),
-        mk(0),
-    ];
+    // Tokens after the first atom: `'+' INT`.
+    let toks = kinds_named(&g, ["'+'", "INT"]);
     let empty: List<i32> = [];
     // pr=0: the '+' alt (own_prec 1) is enabled and matches → enter it (1).
-    let lo = atn_predict_with_stack(&sim, d, &empty, &to_kinds(&toks), 0, eof, 0);
+    let lo = atn_predict_with_stack(&sim, d, &empty, &toks, 0, eof, 0);
     assert lo == 1, "min_prec 0 should enter the '+' alt (1)";
     // pr=2: the '+' alt is pruned (1 < 2) and '*' does not match '+', so only
     // the exit edge survives → exit alt (2).
-    let hi = atn_predict_with_stack(&sim, d, &empty, &to_kinds(&toks), 0, eof, 2);
+    let hi = atn_predict_with_stack(&sim, d, &empty, &toks, 0, eof, 2);
     assert hi == 2, "min_prec 2 should prune '+' and exit (2)";
 }
 
@@ -4964,20 +4941,17 @@ test "a decoded ATN restores each rule call's precedence" {
 test "LR loop decision: precedence gates enter/exit" {
     let g = parse(LR_G4).unwrap();
     let atn = build_atn(&g);
-    let eof = TokenKinds::build(&g).id_of("TK_EOF");
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
     let sim = decode(&atn);
     let d = loop_entry_decision(&atn, 0);
     let mut empty = AtnPredictor::new();
-    // After the first atom, `'+' INT` (INT=0, '*'=4, '+'=5). The exit edge is
-    // the last (index 2); enter '*'=0, enter '+'=1.
-    let toks: List<Token> = [
-        mk(5),
-        mk(0),
-    ];
+    // After the first atom, `'+' INT`. The exit edge is the last (index 2);
+    // enter '*'=0, enter '+'=1.
+    let toks = kinds_named(&g, ["'+'", "INT"]);
     // min_prec 0: enter the '+' alt (own_prec 1 >= 0, suffix starts with '+').
-    assert atn_lr_loop_decision(&sim, &mut empty, d, &to_kinds(&toks), 0, eof, 0) == 1, "min_prec 0 enters '+'";
+    assert atn_lr_loop_decision(&sim, &mut empty, d, &toks, 0, eof, 0) == 1, "min_prec 0 enters '+'";
     // min_prec 2: '+' (own_prec 1 < 2) pruned, '*' suffix !startswith '+', exit.
-    assert atn_lr_loop_decision(&sim, &mut empty, d, &to_kinds(&toks), 0, eof, 2) == 2, "min_prec 2 exits";
+    assert atn_lr_loop_decision(&sim, &mut empty, d, &toks, 0, eof, 2) == 2, "min_prec 2 exits";
 }
 
 // A `~SEMI` operator suffix must match any token EXCEPT `SEMI`. The FIRST
@@ -4999,21 +4973,14 @@ test "atn_lr_loop_decision: ~SEMI suffix excludes the SEMI token" {
     let sim = decode(&atn);
     let d = loop_entry_decision(&atn, 0);
     assert d >= 0, "rule `e` must have a loop-entry decision";
-    // kinds (lexer order): INT=0, SEMI=1, WS=2, EOF=3.
     let mut empty = AtnPredictor::new();
-    let eof = 3;
-    // suffix `~SEMI e` must NOT admit SEMI(1): no enter edge matches → exit (alt 1).
-    let on_semi: List<Token> = [
-        mk(1),
-        mk(0),
-    ];
-    assert atn_lr_loop_decision(&sim, &mut empty, d, &to_kinds(&on_semi), 0, eof) == 1, "~SEMI must not match SEMI";
-    // it admits INT(0): enter the suffix (alt 0).
-    let on_int: List<Token> = [
-        mk(0),
-        mk(0),
-    ];
-    assert atn_lr_loop_decision(&sim, &mut empty, d, &to_kinds(&on_int), 0, eof) == 0, "~SEMI matches INT";
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
+    // suffix `~SEMI e` must NOT admit SEMI: no enter edge matches → exit (alt 1).
+    let on_semi = kinds_named(&g, ["SEMI", "INT"]);
+    assert atn_lr_loop_decision(&sim, &mut empty, d, &on_semi, 0, eof) == 1, "~SEMI must not match SEMI";
+    // it admits INT: enter the suffix (alt 0).
+    let on_int = kinds_named(&g, ["INT", "INT"]);
+    assert atn_lr_loop_decision(&sim, &mut empty, d, &on_int, 0, eof) == 0, "~SEMI matches INT";
 }
 
 // A caller stack becomes context nodes rather than a depth in the config key,
@@ -5029,13 +4996,10 @@ test "a deep caller stack predicts normally" {
     for let mut i = 0; i < 1000; i += 1 {
         deep.push(-1);
     }
-    // `a : ID '(' ')' | ID '[' ']'` on `ID ( )` → alt 0. (ID=0, '('=4, ')'=5.)
-    let toks: List<Token> = [
-        mk(0),
-        mk(4),
-        mk(5),
-    ];
-    assert atn_predict_with_stack(&sim, d, &deep, &to_kinds(&toks), 0, 2) == 0, "deep stack must still predict alt 0";
+    // `a : ID '(' ')' | ID '[' ']'` on `ID ( )` → alt 0.
+    let toks = kinds_named(&g, ["ID", "'('", "')'"]);
+    let eof = kind_of(&TokenKinds::build(&g), "TokenKind::EOF");
+    assert atn_predict_with_stack(&sim, d, &deep, &toks, 0, eof) == 0, "deep stack must still predict alt 0";
 }
 
 // An LR rule whose atom alternative is nullable (`a : ID?`) can begin with a
@@ -5055,9 +5019,10 @@ test "atn_decode: a nullable atom LR rule carries the operator in its FIRST" {
     let g = parse(LR_NULLABLE_ATOM_G4).unwrap();
     let atn = build_atn(&g);
     let sim = decode(&atn);
-    // kinds (lexer order): ID=0, WS=1, EOF=2, ERROR=3, '+'=4. Rule 0 is `e`.
-    assert sim.rule_first[0].contains(&4), "e's FIRST must include '+' (a is nullable)";
-    assert sim.rule_first[0].contains(&0), "e's FIRST must include ID (via a)";
+    // Rule 0 is `e`.
+    let tk = TokenKinds::build(&g);
+    assert sim.rule_first[0].contains(&(named_kind(&tk, "'+'") as i32)), "e's FIRST must include '+' (a is nullable)";
+    assert sim.rule_first[0].contains(&(named_kind(&tk, "ID") as i32)), "e's FIRST must include ID (via a)";
 }
 
 // ===========================================================================
@@ -5137,7 +5102,7 @@ test "java predicate: negation with parens" {
 
 test "java predicate: input lookahead vs token constant" {
     let out = java_pred("_input.LA(1) != TParser.ELSE", "a : ID ;", false);
-    assert out == "p.la(1) != TK_ELSE";
+    assert out == "(p.la(1) as i32) != (TokenKind::ELSE as i32)";
 }
 
 test "java predicate: token text equals" {
@@ -5677,7 +5642,7 @@ A : 'a' { ${body} }? ;
 
     // The same call in a parser body is the API it belongs to.
     let ok = java_pred("_input.LA(1) == 0", "a : ID ;", false);
-    assert ok == "p.la(1) == 0";
+    assert ok == "(p.la(1) as i32) == 0";
 }
 
 test "a Java char literal is its code point, and its character in a string" {
@@ -5689,7 +5654,7 @@ test "a Java char literal is its code point, and its character in a string" {
         ["'\\101'", "65"],
         ["'é'", "233"],
     ] {
-        assert java_pred(`_input.LA(1) == ${lit}`, "a : ID ;", false) == `p.la(1) == ${code}`;
+        assert java_pred(`_input.LA(1) == ${lit}`, "a : ID ;", false) == `(p.la(1) as i32) == ${code}`;
     }
     for let body of ["System.out.println(\"a\" + 'b');", "System.out.println(\"a\" + ('b'));"] {
         assert java_action(body, "a : ID ;", false).contains("`ab\\n`"), body;
@@ -6167,8 +6132,21 @@ test "lookahead DFA branches apart only in a long edge's last token stay apart" 
 
 use { atn_groups, no_atn_groups } from "../src/gir/atn_groups.wado";
 
-// Kinds: ID 0, L 1, R 2, C 3, S 4, LT 5, GT 6. `LT` closes nothing in `e`, so
-// only `t`'s angle brackets nest.
+/// The kinds of the tokens `names` lists by name, space-separated.
+fn kind_ids(g: &Grammar, names: String) -> List<i32> {
+    let tk = TokenKinds::build(g);
+    let mut ids: List<i32> = [];
+    for let name of names.split(" ") {
+        ids.push(named_kind(&tk, name) as i32);
+    }
+    return ids;
+}
+
+fn kind_id(g: &Grammar, name: String) -> i32 {
+    return kind_ids(g, name)[0];
+}
+
+// `LT` closes nothing in `e`, so only `t`'s angle brackets nest.
 
 global PAIRED_G4: String = "
 grammar T;
@@ -6186,19 +6164,28 @@ GT : '>' ;
 ";
 
 test "groups: a pair every rule between takes matched nests" {
-    let atn = build_atn(&parse(PAIRED_G4).unwrap());
+    let g = parse(PAIRED_G4).unwrap();
+    let atn = build_atn(&g);
     let groups = atn_groups(&atn);
-    assert groups.closers[1] == 2;
-    assert groups.closers[5] == 6;
-    assert groups.closers[0] == -1 && groups.closers[3] == -1;
+    let [id, l, r, c, lt, gt] = [
+        kind_id(&g, "ID"),
+        kind_id(&g, "L"),
+        kind_id(&g, "R"),
+        kind_id(&g, "C"),
+        kind_id(&g, "LT"),
+        kind_id(&g, "GT"),
+    ];
+    assert groups.closers[l] == r;
+    assert groups.closers[lt] == gt;
+    assert groups.closers[id] == -1 && groups.closers[c] == -1;
     let mut parens = 0;
     let mut angles = 0;
     for let [state, exit] of groups.exits.entries() {
         let label = atn.states[*state].transitions[0].label;
-        if label == 1 {
+        if label == l {
             parens += 1;
         } else {
-            assert label == 5;
+            assert label == lt;
             angles += 1;
         }
         assert exit.states.len() == 1;
@@ -6263,41 +6250,44 @@ fn dfa_pick(dfa: &SllDfa, tokens: List<i32>, closers: &List<i32> = &[]) -> i32 {
     }
 }
 
-// Kinds: ID 0, L 1, R 2, C 3, X 4, Y 5, EOF 6. The arguments may run longer
-// than any fixed lookahead, so only stepping over them reaches `X` or `Y`.
+// The arguments may run longer than any fixed lookahead, so only stepping over
+// them reaches `X` or `Y`.
 
 test "a lookahead DFA steps over a group to the token after it" {
-    let atn = build_atn(
-        &parse(
-            "grammar T;\ns : ID args X | ID args Y ;\nargs : L (e (C e)*)? R ;\ne : ID | ID args | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nC : ',' ;\nX : 'x' ;\nY : 'y' ;\n",
-        ).unwrap(),
-    );
+    let g = parse(
+        "grammar T;\ns : ID args X | ID args Y ;\nargs : L (e (C e)*)? R ;\ne : ID | ID args | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nC : ',' ;\nX : 'x' ;\nY : 'y' ;\n",
+    ).unwrap();
+    let atn = build_atn(&g);
+    let eof = kind_id(&g, "Eof");
     let groups = atn_groups(&atn);
-    let dfa = SllExplorer::new(&atn, 6, false, &groups).explore(rule_block_decision(&atn, 0));
+    let dfa = SllExplorer::new(&atn, eof, false, &groups).explore(rule_block_decision(&atn, 0));
     let closers = groups.closers;
-    assert dfa_pick(&dfa, [0, 1, 2, 4], &closers) == 0;
-    let nested: List<i32> = [0, 1, 0, 1, 0, 2, 3, 1, 1, 0, 2, 2, 3, 0, 2, 5];
+    assert dfa_pick(&dfa, kind_ids(&g, "ID L R X"), &closers) == 0;
+    let nested = kind_ids(&g, "ID L ID L ID R C L L ID R R C ID R Y");
     assert dfa_pick(&dfa, nested, &closers) == 1;
-    let plain = SllExplorer::new(&atn, 6, false, &no_atn_groups(atn.num_tokens)).explore(rule_block_decision(&atn, 0));
+    let plain = SllExplorer::new(&atn, eof, false, &no_atn_groups(atn.num_tokens)).explore(rule_block_decision(&atn, 0));
     assert dfa_pick(&plain, nested) == -1, "read one token at a time, the arguments outrun the lookahead";
 }
 
-// Kinds: ID 0, DOT 1, X 2, Y 3, EOF 4. Only the token after the chain tells the
-// alternatives apart, however long the chain is.
+// Only the token after the chain tells the alternatives apart, however long the
+// chain is.
 
 test "a lookahead DFA loops where a chain repeats" {
-    let atn = build_atn(&parse(
+    let g = parse(
         "grammar T;\ns : ID (DOT ID)* X | ID (DOT ID)* Y ;\nID : [a-z]+ ;\nDOT : '.' ;\nX : 'x' ;\nY : 'y' ;\n",
-    ).unwrap());
-    let dfa = SllExplorer::new(&atn, 4, false, &no_atn_groups(atn.num_tokens)).explore(rule_block_decision(&atn, 0));
-    assert dfa_pick(&dfa, [0, 2]) == 0;
-    assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 3]) == 1;
-    assert dfa_pick(&dfa, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 2]) == 0;
+    ).unwrap();
+    let atn = build_atn(&g);
+    let dfa = SllExplorer::new(&atn, kind_id(&g, "Eof"), false, &no_atn_groups(atn.num_tokens)).explore(
+        rule_block_decision(&atn, 0),
+    );
+    assert dfa_pick(&dfa, kind_ids(&g, "ID X")) == 0;
+    assert dfa_pick(&dfa, kind_ids(&g, "ID DOT ID DOT ID DOT ID DOT ID Y")) == 1;
+    assert dfa_pick(&dfa, kind_ids(&g, "ID DOT ID DOT ID DOT ID DOT ID DOT ID DOT ID X")) == 0;
 }
 
-// Kinds: X 0, then T0, T1, … from 1. An alternative's index shares its key
-// with the marks a configuration carries, so a decision with more alternatives
-// than fit below them is the simulator's.
+// An alternative's index shares its key with the marks a configuration
+// carries, so a decision with more alternatives than fit below them is the
+// simulator's.
 
 test "a lookahead DFA asks for a decision whose alternatives outnumber the encoding" {
     let explore_alts = |count: i32| {
@@ -6309,40 +6299,42 @@ test "a lookahead DFA asks for a decision whose alternatives outnumber the encod
         for let i of 0..<count {
             g4.push_str(`T${i} : 't${i}' ;\n`);
         }
-        let atn = build_atn(&parse(g4).unwrap());
-        return SllExplorer::new(&atn, count + 1, false, &no_atn_groups(atn.num_tokens)).explore(
+        let g = parse(g4).unwrap();
+        let atn = build_atn(&g);
+        let dfa = SllExplorer::new(&atn, kind_id(&g, "Eof"), false, &no_atn_groups(atn.num_tokens)).explore(
             rule_block_decision(&atn, 0),
         );
+        return dfa_pick(&dfa, kind_ids(&g, `X T${count - 1}`));
     };
-    assert dfa_pick(&explore_alts(512), [0, 512]) == 511;
-    assert dfa_pick(&explore_alts(513), [0, 1]) == -1;
+    assert explore_alts(512) == 511;
+    assert explore_alts(513) == -1;
 }
 
-// Kinds: L 0, R 1, A 2, B 3, X 4, ID 5, EOF 6. Past the group `a` has completed
-// and `b` waits for `X`, but only the group's content tells whether `b` stands:
-// the jar takes `a` on `(ia)x` and leaves the `x`.
+// Past the group `a` has completed and `b` waits for `X`, but only the group's
+// content tells whether `b` stands: the jar takes `a` on `(ia)x` and leaves the
+// `x`.
 
 test "a lookahead DFA does not drop an alternative that completed past a group" {
-    let atn = build_atn(
-        &parse(
-            "grammar T;\ns : a | b X ;\na : L e A R ;\nb : L e B R ;\ne : ID | L e R ;\nL : '(' ;\nR : ')' ;\nA : 'a' ;\nB : 'b' ;\nX : 'x' ;\nID : 'i' ;\n",
-        ).unwrap(),
-    );
+    let g = parse(
+        "grammar T;\ns : a | b X ;\na : L e A R ;\nb : L e B R ;\ne : ID | L e R ;\nL : '(' ;\nR : ')' ;\nA : 'a' ;\nB : 'b' ;\nX : 'x' ;\nID : 'i' ;\n",
+    ).unwrap();
+    let atn = build_atn(&g);
     let groups = atn_groups(&atn);
-    let dfa = SllExplorer::new(&atn, 6, false, &groups).explore(rule_block_decision(&atn, 0));
-    assert dfa_pick(&dfa, [0, 5, 2, 1, 4], &groups.closers) != 1;
+    let dfa = SllExplorer::new(&atn, kind_id(&g, "Eof"), false, &groups).explore(rule_block_decision(&atn, 0));
+    assert dfa_pick(&dfa, kind_ids(&g, "L ID A R X"), &groups.closers) != 1;
 }
 
-// Kinds: ID 0, L 1, R 2, X 3, EOF 4. Past the group the two alternatives stand
-// at one place, but only what the group holds tells which one does: empty, the
-// first; an `e`, the second. The lower one does not cover the other there.
+// Past the group the two alternatives stand at one place, but only what the
+// group holds tells which one does: empty, the first; an `e`, the second. The
+// lower one does not cover the other there.
 
 test "a lookahead DFA does not settle on an alternative only the group's content tells apart" {
-    let atn = build_atn(&parse(
+    let g = parse(
         "grammar T;\ns : L R X | L e R X ;\ne : ID | L e R ;\nID : [a-w]+ ;\nL : '(' ;\nR : ')' ;\nX : 'x' ;\n",
-    ).unwrap());
+    ).unwrap();
+    let atn = build_atn(&g);
     let groups = atn_groups(&atn);
-    assert groups.closers[1] == 2;
-    let dfa = SllExplorer::new(&atn, 4, false, &groups).explore(rule_block_decision(&atn, 0));
-    assert dfa_pick(&dfa, [1, 0, 2, 3], &groups.closers) != 0;
+    assert groups.closers[kind_id(&g, "L")] == kind_id(&g, "R");
+    let dfa = SllExplorer::new(&atn, kind_id(&g, "Eof"), false, &groups).explore(rule_block_decision(&atn, 0));
+    assert dfa_pick(&dfa, kind_ids(&g, "L ID R X"), &groups.closers) != 0;
 }

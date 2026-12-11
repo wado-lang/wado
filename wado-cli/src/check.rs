@@ -58,6 +58,7 @@ impl Opt {
     const KNOBS: &[CompileKnobOpt] = &[
         CompileKnobOpt::LogLevel,
         CompileKnobOpt::NoCache,
+        CompileKnobOpt::MaxGeneratorRounds,
         CompileKnobOpt::NoLint,
         CompileKnobOpt::Lint,
         CompileKnobOpt::LintGenerated,
@@ -294,7 +295,7 @@ async fn check_package_unused(
         entries,
     };
     let host = attach_manifest_and_component_deps(
-        FilesystemCompilerHost::with_log_level(root.clone(), opts.knobs.log_level),
+        opts.knobs.host(root.clone()),
         Some(project),
         root,
         Acquisition::Build,
@@ -317,6 +318,7 @@ async fn check_package_unused(
                 root,
                 &member_host,
                 &mut Settled::default(),
+                index,
             )
             .await
             .map_err(|e| pipeline_exit(e, "check"))?;

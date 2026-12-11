@@ -27,6 +27,7 @@ mod kiln_build_dep;
 mod kiln_check;
 mod kiln_compile;
 mod kiln_embed_wit;
+mod kiln_generated_imports;
 mod kiln_multi_file;
 mod kiln_nested;
 mod kiln_options;

@@ -663,6 +663,35 @@ Measured with `wado compile --log-level debug -O0 <entry>`, summing the
 service runs the same spans: reify emits every clean body, dead or live, and
 the span covers rehydrating the snapshot's modules on both paths.
 
+#### TIR keeps every reference layer
+
+Reify emits every reference layer a body has as a node of its own. That covers
+each `&` and `&mut` the source writes, the auto-ref a `&self` receiver takes,
+the auto-deref of a field read or a receiver through a reference, and the
+reborrow `&*r`. A place is a root (a local, a capture, a global) and a list of
+projections: a field, a dereference, an element.
+
+Folding `*&e` to `e` keeps what a body evaluates to, but not what it owns. The
+two below compute the same value. The first reads through a borrow, and a
+borrow lends nothing to move out of. The second moves out of `h`.
+
+```wado
+let a = (&h).r;
+let b = h.r;
+```
+
+A judgment of what a body owns therefore needs every layer. That covers the
+ownership modes, the move check and drop elaboration. Folding the layers is an
+optimization of the evaluation, so it runs after the last such judgment.
+
+Each pass asks one place resolver about a place: its root, its projections,
+and whether it goes through a reference. A pass does not match the node shapes
+itself. A pass that matches shapes holds a partial answer, and a new layer
+breaks it where no test looks.
+
+This is the shape MIR gives Rust. rustc checks borrows on MIR with every borrow
+and dereference explicit, and folds `&*` only in the optimizations after that.
+
 ### Liveness
 
 `liveness` computes source-level reachability between `annotate_bodies` and
@@ -1129,6 +1158,116 @@ The steps, in order:
   `Stmt::ForOf` arms of the checks.
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
+
+### Reify erases reference layers
+
+Reify erases layers in four places, against "TIR keeps every reference layer":
+
+- `deref_to_layers` folds a receiver's `*&e` to `e`.
+- The `&*r` reborrow is folded to `r` where the two have the same type.
+- A field read through a reference has no `Deref` node of its own.
+- A `&` or `&mut` reify leaves out survives only as the `via_reference` mark,
+  which does not say which kind of borrow it was.
+
+Each question about a place walks the node shapes itself, reify's own included.
+A layer added to the tree changes what each walk answers, one walk at a time.
+Emitting the layers first and patching each walk to see past them adds a
+second answer beside every first one. So the walks become one first, while the
+tree is still the one they read today.
+
+The walks that take a place apart by its syntax:
+
+| Walk                                                       | Roots it accepts                | Steps it passes                                       | What it answers                         |
+| ---------------------------------------------------------- | ------------------------------- | ----------------------------------------------------- | --------------------------------------- |
+| `tir_ownership::is_place`                                  | local, capture, global          | field                                                 | whether a move can empty it             |
+| `affine_drop::is_place`                                    | local carrying an affine value  | field                                                 | whether a move can empty it             |
+| `affine_drop::reference_under_place`                       | a node of a reference type      | field, deref                                          | the reference a field chain starts from |
+| `func_inst::is_pure_place`                                 | local                           | field, ref, mut ref, deref                            | whether evaluating it is unobservable   |
+| `reify::scoped_temp`                                       | local                           | ref, mut ref, deref                                   | the local an argument names             |
+| `reify::place_base_mut`                                    | anything                        | field, index, deref                                   | the base to bind ahead of a call        |
+| `reify::is_place_hole`                                     | local, global                   | field, index                                          | whether a template hole reads in situ   |
+| `place::is_place`, `is_source_place`                       | local; global and accessor call | field, payload, index, cast, ref, mut ref, deref      | whether it is a place                   |
+| `place::source_place_subscripts_mut`                       | as `is_source_place`            | as `is_source_place`                                  | the subscripts along it                 |
+| `place::place_root`                                        | local                           | as `is_place`, stopping at a deref                    | the root local                          |
+| `place::field_chain`                                       | local                           | field, cast                                           | the fields from the root                |
+| `place::unwrap_ref`, `receiver_place`                      | anything                        | one ref or mut ref, `receiver_place` not over a deref | the borrowed place                      |
+| `place::PlaceKind::of`                                     | local, deref                    | none                                                  | storage, field or value                 |
+| `last_use::alias_root`, `whole_value_writes::target_local` | local                           | every step                                            | the root local                          |
+| `last_use::clean_root`                                     | local                           | field                                                 | the root of a field chain               |
+| `last_use::referenced_place`                               | a ref or mut ref                | field, payload, index, cast, deref                    | the borrow a chain bottoms out in       |
+| `observed::referenced_place`                               | a ref or mut ref                | none                                                  | the place a borrow takes                |
+| `last_use::rebinds_place`                                  | a deref of a cell               | none                                                  | whether a write rebinds its place       |
+| `retention::place_root`                                    | local                           | field, payload, index, cast, any unary                | the root local and its type             |
+| `mut_ref_writeback::place_root`                            | local, capture                  | field, index, deref                                   | the root slot                           |
+| `whole_value_writes::root_of`                              | local, capture                  | `&mut *r`                                             | the root slot                           |
+| `lean::place_path`                                         | local                           | field, cast, any unary                                | the root and the field names            |
+| `observed::field_steps`                                    | anything                        | every step                                            | the fields along it                     |
+| `observed::mark_inner_refs`                                | anything                        | every step                                            | the borrows along it                    |
+| `func_inst::expr_projects_local`                           | local, a struct literal         | every step but a payload                              | whether it projects a given local       |
+
+These walk the same steps while they do work at each one, so they keep their
+own walk and step through the one decomposition instead:
+`place::Resolver::names`, `points_to`'s and `flow`'s `place` and `eval_kind`,
+`flow::storage_of`, `last_use::walk_place_base` and `ref_read`,
+`analyze::source_root`, `confine::taint_of`, `ownership::projected` and
+`is_receiver_projection`, `retention::carried`, `whole_value_writes::carried`,
+and `pattern::place_is_writable`.
+
+Other walks still match a reference node themselves, outside the table: a
+`TirUnaryOp::Ref | TirUnaryOp::MutRef` or `TirUnaryOp::Deref` arm over a
+place, as in `lean::Translator::place`, `lean`'s `referenced_place` and
+`lent_place`, `contract_checks::bind_ahead`, and `place::names_storage`. The
+second step moves them onto the steps too.
+
+A walk that passed through any unary passed through a negation too, which no
+place takes. Those walks stop at a negation now.
+
+Where two walks asked one question, their steps differed by accident, and one
+query now answers both:
+
+- `root` is the object a place reaches, past every step.
+  `mut_ref_writeback::place_root` and its `disjoint` stopped at a cast and a
+  payload, so a `&mut` through a newtype cast missed a sibling argument
+  reaching the same storage
+  (`detached_variant_ref_through_cast_shared_with_sibling`,
+  `detached_variant_ref_through_nested_cast_shared_with_sibling`).
+- `field_root` is the slot a move out of a field chain empties a part of.
+
+One `Cast` node holds two operations. A cast along a newtype chain keeps the
+representation, and a projection taken through it reaches the operand's
+object. Any other cast makes a value. So the expression reify binds a place's
+base ahead from, `spelled_base_mut`, stops at every cast, where `root` reads
+past one (`match_mut_ref_of_numeric_cast`).
+
+`lean::place_path` alone reads past a `Move`; every other walk stops at one.
+Whether a `Move` is a step is settled with the layers, in the third step below.
+
+The walks differ in which roots and steps they accept, not in what a step is.
+Each difference is the question its caller asks, so each stays a query of its
+own over one decomposition. One function takes a place apart into its root and
+its steps, outermost first, and allocates nothing. Every walk above becomes a
+query over it and is deleted.
+
+Each step below lands on its own pull request.
+
+- [x] Take a place apart in one function, and move every walk in the table onto
+  it. One WIR golden changes: `for_of_through_mut_ref_walks_pointee` writes
+  the variant it walks in place, since its storage root now reads past the
+  payload.
+- [ ] Move the evaluating walks onto the same steps. The WIR goldens stay
+  unchanged.
+- [ ] Split `Cast` into a conversion, which makes a value, and a
+  reinterpretation along a newtype chain, which reify alone tells apart and
+  every place query reads as a step. Then a cast of a place is that place, as
+  the user decided: `(c as i32) = 4` and `&mut (c as i32)` write `c` and need
+  `let mut c`, a field moved out through one moves only that field, and
+  `spelled_base_mut` becomes `root`.
+- [ ] Emit every layer in reify, and delete `via_reference`. The decomposition
+  learns the layers once, as steps of their own.
+- [ ] Port the move check to TIR, as "The checks read sugar rather than TIR"
+  lists. It reads the layers.
+
+Finishing it: reify erases no layer, and one function takes a place apart.
 
 ### A default's reference is not traced into a later default
 

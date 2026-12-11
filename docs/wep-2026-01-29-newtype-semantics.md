@@ -297,6 +297,14 @@ Newtypes support the full feature set today:
 - Newtypes over the raw GC `Array<T>` inherit `Index` traits and associated functions (`ByteArray`)
 - `for-of` inherits `IntoIterator`, both by value (`Item = T`) and by reference (`Item = &T`)
 
+## Known Gaps
+
+- A cast along a newtype chain is not a place, though it changes no
+  representation. A field lent through one, `&mut (h as Holder).n`, writes
+  `h` even where `h` is not `let mut`, while `(h as Holder).n = 5` is refused
+  as a write into a temporary, and `&mut (c as i32)` lends a copy. The
+  elaborator rearchitecture WEP's roadmap makes such a cast a place.
+
 ## See Also
 
 - [Struct and Trait System](./wep-2026-01-13-struct-and-trait.md) - struct wrapper alternative

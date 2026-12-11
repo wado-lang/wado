@@ -27,14 +27,21 @@ step 4 is posted.
    not a source. A finding without a quote is reported as unverified.
 3. Verdict. Act on a finding where it gains something on a path a caller
    reaches, or where the code breaks a project rule, cited. Skip any other,
-   with the reason. Who introduced the defect does not enter into it. A finding
-   is weighed against the guarantee it tests, not the site it names. Where
-   keeping the guarantee costs more than it is worth, narrowing it is a design
-   decision for the user.
+   with the reason. A path no caller reaches gets no handling, however cheap:
+   code for a case that cannot happen is a smell the codebase keeps, and it
+   tells the next reader the case can happen. Who introduced the defect does not
+   enter into it. A finding is weighed against the guarantee it tests, not the
+   site it names. Where keeping the guarantee costs more than it is worth,
+   narrowing it is a design decision for the user.
 4. Classes. State each class as a rule the code must obey, then find every
    place the rule governs: the findings are a sample of it, not its extent. For
    each class, post the rule, the places, and the one change that closes it,
    made where the rule can be broken, so that no caller can break it again.
+
+   Before posting, ask of each change whether it is a smell, or spreads one the
+   code already has. Either makes it a defect, not an improvement. Redo the
+   analysis and ask again until no change is either, then post.
+
    This is the plan, not a request: then start.
 5. Fix. Change what admits each class, not the sites named. A fix is itself
    unreviewed: check what it breaks before committing it.

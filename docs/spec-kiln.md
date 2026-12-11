@@ -963,9 +963,11 @@ consumer declares under `[build-dependencies]` and whose inputs are local files
 or files of the same output. A module that clause generates is held to these
 same rules. A generated module may not import a URL or give an inline source.
 
-> Not yet implemented: a `with { generator }` clause in generated code generates
-> nothing. See
-> [WEP: The Dependency Graph Is Known Before Any Generator Runs](./wep-2026-12-09-dependency-graph-before-build.md).
+What generated code imports is built as hand-written code's is: a module only
+generated code reaches has its own clauses run. A build generates in rounds.
+Each round runs the clauses reached through what the earlier rounds wrote. After
+8 rounds the build fails, naming the clauses still unrun.
+`--max-generator-rounds` sets another bound.
 
 ## Dialects
 

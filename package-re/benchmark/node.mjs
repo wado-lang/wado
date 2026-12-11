@@ -15,33 +15,7 @@ const INPUT = readFileSync(join(__dirname, "input.txt"), "utf-8");
 // iteration of Node's inside the time budget. Re's cost grows with the length.
 const PATHOLOGICAL = "x".repeat(24);
 
-const TARGET_NS = 1_000_000_000; // ~1s budget per case
-
-function nowNs() {
-  return Math.round(performance.now() * 1e6);
-}
-
-function nextIters(n, elapsed, target) {
-  const e = elapsed > 0 ? elapsed : 1;
-  let est = Math.floor((n * target) / e);
-  const hi = n * 100;
-  if (est > hi) est = hi;
-  if (est > 1_000_000_000) est = 1_000_000_000;
-  if (est < 1) est = 1;
-  return est;
-}
-
-function report(label, size, n, elapsedNs) {
-  const secs = elapsedNs / 1e9;
-  const rate = secs > 0 ? (size * n) / secs : 0;
-  const perMs = elapsedNs / n / 1e6;
-  let rbuf;
-  if (rate >= 1e9) rbuf = `${(rate / 1e9).toFixed(2)} GB/s`;
-  else if (rate >= 1e6) rbuf = `${(rate / 1e6).toFixed(2)} MB/s`;
-  else if (rate >= 1e3) rbuf = `${(rate / 1e3).toFixed(2)} KB/s`;
-  else rbuf = `${rate.toFixed(2)} B/s`;
-  console.log(`  ${label}: ${rbuf}   (${perMs.toFixed(3)} ms/iter, ${n} iter)`);
-}
+import harness from "../../benchmark/harness.cjs";
 
 function countMatches(regex, text) {
   regex.lastIndex = 0;
@@ -66,23 +40,11 @@ function sumHours(regex, text, group) {
   return sum;
 }
 
-function bench(label, text, expected, run) {
-  const warm = run();
-  if (warm !== expected) {
-    throw new Error(`${label}: expected ${expected}, got ${warm}`);
+function bench(phase, text, expected, run) {
+  const got = harness.bench("re", phase, Buffer.byteLength(text), "B", run);
+  if (got !== expected) {
+    throw new Error(`${phase}: expected ${expected}, got ${got}`);
   }
-  let iters = 1;
-  let elapsed = 0;
-  for (;;) {
-    const start = nowNs();
-    for (let i = 0; i < iters; i++) run();
-    elapsed = nowNs() - start;
-    if (elapsed >= TARGET_NS) break;
-    const nx = nextIters(iters, elapsed, TARGET_NS);
-    if (nx <= iters) break;
-    iters = nx;
-  }
-  report(label, Buffer.byteLength(text), iters, elapsed);
 }
 
 const literal = /Sherlock Holmes/gu;

@@ -71,7 +71,7 @@ mise run format          # format Rust, Markdown, and Wado files
 ## Tooling
 
 - Make every edit with the editing tools or with a tool that edits by what the syntax or semantics resolve, such as `wado-dev-tools rust-rename` and `rust-move` (the skills of those names). Never rewrite by text (`sed`, `awk`, a script), however bulk the change: a text match both hits where it was not aimed and misses what it should reach, and finding both costs more than the rewrite saved.
-- Run a long job (`mise run test`, `test-wado`, `update-golden-fixtures`) in the background, one per invocation. Run one heavy job at a time; two starve each other.
+- Run a long job in the background, one per invocation. Run one heavy job at a time; two starve each other.
 - A test job's timeout is 120 minutes.
 - `test`, `test-wado`, `test-stdlib`, `test-gale-o2` and `test-fuel` refuse to start while another of the same is running (`test-e2e` counts as `test`, and `update-baselines` as `test-fuel`), naming the holder's pid — where `flock` exists; `tools/exclusive.sh` says so on stderr and runs unlocked where it does not. Abandoning a job does not stop it, so restarting after an edit means killing that pid first.
 - Redirect a job's output to a file and read the file, so what you did not anticipate is still there. Scratch files go in `scratchpad/`: it is git-ignored, so `git add -A` leaves them out, and per worktree, so concurrent sessions do not overwrite each other's. A fixed path under `/tmp` is shared by every session.
@@ -79,26 +79,22 @@ mise run format          # format Rust, Markdown, and Wado files
 - A wasm-tools CLI feature a task or skill needs is a `wado-dev-tools` subcommand, built on the wasm-tools crates the workspace pins. Nothing installs the CLI.
 - Never edit a generated file: change its generator or source and regenerate. A generated file carries `-diff` in `.gitattributes`, so `git diff`, `git show` and `git log -p` report it as changed without printing it, and the sources stay readable. Regenerate and commit those; do not read them. `--text` prints one where you do want it. `rg` reads them like any other file; `git grep` calls them binary.
 - `git diff <base> -- $(tools/changed-sources.sh)` narrows further, to the changed paths themselves: a stat line or a rename for a generated or vendored file is gone too.
-- To find a Rust or Wado declaration by its signature or by what it does, rather than by a name you already know, `package-firebrand` can search for it; [its README](./package-firebrand/README.md) says how. This finds the methods that look a key up and lend the value, `HashMap::get_ref_str` first:
-
-  ```sh
-  wado run package-firebrand/src/main.wado -- "(&self, key: _) -> Option<&V>" wado-compiler/lib
-  ```
+- To find a Rust or Wado declaration by its signature or by what it does, rather than by a name you already know, `package-firebrand` can search for it; [its README](./package-firebrand/README.md) says how.
 
 ## General Rules
 
 - Write all documentation and comments in clear, simple English.
   - Comments: write one only for what the code cannot say, and make it say why: why this way, a tradeoff, a constraint, a spec or bug reference. It cites no process document (an `AGENTS.md`, a `TODO.md`, a skill, a dead-ends log): those move, and the pointer dangles. Make the code say what it can: rename and decompose until the comment is redundant, then delete it.
   - Invariants: state them as assertions, not comments. An assert is checked; a comment goes stale.
-  - Contract messages: write one only for what the condition cannot say, such as a concept's name or a reason, and phrase it as what must hold (`"slots must be a power of two"`). A message that restates the condition is left out.
+  - Contract messages: write one only for what the condition cannot say, and phrase it as what must hold. A message that restates the condition is left out.
   - Markdown: the `markdown` skill holds the rules. Read it before writing or editing any `.md` file.
-  - Issue references: an issue or pull request in another repository is written fully qualified, `org/repo#num` (`antlr/antlr4#4911`). A bare `#num` means this repository.
+  - Issue references: an issue or pull request in another repository is written fully qualified, `org/repo#num`. A bare `#num` means this repository.
   - Timings: no wall-clock seconds in comments or docs. This machine is the fastest one, so write the ratio.
 - Commit and push each self-contained unit without asking, never onto `main`.
 - Read the whole diff before committing. A trimmed comment or doc keeps every clause that names a pass, a type, a literal, a condition, or the bug behind the code.
 - A defect found mid-task is fixed on the branch in hand, never on a side branch or worktree.
 - Delete the local branches `git branch --merged main` lists without asking, except `main` and a branch with no commits of its own yet. Never one `--no-merged` lists.
-- A compiler rule that blocks an edit is a suspect, not an obstacle to route around: widening a modifier until the build goes green once hid a public-API regression.
+- A compiler rule that blocks an edit is a suspect, not an obstacle to route around.
 - An input nobody would supply is bounded by one constant where it enters, not modelled through the code.
 - Perform red/green TDD.
 - A compiler bug is always P0 — no exceptions. The instant you suspect one, stop all other work, and as the top priority write a minimal reproducible e2e fixture and fix it.
@@ -107,24 +103,26 @@ mise run format          # format Rust, Markdown, and Wado files
 - Merge origin/main only through the `git-upstream-sync` skill, conflicts or not; a clean merge still ends with its sanity check.
 - A failure that shows only in CI is usually not the environment: a pull request's test jobs run on the branch merged with `main`, not on the branch head. Sync first with the `git-upstream-sync` skill and reproduce on the merged tree before suspecting anything else. `tidy` is the exception, checking out the head ref.
 - Test the language from an e2e fixture. The fixtures state nearly everything the language does, diagnostics included; `wado-compiler/AGENTS.md` says how to write one.
-- Write an integration test only for what no fixture can state — the CLI, the loader, `dump` output, a host API. Put it in `tests/integration/` and declare it in that directory's `main.rs`. Each test target statically links the compiler and wasmtime for another ~150 MB, so a file in `wado-cli/tests/` becomes one, and one in `wado-compiler/tests/` is not compiled at all: that package lists its targets.
-- A test of generated source checks what the text means by running it (`core:eval`), and matches the text only for what running cannot show, such as layout. A text match alone passes a wrong escape against an equally wrong expectation.
+- Write an integration test only for what no fixture can state. Put it in `tests/integration/` and declare it in that directory's `main.rs`. Each test target statically links the compiler and wasmtime for another ~150 MB, so a file in `wado-cli/tests/` becomes one, and one in `wado-compiler/tests/` is not compiled at all: that package lists its targets.
+- A test of generated source checks what the text means by running it (`core:eval`), and matches the text only for what running cannot show. A text match alone passes wrong output against an equally wrong expectation.
 - A regression fixture's shape is its point: when a harness cannot classify one, fix the harness, not the fixture.
 - Run what the change can reach, not more: a test-only addition does not need the full suite.
 - An unexplained failure indicts the measurement as often as the change: re-run the exact command by hand before believing it, and never revert a design over one. zsh does not word-split `$VAR`, so a flag list in one variable reaches a command as one argument.
 - A CI-only timeout in a test that reads `wasi:clocks`, once it passes on the merged tree, is the runner's slowness, not the branch.
 - Run `/code-review-response` to answer any review finding, whoever the reviewer is and however it reaches you. A finding arriving as a pull request event is one, and handling it straight from the event skips every step the skill ends with.
 - Another implementation's code is never a source: its license does not reach this repository, and code written after reading it is a derivative. A rule comes from the specification; an implementation may be run as a black-box oracle. A package's `AGENTS.md` lists what it may read.
-- Write a rule from the specification's text, read for the change, never from memory: memory carries an implementation's habits into the rule. Quote the sentence the rule follows, and transcribe a table as the specification prints it. A DEFLATE length table written from memory in zlib's base-plus-extra form lost the upper bound of code 284, and an implementation and the model meant to judge it accepted the same invalid stream.
-- Write a script or a tool in Wado and run it with `wado run`. An oracle, or a checker that only judges what a generator emitted (a Lean proof checker, say), may be in another language.
-- A tool that edits hand-written source (a formatter, a rename, a fix) writes nothing by default: it prints what it would change, and `--apply` writes it. Git could undo a write, but a preview first is what a user expects of any tool. A generator that rewrites what it generates is not such a tool.
-- Do not commit a binary: its diff is unreadable. Where a text form means the same, commit that instead (`.wat` for `.wasm`, `.onnxtext` for `.onnx`).
+- Write a rule from the specification's text, read for the change, never from memory: memory carries an implementation's habits into the rule. Quote the sentence the rule follows, and transcribe a table as the specification prints it.
+- Write a script or a tool in Wado and run it with `wado run`. An oracle, or a checker that only judges what a generator emitted, may be in another language.
+- A tool that edits hand-written source writes nothing by default: it prints what it would change, and `--apply` writes it. Git could undo a write, but a preview first is what a user expects of any tool. A generator that rewrites what it generates is not such a tool.
+- Do not commit a binary: its diff is unreadable. Where a text form means the same, commit that instead.
 
 ## Instruction Files
 
 The root `AGENTS.md` holds what applies everywhere. A directory's `AGENTS.md`
 holds only what to keep in mind on every change there. Neither states what is
-obvious, deducible from another rule, or common knowledge.
+obvious, deducible from another rule, or common knowledge. An instruction
+states the rule, not an example of it or the incident behind it: a reader takes
+an example for the rule's extent.
 
 History, design notes, procedures and open work go elsewhere, linked from
 `AGENTS.md` with a one-line summary: a package's where
@@ -141,8 +139,8 @@ modules while tuples follow TypeScript.
 
 @docs/cheatsheet.md is the quick reference. For the detailed specification read
 `docs/spec-*.md` (one file per area, indexed in `docs/README.md`), or the WEP
-that proposed a feature at `docs/wep-*.md`. `wado doc <module>` (`core:prelude`,
-say) states that module's signatures; read it rather than guess.
+that proposed a feature at `docs/wep-*.md`. `wado doc <module>` states that
+module's signatures; read it rather than guess.
 
 ## The CLI
 
@@ -157,9 +155,8 @@ Marl's sources from this checkout, so an edit to either needs no rebuild, and
 caches what it compiles from them in its `target/<profile>/`. `--features dist`
 (`-p wado-cli`) makes it self-contained: the sources embedded, the cache in the
 user cache. The release workflow builds with it, and so does any binary that
-outlives the checkout or must keep one version of the stdlib, such as a
-benchmark baseline or an arm of a stdlib A/B. A `wasm32` build embeds the
-stdlib whatever its features.
+outlives the checkout or must keep one version of the stdlib. A `wasm32` build
+embeds the stdlib whatever its features.
 
 The Wado formatter skips `wado-compiler/tests/**`, so an e2e fixture keeps its
 hand-authored layout. Naming a file bypasses the exclusion, so never
@@ -174,7 +171,7 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-host/` — the native host pieces `wado-cli`, `wado-dev-tools`, the runners and the compiler's tests share.
 - `wado-runtime/` — the static library `wado exe` links a program's precompiled component with: `wado-host` without its `toolchain` feature, behind a C `main`.
 - `wado-dev-tools/` — the Rust tools behind `mise` tasks and skills: generators of fixtures and bundled assets, corpus checks, wasm-tools features, and the rust-analyzer driven `rust-rename` and `rust-move`.
-- `wado-run-webgpu/` — the `wado run-webgpu` subcommand, a Cargo workspace of its own that no command at the repository root builds or lints. A change that reaches every crate, such as a toolchain upgrade, runs `cargo clippy --all-targets` in `wado-run-webgpu/` too.
+- `wado-run-webgpu/` — the `wado run-webgpu` subcommand, a Cargo workspace of its own that no command at the repository root builds or lints. A change that reaches every crate runs `cargo clippy --all-targets` in `wado-run-webgpu/` too.
 - `wado-run-pjrt/` — the `wado run-pjrt` subcommand: a wasmtime host serving the package `wado-lang:pjrt`, which it also holds, from a PJRT plugin, for Loam's XLA backend.
 - `wado-lsp/` — the language service engine, also compiled to Wasm for the browser.
 - `wado-playground/` — the browser playground: the compiler and `wado-lsp` in one `wasm32-unknown-unknown` module behind a small C ABI, and the page that drives it.
@@ -187,7 +184,6 @@ hand-authored layout. Naming a file bypasses the exclusion, so never
 - `wado-bundled-icu/` — the ICU4X component behind `core:icu`, bundled into the compiler as a Wasm component; also where `core:icu` is designed and its open work tracked.
 - `docs/` — the language spec (`docs/spec-*.md`), the compiler and formatter guides (`docs/compiler.md`, `docs/optimizer.md`, `docs/formatter.md`), stdlib docs, and the Wado Evolution Proposals (`docs/wep-*.md`).
 - `benchmark/`, `wasm-size/` — performance and code-size measurement.
-- `benchmark-wasm/` — what Wasm does well and badly: one algorithm in C, Rust and Wado, natively, on wasmtime and on Node.
 - `example/` — standalone Wado programs: CLI tools, HTTP servers and clients, SIMD and numeric demos.
 - `tools/` — the scripts `mise` tasks and CI run, the baselines they check against, and `tools/bin`, the wrappers on `PATH`.
 - `cloudflare-worker/` — serves a `wasi:http/service` component from a Cloudflare Worker, via jco.
@@ -219,6 +215,7 @@ needs it.
 
 - [`wado-lang/wado-lang.github.io`](https://github.com/wado-lang/wado-lang.github.io) — the official site, wado-lang.org. A small CMS written in Wado turns its Markdown into the site. It also hosts the playground and examples that run Wado in a browser.
 - [`wado-lang/setup-wado`](https://github.com/wado-lang/setup-wado) — a GitHub Action that installs the `wado` CLI.
+- [`wado-lang/benchmark-wasm`](https://github.com/wado-lang/benchmark-wasm) — what Wasm does well and badly: one algorithm in C, Rust and Wado, natively, on wasmtime and on Node, with the released `wado`.
 - [`wado-lang/windrow`](https://github.com/wado-lang/windrow) — finds similar code fragments. It is written in Wado on Gale and the parsers built with it: `package-gale-rust`, `package-gale-dart` and `package-wado`. The `distill` skill uses it.
 
 ## Wasm and WASI

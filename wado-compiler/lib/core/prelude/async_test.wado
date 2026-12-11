@@ -197,6 +197,41 @@ test "what a write copy delivered is the reader's, and never drops here" {
     assert COUNTED_DROPS == 10;
 }
 
+// Answers every read as the stream's end, recording how many elements it asked for.
+
+struct AskedReads {
+    asked: List<i32>,
+}
+
+impl Stream<u8> for AskedReads {
+    fn begin_read(&mut self, this: &Stream<u8>, max: i32, into: ReadInto) -> StartedRead<u8> {
+        self.asked.push(max);
+        resume StartedRead::settled(StreamChunk { items: [], result: CopyResult::Dropped });
+    }
+
+    ..forward
+}
+
+fn asked_reading_bytes(sized: bool) -> List<i32> with Stream {
+    let [rx, tx] = Stream::<u8>::new();
+    tx.drop();
+    let mut reads = AskedReads { asked: [] };
+    with &mut reads do {
+        if sized {
+            let _ = rx.read_to_end_bytes_sized(16);
+        } else {
+            let _ = rx.read_to_end_bytes();
+        }
+    };
+    rx.drop();
+    return reads.asked;
+}
+
+test "a byte stream is read to its end 64 KiB a copy" {
+    assert asked_reading_bytes(false) == [65536];
+    assert asked_reading_bytes(true) == [65536];
+}
+
 test "a copy a handler settled reports what the handler said" {
     let [rx, tx] = Stream::<u8>::new();
     tx.drop();

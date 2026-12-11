@@ -11,6 +11,7 @@ use crate::tir::{
     CaptureSource, TirBlock, TirCapture, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
     TirUnaryOp, capture_at,
 };
+use crate::tir_place::{Step, root_local, step};
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result};
 
 /// Per-function parameter positions replaced by a whole-value write.
@@ -125,20 +126,6 @@ enum Root {
     Capture(u32),
 }
 
-/// The local an assignment target is rooted at, past the projections leading to
-/// the slot it writes.
-fn target_local(target: &TirExpr) -> Option<u32> {
-    match &target.kind {
-        TirExprKind::Local { index, .. } => Some(*index),
-        TirExprKind::Unary { expr: inner, .. }
-        | TirExprKind::FieldAccess { expr: inner, .. }
-        | TirExprKind::VariantPayload { expr: inner, .. }
-        | TirExprKind::Index { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. } => target_local(inner),
-        _ => None,
-    }
-}
-
 struct WriteWalker<'a> {
     computed: &'a WholeValueWrites,
     carrying: &'a RefCarrying<'a>,
@@ -183,17 +170,13 @@ impl<'a> WriteWalker<'a> {
                     .unwrap_or(Root::Local(*index)),
             ),
             TirExprKind::Capture { index, .. } => Some(Root::Capture(*index)),
-            TirExprKind::Unary {
-                op: TirUnaryOp::MutRef,
-                expr: inner,
-            } => match &inner.kind {
-                TirExprKind::Unary {
-                    op: TirUnaryOp::Deref,
-                    expr: root,
-                } => self.root_of(root),
+            _ => match step(expr)? {
+                (Step::MutRef, inner) => match step(inner)? {
+                    (Step::Deref, root) => self.root_of(root),
+                    _ => None,
+                },
                 _ => None,
             },
-            _ => None,
         }
     }
 
@@ -377,7 +360,7 @@ impl TirRefVisitor for WriteWalker<'_> {
                     if let TirExprKind::Local { index, .. } = operand.kind {
                         self.grew |= self.found.insert(index);
                     }
-                } else if let Some(local) = target_local(target) {
+                } else if let Some(local) = root_local(target) {
                     self.hold(local, value);
                 }
             }

@@ -31,6 +31,7 @@ use crate::tir::{
     RetainInto, RetainSpec, ReturnConvention, TirBlock, TirExpr, TirExprKind, TirFunction,
     TirLocal, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
+use crate::tir_place::{local_index, root};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -1721,15 +1722,8 @@ impl StoresWalker<'_> {
     /// The local a place is rooted at, with its type, or `None` for a place
     /// this analysis cannot root (a call result, an rvalue).
     fn place_root(place: &TirExpr) -> Option<(u32, TypeId)> {
-        match &place.kind {
-            TirExprKind::Local { index, .. } => Some((*index, place.type_id)),
-            TirExprKind::Unary { expr: inner, .. }
-            | TirExprKind::FieldAccess { expr: inner, .. }
-            | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Index { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. } => Self::place_root(inner),
-            _ => None,
-        }
+        let root = root(place);
+        local_index(root).map(|index| (index, root.type_id))
     }
 
     /// `positions` leave for good, as values of `types` (`None`: as whatever

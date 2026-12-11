@@ -117,6 +117,7 @@ pub mod syntax;
 pub mod synthesis;
 pub mod tir;
 mod tir_ownership;
+mod tir_place;
 pub mod tir_visitor;
 pub mod token;
 pub mod trace;
@@ -2629,6 +2630,9 @@ fn build_after_load<H: CompilerHost>(
         refuse_instances(mono.outranked_disagreement(&flat), logger)?;
         mono.finish(&mut flat);
         synthesis::traits::synthesize_monomorphized_fn_inspect_stubs(&mut flat);
+        // Once every instance of `entry_index` names the entry type it was
+        // reached at, through a generic caller or not.
+        synthesis::worker_entries::synthesize_worker_entries(&mut flat);
     }
 
     // The last of monomorphization: each instance's literal patterns, judged
@@ -2656,8 +2660,8 @@ fn build_after_load<H: CompilerHost>(
     flat.erase_cells();
 
     // === Phase 9b: Reflect bridges of monomorphized structs ===
-    // The only synthesis that must follow monomorphize: a generic type's value
-    // bridges are keyed by its concrete member types. It must follow erasure
+    // A generic type's value bridges are keyed by its concrete member types,
+    // so they follow monomorphize. It must follow erasure
     // too, since lowering names the call from the erased mangle.
     synthesis::reflect_bridge::synthesize_monomorphized_reflect_bridges(&mut flat);
     synthesis::widen::expand_widenings(&mut flat);

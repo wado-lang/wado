@@ -93,7 +93,7 @@ test "stage_a_tokens: LexerExec/EOFSuffixInFirstRule_2" {
     let input = "a";
     let expected = "[@0,0:0='a',<1>,1:0]\n[@1,1:0='<EOF>',<-1>,1:1]\n";
     let tokens = t_EOFSuffixInFirstRule_1::tokenize(&input);
-    let actual = t_EOFSuffixInFirstRule_1::to_lexer_string(&tokens, t_EOFSuffixInFirstRule_1::TK_EOF);
+    let actual = t_EOFSuffixInFirstRule_1::to_lexer_string(&tokens, t_EOFSuffixInFirstRule_1::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -106,7 +106,7 @@ test "stage_a_tokens: LexerExec/EscapedCharacters" {
     let input = "x\n";
     let expected = "[@0,0:0='x',<2>,1:0]\n[@1,1:1='\\n',<1>,1:1]\n[@2,2:1='<EOF>',<-1>,2:0]\n";
     let tokens = t_EscapedCharacters::tokenize(&input);
-    let actual = t_EscapedCharacters::to_lexer_string(&tokens, t_EscapedCharacters::TK_EOF);
+    let actual = t_EscapedCharacters::to_lexer_string(&tokens, t_EscapedCharacters::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -119,7 +119,7 @@ test "stage_a_tokens: LexerExec/GreedyClosure" {
     let input = "//blah\n//blah\n";
     let expected = "[@0,0:13='//blah\\n//blah\\n',<1>,1:0]\n[@1,14:13='<EOF>',<-1>,3:0]\n";
     let tokens = t_GreedyClosure::tokenize(&input);
-    let actual = t_GreedyClosure::to_lexer_string(&tokens, t_GreedyClosure::TK_EOF);
+    let actual = t_GreedyClosure::to_lexer_string(&tokens, t_GreedyClosure::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -132,7 +132,7 @@ test "stage_a_tokens: LexerExec/GreedyConfigs" {
     let input = "ab";
     let expected = "ab\n[@0,0:1='ab',<1>,1:0]\n[@1,2:1='<EOF>',<-1>,1:2]\n";
     let tokens = t_GreedyConfigs::tokenize(&input);
-    let actual = t_GreedyConfigs::to_lexer_string(&tokens, t_GreedyConfigs::TK_EOF);
+    let actual = t_GreedyConfigs::to_lexer_string(&tokens, t_GreedyConfigs::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -145,7 +145,7 @@ test "stage_a_tokens: LexerExec/GreedyOptional" {
     let input = "//blah\n//blah\n";
     let expected = "[@0,0:13='//blah\\n//blah\\n',<1>,1:0]\n[@1,14:13='<EOF>',<-1>,3:0]\n";
     let tokens = t_GreedyOptional::tokenize(&input);
-    let actual = t_GreedyOptional::to_lexer_string(&tokens, t_GreedyOptional::TK_EOF);
+    let actual = t_GreedyOptional::to_lexer_string(&tokens, t_GreedyOptional::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -158,7 +158,7 @@ test "stage_a_tokens: LexerExec/GreedyPositiveClosure" {
     let input = "//blah\n//blah\n";
     let expected = "[@0,0:13='//blah\\n//blah\\n',<1>,1:0]\n[@1,14:13='<EOF>',<-1>,3:0]\n";
     let tokens = t_GreedyPositiveClosure::tokenize(&input);
-    let actual = t_GreedyPositiveClosure::to_lexer_string(&tokens, t_GreedyPositiveClosure::TK_EOF);
+    let actual = t_GreedyPositiveClosure::to_lexer_string(&tokens, t_GreedyPositiveClosure::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -171,7 +171,7 @@ test "stage_a_tokens: LexerExec/HexVsID" {
     let input = "x 0 1 a.b a.l";
     let expected = "[@0,0:0='x',<5>,1:0]\n[@1,1:1=' ',<6>,1:1]\n[@2,2:2='0',<2>,1:2]\n[@3,3:3=' ',<6>,1:3]\n[@4,4:4='1',<2>,1:4]\n[@5,5:5=' ',<6>,1:5]\n[@6,6:6='a',<5>,1:6]\n[@7,7:7='.',<4>,1:7]\n[@8,8:8='b',<5>,1:8]\n[@9,9:9=' ',<6>,1:9]\n[@10,10:10='a',<5>,1:10]\n[@11,11:11='.',<4>,1:11]\n[@12,12:12='l',<5>,1:12]\n[@13,13:12='<EOF>',<-1>,1:13]\n";
     let tokens = t_HexVsID::tokenize(&input);
-    let actual = t_HexVsID::to_lexer_string(&tokens, t_HexVsID::TK_EOF);
+    let actual = t_HexVsID::to_lexer_string(&tokens, t_HexVsID::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -184,7 +184,7 @@ test "stage_a_tokens: LexerExec/KeywordID" {
     let input = "end eend ending a";
     let expected = "[@0,0:2='end',<1>,1:0]\n[@1,3:3=' ',<3>,1:3]\n[@2,4:7='eend',<2>,1:4]\n[@3,8:8=' ',<3>,1:8]\n[@4,9:14='ending',<2>,1:9]\n[@5,15:15=' ',<3>,1:15]\n[@6,16:16='a',<2>,1:16]\n[@7,17:16='<EOF>',<-1>,1:17]\n";
     let tokens = t_KeywordID::tokenize(&input);
-    let actual = t_KeywordID::to_lexer_string(&tokens, t_KeywordID::TK_EOF);
+    let actual = t_KeywordID::to_lexer_string(&tokens, t_KeywordID::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -197,7 +197,7 @@ test "stage_a_tokens: LexerExec/NonGreedyClosure" {
     let input = "//blah\n//blah\n";
     let expected = "[@0,0:6='//blah\\n',<1>,1:0]\n[@1,7:13='//blah\\n',<1>,2:0]\n[@2,14:13='<EOF>',<-1>,3:0]\n";
     let tokens = t_NonGreedyClosure::tokenize(&input);
-    let actual = t_NonGreedyClosure::to_lexer_string(&tokens, t_NonGreedyClosure::TK_EOF);
+    let actual = t_NonGreedyClosure::to_lexer_string(&tokens, t_NonGreedyClosure::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -210,6 +210,6 @@ test "stage_a_tokens: LexerExec/NonGreedyConfigs" {
     let input = "ab";
     let expected = "a\nb\n[@0,0:0='a',<1>,1:0]\n[@1,1:1='b',<3>,1:1]\n[@2,2:1='<EOF>',<-1>,1:2]\n";
     let tokens = t_NonGreedyConfigs::tokenize(&input);
-    let actual = t_NonGreedyConfigs::to_lexer_string(&tokens, t_NonGreedyConfigs::TK_EOF);
+    let actual = t_NonGreedyConfigs::to_lexer_string(&tokens, t_NonGreedyConfigs::TokenKind::EOF);
     assert actual == expected;
 }

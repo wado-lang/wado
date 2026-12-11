@@ -24,6 +24,7 @@ use crate::tir::{
     FunctionRef, ResolvedType, StructFields, TirExpr, TirExprKind, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId, struct_fields,
 };
+use crate::tir_place::{Step, base_through, borrowed, step};
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 
@@ -125,19 +126,13 @@ impl Scan<'_> {
     }
 
     fn field_steps(&self, place: &TirExpr, out: &mut Steps) {
-        match &place.kind {
-            TirExprKind::FieldAccess {
-                expr, field_index, ..
-            } => {
-                self.field_steps(expr, out);
-                out.push((field_owner(expr.type_id, self.type_table), *field_index));
-            }
-            // `&*&place` names `place`.
-            TirExprKind::Index { expr, .. }
-            | TirExprKind::Cast { expr, .. }
-            | TirExprKind::VariantPayload { expr, .. }
-            | TirExprKind::Unary { expr, .. } => self.field_steps(expr, out),
-            _ => {}
+        // `&*&place` names `place`.
+        let Some((step, base)) = step(place) else {
+            return;
+        };
+        self.field_steps(base, out);
+        if let (Step::Field, TirExprKind::FieldAccess { field_index, .. }) = (step, &place.kind) {
+            out.push((field_owner(base.type_id, self.type_table), *field_index));
         }
     }
 
@@ -151,21 +146,13 @@ impl Scan<'_> {
     }
 
     fn mark_inner_refs(&mut self, place: &TirExpr) {
-        match &place.kind {
-            TirExprKind::Unary {
-                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                expr,
-            } => {
-                self.handed.insert(std::ptr::from_ref(place));
-                self.mark_inner_refs(expr);
-            }
-            TirExprKind::FieldAccess { expr, .. }
-            | TirExprKind::Index { expr, .. }
-            | TirExprKind::Cast { expr, .. }
-            | TirExprKind::VariantPayload { expr, .. }
-            | TirExprKind::Unary { expr, .. } => self.mark_inner_refs(expr),
-            _ => {}
+        let Some((step, base)) = step(place) else {
+            return;
+        };
+        if matches!(step, Step::Ref | Step::MutRef) {
+            self.handed.insert(std::ptr::from_ref(place));
         }
+        self.mark_inner_refs(base);
     }
 
     /// A reference to `place` handed to `func` at `position` of `call`. Kept only in
@@ -265,11 +252,8 @@ impl Scan<'_> {
     /// A value a local of this body takes: a reference there is held, and so is
     /// one a call keeps in the result the local takes.
     fn bind_local(&mut self, value: &TirExpr) {
-        let mut value = value;
-        while let TirExprKind::Cast { expr, .. } = &value.kind {
-            value = expr;
-        }
-        if let Some(place) = referenced_place(value) {
+        let value = base_through(value, |step| step == Step::Cast);
+        if let Some(place) = borrowed(value) {
             let steps = self.steps(place);
             self.held.push(steps);
             self.handed.insert(std::ptr::from_ref(value));
@@ -305,7 +289,7 @@ impl TirRefVisitor for Scan<'_> {
                 self.callees.push((**func).clone());
                 for (position, arg) in args.iter().enumerate() {
                     let position = u32::try_from(position).expect("arity");
-                    if let Some(place) = referenced_place(&arg.expr) {
+                    if let Some(place) = borrowed(&arg.expr) {
                         self.hand_ref(place, func, position, expr);
                         self.handed.insert(std::ptr::from_ref(&arg.expr));
                     }
@@ -322,7 +306,7 @@ impl TirRefVisitor for Scan<'_> {
             TirExprKind::IndirectCall { args, .. } => {
                 self.indirect = true;
                 for arg in args {
-                    if let Some(place) = referenced_place(arg) {
+                    if let Some(place) = borrowed(arg) {
                         let steps = self.steps(place);
                         self.escaping.push(steps);
                         self.handed.insert(std::ptr::from_ref(arg));
@@ -354,16 +338,5 @@ impl TirRefVisitor for Scan<'_> {
             _ => {}
         }
         self.walk_expr(expr);
-    }
-}
-
-/// The place a `&place` or `&mut place` argument references.
-fn referenced_place(expr: &TirExpr) -> Option<&TirExpr> {
-    match &expr.kind {
-        TirExprKind::Unary {
-            op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-            expr: place,
-        } => Some(place),
-        _ => None,
     }
 }

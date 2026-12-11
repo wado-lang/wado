@@ -235,6 +235,7 @@ impl Opt {
         CompileKnobOpt::LogLevel,
         CompileKnobOpt::Allocator,
         CompileKnobOpt::NoCache,
+        CompileKnobOpt::MaxGeneratorRounds,
         CompileKnobOpt::Feature,
         CompileKnobOpt::NoLint,
         CompileKnobOpt::Lint,

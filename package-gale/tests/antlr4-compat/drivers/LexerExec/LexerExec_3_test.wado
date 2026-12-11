@@ -93,7 +93,7 @@ test "stage_a_tokens: LexerExec/NonGreedyOptional" {
     let input = "//blah\n//blah\n";
     let expected = "[@0,0:6='//blah\\n',<1>,1:0]\n[@1,7:13='//blah\\n',<1>,2:0]\n[@2,14:13='<EOF>',<-1>,3:0]\n";
     let tokens = t_NonGreedyOptional::tokenize(&input);
-    let actual = t_NonGreedyOptional::to_lexer_string(&tokens, t_NonGreedyOptional::TK_EOF);
+    let actual = t_NonGreedyOptional::to_lexer_string(&tokens, t_NonGreedyOptional::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -106,7 +106,7 @@ test "stage_a_tokens: LexerExec/NonGreedyPositiveClosure" {
     let input = "//blah\n//blah\n";
     let expected = "[@0,0:6='//blah\\n',<1>,1:0]\n[@1,7:13='//blah\\n',<1>,2:0]\n[@2,14:13='<EOF>',<-1>,3:0]\n";
     let tokens = t_NonGreedyPositiveClosure::tokenize(&input);
-    let actual = t_NonGreedyPositiveClosure::to_lexer_string(&tokens, t_NonGreedyPositiveClosure::TK_EOF);
+    let actual = t_NonGreedyPositiveClosure::to_lexer_string(&tokens, t_NonGreedyPositiveClosure::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -119,7 +119,7 @@ test "stage_a_tokens: LexerExec/NonGreedyTermination1" {
     let input = "!hi!!mom!";
     let expected = "[@0,0:3='!hi!',<1>,1:0]\n[@1,4:8='!mom!',<1>,1:4]\n[@2,9:8='<EOF>',<-1>,1:9]\n";
     let tokens = t_NonGreedyTermination1::tokenize(&input);
-    let actual = t_NonGreedyTermination1::to_lexer_string(&tokens, t_NonGreedyTermination1::TK_EOF);
+    let actual = t_NonGreedyTermination1::to_lexer_string(&tokens, t_NonGreedyTermination1::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -132,7 +132,7 @@ test "stage_a_tokens: LexerExec/NonGreedyTermination2" {
     let input = "!!!mom!";
     let expected = "[@0,0:6='!!!mom!',<1>,1:0]\n[@1,7:6='<EOF>',<-1>,1:7]\n";
     let tokens = t_NonGreedyTermination2::tokenize(&input);
-    let actual = t_NonGreedyTermination2::to_lexer_string(&tokens, t_NonGreedyTermination2::TK_EOF);
+    let actual = t_NonGreedyTermination2::to_lexer_string(&tokens, t_NonGreedyTermination2::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -145,7 +145,7 @@ test "stage_a_tokens: LexerExec/Parentheses" {
     let input = "-.-.-!";
     let expected = "[@0,0:4='-.-.-',<1>,1:0]\n[@1,5:5='!',<3>,1:5]\n[@2,6:5='<EOF>',<-1>,1:6]\n";
     let tokens = t_Parentheses::tokenize(&input);
-    let actual = t_Parentheses::to_lexer_string(&tokens, t_Parentheses::TK_EOF);
+    let actual = t_Parentheses::to_lexer_string(&tokens, t_Parentheses::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -158,7 +158,7 @@ test "stage_a_tokens: LexerExec/QuoteTranslation" {
     let input = "\"";
     let expected = "[@0,0:0='\"',<1>,1:0]\n[@1,1:0='<EOF>',<-1>,1:1]\n";
     let tokens = t_QuoteTranslation::tokenize(&input);
-    let actual = t_QuoteTranslation::to_lexer_string(&tokens, t_QuoteTranslation::TK_EOF);
+    let actual = t_QuoteTranslation::to_lexer_string(&tokens, t_QuoteTranslation::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -171,7 +171,7 @@ test "stage_a_tokens: LexerExec/RecursiveLexerRuleRefWithWildcardPlus_1" {
     let input = "/* ick */\n/* /* */\n/* /*nested*/ */\n";
     let expected = "[@0,0:8='/* ick */',<1>,1:0]\n[@1,9:9='\\n',<2>,1:9]\n[@2,10:34='/* /* */\\n/* /*nested*/ */',<1>,2:0]\n[@3,35:35='\\n',<2>,3:16]\n[@4,36:35='<EOF>',<-1>,4:0]\n";
     let tokens = t_RecursiveLexerRuleRefWithWildcardPlus_1::tokenize(&input);
-    let actual = t_RecursiveLexerRuleRefWithWildcardPlus_1::to_lexer_string(&tokens, t_RecursiveLexerRuleRefWithWildcardPlus_1::TK_EOF);
+    let actual = t_RecursiveLexerRuleRefWithWildcardPlus_1::to_lexer_string(&tokens, t_RecursiveLexerRuleRefWithWildcardPlus_1::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -184,7 +184,7 @@ test "stage_a_tokens: LexerExec/RecursiveLexerRuleRefWithWildcardStar_1" {
     let input = "/* ick */\n/* /* */\n/* /*nested*/ */\n";
     let expected = "[@0,0:8='/* ick */',<1>,1:0]\n[@1,9:9='\\n',<2>,1:9]\n[@2,10:34='/* /* */\\n/* /*nested*/ */',<1>,2:0]\n[@3,35:35='\\n',<2>,3:16]\n[@4,36:35='<EOF>',<-1>,4:0]\n";
     let tokens = t_RecursiveLexerRuleRefWithWildcardStar_1::tokenize(&input);
-    let actual = t_RecursiveLexerRuleRefWithWildcardStar_1::to_lexer_string(&tokens, t_RecursiveLexerRuleRefWithWildcardStar_1::TK_EOF);
+    let actual = t_RecursiveLexerRuleRefWithWildcardStar_1::to_lexer_string(&tokens, t_RecursiveLexerRuleRefWithWildcardStar_1::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -197,7 +197,7 @@ test "stage_a_tokens: LexerExec/RefToRuleDoesNotSetTokenNorEmitAnother" {
     let input = "34 -21 3";
     let expected = "[@0,0:1='34',<2>,1:0]\n[@1,3:5='-21',<1>,1:3]\n[@2,7:7='3',<2>,1:7]\n[@3,8:7='<EOF>',<-1>,1:8]\n";
     let tokens = t_RefToRuleDoesNotSetTokenNorEmitAnother::tokenize(&input);
-    let actual = t_RefToRuleDoesNotSetTokenNorEmitAnother::to_lexer_string(&tokens, t_RefToRuleDoesNotSetTokenNorEmitAnother::TK_EOF);
+    let actual = t_RefToRuleDoesNotSetTokenNorEmitAnother::to_lexer_string(&tokens, t_RefToRuleDoesNotSetTokenNorEmitAnother::TokenKind::EOF);
     assert actual == expected;
 }
 
@@ -210,6 +210,6 @@ test "stage_a_tokens: LexerExec/ReservedWordsEscaping" {
     let input = "ab";
     let expected = "[@0,0:0='a',<1>,1:0]\n[@1,1:1='b',<2>,channel=2,1:1]\n[@2,2:1='<EOF>',<-1>,1:2]\n";
     let tokens = t_ReservedWordsEscaping::tokenize(&input);
-    let actual = t_ReservedWordsEscaping::to_lexer_string(&tokens, t_ReservedWordsEscaping::TK_EOF);
+    let actual = t_ReservedWordsEscaping::to_lexer_string(&tokens, t_ReservedWordsEscaping::TokenKind::EOF);
     assert actual == expected;
 }

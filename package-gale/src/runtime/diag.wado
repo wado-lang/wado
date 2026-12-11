@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-use { Span, TokenStream, line_starts, line_col_at, push_escaped } from "./lex.wado";
+use { Span, TokenKind, TokenStream, line_starts, line_col_at, push_escaped } from "./lex.wado";
 
 pub enum Severity {
     Error,
@@ -49,8 +49,8 @@ pub struct Diagnostic {
     pub span: Span,
     pub line: i32 = 1,
     pub col: i32 = 0,
-    pub expected: List<i32> = [],
-    pub found: i32 = -1,
+    pub expected: List<TokenKind> = [],
+    pub found: TokenKind,
     pub rule_stack: List<String> = [],
     pub recovery: RecoveryAction = RecoveryAction::None,
 }
@@ -60,8 +60,8 @@ impl Diagnostic {
         code: DiagnosticCode,
         message: S,
         span: Span,
-        expected: List<i32>,
-        found: i32,
+        expected: List<TokenKind>,
+        found: TokenKind,
         recovery: RecoveryAction,
     ) -> Diagnostic {
         return Diagnostic { code, message: message.to_string(), span, expected, found, recovery };

@@ -49,6 +49,8 @@ The native host pieces that `wado-cli`, `wado-dev-tools`, the runners, and
   [WEP: `core:process`](../docs/wep-2026-10-21-core-process.md).
 - `process_host.rs` — the `core:process` host: whether a guest may spawn, and
   the streams and kill of each child. `sandbox.rs` confines it.
+- `streams.rs` — how much a host-produced `stream<u8>` writes into a read,
+  whether a guest reads it or the host reads what a guest handed on.
 - `worker_host.rs` — the `core:worker` and `core:message` host: each worker
   an instance of the guest's component on a thread of its own, on the guest's
   own linker and granted what the guest is. See

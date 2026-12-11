@@ -4,12 +4,15 @@
 //! change and reach. `wado_host::options` declares each option, and the runtime
 //! knobs along with them.
 
+use std::path::PathBuf;
+
 use lexopt::Parser;
 use wado_compiler::LogLevel;
 use wado_compiler::param_resolution::ParamInputs;
 use wado_compiler::pgo::{Cutoff, Percent};
 
 use crate::args::{self, CliExit, OptSpec};
+use crate::compiler_host::FilesystemCompilerHost;
 use crate::graph_access::set_graph_access;
 use crate::host_memory::{FreedMemory, set_freed_memory};
 
@@ -40,6 +43,9 @@ pub struct CompileKnobs {
     /// `build/test/` holds as passed. Cache *writes* still happen, so a
     /// follow-up run without `--no-cache` benefits from a warm cache again.
     pub no_cache: bool,
+    /// `--max-generator-rounds`: how many rounds of Kiln generation a build
+    /// may run before it reports the chain as unsettled.
+    pub generator_rounds: u32,
     pub opt: wado_compiler::OptOverrides,
     /// `--optimize-threads`, where given; see [`Self::optimize_threads`].
     pub opt_threads: Option<usize>,
@@ -62,6 +68,7 @@ impl Default for CompileKnobs {
             log_level: args::DEFAULT_LOG_LEVEL,
             skip_validation: false,
             no_cache: false,
+            generator_rounds: wado_compiler::kiln::DEFAULT_GENERATION_ROUNDS,
             opt: wado_compiler::OptOverrides::default(),
             opt_threads: None,
             allocator: None,
@@ -121,6 +128,13 @@ impl CompileKnobs {
             params: self.params.clone(),
             ..wado_compiler::CompilerOptions::default()
         }
+    }
+
+    /// The host a build under these knobs loads through, based at `base_path`.
+    #[must_use]
+    pub fn host(&self, base_path: PathBuf) -> FilesystemCompilerHost {
+        FilesystemCompilerHost::with_log_level(base_path, self.log_level)
+            .with_generator_rounds(self.generator_rounds)
     }
 
     /// Apply a matched [`CompileKnobOpt`], consuming its value from the parser.
@@ -187,6 +201,15 @@ impl CompileKnobs {
             CompileKnobOpt::Allocator => self.allocator = Some(args::require_string(parser)?),
             CompileKnobOpt::Feature => self.codegen_flags.push(args::require_string(parser)?),
             CompileKnobOpt::NoCache => self.no_cache = true,
+            CompileKnobOpt::MaxGeneratorRounds => {
+                let rounds = args::parse_u32_arg("--max-generator-rounds", parser)?;
+                if rounds == 0 {
+                    return Err(CliExit::error(
+                        "--max-generator-rounds requires a positive integer",
+                    ));
+                }
+                self.generator_rounds = rounds;
+            }
             CompileKnobOpt::NoValidate => self.skip_validation = true,
             CompileKnobOpt::NoLint => self.lints = wado_compiler::Lints::Off,
             CompileKnobOpt::Lint => self.lints = wado_compiler::Lints::Own,

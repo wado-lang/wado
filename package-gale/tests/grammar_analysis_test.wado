@@ -52,7 +52,7 @@ test "tail_greedy_first: rule with tail-position Optional token" {
     let mut visiting: List<String> = [];
     let r = tail_greedy_names(&mut ctx, "a", &mut visiting);
     assert r.len() == 1;
-    assert r[0] == "TK_Y";
+    assert r[0] == "TokenKind::Y";
 }
 
 test "tail_greedy_first: rule with non-tail Optional returns empty" {
@@ -85,8 +85,8 @@ test "tail_greedy_first: multiple tail-position Optionals stack" {
     assert r.len() == 2;
     let mut sorted = r;
     sorted.sort();
-    assert sorted[0] == "TK_Y";
-    assert sorted[1] == "TK_Z";
+    assert sorted[0] == "TokenKind::Y";
+    assert sorted[1] == "TokenKind::Z";
 }
 
 test "tail_greedy_first: rule with no Repeat returns empty" {
@@ -117,7 +117,7 @@ test "tail_greedy_first: transitive via tail RuleRef" {
     let mut visiting: List<String> = [];
     let tg = tail_greedy_names(&mut ctx, "s", &mut visiting);
     assert tg.len() == 1;
-    assert tg[0] == "TK_Y";
+    assert tg[0] == "TokenKind::Y";
 }
 
 test "tail_greedy_first: tail Optional with multi-token inner is excluded" {
@@ -151,7 +151,7 @@ test "tail_greedy_first: tail Optional with single-token-alt Group inner is also
     // emits empty for this shape too. This test pins that behaviour:
     // if we ever relax `element_is_single_token` to peer inside
     // single-element Group alts, this test must be updated to expect
-    // {TK_A, TK_B} (and the corresponding LL fixture would activate).
+    // {TokenKind::A, TokenKind::B} (and the corresponding LL fixture would activate).
     let inner_alt = group([
         alt([tk("A")]),
         alt([tk("B")]),
@@ -180,9 +180,9 @@ test "position_first_sets_from: full single-token sequence X Y Z, K=3" {
         tk("Z"),
     ];
     let r = position_names(&mut ctx, &elements, 0, 3);
-    let expected_x: List<String> = ["TK_X"];
-    let expected_y: List<String> = ["TK_Y"];
-    let expected_z: List<String> = ["TK_Z"];
+    let expected_x: List<String> = ["TokenKind::X"];
+    let expected_y: List<String> = ["TokenKind::Y"];
+    let expected_z: List<String> = ["TokenKind::Z"];
     assert r.len() == 3;
     assert r[0] == expected_x;
     assert r[1] == expected_y;
@@ -198,9 +198,9 @@ test "position_first_sets_from: start offset skips leading elements" {
         tk("Z"),
     ];
     let r = position_names(&mut ctx, &elements, 1, 3);
-    let expected_x: List<String> = ["TK_X"];
-    let expected_y: List<String> = ["TK_Y"];
-    let expected_z: List<String> = ["TK_Z"];
+    let expected_x: List<String> = ["TokenKind::X"];
+    let expected_y: List<String> = ["TokenKind::Y"];
+    let expected_z: List<String> = ["TokenKind::Z"];
     assert r.len() == 3, "expected K=3 from offset 1";
     assert r[0] == expected_x;
     assert r[1] == expected_y;
@@ -216,8 +216,8 @@ test "position_first_sets_from: max_k truncates the result" {
         tk("W"),
     ];
     let r = position_names(&mut ctx, &elements, 0, 2);
-    let expected_x: List<String> = ["TK_X"];
-    let expected_y: List<String> = ["TK_Y"];
+    let expected_x: List<String> = ["TokenKind::X"];
+    let expected_y: List<String> = ["TokenKind::Y"];
     assert r.len() == 2;
     assert r[0] == expected_x;
     assert r[1] == expected_y;
@@ -230,8 +230,8 @@ test "position_first_sets_from: stops at end of sequence shorter than max_k" {
         tk("Y"),
     ];
     let r = position_names(&mut ctx, &elements, 0, 5);
-    let expected_x: List<String> = ["TK_X"];
-    let expected_y: List<String> = ["TK_Y"];
+    let expected_x: List<String> = ["TokenKind::X"];
+    let expected_y: List<String> = ["TokenKind::Y"];
     assert r.len() == 2, "expected K=2 (capped by sequence length)";
     assert r[0] == expected_x;
     assert r[1] == expected_y;
@@ -249,13 +249,13 @@ test "position_first_sets_from: nullable element halts past-advance but keeps th
         tk("Z"),
     ];
     let r = position_names(&mut ctx, &elements, 0, 3);
-    let expected_x: List<String> = ["TK_X"];
-    let expected_yz: List<String> = ["TK_Y", "TK_Z"];
+    let expected_x: List<String> = ["TokenKind::X"];
+    let expected_yz: List<String> = ["TokenKind::Y", "TokenKind::Z"];
     assert r.len() == 2, "expected K=2 (halted at Y?)";
     assert r[0] == expected_x;
     let mut d1 = r[1];
     d1.sort();
-    assert d1 == expected_yz, "expected [TK_Y, TK_Z]";
+    assert d1 == expected_yz, "expected [TokenKind::Y, TokenKind::Z]";
 }
 
 test "position_first_sets_from: start at end returns empty" {
@@ -297,9 +297,9 @@ test "deep_position_first_sets_from: recurses into single-alt RuleRef" {
     ];
     let mut visiting: List<String> = [];
     let [r, consumed] = deep_position_names(&mut ctx, &elements, 1, 3, &mut visiting);
-    let expected_x: List<String> = ["TK_X"];
-    let expected_y: List<String> = ["TK_Y"];
-    let expected_z: List<String> = ["TK_Z"];
+    let expected_x: List<String> = ["TokenKind::X"];
+    let expected_y: List<String> = ["TokenKind::Y"];
+    let expected_z: List<String> = ["TokenKind::Z"];
     assert r.len() == 3, "expected K=3 by recursing into c";
     assert r[0] == expected_x;
     assert r[1] == expected_y;
@@ -334,7 +334,7 @@ test "deep_position_first_sets_from: a multi-alt RuleRef contributes its head an
     ];
     let mut visiting: List<String> = [];
     let [r, consumed] = deep_position_names(&mut ctx, &elements, 1, 3, &mut visiting);
-    let expected_c: List<String> = ["TK_X", "TK_Y"];
+    let expected_c: List<String> = ["TokenKind::X", "TokenKind::Y"];
     assert r.len() == 1, "expected the head position alone";
     assert r[0] == expected_c;
     assert consumed == 0, "multi-alt halt must not advance the cursor";
@@ -402,9 +402,9 @@ test "deep_position_first_sets_from: tokens before RuleRef accumulate normally" 
     ];
     let mut visiting: List<String> = [];
     let [r, consumed] = deep_position_names(&mut ctx, &elements, 0, 3, &mut visiting);
-    let expected_x: List<String> = ["TK_X"];
-    let expected_y: List<String> = ["TK_Y"];
-    let expected_z: List<String> = ["TK_Z"];
+    let expected_x: List<String> = ["TokenKind::X"];
+    let expected_y: List<String> = ["TokenKind::Y"];
+    let expected_z: List<String> = ["TokenKind::Z"];
     assert r.len() == 3;
     assert r[0] == expected_x;
     assert r[1] == expected_y;
@@ -463,8 +463,8 @@ test "deep_position_first_sets_from: halt inside expanded RuleRef stops outer wa
     ];
     let mut visiting: List<String> = [];
     let [prefixes, consumed] = deep_position_names(&mut ctx, &elements, 0, 4, &mut visiting);
-    let expected_x: List<String> = ["TK_X"];
-    let expected_group: List<String> = ["TK_A", "TK_B"];
+    let expected_x: List<String> = ["TokenKind::X"];
+    let expected_group: List<String> = ["TokenKind::A", "TokenKind::B"];
     assert prefixes.len() == 2, "expected K=2 (X then the group's head)";
     assert prefixes[0] == expected_x;
     let mut head = prefixes[1];
@@ -495,7 +495,7 @@ test "deep_position_first_sets_from: halt inside Label stops outer walk" {
     // accept either "no depths pushed" or "Group's first pushed" but
     // the {Z} at depth 1 must not appear because the outer walk
     // cannot align past the halted Label.
-    let expected_z: List<String> = ["TK_Z"];
+    let expected_z: List<String> = ["TokenKind::Z"];
     let mut z_at_misaligned_depth = false;
     for let depth_set of &prefixes {
         if *depth_set == expected_z {

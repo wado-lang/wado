@@ -47,8 +47,6 @@ Starts a worker, which answers each request sent to the responder with
 
 ### `pub fn spawn_typed<Req: Serialize + Deserialize, Resp: Serialize + Deserialize, E: Serialize + Deserialize, effect X>(entry: fn(Req) -> Result<Resp, E> with X) -> Result<TypedResponder<Req, Resp, E>, SpawnError> with Worker`
 
-`#[compiler_item("worker_spawn_typed")]`
-
 Starts a worker, which answers each request sent to the responder with what
 `entry` returns for it. An `Err` answers that request alone, and the worker
 keeps running.

@@ -93,6 +93,11 @@ fn evaluated(
             return cast(x, required_int_attr(node, "to")?);
         },
         "Range" => {
+            // A half range steps in f32 below, as the default stash_type 1 asks.
+            let stash = int_attr(node, "stash_type", 1)?;
+            if stash != 1 && x.stored matches { _::Float16 | _::BFloat16 } {
+                return Result::Err(`stash_type ${stash} steps in the half, which is not supported`);
+            }
             return range(x, &operands[1], &operands[2]);
         },
         _ => {
