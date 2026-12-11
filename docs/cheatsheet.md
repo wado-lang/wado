@@ -386,7 +386,6 @@ println(`${point:#?}`);                   // pretty-print with indentation (Insp
 // String methods (mostly Rust compatible)
 let n = s.len();                         // UTF8 byte length
 let chars = s.chars().count();           // character count based on Unicode scalars
-let on = match s { "on" => true, _ => false };  // a String matches literals as it is
 
 // Byte indices must sit on a character boundary, or substr_bytes/truncate panic.
 // Round a byte budget down to one first; past len() it clamps to len().
@@ -422,8 +421,9 @@ part.len();                      // 3, in bytes
 part.to_string();                // copies out, here and only here
 for let c of part.chars() { ... }
 
-part == "ana";                   // `==` and a match pattern both reach a literal
-match part { "ana" => 1, _ => 0 };
+part == "ana";                   // `==` and a match pattern both reach a literal,
+match part { "ana" => 1, _ => 0 };  // for a String, a &String or an S: AsStrSlice too,
+                                    // with no as_str_slice()
 
 fn byte_len<S: AsStrSlice>(s: S) -> i32 {
     return s.len();

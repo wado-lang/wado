@@ -741,7 +741,7 @@ fn alt_leads_with_self_ref<S: AsStrSlice>(elements: &List<Element>, name: S) -> 
 
 fn element_leads_self_ref<S: AsStrSlice>(elem: &Element, name: S) -> bool {
     return match elem {
-        RuleRef(r) => r.name == name.as_str_slice(),
+        RuleRef(r) => name == r.name,
         Label(l) => element_leads_self_ref(&l.element, name),
         _ => false,
     };
@@ -1588,12 +1588,12 @@ fn drop_empty_modes(g: &mut Grammar) {
 }
 
 fn find_parser_rule<S: AsStrSlice>(all_rules: &List<ParserRule>, name: S) -> Option<&ParserRule> {
-    return all_rules.iter_ref().find(|r: &ParserRule| r.name == name.as_str_slice());
+    return all_rules.iter_ref().find(|r: &ParserRule| name == r.name);
 }
 
 fn find_lexer_rule_index<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> i32 {
     for let mut i = 0; i < all_rules.len(); i += 1 {
-        if all_rules[i].name == name.as_str_slice() {
+        if name == all_rules[i].name {
             return i;
         }
     }
@@ -1601,7 +1601,7 @@ fn find_lexer_rule_index<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) ->
 }
 
 internal fn find_lexer_rule<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<&LexerRule> {
-    return all_rules.iter_ref().find(|r: &LexerRule| r.name == name.as_str_slice());
+    return all_rules.iter_ref().find(|r: &LexerRule| name == r.name);
 }
 
 /// `g`'s lexer rules with their mode indices and channel ids rebased onto the
