@@ -4622,7 +4622,7 @@ fn "core:json/core:json/JsonDeserializer::skip_array_body$specialized0"(self, de
     let $qm_e: ref "core:serde//DeserializeError";
     let b: i32;
     let $match_5: ref null "core:serde//DeserializeError";
-    let $av_11: i32;
+    let $av_12: i32;
     if "core:json/core:json/JsonDeserializer::peek_after_whitespace"(self) == 93 {
         self.pos = self.pos + 1;
         return ref.null none;
@@ -4636,22 +4636,22 @@ fn "core:json/core:json/JsonDeserializer::skip_array_body$specialized0"(self, de
                 return $qm_e;
             }
             b = "core:json/core:json/JsonDeserializer::peek_after_whitespace"(self);
-            $av_11 = self.pos;
+            $av_12 = self.pos;
             if @unlikely(b < 0) {
                 cold_path;
-                return "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($av_11));
+                return "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($av_12));
             }
             if local.tee b(b & 255) == 93 {
-                $av_11 = $av_11 + 1;
-                self.pos = $av_11;
+                $av_12 = $av_12 + 1;
+                self.pos = $av_12;
                 return ref.null none;
             } else if @likely(b == 44) {
-                $av_11 = $av_11 + 1;
+                $av_12 = $av_12 + 1;
             } else {
                 cold_path;
-                return struct.new "core:serde//DeserializeError" { kind: 6, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected ',' or ']'"), used: 19 }, offset: builtin::i64_extend_i32_s($av_11), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
+                return struct.new "core:serde//DeserializeError" { kind: 6, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected ',' or ']'"), used: 19 }, offset: builtin::i64_extend_i32_s($av_12), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
             }
-            self.pos = $av_11;
+            self.pos = $av_12;
             continue l637;
         };
     };
@@ -4661,7 +4661,7 @@ fn "core:json/core:json/JsonDeserializer::skip_object_body$specialized0"(self, d
     let key_lead: i32;
     let $qm_e_4: ref "core:serde//DeserializeError";
     let $match_10: ref null "core:serde//DeserializeError";
-    let $av_20: i32;
+    let $av_21: i32;
     if "core:json/core:json/JsonDeserializer::peek_after_whitespace"(self) == 125 {
         self.pos = self.pos + 1;
         return ref.null none;
@@ -4699,20 +4699,20 @@ fn "core:json/core:json/JsonDeserializer::skip_object_body$specialized0"(self, d
                 return $qm_e_4;
             }
             key_lead = "core:json/core:json/JsonDeserializer::peek_after_whitespace"(self);
-            $av_20 = self.pos;
+            $av_21 = self.pos;
             if @unlikely(key_lead < 0) {
                 cold_path;
-                return "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($av_20));
+                return "core:serde/core:serde/DeserializeError::eof"(builtin::i64_extend_i32_s($av_21));
             }
             if local.tee key_lead(key_lead & 255) == 125 {
-                key_lead = $av_20 + 1;
+                key_lead = $av_21 + 1;
                 self.pos = key_lead;
                 return ref.null none;
             } else if @likely(key_lead == 44) {
-                key_lead = $av_20 + 1;
+                key_lead = $av_21 + 1;
             } else {
                 cold_path;
-                return key_lead = $av_20, struct.new "core:serde//DeserializeError" { kind: 6, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected ',' or '}'"), used: 19 }, offset: builtin::i64_extend_i32_s(key_lead), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
+                return key_lead = $av_21, struct.new "core:serde//DeserializeError" { kind: 6, message: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("expected ',' or '}'"), used: 19 }, offset: builtin::i64_extend_i32_s(key_lead), path: struct.new "core:prelude/string.wado//String" { repr: builtin::array_new<u8>(0), used: 0 } };
             }
             self.pos = key_lead;
             continue l644;

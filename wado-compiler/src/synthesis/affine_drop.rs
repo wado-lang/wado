@@ -2249,6 +2249,8 @@ fn take_moved(expr: &mut TirExpr, cx: &mut Cx) {
             let place = (**base).clone();
             empty_after(expr, place, cx);
         }
+        // A reinterpretation of a place is that place.
+        TirExprKind::Reinterpret { expr: place } => take_moved(place, cx),
         _ => unreachable!("only a place moves: {span:?}"),
     }
 }
