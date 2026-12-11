@@ -3551,6 +3551,15 @@ impl Expr {
         }
     }
 
+    /// The operand of every cast this expression starts with: `x` of
+    /// `(x as T) as U`.
+    pub fn past_casts(&self) -> &Expr {
+        match self {
+            Expr::Cast(cast) => cast.expr.past_casts(),
+            _ => self,
+        }
+    }
+
     /// The places this expression writes by `=`, destructuring or a compound
     /// assignment, in the order it writes them; none for any other expression.
     pub fn assigned_places(&self) -> &[Expr] {

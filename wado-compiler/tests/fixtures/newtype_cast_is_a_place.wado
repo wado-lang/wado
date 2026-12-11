@@ -18,6 +18,10 @@ fn bump(n: &mut i32) {
     *n += 1;
 }
 
+fn bumph(h: &mut Holder) {
+    h.n += 1;
+}
+
 fn bump_wide(n: &mut i64) {
     *n += 1;
 }
@@ -77,6 +81,33 @@ test "a scalar newtype compound-assigned through a cast" {
     let mut c: Count = 1;
     (c as i32) += 2;
     assert c == 3;
+}
+
+test "a scalar element lent through a cast" {
+    let mut xs: List<Count> = [0, 0];
+    bump(&mut (xs[1] as i32));
+    assert xs[1] == 1;
+}
+
+test "a scalar element assigned through a cast" {
+    let mut xs: List<Count> = [0, 0];
+    (xs[1] as i32) = 5;
+    (xs[1] as i32) += 3;
+    assert xs[1] == 8;
+}
+
+test "a struct element lent and assigned whole through a cast" {
+    let mut xs: List<H> = [{ n: 0 }];
+    bumph(&mut (xs[0] as Holder));
+    assert xs[0].n == 1;
+    (xs[0] as Holder) = Holder { n: 7 };
+    assert xs[0].n == 7;
+}
+
+test "a numeric cast of an element lends a temporary" {
+    let xs: List<i32> = [0];
+    bump_wide(&mut (xs[0] as i64));
+    assert xs[0] == 0;
 }
 
 global mut COUNT: Count = 0;

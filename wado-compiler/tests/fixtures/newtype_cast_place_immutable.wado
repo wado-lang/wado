@@ -17,9 +17,12 @@ export fn run() {
     (h as Holder).n = 5;
     let c: Count = 0;
     (c as i32) = 4;
+    let xs: List<Count> = [0];
+    (xs[0] as i32) = 4;
+    bump(&mut (xs[0] as i32));
 }
 
 __DATA__
 {
-    "compile_error": ":16:10: analysis error: cannot take &mut of immutable variable 'h'; 17:5: cannot assign into immutable 'h'; 19:5: cannot assign into immutable 'c'"
+    "compile_error": ":16:10: analysis error: cannot take &mut of immutable variable 'h'; 17:5: cannot assign into immutable 'h'; 19:5: cannot assign into immutable 'c'; 21:5: cannot assign into immutable 'xs'; 22:10: cannot take &mut of immutable variable 'xs'"
 }

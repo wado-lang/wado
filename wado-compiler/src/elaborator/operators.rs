@@ -1072,6 +1072,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         };
 
         if unary.op == UnaryOp::MutRef {
+            self.store_back_through_casts(&unary.expr, ctx);
             self.record_mut_ref(&unary.expr, ctx);
             if self.place_roots_at_immutable_ref(&unary.expr) {
                 let _ = self.emit(TypeError::CannotMutate {
@@ -1546,8 +1547,19 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> Result<TypeId, ()> {
         let projected = projected_subscripts_of_place(target);
         let resolved = self.resolve_expr(expr, &mut ctx.marking_mut_places(&projected), None);
+        self.refuse_subscripts_written_through(target, target)?;
+        Ok(resolved)
+    }
+
+    /// Refuse a write into `target` where a subscript `place` projects through
+    /// hands out something no write can reach the element through.
+    fn refuse_subscripts_written_through(
+        &self,
+        place: &ast::Expr,
+        target: &ast::Expr,
+    ) -> Result<(), ()> {
         if let Some(refusal) = self
-            .subscripts_written_through(target)
+            .subscripts_written_through(place)
             .find_map(|id| self.subscript_write_refusal(id))
         {
             let _ = self.emit(TypeError::CannotMutate {
@@ -1556,7 +1568,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             });
             return Err(());
         }
-        Ok(resolved)
+        Ok(())
     }
 
     /// The subscripts of [`projected_subscripts_of_place`] the write lands in.
@@ -1726,28 +1738,13 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         target_ast: &ast::Expr,
         ctx: &mut FunctionContext,
     ) -> Result<WritePlace, ()> {
+        if let ast::Expr::Cast(_) = target_ast {
+            return self.resolve_cast_write_place(target_ast, ctx);
+        }
         // Check for index assignment on custom types: arr[i] = value -> arr.index_assign(i, value)
         if let ast::Expr::Index(index_expr) = target_ast {
             let indexed_type = self.resolve_place_receiver(&index_expr.expr, target_ast, ctx)?;
-
-            let indexed_immutable = matches!(
-                self.tysys.type_table.borrow().get(indexed_type),
-                ResolvedType::Ref(_)
-            ) || self.place_roots_at_immutable_ref(&index_expr.expr);
-            if indexed_immutable {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: "cannot assign through immutable reference".to_string(),
-                    span: target_ast.span(),
-                });
-                return Err(());
-            }
-            if let Some(binding) = self.place_roots_at_immutable_binding(&index_expr.expr, ctx) {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: format!("cannot assign into immutable '{binding}'"),
-                    span: target_ast.span(),
-                });
-                return Err(());
-            }
+            self.refuse_immutable_container(&index_expr.expr, indexed_type, target_ast, ctx)?;
 
             // Get base type (unwrap reference if needed)
             let base_type_id = self.tysys.through_ref(indexed_type);
@@ -1851,6 +1848,112 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // IndexAssign trait lookup returned None.
         let target_type = self.resolve_place_receiver(target_ast, target_ast, ctx)?;
         Ok(WritePlace::Place { target_type })
+    }
+
+    /// [`Self::resolve_write_place`] for a cast. Where every cast reinterprets
+    /// an element no write reaches through, `(xs[i] as T) = v` stores it back
+    /// as `xs[i] = v` does. Whether they do is known only once the target
+    /// resolves, so the element is read first and its store back recorded
+    /// after.
+    fn resolve_cast_write_place(
+        &mut self,
+        target: &ast::Expr,
+        ctx: &mut FunctionContext,
+    ) -> Result<WritePlace, ()> {
+        let projected = projected_subscripts_of_place(target);
+        let target_type = self.resolve_expr(target, &mut ctx.marking_mut_places(&projected), None);
+        if let Some(index) = self.reinterpreted_element(target) {
+            let indexed_type = self.sem.types.expression_types[&index.expr.id()];
+            self.refuse_immutable_container(&index.expr, indexed_type, target, ctx)?;
+            self.refuse_subscripts_written_through(target.past_casts(), target)?;
+            let (base, key) = self.subscript_operands(index);
+            let lookup_type_id = self.tysys.newtype_base_lookup(base);
+            if let Some((trait_info, _)) =
+                self.index_lookup_or_newtype_base(base, lookup_type_id, |s, t| {
+                    s.find_index_assign_trait_impl(t, Some(key))
+                })
+            {
+                self.record_index_assign(index.id, index.span, &trait_info);
+                return Ok(WritePlace::IndexAssign {
+                    output_type: target_type,
+                });
+            }
+        }
+        self.refuse_subscripts_written_through(target, target)?;
+        Ok(WritePlace::Place { target_type })
+    }
+
+    /// The element `(xs[i] as T)` names where every cast reinterprets it.
+    pub(super) fn reinterpreted_element<'e>(
+        &self,
+        place: &'e ast::Expr,
+    ) -> Option<&'e ast::IndexExpr> {
+        let element = place.past_casts();
+        match element {
+            ast::Expr::Index(index)
+                if !std::ptr::eq(element, place)
+                    && std::ptr::eq(self.reinterpreted_place(place), element) =>
+            {
+                Some(index)
+            }
+            _ => None,
+        }
+    }
+
+    /// The container type, references peeled, and the key type of the
+    /// resolved subscript `index`.
+    fn subscript_operands(&self, index: &ast::IndexExpr) -> (TypeId, TypeId) {
+        let types = &self.sem.types.expression_types;
+        let (indexed, key) = (types[&index.expr.id()], types[&index.index.id()]);
+        (self.tysys.through_ref(indexed), key)
+    }
+
+    /// `&mut (xs[i] as T)` where every cast reinterprets an element no `&mut`
+    /// reaches through: the element is held and stored back, as for
+    /// `&mut xs[i]`. The subscript resolved as a read, before the casts were
+    /// known to reinterpret.
+    fn store_back_through_casts(&mut self, operand: &ast::Expr, ctx: &FunctionContext) {
+        let Some(index) = self.reinterpreted_element(operand) else {
+            return;
+        };
+        if self.subscript_write_refusal(index.id).is_none() {
+            return;
+        }
+        let (base, key) = self.subscript_operands(index);
+        self.dispatch_index_assign(index.id, index.span, base, key);
+        if !ctx.scoped_subscripts.contains(&index.id) {
+            self.refuse_unscoped_element(index);
+        }
+    }
+
+    /// Refuse a write into an element of `indexed`, of `indexed_type`, where
+    /// it is behind a `&` or an immutable binding.
+    fn refuse_immutable_container(
+        &self,
+        indexed: &ast::Expr,
+        indexed_type: TypeId,
+        target: &ast::Expr,
+        ctx: &FunctionContext,
+    ) -> Result<(), ()> {
+        let indexed_immutable = matches!(
+            self.tysys.type_table.borrow().get(indexed_type),
+            ResolvedType::Ref(_)
+        ) || self.place_roots_at_immutable_ref(indexed);
+        if indexed_immutable {
+            let _ = self.emit(TypeError::CannotMutate {
+                message: "cannot assign through immutable reference".to_string(),
+                span: target.span(),
+            });
+            return Err(());
+        }
+        if let Some(binding) = self.place_roots_at_immutable_binding(indexed, ctx) {
+            let _ = self.emit(TypeError::CannotMutate {
+                message: format!("cannot assign into immutable '{binding}'"),
+                span: target.span(),
+            });
+            return Err(());
+        }
+        Ok(())
     }
 
     /// Record the `IndexAssign` dispatch of the subscript `id`, so reify

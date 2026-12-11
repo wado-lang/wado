@@ -3716,9 +3716,10 @@ pub(super) struct FunctionContext {
 }
 
 /// The subscripts a call with `receiver` and `args` may take as a scoped `&mut`
-/// (WEP: Writable References): a receiver `xs[i]`, and an argument `&mut xs[i]`.
-/// Whether one is depends on its element, which the subscript's resolution
-/// decides.
+/// (WEP: Writable References): a receiver `xs[i]`, and an argument `&mut xs[i]`
+/// or `&mut (xs[i] as T)`. Whether one is depends on its element and on whether
+/// the casts reinterpret it, which the resolution decides; read before it, this
+/// passes every cast.
 pub(super) fn scoped_subscripts<'e>(
     receiver: Option<&'e ast::Expr>,
     args: &'e [ast::Expr],
@@ -3728,10 +3729,12 @@ pub(super) fn scoped_subscripts<'e>(
         _ => None,
     };
     let args = args.iter().filter_map(|arg| match arg {
-        ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::MutRef => match &unary.expr {
-            ast::Expr::Index(index) => Some(&**index),
-            _ => None,
-        },
+        ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::MutRef => {
+            match unary.expr.past_casts() {
+                ast::Expr::Index(index) => Some(&**index),
+                _ => None,
+            }
+        }
         _ => None,
     });
     receiver.into_iter().chain(args)
