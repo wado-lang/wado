@@ -6,8 +6,7 @@
 //! holds the `wado` binary it was made by ([`binary_digest`]) and every file
 //! and environment variable its compile read, the stdlib modules it took among
 //! them. A rebuilt binary therefore replaces the entry rather than adding one
-//! beside it. It lives in the [`derived_dir`] of the file's package, or of the
-//! package a dependency's tool is built for.
+//! beside it. It lives in the derived directory of the build's [`BuildOwner`].
 
 use std::ffi::OsString;
 use std::fmt::Debug;
@@ -20,11 +19,10 @@ use sha2::{Digest, Sha256};
 use wado_compiler::hashmap::IndexMap;
 use wado_lsp::host::discovery::{Disk, absolute};
 
-use crate::cache::derived_dir;
+use crate::cache::BuildOwner;
 use crate::compile::CompileFlags;
 use crate::fingerprint::{Input, InputKey, binary_digest, hash_field, write_entry};
 use crate::kiln_provider::hex32;
-use crate::manifest::package_root;
 use wado_host::sync::lock;
 
 /// The `WADO_*` environment, sorted. The compiler reads these itself
@@ -46,16 +44,16 @@ struct Entry<T> {
 }
 
 pub(crate) struct InputCache {
-    /// Names the [`derived_dir`] entries go in.
+    /// Names the [`BuildOwner::derived_dir`] entries go in.
     kind: &'static str,
     /// The run's options.
     options: [u8; 32],
     binary: String,
     /// `--no-cache`: store, but never answer from, the cache.
     read: bool,
-    /// The package whose [`derived_dir`] holds every entry, where not each
-    /// file's own ([`CompileFlags::home`]).
-    home: Option<PathBuf>,
+    /// The package whose derived directory holds every entry, where not each
+    /// file's own ([`CompileFlags::owner`]).
+    owner: Option<BuildOwner>,
     /// What each input holds now, read once per run however many entries list
     /// it.
     now: Mutex<IndexMap<InputKey, Option<Input>>>,
@@ -74,7 +72,7 @@ impl InputCache {
             options: Sha256::digest(options.as_bytes()).into(),
             binary: hex32(&binary_digest()),
             read: !flags.knobs.no_cache,
-            home: flags.home.clone(),
+            owner: flags.owner.clone(),
             now: Mutex::default(),
         }
     }
@@ -82,13 +80,15 @@ impl InputCache {
     /// `file`'s entry; `None` where no directory can hold it.
     pub(crate) fn slot(&self, file: &Path) -> Option<Slot<'_>> {
         let file = absolute(file);
-        let dir = file.parent().expect("a source file has a parent directory");
         let mut hasher = Sha256::new();
         hasher.update(self.options);
         hash_field(&mut hasher, file.as_os_str().as_encoded_bytes());
         let key: [u8; 32] = hasher.finalize().into();
-        let package = self.home.clone().or_else(|| package_root(dir, &Disk));
-        let stem = derived_dir(package.as_deref(), self.kind)?.join(hex32(&key));
+        let owner = self
+            .owner
+            .clone()
+            .unwrap_or_else(|| BuildOwner::of_entry(&file, &Disk));
+        let stem = owner.derived_dir(self.kind)?.join(hex32(&key));
         Some(Slot { cache: self, stem })
     }
 

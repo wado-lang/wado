@@ -24,6 +24,7 @@ use wado_lsp::host::discovery::Disk;
 use wado_manifest::{DevDependencies, MetadataSection};
 
 use crate::args::{self, CliExit};
+use crate::cache::BuildOwner;
 use crate::compile::{self, Artifact, CompileFlags, CompileOptions};
 use crate::fingerprint::Input;
 use crate::input_cache::{InputCache, Slot};
@@ -541,20 +542,20 @@ pub async fn build_for_driver(
 }
 
 /// The `wasi:cli/command` component `wado tool` runs from `entry`, importing
-/// what `dev` says and belonging to the package at `home`, or to its own where
-/// `None`. Never the package's artifact, even where its manifest declares
-/// `entry`: one built with its dev-dependencies is not what it ships.
+/// what `dev` says, for `owner`. Never the package's artifact, even where its
+/// manifest declares `entry`: one built with its dev-dependencies is not what
+/// it ships.
 pub async fn build_tool(
     entry: &str,
     knobs: CompileKnobs,
     dev: DevDependencies,
-    home: Option<PathBuf>,
+    owner: BuildOwner,
 ) -> Result<Vec<u8>, CliExit> {
     let flags = CompileFlags {
         knobs,
         wado_host: Some(WadoHost::Toolchain),
         dev_dependencies: dev,
-        home,
+        owner: Some(owner),
         ..CompileFlags::default()
     };
     let target_world = EntryPointKind::Command

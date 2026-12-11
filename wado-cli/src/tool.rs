@@ -7,10 +7,11 @@ use std::{env, fs};
 
 use wado_host::options::CliExit;
 use wado_host::runner::run_options_help;
-use wado_lsp::host::discovery::{DependencyLocation, Disk, RootLock, locate_all};
+use wado_lsp::host::discovery::{DependencyLocation, Disk, locate_all};
 use wado_manifest::{DependencySource, DevDependencies, MANIFEST_FILENAME};
 
 use crate::build::build_tool;
+use crate::cache::BuildOwner;
 use crate::compile::attach_manifest_and_component_deps;
 use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
@@ -74,9 +75,10 @@ pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
     let knobs = opts.knobs.clone();
     let (wasm, caller) = match Tool::of(&opts.input)? {
         Tool::File(file) => {
-            let caller = Caller::new(file, DevDependencies::Imported, None);
-            let wasm = Box::pin(build_tool(file, knobs, DevDependencies::Imported, None)).await?;
-            (wasm, caller)
+            let dev = DevDependencies::Imported;
+            let owner = BuildOwner::of_entry(Path::new(file), &Disk);
+            let caller = Caller::new(file, dev, owner.clone());
+            (Box::pin(build_tool(file, knobs, dev, owner)).await?, caller)
         }
         Tool::Dependency(key) => Box::pin(dependency_tool(key, knobs)).await?,
     };
@@ -91,7 +93,7 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
     let project = current_project()?;
     // Acquires what the lock pins and the cache lacks, the dev-dependencies
     // among it.
-    attach_manifest_and_component_deps(
+    let host = attach_manifest_and_component_deps(
         FilesystemCompilerHost::new(project.root.clone())
             .with_dev_dependencies(DevDependencies::Imported),
         Some(&project),
@@ -100,18 +102,17 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
     )
     .await
     .map_err(CliExit::error)?;
-    let lock = RootLock::of(&project.root, &Disk);
     let location = locate_all(
         &project.manifest,
         DevDependencies::Imported,
         &project.root,
-        &lock,
+        &host.build_lock(),
     )
     .into_iter()
     .find_map(|(name, location)| (name == key).then_some(location))
     .ok_or_else(|| unlocated(key, &project))?
     .map_err(|reason| CliExit::error(format!("{key}: {reason}")))?;
-    let home = Some(project.root);
+    let owner = host.owner();
     let (wasm, file) = match location {
         DependencyLocation::Component(path) => {
             let wasm = fs::read(&path)
@@ -128,13 +129,13 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
                 &entry.to_string_lossy(),
                 knobs,
                 DevDependencies::Excluded,
-                home.clone(),
+                owner.clone(),
             ))
             .await?;
             (wasm, entry)
         }
     };
-    Ok((wasm, Caller::new(file, DevDependencies::Excluded, home)))
+    Ok((wasm, Caller::new(file, DevDependencies::Excluded, owner)))
 }
 
 /// Why `key` has no location: the package declares it with a source nothing

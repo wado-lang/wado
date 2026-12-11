@@ -828,7 +828,7 @@ async fn worker_loop(
         // Fresh instance for this generation. Guest module-init (Wado
         // `global` initializers, e.g. a router built at startup) runs
         // here — once per generation, not once per request.
-        let caller = Caller::new(&argv[0], DevDependencies::Excluded, None);
+        let caller = Caller::of_entry(&argv[0], DevDependencies::Excluded);
         let eval = EvalSession::for_program(Arc::clone(&eval_host), caller);
         let state = WasiState::new_no_inherit_env_with_preopens(&preopens, &argv, eval);
         let mut store = runtime::new_store(&engine, state, max_memory);

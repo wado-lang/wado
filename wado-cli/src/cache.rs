@@ -20,9 +20,12 @@
 
 use crate::build_dep::GENERATOR_WORLD_SEGMENT;
 use crate::compile::build_dir;
+use crate::manifest::package_root;
+use crate::run_cache::RunCache;
 use std::fs;
 use std::path::{Path, PathBuf};
 use wado_host::user_config::{user_config, xdg_base_dir};
+use wado_lsp::host::discovery::{PackageFiles, RootLock, absolute};
 
 /// The dependency cache root: `$WADO_ROOT`, else `~/wado`. Shares the resolver
 /// with the language server so both agree on where the cache lives.
@@ -69,13 +72,60 @@ pub fn user_cache_dir() -> Option<PathBuf> {
     xdg_base_dir("XDG_CACHE_HOME", ".cache").map(|dir| dir.join("wado"))
 }
 
-/// The directory for the `kind` cache of a file in the package at
-/// `package_root`: `build/<kind>/` there, or `<user cache>/<kind>/` for a file
-/// in no package, so a script run from a shebang leaves nothing beside itself.
-pub fn derived_dir(package_root: Option<&Path>, kind: &str) -> Option<PathBuf> {
-    match package_root {
-        Some(root) => Some(build_dir(root).join(kind)),
-        None => user_cache_dir().map(|dir| dir.join(kind)),
+/// The package a build belongs to: its lock pins the build, and its `build/`
+/// holds what the build derives. The entry's own package, except where the
+/// command names another, as `wado tool` names the package declaring the
+/// dependency it builds. `None` inside for a build in no package.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BuildOwner(Option<PathBuf>);
+
+impl BuildOwner {
+    /// The package holding `entry`, read through `files`.
+    #[must_use]
+    pub fn of_entry(entry: &Path, files: &dyn PackageFiles) -> Self {
+        let entry = absolute(entry);
+        Self::of_dir(entry.parent().expect("an entry is a file"), files)
+    }
+
+    /// The package holding `dir`, read through `files`.
+    #[must_use]
+    pub fn of_dir(dir: &Path, files: &dyn PackageFiles) -> Self {
+        Self(package_root(dir, files))
+    }
+
+    #[must_use]
+    pub fn root(&self) -> Option<&Path> {
+        self.0.as_deref()
+    }
+
+    /// The directory for the `kind` cache: `build/<kind>/` in the package, or
+    /// `<user cache>/<kind>/` for a build in no package, so a script run from a
+    /// shebang leaves nothing beside itself.
+    #[must_use]
+    pub fn derived_dir(&self, kind: &str) -> Option<PathBuf> {
+        match self.root() {
+            Some(root) => Some(build_dir(root).join(kind)),
+            None => user_cache_dir().map(|dir| dir.join(kind)),
+        }
+    }
+
+    /// The lock pinning the build, for a build of `run`: the package's, or for
+    /// a build in no package, the one enclosing `base`, its entry's directory.
+    #[must_use]
+    pub fn lock(&self, base: &Path, run: &RunCache) -> RootLock {
+        match self.root() {
+            Some(root) => run.root_lock(root),
+            None => run.enclosing_lock(base),
+        }
+    }
+
+    /// [`Self::lock`], read through `files` outside a run.
+    #[must_use]
+    pub fn lock_in(&self, base: &Path, files: &dyn PackageFiles) -> RootLock {
+        match self.root() {
+            Some(root) => RootLock::of(root, files),
+            None => RootLock::enclosing(base, files),
+        }
     }
 }
 

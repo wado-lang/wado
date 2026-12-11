@@ -41,6 +41,7 @@ use crate::knobs::{
 use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
+use crate::cache::BuildOwner;
 use crate::run_cache::RunCache;
 use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
 use crate::wit::default_interface_name;
@@ -193,8 +194,8 @@ pub struct CompileFlags {
     /// Whether the build imports the package's `[dev-dependencies]`.
     pub dev_dependencies: DevDependencies,
     /// The package the build belongs to, where not the entry's own: the one
-    /// declaring the dependency `wado tool` builds ([`RunCache::home`]).
-    pub home: Option<PathBuf>,
+    /// declaring the dependency `wado tool` builds.
+    pub owner: Option<BuildOwner>,
 }
 
 #[derive(Clone, Copy)]
@@ -413,10 +414,10 @@ pub async fn try_compile_with_run_cache(
         .knobs
         .host(base_path.clone())
         .with_dev_dependencies(flags.dev_dependencies);
-    assert!(
-        run_cache.is_some() || flags.home.is_none(),
-        "a build belonging to another package runs on a run cache homed there"
-    );
+    let base_host = match &flags.owner {
+        Some(owner) => base_host.owned_by(owner.clone()),
+        None => base_host,
+    };
     let base_host = match run_cache {
         Some(cache) => base_host.with_shared_run_cache(cache),
         None => base_host,
@@ -545,7 +546,7 @@ pub(crate) async fn compile_recording_reads(
     filename: &str,
     flags: &CompileFlags,
 ) -> Result<(wado_compiler::CompileResult, Option<Vec<Input>>), CliExit> {
-    let scope = RunCache::homed_at(flags.home.clone()).scoped();
+    let scope = RunCache::new().scoped();
     let result = try_compile_with_run_cache(filename, flags, Some(Arc::clone(&scope)))
         .await
         .map_err(|_| CliExit::silent_failure(1))?;
@@ -563,14 +564,13 @@ pub(crate) fn attach_manifest_deps(
 ) -> FilesystemCompilerHost {
     match project {
         Some(project) => {
-            let run = host.run_cache();
             let index = wado_lsp::host::dependency_index_from(
                 &project.manifest,
                 host.dev_dependencies(),
                 &project.root,
                 base_path,
-                &run.root_lock(&project.root),
-                &*run,
+                &host.build_lock(),
+                &*host.run_cache(),
             );
             host.with_dependency_index(index)
         }
@@ -592,53 +592,47 @@ pub(crate) async fn attach_manifest_and_component_deps(
     base_path: &Path,
     tier: Acquisition,
 ) -> Result<FilesystemCompilerHost, String> {
-    let run = base_host.run_cache();
-    let dev = base_host.dev_dependencies();
-    let (lock, index) = manifest_and_component_index(project, dev, base_path, tier, &run).await?;
+    let (lock, index) = manifest_and_component_index(&base_host, project, base_path, tier).await?;
     Ok(base_host.with_dependency_index(index).acquiring(tier, lock))
 }
 
 /// Build the [`DependencyIndex`] for `project` (path deps + offline registry
-/// resolution via the shared `dependency_index_from`), then acquire the cold
-/// entries per `tier`. Decoupled from the host so each caller applies it to its
-/// own (`compile` verbose, `query` silent).
+/// resolution via the shared `dependency_index_from`), under the lock of the
+/// package `host` builds for, then acquire the cold entries per `tier`.
 async fn manifest_and_component_index(
+    host: &FilesystemCompilerHost,
     project: Option<&manifest::ProjectManifest>,
-    dev: DevDependencies,
     base_path: &Path,
     tier: Acquisition,
-    run: &RunCache,
 ) -> Result<(RootLock, wado_compiler::DependencyIndex), String> {
-    let files: &dyn PackageFiles = run;
+    let run = host.run_cache();
+    let files: &dyn PackageFiles = &*run;
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, before indexing it, so the offline pass finds
     // their git worktrees warm.
+    let owner = host.owner();
     keep_lock(
         tier,
-        refresh_lock(run.home_of(project.map_or(base_path, |p| &p.root)), run).await,
+        refresh_lock(owner.root().unwrap_or(base_path), &run).await,
     )?;
-    let (lock, index) = match project {
+    let lock = host.build_lock();
+    let index = match project {
         Some(project) => {
-            let lock = run.root_lock(&project.root);
-            let index = acquired_index(
+            acquired_index(
                 &project.manifest,
-                dev,
+                host.dev_dependencies(),
                 &project.root,
                 base_path,
                 &lock,
                 tier,
                 files,
             )
-            .await?;
-            (lock, index)
+            .await?
         }
-        None => (
-            run.enclosing_lock(base_path),
-            wado_compiler::DependencyIndex::default(),
-        ),
+        None => wado_compiler::DependencyIndex::default(),
     };
 
-    keep_lock(tier, record_resolved(&lock, run))?;
+    keep_lock(tier, record_resolved(&lock, &run))?;
     Ok((lock, index))
 }
 
@@ -1046,9 +1040,8 @@ pub(crate) struct KilnRun {
     pub active: Arc<Mutex<Vec<String>>>,
     /// The root every clause of the run is anchored at and writes under: the
     /// one the build starts from, so a generator's own clauses write into the
-    /// build's tree, never the generator's, and a dependency's tool's into the
-    /// run's [`RunCache::home`]. `None` until the outermost pipeline sets its
-    /// own.
+    /// build's tree, never the generator's: its [`BuildOwner`]'s. `None` for a
+    /// build in no package, anchored at its entry's directory.
     pub output_root: Option<PathBuf>,
     /// The build's lock, which every generator of the run, and every package
     /// one depends on, is taken through, so the build takes one pin of each.
@@ -1059,22 +1052,17 @@ pub(crate) struct KilnRun {
 
 impl KilnRun {
     /// The run of the generators a build of `project` reaches through `host`,
-    /// under the lock `host` acquires through, else the project's own.
+    /// under its [`FilesystemCompilerHost::build_lock`].
     pub(crate) fn entry(
         project: Option<manifest::ProjectManifest>,
         no_cache: bool,
         host: &FilesystemCompilerHost,
     ) -> Self {
-        let run = host.run_cache();
-        let (tier, lock) = host.acquisition().unwrap_or_else(|| {
-            let lock = match &project {
-                Some(project) => run.root_lock(&project.root),
-                None => run.enclosing_lock(host.index_base()),
-            };
-            (Acquisition::Build, lock)
-        });
+        let (tier, lock) = host
+            .acquisition()
+            .unwrap_or_else(|| (Acquisition::Build, host.build_lock()));
         Self {
-            output_root: run.home().map(Path::to_path_buf),
+            output_root: host.owner().root().map(Path::to_path_buf),
             project,
             no_cache,
             generator_rounds: host.generator_rounds(),

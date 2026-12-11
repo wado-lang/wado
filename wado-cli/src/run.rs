@@ -133,7 +133,7 @@ pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
         wado_compiler::WadoHost::Toolchain,
     ))
     .await?;
-    let caller = Caller::new(&opts.input, DevDependencies::Excluded, None);
+    let caller = Caller::of_entry(&opts.input, DevDependencies::Excluded);
     execute(&opts, &wasm, caller).await
 }
 

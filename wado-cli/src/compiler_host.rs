@@ -18,8 +18,8 @@ use wado_compiler::{
 };
 
 use crate::args::DEFAULT_LOG_LEVEL;
+use crate::cache::BuildOwner;
 use crate::dep_component::Acquisition;
-use crate::manifest::package_root;
 use crate::remote;
 use crate::rss::RssSample;
 use crate::run_cache::RunCache;
@@ -52,6 +52,9 @@ pub struct FilesystemCompilerHost {
     /// on, and the lock pinning all it acquires. `None` where nothing is to be
     /// acquired, so every index is offline.
     acquisition: Option<(Acquisition, RootLock)>,
+    /// The package the build belongs to, where its command named one; else
+    /// the one holding the base.
+    owner: Option<BuildOwner>,
     /// Each package a walk placed modules in that no manifest declares. Shared
     /// with every sibling host, so the compile reads the index the Kiln walk's
     /// acquisition left.
@@ -167,6 +170,7 @@ impl FilesystemCompilerHost {
             run: Arc::new(RunCache::new()),
             dep_index: None,
             acquisition: None,
+            owner: None,
             undeclared: Arc::default(),
             inline: Arc::default(),
             span_rss: Mutex::default(),
@@ -252,10 +256,35 @@ impl FilesystemCompilerHost {
         self.acquisition.clone()
     }
 
+    /// This host, building for `owner` rather than the package holding its
+    /// base.
+    #[must_use]
+    pub fn owned_by(mut self, owner: BuildOwner) -> Self {
+        self.owner = Some(owner);
+        self
+    }
+
+    /// The package the build belongs to.
+    #[must_use]
+    pub fn owner(&self) -> BuildOwner {
+        self.owner
+            .clone()
+            .unwrap_or_else(|| BuildOwner::of_dir(self.base_path(), &*self.run))
+    }
+
+    /// The lock pinning the build: the one it acquires for, which a generator
+    /// compiled from a checkout shares with the build running it, else its
+    /// owner's.
+    #[must_use]
+    pub fn build_lock(&self) -> RootLock {
+        match &self.acquisition {
+            Some((_, lock)) => lock.clone(),
+            None => self.owner().lock(self.base_path(), &self.run),
+        }
+    }
+
     /// The directory of the lock that pins what this host reads from a URL:
-    /// the lock it acquires for, which a generator compiled from a checkout
-    /// shares with the build running it, else the one of the package holding
-    /// its base. `None` in no package.
+    /// [`Self::build_lock`]'s. `None` in no package.
     ///
     /// # Errors
     ///
@@ -264,8 +293,9 @@ impl FilesystemCompilerHost {
         if let Some((_, lock)) = &self.acquisition {
             return Ok(lock.dir().map(Path::to_path_buf));
         }
-        package_root(self.base_path(), &*self.run)
-            .map(|root| remote::lock_dir_of(&root, &*self.run))
+        self.owner()
+            .root()
+            .map(|root| remote::lock_dir_of(root, &*self.run))
             .transpose()
     }
 
@@ -441,6 +471,7 @@ impl FilesystemCompilerHost {
             dep_index: self.dep_index.clone(),
             index_base: self.index_base.clone(),
             acquisition: self.acquisition.clone(),
+            owner: self.owner.clone(),
             undeclared: Arc::clone(&self.undeclared),
             inline: Arc::clone(&self.inline),
             span_rss: Mutex::default(),
@@ -697,8 +728,9 @@ impl CompilerHost for FilesystemCompilerHost {
         if let Some(UndeclaredPackage::Acquired(index)) = undeclared.get(&read) {
             return self.with_package_inline(index.clone());
         }
-        let lock = self.run.enclosing_lock(self.base_path());
-        let offline = self.inner.package_index_with(root, &lock, &*self.run);
+        let offline = self
+            .inner
+            .package_index_with(root, &self.build_lock(), &*self.run);
         if self.acquisition.is_some() {
             undeclared.insert(read, UndeclaredPackage::Offline(offline.clone()));
         }

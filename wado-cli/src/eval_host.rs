@@ -31,7 +31,7 @@ use wado_lsp::host::{dependency_index_from, is_absent};
 use wado_manifest::DevDependencies;
 
 use crate::COMPILER_STACK_SIZE;
-use crate::cache::derived_dir;
+use crate::cache::BuildOwner;
 use crate::compile::{load_nearest_manifest, render_error_diagnostics};
 use crate::fingerprint::{Input, compiler_digest, hash_field, write_entry};
 use crate::kiln_provider::hex32;
@@ -401,9 +401,9 @@ struct Dependencies {
     /// The calling package's root, which no dependency's files include, even
     /// a dependency whose package holds it.
     caller_root: Option<PathBuf>,
-    /// Where outcomes are cached: the [`derived_dir`] of the package the
-    /// caller's build belongs to. `None`, and so no cache, when the package's
-    /// manifest is invalid.
+    /// Where outcomes are cached: the caller's build's owner's derived
+    /// directory. `None`, and so no cache, when the package's manifest is
+    /// invalid.
     cache_dir: Option<PathBuf>,
     /// The lock pinning what the evaluated program reaches: the caller's build's.
     lock: RootLock,
@@ -418,7 +418,8 @@ impl Dependencies {
             .parent()
             .expect("the caller is a file, so it has a parent")
             .to_path_buf();
-        let home = caller.home.as_deref();
+        let lock = caller.owner.lock_in(&base, &Disk);
+        let cache_dir = caller.owner.derived_dir("eval");
         let none = |cache_dir| Self {
             base: base.clone(),
             index: DependencyIndex::default(),
@@ -426,19 +427,14 @@ impl Dependencies {
             components: Vec::new(),
             caller_root: None,
             cache_dir,
-            lock: match home {
-                Some(home) => RootLock::of(home, &Disk),
-                None => RootLock::enclosing(&base, &Disk),
-            },
+            lock: lock.clone(),
         };
         // What the index binds keys an outcome, so the files it read need not.
         let project = match load_nearest_manifest(&caller.file, &Disk) {
             Ok(Some(project)) => project,
-            Ok(None) => return none(derived_dir(home, "eval")),
+            Ok(None) => return none(cache_dir),
             Err(_) => return none(None),
         };
-        let package = home.unwrap_or(&project.root);
-        let lock = RootLock::of(package, &Disk);
         let index = dependency_index_from(
             &project.manifest,
             caller.dev,
@@ -461,7 +457,7 @@ impl Dependencies {
                 .map(from_base)
                 .collect(),
             caller_root: Some(absolute(&project.root)),
-            cache_dir: derived_dir(Some(package), "eval"),
+            cache_dir,
             base,
             index,
             lock,
@@ -863,19 +859,25 @@ pub struct Caller {
     file: PathBuf,
     /// Whether the build imports its package's dev-dependencies.
     dev: DevDependencies,
-    /// The package the build belongs to, where not the file's own
-    /// ([`crate::compile::CompileFlags::home`]).
-    home: Option<PathBuf>,
+    owner: BuildOwner,
 }
 
 impl Caller {
     #[must_use]
-    pub fn new(file: impl Into<PathBuf>, dev: DevDependencies, home: Option<PathBuf>) -> Self {
+    pub fn new(file: impl Into<PathBuf>, dev: DevDependencies, owner: BuildOwner) -> Self {
         Self {
             file: file.into(),
             dev,
-            home,
+            owner,
         }
+    }
+
+    /// The caller of a build `file`'s own package owns.
+    #[must_use]
+    pub fn of_entry(file: impl Into<PathBuf>, dev: DevDependencies) -> Self {
+        let file = file.into();
+        let owner = BuildOwner::of_entry(&file, &Disk);
+        Self::new(file, dev, owner)
     }
 }
 
@@ -918,7 +920,7 @@ impl EvalSession {
     ) -> Self {
         Self {
             host,
-            caller: Caller::new(caller, DevDependencies::Imported, None),
+            caller: Caller::of_entry(caller, DevDependencies::Imported),
             test: Some(TestHold {
                 cpu: Some(cpu),
                 clock,
