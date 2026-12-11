@@ -115,7 +115,7 @@ pub fn data_type(number: i64) -> Option<onnx::TensorProtoDataType> {
 /// `dtype`'s element, or `None` for one no kernel reaches, whose payload is not
 /// read.
 pub fn element_of(dtype: &String) -> Option<Element> {
-    return match dtype.as_str_slice() {
+    return match dtype {
         "float" => Option::Some(Element { primitive: "f32", width: 4, stored: "F32" }),
         "float16" => Option::Some(Element { primitive: "f16", width: 2, stored: "F16" }),
         "bfloat16" => Option::Some(Element { primitive: "bf16", width: 2, stored: "BF16" }),
@@ -211,7 +211,7 @@ pub enum Stored {
 impl Stored {
     /// The half type `dtype` names, or `None` for any other.
     pub fn half(dtype: &String) -> Option<Stored> {
-        return match dtype.as_str_slice() {
+        return match dtype {
             "float16" => Option::Some(Stored::Float16),
             "bfloat16" => Option::Some(Stored::BFloat16),
             _ => null,
@@ -718,7 +718,7 @@ fn function_body(node: &Node) -> Result<Option<List<Node>>, String> {
 /// How many leading operands the body of a function `op` reads, and what writes
 /// it, or `None` for an operator that is no function.
 fn function_of(op: &String) -> Option<[i32, fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>]> {
-    return match op.as_str_slice() {
+    return match op {
         "Gelu" => Option::Some([1, gelu]),
         "SimplifiedLayerNormalization" => Option::Some([2, rms_normalization]),
         "com.microsoft.SkipSimplifiedLayerNormalization" => Option::Some([3, skip_rms_normalization]),
@@ -859,7 +859,7 @@ fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
     let node = decomposed.node;
     let given = node.inputs[0];
     let x = body.computed_in(given, 1);
-    let inner = match decomposed.string_attr("approximate", "none")?.as_str_slice() {
+    let inner = match decomposed.string_attr("approximate", "none")? {
         "none" => body.unary("Erf", &body.binary("Mul", &x, &body.constant(f32::sqrt(0.5)))),
         "tanh" => {
             let cube = body.binary("Mul", &body.binary("Mul", &x, &x), &x);
@@ -1079,7 +1079,7 @@ pub fn is_binary_elementwise(op: &String) -> bool {
 /// What an operator broadcasting two operands against each other computes of
 /// each pair, or `None` for any other operator.
 pub fn binary_operator(op: &String) -> Option<BinaryOp> {
-    return Option::Some(match op.as_str_slice() {
+    return Option::Some(match op {
         "Add" => BinaryOp::Add,
         "Sub" => BinaryOp::Sub,
         "Mul" => BinaryOp::Mul,

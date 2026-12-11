@@ -42,7 +42,7 @@ fn parsed(texts: List<String>) -> HashMap<String, List<OperatorForm>> {
         for let piece of text.split("\n") {
             let words: List<String> = piece.split(" ").map(|w| w.to_string()).collect();
             let last = read.len() - 1;
-            match words[0].as_str_slice() {
+            match words[0] {
                 "op" => read.push(OperatorForm { name: words[1], since: i64::from_str(&words[2]).unwrap() }),
                 "attr" => read[last].attributes.push(words[1]),
                 "inputs" => read[last].inputs = bounds(&words),

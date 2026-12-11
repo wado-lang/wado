@@ -1004,7 +1004,7 @@ fn cast_like(node: &Node, primitives: &HashMap<String, String>) -> Result<Node, 
         return Result::Err(refusal(node, `operand ${like} has no element type the build knows`));
     };
     // `TensorProto.DataType`'s numbers.
-    let to = match p.as_str_slice() {
+    let to = match p {
         "f32" => 1,
         "bool" => 9,
         "f16" => 10,
@@ -2582,7 +2582,7 @@ fn required_operands(op: &String) -> Option<i32> {
     if *op == QMOE {
         return Option::Some(QMOE_UP + 2);
     }
-    return match op.as_str_slice() {
+    return match op {
         "Constant" => Option::Some(0),
         "Shape" | "Reshape" | "Unsqueeze" | "Squeeze" | "Flatten" | "Concat" | "Slice" | "ConstantOfShape" | "Transpose" | "Softmax" | "Split" | "MaxPool" | "ArgMax" => Option::Some(
             1,
