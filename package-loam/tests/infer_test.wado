@@ -440,6 +440,15 @@ test "QMoE refuses what onnxruntime leaves open, and weights laid out apart from
     assert gate == "Y = com.microsoft.QMoE: operand 8 is given, and separate gate weights, router weights and scales of other formats are not supported";
 }
 
+test "QMoE routes by a softmax over the experts, unscaled, and refuses any other routing" {
+    let routed = |attrs: String| y_axes(experts("uint8[4, 64, 16] W1", `${SWIGLU}${attrs}`));
+    assert routed(", routing_type = \"softmax\", routed_scaling_factor = 1.0").unwrap() == "T=T,X1=32";
+    let sigmoid = routed(", routing_type = \"sigmoid\"").unwrap_err();
+    assert sigmoid == "Y = com.microsoft.QMoE: routing_type sigmoid is not supported";
+    let scaled = routed(", routed_scaling_factor = 2.5").unwrap_err();
+    assert scaled == "Y = com.microsoft.QMoE: routed_scaling_factor 2.5 is not supported";
+}
+
 test "MatMulNBits packs 2, 4 or 8 bits in blocks of a power of two from 16" {
     let bits = y_axes(quantized_product(PACKED, ", bits = 3")).unwrap_err();
     assert bits == "Y = com.microsoft.MatMulNBits: attribute bits is 3, and a byte packs 2, 4 or 8";
