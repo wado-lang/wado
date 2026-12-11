@@ -386,6 +386,7 @@ println(`${point:#?}`);                   // pretty-print with indentation (Insp
 // String methods (mostly Rust compatible)
 let n = s.len();                         // UTF8 byte length
 let chars = s.chars().count();           // character count based on Unicode scalars
+let on = match s { "on" => true, _ => false };  // a String matches literals as it is
 
 // Byte indices must sit on a character boundary, or substr_bytes/truncate panic.
 // Round a byte budget down to one first; past len() it clamps to len().

@@ -1180,7 +1180,7 @@ fn emit_deque_call<S: AsStrSlice>(env: &JEnv, field: &String, meth: &String, arg
     }
     // Java throws on popping an empty deque, and on unboxing the null an empty
     // one peeks: each is a panic here.
-    return match meth.as_str_slice() {
+    return match meth {
         "push" => Result::Ok(`${recv}.push(${args_w})`),
         "pop" => Result::Ok(`${recv}.pop().unwrap()`),
         "peek" => Result::Ok(`${recv}.last().unwrap()`),
