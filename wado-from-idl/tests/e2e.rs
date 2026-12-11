@@ -1,5 +1,8 @@
 //! E2E tests for wado-from-idl
 
+mod support;
+
+use support::assert_parses;
 use wado_from_idl::{Transformer, WadoCodeGenerator, WadoModule};
 use wit_parser::Resolve;
 
@@ -205,11 +208,13 @@ world w {
 }
 ";
     let interfaces = parse_wit_and_generate(wit);
+    assert_parses(&interfaces);
     assert!(
         interfaces.contains("fn match(resume_: u32) -> u32;"),
         "{interfaces}"
     );
     let output = generate_worlds(wit);
+    assert_parses(&output);
     assert!(output.contains("export fn loop_();"), "{output}");
 }
 

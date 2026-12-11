@@ -1,5 +1,7 @@
 //! The `WebIDL` frontend, over a hand-written webidl2 snapshot.
 
+mod support;
+
 use wado_from_idl::WadoCodeGenerator;
 use wado_from_idl::webidl::{
     Cause, Lost, Skip, Snapshot, WebIdlOutput, generate, skip_table, transform,
@@ -440,6 +442,7 @@ fn an_optional_argument_takes_its_webidl_default_or_null() {
 #[test]
 fn a_keyword_names_a_member_and_a_typedef_resolves() {
     let (code, _) = chain().generate();
+    support::assert_parses(&code);
     assert!(code.contains("fn self(&self) -> Window;"), "{code}");
     assert!(code.contains("fn type(&self) -> String;"), "{code}");
     assert!(

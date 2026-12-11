@@ -56,11 +56,18 @@ impl Sql {
 
 trait Pick with () {
     fn match(&self) -> i32;
+
+    fn while(&self, n: i32) -> i32
+        contract n >= 0;
 }
 
 impl Pick for Counter {
     fn match(&self) -> i32 {
         return self.n * 10;
+    }
+
+    fn while(&self, n: i32) -> i32 {
+        return self.n + n;
     }
 }
 
@@ -98,6 +105,7 @@ test "a keyword names a member" {
     let mut c = Counter::return(1);
     assert c.loop() == 2;
     assert c.match() == 20;
+    assert c.while(1) == 3;
     assert c.self().n == 2;
     assert Sql::match`x=${1}!` == "!";
 }

@@ -2662,7 +2662,7 @@ impl Parser {
         let end = self.checkpoint();
         self.pos = fn_pos;
         self.expect(&TokenKind::Fn)?;
-        self.consume_ident()?;
+        self.consume_member_name_with_span("identifier")?;
         let mut type_params = self.parse_generic_params()?;
         let held_hole = std::mem::replace(&mut self.effect_hole, EffectHole::Unwritten);
         let lparen_span = self.expect(&TokenKind::LParen)?.span;
