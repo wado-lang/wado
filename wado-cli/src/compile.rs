@@ -196,6 +196,7 @@ pub struct CompileFlags {
     /// The package the build belongs to, where not the entry's own: the one
     /// declaring the dependency `wado tool` builds.
     pub owner: Option<BuildOwner>,
+    /// Which manifest governs the entry.
     pub package: EntryPackage,
 }
 
@@ -426,7 +427,7 @@ pub async fn try_compile_with_run_cache(
     // The entry file never goes through `load_source`, so the watch would
     // otherwise miss the one file the caller named.
     base_host.run_cache().observe(path, None, source.as_bytes());
-    // Load the nearest manifest once: it seeds both the host's index of the
+    // Load the entry's manifest once: it seeds both the host's index of the
     // dependencies the build imports and the Kiln pipeline's `[build-dependencies]` resolution.
     let manifest_pair = flags
         .package
@@ -2093,7 +2094,10 @@ mod acquisition_tests {
             .resolved
             .insert("ns:shared".to_string(), "b.wasm".to_string());
         let err = super::adopt_components(&mut index, fetched).unwrap_err();
-        assert!(err.contains("names two sources: a.wasm and b.wasm"), "{err}");
+        assert!(
+            err.contains("names two sources: a.wasm and b.wasm"),
+            "{err}"
+        );
         assert_eq!(index.components["ns:shared"], "a.wasm");
     }
 }

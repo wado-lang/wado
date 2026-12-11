@@ -543,9 +543,8 @@ pub async fn build_for_driver(
 
 /// The `wasi:cli/command` component `wado tool` runs from `entry`, importing
 /// what `dev` says from the manifest `package` names, for `owner`. Never the
-/// package's artifact, even where its
-/// manifest declares `entry`: one built with its dev-dependencies is not what
-/// it ships.
+/// package's artifact, even where its manifest declares `entry`: one built
+/// with its dev-dependencies is not what it ships.
 pub async fn build_tool(
     entry: &str,
     knobs: CompileKnobs,

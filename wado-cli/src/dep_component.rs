@@ -806,7 +806,10 @@ mod tests {
         let err = out
             .add(Acquisition::Analysis, name(), Ok("b.wasm".to_string()))
             .unwrap_err();
-        assert!(err.contains("names two sources: a.wasm and b.wasm"), "{err}");
+        assert!(
+            err.contains("names two sources: a.wasm and b.wasm"),
+            "{err}"
+        );
     }
 
     fn use_decls(source: &str) -> Vec<UseDecl> {
