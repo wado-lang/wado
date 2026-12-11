@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796944353217,
+  "lastUpdate": 1796952405456,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90389,6 +90389,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9a29e9fa8c085641b52ce54242fb4b8ed544c55a"
         },
         "date": 1796944352033,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d44e052fbf25ecc5799c3341ff29d8f458e48a73",
+          "message": "Merge pull request #2976 from wado-lang/gfx/elegant-ptolemy-ohf5sl\n\nfeat(gale)!: generated names keep each rule's spelling, as ANTLR4's do",
+          "timestamp": "2026-12-11T10:08:13+09:00",
+          "tree_id": "b4a66f30cdbb2eaf6a1ca365dbd7ce28040a326e",
+          "url": "https://github.com/wado-lang/wado/commit/d44e052fbf25ecc5799c3341ff29d8f458e48a73"
+        },
+        "date": 1796952404114,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
