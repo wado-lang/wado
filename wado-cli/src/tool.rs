@@ -74,7 +74,7 @@ pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
     let (wasm, dev) = match Tool::of(&opts.input)? {
         Tool::File(file) => {
             let dev = DevDependencies::Imported;
-            (Box::pin(build_tool(file, knobs, dev)).await?, dev)
+            (Box::pin(build_tool(file, knobs, dev, None)).await?, dev)
         }
         Tool::Dependency(key) => (
             Box::pin(dependency_tool(key, knobs)).await?,
@@ -86,7 +86,7 @@ pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
 
 /// The component the dependency `key` of the package at the current directory
 /// runs: a registry dependency's own, or a source dependency's
-/// `wasi:cli/command` entry built as its package builds it.
+/// `wasi:cli/command` entry, what it depends on pinned by this package's lock.
 async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<Vec<u8>, CliExit> {
     let project = current_project()?;
     // Acquires what the lock pins and the cache lacks, the dev-dependencies
@@ -132,6 +132,7 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<Vec<u8>, CliE
                 &entry.to_string_lossy(),
                 knobs,
                 DevDependencies::Excluded,
+                Some(project.root),
             ))
             .await
         }

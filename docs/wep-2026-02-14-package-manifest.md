@@ -289,7 +289,9 @@ would make one module's diagnostics depend on another's imports.
 A dependency is a tool when its package declares a `[world]."wasi:cli/command"`
 entry. `wado tool <key>` runs it at the version `wado.lock` pins (see
 [CLI Subcommands](./wep-2026-02-22-cli-subcommands.md#wado-tool)), whichever
-table declares it. A tool needs no `lib`.
+table declares it. A tool needs no `lib`. What the tool depends on is pinned
+by the consumer's `wado.lock`, as every transitive dependency is, so running
+it writes nothing into the dependency's checkout.
 
 ### Dependency Source Types
 
@@ -984,9 +986,6 @@ This enables seamless local development while ensuring published packages are se
 
 ## Known gaps
 
-- `wado tool <key>` builds a source dependency's command as the root of its
-  own package, so what that package depends on is pinned by the dependency's
-  own `wado.lock`, not by the consumer's.
 - Semver-incompatible versions of one package cannot coexist. The resolver
   gives each package one version, so two requirements from different
   compatibility ranges conflict instead of resolving to two instances. The same

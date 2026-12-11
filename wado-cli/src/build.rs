@@ -541,17 +541,20 @@ pub async fn build_for_driver(
 }
 
 /// The `wasi:cli/command` component `wado tool` runs from `entry`, importing
-/// what `dev` says. Never the package's artifact, even where its manifest
+/// what `dev` says and pinned by the lock of the package at `lock_root`, or by
+/// its own where `None`. Never the package's artifact, even where its manifest
 /// declares `entry`: one built with its dev-dependencies is not what it ships.
 pub async fn build_tool(
     entry: &str,
     knobs: CompileKnobs,
     dev: DevDependencies,
+    lock_root: Option<PathBuf>,
 ) -> Result<Vec<u8>, CliExit> {
     let flags = CompileFlags {
         knobs,
         wado_host: Some(WadoHost::Toolchain),
         dev_dependencies: dev,
+        lock_root,
         ..CompileFlags::default()
     };
     let target_world = EntryPointKind::Command

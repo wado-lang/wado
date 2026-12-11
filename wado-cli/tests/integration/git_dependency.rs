@@ -396,6 +396,72 @@ fn run_through_mid(
     (tmp, app, cache, run)
 }
 
+/// `wado tool` runs a git tool's command with what the tool depends on pinned
+/// by the consumer's lock, and writes nothing into the cached checkout.
+#[test]
+fn a_git_tools_dependencies_are_pinned_by_the_consumers_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let greet_url = greet_repository(root, "hello from a tool");
+
+    let tool = root.join("say");
+    write_package(
+        &tool,
+        "say",
+        &format!(
+            "\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{greet_url}\", ref = \"main\" }}\n"
+        ),
+        "main.wado",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { hello } from \"lib:greet\";\n\n\
+         export fn run() with Stdout {\n    println(hello());\n}\n",
+    );
+    git(&tool, &["init", "-q", "-b", "main"]);
+    git(&tool, &["add", "-A"]);
+    git(&tool, &["commit", "-q", "-m", "say"]);
+
+    let app = root.join("app");
+    write_app(
+        &app,
+        &format!(
+            "[dev-dependencies]\n\"tool:say\" = {{ git = \"file://{}\", ref = \"main\" }}\n",
+            tool.display()
+        ),
+        "export fn run() {}\n",
+    );
+
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["tool", "tool:say"])
+        .assert()
+        .success()
+        .stdout("hello from a tool\n");
+
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&git_lock_id(&greet_url, None)),
+        "the consumer's lock pins the tool's dependency:\n{lock}"
+    );
+    let written: Vec<_> = walk(&cache)
+        .into_iter()
+        .filter(|path| path.file_name() == Some(std::ffi::OsStr::new("wado.lock")))
+        .collect();
+    assert!(written.is_empty(), "wrote into the cache: {written:?}");
+}
+
+/// Every file under `dir`, at any depth.
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .unwrap()
+        .flat_map(|entry| {
+            let path = entry.unwrap().path();
+            if path.is_dir() { walk(&path) } else { vec![path] }
+        })
+        .collect()
+}
+
 /// Commit a library package `acme:greet`, whose `hello` returns `greeting`, to
 /// a git repository under `root`, answering its URL.
 fn greet_repository(root: &Path, greeting: &str) -> String {

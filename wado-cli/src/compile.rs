@@ -192,6 +192,9 @@ pub struct CompileFlags {
     pub analysis_only: bool,
     /// Whether the build imports the package's `[dev-dependencies]`.
     pub dev_dependencies: DevDependencies,
+    /// The package whose lock pins the build, where not the entry's own: the
+    /// one declaring the dependency `wado tool` builds.
+    pub lock_root: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy)]
@@ -412,7 +415,13 @@ pub async fn try_compile_with_run_cache(
         .with_dev_dependencies(flags.dev_dependencies);
     let base_host = match run_cache {
         Some(cache) => base_host.with_shared_run_cache(cache),
-        None => base_host,
+        None => {
+            assert!(
+                flags.lock_root.is_none(),
+                "a build another package's lock pins runs on a run cache pinned by it"
+            );
+            base_host
+        }
     };
     // The entry file never goes through `load_source`, so the watch would
     // otherwise miss the one file the caller named.
@@ -538,7 +547,7 @@ pub(crate) async fn compile_recording_reads(
     filename: &str,
     flags: &CompileFlags,
 ) -> Result<(wado_compiler::CompileResult, Option<Vec<Input>>), CliExit> {
-    let scope = RunCache::new().scoped();
+    let scope = RunCache::pinned_by(flags.lock_root.clone()).scoped();
     let result = try_compile_with_run_cache(filename, flags, Some(Arc::clone(&scope)))
         .await
         .map_err(|_| CliExit::silent_failure(1))?;
@@ -606,7 +615,7 @@ async fn manifest_and_component_index(
     // their git worktrees warm.
     keep_lock(
         tier,
-        refresh_lock(project.map_or(base_path, |p| &p.root), run).await,
+        refresh_lock(run.lock_root(project.map_or(base_path, |p| &p.root)), run).await,
     )?;
     let (lock, index) = match project {
         Some(project) => {
