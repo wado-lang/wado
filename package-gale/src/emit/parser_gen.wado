@@ -6986,15 +6986,16 @@ fn gen_simplecst_rulecall_value(w: &mut CodeWriter, op: &Op, ctx: &mut EmitConte
     } else {
         panic("SimpleCst group alt op is not RuleCall");
     };
-    let local_var = rc.target_name;
     let args = parse_call_args(rc, ctx).join(", ");
     let span_field = open_call_capture(w, op, ctx);
     gen_call_site_stamps(w, ctx, rc.atn_call_site);
+    // A binding inside a group is `Shared`, so one an action reads takes the
+    // first branch.
     if let Some(label) = ctx.cursor.shared_label(false, &rc.dedup_base) {
         let local = label.field;
         gen_shared_rule_call(w, &local, &`_parse_${rc.target_name}`, &args, ctx);
     } else {
-        w.line(`${let_binding(ctx, &local_var, &local_var)}_parse_${rc.target_name}(${args});`);
+        w.line(`_parse_${rc.target_name}(${args});`);
     }
     close_call_capture(w, &span_field);
 }
