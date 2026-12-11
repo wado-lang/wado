@@ -437,7 +437,7 @@ export fn run() with Stdout { println(hello()); }`).unwrap();
     write_app(
         &app,
         &format!(
-            "[dev-dependencies]\n\"tool:say\" = {{ git = \"file://{}\", ref = \"main\" }}\n",
+            "[dev-dependencies]\n\"acme:say\" = {{ git = \"file://{}\", ref = \"main\" }}\n",
             tool.display()
         ),
         "export fn run() {}\n",
@@ -445,7 +445,7 @@ export fn run() with Stdout { println(hello()); }`).unwrap();
 
     wado_in(&app)
         .env("WADO_ROOT", &cache)
-        .args(["tool", "tool:say"])
+        .args(["tool", "acme:say"])
         .assert()
         .success()
         .stdout("hello from a tool\nhello from a tool\n");

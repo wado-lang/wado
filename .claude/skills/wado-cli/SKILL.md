@@ -185,7 +185,7 @@ off the network, confine the `wado serve` process itself.
 ## Tool
 
 ```sh
-wado tool tool:fmt -- --check src   # a declared dependency's wasi:cli/command entry
+wado tool acme:fmt -- --check src   # a declared dependency's wasi:cli/command entry
 wado tool tools/gen.wado            # a file, run with the dev-dependencies imported
 ```
 
