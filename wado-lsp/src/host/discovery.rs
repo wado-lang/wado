@@ -369,7 +369,10 @@ pub enum SourcePackage {
     /// A path naming a single file, a package of its own with no manifest.
     File(PathBuf),
     /// A package directory and its manifest, inheritance applied.
-    Package { root: PathBuf, manifest: Manifest },
+    Package {
+        root: PathBuf,
+        manifest: Box<Manifest>,
+    },
 }
 
 impl SourcePackage {
@@ -1166,7 +1169,7 @@ fn keyed_package(
     wado_manifest::dependency::check_source_package(key, source, manifest.package.as_ref())?;
     Ok(SourcePackage::Package {
         root: dep_path.to_path_buf(),
-        manifest,
+        manifest: Box::new(manifest),
     })
 }
 

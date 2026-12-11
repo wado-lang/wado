@@ -120,9 +120,12 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
             Ok((wasm, Caller::component(path, owner)))
         }
         DependencyLocation::Package(dir) => {
-            let entry = match dir.open(&Disk).map_err(|e| CliExit::error(format!("{key}: {e}")))? {
+            let entry = match dir
+                .open(&Disk)
+                .map_err(|e| CliExit::error(format!("{key}: {e}")))?
+            {
                 SourcePackage::File(path) => path,
-                SourcePackage::Package { root, manifest } => command_entry(key, root, manifest)?,
+                SourcePackage::Package { root, manifest } => command_entry(key, root, *manifest)?,
             };
             let wasm = Box::pin(build_tool(
                 &entry.to_string_lossy(),
