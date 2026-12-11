@@ -22,6 +22,17 @@ fn parse_wit_and_generate(wit: &str) -> String {
     output
 }
 
+fn generate_worlds(wit: &str) -> String {
+    let mut resolve = Resolve::default();
+    let package = resolve
+        .push_str("<test>", wit)
+        .expect("Failed to parse WIT");
+    let module = Transformer::new(&resolve)
+        .transform_worlds(package)
+        .expect("Failed to transform worlds");
+    WadoCodeGenerator::new().generate(&module)
+}
+
 #[test]
 fn test_simple_function() {
     let wit = r"
@@ -174,15 +185,7 @@ world handler {
     export handle: func(m: message) -> message;
 }
 ";
-    let mut resolve = Resolve::default();
-    let package = resolve
-        .push_str("<test>", wit)
-        .expect("Failed to parse WIT");
-    let module = Transformer::new(&resolve)
-        .transform_worlds(package)
-        .expect("Failed to transform worlds");
-    let output = WadoCodeGenerator::new().generate(&module);
-
+    let output = generate_worlds(wit);
     assert!(output.contains("use { Message } from "), "{output}");
 }
 
@@ -201,17 +204,12 @@ world w {
     export loop: func();
 }
 ";
+    let interfaces = parse_wit_and_generate(wit);
     assert!(
-        parse_wit_and_generate(wit).contains("fn match(resume_: u32) -> u32;"),
-        "{}",
-        parse_wit_and_generate(wit)
+        interfaces.contains("fn match(resume_: u32) -> u32;"),
+        "{interfaces}"
     );
-    let mut resolve = Resolve::default();
-    let package = resolve.push_str("<test>", wit).expect("Failed to parse WIT");
-    let module = Transformer::new(&resolve)
-        .transform_worlds(package)
-        .expect("Failed to transform worlds");
-    let output = WadoCodeGenerator::new().generate(&module);
+    let output = generate_worlds(wit);
     assert!(output.contains("export fn loop_();"), "{output}");
 }
 
