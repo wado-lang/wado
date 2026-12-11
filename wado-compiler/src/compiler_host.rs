@@ -728,7 +728,7 @@ pub trait CompilerHost: Send + Sync {
         async move { Ok(Vec::new()) }
     }
 
-    /// Resolve `[dependencies]` for bare-name `use { … } from "<name>"`.
+    /// Resolve the dependencies the build imports, for bare-name `use { … } from "<name>"`.
     /// Consulted once when the module loader is created; empty by default
     /// (single-file and in-memory hosts have no manifest).
     fn dependency_index(&self) -> DependencyIndex {
@@ -1064,7 +1064,7 @@ pub struct PackageDir {
     pub dir: String,
 }
 
-/// The project's `[dependencies]`, resolved for bare-name imports.
+/// The dependencies the build imports, resolved for bare-name imports.
 #[derive(Debug, Clone, Default)]
 pub struct DependencyIndex {
     /// name → entry-module path (the dependency's `[package].lib`), relative

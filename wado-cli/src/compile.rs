@@ -425,8 +425,8 @@ pub async fn try_compile_with_run_cache(
     // The entry file never goes through `load_source`, so the watch would
     // otherwise miss the one file the caller named.
     base_host.run_cache().observe(path, None, source.as_bytes());
-    // Load the nearest manifest once: it seeds both the host's `[dependencies]`
-    // index and the Kiln pipeline's `[build-dependencies]` resolution.
+    // Load the nearest manifest once: it seeds both the host's index of the
+    // dependencies the build imports and the Kiln pipeline's `[build-dependencies]` resolution.
     let manifest_pair = load_nearest_manifest(path, &*base_host.run_cache())
         .map_err(|e| TryCompileError::reported(e.to_string()))?;
     let host = attach_manifest_and_component_deps(
@@ -553,7 +553,7 @@ pub(crate) async fn compile_recording_reads(
     Ok((result, scope.reads()))
 }
 
-/// Seed `host` with the `[dependencies]` index derived from `manifest_pair`
+/// Seed `host` with the index of the dependencies it imports, derived from `manifest_pair`
 /// (anchored at `base_path`), or return it unchanged when there is no
 /// manifest. Shared by `compile`, `check`, and the `query` adapter so every
 /// entry point attaches dependency resolution identically.

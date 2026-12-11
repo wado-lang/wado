@@ -179,7 +179,7 @@ impl<F: Fn(&str) -> Option<String>> PackageHost for TestPackages<F> {
 /// [`InternedStr`] as [`ModuleSource::prelude`].
 #[derive(Debug)]
 pub struct ModuleSourceInterner {
-    /// Resolved `[dependencies]`, consulted for bare-name `use` clauses, plus
+    /// The dependencies the build imports, resolved, consulted for bare-name `use` clauses, plus
     /// declared-but-unresolved entries (with reasons) for precise errors.
     /// Empty for single-file compilation.
     dependencies: DependencyIndex,
@@ -599,8 +599,8 @@ impl ModuleSourceInterner {
     }
 
     /// Resolve a bare dependency name imported by `importer` to its entry
-    /// module `ModuleSource`, if its package declares it in `[dependencies]`
-    /// and it resolved.
+    /// module `ModuleSource`, if its package declares it among the dependencies
+    /// the build imports and it resolved.
     pub fn resolve_dependency(
         &mut self,
         importer: &ModuleSource,
@@ -975,7 +975,7 @@ pub enum ModuleSource {
         package: PackageId,
     },
     /// A module of a dependency package, resolved from a bare-name
-    /// `use { … } from "<dep>"` against `[dependencies]`. Identity is `path`,
+    /// `use { … } from "<dep>"` against the dependencies the build imports. Identity is `path`,
     /// so one file reached two ways stays one module. Distinct from
     /// [`ModuleSource::Local`] to carry the package boundary, but loaded alike.
     Dependency {

@@ -336,14 +336,64 @@ pub enum DependencyEntry {
 /// looked up: a package `wado tool` runs need not declare one.
 #[derive(Debug)]
 pub enum DependencyLocation<'m> {
-    /// A source dependency (`path` / `git`): its package directory, or the
-    /// file a path names, and the source declaring it.
-    Package {
-        path: PathBuf,
-        source: &'m DependencySource,
-    },
+    /// A source dependency (`path` / `git`), which [`SourceDir::open`] reads.
+    Package(SourceDir<'m>),
     /// A registry dependency: the prebuilt component in the warm cache.
     Component(PathBuf),
+}
+
+/// Where a source dependency is: its package directory, or the file a path
+/// names. Its package is reached only through [`Self::open`], which checks it
+/// is the one its key names.
+#[derive(Debug)]
+pub struct SourceDir<'m> {
+    key: String,
+    path: PathBuf,
+    source: &'m DependencySource,
+}
+
+impl SourceDir<'_> {
+    /// The package here, which must be the one the key names.
+    ///
+    /// # Errors
+    ///
+    /// The package cannot be read, or is not the one the key names.
+    pub fn open(&self, files: &dyn PackageFiles) -> Result<SourcePackage, String> {
+        keyed_package(&self.key, Some(self.source), &self.path, files)
+    }
+}
+
+/// A source dependency's package, checked against the key naming it.
+#[derive(Debug)]
+pub enum SourcePackage {
+    /// A path naming a single file, a package of its own with no manifest.
+    File(PathBuf),
+    /// A package directory and its manifest, inheritance applied.
+    Package { root: PathBuf, manifest: Manifest },
+}
+
+impl SourcePackage {
+    /// Its entry module: the file itself, or the package's `[package].lib`.
+    ///
+    /// # Errors
+    ///
+    /// The package declares no `[package].lib`.
+    pub fn lib_entry(self) -> Result<PathBuf, String> {
+        match self {
+            Self::File(path) => Ok(path),
+            Self::Package { root, manifest } => manifest
+                .package
+                .as_ref()
+                .and_then(|p| p.lib.as_ref())
+                .map(|lib| root.join(lib))
+                .ok_or_else(|| {
+                    format!(
+                        "{} declares no [package].lib entry",
+                        root.join(MANIFEST_FILENAME).display()
+                    )
+                }),
+        }
+    }
 }
 
 /// Resolve every dependency of `manifest` a build importing what `dev` says
@@ -364,9 +414,10 @@ pub fn resolve_all(
         .into_iter()
         .map(|(name, location)| {
             let entry = location.and_then(|location| match location {
-                DependencyLocation::Package { path, source } => {
-                    keyed_lib_entry(&name, Some(source), &path, files).map(DependencyEntry::Source)
-                }
+                DependencyLocation::Package(dir) => dir
+                    .open(files)
+                    .and_then(SourcePackage::lib_entry)
+                    .map(DependencyEntry::Source),
                 DependencyLocation::Component(path) => Ok(DependencyEntry::Component(path)),
             });
             (name, entry)
@@ -408,9 +459,12 @@ pub fn locate_all<'m>(
                 DependencySource::Registry { .. } => return None,
                 DependencySource::Workspace => return None,
             };
-            let location = path.map(|path| DependencyLocation::Package {
-                path,
-                source: &dep.source,
+            let location = path.map(|path| {
+                DependencyLocation::Package(SourceDir {
+                    key: name.clone(),
+                    path,
+                    source: &dep.source,
+                })
             });
             Some((name.clone(), location))
         })
@@ -1084,21 +1138,22 @@ pub fn keyed_lib_entry(
     dep_path: &Path,
     files: &dyn PackageFiles,
 ) -> Result<PathBuf, String> {
-    let (entry, package) = package_lib(dep_path, files)?;
-    wado_manifest::dependency::check_source_package(key, source, package.as_ref())?;
-    Ok(entry)
+    keyed_package(key, source, dep_path, files)?.lib_entry()
 }
 
-/// The entry module of a source dependency, and its `[package]`: `None` for a
-/// path naming a single file.
-fn package_lib(
+/// The package of the source dependency `key` = `source` at `dep_path`, which
+/// must be the package the key names.
+fn keyed_package(
+    key: &str,
+    source: Option<&DependencySource>,
     dep_path: &Path,
     files: &dyn PackageFiles,
-) -> Result<(PathBuf, Option<wado_manifest::Package>), String> {
+) -> Result<SourcePackage, String> {
     let metadata = std::fs::metadata(dep_path)
         .map_err(|e| format!("cannot read {}: {e}", dep_path.display()))?;
     if metadata.is_file() {
-        return Ok((dep_path.to_path_buf(), None));
+        wado_manifest::dependency::check_source_package(key, source, None)?;
+        return Ok(SourcePackage::File(dep_path.to_path_buf()));
     }
     let manifest_path = dep_path.join(MANIFEST_FILENAME);
     let text = files
@@ -1108,18 +1163,11 @@ fn package_lib(
     // member force-inherits `version` and fails a standalone parse.
     let manifest = resolve_member_manifest(dep_path, &text, files)
         .map_err(|e| format!("invalid {}: {e}", manifest_path.display()))?;
-    let entry = manifest
-        .package
-        .as_ref()
-        .and_then(|p| p.lib.as_ref())
-        .map(|lib| dep_path.join(lib))
-        .ok_or_else(|| {
-            format!(
-                "{} declares no [package].lib entry",
-                manifest_path.display()
-            )
-        })?;
-    Ok((entry, manifest.package))
+    wado_manifest::dependency::check_source_package(key, source, manifest.package.as_ref())?;
+    Ok(SourcePackage::Package {
+        root: dep_path.to_path_buf(),
+        manifest,
+    })
 }
 
 /// The root and manifest of the package whose `[package].lib` is `entry`, a

@@ -40,7 +40,7 @@ pub struct FilesystemCompilerHost {
     /// Per-host by default; a `wado test` run shares one across all
     /// fixtures via [`Self::with_shared_run_cache`].
     run: Arc<RunCache>,
-    /// Precomputed `[dependencies]` index. When set, `dependency_index`
+    /// Precomputed index of the dependencies the build imports. When set, `dependency_index`
     /// returns it instead of having the inner host re-read the manifest —
     /// the caller already parsed it for the Kiln pipeline.
     dep_index: Option<wado_compiler::DependencyIndex>,
@@ -220,7 +220,7 @@ impl FilesystemCompilerHost {
         self.inner.dev_dependencies()
     }
 
-    /// Supply a precomputed `[dependencies]` index so the inner host does not
+    /// Supply a precomputed index of the dependencies the build imports, so the inner host does not
     /// re-read the manifest the caller already parsed for the Kiln pipeline.
     #[must_use]
     pub fn with_dependency_index(mut self, index: wado_compiler::DependencyIndex) -> Self {

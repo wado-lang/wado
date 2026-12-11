@@ -7,13 +7,12 @@ use std::{env, fs};
 
 use wado_host::options::CliExit;
 use wado_host::runner::run_options_help;
-use wado_lsp::host::discovery::{DependencyLocation, Disk, locate_all};
-use wado_manifest::{DependencySource, DevDependencies, MANIFEST_FILENAME};
+use wado_lsp::host::discovery::{DependencyLocation, Disk, SourcePackage, locate_all};
+use wado_manifest::{DependencySource, DevDependencies, MANIFEST_FILENAME, Manifest};
 
 use crate::build::build_tool;
 use crate::cache::BuildOwner;
 use crate::compile::attach_manifest_and_component_deps;
-use crate::compiler_host::FilesystemCompilerHost;
 use crate::dep_component::Acquisition;
 use crate::eval_host::Caller;
 use crate::knobs::CompileKnobs;
@@ -94,7 +93,8 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
     // Acquires what the lock pins and the cache lacks, the dev-dependencies
     // among it.
     let host = attach_manifest_and_component_deps(
-        FilesystemCompilerHost::new(project.root.clone())
+        knobs
+            .host(project.root.clone())
             .with_dev_dependencies(DevDependencies::Imported),
         Some(&project),
         &project.root,
@@ -113,17 +113,16 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
     .ok_or_else(|| unlocated(key, &project))?
     .map_err(|reason| CliExit::error(format!("{key}: {reason}")))?;
     let owner = host.owner();
-    let (wasm, file) = match location {
+    match location {
         DependencyLocation::Component(path) => {
             let wasm = fs::read(&path)
                 .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
-            (wasm, path)
+            Ok((wasm, Caller::component(path, owner)))
         }
-        DependencyLocation::Package { path, source: _ } => {
-            let entry = if path.is_file() {
-                path
-            } else {
-                command_entry(key, &path)?
+        DependencyLocation::Package(dir) => {
+            let entry = match dir.open(&Disk).map_err(|e| CliExit::error(format!("{key}: {e}")))? {
+                SourcePackage::File(path) => path,
+                SourcePackage::Package { root, manifest } => command_entry(key, root, manifest)?,
             };
             let wasm = Box::pin(build_tool(
                 &entry.to_string_lossy(),
@@ -132,10 +131,9 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
                 owner.clone(),
             ))
             .await?;
-            (wasm, entry)
+            Ok((wasm, Caller::new(entry, DevDependencies::Excluded, owner)))
         }
-    };
-    Ok((wasm, Caller::new(file, DevDependencies::Excluded, owner)))
+    }
 }
 
 /// Why `key` has no location: the package declares it with a source nothing
@@ -163,16 +161,10 @@ fn unlocated(key: &str, project: &ProjectManifest) -> CliExit {
     }
 }
 
-/// The `wasi:cli/command` entry the package at `dir`, the dependency `key`,
+/// The `wasi:cli/command` entry the package at `root`, the dependency `key`,
 /// declares.
-fn command_entry(key: &str, dir: &Path) -> Result<PathBuf, CliExit> {
-    let manifest = manifest::manifest_in(dir, &Disk)
-        .map_err(|e| CliExit::error(format!("{key}: {e}")))?
-        .ok_or_else(|| CliExit::error(format!("{key}: no wado.toml in {}", dir.display())))?;
-    let project = ProjectManifest {
-        manifest,
-        root: dir.to_path_buf(),
-    };
+fn command_entry(key: &str, root: PathBuf, manifest: Manifest) -> Result<PathBuf, CliExit> {
+    let project = ProjectManifest { manifest, root };
     manifest::resolve_entry_point(&project, EntryPointKind::Command).ok_or_else(|| {
         CliExit::error(format!(
             "'{key}' declares no [world].\"wasi:cli/command\" entry"

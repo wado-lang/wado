@@ -410,8 +410,8 @@ struct Dependencies {
 }
 
 impl Dependencies {
-    /// Empty where the caller is in no package, or its manifest is invalid,
-    /// which the caller's own compile reports.
+    /// Empty where the caller is in no package, a prebuilt component among
+    /// them, or its manifest is invalid, which the caller's own compile reports.
     fn of(caller: &Caller) -> Self {
         let base = caller
             .file
@@ -430,7 +430,11 @@ impl Dependencies {
             lock: lock.clone(),
         };
         // What the index binds keys an outcome, so the files it read need not.
-        let project = match load_nearest_manifest(&caller.file, &Disk) {
+        let found = match caller.package {
+            CallerPackage::Own => load_nearest_manifest(&caller.file, &Disk),
+            CallerPackage::None => Ok(None),
+        };
+        let project = match found {
             Ok(Some(project)) => project,
             Ok(None) => return none(cache_dir),
             Err(_) => return none(None),
@@ -860,15 +864,38 @@ pub struct Caller {
     /// Whether the build imports its package's dev-dependencies.
     dev: DevDependencies,
     owner: BuildOwner,
+    package: CallerPackage,
+}
+
+/// Whose dependencies a program the caller evaluates reaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum CallerPackage {
+    /// Those of the package holding the caller's file.
+    Own,
+    /// None: the caller is a prebuilt component, of no package here.
+    None,
 }
 
 impl Caller {
+    /// A caller built from `file`, in its own package, for `owner`.
     #[must_use]
     pub fn new(file: impl Into<PathBuf>, dev: DevDependencies, owner: BuildOwner) -> Self {
         Self {
             file: file.into(),
             dev,
             owner,
+            package: CallerPackage::Own,
+        }
+    }
+
+    /// A caller that is the prebuilt component at `file`, run for `owner`.
+    #[must_use]
+    pub fn component(file: PathBuf, owner: BuildOwner) -> Self {
+        Self {
+            file,
+            dev: DevDependencies::Excluded,
+            owner,
+            package: CallerPackage::None,
         }
     }
 

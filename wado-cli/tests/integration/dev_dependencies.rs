@@ -113,15 +113,23 @@ fn a_tool_runs_a_dev_dependency_command_with_its_arguments() {
     let app = tmp.path().join("app");
     write_app(
         &app,
-        "[dev-dependencies]\n\"tool:echo\" = { path = \"../echo\" }\n",
+        "[dev-dependencies]\n\"acme:echo\" = { path = \"../echo\" }\n\
+         \"acme:fmt\" = { path = \"../echo\" }\n",
         PLAIN_MAIN,
     );
 
     wado_in(&app)
-        .args(["tool", "tool:echo", "--", "one", "two"])
+        .args(["tool", "acme:echo", "--", "one", "two"])
         .assert()
         .success()
         .stdout("one\ntwo\n");
+    wado_in(&app)
+        .args(["tool", "acme:fmt"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "`acme:fmt` names the package `acme:fmt`, but its source declares `acme:echo`",
+        ));
     wado_in(&app)
         .args(["tool", "tool:absent"])
         .assert()
@@ -129,6 +137,56 @@ fn a_tool_runs_a_dev_dependency_command_with_its_arguments() {
         .stderr(predicate::str::contains(
             "'tool:absent' is not declared in [dependencies] or [dev-dependencies]",
         ));
+}
+
+/// A registry tool is a prebuilt component of no package here, so a program it
+/// evaluates reaches no package's dependencies, even with the cache inside the
+/// consumer's tree.
+#[test]
+fn a_registry_tools_evaluated_program_reaches_no_package() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_library(
+        &tmp.path().join("probe"),
+        "probe",
+        "export fn answer() -> i32 {\n    return 42;\n}\n",
+    );
+    let tool = tmp.path().join("evaltool");
+    write_package(
+        &tool,
+        "evaltool",
+        "\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        "main.wado",
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { eval, EvalHost } from \"core:eval\";\n\n\
+         export fn run() with (Stdout, EvalHost) {\n    \
+             let reached = eval(`use { answer } from \"lib:probe\";\n\
+             export fn run() { answer(); }`).is_ok();\n    \
+             println(`${reached}`);\n}\n",
+    );
+    let wasm = tmp.path().join("evaltool.wasm");
+    wado_in(&tool)
+        .args(["build", "-o"])
+        .arg(&wasm)
+        .assert()
+        .success();
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        "[registries]\ndefault = \"oci://ghcr.io\"\n\n\
+         [dependencies]\n\"lib:probe\" = { path = \"../probe\" }\n\n\
+         [dev-dependencies]\n\"acme:evaltool\" = { version = \"^0.1\" }\n",
+        PLAIN_MAIN,
+    );
+    let cache = app.join(".wado");
+    crate::common::cache_registry_component(&cache, "evaltool", "0.1.0", &wasm, "sha256:0123");
+    crate::common::lock_registry_component(&app, "evaltool", "0.1.0", "sha256:0123");
+
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["tool", "acme:evaltool"])
+        .assert()
+        .success()
+        .stdout("false\n");
 }
 
 #[test]
