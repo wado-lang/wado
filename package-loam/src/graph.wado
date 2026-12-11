@@ -644,8 +644,9 @@ pub fn is_lowered(op: &String) -> bool {
     return LOWERED.contains(op);
 }
 
-/// `node`, refused where its operator, at `opset`, has no form, or a form that
-/// declares none of its attributes or takes fewer operands or outputs.
+/// `node`, refused where its operator has no form at `opset`, or a form that
+/// does not declare one of its attributes or takes fewer operands or outputs
+/// than it has.
 fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
     if !is_lowered(&node.op) {
         return Result::Ok(());
@@ -654,16 +655,16 @@ fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
         return Result::Err(`${node.site()}: no form of the operator is defined at opset ${opset.unwrap()}`);
     };
     for let a of &node.attrs {
-        if form.attribute(&a.name) matches { null } {
+        if !form.attributes.contains(&a.name) {
             return Result::Err(at_node(node, AttrError { attr: a.name, reason: `is not one ${form} takes` }));
         }
     }
-    for let [what, given, bounds] of [
-        ["operands", node.inputs.len(), form.inputs],
-        ["outputs", node.outputs.len(), form.outputs],
-    ] as List<[String, i32, [i32, i32]]> {
-        if bounds.1 >= 0 && given > bounds.1 {
-            return Result::Err(`${node.site()}: ${form} takes at most ${bounds.1} ${what} and was given ${given}`);
+    for let [what, given, most] of [
+        ["operands", node.inputs.len(), form.most_inputs],
+        ["outputs", node.outputs.len(), form.most_outputs],
+    ] as List<[String, i32, i32]> {
+        if most >= 0 && given > most {
+            return Result::Err(`${node.site()}: ${form} takes at most ${most} ${what} and was given ${given}`);
         }
     }
     return Result::Ok(());

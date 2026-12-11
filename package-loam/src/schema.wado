@@ -3,31 +3,16 @@
 
 use { HashMap } from "core:collections";
 
-/// An attribute as an operator's form declares it.
-pub struct AttributeForm {
-    pub name: String,
-    /// As the documentation writes it, a list's without `list of `: `int`,
-    /// `ints`, `string`, `tensor`, `graph` and so on.
-    pub kind: String,
-    pub required: bool,
-    /// The default's text as the documentation writes it.
-    pub default: Option<String>,
-}
-
 /// An operator as the specification defines it from opset version `since` on.
+/// `schema.txt` also holds each attribute's kind and default, which nothing
+/// reads yet.
 pub struct OperatorForm {
     pub name: String,
     pub since: i64,
-    pub attributes: List<AttributeForm>,
-    /// The fewest and the most operands, `-1` for no bound.
-    pub inputs: [i32, i32],
-    pub outputs: [i32, i32],
-}
-
-impl OperatorForm {
-    pub fn attribute(&self, name: &String) -> Option<AttributeForm> {
-        return self.attributes.into_iter().find(|a| a.name == *name);
-    }
+    pub attributes: List<String>,
+    /// The most operands and outputs, `-1` for no bound.
+    pub most_inputs: i32,
+    pub most_outputs: i32,
 }
 
 impl Display for OperatorForm {
@@ -37,8 +22,9 @@ impl Display for OperatorForm {
 }
 
 /// onnxruntime's `SimplifiedLayerNormalization`, which it defines in ONNX's
-/// default domain and documents nowhere. Its attributes are the ones its
-/// oracle cases set; Loam reads one output, which is all they read.
+/// default domain and documents nowhere. Its attributes are the ones Loam's
+/// function body reads; the oracle's cases set `axis` and `epsilon`, and
+/// onnxruntime runs them.
 global UNDOCUMENTED: String = "op SimplifiedLayerNormalization 1
 attr axis int default -1
 attr epsilon float default 1e-05
@@ -69,35 +55,22 @@ fn parsed(texts: List<String>) -> HashMap<String, List<OperatorForm>> {
                         name: words[1],
                         since: i64::from_str(&words[2]).unwrap(),
                         attributes: [],
-                        inputs: [0, 0],
-                        outputs: [0, 0],
+                        most_inputs: 0,
+                        most_outputs: 0,
                     });
                 },
                 "attr" => {
                     let mut form = current.unwrap();
-                    let rest: List<String> = words.into_iter().skip(3).collect();
-                    form.attributes.push(AttributeForm {
-                        name: words[1],
-                        kind: words[2],
-                        required: rest.len() == 1 && rest[0] == "required",
-                        default: if rest.len() > 1 {
-                            Option::Some(rest.into_iter().skip(1).collect::<List<String>>().join(" "));
-                        } else {
-                            null;
-                        },
-                    });
+                    form.attributes.push(words[1]);
                     current = Option::Some(form);
                 },
                 "inputs" | "outputs" => {
                     let mut form = current.unwrap();
-                    let bounds = [
-                        i32::from_str(&words[1]).unwrap(),
-                        i32::from_str(&words[2]).unwrap(),
-                    ];
+                    let most = i32::from_str(&words[2]).unwrap();
                     if words[0] == "inputs" {
-                        form.inputs = bounds;
+                        form.most_inputs = most;
                     } else {
-                        form.outputs = bounds;
+                        form.most_outputs = most;
                     }
                     current = Option::Some(form);
                 },
