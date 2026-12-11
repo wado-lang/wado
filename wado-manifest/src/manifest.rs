@@ -105,7 +105,38 @@ pub struct WorldEntry {
     pub unknown_fields: Vec<String>,
 }
 
+/// Whether a build of a package imports its `[dev-dependencies]`: `wado test`,
+/// `wado tool` and the analysis commands do, and a build or run of what the
+/// package ships does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum DevDependencies {
+    Imported,
+    #[default]
+    Excluded,
+}
+
 impl Manifest {
+    /// The dependencies a build of this package imports by name: its
+    /// `[dependencies]`, then each of its `[dev-dependencies]` they do not
+    /// declare where `dev` imports them. A dependency's own build imports none
+    /// of its dev-dependencies.
+    pub fn imported(&self, dev: DevDependencies) -> impl Iterator<Item = (&String, &Dependency)> {
+        let dev_only = match dev {
+            DevDependencies::Imported => Some(self.dev_only()),
+            DevDependencies::Excluded => None,
+        };
+        self.dependencies
+            .iter()
+            .chain(dev_only.into_iter().flatten())
+    }
+
+    /// The `[dev-dependencies]` that `[dependencies]` does not also declare.
+    pub fn dev_only(&self) -> impl Iterator<Item = (&String, &Dependency)> {
+        self.dev_dependencies
+            .iter()
+            .filter(|(key, _)| !self.dependencies.contains_key(*key))
+    }
+
     /// Entry-point source path for the given CM world FQ name, if declared in
     /// the `[world]` table.
     #[must_use]

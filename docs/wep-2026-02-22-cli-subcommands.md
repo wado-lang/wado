@@ -522,18 +522,32 @@ and `EntryPointKind::Lib` resolution are retained as the data model; the CLI
 flag and its build path return once a proper library/component-export world is
 designed.
 
-### `wado exec`
+### `wado tool`
 
-Run a dependency's command entry point.
+Run a dependency's command entry point, or a file of the package with its
+dev-dependencies imported.
 
 ```sh
-wado exec <dep-name>               # run dependency's command entry point
-wado exec <dep-name> [args...]     # pass arguments to the dependency
+wado tool <dep-key> [-- args...]       # a dependency's wasi:cli/command entry
+wado tool ./tools/x.wado [-- args...]  # a file, as `wado run` runs it
 ```
 
-`wado exec` looks up `<dep-name>` in `[dependencies]` and `[dev-dependencies]`, resolves the dependency (using `wado.lock` if present), and runs its `command` entry point. This enables tool packages (formatters, linters, generators) to be installed as dependencies and executed directly.
+A dependency key is looked up in `[dependencies]` and `[dev-dependencies]` and
+run at the version `wado.lock` pins, acquiring it first if the cache lacks it.
+A path or git dependency runs its `[world]."wasi:cli/command"` entry, so it
+need not declare a `lib`. A registry dependency is refused: see
+[Known gaps](./wep-2026-02-14-package-manifest.md#known-gaps). What that
+entry depends on is pinned by the consumer's `wado.lock`, as every transitive
+dependency is. This lets tool packages (formatters, linters, generators)
+be declared as dependencies and run directly. The name is Go's (`go tool`): it
+says what is run, not that only development runs it.
 
-The lock file's `command` field for the dependency determines which source file to compile and run. If the dependency has no `command` entry point, `wado exec` reports an error. If the dependency is a dev-dependency and dev-dependencies have not been fetched, `wado exec` reports an error.
+An argument naming an existing file is that file; anything else is a key. A
+package's entry is built under the package's own `wado.toml`, wherever the
+`[world]` table puts the file.
+
+A file runs as `wado run` runs it, except that it imports the package's
+dev-dependencies, and its build is never written as the package's artifact.
 
 ## Roadmap
 

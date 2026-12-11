@@ -26,12 +26,13 @@ use wado_compiler::{
     CompilerHost, CompilerOptions, DependencyIndex, Diagnostic, ModuleDir, Severity, SourceError,
 };
 use wado_lsp::FilesystemCompilerHost;
-use wado_lsp::host::discovery::{Disk, PackageFiles, absolute};
+use wado_lsp::host::discovery::{Disk, PackageFiles, RootLock, absolute};
 use wado_lsp::host::{dependency_index_from, is_absent};
+use wado_manifest::DevDependencies;
 
 use crate::COMPILER_STACK_SIZE;
-use crate::cache::derived_dir;
-use crate::compile::{load_nearest_manifest, render_error_diagnostics};
+use crate::cache::BuildOwner;
+use crate::compile::{EntryPackage, render_error_diagnostics};
 use crate::fingerprint::{Input, compiler_digest, hash_field, write_entry};
 use crate::kiln_provider::hex32;
 use crate::knobs::{CompileKnobs, cores};
@@ -108,8 +109,8 @@ pub struct EvalHost {
     /// One slot per key being evaluated, so calls sharing a key at once
     /// evaluate once. A resolved slot leaves, and a later call reads the cache.
     slots: Mutex<IndexMap<[u8; 32], Arc<OnceCell<Outcome>>>>,
-    /// Each calling file's dependencies, resolved once per run.
-    dependencies: Mutex<IndexMap<PathBuf, Arc<Dependencies>>>,
+    /// Each caller's dependencies, resolved once per run.
+    dependencies: Mutex<IndexMap<Caller, Arc<Dependencies>>>,
     /// The runner's CPU budget. A test gives its permit back inside `eval`,
     /// which takes one here for each piece of work it does itself, so nothing
     /// waiting inside `eval` holds one.
@@ -223,18 +224,18 @@ impl EvalHost {
         }
     }
 
-    fn dependencies_of(&self, caller: &Path) -> Arc<Dependencies> {
+    fn dependencies_of(&self, caller: &Caller) -> Arc<Dependencies> {
         let mut dependencies = lock(&self.dependencies);
         Arc::clone(
             dependencies
-                .entry(caller.to_path_buf())
+                .entry(caller.clone())
                 .or_insert_with(|| Arc::new(Dependencies::of(caller))),
         )
     }
 
     async fn outcome(
         self: &Arc<Self>,
-        caller: &Path,
+        caller: &Caller,
         source: String,
         fuel: u64,
         budget: Budget,
@@ -400,19 +401,25 @@ struct Dependencies {
     /// The calling package's root, which no dependency's files include, even
     /// a dependency whose package holds it.
     caller_root: Option<PathBuf>,
-    /// Where outcomes are cached: the calling package's [`derived_dir`].
-    /// `None`, and so no cache, when the package's manifest is invalid.
+    /// Where outcomes are cached: the caller's build's owner's derived
+    /// directory. `None`, and so no cache, when the package's manifest is
+    /// invalid.
     cache_dir: Option<PathBuf>,
+    /// The lock pinning what the evaluated program reaches: the caller's build's.
+    lock: RootLock,
 }
 
 impl Dependencies {
-    /// Empty where the caller is in no package, or its manifest is invalid,
-    /// which the caller's own compile reports.
-    fn of(caller: &Path) -> Self {
+    /// Empty where the caller is in no package, a detached one among them, or
+    /// its manifest is invalid, which the caller's own compile reports.
+    fn of(caller: &Caller) -> Self {
         let base = caller
+            .file
             .parent()
             .expect("the caller is a file, so it has a parent")
             .to_path_buf();
+        let lock = caller.owner.lock_in(&base, &Disk);
+        let cache_dir = caller.owner.derived_dir("eval");
         let none = |cache_dir| Self {
             base: base.clone(),
             index: DependencyIndex::default(),
@@ -420,14 +427,22 @@ impl Dependencies {
             components: Vec::new(),
             caller_root: None,
             cache_dir,
+            lock: lock.clone(),
         };
         // What the index binds keys an outcome, so the files it read need not.
-        let project = match load_nearest_manifest(caller, &Disk) {
+        let project = match caller.package.manifest(&caller.file, &Disk) {
             Ok(Some(project)) => project,
-            Ok(None) => return none(derived_dir(None, "eval")),
+            Ok(None) => return none(cache_dir),
             Err(_) => return none(None),
         };
-        let index = dependency_index_from(&project.manifest, &project.root, &base, &Disk);
+        let index = dependency_index_from(
+            &project.manifest,
+            caller.dev,
+            &project.root,
+            &base,
+            &lock,
+            &Disk,
+        );
         let from_base = |entry: &String| absolute(&base.join(entry));
         Self {
             roots: index
@@ -442,9 +457,10 @@ impl Dependencies {
                 .map(from_base)
                 .collect(),
             caller_root: Some(absolute(&project.root)),
-            cache_dir: derived_dir(Some(&project.root), "eval"),
+            cache_dir,
             base,
             index,
+            lock,
         }
     }
 
@@ -471,6 +487,7 @@ fn hash_index(hasher: &mut Sha256, index: &DependencyIndex) {
         manifest,
         packages: _,
         exports,
+        excluded_dev,
     } = index;
     for entries in [resolved, components, unresolved, exports] {
         hasher.update((entries.len() as u64).to_le_bytes());
@@ -478,6 +495,10 @@ fn hash_index(hasher: &mut Sha256, index: &DependencyIndex) {
             hash_field(hasher, name.as_bytes());
             hash_field(hasher, entry.as_bytes());
         }
+    }
+    hasher.update((excluded_dev.len() as u64).to_le_bytes());
+    for name in excluded_dev {
+        hash_field(hasher, name.as_bytes());
     }
     let manifest = manifest.as_ref().map(|m| (&m.path, &m.error));
     hash_field(hasher, format!("{manifest:?}").as_bytes());
@@ -557,7 +578,8 @@ impl CompilerHost for DependencyHost {
     }
 
     fn package_index(&self, root: &str) -> DependencyIndex {
-        self.packages.package_index_with(root, self)
+        self.packages
+            .package_index_with(root, &self.deps.lock, self)
     }
 
     fn unpackaged_index(&self) -> DependencyIndex {
@@ -830,11 +852,62 @@ fn trap_kind(trap: Trap) -> TrapKind {
     }
 }
 
+/// The file whose program calls `eval`, and how the command running it built
+/// it, which a program it evaluates is built as too.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Caller {
+    file: PathBuf,
+    /// Whether the build imports its package's dev-dependencies.
+    dev: DevDependencies,
+    owner: BuildOwner,
+    /// The package whose dependencies a program the caller evaluates reaches.
+    package: EntryPackage,
+}
+
+impl Caller {
+    /// A caller built from `file`, in its own package, for `owner`.
+    #[must_use]
+    pub fn new(file: impl Into<PathBuf>, dev: DevDependencies, owner: BuildOwner) -> Self {
+        Self {
+            file: file.into(),
+            dev,
+            owner,
+            package: EntryPackage::Nearest,
+        }
+    }
+
+    /// A caller at `file`, the entry of a dependency `package` governs, run
+    /// for `owner`.
+    #[must_use]
+    pub fn of_dependency(file: PathBuf, package: EntryPackage, owner: BuildOwner) -> Self {
+        Self {
+            file,
+            dev: DevDependencies::Excluded,
+            owner,
+            package,
+        }
+    }
+
+    /// The package whose manifest governs the caller's build.
+    #[must_use]
+    pub fn package(&self) -> EntryPackage {
+        self.package.clone()
+    }
+
+    /// A caller whose build belongs to `file`'s own package.
+    #[must_use]
+    pub fn of_entry(file: impl Into<PathBuf>, dev: DevDependencies) -> Self {
+        let file = file.into();
+        let owner = BuildOwner::of_entry(&file, &Disk);
+        Self::new(file, dev, owner)
+    }
+}
+
 /// One guest's handle on the [`EvalHost`]: which file is calling, and for a
 /// test, what its time inside `eval` gives back.
 pub struct EvalSession {
     host: Arc<EvalHost>,
-    caller: PathBuf,
+    caller: Caller,
     test: Option<TestHold>,
     budget: Budget,
 }
@@ -869,7 +942,7 @@ impl EvalSession {
     ) -> Self {
         Self {
             host,
-            caller: PathBuf::from(caller),
+            caller: Caller::of_entry(caller, DevDependencies::Imported),
             test: Some(TestHold {
                 cpu: Some(cpu),
                 clock,
@@ -878,13 +951,13 @@ impl EvalSession {
         }
     }
 
-    /// A session for the program `wado run` or `wado serve` runs from the
-    /// file at `caller`, which no CPU budget or deadline holds to account.
+    /// A session for the program `wado run`, `wado serve` or `wado tool` runs
+    /// for `caller`, which no CPU budget or deadline holds to account.
     #[must_use]
-    pub fn for_program(host: Arc<EvalHost>, caller: &str) -> Self {
+    pub fn for_program(host: Arc<EvalHost>, caller: Caller) -> Self {
         Self {
             host,
-            caller: PathBuf::from(caller),
+            caller,
             test: None,
             budget: Budget::Runner,
         }

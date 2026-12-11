@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use crate::cache::{git_identity, package_directory, registry_cache_relative};
 use crate::{
-    DependencySource, GitPin, LockedPackage, Manifest, Package, ProviderError, Version,
-    VersionSpecifier, registry_url,
+    DependencySource, DevDependencies, GitPin, LockedPackage, Manifest, Package, ProviderError,
+    Version, VersionSpecifier, registry_url,
 };
 
 /// A registry `[dependencies]` entry resolved to its exact lock-pinned version
@@ -30,17 +30,17 @@ pub struct RegistryComponentNeed {
     pub cache_path: PathBuf,
 }
 
-/// Every registry `[dependencies]` entry placed against an already-parsed lock.
-/// `Err((name, reason))` explains why one cannot go offline (no registry in
-/// scope, no lock pin, or no cache root).
+/// Every registry dependency a build importing what `dev` says imports, placed
+/// against an already-parsed lock. `Err((name, reason))` explains why one
+/// cannot go offline (no registry in scope, no lock pin, or no cache root).
 pub fn registry_component_needs_locked(
     manifest: &Manifest,
+    dev: DevDependencies,
     locked: &std::collections::BTreeMap<String, LockedPackage>,
     cache_root: Option<&Path>,
 ) -> Vec<Result<RegistryComponentNeed, (String, String)>> {
     manifest
-        .dependencies
-        .iter()
+        .imported(dev)
         .filter_map(|(name, dep)| match &dep.source {
             DependencySource::Registry {
                 registry, package, ..

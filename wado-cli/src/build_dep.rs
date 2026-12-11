@@ -19,8 +19,8 @@ use indexmap::IndexMap;
 use wado_compiler::kiln::GeneratorSpec;
 use wado_manifest::dependency::{git_lock_id, registry_lock_id};
 use wado_manifest::{
-    DependencySource, LockedPackage, LockedSource, Manifest, Version, VersionSpecifier,
-    registry_url,
+    DependencySource, DevDependencies, LockedPackage, LockedSource, Manifest, Version,
+    VersionSpecifier, registry_url,
 };
 
 use crate::cache::generator_dir;
@@ -503,7 +503,11 @@ pub(crate) async fn resolve_source_generators(
         .await
         .map_err(|e| format!("resolving git build-dependencies: {e}"))?;
     let declared: BTreeSet<&str> = (0..declaring)
-        .flat_map(|root| solution.reached_by(root).map(|p| p.id.as_str()))
+        .flat_map(|root| {
+            solution
+                .reached_by(root, DevDependencies::Excluded)
+                .map(|p| p.id.as_str())
+        })
         .collect();
     Ok(solution
         .packages

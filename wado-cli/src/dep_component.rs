@@ -20,6 +20,7 @@
 
 use std::path::{Path, PathBuf};
 
+use indexmap::IndexMap;
 use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::{is_remote, pin_of};
@@ -30,10 +31,12 @@ use wado_lsp::host::discovery::{
 use wado_manifest::cache::digest_component_relative;
 use wado_manifest::dependency::{git_lock_id, git_package_version, registry_lock_id};
 use wado_manifest::{
-    LockedGit, LockedPackage, LockedSource, Manifest, check_git_directory, registry_url,
+    DevDependencies, LockedGit, LockedPackage, LockedSource, Manifest, check_git_directory,
+    registry_url,
 };
 
 use crate::cache::component_dir;
+use crate::compiler_host::bind_once;
 use crate::fetch::split_registry_id;
 use crate::git::{fetch_manifest, materialize_entry, resolve_ref};
 use crate::manifest::LockScope;
@@ -60,7 +63,7 @@ pub enum Acquisition {
 /// keyed by the import name: a path, or a reason phrased for the `use` site.
 #[derive(Debug, Default)]
 pub struct Resolution {
-    pub resolved: Vec<(String, String)>,
+    pub resolved: wado_compiler::hashmap::IndexMap<String, String>,
     pub unresolved: Vec<(String, String)>,
 }
 
@@ -70,7 +73,8 @@ impl Resolution {
     ///
     /// # Errors
     ///
-    /// Why acquiring `name` failed, on [`Acquisition::Build`].
+    /// Why acquiring `name` failed, on [`Acquisition::Build`]; or that `name`
+    /// already resolved to another path.
     fn add(
         &mut self,
         tier: Acquisition,
@@ -78,11 +82,13 @@ impl Resolution {
         acquired: Result<String, String>,
     ) -> Result<(), String> {
         match acquired {
-            Ok(path) => self.resolved.push((name, path)),
-            Err(e) if tier == Acquisition::Analysis => self.unresolved.push((name, e)),
-            Err(e) => return Err(e),
+            Ok(path) => bind_once(&mut self.resolved, name, path),
+            Err(e) if tier == Acquisition::Analysis => {
+                self.unresolved.push((name, e));
+                Ok(())
+            }
+            Err(e) => Err(e),
         }
-        Ok(())
     }
 }
 
@@ -97,17 +103,18 @@ impl Resolution {
 /// unpinned dep unresolved, with the reason.
 pub async fn fetch_component_dependencies(
     manifest: &Manifest,
+    dev: DevDependencies,
     manifest_dir: &std::path::Path,
     tier: Acquisition,
     lock: &RootLock,
     files: &dyn PackageFiles,
 ) -> Result<Resolution, String> {
-    let needs = registry_component_needs(manifest, lock);
+    let needs = registry_component_needs(manifest, dev, lock);
     let mut unpinned_reason = None;
     if !needs.iter().all(Result::is_ok) {
         let preferred: Vec<LockedPackage> = needs.iter().flatten().map(|n| n.pin.clone()).collect();
-        match resolve_afresh(manifest, manifest_dir, lock, &preferred, files).await {
-            Ok(packages) => return pull_resolved(manifest, &packages, tier).await,
+        match resolve_afresh(manifest, dev, manifest_dir, lock, &preferred, files).await {
+            Ok(packages) => return pull_resolved(manifest, dev, &packages, tier).await,
             Err(e) if tier == Acquisition::Analysis => unpinned_reason = Some(e),
             Err(e) => return Err(e),
         }
@@ -141,21 +148,42 @@ pub async fn fetch_component_dependencies(
 /// with the reason, and the rest are pulled still.
 async fn pull_resolved(
     manifest: &Manifest,
+    dev: DevDependencies,
     packages: &[LockedPackage],
     tier: Acquisition,
 ) -> Result<Resolution, String> {
-    let mut out = Resolution::default();
+    let mut pulled = Vec::new();
     for package in packages {
         let Some(integrity) = package.integrity() else {
             continue;
         };
-        let (coordinate, pulled) = pull_locked(package, integrity).await?;
-        let mut keys = manifest_keys_of(manifest, &package.id);
+        let (_, component) = pull_locked(package, integrity).await?;
+        pulled.push((package.id.as_str(), component));
+    }
+    bind_pulled(manifest, dev, pulled, tier)
+}
+
+/// Bind each package `pulled` names by lock id under the keys `manifest`
+/// declares it by, as `dev` says. One it does not declare, reached through
+/// another, binds no key, as no module of the package may import it; on
+/// [`Acquisition::Build`] its pull must still have succeeded.
+fn bind_pulled(
+    manifest: &Manifest,
+    dev: DevDependencies,
+    pulled: Vec<(&str, Result<String, String>)>,
+    tier: Acquisition,
+) -> Result<Resolution, String> {
+    let mut out = Resolution::default();
+    for (id, component) in pulled {
+        let keys = manifest_keys_of(manifest, dev, id);
         if keys.is_empty() {
-            keys.push(&coordinate);
+            if tier == Acquisition::Build {
+                component?;
+            }
+            continue;
         }
         for key in keys {
-            out.add(tier, key.to_string(), pulled.clone())?;
+            out.add(tier, key.to_string(), component.clone())?;
         }
     }
     Ok(out)
@@ -167,10 +195,10 @@ async fn pull_resolved(
 /// already is held, and what `lock` pins, then what is `preferred`, is kept
 /// where a solution can. What they resolve goes to `lock` for the lock file
 /// to record. A package no lock pins beside it, or one in a generator's graph,
-/// resolves alone, its dev-dependencies aside: they are its own tests', which
-/// no build of another package reaches. Answers what the package's
-/// `[dependencies]` reach, the rest of the scope's resolution being for the
-/// lock alone.
+/// resolves alone, its dev-dependencies aside where `dev` excludes them: they
+/// are its own development's, which no build of another package reaches.
+/// Answers what the dependencies the build imports, as `dev` says, reach, the
+/// rest of the scope's resolution being for the lock alone.
 ///
 /// # Errors
 ///
@@ -178,19 +206,23 @@ async fn pull_resolved(
 /// fails.
 pub(crate) async fn resolve_afresh(
     manifest: &Manifest,
+    dev: DevDependencies,
     root: &Path,
     lock: &RootLock,
     preferred: &[LockedPackage],
     files: &dyn PackageFiles,
 ) -> Result<Vec<LockedPackage>, String> {
-    let without_dev = Manifest {
-        dev_dependencies: indexmap::IndexMap::new(),
-        ..manifest.clone()
+    let imported = match dev {
+        DevDependencies::Imported => manifest.clone(),
+        DevDependencies::Excluded => Manifest {
+            dev_dependencies: IndexMap::new(),
+            ..manifest.clone()
+        },
     };
     let mut pinned = lock.pinned();
     pinned.extend_from_slice(preferred);
     let taken = lock.resolved();
-    let alone = [(&without_dev, "")];
+    let alone = [(&imported, "")];
     let resolve_alone = async |roots: &[(&Manifest, &str)], beyond| {
         let provider = FilesystemProvider::new(root.to_path_buf());
         wado_manifest::resolve_with_beyond(roots, beyond, &pinned, &taken, &provider)
@@ -205,10 +237,16 @@ pub(crate) async fn resolve_afresh(
                 .packages
                 .iter()
                 .position(|(relative, _)| normalize_path(&scope.dir.join(relative)) == root);
+            // A non-member is built as a dependency of the scope, which
+            // `Solution::reached_by` follows no dev edge of.
+            assert!(
+                member.is_some() || dev == DevDependencies::Excluded,
+                "a package beyond its lock scope is built without its dev-dependencies"
+            );
             let beyond = member.is_none().then(|| relative_path(&scope.dir, &root));
             let resolved = resolve_scope_with(
                 &scope,
-                beyond.as_deref().map(|relative| (&without_dev, relative)),
+                beyond.as_deref().map(|relative| (&imported, relative)),
                 &pinned,
                 &taken,
             )
@@ -224,7 +262,7 @@ pub(crate) async fn resolve_afresh(
         (Graph::Build, _) => (resolve_alone(&[], Some(alone[0])).await, 0),
     };
     let resolved = resolved.map_err(|e| format!("{}: {e}", root.display()))?;
-    let reached = resolved.reached_by(at).cloned().collect();
+    let reached = resolved.reached_by(at, dev).cloned().collect();
     match lock.graph() {
         Graph::Program => lock.take_scope_resolution(resolved.packages),
         Graph::Build => lock.take(resolved.packages),
@@ -233,13 +271,12 @@ pub(crate) async fn resolve_afresh(
     Ok(reached)
 }
 
-/// The `[dependencies]` keys declaring the registry package of lock id `id`
-/// (the bare coordinate, or a `lib:nick` whose `package` it is), on the
-/// registry it is pulled from.
-fn manifest_keys_of<'a>(manifest: &'a Manifest, id: &str) -> Vec<&'a str> {
+/// The keys a build importing what `dev` says declares the registry package of
+/// lock id `id` under (the bare coordinate, or a `lib:nick` whose `package` it
+/// is), on the registry it is pulled from.
+fn manifest_keys_of<'a>(manifest: &'a Manifest, dev: DevDependencies, id: &str) -> Vec<&'a str> {
     manifest
-        .dependencies
-        .iter()
+        .imported(dev)
         .filter(|(_, dep)| match &dep.source {
             wado_manifest::DependencySource::Registry {
                 registry, package, ..
@@ -460,10 +497,12 @@ pub fn inline_path(
 /// Checks that `manifest` does not declare `name`, whose source a clause
 /// writes inline.
 fn undeclared_in(name: &str, manifest: Option<&Manifest>) -> Result<(), String> {
-    if manifest.is_some_and(|m| m.dependencies.contains_key(name)) {
+    if manifest
+        .is_some_and(|m| m.dependencies.contains_key(name) || m.dev_dependencies.contains_key(name))
+    {
         return Err(format!(
-            "dependency {name:?}: an inline `with` and a [dependencies] entry \
-             are mutually exclusive"
+            "dependency {name:?}: an inline `with` and a [dependencies] or \
+             [dev-dependencies] entry are mutually exclusive"
         ));
     }
     Ok(())
@@ -776,6 +815,23 @@ mod tests {
         assert_eq!(err, "the registry is not asked");
     }
 
+    #[test]
+    fn one_specifier_resolving_to_two_components_is_an_error() {
+        let mut out = Resolution::default();
+        let name = || "ns:shared".to_string();
+        out.add(Acquisition::Build, name(), Ok("a.wasm".to_string()))
+            .unwrap();
+        out.add(Acquisition::Build, name(), Ok("a.wasm".to_string()))
+            .unwrap();
+        let err = out
+            .add(Acquisition::Analysis, name(), Ok("b.wasm".to_string()))
+            .unwrap_err();
+        assert!(
+            err.contains("names two sources: a.wasm and b.wasm"),
+            "{err}"
+        );
+    }
+
     fn use_decls(source: &str) -> Vec<UseDecl> {
         wado_compiler::parse(source)
             .into_fail_fast()
@@ -1059,12 +1115,54 @@ mod tests {
                 .parse()
                 .unwrap();
         assert_eq!(
-            manifest_keys_of(&manifest, "registry+oci://ghcr.io/ns:pkg"),
+            manifest_keys_of(
+                &manifest,
+                DevDependencies::Excluded,
+                "registry+oci://ghcr.io/ns:pkg"
+            ),
             ["lib:a"]
         );
         assert_eq!(
-            manifest_keys_of(&manifest, "registry+oci://other.io/ns:pkg"),
+            manifest_keys_of(
+                &manifest,
+                DevDependencies::Excluded,
+                "registry+oci://other.io/ns:pkg"
+            ),
             ["lib:b", "lib:c"]
+        );
+    }
+
+    /// Two registries' `ns:shared`, which the manifest reaches only through its
+    /// dependencies, bind nothing: only a declared key is importable.
+    #[test]
+    fn a_package_reached_through_another_binds_no_key() {
+        let manifest: Manifest =
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [registries]\ndefault = \"oci://ghcr.io\"\n\n\
+             [dependencies]\n\"acme:left\" = { version = \"^1\" }\n"
+                .parse()
+                .unwrap();
+        let pulled = vec![
+            (
+                "registry+oci://ghcr.io/acme:left",
+                Ok("left.wasm".to_string()),
+            ),
+            ("registry+oci://ghcr.io/ns:shared", Ok("a.wasm".to_string())),
+            (
+                "registry+oci://other.io/ns:shared",
+                Ok("b.wasm".to_string()),
+            ),
+        ];
+        let out = bind_pulled(
+            &manifest,
+            DevDependencies::Excluded,
+            pulled,
+            Acquisition::Build,
+        )
+        .unwrap();
+        assert_eq!(
+            out.resolved.into_iter().collect::<Vec<_>>(),
+            [("acme:left".to_string(), "left.wasm".to_string())]
         );
     }
 

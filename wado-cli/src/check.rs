@@ -13,6 +13,7 @@ use wado_compiler::Code;
 use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::path::normalize;
 use wado_lsp::host::discovery::{Disk, PackageFiles};
+use wado_manifest::DevDependencies;
 
 use crate::args::{self, CliExit};
 use crate::build;
@@ -295,7 +296,9 @@ async fn check_package_unused(
         entries,
     };
     let host = attach_manifest_and_component_deps(
-        opts.knobs.host(root.clone()),
+        opts.knobs
+            .host(root.clone())
+            .with_dev_dependencies(DevDependencies::Imported),
         Some(project),
         root,
         Acquisition::Build,

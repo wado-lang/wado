@@ -5,6 +5,7 @@
 //! git-sourced library into the consumer and execute), with no network.
 
 use predicates::prelude::*;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -394,6 +395,93 @@ fn run_through_mid(
         .success()
         .stdout(predicate::str::contains("hello through mid"));
     (tmp, app, cache, run)
+}
+
+/// `wado tool` runs a git tool's command with what the tool depends on pinned
+/// by the consumer's lock, a program it evaluates included, and writes nothing
+/// into the cached checkout.
+#[test]
+fn a_git_tools_dependencies_are_pinned_by_the_consumers_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cache = root.join("wado-cache");
+    let greet_url = greet_repository(root, "hello from a tool");
+
+    let tool = root.join("say");
+    write_package(
+        &tool,
+        "say",
+        &format!(
+            "\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
+             [dependencies]\n\"lib:greet\" = {{ git = \"{greet_url}\", ref = \"main\" }}\n"
+        ),
+        "main.wado",
+        r#"use { print, println, Stdout } from "core:cli";
+use { eval, EvalHost } from "core:eval";
+use { hello } from "lib:greet";
+
+export fn run() with (EvalHost, Stdout) {
+    println(hello());
+    let out = eval(`use { println, Stdout } from "core:cli";
+use { hello } from "lib:greet";
+export fn run() with Stdout { println(hello()); }`).unwrap();
+    print(out.stdout);
+}
+"#,
+    );
+    git(&tool, &["init", "-q", "-b", "main"]);
+    git(&tool, &["add", "-A"]);
+    git(&tool, &["commit", "-q", "-m", "say"]);
+
+    let app = root.join("app");
+    write_app(
+        &app,
+        &format!(
+            "[dev-dependencies]\n\"acme:say\" = {{ git = \"file://{}\", ref = \"main\" }}\n",
+            tool.display()
+        ),
+        "export fn run() {}\n",
+    );
+
+    wado_in(&app)
+        .env("WADO_ROOT", &cache)
+        .args(["tool", "acme:say"])
+        .assert()
+        .success()
+        .stdout("hello from a tool\nhello from a tool\n");
+
+    let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&git_lock_id(&greet_url, None)),
+        "the consumer's lock pins the tool's dependency:\n{lock}"
+    );
+    let written: Vec<_> = walk(&cache)
+        .into_iter()
+        .filter(|path| {
+            let names: Vec<_> = path.iter().collect();
+            let checkout = names.iter().position(|name| *name == ".worktrees");
+            checkout.is_some_and(|at| {
+                names[at..].iter().any(|name| *name == "build")
+                    || path.file_name() == Some(OsStr::new("wado.lock"))
+            })
+        })
+        .collect();
+    assert!(written.is_empty(), "wrote into the cache: {written:?}");
+}
+
+/// Every file under `dir`, at any depth.
+fn walk(dir: &Path) -> Vec<PathBuf> {
+    fs::read_dir(dir)
+        .unwrap()
+        .flat_map(|entry| {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path)
+            } else {
+                vec![path]
+            }
+        })
+        .collect()
 }
 
 /// Commit a library package `acme:greet`, whose `hello` returns `greeting`, to
@@ -2219,6 +2307,56 @@ fn inline_git_source_in_a_package_member_after_a_data_section() {
         .arg("check")
         .assert()
         .success();
+}
+
+/// A world entry in another package's directory is built for the package
+/// declaring it, under that package's lock, not the other package's.
+#[test]
+fn an_entry_in_another_package_updates_under_the_declaring_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let greet = root.join("greet");
+    fs::create_dir_all(greet.join("src")).unwrap();
+    fs::write(
+        greet.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
+    )
+    .unwrap();
+    fs::write(
+        greet.join("src/lib.wado"),
+        "export fn hello() -> i32 {\n    return 1;\n}\n",
+    )
+    .unwrap();
+    git(&greet, &["init", "-q", "-b", "main"]);
+    git(&greet, &["add", "-A"]);
+    git(&greet, &["commit", "-q", "-m", "init"]);
+    let shared = root.join("shared");
+    fs::create_dir_all(&shared).unwrap();
+    fs::write(
+        shared.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"shared\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(shared.join("main.wado"), "export fn run() {}\n").unwrap();
+    let app = root.join("app");
+    fs::create_dir_all(&app).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        format!(
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [world]\n\"wasi:cli/command\" = \"../shared/main.wado\"\n\n\
+             [dependencies]\n\"acme:greet\" = {{ git = \"file://{}\", ref = \"main\" }}\n",
+            greet.display()
+        ),
+    )
+    .unwrap();
+
+    wado_in(&app)
+        .env("WADO_ROOT", root.join("cache"))
+        .arg("update")
+        .assert()
+        .success();
+    assert!(!shared.join("wado.lock").exists());
 }
 
 /// Two members naming one inline git specifier at two refs take two commits of

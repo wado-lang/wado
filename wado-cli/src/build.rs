@@ -21,10 +21,11 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use wado_compiler::WadoHost;
 use wado_lsp::host::discovery::Disk;
-use wado_manifest::MetadataSection;
+use wado_manifest::{DevDependencies, MetadataSection};
 
 use crate::args::{self, CliExit};
-use crate::compile::{self, Artifact, CompileFlags, CompileOptions};
+use crate::cache::BuildOwner;
+use crate::compile::{self, Artifact, CompileFlags, CompileOptions, EntryPackage};
 use crate::fingerprint::Input;
 use crate::input_cache::{InputCache, Slot};
 use crate::kiln_provider::hex32;
@@ -515,19 +516,12 @@ pub async fn build_for_driver(
     let project = compile::load_nearest_manifest(entry_path, &Disk)
         .map_err(CliExit::error)?
         .filter(|project| manifest::declares_entry(project, target_world, entry_path));
-    let metadata = project.as_ref().map_or_else(String::new, |project| {
-        let sections = compile::package_metadata(project, EmbedOptions::default(), &flags.knobs);
-        sha256_hex(format!("{sections:?}").as_bytes())
-    });
-    let cache = InputCache::new("run", &flags, target_world);
-    let slot = cache.slot(entry_path);
-    if let Some(wasm) = slot
-        .as_ref()
-        .and_then(|slot| cached_component(slot, &metadata))
-    {
-        return Ok(wasm);
-    }
-    let (wasm, reads) = if let Some(project) = project {
+    let Some(project) = project else {
+        return Box::pin(build_in_memory(entry, &flags, target_world)).await;
+    };
+    let sections = compile::package_metadata(&project, EmbedOptions::default(), &flags.knobs);
+    let metadata = sha256_hex(format!("{sections:?}").as_bytes());
+    cached_build(entry, &flags, target_world, metadata, async {
         let segment = compile::world_path_segment(target_world);
         let target = BuildTarget {
             entry: PathBuf::from(entry),
@@ -542,11 +536,68 @@ pub async fn build_for_driver(
             flags.wado_host,
         )
         .await?;
-        (artifact.bytes, artifact.reads)
-    } else {
-        let (result, reads) = compile::compile_recording_reads(entry, &flags).await?;
-        (result.wasm, reads)
+        Ok((artifact.bytes, artifact.reads))
+    })
+    .await
+}
+
+/// The `wasi:cli/command` component `wado tool` runs from `entry`, importing
+/// what `dev` says from the manifest `package` names, for `owner`. Never the
+/// package's artifact, even where its manifest declares `entry`: one built
+/// with its dev-dependencies is not what it ships.
+pub async fn build_tool(
+    entry: &str,
+    knobs: CompileKnobs,
+    dev: DevDependencies,
+    owner: BuildOwner,
+    package: EntryPackage,
+) -> Result<Vec<u8>, CliExit> {
+    let flags = CompileFlags {
+        knobs,
+        wado_host: Some(WadoHost::Toolchain),
+        dev_dependencies: dev,
+        owner: Some(owner),
+        package,
+        ..CompileFlags::default()
     };
+    let target_world = EntryPointKind::Command
+        .world_fq()
+        .expect("a command is a hosted world");
+    Box::pin(build_in_memory(entry, &flags, target_world)).await
+}
+
+/// `entry` compiled under `flags` with nothing embedded and no artifact on
+/// disk, as a driver runs a file no manifest declares.
+async fn build_in_memory(
+    entry: &str,
+    flags: &CompileFlags,
+    target_world: &str,
+) -> Result<Vec<u8>, CliExit> {
+    cached_build(entry, flags, target_world, String::new(), async {
+        let (result, reads) = Box::pin(compile::compile_recording_reads(entry, flags)).await?;
+        Ok((result.wasm, reads))
+    })
+    .await
+}
+
+/// What `build` makes of `entry`, taken from the cache where nothing it read
+/// has changed and it embedded `metadata`.
+async fn cached_build(
+    entry: &str,
+    flags: &CompileFlags,
+    target_world: &str,
+    metadata: String,
+    build: impl Future<Output = Result<(Vec<u8>, Option<Vec<Input>>), CliExit>>,
+) -> Result<Vec<u8>, CliExit> {
+    let cache = InputCache::new("run", flags, target_world);
+    let slot = cache.slot(Path::new(entry));
+    if let Some(wasm) = slot
+        .as_ref()
+        .and_then(|slot| cached_component(slot, &metadata))
+    {
+        return Ok(wasm);
+    }
+    let (wasm, reads) = build.await?;
     if let (Some(reads), Some(slot)) = (reads, &slot) {
         cache_component(slot, reads, &wasm, metadata);
     }
