@@ -1,0 +1,42 @@
+# WEP: A Keyword Names a Member
+
+## Context
+
+A keyword could name a struct field (`s.match`, `S { if: 1 }`), but not a case,
+an associated constant or a method. A name that comes from outside Wado had to
+be escaped where it became one of those:
+
+- Gale writes a grammar's rules and tokens as cases, methods and constants. A
+  grammar names a rule `struct` or a token `MATCH` freely, so Gale appended
+  `__` or `_`, and a reader of the generated parser met `NodeKind::struct__`.
+- Each escape had to avoid every name the grammar could also write, which is
+  what made the escaping hard to get right.
+
+A member is never written alone: it follows `::` or `.`, or stands in its own
+declaration. A keyword there cannot be read as the keyword, so the parser has
+no reason to refuse it.
+
+## Decision
+
+A keyword may name a member, as it already named a field:
+
+- a case of an `enum`, `variant` or `flags`;
+- an associated constant;
+- a method, trait methods and interface operations included.
+
+The parser reads the name as a member wherever one is written after `::` (a
+path in an expression, a pattern, a turbofish tail, `_::`) or after `.`.
+
+Everywhere else a keyword stays one. A case named by a keyword is written
+`_::else` where a bare case would do, and a field named by one is never
+shorthand: `S { if: value }`, `let S { if: x } = s`.
+
+`_` stays the wildcard and names nothing.
+
+## Known gaps
+
+- An associated type cannot take a keyword name, so `Self::match` and
+  `T: Tr<match = i32>` are errors.
+- A WIT function, parameter or case whose name is a keyword still takes a
+  trailing `_` (`wado_identifier`), including where it becomes a member and
+  could keep its name.

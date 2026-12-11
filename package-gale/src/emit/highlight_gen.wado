@@ -249,21 +249,37 @@ impl ResolvedQuery {
     }
 
     /// Every capture class the query can emit, sorted: a capture's id is its
-    /// index here.
+    /// index here. `@none` emits nothing, so it has no class.
     fn vocabulary(&self) -> List<String> {
         let mut out: List<String> = [];
         for let capture of self.default_by_kind.values() {
-            push_unique(&mut out, *capture);
+            push_class(&mut out, *capture);
         }
         for let ov of &self.overrides {
-            push_unique(&mut out, ov.capture);
+            push_class(&mut out, ov.capture);
         }
         for let rc of &self.rule_captures {
-            push_unique(&mut out, rc.capture);
+            push_class(&mut out, rc.capture);
         }
         out.sort();
         return out;
     }
+}
+
+fn push_class(out: &mut List<String>, capture: String) {
+    if capture != NO_CAPTURE {
+        push_unique(out, capture);
+    }
+}
+
+/// tree-sitter's capture for "no highlight": it wins where a capture would,
+/// then colours nothing.
+global NO_CAPTURE: String = "none";
+
+/// The id the runtime reads for `capture`: `-1`, which it emits nothing for,
+/// for [`NO_CAPTURE`].
+fn capture_id(ids: &HashMap<String, i32>, capture: &String) -> i32 {
+    return if *capture == NO_CAPTURE { -1 } else { ids[*capture] };
 }
 
 fn resolve_query(
@@ -385,7 +401,7 @@ fn gen_highlight_mapping(
         let slot = tokens.kinds[i].const_name;
         default_rows.push(
             match resolved.default_by_kind.get(i) {
-                Some(c) => `${capture_ids[c]},  // ${slot} @${c}`,
+                Some(c) => `${capture_id(&capture_ids, &c)},  // ${slot} @${c}`,
                 null => `-1,  // ${slot}`,
             },
         );
@@ -415,7 +431,12 @@ fn gen_highlight_mapping(
             w.indent();
             for let ov of &by_kind[kind] {
                 w.line(
-                    rule_capture_literal(&parser_rules[ov.rule_index], capture_ids[ov.capture], ov.order, ov.capture),
+                    rule_capture_literal(
+                        &parser_rules[ov.rule_index],
+                        capture_id(&capture_ids, &ov.capture),
+                        ov.order,
+                        ov.capture,
+                    ),
                 );
             }
             w.dedent();
@@ -430,7 +451,7 @@ fn gen_highlight_mapping(
     let mut rule_capture_rows: List<String> = [];
     for let rc of &rule_captures {
         rule_capture_rows.push(
-            rule_capture_literal(&parser_rules[rc.rule_index], capture_ids[rc.capture], rc.order, rc.capture),
+            rule_capture_literal(&parser_rules[rc.rule_index], capture_id(&capture_ids, &rc.capture), rc.order, rc.capture),
         );
     }
     gen_list_field(w, &"rule_captures", &rule_capture_rows);

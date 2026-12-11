@@ -212,7 +212,7 @@ methodSig
 
 // Only a function in an `impl`, a trait, an interface or a resource takes `self`.
 methodHead
-    : bindingName genericParams? '(' (selfParam (',' paramList?)? | paramList)? ')'
+    : memberDeclName genericParams? '(' (selfParam (',' paramList?)? | paramList)? ')'
     ;
 
 // Elsewhere a contract is checked in the body, so a bodyless declaration takes none.
@@ -302,7 +302,7 @@ enumCaseList
     ;
 
 enumCase
-    : attribute* name ('=' expression)?
+    : attribute* memberDeclName ('=' expression)?
     ;
 
 flagsDecl
@@ -314,7 +314,7 @@ flagsCaseList
     ;
 
 flagsCase
-    : attribute* name
+    : attribute* memberDeclName
     ;
 
 variantDecl
@@ -326,7 +326,7 @@ variantCaseList
     ;
 
 variantCase
-    : attribute* name ('(' typeRef (',' typeRef)* ')')?
+    : attribute* memberDeclName ('(' typeRef (',' typeRef)* ')')?
     ;
 
 traitDecl
@@ -384,7 +384,7 @@ implMemberBody
     ;
 
 implPubMember
-    : 'const' name ':' typeRef '=' expression ';'
+    : 'const' memberDeclName ':' typeRef '=' expression ';'
     | 'fn' methodSig
     ;
 
@@ -444,6 +444,11 @@ path
 // the name is there, and the query captures those wrappers rather than
 // `memberName`, which would fire under every use site at once.
 
+// The name a case, an associated constant or a method declares.
+memberDeclName
+    : memberName
+    ;
+
 // The name in `.name(...)`.
 methodName
     : memberName
@@ -457,7 +462,13 @@ fieldName
 
 memberName
     : IDENTIFIER
-    | 'use' | 'from' | 'as' | 'fn' | 'with' | 'let' | 'mut' | 'return'
+    | memberKeyword
+    ;
+
+// Every keyword, each a name here. A rule of its own so the highlight query
+// can paint them a name in one capture and leave IDENTIFIER alone.
+memberKeyword
+    : 'use' | 'from' | 'as' | 'fn' | 'with' | 'let' | 'mut' | 'return'
     | 'if' | 'else' | 'match' | 'for' | 'while' | 'loop' | 'break'
     | 'continue' | 'in' | 'of' | 'pub' | 'effect' | 'interface'
     | 'struct' | 'enum' | 'variant' | 'flags'
@@ -766,7 +777,7 @@ atom
     | compileTimeExpr
     | taggedTemplate
     | selfBoundCall
-    | '_' '::' identifier
+    | '_' '::' pathSegment
     | exprPath
     | tupleOrArrayLiteral
     | closure
@@ -823,7 +834,7 @@ tagName
 
 // A `::` segment: a variant case, a static method, or the middle of a module
 // path. It has its own rule so no capture on `fieldName` or `methodName`
-// reaches it; nothing captures this one, matching `patternPath` and `path`.
+// reaches it, and the query leaves it uncoloured, keyword or not.
 pathSegment
     : memberName
     ;
@@ -1012,7 +1023,7 @@ patternRange
     ;
 
 patternPrimary
-    : '_' '::' identifier ('(' (pattern (',' pattern)*)? ')')?
+    : '_' '::' pathSegment ('(' (pattern (',' pattern)*)? ')')?
     | '==' patternPath
     | '_'
     | 'mut'? bindingName
@@ -1025,7 +1036,7 @@ patternPrimary
     ;
 
 patternPath
-    : (identifier | 'Self') typeArgs? ('::' (typeArgs | identifier))*
+    : (identifier | 'Self') typeArgs? ('::' (typeArgs | pathSegment))*
     ;
 
 patternElements

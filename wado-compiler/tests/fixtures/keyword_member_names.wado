@@ -1,0 +1,89 @@
+// A keyword names a member, as it names a field: a case, an associated
+// constant or a method is always written after `::` or `.`, or in its
+// declaration.
+
+enum Branch { if, else }
+
+variant Step { loop(i32), break }
+
+fn taken(s: Step) -> i32 {
+    return match s {
+        Step::loop(n) => n,
+        _::break => -1,
+    };
+}
+
+test "a keyword names a case" {
+    assert taken(Step::loop(4)) == 4;
+    assert taken(Step::break) == -1;
+    assert Branch::else matches { _::else };
+}
+
+variant Maybe<T> { some(T), else }
+
+flags Mode { in, as }
+
+type Kind = i32;
+
+impl Kind {
+    pub const match: Kind = 3;
+}
+
+struct Counter { n: i32 }
+
+impl Counter {
+    fn loop(&mut self) -> i32 {
+        self.n += 1;
+        return self.n;
+    }
+
+    fn return(n: i32) -> Counter {
+        return Counter { n };
+    }
+}
+
+trait Pick with () {
+    fn match(&self) -> i32;
+}
+
+impl Pick for Counter {
+    fn match(&self) -> i32 {
+        return self.n * 10;
+    }
+}
+
+interface Gate {
+    fn if(n: i32) -> i32;
+}
+
+struct Twice {}
+
+impl Gate for Twice {
+    fn if(&mut self, n: i32) -> i32 {
+        resume n * 2
+    }
+}
+
+test "a keyword names an operation" {
+    let mut t = Twice {};
+    with Gate => &mut t do {
+        assert Gate::if(4) == 8;
+    }
+}
+
+test "a keyword names a member" {
+    assert Branch::if != Branch::else;
+
+    let e = Maybe::<i32>::else;
+    assert e matches { Maybe::else };
+    assert Maybe::some::<String>("x") matches { _::some(_) };
+
+    let m = Mode::in | Mode::as;
+    assert m as u32 == 3;
+
+    assert Kind::match == 3;
+
+    let mut c = Counter::return(1);
+    assert c.loop() == 2;
+    assert c.match() == 20;
+}

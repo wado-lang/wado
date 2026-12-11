@@ -283,6 +283,14 @@ fn match_with_guard(opt: Option<i32>) -> String {
     };
 }
 
+/// A keyword naming a case, under its type or `_::`
+fn keyword_cases(b: Branch) -> i32 {
+    return match b {
+        Branch::if => 1,
+        _::else => Branch::else.loop(),
+    };
+}
+
 /// Match with wildcard and block body
 fn match_wildcard(color: Color) -> String {
     return match color {

@@ -71,23 +71,13 @@
 (fieldName) @property
 (shorthandField) @property
 (importKey) @property
-; A `::` segment's IDENTIFIER stays uncoloured: `Option::None` and `Foo::new`
-; are one shape that only name resolution splits. Its keywords are names all
-; the same, and `Instant::from(x)` is the shape every `From` impl is called
-; through. Listed are the words the compiler accepts as a segment: `identifier`
-; holds the ones that lex as keywords, and the rest lex as identifiers there.
-(pathSegment "from" @variable)
-(pathSegment "of" @variable)
-(pathSegment "type" @variable)
-(pathSegment "flags" @variable)
-(pathSegment "extends" @variable)
-(pathSegment "contract" @variable)
-(pathSegment "test" @variable)
-(pathSegment "do" @variable)
-(pathSegment "task" @variable)
-(pathSegment "trap" @variable)
-(pathSegment "forward" @variable)
-(pathSegment "resume" @variable)
+; A `::` segment stays uncoloured, a keyword in one too: `Option::None`,
+; `Foo::new` and `Branch::else` are one shape that only name resolution splits.
+(pathSegment) @none
+; A keyword is a name wherever a member's name goes: `fn from(…)`,
+; `enum Branch { if, else }`. Listed below the captures above, so `.match`
+; stays a method, `.type` a field, and `Branch::else` uncoloured.
+(memberKeyword) @variable
 ; An interpolation holds ordinary code, so its names take the classes the rules
 ; above give them and nothing more. Painting the rest `@variable` would colour
 ; inside a template what the same name is left plain outside one.
