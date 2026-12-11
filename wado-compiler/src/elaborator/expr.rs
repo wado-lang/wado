@@ -2485,10 +2485,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The trait the subscript `access` on `base` would select an impl of,
     /// where which impl waits on a variable `base` holds.
     fn index_waits(&self, base: TypeId, access: IndexAccess, key: TypeId) -> Option<CompilerItem> {
+        // Every trait [`Self::dispatch_index`] may answer `access` with.
         let items: &[CompilerItem] = match access {
             IndexAccess::Value => &[CompilerItem::IndexValue, CompilerItem::IndexRef],
-            IndexAccess::Mutable => &[CompilerItem::IndexRefMut, CompilerItem::IndexRef],
-            IndexAccess::Shared => &[CompilerItem::IndexRef],
+            IndexAccess::Mutable => &[
+                CompilerItem::IndexRefMut,
+                CompilerItem::IndexRef,
+                CompilerItem::IndexValue,
+            ],
+            IndexAccess::Shared => &[CompilerItem::IndexRef, CompilerItem::IndexValue],
         };
         items
             .iter()
