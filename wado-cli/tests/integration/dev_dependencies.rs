@@ -5,7 +5,10 @@ use predicates::prelude::*;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::common::{wado_in, write_app, write_library, write_package};
+use crate::common::{
+    cache_registry_component, lock_registry_component, wado_in, write_app, write_library,
+    write_package,
+};
 
 const DEV_TABLE: &str = "[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n\n\
                          [dev-dependencies]\n\"lib:probe\" = { path = \"../probe\" }\n";
@@ -178,8 +181,8 @@ fn a_registry_tools_evaluated_program_reaches_no_package() {
         PLAIN_MAIN,
     );
     let cache = app.join(".wado");
-    crate::common::cache_registry_component(&cache, "evaltool", "0.1.0", &wasm, "sha256:0123");
-    crate::common::lock_registry_component(&app, "evaltool", "0.1.0", "sha256:0123");
+    cache_registry_component(&cache, "evaltool", "0.1.0", &wasm, "sha256:0123");
+    lock_registry_component(&app, "evaltool", "0.1.0", "sha256:0123");
 
     wado_in(&app)
         .env("WADO_ROOT", &cache)
