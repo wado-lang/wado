@@ -8,7 +8,7 @@ of [TODO.md](../TODO.md)'s roadmap carries it out.
 ## Context
 
 ONNX's default domain defines about 200 operators. onnxruntime defines a few
-hundred more of its own, and `ai.onnx.ml` adds more again. Loam lowers about 45
+hundred more of its own, and `ai.onnx.ml` adds more again. Loam lowers about 50
 of them.
 
 Each analysis Loam runs reads the ONNX operator by its name: the list of
@@ -77,7 +77,8 @@ node and its operator, as now, never the core operation alone.
 ## What this changes
 
 - An operator's attributes, operands and outputs are generated into
-  `src/schema.txt` rather than written.
+  `src/schema.txt` rather than written, and so, later, are its type
+  constraints.
 - `function_body` becomes the one way an ONNX operator enters Loam.
 - Stage 0's shape rules, folding, rows and padding are written for core
   operations, and StableHLO's specification states each one's shape. The rules
@@ -91,9 +92,13 @@ node and its operator, as now, never the core operation alone.
 
 1. New operators are added as decompositions into the operators Loam already
    lowers, which serve as the core set for now. No analysis changes.
-2. Done. The schemas are generated, and the hand-written attribute lists are
-   gone. The read refuses a node that carries an attribute its decomposition
-   does not read.
+2. The schemas are generated, without type constraints yet, and the reader
+   checks each node of a lowered operator against its form: its attributes and
+   its count of operands and outputs. The read refuses a node carrying an
+   attribute its decomposition does not read, and `tests/schema_test.wado`
+   lists what the lowering of every other operator reads. The nodes a
+   decomposition writes are not checked against a form: they take the forms
+   Loam lowers, which step 3 replaces with core operations.
 3. The operators Loam lowers move one at a time from ONNX operators to core
    operations, until every analysis reads core operations alone. Each analysis
    then matches them with no default arm.

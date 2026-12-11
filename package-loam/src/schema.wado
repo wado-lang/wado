@@ -9,10 +9,11 @@ use { HashMap } from "core:collections";
 pub struct OperatorForm {
     pub name: String,
     pub since: i64,
-    pub attributes: List<String>,
-    /// The most operands and outputs, `-1` for no bound.
-    pub most_inputs: i32,
-    pub most_outputs: i32,
+    pub attributes: List<String> = [],
+    /// The fewest and the most operands, the most `-1` for no bound.
+    pub inputs: [i32, i32] = [0, 0],
+    /// `inputs` for the outputs.
+    pub outputs: [i32, i32] = [0, 0],
 }
 
 impl Display for OperatorForm {
@@ -36,46 +37,34 @@ outputs 1 1
 global FORMS: HashMap<String, List<OperatorForm>> = parsed([#include_str("./schema.txt"), UNDOCUMENTED]);
 
 fn parsed(texts: List<String>) -> HashMap<String, List<OperatorForm>> {
-    let mut forms = HashMap::<String, List<OperatorForm>>::new();
-    let mut current: Option<OperatorForm> = null;
-    let mut kept = |form: OperatorForm| forms.update(form.name, [], |versions| versions.push(form));
+    let mut read: List<OperatorForm> = [];
     for let text of texts {
         for let piece of text.split("\n") {
             let words: List<String> = piece.split(" ").map(|w| w.to_string()).collect();
+            let last = read.len() - 1;
             match words[0].as_str_slice() {
-                "op" => {
-                    if let Some(form) = current {
-                        kept(form);
-                    }
-                    current = Option::Some(OperatorForm {
-                        name: words[1],
-                        since: i64::from_str(&words[2]).unwrap(),
-                        attributes: [],
-                        most_inputs: 0,
-                        most_outputs: 0,
-                    });
-                },
-                "attr" | "inputs" | "outputs" => {
-                    let Some(form) = &mut current else {
-                        unreachable();
-                    };
-                    if words[0] == "attr" {
-                        form.attributes.push(words[1]);
-                    } else if words[0] == "inputs" {
-                        form.most_inputs = i32::from_str(&words[2]).unwrap();
-                    } else {
-                        form.most_outputs = i32::from_str(&words[2]).unwrap();
-                    }
-                },
+                "op" => read.push(OperatorForm { name: words[1], since: i64::from_str(&words[2]).unwrap() }),
+                "attr" => read[last].attributes.push(words[1]),
+                "inputs" => read[last].inputs = bounds(&words),
+                "outputs" => read[last].outputs = bounds(&words),
                 _ => {
                 },
             }
         }
     }
-    if let Some(form) = current {
-        kept(form);
+    let mut forms = HashMap::<String, List<OperatorForm>>::new();
+    for let form of read {
+        forms.update(form.name, [], |versions| versions.push(form));
     }
     return forms;
+}
+
+/// The two numbers after an `inputs` or `outputs` line's keyword.
+fn bounds(words: &List<String>) -> [i32, i32] {
+    return [
+        i32::from_str(&words[1]).unwrap(),
+        i32::from_str(&words[2]).unwrap(),
+    ];
 }
 
 /// `op`'s form at `opset`, the default domain's version the model imports: the
@@ -83,15 +72,28 @@ fn parsed(texts: List<String>) -> HashMap<String, List<OperatorForm>> {
 /// domain, or a model naming no opset, takes the newest form. `None` where the
 /// specification defines no form of `op` by then.
 pub fn operator_form(op: &String, opset: Option<i64>) -> Option<OperatorForm> {
-    let Some(versions) = FORMS.get(*op) else {
+    let Some(versions) = FORMS.get_ref_str(op) else {
         return null;
     };
     let version = if op.contains(".") { i64::MAX } else { opset.unwrap_or(i64::MAX) };
-    let mut found: Option<OperatorForm> = null;
+    let mut found: Option<&OperatorForm> = null;
     for let form of versions {
         if form.since <= version && !found matches { Some(f) && f.since > form.since } {
             found = Option::Some(form);
         }
     }
-    return found;
+    return found.map(|f| *f);
+}
+
+/// Every attribute any form of `op` declares, in the order they first appear.
+pub fn declared_attributes(op: &String) -> List<String> {
+    let mut names: List<String> = [];
+    for let form of FORMS.get_ref_str(op).unwrap() {
+        for let a of &form.attributes {
+            if !names.contains(a) {
+                names.push(*a);
+            }
+        }
+    }
+    return names;
 }

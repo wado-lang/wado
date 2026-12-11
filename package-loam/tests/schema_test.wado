@@ -1,0 +1,89 @@
+//! The operator forms the reader checks nodes against.
+
+use { HashMap } from "core:collections";
+use { LOWERED } from "../src/graph.wado";
+use { declared_attributes, operator_form } from "../src/schema.wado";
+
+test "every operator Loam lowers has a form at the newest opset" {
+    for let op of LOWERED {
+        assert operator_form(&op, null) matches { Some(_) }, op;
+    }
+}
+
+/// Every attribute the lowering of each operator reads or refuses. A form
+/// regenerated with an attribute missing here is one the lowering would drop
+/// unseen: it decides what the attribute does before the attribute is added.
+global READ: HashMap<String, List<String>> = {
+    Abs: ["consumed_inputs"],
+    Add: ["axis", "broadcast", "consumed_inputs"],
+    ArgMax: ["axis", "keepdims", "select_last_index"],
+    Cast: ["to", "saturate", "round_mode"],
+    CastLike: ["saturate", "round_mode"],
+    Clip: ["consumed_inputs", "max", "min"],
+    Concat: ["axis"],
+    Constant: [
+        "value", "sparse_value", "value_float", "value_floats", "value_int", "value_ints", "value_string",
+        "value_strings",
+    ],
+    ConstantOfShape: ["value"],
+    Conv: ["auto_pad", "dilations", "group", "kernel_shape", "pads", "strides"],
+    Div: ["axis", "broadcast", "consumed_inputs"],
+    Erf: [],
+    Exp: ["consumed_inputs"],
+    Expand: [],
+    Flatten: ["axis"],
+    Gather: ["axis"],
+    Gelu: ["approximate"],
+    Gemm: ["alpha", "beta", "broadcast", "transA", "transB"],
+    Identity: [],
+    If: ["else_branch", "then_branch"],
+    Log: ["consumed_inputs"],
+    MatMul: [],
+    Max: ["consumed_inputs"],
+    MaxPool: ["auto_pad", "kernel_shape", "pads", "strides", "storage_order", "ceil_mode", "dilations"],
+    Min: ["consumed_inputs"],
+    Mul: ["axis", "broadcast", "consumed_inputs"],
+    Neg: ["consumed_inputs"],
+    Pow: ["axis", "broadcast"],
+    Range: ["stash_type"],
+    ReduceMean: ["axes", "keepdims", "noop_with_empty_axes"],
+    ReduceSum: ["axes", "keepdims", "noop_with_empty_axes"],
+    Relu: ["consumed_inputs"],
+    Reshape: ["consumed_inputs", "shape", "allowzero"],
+    Shape: ["end", "start"],
+    Sigmoid: ["consumed_inputs"],
+    Slice: ["axes", "ends", "starts"],
+    Softmax: ["axis"],
+    Split: ["axis", "split", "num_outputs"],
+    Sqrt: ["consumed_inputs"],
+    Squeeze: ["axes"],
+    Sub: ["axis", "broadcast", "consumed_inputs"],
+    Tanh: ["consumed_inputs"],
+    Transpose: ["perm"],
+    Unsqueeze: ["axes"],
+    Where: [],
+    SimplifiedLayerNormalization: ["axis", "epsilon", "stash_type"],
+    "com.microsoft.SkipSimplifiedLayerNormalization": ["epsilon"],
+    "com.microsoft.GroupQueryAttention": [
+        "causal", "do_rotary", "k_norm_epsilon", "k_quant_type", "kv_cache_bit_width", "kv_num_heads",
+        "local_window_size", "num_heads", "q_norm_epsilon", "qk_norm_epsilon", "qk_output", "rotary_interleaved",
+        "scale", "sliding_window_cache", "smooth_softmax", "softcap", "v_quant_type",
+    ],
+    "com.microsoft.MatMulNBits": ["K", "N", "accuracy_level", "bits", "block_size", "weight_prepacked"],
+    "com.microsoft.GatherBlockQuantized": ["bits", "block_size", "gather_axis", "quantize_axis"],
+    "com.microsoft.QMoE": [
+        "accuracy_level", "activation_alpha", "activation_beta", "activation_type", "block_size", "expert_weight_bits",
+        "fc1_expert_weight_bits", "fc2_expert_weight_bits", "fc3_expert_weight_bits", "k", "normalize_routing_weights",
+        "quant_type", "routed_scaling_factor", "routing_type", "swiglu_fusion", "swiglu_limit",
+        "swiglu_limit_after_activation", "use_sparse_mixer", "weights_prepacked",
+    ],
+};
+
+test "every attribute a lowered operator's forms declare is one its lowering reads" {
+    assert READ.len() == LOWERED.len();
+    for let op of LOWERED {
+        for let a of declared_attributes(&op) {
+            assert READ[op].contains(&a), `${op} ${a}`;
+        }
+    }
+}

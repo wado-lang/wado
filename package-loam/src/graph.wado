@@ -636,7 +636,7 @@ pub global QMOE: String = "com.microsoft.QMoE";
 /// second output reads, each refused; `accuracy_level`, which only permits a
 /// coarser product; and `GroupQueryAttention`'s norm epsilons and cache width,
 /// which only operands it refuses read.
-global LOWERED: List<String> = [
+pub global LOWERED: List<String> = [
     "Abs", "Add", "ArgMax", "Cast", "CastLike", "Clip", "Concat", "Constant", "ConstantOfShape", "Conv", "Div", "Erf",
     "Exp", "Expand", "Flatten", "Gather", "Gelu", "Gemm", "Identity", "If", "Log", "MatMul", "Max", "MaxPool", "Min",
     "Mul", "Neg", "Pow", "Range", "ReduceMean", "ReduceSum", "Relu", "Reshape", "Shape", "Sigmoid", "Slice", "Softmax",
@@ -649,8 +649,9 @@ pub fn is_lowered(op: &String) -> bool {
 }
 
 /// `node`, refused where its operator has no form at `opset`, or a form that
-/// does not declare one of its attributes or takes fewer operands or outputs
-/// than it has.
+/// does not declare one of its attributes, or takes another count of operands
+/// or outputs than it has. Every lowered operator has a form at the newest
+/// opset, so a model naming none finds one.
 fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
     if !is_lowered(&node.op) {
         return Result::Ok(());
@@ -663,15 +664,23 @@ fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
             return Result::Err(at_node(node, AttrError { attr: a.name, reason: `is not one ${form} takes` }));
         }
     }
-    for let [what, given, most] of [
-        ["operands", node.inputs.len(), form.most_inputs],
-        ["outputs", node.outputs.len(), form.most_outputs],
-    ] as List<[String, i32, i32]> {
+    for let [noun, given, [fewest, most]] of [
+        ["operand", node.inputs.len(), form.inputs],
+        ["output", node.outputs.len(), form.outputs],
+    ] as List<[String, i32, [i32, i32]]> {
+        if given < fewest {
+            return Result::Err(`${node.site()}: ${form} takes at least ${counted(fewest, noun)} and was given ${given}`);
+        }
         if most >= 0 && given > most {
-            return Result::Err(`${node.site()}: ${form} takes at most ${most} ${what} and was given ${given}`);
+            return Result::Err(`${node.site()}: ${form} takes at most ${counted(most, noun)} and was given ${given}`);
         }
     }
     return Result::Ok(());
+}
+
+/// `n` of `noun`, which is plural unless `n` is 1.
+fn counted(n: i32, noun: String) -> String {
+    return if n == 1 { `1 ${noun}` } else { `${n} ${noun}s` };
 }
 
 /// The nodes an operator defined as a function of others stands for, in the
@@ -692,12 +701,31 @@ fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
 /// - `com.microsoft.GroupQueryAttention` given its query, key and value packed
 ///   in its query is that attention given the three apart.
 fn function_body(node: &Node) -> Result<Option<List<Node>>, String> {
-    let mut decomposed = Decomposed::of(*node);
-    let Some(nodes) = written_body(&mut decomposed)? else {
+    let packed_attention = node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1);
+    let function = function_of(&node.op);
+    if !packed_attention && function matches { null } {
         return Result::Ok(null);
+    }
+    let mut decomposed = Decomposed::of(*node);
+    let nodes = match function {
+        Some([needed, write]) => body_written(&mut decomposed, needed, write)?,
+        null => unpacked_attention(&mut decomposed)?,
     };
     decomposed.unread_checked()?;
     return Result::Ok(Option::Some(nodes));
+}
+
+/// How many leading operands the body of a function `op` reads, and what writes
+/// it, or `None` for an operator that is no function.
+fn function_of(op: &String) -> Option<[i32, fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>]> {
+    return match op.as_str_slice() {
+        "Gelu" => Option::Some([1, gelu]),
+        "SimplifiedLayerNormalization" => Option::Some([2, rms_normalization]),
+        "com.microsoft.SkipSimplifiedLayerNormalization" => Option::Some([3, skip_rms_normalization]),
+        "Max" | "Min" => Option::Some([1, pairwise]),
+        "Clip" => Option::Some([1, clip]),
+        _ => null,
+    };
 }
 
 /// A node as its decomposition reads it, keeping which attributes it read: one
@@ -762,21 +790,12 @@ impl Decomposed {
     }
 }
 
-fn written_body(decomposed: &mut Decomposed) -> Result<Option<List<Node>>, String> {
+fn body_written(
+    decomposed: &mut Decomposed,
+    needed: i32,
+    write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
+) -> Result<List<Node>, String> {
     let node = decomposed.node;
-    if node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1) {
-        return unpacked_attention(decomposed).map(|nodes| Option::Some(nodes));
-    }
-    let [needed, write]: [i32, fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>] = match node.op.as_str_slice() {
-        "Gelu" => [1, gelu],
-        "SimplifiedLayerNormalization" => [2, rms_normalization],
-        "com.microsoft.SkipSimplifiedLayerNormalization" => [3, skip_rms_normalization],
-        "Max" | "Min" => [1, pairwise],
-        "Clip" => [1, clip],
-        _ => {
-            return Result::Ok(null);
-        },
-    };
     let given = node.leading_operands();
     if given < needed {
         return Result::Err(`${node.site()}: ${operands_short(needed, given)}`);
@@ -784,7 +803,7 @@ fn written_body(decomposed: &mut Decomposed) -> Result<Option<List<Node>>, Strin
     let named = node.outputs.into_iter().find(|o| o != "");
     let mut body = FunctionBody { prefix: named.unwrap_or(node.op), x: node.inputs[0], nodes: [] };
     write(decomposed, &mut body)?;
-    return Result::Ok(Option::Some(body.nodes));
+    return Result::Ok(body.nodes);
 }
 
 /// The nodes of a `GroupQueryAttention` whose query packs the query, key and
@@ -826,8 +845,7 @@ fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String>
 
 /// Why a node given `given` leading operands cannot be one reading `needed`.
 pub fn operands_short(needed: i32, given: i32) -> String {
-    let noun = if needed == 1 { "operand" } else { "operands" };
-    return `reads ${needed} ${noun} and was given ${given}`;
+    return `reads ${counted(needed, "operand")} and was given ${given}`;
 }
 
 /// An attribute `node` cannot read as written, said at the node.

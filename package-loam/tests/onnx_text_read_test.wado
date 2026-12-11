@@ -330,9 +330,9 @@ test "an initializer without inline values carries no data" {
 }
 
 test "a function short of the operands its body reads stops the read" {
-    let gelu = read(`agraph (float[2] X) => (float[2] Y) { Y = Gelu() }`).unwrap_err().reason;
+    let gelu = read(`agraph (float[2] X) => (float[2] Y) { Y = Gelu("") }`).unwrap_err().reason;
     assert gelu == "Y = Gelu: reads 1 operand and was given 0";
-    let norm = read(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X) }`).unwrap_err().reason;
+    let norm = read(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X, "") }`).unwrap_err().reason;
     assert norm == "Y = SimplifiedLayerNormalization: reads 2 operands and was given 1";
 }
 
@@ -417,9 +417,18 @@ test "an attribute an operand replaced is read where its form takes it, and refu
         1,
         `(float[2, 3] X) => (float[6] Y) <int64[1] S = {6}> { Y = Reshape <shape = [3, 2]> (X, S) }`,
     ).unwrap_err();
-    assert operand == "Y = Reshape: Reshape-1 takes at most 1 operands and was given 2";
+    assert operand == "Y = Reshape: Reshape-1 takes at most 1 operand and was given 2";
     let clip = read_at(11, `(float[2] X, float[] M) => (float[2] Y) { Y = Clip <min = 0.0> (X, M) }`).unwrap_err();
     assert clip == "Y = Clip: attribute min is not one Clip-11 takes";
+}
+
+test "a node given fewer operands than its form takes stops the read" {
+    let packed = read(
+        `agraph (float[1, 1, 16] QKV) => (float[1, 1, 8] Y) {
+            Y = com.microsoft.GroupQueryAttention <num_heads = 2, kv_num_heads = 1> (QKV)
+        }`,
+    ).unwrap_err().reason;
+    assert packed == "Y = com.microsoft.GroupQueryAttention: com.microsoft.GroupQueryAttention-1 takes at least 7 operands and was given 1";
 }
 
 test "an operator Loam does not lower is read with whatever attributes it carries" {

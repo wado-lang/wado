@@ -219,7 +219,7 @@ test "an unknown dimension's length is a symbol of where it was declared" {
 
 test "an operator given too few operands stops the build rather than trapping" {
     let source = `agraph (float[2, 3] X) => (float[2, 3] Y) {
-        Y = Add(X)
+        Y = Add(X, "")
     }`;
     assert refused(source) == "Y = Add: reads 2 operands and was given 1";
 }
@@ -227,7 +227,7 @@ test "an operator given too few operands stops the build rather than trapping" {
 test "a node the build folds, given too few operands, stops the build rather than trapping" {
     let source = `g (float[2] X) => (float[2] Y) {
         S = Shape(X)
-        G = Gather(S)
+        G = Gather(S, "")
         Y = Relu(X)
     }`;
     assert y_axes(source).unwrap_err() == "G = Gather: reads 2 operands and was given 1";
@@ -303,7 +303,7 @@ test "a node naming several outputs stops the build rather than trapping" {
     }`;
     assert refused(source) == "Y = MaxPool: produces one output and names 2";
     let past_form = read(`agraph (float[2, 3] X) => (float[2, 3] Y) { Y, Z = Relu(X) }`).unwrap_err().reason;
-    assert past_form == "Y = Relu: Relu-14 takes at most 1 outputs and was given 2";
+    assert past_form == "Y = Relu: Relu-14 takes at most 1 output and was given 2";
 }
 
 test "a weight's axis contracts with a regrouped activation's merged axis" {
