@@ -168,6 +168,24 @@ test "a half Range counts and steps in f32, then rounds each element to the half
     assert v[5] == 0.5;
 }
 
+test "a half Range stepping in the half, as stash_type 0 asks, stops the build" {
+    let k = knowns([
+        ["S", half(0.0, Stored::Float16)],
+        ["L", half(1.0, Stored::Float16)],
+        ["D", half(0.5, Stored::Float16)],
+    ]);
+    let stepped = |stash: String| fold(&node("Range", ["S", "L", "D"], [attr("stash_type", [stash])]), &k, &runtime([]));
+    assert stepped("1").unwrap().unwrap().extents == [2];
+    assert stepped("0").unwrap_err() == "stash_type 0 steps in the half, which is not supported";
+    let f = knowns([
+        ["S", floats([], [0.0])],
+        ["L", floats([], [1.0])],
+        ["D", floats([], [0.5])],
+    ]);
+    let float = fold(&node("Range", ["S", "L", "D"], [attr("stash_type", ["0"])]), &f, &runtime([]));
+    assert float.unwrap().unwrap().extents == [2];
+}
+
 test "an axis list naming one axis twice, once from the end, stops the build" {
     assert axis_indices(&[0, -1], 3).unwrap() == [0, 2];
     assert axis_indices(&[0, -2], 2).unwrap_err() == "axis -2 is listed twice";

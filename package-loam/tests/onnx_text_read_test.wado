@@ -350,6 +350,20 @@ test "an attribute that changes nothing Loam computes does not stop the read" {
     ).unwrap();
 }
 
+test "an attribute an operand replaced is read alone, and refused beside that operand" {
+    read(`<ir_version: 3, opset_import: ["" : 1]> g (float[2, 3] X) => (float[6] Y) { Y = Reshape <shape = [6]> (X) }`).unwrap();
+    let reshape = read(
+        `g (float[2, 3] X) => (float[6] Y) <int64[1] S = {6}> { Y = Reshape <shape = [3, 2]> (X, S) }`,
+    ).unwrap_err().reason;
+    assert reshape == "Y = Reshape: attribute shape is given beside operand 1, which replaced it";
+    let slice = read(
+        `g (float[4] X) => (float[2] Y) <int64[1] B = {0}, int64[1] E = {2}> { Y = Slice <axes = [0]> (X, B, E, B) }`,
+    ).unwrap_err().reason;
+    assert slice == "Y = Slice: attribute axes is given beside operand 3, which replaced it";
+    let clip = read(`g (float[2] X, float[] M) => (float[2] Y) { Y = Clip <min = 0.0> (X, M) }`).unwrap_err().reason;
+    assert clip == "Y = Clip: attribute min is given beside operand 1, which replaced it";
+}
+
 test "an operator Loam does not lower is read with whatever attributes it carries" {
     let g = read(`agraph (float[2] X) => (float[2] Y) { Y = LeakyRelu <alpha = 0.1> (X) }`).unwrap();
     assert g.nodes[0].op == "LeakyRelu";

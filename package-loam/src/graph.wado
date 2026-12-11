@@ -661,7 +661,8 @@ pub fn attributes_lowered(op: &String) -> Option<List<String>> {
     let lowered: List<String> = match op.as_str_slice() {
         "Add" | "Sub" | "Mul" | "Div" | "Pow" => ["axis", "broadcast", "consumed_inputs"],
         "Abs" | "Exp" | "Log" | "Neg" | "Relu" | "Sigmoid" | "Sqrt" | "Tanh" | "Max" | "Min" => ["consumed_inputs"],
-        "Erf" | "Identity" | "MatMul" | "Expand" | "Where" | "Range" => [],
+        "Erf" | "Identity" | "MatMul" | "Expand" | "Where" => [],
+        "Range" => ["stash_type"],
         "Clip" => ["min", "max", "consumed_inputs"],
         "ArgMax" => ["axis", "keepdims", "select_last_index"],
         "Cast" => ["to", "saturate", "round_mode"],
@@ -675,7 +676,7 @@ pub fn attributes_lowered(op: &String) -> Option<List<String>> {
         "Gemm" => ["alpha", "beta", "broadcast", "transA", "transB"],
         "If" => ["then_branch", "else_branch"],
         "ReduceMean" | "ReduceSum" => ["axes", "keepdims", "noop_with_empty_axes"],
-        "Reshape" => ["allowzero"],
+        "Reshape" => ["allowzero", "consumed_inputs", "shape"],
         "Shape" => ["start", "end"],
         "Slice" => ["starts", "ends", "axes"],
         "Split" => ["axis", "split", "num_outputs"],
@@ -690,8 +691,34 @@ pub fn attributes_lowered(op: &String) -> Option<List<String>> {
     return Option::Some(lowered);
 }
 
+/// The attributes of `op` a later opset replaced by an operand, each with that
+/// operand's index. A reader takes the operand where both are given.
+fn replaced_by_operands(op: &String) -> List<[String, i32]> {
+    return match op.as_str_slice() {
+        "Reshape" => [
+            ["shape", 1],
+        ],
+        "Squeeze" | "Unsqueeze" | "ReduceMean" | "ReduceSum" => [
+            ["axes", 1],
+        ],
+        "Split" => [
+            ["split", 1],
+        ],
+        "Slice" => [
+            ["starts", 1],
+            ["ends", 2],
+            ["axes", 3],
+        ],
+        "Clip" => [
+            ["min", 1],
+            ["max", 2],
+        ],
+        _ => [],
+    };
+}
+
 /// `node`, refused where it carries an attribute its operator is lowered
-/// without.
+/// without, or one beside the operand that replaced it.
 fn attributes_checked(node: &Node) -> Result<(), String> {
     let Some(lowered) = attributes_lowered(&node.op) else {
         return Result::Ok(());
@@ -699,6 +726,12 @@ fn attributes_checked(node: &Node) -> Result<(), String> {
     for let a of &node.attrs {
         if !lowered.contains(&a.name) {
             return Result::Err(at_node(node, AttrError { attr: a.name, reason: "is not supported" }));
+        }
+    }
+    for let [attr, index] of replaced_by_operands(&node.op) {
+        if node.attr(attr) matches { Some(_) } && node.has_operand(index) {
+            let reason = `is given beside operand ${index}, which replaced it`;
+            return Result::Err(at_node(node, AttrError { attr, reason }));
         }
     }
     return Result::Ok(());
