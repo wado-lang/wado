@@ -1549,8 +1549,8 @@ impl Parser {
     }
 
     /// A member's name: an identifier or a keyword. A member is always written
-    /// under its type or receiver (`E::else`, `x.match`), so a keyword there is
-    /// never read as one.
+    /// after `::` or `.` (`E::else`, `x.match`), or in its declaration, so a
+    /// keyword there is never read as one.
     fn consume_member_name_with_span(&mut self, what: &str) -> ParseResult<(String, Span)> {
         let span = self.peek().span;
         let name = if let Some(name) = self.peek_kind().as_ident_name() {
@@ -5130,6 +5130,20 @@ impl Parser {
         }
     }
 
+    /// Read a member name as the next segment of `segments`.
+    fn consume_path_segment(
+        &mut self,
+        segments: &mut Vec<PathSegment>,
+    ) -> ParseResult<(String, Span)> {
+        let (name, span) = self.consume_member_name_with_span("identifier")?;
+        segments.push(PathSegment {
+            id: self.alloc_ast_id(),
+            name: name.clone(),
+            span,
+        });
+        Ok((name, span))
+    }
+
     /// Parse a `name::seg::seg...` qualified path identifier. The leading `name`
     /// has already been consumed and `::` has just been consumed by the caller,
     /// so the parser is positioned at the first segment after that `::`.
@@ -5139,12 +5153,7 @@ impl Parser {
             name: name.clone(),
             span: start_span,
         }];
-        let (first_seg_name, first_seg_span) = self.consume_member_name_with_span("identifier")?;
-        segments.push(PathSegment {
-            id: self.alloc_ast_id(),
-            name: first_seg_name.clone(),
-            span: first_seg_span,
-        });
+        let (first_seg_name, first_seg_span) = self.consume_path_segment(&mut segments)?;
         let mut qualified_name = format!("{name}::{first_seg_name}");
         let mut end_span = first_seg_span;
         // `geo::Wrapper::<i64>::make(…)`: the turbofish pins `geo::Wrapper`,
@@ -5164,12 +5173,7 @@ impl Parser {
         }
         while self.check(&TokenKind::ColonColon) && self.member_name_at(1) {
             self.advance(); // consume ::
-            let (seg_name, seg_span) = self.consume_member_name_with_span("identifier")?;
-            segments.push(PathSegment {
-                id: self.alloc_ast_id(),
-                name: seg_name.clone(),
-                span: seg_span,
-            });
+            let (seg_name, seg_span) = self.consume_path_segment(&mut segments)?;
             qualified_name = format!("{qualified_name}::{seg_name}");
             end_span = seg_span;
         }

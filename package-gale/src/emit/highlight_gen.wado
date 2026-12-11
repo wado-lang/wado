@@ -451,7 +451,12 @@ fn gen_highlight_mapping(
     let mut rule_capture_rows: List<String> = [];
     for let rc of &rule_captures {
         rule_capture_rows.push(
-            rule_capture_literal(&parser_rules[rc.rule_index], capture_id(&capture_ids, &rc.capture), rc.order, rc.capture),
+            rule_capture_literal(
+                &parser_rules[rc.rule_index],
+                capture_id(&capture_ids, &rc.capture),
+                rc.order,
+                rc.capture,
+            ),
         );
     }
     gen_list_field(w, &"rule_captures", &rule_capture_rows);
