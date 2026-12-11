@@ -9,7 +9,7 @@ use fs from "core:fs";
 use { Preopens } from "core:fs";
 use { HashMap } from "core:collections";
 use { Graph } from "../src/graph.wado";
-use { external_locations, externalize, read_with_external } from "../src/onnx_proto.wado";
+use { external_locations, externalize, read_as_written } from "../src/onnx_proto.wado";
 use { print } from "../src/onnx_print.wado";
 use {
     StoredTensor,
@@ -41,7 +41,7 @@ fn read_model(source: &String) -> Graph with (Stderr, Exit, Preopens) {
     for let location of or_exit(external_locations(&bytes), `${*source}: `) {
         files[location] = or_exit(fs::read(fs::join(&dir, &location)), "");
     }
-    return or_exit(read_with_external(&bytes, &files), `${*source}: `);
+    return or_exit(read_as_written(&bytes, &files), `${*source}: `);
 }
 
 global USAGE: String = "usage: onnx_split [--max-shard-bytes <n> | --external-data] <model.onnx> <stem>

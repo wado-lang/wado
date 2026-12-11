@@ -121,7 +121,7 @@ test "arithmetic a bound dimension takes past i64 stops the build" {
 /// then the head's product, and a softmax across the positions beside them.
 fn head() -> Graph {
     return read(
-        `g (float[N, S, 4] X, float[4] G, float[4, 3] W) => (float[N, S, 3] Y, float[N, S, 4] P) {
+        `<ir_version: 7, opset_import: ["" : 13]> g (float[N, S, 4] X, float[4] G, float[4, 3] W) => (float[N, S, 3] Y, float[N, S, 4] P) {
             Q = Mul(X, X)
             M = ReduceMean <axes = [-1]> (Q)
             R = Sqrt(M)

@@ -85,7 +85,7 @@ fn shared_rows(source: String) -> String {
 }
 
 test "the rows share their lengths where a node takes one length for every row" {
-    let source = `g (float[B, N] X) => (float[B] Y) {
+    let source = `<ir_version: 7, opset_import: ["" : 13]> g (float[B, N] X) => (float[B] Y) {
         Y = ReduceMean <axes = [-1], keepdims = 0> (X)
     }`;
     assert shared_rows(source) == "refused at Y = ReduceMean: it averages over a valid length, which takes one for every row";
