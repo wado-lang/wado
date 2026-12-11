@@ -102,13 +102,14 @@ impl CstStore {
 ```
 
 `kind` answers with a constant of `NodeKind`, one per rule. Its name is the
-rule's name as written, so `valueInfo` is `NodeKind::valueInfo`; a rule named
-after a Wado keyword takes a leading `_` (`match` is `NodeKind::_match`). Every name
+rule's name as written, so `valueInfo` is `NodeKind::valueInfo`. Every name
 Gale generates from a rule keeps the rule's spelling the same way, as ANTLR4's
 do: `parse_valueInfo`, `ValueInfoAlt` and `s.valueInfo_alt(node)`, beside
-`parse_value_info` and `Value_infoAlt` for a rule `value_info`. The constants
-belong to the type, so a package that
-re-exports `NodeKind` exports every rule's kind with it. `NodeKind` prints its
+`parse_value_info` and `Value_infoAlt` for a rule `value_info`. A rule, token,
+mode or alt label named after a Wado keyword takes a leading `_` in its
+constant or case (`match` is `NodeKind::_match`), which no ANTLR4 name starts
+with. The constants belong to the type, so a package that re-exports
+`NodeKind` exports every rule's kind with it. `NodeKind` prints its
 rule name through `Display`, so an unexpected node reads as its rule in a
 message.
 
