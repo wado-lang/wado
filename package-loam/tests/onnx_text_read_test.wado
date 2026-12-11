@@ -332,6 +332,12 @@ test "an attribute the operator is lowered without stops the read" {
         `agraph (float[2] X) => (float[2] Y) { Y = com.microsoft.QMoE <k = 1, situ_beta = 1.0> (X) }`,
     ).unwrap_err().reason;
     assert experts == "Y = com.microsoft.QMoE: attribute situ_beta is not supported";
+    let branch = read(
+        `agraph (bool[1] C, float[2] X) => (float[2] Y) {
+            Y = If <then_branch = t () => (float[2] A) { A = Relu <alpha = 0.1> (X) }, else_branch = e () => (float[2] B) { B = Relu(X) }> (C)
+        }`,
+    ).unwrap_err().reason;
+    assert branch == "A = Relu: attribute alpha is not supported";
 }
 
 test "an attribute that changes nothing Loam computes does not stop the read" {

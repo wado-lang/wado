@@ -40,7 +40,8 @@ beside the roadmap and holds no item up.
    `ConstantOfShape` whose `value` holds another type stops the build, and a
    `double` would narrow to f32. Finished when each operator computes over every
    type onnxruntime computes it over: `double`, every integer width, the f8
-   and 4-bit types, and `string`.
+   and 4-bit types, and `string`. Quantization beyond int4 (see Element types
+   and precision) says how a block format's type is carried.
 5. [ ] The operators of ONNX's default domain. `operators_test.wado` lists the
    ones Loam lowers. Any other operator stops the build naming itself. Each
    group is finished when `operators_test.wado` holds each of its operators to
@@ -92,8 +93,9 @@ beside the roadmap and holds no item up.
    - [ ] Signal processing and linear algebra: `DFT`, `STFT`,
      `MelWeightMatrix`, the window operators, `Einsum` and `Det`.
    - [ ] The losses: `SoftmaxCrossEntropyLoss` and `NegativeLogLikelihoodLoss`.
-6. [ ] The operators of `ai.onnx.ml`. Loam lowers none. Finished as each group
-   of item 5 is.
+6. [ ] The operators of `ai.onnx.ml`. Loam lowers none. Finished when
+   `operators_test.wado` holds each to onnxruntime at every opset version the
+   operator has.
 7. [ ] The operators onnxruntime defines beyond ONNX. Loam lowers five, each in
    part:
    - `GroupQueryAttention`, without position ids, interleaved rotation, a
@@ -135,7 +137,9 @@ beside the roadmap and holds no item up.
    - ONNX local functions. The textual format lets a model carry its own
      function definitions and call them as operators, and the grammar covers
      neither, nor the `@name` attribute reference only a function body can
-     carry, so a model holding one does not parse.
+     carry, so a model holding one does not parse. A local function is an
+     operator set the model brings with it rather than one Loam knows, which
+     the shape algebra has no account of.
    - A branch that declares inputs or initializers of its own, and an
      attribute holding a list of graphs.
    - An `If` output whose branches give it two lengths, read by a node after
@@ -249,15 +253,12 @@ Work no roadmap item holds yet. It is unordered.
 
 ## Known gaps
 
-What Loam does not run yet is on the roadmap. A gap below is one in
-what it does run.
+The roadmap lists what Loam does not run yet, by kind. A gap below is a limit of
+a part already built, and some of them also stop a build.
 
 ### Operators
 
 An attribute Loam lowers its operator without stops the read naming it.
-
-A model's local functions are an operator set it brings with it rather than one
-Loam knows, which the shape algebra has no account of.
 
 ### Stage 0
 
