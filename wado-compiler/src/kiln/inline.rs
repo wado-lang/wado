@@ -214,18 +214,11 @@ where
 /// The refusal of two clauses of one package that read one `from` but disagree
 /// elsewhere, naming the file as each clause does.
 fn disagree_message(first: &Invocation, second: &Invocation) -> String {
-    let [first_in, second_in] = [first, second].map(|i| &i.decl_site().module);
-    if first.from == second.from {
-        return format!(
-            "kiln: two inline generator clauses disagree for `from = \"{}\"` \
-             (first in {first_in}, second in {second_in})",
-            second.from,
-        );
-    }
+    let [first, second] = [first, second].map(Invocation::decl_site);
     format!(
-        "kiln: two inline generator clauses disagree for one file, named \
-         `from = \"{}\"` in {first_in} and `from = \"{}\"` in {second_in}",
-        first.from, second.from,
+        "kiln: two inline generator clauses disagree over one file, \
+         `from \"{}\"` in {} and `from \"{}\"` in {}",
+        first.source, first.module, second.source, second.module,
     )
 }
 
@@ -1204,8 +1197,7 @@ mod tests {
         assert!(
             errs.iter().any(|d| d.message.contains("disagree")
                 && d.message.contains("\"../dep/a.idl\"` in main.wado")
-                && d.message
-                    .contains("\"acme:dep@0.1.0/a.idl\"` in other.wado")),
+                && d.message.contains("\"lib:dep/a.idl\"` in other.wado")),
             "{errs:?}"
         );
     }
