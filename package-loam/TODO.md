@@ -218,7 +218,7 @@ Work no roadmap item holds yet. It is unordered.
   embedding graph, each refusal naming the operator it stops at.
 - [ ] Qwen 3.5 0.8B, a decoder whose layers are mostly recurrent. It needs
   `LinearAttention`, `CausalConvWithState` and a `GroupQueryAttention` that
-  rotates part of each head, from onnxruntime parity. Finished
+  rotates part of each head, from the roadmap. Finished
   when `example/qwen3.5-0.8b/` continues a prompt with the tokens onnxruntime
   picks, under `wado run-webgpu` from onnx-community's `q4` export of the
   text model, with no line that names a layer, and its tokenizer gives the
@@ -249,7 +249,7 @@ Work no roadmap item holds yet. It is unordered.
 
 ## Known gaps
 
-What Loam does not run yet is under onnxruntime parity. A gap below is one in
+What Loam does not run yet is on the roadmap. A gap below is one in
 what it does run.
 
 ### Operators
