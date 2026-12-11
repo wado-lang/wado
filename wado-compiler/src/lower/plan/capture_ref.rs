@@ -5,10 +5,9 @@ use crate::flat_package::FlatPackage;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::plan::value_copy::place::place_root;
 use crate::name::{capture_ref_name, is_for_body_label};
-use crate::synthesis::common::reinterpret;
 use crate::tir::{
     CaptureSource, FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeId,
+    TirStmtKind, TirUnaryOp, TypeId, reinterpret,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;

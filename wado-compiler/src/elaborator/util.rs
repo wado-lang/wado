@@ -14,11 +14,11 @@ use crate::lower::cast::widen_half;
 use crate::name::{range_local_name, widened_half_local_name};
 use crate::primitive::PrimitiveType;
 use crate::resolve::Resolutions;
-use crate::synthesis::common::{builtin_call, reinterpret};
+use crate::synthesis::common::builtin_call;
 use crate::tir::{
     FloatBound, FloatBoundKind, InstancePattern, LetStorage, PatternLiteral, RangeBound,
     ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLiteralPattern, TirPattern,
-    TirStmt, TirStmtKind, TypeId, TypeParamId,
+    TirStmt, TirStmtKind, TypeId, TypeParamId, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;

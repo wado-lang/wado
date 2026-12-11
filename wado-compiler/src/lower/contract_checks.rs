@@ -579,12 +579,6 @@ fn report_function(
     report
 }
 
-/// `expr`, leaving a unit in its place.
-fn take(expr: &mut TirExpr) -> TirExpr {
-    let span = expr.span;
-    std::mem::replace(expr, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span))
-}
-
 fn holds_closure(stmt: &TirStmt) -> bool {
     struct Find(bool);
     impl TirRefVisitor for Find {
@@ -827,7 +821,7 @@ impl Expander<'_> {
         call_type_args.clone_from(type_args);
         if !in_last_arg {
             let type_id = call.type_id;
-            let forwarded = take(call);
+            let forwarded = call.take();
             stmts.extend(copied.stmts);
             stmts.push(TirStmt::new(TirStmtKind::Expr(forwarded), span));
             *call = TirExpr::new(
@@ -841,7 +835,7 @@ impl Expander<'_> {
             .iter_mut()
             .last()
             .expect("the clauses ride the last argument");
-        let value = take(&mut last.expr);
+        let value = last.expr.take();
         let (type_id, value_span) = (value.type_id, value.span);
         stmts.extend(copied.stmts);
         stmts.push(TirStmt::new(TirStmtKind::Expr(value), value_span));
@@ -900,7 +894,7 @@ impl Expander<'_> {
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
         if let Some(op) = self.receiver_borrow(&arg.expr, param_type) {
-            arg.expr = borrow_of(take(&mut arg.expr), op, param_type);
+            arg.expr = borrow_of(arg.expr.take(), op, param_type);
         }
         self.bind_referent(&mut arg.expr, Sink::Ahead(stmts))
     }
@@ -977,7 +971,7 @@ impl Expander<'_> {
                 span,
             )
         };
-        let value = take(slot);
+        let value = slot.take();
         *slot = match sink {
             Sink::Ahead(stmts) => {
                 stmts.push(binding(Some(value)));
@@ -1110,7 +1104,7 @@ impl TirMutVisitor for Unwrap {
                 .iter_mut()
                 .next()
                 .expect("`$contract_site` takes the clause's position");
-            *expr = take(&mut clause_site.expr);
+            *expr = clause_site.expr.take();
             return;
         }
         assert!(

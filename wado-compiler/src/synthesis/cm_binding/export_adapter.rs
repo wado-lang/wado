@@ -23,7 +23,7 @@ use crate::primitive::PrimitiveType;
 use crate::tir::{
     CallArg, FunctionRef, ResolvedType, TirBinaryOp, TirExpr, TirExprKind, TirFunction, TirLocal,
     TirMatchArm, TirModule, TirParam, TirStmt, TirStmtKind, TirStruct, TirVariantCase,
-    TirVariantDecl, TypeId,
+    TirVariantDecl, TypeId, reinterpret,
 };
 use crate::type_table::TypeTable;
 
@@ -31,8 +31,8 @@ use crate::synthesis::common::{
     alloc_local, assign, binary, block, break_stmt, builtin_call, case_arm, case_chain, cast,
     cm_canonical_call, convert, expr_stmt, i32_const, if_stmt, internal_call, let_mut_stmt,
     let_stmt, linear_alloc, linear_free, local_ref, loop_stmt, match_stmt, option_none,
-    option_some, param_local, reinterpret, return_stmt, split_packed_ptr_len, struct_literal,
-    synth_param, synth_span,
+    option_some, param_local, return_stmt, split_packed_ptr_len, struct_literal, synth_param,
+    synth_span,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};

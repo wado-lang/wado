@@ -7,11 +7,9 @@
 use std::cell::RefCell;
 
 use crate::flat_package::FlatPackage;
-use crate::synthesis::common::reinterpret;
-use crate::tir::{TirExpr, TirExprKind, TirUnaryOp};
+use crate::tir::{TirExpr, TirExprKind, TirUnaryOp, reinterpret};
 use crate::tir_place::{Step, base_through_mut};
 use crate::tir_visitor::TirMutVisitor;
-use crate::token::Span;
 use crate::type_table::TypeTable;
 
 pub fn fold(flat: &mut FlatPackage) {
@@ -62,8 +60,7 @@ impl TirMutVisitor for Folder<'_> {
             }
             TirExprKind::Assign { target, value } if is_reinterpretation(target) => {
                 let place = take_place(target);
-                let written = std::mem::replace(&mut **value, unit(span));
-                **value = reinterpret(written, place.type_id, span);
+                **value = reinterpret(value.take(), place.type_id, span);
                 **target = place;
             }
             _ => {}
@@ -77,10 +74,5 @@ fn is_reinterpretation(expr: &TirExpr) -> bool {
 
 /// The place under the reinterpretations `slot` holds, taken out of it.
 fn take_place(slot: &mut TirExpr) -> TirExpr {
-    let place = base_through_mut(slot, |step| step == Step::Reinterpret);
-    std::mem::replace(place, unit(place.span))
-}
-
-fn unit(span: Span) -> TirExpr {
-    TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
+    base_through_mut(slot, |step| step == Step::Reinterpret).take()
 }

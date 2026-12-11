@@ -1731,8 +1731,7 @@ impl<'a> PatternLowerer<'a> {
         type_table: &TypeTable,
         span: Span,
     ) -> TirStmt {
-        let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, scrutinee.span);
-        let mut hoisted = std::mem::replace(scrutinee, placeholder);
+        let mut hoisted = scrutinee.take();
         self.lower_expr(&mut hoisted, type_table);
         let type_id = hoisted.type_id;
         let scrutinee_span = hoisted.span;
@@ -2246,8 +2245,7 @@ impl<'a> PatternLowerer<'a> {
             }
         }
         if let Some(temp_let) = scrutinee_temp {
-            let matched =
-                std::mem::replace(expr, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span));
+            let matched = expr.take();
             let type_id = matched.type_id;
             *expr = TirExpr::new(
                 TirExprKind::Block(TirBlock::new(

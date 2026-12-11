@@ -21,7 +21,7 @@ use crate::tir;
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, MonomorphInfo, TemplateId,
     TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam,
-    TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId,
+    TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId, reinterpret,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
@@ -223,6 +223,10 @@ pub fn cast(type_table: &TypeTable, expr: TirExpr, target_type: TypeId) -> TirEx
 /// `expr` converted between two numbers of different representations, at the
 /// synthetic span.
 pub fn convert(expr: TirExpr, to: TypeId) -> TirExpr {
+    convert_at(expr, to, synth_span())
+}
+
+fn convert_at(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
     assert_ne!(expr.type_id, to, "a conversion changes the type");
     TirExpr::new(
         TirExprKind::Convert {
@@ -230,7 +234,7 @@ pub fn convert(expr: TirExpr, to: TypeId) -> TirExpr {
             target_type: to,
         },
         to,
-        synth_span(),
+        span,
     )
 }
 
@@ -242,29 +246,7 @@ pub fn bare_cast(type_table: &TypeTable, expr: TirExpr, to: TypeId, span: Span) 
     if type_table.reinterprets(expr.type_id, to) {
         return reinterpret(expr, to, span);
     }
-    TirExpr::new(
-        TirExprKind::Convert {
-            expr: Box::new(expr),
-            target_type: to,
-        },
-        to,
-        span,
-    )
-}
-
-/// `expr` read as `to`, a type of the same representation: `expr` itself
-/// where it already has the type.
-pub fn reinterpret(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
-    if expr.type_id == to {
-        return expr;
-    }
-    TirExpr::new(
-        TirExprKind::Reinterpret {
-            expr: Box::new(expr),
-        },
-        to,
-        span,
-    )
+    convert_at(expr, to, span)
 }
 
 /// A call of `func` on the one argument `arg`.

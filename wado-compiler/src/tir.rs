@@ -543,10 +543,7 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
         _ => None,
     };
     let span = field.value.span;
-    let value = std::mem::replace(
-        &mut field.value,
-        TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
-    );
+    let value = field.value.take();
     field.value = TirExpr::new(
         TirExprKind::Unary {
             op: TirUnaryOp::Ref,
@@ -629,13 +626,7 @@ pub fn wrapped_reference(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
             unreachable!("the caller passes a newtype over a reference");
         };
         let span = expr.span;
-        expr = TirExpr::new(
-            TirExprKind::Reinterpret {
-                expr: Box::new(expr),
-            },
-            base_type,
-            span,
-        );
+        expr = reinterpret(expr, base_type, span);
     }
     expr
 }
@@ -647,13 +638,7 @@ pub fn cell_as_mut_ref(expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
         return expr;
     };
     let span = expr.span;
-    TirExpr::new(
-        TirExprKind::Reinterpret {
-            expr: Box::new(expr),
-        },
-        reference,
-        span,
-    )
+    reinterpret(expr, reference, span)
 }
 
 /// `expr` read through every cell its references reach: each becomes the
@@ -1112,6 +1097,12 @@ impl TirExpr {
             span,
             marks: MarkCell::default(),
         }
+    }
+
+    /// This expression, leaving a unit in its place.
+    pub fn take(&mut self) -> TirExpr {
+        let span = self.span;
+        std::mem::replace(self, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span))
     }
 
     #[must_use]
@@ -4558,4 +4549,19 @@ impl TirProgram {
             dependencies: Vec::new(),
         }
     }
+}
+
+/// `expr` read as `to`, a type of the same representation: `expr` itself
+/// where it already has the type.
+pub fn reinterpret(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
+    if expr.type_id == to {
+        return expr;
+    }
+    TirExpr::new(
+        TirExprKind::Reinterpret {
+            expr: Box::new(expr),
+        },
+        to,
+        span,
+    )
 }

@@ -22,13 +22,13 @@ use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, FqTypeName, LocalMethodName, MarkerBridge, RefKind};
 use crate::synthesis::common::{
     field_access, int_literal, locals_from_params, make_synthetic_free_function, mut_ref_expr,
-    ref_expr, reinterpret,
+    ref_expr,
 };
 use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
     CallArg, FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TemplateShape,
     TirBlock, TirExpr, TirExprKind, TirFunction, TirModule, TirParam, TirStmt, TirStmtKind,
-    TirStruct, TirStructField, TypeArgMap, TypeId, TypeParamId, deref_to_layers,
+    TirStruct, TirStructField, TypeArgMap, TypeId, TypeParamId, deref_to_layers, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;

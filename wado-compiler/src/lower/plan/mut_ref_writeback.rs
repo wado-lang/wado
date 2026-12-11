@@ -671,8 +671,7 @@ impl WriteBack<'_> {
         ) {
             return;
         }
-        let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, expr.span);
-        let value = std::mem::replace(expr, placeholder);
+        let value = expr.take();
         *expr = self
             .bind(prefix, "write_back_place", value, false, storage)
             .read();
@@ -710,8 +709,7 @@ impl WriteBack<'_> {
             span,
         );
         let (match_type, span) = (matched.type_id, matched.span);
-        let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
-        let original = std::mem::replace(matched, placeholder);
+        let original = matched.take();
         stmts.push(TirStmt::new(TirStmtKind::Expr(original), span));
         *matched = TirExpr::new(
             TirExprKind::Block(TirBlock { stmts, span }),
@@ -996,8 +994,7 @@ impl WriteBack<'_> {
 
         let span = call.span;
         let result_type = call.type_id;
-        let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
-        let original = std::mem::replace(call, placeholder);
+        let original = call.take();
         let mut stmts = prefix;
         // The result may be a projection of the temp, which the place is about
         // to take over, so whether it needs a copy is the value-copy analysis'

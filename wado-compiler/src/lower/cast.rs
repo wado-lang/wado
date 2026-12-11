@@ -11,8 +11,10 @@ use std::ops::ControlFlow;
 use crate::compiler_item::CompilerItem;
 use crate::lower::wide_int_literal::{create_conversion, method_ref};
 use crate::primitive::PrimitiveType;
-use crate::synthesis::common::{bare_cast, reinterpret, rt_call, unary_call};
-use crate::tir::{ResolvedType, TirExpr, TirExprKind, TirUnaryOp, TypeId, to_layers_of};
+use crate::synthesis::common::{bare_cast, rt_call, unary_call};
+use crate::tir::{
+    ResolvedType, TirExpr, TirExprKind, TirUnaryOp, TypeId, reinterpret, to_layers_of,
+};
 use crate::token::Span;
 use crate::type_table::TypeTable;
 

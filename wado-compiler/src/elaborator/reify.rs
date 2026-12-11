@@ -99,11 +99,11 @@ use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
     field_access, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
-    not_expr, ord_bool_from_cmp, ref_expr, reinterpret, rt_call,
+    not_expr, ord_bool_from_cmp, ref_expr, rt_call,
 };
 use crate::tir::{
     EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
-    TirParam, TirTypeParam, TypeParamId, agree_branch_types,
+    TirParam, TirTypeParam, TypeParamId, agree_branch_types, reinterpret,
 };
 use crate::tir::{
     FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ReturnAbi, TemplateHole, TemplateShape,
@@ -6100,8 +6100,7 @@ impl<'a> Reify<'a> {
         let [_, exit] = arms.as_mut_slice() else {
             unreachable!("a `?`'s match has a continuing arm and an early return");
         };
-        let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, qm.span);
-        let mut body = std::mem::replace(&mut exit.body, placeholder);
+        let mut body = exit.body.take();
         // A failure is no trap, so its rarity is a guess, which the profile
         // overrides.
         if !self.overridden(qm.id) {

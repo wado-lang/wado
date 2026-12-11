@@ -23,7 +23,8 @@ use crate::lower::plan::value_copy::place::{self, PlaceRef};
 use crate::lower::plan::value_copy::points_to::PointsTo;
 use crate::lower::plan::{LowerPlan, closure, value_copy};
 use crate::name::{MethodName, minted_name};
-use crate::synthesis::common::{builtin_call, reinterpret};
+use crate::synthesis::common::builtin_call;
+use crate::tir::reinterpret;
 use cranelift_entity::EntityRef;
 
 use crate::compiler_item::{CompilerItem, SeqField};
