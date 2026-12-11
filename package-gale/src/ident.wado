@@ -53,16 +53,12 @@ internal fn escape_ident<S: AsStrSlice>(name: S) -> String {
     return name.to_string();
 }
 
-/// Escape an enum case name that is a keyword by appending '_'. A case lives in
-/// its enum, so only another case can take its name: a name that is a keyword
-/// with `_`s after it gets one more, so `Self_` stays apart from `Self`'s.
+/// Escape a kind constant's name that is a keyword with a leading '_'. ANTLR4's
+/// `NameStartChar` admits no '_', so no grammar name takes the escaped one, and
+/// every other name, `struct_` included, keeps its spelling.
 internal fn escape_case<S: AsStrSlice>(name: S) -> String {
-    let mut stem = name.as_str_slice();
-    while stem.ends_with("_") {
-        stem = stem.trim_suffix("_");
-    }
-    if is_keyword(stem) {
-        return `${name}_`;
+    if is_keyword(name) {
+        return `_${name}`;
     }
     return name.to_string();
 }
@@ -259,7 +255,8 @@ internal fn token_kind_member(path: &String) -> StrSlice {
 global TOKEN_KIND_QUALIFIER: String = "TokenKind::";
 
 /// The kind `-> type(target)` emits. A number `N` names `TokenKind::_N`: no
-/// lexer rule's name starts with `_`, so the constant shares a name with none.
+/// lexer rule's name starts with `_`, and an escaped keyword is no number, so
+/// the constant shares a name with none.
 internal fn type_target_path(target: &String) -> String {
     if let Some(n) = numeric_type_target(target) {
         return token_kind_path(`_${n}`);

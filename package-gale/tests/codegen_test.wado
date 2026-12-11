@@ -243,22 +243,24 @@ test "node kinds are pub constants of NodeKind, so re-exporting the type exports
 
 test "a rule's generated names keep its spelling, so rules a case change tells apart stay apart" {
     // ANTLR4 keeps a rule's name as written in what it generates (`RULE_valueInfo`
-    // beside `RULE_value_info`); a keyword-named rule's kind takes a `_`.
+    // beside `RULE_value_info`); a keyword-named rule's kind takes a leading `_`,
+    // which no ANTLR4 name starts with, so `struct_` keeps its own spelling.
     let grammar = "grammar T;
-s : valueInfo value_info match EOF ;
+s : valueInfo value_info match struct_ EOF ;
 valueInfo : 'a' # One ;
 value_info : 'b' # Two ;
 match : 'c' ;
+struct_ : 'd' ;
 WS : ' '+ -> skip ;
 ";
-    let got = printed(grammar, "let r = parse_s(\"a b c\");
-println(`${NodeKind::valueInfo:?} ${NodeKind::value_info:?} ${NodeKind::match_:?}`);
+    let got = printed(grammar, "let r = parse_s(\"a b c d\");
+println(`${NodeKind::valueInfo:?} ${NodeKind::value_info:?} ${NodeKind::_match:?} ${NodeKind::struct_:?}`);
 println(`${parse_valueInfo(\"a\").cst.valueInfo_alt(0):?} ${parse_value_info(\"b\").cst.value_info_alt(0):?}`);
 println(to_string_tree(&r));
 ");
-    assert got == "valueInfo(1) value_info(2) match(3)
+    assert got == "valueInfo(1) value_info(2) match(3) struct_(4)
 Option::Some(ValueInfoAlt::One) Option::Some(Value_infoAlt::Two)
-(s (valueInfo a) (value_info b) (match c))
+(s (valueInfo a) (value_info b) (match c) (struct_ d))
 ";
 }
 
@@ -8505,8 +8507,8 @@ A : 'a' -> type(05) ;
 test "a mode or token named after a Wado keyword names a constant" {
     let g4 = "lexer grammar K;
 options { language = Wado; }
-LT : '<' { lx.push_mode(LexerMode::match_) } ;
-Self : 'S' { lx.set_type(TokenKind::Self_) } ;
+LT : '<' { lx.push_mode(LexerMode::_match) } ;
+Self : 'S' { lx.set_type(TokenKind::_Self) } ;
 W : [a-z]+ ;
 mode match;
 GT : '>' { lx.pop_mode() } ;
