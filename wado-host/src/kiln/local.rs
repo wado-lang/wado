@@ -50,7 +50,7 @@ pub async fn run_local_generators(
         identity: entry_identity,
         key: &entry_key,
     };
-    match run(root, &entry, host, &[]).await {
+    match run(root, &entry, host, host, &[]).await {
         Ok(index) => Some(index),
         Err(error) => {
             emit_pipeline_error(host, error);
@@ -69,13 +69,16 @@ struct Entry<'a> {
 }
 
 /// `chain` holds the generators being compiled around this run, outermost
-/// first, by their paths from `root`.
+/// first, by their paths from `root`. The module graph is walked on `walk`,
+/// which loads from the entry's directory as the entry's own compile does,
+/// and the generators run on `host`, which loads from `root`.
 ///
 /// Each round walks what the last one wrote and runs the clauses it reached
 /// that no round has, until a walk reaches none.
 async fn run(
     root: &Path,
     entry: &Entry<'_>,
+    walk: &StubHost,
     host: &StubHost,
     chain: &[String],
 ) -> Result<InvocationIndex, PipelineError> {
@@ -97,8 +100,8 @@ async fn run(
             root,
             &mut IndexSet::default(),
             index,
-            &host.dependency_index(),
-            host,
+            &walk.dependency_index(),
+            walk,
         )
         .await;
         let clause_errors = emit_counting_errors(host, diagnostics);
@@ -355,8 +358,9 @@ async fn nested_invocations(
 ) -> Result<InvocationIndex, ProviderError> {
     let chain = [chain, &[generator.key.to_string()]].concat();
     let generator_dir = generator.file.parent().expect("a generator names a file");
+    let walk = host.for_generator(generator_dir.to_path_buf());
     let host = host.for_generator_clauses(root.to_path_buf(), generator_dir);
-    Box::pin(run(root, generator, &host, &chain))
+    Box::pin(run(root, generator, &walk, &host, &chain))
         .await
         .map_err(|error| {
             emit_pipeline_error(&host, error);
@@ -377,4 +381,76 @@ fn error_lines(host: &StubHost) -> String {
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEXT_GENERATOR: &str = r#"use { Request, Response, OutputFile, Error, read_text } from "core:kiln";
+
+export fn generate(req: Request) -> Result<Response, Error> with Stream {
+    let origin = req.origin();
+    let text = read_text(req.primary.content).unwrap();
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "out.wado",
+            content: `${origin.header()}pub fn hello() -> i32 { return ${text.trim()}; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#;
+
+    const OUTER_GENERATOR: &str = r#"use { Request, Response, OutputFile, Error } from "core:kiln";
+use { hello } from "lib:dep/value.txt" with { generator: { module: "./text.wado" } };
+
+export fn generate(req: Request) -> Result<Response, Error> {
+    return Result::Ok(Response {
+        files: [OutputFile {
+            path: "model.wado",
+            content: `${req.origin().header()}pub fn model() -> i32 { return ${hello()}; }`,
+            is_entry: true,
+        }],
+    });
+}
+"#;
+
+    /// A generator below the package root names a file a dependency exports:
+    /// its clause is walked from the generator's directory, as the generator's
+    /// own compile resolves it.
+    #[test]
+    fn a_nested_generator_below_the_root_reads_an_exported_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let write = |path: &str, text: &str| {
+            let path = tmp.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(
+            "dep/wado.toml",
+            "[package]\nnamespace = \"acme\"\nname = \"dep\"\nversion = \"0.1.0\"\n\
+             lib = \"lib.wado\"\nexports = [\"value.txt\"]\n",
+        );
+        write("dep/lib.wado", "");
+        write("dep/value.txt", "7\n");
+        write(
+            "app/wado.toml",
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [dependencies]\n\"lib:dep\" = { path = \"../dep\" }\n",
+        );
+        write("app/sub/gen/text.wado", TEXT_GENERATOR);
+        write("app/sub/gen/outer.wado", OUTER_GENERATOR);
+        write("app/schema.txt", "unused\n");
+        let source = "use { model } from \"./schema.txt\" with {\n    \
+                      generator: { module: \"./sub/gen/outer.wado\" },\n};\n";
+        let entry = tmp.path().join("app/main.wado");
+        write("app/main.wado", source);
+        let host = StubHost::reading_manifests(tmp.path().join("app"));
+
+        let index =
+            futures::executor::block_on(run_local_generators(&entry, source, "main.wado", &host));
+
+        assert!(index.is_some(), "{}", error_lines(&host));
+    }
 }
