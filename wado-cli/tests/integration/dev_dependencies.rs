@@ -142,6 +142,72 @@ fn a_tool_runs_a_dev_dependency_command_with_its_arguments() {
         ));
 }
 
+/// The manifest says what a key is: a deprecated bare key runs as any other.
+#[test]
+fn a_tool_runs_a_bare_key() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_package(
+        &tmp.path().join("echo"),
+        "echo",
+        "\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
+        "main.wado",
+        "use { args, println, Environment, Stdout } from \"core:cli\";\n\n\
+         export fn run() with (Environment, Stdout) {\n    for let a of args() {\n        println(a);\n    }\n}\n",
+    );
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        "[dev-dependencies]\necho = { path = \"../echo\" }\n",
+        PLAIN_MAIN,
+    );
+
+    wado_in(&app)
+        .args(["tool", "echo", "--", "one"])
+        .assert()
+        .success()
+        .stdout("one\n");
+}
+
+/// A tool's command entry outside its package's directory is built for that
+/// package, so it imports what the package declares.
+#[test]
+fn a_tools_entry_outside_its_package_imports_the_packages_dependencies() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_library(
+        &tmp.path().join("probe"),
+        "probe",
+        "export fn answer() -> i32 {\n    return 42;\n}\n",
+    );
+    write_package(
+        &tmp.path().join("answer"),
+        "answer",
+        "\n[world]\n\"wasi:cli/command\" = \"../shared/main.wado\"\n\n\
+         [dependencies]\n\"lib:probe\" = { path = \"../probe\" }\n",
+        "main.wado",
+        PLAIN_MAIN,
+    );
+    fs::create_dir_all(tmp.path().join("shared")).unwrap();
+    fs::write(
+        tmp.path().join("shared/main.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { answer } from \"lib:probe\";\n\n\
+         export fn run() with Stdout {\n    println(`${answer()}`);\n}\n",
+    )
+    .unwrap();
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        "[dev-dependencies]\n\"acme:answer\" = { path = \"../answer\" }\n",
+        PLAIN_MAIN,
+    );
+
+    wado_in(&app)
+        .args(["tool", "acme:answer"])
+        .assert()
+        .success()
+        .stdout("42\n");
+}
+
 /// A single-file dependency has no manifest, as in a build importing it: run as
 /// a tool, it reaches neither the dependencies of the package around the file
 /// nor, through a program it evaluates, any package's.

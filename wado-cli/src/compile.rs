@@ -1747,11 +1747,14 @@ fn remap_and_report_conflicts(
 }
 
 /// Which package's manifest governs a build's entry.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub enum EntryPackage {
     /// The one nearest the entry.
     #[default]
     Nearest,
+    /// The one at this root, whose `[world]` declares the entry wherever the
+    /// entry lies.
+    Declared(PathBuf),
     /// None: the entry is a single-file dependency, which no manifest governs
     /// wherever it lies.
     Detached,
@@ -1764,12 +1767,20 @@ impl EntryPackage {
     ///
     /// The nearest manifest cannot be read or parsed.
     pub fn manifest(
-        self,
+        &self,
         entry_file: &Path,
         files: &dyn PackageFiles,
     ) -> Result<Option<manifest::ProjectManifest>, DiscoveryError> {
         match self {
             Self::Nearest => load_nearest_manifest(entry_file, files),
+            Self::Declared(root) => {
+                let manifest = manifest::manifest_in(root, files)?
+                    .expect("a declared package's root holds its wado.toml");
+                Ok(Some(manifest::ProjectManifest {
+                    manifest,
+                    root: root.clone(),
+                }))
+            }
             Self::Detached => Ok(None),
         }
     }

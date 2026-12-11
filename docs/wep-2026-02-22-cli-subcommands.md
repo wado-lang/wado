@@ -542,8 +542,9 @@ dependency is. This lets tool packages (formatters, linters, generators)
 be declared as dependencies and run directly. The name is Go's (`go tool`): it
 says what is run, not that only development runs it.
 
-An argument naming an existing file is that file; otherwise one holding a `:`
-is a key, since a dependency key always holds one.
+An argument naming an existing file is that file; anything else is a key. A
+package's entry is built under the package's own `wado.toml`, wherever the
+`[world]` table puts the file.
 
 A file runs as `wado run` runs it, except that it imports the package's
 dev-dependencies, and its build is never written as the package's artifact.

@@ -28,17 +28,13 @@ enum Tool<'a> {
 }
 
 impl<'a> Tool<'a> {
-    /// An argument naming an existing file is that file. Otherwise one with a
-    /// `:` is a dependency key, as every key holds one.
-    fn of(input: &'a str) -> Result<Self, CliExit> {
+    /// An argument naming an existing file is that file. Anything else is a
+    /// dependency key, `:` or not, since a bare key is still accepted.
+    fn of(input: &'a str) -> Self {
         if Path::new(input).is_file() {
-            Ok(Self::File(input))
-        } else if input.contains(':') {
-            Ok(Self::Dependency(input))
+            Self::File(input)
         } else {
-            Err(CliExit::error(format!(
-                "'{input}' is neither a file nor a dependency key"
-            )))
+            Self::Dependency(input)
         }
     }
 }
@@ -72,7 +68,7 @@ pub fn parse_args(parser: lexopt::Parser) -> Result<RunOptions, CliExit> {
 
 pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
     let knobs = opts.knobs.clone();
-    let (wasm, caller) = match Tool::of(&opts.input)? {
+    let (wasm, caller) = match Tool::of(&opts.input) {
         Tool::File(file) => {
             let dev = DevDependencies::Imported;
             let owner = BuildOwner::of_entry(Path::new(file), &Disk);
@@ -119,17 +115,17 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
             unreachable!("`refuse_unrunnable` refuses a registry key")
         }
         DependencyLocation::Package(dir) => {
-            let (entry, caller) = match dir
+            let (entry, package) = match dir
                 .open(&Disk)
                 .map_err(|e| CliExit::error(format!("{key}: {e}")))?
             {
-                SourcePackage::File(path) => (path.clone(), Caller::detached(path, owner.clone())),
-                SourcePackage::Package { root, manifest } => {
-                    let entry = command_entry(key, root, *manifest)?;
-                    let caller = Caller::new(&entry, DevDependencies::Excluded, owner.clone());
-                    (entry, caller)
-                }
+                SourcePackage::File(path) => (path, EntryPackage::Detached),
+                SourcePackage::Package { root, manifest } => (
+                    command_entry(key, root.clone(), *manifest)?,
+                    EntryPackage::Declared(root),
+                ),
             };
+            let caller = Caller::of_dependency(entry.clone(), package, owner.clone());
             let wasm = Box::pin(build_tool(
                 &entry.to_string_lossy(),
                 knobs,

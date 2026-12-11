@@ -876,22 +876,22 @@ impl Caller {
         }
     }
 
-    /// A caller at `file` that no manifest governs, a single-file dependency,
-    /// run for `owner`.
+    /// A caller at `file`, the entry of a dependency `package` governs, run
+    /// for `owner`.
     #[must_use]
-    pub fn detached(file: PathBuf, owner: BuildOwner) -> Self {
+    pub fn of_dependency(file: PathBuf, package: EntryPackage, owner: BuildOwner) -> Self {
         Self {
             file,
             dev: DevDependencies::Excluded,
             owner,
-            package: EntryPackage::Detached,
+            package,
         }
     }
 
     /// The package whose manifest governs the caller's build.
     #[must_use]
     pub fn package(&self) -> EntryPackage {
-        self.package
+        self.package.clone()
     }
 
     /// A caller whose build belongs to `file`'s own package.
