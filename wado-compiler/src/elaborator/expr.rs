@@ -170,6 +170,14 @@ impl IndexAccess {
     }
 }
 
+/// Where a subscript's key type comes from.
+pub(super) enum SubscriptKey<'c> {
+    /// The key, resolved against the key type of the impl selected.
+    Unresolved(&'c mut FunctionContext),
+    /// The type a read of the subscript resolved its key to.
+    Resolved(TypeId),
+}
+
 /// Per spread base in an anonymous literal: whether it is a key-value map, and
 /// (for a plain struct base) its defining module plus field list
 /// `(name, concrete type, declared index, visibility)`.
@@ -2426,7 +2434,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         }
 
         let through_shared = self.reads_through_shared(&index.expr, expr_type);
-        if let Some(read) = self.dispatch_index_through_bounds(index, base_type_id, access, ctx) {
+        if let Some(read) = self.dispatch_index_through_bounds(
+            index,
+            base_type_id,
+            access,
+            SubscriptKey::Unresolved(ctx),
+        ) {
             return self.read_through(through_shared, read);
         }
 
@@ -2545,10 +2558,16 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         ctx: &mut FunctionContext,
     ) -> TypeId {
         let type_id = self.resolve_index_access(index, ctx, IndexAccess::Mutable);
+        self.refuse_unless_scoped(index, ctx);
+        type_id
+    }
+
+    /// [`Self::refuse_unscoped_element`] unless the call being resolved takes
+    /// `&mut index` as a scoped argument.
+    pub(super) fn refuse_unless_scoped(&self, index: &ast::IndexExpr, ctx: &FunctionContext) {
         if !ctx.scoped_subscripts.contains(&index.id) {
             self.refuse_unscoped_element(index);
         }
-        type_id
     }
 
     /// Refuse `&mut index` where it outlives a call: its element is a copy the

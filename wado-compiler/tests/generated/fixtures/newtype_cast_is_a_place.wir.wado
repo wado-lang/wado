@@ -573,26 +573,23 @@ fn "newtype_cast_is_a_place.wado/$cm_export__$test_10_a_scalar_element_assigned_
 }
 
 fn "newtype_cast_is_a_place.wado/$cm_export__$test_11_a_struct_element_lent_and_assigned_whole_through_a_cast"() {
-    let $load_2: i32;
-    let $held_0: ref "newtype_cast_is_a_place.wado//Holder";
-    let elements: ref "Array<newtype_cast_is_a_place.wado/Holder>";
+    let $load_0: ref "newtype_cast_is_a_place.wado//Holder";
+    let $v_0: i32;
     $inline__initialize_modules_0: block {
         break_if $inline__initialize_modules_0 @likely(global:newtype_cast_is_a_place.wado::$modules_initialized);
         cold_path;
         "newtype_cast_is_a_place.wado/$initialize_modules$cold0"();
     };
-    local.tee $held_0(builtin::array_get_value<ref "newtype_cast_is_a_place.wado//Holder">(local.tee elements(array.new_fixed<ref "newtype_cast_is_a_place.wado//Holder">(struct.new "newtype_cast_is_a_place.wado//Holder" { n: 0 })), 0)).n = local.tee $load_2($held_0.n + 1);
-    $held_0 = struct.new "newtype_cast_is_a_place.wado//Holder" { n: $load_2 };
-    builtin::array_set<ref "newtype_cast_is_a_place.wado//Holder">(elements, 0, $held_0);
-    if @unlikely(local.tee $load_2(builtin::array_get_value<ref "newtype_cast_is_a_place.wado//Holder">(elements, 0).n) != 1) {
+    local.tee $load_0(builtin::array_get_value<ref "newtype_cast_is_a_place.wado//Holder">(array.new_fixed<ref "newtype_cast_is_a_place.wado//Holder">(struct.new "newtype_cast_is_a_place.wado//Holder" { n: 0 }), 0)).n = $load_0.n + 1;
+    if @unlikely(local.tee $v_0($load_0.n) != 1) {
         cold_path;
-        "newtype_cast_is_a_place.wado/$test_11_a_struct_element_lent_and_assigned_whole_through_a_cast$cold1"($load_2);
+        "newtype_cast_is_a_place.wado/$test_11_a_struct_element_lent_and_assigned_whole_through_a_cast$cold1"($v_0);
         unreachable;
     }
-    builtin::array_set<ref "newtype_cast_is_a_place.wado//Holder">(elements, 0, struct.new "newtype_cast_is_a_place.wado//Holder" { n: 7 });
-    if @unlikely(local.tee $load_2(builtin::array_get_value<ref "newtype_cast_is_a_place.wado//Holder">(elements, 0).n) != 7) {
+    $load_0.n = 7;
+    if @unlikely(local.tee $v_0($load_0.n) != 7) {
         cold_path;
-        "newtype_cast_is_a_place.wado/$test_11_a_struct_element_lent_and_assigned_whole_through_a_cast$cold0"($load_2);
+        "newtype_cast_is_a_place.wado/$test_11_a_struct_element_lent_and_assigned_whole_through_a_cast$cold0"($v_0);
         unreachable;
     }
     "wasi/task-return"(0);
@@ -766,9 +763,9 @@ xs[1]: "), used: 134 }, s1: struct.new "core:prelude/string.wado//String" { repr
     unreachable;
 }
 
-fn "newtype_cast_is_a_place.wado/$test_11_a_struct_element_lent_and_assigned_whole_through_a_cast$cold0"($v_5) {
+fn "newtype_cast_is_a_place.wado/$test_11_a_struct_element_lent_and_assigned_whole_through_a_cast$cold0"($v_3) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<newtype_cast_is_a_place.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "newtype_cast_is_a_place.wado//$tmpl$ebaa20f4a908b504" { h0: $v_5, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_11_a_struct_element_lent_and_assigned_whole_through_a_cast at newtype_cast_is_a_place.wado:104
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<newtype_cast_is_a_place.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "newtype_cast_is_a_place.wado//$tmpl$ebaa20f4a908b504" { h0: $v_3, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_11_a_struct_element_lent_and_assigned_whole_through_a_cast at newtype_cast_is_a_place.wado:104
 condition: xs[0].n == 7
 xs[0].n: "), used: 154 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_11_a_struct_element_lent_and_assigned_whole_through_a_cast at newtype_cast_is_a_place.wado:104
 condition: xs[0].n == 7
@@ -776,9 +773,9 @@ xs[0].n: "), used: 154 }, s1: struct.new "core:prelude/string.wado//String" { re
     unreachable;
 }
 
-fn "newtype_cast_is_a_place.wado/$test_11_a_struct_element_lent_and_assigned_whole_through_a_cast$cold1"($v_2) {
+fn "newtype_cast_is_a_place.wado/$test_11_a_struct_element_lent_and_assigned_whole_through_a_cast$cold1"($v_0) {
     let $mv_arg_1: ref "core:prelude/string.wado//String";
-    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<newtype_cast_is_a_place.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "newtype_cast_is_a_place.wado//$tmpl$ebaa20f4a908b504" { h0: $v_2, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_11_a_struct_element_lent_and_assigned_whole_through_a_cast at newtype_cast_is_a_place.wado:102
+    "core:rt/panic"(local.tee $mv_arg_1("core:prelude/string.wado/core:prelude/string.wado/String::format<newtype_cast_is_a_place.wado/$tmpl$ebaa20f4a908b504,[i32]>"(struct.new "newtype_cast_is_a_place.wado//$tmpl$ebaa20f4a908b504" { h0: $v_0, s0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_11_a_struct_element_lent_and_assigned_whole_through_a_cast at newtype_cast_is_a_place.wado:102
 condition: xs[0].n == 1
 xs[0].n: "), used: 154 }, r0: struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("Assertion failed in $test_11_a_struct_element_lent_and_assigned_whole_through_a_cast at newtype_cast_is_a_place.wado:102
 condition: xs[0].n == 1
