@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796955118772,
+  "lastUpdate": 1796967636720,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90477,6 +90477,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/91afdf2d023096918145443113c517b57cc40b32"
         },
         "date": 1796955117888,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "74b02a5a829a08f3de57307be2a554b90be52873",
+          "message": "Merge pull request #2977 from wado-lang/fix/loam-unread-attributes\n\nfix(loam): refuse an attribute Loam would ignore, and aim the roadmap at onnxruntime parity",
+          "timestamp": "2026-12-11T14:21:30+09:00",
+          "tree_id": "d28c8aacf132f8ac177046f6a1779191006a8c7a",
+          "url": "https://github.com/wado-lang/wado/commit/74b02a5a829a08f3de57307be2a554b90be52873"
+        },
+        "date": 1796967636215,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
