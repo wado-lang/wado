@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796992809816,
+  "lastUpdate": 1797001607679,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90609,6 +90609,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/95f88b4345f81b828453c97b49c6eafe013c10b9"
         },
         "date": 1796992808883,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9009d68723e0b288d235f25695254aae46ec4ffc",
+          "message": "Merge pull request #2981 from wado-lang/docs/loam-core-ir\n\nfeat(loam): check each node against its operator's form from the specifications",
+          "timestamp": "2026-12-11T23:50:47+09:00",
+          "tree_id": "84212535df85b715bef8fad109a57ec0ab8da331",
+          "url": "https://github.com/wado-lang/wado/commit/9009d68723e0b288d235f25695254aae46ec4ffc"
+        },
+        "date": 1797001606655,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
