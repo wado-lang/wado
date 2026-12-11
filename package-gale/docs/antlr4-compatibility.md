@@ -240,8 +240,7 @@ and the method `valueInfo()`, and `Value_infoContext` for a rule `value_info`,
 with only the first letter of a type name upper-cased. Gale names its kind
 constant, its `parse_` and `scan_` functions, and its `<Rule>Alt` and
 `<Rule>Vals` types the same way, so any two rules the jar tells apart stay apart.
-A rule, token, mode or alt label named after a Wado keyword takes a leading `_`
-in its constant or case, which no ANTLR4 name starts with.
+A rule named after a Wado keyword takes a `_` in `NodeKind`.
 
 ### EOF in parse trees
 
