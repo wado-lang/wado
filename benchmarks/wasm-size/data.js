@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797029227896,
+  "lastUpdate": 1797030986021,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90697,6 +90697,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/da70cf3199d0575926e581bc1149b5220ec79e11"
         },
         "date": 1797029226901,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "07a454cf155e223e64625792d7aaff732a5fa94a",
+          "message": "Merge pull request #2984 from wado-lang/ccr-07f8fec4-kubm6k\n\nfix(kiln): a nested generator below the package root reads a dependency's exported file",
+          "timestamp": "2026-12-12T08:03:26+09:00",
+          "tree_id": "39549032e946f34a48981e2e043ab97921e8b336",
+          "url": "https://github.com/wado-lang/wado/commit/07a454cf155e223e64625792d7aaff732a5fa94a"
+        },
+        "date": 1797030984986,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
