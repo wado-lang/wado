@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797001607679,
+  "lastUpdate": 1797029227896,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90653,6 +90653,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/9009d68723e0b288d235f25695254aae46ec4ffc"
         },
         "date": 1797001606655,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "da70cf3199d0575926e581bc1149b5220ec79e11",
+          "message": "Merge pull request #2982 from wado-lang/claude/wado-manifest-dependencies-d5xbci\n\nfeat(manifest): import dev-dependencies by command, and run a dependency's tool",
+          "timestamp": "2026-12-12T07:32:05+09:00",
+          "tree_id": "cd52b95e628c4b4f7ed8346c0f2ed1abd5f9a0cc",
+          "url": "https://github.com/wado-lang/wado/commit/da70cf3199d0575926e581bc1149b5220ec79e11"
+        },
+        "date": 1797029226901,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
