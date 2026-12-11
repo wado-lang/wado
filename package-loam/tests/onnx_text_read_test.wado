@@ -1,6 +1,18 @@
 //! What the reader takes out of a graph, on the forms a real model carries.
 
-use { AttrError, Dim, Elements, Graph, Known, Rank, ReadError, Stored } from "../src/graph.wado";
+use {
+    Attr,
+    AttrError,
+    Decomposed,
+    Dim,
+    Elements,
+    Graph,
+    Known,
+    Node,
+    Rank,
+    ReadError,
+    Stored,
+} from "../src/graph.wado";
 use { read } from "../src/onnx_text.wado";
 
 fn is_error<E: Error>() {
@@ -322,6 +334,40 @@ test "a function short of the operands its body reads stops the read" {
     assert gelu == "Y = Gelu: reads 1 operand and was given 0";
     let norm = read(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X) }`).unwrap_err().reason;
     assert norm == "Y = SimplifiedLayerNormalization: reads 2 operands and was given 1";
+}
+
+test "a decomposition that leaves an attribute of its node unread is refused" {
+    let node = Node {
+        op: "Gelu",
+        outputs: ["Y"],
+        inputs: ["X"],
+        attrs: [
+            Attr {
+                name: "approximate",
+                values: ["tanh"],
+                is_list: false,
+                is_string: true,
+            },
+            Attr {
+                name: "consumed_inputs",
+                values: ["0"],
+                is_list: true,
+            },
+        ],
+    };
+    let mut read_none = Decomposed::of(node);
+    assert read_none.unread_checked().unwrap_err() == "Y = Gelu: attribute approximate is not read by its decomposition";
+    let mut read_all = Decomposed::of(node);
+    assert read_all.string_attr("approximate", "none").unwrap() == "tanh";
+    read_all.unread_checked().unwrap();
+}
+
+test "a decomposition reads an attribute that only an absent output would use" {
+    read(
+        `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Sum) {
+            "", "", "", Sum = com.microsoft.SkipSimplifiedLayerNormalization <epsilon = 0.001> (X, S, G)
+        }`,
+    ).unwrap();
 }
 
 /// `body`, a graph's nodes, read at the default domain's `opset`.

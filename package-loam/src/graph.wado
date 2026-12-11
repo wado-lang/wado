@@ -692,10 +692,80 @@ fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
 /// - `com.microsoft.GroupQueryAttention` given its query, key and value packed
 ///   in its query is that attention given the three apart.
 fn function_body(node: &Node) -> Result<Option<List<Node>>, String> {
-    if node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1) {
-        return unpacked_attention(node).map(|nodes| Option::Some(nodes));
+    let mut decomposed = Decomposed::of(*node);
+    let Some(nodes) = written_body(&mut decomposed)? else {
+        return Result::Ok(null);
+    };
+    decomposed.unread_checked()?;
+    return Result::Ok(Option::Some(nodes));
+}
+
+/// A node as its decomposition reads it, keeping which attributes it read: one
+/// it carries and leaves unread would change what the node computes unseen.
+internal struct Decomposed {
+    pub node: Node,
+    read: List<String> = [],
+}
+
+impl Decomposed {
+    internal fn of(node: Node) -> Decomposed {
+        return Decomposed { node };
     }
-    let [needed, write]: [i32, fn(&Node, &mut FunctionBody) -> Result<(), String>] = match node.op.as_str_slice() {
+
+    fn attr(&mut self, name: String) -> Option<Attr> {
+        self.read.push(name);
+        return self.node.attr(name);
+    }
+
+    fn int_attr(&mut self, name: String, fallback: i64) -> Result<i64, String> {
+        self.read.push(name);
+        return self.node.int_attr(name, fallback).map_err(|e| at_node(&self.node, e));
+    }
+
+    fn required_int_attr(&mut self, name: String) -> Result<i64, String> {
+        self.read.push(name);
+        return self.node.required_int_attr(name).map_err(|e| at_node(&self.node, e));
+    }
+
+    fn float_attr(&mut self, name: String, fallback: f32) -> Result<f32, String> {
+        self.read.push(name);
+        return self.node.float_attr(name, fallback).map_err(|e| at_node(&self.node, e));
+    }
+
+    internal fn string_attr(&mut self, name: String, fallback: String) -> Result<String, String> {
+        self.read.push(name);
+        return self.node.string_attr(name, fallback).map_err(|e| at_node(&self.node, e));
+    }
+
+    /// The node, its attributes handed on to the nodes the body writes.
+    fn handed_on(&mut self) -> Node {
+        for let a of &self.node.attrs {
+            self.read.push(a.name);
+        }
+        return self.node;
+    }
+
+    /// Refused where the node carries an attribute the decomposition did not
+    /// read. `consumed_inputs`, a hint before opset 6, changes nothing computed.
+    internal fn unread_checked(&self) -> Result<(), String> {
+        for let a of &self.node.attrs {
+            if a.name != "consumed_inputs" && !self.read.contains(&a.name) {
+                return Result::Err(at_node(&self.node, AttrError {
+                    attr: a.name,
+                    reason: "is not read by its decomposition",
+                }));
+            }
+        }
+        return Result::Ok(());
+    }
+}
+
+fn written_body(decomposed: &mut Decomposed) -> Result<Option<List<Node>>, String> {
+    let node = decomposed.node;
+    if node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1) {
+        return unpacked_attention(decomposed).map(|nodes| Option::Some(nodes));
+    }
+    let [needed, write]: [i32, fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>] = match node.op.as_str_slice() {
         "Gelu" => [1, gelu],
         "SimplifiedLayerNormalization" => [2, rms_normalization],
         "com.microsoft.SkipSimplifiedLayerNormalization" => [3, skip_rms_normalization],
@@ -711,7 +781,7 @@ fn function_body(node: &Node) -> Result<Option<List<Node>>, String> {
     }
     let named = node.outputs.into_iter().find(|o| o != "");
     let mut body = FunctionBody { prefix: named.unwrap_or(node.op), x: node.inputs[0], nodes: [] };
-    write(node, &mut body)?;
+    write(decomposed, &mut body)?;
     return Result::Ok(Option::Some(body.nodes));
 }
 
@@ -719,12 +789,13 @@ fn function_body(node: &Node) -> Result<Option<List<Node>>, String> {
 /// value as `[batch, sequence, (heads + 2 kv_heads) × head]`, each head's run in
 /// turn, the query's heads first: its heads split apart, and the attention
 /// given each part as an operand of its own.
-fn unpacked_attention(node: &Node) -> Result<List<Node>, String> {
+fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String> {
+    let node = decomposed.handed_on();
     if node.has_operand(2) {
         return Result::Err(`${node.site()}: packs the key in the query and is given a value`);
     }
-    let heads = node.required_int_attr("num_heads").map_err(|e| at_node(node, e))?;
-    let kv_heads = node.required_int_attr("kv_num_heads").map_err(|e| at_node(node, e))?;
+    let heads = decomposed.required_int_attr("num_heads")?;
+    let kv_heads = decomposed.required_int_attr("kv_num_heads")?;
     let mut body = FunctionBody { prefix: node.outputs[0], x: node.inputs[0], nodes: [] };
     let by_head = body.node("Reshape", [node.inputs[0], body.ints([0, 0, heads + 2 * kv_heads, -1])], []);
     let parts: List<String> = (["query", "key", "value"] as List<String>)
@@ -747,7 +818,7 @@ fn unpacked_attention(node: &Node) -> Result<List<Node>, String> {
     for let [i, part] of parts.into_iter().enumerate() {
         inputs[i] = body.node("Reshape", [part, body.ints([0, 0, -1])], []);
     }
-    body.nodes.push(Node { ..*node, inputs });
+    body.nodes.push(Node { ..node, inputs });
     return Result::Ok(body.nodes);
 }
 
@@ -764,10 +835,11 @@ fn at_node(node: &Node, e: AttrError) -> String {
 
 /// Computed in f32 and rounded once, since a half would round `erf` or `tanh`
 /// near -1 to it, and the tanh form's cube past a half's range.
-fn gelu(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
+fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
     let given = node.inputs[0];
     let x = body.computed_in(given, 1);
-    let inner = match node.string_attr("approximate", "none").map_err(|e| at_node(node, e))?.as_str_slice() {
+    let inner = match decomposed.string_attr("approximate", "none")?.as_str_slice() {
         "none" => body.unary("Erf", &body.binary("Mul", &x, &body.constant(f32::sqrt(0.5)))),
         "tanh" => {
             let cube = body.binary("Mul", &body.binary("Mul", &x, &x), &x);
@@ -780,24 +852,29 @@ fn gelu(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
     };
     let half = body.binary("Mul", &x, &body.constant(0.5));
     let product = body.binary("Mul", &half, &body.binary("Add", &inner, &body.constant(1.0)));
-    body.output("CastLike", [product, given], node);
+    body.output("CastLike", [product, given], &node);
     return Result::Ok(());
 }
 
-fn rms_normalization(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
-    if node.int_attr("axis", -1).map_err(|e| at_node(node, e))? != -1 {
+fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    if decomposed.int_attr("axis", -1)? != -1 {
         return Result::Err(`${node.site()}: only the last axis normalizes`);
     }
-    let stash = node.int_attr("stash_type", 1).map_err(|e| at_node(node, e))?;
+    let stash = decomposed.int_attr("stash_type", 1)?;
+    let epsilon = decomposed.float_attr("epsilon", 1e-5)?;
     let x = body.computed_in(node.inputs[0], stash);
-    return normalized_rows(node, body, &x, node.inputs[1]);
+    normalized_rows(&node, body, &x, epsilon, node.inputs[1]);
+    return Result::Ok(());
 }
 
 /// onnxruntime's `SkipSimplifiedLayerNormalization`: the RMS normalization of
 /// `input + skip + bias`, and that sum as its fourth output. The sum is computed
 /// in f32, and the normalization reads it there: onnxruntime normalizes a sum
 /// of halves past a half's range, which the fourth output rounds to infinity.
-fn skip_rms_normalization(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
+fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let epsilon = decomposed.float_attr("epsilon", 1e-5)?;
     if node.has_output(1) || node.has_output(2) {
         return Result::Err(`${node.site()}: names a mean or an inverse deviation, which only training reads`);
     }
@@ -812,13 +889,13 @@ fn skip_rms_normalization(node: &Node, body: &mut FunctionBody) -> Result<(), St
     if !node.has_output(0) {
         return Result::Ok(());
     }
-    return normalized_rows(node, body, &sum, node.inputs[2]);
+    normalized_rows(&node, body, &sum, epsilon, node.inputs[2]);
+    return Result::Ok(());
 }
 
 /// `x` normalized by the root of each last-axis row's mean square, then scaled
 /// by `scale`, whose element the result takes.
-fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, scale: String) -> Result<(), String> {
-    let epsilon = node.float_attr("epsilon", 1e-5).map_err(|e| at_node(node, e))?;
+fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, epsilon: f32, scale: String) {
     let square = body.binary("Mul", x, x);
     let mean = body.node("ReduceMean", [square], [
         Attr {
@@ -831,16 +908,17 @@ fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, scale: Stri
     // The result takes the scale's element, which may differ from the input's.
     let normalized = body.node("CastLike", [body.binary("Div", x, &root), scale], []);
     body.output("Mul", [normalized, scale], node);
-    return Result::Ok(());
 }
 
-fn pairwise(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
+fn pairwise(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
     let steps: List<[String, String]> = node.inputs.into_iter().skip(1).map(|operand| [node.op, operand]).collect();
-    body.chained(node.inputs[0], steps, node);
+    body.chained(node.inputs[0], steps, &node);
     return Result::Ok(());
 }
 
-fn clip(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
+fn clip(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
     let mut steps: List<[String, String]> = [];
     for let [index, bound, op] of [
         [1, "min", "Max"],
@@ -848,11 +926,11 @@ fn clip(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
     ] {
         if node.has_operand(index) {
             steps.push([op, node.inputs[index]]);
-        } else if node.attr(bound) matches { Some(_) } {
-            steps.push([op, body.constant(node.float_attr(bound, 0.0).map_err(|e| at_node(node, e))?)]);
+        } else if decomposed.attr(bound) matches { Some(_) } {
+            steps.push([op, body.constant(decomposed.float_attr(bound, 0.0)?)]);
         }
     }
-    body.chained(node.inputs[0], steps, node);
+    body.chained(node.inputs[0], steps, &node);
     return Result::Ok(());
 }
 

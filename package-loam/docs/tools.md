@@ -35,7 +35,8 @@ fetches at the commit it pins. `tools/onnx_schema.wado` writes the file.
 
 The reader checks each node of an operator Loam lowers against its form at the
 model's opset, and stops at an attribute, an operand or an output the form does
-not take.
+not take. A node read as a decomposition also stops the read where it carries
+an attribute the decomposition does not read.
 
 ## Testing
 

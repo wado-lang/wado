@@ -91,9 +91,9 @@ node and its operator, as now, never the core operation alone.
 
 1. New operators are added as decompositions into the operators Loam already
    lowers, which serve as the core set for now. No analysis changes.
-2. The schemas are generated, and the hand-written attribute lists go; both
-   are done. Then a build checks that each decomposition read every attribute
-   its node carries.
+2. Done. The schemas are generated, and the hand-written attribute lists are
+   gone. The read refuses a node that carries an attribute its decomposition
+   does not read.
 3. The operators Loam lowers move one at a time from ONNX operators to core
    operations, until every analysis reads core operations alone. Each analysis
    then matches them with no default arm.
