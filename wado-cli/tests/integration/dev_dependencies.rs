@@ -142,6 +142,62 @@ fn a_tool_runs_a_dev_dependency_command_with_its_arguments() {
         ));
 }
 
+/// A single-file dependency has no manifest, as in a build importing it: run as
+/// a tool, it reaches neither the dependencies of the package around the file
+/// nor, through a program it evaluates, any package's.
+#[test]
+fn a_single_file_tool_reaches_no_package_around_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_library(
+        &tmp.path().join("probe"),
+        "probe",
+        "export fn answer() -> i32 {\n    return 42;\n}\n",
+    );
+    let other = tmp.path().join("other");
+    write_app(
+        &other,
+        "[dependencies]\n\"lib:probe\" = { path = \"../probe\" }\n",
+        PLAIN_MAIN,
+    );
+    fs::create_dir_all(other.join("tools")).unwrap();
+    fs::write(
+        other.join("tools/evaluates.wado"),
+        "use { println, Stdout } from \"core:cli\";\n\
+         use { eval, EvalHost } from \"core:eval\";\n\n\
+         export fn run() with (Stdout, EvalHost) {\n    \
+             let reached = eval(`use { answer } from \"lib:probe\";\n\
+             export fn run() { answer(); }`).is_ok();\n    \
+             println(`${reached}`);\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        other.join("tools/imports.wado"),
+        "use { answer } from \"lib:probe\";\n\nexport fn run() { answer(); }\n",
+    )
+    .unwrap();
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        "[dev-dependencies]\n\
+         \"lib:evaluates\" = { path = \"../other/tools/evaluates.wado\" }\n\
+         \"lib:imports\" = { path = \"../other/tools/imports.wado\" }\n",
+        PLAIN_MAIN,
+    );
+
+    wado_in(&app)
+        .args(["tool", "lib:evaluates"])
+        .assert()
+        .success()
+        .stdout("false\n");
+    wado_in(&app)
+        .args(["tool", "lib:imports"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "dependency 'lib:probe' is not declared",
+        ));
+}
+
 /// A registry tool is a prebuilt component of no package here, so a program it
 /// evaluates reaches no package's dependencies, even with the cache inside the
 /// consumer's tree.

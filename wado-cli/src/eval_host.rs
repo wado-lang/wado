@@ -32,7 +32,7 @@ use wado_manifest::DevDependencies;
 
 use crate::COMPILER_STACK_SIZE;
 use crate::cache::BuildOwner;
-use crate::compile::{load_nearest_manifest, render_error_diagnostics};
+use crate::compile::{EntryPackage, render_error_diagnostics};
 use crate::fingerprint::{Input, compiler_digest, hash_field, write_entry};
 use crate::kiln_provider::hex32;
 use crate::knobs::{CompileKnobs, cores};
@@ -430,11 +430,7 @@ impl Dependencies {
             lock: lock.clone(),
         };
         // What the index binds keys an outcome, so the files it read need not.
-        let found = match caller.package {
-            CallerPackage::Own => load_nearest_manifest(&caller.file, &Disk),
-            CallerPackage::None => Ok(None),
-        };
-        let project = match found {
+        let project = match caller.package.manifest(&caller.file, &Disk) {
             Ok(Some(project)) => project,
             Ok(None) => return none(cache_dir),
             Err(_) => return none(None),
@@ -864,16 +860,8 @@ pub struct Caller {
     /// Whether the build imports its package's dev-dependencies.
     dev: DevDependencies,
     owner: BuildOwner,
-    package: CallerPackage,
-}
-
-/// Whose dependencies a program the caller evaluates reaches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum CallerPackage {
-    /// Those of the package holding the caller's file.
-    Own,
-    /// None: the caller is a prebuilt component, of no package here.
-    None,
+    /// The package whose dependencies a program the caller evaluates reaches.
+    package: EntryPackage,
 }
 
 impl Caller {
@@ -884,19 +872,26 @@ impl Caller {
             file: file.into(),
             dev,
             owner,
-            package: CallerPackage::Own,
+            package: EntryPackage::Nearest,
         }
     }
 
-    /// A caller that is the prebuilt component at `file`, run for `owner`.
+    /// A caller at `file` that no manifest governs, run for `owner`: a
+    /// single-file dependency, or a prebuilt component.
     #[must_use]
-    pub fn component(file: PathBuf, owner: BuildOwner) -> Self {
+    pub fn detached(file: PathBuf, owner: BuildOwner) -> Self {
         Self {
             file,
             dev: DevDependencies::Excluded,
             owner,
-            package: CallerPackage::None,
+            package: EntryPackage::Detached,
         }
+    }
+
+    /// The package whose manifest governs the caller's build.
+    #[must_use]
+    pub fn package(&self) -> EntryPackage {
+        self.package
     }
 
     /// A caller whose build belongs to `file`'s own package.

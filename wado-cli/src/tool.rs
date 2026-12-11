@@ -12,7 +12,7 @@ use wado_manifest::{DependencySource, DevDependencies, MANIFEST_FILENAME, Manife
 
 use crate::build::build_tool;
 use crate::cache::BuildOwner;
-use crate::compile::attach_manifest_and_component_deps;
+use crate::compile::{EntryPackage, attach_manifest_and_component_deps};
 use crate::dep_component::Acquisition;
 use crate::eval_host::Caller;
 use crate::knobs::CompileKnobs;
@@ -77,7 +77,8 @@ pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
             let dev = DevDependencies::Imported;
             let owner = BuildOwner::of_entry(Path::new(file), &Disk);
             let caller = Caller::new(file, dev, owner.clone());
-            (Box::pin(build_tool(file, knobs, dev, owner)).await?, caller)
+            let wasm = build_tool(file, knobs, dev, owner, EntryPackage::Nearest);
+            (Box::pin(wasm).await?, caller)
         }
         Tool::Dependency(key) => Box::pin(dependency_tool(key, knobs)).await?,
     };
@@ -117,24 +118,29 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
         DependencyLocation::Component(path) => {
             let wasm = fs::read(&path)
                 .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
-            Ok((wasm, Caller::component(path, owner)))
+            Ok((wasm, Caller::detached(path, owner)))
         }
         DependencyLocation::Package(dir) => {
-            let entry = match dir
+            let (entry, caller) = match dir
                 .open(&Disk)
                 .map_err(|e| CliExit::error(format!("{key}: {e}")))?
             {
-                SourcePackage::File(path) => path,
-                SourcePackage::Package { root, manifest } => command_entry(key, root, *manifest)?,
+                SourcePackage::File(path) => (path.clone(), Caller::detached(path, owner.clone())),
+                SourcePackage::Package { root, manifest } => {
+                    let entry = command_entry(key, root, *manifest)?;
+                    let caller = Caller::new(&entry, DevDependencies::Excluded, owner.clone());
+                    (entry, caller)
+                }
             };
             let wasm = Box::pin(build_tool(
                 &entry.to_string_lossy(),
                 knobs,
                 DevDependencies::Excluded,
-                owner.clone(),
+                owner,
+                caller.package(),
             ))
             .await?;
-            Ok((wasm, Caller::new(entry, DevDependencies::Excluded, owner)))
+            Ok((wasm, caller))
         }
     }
 }

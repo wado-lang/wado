@@ -196,6 +196,7 @@ pub struct CompileFlags {
     /// The package the build belongs to, where not the entry's own: the one
     /// declaring the dependency `wado tool` builds.
     pub owner: Option<BuildOwner>,
+    pub package: EntryPackage,
 }
 
 #[derive(Clone, Copy)]
@@ -427,7 +428,9 @@ pub async fn try_compile_with_run_cache(
     base_host.run_cache().observe(path, None, source.as_bytes());
     // Load the nearest manifest once: it seeds both the host's index of the
     // dependencies the build imports and the Kiln pipeline's `[build-dependencies]` resolution.
-    let manifest_pair = load_nearest_manifest(path, &*base_host.run_cache())
+    let manifest_pair = flags
+        .package
+        .manifest(path, &*base_host.run_cache())
         .map_err(|e| TryCompileError::reported(e.to_string()))?;
     let host = attach_manifest_and_component_deps(
         base_host,
@@ -1738,6 +1741,35 @@ fn remap_and_report_conflicts(
         host,
         wado_compiler::kiln::remap_decl_files(index, identities),
     )
+}
+
+/// Which package's manifest governs a build's entry.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum EntryPackage {
+    /// The one nearest the entry.
+    #[default]
+    Nearest,
+    /// None: the entry is a single-file dependency, or a prebuilt component,
+    /// which no manifest governs wherever it lies.
+    Detached,
+}
+
+impl EntryPackage {
+    /// The manifest governing `entry_file`, read through `files`.
+    ///
+    /// # Errors
+    ///
+    /// The nearest manifest cannot be read or parsed.
+    pub fn manifest(
+        self,
+        entry_file: &Path,
+        files: &dyn PackageFiles,
+    ) -> Result<Option<manifest::ProjectManifest>, DiscoveryError> {
+        match self {
+            Self::Nearest => load_nearest_manifest(entry_file, files),
+            Self::Detached => Ok(None),
+        }
+    }
 }
 
 /// Walk up from `entry_file` looking for the nearest `wado.toml`: `None` when
