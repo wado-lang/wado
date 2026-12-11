@@ -334,7 +334,7 @@ test "an attribute the operator is lowered without stops the read" {
     assert experts == "Y = com.microsoft.QMoE: attribute situ_beta is not supported";
 }
 
-test "an attribute only a form Loam refuses reads, or one only precision reads, does not stop the read" {
+test "an attribute that changes nothing Loam computes does not stop the read" {
     read(
         `<ir_version: 3, opset_import: ["" : 5]> g (float[2] X) => (float[2] Y) { Y = Relu <consumed_inputs = [0]> (X) }`,
     ).unwrap();

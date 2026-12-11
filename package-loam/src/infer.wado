@@ -540,8 +540,8 @@ fn unspell_unbound(graph: &Graph, shapes: &mut HashMap<String, Shape>) {
 
 /// Check one node.
 fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
-    // An operator lowered without a list of its attributes would read past the
-    // ones it is lowered without.
+    // The reader checks a node's attributes against this list alone, so an
+    // operator without one would be lowered unchecked.
     if attributes_lowered(&node.op) matches { null } {
         builtin::cold_path();
         return Result::Err(InferError::UnknownOperator(node.op));
