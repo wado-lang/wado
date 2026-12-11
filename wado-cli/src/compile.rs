@@ -413,15 +413,13 @@ pub async fn try_compile_with_run_cache(
         .knobs
         .host(base_path.clone())
         .with_dev_dependencies(flags.dev_dependencies);
+    assert!(
+        run_cache.is_some() || flags.lock_root.is_none(),
+        "a build another package's lock pins runs on a run cache pinned by it"
+    );
     let base_host = match run_cache {
         Some(cache) => base_host.with_shared_run_cache(cache),
-        None => {
-            assert!(
-                flags.lock_root.is_none(),
-                "a build another package's lock pins runs on a run cache pinned by it"
-            );
-            base_host
-        }
+        None => base_host,
     };
     // The entry file never goes through `load_source`, so the watch would
     // otherwise miss the one file the caller named.
