@@ -1018,9 +1018,10 @@ publishable world.
 version the lock pins, whichever of `[dependencies]` and `[dev-dependencies]`
 declares it. The dependency needs no `lib`. The entry is built under the
 dependency's own manifest, and what it depends on is pinned by the consumer's
-lock, as every transitive dependency is. `wado tool <file>` runs a file of the
-package as `wado run` does, with its dev-dependencies imported. An argument
-naming an existing file is a file, and anything else is a key.
+lock, as every transitive dependency is. A single-file dependency runs that
+file. `wado tool <file>` runs a file of the package as `wado run` does, with the
+imports [Dependencies](#dependencies) gives `wado tool`. An argument naming an
+existing file is a file, and anything else is a key.
 
 > Not yet implemented: `wado tool` runs a registry dependency.
 
