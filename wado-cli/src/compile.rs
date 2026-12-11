@@ -24,6 +24,7 @@ use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
 use crate::build_dep::{GENERATOR_WORLD_FQ, clause_generator, spec_key};
+use crate::cache::BuildOwner;
 use crate::compiler_host::{FilesystemCompilerHost, two_sources};
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
@@ -41,7 +42,6 @@ use crate::knobs::{
 use crate::manifest;
 use crate::manifest::{DiscoveryError, absolute, manifest_in, openable_dir};
 use crate::metadata_embed::{clean_git_revision, embed_metadata_sections};
-use crate::cache::BuildOwner;
 use crate::run_cache::RunCache;
 use crate::update::{keep_generator_pins, record_resolved, refresh_lock};
 use crate::wit::default_interface_name;

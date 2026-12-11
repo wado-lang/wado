@@ -872,7 +872,7 @@ impl Caller {
         }
     }
 
-    /// The caller of a build `file`'s own package owns.
+    /// A caller whose build belongs to `file`'s own package.
     #[must_use]
     pub fn of_entry(file: impl Into<PathBuf>, dev: DevDependencies) -> Self {
         let file = file.into();
