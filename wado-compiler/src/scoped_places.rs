@@ -249,6 +249,7 @@ impl Checker<'_> {
                 Some(place)
             }
             Expr::Unary(unary) if unary.op == UnaryOp::Deref => self.place(&unary.expr),
+            Expr::Cast(cast) if self.sem.reinterprets(cast) => self.place(&cast.expr),
             _ => None,
         }
     }
@@ -284,6 +285,7 @@ impl Checker<'_> {
                 self.visit_expr(&index.index);
             }
             Expr::Unary(unary) => self.visit_subscripts(&unary.expr),
+            Expr::Cast(cast) => self.visit_subscripts(&cast.expr),
             _ => {}
         }
     }

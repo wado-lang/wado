@@ -4551,6 +4551,25 @@ impl TirProgram {
     }
 }
 
+/// `place = value`: a `GlobalVarSet` where `place` reads a global.
+pub fn assign(place: TirExpr, value: TirExpr, span: Span) -> TirExpr {
+    let kind = match place.kind {
+        TirExprKind::GlobalVarGet {
+            module_source,
+            name,
+        } => TirExprKind::GlobalVarSet {
+            module_source,
+            name,
+            value: Box::new(value),
+        },
+        _ => TirExprKind::Assign {
+            target: Box::new(place),
+            value: Box::new(value),
+        },
+    };
+    TirExpr::new(kind, TypeTable::UNIT, span)
+}
+
 /// `expr` read as `to`, a type of the same representation: `expr` itself
 /// where it already has the type.
 pub fn reinterpret(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {

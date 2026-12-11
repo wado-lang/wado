@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 
 use crate::flat_package::FlatPackage;
-use crate::tir::{TirExpr, TirExprKind, TirUnaryOp, reinterpret};
+use crate::tir::{TirExpr, TirExprKind, TirUnaryOp, assign, reinterpret};
 use crate::tir_place::{Step, base_through_mut};
 use crate::tir_visitor::TirMutVisitor;
 use crate::type_table::TypeTable;
@@ -43,9 +43,10 @@ impl TirMutVisitor for Folder<'_> {
                 let place = take_place(place);
                 let reference_type = {
                     let mut tt = self.type_table.borrow_mut();
-                    match op {
-                        TirUnaryOp::Ref => tt.make_ref(place.type_id),
-                        _ => tt.make_mut_ref(place.type_id),
+                    if op == TirUnaryOp::Ref {
+                        tt.make_ref(place.type_id)
+                    } else {
+                        tt.make_mut_ref(place.type_id)
                     }
                 };
                 let reference = TirExpr::new(
@@ -60,8 +61,8 @@ impl TirMutVisitor for Folder<'_> {
             }
             TirExprKind::Assign { target, value } if is_reinterpretation(target) => {
                 let place = take_place(target);
-                **value = reinterpret(value.take(), place.type_id, span);
-                **target = place;
+                let value = reinterpret(value.take(), place.type_id, span);
+                *expr = assign(place, value, span);
             }
             _ => {}
         }

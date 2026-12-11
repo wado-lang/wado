@@ -1902,10 +1902,7 @@ impl TirMutVisitor for ClosureCallSiteLowerer<'_> {
                     && self.specializable.contains(closure_id)
                 {
                     let functor = &self.functor_infos[*closure_id as usize];
-                    let mut callee_owned = std::mem::replace(
-                        callee.as_mut(),
-                        TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, expr.span),
-                    );
+                    let mut callee_owned = callee.take();
                     callee_owned.type_id = functor.ref_type_id;
 
                     let return_type = functor.call_method.borrow().return_type;

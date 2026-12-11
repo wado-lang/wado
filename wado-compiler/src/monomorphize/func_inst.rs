@@ -2061,10 +2061,7 @@ impl Monomorphizer {
                         .as_ref()
                         .is_some_and(|info| info.ref_receiver().is_none())
                 {
-                    let substituted = std::mem::replace(
-                        receiver,
-                        TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, receiver.span),
-                    );
+                    let substituted = receiver.take();
                     let own = type_table.ref_depth(type_table.peel_refs(substituted.type_id));
                     *receiver = deref_to_layers(substituted, written_layers + own, type_table);
                 }

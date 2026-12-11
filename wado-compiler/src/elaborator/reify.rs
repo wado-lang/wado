@@ -288,38 +288,21 @@ impl WritePlace {
     }
 
     fn write(self, value: TirExpr, span: Span) -> TirExpr {
-        let target = match self {
+        match self {
             Self::IndexAssign {
                 receiver,
                 index,
                 dispatch,
-            } => {
-                return build_tir_method_call(
-                    receiver,
-                    dispatch.function_ref,
-                    vec![],
-                    vec![CallArg::new(*index, false), CallArg::new(value, false)],
-                    dispatch.return_type,
-                    span,
-                );
-            }
-            Self::Place(target) => target,
-        };
-        let kind = match target.kind {
-            TirExprKind::GlobalVarGet {
-                module_source,
-                name,
-            } => TirExprKind::GlobalVarSet {
-                module_source,
-                name,
-                value: Box::new(value),
-            },
-            _ => TirExprKind::Assign {
-                target: Box::new(target),
-                value: Box::new(value),
-            },
-        };
-        TirExpr::new(kind, TypeTable::UNIT, span)
+            } => build_tir_method_call(
+                receiver,
+                dispatch.function_ref,
+                vec![],
+                vec![CallArg::new(*index, false), CallArg::new(value, false)],
+                dispatch.return_type,
+                span,
+            ),
+            Self::Place(target) => tir::assign(target, value, span),
+        }
     }
 }
 
@@ -5856,12 +5839,7 @@ impl<'a> Reify<'a> {
 
     /// A receiver spelled as the first argument (`Trait::method(recv)`) of the
     /// call `call` given the references its `self` declares.
-    fn adjust_receiver_in_args(
-        &self,
-        args: &mut [CallArg],
-        dispatch: &StaticMethodDispatch,
-        span: Span,
-    ) {
+    fn adjust_receiver_in_args(&self, args: &mut [CallArg], dispatch: &StaticMethodDispatch) {
         if !dispatch.self_in_args {
             return;
         }
@@ -5869,10 +5847,7 @@ impl<'a> Reify<'a> {
         else {
             return;
         };
-        let spelled = std::mem::replace(
-            &mut receiver.expr,
-            TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
-        );
+        let spelled = receiver.expr.take();
         receiver.expr = to_layers_of(spelled, self_type, &self.tysys.type_table.borrow());
     }
 
@@ -7640,8 +7615,7 @@ impl<'a> Reify<'a> {
     ) -> TirExpr {
         let type_table = self.tysys.type_table.borrow();
         for subscript in source_place_subscripts_mut(&mut place, type_table.compiler_items()) {
-            let unbound = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, subscript.span);
-            let value = std::mem::replace(subscript, unbound);
+            let value = subscript.take();
             *subscript = Self::hoist_once(ctx, value, what, stmts);
         }
         place
@@ -7807,7 +7781,7 @@ impl<'a> Reify<'a> {
                 )
                 .map(|(a, is_mut)| CallArg::new(self.reify_expr(a, ctx, None), is_mut))
                 .collect();
-            self.adjust_receiver_in_args(&mut args, &dispatch, static_call.span);
+            self.adjust_receiver_in_args(&mut args, &dispatch);
 
             let prelude = self.reify_apply_param_defaults(
                 &mut args,
@@ -8310,7 +8284,7 @@ impl<'a> Reify<'a> {
                     CallArg::new(arg, is_mut)
                 })
                 .collect();
-            self.adjust_receiver_in_args(&mut arg_exprs, &dispatch, span);
+            self.adjust_receiver_in_args(&mut arg_exprs, &dispatch);
             let prelude = self.reify_pad_dispatch_defaults(
                 &call.callee,
                 &mut arg_exprs,

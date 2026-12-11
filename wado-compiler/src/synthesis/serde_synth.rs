@@ -54,7 +54,7 @@ impl SerdeStdlibNames {
 }
 
 use super::common::{
-    alloc_local, alloc_named_local, block, convert, i32_const, if_stmt, let_stmt, local_ref,
+    alloc_local, alloc_named_local, block, convert_at, i32_const, if_stmt, let_stmt, local_ref,
     option_none, option_some, param_local, return_stmt, synth_span,
 };
 
@@ -348,7 +348,7 @@ fn key_get_byte_as_i32_expr(
         TypeTable::U8,
         span,
     );
-    convert(get_byte_call, TypeTable::I32)
+    convert_at(get_byte_call, TypeTable::I32, span)
 }
 
 /// Build a `key.len()` expression on a `ByteSlice` (`Slice<u8>`) key,

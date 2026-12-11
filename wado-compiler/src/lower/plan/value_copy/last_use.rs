@@ -3985,6 +3985,7 @@ pub(super) fn collect_child_exprs<'e>(expr: &'e TirExpr, out: &mut Vec<&'e TirEx
         }
         K::Unary { expr: inner, .. }
         | K::Convert { expr: inner, .. }
+        | K::Reinterpret { expr: inner }
         | K::FieldAccess { expr: inner, .. }
         | K::VariantTag { expr: inner, .. }
         | K::VariantTest { expr: inner, .. }
@@ -4029,7 +4030,30 @@ pub(super) fn collect_child_exprs<'e>(expr: &'e TirExpr, out: &mut Vec<&'e TirEx
             }
         }
         K::TypePackExpansion { call_expr, .. } => out.push(call_expr),
-        _ => {}
+        K::IntLiteral { .. }
+        | K::FloatLiteral { .. }
+        | K::BoolLiteral(_)
+        | K::CharLiteral(_)
+        | K::StringLiteral(_)
+        | K::BytesLiteral(_)
+        | K::Null
+        | K::Unit
+        | K::Local { .. }
+        | K::FuncRef { .. }
+        | K::GlobalVarGet { .. }
+        | K::Assign { .. }
+        | K::Move { .. }
+        | K::Block(..)
+        | K::If { .. }
+        | K::Match { .. }
+        | K::VariadicTupleComprehension { .. }
+        | K::Capture { .. }
+        | K::Closure { .. }
+        | K::EnumConstruct { .. }
+        | K::LabeledBlock { .. }
+        | K::ListViewOf { .. }
+        | K::Widen { .. }
+        | K::WithHandler { .. } => {}
     }
 }
 

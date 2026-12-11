@@ -1997,10 +1997,7 @@ impl<'a> PatternLowerer<'a> {
                 // Match ergonomics: peel Ref / MutRef off the scrutinee
                 let scrut_span = scrutinee.span;
                 let scrut_type = scrutinee.type_id;
-                let old = std::mem::replace(
-                    scrutinee.as_mut(),
-                    TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, scrut_span),
-                );
+                let old = scrutinee.take();
                 let (peeled, _) = deref_through_refs(old, scrut_type, type_table, scrut_span);
                 *scrutinee.as_mut() = peeled;
                 let scrutinee_type_id = scrutinee.type_id;

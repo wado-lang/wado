@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 use crate::analyze::Analyzer;
 use crate::ast::{
-    AstId, AstIdSpace, AstVisitor, Expr, IdCollector, ImplBlock, Item, Module, SelfKind, Visibility,
+    AstId, AstIdSpace, AstVisitor, CastExpr, Expr, IdCollector, ImplBlock, Item, Module, SelfKind,
+    Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
 use crate::compiler_host::{Code, CompilerHost, ErasedHost, LocalBoxFuture, LogLevel};
@@ -774,9 +775,22 @@ impl Semantics {
             .any(|ty| self.reaches_mut_ref(ty))
     }
 
-    /// Where a write to `place` lands once it has gone down every field and
-    /// index of a value it holds: `p` of `p.x[i]` where neither `p` nor `p.x`
-    /// is a reference, `r.x` where `r` is one or a cell.
+    /// Whether `cast` keeps its operand's representation
+    /// ([`TypeTable::reinterprets`]), so a cast of a place is that place.
+    pub(crate) fn reinterprets(&self, cast: &CastExpr) -> bool {
+        let (Some(source), Some(target)) = (
+            self.expression_type(cast.expr.id()),
+            self.expression_type(cast.id),
+        ) else {
+            return false;
+        };
+        self.types.reinterprets(source, target)
+    }
+
+    /// Where a write to `place` lands once it has gone down every field,
+    /// index and reinterpreting cast of a value it holds: `p` of `p.x[i]`
+    /// where neither `p` nor `p.x` is a reference, `r.x` where `r` is one or a
+    /// cell.
     pub(crate) fn write_target<'e>(&self, place: &'e Expr) -> WriteTarget<'e> {
         let mut indexes = false;
         let mut at = place;
@@ -784,6 +798,7 @@ impl Semantics {
             let base = match at {
                 Expr::FieldAccess(access) => &access.expr,
                 Expr::Index(index) => &index.expr,
+                Expr::Cast(cast) if self.reinterprets(cast) => &cast.expr,
                 _ => break,
             };
             if self

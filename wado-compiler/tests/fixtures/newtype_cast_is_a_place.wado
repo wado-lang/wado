@@ -79,6 +79,42 @@ test "a scalar newtype compound-assigned through a cast" {
     assert c == 3;
 }
 
+global mut COUNT: Count = 0;
+global mut HELD: H = { n: 0 };
+
+test "a global assigned through a cast" {
+    (COUNT as i32) = 4;
+    (COUNT as i32) += 1;
+    assert COUNT == 5;
+}
+
+test "a global's field lent and assigned through a cast" {
+    bump(&mut (HELD as Holder).n);
+    (HELD as Holder).n += 10;
+    assert HELD.n == 11;
+}
+
+test "a captured variable lent through a cast" {
+    let mut c: Count = 0;
+    let mut f = || { bump(&mut (c as i32)); };
+    f();
+    assert c == 1;
+}
+
+test "a captured variable's field assigned through a cast" {
+    let mut h: H = { n: 0 };
+    let mut f = || { (h as Holder).n = 4; };
+    f();
+    assert h.n == 4;
+}
+
+test "a captured variable assigned through a cast" {
+    let mut c: Count = 0;
+    let mut f = || { (c as i32) = 4; };
+    f();
+    assert c == 4;
+}
+
 test "a numeric cast lends a temporary" {
     let mut n: i32 = 0;
     bump_wide(&mut (n as i64));

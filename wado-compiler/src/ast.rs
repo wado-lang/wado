@@ -3537,13 +3537,16 @@ pub struct RangeExpr {
 }
 
 impl Expr {
-    /// The binding a field and index chain roots at: `x` of `x.f[i]`. `None`
-    /// where it roots in a temporary.
+    /// The binding a field, index and cast chain roots at: `x` of
+    /// `(x.f as T)[i]`. `None` where it roots in a temporary. Read before
+    /// types are known, so it passes a cast that converts too, which the write
+    /// it asks about is then refused for.
     pub fn place_root_ident(&self) -> Option<&IdentExpr> {
         match self {
             Expr::Ident(id) => Some(id),
             Expr::FieldAccess(fa) => fa.expr.place_root_ident(),
             Expr::Index(idx) => idx.expr.place_root_ident(),
+            Expr::Cast(cast) => cast.expr.place_root_ident(),
             _ => None,
         }
     }
@@ -3558,13 +3561,14 @@ impl Expr {
         }
     }
 
-    /// What a field, index and unary chain starts from: `r` of `(*r).f[i]`,
-    /// or the expression itself where it is no such chain.
+    /// What a field, index, unary and cast chain starts from: `r` of
+    /// `((*r).f as T)[i]`, or the expression itself where it is no such chain.
     pub fn place_root(&self) -> &Expr {
         match self {
             Expr::FieldAccess(fa) => fa.expr.place_root(),
             Expr::Index(idx) => idx.expr.place_root(),
             Expr::Unary(u) => u.expr.place_root(),
+            Expr::Cast(cast) => cast.expr.place_root(),
             _ => self,
         }
     }

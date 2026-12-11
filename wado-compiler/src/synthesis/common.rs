@@ -226,7 +226,7 @@ pub fn convert(expr: TirExpr, to: TypeId) -> TirExpr {
     convert_at(expr, to, synth_span())
 }
 
-fn convert_at(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
+pub fn convert_at(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
     assert_ne!(expr.type_id, to, "a conversion changes the type");
     TirExpr::new(
         TirExprKind::Convert {

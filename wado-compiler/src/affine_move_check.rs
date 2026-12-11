@@ -927,13 +927,7 @@ impl BodyFacts for SemFacts<'_> {
     }
 
     fn reinterprets(&self, cast: &CastExpr) -> bool {
-        let (Some(source), Some(target)) = (
-            self.sem.expression_type(cast.expr.id()),
-            self.sem.expression_type(cast.id),
-        ) else {
-            return false;
-        };
-        self.sem.types.reinterprets(source, target)
+        self.sem.reinterprets(cast)
     }
 }
 
