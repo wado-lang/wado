@@ -12,8 +12,8 @@ use wado_lsp::host::discovery::{
 };
 use wado_manifest::dependency::git_lock_id;
 use wado_manifest::{
-    DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, LockedSource, Manifest,
-    PinKey, Solution,
+    DependencySource, DevDependencies, GitPin, LOCK_FILENAME, LockFile, LockedPackage,
+    LockedSource, Manifest, PinKey, Solution,
 };
 
 use crate::args::CliExit;
@@ -179,6 +179,8 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
     // in the one lock they write, and acquire once what their walks share. A
     // walk reads all a build of its entry reads, and runs its generators, whose
     // probes say how far each remote input is pinned; no entry compiles.
+    // `wado test` runs every entry with the dev-dependencies imported, and a
+    // walk importing them reads all one excluding them does.
     let run = Arc::new(RunCache::new());
     for (relative, _) in &scope.packages {
         let project = build::project_at(&scope.dir.join(relative), "a member is a package")?;
@@ -187,7 +189,9 @@ async fn update(scope: &LockScope, offline: bool) -> Result<LockFile, CliExit> {
             let (host, _) = Box::pin(build_load(
                 &entry,
                 Some(project.clone()),
-                FilesystemCompilerHost::new(base).with_shared_run_cache(Arc::clone(&run)),
+                FilesystemCompilerHost::new(base)
+                    .with_dev_dependencies(DevDependencies::Imported)
+                    .with_shared_run_cache(Arc::clone(&run)),
                 false,
                 "update",
                 &mut Settled::default(),

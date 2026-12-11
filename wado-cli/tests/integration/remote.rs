@@ -539,6 +539,49 @@ fn an_update_pins_what_a_module_reads_beside_its_imports() {
         .stdout("7?\n");
 }
 
+/// `wado update` walks a test with the dev-dependencies `wado test` imports,
+/// so what only a dev-dependency reads is pinned too.
+#[test]
+fn an_update_pins_what_a_dev_dependency_of_a_test_reads() {
+    let server = Server::start();
+    server.serve("util.wado", UTIL.as_bytes());
+    let root = tempfile::tempdir().unwrap();
+    let wado_root = tempfile::tempdir().unwrap();
+    write_library(
+        &root.path().join("probe"),
+        "probe",
+        &format!(
+            "pub use {{ exclaim }} from \"{}\";\n",
+            server.url("util.wado")
+        ),
+    );
+    let app = root.path().join("app");
+    write_app(
+        &app,
+        "[dev-dependencies]\n\"lib:probe\" = { path = \"../probe\" }\n",
+        "export fn run() {}\n",
+    );
+    std::fs::write(
+        app.join("src/app_test.wado"),
+        "use { exclaim } from \"lib:probe\";\n\ntest {\n    assert exclaim(\"a\") == \"a!\";\n}\n",
+    )
+    .unwrap();
+
+    wado(&app, wado_root.path())
+        .arg("update")
+        .assert()
+        .success();
+    let lock = std::fs::read_to_string(app.join("wado.lock")).unwrap();
+    assert!(
+        lock.contains(&format!("url = \"{}\"", server.url("util.wado"))),
+        "{lock}"
+    );
+    wado(&app, wado_root.path())
+        .args(["test", "--frozen", "--no-cache"])
+        .assert()
+        .success();
+}
+
 /// A remote module reading one file both as a pinned asset and as an include
 /// reads it twice: the include, pinned by nothing it writes, takes the lock's.
 #[test]
