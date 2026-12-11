@@ -1143,9 +1143,15 @@ mod tests {
                 .parse()
                 .unwrap();
         let pulled = vec![
-            ("registry+oci://ghcr.io/acme:left", Ok("left.wasm".to_string())),
+            (
+                "registry+oci://ghcr.io/acme:left",
+                Ok("left.wasm".to_string()),
+            ),
             ("registry+oci://ghcr.io/ns:shared", Ok("a.wasm".to_string())),
-            ("registry+oci://other.io/ns:shared", Ok("b.wasm".to_string())),
+            (
+                "registry+oci://other.io/ns:shared",
+                Ok("b.wasm".to_string()),
+            ),
         ];
         let out = bind_pulled(
             &manifest,
