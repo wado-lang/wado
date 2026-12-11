@@ -69,9 +69,9 @@ struct Entry<'a> {
 }
 
 /// `chain` holds the generators being compiled around this run, outermost
-/// first, by their paths from `root`. The module graph is walked on `walk`,
-/// which loads from the entry's directory as the entry's own compile does,
-/// and the generators run on `host`, which loads from `root`.
+/// first, by their paths from `root`. `walk` answers, as the entry's own
+/// compile does, which package each module the walk reaches lies in and what
+/// it depends on. The generators run on `host`, which loads from `root`.
 ///
 /// Each round walks what the last one wrote and runs the clauses it reached
 /// that no round has, until a walk reaches none.
@@ -326,20 +326,19 @@ async fn compile_generator_source(
         identity: &name,
         key: path,
     };
-    let invocations = nested_invocations(root, &generator, host, chain).await?;
-
-    let host = host.for_generator(
+    let compile_host = host.for_generator(
         file.parent()
             .expect("a generator names a file")
             .to_path_buf(),
     );
+    let invocations = nested_invocations(root, &generator, &compile_host, host, chain).await?;
     let options = generator_compile_options(invocations);
-    let compiled = wado_compiler::compile_with_options(source, &host, Some(&name), options)
+    let compiled = wado_compiler::compile_with_options(source, &compile_host, Some(&name), options)
         .await
         .map_err(|_| ProviderError::Internal {
             message: format!(
                 "kiln: generator `{path}` does not compile:\n{}",
-                error_lines(&host)
+                error_lines(&compile_host)
             ),
         })?;
     Ok(ResolvedGenerator::new(
@@ -350,17 +349,18 @@ async fn compile_generator_source(
 
 /// The invocations `generator` declares in its own source, run under the same
 /// root as the clause that named it, so one package keeps one output tree.
+/// `walk` is the host the generator compiles on.
 async fn nested_invocations(
     root: &Path,
     generator: &Entry<'_>,
+    walk: &StubHost,
     host: &StubHost,
     chain: &[String],
 ) -> Result<InvocationIndex, ProviderError> {
     let chain = [chain, &[generator.key.to_string()]].concat();
     let generator_dir = generator.file.parent().expect("a generator names a file");
-    let walk = host.for_generator(generator_dir.to_path_buf());
     let host = host.for_generator_clauses(root.to_path_buf(), generator_dir);
-    Box::pin(run(root, generator, &walk, &host, &chain))
+    Box::pin(run(root, generator, walk, &host, &chain))
         .await
         .map_err(|error| {
             emit_pipeline_error(&host, error);
