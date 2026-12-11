@@ -211,7 +211,8 @@ file.
 "acme:shared" = { path = "../shared.wado" }  # error: a single file has no coordinate
 ```
 
-A directory must hold a `wado.toml` whose `[package].lib` names the entry module
+A directory must hold a `wado.toml`. When a `use` imports it, the manifest's
+`[package].lib` names the entry module
 ([The Library World](#the-library-world)). A single `.wado` file is its own
 entry module. It has no manifest, so it has no coordinate, and only a `lib:` key
 names it. A path dependency is read from disk on every build and is never
@@ -1014,12 +1015,14 @@ the lock as a build does. A dependency or generator it cannot download fails it.
 `wado publish` checks the rules in [Publishing](#publishing) and uploads each
 publishable world.
 
-`wado tool <key>` runs a dependency's `[world]."wasi:cli/command"` entry, at the
-version the lock pins, whichever of `[dependencies]` and `[dev-dependencies]`
-declares it. The dependency needs no `lib`. The entry is built under the
-dependency's own manifest, and what it depends on is pinned by the consumer's
-lock, as every transitive dependency is. A single-file dependency runs that
-file. `wado tool <file>` runs a file of the package as `wado run` does, with the
+`wado tool <key>` runs a dependency's `[world]."wasi:cli/command"` entry,
+whichever of `[dependencies]` and `[dev-dependencies]` declares it. The
+dependency needs no `lib`. The entry is built under the dependency's own
+manifest, with the dependency and what it reaches resolved as the consumer's
+build resolves them: a path source read from disk, and the rest at what the
+consumer's lock pins. A single-file dependency runs that file.
+
+`wado tool <file>` runs a file of the package as `wado run` does, with the
 imports [Dependencies](#dependencies) gives `wado tool`. An argument naming an
 existing file is a file, and anything else is a key.
 
