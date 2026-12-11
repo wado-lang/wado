@@ -45,12 +45,8 @@ use wado_host::guest::Guest as _;
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::ticker::Ticker;
-<<<<<<< HEAD
-use wado_manifest::DevDependencies;
-||||||| 19dc66ee2
-=======
 use wado_host::worker_host::{WorkersCtx, available_parallelism};
->>>>>>> origin/main
+use wado_manifest::DevDependencies;
 
 /// First-byte timeout cuts off guests stuck in the host; the epoch
 /// deadline (see `worker_loop`) catches runaway pure-wasm loops.
