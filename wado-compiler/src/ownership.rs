@@ -4,10 +4,11 @@
 //! the move check reads them too.
 
 use crate::ast::{
-    AssignTarget, AstId, Block, CastExpr, Condition, ConditionElement, Expr, IdentExpr, Literal,
-    MatchArm, Pattern, Stmt, UnaryOp,
+    AssignTarget, AstId, Block, Condition, ConditionElement, Expr, IdentExpr, Literal, MatchArm,
+    Pattern, Stmt, UnaryOp,
 };
 use crate::hashmap::{IndexMap, IndexSet};
+use crate::source_place::{Casts, reinterpreted};
 use crate::symbol::{Symbol, SymbolKind};
 
 /// Whether `symbol` is a variable, a local or a global: what
@@ -17,7 +18,7 @@ pub(crate) fn is_variable(symbol: &Symbol) -> bool {
 }
 
 /// What the modes of a body read from its types.
-pub(crate) trait BodyFacts {
+pub(crate) trait BodyFacts: Casts {
     /// Whether the method call `call` takes its receiver by value.
     fn consumes_receiver(&self, call: AstId) -> bool;
     /// Whether `base[i]` subscripts a tuple, whose `t[0]` is its field `t.0`.
@@ -33,19 +34,6 @@ pub(crate) trait BodyFacts {
     /// Whether the `for` at `for_of` advances the iterator in its operand's
     /// place, which it then reaches through rather than takes.
     fn walks_in_place(&self, for_of: AstId) -> bool;
-    /// Whether `cast` reinterprets its operand ([`TypeTable::reinterprets`]),
-    /// so a cast of a place is that place.
-    fn reinterprets(&self, cast: &CastExpr) -> bool;
-}
-
-/// The place `expr` names past the casts that reinterpret it.
-pub(crate) fn past_reinterprets<'e>(mut expr: &'e Expr, facts: &impl BodyFacts) -> &'e Expr {
-    while let Expr::Cast(cast) = expr
-        && facts.reinterprets(cast)
-    {
-        expr = &cast.expr;
-    }
-    expr
 }
 
 /// A place a body reads: a binding and the field path into it (`h.f.g`).
@@ -62,7 +50,7 @@ impl PlacePath<'_> {
 
 /// The place `expr` names, if it names one.
 pub(crate) fn place_path<'e>(expr: &'e Expr, facts: &impl BodyFacts) -> Option<PlacePath<'e>> {
-    let expr = past_reinterprets(expr, facts);
+    let expr = reinterpreted(expr, facts);
     if let Expr::Ident(root) = expr {
         return facts.names_variable(root).then(|| PlacePath {
             root,
@@ -83,7 +71,7 @@ pub(crate) fn field_step<'e>(
     facts: &impl BodyFacts,
 ) -> Option<(&'e Expr, &'e str)> {
     let (base, field) = written_field_step(expr, facts)?;
-    Some((past_reinterprets(base, facts), field))
+    Some((reinterpreted(base, facts), field))
 }
 
 fn written_field_step<'e>(expr: &'e Expr, facts: &impl BodyFacts) -> Option<(&'e Expr, &'e str)> {

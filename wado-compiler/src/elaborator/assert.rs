@@ -6,6 +6,7 @@ use crate::ast::{self, AssertStmt, AstId, Expr, UnaryOp};
 use crate::compiler_host::CompilerHost;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::{assert_capture_name, assert_seen_name, assert_text_name};
+use crate::source_place::{self, AnyCast};
 use crate::tir::TypeId;
 use crate::unparse::unparse_expr_source;
 
@@ -234,7 +235,7 @@ fn is_inert(expr: &Expr) -> bool {
 /// The local an lvalue chain roots at. `None` where it roots in an rvalue,
 /// which names no local the condition could also read.
 fn place_root_name(expr: &Expr) -> Option<String> {
-    match expr.place_root() {
+    match source_place::root(expr, &AnyCast) {
         Expr::Ident(ident) => Some(ident.name.clone()),
         _ => None,
     }

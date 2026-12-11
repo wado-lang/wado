@@ -52,6 +52,7 @@ use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
+use crate::source_place::{self, AnyCast};
 use crate::tir::StructDef;
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
@@ -6328,8 +6329,7 @@ struct CaptureWritesCollector {
 impl CaptureWritesCollector {
     /// The outer binding `place` roots at, unless the closure binds that name.
     fn outer_root<'e>(&self, place: &'e ast::Expr) -> Option<&'e str> {
-        place
-            .place_root_ident()
+        source_place::binding(place, &AnyCast)
             .map(|id| id.name.as_str())
             .filter(|name| !self.shadowed.iter().any(|s| s == name))
     }

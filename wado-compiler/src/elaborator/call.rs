@@ -9,6 +9,7 @@ use crate::hashmap::IndexMap;
 use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, RefKind, display_generic_name, unalias_namespace_member};
 use crate::resolve::Resolution;
+use crate::source_place;
 use crate::tir::{EffectRows, FunctionRef, ResolvedType, TypeId, TypeParamId};
 use crate::type_table::TypeTable;
 
@@ -784,7 +785,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if !fn_is_mut {
             return;
         }
-        let Some(root) = callee.place_root_ident() else {
+        let Some(root) = source_place::binding(callee, self) else {
             return; // Temporary root — no binding to require `mut` on.
         };
         if root.name.contains("::") {

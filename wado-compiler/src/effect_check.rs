@@ -41,6 +41,7 @@ use crate::elaborator::sem::types::{
     ForOfIteratorInfo, ImplFacts, MethodDispatch, TypeAnnotations,
 };
 use crate::semantics::Semantics;
+use crate::source_place;
 use crate::unparse::unparse_expr_source;
 use crate::write_sites::{WriteSite, for_each_write_site};
 
@@ -4155,7 +4156,7 @@ impl<'a> PurityWalker<'a> {
     /// Flags a write the clause makes through `place`, named by what it starts
     /// from.
     fn flag_mutate(&mut self, place: &Expr) {
-        let root = place.place_root();
+        let root = source_place::root(place, self.sem);
         self.flag(Impurity::Mutate(unparse_expr_source(root)), root.span());
     }
 

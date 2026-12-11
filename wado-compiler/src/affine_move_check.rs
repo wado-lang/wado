@@ -20,6 +20,7 @@ use crate::module_source::ModuleSource;
 use crate::name::RefKind;
 use crate::ownership::{self, BodyFacts, Modes, OperandMode, PlacePath};
 use crate::semantics::{Destination, Operand, Semantics};
+use crate::source_place::{self, AnyCast, Casts};
 use crate::symbol::SymbolKind;
 use crate::tir::TypeId;
 use crate::token::Span;
@@ -925,7 +926,9 @@ impl BodyFacts for SemFacts<'_> {
     fn walks_in_place(&self, for_of: AstId) -> bool {
         self.sem.walks_in_place(for_of)
     }
+}
 
+impl Casts for SemFacts<'_> {
     fn reinterprets(&self, cast: &CastExpr) -> bool {
         self.sem.reinterprets(cast)
     }
@@ -2018,22 +2021,24 @@ impl MoveWalker<'_, '_> {
         }
         let mut owners = Owners::default();
         match expr {
-            Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => match place_root(expr) {
-                // The value is formed at this read, which a `&mut` use through
-                // the holder before it does not disturb.
-                Some(root) => {
-                    if let Some(def) = self.sem().referenced_symbol(root.id)
-                        && let Some(held) = self.flow.holders.get(&def)
-                    {
-                        owners = self.settle(held.clone(), def);
+            Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => {
+                match source_place::binding(expr, self.sem()) {
+                    // The value is formed at this read, which a `&mut` use through
+                    // the holder before it does not disturb.
+                    Some(root) => {
+                        if let Some(def) = self.sem().referenced_symbol(root.id)
+                            && let Some(held) = self.flow.holders.get(&def)
+                        {
+                            owners = self.settle(held.clone(), def);
+                        }
                     }
+                    None => match expr {
+                        Expr::FieldAccess(fa) => owners = self.owners_of(&fa.expr),
+                        Expr::Index(ix) => owners = self.owners_of(&ix.expr),
+                        _ => unreachable!("an identifier is a place root"),
+                    },
                 }
-                None => match expr {
-                    Expr::FieldAccess(fa) => owners = self.owners_of(&fa.expr),
-                    Expr::Index(ix) => owners = self.owners_of(&ix.expr),
-                    _ => unreachable!("an identifier is a place root"),
-                },
-            },
+            }
             Expr::Unary(u) => match u.op {
                 ast::UnaryOp::Ref => owners = self.reference_owners(&u.expr, false),
                 ast::UnaryOp::MutRef => owners = self.reference_owners(&u.expr, true),
@@ -2836,28 +2841,15 @@ fn block_form(expr: &Expr) -> Option<&'static str> {
     }
 }
 
-/// The binding a place of `expr` is rooted in, through fields and elements.
-fn place_root(expr: &Expr) -> Option<&IdentExpr> {
-    match expr {
-        Expr::Ident(ident) => Some(ident),
-        Expr::FieldAccess(fa) => place_root(&fa.expr),
-        Expr::Index(ix) => place_root(&ix.expr),
-        _ => None,
-    }
-}
-
 /// The binding a write through `expr` starts from: through fields, elements,
 /// references, and the receivers of calls that may hand back a reference
 /// into them.
 fn write_root(expr: &Expr) -> Option<&IdentExpr> {
     match expr {
         Expr::Ident(ident) => Some(ident),
-        Expr::FieldAccess(fa) => write_root(&fa.expr),
-        Expr::Index(ix) => write_root(&ix.expr),
         Expr::Unary(u) => write_root(&u.expr),
-        Expr::Cast(c) => write_root(&c.expr),
         Expr::MethodCall(mc) => write_root(&mc.receiver),
-        _ => None,
+        _ => write_root(source_place::step(expr, &AnyCast)?.1),
     }
 }
 

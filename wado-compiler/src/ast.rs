@@ -3537,29 +3537,6 @@ pub struct RangeExpr {
 }
 
 impl Expr {
-    /// The binding a field, index and cast chain roots at: `x` of
-    /// `(x.f as T)[i]`. `None` where it roots in a temporary. Read before
-    /// types are known, so it passes a cast that converts too, which the write
-    /// it asks about is then refused for.
-    pub fn place_root_ident(&self) -> Option<&IdentExpr> {
-        match self {
-            Expr::Ident(id) => Some(id),
-            Expr::FieldAccess(fa) => fa.expr.place_root_ident(),
-            Expr::Index(idx) => idx.expr.place_root_ident(),
-            Expr::Cast(cast) => cast.expr.place_root_ident(),
-            _ => None,
-        }
-    }
-
-    /// The operand of every cast this expression starts with: `x` of
-    /// `(x as T) as U`.
-    pub fn past_casts(&self) -> &Expr {
-        match self {
-            Expr::Cast(cast) => cast.expr.past_casts(),
-            _ => self,
-        }
-    }
-
     /// The places this expression writes by `=`, destructuring or a compound
     /// assignment, in the order it writes them; none for any other expression.
     pub fn assigned_places(&self) -> &[Expr] {
@@ -3567,18 +3544,6 @@ impl Expr {
             Expr::Assign(assign) => assign.places(),
             Expr::CompoundAssign(compound) => std::slice::from_ref(&compound.target),
             _ => &[],
-        }
-    }
-
-    /// What a field, index, unary and cast chain starts from: `r` of
-    /// `((*r).f as T)[i]`, or the expression itself where it is no such chain.
-    pub fn place_root(&self) -> &Expr {
-        match self {
-            Expr::FieldAccess(fa) => fa.expr.place_root(),
-            Expr::Index(idx) => idx.expr.place_root(),
-            Expr::Unary(u) => u.expr.place_root(),
-            Expr::Cast(cast) => cast.expr.place_root(),
-            _ => self,
         }
     }
 

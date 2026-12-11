@@ -95,6 +95,7 @@ use crate::name::{
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
+use crate::source_place::{self, AnyCast};
 use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
@@ -208,11 +209,7 @@ pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
 /// hoist impure subscripts) rather than an owned value like `get_obj()` (bound
 /// whole).
 fn ast_expr_is_place(expr: &ast::Expr) -> bool {
-    match expr {
-        Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) | Expr::Cast(_) => true,
-        Expr::Unary(u) => u.op == UnaryOp::Deref,
-        _ => false,
-    }
+    matches!(expr, Expr::Ident(_)) || source_place::step(expr, &AnyCast).is_some()
 }
 
 /// The side-effecting value operands of a compound-assign target — index
@@ -221,23 +218,17 @@ fn ast_expr_is_place(expr: &ast::Expr) -> bool {
 /// reify (binds `let $ca_N`, overrides) and annotate (reserves the matching
 /// frame slots).
 pub(super) fn collect_compound_hoists<'e>(expr: &'e ast::Expr, out: &mut Vec<CompoundHoist<'e>>) {
-    match expr {
-        Expr::FieldAccess(f) => collect_hoists_of_base(&f.expr, out),
-        Expr::Index(ix) => {
-            collect_hoists_of_base(&ix.expr, out);
-            if !ast_expr_is_pure(&ix.index) {
-                out.push(CompoundHoist {
-                    piece: &ix.index,
-                    index_ctx: Some(ix),
-                });
-            }
-        }
-        Expr::Unary(u) if u.op == UnaryOp::Deref => {
-            collect_hoists_of_base(&u.expr, out);
-        }
-        // A projection taken through a cast lands in the operand's storage.
-        Expr::Cast(cast) => collect_hoists_of_base(&cast.expr, out),
-        _ => {}
+    let Some((_, base)) = source_place::step(expr, &AnyCast) else {
+        return;
+    };
+    collect_hoists_of_base(base, out);
+    if let Expr::Index(ix) = expr
+        && !ast_expr_is_pure(&ix.index)
+    {
+        out.push(CompoundHoist {
+            piece: &ix.index,
+            index_ctx: Some(ix),
+        });
     }
 }
 
@@ -5780,7 +5771,7 @@ impl<'a> Reify<'a> {
         &self,
         target: &'e ast::Expr,
     ) -> Option<(&'e ast::IndexExpr, OperatorDispatch, Option<TypeId>)> {
-        let element = target.past_casts();
+        let element = source_place::reinterpreted(target, &AnyCast);
         let ast::Expr::Index(index) = element else {
             return None;
         };

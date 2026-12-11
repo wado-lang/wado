@@ -19,7 +19,6 @@ use super::coercion::{
 };
 use super::control_flow::break_values;
 use super::expr::{IndexAccess, int_literal_repr, negated_literal};
-use super::method_lookup::SourceStep;
 use super::pending_selection::{PendingOp, PendingOperator};
 use super::scope::ScopedBound;
 use super::synth::KeyedAccess;
@@ -40,6 +39,7 @@ use crate::elaborator::trait_env::{ImplHeader, ImplTargetKey};
 use crate::elaborator::types::{IndexingTraitInfo, RequiredTrait};
 use crate::elaborator::tysys::{operator_compiler_item, operator_trait_method};
 use crate::name::FqTraitName;
+use crate::source_place::{self, AnyCast, Step as PlaceStep};
 
 /// An operand whose operators come from its bounds.
 struct BoundedOperand {
@@ -1587,11 +1587,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// and `o` for `o[0][0].n`, ending at the first that projects from nothing.
     /// A dereference projects nothing: what it reaches is another place's.
     fn place_bases<'a>(&'a self, target: &'a ast::Expr) -> impl Iterator<Item = &'a ast::Expr> {
-        let base_of = |place: &'a ast::Expr| match self.source_place_step(place)? {
-            (SourceStep::Deref, _) => None,
-            (_, base) => Some(base),
-        };
-        std::iter::successors(base_of(target), move |&at| base_of(at))
+        source_place::bases_through(target, self, |step| step != PlaceStep::Deref)
     }
 
     fn is_reference_expr(&self, expr: &ast::Expr) -> bool {
@@ -1609,9 +1605,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         self.place_bases(target)
             .find(|base| {
                 self.is_reference_expr(base)
-                    || !self
-                        .source_place_step(base)
-                        .is_some_and(|(step, _)| step != SourceStep::Deref)
+                    || !source_place::step(base, self)
+                        .is_some_and(|(step, _)| step != PlaceStep::Deref)
             })
             .is_some_and(|stop| {
                 !self.is_reference_expr(stop)
@@ -1864,7 +1859,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if let Some(index) = self.reinterpreted_element(target) {
             let indexed_type = self.sem.types.expression_types[&index.expr.id()];
             self.refuse_immutable_container(&index.expr, indexed_type, target, ctx)?;
-            self.refuse_subscripts_written_through(target.past_casts(), target)?;
+            self.refuse_subscripts_written_through(
+                source_place::reinterpreted(target, self),
+                target,
+            )?;
             let (base, key) = self.subscript_operands(index);
             if let Some(trait_info) = self.index_assign_impl(base, Some(key)) {
                 self.record_index_assign(index.id, index.span, &trait_info);
@@ -1882,14 +1880,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         &self,
         place: &'e ast::Expr,
     ) -> Option<&'e ast::IndexExpr> {
-        let element = place.past_casts();
+        let element = source_place::reinterpreted(place, self);
         match element {
-            ast::Expr::Index(index)
-                if !std::ptr::eq(element, place)
-                    && std::ptr::eq(self.reinterpreted_place(place), element) =>
-            {
-                Some(index)
-            }
+            ast::Expr::Index(index) if !std::ptr::eq(element, place) => Some(index),
             _ => None,
         }
     }
@@ -2037,7 +2030,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     ) -> TypeId {
         // Reject &T assigned where non-ref T expected
         self.typecheck(value_type, place.value_type(), value_span);
-        let target_ast = self.reinterpreted_place(written);
+        let target_ast = source_place::reinterpreted(written, self);
         if self.writes_into_temporary(target_ast) {
             let _ = self.emit(TypeError::CannotMutate {
                 message: "cannot assign into a temporary; the write would be discarded".to_string(),
@@ -2079,9 +2072,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         // forbids it. Reported before the classification below, which only
         // decides whether the target is a place at all, so one target yields
         // one diagnostic.
-        if self
-            .source_place_step(written)
-            .is_some_and(|(step, _)| step != SourceStep::Deref)
+        if source_place::step(written, self).is_some_and(|(step, _)| step != PlaceStep::Deref)
             && self
                 .refuse_write_into(written, false, written, ctx)
                 .is_err()
@@ -2987,15 +2978,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
 /// taken as a step whatever it turns out to be: a conversion's result has no
 /// part to project, and a write through it is refused as one into a temporary.
 fn projected_subscripts_of_place(target: &ast::Expr) -> Vec<AstId> {
-    fn base_of(place: &ast::Expr) -> Option<&ast::Expr> {
-        match place {
-            ast::Expr::FieldAccess(field) => Some(&field.expr),
-            ast::Expr::Index(index) => Some(&index.expr),
-            ast::Expr::Cast(cast) => Some(&cast.expr),
-            _ => None,
-        }
-    }
-    std::iter::successors(base_of(target), |&at| base_of(at))
+    source_place::bases_through(target, &AnyCast, |step| step != PlaceStep::Deref)
         .filter_map(subscript_id)
         .collect()
 }

@@ -15,6 +15,7 @@ use crate::ast::{
 use crate::compiler_host::{Code, Diagnostic, DiagnosticSpan, Severity};
 use crate::module_source::ModuleSource;
 use crate::semantics::Semantics;
+use crate::source_place;
 use crate::tir::{ResolvedType, TypeId};
 use crate::token::Span;
 use crate::unparse::unparse_expr_source;
@@ -248,9 +249,12 @@ impl Checker<'_> {
                 });
                 Some(place)
             }
-            Expr::Unary(unary) if unary.op == UnaryOp::Deref => self.place(&unary.expr),
-            Expr::Cast(cast) if self.sem.reinterprets(cast) => self.place(&cast.expr),
-            _ => None,
+            _ => match source_place::step(expr, self.sem) {
+                Some((source_place::Step::Deref | source_place::Step::Reinterpret, base)) => {
+                    self.place(base)
+                }
+                _ => None,
+            },
         }
     }
 
@@ -278,22 +282,19 @@ impl Checker<'_> {
     /// The subscripts of the place `expr`, which a read of the place
     /// evaluates.
     fn visit_subscripts(&mut self, expr: &Expr) {
-        match expr {
-            Expr::FieldAccess(access) => self.visit_subscripts(&access.expr),
-            Expr::Index(index) => {
-                self.visit_subscripts(&index.expr);
-                self.visit_expr(&index.index);
-            }
-            Expr::Unary(unary) => self.visit_subscripts(&unary.expr),
-            Expr::Cast(cast) => self.visit_subscripts(&cast.expr),
-            _ => {}
+        let Some((_, base)) = source_place::step(expr, self.sem) else {
+            return;
+        };
+        self.visit_subscripts(base);
+        if let Expr::Index(index) = expr {
+            self.visit_expr(&index.index);
         }
     }
 
     /// A write to `target`: where it is a variable an open scope's index
     /// reads, that index may name another element from here on.
     fn shift_scopes(&mut self, target: &Expr) {
-        if let Expr::Ident(ident) = target.place_root()
+        if let Expr::Ident(ident) = source_place::root(target, self.sem)
             && let Some(var) = self.sem.referenced_symbol(ident.id)
         {
             for scope in &mut self.scopes {

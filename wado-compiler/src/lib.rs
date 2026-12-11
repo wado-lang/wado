@@ -86,6 +86,7 @@ pub mod self_by_value;
 pub mod self_comparison;
 pub mod semantics;
 pub mod signature_reach;
+mod source_place;
 mod stale_reference;
 pub mod stdlib;
 pub(crate) mod stdlib_snapshot;

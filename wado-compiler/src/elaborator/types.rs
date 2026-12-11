@@ -25,6 +25,7 @@ use crate::name::{
 };
 use crate::reach::{Reach, Reaches};
 use crate::resolve::{Resolution, Resolutions};
+use crate::source_place::{self, AnyCast};
 use crate::tir::{ResolvedType, StructDef, TirLocal, TypeArgMap, TypeId};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -3730,7 +3731,7 @@ pub(super) fn scoped_subscripts<'e>(
     };
     let args = args.iter().filter_map(|arg| match arg {
         ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::MutRef => {
-            match unary.expr.past_casts() {
+            match source_place::reinterpreted(&unary.expr, &AnyCast) {
                 ast::Expr::Index(index) => Some(&**index),
                 _ => None,
             }

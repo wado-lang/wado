@@ -37,6 +37,7 @@ use crate::module_path::resolve_import_with_entry;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, ParseModules};
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
+use crate::source_place::{self, Casts, Step};
 use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
@@ -208,6 +209,18 @@ impl TirMutVisitor for EffectRowWriter<'_> {
             .written
             .entry(*type_id)
             .or_insert_with(|| self.table.close_type(*type_id, self.rows));
+    }
+}
+
+impl Casts for Semantics {
+    fn reinterprets(&self, cast: &CastExpr) -> bool {
+        let (Some(source), Some(target)) = (
+            self.expression_type(cast.expr.id()),
+            self.expression_type(cast.id),
+        ) else {
+            return false;
+        };
+        self.types.reinterprets(source, target)
     }
 }
 
@@ -775,18 +788,6 @@ impl Semantics {
             .any(|ty| self.reaches_mut_ref(ty))
     }
 
-    /// Whether `cast` keeps its operand's representation
-    /// ([`TypeTable::reinterprets`]), so a cast of a place is that place.
-    pub(crate) fn reinterprets(&self, cast: &CastExpr) -> bool {
-        let (Some(source), Some(target)) = (
-            self.expression_type(cast.expr.id()),
-            self.expression_type(cast.id),
-        ) else {
-            return false;
-        };
-        self.types.reinterprets(source, target)
-    }
-
     /// Where a write to `place` lands once it has gone down every field,
     /// index and reinterpreting cast of a value it holds: `p` of `p.x[i]`
     /// where neither `p` nor `p.x` is a reference, `r.x` where `r` is one or a
@@ -794,21 +795,14 @@ impl Semantics {
     pub(crate) fn write_target<'e>(&self, place: &'e Expr) -> WriteTarget<'e> {
         let mut indexes = false;
         let mut at = place;
-        loop {
-            let base = match at {
-                Expr::FieldAccess(access) => &access.expr,
-                Expr::Index(index) => &index.expr,
-                Expr::Cast(cast) if self.reinterprets(cast) => &cast.expr,
-                _ => break,
-            };
-            if self
+        while let Some((step, base)) = source_place::step(at, self)
+            && step != Step::Deref
+            && !self
                 .expr_types(base)
                 .into_iter()
                 .any(|ty| self.types.is_reference(ty) || self.types.is_cell(ty))
-            {
-                break;
-            }
-            indexes |= matches!(at, Expr::Index(_));
+        {
+            indexes |= step == Step::Index;
             at = base;
         }
         WriteTarget { place: at, indexes }
