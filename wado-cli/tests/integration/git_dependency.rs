@@ -2309,6 +2309,56 @@ fn inline_git_source_in_a_package_member_after_a_data_section() {
         .success();
 }
 
+/// A world entry in another package's directory is built for the package
+/// declaring it, under that package's lock, not the other package's.
+#[test]
+fn an_entry_in_another_package_updates_under_the_declaring_lock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let greet = root.join("greet");
+    fs::create_dir_all(greet.join("src")).unwrap();
+    fs::write(
+        greet.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"greet\"\nversion = \"0.1.0\"\nlib = \"src/lib.wado\"\n",
+    )
+    .unwrap();
+    fs::write(
+        greet.join("src/lib.wado"),
+        "export fn hello() -> i32 {\n    return 1;\n}\n",
+    )
+    .unwrap();
+    git(&greet, &["init", "-q", "-b", "main"]);
+    git(&greet, &["add", "-A"]);
+    git(&greet, &["commit", "-q", "-m", "init"]);
+    let shared = root.join("shared");
+    fs::create_dir_all(&shared).unwrap();
+    fs::write(
+        shared.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"shared\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    fs::write(shared.join("main.wado"), "export fn run() {}\n").unwrap();
+    let app = root.join("app");
+    fs::create_dir_all(&app).unwrap();
+    fs::write(
+        app.join("wado.toml"),
+        format!(
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [world]\n\"wasi:cli/command\" = \"../shared/main.wado\"\n\n\
+             [dependencies]\n\"acme:greet\" = {{ git = \"file://{}\", ref = \"main\" }}\n",
+            greet.display()
+        ),
+    )
+    .unwrap();
+
+    wado_in(&app)
+        .env("WADO_ROOT", root.join("cache"))
+        .arg("update")
+        .assert()
+        .success();
+    assert!(!shared.join("wado.lock").exists());
+}
+
 /// Two members naming one inline git specifier at two refs take two commits of
 /// one package, which one build cannot take both of.
 #[test]

@@ -566,6 +566,7 @@ pub(crate) fn attach_manifest_deps(
     project: Option<&manifest::ProjectManifest>,
     base_path: &Path,
 ) -> FilesystemCompilerHost {
+    let host = host.in_project(project);
     match project {
         Some(project) => {
             let index = wado_lsp::host::dependency_index_from(
@@ -596,6 +597,7 @@ pub(crate) async fn attach_manifest_and_component_deps(
     base_path: &Path,
     tier: Acquisition,
 ) -> Result<FilesystemCompilerHost, String> {
+    let base_host = base_host.in_project(project);
     let (lock, index) = manifest_and_component_index(&base_host, project, base_path, tier).await?;
     Ok(base_host.with_dependency_index(index).acquiring(tier, lock))
 }

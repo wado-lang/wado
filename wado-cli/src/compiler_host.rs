@@ -311,6 +311,18 @@ impl FilesystemCompilerHost {
         self
     }
 
+    /// `self`, building for `project`, where the command named no other owner.
+    #[must_use]
+    pub fn in_project(self, project: Option<&crate::manifest::ProjectManifest>) -> Self {
+        match (&self.owner, project) {
+            (None, Some(project)) => {
+                let owner = BuildOwner::of_dir(&project.root, &*self.run);
+                self.owned_by(owner)
+            }
+            (Some(_), _) | (None, None) => self,
+        }
+    }
+
     /// The package the build belongs to.
     #[must_use]
     pub fn owner(&self) -> BuildOwner {

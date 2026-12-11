@@ -73,9 +73,9 @@ pub fn user_cache_dir() -> Option<PathBuf> {
 }
 
 /// The package a build belongs to: its lock pins the build, and its `build/`
-/// holds what the build derives. The entry's own package, except where the
-/// command names another, as `wado tool` names the package declaring the
-/// dependency it builds. `None` inside for a build in no package.
+/// holds what the build derives. The package the command builds for: the one
+/// whose manifest declares the entry, the one `wado tool` runs a dependency
+/// of, else the entry's own. `None` inside for a build in no package.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BuildOwner(Option<PathBuf>);
 
