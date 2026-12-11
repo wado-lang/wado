@@ -5,7 +5,6 @@
 
 use super::value_copy::analyze::{Slot, for_each_pattern_binding_in};
 use super::value_copy::callgraph::CallGraph;
-use super::value_copy::last_use::strip_casts;
 use super::value_copy::place::PlaceKind;
 use super::value_copy::reach::ClosureCaptures;
 use super::value_copy::retention::{CallRetention, FunctorRows, RESULT, RefCarrying, Retained};
@@ -20,7 +19,7 @@ use crate::tir::{
     LetStorage, ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirLocal, TirPattern,
     TirStmt, TirStmtKind, TirUnaryOp, TypeId, assign, capture_source_locals,
 };
-use crate::tir_place::{Step, root, step};
+use crate::tir_place::{Step, past_reinterprets, past_reinterprets_mut, root, step};
 use crate::tir_visitor::{TirOptVisitor, TirRefVisitor, opt_walk_expr, opt_walk_stmt};
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -554,7 +553,7 @@ impl WriteBack<'_> {
         let TirExprKind::Unary {
             op: TirUnaryOp::MutRef,
             expr: place,
-        } = &strip_casts(arg).kind
+        } = &past_reinterprets(arg).kind
         else {
             return None;
         };
@@ -649,7 +648,9 @@ impl WriteBack<'_> {
     fn hoist_operand(&mut self, expr: &mut TirExpr, prefix: &mut Vec<TirStmt>) {
         if matches!(
             expr.kind,
-            TirExprKind::Local { .. } | TirExprKind::Capture { .. } | TirExprKind::GlobalVarGet { .. }
+            TirExprKind::Local { .. }
+                | TirExprKind::Capture { .. }
+                | TirExprKind::GlobalVarGet { .. }
         ) {
             return;
         }
@@ -914,7 +915,7 @@ impl WriteBack<'_> {
                 LetStorage::Aliased,
             );
             self.ref_temps.push(temp.index);
-            let lent = lent_mut(arg);
+            let lent = past_reinterprets_mut(arg);
             *lent = TirExpr::new(
                 TirExprKind::Unary {
                     op: TirUnaryOp::MutRef,
@@ -1019,17 +1020,6 @@ impl WriteBack<'_> {
 enum Root {
     Local(u32),
     Capture(u32),
-}
-
-/// The `&mut` an argument lends under the casts to another reference over it:
-/// `&mut g` of `&mut g as &mut T`.
-fn lent_mut(arg: &mut TirExpr) -> &mut TirExpr {
-    match arg.kind {
-        TirExprKind::Convert { ref mut expr, .. } | TirExprKind::Reinterpret { ref mut expr } => {
-            lent_mut(expr)
-        }
-        _ => arg,
-    }
 }
 
 /// Whether places `a` and `b` of one root are disjoint: some field steps

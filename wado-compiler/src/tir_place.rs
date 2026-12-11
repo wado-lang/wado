@@ -85,29 +85,40 @@ macro_rules! step_of {
 /// &mut T)` is the place `*r` is.
 #[must_use]
 pub fn step(expr: &TirExpr) -> Option<(Step, &TirExpr)> {
-    let (step, mut base) = step_of!(expr)?;
-    if step == Step::Deref {
-        while let TirExprKind::Reinterpret { expr: reference } = &base.kind {
-            base = reference;
-        }
-    }
-    Some((step, base))
-}
-
-/// [`step`] over a mutable expression.
-pub fn step_mut(expr: &mut TirExpr) -> Option<(Step, &mut TirExpr)> {
-    fn past_reinterprets(expr: &mut TirExpr) -> &mut TirExpr {
-        match expr.kind {
-            TirExprKind::Reinterpret { ref mut expr } => past_reinterprets(expr),
-            _ => expr,
-        }
-    }
-    let (step, base) = step_of!(expr, mut)?;
+    let (step, base) = step_of!(expr)?;
     Some(if step == Step::Deref {
         (step, past_reinterprets(base))
     } else {
         (step, base)
     })
+}
+
+/// [`step`] over a mutable expression.
+pub fn step_mut(expr: &mut TirExpr) -> Option<(Step, &mut TirExpr)> {
+    let (step, base) = step_of!(expr, mut)?;
+    Some(if step == Step::Deref {
+        (step, past_reinterprets_mut(base))
+    } else {
+        (step, base)
+    })
+}
+
+/// A reference under the casts that reinterpret it, which reach the place it
+/// does: `&mut g` of `&mut g as &mut T`. A converting cast lends another value.
+#[must_use]
+pub fn past_reinterprets(mut expr: &TirExpr) -> &TirExpr {
+    while let TirExprKind::Reinterpret { expr: inner } = &expr.kind {
+        expr = inner;
+    }
+    expr
+}
+
+/// [`past_reinterprets`] over a mutable expression.
+pub fn past_reinterprets_mut(expr: &mut TirExpr) -> &mut TirExpr {
+    match expr.kind {
+        TirExprKind::Reinterpret { ref mut expr } => past_reinterprets_mut(expr),
+        _ => expr,
+    }
 }
 
 fn unary_step(op: TirUnaryOp) -> Option<Step> {

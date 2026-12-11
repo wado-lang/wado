@@ -17,7 +17,6 @@ use crate::const_eval::{format_float_repr, truncate_int};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::lower::cast::lower_cast;
 use crate::lower::contract_checks::is_contract_clause;
-use crate::lower::plan::value_copy::last_use::strip_casts;
 use crate::lower::plan::value_copy::place::{
     is_place, is_source_place, source_place_subscripts_mut,
 };
@@ -112,7 +111,7 @@ use crate::tir::{
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
-use crate::tir_place::{Step, base_through, local_index, root_mut};
+use crate::tir_place::{Step, base_through, local_index, past_reinterprets, root_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -11314,7 +11313,7 @@ fn unit_placeholder(span: Span) -> TirExpr {
 /// The local an argument names, through the references a receiver takes, the
 /// ones it auto-derefs, and a cast to another reference (`&mut xs[i] as &mut T`).
 fn scoped_temp(arg: &TirExpr) -> Option<u32> {
-    local_index(base_through(strip_casts(arg), Step::is_reference))
+    local_index(base_through(past_reinterprets(arg), Step::is_reference))
 }
 
 /// The call `expr` ends in, under the blocks that bind its defaults ahead.

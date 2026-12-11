@@ -13,8 +13,8 @@
 //! - is handed to a call that may write the field.
 
 use super::funcset::FuncKeySet;
-use super::last_use::strip_casts;
 use super::is_scalar_type;
+use super::last_use::strip_casts;
 use super::modref::ModRef;
 use super::place::field_owner;
 use super::reach::{ClosureCaptures, StorageReach};
