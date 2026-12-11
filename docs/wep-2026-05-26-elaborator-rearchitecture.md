@@ -1226,11 +1226,8 @@ Where two walks asked one question, their steps differed by accident, and one
 query now answers both:
 
 - `root` is the object a place reaches, past every step.
-  `mut_ref_writeback::place_root` and its `disjoint` stopped at a cast and a
-  payload, so a `&mut` through a newtype cast missed a sibling argument
-  reaching the same storage
-  (`detached_variant_ref_through_cast_shared_with_sibling`,
-  `detached_variant_ref_through_nested_cast_shared_with_sibling`).
+  `mut_ref_writeback::place_root` and its `disjoint` stopped at a payload, so
+  a `&mut` through one missed a sibling argument reaching the same storage.
 - `field_root` is the slot a move out of a field chain empties a part of.
 
 A cast is two operations, and TIR holds them as two nodes, the kind decided

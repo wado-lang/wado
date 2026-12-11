@@ -301,6 +301,13 @@ Newtypes support the full feature set today:
 - Newtypes over the raw GC `Array<T>` inherit `Index` traits and associated functions (`ByteArray`)
 - `for-of` inherits `IntoIterator`, both by value (`Item = T`) and by reference (`Item = &T`)
 
+## Known Gaps
+
+- A call lending `&mut s` and `&mut (&mut s as &mut S).opt` together is not
+  refused, though both reach `s`: the field is stored back after the call and
+  undoes the callee's write through the sibling
+  (`cast_field_lent_beside_sibling_is_a_temporary`).
+
 ## See Also
 
 - [Struct and Trait System](./wep-2026-01-13-struct-and-trait.md) - struct wrapper alternative

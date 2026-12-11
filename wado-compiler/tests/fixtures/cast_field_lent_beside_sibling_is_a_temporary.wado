@@ -1,0 +1,31 @@
+// A cast is a value, so a `&mut` to a field of one lends a temporary. A
+// sibling argument reaching the operand shares no storage with it, and the
+// callee's write through the sibling stands.
+
+struct S {
+    opt: Option<i32>,
+}
+
+type N = S;
+
+fn set_then_sibling(s: &mut N, o: &mut Option<i32>) {
+    *o = Some(1);
+    s.opt = Some(2);
+}
+
+test {
+    let mut s: N = { opt: null };
+    set_then_sibling(&mut s, &mut (s as S).opt);
+    assert s.opt matches { Some(2) };
+}
+
+// A cast of the reference keeps the reference, so the sibling reaches the
+// field's own storage and the call must be refused. The sibling check reads
+// no implicit dereference through the cast until reference layers are
+// explicit in TIR.
+#[TODO]
+test "a reference cast shares storage with its sibling" {
+    let mut s: N = { opt: null };
+    set_then_sibling(&mut s, &mut (&mut s as &mut S).opt);
+    assert s.opt matches { Some(2) };
+}
