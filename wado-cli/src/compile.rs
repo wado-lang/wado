@@ -2057,7 +2057,7 @@ mod world_segment_tests {
 
 #[cfg(test)]
 mod acquisition_tests {
-    use super::resolves_more;
+    use super::{Resolution, adopt_components, resolves_more};
     use wado_compiler::DependencyIndex;
 
     /// Acquiring a package can resolve one dependency and reach another that
@@ -2091,11 +2091,11 @@ mod acquisition_tests {
         index
             .components
             .insert("ns:shared".to_string(), "a.wasm".to_string());
-        let mut fetched = super::Resolution::default();
+        let mut fetched = Resolution::default();
         fetched
             .resolved
             .insert("ns:shared".to_string(), "b.wasm".to_string());
-        let err = super::adopt_components(&mut index, fetched).unwrap_err();
+        let err = adopt_components(&mut index, fetched).unwrap_err();
         assert!(
             err.contains("names two sources: a.wasm and b.wasm"),
             "{err}"

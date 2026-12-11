@@ -20,6 +20,7 @@ use wado_compiler::{
 use crate::args::DEFAULT_LOG_LEVEL;
 use crate::cache::BuildOwner;
 use crate::dep_component::Acquisition;
+use crate::manifest::ProjectManifest;
 use crate::remote;
 use crate::rss::RssSample;
 use crate::run_cache::RunCache;
@@ -313,7 +314,7 @@ impl FilesystemCompilerHost {
 
     /// `self`, building for `project`, where the command named no other owner.
     #[must_use]
-    pub fn in_project(self, project: Option<&crate::manifest::ProjectManifest>) -> Self {
+    pub fn in_project(self, project: Option<&ProjectManifest>) -> Self {
         match (&self.owner, project) {
             (None, Some(project)) => {
                 let owner = BuildOwner::of_dir(&project.root, &*self.run);
