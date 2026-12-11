@@ -58,7 +58,7 @@ impl Case {
         let mut output: Option<Spelled> = null;
         for let line of text.lines() {
             let fields: List<String> = line.split_whitespace().map(|f| f.to_string()).collect();
-            match fields[0].as_str_slice() {
+            match fields[0] {
                 "input" => inputs.push(Spelled::of(&fields)),
                 "output" => output = Option::Some(Spelled::of(&fields)),
                 _ => unreachable(),

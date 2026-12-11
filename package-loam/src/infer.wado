@@ -35,13 +35,13 @@ use {
     MATMUL_NBITS,
     QMOE,
     absent,
-    attributes_lowered,
     computes_integers,
     data_type,
     dims_of,
     element_of,
     is_binary_elementwise,
     is_float,
+    is_lowered,
     is_signed_integer,
     is_unary_operator,
     operands_short,
@@ -540,9 +540,9 @@ fn unspell_unbound(graph: &Graph, shapes: &mut HashMap<String, Shape>) {
 
 /// Check one node.
 fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
-    // The reader checks a node's attributes against this list alone, so an
-    // operator without one would be lowered unchecked.
-    if attributes_lowered(&node.op) matches { null } {
+    // The reader checks a node against its operator's form only for an
+    // operator listed as lowered, so one missing from the list is not lowered.
+    if !is_lowered(&node.op) {
         builtin::cold_path();
         return Result::Err(InferError::UnknownOperator(node.op));
     }
@@ -1004,7 +1004,7 @@ fn cast_like(node: &Node, primitives: &HashMap<String, String>) -> Result<Node, 
         return Result::Err(refusal(node, `operand ${like} has no element type the build knows`));
     };
     // `TensorProto.DataType`'s numbers.
-    let to = match p.as_str_slice() {
+    let to = match p {
         "f32" => 1,
         "bool" => 9,
         "f16" => 10,
@@ -2582,7 +2582,7 @@ fn required_operands(op: &String) -> Option<i32> {
     if *op == QMOE {
         return Option::Some(QMOE_UP + 2);
     }
-    return match op.as_str_slice() {
+    return match op {
         "Constant" => Option::Some(0),
         "Shape" | "Reshape" | "Unsqueeze" | "Squeeze" | "Flatten" | "Concat" | "Slice" | "ConstantOfShape" | "Transpose" | "Softmax" | "Split" | "MaxPool" | "ArgMax" => Option::Some(
             1,

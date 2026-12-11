@@ -103,7 +103,7 @@ pub fn graph_operands(node: &Node) -> List<i32> {
         read.push(HEAD_SINK);
         return read;
     }
-    return match node.op.as_str_slice() {
+    return match node.op {
         "ConstantOfShape" | "Range" => [],
         "Reshape" | "Squeeze" | "Unsqueeze" | "Slice" | "Expand" | "Split" | "ReduceSum" | "ReduceMean" | "If" => [0],
         _ => (0..<node.inputs.len()).into_iter().collect(),

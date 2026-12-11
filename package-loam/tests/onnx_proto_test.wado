@@ -5,7 +5,16 @@ use onnx from "../src/onnx.proto"
     };
 use { HashMap } from "core:collections";
 use { Elements, Graph, Known, ReadError, WeightRange } from "../src/graph.wado";
-use { external_locations, externalize, read, read_tensor, read_with_external } from "../src/onnx_proto.wado";
+use {
+    external_locations,
+    externalize,
+    read,
+    read_as_written,
+    read_tensor,
+    read_with_external,
+} from "../src/onnx_proto.wado";
+use { print } from "../src/onnx_print.wado";
+use { read as read_text } from "../src/onnx_text.wado";
 
 /// A `data_type` or `elem_type` field naming `t`.
 fn typed(t: onnx::TensorProtoDataType) -> Option<i32> {
@@ -205,6 +214,52 @@ test "a subgraph attribute is read as the graph it carries, at its model's opset
     assert then_branch.name == "t";
     assert then_branch.nodes[0].attr("axis").unwrap().values == ["1"] as List<String>;
     assert g.nodes[0].attr("else_branch").unwrap().graph.unwrap().name == "e";
+}
+
+test "a model read as written prints a graph its own opset reads back" {
+    let float = |name: String| onnx::ValueInfoProto {
+        name: Option::Some(name),
+        type: Option::Some(onnx::TypeProto {
+            value: Option::Some(onnx::TypeProtoValue::TensorType(onnx::TypeProtoTensor {
+                elem_type: typed(onnx::TensorProtoDataType::Float),
+                shape: Option::Some(onnx::TensorShapeProto {
+                    dim: [dimension(onnx::TensorShapeProtoDimensionValue::DimValue(4))],
+                }),
+            })),
+        }),
+    };
+    let model = onnx::ModelProto {
+        opset_import: [
+            onnx::OperatorSetIdProto {
+                domain: Option::Some(""),
+                version: Option::Some(18),
+            },
+        ],
+        graph: Option::Some(onnx::GraphProto {
+            name: Option::Some("normed"),
+            input: [
+                float("X"),
+                float("G"),
+            ],
+            output: [float("Y")],
+            node: [
+                onnx::NodeProto {
+                    op_type: Option::Some("SimplifiedLayerNormalization"),
+                    input: ["X", "G"],
+                    output: ["Y"],
+                },
+            ],
+        }),
+    };
+    // Read as a function body, the node is a `ReduceMean` with an `axes`
+    // attribute, which opset 18 moved to an operand.
+    let expanded = read(grog::encode(&model)).unwrap();
+    assert read_text(print(&expanded).unwrap()).unwrap_err().reason == "Y/ReduceMean_2 = ReduceMean: attribute axes is not one ReduceMean-18 takes";
+    let written = read_as_written(grog::encode(&model), &HashMap::<String, ByteList>::new()).unwrap();
+    assert written.nodes.len() == 1;
+    let again = read_text(print(&written).unwrap()).unwrap();
+    assert again.opset == Option::Some(18);
+    assert again.nodes.len() > 1;
 }
 
 test "a list of subgraphs is refused as one" {

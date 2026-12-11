@@ -8,6 +8,7 @@ use onnx from "./onnx.proto"
         generator: { module: "wado-lang:grog" },
     };
 use { Poly } from "./poly.wado";
+use { operator_form } from "./schema.wado";
 use { BinaryOp, UnaryOp, checked_element_count } from "./runtime/tensor.wado";
 
 /// One dimension as the model states it. `Unknown` is ONNX's `?`, a dimension
@@ -114,7 +115,7 @@ pub fn data_type(number: i64) -> Option<onnx::TensorProtoDataType> {
 /// `dtype`'s element, or `None` for one no kernel reaches, whose payload is not
 /// read.
 pub fn element_of(dtype: &String) -> Option<Element> {
-    return match dtype.as_str_slice() {
+    return match dtype {
         "float" => Option::Some(Element { primitive: "f32", width: 4, stored: "F32" }),
         "float16" => Option::Some(Element { primitive: "f16", width: 2, stored: "F16" }),
         "bfloat16" => Option::Some(Element { primitive: "bf16", width: 2, stored: "BF16" }),
@@ -210,7 +211,7 @@ pub enum Stored {
 impl Stored {
     /// The half type `dtype` names, or `None` for any other.
     pub fn half(dtype: &String) -> Option<Stored> {
-        return match dtype.as_str_slice() {
+        return match dtype {
             "float16" => Option::Some(Stored::Float16),
             "bfloat16" => Option::Some(Stored::BFloat16),
             _ => null,
@@ -593,7 +594,7 @@ pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, Str
     let version = opset.unwrap_or(i64::MAX);
     let mut out: List<Node> = [];
     for let read of nodes {
-        attributes_checked(&read)?;
+        form_checked(&read, opset)?;
         let node = Node { ..read, attrs: upgraded_subgraphs(read.attrs, opset)? };
         if is_binary_elementwise(&node.op) && node.attr("axis") matches { Some(_) } {
             let aligns = version < 7 && node.int_attr("broadcast", 0).map_err(|e| at_node(&node, e))? != 0;
@@ -628,113 +629,58 @@ pub global MATMUL_NBITS: String = "com.microsoft.MatMulNBits";
 pub global GATHER_BLOCK_QUANTIZED: String = "com.microsoft.GatherBlockQuantized";
 pub global QMOE: String = "com.microsoft.QMoE";
 
-/// The attributes Loam lowers `op` with, at any opset, or `None` for an
-/// operator Loam does not lower. Any other attribute would change what the
-/// node computes unseen, so it stops the read. Listed without being consulted:
-/// `consumed_inputs`, a hint before opset 6 that changes nothing computed;
-/// `Cast`'s `saturate` and `round_mode` and `MaxPool`'s `storage_order`, which
-/// only an f8 type or a second output reads, each refused; `accuracy_level`,
-/// which only permits a coarser product; and `GroupQueryAttention`'s norm
-/// epsilons and cache width, which only operands it refuses read.
-pub fn attributes_lowered(op: &String) -> Option<List<String>> {
-    if *op == GROUP_QUERY_ATTENTION {
-        return Option::Some([
-            "causal", "do_rotary", "k_norm_epsilon", "k_quant_type", "kv_cache_bit_width", "kv_num_heads",
-            "local_window_size", "num_heads", "q_norm_epsilon", "qk_norm_epsilon", "qk_output", "rotary_interleaved",
-            "scale", "sliding_window_cache", "smooth_softmax", "softcap", "v_quant_type",
-        ]);
-    }
-    if *op == MATMUL_NBITS {
-        return Option::Some(["K", "N", "accuracy_level", "bits", "block_size", "weight_prepacked"]);
-    }
-    if *op == GATHER_BLOCK_QUANTIZED {
-        return Option::Some(["bits", "block_size", "gather_axis", "quantize_axis"]);
-    }
-    if *op == QMOE {
-        return Option::Some([
-            "accuracy_level", "activation_alpha", "activation_beta", "activation_type", "block_size",
-            "expert_weight_bits", "fc1_expert_weight_bits", "fc2_expert_weight_bits", "fc3_expert_weight_bits", "k",
-            "normalize_routing_weights", "quant_type", "routed_scaling_factor", "routing_type", "swiglu_fusion",
-            "swiglu_limit", "swiglu_limit_after_activation", "use_sparse_mixer", "weights_prepacked",
-        ]);
-    }
-    let lowered: List<String> = match op.as_str_slice() {
-        "Add" | "Sub" | "Mul" | "Div" | "Pow" => ["axis", "broadcast", "consumed_inputs"],
-        "Abs" | "Exp" | "Log" | "Neg" | "Relu" | "Sigmoid" | "Sqrt" | "Tanh" | "Max" | "Min" => ["consumed_inputs"],
-        "Erf" | "Identity" | "MatMul" | "Expand" | "Where" => [],
-        "Range" => ["stash_type"],
-        "Clip" => ["min", "max", "consumed_inputs"],
-        "ArgMax" => ["axis", "keepdims", "select_last_index"],
-        "Cast" => ["to", "saturate", "round_mode"],
-        "CastLike" => ["saturate", "round_mode"],
-        "Concat" | "Flatten" | "Gather" | "Softmax" => ["axis"],
-        "Constant" => ["value", "value_float", "value_floats", "value_int", "value_ints"],
-        "ConstantOfShape" => ["value"],
-        "Conv" => ["auto_pad", "dilations", "kernel_shape", "pads", "strides", "group"],
-        "MaxPool" => ["auto_pad", "dilations", "kernel_shape", "pads", "strides", "ceil_mode", "storage_order"],
-        "Gelu" => ["approximate"],
-        "Gemm" => ["alpha", "beta", "broadcast", "transA", "transB"],
-        "If" => ["then_branch", "else_branch"],
-        "ReduceMean" | "ReduceSum" => ["axes", "keepdims", "noop_with_empty_axes"],
-        "Reshape" => ["allowzero", "consumed_inputs", "shape"],
-        "Shape" => ["start", "end"],
-        "Slice" => ["starts", "ends", "axes"],
-        "Split" => ["axis", "split", "num_outputs"],
-        "Squeeze" | "Unsqueeze" => ["axes"],
-        "Transpose" => ["perm"],
-        "SimplifiedLayerNormalization" => ["axis", "epsilon", "stash_type"],
-        "com.microsoft.SkipSimplifiedLayerNormalization" => ["epsilon"],
-        _ => {
-            return null;
-        },
-    };
-    return Option::Some(lowered);
+/// Every operator Loam lowers. Each reads every attribute its forms declare,
+/// or refuses a value it does not compute, except those that change nothing it
+/// computes: `consumed_inputs`, a hint before opset 6; `Cast`'s `saturate` and
+/// `round_mode` and `MaxPool`'s `storage_order`, which only an f8 type or a
+/// second output reads, each refused; `accuracy_level`, which only permits a
+/// coarser product; and `GroupQueryAttention`'s norm epsilons and cache width,
+/// which only operands it refuses read.
+pub global LOWERED: List<String> = [
+    "Abs", "Add", "ArgMax", "Cast", "CastLike", "Clip", "Concat", "Constant", "ConstantOfShape", "Conv", "Div", "Erf",
+    "Exp", "Expand", "Flatten", "Gather", "Gelu", "Gemm", "Identity", "If", "Log", "MatMul", "Max", "MaxPool", "Min",
+    "Mul", "Neg", "Pow", "Range", "ReduceMean", "ReduceSum", "Relu", "Reshape", "Shape", "Sigmoid", "Slice", "Softmax",
+    "Split", "Sqrt", "Squeeze", "Sub", "Tanh", "Transpose", "Unsqueeze", "Where", "SimplifiedLayerNormalization",
+    "com.microsoft.SkipSimplifiedLayerNormalization", GROUP_QUERY_ATTENTION, MATMUL_NBITS, GATHER_BLOCK_QUANTIZED, QMOE,
+];
+
+pub fn is_lowered(op: &String) -> bool {
+    return LOWERED.contains(op);
 }
 
-/// The attributes of `op` a later opset replaced by an operand, each with that
-/// operand's index. A reader takes the operand where both are given.
-fn replaced_by_operands(op: &String) -> List<[String, i32]> {
-    return match op.as_str_slice() {
-        "Reshape" => [
-            ["shape", 1],
-        ],
-        "Squeeze" | "Unsqueeze" | "ReduceMean" | "ReduceSum" => [
-            ["axes", 1],
-        ],
-        "Split" => [
-            ["split", 1],
-        ],
-        "Slice" => [
-            ["starts", 1],
-            ["ends", 2],
-            ["axes", 3],
-        ],
-        "Clip" => [
-            ["min", 1],
-            ["max", 2],
-        ],
-        _ => [],
-    };
-}
-
-/// `node`, refused where it carries an attribute its operator is lowered
-/// without, or one beside the operand that replaced it.
-fn attributes_checked(node: &Node) -> Result<(), String> {
-    let Some(lowered) = attributes_lowered(&node.op) else {
+/// `node`, refused where its operator has no form at `opset`, or a form that
+/// does not declare one of its attributes, or takes another count of operands
+/// or outputs than it has. Every lowered operator has a form at the newest
+/// opset, so a model naming none finds one.
+fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
+    if !is_lowered(&node.op) {
         return Result::Ok(());
+    }
+    let Some(form) = operator_form(&node.op, opset) else {
+        return Result::Err(`${node.site()}: no form of the operator is defined at opset ${opset.unwrap()}`);
     };
     for let a of &node.attrs {
-        if !lowered.contains(&a.name) {
-            return Result::Err(at_node(node, AttrError { attr: a.name, reason: "is not supported" }));
+        if !form.attributes.contains(&a.name) {
+            return Result::Err(at_node(node, AttrError { attr: a.name, reason: `is not one ${form} takes` }));
         }
     }
-    for let [attr, index] of replaced_by_operands(&node.op) {
-        if node.attr(attr) matches { Some(_) } && node.has_operand(index) {
-            let reason = `is given beside operand ${index}, which replaced it`;
-            return Result::Err(at_node(node, AttrError { attr, reason }));
+    for let [noun, given, [fewest, most]] of [
+        ["operand", node.inputs.len(), form.inputs],
+        ["output", node.outputs.len(), form.outputs],
+    ] as List<[String, i32, [i32, i32]]> {
+        if given < fewest {
+            return Result::Err(`${node.site()}: ${form} takes at least ${counted(fewest, noun)} and was given ${given}`);
+        }
+        if most >= 0 && given > most {
+            return Result::Err(`${node.site()}: ${form} takes at most ${counted(most, noun)} and was given ${given}`);
         }
     }
     return Result::Ok(());
+}
+
+/// `n` of `noun`, which is plural unless `n` is 1.
+fn counted(n: i32, noun: String) -> String {
+    return if n == 1 { `1 ${noun}` } else { `${n} ${noun}s` };
 }
 
 /// The nodes an operator defined as a function of others stands for, in the
@@ -755,39 +701,122 @@ fn attributes_checked(node: &Node) -> Result<(), String> {
 /// - `com.microsoft.GroupQueryAttention` given its query, key and value packed
 ///   in its query is that attention given the three apart.
 fn function_body(node: &Node) -> Result<Option<List<Node>>, String> {
-    if node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1) {
-        return unpacked_attention(node).map(|nodes| Option::Some(nodes));
+    let packed_attention = node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1);
+    let function = function_of(&node.op);
+    if !packed_attention && function matches { null } {
+        return Result::Ok(null);
     }
-    let [needed, write]: [i32, fn(&Node, &mut FunctionBody) -> Result<(), String>] = match node.op.as_str_slice() {
-        "Gelu" => [1, gelu],
-        "SimplifiedLayerNormalization" => [2, rms_normalization],
-        "com.microsoft.SkipSimplifiedLayerNormalization" => [3, skip_rms_normalization],
-        "Max" | "Min" => [1, pairwise],
-        "Clip" => [1, clip],
-        _ => {
-            return Result::Ok(null);
-        },
+    let mut decomposed = Decomposed::of(*node);
+    let nodes = match function {
+        Some([needed, write]) => body_written(&mut decomposed, needed, write)?,
+        null => unpacked_attention(&mut decomposed)?,
     };
+    decomposed.unread_checked()?;
+    return Result::Ok(Option::Some(nodes));
+}
+
+/// How many leading operands the body of a function `op` reads, and what writes
+/// it, or `None` for an operator that is no function.
+fn function_of(op: &String) -> Option<[i32, fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>]> {
+    return match op {
+        "Gelu" => Option::Some([1, gelu]),
+        "SimplifiedLayerNormalization" => Option::Some([2, rms_normalization]),
+        "com.microsoft.SkipSimplifiedLayerNormalization" => Option::Some([3, skip_rms_normalization]),
+        "Max" | "Min" => Option::Some([1, pairwise]),
+        "Clip" => Option::Some([1, clip]),
+        _ => null,
+    };
+}
+
+/// A node as its decomposition reads it, keeping which attributes it read: one
+/// it carries and leaves unread would change what the node computes unseen.
+internal struct Decomposed {
+    node: Node,
+    read: List<String> = [],
+}
+
+impl Decomposed {
+    internal fn of(node: Node) -> Decomposed {
+        return Decomposed { node };
+    }
+
+    fn attr(&mut self, name: String) -> Option<Attr> {
+        self.read.push(name);
+        return self.node.attr(name);
+    }
+
+    fn int_attr(&mut self, name: String, fallback: i64) -> Result<i64, String> {
+        return self.noted(name, self.node.int_attr(name, fallback));
+    }
+
+    fn required_int_attr(&mut self, name: String) -> Result<i64, String> {
+        return self.noted(name, self.node.required_int_attr(name));
+    }
+
+    fn float_attr(&mut self, name: String, fallback: f32) -> Result<f32, String> {
+        return self.noted(name, self.node.float_attr(name, fallback));
+    }
+
+    internal fn string_attr(&mut self, name: String, fallback: String) -> Result<String, String> {
+        return self.noted(name, self.node.string_attr(name, fallback));
+    }
+
+    /// `value`, attribute `name` as read, noted as read and said at the node.
+    fn noted<T>(&mut self, name: String, value: Result<T, AttrError>) -> Result<T, String> {
+        self.read.push(name);
+        return value.map_err(|e| at_node(&self.node, e));
+    }
+
+    /// The node, its attributes handed on to the nodes the body writes.
+    fn handed_on(&mut self) -> Node {
+        for let a of &self.node.attrs {
+            self.read.push(a.name);
+        }
+        return self.node;
+    }
+
+    /// Refused where the node carries an attribute the decomposition did not
+    /// read. `consumed_inputs`, a hint before opset 6, changes nothing computed.
+    internal fn unread_checked(&self) -> Result<(), String> {
+        for let a of &self.node.attrs {
+            if a.name != "consumed_inputs" && !self.read.contains(&a.name) {
+                return Result::Err(at_node(&self.node, AttrError {
+                    attr: a.name,
+                    reason: "is not read by its decomposition",
+                }));
+            }
+        }
+        return Result::Ok(());
+    }
+}
+
+fn body_written(
+    decomposed: &mut Decomposed,
+    needed: i32,
+    write: fn(&mut Decomposed, &mut FunctionBody) -> Result<(), String>,
+) -> Result<List<Node>, String> {
+    let node = decomposed.node;
     let given = node.leading_operands();
     if given < needed {
         return Result::Err(`${node.site()}: ${operands_short(needed, given)}`);
     }
     let named = node.outputs.into_iter().find(|o| o != "");
     let mut body = FunctionBody { prefix: named.unwrap_or(node.op), x: node.inputs[0], nodes: [] };
-    write(node, &mut body)?;
-    return Result::Ok(Option::Some(body.nodes));
+    write(decomposed, &mut body)?;
+    return Result::Ok(body.nodes);
 }
 
 /// The nodes of a `GroupQueryAttention` whose query packs the query, key and
 /// value as `[batch, sequence, (heads + 2 kv_heads) × head]`, each head's run in
 /// turn, the query's heads first: its heads split apart, and the attention
 /// given each part as an operand of its own.
-fn unpacked_attention(node: &Node) -> Result<List<Node>, String> {
+fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String> {
+    let node = decomposed.handed_on();
     if node.has_operand(2) {
         return Result::Err(`${node.site()}: packs the key in the query and is given a value`);
     }
-    let heads = node.required_int_attr("num_heads").map_err(|e| at_node(node, e))?;
-    let kv_heads = node.required_int_attr("kv_num_heads").map_err(|e| at_node(node, e))?;
+    let heads = decomposed.required_int_attr("num_heads")?;
+    let kv_heads = decomposed.required_int_attr("kv_num_heads")?;
     let mut body = FunctionBody { prefix: node.outputs[0], x: node.inputs[0], nodes: [] };
     let by_head = body.node("Reshape", [node.inputs[0], body.ints([0, 0, heads + 2 * kv_heads, -1])], []);
     let parts: List<String> = (["query", "key", "value"] as List<String>)
@@ -810,14 +839,13 @@ fn unpacked_attention(node: &Node) -> Result<List<Node>, String> {
     for let [i, part] of parts.into_iter().enumerate() {
         inputs[i] = body.node("Reshape", [part, body.ints([0, 0, -1])], []);
     }
-    body.nodes.push(Node { ..*node, inputs });
+    body.nodes.push(Node { ..node, inputs });
     return Result::Ok(body.nodes);
 }
 
 /// Why a node given `given` leading operands cannot be one reading `needed`.
 pub fn operands_short(needed: i32, given: i32) -> String {
-    let noun = if needed == 1 { "operand" } else { "operands" };
-    return `reads ${needed} ${noun} and was given ${given}`;
+    return `reads ${counted(needed, "operand")} and was given ${given}`;
 }
 
 /// An attribute `node` cannot read as written, said at the node.
@@ -827,10 +855,11 @@ fn at_node(node: &Node, e: AttrError) -> String {
 
 /// Computed in f32 and rounded once, since a half would round `erf` or `tanh`
 /// near -1 to it, and the tanh form's cube past a half's range.
-fn gelu(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
+fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
     let given = node.inputs[0];
     let x = body.computed_in(given, 1);
-    let inner = match node.string_attr("approximate", "none").map_err(|e| at_node(node, e))?.as_str_slice() {
+    let inner = match decomposed.string_attr("approximate", "none")? {
         "none" => body.unary("Erf", &body.binary("Mul", &x, &body.constant(f32::sqrt(0.5)))),
         "tanh" => {
             let cube = body.binary("Mul", &body.binary("Mul", &x, &x), &x);
@@ -843,24 +872,29 @@ fn gelu(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
     };
     let half = body.binary("Mul", &x, &body.constant(0.5));
     let product = body.binary("Mul", &half, &body.binary("Add", &inner, &body.constant(1.0)));
-    body.output("CastLike", [product, given], node);
+    body.output("CastLike", [product, given], &node);
     return Result::Ok(());
 }
 
-fn rms_normalization(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
-    if node.int_attr("axis", -1).map_err(|e| at_node(node, e))? != -1 {
+fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    if decomposed.int_attr("axis", -1)? != -1 {
         return Result::Err(`${node.site()}: only the last axis normalizes`);
     }
-    let stash = node.int_attr("stash_type", 1).map_err(|e| at_node(node, e))?;
+    let stash = decomposed.int_attr("stash_type", 1)?;
+    let epsilon = decomposed.float_attr("epsilon", 1e-5)?;
     let x = body.computed_in(node.inputs[0], stash);
-    return normalized_rows(node, body, &x, node.inputs[1]);
+    normalized_rows(&node, body, &x, epsilon, node.inputs[1]);
+    return Result::Ok(());
 }
 
 /// onnxruntime's `SkipSimplifiedLayerNormalization`: the RMS normalization of
 /// `input + skip + bias`, and that sum as its fourth output. The sum is computed
 /// in f32, and the normalization reads it there: onnxruntime normalizes a sum
 /// of halves past a half's range, which the fourth output rounds to infinity.
-fn skip_rms_normalization(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
+fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let epsilon = decomposed.float_attr("epsilon", 1e-5)?;
     if node.has_output(1) || node.has_output(2) {
         return Result::Err(`${node.site()}: names a mean or an inverse deviation, which only training reads`);
     }
@@ -875,13 +909,13 @@ fn skip_rms_normalization(node: &Node, body: &mut FunctionBody) -> Result<(), St
     if !node.has_output(0) {
         return Result::Ok(());
     }
-    return normalized_rows(node, body, &sum, node.inputs[2]);
+    normalized_rows(&node, body, &sum, epsilon, node.inputs[2]);
+    return Result::Ok(());
 }
 
 /// `x` normalized by the root of each last-axis row's mean square, then scaled
 /// by `scale`, whose element the result takes.
-fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, scale: String) -> Result<(), String> {
-    let epsilon = node.float_attr("epsilon", 1e-5).map_err(|e| at_node(node, e))?;
+fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, epsilon: f32, scale: String) {
     let square = body.binary("Mul", x, x);
     let mean = body.node("ReduceMean", [square], [
         Attr {
@@ -894,16 +928,17 @@ fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, scale: Stri
     // The result takes the scale's element, which may differ from the input's.
     let normalized = body.node("CastLike", [body.binary("Div", x, &root), scale], []);
     body.output("Mul", [normalized, scale], node);
-    return Result::Ok(());
 }
 
-fn pairwise(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
+fn pairwise(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
     let steps: List<[String, String]> = node.inputs.into_iter().skip(1).map(|operand| [node.op, operand]).collect();
-    body.chained(node.inputs[0], steps, node);
+    body.chained(node.inputs[0], steps, &node);
     return Result::Ok(());
 }
 
-fn clip(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
+fn clip(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
     let mut steps: List<[String, String]> = [];
     for let [index, bound, op] of [
         [1, "min", "Max"],
@@ -911,11 +946,11 @@ fn clip(node: &Node, body: &mut FunctionBody) -> Result<(), String> {
     ] {
         if node.has_operand(index) {
             steps.push([op, node.inputs[index]]);
-        } else if node.attr(bound) matches { Some(_) } {
-            steps.push([op, body.constant(node.float_attr(bound, 0.0).map_err(|e| at_node(node, e))?)]);
+        } else if decomposed.attr(bound) matches { Some(_) } {
+            steps.push([op, body.constant(decomposed.float_attr(bound, 0.0)?)]);
         }
     }
-    body.chained(node.inputs[0], steps, node);
+    body.chained(node.inputs[0], steps, &node);
     return Result::Ok(());
 }
 
@@ -1044,7 +1079,7 @@ pub fn is_binary_elementwise(op: &String) -> bool {
 /// What an operator broadcasting two operands against each other computes of
 /// each pair, or `None` for any other operator.
 pub fn binary_operator(op: &String) -> Option<BinaryOp> {
-    return Option::Some(match op.as_str_slice() {
+    return Option::Some(match op {
         "Add" => BinaryOp::Add,
         "Sub" => BinaryOp::Sub,
         "Mul" => BinaryOp::Mul,
