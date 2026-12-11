@@ -3751,7 +3751,7 @@ impl NodeKind {
     pub const path: NodeKind = 1;
     pub const seg: NodeKind = 2;
     pub const args: NodeKind = 3;
-    pub const fn_: NodeKind = 4;
+    pub const fn__: NodeKind = 4;
 }
 
 global RULE_NAMES: List<String> = ["start", "path", "seg", "args", "fn_"];
@@ -4195,9 +4195,9 @@ fn _parse_fn___inner(p: &mut Parser) {
 }
 
 fn _parse_fn_(p: &mut Parser) {
-    if !p.open_rule(NodeKind::fn_) { return; }
+    if !p.open_rule(NodeKind::fn__) { return; }
     _parse_fn___inner(p);
-    p.close_rule(NodeKind::fn_, "fn_");
+    p.close_rule(NodeKind::fn__, "fn_");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
