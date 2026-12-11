@@ -41,9 +41,10 @@ pub struct RunCache {
     lock_holds: Arc<Mutex<BTreeMap<PathBuf, Option<fs::File>>>>,
     /// What one compile read, in a view [`Self::scoped`] made for it.
     reads: Option<ReadLog>,
-    /// The package whose lock pins every build of this run, where that is not
-    /// each build's own: the package declaring a dependency `wado tool` builds.
-    lock_root: Option<PathBuf>,
+    /// The package every build of this run belongs to, where that is not each
+    /// build's own: the one declaring the dependency `wado tool` builds. Its
+    /// lock pins the run, and its `build/` holds what the run derives.
+    home: Option<PathBuf>,
 }
 
 impl Default for RunCache {
@@ -55,7 +56,7 @@ impl Default for RunCache {
             locks: LockRun::default(),
             lock_holds: Arc::default(),
             reads: None,
-            lock_root: None,
+            home: None,
         };
         cache.inputs.observe_dev_stdlib();
         cache
@@ -75,20 +76,26 @@ impl RunCache {
         Self::default()
     }
 
-    /// A run whose builds the lock of the package at `lock_root` pins, where
-    /// one is given, and each its own package's lock otherwise.
+    /// A run whose builds belong to the package at `home`, where one is given,
+    /// and each to its own package otherwise.
     #[must_use]
-    pub fn pinned_by(lock_root: Option<PathBuf>) -> Self {
+    pub fn homed_at(home: Option<PathBuf>) -> Self {
         Self {
-            lock_root,
+            home,
             ..Self::default()
         }
     }
 
-    /// The package whose lock pins a build of the package at `manifest_dir`.
+    /// The package every build of this run belongs to, where not its own.
     #[must_use]
-    pub fn lock_root<'a>(&'a self, manifest_dir: &'a Path) -> &'a Path {
-        self.lock_root.as_deref().unwrap_or(manifest_dir)
+    pub fn home(&self) -> Option<&Path> {
+        self.home.as_deref()
+    }
+
+    /// The package a build of the package at `manifest_dir` belongs to.
+    #[must_use]
+    pub fn home_of<'a>(&'a self, manifest_dir: &'a Path) -> &'a Path {
+        self.home().unwrap_or(manifest_dir)
     }
 
     /// Where `path` is a `wado.lock`, hold it against a `wado update` of
@@ -136,22 +143,22 @@ impl RunCache {
             locks: self.locks.clone(),
             lock_holds: Arc::clone(&self.lock_holds),
             reads: Some(ReadLog::default()),
-            lock_root: self.lock_root.clone(),
+            home: self.home.clone(),
         })
     }
 
     /// The lock pinning the package at `manifest_dir`, for a build of this
-    /// run: [`RootLock::of_in_run`] of its [`Self::lock_root`].
+    /// run: [`RootLock::of_in_run`] of its [`Self::home_of`].
     #[must_use]
     pub fn root_lock(&self, manifest_dir: &Path) -> RootLock {
-        RootLock::of_in_run(self.lock_root(manifest_dir), self, &self.locks)
+        RootLock::of_in_run(self.home_of(manifest_dir), self, &self.locks)
     }
 
     /// The lock pinning the package that holds `dir`, for a build of this run:
-    /// [`RootLock::enclosing_in_run`], or the lock of the run's lock root.
+    /// [`RootLock::enclosing_in_run`], or the lock of the run's home.
     #[must_use]
     pub fn enclosing_lock(&self, dir: &Path) -> RootLock {
-        match &self.lock_root {
+        match self.home() {
             Some(root) => RootLock::of_in_run(root, self, &self.locks),
             None => RootLock::enclosing_in_run(dir, self, &self.locks),
         }

@@ -6,7 +6,8 @@
 //! holds the `wado` binary it was made by ([`binary_digest`]) and every file
 //! and environment variable its compile read, the stdlib modules it took among
 //! them. A rebuilt binary therefore replaces the entry rather than adding one
-//! beside it. It lives in the file's [`derived_dir`].
+//! beside it. It lives in the [`derived_dir`] of the file's package, or of the
+//! package a dependency's tool is built for.
 
 use std::ffi::OsString;
 use std::fmt::Debug;
@@ -52,6 +53,9 @@ pub(crate) struct InputCache {
     binary: String,
     /// `--no-cache`: store, but never answer from, the cache.
     read: bool,
+    /// The package whose [`derived_dir`] holds every entry, where not each
+    /// file's own ([`CompileFlags::home`]).
+    home: Option<PathBuf>,
     /// What each input holds now, read once per run however many entries list
     /// it.
     now: Mutex<IndexMap<InputKey, Option<Input>>>,
@@ -70,6 +74,7 @@ impl InputCache {
             options: Sha256::digest(options.as_bytes()).into(),
             binary: hex32(&binary_digest()),
             read: !flags.knobs.no_cache,
+            home: flags.home.clone(),
             now: Mutex::default(),
         }
     }
@@ -82,7 +87,8 @@ impl InputCache {
         hasher.update(self.options);
         hash_field(&mut hasher, file.as_os_str().as_encoded_bytes());
         let key: [u8; 32] = hasher.finalize().into();
-        let stem = derived_dir(package_root(dir, &Disk).as_deref(), self.kind)?.join(hex32(&key));
+        let package = self.home.clone().or_else(|| package_root(dir, &Disk));
+        let stem = derived_dir(package.as_deref(), self.kind)?.join(hex32(&key));
         Some(Slot { cache: self, stem })
     }
 

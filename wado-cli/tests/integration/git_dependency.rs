@@ -5,6 +5,7 @@
 //! git-sourced library into the consumer and execute), with no network.
 
 use predicates::prelude::*;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -397,7 +398,8 @@ fn run_through_mid(
 }
 
 /// `wado tool` runs a git tool's command with what the tool depends on pinned
-/// by the consumer's lock, and writes nothing into the cached checkout.
+/// by the consumer's lock, a program it evaluates included, and writes nothing
+/// into the cached checkout.
 #[test]
 fn a_git_tools_dependencies_are_pinned_by_the_consumers_lock() {
     let tmp = tempfile::tempdir().unwrap();
@@ -414,9 +416,18 @@ fn a_git_tools_dependencies_are_pinned_by_the_consumers_lock() {
              [dependencies]\n\"lib:greet\" = {{ git = \"{greet_url}\", ref = \"main\" }}\n"
         ),
         "main.wado",
-        "use { println, Stdout } from \"core:cli\";\n\
-         use { hello } from \"lib:greet\";\n\n\
-         export fn run() with Stdout {\n    println(hello());\n}\n",
+        r#"use { print, println, Stdout } from "core:cli";
+use { eval, EvalHost } from "core:eval";
+use { hello } from "lib:greet";
+
+export fn run() with (EvalHost, Stdout) {
+    println(hello());
+    let out = eval(`use { println, Stdout } from "core:cli";
+use { hello } from "lib:greet";
+export fn run() with Stdout { println(hello()); }`).unwrap();
+    print(out.stdout);
+}
+"#,
     );
     git(&tool, &["init", "-q", "-b", "main"]);
     git(&tool, &["add", "-A"]);
@@ -437,7 +448,7 @@ fn a_git_tools_dependencies_are_pinned_by_the_consumers_lock() {
         .args(["tool", "tool:say"])
         .assert()
         .success()
-        .stdout("hello from a tool\n");
+        .stdout("hello from a tool\nhello from a tool\n");
 
     let lock = fs::read_to_string(app.join("wado.lock")).unwrap();
     assert!(
@@ -446,7 +457,14 @@ fn a_git_tools_dependencies_are_pinned_by_the_consumers_lock() {
     );
     let written: Vec<_> = walk(&cache)
         .into_iter()
-        .filter(|path| path.file_name() == Some(std::ffi::OsStr::new("wado.lock")))
+        .filter(|path| {
+            let names: Vec<_> = path.iter().collect();
+            let checkout = names.iter().position(|name| *name == ".worktrees");
+            checkout.is_some_and(|at| {
+                names[at..].iter().any(|name| *name == "build")
+                    || path.file_name() == Some(OsStr::new("wado.lock"))
+            })
+        })
         .collect();
     assert!(written.is_empty(), "wrote into the cache: {written:?}");
 }

@@ -132,6 +132,25 @@ fn a_tool_runs_a_dev_dependency_command_with_its_arguments() {
 }
 
 #[test]
+fn a_tool_names_a_key_declared_from_the_workspace() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = tmp.path().join("app");
+    write_app(
+        &app,
+        "[dev-dependencies]\n\"tool:fmt\" = { workspace = true }\n",
+        PLAIN_MAIN,
+    );
+
+    wado_in(&app)
+        .args(["tool", "tool:fmt"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "'tool:fmt' is declared with `workspace = true` in ",
+        ));
+}
+
+#[test]
 fn a_run_refuses_a_dev_dependency_by_name() {
     let tmp = tempfile::tempdir().unwrap();
     let app = app_with_dev_dependency(
@@ -148,7 +167,7 @@ fn a_run_refuses_a_dev_dependency_by_name() {
         .stderr(
             predicate::str::contains("'lib:probe' is a dev-dependency of ").and(
                 predicate::str::contains(
-                    "app/wado.toml, which only that package's `wado test` and `wado tool` import",
+                    "app/wado.toml, which a build of what that package ships does not import",
                 ),
             ),
         );

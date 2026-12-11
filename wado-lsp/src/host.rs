@@ -12,6 +12,7 @@ use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use wado_compiler::hashmap::IndexSet;
 use wado_compiler::remote::Integrity;
 use wado_compiler::{
     CompilerHost, DependencyIndex, DependencyManifest, Diagnostic, ModuleDir, PackageDir, Severity,
@@ -185,16 +186,20 @@ impl FilesystemCompilerHost {
     }
 
     /// [`CompilerHost::package_index`], reading the package's files through
-    /// `files`. The lock of the package this host compiles pins it, and its
-    /// dev-dependencies are its own development's, which this build is not.
+    /// `files`. `lock`, the build's, pins it, and its dev-dependencies are its
+    /// own development's, which this build is not.
     #[must_use]
-    pub fn package_index_with(&self, root: &str, files: &dyn PackageFiles) -> DependencyIndex {
-        let lock = RootLock::enclosing(&self.base_path, files);
+    pub fn package_index_with(
+        &self,
+        root: &str,
+        lock: &RootLock,
+        files: &dyn PackageFiles,
+    ) -> DependencyIndex {
         manifest_index(
             Path::new(root),
             DevDependencies::Excluded,
             &self.base_path,
-            &lock,
+            lock,
             files,
         )
     }
@@ -334,7 +339,7 @@ impl CompilerHost for FilesystemCompilerHost {
     }
 
     fn package_index(&self, root: &str) -> DependencyIndex {
-        self.package_index_with(root, &Disk)
+        self.package_index_with(root, &RootLock::enclosing(&self.base_path, &Disk), &Disk)
     }
 
     /// No inline source is acquired here, so the modules in no package
@@ -372,24 +377,12 @@ fn is_in_dev_stdlib_core(_dir: &Path) -> bool {
 
 /// Build the compiler's dependency index from the dependencies a build of the
 /// package of `manifest` imports, as `dev` says, and each source dependency's
-/// own, at any depth.
+/// own, at any depth, pinned by `lock`.
 ///
 /// Source entries are re-expressed relative to `base` — the base `load_source`
 /// joins against — so `use { … } from "<name>"` resolves to them.
 #[must_use]
 pub fn dependency_index_from(
-    manifest: &wado_manifest::Manifest,
-    dev: DevDependencies,
-    manifest_dir: &Path,
-    base: &Path,
-    files: &dyn PackageFiles,
-) -> DependencyIndex {
-    let lock = RootLock::of(manifest_dir, files);
-    pinned_dependency_index(manifest, dev, manifest_dir, base, &lock, files)
-}
-
-/// [`dependency_index_from`], pinned by `lock`.
-fn pinned_dependency_index(
     manifest: &wado_manifest::Manifest,
     dev: DevDependencies,
     manifest_dir: &Path,
@@ -518,7 +511,7 @@ pub fn package_index(
     let root = absolute(manifest_dir);
     let exports = manifest.package.iter().flat_map(|p| &p.exports);
     let excluded_dev = match dev {
-        DevDependencies::Imported => wado_compiler::hashmap::IndexSet::default(),
+        DevDependencies::Imported => IndexSet::default(),
         DevDependencies::Excluded => manifest.dev_only().map(|(key, _)| key.clone()).collect(),
     };
     let mut index = DependencyIndex {
@@ -560,7 +553,7 @@ fn manifest_index(
     files: &dyn PackageFiles,
 ) -> DependencyIndex {
     match read_manifest(dir, files) {
-        Ok(manifest) => pinned_dependency_index(&manifest, dev, dir, base, lock, files),
+        Ok(manifest) => dependency_index_from(&manifest, dev, dir, base, lock, files),
         Err(error) => unreadable_manifest(dir, error),
     }
 }

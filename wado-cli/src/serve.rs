@@ -33,7 +33,7 @@ use wasmtime_wasi_http::p3::bindings::{Service, ServicePre};
 
 use crate::args::{self, CliExit};
 use crate::build::build_for_driver;
-use crate::eval_host::{EvalHost, EvalSession};
+use crate::eval_host::{Caller, EvalHost, EvalSession};
 use crate::host_memory::FreedMemory;
 use crate::knobs::{
     CompileKnobOpt, CompileKnobs, GraphKnobOpt, GraphKnobs, HostKnobOpt, HostKnobs, RuntimeKnobOpt,
@@ -828,8 +828,8 @@ async fn worker_loop(
         // Fresh instance for this generation. Guest module-init (Wado
         // `global` initializers, e.g. a router built at startup) runs
         // here — once per generation, not once per request.
-        let eval =
-            EvalSession::for_program(Arc::clone(&eval_host), &argv[0], DevDependencies::Excluded);
+        let caller = Caller::new(&argv[0], DevDependencies::Excluded, None);
+        let eval = EvalSession::for_program(Arc::clone(&eval_host), caller);
         let state = WasiState::new_no_inherit_env_with_preopens(&preopens, &argv, eval);
         let mut store = runtime::new_store(&engine, state, max_memory);
         store.set_hostcall_fuel(HOSTCALL_FUEL);

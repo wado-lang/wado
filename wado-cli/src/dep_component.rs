@@ -20,6 +20,7 @@
 
 use std::path::{Path, PathBuf};
 
+use indexmap::IndexMap;
 use wado_compiler::ast::{ImportAttributes, UseDecl};
 use wado_compiler::path::is_cwd_relative;
 use wado_compiler::remote::{is_remote, pin_of};
@@ -190,7 +191,7 @@ pub(crate) async fn resolve_afresh(
     let imported = match dev {
         DevDependencies::Imported => manifest.clone(),
         DevDependencies::Excluded => Manifest {
-            dev_dependencies: indexmap::IndexMap::new(),
+            dev_dependencies: IndexMap::new(),
             ..manifest.clone()
         },
     };
@@ -212,6 +213,12 @@ pub(crate) async fn resolve_afresh(
                 .packages
                 .iter()
                 .position(|(relative, _)| normalize_path(&scope.dir.join(relative)) == root);
+            // A non-member is built as a dependency of the scope, which
+            // `Solution::reached_by` follows no dev edge of.
+            assert!(
+                member.is_some() || dev == DevDependencies::Excluded,
+                "a package beyond its lock scope is built without its dev-dependencies"
+            );
             let beyond = member.is_none().then(|| relative_path(&scope.dir, &root));
             let resolved = resolve_scope_with(
                 &scope,

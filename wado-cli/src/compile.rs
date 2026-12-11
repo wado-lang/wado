@@ -192,9 +192,9 @@ pub struct CompileFlags {
     pub analysis_only: bool,
     /// Whether the build imports the package's `[dev-dependencies]`.
     pub dev_dependencies: DevDependencies,
-    /// The package whose lock pins the build, where not the entry's own: the
-    /// one declaring the dependency `wado tool` builds.
-    pub lock_root: Option<PathBuf>,
+    /// The package the build belongs to, where not the entry's own: the one
+    /// declaring the dependency `wado tool` builds ([`RunCache::home`]).
+    pub home: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy)]
@@ -414,8 +414,8 @@ pub async fn try_compile_with_run_cache(
         .host(base_path.clone())
         .with_dev_dependencies(flags.dev_dependencies);
     assert!(
-        run_cache.is_some() || flags.lock_root.is_none(),
-        "a build another package's lock pins runs on a run cache pinned by it"
+        run_cache.is_some() || flags.home.is_none(),
+        "a build belonging to another package runs on a run cache homed there"
     );
     let base_host = match run_cache {
         Some(cache) => base_host.with_shared_run_cache(cache),
@@ -545,7 +545,7 @@ pub(crate) async fn compile_recording_reads(
     filename: &str,
     flags: &CompileFlags,
 ) -> Result<(wado_compiler::CompileResult, Option<Vec<Input>>), CliExit> {
-    let scope = RunCache::pinned_by(flags.lock_root.clone()).scoped();
+    let scope = RunCache::homed_at(flags.home.clone()).scoped();
     let result = try_compile_with_run_cache(filename, flags, Some(Arc::clone(&scope)))
         .await
         .map_err(|_| CliExit::silent_failure(1))?;
@@ -563,12 +563,14 @@ pub(crate) fn attach_manifest_deps(
 ) -> FilesystemCompilerHost {
     match project {
         Some(project) => {
+            let run = host.run_cache();
             let index = wado_lsp::host::dependency_index_from(
                 &project.manifest,
                 host.dev_dependencies(),
                 &project.root,
                 base_path,
-                &*host.run_cache(),
+                &run.root_lock(&project.root),
+                &*run,
             );
             host.with_dependency_index(index)
         }
@@ -613,7 +615,7 @@ async fn manifest_and_component_index(
     // their git worktrees warm.
     keep_lock(
         tier,
-        refresh_lock(run.lock_root(project.map_or(base_path, |p| &p.root)), run).await,
+        refresh_lock(run.home_of(project.map_or(base_path, |p| &p.root)), run).await,
     )?;
     let (lock, index) = match project {
         Some(project) => {
@@ -1044,8 +1046,9 @@ pub(crate) struct KilnRun {
     pub active: Arc<Mutex<Vec<String>>>,
     /// The root every clause of the run is anchored at and writes under: the
     /// one the build starts from, so a generator's own clauses write into the
-    /// build's tree, never the generator's. `None` until the outermost
-    /// pipeline sets its own.
+    /// build's tree, never the generator's, and a dependency's tool's into the
+    /// run's [`RunCache::home`]. `None` until the outermost pipeline sets its
+    /// own.
     pub output_root: Option<PathBuf>,
     /// The build's lock, which every generator of the run, and every package
     /// one depends on, is taken through, so the build takes one pin of each.
@@ -1062,8 +1065,8 @@ impl KilnRun {
         no_cache: bool,
         host: &FilesystemCompilerHost,
     ) -> Self {
+        let run = host.run_cache();
         let (tier, lock) = host.acquisition().unwrap_or_else(|| {
-            let run = host.run_cache();
             let lock = match &project {
                 Some(project) => run.root_lock(&project.root),
                 None => run.enclosing_lock(host.index_base()),
@@ -1071,7 +1074,7 @@ impl KilnRun {
             (Acquisition::Build, lock)
         });
         Self {
-            output_root: None,
+            output_root: run.home().map(Path::to_path_buf),
             project,
             no_cache,
             generator_rounds: host.generator_rounds(),

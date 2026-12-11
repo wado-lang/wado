@@ -697,7 +697,8 @@ impl CompilerHost for FilesystemCompilerHost {
         if let Some(UndeclaredPackage::Acquired(index)) = undeclared.get(&read) {
             return self.with_package_inline(index.clone());
         }
-        let offline = self.inner.package_index_with(root, &*self.run);
+        let lock = self.run.enclosing_lock(self.base_path());
+        let offline = self.inner.package_index_with(root, &lock, &*self.run);
         if self.acquisition.is_some() {
             undeclared.insert(read, UndeclaredPackage::Offline(offline.clone()));
         }

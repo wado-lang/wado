@@ -231,8 +231,8 @@ impl std::fmt::Display for LoadError {
             }
             LoadError::ExcludedDevDependency { name, manifest } => write!(
                 f,
-                "'{name}' is a dev-dependency of {manifest}, which only that package's \
-                 `wado test` and `wado tool` import"
+                "'{name}' is a dev-dependency of {manifest}, which a build of what that \
+                 package ships does not import"
             ),
             LoadError::InvalidModulePath { path } => {
                 write!(
