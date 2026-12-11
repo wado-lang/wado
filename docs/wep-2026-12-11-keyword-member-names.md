@@ -35,8 +35,9 @@ shorthand: `S { if: value }`, `let S { if: x } = s`.
 
 A binding generated from WIT or WebIDL follows: an operation, a resource
 method, an attribute getter or a dictionary field keeps a keyword name
-(`Element::matches`), while a world function, a core module's export and a
-parameter still take a trailing `_`.
+(`Element::matches`), while a world function, a core module's export, a
+parameter, and the bare name a default interface's operation is also offered
+under (`use { match_ }`) still take a trailing `_`.
 
 ## Known gaps
 

@@ -46,6 +46,14 @@ impl Counter {
     }
 }
 
+struct Sql {}
+
+impl Sql {
+    fn match<T: ReflectTemplate>(t: T) -> String {
+        return ReflectTemplate::<T>::tail(&t).to_string();
+    }
+}
+
 trait Pick with () {
     fn match(&self) -> i32;
 }
@@ -91,4 +99,5 @@ test "a keyword names a member" {
     assert c.loop() == 2;
     assert c.match() == 20;
     assert c.self().n == 2;
+    assert Sql::match`x=${1}!` == "!";
 }

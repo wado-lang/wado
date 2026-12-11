@@ -220,7 +220,7 @@ impl<'a> Transformer<'a> {
             match item {
                 WorldItem::Function(func) => {
                     let name = match key {
-                        WorldKey::Name(n) => to_snake_case(n),
+                        WorldKey::Name(n) => to_wado_identifier(n),
                         WorldKey::Interface(_) => continue,
                     };
 

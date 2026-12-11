@@ -186,6 +186,35 @@ world handler {
     assert!(output.contains("use { Message } from "), "{output}");
 }
 
+/// An operation is a member, which a keyword may name; a world function and a
+/// parameter are not.
+#[test]
+fn a_keyword_names_an_operation_and_is_escaped_elsewhere() {
+    let wit = r"
+package test:example@0.1.0;
+
+interface ops {
+    match: func(resume: u32) -> u32;
+}
+
+world w {
+    export loop: func();
+}
+";
+    assert!(
+        parse_wit_and_generate(wit).contains("fn match(resume_: u32) -> u32;"),
+        "{}",
+        parse_wit_and_generate(wit)
+    );
+    let mut resolve = Resolve::default();
+    let package = resolve.push_str("<test>", wit).expect("Failed to parse WIT");
+    let module = Transformer::new(&resolve)
+        .transform_worlds(package)
+        .expect("Failed to transform worlds");
+    let output = WadoCodeGenerator::new().generate(&module);
+    assert!(output.contains("export fn loop_();"), "{output}");
+}
+
 #[test]
 fn two_types_of_one_name_in_one_module_are_refused() {
     let wit = r"

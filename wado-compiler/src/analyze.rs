@@ -19,7 +19,9 @@ use crate::loader::{resolve_use_decl_source, wasm_asset_kind_from_attrs};
 use crate::logger::{Bail, Logger};
 use crate::module_path::{names_package, validate_module_path};
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId};
-use crate::name::{interface_basename, mangle_local_method, namespace_member_alias};
+use crate::name::{
+    interface_basename, mangle_local_method, namespace_member_alias, wado_identifier,
+};
 use crate::path::is_cwd_relative;
 use crate::reach::{Reach, Reaches};
 use crate::remote::is_remote;
@@ -1309,11 +1311,14 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             }
         }
         for (op, ifaces) in owners {
+            // A keyword names the operation as a member, but not as the
+            // module-level name it is also offered under.
+            let bare = wado_identifier(op);
             match ifaces.as_slice() {
-                [(iface, _)] if !self.symbols.is_defined_in_module(module_source, op) => {
+                [(iface, _)] if !self.symbols.is_defined_in_module(module_source, &bare) => {
                     self.symbols.register_reexport(
                         module_source,
-                        op,
+                        &bare,
                         module_source,
                         &mangle_local_method(&iface.name, op),
                         iface.visibility,
@@ -1334,7 +1339,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         })
                         .collect();
                     self.ambiguous_names
-                        .insert((module_source.clone(), op.to_string()), candidates);
+                        .insert((module_source.clone(), bare), candidates);
                 }
             }
         }

@@ -814,7 +814,8 @@ selfBoundCall
 // A template literal directly after a path tags it (WEP 2026-01-10). A gap
 // leaves two expressions side by side, which nothing accepts.
 taggedTemplate
-    : (tagOwner '::')* tagName taggedTemplateString
+    : (tagOwner '::')+ tagMember taggedTemplateString
+    | tagName taggedTemplateString
     ;
 
 taggedTemplateString
@@ -830,6 +831,11 @@ tagOwner
 
 tagName
     : identifier
+    ;
+
+// A qualified tag ends in a member, which a keyword may name.
+tagMember
+    : memberName
     ;
 
 // A `::` segment: a variant case, a static method, or the middle of a module
