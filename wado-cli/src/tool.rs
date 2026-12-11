@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use wado_host::options::CliExit;
 use wado_host::runner::run_options_help;
 use wado_lsp::host::discovery::{DependencyLocation, Disk, SourcePackage, locate_all};
-use wado_manifest::{DependencySource, DevDependencies, MANIFEST_FILENAME, Manifest};
+use wado_manifest::{DependencySource, DevDependencies, MANIFEST_FILENAME};
 
 use crate::build::build_tool;
 use crate::cache::BuildOwner;
@@ -120,10 +120,16 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
                 .map_err(|e| CliExit::error(format!("{key}: {e}")))?
             {
                 SourcePackage::File(path) => (path, EntryPackage::Detached),
-                SourcePackage::Package { root, manifest } => (
-                    command_entry(key, root.clone(), *manifest)?,
-                    EntryPackage::Declared(root),
-                ),
+                SourcePackage::Package { root, manifest } => {
+                    let project = ProjectManifest {
+                        manifest: *manifest,
+                        root,
+                    };
+                    (
+                        command_entry(key, &project)?,
+                        EntryPackage::Declared(project.root),
+                    )
+                }
             };
             let caller = Caller::of_dependency(entry.clone(), package, owner.clone());
             let wasm = Box::pin(build_tool(
@@ -167,9 +173,8 @@ fn refuse_unrunnable(key: &str, project: &ProjectManifest) -> Result<(), CliExit
 
 /// The `wasi:cli/command` entry the package at `root`, the dependency `key`,
 /// declares.
-fn command_entry(key: &str, root: PathBuf, manifest: Manifest) -> Result<PathBuf, CliExit> {
-    let project = ProjectManifest { manifest, root };
-    manifest::resolve_entry_point(&project, EntryPointKind::Command).ok_or_else(|| {
+fn command_entry(key: &str, project: &ProjectManifest) -> Result<PathBuf, CliExit> {
+    manifest::resolve_entry_point(project, EntryPointKind::Command).ok_or_else(|| {
         CliExit::error(format!(
             "'{key}' declares no [world].\"wasi:cli/command\" entry"
         ))

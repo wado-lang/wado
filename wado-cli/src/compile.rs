@@ -1765,7 +1765,7 @@ impl EntryPackage {
     ///
     /// # Errors
     ///
-    /// The nearest manifest cannot be read or parsed.
+    /// The manifest cannot be read or parsed.
     pub fn manifest(
         &self,
         entry_file: &Path,
