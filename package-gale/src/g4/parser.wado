@@ -298,6 +298,21 @@ impl G4Parser {
         return tok;
     }
 
+    /// Skip a token an angle block does not read, or the whole of an action. A
+    /// token the lexer could not form is a syntax error outside an action.
+    fn skip_formed(&mut self) -> Result<(), ParseError> {
+        if self.is_kind(G4Token::LBrace) {
+            self.extract_action(b'{', b'}');
+            return Result::<(), ParseError>::Ok(());
+        }
+        let tok = self.peek();
+        if tok.kind >= G4Token::UnterminatedString.code() {
+            return Result::<(), ParseError>::Err(ParseError::new(found_desc(tok), tok.span, [">"]));
+        }
+        self.pos += 1;
+        return Result::<(), ParseError>::Ok(());
+    }
+
     fn expect(&mut self, kind: G4Token) -> Result<&Token, ParseError> {
         let tok = self.peek();
         if tok.kind == kind.code() {
@@ -740,7 +755,7 @@ impl G4Parser {
         };
     }
 
-    fn skip_angle_block(&mut self) {
+    fn skip_angle_block(&mut self) -> Result<(), ParseError> {
         self.expect(G4Token::LAngle).unwrap();
         let mut depth = 1;
         while !self.at_eof() && depth > 0 {
@@ -749,8 +764,9 @@ impl G4Parser {
             } else if self.is_kind(G4Token::RAngle) {
                 depth -= 1;
             }
-            self.advance();
+            self.skip_formed()?;
         }
+        return Result::<(), ParseError>::Ok(());
     }
 
     fn parse_angle_options(&mut self) -> Result<List<GrammarOption>, ParseError> {
@@ -769,7 +785,7 @@ impl G4Parser {
                 continue;
             }
             if !self.is_kind(G4Token::Identifier) {
-                self.advance();
+                self.skip_formed()?;
                 continue;
             }
             let name_tok = self.peek();
@@ -777,7 +793,7 @@ impl G4Parser {
             self.advance();
             if !self.is_kind(G4Token::Assign) {
                 while !self.at_eof() && !self.is_kind(G4Token::Comma) && !self.is_kind(G4Token::RAngle) {
-                    self.advance();
+                    self.skip_formed()?;
                 }
                 if self.is_kind(G4Token::Comma) {
                     self.advance();
@@ -1448,7 +1464,7 @@ impl G4Parser {
                 continue;
             }
             if self.is_kind(G4Token::LAngle) {
-                self.skip_angle_block();
+                self.skip_angle_block()?;
                 continue;
             }
             let elem = self.parse_lexer_element()?;

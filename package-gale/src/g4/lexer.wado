@@ -1,6 +1,6 @@
 use { Span, char_at } from "../runtime/lex.wado";
 use { G4Token, Token } from "./token.wado";
-use { comment_end, scan_char_class, name_end } from "./scan.wado";
+use { comment_end, scan_char_class, grammar_name_end } from "./scan.wado";
 use { CODE_POINT_MAX } from "./unicode.wado";
 
 internal struct G4Lexer {
@@ -152,7 +152,7 @@ impl G4Lexer {
         if b == b'[' {
             return self.read_char_class();
         }
-        let name = name_end(self.src, start, self.src.len());
+        let name = grammar_name_end(self.src, start, self.src.len());
         if name > start {
             return self.read_identifier(name);
         }

@@ -1647,6 +1647,8 @@ test "a token the lexer could not form is reported by its problem" {
         ["grammar T;\nA : [a-z ;", "unterminated character set in a lexer rule"],
         ["grammar T;\nA : '\\a' ;", "invalid escape sequence \\a in a lexer rule"],
         ["grammar T;\nr : % ;", "unexpected character \"%\""],
+        ["grammar T;\ne : <_assoc=right> e '^' e | 'x' ;", "unexpected character \"_\""],
+        ["grammar T;\nA : <%> 'a' ;", "unexpected character \"%\""],
     ];
     for let [src, message] of cases {
         let res = parse(src);

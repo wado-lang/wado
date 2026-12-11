@@ -242,13 +242,22 @@ internal fn ident_end(src: &StrSlice, start: i32, n: i32) -> i32 {
     return j;
 }
 
-/// The end of the name starting at `start`: a NameStartChar, then NameChars.
-/// `start` itself when no name starts there.
+/// The end of the host identifier starting at `start`, which may start with
+/// '_'. `start` itself when none starts there.
 internal fn name_end(src: &StrSlice, start: i32, n: i32) -> i32 {
     if start >= n || !is_id_start_char(char_at(src, start)) {
         return start;
     }
     return ident_end(src, start, n);
+}
+
+/// The end of the grammar name starting at `start`: a NameStartChar, then
+/// NameChars. `start` itself when none starts there.
+internal fn grammar_name_end(src: &StrSlice, start: i32, n: i32) -> i32 {
+    if start < n && src.byte_at(start) == b'_' {
+        return start;
+    }
+    return name_end(src, start, n);
 }
 
 /// Scan an ANTLR4 char class `[...]`. `pos` must point at the opening `[`.
@@ -381,9 +390,9 @@ internal fn calls_method<S: AsStrSlice>(src: &StrSlice, name: S) -> bool {
     return false;
 }
 
-/// ANTLR4's `NameStartChar` (`vendor/antlr4/doc/lexicon.md`), which is XML's:
-/// a fixed range list rather than a Unicode property, so it is written out
-/// rather than asked of `core:icu`.
+/// ANTLR4's `NameStartChar` (`vendor/antlr4/doc/lexicon.md`), which is XML's,
+/// and the '_' that a host identifier may start with: a fixed range list rather
+/// than a Unicode property, so it is written out rather than asked of `core:icu`.
 fn is_id_start_char(c: char) -> bool {
     if c.is_ascii_alphabetic() || c == '_' {
         return true;
