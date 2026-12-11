@@ -152,18 +152,38 @@ async fn pull_resolved(
     packages: &[LockedPackage],
     tier: Acquisition,
 ) -> Result<Resolution, String> {
-    let mut out = Resolution::default();
+    let mut pulled = Vec::new();
     for package in packages {
         let Some(integrity) = package.integrity() else {
             continue;
         };
-        let (coordinate, pulled) = pull_locked(package, integrity).await?;
-        let mut keys = manifest_keys_of(manifest, dev, &package.id);
+        let (_, component) = pull_locked(package, integrity).await?;
+        pulled.push((package.id.as_str(), component));
+    }
+    bind_pulled(manifest, dev, pulled, tier)
+}
+
+/// Bind each package `pulled` names by lock id under the keys `manifest`
+/// declares it by, as `dev` says. One it does not declare, reached through
+/// another, binds no key, as no module of the package may import it; on
+/// [`Acquisition::Build`] its pull must still have succeeded.
+fn bind_pulled(
+    manifest: &Manifest,
+    dev: DevDependencies,
+    pulled: Vec<(&str, Result<String, String>)>,
+    tier: Acquisition,
+) -> Result<Resolution, String> {
+    let mut out = Resolution::default();
+    for (id, component) in pulled {
+        let keys = manifest_keys_of(manifest, dev, id);
         if keys.is_empty() {
-            keys.push(&coordinate);
+            if tier == Acquisition::Build {
+                component?;
+            }
+            continue;
         }
         for key in keys {
-            out.add(tier, key.to_string(), pulled.clone())?;
+            out.add(tier, key.to_string(), component.clone())?;
         }
     }
     Ok(out)
@@ -1109,6 +1129,34 @@ mod tests {
                 "registry+oci://other.io/ns:pkg"
             ),
             ["lib:b", "lib:c"]
+        );
+    }
+
+    /// Two registries' `ns:shared`, which the manifest reaches only through its
+    /// dependencies, bind nothing: only a declared key is importable.
+    #[test]
+    fn a_package_reached_through_another_binds_no_key() {
+        let manifest: Manifest =
+            "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+             [registries]\ndefault = \"oci://ghcr.io\"\n\n\
+             [dependencies]\n\"acme:left\" = { version = \"^1\" }\n"
+                .parse()
+                .unwrap();
+        let pulled = vec![
+            ("registry+oci://ghcr.io/acme:left", Ok("left.wasm".to_string())),
+            ("registry+oci://ghcr.io/ns:shared", Ok("a.wasm".to_string())),
+            ("registry+oci://other.io/ns:shared", Ok("b.wasm".to_string())),
+        ];
+        let out = bind_pulled(
+            &manifest,
+            DevDependencies::Excluded,
+            pulled,
+            Acquisition::Build,
+        )
+        .unwrap();
+        assert_eq!(
+            out.resolved.into_iter().collect::<Vec<_>>(),
+            [("acme:left".to_string(), "left.wasm".to_string())]
         );
     }
 
