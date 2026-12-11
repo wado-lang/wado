@@ -261,12 +261,8 @@ fn wide_int_source_cast(
             } else {
                 CompilerItem::U128Low
             };
-            bare_cast(
-                &type_table.borrow(),
-                accessor(item, inner, TypeTable::U64),
-                target_base,
-                span,
-            )
+            let low = accessor(item, inner, TypeTable::U64);
+            bare_cast(&type_table.borrow(), low, target_base, span)
         }
         Lowering::Reinterpret(item) => {
             let func = method_ref(&type_table.borrow(), item);
