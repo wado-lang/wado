@@ -111,11 +111,12 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
     .find_map(|(name, location)| (name == key).then_some(location))
     .ok_or_else(|| unlocated(key, &project))?
     .map_err(|reason| CliExit::error(format!("{key}: {reason}")))?;
-    match location {
+    let home = Some(project.root);
+    let (wasm, file) = match location {
         DependencyLocation::Component(path) => {
             let wasm = fs::read(&path)
                 .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display())))?;
-            Ok((wasm, Caller::new(path, DevDependencies::Excluded, None)))
+            (wasm, path)
         }
         DependencyLocation::Package { path, source: _ } => {
             let entry = if path.is_file() {
@@ -123,7 +124,6 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
             } else {
                 command_entry(key, &path)?
             };
-            let home = Some(project.root);
             let wasm = Box::pin(build_tool(
                 &entry.to_string_lossy(),
                 knobs,
@@ -131,9 +131,10 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<(Vec<u8>, Cal
                 home.clone(),
             ))
             .await?;
-            Ok((wasm, Caller::new(entry, DevDependencies::Excluded, home)))
+            (wasm, entry)
         }
-    }
+    };
+    Ok((wasm, Caller::new(file, DevDependencies::Excluded, home)))
 }
 
 /// Why `key` has no location: the package declares it with a source nothing
