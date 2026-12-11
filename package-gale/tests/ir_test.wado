@@ -545,12 +545,12 @@ test "normalize_caches fills the name caches a struct literal leaves empty" {
     normalize_caches(&mut g);
 
     let rule = &g.parser_rules[1];
-    assert [rule.snake_name, rule.field_name, rule.type_name] == ["expr_list", "expr_list", "ExprListNode"];
+    assert [rule.field_name, rule.type_name] == ["expr_list", "ExprListNode"];
     let es = &rule.alternatives[0].elements;
     let RuleRef(r) = es[0] else {
         panic("RuleRef");
     };
-    assert [r.snake_name, r.field_name] == ["type_ref", "type_ref"];
+    assert r.field_name == "type_ref";
     let TokenRef(t) = es[1] else {
         panic("TokenRef");
     };
@@ -558,7 +558,7 @@ test "normalize_caches fills the name caches a struct literal leaves empty" {
     let Label(lab) = es[2] else {
         panic("Label");
     };
-    assert [lab.snake_name, lab.field_name] == ["loop_body", "loop_body"];
+    assert lab.field_name == "loop_body";
     let RuleRef(inner) = lab.element else {
         panic("labeled RuleRef");
     };

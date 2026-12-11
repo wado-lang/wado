@@ -236,11 +236,11 @@ fn scan_fn_spec<S: AsStrSlice>(name: S, ctx: &mut EmitContext) -> FnSpec {
     return f;
 }
 
-/// What every call to `_parse_<r.target_snake>` passes: the parser, the
+/// What every call to `_parse_<r.target_name>` passes: the parser, the
 /// caller's FOLLOW where the callee reads one, and the baked `min_prec`.
 fn parse_call_args(r: &RuleCallOp, ctx: &mut EmitContext) -> List<String> {
     let mut args: List<String> = ["p"];
-    if ctx.plan.rule_reads_follow(&r.target_snake) {
+    if ctx.plan.rule_reads_follow(&r.target_name) {
         args.push(follow_arg_expr(ctx, &r.follow_arg));
     }
     if let Some(min_prec) = r.min_prec_arg {
@@ -377,7 +377,7 @@ fn ensure_alt_scan_fn(w: &mut CodeWriter, lowered_rule: &Rule, alt_index: i32, c
     }
     assert rule_alt_body(lowered_rule, alt_index).unwrap().scannable, "a scan helper covers its whole alternative";
     let scan_body = rule_alt_scan_body(lowered_rule, alt_index).unwrap();
-    gen_alt_scan_fn(w, `scan_${rule_header(lowered_rule).snake_name}__alt_${alt_index}`, scan_body, alt_index, ctx);
+    gen_alt_scan_fn(w, `scan_${rule_header(lowered_rule).name}__alt_${alt_index}`, scan_body, alt_index, ctx);
 }
 
 /// The one emitter of a whole-alternative scan function, which both the scan
@@ -434,7 +434,7 @@ fn scan_tail_call(body: &ScanBody, ctx: &mut EmitContext) -> Option<ScanRuleCall
     let Some(RuleCall(rc)) = body.elements.last() else {
         return null;
     };
-    if ctx.one_token_rule(&rc.target_snake) matches { Some(_) } || ctx.scan_reaches_simulator(&rc.target_snake) {
+    if ctx.one_token_rule(&rc.target_name) matches { Some(_) } || ctx.scan_reaches_simulator(&rc.target_name) {
         return null;
     }
     let n = body.elements.len();
@@ -555,7 +555,7 @@ fn lr_continuation_of(lowered_rule: &Rule) -> List<i32> {
 
 fn gen_scan_function(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) {
     let header = rule_header(lowered_rule);
-    let name = scan_fn_name(&header.snake_name);
+    let name = scan_fn_name(&header.name);
     assert !(lowered_rule matches { LeftRecursive(_) } && header.scan_gate_scope matches { Some(_) }), "`runnable_gate_scope` drops a left-recursive rule's scope, which no wrapper could carry";
     if let Some(scope) = &header.scan_gate_scope {
         // A rule that sets a gate for its own extent and puts it back after
@@ -608,7 +608,7 @@ fn scan_body_can_match_empty(elements: &List<ScanElement>, ctx: &mut EmitContext
 fn scan_element_can_match_empty(se: &ScanElement, ctx: &mut EmitContext) -> bool {
     return match se {
         Token(_) | _::Wildcard | Excluded(_) => false,
-        RuleCall(rc) => !ctx.rule_of_snake(&rc.target_snake).scan_consumes,
+        RuleCall(rc) => !ctx.rule_named(&rc.target_name).scan_consumes,
         Repeat(re) => if let _::Plus = re.kind {
             scan_element_can_match_empty(&re.body, ctx);
         } else {
@@ -661,7 +661,7 @@ fn gen_scan_function_named<S: AsStrSlice>(w: &mut CodeWriter, lowered_rule: &Rul
     f.set_return_type("i32");
     // A gate scope's `__scoped` body is called by name from its wrapper, and so
     // is a memo's walk.
-    let prunable = fn_name.to_string() == scan_fn_name(&header.snake_name);
+    let prunable = fn_name.to_string() == scan_fn_name(&header.name);
     if memoized {
         let mut entry = f;
         if prunable {
@@ -1678,7 +1678,7 @@ fn known_at_start(kinds: &List<i32>) -> List<List<i32>> {
 fn scan_one_token_kinds(se: &ScanElement, ctx: &EmitContext) -> Option<List<i32>> {
     return match se {
         Token(t) => Option::Some([t.kind]),
-        RuleCall(rc) => ctx.one_token_rule(&rc.target_snake),
+        RuleCall(rc) => ctx.one_token_rule(&rc.target_name),
         _ => null,
     };
 }
@@ -1803,7 +1803,7 @@ fn gen_scan_op_element<S: AsStrSlice>(
             gen_scan_token_set(w, &[t.kind], ctx, fail_stmt, false, known);
         },
         RuleCall(rc) => {
-            if let Some(kinds) = ctx.one_token_rule(&rc.target_snake) {
+            if let Some(kinds) = ctx.one_token_rule(&rc.target_name) {
                 gen_scan_token_set(w, &kinds, ctx, fail_stmt, false, known);
                 return;
             }
@@ -1843,10 +1843,10 @@ fn contested_shape_repeat(ole: &ScanOptionalLookaheadElement, ctx: &mut EmitCont
 /// and the LR continuation.
 fn scan_rule_call(rc: &ScanRuleCallElement, ctx: &mut EmitContext, form: CallForm) -> CallStmt {
     let mut args = scan_state_call_args("pos", ctx);
-    if ctx.plan.rule_reads_follow(&rc.target_snake) {
+    if ctx.plan.rule_reads_follow(&rc.target_name) {
         args.push(follow_arg_expr(ctx, &rc.follow_arg));
     }
-    let takes_min_prec = ctx.plan.rule_takes_min_prec_arg(&rc.target_snake);
+    let takes_min_prec = ctx.plan.rule_takes_min_prec_arg(&rc.target_name);
     if takes_min_prec {
         args.push(`${rc.min_prec_arg.unwrap_or(0)}`);
     }
@@ -1854,14 +1854,14 @@ fn scan_rule_call(rc: &ScanRuleCallElement, ctx: &mut EmitContext, form: CallFor
         assert takes_min_prec;
         args.push(cont);
     }
-    return CallStmt { form, callee: ctx.scan_fn_of(ctx.scan_alias(&rc.target_snake)), args };
+    return CallStmt { form, callee: ctx.scan_fn_of(ctx.scan_alias(&rc.target_name)), args };
 }
 
 /// A scan's rule call. A callee that can reach a simulator decision sees the
 /// caller's continuation, as the parse side's entry wrapper pushes it; popping
 /// before any fail check never leaks it.
 fn gen_scan_rule_call(w: &mut CodeWriter, rc: &ScanRuleCallElement, ctx: &mut EmitContext) {
-    let reaches_simulator = ctx.scan_reaches_simulator(&rc.target_snake);
+    let reaches_simulator = ctx.scan_reaches_simulator(&rc.target_name);
     if reaches_simulator {
         w.line(`${ctx.atn_stack_place()}.push(${ctx.plan.atn_call_site_return(rc.atn_call_site)});`);
     }
@@ -1887,7 +1887,7 @@ fn gen_scan_op_element_assign(w: &mut CodeWriter, se: &ScanElement, ctx: &mut Em
     match se {
         Token(t) => gen_scan_token_set_assign(w, &[t.kind], ctx, known),
         RuleCall(rc) => {
-            if let Some(kinds) = ctx.one_token_rule(&rc.target_snake) {
+            if let Some(kinds) = ctx.one_token_rule(&rc.target_name) {
                 gen_scan_token_set_assign(w, &kinds, ctx, known);
                 return;
             }
@@ -2872,7 +2872,7 @@ fn gen_parse_fn(w: &mut CodeWriter, lowered_rule: &Rule, ctx: &mut EmitContext) 
     // calls. We emit the rule body under `<canonical>__inner` and wrap it
     // with a thin entry that records the rule on the rule stack when its
     // body fails — see `gen_rule_entry_wrapper`.
-    let canonical = `_parse_${header.snake_name}`;
+    let canonical = `_parse_${header.name}`;
     let inner = `${canonical}__inner`;
     match *lowered_rule {
         Simple(_) => gen_parse_fn_simple_named(w, lowered_rule, ctx, &inner),
@@ -3716,7 +3716,7 @@ fn gen_op_leaf(
                 }
             }
             args.extend(&call_args(&r, ctx));
-            let callee = `_parse_${r.target_snake}`;
+            let callee = `_parse_${r.target_name}`;
             if let Some(label) = ctx.cursor.shared_label(false, &r.dedup_base) {
                 let local = label.field;
                 gen_call_site_stamps(w, ctx, r.atn_call_site);
@@ -3921,7 +3921,7 @@ fn gen_lr_fn<S: AsStrSlice>(
                 emit_lr_after_return(w, rule, emits_vals, ctx);
                 return;
             }
-            let scan_fn = ctx.scan_fn_of(&rule.snake_name);
+            let scan_fn = ctx.scan_fn_of(&rule.name);
             let labeled = rule.alts_labeled();
             if mid_operand_gated {
                 gen_scan_gate_from(w, ctx, &ScanOrigin::Parser);
@@ -4022,7 +4022,7 @@ fn gen_lr_fn_atn<S: AsStrSlice>(
         if scan_body_can_match_empty(&lr.scan_suffix.elements, ctx) {
             gen_scan_gate_from(w, ctx, &ScanOrigin::Parser);
             w.line(
-                `if ${ctx.scan_fn_of(&rule.snake_name)}_lr_${lr.alt_index}(&p.kinds, p.pos${scan_trailing_args(ctx)}) == p.pos { break; }`,
+                `if ${ctx.scan_fn_of(&rule.name)}_lr_${lr.alt_index}(&p.kinds, p.pos${scan_trailing_args(ctx)}) == p.pos { break; }`,
             );
         }
         emit_lr_branch_body(w, lr, rk, labeled, ctx, &mut nc, &lr.suffix_first);
@@ -5991,7 +5991,7 @@ fn rep_probe(rep_op: &RepeatOp, ctx: &mut EmitContext) -> Option<[String, String
     let loop_first = &admits_enumerated(&rep_op.body_admits);
     assert !loop_first.is_empty(), "a scan-guarded loop's body is scannable, and a scannable rule call starts somewhere";
     return Option::Some([
-        `_parse_${r.target_snake}(${parse_call_args(r, ctx).join(", ")})`,
+        `_parse_${r.target_name}(${parse_call_args(r, ctx).join(", ")})`,
         ctx.first_check_str(loop_first),
     ]);
 }
@@ -6986,15 +6986,16 @@ fn gen_simplecst_rulecall_value(w: &mut CodeWriter, op: &Op, ctx: &mut EmitConte
     } else {
         panic("SimpleCst group alt op is not RuleCall");
     };
-    let local_var = rc.target_snake;
     let args = parse_call_args(rc, ctx).join(", ");
     let span_field = open_call_capture(w, op, ctx);
     gen_call_site_stamps(w, ctx, rc.atn_call_site);
+    // A binding inside a group is `Shared`, so one an action reads takes the
+    // first branch.
     if let Some(label) = ctx.cursor.shared_label(false, &rc.dedup_base) {
         let local = label.field;
-        gen_shared_rule_call(w, &local, &`_parse_${rc.target_snake}`, &args, ctx);
+        gen_shared_rule_call(w, &local, &`_parse_${rc.target_name}`, &args, ctx);
     } else {
-        w.line(`${let_binding(ctx, &local_var, &local_var)}_parse_${rc.target_snake}(${args});`);
+        w.line(`_parse_${rc.target_name}(${args});`);
     }
     close_call_capture(w, &span_field);
 }

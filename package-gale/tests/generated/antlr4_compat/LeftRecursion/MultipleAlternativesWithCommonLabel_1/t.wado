@@ -1278,8 +1278,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const E: NodeKind = 1;
+    pub const s: NodeKind = 0;
+    pub const e: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["s", "e"];
@@ -1866,9 +1866,9 @@ fn _parse_s__inner(p: &mut Parser) {
 }
 
 fn _parse_s(p: &mut Parser) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     _parse_s__inner(p);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
 fn _parse_e__inner_atom(p: &mut Parser, vals: EVals = EVals {}, min_prec: i32 = 0) -> EVals {
@@ -1911,7 +1911,7 @@ fn _parse_e__inner_atom(p: &mut Parser, vals: EVals = EVals {}, min_prec: i32 = 
 fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) -> EVals {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::E, _start);
+    p.b.start_node(NodeKind::e, _start);
     let vals = EVals {};
     let mut _lr_acc = _parse_e__inner_atom(p, vals, min_prec);
     p.b.finish_node(p.last_end());
@@ -1923,7 +1923,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) -> EVals {
                 if scan_e_lr_0(&p.kinds, p.pos, &mut p.memo) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::E, _start);
+                p.b.start_node_at(_cp, NodeKind::e, _start);
                 p.b.set_alt(0);
                 let e = _lr_acc;
                 let mut vals = EVals {};
@@ -1943,7 +1943,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) -> EVals {
                 if scan_e_lr_1(&p.kinds, p.pos, &mut p.memo) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::E, _start);
+                p.b.start_node_at(_cp, NodeKind::e, _start);
                 p.b.set_alt(1);
                 let e = _lr_acc;
                 let mut vals = EVals {};
@@ -1963,7 +1963,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) -> EVals {
                 if scan_e_lr_4(&p.kinds, p.pos, &mut p.memo) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::E, _start);
+                p.b.start_node_at(_cp, NodeKind::e, _start);
                 p.b.set_alt(4);
                 let left = _lr_acc;
                 let mut vals = EVals {};
@@ -1981,7 +1981,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) -> EVals {
                 if scan_e_lr_5(&p.kinds, p.pos, &mut p.memo) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::E, _start);
+                p.b.start_node_at(_cp, NodeKind::e, _start);
                 p.b.set_alt(5);
                 let left = _lr_acc;
                 let mut vals = EVals {};
@@ -2005,7 +2005,7 @@ fn _parse_e(p: &mut Parser, min_prec: i32 = 0) -> EVals {
     if !p.enter_rule() { return EVals {}; }
     let _row = p.b.checkpoint();
     let __vals = _parse_e__inner(p, min_prec);
-    p.close_lr_rule(NodeKind::E, "e", _row);
+    p.close_lr_rule(NodeKind::e, "e", _row);
     return __vals;
 }
 

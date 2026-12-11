@@ -3,7 +3,7 @@
 //! and the type, field and case names its alternatives get.
 
 use { Alternative, Element } from "./ir.wado";
-use { to_pascal_case, literal_field_name } from "./ident.wado";
+use { capitalized, literal_field_name, to_pascal_case, to_snake_case } from "./ident.wado";
 use { unwrap_label } from "./lr_util.wado";
 
 /// Field base name for a parser-side `~ X` (set complement). The inner element
@@ -34,7 +34,7 @@ internal fn group_variant_type_name(alts: &List<Alternative>) -> String {
             result.push_str("Or");
         }
         if let RuleRef(r) = &alts[i].elements[0] {
-            result.push_str(&to_pascal_case(&r.name));
+            result.push_str(&capitalized(&r.name));
         }
     }
     result.push_str("Group");
@@ -48,7 +48,7 @@ internal fn group_field_base_name(alts: &List<Alternative>) -> String {
             result.push_str("_or_");
         }
         if let RuleRef(r) = &alts[i].elements[0] {
-            result.push_str(&r.snake_name);
+            result.push_str(&to_snake_case(&r.name));
         }
     }
     return result;
@@ -59,7 +59,7 @@ internal fn group_case_name(alt: &Alternative) -> String {
     let RuleRef(r) = &alt.elements[0] else {
         unreachable();
     };
-    return to_pascal_case(&r.name);
+    return capitalized(&r.name);
 }
 
 /// A single-alternative multi-element group, as in `(',' pair)`.
@@ -155,13 +155,13 @@ fn count_element_groups(elem: &Element) -> i32 {
 /// Generate a variant type name for a general multi-alt group.
 /// Uses parent rule name + group index: "InsertStmtGroup0"
 internal fn general_group_type_name<S: AsStrSlice>(rule_name: S, group_index: i32) -> String {
-    return `${to_pascal_case(rule_name)}Group${group_index}`;
+    return `${capitalized(rule_name)}Group${group_index}`;
 }
 
 /// Generate a struct name for a specific alternative in a general group.
 /// Uses parent rule name + group index + alt index: "InsertStmtGroup0Alt1"
 internal fn general_group_alt_struct_name<S: AsStrSlice>(rule_name: S, group_index: i32, alt_index: i32) -> String {
-    return `${to_pascal_case(rule_name)}Group${group_index}Alt${alt_index}`;
+    return `${capitalized(rule_name)}Group${group_index}Alt${alt_index}`;
 }
 
 /// Get a field name for the elements in a single-alt group's element.

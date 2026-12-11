@@ -3781,8 +3781,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const ITEM: NodeKind = 1;
+    pub const prog: NodeKind = 0;
+    pub const item: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["prog", "item"];
@@ -4267,9 +4267,9 @@ fn _parse_prog__inner(p: &mut Parser, follow: i64 = 0) -> ProgVals {
 }
 
 fn _parse_prog(p: &mut Parser, follow: i64 = 0) -> ProgVals {
-    if !p.open_rule(NodeKind::PROG) { return ProgVals {}; }
+    if !p.open_rule(NodeKind::prog) { return ProgVals {}; }
     let __vals = _parse_prog__inner(p, follow);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
     return __vals;
 }
 
@@ -4299,9 +4299,9 @@ fn _parse_item__inner(p: &mut Parser) -> ItemVals {
 }
 
 fn _parse_item(p: &mut Parser) -> ItemVals {
-    if !p.open_rule(NodeKind::ITEM) { return ItemVals {}; }
+    if !p.open_rule(NodeKind::item) { return ItemVals {}; }
     let __vals = _parse_item__inner(p);
-    p.close_rule(NodeKind::ITEM, "item");
+    p.close_rule(NodeKind::item, "item");
     return __vals;
 }
 

@@ -3867,11 +3867,11 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const STMT: NodeKind = 1;
-    pub const EXPRESSION: NodeKind = 2;
-    pub const IF_EXPR: NodeKind = 3;
-    pub const BLOCK: NodeKind = 4;
+    pub const prog: NodeKind = 0;
+    pub const stmt: NodeKind = 1;
+    pub const expression: NodeKind = 2;
+    pub const ifExpr: NodeKind = 3;
+    pub const block: NodeKind = 4;
 }
 
 global RULE_NAMES: List<String> = ["prog", "stmt", "expression", "ifExpr", "block"];
@@ -4236,7 +4236,7 @@ fn scan_expression_atom(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredic
     if kind == TokenKind::LIT_if {
         try_1: {
             atn.stack.push(39);
-            pos = scan_if_expr(tokens, pos, atn, memo, follow);
+            pos = scan_ifExpr(tokens, pos, atn, memo, follow);
             atn.stack.pop();
             if pos < 0 { break try_1; }
             return pos;
@@ -4292,7 +4292,7 @@ fn scan_expression__walk(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredi
     return pos;
 }
 
-fn scan_if_expr(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, follow: i64 = 0) -> i32 {
+fn scan_ifExpr(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, memo: &mut ScanMemo<()>, follow: i64 = 0) -> i32 {
     let mut pos = pos;
     if pos >= tokens.len() || tokens[pos] != TokenKind::LIT_if { return -1; }
     pos += 1;
@@ -4336,9 +4336,9 @@ fn _parse_prog__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_prog(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p, follow);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_stmt__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4360,9 +4360,9 @@ fn _parse_stmt__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_stmt(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::STMT) { return; }
+    if !p.open_rule(NodeKind::stmt) { return; }
     _parse_stmt__inner(p, follow);
-    p.close_rule(NodeKind::STMT, "stmt");
+    p.close_rule(NodeKind::stmt, "stmt");
 }
 
 fn _parse_expression__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
@@ -4371,7 +4371,7 @@ fn _parse_expression__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 
     if kind == TokenKind::LIT_if {
         p.site = 5;
         p.atn_ret_pending = 39;
-        _parse_if_expr(p, follow);
+        _parse_ifExpr(p, follow);
         return;
     } else if kind == TokenKind::INT {
         p.take();
@@ -4388,7 +4388,7 @@ fn _parse_expression__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 
 fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::EXPRESSION, _start);
+    p.b.start_node(NodeKind::expression, _start);
     _parse_expression__inner_atom(p, follow, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -4399,7 +4399,7 @@ fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) 
                 if scan_expression_lr_0(&p.kinds, p.pos, &mut p.atn, &mut p.memo, follow) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+                p.b.start_node_at(_cp, NodeKind::expression, _start);
                 p.take();
                 p.site = 4;
                 p.atn_ret_pending = 48;
@@ -4419,10 +4419,10 @@ fn _parse_expression(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_expression__inner(p, follow, min_prec);
-    p.close_lr_rule(NodeKind::EXPRESSION, "expression", _row);
+    p.close_lr_rule(NodeKind::expression, "expression", _row);
 }
 
-fn _parse_if_expr__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_ifExpr__inner(p: &mut Parser, follow: i64 = 0) {
     p.expect(TokenKind::LIT_if, &SYNC_0, false);
     p.expect(TokenKind::ID, &SYNC_4, false);
     p.site = 6;
@@ -4439,10 +4439,10 @@ fn _parse_if_expr__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_if_expr(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::IF_EXPR) { return; }
-    _parse_if_expr__inner(p, follow);
-    p.close_rule(NodeKind::IF_EXPR, "ifExpr");
+fn _parse_ifExpr(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::ifExpr) { return; }
+    _parse_ifExpr__inner(p, follow);
+    p.close_rule(NodeKind::ifExpr, "ifExpr");
 }
 
 fn _parse_block__inner(p: &mut Parser) {
@@ -4453,9 +4453,9 @@ fn _parse_block__inner(p: &mut Parser) {
 }
 
 fn _parse_block(p: &mut Parser) {
-    if !p.open_rule(NodeKind::BLOCK) { return; }
+    if !p.open_rule(NodeKind::block) { return; }
     _parse_block__inner(p);
-    p.close_rule(NodeKind::BLOCK, "block");
+    p.close_rule(NodeKind::block, "block");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4490,8 +4490,8 @@ pub fn parse_expression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> 
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expression(p, FOLLOW_SITE_5));
 }
 
-pub fn parse_if_expr<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_if_expr(p, FOLLOW_SITE_5));
+pub fn parse_ifExpr<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_ifExpr(p, FOLLOW_SITE_5));
 }
 
 pub fn parse_block<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {

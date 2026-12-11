@@ -1140,15 +1140,13 @@ fn emit_stage_c_output_test_chunk<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice,
 
 /// Pick the public parser entry to call for a descriptor's `[start]`.
 /// Returns `parse` (the first-rule alias) when no `[start]` is set, or
-/// `parse_<snake_case(start)>` otherwise — Gale's codegen normalises
-/// rule names to snake_case (e.g. `cppCompilationUnit` →
-/// `parse_cpp_compilation_unit`).
+/// `parse_<start>` otherwise, the rule's name as written.
 fn parse_call_for_start<S: AsStrSlice>(start: S) -> String {
     let trimmed = start.trim();
     if trimmed.is_empty() {
         return "parse";
     }
-    return `parse_${to_snake_case(&trimmed)}`;
+    return `parse_${trimmed}`;
 }
 
 /// Categories whose descriptors are emitted as Stage A claim (c)

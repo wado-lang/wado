@@ -1118,8 +1118,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const OK: NodeKind = 0;
-    pub const BAD: NodeKind = 1;
+    pub const ok: NodeKind = 0;
+    pub const bad: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["ok", "bad"];
@@ -1573,9 +1573,9 @@ fn _parse_ok__inner(p: &mut Parser) {
 }
 
 fn _parse_ok(p: &mut Parser) {
-    if !p.open_rule(NodeKind::OK) { return; }
+    if !p.open_rule(NodeKind::ok) { return; }
     _parse_ok__inner(p);
-    p.close_rule(NodeKind::OK, "ok");
+    p.close_rule(NodeKind::ok, "ok");
 }
 
 fn _parse_bad__inner(p: &mut Parser) {
@@ -1591,9 +1591,9 @@ fn _parse_bad__inner(p: &mut Parser) {
 }
 
 fn _parse_bad(p: &mut Parser) {
-    if !p.open_rule(NodeKind::BAD) { return; }
+    if !p.open_rule(NodeKind::bad) { return; }
     _parse_bad__inner(p);
-    p.close_rule(NodeKind::BAD, "bad");
+    p.close_rule(NodeKind::bad, "bad");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

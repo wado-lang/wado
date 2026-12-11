@@ -1237,12 +1237,12 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROGRAM: NodeKind = 0;
-    pub const STMT: NodeKind = 1;
-    pub const ASSIGN_STMT: NodeKind = 2;
-    pub const PAIR_STMT: NodeKind = 3;
-    pub const KEY_RULE: NodeKind = 4;
-    pub const MIX_STMT: NodeKind = 5;
+    pub const program: NodeKind = 0;
+    pub const stmt: NodeKind = 1;
+    pub const assign_stmt: NodeKind = 2;
+    pub const pair_stmt: NodeKind = 3;
+    pub const key_rule: NodeKind = 4;
+    pub const mix_stmt: NodeKind = 5;
 }
 
 global RULE_NAMES: List<String> = ["program", "stmt", "assign_stmt", "pair_stmt", "key_rule", "mix_stmt"];
@@ -1605,9 +1605,9 @@ fn _parse_program__inner(p: &mut Parser) {
 }
 
 fn _parse_program(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PROGRAM) { return; }
+    if !p.open_rule(NodeKind::program) { return; }
     _parse_program__inner(p);
-    p.close_rule(NodeKind::PROGRAM, "program");
+    p.close_rule(NodeKind::program, "program");
 }
 
 fn _parse_stmt__inner(p: &mut Parser) {
@@ -1635,9 +1635,9 @@ fn _parse_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STMT) { return; }
+    if !p.open_rule(NodeKind::stmt) { return; }
     _parse_stmt__inner(p);
-    p.close_rule(NodeKind::STMT, "stmt");
+    p.close_rule(NodeKind::stmt, "stmt");
 }
 
 fn _parse_assign_stmt__inner(p: &mut Parser) {
@@ -1649,9 +1649,9 @@ fn _parse_assign_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_assign_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ASSIGN_STMT) { return; }
+    if !p.open_rule(NodeKind::assign_stmt) { return; }
     _parse_assign_stmt__inner(p);
-    p.close_rule(NodeKind::ASSIGN_STMT, "assign_stmt");
+    p.close_rule(NodeKind::assign_stmt, "assign_stmt");
 }
 
 fn _parse_pair_stmt__inner(p: &mut Parser) {
@@ -1665,15 +1665,15 @@ fn _parse_pair_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_pair_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PAIR_STMT) { return; }
+    if !p.open_rule(NodeKind::pair_stmt) { return; }
     _parse_pair_stmt__inner(p);
-    p.close_rule(NodeKind::PAIR_STMT, "pair_stmt");
+    p.close_rule(NodeKind::pair_stmt, "pair_stmt");
 }
 
 fn _parse_key_rule(p: &mut Parser) {
-    if !p.open_rule(NodeKind::KEY_RULE) { return; }
+    if !p.open_rule(NodeKind::key_rule) { return; }
     p.expect(TokenKind::ID, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::KEY_RULE, "key_rule");
+    p.close_rule(NodeKind::key_rule, "key_rule");
 }
 
 fn _parse_mix_stmt__inner(p: &mut Parser) {
@@ -1690,9 +1690,9 @@ fn _parse_mix_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_mix_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::MIX_STMT) { return; }
+    if !p.open_rule(NodeKind::mix_stmt) { return; }
     _parse_mix_stmt__inner(p);
-    p.close_rule(NodeKind::MIX_STMT, "mix_stmt");
+    p.close_rule(NodeKind::mix_stmt, "mix_stmt");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

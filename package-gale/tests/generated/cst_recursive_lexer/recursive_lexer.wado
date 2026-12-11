@@ -1169,7 +1169,7 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const FILE: NodeKind = 0;
+    pub const file: NodeKind = 0;
 }
 
 global RULE_NAMES: List<String> = ["file"];
@@ -1537,9 +1537,9 @@ fn _parse_file__inner(p: &mut Parser) {
 }
 
 fn _parse_file(p: &mut Parser) {
-    if !p.open_rule(NodeKind::FILE) { return; }
+    if !p.open_rule(NodeKind::file) { return; }
     _parse_file__inner(p);
-    p.close_rule(NodeKind::FILE, "file");
+    p.close_rule(NodeKind::file, "file");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

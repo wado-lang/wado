@@ -3646,9 +3646,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const MEMBER: NodeKind = 0;
-    pub const BODY: NodeKind = 1;
-    pub const FILE: NodeKind = 2;
+    pub const member: NodeKind = 0;
+    pub const body: NodeKind = 1;
+    pub const file: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["member", "body", "file"];
@@ -4006,9 +4006,9 @@ impl Parser {
 }
 
 fn _parse_member(p: &mut Parser) {
-    if !p.open_rule(NodeKind::MEMBER) { return; }
+    if !p.open_rule(NodeKind::member) { return; }
     p.expect(TokenKind::LIT_a, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::MEMBER, "member");
+    p.close_rule(NodeKind::member, "member");
 }
 
 fn _parse_body__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4025,9 +4025,9 @@ fn _parse_body__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_body(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::BODY) { return; }
+    if !p.open_rule(NodeKind::body) { return; }
     _parse_body__inner(p, follow);
-    p.close_rule(NodeKind::BODY, "body");
+    p.close_rule(NodeKind::body, "body");
 }
 
 fn _parse_file__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4039,9 +4039,9 @@ fn _parse_file__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_file(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::FILE) { return; }
+    if !p.open_rule(NodeKind::file) { return; }
     _parse_file__inner(p, follow);
-    p.close_rule(NodeKind::FILE, "file");
+    p.close_rule(NodeKind::file, "file");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

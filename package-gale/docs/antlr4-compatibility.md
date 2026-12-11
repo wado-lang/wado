@@ -233,6 +233,15 @@ table, which `.` matches. The jar's `EOF` is −1, which `to_lexer_string`
 prints. Pinned by the "numbers" tests in
 `tests/codegen_test.wado`.
 
+### Rule names are kept as written
+
+The jar keeps a rule's name as written in what it generates: `RULE_valueInfo`
+and the method `valueInfo()`, and `Value_infoContext` for a rule `value_info`,
+with only the first letter of a type name upper-cased. Gale names its kind
+constant, its `parse_` and `scan_` functions, and its `<Rule>Alt` and
+`<Rule>Vals` types the same way, so any two rules the jar tells apart stay apart.
+A rule named after a Wado keyword takes a `_` in `NodeKind`.
+
 ### EOF in parse trees
 
 `toStringTree()` prints an explicitly-matched `EOF` as `<EOF>`

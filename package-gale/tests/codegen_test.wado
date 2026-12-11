@@ -237,8 +237,29 @@ test "generate token kind" {
 
 test "node kinds are pub constants of NodeKind, so re-exporting the type exports them all" {
     let output = gen_source("grammar T; prog : expr ; expr : INT ; INT : [0-9]+ ;");
-    assert output.contains("impl NodeKind {\n    pub const PROG: NodeKind = 0;\n    pub const EXPR: NodeKind = 1;\n}");
+    assert output.contains("impl NodeKind {\n    pub const prog: NodeKind = 0;\n    pub const expr: NodeKind = 1;\n}");
     assert !output.contains("RK_");
+}
+
+test "a rule's generated names keep its spelling, so rules a case change tells apart stay apart" {
+    // ANTLR4 keeps a rule's name as written in what it generates (`RULE_valueInfo`
+    // beside `RULE_value_info`); a keyword-named rule's kind takes a `_`.
+    let grammar = "grammar T;
+s : valueInfo value_info match EOF ;
+valueInfo : 'a' # One ;
+value_info : 'b' # Two ;
+match : 'c' ;
+WS : ' '+ -> skip ;
+";
+    let got = printed(grammar, "let r = parse_s(\"a b c\");
+println(`${NodeKind::valueInfo:?} ${NodeKind::value_info:?} ${NodeKind::match_:?}`);
+println(`${parse_valueInfo(\"a\").cst.valueInfo_alt(0):?} ${parse_value_info(\"b\").cst.value_info_alt(0):?}`);
+println(to_string_tree(&r));
+");
+    assert got == "valueInfo(1) value_info(2) match(3)
+Option::Some(ValueInfoAlt::One) Option::Some(Value_infoAlt::Two)
+(s (valueInfo a) (value_info b) (match c))
+";
 }
 
 test "duplicate same-rule alt labels coalesce to one enum case (valid in ANTLR4)" {
@@ -2393,7 +2414,7 @@ statement : 'x' | ifStmt ;
 ifStmt : 'if' 'y' statement ('else' statement)?? ;
 ";
     let output = gen_source(input);
-    let body = extract_fn_body(&output, "fn _parse_if_stmt__inner(");
+    let body = extract_fn_body(&output, "fn _parse_ifStmt__inner(");
     // The `??` enter/skip decision is the ATN simulator's, stamped at compile time,
     // so the shape stays one `if` on the simulator's pick.
     assert body.contains("let rs_pick_");

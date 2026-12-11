@@ -4244,12 +4244,12 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const START: NodeKind = 0;
-    pub const BLOCK: NodeKind = 1;
-    pub const STMTS: NodeKind = 2;
-    pub const STMT: NodeKind = 3;
-    pub const BLK: NodeKind = 4;
-    pub const EXPR: NodeKind = 5;
+    pub const start: NodeKind = 0;
+    pub const block: NodeKind = 1;
+    pub const stmts: NodeKind = 2;
+    pub const stmt: NodeKind = 3;
+    pub const blk: NodeKind = 4;
+    pub const expr: NodeKind = 5;
 }
 
 global RULE_NAMES: List<String> = ["start", "block", "stmts", "stmt", "blk", "expr"];
@@ -4792,9 +4792,9 @@ fn _parse_start__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_start(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::START) { return; }
+    if !p.open_rule(NodeKind::start) { return; }
     _parse_start__inner(p, follow);
-    p.close_rule(NodeKind::START, "start");
+    p.close_rule(NodeKind::start, "start");
 }
 
 fn _parse_block__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4807,9 +4807,9 @@ fn _parse_block__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_block(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::BLOCK) { return; }
+    if !p.open_rule(NodeKind::block) { return; }
     _parse_block__inner(p, follow);
-    p.close_rule(NodeKind::BLOCK, "block");
+    p.close_rule(NodeKind::block, "block");
 }
 
 fn _parse_stmts__inner_alt_0(p: &mut Parser, follow: i64 = 0) {
@@ -4863,9 +4863,9 @@ fn _parse_stmts__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_stmts(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::STMTS) { return; }
+    if !p.open_rule(NodeKind::stmts) { return; }
     _parse_stmts__inner(p, follow);
-    p.close_rule(NodeKind::STMTS, "stmts");
+    p.close_rule(NodeKind::stmts, "stmts");
 }
 
 fn _parse_stmt__inner(p: &mut Parser) {
@@ -4877,9 +4877,9 @@ fn _parse_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STMT) { return; }
+    if !p.open_rule(NodeKind::stmt) { return; }
     _parse_stmt__inner(p);
-    p.close_rule(NodeKind::STMT, "stmt");
+    p.close_rule(NodeKind::stmt, "stmt");
 }
 
 fn _parse_blk__inner(p: &mut Parser) {
@@ -4890,9 +4890,9 @@ fn _parse_blk__inner(p: &mut Parser) {
 }
 
 fn _parse_blk(p: &mut Parser) {
-    if !p.open_rule(NodeKind::BLK) { return; }
+    if !p.open_rule(NodeKind::blk) { return; }
     _parse_blk__inner(p);
-    p.close_rule(NodeKind::BLK, "blk");
+    p.close_rule(NodeKind::blk, "blk");
 }
 
 fn _parse_expr__inner_alt_2(p: &mut Parser, min_prec: i32) {
@@ -4970,7 +4970,7 @@ fn _parse_expr__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
 fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::EXPR, _start);
+    p.b.start_node(NodeKind::expr, _start);
     _parse_expr__inner_atom(p, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -4978,7 +4978,7 @@ fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
         let _atn_alt = atn_lr_decide_4(&mut p.atn, &p.kinds, p.pos, min_prec);
         let _lr_pos0 = p.pos;
         if _atn_alt == 0 {
-            p.b.start_node_at(_cp, NodeKind::EXPR, _start);
+            p.b.start_node_at(_cp, NodeKind::expr, _start);
             p.take();
             p.site = 7;
             p.atn_ret_pending = 78;
@@ -4998,7 +4998,7 @@ fn _parse_expr(p: &mut Parser, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_expr__inner(p, min_prec);
-    p.close_lr_rule(NodeKind::EXPR, "expr", _row);
+    p.close_lr_rule(NodeKind::expr, "expr", _row);
 }
 
 fn pred_2(p: &Parser) -> bool {

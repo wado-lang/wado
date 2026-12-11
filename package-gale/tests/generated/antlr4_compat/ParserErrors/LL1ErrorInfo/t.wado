@@ -1229,10 +1229,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const START: NodeKind = 0;
-    pub const ANIMAL: NodeKind = 1;
-    pub const SERVICE: NodeKind = 2;
-    pub const AC_CLASS: NodeKind = 3;
+    pub const start: NodeKind = 0;
+    pub const animal: NodeKind = 1;
+    pub const service: NodeKind = 2;
+    pub const acClass: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["start", "animal", "service", "acClass"];
@@ -1677,7 +1677,7 @@ fn _parse_start__inner(p: &mut Parser) {
     if p.peek_kind() == TokenKind::AND {
         p.take();
         p.site = 1;
-        _parse_ac_class(p);
+        _parse_acClass(p);
     }
     p.site = 2;
     _parse_service(p);
@@ -1686,9 +1686,9 @@ fn _parse_start__inner(p: &mut Parser) {
 }
 
 fn _parse_start(p: &mut Parser) {
-    if !p.open_rule(NodeKind::START) { return; }
+    if !p.open_rule(NodeKind::start) { return; }
     _parse_start__inner(p);
-    p.close_rule(NodeKind::START, "start");
+    p.close_rule(NodeKind::start, "start");
 }
 
 fn _parse_animal__inner(p: &mut Parser) {
@@ -1698,9 +1698,9 @@ fn _parse_animal__inner(p: &mut Parser) {
 }
 
 fn _parse_animal(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ANIMAL) { return; }
+    if !p.open_rule(NodeKind::animal) { return; }
     _parse_animal__inner(p);
-    p.close_rule(NodeKind::ANIMAL, "animal");
+    p.close_rule(NodeKind::animal, "animal");
 }
 
 fn _parse_service__inner(p: &mut Parser) {
@@ -1710,22 +1710,22 @@ fn _parse_service__inner(p: &mut Parser) {
 }
 
 fn _parse_service(p: &mut Parser) {
-    if !p.open_rule(NodeKind::SERVICE) { return; }
+    if !p.open_rule(NodeKind::service) { return; }
     _parse_service__inner(p);
-    p.close_rule(NodeKind::SERVICE, "service");
+    p.close_rule(NodeKind::service, "service");
 }
 
-fn _parse_ac_class__inner(p: &mut Parser) {
+fn _parse_acClass__inner(p: &mut Parser) {
     if !p.speculating {
         p.emit(`${"{'hardware', 'software'}"}\n`);
     }
     return;
 }
 
-fn _parse_ac_class(p: &mut Parser) {
-    if !p.open_rule(NodeKind::AC_CLASS) { return; }
-    _parse_ac_class__inner(p);
-    p.close_rule(NodeKind::AC_CLASS, "acClass");
+fn _parse_acClass(p: &mut Parser) {
+    if !p.open_rule(NodeKind::acClass) { return; }
+    _parse_acClass__inner(p);
+    p.close_rule(NodeKind::acClass, "acClass");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -1758,8 +1758,8 @@ pub fn parse_service<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Par
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_service(p));
 }
 
-pub fn parse_ac_class<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_ac_class(p));
+pub fn parse_acClass<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_acClass(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[50], [48], [128]];

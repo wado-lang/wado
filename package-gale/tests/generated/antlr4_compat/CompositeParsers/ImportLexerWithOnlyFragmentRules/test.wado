@@ -1117,7 +1117,7 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROGRAM: NodeKind = 0;
+    pub const program: NodeKind = 0;
 }
 
 global RULE_NAMES: List<String> = ["program"];
@@ -1475,9 +1475,9 @@ fn _parse_program__inner(p: &mut Parser) {
 }
 
 fn _parse_program(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PROGRAM) { return; }
+    if !p.open_rule(NodeKind::program) { return; }
     _parse_program__inner(p);
-    p.close_rule(NodeKind::PROGRAM, "program");
+    p.close_rule(NodeKind::program, "program");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

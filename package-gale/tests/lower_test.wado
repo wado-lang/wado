@@ -80,7 +80,6 @@ test "lower simple rule with single TokenRef" {
 
     if let Simple(s) = rule {
         assert s.header.name == "value";
-        assert s.header.snake_name == "value";
         assert s.header.type_name == "ValueNode";
         assert s.body.alt_index == 0;
         assert s.body.case_name == "";
@@ -137,7 +136,6 @@ test "lower simple rule with RuleRef" {
     if let Simple(s) = &lowered.parser_rules[0] {
         if let RuleCall(r) = &s.body.ops[0] {
             assert r.target_name == "expr";
-            assert r.target_snake == "expr";
             assert r.field == "expr";
             assert r.min_prec_arg matches { null };
         } else {
@@ -771,7 +769,6 @@ test "lower SimpleCst Group with single-RuleRef alts produces SimpleCst shape" {
             // Each body op is the matched RuleCall.
             if let RuleCall(rc) = &go.alts[0].ops[0] {
                 assert rc.target_name == "stmt";
-                assert rc.target_snake == "stmt";
                 assert rc.field == "stmt";
             } else {
                 panic("expected RuleCall for first alt");
@@ -1358,7 +1355,7 @@ test "lower simple rule produces scan body mirroring leaf ops" {
             panic("scan_body[1] != Token (literal)");
         }
         if let RuleCall(r) = &s.scan_body.elements[2] {
-            assert r.target_snake == "expr";
+            assert r.target_name == "expr";
         } else {
             panic("scan_body[2] != RuleCall");
         }
@@ -4106,7 +4103,7 @@ IDENTIFIER : [a-z]+ ;
 ", "(name) @variable");
     assert count_occurrences(&out, "RuleCapture {") == 1;
     assert out.contains(
-        "rule_captures: [\n        RuleCapture { rule_id: NodeKind::NAME as i32, capture_id: 0, order: 0 },",
+        "rule_captures: [\n        RuleCapture { rule_id: NodeKind::name as i32, capture_id: 0, order: 0 },",
     );
     assert out.contains("overrides_by_kind: [],");
 }
@@ -4139,7 +4136,7 @@ r : B ;
 B : 'b' ;
 ", "(r (B) @string)\n(r) @keyword");
     assert !out.contains("string");
-    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::R as i32, capture_id: 0, order: 0 },  // @keyword") == 1;
+    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::r as i32, capture_id: 0, order: 0 },  // @keyword") == 1;
 }
 
 test "an override on a kind a rule capture covers takes the capture's order" {
@@ -4148,10 +4145,10 @@ r : name ;
 name : IDENTIFIER ;
 IDENTIFIER : [a-z]+ ;
 ", "(name) @variable\n(name (IDENTIFIER) @type)");
-    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::NAME as i32, capture_id: 0, order: 0 },  // @type") == 1;
+    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::name as i32, capture_id: 0, order: 0 },  // @type") == 1;
     assert count_occurrences(
         &out,
-        "RuleCapture { rule_id: NodeKind::NAME as i32, capture_id: 1, order: 0 },  // @variable",
+        "RuleCapture { rule_id: NodeKind::name as i32, capture_id: 1, order: 0 },  // @variable",
     ) == 1;
 }
 
@@ -4164,7 +4161,7 @@ field : name ;
 name : IDENTIFIER | 'test' | 'task' ;
 IDENTIFIER : [a-z]+ ;
 ", "(field) @property");
-    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::FIELD as i32") == 1;
+    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::field as i32") == 1;
 }
 
 test "rule capture follows a delegation chain as long as the grammar makes it" {
@@ -4178,7 +4175,7 @@ e : name ;
 name : IDENTIFIER | 'test' ;
 IDENTIFIER : [a-z]+ ;
 ", "(a) @property");
-    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::A as i32") == 1;
+    assert count_occurrences(&out, "RuleCapture { rule_id: NodeKind::a as i32") == 1;
 }
 
 test "rule capture on a delegation cycle warns instead of recurring forever" {
@@ -4204,7 +4201,7 @@ r : B ;
 B : 'b' ;
 ", "(r (B) @string)");
     assert out.contains(
-        "[  // TokenKind::B\n            RuleCapture { rule_id: NodeKind::R as i32, capture_id: 0, order: 0 },  // @string\n        ],",
+        "[  // TokenKind::B\n            RuleCapture { rule_id: NodeKind::r as i32, capture_id: 0, order: 0 },  // @string\n        ],",
     );
     assert out.contains("rule_captures: [],");
 }
@@ -4285,7 +4282,7 @@ name : IDENTIFIER ;
 IDENTIFIER : [a-z]+ ;
 ", "(name) @variable\n(name) @type");
     assert count_occurrences(&out, "RuleCapture {") == 1;
-    assert out.contains("RuleCapture { rule_id: NodeKind::NAME as i32, capture_id: 0, order: 0 },  // @type");
+    assert out.contains("RuleCapture { rule_id: NodeKind::name as i32, capture_id: 0, order: 0 },  // @type");
 }
 
 test "an override on a later token kind leaves an empty row for each kind before it" {

@@ -4760,8 +4760,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const EXPRESSION: NodeKind = 1;
+    pub const prog: NodeKind = 0;
+    pub const expression: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["prog", "expression"];
@@ -5566,9 +5566,9 @@ fn _parse_prog__inner(p: &mut Parser) {
 }
 
 fn _parse_prog(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_expression__inner_alt_0(p: &mut Parser, min_prec: i32) {
@@ -5739,7 +5739,7 @@ fn _parse_expression__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
 fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::EXPRESSION, _start);
+    p.b.start_node(NodeKind::expression, _start);
     _parse_expression__inner_atom(p, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -5747,7 +5747,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
         let _atn_alt = atn_lr_decide_3(&mut p.atn, &p.kinds, p.pos, min_prec);
         let _lr_pos0 = p.pos;
         if _atn_alt == 0 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(5);
             p.take();
             p.site = 8;
@@ -5755,7 +5755,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 16);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 1 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(6);
             p.take();
             p.site = 10;
@@ -5763,7 +5763,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 15);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 2 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(7);
             p.take();
             p.site = 12;
@@ -5771,7 +5771,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 14);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 3 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(8);
             p.take();
             p.site = 14;
@@ -5779,7 +5779,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 13);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 4 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(9);
             p.take();
             p.site = 16;
@@ -5787,7 +5787,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 12);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 5 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(10);
             p.take();
             p.site = 18;
@@ -5795,7 +5795,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 11);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 6 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(11);
             p.take();
             p.site = 20;
@@ -5803,7 +5803,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 10);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 7 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(12);
             p.take();
             p.site = 22;
@@ -5811,7 +5811,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 9);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 8 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(13);
             p.take();
             p.site = 24;
@@ -5819,7 +5819,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 8);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 9 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(14);
             p.take();
             p.site = 26;
@@ -5827,7 +5827,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 7);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 10 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(15);
             p.take();
             p.site = 28;
@@ -5835,7 +5835,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 6);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 11 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(16);
             p.take();
             p.site = 30;
@@ -5843,7 +5843,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 5);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 12 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(17);
             p.take();
             p.expect(TokenKind::LIT_LPAREN, &SYNC_1, false);
@@ -5861,7 +5861,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             p.expect(TokenKind::LIT_RPAREN, &SYNC_3, true);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 13 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(18);
             p.take();
             p.site = 35;
@@ -5869,7 +5869,7 @@ fn _parse_expression__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expression(p, 3);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 14 {
-            p.b.start_node_at(_cp, NodeKind::EXPRESSION, _start);
+            p.b.start_node_at(_cp, NodeKind::expression, _start);
             p.b.set_alt(19);
             p.take();
             p.site = 37;
@@ -5890,7 +5890,7 @@ fn _parse_expression(p: &mut Parser, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_expression__inner(p, min_prec);
-    p.close_lr_rule(NodeKind::EXPRESSION, "expression", _row);
+    p.close_lr_rule(NodeKind::expression, "expression", _row);
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

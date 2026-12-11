@@ -3695,16 +3695,16 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const WHOLE: NodeKind = 0;
-    pub const OPT: NodeKind = 1;
-    pub const BEFORE: NodeKind = 2;
-    pub const LOOP_SPAN: NodeKind = 3;
-    pub const DEEP: NodeKind = 4;
-    pub const GROUP_TEXT: NodeKind = 5;
-    pub const LOOP_TEXT: NodeKind = 6;
-    pub const ARG_READER: NodeKind = 7;
-    pub const ARG_TAKER: NodeKind = 8;
-    pub const A: NodeKind = 9;
+    pub const whole: NodeKind = 0;
+    pub const opt: NodeKind = 1;
+    pub const before: NodeKind = 2;
+    pub const loop_span: NodeKind = 3;
+    pub const deep: NodeKind = 4;
+    pub const group_text: NodeKind = 5;
+    pub const loop_text: NodeKind = 6;
+    pub const arg_reader: NodeKind = 7;
+    pub const arg_taker: NodeKind = 8;
+    pub const a: NodeKind = 9;
 }
 
 global RULE_NAMES: List<String> = ["whole", "opt", "before", "loop_span", "deep", "group_text", "loop_text", "arg_reader", "arg_taker", "a"];
@@ -4162,7 +4162,7 @@ struct BeforeVals {
     _span_hi_r: i32 = -1,
 }
 
-struct LoopSpanVals {
+struct Loop_spanVals {
     _span_lo_r: i32 = 0,
     _span_hi_r: i32 = -1,
 }
@@ -4172,12 +4172,12 @@ struct DeepVals {
     _span_hi_r: i32 = -1,
 }
 
-struct ArgReaderVals {
+struct Arg_readerVals {
     _span_lo_r: i32 = 0,
     _span_hi_r: i32 = -1,
 }
 
-struct ArgTakerVals {
+struct Arg_takerVals {
     s: String = "",
 }
 
@@ -4197,9 +4197,9 @@ fn _parse_whole__inner(p: &mut Parser) -> WholeVals {
 }
 
 fn _parse_whole(p: &mut Parser) -> WholeVals {
-    if !p.open_rule(NodeKind::WHOLE) { return WholeVals {}; }
+    if !p.open_rule(NodeKind::whole) { return WholeVals {}; }
     let __vals = _parse_whole__inner(p);
-    p.close_rule(NodeKind::WHOLE, "whole");
+    p.close_rule(NodeKind::whole, "whole");
     return __vals;
 }
 
@@ -4221,9 +4221,9 @@ fn _parse_opt__inner(p: &mut Parser, follow: i64 = 0) -> OptVals {
 }
 
 fn _parse_opt(p: &mut Parser, follow: i64 = 0) -> OptVals {
-    if !p.open_rule(NodeKind::OPT) { return OptVals {}; }
+    if !p.open_rule(NodeKind::opt) { return OptVals {}; }
     let __vals = _parse_opt__inner(p, follow);
-    p.close_rule(NodeKind::OPT, "opt");
+    p.close_rule(NodeKind::opt, "opt");
     return __vals;
 }
 
@@ -4241,14 +4241,14 @@ fn _parse_before__inner(p: &mut Parser) -> BeforeVals {
 }
 
 fn _parse_before(p: &mut Parser) -> BeforeVals {
-    if !p.open_rule(NodeKind::BEFORE) { return BeforeVals {}; }
+    if !p.open_rule(NodeKind::before) { return BeforeVals {}; }
     let __vals = _parse_before__inner(p);
-    p.close_rule(NodeKind::BEFORE, "before");
+    p.close_rule(NodeKind::before, "before");
     return __vals;
 }
 
-fn _parse_loop_span__inner(p: &mut Parser, follow: i64 = 0) -> LoopSpanVals {
-    let mut vals = LoopSpanVals {};
+fn _parse_loop_span__inner(p: &mut Parser, follow: i64 = 0) -> Loop_spanVals {
+    let mut vals = Loop_spanVals {};
     let mut r: Option<()> = null;
     if !SYNC_1.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_1, &EXPECTED_1); }
     _first_iter: {
@@ -4277,10 +4277,10 @@ fn _parse_loop_span__inner(p: &mut Parser, follow: i64 = 0) -> LoopSpanVals {
     return vals;
 }
 
-fn _parse_loop_span(p: &mut Parser, follow: i64 = 0) -> LoopSpanVals {
-    if !p.open_rule(NodeKind::LOOP_SPAN) { return LoopSpanVals {}; }
+fn _parse_loop_span(p: &mut Parser, follow: i64 = 0) -> Loop_spanVals {
+    if !p.open_rule(NodeKind::loop_span) { return Loop_spanVals {}; }
     let __vals = _parse_loop_span__inner(p, follow);
-    p.close_rule(NodeKind::LOOP_SPAN, "loop_span");
+    p.close_rule(NodeKind::loop_span, "loop_span");
     return __vals;
 }
 
@@ -4308,9 +4308,9 @@ fn _parse_deep__inner(p: &mut Parser, follow: i64 = 0) -> DeepVals {
 }
 
 fn _parse_deep(p: &mut Parser, follow: i64 = 0) -> DeepVals {
-    if !p.open_rule(NodeKind::DEEP) { return DeepVals {}; }
+    if !p.open_rule(NodeKind::deep) { return DeepVals {}; }
     let __vals = _parse_deep__inner(p, follow);
-    p.close_rule(NodeKind::DEEP, "deep");
+    p.close_rule(NodeKind::deep, "deep");
     return __vals;
 }
 
@@ -4333,9 +4333,9 @@ fn _parse_group_text__inner(p: &mut Parser) {
 }
 
 fn _parse_group_text(p: &mut Parser) {
-    if !p.open_rule(NodeKind::GROUP_TEXT) { return; }
+    if !p.open_rule(NodeKind::group_text) { return; }
     _parse_group_text__inner(p);
-    p.close_rule(NodeKind::GROUP_TEXT, "group_text");
+    p.close_rule(NodeKind::group_text, "group_text");
 }
 
 fn _parse_loop_text__inner(p: &mut Parser) {
@@ -4360,13 +4360,13 @@ fn _parse_loop_text__inner(p: &mut Parser) {
 }
 
 fn _parse_loop_text(p: &mut Parser) {
-    if !p.open_rule(NodeKind::LOOP_TEXT) { return; }
+    if !p.open_rule(NodeKind::loop_text) { return; }
     _parse_loop_text__inner(p);
-    p.close_rule(NodeKind::LOOP_TEXT, "loop_text");
+    p.close_rule(NodeKind::loop_text, "loop_text");
 }
 
-fn _parse_arg_reader__inner(p: &mut Parser) -> ArgReaderVals {
-    let mut vals = ArgReaderVals {};
+fn _parse_arg_reader__inner(p: &mut Parser) -> Arg_readerVals {
+    let mut vals = Arg_readerVals {};
     vals._span_lo_r = p.pos;
     p.site = 5;
     p.atn_ret_pending = 99;
@@ -4378,15 +4378,15 @@ fn _parse_arg_reader__inner(p: &mut Parser) -> ArgReaderVals {
     return vals;
 }
 
-fn _parse_arg_reader(p: &mut Parser) -> ArgReaderVals {
-    if !p.open_rule(NodeKind::ARG_READER) { return ArgReaderVals {}; }
+fn _parse_arg_reader(p: &mut Parser) -> Arg_readerVals {
+    if !p.open_rule(NodeKind::arg_reader) { return Arg_readerVals {}; }
     let __vals = _parse_arg_reader__inner(p);
-    p.close_rule(NodeKind::ARG_READER, "arg_reader");
+    p.close_rule(NodeKind::arg_reader, "arg_reader");
     return __vals;
 }
 
-fn _parse_arg_taker__inner(p: &mut Parser, s: String = "") -> ArgTakerVals {
-    let mut vals = ArgTakerVals {};
+fn _parse_arg_taker__inner(p: &mut Parser, s: String = "") -> Arg_takerVals {
+    let mut vals = Arg_takerVals {};
     vals.s = s;
     p.expect(TokenKind::B, &EMPTY_SYNC, true);
     if !p.speculating {
@@ -4395,10 +4395,10 @@ fn _parse_arg_taker__inner(p: &mut Parser, s: String = "") -> ArgTakerVals {
     return vals;
 }
 
-fn _parse_arg_taker(p: &mut Parser, s: String = "") -> ArgTakerVals {
-    if !p.open_rule(NodeKind::ARG_TAKER) { return ArgTakerVals {}; }
+fn _parse_arg_taker(p: &mut Parser, s: String = "") -> Arg_takerVals {
+    if !p.open_rule(NodeKind::arg_taker) { return Arg_takerVals {}; }
     let __vals = _parse_arg_taker__inner(p, s);
-    p.close_rule(NodeKind::ARG_TAKER, "arg_taker");
+    p.close_rule(NodeKind::arg_taker, "arg_taker");
     return __vals;
 }
 
@@ -4409,9 +4409,9 @@ fn _parse_a__inner(p: &mut Parser) {
 }
 
 fn _parse_a(p: &mut Parser) {
-    if !p.open_rule(NodeKind::A) { return; }
+    if !p.open_rule(NodeKind::a) { return; }
     _parse_a__inner(p);
-    p.close_rule(NodeKind::A, "a");
+    p.close_rule(NodeKind::a, "a");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

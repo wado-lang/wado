@@ -3714,9 +3714,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const STAT: NodeKind = 1;
-    pub const EXPR: NodeKind = 2;
+    pub const prog: NodeKind = 0;
+    pub const stat: NodeKind = 1;
+    pub const expr: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["prog", "stat", "expr"];
@@ -4193,11 +4193,11 @@ fn scan_expr__walk(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, 
 }
 
 fn _parse_prog(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     p.site = 0;
     p.atn_ret_pending = 9;
     _parse_stat(p);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_stat__inner_alt_0(p: &mut Parser) {
@@ -4252,9 +4252,9 @@ fn _parse_stat__inner(p: &mut Parser) {
 }
 
 fn _parse_stat(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STAT) { return; }
+    if !p.open_rule(NodeKind::stat) { return; }
     _parse_stat__inner(p);
-    p.close_rule(NodeKind::STAT, "stat");
+    p.close_rule(NodeKind::stat, "stat");
 }
 
 fn _parse_expr__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
@@ -4288,7 +4288,7 @@ fn _parse_expr__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
 fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::EXPR, _start);
+    p.b.start_node(NodeKind::expr, _start);
     _parse_expr__inner_atom(p, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -4299,7 +4299,7 @@ fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
                 if scan_expr_lr_0(&p.kinds, p.pos, &mut p.atn, &p.group_ends, &mut p.memo) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::EXPR, _start);
+                p.b.start_node_at(_cp, NodeKind::expr, _start);
                 p.b.set_alt(0);
                 p.take();
                 p.site = 4;
@@ -4314,7 +4314,7 @@ fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
                 if scan_expr_lr_1(&p.kinds, p.pos, &mut p.atn, &p.group_ends, &mut p.memo) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::EXPR, _start);
+                p.b.start_node_at(_cp, NodeKind::expr, _start);
                 p.b.set_alt(1);
                 p.take();
                 p.site = 6;
@@ -4335,7 +4335,7 @@ fn _parse_expr(p: &mut Parser, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_expr__inner(p, min_prec);
-    p.close_lr_rule(NodeKind::EXPR, "expr", _row);
+    p.close_lr_rule(NodeKind::expr, "expr", _row);
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

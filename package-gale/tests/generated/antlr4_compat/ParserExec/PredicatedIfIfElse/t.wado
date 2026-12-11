@@ -1155,9 +1155,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const STMT: NodeKind = 1;
-    pub const IF_STMT: NodeKind = 2;
+    pub const s: NodeKind = 0;
+    pub const stmt: NodeKind = 1;
+    pub const ifStmt: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["s", "stmt", "ifStmt"];
@@ -1603,9 +1603,9 @@ fn _parse_s__inner(p: &mut Parser) {
 }
 
 fn _parse_s(p: &mut Parser) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     _parse_s__inner(p);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
 fn _parse_stmt__inner(p: &mut Parser) {
@@ -1613,7 +1613,7 @@ fn _parse_stmt__inner(p: &mut Parser) {
     let kind = p.peek_kind();
     if kind == TokenKind::LIT_if {
         p.site = 1;
-        _parse_if_stmt(p);
+        _parse_ifStmt(p);
         return;
     } else if kind == TokenKind::ID {
         p.take();
@@ -1628,12 +1628,12 @@ fn _parse_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STMT) { return; }
+    if !p.open_rule(NodeKind::stmt) { return; }
     _parse_stmt__inner(p);
-    p.close_rule(NodeKind::STMT, "stmt");
+    p.close_rule(NodeKind::stmt, "stmt");
 }
 
-fn _parse_if_stmt__inner(p: &mut Parser) {
+fn _parse_ifStmt__inner(p: &mut Parser) {
     p.expect(TokenKind::LIT_if, &SYNC_1, false);
     p.expect(TokenKind::ID, &SYNC_0, false);
     p.site = 2;
@@ -1651,10 +1651,10 @@ fn _parse_if_stmt__inner(p: &mut Parser) {
     return;
 }
 
-fn _parse_if_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::IF_STMT) { return; }
-    _parse_if_stmt__inner(p);
-    p.close_rule(NodeKind::IF_STMT, "ifStmt");
+fn _parse_ifStmt(p: &mut Parser) {
+    if !p.open_rule(NodeKind::ifStmt) { return; }
+    _parse_ifStmt__inner(p);
+    p.close_rule(NodeKind::ifStmt, "ifStmt");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -1683,8 +1683,8 @@ pub fn parse_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseR
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_stmt(p));
 }
 
-pub fn parse_if_stmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_if_stmt(p));
+pub fn parse_ifStmt<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_ifStmt(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[32], [], [4]];

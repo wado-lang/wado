@@ -3703,10 +3703,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const EXPR_OR_ASSIGN: NodeKind = 1;
-    pub const EXPR: NodeKind = 2;
-    pub const EXPR_PRIMARY: NodeKind = 3;
+    pub const prog: NodeKind = 0;
+    pub const expr_or_assign: NodeKind = 1;
+    pub const expr: NodeKind = 2;
+    pub const expr_primary: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["prog", "expr_or_assign", "expr", "expr_primary"];
@@ -4150,7 +4150,7 @@ impl Parser {
     }
 }
 
-struct ExprOrAssignVals {
+struct Expr_or_assignVals {
     _span_lo_expr: i32 = 0,
     _span_hi_expr: i32 = -1,
 }
@@ -4169,12 +4169,12 @@ fn _parse_prog__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_prog(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p, follow);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
-fn _parse_expr_or_assign__inner_alt_0(p: &mut Parser, follow: i64 = 0, vals: ExprOrAssignVals = ExprOrAssignVals {}) -> ExprOrAssignVals {
+fn _parse_expr_or_assign__inner_alt_0(p: &mut Parser, follow: i64 = 0, vals: Expr_or_assignVals = Expr_or_assignVals {}) -> Expr_or_assignVals {
     let mut vals = vals;
     vals._span_lo_expr = p.pos;
     p.site = 1;
@@ -4188,7 +4188,7 @@ fn _parse_expr_or_assign__inner_alt_0(p: &mut Parser, follow: i64 = 0, vals: Exp
     return vals;
 }
 
-fn _parse_expr_or_assign__inner_alt_1(p: &mut Parser, follow: i64 = 0, vals: ExprOrAssignVals = ExprOrAssignVals {}) -> ExprOrAssignVals {
+fn _parse_expr_or_assign__inner_alt_1(p: &mut Parser, follow: i64 = 0, vals: Expr_or_assignVals = Expr_or_assignVals {}) -> Expr_or_assignVals {
     let mut vals = vals;
     vals._span_lo_expr = p.pos;
     p.site = 2;
@@ -4201,8 +4201,8 @@ fn _parse_expr_or_assign__inner_alt_1(p: &mut Parser, follow: i64 = 0, vals: Exp
     return vals;
 }
 
-fn _parse_expr_or_assign__inner(p: &mut Parser, follow: i64 = 0) -> ExprOrAssignVals {
-    let mut vals = ExprOrAssignVals {};
+fn _parse_expr_or_assign__inner(p: &mut Parser, follow: i64 = 0) -> Expr_or_assignVals {
+    let mut vals = Expr_or_assignVals {};
     if !SYNC_0.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_0, &EXPECTED_0); }
     let kind = p.peek_kind();
     if _kind_set_0(kind) {
@@ -4224,10 +4224,10 @@ fn _parse_expr_or_assign__inner(p: &mut Parser, follow: i64 = 0) -> ExprOrAssign
     return vals;
 }
 
-fn _parse_expr_or_assign(p: &mut Parser, follow: i64 = 0) -> ExprOrAssignVals {
-    if !p.open_rule(NodeKind::EXPR_OR_ASSIGN) { return ExprOrAssignVals {}; }
+fn _parse_expr_or_assign(p: &mut Parser, follow: i64 = 0) -> Expr_or_assignVals {
+    if !p.open_rule(NodeKind::expr_or_assign) { return Expr_or_assignVals {}; }
     let __vals = _parse_expr_or_assign__inner(p, follow);
-    p.close_rule(NodeKind::EXPR_OR_ASSIGN, "expr_or_assign");
+    p.close_rule(NodeKind::expr_or_assign, "expr_or_assign");
     return __vals;
 }
 
@@ -4245,9 +4245,9 @@ fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_expr(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::EXPR) { return; }
+    if !p.open_rule(NodeKind::expr) { return; }
     _parse_expr__inner(p, follow);
-    p.close_rule(NodeKind::EXPR, "expr");
+    p.close_rule(NodeKind::expr, "expr");
 }
 
 fn _parse_expr_primary__inner_alt_1(p: &mut Parser) {
@@ -4292,9 +4292,9 @@ fn _parse_expr_primary__inner(p: &mut Parser) {
 }
 
 fn _parse_expr_primary(p: &mut Parser) {
-    if !p.open_rule(NodeKind::EXPR_PRIMARY) { return; }
+    if !p.open_rule(NodeKind::expr_primary) { return; }
     _parse_expr_primary__inner(p);
-    p.close_rule(NodeKind::EXPR_PRIMARY, "expr_primary");
+    p.close_rule(NodeKind::expr_primary, "expr_primary");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

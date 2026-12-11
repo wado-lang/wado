@@ -3747,11 +3747,11 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const START: NodeKind = 0;
-    pub const PATH: NodeKind = 1;
-    pub const SEG: NodeKind = 2;
-    pub const ARGS: NodeKind = 3;
-    pub const FN_: NodeKind = 4;
+    pub const start: NodeKind = 0;
+    pub const path: NodeKind = 1;
+    pub const seg: NodeKind = 2;
+    pub const args: NodeKind = 3;
+    pub const fn__: NodeKind = 4;
 }
 
 global RULE_NAMES: List<String> = ["start", "path", "seg", "args", "fn_"];
@@ -4117,9 +4117,9 @@ fn _parse_start__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_start(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::START) { return; }
+    if !p.open_rule(NodeKind::start) { return; }
     _parse_start__inner(p, follow);
-    p.close_rule(NodeKind::START, "start");
+    p.close_rule(NodeKind::start, "start");
 }
 
 fn _parse_path__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4140,9 +4140,9 @@ fn _parse_path__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_path(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PATH) { return; }
+    if !p.open_rule(NodeKind::path) { return; }
     _parse_path__inner(p, follow);
-    p.close_rule(NodeKind::PATH, "path");
+    p.close_rule(NodeKind::path, "path");
 }
 
 fn _parse_seg__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4170,9 +4170,9 @@ fn _parse_seg__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_seg(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::SEG) { return; }
+    if !p.open_rule(NodeKind::seg) { return; }
     _parse_seg__inner(p, follow);
-    p.close_rule(NodeKind::SEG, "seg");
+    p.close_rule(NodeKind::seg, "seg");
 }
 
 fn _parse_args__inner(p: &mut Parser) {
@@ -4183,9 +4183,9 @@ fn _parse_args__inner(p: &mut Parser) {
 }
 
 fn _parse_args(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ARGS) { return; }
+    if !p.open_rule(NodeKind::args) { return; }
     _parse_args__inner(p);
-    p.close_rule(NodeKind::ARGS, "args");
+    p.close_rule(NodeKind::args, "args");
 }
 
 fn _parse_fn___inner(p: &mut Parser) {
@@ -4195,9 +4195,9 @@ fn _parse_fn___inner(p: &mut Parser) {
 }
 
 fn _parse_fn_(p: &mut Parser) {
-    if !p.open_rule(NodeKind::FN_) { return; }
+    if !p.open_rule(NodeKind::fn__) { return; }
     _parse_fn___inner(p);
-    p.close_rule(NodeKind::FN_, "fn_");
+    p.close_rule(NodeKind::fn__, "fn_");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

@@ -4013,8 +4013,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const EXPR: NodeKind = 1;
+    pub const s: NodeKind = 0;
+    pub const expr: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["s", "expr"];
@@ -4488,9 +4488,9 @@ fn _parse_s__inner(p: &mut Parser) {
 }
 
 fn _parse_s(p: &mut Parser) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     _parse_s__inner(p);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
 fn _parse_expr__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
@@ -4511,7 +4511,7 @@ fn _parse_expr__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
 fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::EXPR, _start);
+    p.b.start_node(NodeKind::expr, _start);
     _parse_expr__inner_atom(p, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -4519,7 +4519,7 @@ fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
         let _atn_alt = atn_lr_decide_0(&mut p.atn, &p.kinds, p.pos, min_prec);
         let _lr_pos0 = p.pos;
         if _atn_alt == 0 {
-            p.b.start_node_at(_cp, NodeKind::EXPR, _start);
+            p.b.start_node_at(_cp, NodeKind::expr, _start);
             p.b.set_alt(0);
             p.take();
             p.site = 2;
@@ -4527,7 +4527,7 @@ fn _parse_expr__inner(p: &mut Parser, min_prec: i32 = 0) {
             _parse_expr(p, 3);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 1 {
-            p.b.start_node_at(_cp, NodeKind::EXPR, _start);
+            p.b.start_node_at(_cp, NodeKind::expr, _start);
             p.b.set_alt(1);
             if !SYNC_1.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_1, &EXPECTED_1); }
             while !p.recovering && p.peek_kind() == TokenKind::LIT_COMMA {
@@ -4556,7 +4556,7 @@ fn _parse_expr(p: &mut Parser, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_expr__inner(p, min_prec);
-    p.close_lr_rule(NodeKind::EXPR, "expr", _row);
+    p.close_lr_rule(NodeKind::expr, "expr", _row);
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

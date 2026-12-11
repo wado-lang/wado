@@ -9,22 +9,22 @@ fn grammar() -> Grammar<NodeKind> {
     let mut set = |k: NodeKind, role: Role| {
         roles[k] = role;
     };
-    set(NodeKind::ITEM, Role { item: true });
-    set(NodeKind::ASSOCIATED_ITEM, Role { item: true });
-    set(NodeKind::EXTERNAL_ITEM, Role { item: true });
-    set(NodeKind::OUTER_ATTRIBUTE, Role { attr: true });
-    set(NodeKind::IDENTIFIER, Role { name: true });
-    set(NodeKind::FUNCTION_, Role { decl: Some(DeclKind::Fn) });
-    set(NodeKind::STRUCT_, Role { decl: Some(DeclKind::Struct) });
-    set(NodeKind::ENUMERATION, Role { decl: Some(DeclKind::Enum) });
-    set(NodeKind::UNION_, Role { decl: Some(DeclKind::Union) });
-    set(NodeKind::TYPE_ALIAS, Role { decl: Some(DeclKind::Type) });
-    set(NodeKind::TRAIT_, Role { decl: Some(DeclKind::Trait), owner: true });
-    set(NodeKind::INHERENT_IMPL, Role { owner: true });
-    set(NodeKind::TRAIT_IMPL, Role { owner: true });
-    set(NodeKind::TYPE_, Role { target: true });
-    set(NodeKind::TYPE_PATH, Role { target: true });
-    set(NodeKind::MODULE, Role { module: true });
+    set(NodeKind::item, Role { item: true });
+    set(NodeKind::associatedItem, Role { item: true });
+    set(NodeKind::externalItem, Role { item: true });
+    set(NodeKind::outerAttribute, Role { attr: true });
+    set(NodeKind::identifier, Role { name: true });
+    set(NodeKind::function_, Role { decl: Some(DeclKind::Fn) });
+    set(NodeKind::struct__, Role { decl: Some(DeclKind::Struct) });
+    set(NodeKind::enumeration, Role { decl: Some(DeclKind::Enum) });
+    set(NodeKind::union_, Role { decl: Some(DeclKind::Union) });
+    set(NodeKind::typeAlias, Role { decl: Some(DeclKind::Type) });
+    set(NodeKind::trait__, Role { decl: Some(DeclKind::Trait), owner: true });
+    set(NodeKind::inherentImpl, Role { owner: true });
+    set(NodeKind::traitImpl, Role { owner: true });
+    set(NodeKind::type_, Role { target: true });
+    set(NodeKind::typePath, Role { target: true });
+    set(NodeKind::module, Role { module: true });
     return Grammar { roles, is_test_attribute };
 }
 

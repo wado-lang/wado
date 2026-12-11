@@ -3839,11 +3839,11 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const MATCH_EXPR: NodeKind = 1;
-    pub const ARM: NodeKind = 2;
-    pub const PATTERN: NodeKind = 3;
-    pub const PATH: NodeKind = 4;
+    pub const prog: NodeKind = 0;
+    pub const matchExpr: NodeKind = 1;
+    pub const arm: NodeKind = 2;
+    pub const pattern: NodeKind = 3;
+    pub const path: NodeKind = 4;
 }
 
 global RULE_NAMES: List<String> = ["prog", "matchExpr", "arm", "pattern", "path"];
@@ -4204,18 +4204,18 @@ impl Parser {
 fn _parse_prog__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 0;
     p.atn_ret_pending = 13;
-    _parse_match_expr(p, follow_push(FOLLOW_SITE_0, follow));
+    _parse_matchExpr(p, follow_push(FOLLOW_SITE_0, follow));
     p.expect(TokenKind::EOF, &EMPTY_SYNC, true);
     return;
 }
 
 fn _parse_prog(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p, follow);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
-fn _parse_match_expr__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_matchExpr__inner(p: &mut Parser, follow: i64 = 0) {
     p.expect(TokenKind::LIT_match, &SYNC_0, false);
     p.expect(TokenKind::IDENT, &SYNC_1, false);
     p.expect(TokenKind::LIT_LBRACE, &SYNC_2, false);
@@ -4245,10 +4245,10 @@ fn _parse_match_expr__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_match_expr(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::MATCH_EXPR) { return; }
-    _parse_match_expr__inner(p, follow);
-    p.close_rule(NodeKind::MATCH_EXPR, "matchExpr");
+fn _parse_matchExpr(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::matchExpr) { return; }
+    _parse_matchExpr__inner(p, follow);
+    p.close_rule(NodeKind::matchExpr, "matchExpr");
 }
 
 fn _parse_arm__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4261,9 +4261,9 @@ fn _parse_arm__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_arm(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ARM) { return; }
+    if !p.open_rule(NodeKind::arm) { return; }
     _parse_arm__inner(p, follow);
-    p.close_rule(NodeKind::ARM, "arm");
+    p.close_rule(NodeKind::arm, "arm");
 }
 
 fn _parse_pattern__inner_alt_1(p: &mut Parser, follow: i64 = 0) {
@@ -4352,9 +4352,9 @@ fn _parse_pattern__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_pattern(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PATTERN) { return; }
+    if !p.open_rule(NodeKind::pattern) { return; }
     _parse_pattern__inner(p, follow);
-    p.close_rule(NodeKind::PATTERN, "pattern");
+    p.close_rule(NodeKind::pattern, "pattern");
 }
 
 fn _parse_path__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4371,9 +4371,9 @@ fn _parse_path__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_path(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PATH) { return; }
+    if !p.open_rule(NodeKind::path) { return; }
     _parse_path__inner(p, follow);
-    p.close_rule(NodeKind::PATH, "path");
+    p.close_rule(NodeKind::path, "path");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4400,8 +4400,8 @@ pub fn parse_prog<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseR
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_prog(p, FOLLOW_SITE_6));
 }
 
-pub fn parse_match_expr<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_match_expr(p, FOLLOW_SITE_6));
+pub fn parse_matchExpr<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_matchExpr(p, FOLLOW_SITE_6));
 }
 
 pub fn parse_arm<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {

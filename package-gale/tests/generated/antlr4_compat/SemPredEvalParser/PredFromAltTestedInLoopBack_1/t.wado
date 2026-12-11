@@ -3659,10 +3659,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const FILE_: NodeKind = 0;
-    pub const PARA: NodeKind = 1;
-    pub const PARA_CONTENT: NodeKind = 2;
-    pub const S: NodeKind = 3;
+    pub const file_: NodeKind = 0;
+    pub const para: NodeKind = 1;
+    pub const paraContent: NodeKind = 2;
+    pub const s: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["file_", "para", "paraContent", "s"];
@@ -4121,27 +4121,27 @@ fn _parse_file___inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_file_(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::FILE_) { return; }
+    if !p.open_rule(NodeKind::file_) { return; }
     _parse_file___inner(p, follow);
-    p.close_rule(NodeKind::FILE_, "file_");
+    p.close_rule(NodeKind::file_, "file_");
 }
 
 fn _parse_para__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 2;
     p.atn_ret_pending = 19;
-    _parse_para_content(p, follow_push(FOLLOW_SITE_2, follow));
+    _parse_paraContent(p, follow_push(FOLLOW_SITE_2, follow));
     p.expect(TokenKind::NL, &SYNC_0, false);
     p.expect(TokenKind::NL, &EMPTY_SYNC, true);
     return;
 }
 
 fn _parse_para(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PARA) { return; }
+    if !p.open_rule(NodeKind::para) { return; }
     _parse_para__inner(p, follow);
-    p.close_rule(NodeKind::PARA, "para");
+    p.close_rule(NodeKind::para, "para");
 }
 
-fn _parse_para_content__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_paraContent__inner(p: &mut Parser, follow: i64 = 0) {
     if !SYNC_1.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_1, &EXPECTED_1); }
     _first_iter: {
         let grp_kind = p.peek_kind();
@@ -4171,16 +4171,16 @@ fn _parse_para_content__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_para_content(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PARA_CONTENT) { return; }
-    _parse_para_content__inner(p, follow);
-    p.close_rule(NodeKind::PARA_CONTENT, "paraContent");
+fn _parse_paraContent(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::paraContent) { return; }
+    _parse_paraContent__inner(p, follow);
+    p.close_rule(NodeKind::paraContent, "paraContent");
 }
 
 fn _parse_s(p: &mut Parser) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     p.expect(TokenKind::LIT_s, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4211,8 +4211,8 @@ pub fn parse_para<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseR
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_para(p, FOLLOW_SITE_5));
 }
 
-pub fn parse_para_content<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_para_content(p, FOLLOW_SITE_6));
+pub fn parse_paraContent<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_paraContent(p, FOLLOW_SITE_6));
 }
 
 pub fn parse_s<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {

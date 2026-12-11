@@ -3773,8 +3773,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const CONSTANT: NodeKind = 0;
-    pub const EXPR: NodeKind = 1;
+    pub const constant: NodeKind = 0;
+    pub const expr: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["constant", "expr"];
@@ -4206,9 +4206,9 @@ fn scan_expr__walk(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, 
 }
 
 fn _parse_constant(p: &mut Parser) {
-    if !p.open_rule(NodeKind::CONSTANT) { return; }
+    if !p.open_rule(NodeKind::constant) { return; }
     p.expect(TokenKind::LIT_DUMMY, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::CONSTANT, "constant");
+    p.close_rule(NodeKind::constant, "constant");
 }
 
 fn _parse_expr__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
@@ -4235,7 +4235,7 @@ fn _parse_expr__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
 fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::EXPR, _start);
+    p.b.start_node(NodeKind::expr, _start);
     _parse_expr__inner_atom(p, follow, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -4247,7 +4247,7 @@ fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
                     if scan_expr_lr_1(&p.kinds, p.pos, &mut p.atn, &mut p.memo, min_prec, follow) < 0 {
                         break;
                     }
-                    p.b.start_node_at(_cp, NodeKind::EXPR, _start);
+                    p.b.start_node_at(_cp, NodeKind::expr, _start);
                     p.take();
                     p.expect(TokenKind::X, &SYNC_1, true);
                     p.b.finish_node(p.last_end());
@@ -4259,7 +4259,7 @@ fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
                     if scan_expr_lr_2(&p.kinds, p.pos, &mut p.atn, &mut p.memo, min_prec, follow) < 0 {
                         break;
                     }
-                    p.b.start_node_at(_cp, NodeKind::EXPR, _start);
+                    p.b.start_node_at(_cp, NodeKind::expr, _start);
                     p.take();
                     p.expect(TokenKind::Y, &SYNC_1, true);
                     p.b.finish_node(p.last_end());
@@ -4278,7 +4278,7 @@ fn _parse_expr(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_expr__inner(p, follow, min_prec);
-    p.close_lr_rule(NodeKind::EXPR, "expr", _row);
+    p.close_lr_rule(NodeKind::expr, "expr", _row);
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

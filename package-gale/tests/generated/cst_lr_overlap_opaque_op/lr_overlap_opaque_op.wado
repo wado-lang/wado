@@ -1200,9 +1200,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const E: NodeKind = 0;
-    pub const OP: NodeKind = 1;
-    pub const CMP: NodeKind = 2;
+    pub const e: NodeKind = 0;
+    pub const op: NodeKind = 1;
+    pub const cmp: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["e", "op", "cmp"];
@@ -1679,7 +1679,7 @@ fn _parse_e__inner_atom(p: &mut Parser, min_prec: i32 = 0) {
 fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::E, _start);
+    p.b.start_node(NodeKind::e, _start);
     _parse_e__inner_atom(p, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -1690,7 +1690,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) {
                 let _lr_scan_0 = scan_e_lr_0(&p.kinds, p.pos, &mut p.memo);
                 if _lr_scan_0 >= 0 {
                     if 2 >= min_prec {
-                        p.b.start_node_at(_cp, NodeKind::E, _start);
+                        p.b.start_node_at(_cp, NodeKind::e, _start);
                         p.site = 1;
                         _parse_op(p);
                         p.site = 2;
@@ -1704,7 +1704,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) {
                         if scan_e_lr_1(&p.kinds, p.pos, &mut p.memo) < 0 {
                             break;
                         }
-                        p.b.start_node_at(_cp, NodeKind::E, _start);
+                        p.b.start_node_at(_cp, NodeKind::e, _start);
                         p.site = 4;
                         _parse_cmp(p);
                         p.site = 5;
@@ -1718,7 +1718,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) {
                 let _lr_scan_0 = scan_e_lr_0(&p.kinds, p.pos, &mut p.memo);
                 if _lr_scan_0 >= 0 {
                     if 2 >= min_prec {
-                        p.b.start_node_at(_cp, NodeKind::E, _start);
+                        p.b.start_node_at(_cp, NodeKind::e, _start);
                         p.site = 1;
                         _parse_op(p);
                         p.site = 2;
@@ -1732,7 +1732,7 @@ fn _parse_e__inner(p: &mut Parser, min_prec: i32 = 0) {
                         if scan_e_lr_1(&p.kinds, p.pos, &mut p.memo) < 0 {
                             break;
                         }
-                        p.b.start_node_at(_cp, NodeKind::E, _start);
+                        p.b.start_node_at(_cp, NodeKind::e, _start);
                         p.site = 4;
                         _parse_cmp(p);
                         p.site = 5;
@@ -1754,7 +1754,7 @@ fn _parse_e(p: &mut Parser, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_e__inner(p, min_prec);
-    p.close_lr_rule(NodeKind::E, "e", _row);
+    p.close_lr_rule(NodeKind::e, "e", _row);
 }
 
 fn _parse_op__inner(p: &mut Parser) {
@@ -1778,9 +1778,9 @@ fn _parse_op__inner(p: &mut Parser) {
 }
 
 fn _parse_op(p: &mut Parser) {
-    if !p.open_rule(NodeKind::OP) { return; }
+    if !p.open_rule(NodeKind::op) { return; }
     _parse_op__inner(p);
-    p.close_rule(NodeKind::OP, "op");
+    p.close_rule(NodeKind::op, "op");
 }
 
 fn _parse_cmp__inner(p: &mut Parser) {
@@ -1799,9 +1799,9 @@ fn _parse_cmp__inner(p: &mut Parser) {
 }
 
 fn _parse_cmp(p: &mut Parser) {
-    if !p.open_rule(NodeKind::CMP) { return; }
+    if !p.open_rule(NodeKind::cmp) { return; }
     _parse_cmp__inner(p);
-    p.close_rule(NodeKind::CMP, "cmp");
+    p.close_rule(NodeKind::cmp, "cmp");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

@@ -3770,10 +3770,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const EXPR: NodeKind = 1;
-    pub const TERM: NodeKind = 2;
-    pub const FACTOR: NodeKind = 3;
+    pub const prog: NodeKind = 0;
+    pub const expr: NodeKind = 1;
+    pub const term: NodeKind = 2;
+    pub const factor: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["prog", "expr", "term", "factor"];
@@ -4140,9 +4140,9 @@ fn _parse_prog__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_prog(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p, follow);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4164,9 +4164,9 @@ fn _parse_expr__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_expr(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::EXPR) { return; }
+    if !p.open_rule(NodeKind::expr) { return; }
     _parse_expr__inner(p, follow);
-    p.close_rule(NodeKind::EXPR, "expr");
+    p.close_rule(NodeKind::expr, "expr");
 }
 
 fn _parse_term__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4188,9 +4188,9 @@ fn _parse_term__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_term(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::TERM) { return; }
+    if !p.open_rule(NodeKind::term) { return; }
     _parse_term__inner(p, follow);
-    p.close_rule(NodeKind::TERM, "term");
+    p.close_rule(NodeKind::term, "term");
 }
 
 fn _parse_factor__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4216,9 +4216,9 @@ fn _parse_factor__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_factor(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::FACTOR) { return; }
+    if !p.open_rule(NodeKind::factor) { return; }
     _parse_factor__inner(p, follow);
-    p.close_rule(NodeKind::FACTOR, "factor");
+    p.close_rule(NodeKind::factor, "factor");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

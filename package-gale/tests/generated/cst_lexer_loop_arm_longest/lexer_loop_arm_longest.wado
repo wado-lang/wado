@@ -1521,7 +1521,7 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const START: NodeKind = 0;
+    pub const start: NodeKind = 0;
 }
 
 global RULE_NAMES: List<String> = ["start"];
@@ -1889,9 +1889,9 @@ fn _parse_start__inner(p: &mut Parser) {
 }
 
 fn _parse_start(p: &mut Parser) {
-    if !p.open_rule(NodeKind::START) { return; }
+    if !p.open_rule(NodeKind::start) { return; }
     _parse_start__inner(p);
-    p.close_rule(NodeKind::START, "start");
+    p.close_rule(NodeKind::start, "start");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

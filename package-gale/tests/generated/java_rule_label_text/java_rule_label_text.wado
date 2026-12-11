@@ -3685,9 +3685,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const START: NodeKind = 0;
-    pub const A: NodeKind = 1;
-    pub const SUB: NodeKind = 2;
+    pub const start: NodeKind = 0;
+    pub const a: NodeKind = 1;
+    pub const sub: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["start", "a", "sub"];
@@ -4170,9 +4170,9 @@ fn _parse_start__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_start(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::START) { return; }
+    if !p.open_rule(NodeKind::start) { return; }
     _parse_start__inner(p, follow);
-    p.close_rule(NodeKind::START, "start");
+    p.close_rule(NodeKind::start, "start");
 }
 
 fn _parse_a__inner(p: &mut Parser, follow: i64 = 0) -> AVals {
@@ -4245,9 +4245,9 @@ fn _parse_a__inner(p: &mut Parser, follow: i64 = 0) -> AVals {
 }
 
 fn _parse_a(p: &mut Parser, follow: i64 = 0) -> AVals {
-    if !p.open_rule(NodeKind::A) { return AVals {}; }
+    if !p.open_rule(NodeKind::a) { return AVals {}; }
     let __vals = _parse_a__inner(p, follow);
-    p.close_rule(NodeKind::A, "a");
+    p.close_rule(NodeKind::a, "a");
     return __vals;
 }
 
@@ -4258,9 +4258,9 @@ fn _parse_sub__inner(p: &mut Parser) {
 }
 
 fn _parse_sub(p: &mut Parser) {
-    if !p.open_rule(NodeKind::SUB) { return; }
+    if !p.open_rule(NodeKind::sub) { return; }
     _parse_sub__inner(p);
-    p.close_rule(NodeKind::SUB, "sub");
+    p.close_rule(NodeKind::sub, "sub");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

@@ -1112,8 +1112,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const A: NodeKind = 1;
+    pub const s: NodeKind = 0;
+    pub const a: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["s", "a"];
@@ -1552,10 +1552,10 @@ impl Parser {
 }
 
 fn _parse_s(p: &mut Parser) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     p.site = 0;
     _parse_a(p);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
 fn _parse_a__inner(p: &mut Parser) {
@@ -1568,9 +1568,9 @@ fn _parse_a__inner(p: &mut Parser) {
 }
 
 fn _parse_a(p: &mut Parser) {
-    if !p.open_rule(NodeKind::A) { return; }
+    if !p.open_rule(NodeKind::a) { return; }
     _parse_a__inner(p);
-    p.close_rule(NodeKind::A, "a");
+    p.close_rule(NodeKind::a, "a");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

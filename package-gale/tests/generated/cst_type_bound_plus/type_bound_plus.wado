@@ -3786,13 +3786,13 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const FUNCTION_: NodeKind = 0;
-    pub const ITEM: NodeKind = 1;
-    pub const TYPE_: NodeKind = 2;
-    pub const NO_BOUNDS: NodeKind = 3;
-    pub const OBJECT_TYPE: NodeKind = 4;
-    pub const BOUNDS: NodeKind = 5;
-    pub const BOUND: NodeKind = 6;
+    pub const function_: NodeKind = 0;
+    pub const item: NodeKind = 1;
+    pub const type_: NodeKind = 2;
+    pub const noBounds: NodeKind = 3;
+    pub const objectType: NodeKind = 4;
+    pub const bounds: NodeKind = 5;
+    pub const bound: NodeKind = 6;
 }
 
 global RULE_NAMES: List<String> = ["function_", "item", "type_", "noBounds", "objectType", "bounds", "bound"];
@@ -4166,7 +4166,7 @@ fn scan_type_(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor) -> i3
     return -1;
 }
 
-fn scan_no_bounds(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor) -> i32 {
+fn scan_noBounds(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor) -> i32 {
     let mut pos = pos;
     atn.stack.push(51);
     pos = scan_bound(tokens, pos, atn);
@@ -4175,7 +4175,7 @@ fn scan_no_bounds(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor) -
     return pos;
 }
 
-fn scan_object_type(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor) -> i32 {
+fn scan_objectType(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor) -> i32 {
     let mut pos = pos;
     atn.stack.push(55);
     pos = scan_bounds(tokens, pos, atn);
@@ -4238,9 +4238,9 @@ fn _parse_function___inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_function_(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::FUNCTION_) { return; }
+    if !p.open_rule(NodeKind::function_) { return; }
     _parse_function___inner(p, follow);
-    p.close_rule(NodeKind::FUNCTION_, "function_");
+    p.close_rule(NodeKind::function_, "function_");
 }
 
 fn _parse_item__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4277,15 +4277,15 @@ fn _parse_item__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_item(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ITEM) { return; }
+    if !p.open_rule(NodeKind::item) { return; }
     _parse_item__inner(p, follow);
-    p.close_rule(NodeKind::ITEM, "item");
+    p.close_rule(NodeKind::item, "item");
 }
 
 fn scan_type___alt_0(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor) -> i32 {
     let mut pos = pos;
     atn.stack.push(45);
-    pos = scan_no_bounds(tokens, pos, atn);
+    pos = scan_noBounds(tokens, pos, atn);
     atn.stack.pop();
     if pos < 0 { return -1; }
     return pos;
@@ -4294,7 +4294,7 @@ fn scan_type___alt_0(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor
 fn scan_type___alt_1(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor) -> i32 {
     let mut pos = pos;
     atn.stack.push(47);
-    pos = scan_object_type(tokens, pos, atn);
+    pos = scan_objectType(tokens, pos, atn);
     atn.stack.pop();
     if pos < 0 { return -1; }
     return pos;
@@ -4329,11 +4329,11 @@ fn _parse_type___inner(p: &mut Parser) {
         if _atn_alt == 0 {
             p.site = 4;
             p.atn_ret_pending = 45;
-            return _parse_no_bounds(p);
+            return _parse_noBounds(p);
         }
         p.site = 5;
         p.atn_ret_pending = 47;
-        return _parse_object_type(p);
+        return _parse_objectType(p);
     }
     p.no_viable(
         "no alternative of type_ matches",
@@ -4344,25 +4344,25 @@ fn _parse_type___inner(p: &mut Parser) {
 }
 
 fn _parse_type_(p: &mut Parser) {
-    if !p.open_rule(NodeKind::TYPE_) { return; }
+    if !p.open_rule(NodeKind::type_) { return; }
     _parse_type___inner(p);
-    p.close_rule(NodeKind::TYPE_, "type_");
+    p.close_rule(NodeKind::type_, "type_");
 }
 
-fn _parse_no_bounds(p: &mut Parser) {
-    if !p.open_rule(NodeKind::NO_BOUNDS) { return; }
+fn _parse_noBounds(p: &mut Parser) {
+    if !p.open_rule(NodeKind::noBounds) { return; }
     p.site = 6;
     p.atn_ret_pending = 51;
     _parse_bound(p);
-    p.close_rule(NodeKind::NO_BOUNDS, "noBounds");
+    p.close_rule(NodeKind::noBounds, "noBounds");
 }
 
-fn _parse_object_type(p: &mut Parser) {
-    if !p.open_rule(NodeKind::OBJECT_TYPE) { return; }
+fn _parse_objectType(p: &mut Parser) {
+    if !p.open_rule(NodeKind::objectType) { return; }
     p.site = 7;
     p.atn_ret_pending = 55;
     _parse_bounds(p);
-    p.close_rule(NodeKind::OBJECT_TYPE, "objectType");
+    p.close_rule(NodeKind::objectType, "objectType");
 }
 
 fn _parse_bounds__inner(p: &mut Parser) {
@@ -4374,9 +4374,9 @@ fn _parse_bounds__inner(p: &mut Parser) {
 }
 
 fn _parse_bounds(p: &mut Parser) {
-    if !p.open_rule(NodeKind::BOUNDS) { return; }
+    if !p.open_rule(NodeKind::bounds) { return; }
     _parse_bounds__inner(p);
-    p.close_rule(NodeKind::BOUNDS, "bounds");
+    p.close_rule(NodeKind::bounds, "bounds");
 }
 
 fn _parse_bound__inner(p: &mut Parser) {
@@ -4395,9 +4395,9 @@ fn _parse_bound__inner(p: &mut Parser) {
 }
 
 fn _parse_bound(p: &mut Parser) {
-    if !p.open_rule(NodeKind::BOUND) { return; }
+    if !p.open_rule(NodeKind::bound) { return; }
     _parse_bound__inner(p);
-    p.close_rule(NodeKind::BOUND, "bound");
+    p.close_rule(NodeKind::bound, "bound");
 }
 
 pub struct VerifyMismatch {
@@ -4460,12 +4460,12 @@ pub fn parse_type_<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Resul
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_type_(p));
 }
 
-pub fn parse_no_bounds<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_no_bounds(p));
+pub fn parse_noBounds<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_noBounds(p));
 }
 
-pub fn parse_object_type<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_object_type(p));
+pub fn parse_objectType<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_objectType(p));
 }
 
 pub fn parse_bounds<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Result<ParseResult, VerifyMismatch> {

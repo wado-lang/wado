@@ -1125,8 +1125,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROGRAM: NodeKind = 0;
-    pub const ADD_ERROR_LISTENER: NodeKind = 1;
+    pub const program: NodeKind = 0;
+    pub const addErrorListener: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["program", "addErrorListener"];
@@ -1569,7 +1569,7 @@ fn _parse_program__inner(p: &mut Parser) {
     if !SYNC_0.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_0, &EXPECTED_0); }
     while !p.recovering && _kind_set_0(p.peek_kind()) {
         p.site = 0;
-        _parse_add_error_listener(p);
+        _parse_addErrorListener(p);
         if !SYNC_0.has(p.peek_kind()) { builtin::cold_path(); p.sync_back(&SYNC_0, &EXPECTED_0); }
     }
     if !p.speculating {
@@ -1580,12 +1580,12 @@ fn _parse_program__inner(p: &mut Parser) {
 }
 
 fn _parse_program(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PROGRAM) { return; }
+    if !p.open_rule(NodeKind::program) { return; }
     _parse_program__inner(p);
-    p.close_rule(NodeKind::PROGRAM, "program");
+    p.close_rule(NodeKind::program, "program");
 }
 
-fn _parse_add_error_listener__inner(p: &mut Parser) {
+fn _parse_addErrorListener__inner(p: &mut Parser) {
     if !SYNC_1.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_1, &EXPECTED_1); }
     let kind = p.peek_kind();
     if _kind_set_0(kind) {
@@ -1600,10 +1600,10 @@ fn _parse_add_error_listener__inner(p: &mut Parser) {
     return;
 }
 
-fn _parse_add_error_listener(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ADD_ERROR_LISTENER) { return; }
-    _parse_add_error_listener__inner(p);
-    p.close_rule(NodeKind::ADD_ERROR_LISTENER, "addErrorListener");
+fn _parse_addErrorListener(p: &mut Parser) {
+    if !p.open_rule(NodeKind::addErrorListener) { return; }
+    _parse_addErrorListener__inner(p);
+    p.close_rule(NodeKind::addErrorListener, "addErrorListener");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -1628,8 +1628,8 @@ pub fn parse_program<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> Par
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_program(p));
 }
 
-pub fn parse_add_error_listener<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_add_error_listener(p));
+pub fn parse_addErrorListener<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_addErrorListener(p));
 }
 
 global CALL_FOLLOW_SETS: List<KindSet> = [[30]];

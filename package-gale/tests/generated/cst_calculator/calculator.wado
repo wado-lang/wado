@@ -4020,18 +4020,18 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const EQUATION: NodeKind = 0;
-    pub const EXPRESSION: NodeKind = 1;
-    pub const MULTIPLYING_EXPRESSION: NodeKind = 2;
-    pub const POW_EXPRESSION: NodeKind = 3;
-    pub const SIGNED_ATOM: NodeKind = 4;
-    pub const ATOM: NodeKind = 5;
-    pub const SCIENTIFIC: NodeKind = 6;
-    pub const CONSTANT: NodeKind = 7;
-    pub const VARIABLE: NodeKind = 8;
-    pub const FUNC_: NodeKind = 9;
-    pub const FUNCNAME: NodeKind = 10;
-    pub const RELOP: NodeKind = 11;
+    pub const equation: NodeKind = 0;
+    pub const expression: NodeKind = 1;
+    pub const multiplyingExpression: NodeKind = 2;
+    pub const powExpression: NodeKind = 3;
+    pub const signedAtom: NodeKind = 4;
+    pub const atom: NodeKind = 5;
+    pub const scientific: NodeKind = 6;
+    pub const constant: NodeKind = 7;
+    pub const variable: NodeKind = 8;
+    pub const func_: NodeKind = 9;
+    pub const funcname: NodeKind = 10;
+    pub const relop: NodeKind = 11;
 }
 
 global RULE_NAMES: List<String> = ["equation", "expression", "multiplyingExpression", "powExpression", "signedAtom", "atom", "scientific", "constant", "variable", "func_", "funcname", "relop"];
@@ -4404,15 +4404,15 @@ fn _parse_equation__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_equation(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::EQUATION) { return; }
+    if !p.open_rule(NodeKind::equation) { return; }
     _parse_equation__inner(p, follow);
-    p.close_rule(NodeKind::EQUATION, "equation");
+    p.close_rule(NodeKind::equation, "equation");
 }
 
 fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 3;
     p.atn_ret_pending = 37;
-    _parse_multiplying_expression(p, follow_push(FOLLOW_SITE_3, follow));
+    _parse_multiplyingExpression(p, follow_push(FOLLOW_SITE_3, follow));
     loop {
         if p.recovering { break; }
         let rs_pick_0 = atn_decide_0(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
@@ -4422,21 +4422,21 @@ fn _parse_expression__inner(p: &mut Parser, follow: i64 = 0) {
         p.expect_set(&SYNC_0, &EXPECTED_0);
         p.site = 4;
         p.atn_ret_pending = 47;
-        _parse_multiplying_expression(p, follow_push(FOLLOW_SITE_3, follow));
+        _parse_multiplyingExpression(p, follow_push(FOLLOW_SITE_3, follow));
     }
     return;
 }
 
 fn _parse_expression(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::EXPRESSION) { return; }
+    if !p.open_rule(NodeKind::expression) { return; }
     _parse_expression__inner(p, follow);
-    p.close_rule(NodeKind::EXPRESSION, "expression");
+    p.close_rule(NodeKind::expression, "expression");
 }
 
-fn _parse_multiplying_expression__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_multiplyingExpression__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 5;
     p.atn_ret_pending = 52;
-    _parse_pow_expression(p, follow_push(FOLLOW_SITE_4, follow));
+    _parse_powExpression(p, follow_push(FOLLOW_SITE_4, follow));
     loop {
         if p.recovering { break; }
         let rs_pick_3 = atn_decide_2(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
@@ -4446,21 +4446,21 @@ fn _parse_multiplying_expression__inner(p: &mut Parser, follow: i64 = 0) {
         p.expect_set(&SYNC_1, &EXPECTED_1);
         p.site = 6;
         p.atn_ret_pending = 62;
-        _parse_pow_expression(p, follow_push(FOLLOW_SITE_4, follow));
+        _parse_powExpression(p, follow_push(FOLLOW_SITE_4, follow));
     }
     return;
 }
 
-fn _parse_multiplying_expression(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::MULTIPLYING_EXPRESSION) { return; }
-    _parse_multiplying_expression__inner(p, follow);
-    p.close_rule(NodeKind::MULTIPLYING_EXPRESSION, "multiplyingExpression");
+fn _parse_multiplyingExpression(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::multiplyingExpression) { return; }
+    _parse_multiplyingExpression__inner(p, follow);
+    p.close_rule(NodeKind::multiplyingExpression, "multiplyingExpression");
 }
 
-fn _parse_pow_expression__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_powExpression__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 7;
     p.atn_ret_pending = 67;
-    _parse_signed_atom(p, follow_push(FOLLOW_SITE_5, follow));
+    _parse_signedAtom(p, follow_push(FOLLOW_SITE_5, follow));
     loop {
         if p.recovering { break; }
         let rs_pick_6 = atn_decide_4(&mut p.atn, &p.kinds, &p.group_ends, p.pos, 0);
@@ -4469,31 +4469,31 @@ fn _parse_pow_expression__inner(p: &mut Parser, follow: i64 = 0) {
         p.expect(TokenKind::POW, &SYNC_2, false);
         p.site = 8;
         p.atn_ret_pending = 75;
-        _parse_signed_atom(p, follow_push(FOLLOW_SITE_5, follow));
+        _parse_signedAtom(p, follow_push(FOLLOW_SITE_5, follow));
     }
     return;
 }
 
-fn _parse_pow_expression(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::POW_EXPRESSION) { return; }
-    _parse_pow_expression__inner(p, follow);
-    p.close_rule(NodeKind::POW_EXPRESSION, "powExpression");
+fn _parse_powExpression(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::powExpression) { return; }
+    _parse_powExpression__inner(p, follow);
+    p.close_rule(NodeKind::powExpression, "powExpression");
 }
 
-fn _parse_signed_atom__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_signedAtom__inner(p: &mut Parser, follow: i64 = 0) {
     if !SYNC_2.has(p.peek_kind()) { builtin::cold_path(); p.sync_alts(&SYNC_2, &EXPECTED_2); }
     let kind = p.peek_kind();
     if kind == TokenKind::PLUS {
         p.take();
         p.site = 9;
         p.atn_ret_pending = 82;
-        _parse_signed_atom(p, follow);
+        _parse_signedAtom(p, follow);
         return;
     } else if kind == TokenKind::MINUS {
         p.take();
         p.site = 10;
         p.atn_ret_pending = 86;
-        _parse_signed_atom(p, follow);
+        _parse_signedAtom(p, follow);
         return;
     } else if _kind_set_0(kind) {
         p.site = 11;
@@ -4514,10 +4514,10 @@ fn _parse_signed_atom__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_signed_atom(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::SIGNED_ATOM) { return; }
-    _parse_signed_atom__inner(p, follow);
-    p.close_rule(NodeKind::SIGNED_ATOM, "signedAtom");
+fn _parse_signedAtom(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::signedAtom) { return; }
+    _parse_signedAtom__inner(p, follow);
+    p.close_rule(NodeKind::signedAtom, "signedAtom");
 }
 
 fn _parse_atom__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4555,15 +4555,15 @@ fn _parse_atom__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_atom(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ATOM) { return; }
+    if !p.open_rule(NodeKind::atom) { return; }
     _parse_atom__inner(p, follow);
-    p.close_rule(NodeKind::ATOM, "atom");
+    p.close_rule(NodeKind::atom, "atom");
 }
 
 fn _parse_scientific(p: &mut Parser) {
-    if !p.open_rule(NodeKind::SCIENTIFIC) { return; }
+    if !p.open_rule(NodeKind::scientific) { return; }
     p.expect(TokenKind::SCIENTIFIC_NUMBER, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::SCIENTIFIC, "scientific");
+    p.close_rule(NodeKind::scientific, "scientific");
 }
 
 fn _parse_constant__inner(p: &mut Parser) {
@@ -4582,15 +4582,15 @@ fn _parse_constant__inner(p: &mut Parser) {
 }
 
 fn _parse_constant(p: &mut Parser) {
-    if !p.open_rule(NodeKind::CONSTANT) { return; }
+    if !p.open_rule(NodeKind::constant) { return; }
     _parse_constant__inner(p);
-    p.close_rule(NodeKind::CONSTANT, "constant");
+    p.close_rule(NodeKind::constant, "constant");
 }
 
 fn _parse_variable(p: &mut Parser) {
-    if !p.open_rule(NodeKind::VARIABLE) { return; }
+    if !p.open_rule(NodeKind::variable) { return; }
     p.expect(TokenKind::VARIABLE, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::VARIABLE, "variable");
+    p.close_rule(NodeKind::variable, "variable");
 }
 
 fn _parse_func___inner(p: &mut Parser, follow: i64 = 0) {
@@ -4614,9 +4614,9 @@ fn _parse_func___inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_func_(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::FUNC_) { return; }
+    if !p.open_rule(NodeKind::func_) { return; }
     _parse_func___inner(p, follow);
-    p.close_rule(NodeKind::FUNC_, "func_");
+    p.close_rule(NodeKind::func_, "func_");
 }
 
 fn _parse_funcname__inner(p: &mut Parser) {
@@ -4635,9 +4635,9 @@ fn _parse_funcname__inner(p: &mut Parser) {
 }
 
 fn _parse_funcname(p: &mut Parser) {
-    if !p.open_rule(NodeKind::FUNCNAME) { return; }
+    if !p.open_rule(NodeKind::funcname) { return; }
     _parse_funcname__inner(p);
-    p.close_rule(NodeKind::FUNCNAME, "funcname");
+    p.close_rule(NodeKind::funcname, "funcname");
 }
 
 fn _parse_relop__inner(p: &mut Parser) {
@@ -4656,9 +4656,9 @@ fn _parse_relop__inner(p: &mut Parser) {
 }
 
 fn _parse_relop(p: &mut Parser) {
-    if !p.open_rule(NodeKind::RELOP) { return; }
+    if !p.open_rule(NodeKind::relop) { return; }
     _parse_relop__inner(p);
-    p.close_rule(NodeKind::RELOP, "relop");
+    p.close_rule(NodeKind::relop, "relop");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -4689,16 +4689,16 @@ pub fn parse_expression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> 
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expression(p, FOLLOW_SITE_10));
 }
 
-pub fn parse_multiplying_expression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_multiplying_expression(p, FOLLOW_SITE_11));
+pub fn parse_multiplyingExpression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_multiplyingExpression(p, FOLLOW_SITE_11));
 }
 
-pub fn parse_pow_expression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_pow_expression(p, FOLLOW_SITE_12));
+pub fn parse_powExpression<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_powExpression(p, FOLLOW_SITE_12));
 }
 
-pub fn parse_signed_atom<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_signed_atom(p, FOLLOW_SITE_13));
+pub fn parse_signedAtom<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_signedAtom(p, FOLLOW_SITE_13));
 }
 
 pub fn parse_atom<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {

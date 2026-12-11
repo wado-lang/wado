@@ -3524,8 +3524,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const ITEM: NodeKind = 0;
-    pub const FALLBACK: NodeKind = 1;
+    pub const item: NodeKind = 0;
+    pub const fallback: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["item", "fallback"];
@@ -4018,9 +4018,9 @@ fn _parse_item__inner(p: &mut Parser) {
 }
 
 fn _parse_item(p: &mut Parser) {
-    if !p.open_rule(NodeKind::ITEM) { return; }
+    if !p.open_rule(NodeKind::item) { return; }
     _parse_item__inner(p);
-    p.close_rule(NodeKind::ITEM, "item");
+    p.close_rule(NodeKind::item, "item");
 }
 
 fn _parse_fallback__inner_alt_0(p: &mut Parser) {
@@ -4060,9 +4060,9 @@ fn _parse_fallback__inner(p: &mut Parser) {
 }
 
 fn _parse_fallback(p: &mut Parser) {
-    if !p.open_rule(NodeKind::FALLBACK) { return; }
+    if !p.open_rule(NodeKind::fallback) { return; }
     _parse_fallback__inner(p);
-    p.close_rule(NodeKind::FALLBACK, "fallback");
+    p.close_rule(NodeKind::fallback, "fallback");
 }
 
 fn pred_0(p: &Parser) -> bool {

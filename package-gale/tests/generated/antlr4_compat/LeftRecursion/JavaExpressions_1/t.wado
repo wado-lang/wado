@@ -4839,10 +4839,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const S: NodeKind = 0;
-    pub const EXPRESSION_LIST: NodeKind = 1;
-    pub const E: NodeKind = 2;
-    pub const TYPESPEC: NodeKind = 3;
+    pub const s: NodeKind = 0;
+    pub const expressionList: NodeKind = 1;
+    pub const e: NodeKind = 2;
+    pub const typespec: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["s", "expressionList", "e", "typespec"];
@@ -5288,7 +5288,7 @@ impl Parser {
     }
 }
 
-fn scan_expression_list(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, follow: i64 = 0) -> i32 {
+fn scan_expressionList(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, group_ends: &Array<i32>, memo: &mut ScanMemo<()>, follow: i64 = 0) -> i32 {
     let scan_start = pos;
     let mut pos = pos;
     atn.stack.push(17);
@@ -5371,7 +5371,7 @@ fn scan_e_atom(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, grou
                         if pos < tokens.len() && _kind_set_1(tokens[pos]) {
                             let sp = pos;
                             atn.stack.push(60);
-                            pos = scan_expression_list(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_2, follow));
+                            pos = scan_expressionList(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_2, follow));
                             atn.stack.pop();
                             if pos < 0 { pos = sp; }
                         }
@@ -5475,7 +5475,7 @@ fn scan_e_lr_8(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, grou
     if pos < tokens.len() && _kind_set_1(tokens[pos]) {
         let sp = pos;
         atn.stack.push(113);
-        pos = scan_expression_list(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_2, follow));
+        pos = scan_expressionList(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_2, follow));
         atn.stack.pop();
         if pos < 0 { pos = sp; }
     }
@@ -5497,7 +5497,7 @@ fn scan_e_lr_9(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, grou
     if pos < tokens.len() && _kind_set_1(tokens[pos]) {
         let sp = pos;
         atn.stack.push(127);
-        pos = scan_expression_list(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_2, follow));
+        pos = scan_expressionList(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_2, follow));
         atn.stack.pop();
         if pos < 0 { pos = sp; }
     }
@@ -5533,7 +5533,7 @@ fn scan_e_lr_14(tokens: &Array<TokenKind>, pos: i32, atn: &mut AtnPredictor, gro
     if pos < tokens.len() && _kind_set_1(tokens[pos]) {
         let sp = pos;
         atn.stack.push(145);
-        pos = scan_expression_list(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_2, follow));
+        pos = scan_expressionList(tokens, pos, atn, group_ends, memo, follow_push(FOLLOW_SITE_2, follow));
         atn.stack.pop();
         if pos < 0 { pos = sp; }
     }
@@ -5814,12 +5814,12 @@ fn _parse_s__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_s(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::S) { return; }
+    if !p.open_rule(NodeKind::s) { return; }
     _parse_s__inner(p, follow);
-    p.close_rule(NodeKind::S, "s");
+    p.close_rule(NodeKind::s, "s");
 }
 
-fn _parse_expression_list__inner(p: &mut Parser, follow: i64 = 0) {
+fn _parse_expressionList__inner(p: &mut Parser, follow: i64 = 0) {
     p.site = 1;
     p.atn_ret_pending = 17;
     _parse_e(p, follow_push(FOLLOW_SITE_1, follow));
@@ -5836,10 +5836,10 @@ fn _parse_expression_list__inner(p: &mut Parser, follow: i64 = 0) {
     return;
 }
 
-fn _parse_expression_list(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::EXPRESSION_LIST) { return; }
-    _parse_expression_list__inner(p, follow);
-    p.close_rule(NodeKind::EXPRESSION_LIST, "expressionList");
+fn _parse_expressionList(p: &mut Parser, follow: i64 = 0) {
+    if !p.open_rule(NodeKind::expressionList) { return; }
+    _parse_expressionList__inner(p, follow);
+    p.close_rule(NodeKind::expressionList, "expressionList");
 }
 
 fn _parse_e__inner_alt_0(p: &mut Parser, min_prec: i32, follow: i64 = 0) {
@@ -5981,7 +5981,7 @@ fn _parse_e__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
             if _kind_set_1(p.peek_kind()) {
                 p.site = 12;
                 p.atn_ret_pending = 60;
-                _parse_expression_list(p, follow_push(FOLLOW_SITE_2, follow));
+                _parse_expressionList(p, follow_push(FOLLOW_SITE_2, follow));
             }
             p.expect(TokenKind::LIT_RPAREN, &SYNC_1, true);
         } else if grp_kind == TokenKind::LIT_LBRACKET {
@@ -6034,7 +6034,7 @@ fn _parse_e__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
 fn _parse_e__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::E, _start);
+    p.b.start_node(NodeKind::e, _start);
     _parse_e__inner_atom(p, follow, min_prec);
     p.b.finish_node(p.last_end());
     loop {
@@ -6042,17 +6042,17 @@ fn _parse_e__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
         let _atn_alt = atn_lr_decide_7(&mut p.atn, &p.kinds, p.pos, min_prec, follow);
         let _lr_pos0 = p.pos;
         if _atn_alt == 0 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.expect(TokenKind::ID, &SYNC_1, true);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 1 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.expect(TokenKind::LIT_this, &SYNC_1, true);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 2 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.expect(TokenKind::LIT_super, &SYNC_7, false);
             p.expect(TokenKind::LIT_LPAREN, &SYNC_5, false);
@@ -6060,12 +6060,12 @@ fn _parse_e__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
             if _kind_set_1(p.peek_kind()) {
                 p.site = 8;
                 p.atn_ret_pending = 113;
-                _parse_expression_list(p, follow_push(FOLLOW_SITE_2, follow));
+                _parse_expressionList(p, follow_push(FOLLOW_SITE_2, follow));
             }
             p.expect(TokenKind::LIT_RPAREN, &SYNC_1, true);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 3 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.expect(TokenKind::LIT_new, &SYNC_8, false);
             p.expect(TokenKind::ID, &SYNC_7, false);
@@ -6074,12 +6074,12 @@ fn _parse_e__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
             if _kind_set_1(p.peek_kind()) {
                 p.site = 10;
                 p.atn_ret_pending = 127;
-                _parse_expression_list(p, follow_push(FOLLOW_SITE_2, follow));
+                _parse_expressionList(p, follow_push(FOLLOW_SITE_2, follow));
             }
             p.expect(TokenKind::LIT_RPAREN, &SYNC_1, true);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 4 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 15;
             p.atn_ret_pending = 133;
@@ -6087,99 +6087,99 @@ fn _parse_e__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
             p.expect(TokenKind::LIT_RBRACKET, &SYNC_1, true);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 5 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 6 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             if !SYNC_5.has(p.peek_kind()) { builtin::cold_path(); p.sync_enter(&SYNC_5, &EXPECTED_5); }
             if _kind_set_1(p.peek_kind()) {
                 p.site = 20;
                 p.atn_ret_pending = 145;
-                _parse_expression_list(p, follow_push(FOLLOW_SITE_2, follow));
+                _parse_expressionList(p, follow_push(FOLLOW_SITE_2, follow));
             }
             p.expect(TokenKind::LIT_RPAREN, &SYNC_1, true);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 7 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 24;
             p.atn_ret_pending = 153;
             _parse_e(p, follow, 14);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 8 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 26;
             p.atn_ret_pending = 159;
             _parse_e(p, follow, 13);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 9 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 28;
             p.atn_ret_pending = 165;
             _parse_e(p, follow, 12);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 10 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 30;
             p.atn_ret_pending = 171;
             _parse_e(p, follow, 11);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 11 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 32;
             p.atn_ret_pending = 175;
             _parse_e(p, follow, 10);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 12 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 34;
             p.atn_ret_pending = 181;
             _parse_e(p, follow, 9);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 13 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 36;
             p.atn_ret_pending = 185;
             _parse_e(p, follow, 8);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 14 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 38;
             p.atn_ret_pending = 189;
             _parse_e(p, follow, 6);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 15 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 40;
             p.atn_ret_pending = 193;
             _parse_e(p, follow, 6);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 16 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 42;
             p.atn_ret_pending = 197;
             _parse_e(p, follow, 5);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 17 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 44;
             p.atn_ret_pending = 201;
             _parse_e(p, follow, 4);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 18 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 46;
             p.atn_ret_pending = 205;
@@ -6190,7 +6190,7 @@ fn _parse_e__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
             _parse_e(p, follow, 3);
             p.b.finish_node(p.last_end());
         } else if _atn_alt == 19 {
-            p.b.start_node_at(_cp, NodeKind::E, _start);
+            p.b.start_node_at(_cp, NodeKind::e, _start);
             p.take();
             p.site = 49;
             p.atn_ret_pending = 215;
@@ -6210,7 +6210,7 @@ fn _parse_e(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) {
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_e__inner(p, follow, min_prec);
-    p.close_lr_rule(NodeKind::E, "e", _row);
+    p.close_lr_rule(NodeKind::e, "e", _row);
 }
 
 fn _parse_typespec__inner_alt_0(p: &mut Parser) {
@@ -6307,9 +6307,9 @@ fn _parse_typespec__inner(p: &mut Parser) {
 }
 
 fn _parse_typespec(p: &mut Parser) {
-    if !p.open_rule(NodeKind::TYPESPEC) { return; }
+    if !p.open_rule(NodeKind::typespec) { return; }
     _parse_typespec__inner(p);
-    p.close_rule(NodeKind::TYPESPEC, "typespec");
+    p.close_rule(NodeKind::typespec, "typespec");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
@@ -6336,8 +6336,8 @@ pub fn parse_s<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResu
     return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_s(p, FOLLOW_SITE_10));
 }
 
-pub fn parse_expression_list<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
-    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expression_list(p, FOLLOW_SITE_11));
+pub fn parse_expressionList<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {
+    return _run_parse_entry(input, max_errors, |p: &mut Parser| _parse_expressionList(p, FOLLOW_SITE_11));
 }
 
 pub fn parse_e<S: AsStrSlice>(input: S, max_errors: i32 = i32::MAX) -> ParseResult {

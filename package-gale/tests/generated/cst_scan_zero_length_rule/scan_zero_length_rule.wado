@@ -3523,10 +3523,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const LIST: NodeKind = 0;
-    pub const STMT: NodeKind = 1;
-    pub const SA: NodeKind = 2;
-    pub const SB: NodeKind = 3;
+    pub const list: NodeKind = 0;
+    pub const stmt: NodeKind = 1;
+    pub const sa: NodeKind = 2;
+    pub const sb: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["list", "stmt", "sa", "sb"];
@@ -3920,9 +3920,9 @@ fn _parse_list__inner(p: &mut Parser) {
 }
 
 fn _parse_list(p: &mut Parser) {
-    if !p.open_rule(NodeKind::LIST) { return; }
+    if !p.open_rule(NodeKind::list) { return; }
     _parse_list__inner(p);
-    p.close_rule(NodeKind::LIST, "list");
+    p.close_rule(NodeKind::list, "list");
 }
 
 fn _parse_stmt__inner(p: &mut Parser) {
@@ -3947,21 +3947,21 @@ fn _parse_stmt__inner(p: &mut Parser) {
 }
 
 fn _parse_stmt(p: &mut Parser) {
-    if !p.open_rule(NodeKind::STMT) { return; }
+    if !p.open_rule(NodeKind::stmt) { return; }
     _parse_stmt__inner(p);
-    p.close_rule(NodeKind::STMT, "stmt");
+    p.close_rule(NodeKind::stmt, "stmt");
 }
 
 fn _parse_sa(p: &mut Parser) {
-    if !p.open_rule(NodeKind::SA) { return; }
+    if !p.open_rule(NodeKind::sa) { return; }
     p.expect(TokenKind::LIT_a, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::SA, "sa");
+    p.close_rule(NodeKind::sa, "sa");
 }
 
 fn _parse_sb(p: &mut Parser) {
-    if !p.open_rule(NodeKind::SB) { return; }
+    if !p.open_rule(NodeKind::sb) { return; }
     p.expect(TokenKind::LIT_b, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::SB, "sb");
+    p.close_rule(NodeKind::sb, "sb");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

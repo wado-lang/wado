@@ -239,7 +239,7 @@ fn forwarding_into(ctx: &mut LowerContext, callee: &Element, arg: FollowArg) -> 
         Site(site) => site.ends,
     };
     if forwards {
-        if let Some(target) = rule_ref_snake(callee) {
+        if let Some(target) = rule_ref_name(callee) {
             ctx.mark_rule_forwards_follow(&target);
         }
     }
@@ -248,13 +248,13 @@ fn forwarding_into(ctx: &mut LowerContext, callee: &Element, arg: FollowArg) -> 
 
 /// The callee a position names, through the `Label` and greedy-`?` wrappers
 /// `element_consumes_follow_arg` looks through.
-fn rule_ref_snake(elem: &Element) -> Option<String> {
+fn rule_ref_name(elem: &Element) -> Option<String> {
     return match elem {
-        RuleRef(r) => Option::Some(r.snake_name),
-        Label(lab) => rule_ref_snake(&lab.element),
-        Repeat(rep) => rule_ref_snake(&rep.element),
+        RuleRef(r) => Option::Some(r.name),
+        Label(lab) => rule_ref_name(&lab.element),
+        Repeat(rep) => rule_ref_name(&rep.element),
         Group(g) => if let Some(inner) = transparent_inner(g) {
-            rule_ref_snake(inner);
+            rule_ref_name(inner);
         } else {
             null;
         },
@@ -342,7 +342,7 @@ internal fn lower(grammar: &Grammar, ctx: &mut LowerContext = &mut LowerContext:
     for let rule of &grammar.parser_rules {
         parser_rules.push(lower_rule(rule, ctx));
     }
-    ctx.marks.follow_rule_snakes = follow_rule_snakes(grammar, &ctx.analysis, &ctx.marks);
+    ctx.marks.follow_rule_names = follow_rule_names(grammar, &ctx.analysis, &ctx.marks);
     ctx.marks.entry_follow_sites = entry_follow_sites(grammar, ctx);
     return LoweredGrammar {
         name: grammar.name,
@@ -356,24 +356,24 @@ internal fn lower(grammar: &Grammar, ctx: &mut LowerContext = &mut LowerContext:
     };
 }
 
-/// Which rules carry the FOLLOW slots, by snake name. The rules that gate on
+/// Which rules carry the FOLLOW slots, by name. The rules that gate on
 /// the continuation or scan to it seed it; a rule that hands its continuation to one
 /// of them joins, and that is what its own callers then see. Settled only once
 /// every rule is lowered, and emit asks it at both ends of a call so the
 /// declaration and the arguments cannot disagree.
-fn follow_rule_snakes(grammar: &Grammar, analysis: &GrammarAnalysis, marks: &LowerMarks) -> List<String> {
+fn follow_rule_names(grammar: &Grammar, analysis: &GrammarAnalysis, marks: &LowerMarks) -> List<String> {
     let forwards: List<List<i32>> = marks.follow_forward_edges
         .iter_ref()
-        .map(|targets| targets.iter_ref().map(|t| analysis.snake_rule_index(t)).collect())
+        .map(|targets| targets.iter_ref().map(|t| analysis.defined_rule_index(t)).collect())
         .collect();
     let reads = close_over_callers(&forwards, marks.rule_reads_follow);
-    let mut snakes: List<String> = [];
+    let mut names: List<String> = [];
     for let mut i = 0; i < grammar.parser_rules.len(); i += 1 {
         if reads[i] {
-            snakes.push(grammar.parser_rules[i].snake_name);
+            names.push(grammar.parser_rules[i].name);
         }
     }
-    return snakes;
+    return names;
 }
 
 /// The continuation each rule's entry passes: what follows the rule where the
@@ -386,7 +386,7 @@ fn entry_follow_sites(grammar: &Grammar, ctx: &mut LowerContext) -> List<i32> {
     let entry = ctx.analysis.entry_readings(FOLLOW_SITE_DEPTH);
     for let ri of 0..<grammar.parser_rules.len() {
         assert !entry[ri].is_empty(), "every rule's entry reads on to the input end or a caller";
-        if ctx.marks.follow_rule_snakes.contains_str(&grammar.parser_rules[ri].snake_name) {
+        if ctx.marks.follow_rule_names.contains_str(&grammar.parser_rules[ri].name) {
             sites[ri] = ctx.intern_follow_site(&entry[ri]);
         }
     }
@@ -546,7 +546,7 @@ fn lower_lr_rule(rule: &ParserRule, ctx: &mut LowerContext) -> LeftRecursiveRule
         ctx.mark_checks_with_simulator();
     }
     if !cont_rests.is_empty() {
-        forward_lr_cont_to_trailing_operands(&mut atom, &mut lr_alts, &rule.name, &rule.snake_name);
+        forward_lr_cont_to_trailing_operands(&mut atom, &mut lr_alts, &rule.name);
         ctx.mark_caller_follow_gate();
         ctx.mark_rule_reads_follow();
     }
@@ -691,7 +691,6 @@ fn stamp_lr_self_ref_min_prec(
     rests: &mut List<LrContRest>,
 ) {
     let rule_name = &rule.name;
-    let rule_snake = &rule.snake_name;
     let lr_suffix_first_tokens = collect_lr_suffix_first_tokens_from_lowered(lr_alts);
     for let mut i = 0; i < lr_alts.len(); i += 1 {
         let suffix_len = lr_alts[i].suffix.ops.len();
@@ -742,8 +741,8 @@ fn stamp_lr_self_ref_min_prec(
                 cont,
             );
             lr_alts[i].scan_suffix.elements[k] = rebind_scan_self_ref_lr_cont(
-                rebind_scan_self_ref_min_prec(lr_alts[i].scan_suffix.elements[k], rule_snake, prec),
-                rule_snake,
+                rebind_scan_self_ref_min_prec(lr_alts[i].scan_suffix.elements[k], rule_name, prec),
+                rule_name,
                 cont,
             );
         }
@@ -794,8 +793,8 @@ fn stamp_lr_atom_mid_operands(
             rests.push(LrContRest { body: LrRestBody::Atom(a), from: k + 1 });
             atom.alts[a].ops[k] = rebind_self_ref_lr_cont(rebind_self_ref_min_prec(atom.alts[a].ops[k], 0), cont);
             atom.scan_alts[a].elements[k] = rebind_scan_self_ref_lr_cont(
-                rebind_scan_self_ref_min_prec(atom.scan_alts[a].elements[k], &rule.snake_name, 0),
-                &rule.snake_name,
+                rebind_scan_self_ref_min_prec(atom.scan_alts[a].elements[k], &rule.name, 0),
+                &rule.name,
                 cont,
             );
         }
@@ -805,40 +804,23 @@ fn stamp_lr_atom_mid_operands(
 /// A trailing operand ends the invocation it sits in, so the continuation that
 /// invocation must leave behind is its own: `a or b` as a mid operand stops `b`
 /// before `and`, and `-a` as one stops `a` before the arguments a `new` owes.
-fn forward_lr_cont_to_trailing_operands<S: AsStrSlice, S1: AsStrSlice>(
-    atom: &mut MultiAltRule,
-    lr_alts: &mut List<LrAlt>,
-    rule_name: S,
-    rule_snake: S1,
-) {
-    let name = rule_name.to_string();
-    let snake = rule_snake.to_string();
+fn forward_lr_cont_to_trailing_operands(atom: &mut MultiAltRule, lr_alts: &mut List<LrAlt>, rule_name: &String) {
     for let mut a = 0; a < atom.alts.len(); a += 1 {
-        forward_lr_cont_to_trailing_operand(&mut atom.alts[a].ops, &mut atom.scan_alts[a].elements, &name, &snake);
+        forward_lr_cont_to_trailing_operand(&mut atom.alts[a].ops, &mut atom.scan_alts[a].elements, rule_name);
     }
     for let mut i = 0; i < lr_alts.len(); i += 1 {
-        forward_lr_cont_to_trailing_operand(
-            &mut lr_alts[i].suffix.ops,
-            &mut lr_alts[i].scan_suffix.elements,
-            &name,
-            &snake,
-        );
+        forward_lr_cont_to_trailing_operand(&mut lr_alts[i].suffix.ops, &mut lr_alts[i].scan_suffix.elements, rule_name);
     }
 }
 
 /// `forward_lr_cont_to_trailing_operands` for one walk, parse and scan side.
-fn forward_lr_cont_to_trailing_operand<S: AsStrSlice, S1: AsStrSlice>(
-    ops: &mut List<Op>,
-    scan: &mut List<ScanElement>,
-    rule_name: S,
-    rule_snake: S1,
-) {
+fn forward_lr_cont_to_trailing_operand(ops: &mut List<Op>, scan: &mut List<ScanElement>, rule_name: &String) {
     let last = ops.len() - 1;
     if last < 0 || find_self_ref_rule_call(&ops[last], rule_name) matches { null } {
         return;
     }
     ops[last] = rebind_self_ref_lr_cont(ops[last], LrCont::Forward);
-    scan[last] = rebind_scan_self_ref_lr_cont(scan[last], rule_snake, LrCont::Forward);
+    scan[last] = rebind_scan_self_ref_lr_cont(scan[last], rule_name, LrCont::Forward);
 }
 
 /// Set `lr_cont` on a self-ref `RuleCall`, peeling the `ListLabel` wrapper
@@ -857,12 +839,12 @@ fn rebind_self_ref_lr_cont(op: Op, lr_cont: LrCont) -> Op {
 }
 
 /// Scan mirror of `rebind_self_ref_lr_cont`.
-fn rebind_scan_self_ref_lr_cont<S: AsStrSlice>(se: ScanElement, rule_snake: S, lr_cont: LrCont) -> ScanElement {
+fn rebind_scan_self_ref_lr_cont<S: AsStrSlice>(se: ScanElement, rule_name: S, lr_cont: LrCont) -> ScanElement {
     if lr_cont matches { _::Unset } {
         return se;
     }
     if let RuleCall(rc) = se {
-        if rc.target_snake == rule_snake.as_str_slice() {
+        if rc.target_name == rule_name.as_str_slice() {
             return ScanElement::RuleCall(ScanRuleCallElement { ..rc, lr_cont });
         }
     }
@@ -871,13 +853,13 @@ fn rebind_scan_self_ref_lr_cont<S: AsStrSlice>(se: ScanElement, rule_snake: S, l
 
 /// Scan-side counterpart to `rebind_self_ref_min_prec`. Stamps
 /// `min_prec_arg` on the top-level `ScanRuleCall` when it targets
-/// `rule_snake` — for an LR self-ref the LR loop's `min_prec` is what
+/// `rule_name` — for an LR self-ref the LR loop's `min_prec` is what
 /// disambiguates the climb. The call's `follow_arg` is preserved
 /// as-is; the runtime `follow` is threaded independently of the
 /// precedence argument.
-fn rebind_scan_self_ref_min_prec<S: AsStrSlice>(se: ScanElement, rule_snake: S, prec: i32) -> ScanElement {
+fn rebind_scan_self_ref_min_prec<S: AsStrSlice>(se: ScanElement, rule_name: S, prec: i32) -> ScanElement {
     if let RuleCall(mut rc) = se {
-        if rc.target_snake == rule_snake.as_str_slice() {
+        if rc.target_name == rule_name.as_str_slice() {
             rc.min_prec_arg = Option::Some(prec);
             return ScanElement::RuleCall(rc);
         }
@@ -1920,7 +1902,7 @@ fn lower_scan_element(
     return match *elem {
         TokenRef(_) | Literal(_) => ScanElement::Token(ScanTokenElement { kind: ctx.analysis.terminal_kind(elem) }),
         RuleRef(r) => ScanElement::RuleCall(ScanRuleCallElement {
-            target_snake: r.snake_name,
+            target_name: r.name,
             follow_arg: follow_arg,
             min_prec_arg: null,
             atn_call_site: r.atn_call_site,
@@ -2876,7 +2858,6 @@ fn lower_header(rule: &ParserRule, ctx: &mut LowerContext) -> RuleHeader {
     }
     return RuleHeader {
         name: rule.name,
-        snake_name: rule.snake_name,
         field_name: rule.field_name,
         type_name: rule.type_name,
         visibility: rule.visibility,
@@ -2891,7 +2872,7 @@ fn lower_header(rule: &ParserRule, ctx: &mut LowerContext) -> RuleHeader {
         },
         first,
         nullable: ctx.analysis.rule_is_nullable(&rule.name, &mut []),
-        scan_consumes: ctx.analysis.scan_callee_consumes(&rule.snake_name),
+        scan_consumes: ctx.analysis.scan_callee_consumes(&rule.name),
         one_token_kinds: ctx.analysis.one_token_kinds(rule),
         scan_gate_scope: scan_gate_scope(rule, &ctx.settings),
         forwards_to: forwarding_target(rule),
@@ -2910,7 +2891,7 @@ fn forwarding_target(rule: &ParserRule) -> Option<String> {
     let RuleRef(r) = &alt.elements[0] else {
         return null;
     };
-    return Option::Some(r.snake_name);
+    return Option::Some(r.name);
 }
 
 /// The gate scope `rule` opens, or `null` where the scan cannot run it. A field
@@ -3098,7 +3079,6 @@ fn lower_op<S: AsStrSlice>(
         TokenRef(_) | Literal(_) => lower_token_only_leaf(elem, name_counts, &mut ctx.analysis),
         RuleRef(r) => Op::RuleCall(RuleCallOp {
             target_name: r.name,
-            target_snake: r.snake_name,
             follow_arg: follow_arg,
             min_prec_arg: null,
             field: dedup_name(&r.field_name, name_counts),
@@ -3682,7 +3662,6 @@ fn lower_simple_cst_alt_call(elem: &Element, follow_arg: FollowArg, counts: &mut
     if let RuleRef(r) = *elem {
         return Op::RuleCall(RuleCallOp {
             target_name: r.name,
-            target_snake: r.snake_name,
             follow_arg: follow_arg,
             min_prec_arg: null,
             field: dedup_name(&r.field_name, counts),

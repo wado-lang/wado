@@ -3505,9 +3505,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const START: NodeKind = 0;
-    pub const PICK: NodeKind = 1;
-    pub const AS: NodeKind = 2;
+    pub const start: NodeKind = 0;
+    pub const pick: NodeKind = 1;
+    pub const as_: NodeKind = 2;
 }
 
 global RULE_NAMES: List<String> = ["start", "pick", "as"];
@@ -3873,9 +3873,9 @@ fn _parse_start__inner(p: &mut Parser) {
 }
 
 fn _parse_start(p: &mut Parser) {
-    if !p.open_rule(NodeKind::START) { return; }
+    if !p.open_rule(NodeKind::start) { return; }
     _parse_start__inner(p);
-    p.close_rule(NodeKind::START, "start");
+    p.close_rule(NodeKind::start, "start");
 }
 
 fn _parse_pick__inner_alt_0(p: &mut Parser) {
@@ -3911,9 +3911,9 @@ fn _parse_pick__inner(p: &mut Parser) {
 }
 
 fn _parse_pick(p: &mut Parser) {
-    if !p.open_rule(NodeKind::PICK) { return; }
+    if !p.open_rule(NodeKind::pick) { return; }
     _parse_pick__inner(p);
-    p.close_rule(NodeKind::PICK, "pick");
+    p.close_rule(NodeKind::pick, "pick");
 }
 
 fn _parse_as__inner(p: &mut Parser) {
@@ -3931,9 +3931,9 @@ fn _parse_as__inner(p: &mut Parser) {
 }
 
 fn _parse_as(p: &mut Parser) {
-    if !p.open_rule(NodeKind::AS) { return; }
+    if !p.open_rule(NodeKind::as_) { return; }
     _parse_as__inner(p);
-    p.close_rule(NodeKind::AS, "as");
+    p.close_rule(NodeKind::as_, "as");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

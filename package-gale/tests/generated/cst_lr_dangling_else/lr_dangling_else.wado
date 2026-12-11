@@ -3858,8 +3858,8 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const PROG: NodeKind = 0;
-    pub const E: NodeKind = 1;
+    pub const prog: NodeKind = 0;
+    pub const e: NodeKind = 1;
 }
 
 global RULE_NAMES: List<String> = ["prog", "e"];
@@ -4373,9 +4373,9 @@ fn _parse_prog__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_prog(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::PROG) { return; }
+    if !p.open_rule(NodeKind::prog) { return; }
     _parse_prog__inner(p, follow);
-    p.close_rule(NodeKind::PROG, "prog");
+    p.close_rule(NodeKind::prog, "prog");
 }
 
 fn _parse_e__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0, lr_cont: i64 = 0) {
@@ -4414,7 +4414,7 @@ fn _parse_e__inner_atom(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0, lr_c
 fn _parse_e__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0, lr_cont: i64 = 0) {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::E, _start);
+    p.b.start_node(NodeKind::e, _start);
     let lr_outer = lr_cont;
     let lr_cont = lr_loop_frame(min_prec, follow, lr_cont);
     _parse_e__inner_atom(p, follow, min_prec, lr_cont);
@@ -4428,7 +4428,7 @@ fn _parse_e__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0, lr_cont: 
                 let _lr_end = scan_e_lr_1(&p.kinds, p.pos, &mut p.atn, &p.group_ends, &mut p.memo, min_prec, follow, lr_cont);
                 if _lr_end < 0 { break; }
                 if _lr_end > _lr_cut { break; }
-                p.b.start_node_at(_cp, NodeKind::E, _start);
+                p.b.start_node_at(_cp, NodeKind::e, _start);
                 p.take();
                 p.site = 5;
                 p.atn_ret_pending = 36;
@@ -4448,7 +4448,7 @@ fn _parse_e(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0, lr_cont: i64 = 0
     if !p.enter_rule() { return; }
     let _row = p.b.checkpoint();
     _parse_e__inner(p, follow, min_prec, lr_cont);
-    p.close_lr_rule(NodeKind::E, "e", _row);
+    p.close_lr_rule(NodeKind::e, "e", _row);
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

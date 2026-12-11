@@ -3759,10 +3759,10 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const TOP: NodeKind = 0;
-    pub const ITEMS: NodeKind = 1;
-    pub const ITEM: NodeKind = 2;
-    pub const TARGS: NodeKind = 3;
+    pub const top: NodeKind = 0;
+    pub const items: NodeKind = 1;
+    pub const item: NodeKind = 2;
+    pub const targs: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["top", "items", "item", "targs"];
@@ -4129,9 +4129,9 @@ fn _parse_top__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_top(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::TOP) { return; }
+    if !p.open_rule(NodeKind::top) { return; }
     _parse_top__inner(p, follow);
-    p.close_rule(NodeKind::TOP, "top");
+    p.close_rule(NodeKind::top, "top");
 }
 
 fn _parse_items__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4152,9 +4152,9 @@ fn _parse_items__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_items(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ITEMS) { return; }
+    if !p.open_rule(NodeKind::items) { return; }
     _parse_items__inner(p, follow);
-    p.close_rule(NodeKind::ITEMS, "items");
+    p.close_rule(NodeKind::items, "items");
 }
 
 fn _parse_item__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4198,9 +4198,9 @@ fn _parse_item__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_item(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::ITEM) { return; }
+    if !p.open_rule(NodeKind::item) { return; }
     _parse_item__inner(p, follow);
-    p.close_rule(NodeKind::ITEM, "item");
+    p.close_rule(NodeKind::item, "item");
 }
 
 fn _parse_targs__inner(p: &mut Parser, follow: i64 = 0) {
@@ -4221,9 +4221,9 @@ fn _parse_targs__inner(p: &mut Parser, follow: i64 = 0) {
 }
 
 fn _parse_targs(p: &mut Parser, follow: i64 = 0) {
-    if !p.open_rule(NodeKind::TARGS) { return; }
+    if !p.open_rule(NodeKind::targs) { return; }
     _parse_targs__inner(p, follow);
-    p.close_rule(NodeKind::TARGS, "targs");
+    p.close_rule(NodeKind::targs, "targs");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {
