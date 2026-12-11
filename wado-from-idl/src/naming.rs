@@ -3,7 +3,8 @@
 use heck::{ToKebabCase, ToSnakeCase, ToUpperCamelCase};
 pub use wado_compiler::name::wado_identifier as to_wado_identifier;
 
-/// Convert WIT kebab-case to Wado `snake_case` for function/field names
+/// Convert WIT kebab-case to Wado `snake_case`: a member's name, which a
+/// keyword may be. A name a keyword may not be takes [`to_wado_identifier`].
 #[must_use]
 pub fn to_snake_case(name: &str) -> String {
     name.to_snake_case()
@@ -30,6 +31,7 @@ mod tests {
         assert_eq!(to_snake_case("write-via-stream"), "write_via_stream");
         assert_eq!(to_snake_case("get-environment"), "get_environment");
         assert_eq!(to_snake_case("getArguments"), "get_arguments");
+        assert_eq!(to_snake_case("matches"), "matches");
     }
 
     #[test]

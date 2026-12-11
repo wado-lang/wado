@@ -1320,8 +1320,10 @@ pub const CONST_OBJ_GLOBAL_PREFIX: &str = "$const_obj_";
 /// falls back to compact `array.new_data` instead of bloating `-Os` builds.
 pub const INLINE_REF_EAGER_MAX_BYTES: usize = 64;
 
-/// An IDL identifier as the `snake_case` name Wado declares it under: a keyword
-/// the parser does not take as a name (`match`, `resume`) gets a trailing `_`.
+/// An IDL identifier as the `snake_case` name Wado declares a function or
+/// parameter under: a keyword the parser does not take as a name (`match`,
+/// `resume`) gets a trailing `_`. A member's name is the plain `snake_case`,
+/// since a keyword may name a member.
 #[must_use]
 pub fn wado_identifier(idl_name: &str) -> String {
     let snake = idl_name.to_snake_case();

@@ -438,10 +438,9 @@ fn an_optional_argument_takes_its_webidl_default_or_null() {
 }
 
 #[test]
-fn a_keyword_is_escaped_and_a_typedef_resolves() {
+fn a_keyword_names_a_member_and_a_typedef_resolves() {
     let (code, _) = chain().generate();
-    assert!(code.contains("fn self_(&self) -> Window;"), "{code}");
-    // `type` is a keyword the parser takes as a name.
+    assert!(code.contains("fn self(&self) -> Window;"), "{code}");
     assert!(code.contains("fn type(&self) -> String;"), "{code}");
     assert!(
         code.contains("fn set_type(&self, value: String);"),

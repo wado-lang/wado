@@ -33,10 +33,14 @@ shorthand: `S { if: value }`, `let S { if: x } = s`.
 
 `_` stays the wildcard and names nothing.
 
+A binding generated from WIT or WebIDL follows: an operation, a resource
+method, an attribute getter or a dictionary field keeps a keyword name
+(`Element::matches`), while a world function, a core module's export and a
+parameter still take a trailing `_`.
+
 ## Known gaps
 
 - An associated type cannot take a keyword name, so `Self::match` and
   `T: Tr<match = i32>` are errors.
-- A WIT function, parameter or case whose name is a keyword still takes a
-  trailing `_` (`wado_identifier`), including where it becomes a member and
-  could keep its name.
+- A `use` cannot name a member by a keyword, so `Gate::{if as when}` is an
+  error and `Gate::if` is reached only through `Gate`.

@@ -295,7 +295,7 @@ impl<'a> Transformer<'a> {
         let is_async = matches!(func.kind, FunctionKind::AsyncFreestanding);
 
         Ok(WadoFunction {
-            name: to_wado_identifier(name),
+            name: to_snake_case(name),
             doc_comment: func.docs.contents.clone(),
             cm_attr,
             params,
@@ -684,7 +684,7 @@ impl<'a> Transformer<'a> {
                         let raw_method = func_name.split('.').next_back().unwrap_or(func_name);
                         let method_attr =
                             format!("{cm_interface}#{kind_prefix}{resource_wit_name}.{raw_method}");
-                        (method_attr, to_wado_identifier(raw_method))
+                        (method_attr, to_snake_case(raw_method))
                     };
 
                     methods.push(WadoFunction {

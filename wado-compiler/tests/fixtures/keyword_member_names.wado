@@ -40,6 +40,10 @@ impl Counter {
     fn return(n: i32) -> Counter {
         return Counter { n };
     }
+
+    fn self(&self) -> Counter {
+        return *self;
+    }
 }
 
 trait Pick with () {
@@ -86,4 +90,5 @@ test "a keyword names a member" {
     let mut c = Counter::return(1);
     assert c.loop() == 2;
     assert c.match() == 20;
+    assert c.self().n == 2;
 }
