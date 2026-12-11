@@ -6,11 +6,9 @@
 
 use { HashMap } from "core:collections";
 
-/// The kind of a leaf: a token, which no hoist moves.
-pub global TOKEN_KIND: i32 = -1;
-
-struct ReduceNode {
-    kind: i32,
+/// A node of kind `K`, or a leaf, a token, which has none and no hoist moves.
+struct ReduceNode<K> {
+    kind: Option<K>,
     start: i32,
     end: i32,
     children: List<i32> = [],
@@ -18,32 +16,31 @@ struct ReduceNode {
 
 /// A text's syntax tree, as byte spans: a rule node's kind is its rule, and a
 /// leaf is a token. Build it in document order with `open`, `leaf` and `close`.
-pub struct ReduceTree {
-    nodes: List<ReduceNode> = [],
+pub struct ReduceTree<K> {
+    nodes: List<ReduceNode<K>> = [],
     open: List<i32> = [],
 }
 
-impl ReduceTree {
-    pub fn new() -> ReduceTree {
-        return ReduceTree {};
+impl<K: Eq> ReduceTree<K> {
+    pub fn new() -> ReduceTree<K> {
+        return ReduceTree::<K> {};
     }
 
-    pub fn open(&mut self, kind: i32, start: i32, end: i32) {
-        assert kind >= 0, "a rule node's kind is not a token's";
-        let id = self.add(kind, start, end);
+    pub fn open(&mut self, kind: K, start: i32, end: i32) {
+        let id = self.add(Some(kind), start, end);
         self.open.push(id);
     }
 
     pub fn leaf(&mut self, start: i32, end: i32) {
         assert !self.open.is_empty(), "a token lies in a rule node";
-        let _ = self.add(TOKEN_KIND, start, end);
+        let _ = self.add(null, start, end);
     }
 
     pub fn close(&mut self) {
         assert self.open.pop() matches { Some(_) }, "close ends an open node";
     }
 
-    fn add(&mut self, kind: i32, start: i32, end: i32) -> i32 {
+    fn add(&mut self, kind: Option<K>, start: i32, end: i32) -> i32 {
         assert start <= end;
         let id = self.nodes.len();
         if self.open.is_empty() {
@@ -87,9 +84,9 @@ type Cut = [i32, i32];
 /// `text` cut down as far as `interesting` still accepts it. `tree_of` gives
 /// the tree of any text `interesting` accepts. Each distinct candidate is
 /// tested once.
-pub fn reduce(
+pub fn reduce<K: Eq>(
     text: String,
-    tree_of: fn(&String) -> ReduceTree with _,
+    tree_of: fn(&String) -> ReduceTree<K> with _,
     mut interesting: fn mut(&String) -> bool with _,
 ) -> String with _ {
     assert interesting(&text), "the text to reduce must be interesting";
@@ -111,10 +108,10 @@ pub fn reduce(
 /// The text no token covers, each run cut down to one whitespace byte, or cut
 /// whole at either end of the text. A run with no whitespace in it is left be:
 /// cutting it would join two tokens.
-fn gap_cuts(base: &String, tree: &ReduceTree) -> List<Cut> {
+fn gap_cuts<K: Eq>(base: &String, tree: &ReduceTree<K>) -> List<Cut> {
     let mut leaves: List<Cut> = (0..<tree.nodes.len())
         .into_iter()
-        .filter(|n| tree.nodes[n].kind == TOKEN_KIND)
+        .filter(|n| tree.nodes[n].kind matches { null })
         .map(|n| tree.span(n))
         .collect();
     leaves.sort_by(|a, b| a.0.cmp(&b.0));
@@ -143,13 +140,16 @@ fn gap_cuts(base: &String, tree: &ReduceTree) -> List<Cut> {
 }
 
 /// The cuts one pass over `tree` makes in `base`.
-fn pass(
+fn pass<K: Eq>(
     base: &String,
-    tree: &ReduceTree,
+    tree: &ReduceTree<K>,
     mut interesting: fn mut(&String) -> bool with _,
     seen: &mut HashMap<String, bool>,
 ) -> List<Cut> with _ {
-    let mut order: List<i32> = (0..<tree.nodes.len()).into_iter().filter(|n| tree.nodes[n].kind != TOKEN_KIND).collect();
+    let mut order: List<i32> = (0..<tree.nodes.len())
+        .into_iter()
+        .filter(|n| tree.nodes[n].kind matches { Some(_) })
+        .collect();
     order.sort_by(|a, b| tree.size(*b).cmp(&tree.size(*a)));
     let mut cuts: List<Cut> = [];
     for let n of order {

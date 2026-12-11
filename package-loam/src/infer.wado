@@ -35,6 +35,7 @@ use {
     MATMUL_NBITS,
     QMOE,
     absent,
+    attributes_lowered,
     computes_integers,
     data_type,
     dims_of,
@@ -539,6 +540,12 @@ fn unspell_unbound(graph: &Graph, shapes: &mut HashMap<String, Shape>) {
 
 /// Check one node.
 fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
+    // The reader checks a node's attributes against this list alone, so an
+    // operator without one would be lowered unchecked.
+    if attributes_lowered(&node.op) matches { null } {
+        builtin::cold_path();
+        return Result::Err(InferError::UnknownOperator(node.op));
+    }
     let several = node.op == "Split" || node.op == "If" || node.op == GROUP_QUERY_ATTENTION;
     if node.outputs.is_empty() || node.outputs.len() != 1 && !several {
         builtin::cold_path();
@@ -1895,11 +1902,13 @@ pub struct ExpertOptions {
 
 /// A `QMoE`'s options, refusing an attribute that asks for what the
 /// decomposition does not compute: anything but integer weights in blocks
-/// through an interleaved SwiGLU, the one form onnxruntime's CPU kernel runs.
+/// through an interleaved SwiGLU, routed by an unscaled softmax, the one form
+/// onnxruntime's CPU kernel runs.
 pub fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
     for let [attr, fallback, wanted] of [
         ["activation_type", "relu", "swiglu"],
         ["quant_type", "int", "int"],
+        ["routing_type", "softmax", "softmax"],
     ] as List<[String, String, String]> {
         let given = attr_read(node, node.string_attr(attr, fallback))?;
         if given != wanted {
@@ -1914,6 +1923,10 @@ pub fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
         if int_attr(node, attr, 0)? != wanted {
             return Result::Err(refusal(node, `${attr} is not ${wanted}, which alone is supported`));
         }
+    }
+    let scaling = float_attr(node, "routed_scaling_factor", 1.0)?;
+    if scaling != 1.0 {
+        return Result::Err(refusal(node, `routed_scaling_factor ${scaling} is not supported`));
     }
     if int_attr(node, "weights_prepacked", -1)? == 1 {
         return Result::Err(refusal(node, "a weight laid out for one device is not supported"));

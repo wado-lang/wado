@@ -11,7 +11,7 @@ use { AltBinding } from "./gir/gir.wado";
 use { find_attr_refs, AttrRef } from "./attr_scan.wado";
 use { splice_attrs } from "./attr_substitute.wado";
 use {
-    to_pascal_case,
+    capitalized,
     to_snake_case,
     escape_ident,
     PARSER_HANDLE,
@@ -25,7 +25,7 @@ use { is_ident_char } from "./text.wado";
 
 /// Name of a rule's value-channel struct (`e` -> `EVals`).
 internal fn vals_struct_name(rule: &RuleAttrs) -> String {
-    return `${to_pascal_case(&rule.name)}Vals`;
+    return `${capitalized(&rule.name)}Vals`;
 }
 
 /// Translate `body` against `rule`'s environment, resolving `$`-refs over the

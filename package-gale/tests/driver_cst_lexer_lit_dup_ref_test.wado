@@ -5,10 +5,10 @@ use g from "./grammars/lexer_lit_dup_ref.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/cst_lexer_lit_dup_ref" },
     };
-use { TK_EOF } from "./grammars/lexer_lit_dup_ref.g4";
+use { TokenKind } from "./grammars/lexer_lit_dup_ref.g4";
 
 fn dump<S: AsStrSlice>(input: S) -> String {
-    return g::to_lexer_string(&g::tokenize(input), TK_EOF);
+    return g::to_lexer_string(&g::tokenize(input), TokenKind::EOF);
 }
 
 test "the referencing lexer rule matches through it" {

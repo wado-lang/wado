@@ -1,6 +1,8 @@
 #![allow(dead_code)]
 
-internal fn atn_group_ends(tokens: &Array<i32>, closers: &Array<i32>) -> Array<i32> {
+use { TokenKind } from "./lex.wado";
+
+internal fn atn_group_ends(tokens: &Array<TokenKind>, closers: &Array<i32>) -> Array<i32> {
     let kinds = closers.len();
     let mut ends = Array::<i32>::filled(tokens.len(), -1);
     let mut opener_of = Array::<i32>::filled(kinds, -1);
@@ -12,7 +14,7 @@ internal fn atn_group_ends(tokens: &Array<i32>, closers: &Array<i32>) -> Array<i
     let mut open_top = Array::<i32>::filled(kinds, -1);
     let mut open_below = Array::<i32>::filled(tokens.len(), -1);
     for let i of 0..<tokens.len() {
-        let k = tokens[i];
+        let k = tokens[i] as i32;
         if k < 0 || k >= kinds {
             continue;
         }

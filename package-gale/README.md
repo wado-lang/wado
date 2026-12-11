@@ -101,16 +101,24 @@ impl CstStore {
 }
 ```
 
-`kind` answers with a `RK_<RULE>` constant the parser exports, one per rule.
-The suffix is the rule's name in snake case, uppercased, so `valueInfo` is
-`RK_VALUE_INFO`. `NodeKind` prints its rule name through `Display`, so an
-unexpected node reads as its rule in a message.
+`kind` answers with a constant of `NodeKind`, one per rule. Its name is the
+rule's name as written, so `valueInfo` is `NodeKind::valueInfo`; a rule named
+after a Wado keyword takes a `_` (`match` is `NodeKind::match_`). Every name
+Gale generates from a rule keeps the rule's spelling the same way, as ANTLR4's
+do: `parse_valueInfo`, `ValueInfoAlt` and `s.valueInfo_alt(node)`, beside
+`parse_value_info` and `Value_infoAlt` for a rule `value_info`. The constants
+belong to the type, so a package that
+re-exports `NodeKind` exports every rule's kind with it. `NodeKind` prints its
+rule name through `Display`, so an unexpected node reads as its rule in a
+message.
 
 A reader that takes the whole tree in order, rather than a node at a time,
 calls `walk` on the `ParseResult`. It hands over each node's kind and byte
-span as it opens, each close, and each token's stream index, kind and span,
-all as `i32`, so one reader serves the parsers of several grammars, whose types
-are each their own. A token that recovery inserted or skipped is left out.
+span as it opens, each close, and each token's stream index, kind and span. A
+kind comes as the grammar's own `NodeKind` or `TokenKind`. Each grammar's
+types are its own, so a reader serving the parsers of several grammars takes
+the kind type as a type parameter. A token that recovery inserted or skipped is
+left out.
 
 ```wado
 let result = arith::parse(input);
@@ -277,12 +285,12 @@ and span:
 
 ```wado
 use { reduce, ReduceTree } from "wado-lang:gale";
-use { parse } from "./Arith.g4"
+use { parse, NodeKind } from "./Arith.g4"
     with { generator: { module: "wado-lang:gale", options: { prediction: "verify" } } };
 
-fn tree_of(text: &String) -> ReduceTree {
+fn tree_of(text: &String) -> ReduceTree<NodeKind> {
     let p = parse(text).unwrap_err().parse;
-    let mut tree = ReduceTree::new();
+    let mut tree = ReduceTree::<NodeKind>::new();
     p.walk(|k, s, e| tree.open(k, s, e), || tree.close(), |_, _, s, e| tree.leaf(s, e));
     return tree;
 }
@@ -388,17 +396,18 @@ without it. Unset, it costs nothing.
 
 Every generated parser module exports, at minimum:
 
-| Item                                                              | What it is                                                     |
-| ----------------------------------------------------------------- | -------------------------------------------------------------- |
-| `parse(input) -> ParseResult`                                     | parse from the start rule                                      |
-| `parse_<rule>(input) -> ParseResult`                              | parse starting from any rule                                   |
-| `tokenize(input) -> TokenStream`                                  | run only the lexer                                             |
-| `TokenStream` + `kind_at` / `start_at` / `end_at` / `trivia_*_at` | token `i`'s trivia are `trivia_lo_at(i)..<trivia_hi_at(i)`     |
-| `to_string_tree(result: &ParseResult) -> String`                  | ANTLR4-style S-expression of the tree                          |
-| `ParseResult { cst, tokens, diagnostics }`                        | `.ok()` is true on a clean parse                               |
-| `CstStore` + cursor methods                                       | the flat parse tree (see above)                                |
-| `RK_<RULE>: NodeKind`                                             | node-kind constant for each rule (match on `s.kind(node)`)     |
-| `<Rule>Alt` enum + `s.<rule>_alt(node) -> Option<<Rule>Alt>`      | the matched `# Label`, for labeled rules (`None` if unstamped) |
+| Item                                                              | What it is                                                                                                                              |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `parse(input) -> ParseResult`                                     | parse from the start rule                                                                                                               |
+| `parse_<rule>(input) -> ParseResult`                              | parse starting from any rule                                                                                                            |
+| `tokenize(input) -> TokenStream`                                  | run only the lexer                                                                                                                      |
+| `TokenStream` + `kind_at` / `start_at` / `end_at` / `trivia_*_at` | token `i`'s trivia are `trivia_lo_at(i)..<trivia_hi_at(i)`                                                                              |
+| `to_string_tree(result: &ParseResult) -> String`                  | ANTLR4-style S-expression of the tree                                                                                                   |
+| `ParseResult { cst, tokens, diagnostics }`                        | `.ok()` is true on a clean parse                                                                                                        |
+| `CstStore` + cursor methods                                       | the flat parse tree (see above)                                                                                                         |
+| `NodeKind::<rule>`                                                | node-kind constant for each rule (match on `s.kind(node)`)                                                                              |
+| `TokenKind::<NAME>`                                               | token-kind constant for each lexer rule, `EOF` and `ERROR`, a `LIT_<WORD>` for each parser literal, and an `_<N>` for each `-> type(N)` |
+| `<Rule>Alt` enum + `s.<rule>_alt(node) -> Option<<Rule>Alt>`      | the matched `# Label`, for labeled rules (`None` if unstamped)                                                                          |
 
 `Diagnostic` carries `line`, `col`, `message`, a `code`, and a severity
 (`is_error()`); a resilient parse reports recovery edits as `Missing` /
@@ -408,7 +417,7 @@ Every generated parser module exports, at minimum:
 
 A rule with no labels stamps no alternative, so `s.alt(node)` is `-1` and there
 is no `<Rule>Alt` enum. Dispatch on the node's rule instead: `s.kind(node)`
-against the `RK_*` constants. Two shapes cover most of a reader.
+against the `NodeKind` constants. Two shapes cover most of a reader.
 
 ```wado
 // Every child that a given rule built.
@@ -423,7 +432,7 @@ fn children_of_kind(s: &g::CstStore, node: i32, kind: g::NodeKind) -> List<i32> 
 }
 
 // One child a rule is known to have exactly one of.
-let type_node = s.find_child(value_info, g::RK_TYPE);
+let type_node = s.find_child(value_info, g::NodeKind::type);
 ```
 
 For a rule that mixes several sub-rules, walk its children once and switch on

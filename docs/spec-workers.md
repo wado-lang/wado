@@ -98,6 +98,9 @@ is another export.
   answering, without waiting for either: what the worker holds may outlive
   the drop. A request running code may still run to its answer
   first, except under `wado test`, which interrupts it.
+- `Responder::close` ends the worker as a drop does, and returns once it has
+  ended and released what it held. `TypedResponder::close` closes the
+  responder it holds.
 
 <!-- {"source":"wado-compiler/lib/core/worker_test.wado"} -->
 
@@ -144,6 +147,10 @@ its buffers in `Message::buffers`, and like any value a buffer is copied when
 sent. No one can write to one, so a receiver cannot tell a copy from the buffer
 itself, and a host may hand over the same pages instead of a copy.
 
+A receiver reads a buffer's bytes into the GC heap with `read`, or into linear
+memory with `read_linear`, where they land without passing through the GC heap.
+Either traps on a range that passes the buffer's end.
+
 ## What a Worker Reaches
 
 A worker holds the program's grants, and is linked every import the program
@@ -155,11 +162,14 @@ Only a `wado` host offers workers, so the
 warns on a program that imports `core:worker` or `core:message` where another
 host would run it. These hosts offer them:
 
-| Host                                              | Workers                      |
-| ------------------------------------------------- | ---------------------------- |
-| `wado run`, `wado test`, `run-webgpu`, `run-pjrt` | yes                          |
-| `wado exe`                                        | yes                          |
-| `wado serve`                                      | not yet: `spawn` fails there |
+| Host                                              | Workers                                  |
+| ------------------------------------------------- | ---------------------------------------- |
+| `wado run`, `wado test`, `run-webgpu`, `run-pjrt` | yes                                      |
+| `wado exe`                                        | yes                                      |
+| `wado serve`                                      | one per core at once, over every request |
+
+Where a host runs as many workers as it allows, `spawn` fails with
+`ResourceExhausted` until one ends.
 
 ## Under `wado test`
 

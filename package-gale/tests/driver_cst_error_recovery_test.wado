@@ -52,7 +52,7 @@ test "an insertion names the wanted kind, the token found, and the edit" {
     let d = &r.diagnostics[0];
     assert d.code matches { _::MissingToken };
     assert d.recovery matches { _::Inserted };
-    assert d.expected == [errrec::TK_ID];
+    assert d.expected == [errrec::TokenKind::ID];
     assert d.found == r.tokens.kind_at(3);
 }
 
@@ -60,7 +60,7 @@ test "a deletion and a skipped run name their edits" {
     let del = errrec::parse_single("let x y = z ;");
     assert del.diagnostics[0].code matches { _::ExtraToken };
     assert del.diagnostics[0].recovery matches { _::Deleted };
-    assert del.diagnostics[0].found == errrec::TK_ID;
+    assert del.diagnostics[0].found == errrec::TokenKind::ID;
     let skip = errrec::parse_single("let x = } } ;");
     assert skip.diagnostics[0].recovery matches { _::SkippedTo };
 }

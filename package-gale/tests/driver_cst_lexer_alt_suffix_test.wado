@@ -6,10 +6,10 @@ use g from "./grammars/lexer_alt_suffix_longest.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/cst_lexer_alt_suffix" },
     };
-use { TK_EOF } from "./grammars/lexer_alt_suffix_longest.g4";
+use { TokenKind } from "./grammars/lexer_alt_suffix_longest.g4";
 
 fn dump<S: AsStrSlice>(input: S) -> String {
-    return g::to_lexer_string(&g::tokenize(input), TK_EOF);
+    return g::to_lexer_string(&g::tokenize(input), TokenKind::EOF);
 }
 
 fn assert_tokens<S: AsStrSlice, S1: AsStrSlice>(input: S, expected: S1) {

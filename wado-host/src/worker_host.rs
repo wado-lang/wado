@@ -7,16 +7,22 @@
 
 use std::any::Any;
 use std::convert::Infallible;
-use std::pin::pin;
+use std::ops::Range;
+use std::pin::{Pin, pin};
 use std::sync::{Arc, OnceLock};
+use std::task::{Context, Poll};
 
 use anyhow::Result;
 use futures::future::select;
-use tokio::sync::{mpsc, oneshot, watch};
-use wasmtime::component::{Access, Accessor, Component, HasData, Linker, Resource, ResourceTable};
-use wasmtime::{Store, Trap, UpdateDeadline};
+use tokio::sync::{Semaphore, mpsc, oneshot, watch};
+use wasmtime::component::{
+    Access, Accessor, Component, Destination, HasData, Linker, Resource, ResourceTable,
+    StreamProducer, StreamReader, StreamResult,
+};
+use wasmtime::{AsContextMut, Store, StoreContextMut, Trap, UpdateDeadline};
 
 use crate::guest::{Guest, GuestState, new_store};
+use crate::streams::read_capacity;
 use crate::sync::spawn_detached;
 
 wasmtime::component::bindgen!({
@@ -29,6 +35,7 @@ wasmtime::component::bindgen!({
     require_store_data_send: true,
     imports: {
         "core:worker/worker.spawn": store | trappable,
+        "core:message/types.[method]shared-bytes.read-via-stream": store | trappable,
         default: trappable,
     },
     exports: { default: async | store },
@@ -74,11 +81,13 @@ pub struct SharedBytes(Arc<[u8]>);
 /// Where a guest sends the requests a worker answers. Dropping it ends the
 /// worker: at once while the worker waits on the host, and once the request it
 /// is running wasm for is answered, or where the engine ticks an epoch
-/// (`wado test`'s does), at the next tick.
+/// (`wado test`'s and `wado serve`'s do), at the next tick.
 pub struct Responder {
     jobs: mpsc::UnboundedSender<Job>,
     /// Never sent on: dropping it is the signal.
     _ended: watch::Sender<()>,
+    /// Resolves once the worker's thread has finished, its store dropped.
+    finished: oneshot::Receiver<Infallible>,
 }
 
 /// A message between stores: its bytes, and the buffers it carries.
@@ -133,6 +142,9 @@ struct Template<T: 'static> {
 #[derive(Clone, Default)]
 pub struct WorkersCtx {
     template: Option<Arc<dyn Any + Send + Sync>>,
+    /// How many workers may run at once, over every store sharing it, where
+    /// the host bounds them: a permit each, held while its thread runs.
+    limit: Option<Arc<Semaphore>>,
     /// Held by every store of a tree [`WorkersCtx::joined`] started, so the
     /// tree has ended once none holds it. Never sent on.
     _tree: Option<mpsc::Sender<Infallible>>,
@@ -197,8 +209,19 @@ impl WorkersCtx {
                 respond,
                 max_memory,
             })),
+            limit: None,
             _tree: None,
         })
+    }
+
+    /// These workers, at most `workers` of them running at once over every
+    /// store this is offered to. `spawn` answers `resource-exhausted` past it.
+    #[must_use]
+    pub fn limited(self, workers: usize) -> Self {
+        Self {
+            limit: Some(Arc::new(Semaphore::new(workers))),
+            ..self
+        }
     }
 }
 
@@ -232,23 +255,82 @@ impl types::HostSharedBytes for WorkerView<'_> {
         len: u64,
     ) -> wasmtime::Result<Vec<u8>> {
         let bytes = &self.table.get(&buffer)?.0;
-        let range = usize::try_from(offset)
-            .ok()
-            .zip(usize::try_from(len).ok())
-            .and_then(|(start, len)| Some(start..start.checked_add(len)?))
-            .filter(|range| range.end <= bytes.len());
-        let Some(range) = range else {
-            wasmtime::bail!(
-                "read of {len} bytes at {offset} passes the end of a {}-byte buffer",
-                bytes.len()
-            );
-        };
-        Ok(bytes[range].to_vec())
+        Ok(bytes[within(bytes, offset, len)?].to_vec())
     }
 
     fn drop(&mut self, buffer: Resource<SharedBytes>) -> wasmtime::Result<()> {
         self.table.delete(buffer)?;
         Ok(())
+    }
+}
+
+/// The `len` bytes of `bytes` from `offset`, which a read traps past the end of.
+fn within(bytes: &[u8], offset: u64, len: u64) -> wasmtime::Result<Range<usize>> {
+    let range = usize::try_from(offset)
+        .ok()
+        .zip(usize::try_from(len).ok())
+        .and_then(|(start, len)| Some(start..start.checked_add(len)?))
+        .filter(|range| range.end <= bytes.len());
+    let Some(range) = range else {
+        wasmtime::bail!(
+            "read of {len} bytes at {offset} passes the end of a {}-byte buffer",
+            bytes.len()
+        );
+    };
+    Ok(range)
+}
+
+impl<U: WorkerState> types::HostSharedBytesWithStore<U> for WorkerHost {
+    fn read_via_stream(
+        mut store: Access<'_, U, Self>,
+        buffer: Resource<SharedBytes>,
+        offset: u64,
+        len: u64,
+    ) -> wasmtime::Result<StreamReader<u8>> {
+        let bytes = Arc::clone(&store.get().table.get(&buffer)?.0);
+        let range = within(&bytes, offset, len)?;
+        StreamReader::new(&mut store, BytesStream { bytes, range })
+    }
+}
+
+/// A range of a buffer as a `stream<u8>`, written into each read's own buffer.
+struct BytesStream {
+    bytes: Arc<[u8]>,
+    /// What is left to write.
+    range: Range<usize>,
+}
+
+impl<D> StreamProducer<D> for BytesStream {
+    type Item = u8;
+    type Buffer = Option<u8>;
+
+    fn poll_produce<'a>(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+        mut store: StoreContextMut<'a, D>,
+        dst: Destination<'a, u8, Option<u8>>,
+        _: bool,
+    ) -> Poll<wasmtime::Result<StreamResult>> {
+        let this = self.get_mut();
+        if this.range.is_empty() {
+            return Poll::Ready(Ok(StreamResult::Dropped));
+        }
+        let capacity = read_capacity(&dst, store.as_context_mut())?.min(this.range.len());
+        if capacity == 0 {
+            return Poll::Ready(Ok(StreamResult::Completed));
+        }
+        let mut direct = dst.as_direct(store, capacity);
+        let into = direct.remaining()?;
+        let written = into.len().min(this.range.len());
+        let start = this.range.start;
+        into[..written].copy_from_slice(&this.bytes[start..start + written]);
+        direct.mark_written(written);
+        this.range.start += written;
+        Poll::Ready(Ok(if this.range.is_empty() {
+            StreamResult::Dropped
+        } else {
+            StreamResult::Completed
+        }))
     }
 }
 
@@ -284,20 +366,36 @@ impl<U: WorkerState> types::HostResponderWithStore<U> for WorkerHost {
             })
         })
     }
+
+    async fn close(store: &Accessor<U, Self>, this: Resource<Responder>) -> wasmtime::Result<()> {
+        let Responder { finished, .. } =
+            store.with(|mut access| access.get().table.delete(this))?;
+        // The rest of the responder dropped, so the worker is ending.
+        if let Ok(never) = finished.await {
+            match never {}
+        }
+        Ok(())
+    }
 }
 
 impl worker::Host for WorkerView<'_> {
     fn available_parallelism(&mut self) -> wasmtime::Result<u32> {
-        // Asked once: the guest is promised one answer, and the OS's changes
-        // with the process's affinity.
-        static PARALLELISM: OnceLock<u32> = OnceLock::new();
-        Ok(*PARALLELISM.get_or_init(|| {
-            // The OS may not say, and one core is the parallelism every host has.
-            std::thread::available_parallelism().map_or(1, |n| {
-                u32::try_from(n.get()).expect("a machine's core count fits in a u32")
-            })
-        }))
+        Ok(available_parallelism())
     }
+}
+
+/// How many workers run in parallel: what a guest's `available-parallelism`
+/// answers, and what a host bounding its workers sizes the bound by.
+pub fn available_parallelism() -> u32 {
+    // Asked once: the guest is promised one answer, and the OS's changes with
+    // the process's affinity.
+    static PARALLELISM: OnceLock<u32> = OnceLock::new();
+    *PARALLELISM.get_or_init(|| {
+        // The OS may not say, and one core is the parallelism every host has.
+        std::thread::available_parallelism().map_or(1, |n| {
+            u32::try_from(n.get()).expect("a machine's core count fits in a u32")
+        })
+    })
 }
 
 impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
@@ -316,20 +414,39 @@ impl<U: WorkerState> worker::HostWithStore<U> for WorkerHost {
         let Some(respond) = template.respond.clone() else {
             return Ok(Err(SpawnError::NoRespond));
         };
+        let Ok(permit) = store
+            .get()
+            .ctx
+            .limit
+            .clone()
+            .map(Semaphore::try_acquire_owned)
+            .transpose()
+        else {
+            return Ok(Err(SpawnError::ResourceExhausted));
+        };
         let state = store.data_mut().for_worker();
         let (jobs, received) = mpsc::unbounded_channel();
         let (ended, ending) = watch::channel(());
+        let (finishing, finished) = oneshot::channel();
         let worker = Worker {
             respond,
             entry,
             max_memory: template.max_memory,
         };
-        if spawn_detached("wado-worker", move || worker.serve(state, received, ending)).is_err() {
+        let serve = move || {
+            worker.serve(state, received, ending);
+            // The slot frees before `close` hears the worker finished, so a
+            // spawn after `close` finds it free.
+            drop(permit);
+            drop(finishing);
+        };
+        if spawn_detached("wado-worker", serve).is_err() {
             return Ok(Err(SpawnError::ResourceExhausted));
         }
         Ok(Ok(store.get().table.push(Responder {
             jobs,
             _ended: ended,
+            finished,
         })?))
     }
 }

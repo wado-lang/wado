@@ -1,6 +1,6 @@
 ---
 name: decision-models
-description: "What a decision model (TypeSafe's Jev and its peers, a.k.a. System One models) is, how it works, and how to use one well: reading its probabilities, designing state and questions, and what differs between providers. Read before writing or changing code that calls a decision model, such as example/llm_decision.wado."
+description: "What a decision model (TypeSafe's Jev and its peers, a.k.a. System One models) is, how it works, and how to use one well: reading its probabilities, designing state and questions, and what differs between providers. Read before writing or changing code that calls a decision model."
 ---
 
 # Decision Models

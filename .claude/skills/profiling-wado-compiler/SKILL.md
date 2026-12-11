@@ -247,10 +247,8 @@ compile itself. `--stacks N` prints the largest stacks whole.
 - **A generic hot spot may be dozens of call sites wearing one name.**
   Identical monomorphizations are folded to a single address, and the
   symbolicator reports whichever name sorts first. One pass then appears
-  to own cost that belongs to the whole compiler. A dev build folds 125
-  `Body::for_each_child::<closure>` instantiations onto one address, and
-  it reads as `optimize::drve` at ~10 % self CPU while the `nir/drve`
-  span measures 0.8 %. A span that contradicts the profile is the tell.
+  to own cost that belongs to the whole compiler. A span that contradicts
+  the profile is the tell.
   Before crediting a pass, run `nm target/debug/wado | grep <symbol>`
   and count how many names share the address.
 - **`addr2line` outermost-frame only.** `-i` (inlined frames) is
@@ -266,7 +264,7 @@ compile itself. `--stacks N` prints the largest stacks whole.
 - **Validate with the profile, not req/s or wall time.** The CPU
   breakdown is reproducible run to run; throughput on a busy dev
   machine swings by tens of percent. Use the profile to confirm a
-  change landed (e.g. a hot function shrank); measure absolute
+  change landed; measure absolute
   throughput on a quiet/target host.
 - **Choose a target from a fresh profile**, never from a WEP's percentages,
   which predate what has landed since, and profile again after fixing the top

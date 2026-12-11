@@ -110,6 +110,7 @@ use crate::tir::{
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
+use crate::tir_place::{Step, base_through, local_index, spelled_base_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -5335,13 +5336,10 @@ impl<'a> Reify<'a> {
     /// answers by what the hole *is* — resolution already settled that — and
     /// not by a name looked up a second time.
     fn is_place_hole(value: &TirExpr) -> bool {
-        match &value.kind {
-            TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. } => true,
-            TirExprKind::FieldAccess { expr, .. } | TirExprKind::Index { expr, .. } => {
-                Self::is_place_hole(expr)
-            }
-            _ => false,
-        }
+        matches!(
+            base_through(value, |step| matches!(step, Step::Field | Step::Index)).kind,
+            TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
+        )
     }
 
     /// Reify a `a..<b` / `a..=b` range expression. The elaborator
@@ -7645,7 +7643,7 @@ impl<'a> Reify<'a> {
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        let base = place_base_mut(&mut place);
+        let base = spelled_base_mut(&mut place);
         let names_storage = matches!(
             base.kind,
             TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
@@ -11331,41 +11329,10 @@ fn unit_placeholder(span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
 }
 
-/// The expression `place` reads its storage out of: its variable, or the
-/// value a call produced.
-fn place_base_mut(place: &mut TirExpr) -> &mut TirExpr {
-    // Matched twice: a borrow returned from one arm holds `place` in every arm.
-    let descends = matches!(
-        place.kind,
-        TirExprKind::FieldAccess { .. }
-            | TirExprKind::Index { .. }
-            | TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                ..
-            }
-    );
-    if !descends {
-        return place;
-    }
-    match &mut place.kind {
-        TirExprKind::FieldAccess { expr, .. }
-        | TirExprKind::Index { expr, .. }
-        | TirExprKind::Unary { expr, .. } => place_base_mut(expr),
-        _ => unreachable!(),
-    }
-}
-
 /// The local an argument names, through the references a receiver takes and
 /// the ones it auto-derefs.
 fn scoped_temp(arg: &TirExpr) -> Option<u32> {
-    match &arg.kind {
-        TirExprKind::Local { index, .. } => Some(*index),
-        TirExprKind::Unary {
-            op: TirUnaryOp::Ref | TirUnaryOp::MutRef | TirUnaryOp::Deref,
-            expr,
-        } => scoped_temp(expr),
-        _ => None,
-    }
+    local_index(base_through(arg, Step::is_reference))
 }
 
 /// The call `expr` ends in, under the blocks that bind its defaults ahead.

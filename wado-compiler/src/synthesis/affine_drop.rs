@@ -35,6 +35,7 @@ use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId,
 };
+use crate::tir_place::{Step, field_root, step_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
 use crate::type_table::{TypeMemo, TypeTable};
@@ -2145,18 +2146,15 @@ fn elab_closure(
 /// Whether `expr` names a place a move can empty: a local owning an affine
 /// value, or a field of one. A field read through a reference owns nothing.
 fn is_place(expr: &TirExpr, cx: &Cx) -> bool {
-    match &expr.kind {
-        TirExprKind::Local { .. } => cx.carries_affine(expr.type_id),
-        TirExprKind::FieldAccess { expr, .. } => is_place(expr, cx),
-        _ => false,
-    }
+    let root = field_root(expr);
+    matches!(root.kind, TirExprKind::Local { .. }) && cx.carries_affine(root.type_id)
 }
 
 /// The reference `expr`, a field of an object that reference points to,
 /// reaches it through: a slot that object owns, though no move can empty it.
 /// `None` where `expr` is no such field.
 fn reference_under_field<'a>(expr: &'a mut TirExpr, cx: &Cx) -> Option<&'a mut TirExpr> {
-    let TirExprKind::FieldAccess { expr: object, .. } = &mut expr.kind else {
+    let (Step::Field, object) = step_mut(expr)? else {
         return None;
     };
     reference_under_place(object, cx)
@@ -2167,12 +2165,9 @@ fn reference_under_place<'a>(object: &'a mut TirExpr, cx: &Cx) -> Option<&'a mut
     if cx.affine_types.tt.borrow().is_reference(object.type_id) {
         return Some(object);
     }
-    match &mut object.kind {
-        TirExprKind::FieldAccess { expr: inner, .. } => reference_under_place(inner, cx),
-        TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: reference,
-        } => Some(reference),
+    match step_mut(object)? {
+        (Step::Field, inner) => reference_under_place(inner, cx),
+        (Step::Deref, reference) => Some(reference),
         _ => None,
     }
 }

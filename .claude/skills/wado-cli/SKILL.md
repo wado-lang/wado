@@ -287,8 +287,7 @@ wado dump -O2 --inline-decisions next file.wado  # what the inliner decided, and
 global they read, into Lean definitions over `lean/Wado/Prelude.lean`. It
 compiles for the test world unless `--world` says otherwise, and translates
 the `freelist` allocator unless `--allocator` says otherwise. It refuses, naming
-the function, what it cannot keep sound, such as a `&mut` place a call also
-reaches through another argument.
+the function, what it cannot keep sound.
 
 `--tests` translates the file's test blocks too, all but the `#[TODO]` ones.
 After each, a `#guard` checks that the block runs to its end, or traps if it is
@@ -320,8 +319,8 @@ wado query inlay-hints file.wado                                  # hints, splic
 
 `inlay-hints` takes a file, not a symbol, and prints every line that carries a
 hint with the labels spliced in at the anchors an editor would render them at
-(`let x‹: i32› = add(‹a: ›1, ‹b: ›2);`). That is how to check anchor placement —
-against `example/`, say — without reading positions off a list. `--json` prints
+(`let x‹: i32› = add(‹a: ›1, ‹b: ›2);`). That is how to check anchor placement
+without reading positions off a list. `--json` prints
 the raw hints instead, positioned in the LSP's default UTF-16 encoding.
 
 `scip` takes a directory (default `.`) and writes a

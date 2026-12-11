@@ -12,7 +12,7 @@ use {
     find_lexer_rule,
     grammar_case_insensitive,
 } from "./ir.wado";
-use { RepeatKind, CharClass, CharRange, AltAction, ActionKind, NO_MODE } from "./ir_vocab.wado";
+use { RepeatKind, CharClass, CharRange, AltAction, ActionKind, NO_MODE, has_modes } from "./ir_vocab.wado";
 use { LitToken } from "./token_kinds.wado";
 use {
     LexerAltsEmit,
@@ -75,6 +75,7 @@ use { calls_method } from "./g4/scan.wado";
 use { action_language_is_emittable } from "./action_stage.wado";
 use { clip_to_scalars, complement_code_points, scalar_count, SCALAR_COUNT } from "./g4/unicode.wado";
 use { is_ident_char } from "./text.wado";
+use { token_kind_path, type_target_path } from "./ident.wado";
 use { ModeAttrUse, body_mode_attr_use, LEXER_MODE_READER } from "./action_translate.wado";
 use { HashMap, HashSet } from "core:collections";
 
@@ -225,7 +226,7 @@ fn lexer_rule_route(
     lit_tokens: &List<LitToken>,
     grammar_ci: bool,
 ) -> LexerRuleRoute {
-    if rule.is_virtual {
+    if rule.is_virtual() {
         return LexerRuleRoute::Virtual;
     }
     if rule.is_fragment {
@@ -609,7 +610,7 @@ fn spliceable_token_body<S: AsStrSlice>(name: S, scope: &SpliceScope) -> Option<
         || r.push_mode != NO_MODE
         || r.pop_mode;
     if r.is_fragment
-        || r.is_virtual
+        || r.is_virtual()
         || commanded
         || r.case_insensitive != scope.ci
         || lexer_rule_reaches_self(r, rules) {
@@ -862,7 +863,7 @@ internal fn lexer_grammar_executes_actions(grammar: &Grammar) -> bool {
 /// into neither dispatch shortcut (`lexer_rule_carries_body`), so it keeps the
 /// `try_` fn that sets `best_act`.
 internal fn lexer_rule_executes_actions(grammar_executes: bool, rule: &LexerRule) -> bool {
-    return grammar_executes && !rule.is_fragment && !rule.is_virtual;
+    return grammar_executes && !rule.is_fragment && !rule.is_virtual();
 }
 
 /// The action ids codegen runs for `rule`: every alternative's top-level
@@ -2344,7 +2345,7 @@ fn collect_keyword_rules(lexer_rules: &List<LexerRule>) -> List<KeywordInfo> {
         // A keyword is matched by reclassifying a carrier's match, so the rule
         // gets no `try_` matcher of its own — which a rule referencing it
         // would still call.
-        if rule.is_fragment || rule.is_virtual || lexer_rule_is_called(rule, lexer_rules) {
+        if rule.is_fragment || rule.is_virtual() || lexer_rule_is_called(rule, lexer_rules) {
             continue;
         }
         let info = try_extract_keyword_info(rule, lexer_rules);
@@ -2360,7 +2361,7 @@ fn collect_keyword_rules(lexer_rules: &List<LexerRule>) -> List<KeywordInfo> {
     let mut carrier_is_wildcard: List<bool> = [];
     for let mut i = 0; i < lexer_rules.len(); i += 1 {
         let rule = &lexer_rules[i];
-        if rule.is_fragment || rule.is_virtual {
+        if rule.is_fragment || rule.is_virtual() {
             continue;
         }
         if is_keyword_rule_name(&rule.name, &candidates) {
@@ -2712,10 +2713,6 @@ fn literal_duplicate_const(
     return null;
 }
 
-fn has_modes(mode_names: &List<String>) -> bool {
-    return mode_names.len() > 1;
-}
-
 fn has_set_mode(rules: &List<LexerRule>) -> bool {
     return rules.iter_ref().any(|r| r.set_mode >= 0);
 }
@@ -2808,7 +2805,7 @@ fn rule_commands(rule: &LexerRule) -> LexerCommands {
 /// same text in the same folding, which the shared matcher stands in for.
 fn literal_commands(lit: &LitToken, lexer_rules: &List<LexerRule>, grammar_ci: bool) -> LexerCommands {
     for let rule of lexer_rules {
-        if rule.is_fragment || rule.is_virtual || rule.mode != 0 {
+        if rule.is_fragment || rule.is_virtual() || rule.mode != 0 {
             continue;
         }
         if rule.case_insensitive != grammar_ci {
@@ -2822,12 +2819,12 @@ fn literal_commands(lit: &LitToken, lexer_rules: &List<LexerRule>, grammar_ci: b
 }
 
 /// The kind a match of `rule` is emitted as. `type(X)` renames it; the rule
-/// still has its own `TK_<name>` constant.
+/// still has its own constant.
 fn lexer_rule_token_kind(rule: &LexerRule) -> String {
-    if let Some(override_name) = rule.type_override {
-        return `TK_${override_name}`;
+    if let Some(target) = rule.type_override {
+        return type_target_path(&target);
     }
-    return `TK_${rule.name}`;
+    return token_kind_path(&rule.name);
 }
 
 fn build_rule_try_call(rule: &LexerRule, all_rules: &List<LexerRule>, act_index: i32) -> TryCall {
@@ -3347,7 +3344,7 @@ fn lexer_tokenize_plan(
         use_modes,
         commits,
         keyword_carriers,
-        skip_kinds: lexer_rules.iter_ref().filter(|rule| rule.skip).map(|rule| `TK_${rule.name}`).collect(),
+        skip_kinds: lexer_rules.iter_ref().filter(|rule| rule.skip).map(|rule| token_kind_path(&rule.name)).collect(),
         replayed: *act_rule_names,
     };
 }

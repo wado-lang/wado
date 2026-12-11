@@ -15,6 +15,7 @@ use {
     atn_set_contains,
     atn_tr_consumes,
 } from "./atn.wado";
+use { TokenKind } from "./lex.wado";
 
 global ATN_ACCEPT_EOF: i32 = -2;
 
@@ -109,9 +110,9 @@ impl AtnPredictor {
         known: i32,
         sim: &AtnSim,
         decision: i32,
-        tokens: &Array<i32>,
+        tokens: &Array<TokenKind>,
         pos: i32,
-        eof: i32,
+        eof: TokenKind,
         min_prec: i32,
         met: &List<i32>,
         own: &List<i32>,
@@ -133,9 +134,9 @@ impl AtnPredictor {
         &mut self,
         sim: &AtnSim,
         decision: i32,
-        tokens: &Array<i32>,
+        tokens: &Array<TokenKind>,
         pos: i32,
-        eof: i32,
+        eof: TokenKind,
         min_prec: i32,
         met: &List<i32>,
         own: &List<i32>,
@@ -1373,7 +1374,7 @@ fn atn_pop_into_callers(sim: &AtnSim, arena: &mut CtxArena, cur: &AtnConfig, scr
     }
 }
 
-fn atn_move(sim: &AtnSim, configs: &List<AtnConfig>, token: i32, eof: i32) -> List<AtnConfig> {
+fn atn_move(sim: &AtnSim, configs: &List<AtnConfig>, token: TokenKind, eof: TokenKind) -> List<AtnConfig> {
     let mut out: List<AtnConfig> = [];
     let mut ended: List<AtnConfig> = [];
     for let c of configs {
@@ -1393,13 +1394,13 @@ fn atn_move(sim: &AtnSim, configs: &List<AtnConfig>, token: i32, eof: i32) -> Li
             let k = sim.tr_kind[start + j];
             let label = sim.tr_label[start + j];
             let matched = if k == ATN_TR_ATOM {
-                label == token;
+                token == label as TokenKind;
             } else if k == ATN_TR_SET {
-                atn_set_contains(sim, label, token);
+                atn_set_contains(sim, label, token as i32);
             } else if k == ATN_TR_WILDCARD {
                 token != eof;
             } else if k == ATN_TR_NOT_ATOM {
-                token != label && token != eof;
+                token != label as TokenKind && token != eof;
             } else {
                 false;
             };
@@ -1500,9 +1501,9 @@ internal fn atn_predict_once(
     sim: &AtnSim,
     decision: i32,
     atn: &mut AtnPredictor,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32 = 0,
 ) -> i32 {
     let depth = atn.stack.len();
@@ -1531,9 +1532,9 @@ internal fn atn_predict_with_stack(
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     start_pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32 = 0,
     met: &List<i32> = &ATN_NO_PREDS.met,
     own: &List<i32> = &ATN_NO_PREDS.own,
@@ -1563,9 +1564,9 @@ fn atn_predict_above<effect E>(
     decision: i32,
     rule_stack: &List<i32>,
     floor: i32,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     start_pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32,
     preds: &mut AtnPreds,
     asked: &mut List<i32>,
@@ -1608,9 +1609,9 @@ fn atn_predict_walk<effect E>(
     sim: &AtnSim,
     decision: i32,
     rule_stack: &List<i32>,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     start_pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32,
     met: &List<i32>,
     own: &List<i32>,
@@ -1639,9 +1640,9 @@ fn atn_walk(
     decision: i32,
     rule_stack: &List<i32>,
     floor: i32,
-    tokens: &Array<i32>,
+    tokens: &Array<TokenKind>,
     start_pos: i32,
-    eof: i32,
+    eof: TokenKind,
     min_prec: i32,
     preds: &AtnPreds,
     held: &mut List<i32>,
@@ -1723,7 +1724,7 @@ struct AtnSummaries {
     class_guard: List<i32>,
     class_base: List<i32>,
     jumps: AtnKeyMap,
-    tokens: Option<&Array<i32>>,
+    tokens: Option<&Array<TokenKind>>,
     index: AtnKeyMap,
     reached: List<i32>,
     state: List<i32>,
@@ -1745,7 +1746,7 @@ impl AtnSummaries {
         };
     }
 
-    fn enter_tokens(&mut self, tokens: &Array<i32>) {
+    fn enter_tokens(&mut self, tokens: &Array<TokenKind>) {
         if let Some(known) = self.tokens && ref_eq(known, tokens) {
             return;
         }
@@ -1916,10 +1917,10 @@ impl AtnDfa {
         return [next, next_env];
     }
 
-    fn edge_of(&mut self, sim: &AtnSim, s: i32, token: i32, eof: i32) -> i32
-        contract token >= 0 && (token as i64) < ATN_DFA_TOKEN_SLOT
+    fn edge_of(&mut self, sim: &AtnSim, s: i32, token: TokenKind, eof: TokenKind) -> i32
+        contract token >= 0 && (token as i32 as i64) < ATN_DFA_TOKEN_SLOT
     {
-        let edge = s as i64 * ATN_DFA_TOKEN_SLOT + token as i64;
+        let edge = s as i64 * ATN_DFA_TOKEN_SLOT + token as i32 as i64;
         if let Some(known) = self.edges.get(edge) {
             return known;
         }
@@ -1961,7 +1962,14 @@ impl AtnDfa {
         return self.add_state(sim, configs, seed);
     }
 
-    fn summarized(&mut self, sim: &AtnSim, taken: i32, tokens: &Array<i32>, after: i32, eof: i32) -> [i32, i32] {
+    fn summarized(
+        &mut self,
+        sim: &AtnSim,
+        taken: i32,
+        tokens: &Array<TokenKind>,
+        after: i32,
+        eof: TokenKind,
+    ) -> [i32, i32] {
         let sub = self.summaries.edge_sub[taken];
         if sub < 0 {
             return [after, taken];
@@ -1973,7 +1981,7 @@ impl AtnDfa {
         return [reached, self.jump_of(taken, state)];
     }
 
-    fn summarize(&mut self, sim: &AtnSim, sub: i32, tokens: &Array<i32>, from: i32, eof: i32) -> [i32, i32] {
+    fn summarize(&mut self, sim: &AtnSim, sub: i32, tokens: &Array<TokenKind>, from: i32, eof: TokenKind) -> [i32, i32] {
         let key = atn_node_pair_key(sub, from);
         if let Some(row) = self.summaries.index.get(key) {
             return [self.summaries.reached[row], self.summaries.state[row]];

@@ -65,7 +65,7 @@ statements, not the proofs.
 
 ## Elaboration
 
-- A proof that meets `Array.ofFn` at a literal size such as 256 unfolds it
+- A proof that meets `Array.ofFn` at a literal size unfolds it
   element by element and exceeds the maximum recursion depth. Build a table a
   proof reads with the size as a variable, as `tabulate` in `Checksum.lean`
   does.
@@ -91,7 +91,6 @@ statements, not the proofs.
   the list from `bit_run` in `Canonical.lean`.
 - `rw` fails with "motive is not type correct" when an index's bound proof
   depends on the value it rewrites. Take the value as a variable with an
-  equation, such as `(L) (hL : lengths[s]! = L)`, before obtaining the fact
-  that depends on it.
+  equation before obtaining the fact that depends on it.
 - Lean 4.36 deprecates `if_neg` and `if_false`. Write
   `simp only [h, ↓reduceIte]`.

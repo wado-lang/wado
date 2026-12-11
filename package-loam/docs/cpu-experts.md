@@ -1,7 +1,7 @@
 # Experts on the CPU
 
-A design sketch for roadmap item 1 of [TODO.md](../TODO.md): gpt-oss-20b with
-llama.cpp's latency on the RTX 4060 Ti. The GPU holds as many experts as
+A design sketch for gpt-oss-20b with llama.cpp's latency on the RTX 4060 Ti,
+which Loam [reached](../benchmark/README.md#gpt-oss-20b). The GPU holds as many experts as
 its budget allows. Today an expert it lacks is written into a pool slot before
 the layer runs. Under this design, the CPU computes that expert where the bytes
 already are, and only the expert's input and output cross PCIe.
@@ -213,16 +213,17 @@ bit, whatever the worker count.
 
 A request carries its rows, and an answer its values, as f32 in a
 `SharedBytes`: encoded as CBOR, a round of 6 workers took ten times as long. A
-worker reads its share of a weight 1 MiB at a time: a whole share read at once
-left a garbage copy of it on each worker's heap.
+buffer is read straight into linear memory, never through the GC heap. A worker
+reads its share of a weight 1 MiB at a time, so the read adds 1 MiB to what it
+holds rather than a second share.
 
 | One expert of gpt-oss-20b, on the machine above | Time, the host alone's as 1 |
 | ----------------------------------------------- | --------------------------- |
 | On the host alone                               | 1.00                        |
-| 1 worker                                        | 1.16                        |
-| 4 workers                                       | 0.38                        |
-| 8 workers                                       | 0.32                        |
-| 16 workers                                      | 0.40                        |
+| 1 worker                                        | 1.05                        |
+| 4 workers                                       | 0.36                        |
+| 8 workers                                       | 0.30                        |
+| 16 workers                                      | 0.32                        |
 
 ```sh
 (cd package-loam && wado run -O2 --no-spectre-mitigation tools/cpu_expert_workers.wado -- 8)

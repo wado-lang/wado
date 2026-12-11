@@ -46,10 +46,11 @@ test "fuel" {
 export fn run() with (Stdout, MonotonicClock) {
     let n = 1000000;
     let mut b = Benchmark {
-        name: `fts: ${n} f64 conversions (%.6f)`,
+        name: "fts",
         work_per_iter: Option::Some(n as f64),
         unit: "conversions",
     };
+    b.println(`${n} f64 conversions (%.6f)`);
     let r = b.run("", || fts_run(n));
     b.println(`total bytes = ${r.total_bytes}, byte sum = ${r.byte_sum}`);
 }

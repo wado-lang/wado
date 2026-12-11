@@ -48,7 +48,7 @@ byte, and a lookbehind whose group is read after the match.
 ## Results
 
 Environment: Wado 2026-11-25 (`-O2`), wasmtime 50.0.1, Node.js v26.13.0,
-Linux x86_64. Best of three runs, picked by `benchmark/pick.ts`.
+Linux x86_64. Best of three runs, picked by `benchmark/tools/pick.wado`.
 
 | Case                  |     Node.js |        Wado | Node.js ms/iter | Wado ms/iter | Wado vs Node.js |
 | --------------------- | ----------: | ----------: | --------------: | -----------: | --------------- |
