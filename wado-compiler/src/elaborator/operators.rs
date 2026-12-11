@@ -1756,11 +1756,6 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                 if self.dispatches_index(base_type_id) {
                     // For newtypes, the base type answers the trait impl lookup
                     let lookup_type_id = self.tysys.newtype_base_lookup(base_type_id);
-                    let lookup = |this: &mut Self, key: Option<TypeId>| {
-                        this.index_lookup_or_newtype_base(base_type_id, lookup_type_id, |s, t| {
-                            s.find_index_assign_trait_impl(t, key)
-                        })
-                    };
                     // The impl is the one at the key's type, as a read's is.
                     let key_class = self.synthesize_arg_class(&index_expr.index, ctx);
                     let key_type = self
@@ -1770,7 +1765,10 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                             KeyedAccess::Write,
                             index_expr.index.span(),
                         )
-                        .or_else(|| lookup(self, None).and_then(|(info, _)| info.index_type));
+                        .or_else(|| {
+                            self.index_assign_impl(base_type_id, None)
+                                .and_then(|info| info.index_type)
+                        });
                     let index_type = self.resolve_expr(&index_expr.index, ctx, key_type);
                     if index_type == TypeTable::ERROR {
                         return Err(());
@@ -1797,7 +1795,8 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         return Ok(WritePlace::IndexAssign { output_type });
                     }
 
-                    if let Some((trait_info, _)) = lookup(self, Some(index_type)) {
+                    if let Some(trait_info) = self.index_assign_impl(base_type_id, Some(index_type))
+                    {
                         let output_type = trait_info.output_type;
                         self.record_index_assign(index_expr.id, index_expr.span, &trait_info);
                         return Ok(WritePlace::IndexAssign { output_type });
@@ -1819,7 +1818,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
                         ) {
                             return Err(());
                         }
-                        if let Some((info, _)) = lookup(self, None)
+                        if let Some(info) = self.index_assign_impl(base_type_id, None)
                             && let Some(key) = info.index_type
                             && key != index_type
                         {
@@ -1851,9 +1850,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     }
 
     /// [`Self::resolve_write_place`] for a cast. Where every cast reinterprets
-    /// an element no write reaches through, `(xs[i] as T) = v` stores it back
-    /// as `xs[i] = v` does. Whether they do is known only once the target
-    /// resolves, so the element is read first and its store back recorded
+    /// an element, `(xs[i] as T) = v` writes it through `IndexAssign` as
+    /// `xs[i] = v` does. Whether they do is known only once the target
+    /// resolves, so the element is read first and its `IndexAssign` recorded
     /// after.
     fn resolve_cast_write_place(
         &mut self,
@@ -1867,12 +1866,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
             self.refuse_immutable_container(&index.expr, indexed_type, target, ctx)?;
             self.refuse_subscripts_written_through(target.past_casts(), target)?;
             let (base, key) = self.subscript_operands(index);
-            let lookup_type_id = self.tysys.newtype_base_lookup(base);
-            if let Some((trait_info, _)) =
-                self.index_lookup_or_newtype_base(base, lookup_type_id, |s, t| {
-                    s.find_index_assign_trait_impl(t, Some(key))
-                })
-            {
+            if let Some(trait_info) = self.index_assign_impl(base, Some(key)) {
                 self.record_index_assign(index.id, index.span, &trait_info);
                 return Ok(WritePlace::IndexAssign {
                     output_type: target_type,
@@ -1935,25 +1929,48 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         target: &ast::Expr,
         ctx: &FunctionContext,
     ) -> Result<(), ()> {
-        let indexed_immutable = matches!(
+        let behind_ref = matches!(
             self.tysys.type_table.borrow().get(indexed_type),
             ResolvedType::Ref(_)
-        ) || self.place_roots_at_immutable_ref(indexed);
-        if indexed_immutable {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: "cannot assign through immutable reference".to_string(),
-                span: target.span(),
-            });
-            return Err(());
-        }
-        if let Some(binding) = self.place_roots_at_immutable_binding(indexed, ctx) {
-            let _ = self.emit(TypeError::CannotMutate {
-                message: format!("cannot assign into immutable '{binding}'"),
-                span: target.span(),
-            });
-            return Err(());
-        }
-        Ok(())
+        );
+        self.refuse_write_into(indexed, behind_ref, target, ctx)
+    }
+
+    /// Refuse a write into `target`, made through `place`, where `place` is
+    /// behind a `&` (`behind_ref`, or rooted at one) or an immutable binding.
+    fn refuse_write_into(
+        &self,
+        place: &ast::Expr,
+        behind_ref: bool,
+        target: &ast::Expr,
+        ctx: &FunctionContext,
+    ) -> Result<(), ()> {
+        let message = if behind_ref || self.place_roots_at_immutable_ref(place) {
+            "cannot assign through immutable reference".to_string()
+        } else if let Some(binding) = self.place_roots_at_immutable_binding(place, ctx) {
+            format!("cannot assign into immutable '{binding}'")
+        } else {
+            return Ok(());
+        };
+        let _ = self.emit(TypeError::CannotMutate {
+            message,
+            span: target.span(),
+        });
+        Err(())
+    }
+
+    /// The `IndexAssign` impl `base` answers at `key` with, or at any key
+    /// where `key` is `None`.
+    fn index_assign_impl(
+        &mut self,
+        base: TypeId,
+        key: Option<TypeId>,
+    ) -> Option<IndexingTraitInfo> {
+        let lookup_type_id = self.tysys.newtype_base_lookup(base);
+        self.index_lookup_or_newtype_base(base, lookup_type_id, |s, t| {
+            s.find_index_assign_trait_impl(t, key)
+        })
+        .map(|(info, _)| info)
     }
 
     /// Record the `IndexAssign` dispatch of the subscript `id`, so reify
@@ -1989,11 +2006,7 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         base: TypeId,
         key: TypeId,
     ) -> TypeId {
-        let lookup_type_id = self.tysys.newtype_base_lookup(base);
-        let found = self.index_lookup_or_newtype_base(base, lookup_type_id, |s, t| {
-            s.find_index_assign_trait_impl(t, Some(key))
-        });
-        let Some((trait_info, _)) = found else {
+        let Some(trait_info) = self.index_assign_impl(base, Some(key)) else {
             if !self.report_unmet_trait_impl_bound(
                 base,
                 &[CompilerItem::IndexAssign],
@@ -2069,21 +2082,11 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         if self
             .source_place_step(written)
             .is_some_and(|(step, _)| step != SourceStep::Deref)
+            && self
+                .refuse_write_into(written, false, written, ctx)
+                .is_err()
         {
-            if self.place_roots_at_immutable_ref(written) {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: "cannot assign through immutable reference".to_string(),
-                    span: written.span(),
-                });
-                return TypeTable::ERROR;
-            }
-            if let Some(binding) = self.place_roots_at_immutable_binding(written, ctx) {
-                let _ = self.emit(TypeError::CannotMutate {
-                    message: format!("cannot assign into immutable '{binding}'"),
-                    span: written.span(),
-                });
-                return TypeTable::ERROR;
-            }
+            return TypeTable::ERROR;
         }
 
         // Validate that the target is a valid l-value: each target shape is
