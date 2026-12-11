@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use wado_host::options::CliExit;
 use wado_host::runner::{self, CompileOpt, OwnOption, Parsed, RunEngine, run_options_help};
+use wado_manifest::DevDependencies;
 
 use crate::args;
 use crate::build::build_for_driver;
@@ -132,11 +133,16 @@ pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
         wado_compiler::WadoHost::Toolchain,
     ))
     .await?;
-    execute(&opts, &wasm).await
+    execute(&opts, &wasm, DevDependencies::Excluded).await
 }
 
-/// Run the `wasi:cli/command` component `wasm` under `opts`.
-pub(crate) async fn execute(opts: &RunOptions, wasm: &[u8]) -> Result<(), CliExit> {
+/// Run the `wasi:cli/command` component `wasm` under `opts`. A program it
+/// evaluates imports the package's dev-dependencies where `dev` says.
+pub(crate) async fn execute(
+    opts: &RunOptions,
+    wasm: &[u8],
+    dev: DevDependencies,
+) -> Result<(), CliExit> {
     let opt_level = opts.knobs.opt_level.to_wasmtime();
     let eval_host = Arc::new(EvalHost::for_programs(&opts.knobs));
     let guest = runner::guest_state(
@@ -151,7 +157,7 @@ pub(crate) async fn execute(opts: &RunOptions, wasm: &[u8]) -> Result<(), CliExi
         gc_log: opts.gc_log,
         knobs: &opts.runtime,
     };
-    let state = WasiState::with_eval(guest, EvalSession::for_program(eval_host, &opts.input));
+    let state = WasiState::with_eval(guest, EvalSession::for_program(eval_host, &opts.input, dev));
     runner::run("wado", wasm, &engine, state, |_, _, linker| {
         runtime::link_eval(linker)
     })

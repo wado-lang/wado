@@ -44,6 +44,7 @@ use crate::runtime::{self, Preopens, ProfileMode, WasiState};
 use wado_host::runner::write_guest_profile;
 use wado_host::sync::{joined, lock, next_joined};
 use wado_host::ticker::Ticker;
+use wado_manifest::DevDependencies;
 
 /// First-byte timeout cuts off guests stuck in the host; the epoch
 /// deadline (see `worker_loop`) catches runaway pure-wasm loops.
@@ -827,7 +828,8 @@ async fn worker_loop(
         // Fresh instance for this generation. Guest module-init (Wado
         // `global` initializers, e.g. a router built at startup) runs
         // here — once per generation, not once per request.
-        let eval = EvalSession::for_program(Arc::clone(&eval_host), &argv[0]);
+        let eval =
+            EvalSession::for_program(Arc::clone(&eval_host), &argv[0], DevDependencies::Excluded);
         let state = WasiState::new_no_inherit_env_with_preopens(&preopens, &argv, eval);
         let mut store = runtime::new_store(&engine, state, max_memory);
         store.set_hostcall_fuel(HOSTCALL_FUEL);

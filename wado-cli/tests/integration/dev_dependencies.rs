@@ -48,6 +48,31 @@ fn a_test_imports_a_dev_dependency() {
 }
 
 #[test]
+fn a_program_a_test_evaluates_imports_a_dev_dependency() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = app_with_dev_dependency(tmp.path(), PLAIN_MAIN);
+    fs::create_dir_all(app.join("tests")).unwrap();
+    fs::write(
+        app.join("tests/eval_test.wado"),
+        r#"use { eval } from "core:eval";
+
+test {
+    let out = eval(`use { println, Stdout } from "core:cli";
+use { answer } from "lib:probe";
+export fn run() with Stdout { println(answer().to_string()); }`).unwrap();
+    assert out.stdout == "42\n", out.stdout;
+}
+"#,
+    )
+    .unwrap();
+
+    wado_in(&app)
+        .args(["test", "--no-cache", "tests/eval_test.wado"])
+        .assert()
+        .success();
+}
+
+#[test]
 fn a_tool_file_imports_a_dev_dependency() {
     let tmp = tempfile::tempdir().unwrap();
     let app = app_with_dev_dependency(tmp.path(), PLAIN_MAIN);
@@ -65,6 +90,13 @@ fn a_tool_file_imports_a_dev_dependency() {
         .assert()
         .success()
         .stdout("42\n");
+    wado_in(&app)
+        .args(["tool", "lib:probe"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "'lib:probe' declares no [world].\"wasi:cli/command\" entry",
+        ));
 }
 
 #[test]
@@ -114,8 +146,10 @@ fn a_run_refuses_a_dev_dependency_by_name() {
         .assert()
         .failure()
         .stderr(
-            predicate::str::contains("lib:probe").and(predicate::str::contains(
-                "a dev-dependency, which only `wado test` and `wado tool` import",
-            )),
+            predicate::str::contains("'lib:probe' is a dev-dependency of ").and(
+                predicate::str::contains(
+                    "app/wado.toml, which only that package's `wado test` and `wado tool` import",
+                ),
+            ),
         );
 }

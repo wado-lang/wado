@@ -3,7 +3,7 @@
 
 use std::env;
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use wado_host::options::CliExit;
 use wado_host::runner::run_options_help;
@@ -71,11 +71,17 @@ pub fn parse_args(parser: lexopt::Parser) -> Result<RunOptions, CliExit> {
 
 pub async fn run(opts: RunOptions) -> Result<(), CliExit> {
     let knobs = opts.knobs.clone();
-    let wasm = match Tool::of(&opts.input)? {
-        Tool::File(file) => Box::pin(build_tool(file, knobs, DevDependencies::Imported)).await?,
-        Tool::Dependency(key) => Box::pin(dependency_tool(key, knobs)).await?,
+    let (wasm, dev) = match Tool::of(&opts.input)? {
+        Tool::File(file) => {
+            let dev = DevDependencies::Imported;
+            (Box::pin(build_tool(file, knobs, dev)).await?, dev)
+        }
+        Tool::Dependency(key) => (
+            Box::pin(dependency_tool(key, knobs)).await?,
+            DevDependencies::Excluded,
+        ),
     };
-    run::execute(&opts, &wasm).await
+    run::execute(&opts, &wasm, dev).await
 }
 
 /// The component the dependency `key` of the package at the current directory
@@ -117,14 +123,36 @@ async fn dependency_tool(key: &str, knobs: CompileKnobs) -> Result<Vec<u8>, CliE
         DependencyLocation::Component(path) => std::fs::read(&path)
             .map_err(|e| CliExit::error(format!("reading '{}': {e}", path.display()))),
         DependencyLocation::Package { path, source: _ } => {
-            let entry = manifest::resolve_input(
-                Some(path.to_string_lossy().into_owned()),
-                EntryPointKind::Command,
-                "",
-            )?;
-            Box::pin(build_tool(&entry, knobs, DevDependencies::Excluded)).await
+            let entry = if path.is_file() {
+                path
+            } else {
+                command_entry(key, &path)?
+            };
+            Box::pin(build_tool(
+                &entry.to_string_lossy(),
+                knobs,
+                DevDependencies::Excluded,
+            ))
+            .await
         }
     }
+}
+
+/// The `wasi:cli/command` entry the package at `dir`, the dependency `key`,
+/// declares.
+fn command_entry(key: &str, dir: &Path) -> Result<PathBuf, CliExit> {
+    let manifest = manifest::manifest_in(dir, &Disk)
+        .map_err(|e| CliExit::error(format!("{key}: {e}")))?
+        .ok_or_else(|| CliExit::error(format!("{key}: no wado.toml in {}", dir.display())))?;
+    let project = ProjectManifest {
+        manifest,
+        root: dir.to_path_buf(),
+    };
+    manifest::resolve_entry_point(&project, EntryPointKind::Command).ok_or_else(|| {
+        CliExit::error(format!(
+            "'{key}' declares no [world].\"wasi:cli/command\" entry"
+        ))
+    })
 }
 
 fn current_project() -> Result<ProjectManifest, CliExit> {

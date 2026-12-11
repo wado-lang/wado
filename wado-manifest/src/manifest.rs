@@ -108,7 +108,7 @@ pub struct WorldEntry {
 /// Whether a build of a package imports its `[dev-dependencies]`: `wado test`,
 /// `wado tool` and the analysis commands do, and a build or run of what the
 /// package ships does not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum DevDependencies {
     Imported,
     #[default]

@@ -109,8 +109,9 @@ pub struct EvalHost {
     /// One slot per key being evaluated, so calls sharing a key at once
     /// evaluate once. A resolved slot leaves, and a later call reads the cache.
     slots: Mutex<IndexMap<[u8; 32], Arc<OnceCell<Outcome>>>>,
-    /// Each calling file's dependencies, resolved once per run.
-    dependencies: Mutex<IndexMap<PathBuf, Arc<Dependencies>>>,
+    /// Each calling file's dependencies, as the command running it imports
+    /// them, resolved once per run.
+    dependencies: Mutex<IndexMap<(PathBuf, DevDependencies), Arc<Dependencies>>>,
     /// The runner's CPU budget. A test gives its permit back inside `eval`,
     /// which takes one here for each piece of work it does itself, so nothing
     /// waiting inside `eval` holds one.
@@ -224,23 +225,24 @@ impl EvalHost {
         }
     }
 
-    fn dependencies_of(&self, caller: &Path) -> Arc<Dependencies> {
+    fn dependencies_of(&self, caller: &Path, dev: DevDependencies) -> Arc<Dependencies> {
         let mut dependencies = lock(&self.dependencies);
         Arc::clone(
             dependencies
-                .entry(caller.to_path_buf())
-                .or_insert_with(|| Arc::new(Dependencies::of(caller))),
+                .entry((caller.to_path_buf(), dev))
+                .or_insert_with(|| Arc::new(Dependencies::of(caller, dev))),
         )
     }
 
     async fn outcome(
         self: &Arc<Self>,
         caller: &Path,
+        dev: DevDependencies,
         source: String,
         fuel: u64,
         budget: Budget,
     ) -> Outcome {
-        let deps = self.dependencies_of(caller);
+        let deps = self.dependencies_of(caller, dev);
         let key = self.key(&source, fuel, &deps);
         let slot = Arc::clone(lock(&self.slots).entry(key).or_default());
         let outcome = slot
@@ -408,8 +410,9 @@ struct Dependencies {
 
 impl Dependencies {
     /// Empty where the caller is in no package, or its manifest is invalid,
-    /// which the caller's own compile reports.
-    fn of(caller: &Path) -> Self {
+    /// which the caller's own compile reports. Its package's dev-dependencies
+    /// are imported where `dev` says.
+    fn of(caller: &Path, dev: DevDependencies) -> Self {
         let base = caller
             .parent()
             .expect("the caller is a file, so it has a parent")
@@ -428,13 +431,7 @@ impl Dependencies {
             Ok(None) => return none(derived_dir(None, "eval")),
             Err(_) => return none(None),
         };
-        let index = dependency_index_from(
-            &project.manifest,
-            DevDependencies::Excluded,
-            &project.root,
-            &base,
-            &Disk,
-        );
+        let index = dependency_index_from(&project.manifest, dev, &project.root, &base, &Disk);
         let from_base = |entry: &String| absolute(&base.join(entry));
         Self {
             roots: index
@@ -847,6 +844,9 @@ fn trap_kind(trap: Trap) -> TrapKind {
 pub struct EvalSession {
     host: Arc<EvalHost>,
     caller: PathBuf,
+    /// Whether the command running the caller imports its package's
+    /// dev-dependencies, which a program it evaluates then imports too.
+    dev: DevDependencies,
     test: Option<TestHold>,
     budget: Budget,
 }
@@ -882,6 +882,7 @@ impl EvalSession {
         Self {
             host,
             caller: PathBuf::from(caller),
+            dev: DevDependencies::Imported,
             test: Some(TestHold {
                 cpu: Some(cpu),
                 clock,
@@ -890,13 +891,15 @@ impl EvalSession {
         }
     }
 
-    /// A session for the program `wado run` or `wado serve` runs from the
-    /// file at `caller`, which no CPU budget or deadline holds to account.
+    /// A session for the program `wado run`, `wado serve` or `wado tool` runs
+    /// from the file at `caller`, importing what `dev` says, which no CPU
+    /// budget or deadline holds to account.
     #[must_use]
-    pub fn for_program(host: Arc<EvalHost>, caller: &str) -> Self {
+    pub fn for_program(host: Arc<EvalHost>, caller: &str, dev: DevDependencies) -> Self {
         Self {
             host,
             caller: PathBuf::from(caller),
+            dev,
             test: None,
             budget: Budget::Runner,
         }
@@ -909,6 +912,7 @@ impl EvalSession {
         Self {
             host: Arc::clone(&self.host),
             caller: self.caller.clone(),
+            dev: self.dev,
             test: None,
             budget: Budget::Worker,
         }
@@ -927,7 +931,7 @@ impl eval_host::Host for EvalSession {
         }
         let outcome = self
             .host
-            .outcome(&self.caller, source, fuel, self.budget)
+            .outcome(&self.caller, self.dev, source, fuel, self.budget)
             .await;
         if let Some(test) = &mut self.test {
             test.cpu = Some(self.host.cpu_permit().await);

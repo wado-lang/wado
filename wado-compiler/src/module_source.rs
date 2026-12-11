@@ -683,9 +683,15 @@ impl ModuleSourceInterner {
     /// at all.
     #[must_use]
     pub fn missing_dependency(&self, importer: &ModuleSource, name: &str) -> Option<LoadError> {
-        if self.dependencies_of(importer).excluded_dev.contains(name) {
+        let index = self.dependencies_of(importer);
+        if index.excluded_dev.contains(name) {
+            let manifest = index
+                .manifest
+                .as_ref()
+                .expect("an index naming dev-dependencies read its manifest");
             return Some(LoadError::ExcludedDevDependency {
                 name: name.to_string(),
+                manifest: manifest.path.clone(),
             });
         }
         if let Some(reason) = self.unresolved_dependency(importer, name) {
