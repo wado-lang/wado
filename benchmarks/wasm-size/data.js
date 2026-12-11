@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796991605407,
+  "lastUpdate": 1796992809816,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90565,6 +90565,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/069316824db292934537d28f149b7d1df7f59537"
         },
         "date": 1796991604523,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "95f88b4345f81b828453c97b49c6eafe013c10b9",
+          "message": "Merge pull request #2980 from wado-lang/ccr-07f8fec4-kubm6k\n\nfix(kiln): the editor reports a path and a reference that disagree over one file",
+          "timestamp": "2026-12-11T21:16:35+09:00",
+          "tree_id": "9dcad3d79aa14d83ece916f41a0660048e585dbb",
+          "url": "https://github.com/wado-lang/wado/commit/95f88b4345f81b828453c97b49c6eafe013c10b9"
+        },
+        "date": 1796992808883,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
