@@ -71,9 +71,7 @@ fn rust_rows(source: &String) -> List<Row> {
     }
     result.walk(
         |kind, start, end| {
-            let role = if kind == RustKind::item
-                || kind == RustKind::associatedItem
-                || kind == RustKind::externalItem {
+            let role = if kind == RustKind::item || kind == RustKind::associatedItem || kind == RustKind::externalItem {
                 Role::Definition;
             } else if kind == RustKind::outerAttribute {
                 Role::Attribute;
