@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.0.51](https://github.com/wado-lang/wado/compare/v0.0.50...v0.0.51) - 2026-12-11
+
+- fix(gale-dart): parse a `=>` function expression as any operand, as the Dart SDK does by @gfx in https://github.com/wado-lang/wado/pull/2971
+- feat(benchmark): JSON records from every implementation, and README tables regenerated from them by @gfx in https://github.com/wado-lang/wado/pull/2969
+- feat(gale)!: token, node and mode kinds are constants of their newtypes by @gfx in https://github.com/wado-lang/wado/pull/2974
+- refactor(compiler): take a TIR place apart in one function by @gfx in https://github.com/wado-lang/wado/pull/2975
+- perf(loam): the expert workers read shared buffers straight into linear memory by @gfx in https://github.com/wado-lang/wado/pull/2972
+- feat(gale)!: generated names keep each rule's spelling, as ANTLR4's do by @gfx in https://github.com/wado-lang/wado/pull/2976
+
 ## [v0.0.50](https://github.com/wado-lang/wado/compare/v0.0.49...v0.0.50) - 2026-12-10
 
 - feat(lean): prove gzip decompress over every member by @gfx in https://github.com/wado-lang/wado/pull/2947
