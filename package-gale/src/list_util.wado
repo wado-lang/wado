@@ -1,11 +1,6 @@
 /// The index of the first of `items` equal to `text`, or -1.
 internal fn index_of_str<S: AsStrSlice>(items: &List<String>, text: S) -> i32 {
-    for let mut i = 0; i < items.len(); i += 1 {
-        if text == items[i] {
-            return i;
-        }
-    }
-    return -1;
+    return items.iter_ref().position(|item| text == *item).unwrap_or(-1);
 }
 
 /// The index of `text` in `items`, appended first if absent.

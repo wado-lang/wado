@@ -1592,12 +1592,7 @@ fn find_parser_rule<S: AsStrSlice>(all_rules: &List<ParserRule>, name: S) -> Opt
 }
 
 fn find_lexer_rule_index<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> i32 {
-    for let mut i = 0; i < all_rules.len(); i += 1 {
-        if name == all_rules[i].name {
-            return i;
-        }
-    }
-    return -1;
+    return all_rules.iter_ref().position(|r| name == r.name).unwrap_or(-1);
 }
 
 internal fn find_lexer_rule<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<&LexerRule> {
