@@ -25,7 +25,7 @@ use wado_lsp::host::{PackageWalk, dependency_key};
 use crate::args::{self, CliExit};
 use crate::build_dep::{GENERATOR_WORLD_FQ, clause_generator, spec_key};
 use crate::cache::BuildOwner;
-use crate::compiler_host::{FilesystemCompilerHost, two_sources};
+use crate::compiler_host::{Binding, FilesystemCompilerHost, bind};
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
 use crate::dep_component::{
@@ -747,8 +747,9 @@ async fn inline_index(
         }
         let dir = harvested.module_dir(&package_use.module).join(&inline.path);
         let entry = keyed_lib_entry(&inline.name, None, &dir, files)?;
-        bind_once(
-            &mut index.resolved,
+        bind(
+            &mut index,
+            Binding::Source,
             inline.name,
             dependency_key(&entry, base_path),
         )?;
@@ -756,15 +757,17 @@ async fn inline_index(
     }
     let uses: Vec<&UseDecl> = uses.iter().map(|u| &u.use_decl).collect();
     let components = resolve_inline_component_dependencies(&uses, manifest, lock, tier).await?;
-    for (name, path) in components.resolved {
-        bind_once(&mut index.components, name, path)?;
-    }
-    index.unresolved.extend(components.unresolved);
+    adopt_components(&mut index, components)?;
     // A git source is source: its materialized entry compiles in.
     let git = resolve_inline_git_dependencies(&uses, manifest, lock, tier).await?;
     for (name, path) in git.resolved {
         let entry = PathBuf::from(path);
-        bind_once(&mut index.resolved, name, dependency_key(&entry, base_path))?;
+        bind(
+            &mut index,
+            Binding::Source,
+            name,
+            dependency_key(&entry, base_path),
+        )?;
         entries.push(entry);
     }
     index.unresolved.extend(git.unresolved);
@@ -805,7 +808,7 @@ pub(crate) async fn acquired_index(
     let own = acquire_package(manifest, dev, root, lock, tier, files).await?;
     let (mut index, entries) =
         wado_lsp::host::package_index(manifest, dev, root, base_path, lock, files);
-    adopt_components(&mut index, own);
+    adopt_components(&mut index, own)?;
     acquire_and_index(&mut index, entries, base_path, lock, tier, files).await?;
     Ok(index)
 }
@@ -886,7 +889,7 @@ async fn acquire_and_index(
             files,
         )
         .await?;
-        adopt_components(walk.index(index, package), fetched);
+        adopt_components(walk.index(index, package), fetched)?;
     }
     Ok(())
 }
@@ -905,53 +908,42 @@ async fn acquire_package(
     tier: Acquisition,
     files: &dyn PackageFiles,
 ) -> Result<Resolution, String> {
-    let mut out = Resolution::default();
-    match materialize_git_dependencies(manifest, dev, root, lock, files).await {
-        Ok(()) => {}
-        Err(e) if tier == Acquisition::Analysis => {
-            out.unresolved.extend(
-                manifest
-                    .imported(dev)
-                    .filter(|(_, dep)| matches!(dep.source, DependencySource::Git { .. }))
-                    .map(|(name, _)| (name.clone(), e.clone())),
-            );
-        }
-        Err(e) => return Err(e),
-    }
+    let git_unresolved: Vec<(String, String)> =
+        match materialize_git_dependencies(manifest, dev, root, lock, files).await {
+            Ok(()) => Vec::new(),
+            Err(e) if tier == Acquisition::Analysis => manifest
+                .imported(dev)
+                .filter(|(_, dep)| matches!(dep.source, DependencySource::Git { .. }))
+                .map(|(name, _)| (name.clone(), e.clone()))
+                .collect(),
+            Err(e) => return Err(e),
+        };
     let has_registry_dep = manifest
         .imported(dev)
         .any(|(_, d)| matches!(d.source, DependencySource::Registry { .. }));
-    if has_registry_dep {
-        let fetched = fetch_component_dependencies(manifest, dev, root, tier, lock, files).await?;
-        out.resolved.extend(fetched.resolved);
-        out.unresolved.extend(fetched.unresolved);
-    }
+    let mut out = if has_registry_dep {
+        fetch_component_dependencies(manifest, dev, root, tier, lock, files).await?
+    } else {
+        Resolution::default()
+    };
+    out.unresolved.extend(git_unresolved);
     Ok(out)
 }
 
 /// Upgrade the registry dependencies the offline pass left cold in `index`
 /// with the components `fetched` pulled, clearing their stale hints.
-fn adopt_components(index: &mut wado_compiler::DependencyIndex, fetched: Resolution) {
+///
+/// # Errors
+///
+/// A specifier `fetched` binds to another package than `index` does.
+fn adopt_components(
+    index: &mut wado_compiler::DependencyIndex,
+    fetched: Resolution,
+) -> Result<(), String> {
     for (name, path) in fetched.resolved {
-        index.unresolved.swap_remove(&name);
-        index.components.insert(name, path);
+        bind(index, Binding::Component, name, path)?;
     }
     index.unresolved.extend(fetched.unresolved);
-}
-
-/// Bind the specifier `name` to `path` in `map`, where every file of the build
-/// must agree on what one specifier names.
-fn bind_once(
-    map: &mut wado_compiler::hashmap::IndexMap<String, String>,
-    name: String,
-    path: String,
-) -> Result<(), String> {
-    if let Some(bound) = map.get(&name)
-        && *bound != path
-    {
-        return Err(two_sources(&name, bound, &path));
-    }
-    map.insert(name, path);
     Ok(())
 }
 
@@ -2054,6 +2046,23 @@ mod acquisition_tests {
             .insert("greet/src/lib.wado".to_string(), greet);
         assert!(resolves_more(&offline, &acquired));
         assert!(!resolves_more(&offline, &offline));
+    }
+
+    /// A component a package's walk pulls may not rebind a specifier the
+    /// package already binds to another.
+    #[test]
+    fn an_adopted_component_rebinding_a_specifier_is_an_error() {
+        let mut index = DependencyIndex::default();
+        index
+            .components
+            .insert("ns:shared".to_string(), "a.wasm".to_string());
+        let mut fetched = super::Resolution::default();
+        fetched
+            .resolved
+            .insert("ns:shared".to_string(), "b.wasm".to_string());
+        let err = super::adopt_components(&mut index, fetched).unwrap_err();
+        assert!(err.contains("names two sources: a.wasm and b.wasm"), "{err}");
+        assert_eq!(index.components["ns:shared"], "a.wasm");
     }
 }
 

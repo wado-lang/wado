@@ -36,6 +36,7 @@ use wado_manifest::{
 };
 
 use crate::cache::component_dir;
+use crate::compiler_host::bind_once;
 use crate::fetch::split_registry_id;
 use crate::git::{fetch_manifest, materialize_entry, resolve_ref};
 use crate::manifest::LockScope;
@@ -62,7 +63,7 @@ pub enum Acquisition {
 /// keyed by the import name: a path, or a reason phrased for the `use` site.
 #[derive(Debug, Default)]
 pub struct Resolution {
-    pub resolved: Vec<(String, String)>,
+    pub resolved: wado_compiler::hashmap::IndexMap<String, String>,
     pub unresolved: Vec<(String, String)>,
 }
 
@@ -72,7 +73,8 @@ impl Resolution {
     ///
     /// # Errors
     ///
-    /// Why acquiring `name` failed, on [`Acquisition::Build`].
+    /// Why acquiring `name` failed, on [`Acquisition::Build`]; or that `name`
+    /// already resolved to another path.
     fn add(
         &mut self,
         tier: Acquisition,
@@ -80,11 +82,13 @@ impl Resolution {
         acquired: Result<String, String>,
     ) -> Result<(), String> {
         match acquired {
-            Ok(path) => self.resolved.push((name, path)),
-            Err(e) if tier == Acquisition::Analysis => self.unresolved.push((name, e)),
-            Err(e) => return Err(e),
+            Ok(path) => bind_once(&mut self.resolved, name, path),
+            Err(e) if tier == Acquisition::Analysis => {
+                self.unresolved.push((name, e));
+                Ok(())
+            }
+            Err(e) => Err(e),
         }
-        Ok(())
     }
 }
 
@@ -789,6 +793,20 @@ mod tests {
             .err()
             .unwrap();
         assert_eq!(err, "the registry is not asked");
+    }
+
+    #[test]
+    fn one_specifier_resolving_to_two_components_is_an_error() {
+        let mut out = Resolution::default();
+        let name = || "ns:shared".to_string();
+        out.add(Acquisition::Build, name(), Ok("a.wasm".to_string()))
+            .unwrap();
+        out.add(Acquisition::Build, name(), Ok("a.wasm".to_string()))
+            .unwrap();
+        let err = out
+            .add(Acquisition::Analysis, name(), Ok("b.wasm".to_string()))
+            .unwrap_err();
+        assert!(err.contains("names two sources: a.wasm and b.wasm"), "{err}");
     }
 
     fn use_decls(source: &str) -> Vec<UseDecl> {

@@ -96,10 +96,54 @@ struct InlineAcquired {
     index: DependencyIndex,
 }
 
-pub(crate) fn two_sources(name: &str, one: &str, other: &str) -> String {
+fn two_sources(name: &str, one: &str, other: &str) -> String {
     format!(
         "dependency {name:?} names two sources: {one} and {other}; one specifier resolves to one package"
     )
+}
+
+/// Bind the specifier `name` to `path` in `map`, where every file of the build
+/// must agree on what one specifier names.
+pub(crate) fn bind_once(
+    map: &mut hashmap::IndexMap<String, String>,
+    name: String,
+    path: String,
+) -> Result<(), String> {
+    if let Some(bound) = map.get(&name)
+        && *bound != path
+    {
+        return Err(two_sources(&name, bound, &path));
+    }
+    map.insert(name, path);
+    Ok(())
+}
+
+/// What a specifier resolves to: a package's source or its component.
+#[derive(Clone, Copy)]
+pub(crate) enum Binding {
+    Source,
+    Component,
+}
+
+/// Bind `name` to `path` in `index` as `binding` says, clearing its reason for
+/// being unresolved: one specifier resolves to one package, whether as source
+/// or as a component.
+pub(crate) fn bind(
+    index: &mut DependencyIndex,
+    binding: Binding,
+    name: String,
+    path: String,
+) -> Result<(), String> {
+    let (own, other) = match binding {
+        Binding::Source => (&mut index.resolved, &index.components),
+        Binding::Component => (&mut index.components, &index.resolved),
+    };
+    if let Some(bound) = other.get(&name) {
+        return Err(two_sources(&name, bound, &path));
+    }
+    bind_once(own, name.clone(), path)?;
+    index.unresolved.swap_remove(&name);
+    Ok(())
 }
 
 /// `index`, whose paths are relative to `from`, with each relative to `to`.
@@ -133,14 +177,16 @@ fn rekeyed(index: DependencyIndex, from: &Path, to: &Path) -> DependencyIndex {
 
 /// Add to `index` what `acquired` resolves, and its reason for each name it
 /// does not that `index` resolves no other way.
-fn add_resolutions(index: &mut DependencyIndex, acquired: DependencyIndex) {
+///
+/// # Errors
+///
+/// A specifier `acquired` binds to another package than `index` does.
+fn add_resolutions(index: &mut DependencyIndex, acquired: DependencyIndex) -> Result<(), String> {
     for (name, path) in acquired.resolved {
-        index.unresolved.swap_remove(&name);
-        index.resolved.insert(name, path);
+        bind(index, Binding::Source, name, path)?;
     }
     for (name, path) in acquired.components {
-        index.unresolved.swap_remove(&name);
-        index.components.insert(name, path);
+        bind(index, Binding::Component, name, path)?;
     }
     for (name, reason) in acquired.unresolved {
         if !index.resolved.contains_key(&name) && !index.components.contains_key(&name) {
@@ -148,6 +194,7 @@ fn add_resolutions(index: &mut DependencyIndex, acquired: DependencyIndex) {
         }
     }
     index.packages.extend(acquired.packages);
+    Ok(())
 }
 
 /// The index an undeclared package is answered with: offline until acquired.
@@ -344,21 +391,8 @@ impl FilesystemCompilerHost {
     ) -> Result<(), String> {
         let mut inline = lock(&self.inline);
         let adopted = inline.entry(site).or_default();
-        let mut bound: IndexMap<&String, &String> = adopted
-            .index
-            .resolved
-            .iter()
-            .chain(&adopted.index.components)
-            .collect();
-        for (name, path) in acquired.resolved.iter().chain(&acquired.components) {
-            if let Some(earlier) = bound.insert(name, path)
-                && earlier != path
-            {
-                return Err(two_sources(name, earlier, path));
-            }
-        }
+        add_resolutions(&mut adopted.index, acquired)?;
         adopted.clauses.extend(clauses);
-        add_resolutions(&mut adopted.index, acquired);
         Ok(())
     }
 
@@ -400,7 +434,8 @@ impl FilesystemCompilerHost {
                         packages: hashmap::IndexMap::default(),
                         ..acquired.clone()
                     },
-                );
+                )
+                .expect("an inline source names no specifier its package's manifest declares");
             }
         }
         index
