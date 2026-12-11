@@ -703,7 +703,7 @@ fn function_body(node: &Node) -> Result<Option<List<Node>>, String> {
 /// A node as its decomposition reads it, keeping which attributes it read: one
 /// it carries and leaves unread would change what the node computes unseen.
 internal struct Decomposed {
-    pub node: Node,
+    node: Node,
     read: List<String> = [],
 }
 
@@ -718,23 +718,25 @@ impl Decomposed {
     }
 
     fn int_attr(&mut self, name: String, fallback: i64) -> Result<i64, String> {
-        self.read.push(name);
-        return self.node.int_attr(name, fallback).map_err(|e| at_node(&self.node, e));
+        return self.noted(name, self.node.int_attr(name, fallback));
     }
 
     fn required_int_attr(&mut self, name: String) -> Result<i64, String> {
-        self.read.push(name);
-        return self.node.required_int_attr(name).map_err(|e| at_node(&self.node, e));
+        return self.noted(name, self.node.required_int_attr(name));
     }
 
     fn float_attr(&mut self, name: String, fallback: f32) -> Result<f32, String> {
-        self.read.push(name);
-        return self.node.float_attr(name, fallback).map_err(|e| at_node(&self.node, e));
+        return self.noted(name, self.node.float_attr(name, fallback));
     }
 
     internal fn string_attr(&mut self, name: String, fallback: String) -> Result<String, String> {
+        return self.noted(name, self.node.string_attr(name, fallback));
+    }
+
+    /// `value`, attribute `name` as read, noted as read and said at the node.
+    fn noted<T>(&mut self, name: String, value: Result<T, AttrError>) -> Result<T, String> {
         self.read.push(name);
-        return self.node.string_attr(name, fallback).map_err(|e| at_node(&self.node, e));
+        return value.map_err(|e| at_node(&self.node, e));
     }
 
     /// The node, its attributes handed on to the nodes the body writes.
