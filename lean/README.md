@@ -31,6 +31,8 @@ the RFCs are the standard instead:
   (`gzipHeader_headerBytes`).
 - `Zlib/Canonical.lean` assigns Huffman codes by RFC 1951 section 3.2.2,
   apart from the decoder, and proves the decoder reads exactly those codes.
+- `Zlib/Encode.lean` packs bits into bytes as the decoder reads them, and
+  proves that a symbol's code, written there, reads back as the symbol.
 - `Zlib/Fuel.lean` proves the fuel never ends a loop of the decoder or of
   the containers.
 - `Zlib/Checksum.lean` defines Adler-32 and CRC-32.
@@ -216,6 +218,12 @@ to build if the translation stops matching them.
   is one whose code the input started with and holds whole, and it consumed
   exactly that code.
   The proofs use only Lean's standard axioms.
+- `Encode.code_fits` and `Encode.decode_written`: lengths `Huffman.check`
+  accepts give each symbol of length 1 to 15 a code that fits in that length.
+  The code's bits (`codeBits`), written among any others and packed into
+  bytes as section 3.1.1 says (`packBits`), are read back by `Huffman.decode`
+  as the symbol, consuming exactly the code. The proofs use only Lean's
+  standard axioms.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
   `blocks` each get at least one more unit of fuel than there are bits left,
@@ -603,10 +611,10 @@ input with nothing after it, and for gzip the header `compress` was given.
   to read its tokens back
   - [x] `Lz77.expand_of_explains`: genuine back-references expand to the input
     they explain
-  - [ ] Prove that lengths `Huffman.check` accepts give every symbol a code that
+  - [x] Prove that lengths `Huffman.check` accepts give every symbol a code that
     fits in its length, so `decode_canonical` covers every symbol (the encoder
     side of Huffman)
-  - [ ] Writing a symbol's canonical code, then reading it with
+  - [x] Writing a symbol's canonical code, then reading it with
     `Huffman.decode`, returns the symbol
   - [ ] A stored, a fixed and a dynamic block that write tokens are read back
     by `blocks` as those tokens, and a dynamic block's header by

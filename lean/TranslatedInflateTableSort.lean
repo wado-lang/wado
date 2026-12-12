@@ -10,6 +10,7 @@ main loop's code sequence.
 -/
 
 open Wado Translated TranslatedInflateTable TranslatedInflateTableRun TranslatedInflateTablePre
+open Zlib.Canonical (lft)
 
 namespace TranslatedInflateTableSort
 

@@ -388,15 +388,6 @@ theorem count_eq (la : Array UInt16) (lo n L : Nat) (hL1 : 1 ≤ L) (hL : L ≤ 
     (Huffman.ofLengths (lensOf la lo n)).count[L]! = cntOf la lo n L := by
   rw [count_ofLengths _ _ hL, blCount_eq la lo n L hL1]
 
-theorem left_foldl (h : Huffman) (c : Nat → Nat) (hc : ∀ L, 1 ≤ L → L ≤ 15 → h.count[L]! = c L) :
-    ∀ k, k ≤ 15 → (List.range k).foldl (init := (1 : Int)) (fun (left : Int) l => left * 2 - (h.count[l + 1]! : Int)) =
-      lft c k
-  | 0, _ => rfl
-  | k + 1, hk => by
-    rw [List.range_succ, List.foldl_append, left_foldl h c hc k (by omega), List.foldl_cons, List.foldl_nil,
-      hc (k + 1) (by omega) hk, lft]
-    omega
-
 theorem left_eq (la : Array UInt16) (lo n : Nat) :
     (Huffman.ofLengths (lensOf la lo n)).left = lft (cntOf la lo n) 15 :=
   left_foldl _ _ (fun L h1 h2 => count_eq la lo n L h1 h2) 15 (Nat.le_refl _)
@@ -410,13 +401,6 @@ theorem used_eq (la : Array UInt16) (lo n : Nat) :
       (fun k hk => blCount_eq la lo n k hk)]
   simp only [Huffman.used, Huffman.ofLengths, List.size_toArray]
   exact this 15 (Nat.le_refl _)
-
-/-- Once negative, what is left stays negative. -/
-theorem lft_neg (c : Nat → Nat) (j : Nat) (h : lft c j < 0) : ∀ d, lft c (j + d) < 0
-  | 0 => h
-  | d + 1 => by
-    have := lft_neg c j h d
-    rw [show j + (d + 1) = j + d + 1 by omega, lft]; omega
 
 /-- The first length where too many codes are asked for. -/
 theorem lft_first (c : Nat → Nat) : ∀ k, lft c k < 0 → ∃ j0, 1 ≤ j0 ∧ j0 ≤ k ∧ (∀ j, j < j0 → 0 ≤ lft c j) ∧ lft c j0 < 0
