@@ -1413,7 +1413,7 @@ fn kept_plain(g: &mut WebGpuBackend, w: &HostWeight) -> Any<WebGpuBackend> with 
         g.write_linear(bytes.slot, 0, w.bytes());
         return Any::U8(Placed::Device(bytes));
     }
-    if w.kind matches { _::I64 | _::I32 } {
+    if w.kind.is_signed_integer() {
         return kept_any(g, &w.decoded());
     }
     return of_kind(g, w.kind, Placed::Device(g.kept_values(w)));
@@ -1458,9 +1458,7 @@ fn rows_laid<Er>(
 
 fn contracted_axis(recorded: &Recorded, weight: i32) -> Option<i32> {
     let extents = &recorded.nodes[weight].extents;
-    if extents.len() != 2
-        || !recorded.nodes[weight].kind matches { _::F32 | _::F16 | _::BF16 }
-        || recorded.body.results.contains(&weight) {
+    if extents.len() != 2 || !recorded.nodes[weight].kind.is_float() || recorded.body.results.contains(&weight) {
         return null;
     }
     let mut axis: Option<i32> = null;

@@ -720,7 +720,7 @@ pub trait Element with () {
     /// Whether arithmetic on this is a float's: computed in f32 and rounded
     /// once to this. An integer's is computed in i64 and wraps to it.
     fn is_float() -> bool {
-        return Self::kind() matches { _::F32 | _::F16 | _::BF16 };
+        return Self::kind().is_float();
     }
 }
 
@@ -747,6 +747,41 @@ pub enum ElementKind {
     I64,
     I32,
     Bool,
+}
+
+impl ElementKind {
+    pub fn is_float(&self) -> bool {
+        return self matches { _::F32 | _::F16 | _::BF16 };
+    }
+
+    pub fn is_signed_integer(&self) -> bool {
+        return self matches { _::I64 | _::I32 };
+    }
+
+    /// The bytes one element takes as a checkpoint stores it.
+    pub fn width(&self) -> i32 {
+        return match self {
+            _::F32 | _::I32 => 4,
+            _::F16 | _::BF16 => 2,
+            _::U8 | _::Bool => 1,
+            _::I64 => 8,
+        };
+    }
+}
+
+/// The element as generated source spells its type.
+impl Display for ElementKind {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(match self {
+            _::F32 => "f32",
+            _::F16 => "f16",
+            _::BF16 => "bf16",
+            _::U8 => "u8",
+            _::I64 => "i64",
+            _::I32 => "i32",
+            _::Bool => "bool",
+        });
+    }
 }
 
 impl Element for f16 {

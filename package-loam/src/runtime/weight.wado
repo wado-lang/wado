@@ -15,22 +15,11 @@ pub affine struct HostWeight {
     bytes: LinearArray<u8>,
 }
 
-/// The bytes one `kind` element takes as a checkpoint stores it.
-pub fn stored_width(kind: ElementKind) -> i32 {
-    return match kind {
-        _::F32 => 4,
-        _::F16 | _::BF16 => 2,
-        _::U8 | _::Bool => 1,
-        _::I64 => 8,
-        _::I32 => 4,
-    };
-}
-
 /// The bytes `kind` elements under `extents` take as a checkpoint stores them.
 pub fn stored_bytes(kind: ElementKind, extents: &List<i32>) -> i32
-    contract element_count(extents) <= i32::MAX / stored_width(kind), "a weight's bytes fit linear memory"
+    contract element_count(extents) <= i32::MAX / kind.width(), "a weight's bytes fit linear memory"
 {
-    return element_count(extents) * stored_width(kind);
+    return element_count(extents) * kind.width();
 }
 
 impl HostWeight {
@@ -132,7 +121,7 @@ impl HostWeight {
     /// Element `i` as the f32 that holds it exactly: a float's value, or a
     /// `u8` or a bool as a number.
     pub fn value(&self, i: i32) -> f32
-        contract !self.kind matches { _::I64 | _::I32 }
+        contract !self.kind.is_signed_integer()
     {
         return match self.kind {
             _::F32 => f32::from_bits(self.bytes.load_at::<u32>(4 * i)),
@@ -146,7 +135,7 @@ impl HostWeight {
     /// Elements `start..<end` as the bits of the f32s `value` gives, four
     /// bytes each, little-endian.
     pub fn f32_bits(&self, start: i32, end: i32) -> LinearArray<u8>
-        contract 0 <= start <= end <= self.count(), !self.kind matches { _::I64 | _::I32 }
+        contract 0 <= start <= end <= self.count(), !self.kind.is_signed_integer()
     {
         let count = end - start;
         let mut words = LinearArray::<u8>::filled(4 * count, 0);

@@ -7,10 +7,10 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
-use { Element } from "./element.wado";
+use { Named, kind_of_number } from "./element.wado";
 use { Poly } from "./poly.wado";
 use { operator_form } from "./schema.wado";
-use { BinaryOp, UnaryOp, checked_element_count } from "./runtime/tensor.wado";
+use { BinaryOp, ElementKind, UnaryOp, checked_element_count } from "./runtime/tensor.wado";
 
 /// One dimension as the model states it. `Unknown` is ONNX's `?`, a dimension
 /// the exporter left open and no symbol stands for. `Bound` is a `dim_param`
@@ -166,22 +166,22 @@ pub struct Known {
 
 impl Known {
     /// The element the tensor is stored as.
-    pub fn stored_element(&self) -> Element {
+    pub fn stored_element(&self) -> ElementKind {
         return match [&self.elements, self.stored] {
-            [Ints(_) | Symbolic(_), _::Int32] => Element::I32,
-            [Ints(_) | Symbolic(_), _] => Element::I64,
-            [Floats(_), _::Float16] => Element::F16,
-            [Floats(_), _::BFloat16] => Element::BF16,
-            [Floats(_), _] => Element::F32,
-            [Bools(_), _] => Element::Bool,
+            [Ints(_) | Symbolic(_), _::Int32] => ElementKind::I32,
+            [Ints(_) | Symbolic(_), _] => ElementKind::I64,
+            [Floats(_), _::Float16] => ElementKind::F16,
+            [Floats(_), _::BFloat16] => ElementKind::BF16,
+            [Floats(_), _] => ElementKind::F32,
+            [Bools(_), _] => ElementKind::Bool,
         };
     }
 
     /// The element a kernel reading the tensor holds it in. A folded integer
     /// is held in i64, an int32 among them, as `Stored::Int32` says.
-    pub fn element(&self) -> Element {
+    pub fn element(&self) -> ElementKind {
         if self.elements matches { Ints(_) | Symbolic(_) } {
-            return Element::I64;
+            return ElementKind::I64;
         }
         return self.stored_element();
     }
@@ -771,7 +771,7 @@ fn counted(n: i32, noun: String) -> String {
 internal fn function_body(
     node: &Node,
     opset: Option<i64>,
-    elements: &HashMap<String, Element>,
+    elements: &HashMap<String, ElementKind>,
 ) -> Result<Option<List<Node>>, String> {
     let packed_attention = node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1);
     let function = function_of(&node.op);
@@ -804,7 +804,7 @@ internal struct Decomposed {
     /// which says which of its definitions the body writes.
     since: i64,
     /// Each operand's element, where it has one.
-    elements: List<Option<Element>> = [],
+    elements: List<Option<ElementKind>> = [],
     read: List<String> = [],
 }
 
@@ -937,7 +937,7 @@ fn at_node(node: &Node, e: AttrError) -> String {
 fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
-    body.computes_in(Element::F32);
+    body.computes_in(ElementKind::F32);
     let x = body.cast(given);
     let inner = match decomposed.string_attr("approximate", "none")? {
         "none" => body.unary("Erf", &body.binary("Mul", &x, &body.constant(f32::sqrt(0.5)))),
@@ -968,8 +968,8 @@ fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
 fn normalization_read(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[String, String, f32], String> {
     let given = decomposed.node.inputs[0];
     let axes = body.axes_from(decomposed.int_attr("axis", -1)?, &given);
-    let stash = decomposed.int_attr("stash_type", Element::F32.number())?;
-    let Some(stash_element) = Element::of_number(stash) else {
+    let stash = decomposed.int_attr("stash_type", ElementKind::F32.number())?;
+    let Some(stash_element) = kind_of_number(stash) else {
         return Result::Err(`${decomposed.node.site()}: stash_type is element type ${stash}, which no kernel holds`);
     };
     body.computes_in(stash_element);
@@ -1021,7 +1021,7 @@ fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) 
         return Result::Err(`${node.site()}: names a mean or an inverse deviation, which only training reads`);
     }
     let given = node.inputs[0];
-    body.computes_in(Element::F32);
+    body.computes_in(ElementKind::F32);
     let mut sum = body.binary("Add", &body.cast(given), &body.cast(node.inputs[1]));
     if node.has_operand(3) {
         sum = body.binary("Add", &sum, &body.cast(node.inputs[3]));
@@ -1102,7 +1102,7 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         "ReduceLogSum" => {
             let sum = reduced(body, x);
             if body.computes_integers() {
-                body.cast(body.unary("Log", &body.cast_to(sum, Element::F32)));
+                body.cast(body.unary("Log", &body.cast_to(sum, ElementKind::F32)));
             } else {
                 body.unary("Log", &sum);
             }
@@ -1132,7 +1132,7 @@ fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionB
         Some(a) => a.ints().map_err(|e| at_node(&node, e))?,
         null => [0, 2, 3],
     });
-    body.computes_in(Element::F32);
+    body.computes_in(ElementKind::F32);
     let x = body.cast(given);
     let mean = body.binary("ReduceMean", &x, &axes);
     let centered = body.binary("Sub", &x, &mean);
@@ -1228,9 +1228,8 @@ struct FunctionBody {
     /// The function's first operand, whose element its constants take unless
     /// the body computes in another.
     operand: String,
-    /// The `TensorProto.DataType` the body computes in, once `computes_in` sets
-    /// it.
-    element: Option<Element> = null,
+    /// The element the body computes in, once `computes_in` sets it.
+    element: Option<ElementKind> = null,
     nodes: List<Node>,
 }
 
@@ -1297,7 +1296,7 @@ impl FunctionBody {
     /// The square root of `sum`, an i64, truncated: one Newton step from f32's
     /// root lands on it or one past it.
     fn integer_root(&mut self, sum: &String) -> String {
-        let guess = self.cast(self.unary("Sqrt", &self.cast_to(*sum, Element::F32)));
+        let guess = self.cast(self.unary("Sqrt", &self.cast_to(*sum, ElementKind::F32)));
         let one = self.constant(1.0);
         let quotient = self.binary("Div", sum, &self.binary("Max", &guess, &one));
         let step = self.binary("Div", &self.binary("Add", &guess, &quotient), &self.constant(2.0));
@@ -1342,9 +1341,9 @@ impl FunctionBody {
         return self.node(op, [*a, *b], []);
     }
 
-    /// Sets the element `TensorProto.DataType` numbers `to` as the one the body
-    /// computes in, which its constants take and `cast` casts to.
-    fn computes_in(&mut self, element: Element)
+    /// Sets `element` as the one the body computes in, which its constants take
+    /// and `cast` casts to.
+    fn computes_in(&mut self, element: ElementKind)
         contract self.element matches { null }, "a body computes in one element"
     {
         self.element = Option::Some(element);
@@ -1356,7 +1355,7 @@ impl FunctionBody {
     }
 
     /// `given` in `element`.
-    fn cast_to(&mut self, given: String, element: Element) -> String {
+    fn cast_to(&mut self, given: String, element: ElementKind) -> String {
         return self.node("Cast", [given], [
             Attr {
                 name: "to",
@@ -1370,13 +1369,13 @@ impl FunctionBody {
     /// integer, so its arithmetic stays exact and meets a folded integer, which
     /// is held in i64 whatever its type, and f32 for any other.
     fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
-        self.computes_in(if decomposed.is_integer_operand(index) { Element::I64 } else { Element::F32 });
+        self.computes_in(if decomposed.is_integer_operand(index) { ElementKind::I64 } else { ElementKind::F32 });
         return self.cast(decomposed.node.inputs[index]);
     }
 
     /// Whether the body computes in an integer.
     fn computes_integers(&self) -> bool {
-        return self.element == Option::Some(Element::I64);
+        return self.element == Option::Some(ElementKind::I64);
     }
 
     /// Names `y` the function's output, the body's last act: the node that

@@ -45,7 +45,8 @@ use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
 use { Elements, GROUP_QUERY_ATTENTION, Graph, InPlace, Known, Node, ValueInfo, settled } from "./graph.wado";
-use { Element } from "./element.wado";
+use { kind_of_dtype } from "./element.wado";
+use { ElementKind } from "./runtime/tensor.wado";
 use { IfBranch, SpelledAttention, branches, branches_of, is_alias, lowerings } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
 use { RowRefusal, SLOTS, folded_rows, graph_operands, judged_rows, keeps_lifted, lifted_operands } from "./rows.wado";
@@ -368,7 +369,7 @@ fn cache_pairs(graph: &Graph) -> List<[String, String]> {
 fn refuse_unmapped_dtype(graph: &Graph) -> Result<(), EmitError> {
     for let declared of [&graph.inputs, &graph.initializers, &graph.outputs] {
         for let vi of *declared {
-            if Element::of_dtype(&vi.dtype) matches { null } {
+            if kind_of_dtype(&vi.dtype) matches { null } {
                 builtin::cold_path();
                 return Result::Err(EmitError::Dtype(UnmappedDtype {
                     tensor: vi.name,
@@ -903,7 +904,7 @@ fn emit_embedded_data(w: &mut CodeWriter, graph: &Graph) {
 
 /// The call reading a tensor's stored elements of `element` out of the source
 /// `load` was given, checked against what the build compiled it as.
-fn checkpoint_payload(e: &Expected, element: &Element, placement: &Placement) -> String {
+fn checkpoint_payload(e: &Expected, element: &ElementKind, placement: &Placement) -> String {
     let primitive = `${*element}`;
     let file = match *placement {
         _::Unplaced => unreachable(),
@@ -1268,7 +1269,7 @@ fn prepared_entry(
                 crossed: Crossed::Length,
                 tensor: symbol,
                 ident,
-                element: Element::I64,
+                element: ElementKind::I64,
                 axes,
             });
         }
@@ -1341,7 +1342,7 @@ fn decoding_axes(
         if !graph.inputs.into_iter().any(|vi| vi.name == name) || crossing.cached.contains(name) {
             return refused(`${name} is no input outside the cache`);
         }
-        if checked.elements[name] != Element::I64 || checked.shapes[name].rank() != 2 {
+        if checked.elements[name] != ElementKind::I64 || checked.shapes[name].rank() != 2 {
             return refused(`${name} must be an i64 tensor of rows and positions`);
         }
     }
@@ -1994,7 +1995,7 @@ struct ProgramArgument {
     crossed: Crossed,
     tensor: String,
     ident: String,
-    element: Element,
+    element: ElementKind,
     axes: String,
 }
 
@@ -2062,7 +2063,7 @@ fn erased_arguments(taken: &List<ProgramArgument>, first_weight: i32) -> List<St
 global ERASED_WEIGHTS: String = "erased_fields(backend, &model.weights)";
 
 /// The case of `Any` holding an element of `element`.
-fn any_case(element: &Element) -> String {
+fn any_case(element: &ElementKind) -> String {
     return match element {
         _::F32 => "F32",
         _::F16 => "F16",
@@ -2813,7 +2814,7 @@ fn lifted_call(
     // A builder reads only the node's own tensors, so a scope of those stands in.
     let mut local = Checked {
         shapes: HashMap::<String, Shape>::new(),
-        elements: HashMap::<String, Element>::new(),
+        elements: HashMap::<String, ElementKind>::new(),
         known: HashMap::<String, Known>::new(),
         owed: [],
     };
@@ -3155,7 +3156,7 @@ fn branch_lines(
 }
 
 /// The tensor `operand` refers to, of axes `from`, as one of axes `to`.
-fn relabeled(element: &Element, from: &Shape, to: &Shape, operand: &String) -> String {
+fn relabeled(element: &ElementKind, from: &Shape, to: &Shape, operand: &String) -> String {
     let axes = `${*element}, [${axis_list(from)}], [${axis_list(to)}]`;
     return `lifted::<${BACKEND_PARAM}, ${axes}>(backend, ${*operand}, ${to.rank()})`;
 }
@@ -3324,7 +3325,7 @@ fn static_extents(shape: &Shape) -> Option<List<i64>> {
 
 /// The elements of a folded tensor of `element` no symbol enters, as a list
 /// expression.
-fn constant_elements(elements: &Elements, element: &Element) -> String {
+fn constant_elements(elements: &Elements, element: &ElementKind) -> String {
     return match *elements {
         Ints(v) => `${v}`,
         Floats(v) => {

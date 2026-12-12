@@ -2,7 +2,6 @@
 //! them.
 
 use { HashMap } from "core:collections";
-use { Element } from "./element.wado";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
 use { fill_of } from "./fold.wado";
 use {
@@ -43,7 +42,7 @@ use {
     window_of,
 } from "./infer.wado";
 use { Poly } from "./poly.wado";
-use { UnaryOp } from "./runtime/tensor.wado";
+use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 use { Axes, Axis, Shape } from "./shape.wado";
 
 /// One node as the operations of `Graph` that compute it, nested in one
@@ -200,7 +199,7 @@ internal fn built_call(
 /// `operand`, of axes `from`, broadcast to `to`'s axes, its axes meeting
 /// `to`'s `trailing` axes before the end.
 fn broadcast_call(
-    element: &Element,
+    element: &ElementKind,
     from: &Shape,
     to: &Shape,
     operand: &String,
@@ -234,7 +233,7 @@ fn stretched(
 /// share its name with the one it stretches over, so the names alone do not
 /// say they are one.
 fn stretched_operand(
-    element: &Element,
+    element: &ElementKind,
     shape: &Shape,
     out: &Shape,
     operand: String,
@@ -251,17 +250,17 @@ fn stretched_operand(
 /// takes several steps, so that neither a value past a half's range nor a
 /// scalar no half holds is rounded on the way, and the result rounds once.
 struct Computed {
-    element: Element,
+    element: ElementKind,
     wide: bool,
 }
 
 impl Computed {
-    fn new(element: Element, several_steps: bool) -> Computed {
+    fn new(element: ElementKind, several_steps: bool) -> Computed {
         return Computed { element, wide: element matches { _::F16 | _::BF16 } && several_steps };
     }
 
-    fn element(&self) -> Element {
-        return if self.wide { Element::F32 } else { self.element };
+    fn element(&self) -> ElementKind {
+        return if self.wide { ElementKind::F32 } else { self.element };
     }
 
     /// `operand`, of axes `shape`, in the element computed in.
@@ -297,7 +296,7 @@ fn scaled(operand: &String, shape: &Shape, factor: f32, symbols: &mut Symbols) -
 /// enters it, both operands hold zeros there: either may hold anything in its
 /// own.
 fn dot_call(
-    element: &Element,
+    element: &ElementKind,
     left: &Shape,
     right: &Shape,
     out: &Shape,
@@ -454,7 +453,7 @@ fn built_conv(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut Sy
 /// where the last window ends short of the input's end.
 fn built_max_pool(
     node: &Node,
-    element: &Element,
+    element: &ElementKind,
     shapes: &HashMap<String, Shape>,
     exprs: &Operands,
     symbols: &mut Symbols,
@@ -708,7 +707,7 @@ fn built_concat(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
 /// `axis` read as `fill`, where a valid length enters that axis's extent.
 fn masked_along(
     operand: String,
-    element: &Element,
+    element: &ElementKind,
     shape: &Shape,
     axis: i32,
     fill: f32,
@@ -748,7 +747,7 @@ impl Bounds {
     }
 
     /// `slice` over `operand`, of axes `x`, into `out`.
-    fn sliced(&self, element: &Element, x: &Shape, out: &Shape, operand: &String) -> String {
+    fn sliced(&self, element: &ElementKind, x: &Shape, out: &Shape, operand: &String) -> String {
         return `backend.slice::<${*element}, [${axis_list(x)}], [${axis_list(out)}]>(${*operand}, [${self.starts.join(
             ", ",
         )}], [${self.limits.join(", ")}], ${self.strides})`;
@@ -880,7 +879,7 @@ fn ranked(node: &Node, checked: &Checked, call: String, symbols: &mut Symbols) -
 
 /// The first of `elements`, each of `element`, as an expression the generated
 /// source spells.
-fn element_literal(element: &Element, elements: &Elements) -> String {
+fn element_literal(element: &ElementKind, elements: &Elements) -> String {
     return match elements {
         Ints(v) => `${v[0]}`,
         Floats(v) => number_literal(element, v[0]),

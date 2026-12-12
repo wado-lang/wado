@@ -1,42 +1,45 @@
-//! The element types a kernel holds, and how ONNX, a payload and the generated
-//! module each name one.
+//! How ONNX and a checkpoint name each element type a kernel holds.
 
 use { Enumeration } from "wado-lang:grog";
 use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
+use { ElementKind } from "./runtime/tensor.wado";
 
-/// An element type a kernel holds a tensor in and computes in. `Display` spells
-/// it as the generated module's type.
-pub enum Element {
-    F32,
-    F16,
-    BF16,
-    U8,
-    I64,
-    I32,
-    Bool,
-}
-
-global ELEMENTS: List<Element> = [
-    Element::F32, Element::F16, Element::BF16, Element::U8, Element::I64, Element::I32, Element::Bool,
+global KINDS: List<ElementKind> = [
+    ElementKind::F32, ElementKind::F16, ElementKind::BF16, ElementKind::U8, ElementKind::I64, ElementKind::I32,
+    ElementKind::Bool,
 ];
 
-impl Element {
-    /// The element ONNX's type name `dtype` names, where a kernel holds one.
-    pub fn of_dtype(dtype: &String) -> Option<Element> {
-        return ELEMENTS.into_iter().find(|e| e.dtype() == *dtype);
-    }
+/// The element ONNX's type name `dtype` names, where a kernel holds one.
+pub fn kind_of_dtype(dtype: &String) -> Option<ElementKind> {
+    return KINDS.into_iter().find(|k| k.dtype() == *dtype);
+}
 
-    /// The element `TensorProto.DataType` numbers `number`, where a kernel
-    /// holds one.
-    pub fn of_number(number: i64) -> Option<Element> {
-        return ELEMENTS.into_iter().find(|e| e.number() == number);
-    }
+/// The element `TensorProto.DataType` numbers `number`, where a kernel holds
+/// one.
+pub fn kind_of_number(number: i64) -> Option<ElementKind> {
+    return KINDS.into_iter().find(|k| k.number() == number);
+}
 
+pub trait Named with () {
     /// ONNX's name for the type.
-    pub fn dtype(&self) -> String {
+    fn dtype(&self) -> String;
+    /// `TensorProto.DataType`'s number for the type.
+    fn number(&self) -> i64;
+    /// The type's name in a safetensors header.
+    fn stored(&self) -> String;
+}
+
+/// Whether a kernel computes a tensor of `kind`, as a `Cast` does. A u8 holds
+/// only a quantized operator's packed weights and zero points.
+pub fn is_computed(kind: ElementKind) -> bool {
+    return !kind matches { _::U8 };
+}
+
+impl Named for ElementKind {
+    fn dtype(&self) -> String {
         return match self {
             _::F32 => "float",
             _::F16 => "float16",
@@ -48,8 +51,7 @@ impl Element {
         };
     }
 
-    /// `TensorProto.DataType`'s number for the type.
-    pub fn number(&self) -> i64 {
+    fn number(&self) -> i64 {
         let t = match self {
             _::F32 => onnx::TensorProtoDataType::Float,
             _::F16 => onnx::TensorProtoDataType::Float16,
@@ -62,18 +64,7 @@ impl Element {
         return t.number() as i64;
     }
 
-    /// How many bytes an element takes in a payload.
-    pub fn width(&self) -> i32 {
-        return match self {
-            _::F32 | _::I32 => 4,
-            _::F16 | _::BF16 => 2,
-            _::U8 | _::Bool => 1,
-            _::I64 => 8,
-        };
-    }
-
-    /// The type's name in a safetensors header.
-    pub fn stored(&self) -> String {
+    fn stored(&self) -> String {
         return match self {
             _::F32 => "F32",
             _::F16 => "F16",
@@ -83,35 +74,5 @@ impl Element {
             _::I32 => "I32",
             _::Bool => "BOOL",
         };
-    }
-
-    /// Whether the kernels have arithmetic for the type. A layout kernel moves
-    /// any element, and every other kernel reads and produces one of these.
-    pub fn is_float(&self) -> bool {
-        return self matches { _::F32 | _::F16 | _::BF16 };
-    }
-
-    pub fn is_signed_integer(&self) -> bool {
-        return self matches { _::I64 | _::I32 };
-    }
-
-    /// Whether a kernel computes a tensor of the type, as a `Cast` does. A u8
-    /// holds only a quantized operator's packed weights and zero points.
-    pub fn is_computed(&self) -> bool {
-        return !self matches { _::U8 };
-    }
-}
-
-impl Display for Element {
-    fn fmt(&self, f: &mut Formatter) {
-        f.write_str(match self {
-            _::F32 => "f32",
-            _::F16 => "f16",
-            _::BF16 => "bf16",
-            _::U8 => "u8",
-            _::I64 => "i64",
-            _::I32 => "i32",
-            _::Bool => "bool",
-        });
     }
 }

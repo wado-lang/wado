@@ -9,7 +9,7 @@ use onnx from "../assets/grammar/Onnx.g4"
     };
 
 use { HashMap } from "core:collections";
-use { Element } from "./element.wado";
+use { kind_of_dtype } from "./element.wado";
 use {
     Attr,
     Dim,
@@ -166,7 +166,7 @@ fn read_constant_data(
     if is_build_time(dtype) {
         return Result::Ok(null);
     }
-    let Some(element) = Element::of_dtype(dtype) else {
+    let Some(element) = kind_of_dtype(dtype) else {
         return Result::Ok(null);
     };
     let Some(tokens) = inline_tokens(s, vi, name, rank)? else {

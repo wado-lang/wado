@@ -5,7 +5,7 @@ use { FileRange, FsError, Preopens } from "core:fs";
 use { LinearArray } from "core:linear";
 use { Deserialize, DeserializeError, Deserializer, IgnoredAny, report_duplicate_field } from "core:serde";
 use { Element } from "./tensor.wado";
-use { HostWeight, stored_width } from "./weight.wado";
+use { HostWeight } from "./weight.wado";
 
 /// Where `Params::load` reads the weights: a range of one of the files the
 /// model names, a tensor at a time, so no file need fit the guest whole. An
@@ -316,7 +316,7 @@ impl Headers {
         file: String,
         e: &Expected,
     ) -> Result<HostWeight, LoadError> with _
-        contract e.width == stored_width(U::kind())
+        contract e.width == U::kind().width()
     {
         let [start, end] = self.range(file, e)?;
         return payload_at::<U, Src>(source, file, e.tensor, e.extents, start, end);

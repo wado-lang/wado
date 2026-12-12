@@ -1,6 +1,6 @@
 //! What stage 0 proves of a graph, and what it stops the build for.
 
-use { Element } from "../src/element.wado";
+use { ElementKind } from "../src/runtime/tensor.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
 use {
@@ -920,9 +920,9 @@ global MASK: String = `g (int64[1, 4] M) => (float[1, 1, 1, 4] Y) <int64[2] T = 
 test "an int64 input keeps its element until Cast makes it a float" {
     let mut graph = read(&MASK).unwrap();
     let checked = infer(&mut graph).unwrap();
-    assert checked.elements["R"] == Element::I64;
-    assert checked.elements["V"] == Element::I64;
-    assert checked.elements["Y"] == Element::F32;
+    assert checked.elements["R"] == ElementKind::I64;
+    assert checked.elements["V"] == ElementKind::I64;
+    assert checked.elements["Y"] == ElementKind::F32;
     assert y_axes(MASK).unwrap() == "M0=1,Y1=1,Y2=1,M1=4";
 }
 
@@ -941,8 +941,8 @@ test "arithmetic ONNX defines on integers keeps an int64 operand's element" {
         Z = Mul(N, N)
     }`;
     let checked = infer(&mut read(&source).unwrap()).unwrap();
-    assert checked.elements["Y"] == Element::I64;
-    assert checked.elements["Z"] == Element::I32;
+    assert checked.elements["Y"] == ElementKind::I64;
+    assert checked.elements["Z"] == ElementKind::I32;
 }
 
 test "a float operator on an int64 tensor, or two integers mixed, stops the build" {
@@ -964,10 +964,10 @@ test "a kernel computes in its operands' float, and Cast names another" {
         H = Cast<to = 10>(Z)
     }`;
     let checked = infer(&mut read(&source).unwrap()).unwrap();
-    assert checked.elements["Y"] == Element::F16;
-    assert checked.elements["I"] == Element::I64;
-    assert checked.elements["Z"] == Element::BF16;
-    assert checked.elements["H"] == Element::F16;
+    assert checked.elements["Y"] == ElementKind::F16;
+    assert checked.elements["I"] == ElementKind::I64;
+    assert checked.elements["Z"] == ElementKind::BF16;
+    assert checked.elements["H"] == ElementKind::F16;
 }
 
 test "operands of two floats stop the build" {

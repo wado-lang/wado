@@ -46,9 +46,9 @@ use {
     settled,
     trailing_axes,
 } from "./graph.wado";
-use { Element } from "./element.wado";
+use { Named, is_computed, kind_of_dtype, kind_of_number } from "./element.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
-use { from_end, spatial_extents } from "./runtime/tensor.wado";
+use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { Geometry, ints, window_over } from "./window.wado";
 
 /// An operator's conditions failed, at the node its first output names.
@@ -76,7 +76,7 @@ pub struct DeclaredConflict {
 pub struct DeclaredElementConflict {
     pub tensor: String,
     pub declared: String,
-    pub produced: Element,
+    pub produced: ElementKind,
 }
 
 /// An operator was given fewer operands than it reads.
@@ -266,7 +266,7 @@ impl Error for InferError {
 /// what the inputs owe that the build could not prove.
 pub struct Checked {
     pub shapes: HashMap<String, Shape>,
-    pub elements: HashMap<String, Element>,
+    pub elements: HashMap<String, ElementKind>,
     pub known: HashMap<String, Known>,
     pub owed: List<Condition>,
     /// Each `If`'s two branches, keyed by its first output, then before else:
@@ -481,7 +481,7 @@ fn checked_graph(graph: &mut Graph, scope: &mut Checked) -> Result<(), InferErro
         for let vi of *declared {
             scope.shapes[vi.name] = shape_of(&vi, &mut scope.axes)?;
             // An element no kernel reaches is left out, for emit to name.
-            if let Some(element) = Element::of_dtype(&vi.dtype) {
+            if let Some(element) = kind_of_dtype(&vi.dtype) {
                 scope.elements[vi.name] = element;
             }
         }
@@ -508,7 +508,7 @@ fn checked_graph(graph: &mut Graph, scope: &mut Checked) -> Result<(), InferErro
             return Result::Err(InferError::Undefined(vi.name));
         };
         scope.shapes[vi.name] = held(&vi.name, merge_declared(vi, &produced, &mut scope.owed, &mut scope.axes)?)?;
-        if let Some(element) = Element::of_dtype(&vi.dtype)
+        if let Some(element) = kind_of_dtype(&vi.dtype)
             && let Some(computed) = scope.elements.get(vi.name)
             && element != computed {
             builtin::cold_path();
@@ -741,7 +741,7 @@ fn hoist_constants(node: &Node, scope: &mut Checked, branch: &Checked) -> Result
 }
 
 /// What a message calls a tensor's element, where it may have none.
-fn held_name(element: &Option<Element>) -> String {
+fn held_name(element: &Option<ElementKind>) -> String {
     return match element {
         Some(e) => `${e}`,
         null => "an element no kernel holds",
@@ -752,7 +752,7 @@ fn held_name(element: &Option<Element>) -> String {
 fn branch_condition(node: &Node, scope: &Checked) -> Result<(), InferError> {
     let cond = node.inputs[0];
     let element = scope.elements.get(cond);
-    if element != Option::Some(Element::Bool) {
+    if element != Option::Some(ElementKind::Bool) {
         return Result::Err(refusal(node, `operand ${cond} is ${held_name(&element)}, and If branches on bool`));
     }
     let mut count: i64 = 1;
@@ -851,32 +851,32 @@ fn is_layout(op: &String) -> bool {
 /// The element a node's kernel produces: its operand's for a layout kernel,
 /// `Cast`'s target, and the one float its operands share for every other;
 /// `None` for an element emit refuses.
-fn produced_element(node: &Node, elements: &HashMap<String, Element>) -> Result<Option<Element>, InferError> {
+fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
     let op = node.op;
     if op == "Cast" {
         let to = attr_read(node, node.required_int_attr("to"))?;
-        if let Some(element) = Element::of_number(to) && element.is_computed() {
+        if let Some(element) = kind_of_number(to) && is_computed(element) {
             return Result::Ok(Option::Some(element));
         }
         return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
     }
     if op == "Range" {
         // A float range folds, so only an integer one reaches the run.
-        return Result::Ok(Option::Some(Element::I64));
+        return Result::Ok(Option::Some(ElementKind::I64));
     }
     if op == "ArgMax" {
         let x = node.inputs[0];
         if let Some(p) = elements.get(x) && !p.is_float() {
             return Result::Err(refusal(node, `operand ${x} is ${p}, and ArgMax ranks a float`));
         }
-        return Result::Ok(Option::Some(Element::I64));
+        return Result::Ok(Option::Some(ElementKind::I64));
     }
     if op == "ConstantOfShape" {
         return Result::Ok(Option::Some(attr_read(node, fill_of(node))?.element()));
     }
     if op == "Gather" {
         let indices = node.inputs[1];
-        if let Some(p) = elements.get(indices) && p != Element::I64 {
+        if let Some(p) = elements.get(indices) && p != ElementKind::I64 {
             return Result::Err(refusal(node, `operand ${indices} is ${p}, and Gather indexes with i64`));
         }
         return Result::Ok(elements.get(node.inputs[0]));
@@ -902,7 +902,7 @@ fn produced_element(node: &Node, elements: &HashMap<String, Element>) -> Result<
     }
     if op == "Where" {
         let [cond, x, y] = [node.inputs[0], node.inputs[1], node.inputs[2]];
-        if let Some(p) = elements.get(cond) && p != Element::Bool {
+        if let Some(p) = elements.get(cond) && p != ElementKind::Bool {
             return Result::Err(refusal(node, `operand ${cond} is ${p}, and Where selects with bool`));
         }
         let px = elements.get(x);
@@ -913,7 +913,7 @@ fn produced_element(node: &Node, elements: &HashMap<String, Element>) -> Result<
         return Result::Ok(px);
     }
     let mut first: Option<String> = null;
-    let mut element: Option<Element> = null;
+    let mut element: Option<ElementKind> = null;
     for let [index, input] of node.inputs.into_iter().enumerate() {
         if read_at_build_time(node, index) {
             continue;
@@ -934,7 +934,7 @@ fn produced_element(node: &Node, elements: &HashMap<String, Element>) -> Result<
         element = Option::Some(p);
     }
     if is_comparison(&op) {
-        return Result::Ok(Option::Some(Element::Bool));
+        return Result::Ok(Option::Some(ElementKind::Bool));
     }
     return Result::Ok(element);
 }
@@ -942,7 +942,7 @@ fn produced_element(node: &Node, elements: &HashMap<String, Element>) -> Result<
 /// A quantized operator's element, its scales': the packed weights and the zero
 /// points are `u8`, a gather's indices `i64`, and every other operand that
 /// float.
-fn quantized_element(node: &Node, elements: &HashMap<String, Element>) -> Result<Option<Element>, InferError> {
+fn quantized_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
     let gathers = node.op == GATHER_BLOCK_QUANTIZED;
     let [packed, zero_points, scales_at]: [List<i32>, List<i32>, i32] = if node.op == QMOE {
         [
@@ -964,11 +964,11 @@ fn quantized_element(node: &Node, elements: &HashMap<String, Element>) -> Result
             continue;
         };
         let [wanted, why] = if packed.contains(&index) {
-            [Element::U8, "the weight is packed in"];
+            [ElementKind::U8, "the weight is packed in"];
         } else if zero_points.contains(&index) {
-            [Element::U8, "zero points are packed in"];
+            [ElementKind::U8, "zero points are packed in"];
         } else if gathers && index == 1 {
-            [Element::I64, `${node.op} indexes with`];
+            [ElementKind::I64, `${node.op} indexes with`];
         } else if let Some(e) = element {
             [e, `${scales} is ${e}, and ${node.op} computes in`];
         } else {
@@ -1016,12 +1016,12 @@ fn resolved_nodes(nodes: List<Node>, checked: &Checked) -> List<Node> {
 }
 
 /// `CastLike` as the `Cast` it is, to the element its second operand has.
-fn cast_like(node: &Node, elements: &HashMap<String, Element>) -> Result<Node, InferError> {
+fn cast_like(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Node, InferError> {
     let like = node.inputs[1];
     let Some(p) = elements.get(like) else {
         return Result::Err(refusal(node, `operand ${like} has no element type the build knows`));
     };
-    if !p.is_computed() {
+    if !is_computed(p) {
         return Result::Err(refusal(node, `operand ${like} is ${p}, which CastLike does not convert to`));
     }
     return Result::Ok(Node {

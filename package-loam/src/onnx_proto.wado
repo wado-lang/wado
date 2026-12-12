@@ -7,7 +7,7 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
-use { Element } from "./element.wado";
+use { kind_of_dtype } from "./element.wado";
 use {
     Attr,
     Dim,
@@ -258,7 +258,7 @@ fn external_payload(
     extents: &List<i32>,
     files: &HashMap<String, ByteList>,
 ) -> Result<ByteList, String> {
-    let Some(element) = Element::of_dtype(dtype) else {
+    let Some(element) = kind_of_dtype(dtype) else {
         return Result::Err(`${*name}: external ${*dtype} data`);
     };
     let bytes = external_bytes(t, name, files)?;
@@ -274,7 +274,7 @@ fn payload(
     dtype: &String,
     extents: &List<i32>,
 ) -> Result<Option<ByteList>, String> {
-    let Some(element) = Element::of_dtype(dtype) else {
+    let Some(element) = kind_of_dtype(dtype) else {
         return Result::Ok(null);
     };
     let width = element.width();
