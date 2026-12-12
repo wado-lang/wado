@@ -1,149 +1,20 @@
-//! The forms the specifications give each operator, from `schema.txt`, which
-//! `tools/onnx_schema.wado` writes from their documentation.
+//! The forms the specifications give each operator, which
+//! `tools/onnx_schema.wado` writes into `schema_forms.wado` from their
+//! documentation.
 
 use { HashMap } from "core:collections";
+use { OperatorForm } from "./operator_form.wado";
+use { FORMS } from "./schema_forms.wado";
 
-/// An operator as the specification defines it from opset version `since` on.
-pub struct OperatorForm {
-    pub name: String,
-    pub since: i64,
-    pub attributes: List<AttributeForm> = [],
-    /// The fewest and the most operands, the most `-1` for no bound.
-    pub inputs: [i32, i32] = [0, 0],
-    /// `inputs` for the outputs.
-    pub outputs: [i32, i32] = [0, 0],
-}
+/// Each operator's forms, by its name.
+global BY_NAME: HashMap<String, List<OperatorForm>> = by_name();
 
-impl Display for OperatorForm {
-    fn fmt(&self, f: &mut Formatter) {
-        f.write_str(`${self.name}-${self.since}`);
-    }
-}
-
-impl OperatorForm {
-    /// The attribute `name`, where the form declares it.
-    pub fn attribute(&self, name: &String) -> Option<AttributeForm> {
-        return self.attributes.into_iter().find(|a| a.name == *name);
-    }
-}
-
-/// An attribute as a form declares it: its kind as the documentation names it
-/// (`int`, `ints`, `float`, `string`, ...), and the text of its default where
-/// the specification gives one.
-pub struct AttributeForm {
-    pub name: String,
-    pub kind: String,
-    pub default: Option<String> = null,
-}
-
-/// The defaults onnxruntime's documentation states only in an attribute's
-/// description, in words the generator does not read, each quoted; and those
-/// it leaves unstated, each the value its kernel takes where the attribute is
-/// absent, as an oracle case leaving it absent shows.
-global DEFAULTS: List<[String, String, String]> = [
-    // "If set, input B is already prepacked ... 0 (default): not prepacked."
-    ["com.microsoft.MatMulNBits", "weight_prepacked", "0"],
-    // "Activation function to use. ... Default is relu"
-    ["com.microsoft.QMoE", "activation_type", "relu"],
-    // "Quantization type: 'int' for integer quantization (default), ..."
-    ["com.microsoft.QMoE", "quant_type", "int"],
-    // "The default 0 preserves input clipping."
-    ["com.microsoft.QMoE", "swiglu_limit_after_activation", "0"],
-    // "It is infinite when limit is not provided."
-    ["com.microsoft.QMoE", "swiglu_limit", "inf"],
-    // Unstated: the features these switch on are off where they are absent,
-    // as every case leaving them absent runs.
-    ["com.microsoft.GroupQueryAttention", "smooth_softmax", "0"],
-    ["com.microsoft.QMoE", "use_sparse_mixer", "0"],
-    ["com.microsoft.QMoE", "weights_prepacked", "0"],
-    // "Whether to normalize routing weights", which onnxruntime does whether
-    // or not it is set; off where absent, as the definition reads it.
-    ["com.microsoft.QMoE", "normalize_routing_weights", "0"],
-    // "Post-normalization multiplier applied to selected routing weights",
-    // which leaves them as they are where absent.
-    ["com.microsoft.QMoE", "routed_scaling_factor", "1.0"],
-    // Unstated: `SkipNormDefaultEpsilon`, `NBitsDefaultBits`,
-    // `GatherBlocksDefaultPacking` and `GatherBlocksDefaultAxes` show these, and
-    // every QMoE case, setting no `routing_type`, its softmax.
-    ["com.microsoft.SkipSimplifiedLayerNormalization", "epsilon", "1e-12"],
-    ["com.microsoft.MatMulNBits", "bits", "4"],
-    ["com.microsoft.GatherBlockQuantized", "bits", "4"],
-    ["com.microsoft.GatherBlockQuantized", "block_size", "128"],
-    ["com.microsoft.GatherBlockQuantized", "gather_axis", "0"],
-    ["com.microsoft.GatherBlockQuantized", "quantize_axis", "1"],
-    ["com.microsoft.QMoE", "routing_type", "softmax"],
-    // onnxruntime's CPU kernel refuses a SwiGLU without it, as it does one
-    // whose `swiglu_fusion` is not 1: "Please set swiglu_fusion=1."
-    ["com.microsoft.QMoE", "swiglu_fusion", "0"],
-];
-
-/// onnxruntime's `SimplifiedLayerNormalization`, which it defines in ONNX's
-/// default domain and documents nowhere. Its attributes are the ones Loam's
-/// function body reads, and `SimplifiedLayerNormalizationDefaults` shows the
-/// defaults onnxruntime takes.
-global UNDOCUMENTED: String = "op SimplifiedLayerNormalization 1
-attr axis int default -1
-attr epsilon float default 1e-05
-attr stash_type int default 1
-inputs 2 2
-outputs 1 1
-";
-
-global FORMS: HashMap<String, List<OperatorForm>> = parsed([#include_str("./schema.txt"), UNDOCUMENTED]);
-
-fn parsed(texts: List<String>) -> HashMap<String, List<OperatorForm>> {
-    let mut read: List<OperatorForm> = [];
-    for let text of texts {
-        for let piece of text.split("\n") {
-            let words: List<String> = piece.split(" ").map(|w| w.to_string()).collect();
-            let last = read.len() - 1;
-            match words[0] {
-                "op" => read.push(OperatorForm { name: words[1], since: i64::from_str(&words[2]).unwrap() }),
-                "attr" => read[last].attributes.push(AttributeForm {
-                    name: words[1],
-                    kind: words[2],
-                    default: if words.len() > 4 && words[3] == "default" {
-                        Option::Some(words.into_iter().skip(4).collect().join(" "));
-                    } else {
-                        null;
-                    },
-                }),
-                "inputs" => read[last].inputs = bounds(&words),
-                "outputs" => read[last].outputs = bounds(&words),
-                _ => {
-                },
-            }
-        }
-    }
-    for let [op, name, default] of DEFAULTS {
-        let mut found = false;
-        for let form of &mut read {
-            if form.name != op {
-                continue;
-            }
-            for let a of &mut form.attributes {
-                if a.name == name {
-                    assert a.default matches { null }, `${op} ${name}: the documentation states a default`;
-                    a.default = Option::Some(default);
-                    found = true;
-                }
-            }
-        }
-        assert found, `${op} declares no ${name}`;
-    }
+fn by_name() -> HashMap<String, List<OperatorForm>> {
     let mut forms = HashMap::<String, List<OperatorForm>>::new();
-    for let form of read {
+    for let form of FORMS {
         forms.update(form.name, [], |versions| versions.push(form));
     }
     return forms;
-}
-
-/// The two numbers after an `inputs` or `outputs` line's keyword.
-fn bounds(words: &List<String>) -> [i32, i32] {
-    return [
-        i32::from_str(&words[1]).unwrap(),
-        i32::from_str(&words[2]).unwrap(),
-    ];
 }
 
 /// `op`'s form at `opset`, the default domain's version the model imports: the
@@ -151,7 +22,7 @@ fn bounds(words: &List<String>) -> [i32, i32] {
 /// domain, or a model naming no opset, takes the newest form. `None` where the
 /// specification defines no form of `op` by then.
 pub fn operator_form(op: &String, opset: Option<i64>) -> Option<OperatorForm> {
-    let Some(versions) = FORMS.get_ref_str(op) else {
+    let Some(versions) = BY_NAME.get_ref_str(op) else {
         return null;
     };
     let version = if op.contains(".") { i64::MAX } else { opset.unwrap_or(i64::MAX) };
@@ -167,7 +38,7 @@ pub fn operator_form(op: &String, opset: Option<i64>) -> Option<OperatorForm> {
 /// Every attribute any form of `op` declares, in the order they first appear.
 pub fn declared_attributes(op: &String) -> List<String> {
     let mut names: List<String> = [];
-    for let form of FORMS.get_ref_str(op).unwrap() {
+    for let form of BY_NAME.get_ref_str(op).unwrap() {
         for let a of &form.attributes {
             if !names.contains(&a.name) {
                 names.push(a.name);

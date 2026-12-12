@@ -1,0 +1,58 @@
+//! An operator's form as the specifications define it, which
+//! `tools/onnx_schema.wado` writes into `schema_forms.wado`.
+
+/// An operator as the specification defines it from opset version `since` on.
+pub struct OperatorForm {
+    pub name: String,
+    pub since: i64,
+    pub attributes: List<AttributeForm> = [],
+    /// The fewest and the most operands, the most `-1` for no bound.
+    pub inputs: [i32, i32] = [0, 0],
+    /// `inputs` for the outputs.
+    pub outputs: [i32, i32] = [0, 0],
+}
+
+impl Display for OperatorForm {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`${self.name}-${self.since}`);
+    }
+}
+
+impl OperatorForm {
+    /// The attribute `name`, where the form declares it.
+    pub fn attribute(&self, name: &String) -> Option<AttributeForm> {
+        return self.attributes.into_iter().find(|a| a.name == *name);
+    }
+}
+
+/// An attribute as a form declares it, and its default's values as ONNX's text
+/// form writes them, where the specification gives one.
+pub struct AttributeForm {
+    pub name: String,
+    pub kind: AttributeKind,
+    pub default: Option<List<String>> = null,
+}
+
+/// The kinds of value an attribute holds, as the documentation names them.
+pub enum AttributeKind {
+    Int,
+    Ints,
+    Float,
+    Floats,
+    String,
+    Strings,
+    Tensor,
+    SparseTensor,
+    Graph,
+    TypeProto,
+}
+
+impl AttributeKind {
+    pub fn is_list(&self) -> bool {
+        return self matches { _::Ints | _::Floats | _::Strings };
+    }
+
+    pub fn is_string(&self) -> bool {
+        return self matches { _::String | _::Strings };
+    }
+}

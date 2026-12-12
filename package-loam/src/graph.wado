@@ -9,7 +9,8 @@ use onnx from "./onnx.proto"
     };
 use { Named, kind_of_number } from "./element.wado";
 use { Poly } from "./poly.wado";
-use { AttributeForm, operator_form } from "./schema.wado";
+use { AttributeForm } from "./operator_form.wado";
+use { operator_form } from "./schema.wado";
 use { BinaryOp, ElementKind, UnaryOp, checked_element_count } from "./runtime/tensor.wado";
 
 /// One dimension as the model states it. `Unknown` is ONNX's `?`, a dimension
@@ -491,31 +492,19 @@ fn default_attr(op: &String, name: &String, opset: Option<i64>) -> Option<Attr> 
     let Some(declared) = form.attribute(name) else {
         return null;
     };
-    let Some(text) = declared.default else {
+    let Some(values) = declared.default else {
         return null;
     };
-    return Option::Some(spelled_default(&declared, &text));
+    return Option::Some(spelled_default(&declared, values));
 }
 
-/// The attribute a form's default `text` spells: one value, or a list written
-/// as `['a', 'b']`. A float may be written in parentheses.
-fn spelled_default(declared: &AttributeForm, text: &String) -> Attr {
-    let is_list = declared.kind == "ints" || declared.kind == "floats" || declared.kind == "strings";
-    let values: List<String> = if is_list {
-        let inner = text.trim_prefix("[").trim_suffix("]").to_string();
-        if inner == "" {
-            [];
-        } else {
-            inner.split(", ").map(|v| v.trim_prefix("'").trim_suffix("'").to_string()).collect();
-        }
-    } else {
-        [text.trim_prefix("(").trim_suffix(")").to_string()];
-    };
+/// The attribute that holds `declared`'s default `values`.
+fn spelled_default(declared: &AttributeForm, values: List<String>) -> Attr {
     return Attr {
         name: declared.name,
         values,
-        is_list,
-        is_string: declared.kind == "string" || declared.kind == "strings",
+        is_list: declared.kind.is_list(),
+        is_string: declared.kind.is_string(),
     };
 }
 
@@ -682,11 +671,11 @@ fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Att
         if node.attr(a.name) matches { Some(_) } {
             continue;
         }
-        let Some(text) = a.default else {
+        let Some(values) = a.default else {
             continue;
         };
-        if newest.attribute(&a.name) matches { Some(n) && n.default != Option::Some(text) } {
-            kept.push(spelled_default(&a, &text));
+        if newest.attribute(&a.name) matches { Some(n) && n.default != Option::Some(values) } {
+            kept.push(spelled_default(&a, values));
         }
     }
     return kept;

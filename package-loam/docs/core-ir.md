@@ -78,7 +78,7 @@ node and its operator, as now, never the core operation alone.
 ## What this changes
 
 - An operator's attributes, operands and outputs are generated into
-  `src/schema.txt` rather than written, and so, later, are its type
+  `src/schema_forms.wado` rather than written, and so, later, are its type
   constraints.
 - `function_body` becomes the one way an ONNX operator enters Loam.
 - Stage 0's shape rules, folding, rows and padding are written for core

@@ -26,12 +26,13 @@ JSON file holding what its `generator.options` holds.
 
 ## Operator forms
 
-`mise run loam-schema` regenerates `src/schema.txt`: each operator's form at
-each opset version it changed in, as the specifications document it. A form
-holds its attributes with their kinds and defaults, and how many operands and
-outputs it takes. The task reads ONNX's `docs/Changelog.md` and
-`docs/Changelog-ml.md`, and onnxruntime's `docs/ContribOperators.md`, which it
-fetches at the commit it pins. `tools/onnx_schema.wado` writes the file.
+`mise run loam-schema` regenerates `src/schema_forms.wado`: each operator's
+form at each opset version it changed in, as the specifications document it,
+written as Wado values of the types in `src/operator_form.wado`. A form holds
+its attributes with their kinds and defaults, and how many operands and outputs
+it takes. The task reads ONNX's `docs/Changelog.md` and `docs/Changelog-ml.md`,
+and onnxruntime's `docs/ContribOperators.md`, which it fetches at the commit it
+pins. `tools/onnx_schema.wado` writes the file.
 
 The reader checks each node of an operator Loam lowers against its form at the
 model's opset, and stops at an attribute, an operand or an output the form does
