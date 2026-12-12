@@ -76,6 +76,38 @@ where
       if (← byteAt input i "unterminated string") == 0 then return i + 1
       go (i + 1) fuel
 
+theorem skip_go (data : ByteArray) :
+    ∀ n i fuel, (∀ t, i ≤ t → t < i + n → data[t]!.toNat ≠ 0) → i + n ≤ data.size → n < fuel →
+      skipZeroTerminated.go data i fuel = skipZeroTerminated.go data (i + n) (fuel - n) := by
+  intro n
+  induction n with
+  | zero => intro i fuel _ _ _; rfl
+  | succ n ih =>
+    intro i fuel hz hs hf
+    obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
+    have hi : i < data.size := by omega
+    have h0 := hz i (Nat.le_refl _) (by omega)
+    rw [getElem!_pos data i hi] at h0
+    simp only [skipZeroTerminated.go, byteAt, hi, dite_true, bind, Except.bind, beq_iff_eq, h0, ↓reduceIte]
+    rw [ih (i + 1) f (fun t h1 h2 => hz t (by omega) (by omega)) (by omega) (by omega)]
+    congr 1 <;> omega
+
+/-- Where the field at `i` ends: past its zero byte, or an error where it has
+none. -/
+theorem skip_eq (data : ByteArray) (i k : Nat) (hik : i ≤ k) (hk : k ≤ data.size)
+    (hz : ∀ t, i ≤ t → t < k → data[t]!.toNat ≠ 0) (hend : k < data.size → data[k]!.toNat = 0) :
+    (k < data.size → skipZeroTerminated data i = .ok (k + 1)) ∧
+      (k = data.size → ∃ e, skipZeroTerminated data i = .error e) := by
+  unfold skipZeroTerminated
+  rw [skip_go data (k - i) i _ (fun t h1 h2 => hz t h1 (by omega)) (by omega) (by omega),
+    show i + (k - i) = k by omega, show data.size - i + 1 - (k - i) = (data.size - k) + 1 by omega]
+  refine ⟨fun hlt => ?_, fun heq => ?_⟩
+  · have h0 := hend hlt
+    rw [getElem!_pos data k hlt] at h0
+    simp [skipZeroTerminated.go, byteAt, hlt, bind, Except.bind, pure, Except.pure, h0]
+  · subst heq
+    exact ⟨.header "unterminated string", by simp [skipZeroTerminated.go, byteAt, bind, Except.bind]⟩
+
 /-- A gzip member's header (RFC 1952 section 2.3.1). An optional field FLG
 leaves out is `none`. FNAME and FCOMMENT are the bytes before their zero byte:
 the RFC names them ISO 8859-1, and `core:zlib` reads them as UTF-8
