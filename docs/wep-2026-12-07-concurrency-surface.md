@@ -416,9 +416,11 @@ flight. `async` before any other call is a compile error.
 
 The plain form is the default because most calls are waited on at once.
 
-The two forms cost the same. Reading 256 MiB of stdin ran as fast with each
-read started asynchronously and awaited through a set as with each read
-lowered synchronously.
+The two forms cost the same. A program read 256 MiB of stdin, every read
+blocking. One build lowered each read synchronously. The other started each
+read asynchronously and waited on it through a set of its own
+(`cm_await_copy`), which calls five more built-ins per read. Both ran equally
+fast. The time followed the number of reads.
 
 Swift's `async let` is the nearest form. Zig's `io.async`, Kotlin's `async` and
 Java's `StructuredTaskScope.fork` do the same as library calls.
@@ -431,7 +433,10 @@ program's own type, a variant where members differ in kind or meaning.
 
 - The set is the one place that holds what is in flight.
 - Waiting on a member the set handed back answers at once.
-- A copy settles once, so it leaves the set and a new copy is inserted.
+- A copy settles once, so it leaves the set and a new copy is inserted. Each
+  insert costs one `waitable.join`. The measurement in
+  [A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)
+  found five more built-ins per read cost nothing measurable.
 
 A set that borrows its members and reports a tag was the alternative, as
 epoll's `data` and io_uring's `user_data` are. The program then holds the
