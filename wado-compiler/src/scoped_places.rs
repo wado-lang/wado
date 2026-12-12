@@ -278,7 +278,7 @@ impl Checker<'_> {
     /// The subscripts of the place `expr`, which a read of the place
     /// evaluates.
     fn visit_subscripts(&mut self, expr: &Expr) {
-        let Some((_, base)) = source_place::step(expr) else {
+        let Some(base) = source_place::toward_storage(expr) else {
             return;
         };
         self.visit_subscripts(base);

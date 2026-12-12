@@ -2,7 +2,7 @@
 //! conditional where a short-circuit can skip it. See
 //! `docs/wep-2026-08-19-power-assert-coverage.md`.
 
-use crate::ast::{self, AssertStmt, AstId, Expr, UnaryOp};
+use crate::ast::{self, AssertStmt, AstId, Expr, Type, UnaryOp};
 use crate::compiler_host::CompilerHost;
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::{assert_capture_name, assert_seen_name, assert_text_name};
@@ -539,11 +539,13 @@ impl<'a> CaptureScanner<'a> {
                 if is_inert(expr) {
                     return;
                 }
-                // A call reads a scoped element through the `&mut` under its
-                // casts, so a binding of the cast would hide it as the `&mut`
-                // itself would.
+                // A call reads a scoped element through a `&mut` the cast
+                // passes on, so a binding of the cast would hide it as the
+                // `&mut` itself would.
                 let lent = expr.past_casts();
-                if matches!(lent, Expr::Unary(u) if u.op == UnaryOp::MutRef) {
+                if matches!(c.target_type, Type::MutReference(_))
+                    && matches!(lent, Expr::Unary(u) if u.op == UnaryOp::MutRef)
+                {
                     self.scan(lent);
                     return;
                 }

@@ -47,9 +47,22 @@ pub fn bases_through<'e>(
     std::iter::successors(base_of(expr), move |&at| base_of(at))
 }
 
-/// What `expr` is rooted at past every step.
-pub fn root(expr: &Expr) -> &Expr {
-    base_through(expr, |_| true)
+/// The expression the storage `expr` reaches is reached through: its base
+/// where it takes a step, and the operand of a borrow, which lends the
+/// operand's storage.
+pub fn toward_storage(expr: &Expr) -> Option<&Expr> {
+    match expr {
+        Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef) => Some(&unary.expr),
+        _ => step(expr).map(|(_, base)| base),
+    }
+}
+
+/// What the storage `expr` reaches is rooted at, past every step and borrow.
+pub fn root(mut expr: &Expr) -> &Expr {
+    while let Some(base) = toward_storage(expr) {
+        expr = base;
+    }
+    expr
 }
 
 /// The binding `expr` is a place of without crossing a dereference: `x` of
