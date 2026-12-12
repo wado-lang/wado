@@ -808,6 +808,13 @@ fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
         && !graph.nodes.into_iter().any(|n| n.op == "Cast" && n.inputs.contains_str("X"));
 }
 
+test "a folded int32 is held in i64, so it indexes a gather" {
+    let source = `g (float[3, 2] X) => (float[1, 2] Y) <int32[1] I = {0}> {
+        Y = Gather(X, I)
+    }`;
+    assert y_axes(source).is_ok();
+}
+
 test "a decomposition of an operator that admits integers computes an integer in its own element" {
     for let integer of ["int64", "int32"] {
         assert exact_over_integers("ReduceSumSquare", "X", integer);

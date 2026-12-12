@@ -1045,7 +1045,12 @@ fn cast_like(node: &Node, primitives: &HashMap<String, String>) -> Result<Node, 
 /// The primitive a folded tensor is held in once a kernel reads it. Every
 /// folded tensor has one, read or not, so no two compare equal for want of it.
 fn known_primitive(k: &Known) -> String {
-    // Each type `Known::dtype` names is one a kernel holds.
+    // A folded integer is held in i64, an int32 among them, as `Stored::Int32`
+    // says, so it indexes what an i64 does.
+    if k.elements matches { Ints(_) | Symbolic(_) } {
+        return "i64";
+    }
+    // Each other type `Known::dtype` names is one a kernel holds.
     return element_of(&k.dtype()).unwrap().primitive;
 }
 

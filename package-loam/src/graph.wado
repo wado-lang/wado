@@ -1132,11 +1132,20 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         "ReduceL1" => {
             let magnitude = match body.element {
                 Some(_) => body.unary("Abs", &x),
-                null => body.below_zero(&x, &body.binary("Sub", &body.constant(0.0), &x)),
+                null => body.below_zero(&x, &body.binary("Sub", &body.zero(&x), &x)),
             };
             reduced(body, magnitude);
         },
-        "ReduceL2" => body.of_float("Sqrt", &reduced(body, body.binary("Mul", &x, &x)), &x),
+        "ReduceL2" => {
+            let squares = reduced(body, body.binary("Mul", &x, &x));
+            match body.element {
+                Some(_) => body.unary("Sqrt", &squares),
+                null => body.integer_root(squares, &x),
+            }
+        },
+        // An integer sum is logged in f32, so one within f32's rounding of a
+        // power of e truncates to one less. ONNX admits an integer here only
+        // before opset 28.
         "ReduceLogSum" => body.of_float("Log", &reduced(body, x), &x),
         _ => unreachable(),
     };
@@ -1256,6 +1265,9 @@ fn clip(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
 /// `TensorProto.DataType`'s number for f32, the widest float Loam computes in.
 global FLOAT: i64 = onnx::TensorProtoDataType::Float.number() as i64;
 
+/// `TensorProto.DataType`'s number for i64.
+global INT64: i64 = onnx::TensorProtoDataType::Int64.number() as i64;
+
 /// A function's body as it is written out, each tensor named under `prefix`.
 struct FunctionBody {
     prefix: String,
@@ -1325,7 +1337,40 @@ impl FunctionBody {
 
     /// `below` where `x < 0`, and `x` elsewhere.
     fn below_zero(&mut self, x: &String, below: &String) -> String {
-        return self.node("Where", [self.binary("Less", x, &self.constant(0.0)), *below, *x], []);
+        return self.node("Where", [self.binary("Less", x, &self.zero(x)), *below, *x], []);
+    }
+
+    /// A zero `x` compares with. An integer body takes it from `x`, since a
+    /// folded constant is held in i64 whatever integer it is cast to.
+    fn zero(&mut self, x: &String) -> String {
+        return match self.element {
+            Some(_) => self.constant(0.0),
+            null => self.binary("Sub", x, x),
+        };
+    }
+
+    /// The root of `squares`, an integer sum, truncated, as its integer square
+    /// root is: one Newton step from f32's root lands on it or one past it.
+    fn integer_root(&mut self, squares: String, like: &String) -> String {
+        let sum = self.cast_to(squares, INT64);
+        let guess = self.cast_to(self.unary("Sqrt", &self.cast_to(sum, FLOAT)), INT64);
+        let one = self.int(1);
+        let quotient = self.binary("Div", &sum, &self.binary("Max", &guess, &one));
+        let step = self.binary("Div", &self.binary("Add", &guess, &quotient), &self.int(2));
+        let past = self.binary("Less", &sum, &self.binary("Mul", &step, &step));
+        let root = self.node("Where", [past, self.binary("Sub", &step, &one), step], []);
+        return self.binary("CastLike", &root, like);
+    }
+
+    /// An int64 scalar of `value`.
+    fn int(&mut self, value: i64) -> String {
+        return self.node("Constant", [], [
+            Attr {
+                name: "value_int",
+                values: [`${value}`],
+                is_list: false,
+            },
+        ]);
     }
 
     /// The axes from `axis` through `x`'s last, as a reduction reads them. An

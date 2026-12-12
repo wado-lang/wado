@@ -1949,7 +1949,13 @@ fn cases() -> Vec<(String, Spec)> {
         "PReluInt64",
         Spec::new(
             &[
-                ("A", int64(&[2, 3], &[-16_777_217.0, 5.0, -3.0, 7.0, -33_554_433.0, 0.0])),
+                (
+                    "A",
+                    int64(
+                        &[2, 3],
+                        &[-16_777_217.0, 5.0, -3.0, 7.0, -33_554_433.0, 0.0],
+                    ),
+                ),
                 ("S", int64(&[3], &[3.0, 2.0, 5.0])),
             ],
             one("PRelu", &["A", "S"], &[]),
@@ -2052,7 +2058,12 @@ fn cases() -> Vec<(String, Spec)> {
     let positive: Vec<f64> = (1..=24).map(|v| f64::from(v) / 4.0).collect();
     add(
         "ReduceSumSquareKept",
-        reduction("ReduceSumSquare", 13, float(&[2, 3, 4]), &[("axes", ints(&[1]))]),
+        reduction(
+            "ReduceSumSquare",
+            13,
+            float(&[2, 3, 4]),
+            &[("axes", ints(&[1]))],
+        ),
     );
     add(
         "ReduceSumSquareOperand",
@@ -2080,6 +2091,14 @@ fn cases() -> Vec<(String, Spec)> {
         "ReduceL2Int64",
         integer_reduction("ReduceL2", &[1.0, -2.0, 3.0, 4.0, -5.0, 7.0]),
     );
+    // Squares summing past f32's mantissa, whose root a step in f32 rounds.
+    add(
+        "ReduceL2Int64Wide",
+        integer_reduction(
+            "ReduceL2",
+            &[16_777_217.0, 2_000_000_000.0, 3.0, 3.0, 1.0, 7.0],
+        ),
+    );
     add(
         "ReduceLogSumInt64",
         integer_reduction("ReduceLogSum", &[1.0, 2.0, 3.0, 40.0, 50.0, 60.0]),
@@ -2103,9 +2122,17 @@ fn cases() -> Vec<(String, Spec)> {
     );
     add(
         "ReduceL1",
-        reduction("ReduceL1", 13, float(&[2, 3, 4]), &[("axes", ints(&[0, 2]))]),
+        reduction(
+            "ReduceL1",
+            13,
+            float(&[2, 3, 4]),
+            &[("axes", ints(&[0, 2]))],
+        ),
     );
-    add("ReduceL2All", reduction("ReduceL2", 13, float(&[2, 3, 4]), &[]));
+    add(
+        "ReduceL2All",
+        reduction("ReduceL2", 13, float(&[2, 3, 4]), &[]),
+    );
     add(
         "ReduceLogSum",
         reduction(
@@ -2146,7 +2173,13 @@ fn cases() -> Vec<(String, Spec)> {
     // Channel 1 holds one value throughout, so its variance is 0 but for
     // rounding.
     let constant_channel: Vec<f64> = (0..24)
-        .map(|i| if (i / 4) % 3 == 1 { 0.1 } else { f64::from(i) / 8.0 })
+        .map(|i| {
+            if (i / 4) % 3 == 1 {
+                0.1
+            } else {
+                f64::from(i) / 8.0
+            }
+        })
         .collect();
     add(
         "MeanVarianceNormalizationConstant",
