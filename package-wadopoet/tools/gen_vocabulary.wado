@@ -64,9 +64,11 @@ fn render(vocabulary: &Vocabulary) -> String {
     w.line("// From `wado syntax --format json`. Regenerate with");
     w.line("// `mise run update-wadopoet-vocabulary`; do not edit.");
     w.blank();
-    w.line("/// Whether `name` is a keyword, reserved or contextual, and so is to be");
-    w.line("/// avoided as a variable, parameter, item or import: a contextual keyword");
-    w.line("/// names some of those and not others. A member may take any keyword but `_`.");
+    w.line("/// Whether `name` is to be avoided as a variable, parameter, item or import:");
+    w.line("/// a keyword, reserved or contextual, other than one the parser also takes as");
+    w.line("/// a name (`of`, `type`, …). A contextual keyword names some of those and not");
+    w.line("/// others. A field, a case, an associated constant or a method may take any");
+    w.line("/// keyword but `_`.");
     emit_membership(&mut w, "is_keyword", Vis::Pub, &keywords);
     w.blank();
     w.line("/// Whether a generated declaration named `name` would collide with the");

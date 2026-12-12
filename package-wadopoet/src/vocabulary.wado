@@ -2,9 +2,11 @@
 // From `wado syntax --format json`. Regenerate with
 // `mise run update-wadopoet-vocabulary`; do not edit.
 
-/// Whether `name` is a keyword, reserved or contextual, and so is to be
-/// avoided as a variable, parameter, item or import: a contextual keyword
-/// names some of those and not others. A member may take any keyword but `_`.
+/// Whether `name` is to be avoided as a variable, parameter, item or import:
+/// a keyword, reserved or contextual, other than one the parser also takes as
+/// a name (`of`, `type`, …). A contextual keyword names some of those and not
+/// others. A field, a case, an associated constant or a method may take any
+/// keyword but `_`.
 pub fn is_keyword<S: AsStrSlice>(name: S) -> bool {
     let name = name.as_str_slice();
     return match name.len() {
