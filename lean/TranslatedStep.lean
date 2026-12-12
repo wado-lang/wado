@@ -91,6 +91,12 @@ theorem copied_get {α : Type} [Inhabited α] (dst : Array α) (d : Nat) (src : 
       simp only [Option.elim]
       rw [ih]; split <;> split <;> first | rfl | omega
 
+/-- The copy `to_array` makes of `n` elements of `src` from `s`. -/
+theorem copied_fresh_get {α : Type} [Inhabited α] (src : Array α) (s n t : Nat) (ht : t < n) (hs : s + n ≤ src.size) :
+    (copied (Array.replicate n default) 0 src s n)[t]! = src[s + t]! := by
+  rw [copied_get _ _ _ _ _ _ (by simpa using ht)]
+  simp only [Nat.sub_zero, Nat.zero_le, Nat.zero_add, ht, show s + t < src.size by omega, and_self, ↓reduceIte]
+
 @[wado_step]
 theorem get_u8 (arr : Array UInt8) (k : Nat) (hk : k < arr.size) (hk31 : k < 2 ^ 31) :
     Builtin.array_get_value (α := UInt8) arr (Int32.ofNat k) = pure arr[k]! := by

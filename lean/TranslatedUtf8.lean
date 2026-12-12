@@ -343,11 +343,7 @@ theorem from_utf8_lossy_valid (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b �
   subst hp
   wado_cases [«core:prelude/string.wado/core:prelude/string.wado/String::copy_validated»,
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_array»]
-  · refine Keeps.pure ⟨rfl, by simp, fun t ht => ?_⟩
-    rw [copied_get _ _ _ _ _ _ (by simpa using ht)]
-    simp only [Nat.zero_le, true_and, Nat.zero_add, Nat.sub_zero, ht]
-    have hin : a + t < r.size := by omega
-    simp only [hin, ↓reduceIte]
+  · exact Keeps.pure ⟨rfl, by simp, fun t ht => copied_fresh_get _ _ _ _ ht (by omega)⟩
   · exact Keeps.pure ⟨rfl, by simp, fun _ h => h.elim⟩
 
 /-- info: 'TranslatedUtf8.from_utf8_lossy_valid' depends on axioms: [propext, Classical.choice, Quot.sound] -/

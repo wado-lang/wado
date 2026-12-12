@@ -77,6 +77,15 @@ theorem charLen_within (d : ByteArray) (e i k : Nat) (h : charLen (fun j => byte
 
 theorem Valid.of_eq {d : ByteArray} {e i i' : Nat} (h : Valid d e i) (h' : i = i') : Valid d e i' := h' ▸ h
 
+/-- Validity moves with the bytes: `d2` from `s` reads as `d1` does. -/
+theorem Valid.shift {d1 d2 : ByteArray} {e1 e2 s : Nat} (he : e2 = e1 + s)
+    (hb : ∀ x, byte d1 e1 x = byte d2 e2 (x + s)) {i : Nat} (h : Valid d1 e1 i) : Valid d2 e2 (i + s) := by
+  induction h with
+  | done => exact he ▸ .done
+  | char hc _ ih =>
+    refine .char (k := _) ?_ (by rwa [Nat.add_right_comm])
+    rw [← hc]; congr 1; funext j; rw [hb]; congr 1; omega
+
 theorem mk_get! (r : Array UInt8) (i : Nat) : (ByteArray.mk r)[i]! = r[i]! := by
   by_cases h : i < r.size
   · rw [getElem!_pos (ByteArray.mk r) i (show i < (ByteArray.mk r).size from h), getElem!_pos r i h]; rfl

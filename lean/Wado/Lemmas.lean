@@ -747,10 +747,9 @@ theorem Holds.touched {P lo hi a w : Nat} {data : ByteArray} {mem mem' : Mem} (h
   rw [(hj (P + k) (by omega)).1, (hj (P + k) (by omega)).2]
   exact h3 k hk1 hk2
 
-theorem extract_get! (data : ByteArray) (q n k : Nat) (hq : q + n ≤ data.size) (hk : k < n) :
-    (data.extract q (q + n))[k]! = data[q + k]! := by
-  rw [getElem!_pos _ k (by rw [ByteArray.size_extract]; omega), ByteArray.getElem_extract,
-    getElem!_pos data (q + k) (by omega)]
+theorem extract_get! (data : ByteArray) (a b k : Nat) (hk : k < (data.extract a b).size) :
+    (data.extract a b)[k]! = data[a + k]! := by
+  rw [getElem!_pos _ k hk, ByteArray.getElem_extract, getElem!_pos data (a + k) (by simp at hk; omega)]
 
 /-- `memory_copy` of `n` bytes of `data` from `S + q` to `D` leaves them at
 `D`, and touches nothing else. -/
@@ -783,7 +782,7 @@ theorem copy_runs (D S q n F : Nat) (data : ByteArray) (P : Mem → Prop)
     rw [aD, aN, aS] at this
     simp only [show D ≤ D + k ∧ D + k < D + n by omega, and_self, ↓reduceIte, show D + k - D = k by omega,
       Nat.add_assoc] at this
-    rw [this.1, this.2, extract_get! data q n k hq hk, (hs3 (q + k) (Nat.zero_le _) (by omega)).1,
+    rw [this.1, this.2, extract_get! data q (q + n) k (by simp; omega), (hs3 (q + k) (Nat.zero_le _) (by omega)).1,
       (hs3 (q + k) (Nat.zero_le _) (by omega)).2]
     exact ⟨rfl, rfl⟩
 
