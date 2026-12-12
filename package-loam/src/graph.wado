@@ -446,8 +446,8 @@ impl Node {
     }
 
     /// The attribute `name` as the node gives it, or as the operator's form at
-    /// `opset` defaults it. A node `upgraded` read is read at the newest form.
-    pub fn attr_at(&self, name: String, opset: Option<i64>) -> Result<Attr, AttrError> {
+    /// `opset` defaults it. Past `upgraded`, a node is read at the newest form.
+    fn attr_at(&self, name: String, opset: Option<i64>) -> Result<Attr, AttrError> {
         if let Some(a) = self.attr(name) {
             return Result::Ok(a);
         }
@@ -459,7 +459,12 @@ impl Node {
 
     /// The one integer attribute `name` holds, or its default.
     pub fn int_attr(&self, name: String) -> Result<i64, AttrError> {
-        return self.attr_at(name, null)?.int();
+        return self.int_attr_at(name, null);
+    }
+
+    /// `int_attr` at the operator's form at `opset`.
+    fn int_attr_at(&self, name: String, opset: Option<i64>) -> Result<i64, AttrError> {
+        return self.attr_at(name, opset)?.int();
     }
 
     /// `int_attr` for a list of integers.
@@ -652,8 +657,7 @@ pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, Str
         form_checked(&read, opset)?;
         let node = Node { ..read, attrs: defaults_kept(&read, opset, upgraded_subgraphs(read.attrs, opset)?) };
         if is_binary_elementwise(&node.op) && node.attr("axis") matches { Some(_) } {
-            let aligns = version < 7
-                && node.attr_at("broadcast", opset).map_err(|e| at_node(&node, e))?.int().map_err(|e| at_node(&node, e))? != 0;
+            let aligns = version < 7 && node.int_attr_at("broadcast", opset).map_err(|e| at_node(&node, e))? != 0;
             if !aligns {
                 out.push(Node { ..node, attrs: node.attrs.into_iter().filter(|a| a.name != "axis").collect() });
                 continue;
@@ -779,7 +783,7 @@ fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
         return Result::Err(`${node.site()}: no form of the operator is defined at opset ${opset.unwrap()}`);
     };
     for let a of &node.attrs {
-        if !form.declares(&a.name) {
+        if form.attribute(&a.name) matches { null } {
             return Result::Err(at_node(node, AttrError { attr: a.name, reason: `is not one ${form} takes` }));
         }
     }
