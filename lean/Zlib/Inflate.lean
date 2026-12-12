@@ -17,6 +17,11 @@ too; `lean/README.md` lists those choices.
 
 namespace Zlib
 
+theorem get!_eq (data : ByteArray) (i : Nat) : data.get! i = data[i]! := by
+  by_cases h : i < data.size
+  · rw [getElem!_pos data i h]; simp [ByteArray.get!, h]; rfl
+  · rw [getElem!_neg data i h]; simp [ByteArray.get!]; rw [getElem!_neg _ _ (by simpa using h)]
+
 inductive Error where
   | truncated
   | reservedBlockType

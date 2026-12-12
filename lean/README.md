@@ -26,6 +26,9 @@ the RFCs are the standard instead:
   fields (`gzipHeader`).
 - `Zlib/Utf8.lean` says which bytes are UTF-8 (RFC 3629), as `core:zlib` reads
   a gzip header's FNAME and FCOMMENT.
+- `Zlib/GzipWrite.lean` writes a gzip header (`headerBytes`), and proves that
+  `gzipHeader` reads back every field of one that is well-formed
+  (`gzipHeader_headerBytes`).
 - `Zlib/Canonical.lean` assigns Huffman codes by RFC 1951 section 3.2.2,
   apart from the decoder, and proves the decoder reads exactly those codes.
 - `Zlib/Fuel.lean` proves the fuel never ends a loop of the decoder or of

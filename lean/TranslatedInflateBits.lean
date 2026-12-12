@@ -48,11 +48,6 @@ theorem lsb_div (data : ByteArray) (pos m n : Nat) (h : m ≤ n) :
   rw [lsb_add, Nat.add_sub_cancel_left, Nat.add_mul_div_right _ _ (Nat.two_pow_pos m),
     Nat.div_eq_of_lt (lsb_lt _ _ _), Nat.zero_add]
 
-theorem get!_eq (data : ByteArray) (i : Nat) : data.get! i = data[i]! := by
-  by_cases h : i < data.size
-  · rw [getElem!_pos data i h]; simp [ByteArray.get!, h]; rfl
-  · rw [getElem!_neg data i h]; simp [ByteArray.get!]; rw [getElem!_neg _ _ (by simpa using h)]
-
 /-- The first `n` bits from a byte boundary are the byte's low `n` bits. -/
 theorem lsb_byte_mod (data : ByteArray) (i : Nat) :
     ∀ n, n ≤ 8 → lsb data (8 * i) n = data[i]!.toNat % 2 ^ n
@@ -60,7 +55,7 @@ theorem lsb_byte_mod (data : ByteArray) (i : Nat) :
   | n + 1, h => by
     rw [lsb, lsb_byte_mod data i n (by omega), Nat.mod_pow_succ, bitAt,
       show (8 * i + n) / 8 = i by omega, show (8 * i + n) % 8 = n by omega, Nat.shiftRight_eq_div_pow,
-      Nat.mul_comm (2 ^ n), get!_eq]
+      Nat.mul_comm (2 ^ n), Zlib.get!_eq]
 
 /-- Eight bits from a byte boundary are the byte. -/
 theorem lsb_byte (data : ByteArray) (i : Nat) : lsb data (8 * i) 8 = data[i]!.toNat := by
