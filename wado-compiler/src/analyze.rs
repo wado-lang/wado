@@ -52,9 +52,7 @@ fn takes_integrity(source: &str, from: &ModuleSource, attrs: &ImportAttributes) 
 }
 
 /// Every item and type or effect parameter `module` declares under a name only
-/// a member may take: an expression keyword's, or the `builtin` prefix's. A
-/// member, a case included, is written after `::` or `.`, where neither begins
-/// a statement or a `builtin::` path.
+/// a member may take: an expression keyword's, or the `builtin` prefix's.
 fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
     struct Names(Vec<(String, Span)>);
     impl Names {

@@ -278,9 +278,8 @@ assert sum == 6;
 `resume` is the exception. It begins a statement (`resume value;`) wherever a
 statement can start, and is an error wherever an expression can, so a name
 spelled `resume` could never be read. A
-variable, parameter, item or import may not take it. A member may, written after
-`::` or `.`, where no statement starts: a field, a case, an associated constant
-or a method.
+variable, parameter, item or import may not take it, and a
+[member](#keywords) may.
 
 ## Nesting Depth
 

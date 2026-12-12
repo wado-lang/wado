@@ -102,9 +102,8 @@ that builds tables only for what kept code names asks it after `prune`.
 ## Minting Names
 
 A name the generator mints from its input must not be reserved. Check it with
-`is_reserved`. A field, a case, an associated constant or a method need only
-avoid `_`: a keyword may name one, so `is_keyword` is for a name that stands
-alone. An associated type is not among them, and takes no reserved keyword.
+`is_reserved`. A [member](../docs/spec-lexical.md#keywords) need only avoid
+`_`, so `is_keyword` is for a name that stands alone.
 
 `NameRegistry` holds the names one scope declares, past the reserved ones and
 those `bind` adds, such as the module's imports. `claim(name, owner)` takes a
