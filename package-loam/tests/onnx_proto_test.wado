@@ -251,10 +251,10 @@ test "a model read as written prints a graph its own opset reads back" {
             ],
         }),
     };
-    // Read as a function body, the node is a `ReduceMean` with an `axes`
-    // attribute, which opset 18 moved to an operand.
+    // Read as a function body, its `ReduceMean` takes `axes` as an operand, as
+    // opset 18 does.
     let expanded = read(grog::encode(&model)).unwrap();
-    assert read_text(print(&expanded).unwrap()).unwrap_err().reason == "Y/ReduceMean_2 = ReduceMean: attribute axes is not one ReduceMean-18 takes";
+    assert read_text(print(&expanded).unwrap()).unwrap().nodes.len() == expanded.nodes.len();
     let written = read_as_written(grog::encode(&model), &HashMap::<String, ByteList>::new()).unwrap();
     assert written.nodes.len() == 1;
     let again = read_text(print(&written).unwrap()).unwrap();
