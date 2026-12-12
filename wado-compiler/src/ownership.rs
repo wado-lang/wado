@@ -109,7 +109,9 @@ enum Position {
     /// What the enclosing position is: a spread moves where its result moves.
     Inherit,
     /// A cast's operand: a cast makes a value of its own, so it takes an
-    /// affine operand. A `&mut` it passes on is in the enclosing position.
+    /// affine operand, whether a place or a temporary. A reference operand is
+    /// in the enclosing position: a cast to a reference passes it on, and the
+    /// move check refuses a cast to an affine value through one.
     Cast,
     /// A field's base: taking an affine field takes the aggregate holding it,
     /// and reading any other field copies it out.

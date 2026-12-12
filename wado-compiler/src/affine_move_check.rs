@@ -1604,7 +1604,8 @@ impl MoveWalker<'_, '_> {
             };
             self.checker.walked_in.insert(expr.id(), walked_in);
         }
-        if consumes
+        // A cast makes a value of its own wherever it stands.
+        if (consumes || matches!(expr, Expr::Cast(_)))
             && affine
             && let Some(base) = self.out_of_reference(expr)
         {
@@ -1712,12 +1713,15 @@ impl MoveWalker<'_, '_> {
 
     /// The base an affine value read by value from `expr` would leave its
     /// owner in: a reference, or a container whose `&self` hands out an
-    /// element.
+    /// element. A cast to a value reads through a reference operand as `*`
+    /// does.
     fn out_of_reference<'e>(&self, expr: &'e Expr) -> Option<&'e Expr> {
-        if let Expr::Unary(u) = expr
-            && u.op == ast::UnaryOp::Deref
-        {
-            return Some(&u.expr);
+        match expr {
+            Expr::Unary(u) if u.op == ast::UnaryOp::Deref => return Some(&u.expr),
+            Expr::Cast(c) if self.is_reference(&c.expr) && !self.is_reference(expr) => {
+                return Some(&c.expr);
+            }
+            _ => {}
         }
         if let Some((base, _)) = self.field_step(expr)
             && (self.path_through_reference(expr) || self.roots_in_element(base))
