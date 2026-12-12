@@ -3,8 +3,12 @@
 //! packing encodes smaller than inline operands, and splitting one past the
 //! threshold into `array.new_default` + sets.
 
+use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::minted_name;
-use crate::wir::{WirData, WirInstr, WirPackage, WirType, WirTypeDef};
+use crate::wir::{
+    WirData, WirFuncId, WirFuncType, WirFunction, WirInstr, WirLocals, WirMeta, WirName,
+    WirPackage, WirType, WirTypeDef, WirTypeId,
+};
 use crate::wir_optimize::util::is_same_free_read;
 use crate::wir_visitor::WirMutVisitor;
 
@@ -251,24 +255,70 @@ fn encode_constant_element(
 /// The `array.set` form consumes each value immediately, keeping stack depth low.
 pub(crate) const ARRAY_NEW_FIXED_LIMIT: usize = 256;
 
-/// Rewrite every `ArrayNewFixed` past [`ARRAY_NEW_FIXED_LIMIT`] elements into an
-/// `ArrayNewDefault` + `ArraySet` sequence, naming locals from a module-level
-/// counter. Global initializers are skipped: none of those instructions is a
-/// valid Wasm constant, so a const array literal keeps `array.new_fixed` while a
-/// dynamic one is reached inside `$initialize_module`.
+/// Most WIR nodes of elements one function sets into a split array. Past it,
+/// runs of elements are set by helper functions instead: Cranelift's register
+/// allocator runs superlinear in a function whose array reference stays live
+/// across every element's allocations: a literal of 4 000 small structs took
+/// ten times the JIT time it takes in chunks.
+pub(crate) const ARRAY_INIT_CHUNK_NODES: usize = 2048;
+
+/// Rewrite every `ArrayNewFixed` past [`ARRAY_NEW_FIXED_LIMIT`] elements, or
+/// past [`ARRAY_INIT_CHUNK_NODES`] nodes, into an `ArrayNewDefault` +
+/// `ArraySet` sequence, naming locals from a module-level counter. Global
+/// initializers are skipped: none of those instructions is a valid Wasm
+/// constant, so a const array literal keeps `array.new_fixed` while a dynamic
+/// one is reached inside `$initialize_module`.
 pub(super) fn split_large_array_literals(module: &mut WirPackage) {
-    let mut visitor = SplitLargeArrays { counter: 0 };
+    let mut split = SplitLargeArrays {
+        counter: 0,
+        local_uses: IndexMap::default(),
+        meta: None,
+        chunks: Chunks {
+            first_function: module.defined_func_index(module.functions.len()),
+            first_type: module.types.len(),
+            functions: Vec::new(),
+            types: IndexMap::default(),
+        },
+    };
     for func in &mut module.functions {
         if let Some(body) = &mut func.body {
+            split.local_uses = IndexMap::default();
+            for instr in body.iter() {
+                count_local_uses(instr, &mut split.local_uses);
+            }
+            split.meta = Some(func.meta.clone());
             for instr in body.iter_mut() {
-                visitor.visit_instr(instr);
+                split.visit_instr(instr);
             }
         }
     }
+    module.types.extend(
+        split
+            .chunks
+            .types
+            .into_values()
+            .map(|(_, ft)| WirTypeDef::Func(ft)),
+    );
+    module.functions.extend(split.chunks.functions);
 }
 
 struct SplitLargeArrays {
     counter: u32,
+    /// How often each local of the function being visited is named,
+    /// declarations included, before this pass minted any.
+    local_uses: IndexMap<String, usize>,
+    meta: Option<WirMeta>,
+    chunks: Chunks,
+}
+
+/// The helper functions that set runs of a split array's elements, and their
+/// types, one per array type, appended to the package after the pass.
+struct Chunks {
+    /// The `WirFuncId` index the first helper takes.
+    first_function: u32,
+    first_type: usize,
+    functions: Vec<WirFunction>,
+    types: IndexMap<WirTypeId, (WirTypeId, WirFuncType)>,
 }
 
 impl WirMutVisitor for SplitLargeArrays {
@@ -276,68 +326,208 @@ impl WirMutVisitor for SplitLargeArrays {
         // Recurse into children first (bottom-up).
         self.walk_instr(instr);
 
-        // Check if THIS instruction is a large ArrayNewFixed that should be split.
         if let WirInstr::ArrayNewFixed { elements, .. } = instr
-            && elements.len() > ARRAY_NEW_FIXED_LIMIT
+            && (elements.len() > ARRAY_NEW_FIXED_LIMIT
+                || elements.iter().map(node_count).sum::<usize>() > ARRAY_INIT_CHUNK_NODES)
         {
-            rewrite_large_array_new_fixed(instr, &mut self.counter);
+            self.rewrite_large_array_new_fixed(instr);
         }
     }
 }
 
-/// Rewrite a single `ArrayNewFixed` into `Seq([DeclareLocal, LocalSet(ArrayNewDefault), ArraySet*, LocalGet])`.
-///
-/// The resulting `Seq` is a value-producing sequence: the last instruction (`LocalGet`)
-/// leaves the array reference on the stack, making this a drop-in replacement.
-fn rewrite_large_array_new_fixed(instr: &mut WirInstr, counter: &mut u32) {
-    let WirInstr::ArrayNewFixed { type_id, elements } = std::mem::replace(instr, WirInstr::Nop)
-    else {
-        return;
-    };
+impl SplitLargeArrays {
+    /// Rewrite a single `ArrayNewFixed` into
+    /// `Seq([DeclareLocal, LocalSet(ArrayNewDefault), ArraySet* | Call*, LocalGet])`.
+    ///
+    /// The resulting `Seq` is a value-producing sequence: the last instruction
+    /// (`LocalGet`) leaves the array reference on the stack, making this a
+    /// drop-in replacement.
+    fn rewrite_large_array_new_fixed(&mut self, instr: &mut WirInstr) {
+        let WirInstr::ArrayNewFixed { type_id, elements } = std::mem::replace(instr, WirInstr::Nop)
+        else {
+            unreachable!("the visitor matched an ArrayNewFixed");
+        };
 
-    *counter += 1;
-    let arr_local = minted_name("wir_arr_init", counter);
-    let len = i32::try_from(elements.len()).expect("array length fits i32");
-    let raw_ref_type = WirType::Ref {
-        type_id: type_id.clone(),
-        nullable: true,
-    };
+        self.counter += 1;
+        let arr_local = minted_name("wir_arr_init", self.counter);
+        let len = i32::try_from(elements.len()).expect("array length fits i32");
+        let raw_ref_type = WirType::Ref {
+            type_id: type_id.clone(),
+            nullable: true,
+        };
+        let outlined = elements.iter().map(node_count).sum::<usize>() > ARRAY_INIT_CHUNK_NODES;
 
-    let mut seq = Vec::with_capacity(elements.len() + 3);
-    seq.push(WirInstr::DeclareLocal {
-        name: arr_local.clone(),
-        ty: raw_ref_type.clone(),
-    });
-    seq.push(WirInstr::LocalSet {
-        name: arr_local.clone(),
-        value: Box::new(WirInstr::ArrayNewDefault {
-            type_id: type_id.clone(),
-            len: Box::new(WirInstr::I32Const(len)),
-        }),
-    });
-    for (i, elem) in elements.into_iter().enumerate() {
-        seq.push(WirInstr::ArraySet {
-            type_id: type_id.clone(),
-            array: Box::new(WirInstr::LocalGet {
-                name: arr_local.clone(),
-                result_ty: raw_ref_type.clone(),
+        let mut seq = Vec::with_capacity(elements.len() + 3);
+        seq.push(WirInstr::DeclareLocal {
+            name: arr_local.clone(),
+            ty: raw_ref_type.clone(),
+        });
+        seq.push(WirInstr::LocalSet {
+            name: arr_local.clone(),
+            value: Box::new(WirInstr::ArrayNewDefault {
+                type_id: type_id.clone(),
+                len: Box::new(WirInstr::I32Const(len)),
             }),
-            index: Box::new(WirInstr::I32Const(
-                i32::try_from(i).expect("array index fits i32"),
-            )),
-            value: Box::new(elem),
+        });
+        let array = WirInstr::LocalGet {
+            name: arr_local,
+            result_ty: raw_ref_type,
+        };
+        let mut run: Vec<(usize, WirInstr)> = Vec::new();
+        let mut run_nodes = 0;
+        for (i, elem) in elements.into_iter().enumerate() {
+            if !(outlined && self.is_closed(&elem)) {
+                self.flush_run(&type_id, &array, &mut run, &mut seq);
+                run_nodes = 0;
+                seq.push(array_set(&type_id, array.clone(), i, elem));
+                continue;
+            }
+            run_nodes += node_count(&elem);
+            run.push((i, elem));
+            if run_nodes >= ARRAY_INIT_CHUNK_NODES {
+                self.flush_run(&type_id, &array, &mut run, &mut seq);
+                run_nodes = 0;
+            }
+        }
+        self.flush_run(&type_id, &array, &mut run, &mut seq);
+        // The local is declared nullable — a non-null ref local cannot be declared
+        // without an initializer — but it is assigned before this read, and the
+        // `ArrayNewFixed` this replaces was non-null. A consumer expecting a
+        // non-null field (`List { repr, … }`) would otherwise reject the split.
+        seq.push(WirInstr::RefAsNonNull(Box::new(array)));
+
+        *instr = WirInstr::Seq(seq);
+    }
+
+    /// Whether `elem` can be built in another function: it leaves only by
+    /// falling through, and every local it names is declared in it and named
+    /// nowhere else in the function.
+    fn is_closed(&self, elem: &WirInstr) -> bool {
+        if elem.leaves(0) {
+            return false;
+        }
+        let mut uses = IndexMap::default();
+        count_local_uses(elem, &mut uses);
+        let mut declared = IndexSet::default();
+        collect_declared_locals(elem, &mut declared);
+        uses.iter().all(|(name, n)| {
+            declared.contains(name) && self.local_uses.get(name).is_none_or(|all| all == n)
+        })
+    }
+
+    /// Move `run` into a new helper function that sets each element into the
+    /// array it takes, and call it from `seq`.
+    fn flush_run(
+        &mut self,
+        type_id: &WirTypeId,
+        array: &WirInstr,
+        run: &mut Vec<(usize, WirInstr)>,
+        seq: &mut Vec<WirInstr>,
+    ) {
+        if run.is_empty() {
+            return;
+        }
+        let WirInstr::LocalGet {
+            result_ty: array_ty,
+            ..
+        } = array
+        else {
+            unreachable!("a split array is held in a local");
+        };
+        let chunks = &mut self.chunks;
+        let type_serial = chunks.types.len();
+        let next_type = chunks.first_type + type_serial;
+        let func_type = chunks
+            .types
+            .entry(type_id.clone())
+            .or_insert_with(|| {
+                let name = minted_name("array_init_chunk_type", type_serial);
+                let ft = WirFuncType {
+                    name: WirName { fq: name.clone() },
+                    params: vec![array_ty.clone()],
+                    results: Vec::new(),
+                };
+                (
+                    WirTypeId::new(
+                        u32::try_from(next_type).expect("type index fits u32"),
+                        name.into(),
+                    ),
+                    ft,
+                )
+            })
+            .0
+            .clone();
+        self.counter += 1;
+        let param = minted_name("array_init", self.counter);
+        let param_get = WirInstr::LocalGet {
+            name: param.clone(),
+            result_ty: array_ty.clone(),
+        };
+        let body: Vec<WirInstr> = run
+            .drain(..)
+            .map(|(i, elem)| array_set(type_id, param_get.clone(), i, elem))
+            .collect();
+        let serial = u32::try_from(chunks.functions.len()).expect("function count fits u32");
+        let index = chunks.first_function + serial;
+        let name = minted_name("array_init_chunk", serial);
+        seq.push(WirInstr::Call {
+            func_id: WirFuncId::new(index, name.as_str().into()),
+            args: vec![array.clone()],
+        });
+        chunks.functions.push(WirFunction {
+            name: WirName { fq: name },
+            type_id: func_type,
+            param_names: vec![param],
+            locals: WirLocals::scan(&body),
+            body: Some(body),
+            meta: self.meta.clone().expect("a function is being visited"),
+            generic_origin: None,
+            effects: Vec::new(),
+            retains: Vec::new(),
+            compiler_item: None,
+            export_name: None,
         });
     }
-    // The local is declared nullable — a non-null ref local cannot be declared
-    // without an initializer — but it is assigned before this read, and the
-    // `ArrayNewFixed` this replaces was non-null. A consumer expecting a
-    // non-null field (`List { repr, … }`) would otherwise reject the split.
-    seq.push(WirInstr::RefAsNonNull(Box::new(WirInstr::LocalGet {
-        name: arr_local,
-        result_ty: raw_ref_type,
-    })));
+}
 
-    *instr = WirInstr::Seq(seq);
+fn array_set(type_id: &WirTypeId, array: WirInstr, index: usize, value: WirInstr) -> WirInstr {
+    WirInstr::ArraySet {
+        type_id: type_id.clone(),
+        array: Box::new(array),
+        index: Box::new(WirInstr::I32Const(
+            i32::try_from(index).expect("array index fits i32"),
+        )),
+        value: Box::new(value),
+    }
+}
+
+fn node_count(instr: &WirInstr) -> usize {
+    let mut count = 1;
+    instr.for_each_child(&mut |child| count += node_count(child));
+    count
+}
+
+/// Count each local `instr` names, by a declaration, a read or a write.
+fn count_local_uses(instr: &WirInstr, uses: &mut IndexMap<String, usize>) {
+    let declared = match instr {
+        WirInstr::DeclareLocal { name, .. } => Some(name.as_str()),
+        _ => None,
+    };
+    for name in declared
+        .into_iter()
+        .chain(instr.local_read())
+        .chain(instr.local_writes())
+    {
+        *uses.entry(name.to_owned()).or_default() += 1;
+    }
+    instr.for_each_child(&mut |child| count_local_uses(child, uses));
+}
+
+fn collect_declared_locals(instr: &WirInstr, declared: &mut IndexSet<String>) {
+    if let WirInstr::DeclareLocal { name, .. } = instr {
+        declared.insert(name.clone());
+    }
+    instr.for_each_child(&mut |child| collect_declared_locals(child, declared));
 }
 
 /// Drop an `ArrayFill` that re-writes `array.new_default`'s zeros: the inlined
