@@ -723,13 +723,23 @@ does not have.
 
 ### A promise is a call of its own kind
 
-A JavaScript promise is not a Component Model waitable, so it belongs to neither
-layer above. A web member that returns a `Promise<T>` stays an `async fn`
-operation ([Extern Handles](./wep-2026-11-14-extern-handles.md)): the plain call
-waits for the promise through JSPI, and `async` evaluates to a promise in
-flight of a type of its own, `AsyncPromise<T>`. Today an `AsyncCall` holds either a subtask or a promise, and a set
-handed a promise-backed one compiles and traps; with a type of its own, joining
-a set is a type error.
+A promise is an extern handle the host returns for work it waits on itself, so
+it belongs to neither layer above. JavaScript returns one, and any host may
+offer the same kind of API. A promise exists for a host that runs Wado outside
+any Component Model task, as jco runs a listener, where nothing can wait on a
+subtask ([Extern Handles](./wep-2026-11-14-extern-handles.md)).
+
+An operation of an extern-handle resource that returns a `Promise<T>` stays an
+`async fn` operation: the plain call waits for the promise through the host,
+and `async` evaluates to a promise in flight, `AsyncPromise<T>`. An `async fn`
+operation of any other resource evaluates to an `AsyncCall<T>`, so the resource
+an operation belongs to decides the type and the declaration says nothing more.
+
+The two are separate types because each way of waiting takes only its own
+kind: a waitable set takes no promise, and the host's combinators take no
+subtask. Today an `AsyncCall` holds either, and a set handed a promise-backed
+one compiles and traps. One type for both was the alternative, and leaves that
+trap, and its twin in the combinators, to run time.
 
 Calls start as soon as they are made, so requests run side by side however they
 are waited on:
@@ -741,10 +751,10 @@ let ra = a.wait()?;                 // `b` goes on in the browser meanwhile
 let rb = b.wait()?;
 ```
 
-Waiting on several at once goes through JavaScript's own combinators. The glue
-applies `Promise.all`, `Promise.allSettled`, `Promise.any` or `Promise.race` to
-the promises of a `List<AsyncPromise<T>>` and waits on the one promise that
-returns, as a single call is waited on:
+Waiting on several at once calls the host's combinators, which JavaScript's
+glue answers with `Promise.all`, `Promise.allSettled`, `Promise.any` or
+`Promise.race`. Each takes the promises of a `List<AsyncPromise<T>>` and
+returns one promise, waited on as a single call is:
 
 ```text
 let all = AsyncPromise::all(calls);                // Result<List<T>, Rejection>
@@ -752,9 +762,9 @@ let settled = AsyncPromise::all_settled(calls);    // List<Result<T, Rejection>>
 let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and the rest
 ```
 
-- `race` and `any` say which call settled, by its index in the list: the glue
-  maps each promise to its index before handing them to JavaScript, whose
-  `Promise.race` answers the value alone.
+- `race` and `any` say which call settled, by its index in the list. JavaScript's
+  `Promise.race` answers the value alone, so its glue maps each promise to its
+  index first.
 - They hand back the calls that have not settled. JavaScript lets a losing
   promise run on unobserved, but a call in flight is affine, so the program gets
   the rest back to wait on again or to drop.
@@ -824,8 +834,8 @@ let [at, first, rest] = AsyncPromise::race(calls); // the one that settled, and 
 
 - Whether the library layer starts a cancel without waiting, and what waiting
   on a call cancelled that way answers. Dropping one cancels and waits.
-- How the compiler tells a promise-backed operation from a Component Model one,
-  and what a promise-backed call a handler settled hands to `Promise.*`.
+- What a promise-backed call a handler settled hands to the host's combinators:
+  it holds a value, not a promise.
 - Which interfaces hold the built-ins that take no handle, and what their
   operations are named. Roadmap step 1 needs the ones that are not `thread.*`.
 - Which resource `thread.new-indirect` and the other `thread.*` built-ins are
