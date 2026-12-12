@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797075034516,
+  "lastUpdate": 1797078197473,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90917,6 +90917,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5d0c235d20addd8a5b5650f78471100d5c4b85a4"
         },
         "date": 1797075033719,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fd1d80e6974df49a1b81356fb88315262fc4e7b5",
+          "message": "Merge pull request #2988 from wado-lang/claude/tir-cast-split-1796941780\n\nfix!: a cast is a value, as in Rust",
+          "timestamp": "2026-12-12T21:04:31+09:00",
+          "tree_id": "3d20de8ca29732eaef125db7eb0427fdf208b424",
+          "url": "https://github.com/wado-lang/wado/commit/fd1d80e6974df49a1b81356fb88315262fc4e7b5"
+        },
+        "date": 1797078196518,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
