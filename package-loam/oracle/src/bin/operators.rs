@@ -216,6 +216,24 @@ fn over_halves(c: Spec, floats: &[&str]) -> Spec {
     }
 }
 
+/// The case of `op` over one operand of halves.
+fn unary(op: &str, attrs: &[(&str, Attr)]) -> Spec {
+    Spec::new(&[("A", float(&[2, 3]))], one(op, &["A"], attrs))
+}
+
+/// The case of an operator of any number of operands over three, which
+/// broadcast to the first's shape from each side.
+fn of_three(op: &str) -> Spec {
+    Spec::new(
+        &[
+            ("A", float(&[2, 3])),
+            ("B", float(&[3])),
+            ("C", float(&[2, 1])),
+        ],
+        one(op, &["A", "B", "C"], &[]),
+    )
+}
+
 fn binary(op: &str, a: &[i64], b: &[i64]) -> Spec {
     Spec::new(
         &[("A", float(a)), ("B", float(b))],
@@ -954,29 +972,13 @@ fn cases() -> Vec<(String, Spec)> {
     for op in [
         "Relu", "Sigmoid", "Tanh", "Erf", "Exp", "Log", "Sqrt", "Neg", "Abs", "Identity",
     ] {
-        add(
-            op,
-            Spec::new(&[("A", float(&[2, 3]))], one(op, &["A"], &[])),
-        );
+        add(op, unary(op, &[]));
     }
 
     add("Max", binary("Max", &[2, 3], &[3]));
     add("Min", binary("Min", &[2, 3], &[2, 1]));
-    add(
-        "MaxOfThree",
-        Spec::new(
-            &[
-                ("A", float(&[2, 3])),
-                ("B", float(&[3])),
-                ("C", float(&[2, 1])),
-            ],
-            one("Max", &["A", "B", "C"], &[]),
-        ),
-    );
-    add(
-        "MinOfOne",
-        Spec::new(&[("A", float(&[2, 3]))], one("Min", &["A"], &[])),
-    );
+    add("MaxOfThree", of_three("Max"));
+    add("MinOfOne", unary("Min", &[]));
 
     add(
         "Clip",
@@ -1324,10 +1326,7 @@ fn cases() -> Vec<(String, Spec)> {
         ),
     );
 
-    add(
-        "SoftmaxLast",
-        Spec::new(&[("A", float(&[2, 3]))], one("Softmax", &["A"], &[])),
-    );
+    add("SoftmaxLast", unary("Softmax", &[]));
     add(
         "SoftmaxFirst",
         Spec::new(
@@ -1742,10 +1741,7 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .opset(20),
     );
-    add(
-        "GeluErf",
-        Spec::new(&[("A", float(&[2, 3]))], one("Gelu", &["A"], &[])).opset(20),
-    );
+    add("GeluErf", unary("Gelu", &[]).opset(20));
 
     add("ExpandUnit", expand(&[2, 1], &[2.0, 3.0]));
     add("ExpandRank", expand(&[3], &[2.0, 1.0, 3.0]));
@@ -1930,12 +1926,16 @@ fn cases() -> Vec<(String, Spec)> {
     // Operators Loam reads as decompositions, each at every opset version whose
     // form differs, and an attribute on each side of where the decomposition
     // takes the other branch.
-    let unary = |op: &str, opset: i64, attrs: &[(&str, Attr)]| {
-        Spec::new(&[("A", float(&[2, 3]))], one(op, &["A"], attrs)).opset(opset)
-    };
+    let unary = |op: &str, opset: i64, attrs: &[(&str, Attr)]| unary(op, attrs).opset(opset);
     add("LeakyRelu", unary("LeakyRelu", 16, &[]));
-    add("LeakyReluSteep", unary("LeakyRelu", 16, &[("alpha", f(1.5))]));
-    add("LeakyReluNegative", unary("LeakyRelu", 6, &[("alpha", f(-0.5))]));
+    add(
+        "LeakyReluSteep",
+        unary("LeakyRelu", 16, &[("alpha", f(1.5))]),
+    );
+    add(
+        "LeakyReluNegative",
+        unary("LeakyRelu", 6, &[("alpha", f(-0.5))]),
+    );
     add(
         "PRelu",
         Spec::new(
@@ -1974,39 +1974,13 @@ fn cases() -> Vec<(String, Spec)> {
     add(
         "ReciprocalOfZero",
         Spec::new(
-            &[(
-                "A",
-                floats(&[2, 3], &[0.0, -0.0, 2.0, -0.5, 3.0, 0.25]),
-            )],
+            &[("A", floats(&[2, 3], &[0.0, -0.0, 2.0, -0.5, 3.0, 0.25]))],
             one("Reciprocal", &["A"], &[]),
         ),
     );
-    add(
-        "SumOfThree",
-        Spec::new(
-            &[
-                ("A", float(&[2, 3])),
-                ("B", float(&[3])),
-                ("C", float(&[2, 1])),
-            ],
-            one("Sum", &["A", "B", "C"], &[]),
-        ),
-    );
-    add(
-        "SumOfOne",
-        Spec::new(&[("A", float(&[2, 3]))], one("Sum", &["A"], &[])),
-    );
-    add(
-        "MeanOfThree",
-        Spec::new(
-            &[
-                ("A", float(&[2, 3])),
-                ("B", float(&[3])),
-                ("C", float(&[2, 1])),
-            ],
-            one("Mean", &["A", "B", "C"], &[]),
-        ),
-    );
+    add("SumOfThree", of_three("Sum"));
+    add("SumOfOne", unary("Sum", 13, &[]));
+    add("MeanOfThree", of_three("Mean"));
     add(
         "LayerNormalization",
         Spec::new(
