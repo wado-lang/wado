@@ -601,7 +601,6 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [ ] Prove `compress` leaves no block it allocated in the heap
   - [ ] Prove the allocator reuses freed blocks, so a heap that holds only
     freed blocks serves `decode` as a fresh one does
-  - [ ] Prove `decompress` leaves no block it allocated in the heap
 
 #### Done
 
@@ -663,6 +662,7 @@ input with nothing after it, and for gzip the header `compress` was given.
 
 #### Beside the goal
 
+- [ ] Prove `decompress` leaves no block it allocated in the heap
 - [ ] With the allocator's reuse of freed blocks above, drop
   `decompress_gzip_eq`'s allowance of heap per member
 - [ ] Where `zlibAt` fails, bound the output by what it writes before failing,
