@@ -2009,6 +2009,37 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .opset(23),
     );
+    add(
+        "LayerNormalizationFront",
+        Spec::new(
+            &[
+                ("A", float(&[2, 3, 4])),
+                ("S", float(&[3, 4])),
+                ("B", float(&[3, 4])),
+            ],
+            one("LayerNormalization", &["A", "S", "B"], &[("axis", i(1))]),
+        )
+        .opset(17),
+    );
+    add(
+        "RMSNormalizationFront",
+        Spec::new(
+            &[("A", float(&[2, 3, 4])), ("S", float(&[4]))],
+            one("RMSNormalization", &["A", "S"], &[("axis", i(2))]),
+        )
+        .opset(23),
+    );
+    // Loam holds no bool at the boundary, so the comparison is cast to a float.
+    add(
+        "LessBroadcast",
+        Spec::new(
+            &[("A", float(&[2, 3])), ("B", float(&[3]))],
+            vec![
+                node("Less", &["A", "B"], &["M"], &[]),
+                node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
+            ],
+        ),
+    );
 
     cases
 }

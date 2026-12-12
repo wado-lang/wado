@@ -53,7 +53,7 @@ beside the roadmap and holds no item up.
    ones Loam lowers. Any other operator stops the build naming itself. Each
    group is finished when `operators_test.wado` holds each of its operators to
    onnxruntime at every opset version the operator has.
-   - [ ] Comparison and logic: `Equal`, `Less`, `LessOrEqual`, `Greater`,
+   - [ ] Comparison and logic: `Equal`, `LessOrEqual`, `Greater`,
      `GreaterOrEqual`, `Not`, `And`, `Or`, `Xor`, `IsNaN`, `IsInf`, and the
      bitwise operators. A comparison is an `Expr` step that yields a `bool`, and
      a mask built from one joins the kernel of the `Where` reading it.
@@ -68,9 +68,7 @@ beside the roadmap and holds no item up.
      `LogSoftmax` and `Hardmax`.
    - [ ] Normalization: `BatchNormalization`, `InstanceNormalization`,
      `GroupNormalization`, `LpNormalization`, `MeanVarianceNormalization` and
-     `LRN`, and a `LayerNormalization` or `RMSNormalization` whose `axis`
-     counts from the front, which needs the operand's rank the read does not
-     know.
+     `LRN`.
    - [ ] Indexing and layout: `GatherElements`, `GatherND`, `ScatterND`,
      `ScatterElements`, `OneHot`, `Trilu`, `Tile`, `Pad`, `TopK`, `NonZero`,
      `Compress`, `Unique`, `ReverseSequence`, `DepthToSpace`, `SpaceToDepth`,

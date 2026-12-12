@@ -975,3 +975,21 @@ test "LayerNormalization over the last axis, without a shift" {
 test "RMSNormalization over the last two axes" {
     assert_agrees(#include_bytes("./operators/RMSNormalization.onnx"), #include_str("./operators/RMSNormalization.txt"));
 }
+
+test "LayerNormalization from an axis counted from the front" {
+    assert_agrees(
+        #include_bytes("./operators/LayerNormalizationFront.onnx"),
+        #include_str("./operators/LayerNormalizationFront.txt"),
+    );
+}
+
+test "RMSNormalization from an axis counted from the front" {
+    assert_agrees(
+        #include_bytes("./operators/RMSNormalizationFront.onnx"),
+        #include_str("./operators/RMSNormalizationFront.txt"),
+    );
+}
+
+test "Less broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/LessBroadcast.onnx"), #include_str("./operators/LessBroadcast.txt"));
+}

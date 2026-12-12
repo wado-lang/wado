@@ -40,6 +40,7 @@ use {
     dims_of,
     element_of,
     is_binary_elementwise,
+    is_comparison,
     is_float,
     is_lowered,
     is_signed_integer,
@@ -916,6 +917,9 @@ fn produced_primitive(node: &Node, primitives: &HashMap<String, String>) -> Resu
         }
         first = Option::Some(input);
         element = Option::Some(p);
+    }
+    if is_comparison(&op) {
+        return Result::Ok(Option::Some("bool"));
     }
     return Result::Ok(element);
 }
