@@ -45,7 +45,8 @@ under (`use { match_ }`) still take a trailing `_`.
 
 ## Known gaps
 
-- An associated type cannot take a keyword name, so `Self::match` and
+- An associated type cannot take a name from
+  [the keyword list](./spec-lexical.md#keywords), so `Self::match` and
   `T: Tr<match = i32>` are errors.
 - A `use` cannot name a member by a keyword, so `Gate::{if as when}` is an
   error and `Gate::if` is reached only through `Gate`.
