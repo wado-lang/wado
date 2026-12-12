@@ -1,7 +1,7 @@
 //! Identifier-name transforms shared by the IR (which caches the names at
 //! construction) and the codegen layer. No IR dependencies: `ir.wado` imports it.
 
-use { is_keyword, is_reserved } from "wado-lang:wadopoet";
+use { is_reserved } from "wado-lang:wadopoet";
 
 /// The recognizer handle in emitted context-API calls (`p.token_text(...)`):
 /// `p` in a parse / predicate body, `self` in a `@members` method body.
@@ -48,20 +48,6 @@ global GENERATED_LOCALS: List<String> = [
 /// generated local by appending '_'.
 internal fn escape_ident<S: AsStrSlice>(name: S) -> String {
     if is_reserved(name) || GENERATED_LOCALS.contains_str(name) {
-        return `${name}_`;
-    }
-    return name.to_string();
-}
-
-/// Escape an enum case name that is a keyword by appending '_'. A case lives in
-/// its enum, so only another case can take its name: a name that is a keyword
-/// with `_`s after it gets one more, so `Self_` stays apart from `Self`'s.
-internal fn escape_case<S: AsStrSlice>(name: S) -> String {
-    let mut stem = name.as_str_slice();
-    while stem.ends_with("_") {
-        stem = stem.trim_suffix("_");
-    }
-    if is_keyword(stem) {
         return `${name}_`;
     }
     return name.to_string();
@@ -185,10 +171,11 @@ internal fn rule_type_name<S: AsStrSlice>(name: S) -> String {
 }
 
 /// A rule's node-kind constant, a member of `NodeKind`: the rule's name as
-/// written, as ANTLR4's `RULE_valueInfo` keeps it. The declaration and every
-/// reference come through here, which is what keeps them one name.
+/// written, as ANTLR4's `RULE_valueInfo` keeps it, a keyword's included: a
+/// keyword may name a member. The declaration and every reference come through
+/// here, which is what keeps them one name.
 internal fn rule_kind_member<S: AsStrSlice>(name: S) -> String {
-    return escape_case(name);
+    return name.to_string();
 }
 
 /// A rule's node kind as generated code names it: `NodeKind::valueInfo`.
@@ -248,7 +235,7 @@ internal fn dedup_name<S: AsStrSlice>(base: S, counts: &mut List<[String, i32]>)
 /// `TokenKind::NUMBER`. Every reference comes through here, and the
 /// declaration through `token_kind_member`, which is what keeps them one name.
 internal fn token_kind_path<S: AsStrSlice>(name: S) -> String {
-    return `${TOKEN_KIND_QUALIFIER}${escape_case(name)}`;
+    return `${TOKEN_KIND_QUALIFIER}${name}`;
 }
 
 /// The constant `path` names, as `impl TokenKind` declares it.
@@ -258,11 +245,12 @@ internal fn token_kind_member(path: &String) -> StrSlice {
 
 global TOKEN_KIND_QUALIFIER: String = "TokenKind::";
 
-/// The kind `-> type(target)` emits. A number `N` names `TokenKind::_N`: no
-/// lexer rule's name starts with `_`, so the constant shares a name with none.
+/// The kind `-> type(target)` emits. A number `N` names `TokenKind::type_N`:
+/// a token's name starts with an upper-case letter, so the constant shares a
+/// name with none.
 internal fn type_target_path(target: &String) -> String {
     if let Some(n) = numeric_type_target(target) {
-        return token_kind_path(`_${n}`);
+        return token_kind_path(`type_${n}`);
     }
     return token_kind_path(target);
 }
@@ -280,7 +268,7 @@ internal fn numeric_type_target(target: &String) -> Option<i32> {
 
 /// A lexer mode's constant as `impl LexerMode` declares it.
 internal fn mode_kind_member<S: AsStrSlice>(name: S) -> String {
-    return escape_case(name);
+    return name.to_string();
 }
 
 /// A lexer mode as generated code names it: `LexerMode::INNER`.

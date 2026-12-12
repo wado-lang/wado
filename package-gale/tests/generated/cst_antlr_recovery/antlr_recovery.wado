@@ -3650,7 +3650,7 @@ internal fn atn_group_ends(tokens: &Array<TokenKind>, closers: &Array<i32>) -> A
     return ends;
 }
 impl TokenKind {
-    pub const _0: TokenKind = 0;
+    pub const type_0: TokenKind = 0;
     pub const LIT_x: TokenKind = 1;
     pub const LIT_y: TokenKind = 2;
     pub const LIT_BANG: TokenKind = 3;
@@ -3889,7 +3889,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
-        == TokenKind::_0 => "0",
+        == TokenKind::type_0 => "0",
         == TokenKind::LIT_x => "'x'",
         == TokenKind::LIT_y => "'y'",
         == TokenKind::LIT_BANG => "'!'",
@@ -3913,7 +3913,7 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 }
 
 impl NodeKind {
-    pub const loop_: NodeKind = 0;
+    pub const loop: NodeKind = 0;
     pub const tail: NodeKind = 1;
     pub const tailed: NodeKind = 2;
     pub const opt: NodeKind = 3;
@@ -4369,9 +4369,9 @@ fn _parse_loop__inner(p: &mut Parser) {
 }
 
 fn _parse_loop(p: &mut Parser) {
-    if !p.open_rule(NodeKind::loop_) { return; }
+    if !p.open_rule(NodeKind::loop) { return; }
     _parse_loop__inner(p);
-    p.close_rule(NodeKind::loop_, "loop");
+    p.close_rule(NodeKind::loop, "loop");
 }
 
 fn _parse_tail__inner(p: &mut Parser, follow: i64 = 0) {

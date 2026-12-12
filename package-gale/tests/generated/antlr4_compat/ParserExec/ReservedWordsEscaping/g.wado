@@ -3619,7 +3619,7 @@ impl AtnDfa {
     }
 }
 impl TokenKind {
-    pub const _0: TokenKind = 0;
+    pub const type_0: TokenKind = 0;
     pub const FOR: TokenKind = 1;
     pub const BREAK: TokenKind = 2;
     pub const IF: TokenKind = 3;
@@ -3780,7 +3780,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
-        == TokenKind::_0 => "0",
+        == TokenKind::type_0 => "0",
         == TokenKind::FOR => "FOR",
         == TokenKind::BREAK => "BREAK",
         == TokenKind::IF => "IF",
@@ -3793,9 +3793,9 @@ pub fn token_kind_name(kind: TokenKind) -> String {
 
 impl NodeKind {
     pub const root: NodeKind = 0;
-    pub const continue_: NodeKind = 1;
+    pub const continue: NodeKind = 1;
     pub const args: NodeKind = 2;
-    pub const for_: NodeKind = 3;
+    pub const for: NodeKind = 3;
 }
 
 global RULE_NAMES: List<String> = ["root", "continue", "args", "for"];
@@ -3814,7 +3814,7 @@ impl Inspect for NodeKind {
 }
 
 pub enum ContinueAlt {
-    else_,
+    else,
     int,
     class,
 }
@@ -3822,8 +3822,8 @@ pub enum ContinueAlt {
 impl CstStore {
     pub fn continue_alt(&self, node: i32) -> Option<ContinueAlt> {
         return match self.alt(node) {
-            0 => Option::Some(ContinueAlt::else_),
-            1 => Option::Some(ContinueAlt::else_),
+            0 => Option::Some(ContinueAlt::else),
+            1 => Option::Some(ContinueAlt::else),
             2 => Option::Some(ContinueAlt::int),
             3 => Option::Some(ContinueAlt::class),
             _ => null,
@@ -4458,7 +4458,7 @@ fn _parse_continue__inner_atom(p: &mut Parser, follow: i64 = 0, vals: ContinueVa
 fn _parse_continue__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) -> ContinueVals {
     let _cp = p.b.checkpoint();
     let _start = p.peek_start();
-    p.b.start_node(NodeKind::continue_, _start);
+    p.b.start_node(NodeKind::continue, _start);
     let vals = ContinueVals {};
     let mut _lr_acc = _parse_continue__inner_atom(p, follow, vals, min_prec);
     p.b.finish_node(p.last_end());
@@ -4471,7 +4471,7 @@ fn _parse_continue__inner(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) ->
                 if scan_continue_lr_3(&p.kinds, p.pos, &mut p.scan_gate, &mut p.atn, &mut p.memo, min_prec, follow) < 0 {
                     break;
                 }
-                p.b.start_node_at(_cp, NodeKind::continue_, _start);
+                p.b.start_node_at(_cp, NodeKind::continue, _start);
                 p.b.set_alt(3);
                 let continue_ = _lr_acc;
                 let mut vals = ContinueVals {};
@@ -4495,7 +4495,7 @@ fn _parse_continue(p: &mut Parser, follow: i64 = 0, min_prec: i32 = 0) -> Contin
     if !p.enter_rule() { return ContinueVals {}; }
     let _row = p.b.checkpoint();
     let __vals = _parse_continue__inner(p, follow, min_prec);
-    p.close_lr_rule(NodeKind::continue_, "continue", _row);
+    p.close_lr_rule(NodeKind::continue, "continue", _row);
     return __vals;
 }
 
@@ -4516,9 +4516,9 @@ fn _parse_args(p: &mut Parser, else_: i32 = 0) -> ArgsVals {
 }
 
 fn _parse_for(p: &mut Parser) {
-    if !p.open_rule(NodeKind::for_) { return; }
+    if !p.open_rule(NodeKind::for) { return; }
     p.expect(TokenKind::FOR, &EMPTY_SYNC, true);
-    p.close_rule(NodeKind::for_, "for");
+    p.close_rule(NodeKind::for, "for");
 }
 
 fn _run_parse_entry<S: AsStrSlice>(input: S, max_errors: i32, entry: fn(&mut Parser)) -> ParseResult {

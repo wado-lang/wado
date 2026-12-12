@@ -12,7 +12,7 @@ use { LexerTokenTable } from "../gir/lexer_gir.wado";
 use { Rule, RuleHeader, rule_header } from "../gir/gir.wado";
 use { CodeWriter, EnumSpec, FnSpec, GlobalSpec, ImplSpec, Vis } from "wado-lang:wadopoet";
 use { formatter, reader } from "./gen_util.wado";
-use { capitalized, escape_case, rule_kind_member } from "../ident.wado";
+use { capitalized, rule_kind_member } from "../ident.wado";
 
 /// Emit the per-rule node kinds, `pub` constants of `NodeKind`, and the
 /// `RULE_NAMES` table (rule-index order); the name table drives
@@ -87,10 +87,9 @@ fn gen_one_alt_enum(w: &mut CodeWriter, rule: &RuleHeader) {
     let mut seen: List<String> = [];
     for let alt_label of &rule.alt_labels {
         if let Some(label) = alt_label {
-            let case = escape_case(label);
-            if !seen.contains(&case) {
-                seen.push(case);
-                cases.add_member({ name: case });
+            if !seen.contains(label) {
+                seen.push(*label);
+                cases.add_member({ name: *label });
             }
         }
     }
@@ -104,7 +103,7 @@ fn gen_one_alt_enum(w: &mut CodeWriter, rule: &RuleHeader) {
             w.begin("return match self.alt(node)");
             for let mut i = 0; i < rule.alt_labels.len(); i += 1 {
                 if let Some(label) = &rule.alt_labels[i] {
-                    w.line(`${i} => Option::Some(${enum_name}::${escape_case(label)}),`);
+                    w.line(`${i} => Option::Some(${enum_name}::${label}),`);
                 }
             }
             w.line("_ => null,");

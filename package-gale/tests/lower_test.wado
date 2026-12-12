@@ -3277,22 +3277,22 @@ test "gen_token_constants: more rules numbered after non-more rules (ANTLR4 orde
     assert out.contains("pub const A: TokenKind = 3;");
 }
 
-test "gen_token_constants: numeric type(N) override emits _<N> = N" {
+test "gen_token_constants: numeric type(N) override emits type_<N> = N" {
     let out = token_consts_for("lexer grammar L; T_FFFF: 'FFFF' -> type(65535);");
     assert out.contains("pub const T_FFFF: TokenKind = 1;");
     assert out.contains("pub const EOF: TokenKind = 2;");
     assert out.contains("pub const ERROR: TokenKind = 3;");
-    assert out.contains("pub const _65535: TokenKind = 65535;");
+    assert out.contains("pub const type_65535: TokenKind = 65535;");
 }
 
 test "gen_token_constants: duplicate type(N) overrides emit one constant" {
     let out = token_consts_for("lexer grammar L; A: 'a' -> type(99); B: 'b' -> type(99);");
-    assert count_occurrences(&out, "pub const _99:") == 1;
+    assert count_occurrences(&out, "pub const type_99:") == 1;
 }
 
 test "gen_token_constants: type(0) names the reserved kind" {
     let out = token_consts_for("lexer grammar L; A: 'a' -> type(0);");
-    assert count_occurrences(&out, "pub const _0: TokenKind = 0;") == 1;
+    assert count_occurrences(&out, "pub const type_0: TokenKind = 0;") == 1;
 }
 
 test "gen_token_constants: named type(X) override emits no extra constant" {
@@ -4292,7 +4292,7 @@ A : 'a' ;
 B : 'b' ;
 ", "(r (B) @string)");
     assert out.contains(
-        "overrides_by_kind: [\n        [],  // TokenKind::_0\n        [],  // TokenKind::A\n        [  // TokenKind::B\n",
+        "overrides_by_kind: [\n        [],  // TokenKind::type_0\n        [],  // TokenKind::A\n        [  // TokenKind::B\n",
     );
 }
 
