@@ -598,9 +598,10 @@ input with nothing after it, and for gzip the header `compress` was given.
 - [ ] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
   `decode_zlib_eq` and its siblings state from a fresh one
-  - [ ] Prove `decompress` leaves no block it allocated in the heap
+  - [ ] Prove `compress` leaves no block it allocated in the heap
   - [ ] Prove the allocator reuses freed blocks, so a heap that holds only
     freed blocks serves `decode` as a fresh one does
+  - [ ] Prove `decompress` leaves no block it allocated in the heap
 
 #### Done
 
