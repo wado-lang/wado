@@ -2030,6 +2030,99 @@ fn cases() -> Vec<(String, Spec)> {
         ),
     );
 
+    // A reduction composed with elementwise steps, over A[2, 3, 4]: its axes
+    // an attribute before opset 18 and an operand from it.
+    let reduction = |op: &str, opset: i64, a: T, attrs: &[(&str, Attr)]| {
+        Spec::new(&[("A", a)], one(op, &["A"], attrs)).opset(opset)
+    };
+    // Every sum ReduceLogSum takes is positive.
+    let positive: Vec<f64> = (1..=24).map(|v| f64::from(v) / 4.0).collect();
+    add(
+        "ReduceSumSquareKept",
+        reduction("ReduceSumSquare", 13, float(&[2, 3, 4]), &[("axes", ints(&[1]))]),
+    );
+    add(
+        "ReduceSumSquareOperand",
+        Spec::new(
+            &[("A", float(&[2, 3, 4]))],
+            one("ReduceSumSquare", &["A", "X"], &[("keepdims", i(0))]),
+        )
+        .inits(&[("X", int64(&[1], &[-1.0]))])
+        .opset(18),
+    );
+    add(
+        "ReduceSumSquareInt64",
+        reduction(
+            "ReduceSumSquare",
+            13,
+            int64(&[2, 3], &[1.0, -2.0, 3.0, 4.0, -5.0, 6.0]),
+            &[("axes", ints(&[0]))],
+        )
+        .out(INT64),
+    );
+    add(
+        "ReduceL1",
+        reduction("ReduceL1", 13, float(&[2, 3, 4]), &[("axes", ints(&[0, 2]))]),
+    );
+    add("ReduceL2All", reduction("ReduceL2", 13, float(&[2, 3, 4]), &[]));
+    add(
+        "ReduceLogSum",
+        reduction(
+            "ReduceLogSum",
+            13,
+            floats(&[2, 3, 4], &positive),
+            &[("axes", ints(&[1])), ("keepdims", i(0))],
+        ),
+    );
+    // An empty set of axes still takes the steps around the sum.
+    add(
+        "ReduceLogSumNoop",
+        reduction(
+            "ReduceLogSum",
+            18,
+            floats(&[2, 3, 4], &positive),
+            &[("noop_with_empty_axes", i(1))],
+        ),
+    );
+    add(
+        "GlobalAveragePool",
+        Spec::new(
+            &[("A", float(&[1, 2, 3, 3]))],
+            one("GlobalAveragePool", &["A"], &[]),
+        ),
+    );
+    add(
+        "GlobalAveragePool1d",
+        Spec::new(
+            &[("A", float(&[2, 3, 4]))],
+            one("GlobalAveragePool", &["A"], &[]),
+        ),
+    );
+    add(
+        "MeanVarianceNormalization",
+        Spec::new(
+            &[("A", float(&[2, 3, 2, 2]))],
+            one("MeanVarianceNormalization", &["A"], &[]),
+        )
+        .opset(13),
+    );
+    add(
+        "MeanVarianceNormalizationAxes",
+        Spec::new(
+            &[("A", float(&[2, 3, 4]))],
+            one("MeanVarianceNormalization", &["A"], &[("axes", ints(&[1, 2]))]),
+        )
+        .opset(13),
+    );
+    add(
+        "MeanVarianceNormalization9",
+        Spec::new(
+            &[("A", float(&[2, 3, 2, 2]))],
+            one("MeanVarianceNormalization", &["A"], &[]),
+        )
+        .opset(9),
+    );
+
     cases
 }
 

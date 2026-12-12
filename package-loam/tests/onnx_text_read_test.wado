@@ -355,9 +355,9 @@ test "a decomposition that leaves an attribute of its node unread is refused" {
             },
         ],
     };
-    let mut read_none = Decomposed::of(node);
+    let mut read_none = Decomposed::of(node, 20);
     assert read_none.unread_checked().unwrap_err() == "Y = Gelu: attribute approximate is not read by its decomposition";
-    let mut read_all = Decomposed::of(node);
+    let mut read_all = Decomposed::of(node, 20);
     assert read_all.string_attr("approximate", "none").unwrap() == "tanh";
     read_all.unread_checked().unwrap();
 }

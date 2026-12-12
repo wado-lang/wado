@@ -603,7 +603,7 @@ pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, Str
                 continue;
             }
         }
-        if let Some(body) = function_body(&node)? {
+        if let Some(body) = function_body(&node, opset)? {
             out.extend(&body);
             continue;
         }
@@ -669,6 +669,12 @@ global FUNCTIONS: List<Function> = [
     Function { op: "Softsign", needed: 1, write: activation },
     Function { op: "Mish", needed: 1, write: activation },
     Function { op: "Reciprocal", needed: 1, write: activation },
+    Function { op: "ReduceSumSquare", needed: 1, write: composite_reduction },
+    Function { op: "ReduceL1", needed: 1, write: composite_reduction },
+    Function { op: "ReduceL2", needed: 1, write: composite_reduction },
+    Function { op: "ReduceLogSum", needed: 1, write: composite_reduction },
+    Function { op: "GlobalAveragePool", needed: 1, write: global_average_pool },
+    Function { op: "MeanVarianceNormalization", needed: 1, write: mean_variance_normalization },
 ];
 
 /// Every operator Loam lowers: the core ones and the functions of them. Each
@@ -747,13 +753,14 @@ fn counted(n: i32, noun: String) -> String {
 ///   optional operand, or before opset 11 an optional attribute.
 /// - `com.microsoft.GroupQueryAttention` given its query, key and value packed
 ///   in its query is that attention given the three apart.
-fn function_body(node: &Node) -> Result<Option<List<Node>>, String> {
+fn function_body(node: &Node, opset: Option<i64>) -> Result<Option<List<Node>>, String> {
     let packed_attention = node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1);
     let function = function_of(&node.op);
     if !packed_attention && function matches { null } {
         return Result::Ok(null);
     }
-    let mut decomposed = Decomposed::of(*node);
+    // `form_checked` found the form already.
+    let mut decomposed = Decomposed::of(*node, operator_form(&node.op, opset).unwrap().since);
     let nodes = match function {
         Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
         null => unpacked_attention(&mut decomposed)?,
@@ -770,12 +777,15 @@ fn function_of(op: &String) -> Option<Function> {
 /// it carries and leaves unread would change what the node computes unseen.
 internal struct Decomposed {
     node: Node,
+    /// The opset version the form of the node's operator in effect dates from,
+    /// which says which of its definitions the body writes.
+    since: i64,
     read: List<String> = [],
 }
 
 impl Decomposed {
-    internal fn of(node: Node) -> Decomposed {
-        return Decomposed { node };
+    internal fn of(node: Node, since: i64) -> Decomposed {
+        return Decomposed { node, since };
     }
 
     fn attr(&mut self, name: String) -> Option<Attr> {
@@ -923,26 +933,10 @@ fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
 }
 
 /// What a normalization reads: its first operand in the stash type, the axes
-/// from `axis` through that operand's last, as a `ReduceMean` reads them, and
-/// `epsilon`. An axis counted from the front reaches the last through the
-/// operand's rank, which the build folds. `axis` itself is listed first, so the
-/// reduction refuses one outside the operand rather than reducing over none.
+/// from `axis` through that operand's last, and `epsilon`.
 fn normalization_read(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[String, String, f32], String> {
     let given = decomposed.node.inputs[0];
-    let axis = decomposed.int_attr("axis", -1)?;
-    let end = if axis < 0 { body.ints([0]) } else { body.unary("Shape", &body.unary("Shape", &given)) };
-    let rest = body.node("Range", [
-        body.ints([axis + 1]),
-        end,
-        body.ints([1]),
-    ], []);
-    let axes = body.node("Concat", [body.ints([axis]), rest], [
-        Attr {
-            name: "axis",
-            values: ["0"],
-            is_list: false,
-        },
-    ]);
+    let axes = body.axes_from(decomposed.int_attr("axis", -1)?, &given);
     body.computes_in(decomposed.int_attr("stash_type", FLOAT)?);
     return Result::Ok([
         body.cast(given),
@@ -1032,6 +1026,70 @@ fn summed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
         y = body.binary("Div", &y, &body.constant(node.inputs.len() as f32));
     }
     body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// A reduction composed with elementwise steps, as `Operators.md` defines each:
+/// its axes, `keepdims` and `noop_with_empty_axes` handed on to the `ReduceSum`
+/// inside, so an empty set of axes still takes the steps around it. Computed in
+/// the operand's element, which may be an integer.
+fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.handed_on();
+    let x = node.inputs[0];
+    let reduced = |body: &mut FunctionBody, y: String| -> String {
+        let mut inputs = node.inputs;
+        inputs[0] = y;
+        return body.node("ReduceSum", inputs, node.attrs);
+    };
+    let y = match node.op {
+        "ReduceSumSquare" => reduced(body, body.binary("Mul", &x, &x)),
+        "ReduceL1" => reduced(body, body.unary("Abs", &x)),
+        "ReduceL2" => body.unary("Sqrt", &reduced(body, body.binary("Mul", &x, &x))),
+        "ReduceLogSum" => body.unary("Log", &reduced(body, x)),
+        _ => unreachable(),
+    };
+    body.output(y, &node);
+    return Result::Ok(());
+}
+
+/// The mean over every axis past the first two, kept as axes of 1.
+fn global_average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let x = node.inputs[0];
+    body.output(body.binary("ReduceMean", &x, &body.axes_from(2, &x)), &node);
+    return Result::Ok(());
+}
+
+/// `X` less its mean over `axes`, over its deviation there, computed in f32 and
+/// rounded once. Each version defines the deviation its own way: from opset 9
+/// the root of the mean squared difference; from 13 the root of the mean square
+/// less the squared mean, plus 1e-9; from 29 the first again, plus `epsilon`.
+fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let axes_read = decomposed.attr("axes");
+    let axes = body.ints(match axes_read {
+        Some(a) => a.ints().map_err(|e| at_node(&node, e))?,
+        null => [0, 2, 3],
+    });
+    body.computes_in(FLOAT);
+    let x = body.cast(given);
+    let mean = body.binary("ReduceMean", &x, &axes);
+    let centered = body.binary("Sub", &x, &mean);
+    let spread = |body: &mut FunctionBody| -> String {
+        return body.unary("Sqrt", &body.binary("ReduceMean", &body.binary("Mul", &centered, &centered), &axes));
+    };
+    let deviation = match decomposed.since {
+        9 => spread(body),
+        13 => {
+            let square_mean = body.binary("ReduceMean", &body.binary("Mul", &x, &x), &axes);
+            let variance = body.binary("Sub", &square_mean, &body.binary("Mul", &mean, &mean));
+            body.binary("Add", &body.unary("Sqrt", &variance), &body.constant(1e-9));
+        },
+        29 => body.binary("Add", &spread(body), &body.constant(decomposed.float_attr("epsilon", 1e-9)?)),
+        _ => unreachable(),
+    };
+    body.output(body.binary("CastLike", &body.binary("Div", &centered, &deviation), &given), &node);
     return Result::Ok(());
 }
 
@@ -1179,6 +1237,26 @@ impl FunctionBody {
     /// `below` where `x < 0`, and `x` elsewhere.
     fn below_zero(&mut self, x: &String, below: &String) -> String {
         return self.node("Where", [self.binary("Less", x, &self.constant(0.0)), *below, *x], []);
+    }
+
+    /// The axes from `axis` through `x`'s last, as a reduction reads them. An
+    /// axis counted from the front reaches the last through `x`'s rank, which
+    /// the build folds. `axis` itself is listed first, so the reduction refuses
+    /// one outside `x` rather than reducing over none.
+    fn axes_from(&mut self, axis: i64, x: &String) -> String {
+        let end = if axis < 0 { self.ints([0]) } else { self.unary("Shape", &self.unary("Shape", x)) };
+        let rest = self.node("Range", [
+            self.ints([axis + 1]),
+            end,
+            self.ints([1]),
+        ], []);
+        return self.node("Concat", [self.ints([axis]), rest], [
+            Attr {
+                name: "axis",
+                values: ["0"],
+                is_list: false,
+            },
+        ]);
     }
 
     /// `operands` combined by `op` two at a time, from the first.

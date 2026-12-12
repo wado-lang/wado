@@ -993,3 +993,75 @@ test "RMSNormalization from an axis counted from the front" {
 test "Less broadcasts its operands against each other" {
     assert_agrees(#include_bytes("./operators/LessBroadcast.onnx"), #include_str("./operators/LessBroadcast.txt"));
 }
+
+test "ReduceSumSquare over an axis named as an attribute" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumSquareKept.onnx"),
+        #include_str("./operators/ReduceSumSquareKept.txt"),
+    );
+}
+
+test "ReduceSumSquare over an axis named as an operand, dropping it" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumSquareOperand.onnx"),
+        #include_str("./operators/ReduceSumSquareOperand.txt"),
+    );
+}
+
+test "ReduceSumSquare over int64 sums exactly" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumSquareInt64.onnx"),
+        #include_str("./operators/ReduceSumSquareInt64.txt"),
+    );
+}
+
+test "ReduceL1 over two axes" {
+    assert_agrees(#include_bytes("./operators/ReduceL1.onnx"), #include_str("./operators/ReduceL1.txt"));
+}
+
+test "ReduceL2 over every axis" {
+    assert_agrees(#include_bytes("./operators/ReduceL2All.onnx"), #include_str("./operators/ReduceL2All.txt"));
+}
+
+test "ReduceLogSum over an axis, dropping it" {
+    assert_agrees(#include_bytes("./operators/ReduceLogSum.onnx"), #include_str("./operators/ReduceLogSum.txt"));
+}
+
+test "ReduceLogSum over no axes takes the log of each element" {
+    assert_agrees(#include_bytes("./operators/ReduceLogSumNoop.onnx"), #include_str("./operators/ReduceLogSumNoop.txt"));
+}
+
+test "GlobalAveragePool over two spatial axes" {
+    assert_agrees(
+        #include_bytes("./operators/GlobalAveragePool.onnx"),
+        #include_str("./operators/GlobalAveragePool.txt"),
+    );
+}
+
+test "GlobalAveragePool over one spatial axis" {
+    assert_agrees(
+        #include_bytes("./operators/GlobalAveragePool1d.onnx"),
+        #include_str("./operators/GlobalAveragePool1d.txt"),
+    );
+}
+
+test "MeanVarianceNormalization over its default axes" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalization.onnx"),
+        #include_str("./operators/MeanVarianceNormalization.txt"),
+    );
+}
+
+test "MeanVarianceNormalization over named axes" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalizationAxes.onnx"),
+        #include_str("./operators/MeanVarianceNormalizationAxes.txt"),
+    );
+}
+
+test "MeanVarianceNormalization at opset 9, with no epsilon" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalization9.onnx"),
+        #include_str("./operators/MeanVarianceNormalization9.txt"),
+    );
+}

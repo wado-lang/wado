@@ -768,6 +768,13 @@ test "a reduction axis outside the operand stops the build" {
     assert y_axes(source).unwrap_err() == "Y = ReduceMean: axis 3 is outside rank 3";
 }
 
+test "a global pool of an operand with no spatial axis stops the build" {
+    let source = `<ir_version: 7, opset_import: ["" : 13]> g (float[2, 4] X) => (float[2, 4] Y) {
+        Y = GlobalAveragePool(X)
+    }`;
+    assert y_axes(source).unwrap_err().contains("axis 2 is outside rank 2");
+}
+
 test "a normalization axis outside the operand stops the build" {
     for let axis of [3, -4] {
         let source = `<ir_version: 7, opset_import: ["" : 17]> g (float[2, 4, 8] X, float[8] S) => (float[2, 4, 8] Y) {
