@@ -52,7 +52,9 @@ pub fn bases_through<'e>(
 /// operand's storage.
 pub fn toward_storage(expr: &Expr) -> Option<&Expr> {
     match expr {
-        Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef) => Some(&unary.expr),
+        Expr::Unary(unary) if matches!(unary.op, UnaryOp::Ref | UnaryOp::MutRef) => {
+            Some(&unary.expr)
+        }
         _ => step(expr).map(|(_, base)| base),
     }
 }
