@@ -486,7 +486,7 @@ pub fn is_alias(node: &Node, checked: &Checked) -> bool {
     let elements = &checked.elements;
     return node.op == "Identity"
         || node.op == "Cast"
-            && !data_type(settled(node.required_int_attr("to"))) matches { Some(_::Int32) }
+            && !data_type(settled(node.int_attr("to"))) matches { Some(_::Int32) }
             && elements.get(node.inputs[0]) == elements.get(node.outputs[0]);
 }
 

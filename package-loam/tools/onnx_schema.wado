@@ -35,7 +35,7 @@ impl Count {
 struct Form {
     name: String,
     since: i32,
-    attributes: List<String> = [],
+    attributes: List<Attribute> = [],
     inputs: Count = Count {},
     outputs: Count = Count {},
     /// The `####` headings read so far.
@@ -57,24 +57,92 @@ fn stated_bounds(heading: &String) -> Option<[i32, i32]> {
     return Option::Some([low, high]);
 }
 
-/// An attribute's line, as `attr <name> <kind>` then `required`, `default
-/// <text>`, or nothing.
-fn attribute_line(entry: &String) -> String {
+/// An attribute as its `<dt>` heading and its `<dd>` description state it.
+struct Attribute {
+    name: String,
+    kind: String,
+    required: bool = false,
+    /// The default the heading gives, which prints a float to six significant
+    /// digits.
+    headed: Option<String> = null,
+    /// The number the description gives as the default, where it gives one.
+    described: Option<String> = null,
+}
+
+impl Attribute {
+    /// The attribute's line, as `attr <name> <kind>` then `required`, `default
+    /// <text>`, or nothing. A scalar's default is the description's number
+    /// where it states one: the heading rounds a float, and some headings give
+    /// none at all.
+    fn line(&self) -> String {
+        if self.required {
+            return `attr ${self.name} ${self.kind} required`;
+        }
+        let default = match [self.headed, self.described] {
+            [Some(h), Some(d)] => {
+                assert agrees(&h, &d), `${self.name}: the heading's default ${h} is not the description's ${d}`;
+                Option::Some(d);
+            },
+            [Some(h), null] => Option::Some(h),
+            [null, d] => d,
+        };
+        return match default {
+            Some(d) => `attr ${self.name} ${self.kind} default ${d}`,
+            null => `attr ${self.name} ${self.kind}`,
+        };
+    }
+}
+
+/// Whether `headed` is `described` printed to the heading's precision.
+fn agrees(headed: &String, described: &String) -> bool {
+    let h = f64::from_str(headed.trim_prefix("(").trim_suffix(")")).unwrap();
+    let d = f64::from_str(described).unwrap();
+    return f64::abs(h - d) <= 1e-4 * f64::abs(d);
+}
+
+/// An attribute's `<dt>` heading: its name and kind, then `(required)`,
+/// `(default is <text>)`, or nothing.
+fn attribute_of(entry: &String) -> Attribute {
     let rest = entry.substr_bytes(8, entry.len()).to_string();
     let name_end = rest.find("</tt>").unwrap();
     let name = rest.substr_bytes(0, name_end).to_string();
     let typed_start = rest.find(" : ").unwrap() + 3;
     let typed = rest.substr_bytes(typed_start, rest.len()).trim_suffix("</dt>").to_string();
     if let Some(at) = typed.find(" (default is ") {
-        let kind = kind_of(&typed.substr_bytes(0, at).to_string());
-        let value_start = at + 13;
-        let value = typed.substr_bytes(value_start, typed.len() - 1).to_string();
-        return `attr ${name} ${kind} default ${value}`;
+        let value = typed.substr_bytes(at + 13, typed.len() - 1).to_string();
+        return Attribute {
+            name,
+            kind: kind_of(&typed.substr_bytes(0, at).to_string()),
+            headed: Option::Some(value),
+        };
     }
     if let Some(at) = typed.find(" (required)") {
-        return `attr ${name} ${kind_of(&typed.substr_bytes(0, at).to_string())} required`;
+        return Attribute { name, kind: kind_of(&typed.substr_bytes(0, at).to_string()), required: true };
     }
-    return `attr ${name} ${kind_of(&typed)}`;
+    return Attribute { name, kind: kind_of(&typed) };
+}
+
+/// The phrases a description states a default with, before its number.
+global STATED: List<String> = ["Default value is ", "default value is ", "Default is ", "default is ", "default to "];
+
+/// The number `description` states as the default of a scalar of `kind`. A
+/// float may end in C's `f`.
+fn described_default(kind: &String, description: &String) -> Option<String> {
+    if *kind != "int" && *kind != "float" {
+        return null;
+    }
+    for let phrase of STATED {
+        let Some(at) = description.find(&phrase) else {
+            continue;
+        };
+        let after = description.substr_bytes(at + phrase.len(), description.len()).to_string();
+        let end = after.find_char(|c| c == ' ' || c == ',' || c == '<').unwrap_or(after.len());
+        let word = after.substr_bytes(0, end).trim_suffix(".").to_string();
+        let number = if *kind == "float" { word.trim_suffix("f").to_string() } else { word };
+        let parses = if *kind == "int" { i64::from_str(&number).is_ok() } else { f64::from_str(&number).is_ok() };
+        return if parses { Option::Some(number) } else { null };
+    }
+    return null;
 }
 
 /// `list of ints` as `ints`, and any other kind as it is written.
@@ -84,8 +152,8 @@ fn kind_of(written: &String) -> String {
 
 fn written_form(form: &Form, out: &mut String) {
     out.push_str(`op ${form.name} ${form.since}\n`);
-    for let line of &form.attributes {
-        out.push_str(line);
+    for let a of &form.attributes {
+        out.push_str(&a.line());
         out.push_str("\n");
     }
     let [in_low, in_high] = form.inputs.bounds();
@@ -146,11 +214,16 @@ fn forms_of(text: &String, out: &mut String) {
             }
             continue;
         }
+        if section matches { _::Attributes } && line.starts_with("<dd>") && !f.attributes.is_empty() {
+            let last = f.attributes.len() - 1;
+            f.attributes[last].described = described_default(&f.attributes[last].kind, &line);
+            continue;
+        }
         if !line.starts_with("<dt><tt>") {
             continue;
         }
         match section {
-            _::Attributes => f.attributes.push(attribute_line(&line)),
+            _::Attributes => f.attributes.push(attribute_of(&line)),
             _::Inputs => f.inputs.listed += 1,
             _::Outputs => f.outputs.listed += 1,
             _::Other => {

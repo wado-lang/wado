@@ -34,7 +34,7 @@ inputs 1 1
 outputs 1 1
 op BatchNormalization 1
 attr consumed_inputs ints required
-attr epsilon float default 1e-05
+attr epsilon float default 1e-5
 attr is_test int default 0
 attr momentum float default 0.9
 attr spatial int default 1
@@ -55,7 +55,7 @@ attr min float
 inputs 1 1
 outputs 1 1
 op Concat 1
-attr axis int
+attr axis int default 1
 inputs 1 -1
 outputs 1 1
 op Constant 1
@@ -177,7 +177,7 @@ inputs 1 1
 outputs 1 -1
 op InstanceNormalization 1
 attr consumed_inputs ints
-attr epsilon float default 1e-05
+attr epsilon float default 1e-5
 inputs 3 3
 outputs 1 1
 op LRN 1
@@ -285,7 +285,7 @@ outputs 1 1
 op Pad 1
 attr mode string default constant
 attr paddings ints required
-attr value float default 0.0
+attr value float default 0
 inputs 1 1
 outputs 1 1
 op Pow 1
@@ -536,7 +536,7 @@ attr broadcast int default 0
 inputs 2 2
 outputs 1 1
 op BatchNormalization 6
-attr epsilon float default 1e-05
+attr epsilon float default 1e-5
 attr is_test int default 0
 attr momentum float default 0.9
 attr spatial int default 1
@@ -625,8 +625,8 @@ op Relu 6
 inputs 1 1
 outputs 1 1
 op Selu 6
-attr alpha float default 1.67326
-attr gamma float default 1.0507
+attr alpha float default 1.67326319217681884765625
+attr gamma float default 1.05070102214813232421875
 inputs 1 1
 outputs 1 1
 op Sigmoid 6
@@ -895,7 +895,7 @@ attr axis int default 0
 inputs 3 3
 outputs 1 1
 op Shrink 9
-attr bias float default 0.0
+attr bias float default 0
 attr lambd float default 0.5
 inputs 1 1
 outputs 1 1
@@ -2538,8 +2538,8 @@ op Round 22
 inputs 1 1
 outputs 1 1
 op Selu 22
-attr alpha float default 1.67326
-attr gamma float default 1.0507
+attr alpha float default 1.67326319217681884765625
+attr gamma float default 1.05070102214813232421875
 inputs 1 1
 outputs 1 1
 op Sin 22
@@ -2567,7 +2567,7 @@ attr kv_num_heads int
 attr q_num_heads int
 attr qk_matmul_output_mode int default 0
 attr scale float
-attr softcap float default 0.0
+attr softcap float default 0
 attr softmax_precision int
 inputs 3 6
 outputs 1 4
@@ -2678,7 +2678,7 @@ attr kv_num_heads int
 attr q_num_heads int
 attr qk_matmul_output_mode int default 0
 attr scale float
-attr softcap float default 0.0
+attr softcap float default 0
 attr softmax_precision int
 inputs 3 7
 outputs 1 4
@@ -3367,21 +3367,21 @@ inputs 0 0
 outputs 0 0
 # ContribOperators.md
 op com.microsoft.Attention 1
-attr do_rotary int
-attr mask_filter_value float
+attr do_rotary int default 0
+attr mask_filter_value float default -10000.0
 attr num_heads int required
 attr past_present_share_buffer int
 attr qkv_hidden_sizes ints
 attr rotary_embedding_dim int
 attr scale float
-attr unidirectional int
+attr unidirectional int default 0
 inputs 2 7
 outputs 1 2
 op com.microsoft.AttentionResidual 1
-attr epsilon float
+attr epsilon float default 1e-6
 attr normalize_values int
-attr output_norm_epsilon float
-attr scale float
+attr output_norm_epsilon float default 1e-6
+attr scale float default 0
 attr static_weights int
 inputs 3 -1
 outputs 1 -1
@@ -3450,11 +3450,11 @@ inputs 2 2
 outputs 1 1
 op com.microsoft.CausalConvWithState 1
 attr activation string
-attr channels_last int
-attr dilation int
+attr channels_last int default 0
+attr dilation int default 1
 attr input_channel_offset int
 attr input_channels int
-attr ndim int
+attr ndim int default 1
 attr state_channels_last int
 attr state_length int
 attr state_update_capacity int
@@ -3480,17 +3480,17 @@ attr strides ints
 inputs 2 4
 outputs 1 1
 op com.microsoft.CropAndResize 1
-attr extrapolation_value float
+attr extrapolation_value float default 0.0
 attr mode string
 inputs 4 4
 outputs 1 1
 op com.microsoft.DecoderAttention 1
-attr mask_filter_value float
+attr mask_filter_value float default -10000.0
 attr num_heads int required
 inputs 12 12
 outputs 1 3
 op com.microsoft.DecoderMaskedMultiHeadAttention 1
-attr mask_filter_value float
+attr mask_filter_value float default -10000.0
 attr num_heads int required
 attr output_qk int
 attr past_present_share_buffer int
@@ -3498,8 +3498,8 @@ attr scale float
 inputs 1 11
 outputs 1 4
 op com.microsoft.DecoderMaskedSelfAttention 1
-attr do_rotary int
-attr mask_filter_value float
+attr do_rotary int default 0
+attr mask_filter_value float default -10000.0
 attr num_heads int required
 attr past_present_share_buffer int
 attr scale float
@@ -3555,11 +3555,11 @@ op com.microsoft.DynamicTimeWarping 1
 inputs 1 1
 outputs 1 1
 op com.microsoft.EPContext 1
-attr embed_mode int
+attr embed_mode int default 1
 attr ep_cache_context string
 attr ep_sdk_version string
 attr hardware_architecture string
-attr main_context int
+attr main_context int default 1
 attr max_size int
 attr notes string
 attr onnx_model_filename string
@@ -3573,7 +3573,7 @@ attr mask_index_type int
 inputs 7 9
 outputs 1 3
 op com.microsoft.EngramGate 1
-attr epsilon float
+attr epsilon float default 1e-5
 inputs 5 6
 outputs 1 2
 op com.microsoft.ExpandDims 1
@@ -3640,20 +3640,20 @@ attr update_rule string
 inputs 1 11
 outputs 1 3
 op com.microsoft.GatedDeltaNetMixer 1
-attr epsilon float
+attr epsilon float default 1e-6
 attr norm_activation string
 attr scale float
 attr state_length int
 attr state_update_capacity int
-attr transpose_value_heads int
+attr transpose_value_heads int default 0
 inputs 11 12
 outputs 3 5
 op com.microsoft.GatedDeltaNetStateReplay 1
 inputs 4 4
 outputs 1 1
 op com.microsoft.GatedLowRankUpdate 1
-attr epsilon float
-attr output_norm_epsilon float
+attr epsilon float default 1e-6
+attr output_norm_epsilon float default 1e-6
 inputs 4 5
 outputs 1 1
 op com.microsoft.GatedRMSNorm 1
@@ -3725,22 +3725,22 @@ attr groups int required
 inputs 3 3
 outputs 1 1
 op com.microsoft.GroupQueryAttention 1
-attr causal int
-attr do_rotary int
+attr causal int default 1
+attr do_rotary int default 0
 attr k_norm_epsilon float
 attr k_quant_type string
 attr kv_cache_bit_width int
 attr kv_num_heads int required
-attr local_window_size int
+attr local_window_size int default -1
 attr num_heads int required
 attr q_norm_epsilon float
-attr qk_norm_epsilon float
-attr qk_output int
-attr rotary_interleaved int
+attr qk_norm_epsilon float default 1e-6
+attr qk_output int default 0
+attr rotary_interleaved int default 0
 attr scale float
-attr sliding_window_cache int
+attr sliding_window_cache int default 0
 attr smooth_softmax int
-attr softcap float
+attr softcap float default 0
 attr v_quant_type string
 inputs 7 17
 outputs 1 4
@@ -3789,13 +3789,13 @@ attr window int required
 inputs 7 7
 outputs 1 1
 op com.microsoft.MRotaryEmbedding 1
-attr interleaved int
-attr is_packed_batching int
+attr interleaved int default 0
+attr is_packed_batching int default 0
 attr mrope_layout int
 attr mrope_section ints required
-attr num_heads int
-attr rotary_embedding_dim int
-attr scale float
+attr num_heads int default 0
+attr rotary_embedding_dim int default 0
+attr scale float default 1.0
 inputs 4 4
 outputs 1 1
 op com.microsoft.Mamba2Verify 1
@@ -3952,29 +3952,29 @@ op com.microsoft.MulInteger 1
 inputs 3 4
 outputs 1 1
 op com.microsoft.MultiHeadAttention 1
-attr mask_filter_value float
+attr mask_filter_value float default -10000.0
 attr num_heads int required
 attr scale float
-attr unidirectional int
+attr unidirectional int default 0
 inputs 1 10
 outputs 1 4
 op com.microsoft.MultiHeadLatentAttention 1
 attr num_heads int required
 attr scale float required
 attr v_head_size int required
-attr v_offset int
+attr v_offset int default 0
 inputs 5 5
 outputs 1 2
 op com.microsoft.MurmurHash3 1
-attr positive int
-attr seed int
+attr positive int default 1
+attr seed int default 0
 inputs 1 1
 outputs 1 1
 op com.microsoft.NGramHashMapping 1
 attr max_ngram_size int required
 attr n_head_per_ngram int required
 attr pad_id int required
-attr reset_on_eos int
+attr reset_on_eos int default 0
 inputs 3 7
 outputs 1 2
 op com.microsoft.NGramRepeatBlock 1
@@ -4032,14 +4032,14 @@ attr wv_packed_type int
 inputs 9 11
 outputs 5 6
 op com.microsoft.PackedMultiHeadAttention 1
-attr mask_filter_value float
+attr mask_filter_value float default -10000.0
 attr num_heads int required
 attr scale float
 inputs 6 7
 outputs 1 1
 op com.microsoft.PackedSparseAttentionIndexer 1
 attr compress_ratio int required
-attr epsilon float
+attr epsilon float default 1e-6
 attr head_weight_scale float
 attr index_topk int
 attr indexshare_state_policy string
@@ -4047,7 +4047,7 @@ attr max_output_entries int
 attr policy_mode string required
 attr scale float
 attr state_capacity int required
-attr state_update_capacity int
+attr state_update_capacity int default 0
 attr token_budget int
 inputs 16 22
 outputs 6 9
@@ -4061,37 +4061,37 @@ attr mode string
 inputs 2 3
 outputs 1 1
 op com.microsoft.PagedAttention 1
-attr do_rotary int
-attr is_causal int
+attr do_rotary int default 0
+attr is_causal int default 1
 attr k_cache_dtype string
 attr k_quant_type string
 attr kv_cache_layout string
 attr kv_num_heads int required
-attr local_window_size int
-attr log_scale_alpha float
-attr log_scale_floor float
+attr local_window_size int default -1
+attr log_scale_alpha float default 0
+attr log_scale_floor float default 0
 attr num_heads int required
-attr qk_clip float
-attr qk_norm_epsilon float
-attr rel_clip float
-attr rotary_interleaved int
-attr rotary_offset int
+attr qk_clip float default 0
+attr qk_norm_epsilon float default 1e-6
+attr rel_clip float default 0
+attr rotary_interleaved int default 0
+attr rotary_offset int default 0
 attr scale float
-attr softcap float
+attr softcap float default 0
 attr v_cache_dtype string
-attr v_head_size int
+attr v_head_size int default 0
 attr v_quant_type string
-attr v_rms_norm int
-attr v_rms_norm_epsilon float
+attr v_rms_norm int default 0
+attr v_rms_norm_epsilon float default 1e-6
 inputs 8 23
 outputs 1 3
 op com.microsoft.QAttention 1
-attr do_rotary int
-attr mask_filter_value float
+attr do_rotary int default 0
+attr mask_filter_value float default -10000.0
 attr num_heads int required
 attr past_present_share_buffer int
 attr scale float
-attr unidirectional int
+attr unidirectional int default 0
 inputs 5 9
 outputs 1 2
 op com.microsoft.QGemm 1
@@ -4107,7 +4107,7 @@ op com.microsoft.QLinearAveragePool 1
 attr auto_pad string
 attr ceil_mode int
 attr channels_last int
-attr count_include_pad int
+attr count_include_pad int default 0
 attr kernel_shape ints required
 attr pads ints
 attr strides ints
@@ -4160,7 +4160,7 @@ attr activation_alpha float
 attr activation_beta float
 attr activation_type string
 attr block_size int
-attr expert_weight_bits int
+attr expert_weight_bits int default 4
 attr fc1_expert_weight_bits int
 attr fc2_expert_weight_bits int
 attr fc3_expert_weight_bits int
@@ -4182,7 +4182,7 @@ attr order_input int required
 attr order_output int required
 attr order_weight int required
 attr qkv_hidden_sizes ints
-attr unidirectional int
+attr unidirectional int default 0
 inputs 17 20
 outputs 1 1
 op com.microsoft.QOrderedGelu 1
@@ -4249,7 +4249,7 @@ attr keepdims int required
 inputs 1 1
 outputs 1 1
 op com.microsoft.RelativePositionBias 1
-attr is_bidirectional int
+attr is_bidirectional int default 0
 attr max_distance int required
 inputs 3 3
 outputs 1 1
@@ -4266,11 +4266,11 @@ attr signal_ndim int
 inputs 1 1
 outputs 1 1
 op com.microsoft.RotaryEmbedding 1
-attr interleaved int
-attr is_packed_batching int
-attr num_heads int
-attr rotary_embedding_dim int
-attr scale float
+attr interleaved int default 0
+attr is_packed_batching int default 0
+attr num_heads int default 0
+attr rotary_embedding_dim int default 0
+attr scale float default 1.0
 inputs 4 4
 outputs 1 1
 op com.microsoft.RouterGateUpProj 1
@@ -4329,17 +4329,17 @@ attr target_device string
 inputs 1 -1
 outputs 1 -1
 op com.microsoft.SparseAttention 1
-attr do_rotary int
+attr do_rotary int default 0
 attr kv_num_heads int required
 attr num_heads int required
-attr rotary_interleaved int
+attr rotary_interleaved int default 0
 attr scale float
 attr sparse_block_size int required
 inputs 9 11
 outputs 3 3
 op com.microsoft.SparseAttentionIndexer 1
 attr compress_ratio int required
-attr epsilon float
+attr epsilon float default 1e-6
 attr head_weight_scale float
 attr index_topk int
 attr policy_mode string required
@@ -4373,8 +4373,8 @@ attr transB int
 inputs 2 2
 outputs 1 1
 op com.microsoft.SpeculativePrefixCommit 1
-attr head_rows int
-attr use_active_verify_rows int
+attr head_rows int default 8
+attr use_active_verify_rows int default 0
 inputs 7 7
 outputs 3 3
 op com.microsoft.SwiGLU 1
@@ -4417,12 +4417,12 @@ outputs 3 3
 op com.microsoft.VarlenCausalConvWithState 1
 attr activation string
 attr delta_layout string
-attr delta_offset int
-attr dilation int
-attr group_size int
+attr delta_offset int default 0
+attr dilation int default 1
+attr group_size int default 1
 attr output_scale float
 attr skip_connection int
-attr state_slice_offset int
+attr state_slice_offset int default 0
 attr state_update_capacity int
 attr total_state_channels int
 inputs 5 11
@@ -4431,7 +4431,7 @@ op com.microsoft.VarlenNGramHashMapping 1
 attr max_ngram_size int required
 attr n_head_per_ngram int required
 attr pad_id int required
-attr reset_on_eos int
+attr reset_on_eos int default 0
 attr state_update_capacity int
 inputs 4 10
 outputs 1 4

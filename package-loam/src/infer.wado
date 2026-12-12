@@ -854,7 +854,7 @@ fn is_layout(op: &String) -> bool {
 fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
     let op = node.op;
     if op == "Cast" {
-        let to = attr_read(node, node.required_int_attr("to"))?;
+        let to = int_attr(node, "to")?;
         if let Some(element) = kind_of_number(to) && is_computed(element) {
             return Result::Ok(Option::Some(element));
         }
@@ -1327,7 +1327,7 @@ fn infer_node(
         let x = operand_at(node, shapes, 0);
         let axis = arg_max_axis(node, x.rank())?;
         let mut axes = x.axes;
-        if int_attr(node, "keepdims", 1)? != 0 {
+        if int_attr(node, "keepdims")? != 0 {
             // An index is no position along the axis it ranks, and an output
             // sharing that axis's name would leave the name no single extent.
             axes[axis] = new_axis(&node.outputs[0], axis, Extent::Static(1), classes);
@@ -1339,7 +1339,7 @@ fn infer_node(
     if is_reduction(&op) {
         let x = operand_at(node, shapes, 0);
         let reduced = reduced_axes(node, known, x.rank())?;
-        let keep = int_attr(node, "keepdims", 1)? != 0;
+        let keep = int_attr(node, "keepdims")? != 0;
         let mut axes: List<Axis> = [];
         for let [i, axis] of x.axes.into_iter().enumerate() {
             if !reduced.contains(&i) {
@@ -1414,12 +1414,12 @@ fn joined(
 
 /// The axis `Concat` joins along, resolved against `rank`.
 pub fn concat_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
-    return resolved_axis(node, attr_read(node, node.required_int_attr("axis"))?, rank, rank - 1);
+    return axis_attr(node, rank, rank - 1);
 }
 
 /// The axis `Split` cuts, resolved against `rank`.
 pub fn split_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
-    return axis_attr(node, 0, rank, rank - 1);
+    return axis_attr(node, rank, rank - 1);
 }
 
 /// The extent of each part `Split` cuts its operand's axis into: the sizes it
@@ -1477,7 +1477,7 @@ pub fn split_parts(
 fn flatten(node: &Node, operand: &Shape, classes: &mut Axes) -> Result<Shape, InferError> {
     let operand = classes.read_shape(operand);
     let extents = operand.extents();
-    let axis = axis_attr(node, 1, operand.rank(), operand.rank())?;
+    let axis = axis_attr(node, operand.rank(), operand.rank())?;
     let mut targets: List<Extent> = [];
     for let run of [
         extents[0..<axis].to_list(),
@@ -1687,13 +1687,8 @@ pub global HEAD_SINK: i32 = 11;
 /// A `GroupQueryAttention`'s options, refusing an attribute that asks for what
 /// the kernel does not compute.
 pub fn attention_options(node: &Node) -> Result<AttentionOptions, InferError> {
-    for let [attr, neutral] of [
-        ["rotary_interleaved", 0],
-        ["smooth_softmax", 0],
-        ["qk_output", 0],
-        ["sliding_window_cache", 0],
-    ] as List<[String, i64]> {
-        if int_attr(node, attr, neutral)? != neutral {
+    for let attr of ["rotary_interleaved", "smooth_softmax", "qk_output", "sliding_window_cache"] {
+        if int_attr(node, attr)? != 0 {
             return Result::Err(refusal(node, `${attr} is not supported`));
         }
     }
@@ -1702,26 +1697,29 @@ pub fn attention_options(node: &Node) -> Result<AttentionOptions, InferError> {
             return Result::Err(refusal(node, `a quantized cache (${attr}) is not supported`));
         }
     }
-    let heads = attr_read(node, node.required_int_attr("num_heads"))?;
-    let kv_heads = attr_read(node, node.required_int_attr("kv_num_heads"))?;
+    let heads = int_attr(node, "num_heads")?;
+    let kv_heads = int_attr(node, "kv_num_heads")?;
     if !(0 < kv_heads <= heads <= i32::MAX as i64) || heads % kv_heads != 0 {
         return Result::Err(refusal(node, `${heads} heads do not share ${kv_heads} key heads evenly`));
     }
-    let causal = int_attr(node, "causal", 1)? != 0;
-    let window = int_attr(node, "local_window_size", -1)?;
+    let causal = int_attr(node, "causal")? != 0;
+    let window = int_attr(node, "local_window_size")?;
     if window == 0 || window > i32::MAX as i64 {
         return Result::Err(refusal(node, `local_window_size ${window} is no window`));
     }
-    // A scale of 0, the attribute's default, asks for 1/√head.
-    let scale = float_attr(node, "scale", 0.0)?;
+    // An absent scale, or 0, asks for 1/√head.
+    let scale = match node.attr("scale") {
+        Some(a) => attr_read(node, a.float())?,
+        null => 0.0,
+    };
     return Result::Ok(AttentionOptions {
         heads: heads as i32,
         kv_heads: kv_heads as i32,
         scale: if scale == 0.0 { null } else { Option::Some(scale) },
-        softcap: float_attr(node, "softcap", 0.0)?,
+        softcap: float_attr(node, "softcap")?,
         window: i32::max(window as i32, -1),
         causal,
-        rotary: int_attr(node, "do_rotary", 0)? != 0,
+        rotary: int_attr(node, "do_rotary")? != 0,
     });
 }
 
@@ -1740,16 +1738,11 @@ global MAX_BLOCK: i64 = 1 << 24;
 /// bits `expert_weight_bits`.
 pub fn quantization(node: &Node) -> Result<Quantization, InferError> {
     let named = if node.op == QMOE { "expert_weight_bits" } else { "bits" };
-    let bits = int_attr(node, named, 4)?;
+    let bits = int_attr(node, named)?;
     if !(bits == 2 || bits == 4 || bits == 8) {
         return Result::Err(attribute_error(node, named, `is ${bits}, and a byte packs 2, 4 or 8`));
     }
-    // onnxruntime gathers in blocks of 128 where the node names none.
-    let block = if node.op == GATHER_BLOCK_QUANTIZED {
-        int_attr(node, "block_size", 128)?;
-    } else {
-        attr_read(node, node.required_int_attr("block_size"))?;
-    };
+    let block = int_attr(node, "block_size")?;
     if !(16 <= block <= MAX_BLOCK) || block & block - 1 != 0 {
         return Result::Err(attribute_error(
             node,
@@ -1779,14 +1772,14 @@ fn quantized_product(
     let q = quantization(node)?;
     let mut sizes: List<i32> = [];
     for let attr of ["K", "N"] {
-        let size = attr_read(node, node.required_int_attr(attr))?;
+        let size = int_attr(node, attr)?;
         if !(1 <= size <= i32::MAX as i64) {
             return Result::Err(attribute_error(node, attr, `is ${size}, which no axis is`));
         }
         sizes.push(size as i32);
     }
     let [k, n] = [sizes[0], sizes[1]];
-    if int_attr(node, "weight_prepacked", 0)? != 0 {
+    if int_attr(node, "weight_prepacked")? != 0 {
         return Result::Err(refusal(node, "a weight laid out for one device is not supported"));
     }
     if node.has_operand(4) {
@@ -1851,11 +1844,11 @@ fn quantized_gather(
     if data.rank() != 2 {
         return Result::Err(operand_rank(node, 0, data.rank(), 2));
     }
-    for let [attr, fallback, along] of [
-        ["gather_axis", 0, 0],
-        ["quantize_axis", 1, 1],
-    ] as List<[String, i64, i64]> {
-        let written = int_attr(node, attr, fallback)?;
+    for let [attr, along] of [
+        ["gather_axis", 0],
+        ["quantize_axis", 1],
+    ] as List<[String, i64]> {
+        let written = int_attr(node, attr)?;
         if from_end(written, 2) != along {
             let what = if along == 0 { "gathered along its rows" } else { "quantized along its rows" };
             return Result::Err(attribute_error(node, attr, `is ${written}, and a packed table is ${what}`));
@@ -1904,12 +1897,12 @@ pub struct ExpertOptions {
 /// through an interleaved SwiGLU, routed by an unscaled softmax, the one form
 /// onnxruntime's CPU kernel runs.
 pub fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
-    for let [attr, fallback, wanted] of [
-        ["activation_type", "relu", "swiglu"],
-        ["quant_type", "int", "int"],
-        ["routing_type", "softmax", "softmax"],
-    ] as List<[String, String, String]> {
-        let given = attr_read(node, node.string_attr(attr, fallback))?;
+    for let [attr, wanted] of [
+        ["activation_type", "swiglu"],
+        ["quant_type", "int"],
+        ["routing_type", "softmax"],
+    ] as List<[String, String]> {
+        let given = string_attr(node, attr)?;
         if given != wanted {
             return Result::Err(refusal(node, `${attr} ${given} is not supported`));
         }
@@ -1919,39 +1912,34 @@ pub fn expert_options(node: &Node) -> Result<ExpertOptions, InferError> {
         ["use_sparse_mixer", 0],
         ["swiglu_limit_after_activation", 0],
     ] as List<[String, i64]> {
-        if int_attr(node, attr, 0)? != wanted {
+        if int_attr(node, attr)? != wanted {
             return Result::Err(refusal(node, `${attr} is not ${wanted}, which alone is supported`));
         }
     }
-    let scaling = float_attr(node, "routed_scaling_factor", 1.0)?;
+    let scaling = float_attr(node, "routed_scaling_factor")?;
     if scaling != 1.0 {
         return Result::Err(refusal(node, `routed_scaling_factor ${scaling} is not supported`));
     }
-    if int_attr(node, "weights_prepacked", -1)? == 1 {
+    if int_attr(node, "weights_prepacked")? == 1 {
         return Result::Err(refusal(node, "a weight laid out for one device is not supported"));
     }
+    // Each projection's bits are expert_weight_bits where it names none.
     let bits = quantization(node)?.bits as i64;
     for let attr of ["fc1_expert_weight_bits", "fc2_expert_weight_bits", "fc3_expert_weight_bits"] {
-        if int_attr(node, attr, bits)? != bits {
+        if let Some(a) = node.attr(attr) && attr_read(node, a.int())? != bits {
             return Result::Err(refusal(node, `${attr} differs from expert_weight_bits, which is not supported`));
         }
     }
-    let k = attr_read(node, node.required_int_attr("k"))?;
+    let k = int_attr(node, "k")?;
     if !(1 <= k <= i32::MAX as i64) {
         return Result::Err(attribute_error(node, "k", `is ${k}, and a token picks at least one expert`));
     }
-    let required = |attr: String| -> Result<f32, InferError> {
-        if node.attr(attr) matches { null } {
-            return Result::Err(refusal(node, `${attr} is absent, and onnxruntime documents no default`));
-        }
-        return float_attr(node, attr, 0.0);
-    };
     return Result::Ok(ExpertOptions {
         k: k as i32,
-        normalized: int_attr(node, "normalize_routing_weights", 0)? != 0,
-        alpha: required("activation_alpha")?,
-        beta: required("activation_beta")?,
-        limit: float_attr(node, "swiglu_limit", f32::INFINITY)?,
+        normalized: int_attr(node, "normalize_routing_weights")? != 0,
+        alpha: float_attr(node, "activation_alpha")?,
+        beta: float_attr(node, "activation_beta")?,
+        limit: float_attr(node, "swiglu_limit")?,
     });
 }
 
@@ -2291,7 +2279,8 @@ pub fn window_of(
         }
         attr_read(node, ints(node, "kernel_shape", spatial.len(), 1))?;
     };
-    let ceil = int_attr(node, "ceil_mode", 0)? != 0;
+    // `Conv` declares no `ceil_mode`, and keeps only the windows that fit.
+    let ceil = node.op != "Conv" && int_attr(node, "ceil_mode")? != 0;
     return attr_read(node, window_over(node, &spatial, kernel, ceil, owed));
 }
 
@@ -2322,7 +2311,7 @@ fn refusal(node: &Node, reason: String) -> InferError {
 
 /// `Conv`'s `group`, which must divide the output channels, `w`'s first axis.
 pub fn conv_group(node: &Node, w: &Shape) -> Result<i32, InferError> {
-    let group = int_attr(node, "group", 1)?;
+    let group = int_attr(node, "group")?;
     if group == 1 {
         return Result::Ok(1);
     }
@@ -2374,10 +2363,10 @@ pub fn has_bias(node: &Node) -> bool {
 /// defaults it. `emit` reads them again to pick its kernels.
 pub fn gemm_options(node: &Node) -> Result<[f32, f32, bool, bool], InferError> {
     return Result::Ok([
-        float_attr(node, "alpha", 1.0)?,
-        float_attr(node, "beta", 1.0)?,
-        int_attr(node, "transA", 0)? != 0,
-        int_attr(node, "transB", 0)? != 0,
+        float_attr(node, "alpha")?,
+        float_attr(node, "beta")?,
+        int_attr(node, "transA")? != 0,
+        int_attr(node, "transB")? != 0,
     ]);
 }
 
@@ -2405,12 +2394,16 @@ fn gemm_matrix(node: &Node, shapes: &HashMap<String, Shape>, index: i32, transpo
     return Result::Ok(shape);
 }
 
-fn float_attr(node: &Node, name: String, fallback: f32) -> Result<f32, InferError> {
-    return attr_read(node, node.float_attr(name, fallback));
+fn float_attr(node: &Node, name: String) -> Result<f32, InferError> {
+    return attr_read(node, node.float_attr(name));
 }
 
-fn int_attr(node: &Node, name: String, fallback: i64) -> Result<i64, InferError> {
-    return attr_read(node, node.int_attr(name, fallback));
+fn int_attr(node: &Node, name: String) -> Result<i64, InferError> {
+    return attr_read(node, node.int_attr(name));
+}
+
+fn string_attr(node: &Node, name: String) -> Result<String, InferError> {
+    return attr_read(node, node.string_attr(name));
 }
 
 /// The operand axis a gather indexes along: a packed table's rows, which stage
@@ -2419,7 +2412,7 @@ pub fn gather_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
     if node.op == GATHER_BLOCK_QUANTIZED {
         return Result::Ok(0);
     }
-    return axis_attr(node, 0, rank, rank - 1);
+    return axis_attr(node, rank, rank - 1);
 }
 
 /// Whether `op` takes the slices its indices name along an axis of its first
@@ -2438,11 +2431,9 @@ pub struct SoftmaxLane {
 /// Before opset 13 `Softmax` normalized every axis from `axis` on as one, which
 /// is a single axis only where `axis` is the last.
 pub fn softmax_lane(node: &Node, rank: i32, opset: Option<i64>) -> Result<SoftmaxLane, InferError> {
-    if let Some(version) = opset && version < 13 {
-        let axis = axis_attr(node, 1, rank, rank - 1)?;
-        return Result::Ok(SoftmaxLane { axis, flattened: axis < rank - 1 });
-    }
-    return Result::Ok(SoftmaxLane { axis: axis_attr(node, -1, rank, rank - 1)?, flattened: false });
+    let axis = axis_attr(node, rank, rank - 1)?;
+    let flattened = opset matches { Some(version) && version < 13 } && axis < rank - 1;
+    return Result::Ok(SoftmaxLane { axis, flattened });
 }
 
 /// Whether `op` is a reduction stage 0 reads.
@@ -2459,7 +2450,7 @@ pub fn reduced_axes(node: &Node, known: &HashMap<String, Known>, rank: i32) -> R
         return axis_indices(&listed, rank).map_err(|reason| refusal(node, reason));
     }
     let mut axes: List<i32> = [];
-    if int_attr(node, "noop_with_empty_axes", 0)? == 0 {
+    if int_attr(node, "noop_with_empty_axes")? == 0 {
         for let i of 0..<rank {
             axes.push(i);
         }
@@ -2470,16 +2461,16 @@ pub fn reduced_axes(node: &Node, known: &HashMap<String, Known>, rank: i32) -> R
 /// The axis `ArgMax` ranks along. The kernels take the first of equal greatest
 /// elements, so `select_last_index` is refused.
 pub fn arg_max_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
-    if int_attr(node, "select_last_index", 0)? != 0 {
+    if int_attr(node, "select_last_index")? != 0 {
         return Result::Err(attribute_error(node, "select_last_index", "is set, and the kernels take the first index"));
     }
-    return axis_attr(node, 0, rank, rank - 1);
+    return axis_attr(node, rank, rank - 1);
 }
 
 /// The `axis` attribute, where a negative one counts from `rank` and the
 /// operator reads at most `last`.
-fn axis_attr(node: &Node, fallback: i64, rank: i32, last: i32) -> Result<i32, InferError> {
-    return resolved_axis(node, int_attr(node, "axis", fallback)?, rank, last);
+fn axis_attr(node: &Node, rank: i32, last: i32) -> Result<i32, InferError> {
+    return resolved_axis(node, int_attr(node, "axis")?, rank, last);
 }
 
 /// The `axis` attribute's `written` value, resolved as `axis_attr` resolves it.

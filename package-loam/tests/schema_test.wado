@@ -101,6 +101,17 @@ global READ: HashMap<String, List<String>> = {
     ],
 };
 
+test "a default is the description's where the heading rounds it or gives none" {
+    let default = |op: String, opset: i64, name: String| operator_form(&op, Option::Some(opset))
+        .unwrap()
+        .attribute(&name)
+        .unwrap().default;
+    assert default("Selu", 22, "alpha") == Option::Some("1.67326319217681884765625");
+    assert default("Selu", 22, "gamma") == Option::Some("1.05070102214813232421875");
+    assert default("Concat", 1, "axis") == Option::Some("1");
+    assert default("com.microsoft.GroupQueryAttention", 1, "local_window_size") == Option::Some("-1");
+}
+
 test "every attribute a lowered operator's forms declare is one its lowering reads" {
     assert READ.len() == LOWERED.len();
     for let op of LOWERED {
