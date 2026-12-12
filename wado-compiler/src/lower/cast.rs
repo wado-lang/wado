@@ -26,6 +26,17 @@ pub(crate) fn lower_cast(
     span: Span,
 ) -> TirExpr {
     let read = read_through(&type_table.borrow(), operand, target);
+    if read.type_id == target {
+        // A cast is a value even where it changes no type: `&mut (n as i32)`
+        // lends a temporary, so the node stays for a place not to read past.
+        return TirExpr::new(
+            TirExprKind::Reinterpret {
+                expr: Box::new(read),
+            },
+            target,
+            span,
+        );
+    }
     cast_read(type_table, read, target, span)
 }
 

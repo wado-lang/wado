@@ -1,0 +1,26 @@
+// A cast is a value even where it changes no type, so a `&mut` of one lends a
+// temporary and the operand stays as it was.
+
+struct P {
+    x: i32,
+}
+
+fn bump(n: &mut i32) {
+    *n += 1;
+}
+
+fn bump_p(p: &mut P) {
+    p.x += 1;
+}
+
+test "a scalar" {
+    let mut n: i32 = 0;
+    bump(&mut (n as i32));
+    assert n == 0;
+}
+
+test "a struct" {
+    let mut p = P { x: 0 };
+    bump_p(&mut (p as P));
+    assert p.x == 0;
+}

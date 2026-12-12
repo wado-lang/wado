@@ -1,0 +1,26 @@
+// A global under a projection is a base like any other: the `&mut` lends the
+// field of the object the global held when the argument ran, and a later
+// argument replacing the global leaves the replacement untouched.
+
+struct S {
+    opt: Option<i32>,
+    tag: i32,
+}
+
+global mut G: S = S { opt: null, tag: 0 };
+
+fn set(o: &mut Option<i32>, _x: i32) {
+    *o = Some(5);
+}
+
+fn replace_global() -> i32 {
+    G = S { opt: null, tag: 7 };
+    return 0;
+}
+
+test {
+    G = S { opt: null, tag: 1 };
+    set(&mut G.opt, replace_global());
+    assert G.tag == 7;
+    assert G.opt matches { null };
+}

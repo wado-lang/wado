@@ -621,16 +621,24 @@ impl WriteBack<'_> {
     }
 
     /// Read every step of `place` that is not already a slot into a temp, so
-    /// spelling the place a second time re-runs no side effect.
+    /// spelling the place a second time re-runs no side effect. A global named
+    /// whole is the slot the store lands on; as a base it is read once, as
+    /// another argument may replace it.
     fn hoist_place(&mut self, place: &mut TirExpr, prefix: &mut Vec<TirStmt>) {
+        if !matches!(place.kind, TirExprKind::GlobalVarGet { .. }) {
+            self.hoist_steps(place, prefix);
+        }
+    }
+
+    fn hoist_steps(&mut self, place: &mut TirExpr, prefix: &mut Vec<TirStmt>) {
         match &mut place.kind {
             TirExprKind::FieldAccess { expr, .. }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr,
-            } => self.hoist_place(expr, prefix),
+            } => self.hoist_steps(expr, prefix),
             TirExprKind::Index { expr, index } => {
-                self.hoist_place(expr, prefix);
+                self.hoist_steps(expr, prefix);
                 self.hoist_operand(index, prefix);
             }
             // A cast makes a value of its own, which the write lands on.
@@ -648,9 +656,7 @@ impl WriteBack<'_> {
     fn hoist_operand(&mut self, expr: &mut TirExpr, prefix: &mut Vec<TirStmt>) {
         if matches!(
             expr.kind,
-            TirExprKind::Local { .. }
-                | TirExprKind::Capture { .. }
-                | TirExprKind::GlobalVarGet { .. }
+            TirExprKind::Local { .. } | TirExprKind::Capture { .. }
         ) {
             return;
         }
