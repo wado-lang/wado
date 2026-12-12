@@ -547,8 +547,8 @@ theorem opt_some {b s : ByteArray} (h : opt b = some s) : s = b := by
   unfold opt at h; split at h <;> cases h; rfl
 
 /-- `gzip_compress` writes a header from which the spec reads back the
-`GzipHeader` it was given: a header the setters accept, whose OS fits its byte,
-whose extra field fits XLEN, and whose FNAME and FCOMMENT hold no zero byte.
+`GzipHeader` it was given, where OS fits its byte, the extra field fits XLEN,
+and FNAME and FCOMMENT hold no zero byte.
 The spec reads every field, stops where the header ends, and agrees with Wado's
 header field by field. -/
 theorem gzip_header_bytes_reads_back (w : «core:zlib/GzipHeader») (os : Nat) (e n c : ByteArray) (cap : Nat)
