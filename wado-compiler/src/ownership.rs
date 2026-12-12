@@ -472,7 +472,8 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
                 Position::Is(operand_mode) => operand_mode,
                 Position::Inherit => mode,
                 Position::Cast
-                    if self.facts.is_affine(operand.id()) && !self.facts.is_mut_ref(operand.id()) =>
+                    if self.facts.is_affine(operand.id())
+                        && !self.facts.is_mut_ref(operand.id()) =>
                 {
                     OperandMode::Consume
                 }

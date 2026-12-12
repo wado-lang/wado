@@ -2152,8 +2152,6 @@ impl MoveWalker<'_, '_> {
             Expr::FieldAccess(fa) if self.place_path(expr).is_none() => {
                 self.borrow_owners(&fa.expr, borrow)
             }
-            // A cast converts for free, so a borrow of one borrows its operand.
-            Expr::Cast(c) => self.borrow_owners(&c.expr, borrow),
             _ => {
                 let Some(place) = self.place_path(expr) else {
                     // Any other value no place holds is a temporary.
