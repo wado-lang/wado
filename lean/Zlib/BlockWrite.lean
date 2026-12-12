@@ -157,6 +157,9 @@ theorem bytesOf_size (o : List UInt8) : (bytesOf o).size = o.length := by simp [
 theorem bytesOf_push (o : List UInt8) (x : UInt8) : (bytesOf o).push x = bytesOf (o ++ [x]) := by
   simp [bytesOf, ByteArray.push]
 
+theorem bytesOf_append (o o' : List UInt8) : bytesOf o ++ bytesOf o' = bytesOf (o ++ o') := by
+  apply ByteArray.ext; simp [bytesOf]
+
 theorem bytesOf_get (o : List UInt8) (i : Nat) : (bytesOf o)[i]! = o[i]! := by
   by_cases h : i < o.length
   · rw [getElem!_pos (bytesOf o) i (by rw [bytesOf_size]; exact h), getElem!_pos o i h]; rfl
@@ -372,12 +375,6 @@ theorem FixedOk.token {w : Nat} {t : Lz77.Token} (h : FixedOk w t) : TokenOk fix
 def fixedBlock (final : Bool) (ts : List Lz77.Token) : List Bool :=
   final :: (lsbBits 1 2 ++ blockData fixedLitArr fixedDistArr ts)
 
-/-- Fixed blocks, `BFINAL` set on the last. -/
-def fixedStream : List (List Lz77.Token) → List Bool
-  | [] => []
-  | [ts] => fixedBlock true ts
-  | ts :: rest => fixedBlock false ts ++ fixedStream rest
-
 theorem expandFrom_append (o : List UInt8) (ts ts' : List Lz77.Token) :
     Lz77.expandFrom o (ts ++ ts') = (Lz77.expandFrom o ts).bind (Lz77.expandFrom · ts') := by
   induction ts generalizing o with
@@ -391,89 +388,275 @@ theorem expandFrom_append (o : List UInt8) (ts ts' : List Lz77.Token) :
       · exact ih _
       · rfl
 
-/-- `blocks` reads fixed blocks back, and its output becomes what all their
+/-! ## Readers that depend on the position -/
+
+/-- `Runs` for bits that start at bit `p` of the stream: what a stored block
+writes depends on where it starts. -/
+def RunsAt (m : Dec α) (p : Nat) (ws : List Bool) (w : Nat) (out out' : ByteArray) (a : α) : Prop :=
+  ∀ pre post, pre.length = p → m ⟨packBits (pre ++ ws ++ post), w⟩ ⟨p, out⟩ = .ok (a, ⟨p + ws.length, out'⟩)
+
+theorem Runs.at {m : Dec α} {ws : List Bool} {w : Nat} {out out' : ByteArray} {a : α}
+    (h : Runs m ws w out out' a) (p : Nat) : RunsAt m p ws w out out' a := by
+  intro pre post hp; subst hp; exact h pre post
+
+theorem RunsAt.bind {m : Dec α} {f : α → Dec β} {p : Nat} {ws ws' : List Bool} {w : Nat}
+    {out out' out'' : ByteArray} {a : α} {b : β} (hm : RunsAt m p ws w out out' a)
+    (hf : RunsAt (f a) (p + ws.length) ws' w out' out'' b) : RunsAt (m >>= f) p (ws ++ ws') w out out'' b := by
+  intro pre post hp
+  rw [bind_run, show pre ++ (ws ++ ws') ++ post = pre ++ ws ++ (ws' ++ post) by simp, hm pre _ hp]
+  dsimp only
+  rw [show pre ++ ws ++ (ws' ++ post) = (pre ++ ws) ++ ws' ++ post by simp,
+    hf (pre ++ ws) post (by simp [hp]), List.length_append, Nat.add_assoc]
+
+/-! ## Stored blocks (section 3.2.4) -/
+
+/-- "Any bits of input up to the next byte boundary are ignored": the bits a
+writer at bit `p` skips to reach one. -/
+def padBits (p : Nat) : List Bool := List.replicate ((p + 7) / 8 * 8 - p) false
+
+theorem align_runs (p w : Nat) (o : ByteArray) :
+    RunsAt (modify fun s : State => { s with pos := (s.pos + 7) / 8 * 8 } : Dec Unit) p (padBits p) w o o () := by
+  intro pre post hp
+  simp only [padBits, List.length_replicate, show p + ((p + 7) / 8 * 8 - p) = (p + 7) / 8 * 8 by omega]
+  simp [modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, monadLift, MonadLift.monadLift, pure,
+    Except.pure]
+
+/-- Bytes as data elements of 8 bits each. -/
+def bytesBits (data : List UInt8) : List Bool := data.flatMap fun b => lsbBits b.toNat 8
+
+theorem bytesBits_length (data : List UInt8) : (bytesBits data).length = 8 * data.length := by
+  induction data with
+  | nil => rfl
+  | cons b data ih => simp [bytesBits, lsbBits_length] at ih ⊢; omega
+
+theorem bitsVal_lsbBits (v n : Nat) : bitsVal (lsbBits v n) = v % 2 ^ n := by
+  induction n generalizing v with
+  | zero => simp [lsbBits, bitsVal, Nat.mod_one]
+  | succ n ih =>
+    rw [lsbBits, bitsVal, ih, bool_toNat_mod, Nat.pow_succ, Nat.mul_comm (2 ^ n), Nat.mod_mul]
+
+theorem packBits_get (bs : List Bool) (k : Nat) (hk : k < (packBits bs).size) :
+    (packBits bs)[k]! = (bitsVal ((bs.drop (8 * k)).take 8)).toUInt8 := by
+  rw [getElem!_pos (packBits bs) k hk]
+  simp [packBits, ByteArray.getElem_eq_getElem_data]
+
+theorem drop_bytesBits (data : List UInt8) (i : Nat) : (bytesBits data).drop (8 * i) = bytesBits (data.drop i) := by
+  induction data generalizing i with
+  | nil => simp [bytesBits]
+  | cons b data ih =>
+    cases i with
+    | zero => rfl
+    | succ i =>
+      simp only [bytesBits, List.flatMap_cons, List.drop_succ_cons] at ih ⊢
+      rw [List.drop_append, lsbBits_length, show 8 * (i + 1) - 8 = 8 * i by omega,
+        List.drop_eq_nil_of_le (by rw [lsbBits_length]; omega), List.nil_append, ih]
+
+/-- Bytes written at a byte boundary are the bytes there. -/
+theorem extract_bytesBits (pre post : List Bool) (data : List UInt8) (hp : pre.length % 8 = 0) :
+    (packBits (pre ++ bytesBits data ++ post)).extract (pre.length / 8) (pre.length / 8 + data.length) =
+      bytesOf data := by
+  have hsize := packBits_size (pre ++ bytesBits data ++ post)
+  simp only [List.length_append, bytesBits_length] at hsize
+  apply ByteArray.ext
+  apply Array.ext
+  · simp [bytesOf] at hsize ⊢; omega
+  · intro i h1 h2
+    have hi : i < data.length := by simpa [bytesOf] using h2
+    have e := ByteArray.getElem_extract (b := packBits (pre ++ bytesBits data ++ post)) (start := pre.length / 8)
+      (stop := pre.length / 8 + data.length) (i := i) (by rw [ByteArray.size_extract]; omega)
+    simp only [ByteArray.getElem_eq_getElem_data] at e
+    rw [e]
+    have g := packBits_get (pre ++ bytesBits data ++ post) (pre.length / 8 + i) (by omega)
+    rw [getElem!_pos _ _ (by omega)] at g
+    simp only [ByteArray.getElem_eq_getElem_data] at g
+    rw [g]
+    rw [List.append_assoc, List.drop_append, show 8 * (pre.length / 8 + i) - pre.length = 8 * i by omega,
+      List.drop_eq_nil_of_le (by omega), List.nil_append, List.drop_append, drop_bytesBits,
+      List.drop_eq_getElem_cons (by simpa using hi)]
+    simp only [bytesBits, List.flatMap_cons, List.append_assoc]
+    rw [List.take_append_of_le_length (by rw [lsbBits_length]; omega),
+      List.take_of_length_le (by rw [lsbBits_length]; omega),
+      bitsVal_lsbBits]
+    simp [bytesOf]
+
+/-- A stored block of `data`, written from bit `p`: BFINAL, BTYPE 00, the bits
+up to the next byte boundary, LEN and NLEN, and the bytes. -/
+def storedBlock (p : Nat) (final : Bool) (data : List UInt8) : List Bool :=
+  final :: (lsbBits 0 2 ++ (padBits (p + 3) ++ (lsbBits data.length 16 ++
+    (lsbBits (data.length ^^^ 0xFFFF) 16 ++ bytesBits data))))
+
+/-- A stored block's body, read from just past its header, appends its bytes
+to the output. -/
+theorem stored_runs (p w : Nat) (o data : List UInt8) (hlen : data.length < 65536) :
+    RunsAt stored p (padBits p ++ (lsbBits data.length 16 ++ (lsbBits (data.length ^^^ 0xFFFF) 16 ++
+      bytesBits data))) w (bytesOf o) (bytesOf (o ++ data)) () := by
+  have h16 : data.length < 2 ^ 16 := by omega
+  unfold stored
+  refine (align_runs p w (bytesOf o)).bind ?_
+  refine ((bits_reads 16 data.length w (bytesOf o)).at _).bind ?_
+  rw [Nat.mod_eq_of_lt h16]
+  refine ((bits_reads 16 (data.length ^^^ 0xFFFF) w (bytesOf o)).at _).bind ?_
+  rw [Nat.mod_eq_of_lt (Nat.xor_lt_two_pow h16 (by decide))]
+  intro pre post hp
+  have hq : pre.length % 8 = 0 := by
+    simp only [padBits, lsbBits_length, List.length_replicate] at hp; omega
+  have hsize := packBits_size (pre ++ bytesBits data ++ post)
+  simp only [List.length_append, bytesBits_length] at hsize
+  have hx := extract_bytesBits pre post data hq
+  rw [List.append_assoc] at hsize hx
+  rw [← hp]
+  simp [read, readThe, MonadReaderOf.read, ReaderT.read, get, getThe, MonadStateOf.get, StateT.get, set,
+    MonadStateOf.set, bind, ReaderT.bind, StateT.bind, Except.bind, pure, StateT.pure,
+    Except.pure, monadLift, MonadLift.monadLift, liftM, show ¬ (packBits (pre ++
+    (bytesBits data ++ post))).size < pre.length / 8 + data.length by omega, hx, bytesBits_length, Nat.mul_comm, StateT.set,
+    bytesOf_append]
+
+theorem RunsAt.congr {m : Dec α} {p q : Nat} {ws : List Bool} {w : Nat} {out out' : ByteArray} {a : α}
+    (h : RunsAt m p ws w out out' a) (hpq : p = q) : RunsAt m q ws w out out' a := hpq ▸ h
+
+theorem expandFrom_lits (o data : List UInt8) : Lz77.expandFrom o (data.map .lit) = some (o ++ data) := by
+  induction data generalizing o with
+  | nil => simp [Lz77.expandFrom]
+  | cons b data ih => simp [Lz77.expandFrom, ih]
+
+/-! ## Streams of blocks -/
+
+/-- A block an encoder writes: the bytes of a stored block, or the tokens of a
+fixed one. -/
+inductive Block
+  | stored (data : List UInt8)
+  | fixed (ts : List Lz77.Token)
+
+/-- What a block holds, as tokens: a stored block's bytes are literals. -/
+def Block.tokens : Block → List Lz77.Token
+  | .stored data => data.map .lit
+  | .fixed ts => ts
+
+/-- What a block must hold to be written: "LEN is the number of data bytes in
+the block", in 16 bits, and tokens the fixed codes can write. -/
+def Block.Ok (w : Nat) : Block → Prop
+  | .stored data => data.length < 65536
+  | .fixed ts => ∀ t ∈ ts, FixedOk w t
+
+/-- A block written from bit `p`. -/
+def Block.bits (p : Nat) (final : Bool) : Block → List Bool
+  | .stored data => storedBlock p final data
+  | .fixed ts => fixedBlock final ts
+
+/-- One pass of `blocks` reads a block back, appending what its tokens expand
+to, and goes on as `BFINAL` says. -/
+theorem block_runs (w p fuel : Nat) (b : Block) (final : Bool) (o mid : List UInt8) (hb : b.Ok w)
+    (hex : Lz77.expandFrom o b.tokens = some mid) (ws : List Bool) (out : ByteArray)
+    (hk : RunsAt (if final.toNat == 0 then blocks fuel else pure ()) (p + (b.bits p final).length) ws w
+      (bytesOf mid) out ()) :
+    RunsAt (blocks (fuel + 1)) p (b.bits p final ++ ws) w (bytesOf o) out () := by
+  rw [blocks]
+  cases b with
+  | stored data =>
+    simp only [Block.tokens, expandFrom_lits, Option.some.injEq] at hex
+    subst hex
+    simp only [Block.bits, storedBlock] at hk ⊢
+    rw [List.cons_append, ← List.singleton_append, List.append_assoc (lsbBits 0 2)]
+    refine ((bit_reads final w (bytesOf o)).at p).bind ?_
+    refine ((bits_reads 2 0 w (bytesOf o)).at _).bind ?_
+    simp only [Nat.reducePow, Nat.reduceMod]
+    rw [show p + 3 = p + [final].length + (lsbBits 0 2).length by simp [lsbBits_length]]
+    refine (stored_runs _ w o data hb).bind ?_
+    exact hk.congr (by simp [lsbBits_length, show p + 1 + 2 = p + 3 by omega]; omega)
+  | fixed ts =>
+    have hts : ∀ t ∈ ts, TokenOk fixedLitArr fixedDistArr w t := fun t h => (hb t h).token
+    have hdata := data_runs fixedLitArr fixedDistArr fixed_left.1 fixed_left.2 (fixed_lit_code 256 (by decide)) w
+      ts o mid hts hex
+    simp only [Block.bits, fixedBlock] at hk ⊢
+    rw [List.cons_append, ← List.singleton_append, List.append_assoc (lsbBits 1 2)]
+    refine ((bit_reads final w (bytesOf o)).at p).bind ?_
+    refine ((bits_reads 2 1 w (bytesOf o)).at _).bind ?_
+    simp only [Nat.reducePow, Nat.reduceMod, fixedLit, fixedDist]
+    rw [← bind_assoc]
+    refine (hdata.at _).bind ?_
+    exact hk.congr (by simp [lsbBits_length]; omega)
+
+/-- Blocks written from bit `p`, `BFINAL` set on the last. -/
+def stream (p : Nat) : List Block → List Bool
+  | [] => []
+  | [b] => b.bits p true
+  | b :: rest => b.bits p false ++ stream (p + (b.bits p false).length) rest
+
+/-- `blocks` reads a stream back, and its output becomes what all the blocks'
 tokens expand to. -/
-theorem fixedStream_runs (w : Nat) :
-    ∀ (tss : List (List Lz77.Token)) (o res : List UInt8) (fuel : Nat), tss ≠ [] →
-      (∀ ts ∈ tss, ∀ t ∈ ts, FixedOk w t) → Lz77.expandFrom o tss.flatten = some res → tss.length ≤ fuel →
-      Runs (blocks fuel) (fixedStream tss) w (bytesOf o) (bytesOf res) ()
-  | [], _, _, _, h, _, _, _ => absurd rfl h
-  | ts :: rest, o, res, fuel, _, hok, hex, hf => by
+theorem stream_runs (w : Nat) :
+    ∀ (bs : List Block) (p : Nat) (o res : List UInt8) (fuel : Nat), bs ≠ [] → (∀ b ∈ bs, b.Ok w) →
+      Lz77.expandFrom o (bs.flatMap Block.tokens) = some res → bs.length ≤ fuel →
+      RunsAt (blocks fuel) p (stream p bs) w (bytesOf o) (bytesOf res) ()
+  | [], _, _, _, _, h, _, _, _ => absurd rfl h
+  | b :: rest, p, o, res, fuel, _, hok, hex, hf => by
     obtain ⟨fuel, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by simp at hf; omega⟩
-    have hts : ∀ t ∈ ts, TokenOk fixedLitArr fixedDistArr w t := fun t h => (hok ts List.mem_cons_self t h).token
-    rw [List.flatten_cons, expandFrom_append] at hex
-    obtain ⟨mid, hmid, hrest⟩ : ∃ mid, Lz77.expandFrom o ts = some mid ∧ Lz77.expandFrom mid rest.flatten = some res := by
-      cases h : Lz77.expandFrom o ts with
+    rw [List.flatMap_cons, expandFrom_append] at hex
+    obtain ⟨mid, hmid, hrest⟩ : ∃ mid, Lz77.expandFrom o b.tokens = some mid ∧
+        Lz77.expandFrom mid (rest.flatMap Block.tokens) = some res := by
+      cases h : Lz77.expandFrom o b.tokens with
       | none => simp [h] at hex
       | some mid => exact ⟨mid, rfl, by simpa [h] using hex⟩
-    have hdata := data_runs fixedLitArr fixedDistArr fixed_left.1 fixed_left.2 (fixed_lit_code 256 (by decide)) w
-      ts o mid hts hmid
-    rw [blocks]
+    have hb := hok b List.mem_cons_self
     cases rest with
     | nil =>
-      simp only [List.flatten_nil, Lz77.expandFrom, Option.some.injEq] at hrest
+      simp only [List.flatMap_nil, Lz77.expandFrom, Option.some.injEq] at hrest
       subst hrest
-      rw [fixedStream, fixedBlock, ← List.singleton_append, ← List.append_nil (blockData fixedLitArr fixedDistArr ts),
-        ← List.append_assoc (lsbBits 1 2)]
-      refine (bit_reads true w (bytesOf o)).bind ?_
-      refine (bits_reads 2 1 w (bytesOf o)).bind ?_
-      simp only [Nat.reducePow, Nat.reduceMod, lsbBits, Bool.toNat_true, List.append_eq,
-        List.nil_append, List.append_nil, fixedLit, fixedDist]
-      rw [← bind_assoc, ← List.append_nil (blockData fixedLitArr fixedDistArr ts)]
-      refine hdata.bind ?_
-      simp only [show (1 == 0) = false by decide, Bool.false_eq_true, ↓reduceIte]
-      exact Runs.pure () w _
-    | cons ts' rest' =>
-      have ih := fixedStream_runs w (ts' :: rest') mid res fuel (List.cons_ne_nil _ _)
-        (fun ts h => hok ts (List.mem_cons_of_mem _ h)) hrest (by simp at hf ⊢; omega)
-      rw [fixedStream, fixedBlock, List.cons_append, ← List.singleton_append, List.append_assoc (lsbBits 1 2)]
-      refine (bit_reads false w (bytesOf o)).bind ?_
-      refine (bits_reads 2 1 w (bytesOf o)).bind ?_
-      simp only [Nat.reducePow, Nat.reduceMod, Bool.toNat_false, fixedLit, fixedDist]
-      rw [← bind_assoc]
-      refine hdata.bind ?_
-      simp only [show (0 == 0) = true by decide, ↓reduceIte]
-      exact ih
-      exact List.cons_ne_nil _ _
+      rw [stream, ← List.append_nil (b.bits p true)]
+      refine block_runs w p fuel b true o mid hb hmid [] _ ?_
+      simp only [Bool.toNat_true, show (1 == 0) = false by decide, Bool.false_eq_true, ↓reduceIte]
+      exact (Runs.pure () w _).at _
+    | cons b' rest' =>
+      rw [stream]
+      · refine block_runs w p fuel b false o mid hb hmid _ _ ?_
+        simp only [Bool.toNat_false, show (0 == 0) = true by decide, ↓reduceIte]
+        exact stream_runs w (b' :: rest') _ mid res fuel (List.cons_ne_nil _ _)
+          (fun b h => hok b (List.mem_cons_of_mem _ h)) hrest (by simp at hf ⊢; omega)
+      · exact List.cons_ne_nil _ _
 
-theorem fixedStream_length : ∀ tss : List (List Lz77.Token), tss.length ≤ (fixedStream tss).length
-  | [] => by simp [fixedStream]
-  | [ts] => by simp [fixedStream, fixedBlock]
-  | ts :: ts' :: rest => by
-    have := fixedStream_length (ts' :: rest)
-    rw [fixedStream]
-    · simp only [fixedBlock, List.length_append, List.length_cons] at this ⊢
+theorem stream_length : ∀ (bs : List Block) (p : Nat), bs.length ≤ (stream p bs).length
+  | [], _ => by simp [stream]
+  | [b], p => by cases b <;> simp [stream, Block.bits, storedBlock, fixedBlock]
+  | b :: b' :: rest, p => by
+    have := stream_length (b' :: rest) (p + (b.bits p false).length)
+    rw [stream]
+    · have : 1 ≤ (b.bits p false).length := by cases b <;> simp [Block.bits, storedBlock, fixedBlock]
+      simp only [List.length_append, List.length_cons] at *
       omega
     · exact List.cons_ne_nil _ _
 
-/-- Fixed blocks that write tokens, packed into bytes, inflate to what the
-tokens expand to, and the stream ends where the blocks do. -/
-theorem inflate_fixedStream (tss : List (List Lz77.Token)) (hne : tss ≠ [])
-    (hok : ∀ ts ∈ tss, ∀ t ∈ ts, FixedOk 32768 t) (res : List UInt8) (hex : Lz77.expand tss.flatten = some res) :
-    inflateAt (packBits (fixedStream tss)) 0 = .ok (bytesOf res, (fixedStream tss).length) := by
-  have hlen := fixedStream_length tss
-  have hsize := packBits_size (fixedStream tss)
-  have h := fixedStream_runs 32768 tss [] res ((packBits (fixedStream tss)).size * 8 + 1) hne hok hex (by omega) [] []
-  simp only [List.nil_append, List.append_nil, List.length_nil, Nat.zero_add] at h
+/-- Blocks that write tokens, packed into bytes, inflate to what the tokens
+expand to, and the stream ends where the blocks do. -/
+theorem inflate_stream (bs : List Block) (hne : bs ≠ []) (hok : ∀ b ∈ bs, b.Ok 32768) (res : List UInt8)
+    (hex : Lz77.expand (bs.flatMap Block.tokens) = some res) :
+    inflateAt (packBits (stream 0 bs)) 0 = .ok (bytesOf res, (stream 0 bs).length) := by
+  have hlen := stream_length bs 0
+  have hsize := packBits_size (stream 0 bs)
+  have h := stream_runs 32768 bs 0 [] res ((packBits (stream 0 bs)).size * 8 + 1) hne hok hex (by omega) [] []
+    rfl
+  simp only [List.nil_append, List.append_nil, Nat.zero_add] at h
   simp only [inflateAt, Nat.zero_mul]
   rw [show (ByteArray.empty) = bytesOf [] from rfl]
   simp [ReaderT.run, StateT.run, h, bind, Except.bind, pure, Except.pure]
 
-/-- An encoder that explains its input with tokens the fixed codes can write
-(genuine back-references, `Lz77.Explains`) and writes them in fixed blocks
-gives a stream that inflates to the input. -/
-theorem inflate_fixed_explains (x : List UInt8) (tss : List (List Lz77.Token)) (hne : tss ≠ [])
-    (hok : ∀ ts ∈ tss, ∀ t ∈ ts, FixedOk 32768 t) (hx : Lz77.Explains x 0 tss.flatten) :
-    inflateAt (packBits (fixedStream tss)) 0 = .ok (bytesOf x, (fixedStream tss).length) :=
-  inflate_fixedStream tss hne hok x (Lz77.expand_of_explains x _ hx)
+/-- An encoder that explains its input with tokens (genuine back-references,
+`Lz77.Explains`) and writes them in blocks gives a stream that inflates to the
+input. -/
+theorem inflate_explains (x : List UInt8) (bs : List Block) (hne : bs ≠ []) (hok : ∀ b ∈ bs, b.Ok 32768)
+    (hx : Lz77.Explains x 0 (bs.flatMap Block.tokens)) :
+    inflateAt (packBits (stream 0 bs)) 0 = .ok (bytesOf x, (stream 0 bs).length) :=
+  inflate_stream bs hne hok x (Lz77.expand_of_explains x _ hx)
 
 /-- info: 'Zlib.BlockWrite.codes_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms codes_runs
 
-/-- info: 'Zlib.BlockWrite.inflate_fixedStream' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms inflate_fixedStream
+/-- info: 'Zlib.BlockWrite.stored_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms stored_runs
 
-/-- info: 'Zlib.BlockWrite.inflate_fixed_explains' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in #print axioms inflate_fixed_explains
+/-- info: 'Zlib.BlockWrite.inflate_stream' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms inflate_stream
+
+/-- info: 'Zlib.BlockWrite.inflate_explains' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms inflate_explains
 
 end Zlib.BlockWrite

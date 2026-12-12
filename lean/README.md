@@ -33,7 +33,7 @@ the RFCs are the standard instead:
   apart from the decoder, and proves the decoder reads exactly those codes.
 - `Zlib/Encode.lean` packs bits into bytes as the decoder reads them, and
   proves that a symbol's code, written there, reads back as the symbol.
-- `Zlib/BlockWrite.lean` writes tokens and blocks (`tokenBits`, `fixedStream`),
+- `Zlib/BlockWrite.lean` writes tokens and blocks (`tokenBits`, `stream`),
   and proves that the decoder reads them back as the tokens and inflates them
   to what they expand to.
 - `Zlib/Fuel.lean` proves the fuel never ends a loop of the decoder or of
@@ -232,11 +232,14 @@ to build if the translation stops matching them.
   are read back by `codes`, whose output becomes what the tokens expand to
   (`Lz77.expandFrom`). Each token needs a code for its symbols, a length from 3
   to 258, and a distance from 1 to 32768 within the window.
-  `BlockWrite.inflate_fixedStream`: tokens written in fixed blocks
-  (`fixedStream`), `BFINAL` set on the last, inflate to what they expand to,
-  and the stream ends where the blocks do. `inflate_fixed_explains` states it
-  for tokens that explain an input (`Lz77.Explains`): the stream inflates to the
-  input. The proofs use only Lean's standard axioms.
+  `BlockWrite.stored_runs`: a stored block's padding, `LEN`, `NLEN` and bytes,
+  written from any bit position, are read back by `stored`, which appends the
+  bytes. `BlockWrite.inflate_stream`: stored and fixed blocks (`stream`),
+  `BFINAL` set on the last, inflate to what their tokens expand to, a stored
+  block's bytes counting as literals, and the stream ends where the blocks do.
+  `inflate_explains` states it for tokens that explain an input
+  (`Lz77.Explains`): the stream inflates to the input. The proofs use only
+  Lean's standard axioms.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
   `blocks` each get at least one more unit of fuel than there are bits left,
@@ -633,8 +636,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     by `blocks` as those tokens, and a dynamic block's header by
     `dynamicTables` as its code lengths (codes 16, 17 and 18 included)
     - [x] `codes` reads written tokens and the end-of-block code
-    - [x] Fixed blocks (`inflate_fixedStream`)
-    - [ ] Stored blocks
+    - [x] Stored and fixed blocks, in any mix (`inflate_stream`)
     - [ ] Dynamic blocks and their header
   - [ ] The zlib and gzip wrappers around blocks are read back by `zlibAt` and
     `gzipAt`
