@@ -1067,8 +1067,7 @@ fn global_average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
-    let axes_read = decomposed.attr("axes");
-    let axes = body.ints(match axes_read {
+    let axes = body.ints(match decomposed.attr("axes") {
         Some(a) => a.ints().map_err(|e| at_node(&node, e))?,
         null => [0, 2, 3],
     });

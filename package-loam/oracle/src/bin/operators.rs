@@ -2030,8 +2030,8 @@ fn cases() -> Vec<(String, Spec)> {
         ),
     );
 
-    // A reduction composed with elementwise steps, over A[2, 3, 4]: its axes
-    // an attribute before opset 18 and an operand from it.
+    // An operator reducing its one operand A. A composite reduction names its
+    // axes as an attribute before opset 18 and as an operand from it.
     let reduction = |op: &str, opset: i64, a: T, attrs: &[(&str, Attr)]| {
         Spec::new(&[("A", a)], one(op, &["A"], attrs)).opset(opset)
     };
@@ -2086,41 +2086,21 @@ fn cases() -> Vec<(String, Spec)> {
     );
     add(
         "GlobalAveragePool",
-        Spec::new(
-            &[("A", float(&[1, 2, 3, 3]))],
-            one("GlobalAveragePool", &["A"], &[]),
-        ),
+        reduction("GlobalAveragePool", 13, float(&[1, 2, 3, 3]), &[]),
     );
     add(
         "GlobalAveragePool1d",
-        Spec::new(
-            &[("A", float(&[2, 3, 4]))],
-            one("GlobalAveragePool", &["A"], &[]),
-        ),
+        reduction("GlobalAveragePool", 13, float(&[2, 3, 4]), &[]),
     );
-    add(
-        "MeanVarianceNormalization",
-        Spec::new(
-            &[("A", float(&[2, 3, 2, 2]))],
-            one("MeanVarianceNormalization", &["A"], &[]),
-        )
-        .opset(13),
-    );
+    let mvn = "MeanVarianceNormalization";
+    add(mvn, reduction(mvn, 13, float(&[2, 3, 2, 2]), &[]));
     add(
         "MeanVarianceNormalizationAxes",
-        Spec::new(
-            &[("A", float(&[2, 3, 4]))],
-            one("MeanVarianceNormalization", &["A"], &[("axes", ints(&[1, 2]))]),
-        )
-        .opset(13),
+        reduction(mvn, 13, float(&[2, 3, 4]), &[("axes", ints(&[1, 2]))]),
     );
     add(
         "MeanVarianceNormalization9",
-        Spec::new(
-            &[("A", float(&[2, 3, 2, 2]))],
-            one("MeanVarianceNormalization", &["A"], &[]),
-        )
-        .opset(9),
+        reduction(mvn, 9, float(&[2, 3, 2, 2]), &[]),
     );
 
     cases
