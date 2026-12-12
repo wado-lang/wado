@@ -28,8 +28,9 @@ Every package has a coordinate, `namespace:name`, published or not
 ([WEP: Every Package Has a Coordinate](./wep-2026-11-24-required-namespace.md)).
 `publish = false` keeps a package out of a registry.
 
-A key the schema does not define warns rather than fails: a typo is reported
-and the build goes on.
+A field name the schema does not define warns rather than fails: a typo is
+reported and the build goes on. A dependency key is a name the package chooses,
+not a field, so a malformed one is an error.
 
 ### `[package]` is the only source of metadata
 

@@ -1055,8 +1055,8 @@ section `org.wado-lang.package.repository-directory` alone. `authors` is
 written comma-separated. A `license-file` is written as
 `LicenseRef-<name>`, and the file's text is embedded in the custom section
 `org.wado-lang.license`. The revision is the commit the package's tree is at,
-and a tree with uncommitted changes gets none, which `wado publish` warns
-about.
+and a tree with uncommitted changes to tracked files gets none, which
+`wado publish` warns about. An untracked file does not count.
 
 ## Tools
 
@@ -1096,7 +1096,8 @@ existing file is a file, and anything else is a key.
 `wado build` builds every world the package declares, each to
 `build/<world>.wasm` under the package root. `<world>` is the world's fully
 qualified name without its `@version`, with `:` and `/` written as `-`:
-`build/wasi-cli-command.wasm`. A file argument builds that file alone, as
+`build/wasi-cli-command.wasm`. The library world builds to `build/lib.wasm`.
+A file argument builds that file alone, as
 `wado compile` does, and `-o` names the output.
 
 `wado check` with no file checks what `wado build` would build. Given a file, it
@@ -1122,7 +1123,8 @@ with `ghq` shares the clones. Each commit a lock pins is a worktree of that
 clone, named by its version and the first 8 hex digits of the commit.
 
 `wado clean` removes the worktrees, which `wado fetch` makes again from the
-lock. `--all` also removes the clones and the registry components. `--global`
+lock. `--all` removes the whole Wado root, and with it anything else kept there,
+such as the clones of a root shared with `ghq`. `--global`
 instead removes the user cache, `$XDG_CACHE_HOME/wado` (else `~/.cache/wado`),
 where `run`, `serve`, `test` and `core:eval` keep what they built for files in
 no package. A package keeps its own in its `build/`. Neither form needs a

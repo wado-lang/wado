@@ -66,12 +66,11 @@ fetch, so a flag cannot miss a writer.
 
 ### How far a command goes for a cold cache
 
-`check` acquires as a build does: a tree where `wado run` works is a tree where
-`wado check` works. `query` alone holds back. It pulls only what the lock pins,
-and reports an unpinned version rather than listing versions, because an editor
-asks it on every edit and must never wait on a registry. The language server
-resolves offline and hands what it lacks to a prefetcher, so a later request
-resolves what this one could not.
+`check` and `query` acquire as a build does: a tree where `wado run` works is a
+tree where they work. The language server alone holds back, because an editor
+asks it on every edit and must never wait on a registry. It resolves offline
+and hands what it lacks to a prefetcher, so a later request resolves what this
+one could not.
 
 `check` runs a build's every phase, codegen included, so no diagnostic is lost,
 at `O0`, since it throws the component away.
