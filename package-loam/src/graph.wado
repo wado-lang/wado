@@ -1146,7 +1146,13 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         // An integer sum is logged in f32, so one within f32's rounding of a
         // power of e truncates to one less. ONNX admits an integer here only
         // before opset 28.
-        "ReduceLogSum" => body.of_float("Log", &reduced(body, x), &x),
+        "ReduceLogSum" => {
+            let sum = reduced(body, x);
+            match body.element {
+                Some(_) => body.unary("Log", &sum),
+                null => body.binary("CastLike", &body.unary("Log", &body.cast_to(sum, FLOAT)), &x),
+            }
+        },
         _ => unreachable(),
     };
     body.output(body.narrowed(y, &node.inputs[0]), &node);
@@ -1449,15 +1455,6 @@ impl FunctionBody {
         return match self.element {
             Some(_) => self.cast(given),
             null => given,
-        };
-    }
-
-    /// `op`, which computes a float, of `v`. An integer `v` is taken in f32 and
-    /// the result truncated back to `like`'s element, as onnxruntime does.
-    fn of_float(&mut self, op: String, v: &String, like: &String) -> String {
-        return match self.element {
-            Some(_) => self.unary(op, v),
-            null => self.binary("CastLike", &self.unary(op, &self.cast_to(*v, FLOAT)), like),
         };
     }
 
