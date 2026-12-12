@@ -874,3 +874,122 @@ test "GatherBlockQuantized gathers rows and quantizes along them by default" {
         #include_str("./operators/GatherBlocksDefaultAxes.txt"),
     );
 }
+
+test "LeakyRelu scales below 0" {
+    assert_agrees(#include_bytes("./operators/LeakyRelu.onnx"), #include_str("./operators/LeakyRelu.txt"));
+}
+
+test "LeakyRelu steeper than 1 below 0" {
+    assert_agrees(#include_bytes("./operators/LeakyReluSteep.onnx"), #include_str("./operators/LeakyReluSteep.txt"));
+}
+
+test "LeakyRelu turns up below 0 at opset 6" {
+    assert_agrees(
+        #include_bytes("./operators/LeakyReluNegative.onnx"),
+        #include_str("./operators/LeakyReluNegative.txt"),
+    );
+}
+
+test "PRelu takes its slope from a broadcast operand" {
+    assert_agrees(#include_bytes("./operators/PRelu.onnx"), #include_str("./operators/PRelu.txt"));
+}
+
+test "Elu" {
+    assert_agrees(#include_bytes("./operators/Elu.onnx"), #include_str("./operators/Elu.txt"));
+}
+
+test "Elu with a negative alpha" {
+    assert_agrees(#include_bytes("./operators/EluNegative.onnx"), #include_str("./operators/EluNegative.txt"));
+}
+
+test "Selu" {
+    assert_agrees(#include_bytes("./operators/Selu.onnx"), #include_str("./operators/Selu.txt"));
+}
+
+test "Selu with its own alpha and gamma" {
+    assert_agrees(#include_bytes("./operators/SeluScaled.onnx"), #include_str("./operators/SeluScaled.txt"));
+}
+
+test "Celu" {
+    assert_agrees(#include_bytes("./operators/Celu.onnx"), #include_str("./operators/Celu.txt"));
+}
+
+test "HardSigmoid" {
+    assert_agrees(#include_bytes("./operators/HardSigmoid.onnx"), #include_str("./operators/HardSigmoid.txt"));
+}
+
+test "HardSigmoid with its own alpha and beta" {
+    assert_agrees(#include_bytes("./operators/HardSigmoidSteep.onnx"), #include_str("./operators/HardSigmoidSteep.txt"));
+}
+
+test "HardSwish" {
+    assert_agrees(#include_bytes("./operators/HardSwish.onnx"), #include_str("./operators/HardSwish.txt"));
+}
+
+test "Softplus" {
+    assert_agrees(#include_bytes("./operators/Softplus.onnx"), #include_str("./operators/Softplus.txt"));
+}
+
+test "Softplus stays finite where exp overflows" {
+    assert_agrees(#include_bytes("./operators/SoftplusFar.onnx"), #include_str("./operators/SoftplusFar.txt"));
+}
+
+test "Softsign" {
+    assert_agrees(#include_bytes("./operators/Softsign.onnx"), #include_str("./operators/Softsign.txt"));
+}
+
+test "Mish" {
+    assert_agrees(#include_bytes("./operators/Mish.onnx"), #include_str("./operators/Mish.txt"));
+}
+
+test "Reciprocal of 0 is an infinity of its sign" {
+    assert_agrees(#include_bytes("./operators/ReciprocalOfZero.onnx"), #include_str("./operators/ReciprocalOfZero.txt"));
+}
+
+test "Sum of three broadcast operands" {
+    assert_agrees(#include_bytes("./operators/SumOfThree.onnx"), #include_str("./operators/SumOfThree.txt"));
+}
+
+test "Sum of one operand" {
+    assert_agrees(#include_bytes("./operators/SumOfOne.onnx"), #include_str("./operators/SumOfOne.txt"));
+}
+
+test "Mean of three broadcast operands" {
+    assert_agrees(#include_bytes("./operators/MeanOfThree.onnx"), #include_str("./operators/MeanOfThree.txt"));
+}
+
+test "LayerNormalization over the last two axes, scaled and shifted" {
+    assert_agrees(
+        #include_bytes("./operators/LayerNormalization.onnx"),
+        #include_str("./operators/LayerNormalization.txt"),
+    );
+}
+
+test "LayerNormalization over the last axis, without a shift" {
+    assert_agrees(
+        #include_bytes("./operators/LayerNormalizationLast.onnx"),
+        #include_str("./operators/LayerNormalizationLast.txt"),
+    );
+}
+
+test "RMSNormalization over the last two axes" {
+    assert_agrees(#include_bytes("./operators/RMSNormalization.onnx"), #include_str("./operators/RMSNormalization.txt"));
+}
+
+test "LayerNormalization from an axis counted from the front" {
+    assert_agrees(
+        #include_bytes("./operators/LayerNormalizationFront.onnx"),
+        #include_str("./operators/LayerNormalizationFront.txt"),
+    );
+}
+
+test "RMSNormalization from an axis counted from the front" {
+    assert_agrees(
+        #include_bytes("./operators/RMSNormalizationFront.onnx"),
+        #include_str("./operators/RMSNormalizationFront.txt"),
+    );
+}
+
+test "Less broadcasts its operands against each other" {
+    assert_agrees(#include_bytes("./operators/LessBroadcast.onnx"), #include_str("./operators/LessBroadcast.txt"));
+}

@@ -156,18 +156,23 @@ internal fn built_call(
         let trailing = settled(trailing_axes(node, shapes[node.inputs[0]].rank(), shapes[node.inputs[1]].rank()));
         let a = stretched(checked, exprs, symbols, &node.inputs[0], &out, 0)?;
         let b = stretched(checked, exprs, symbols, &node.inputs[1], &out, trailing)?;
-        let name = match binary {
-            _::Add => "Add",
-            _::Sub => "Subtract",
-            _::Mul => "Multiply",
-            _::Div => "Divide",
-            _::Pow => "Power",
-            _::Maximum => "Maximum",
-            _::Minimum => "Minimum",
-            // A comparison yields no element of its operands' type.
-            _::Eq | _::Ne | _::Lt | _::Le | _::Gt | _::Ge => unreachable(),
+        let compared = checked.primitives[node.inputs[0]];
+        let call = match binary {
+            _::Add => `binary::<${element}, [${axes}]>(Binary::Add`,
+            _::Sub => `binary::<${element}, [${axes}]>(Binary::Subtract`,
+            _::Mul => `binary::<${element}, [${axes}]>(Binary::Multiply`,
+            _::Div => `binary::<${element}, [${axes}]>(Binary::Divide`,
+            _::Pow => `binary::<${element}, [${axes}]>(Binary::Power`,
+            _::Maximum => `binary::<${element}, [${axes}]>(Binary::Maximum`,
+            _::Minimum => `binary::<${element}, [${axes}]>(Binary::Minimum`,
+            _::Eq => `compare::<${compared}, [${axes}]>(Comparison::Eq`,
+            _::Ne => `compare::<${compared}, [${axes}]>(Comparison::Ne`,
+            _::Lt => `compare::<${compared}, [${axes}]>(Comparison::Lt`,
+            _::Le => `compare::<${compared}, [${axes}]>(Comparison::Le`,
+            _::Gt => `compare::<${compared}, [${axes}]>(Comparison::Gt`,
+            _::Ge => `compare::<${compared}, [${axes}]>(Comparison::Ge`,
         };
-        return Result::Ok(`backend.binary::<${element}, [${axes}]>(Binary::${name}, ${a}, ${b})`);
+        return Result::Ok(`backend.${call}, ${a}, ${b})`);
     }
     // Stage 0 refuses every operator the graph lowers no other way.
     let unary = case_named::<UnaryOp>(&op).unwrap();

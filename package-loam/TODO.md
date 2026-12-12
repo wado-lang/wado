@@ -43,32 +43,31 @@ beside the roadmap and holds no item up.
    and inverse deviation, and the recurrent operators name several. Finished
    when a node of any operator produces each output its definition gives.
 5. [ ] Every element type. A tensor is held in `f32`, `f16`, `bf16`, `u8`,
-   `i64`, `i32` or `bool` (see Element types and precision). A `Constant` or
-   `ConstantOfShape` whose `value` holds another type stops the build, and a
-   `double` would narrow to f32. Finished when each operator computes over every
-   type onnxruntime computes it over: `double`, every integer width, the f8
-   and 4-bit types, and `string`. Quantization beyond int4 (see Element types
-   and precision) says how a block format's type is carried.
+   `i64`, `i32` or `bool` (see Element types and precision). Any other type
+   stops the build naming it. Finished when each operator computes over every
+   type onnxruntime computes it over but `double` (see Later): every integer
+   width, the f8 and 4-bit types, and `string`. Quantization beyond int4 (see
+   Element types and precision) says how a block format's type is carried.
 6. [ ] The operators of ONNX's default domain. `operators_test.wado` lists the
    ones Loam lowers. Any other operator stops the build naming itself. Each
    group is finished when `operators_test.wado` holds each of its operators to
    onnxruntime at every opset version the operator has.
-   - [ ] Comparison and logic: `Equal`, `Less`, `LessOrEqual`, `Greater`,
+   - [ ] Comparison and logic: `Equal`, `LessOrEqual`, `Greater`,
      `GreaterOrEqual`, `Not`, `And`, `Or`, `Xor`, `IsNaN`, `IsInf`, and the
      bitwise operators. A comparison is an `Expr` step that yields a `bool`, and
      a mask built from one joins the kernel of the `Where` reading it.
-   - [ ] Elementwise arithmetic and activations: `Reciprocal`, `Softplus`,
-     `Floor`, `Ceil`, `Round`, `Sign`, `Mod`, the trigonometric and hyperbolic
-     functions, `LeakyRelu`, `PRelu`, `Elu`, `Selu`, `Celu`, `HardSigmoid`,
-     `HardSwish`, `Mish`, `Swish`, `Softsign`, `ThresholdedRelu`, `Shrink`,
-     `Sum`, `Mean`, `Dropout` and `Size`.
+   - [ ] Elementwise arithmetic and activations: `Floor`, `Ceil`, `Round`,
+     `Sign`, `Mod`, the trigonometric and hyperbolic functions, `Swish`,
+     `ThresholdedRelu`, `Shrink`, `Dropout` and `Size`. `Dropout` before
+     opset 7 trains where `is_test` is absent, which a decomposition cannot
+     tell, since it does not know the opset.
    - [ ] Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
      `ReduceL1`, `ReduceL2`, `ReduceLogSum`, `ReduceLogSumExp`,
      `ReduceSumSquare`, `ArgMin`, `CumSum`, `CumProd`, `LogCumSumExp`,
      `LogSoftmax` and `Hardmax`.
-   - [ ] Normalization: `LayerNormalization`, `RMSNormalization`,
-     `BatchNormalization`, `InstanceNormalization`, `GroupNormalization`,
-     `LpNormalization`, `MeanVarianceNormalization` and `LRN`.
+   - [ ] Normalization: `BatchNormalization`, `InstanceNormalization`,
+     `GroupNormalization`, `LpNormalization`, `MeanVarianceNormalization` and
+     `LRN`.
    - [ ] Indexing and layout: `GatherElements`, `GatherND`, `ScatterND`,
      `ScatterElements`, `OneHot`, `Trilu`, `Tile`, `Pad`, `TopK`, `NonZero`,
      `Compress`, `Unique`, `ReverseSequence`, `DepthToSpace`, `SpaceToDepth`,
@@ -162,6 +161,13 @@ beside the roadmap and holds no item up.
 ## Later
 
 Work no roadmap item holds yet. It is unordered.
+
+- [ ] `double`. No roadmap item holds it, since an item finishes on every
+  device alike and WGSL has no f64, so `WebGpuBackend` cannot compute in one.
+  ONNX lets an implementation reject a model it cannot run, and Loam rejects a
+  `double` tensor naming it. Finished when `Cpu` and `PjrtBackend` compute each
+  operator over `double` that onnxruntime does, and `WebGpuBackend` still
+  rejects it.
 
 - [ ] TPU and WebGPU at their best speed. A pass is a graph built once per
   shape class and compiled for each device: StableHLO through `wado-lang:pjrt` for

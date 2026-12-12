@@ -179,7 +179,7 @@ test "an attribute is read as the text the operator's schema types" {
 test "a float attribute may end its fraction at the point" {
     let g = read(
         `agraph (float[2] X) => (float[2] Y) {
-            Y = LeakyRelu <alpha = 1.> (X)
+            Y = ThresholdedRelu <alpha = 1.> (X)
         }`,
     ).unwrap();
     assert g.nodes[0].attrs[0].values == ["1.0"];
@@ -432,8 +432,8 @@ test "a node given fewer operands than its form takes stops the read" {
 }
 
 test "an operator Loam does not lower is read with whatever attributes it carries" {
-    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = LeakyRelu <alpha = 0.1> (X) }`).unwrap();
-    assert g.nodes[0].op == "LeakyRelu";
+    let g = read(`agraph (float[2] X) => (float[2] Y) { Y = ThresholdedRelu <alpha = 0.1, gamma = 3> (X) }`).unwrap();
+    assert g.nodes[0].op == "ThresholdedRelu";
 }
 
 test "a SkipSimplifiedLayerNormalization naming a training's output stops the read" {
@@ -539,7 +539,7 @@ test "a float may be a word, in any case, as ONNX's parser reads it" {
 test "a float attribute may be a word" {
     let g = read(
         `agraph (float[2] X) => (float[2] Y) {
-            Y = HardSigmoid <alpha = -inf, beta = inf> (X)
+            Y = Shrink <bias = -inf, lambd = inf> (X)
         }`,
     ).unwrap();
     assert g.nodes[0].attrs[0].values == ["-inf"];
