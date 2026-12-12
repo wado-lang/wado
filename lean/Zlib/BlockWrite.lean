@@ -519,29 +519,255 @@ theorem expandFrom_lits (o data : List UInt8) : Lz77.expandFrom o (data.map .lit
   | nil => simp [Lz77.expandFrom]
   | cons b data ih => simp [Lz77.expandFrom, ih]
 
+/-! ## Dynamic blocks (section 3.2.7) -/
+
+/-- Lengths `Huffman.check` accepts: no more codes than there are, and every
+code used, except for the one distance code it admits. -/
+def Complete (h : Huffman) (isDistance : Bool) : Prop :=
+  0 ≤ h.left ∧ (h.left = 0 ∨ isDistance = true ∧ h.used = 1 ∧ h.count[1]! = 1)
+
+theorem check_reads (h : Huffman) (d : Bool) (hc : Complete h d) : Reads (h.check d) [] () := by
+  intro w out pre post
+  have h1 : ¬ h.left < 0 := by have := hc.1; omega
+  have h2 : (h.left == 0 || d && h.used == 1 && h.count[1]! == 1) = true := by
+    rcases hc.2 with e | ⟨e1, e2, e3⟩ <;> simp [*]
+  simp [Huffman.check, h1, h2, pure, ReaderT.pure, StateT.pure, Except.pure]
+
+/-- The loop that reads the code length code's lengths, three bits each, into
+the places `codeLengthOrder` gives them. -/
+theorem cl_reads (cl : List Nat) (hcl : ∀ x ∈ cl, x < 8) : ∀ k j (a : Array Nat), j + k = cl.length →
+    Reads (forIn (m := Dec) (List.range' j k) a (fun i (s : Array Nat) => do
+        let b ← bits 3
+        pure (ForInStep.yield (s.set! codeLengthOrder[i]! b))))
+      ((cl.drop j).flatMap (lsbBits · 3)) ((List.range' j k).foldl (fun a i => a.set! codeLengthOrder[i]! cl[i]!) a)
+  | 0, j, a, h => by
+    simp only [Nat.add_zero] at h
+    subst h
+    simp only [List.range'_zero, List.forIn_nil, List.drop_length, List.flatMap_nil, List.foldl_nil]
+    exact Runs.pure a
+  | k + 1, j, a, h => by
+    have hj : j < cl.length := by omega
+    rw [List.range'_succ, List.forIn_cons, bind_assoc, List.drop_eq_getElem_cons hj, List.flatMap_cons]
+    refine (bits_reads 3 cl[j]).bind ?_
+    rw [Nat.mod_eq_of_lt (hcl _ (List.getElem_mem hj))]
+    simp only [pure_bind, List.foldl_cons, ← getElem!_pos cl j hj]
+    exact cl_reads cl hcl k (j + 1) _ (by omega)
+
+/-- One instruction of section 3.2.7's code length alphabet: a length from 0
+to 15, or a run of 3 to 6 copies of the previous length (16), of 3 to 10 zeros
+(17) or of 11 to 138 zeros (18). -/
+inductive LenOp
+  | len (l : Nat)
+  | rep (n : Nat)
+  | zeros (n : Nat)
+  | zerosLong (n : Nat)
+
+def LenOp.sym : LenOp → Nat
+  | .len l => l
+  | .rep _ => 16
+  | .zeros _ => 17
+  | .zerosLong _ => 18
+
+/-- The instruction's code, then its repeat count in extra bits. -/
+def LenOp.bits (clL : Array Nat) : LenOp → List Bool
+  | .len l => codeBits clL l
+  | .rep n => codeBits clL 16 ++ lsbBits (n - 3) 2
+  | .zeros n => codeBits clL 17 ++ lsbBits (n - 3) 3
+  | .zerosLong n => codeBits clL 18 ++ lsbBits (n - 11) 7
+
+/-- The lengths read so far, followed by what the instruction stands for. -/
+def LenOp.apply (acc : Array Nat) : LenOp → Array Nat
+  | .len l => acc.push l
+  | .rep n => acc ++ Array.replicate n acc.back!
+  | .zeros n => acc ++ Array.replicate n 0
+  | .zerosLong n => acc ++ Array.replicate n 0
+
+/-- What an instruction needs, after the lengths `acc`: a length below 16, a
+previous length to copy, and a count its extra bits reach. -/
+def LenOp.Ok (acc : Array Nat) : LenOp → Prop
+  | .len l => l < 16
+  | .rep n => acc.size ≠ 0 ∧ 3 ≤ n ∧ n ≤ 6
+  | .zeros n => 3 ≤ n ∧ n ≤ 10
+  | .zerosLong n => 11 ≤ n ∧ n ≤ 138
+
+/-- Instructions that each have a code and fit, and that describe exactly
+`total` lengths, each one starting before `total` and ending at most there. -/
+def OpsOk (clL : Array Nat) (total : Nat) : Array Nat → List LenOp → Prop
+  | acc, [] => acc.size = total
+  | acc, op :: ops => HasCode clL op.sym ∧ op.Ok acc ∧ acc.size < total ∧ (op.apply acc).size ≤ total ∧
+      OpsOk clL total (op.apply acc) ops
+
+theorem readLengths_reads (clL : Array Nat) (hleft : 0 ≤ (Huffman.ofLengths clL).left) (total : Nat) :
+    ∀ (ops : List LenOp) (acc : Array Nat) (fuel : Nat), OpsOk clL total acc ops → ops.length < fuel →
+      Reads (readLengths (Huffman.ofLengths clL) total fuel acc) (ops.flatMap (LenOp.bits clL))
+        (ops.foldl LenOp.apply acc)
+  | [], acc, fuel + 1, hok, _ => by
+    simp only [OpsOk] at hok
+    simp only [readLengths, hok, ge_iff_le, Nat.le_refl, ↓reduceIte, List.flatMap_nil, List.foldl_nil]
+    exact Runs.pure acc
+  | op :: ops, acc, fuel + 1, ⟨hcode, hop, hlt, hle, hok⟩, hf => by
+    have ih := readLengths_reads clL hleft total ops (op.apply acc) fuel hok (by simp at hf; omega)
+    rw [readLengths]
+    simp only [show ¬ acc.size ≥ total by omega, ↓reduceIte, List.flatMap_cons, List.foldl_cons]
+    cases op with
+    | len l =>
+      simp only [LenOp.bits, LenOp.sym, LenOp.Ok, LenOp.apply] at hcode hop hle ih ⊢
+      refine (decode_reads clL hleft l hcode).bind ?_
+      simp only [hop, ↓reduceIte, pure_bind, show ¬ (acc.push l).size > total by omega]
+      exact ih
+    | rep n =>
+      simp only [LenOp.bits, LenOp.sym, LenOp.Ok, LenOp.apply] at hcode hop hle ih ⊢
+      rw [List.append_assoc]
+      refine (decode_reads clL hleft 16 hcode).bind ?_
+      have hne : acc.isEmpty = false := by simp [Array.isEmpty, hop.1]
+      simp only [show ¬ (16 : Nat) < 16 by decide, ↓reduceIte, beq_self_eq_true, hne, Bool.false_eq_true]
+      refine (bits_reads 2 (n - 3)).bind ?_
+      rw [Nat.mod_eq_of_lt (by have := hop.2.2; simp; omega), show 3 + (n - 3) = n by omega]
+      simp only [pure_bind, show ¬ (acc ++ Array.replicate n acc.back!).size > total by omega, ↓reduceIte]
+      exact ih
+    | zeros n =>
+      simp only [LenOp.bits, LenOp.sym, LenOp.Ok, LenOp.apply] at hcode hop hle ih ⊢
+      rw [List.append_assoc]
+      refine (decode_reads clL hleft 17 hcode).bind ?_
+      simp only [show ¬ (17 : Nat) < 16 by decide, ↓reduceIte, show (17 == 16) = false by decide,
+        beq_self_eq_true, Bool.false_eq_true]
+      refine (bits_reads 3 (n - 3)).bind ?_
+      rw [Nat.mod_eq_of_lt (by simp; omega), show 3 + (n - 3) = n by omega]
+      simp only [pure_bind, show ¬ (acc ++ Array.replicate n 0).size > total by omega, ↓reduceIte]
+      exact ih
+    | zerosLong n =>
+      simp only [LenOp.bits, LenOp.sym, LenOp.Ok, LenOp.apply] at hcode hop hle ih ⊢
+      rw [List.append_assoc]
+      refine (decode_reads clL hleft 18 hcode).bind ?_
+      simp only [show ¬ (18 : Nat) < 16 by decide, ↓reduceIte, show (18 == 16) = false by decide,
+        show (18 == 17) = false by decide, Bool.false_eq_true]
+      refine (bits_reads 7 (n - 11)).bind ?_
+      rw [Nat.mod_eq_of_lt (by simp; omega), show 11 + (n - 11) = n by omega]
+      simp only [pure_bind, show ¬ (acc ++ Array.replicate n 0).size > total by omega, ↓reduceIte]
+      exact ih
+
+theorem ops_length (clL : Array Nat) (total : Nat) :
+    ∀ (ops : List LenOp) (acc : Array Nat), OpsOk clL total acc ops → ops.length ≤ (ops.flatMap (LenOp.bits clL)).length
+  | [], _, _ => by simp
+  | op :: ops, acc, ⟨hcode, _, _, _, hok⟩ => by
+    have := ops_length clL total ops _ hok
+    have := hcode.2.1
+    have : 1 ≤ (op.bits clL).length := by
+      cases op <;> simp [LenOp.bits, LenOp.sym, codeBits, msbBits_length] at * <;> omega
+    simp only [List.flatMap_cons, List.length_append, List.length_cons]
+    omega
+
+/-- `readLengths` with the fuel `dynamicTables` gives it: one more than the
+bits left. -/
+theorem lengths_reads (clL : Array Nat) (hleft : 0 ≤ (Huffman.ofLengths clL).left) (total : Nat)
+    (ops : List LenOp) (hok : OpsOk clL total #[] ops) :
+    Reads (do readLengths (Huffman.ofLengths clL) total ((← bitsLeft) + 1) #[]) (ops.flatMap (LenOp.bits clL))
+      (ops.foldl LenOp.apply #[]) := by
+  intro w out pre post
+  rw [bind_run, bitsLeft_run]
+  dsimp only
+  have hlen := ops_length clL total ops #[] hok
+  have hsize := packBits_size (pre ++ ops.flatMap (LenOp.bits clL) ++ post)
+  simp only [List.length_append] at hsize
+  exact readLengths_reads clL hleft total ops #[] _ hok (by omega) w out pre post
+
+/-- A dynamic block's header as an encoder chooses it: `HLIT` and `HDIST`, the
+code length code's lengths in the order `codeLengthOrder` writes them, and the
+instructions that write the two codes' lengths with it. -/
+structure Dyn where
+  hlit : Nat
+  hdist : Nat
+  cl : List Nat
+  ops : List LenOp
+
+/-- The code length code's lengths, by symbol. -/
+def Dyn.clL (d : Dyn) : Array Nat :=
+  (List.range' 0 d.cl.length).foldl (fun a i => a.set! codeLengthOrder[i]! d.cl[i]!) (Array.replicate 19 0)
+
+def Dyn.lengths (d : Dyn) : Array Nat := d.ops.foldl LenOp.apply #[]
+def Dyn.litL (d : Dyn) : Array Nat := d.lengths.extract 0 d.hlit
+def Dyn.distL (d : Dyn) : Array Nat := d.lengths.extract d.hlit (d.hlit + d.hdist)
+
+/-- `HLIT`, `HDIST` and `HCLEN`, the code length code's lengths in three bits
+each, then the instructions. -/
+def Dyn.bits (d : Dyn) : List Bool :=
+  lsbBits (d.hlit - 257) 5 ++ (lsbBits (d.hdist - 1) 5 ++ (lsbBits (d.cl.length - 4) 4 ++
+    (d.cl.flatMap (lsbBits · 3) ++ d.ops.flatMap (LenOp.bits d.clL))))
+
+/-- What a header needs to be read back: counts in their ranges, three-bit
+lengths for a complete code length code, instructions that write exactly
+`HLIT + HDIST` lengths, a code for symbol 256, a complete literal/length code,
+and a distance code that is complete or not used at all. -/
+def Dyn.Ok (d : Dyn) : Prop :=
+  257 ≤ d.hlit ∧ d.hlit ≤ 286 ∧ 1 ≤ d.hdist ∧ d.hdist ≤ 32 ∧ 4 ≤ d.cl.length ∧ d.cl.length ≤ 19 ∧
+    (∀ x ∈ d.cl, x < 8) ∧ Complete (Huffman.ofLengths d.clL) false ∧ OpsOk d.clL (d.hlit + d.hdist) #[] d.ops ∧
+    HasCode d.litL 256 ∧ Complete (Huffman.ofLengths d.litL) false ∧ 0 ≤ (Huffman.ofLengths d.distL).left ∧
+    ((Huffman.ofLengths d.distL).used ≠ 0 → Complete (Huffman.ofLengths d.distL) true)
+
+theorem dynamicTables_reads (d : Dyn) (hd : d.Ok) :
+    Reads dynamicTables d.bits (Huffman.ofLengths d.litL, Huffman.ofLengths d.distL) := by
+  obtain ⟨h1, h2, h3, h4, h5, h6, hcl, hclc, hops, h256, hlitc, hdl, hdc⟩ := hd
+  unfold dynamicTables Dyn.bits
+  refine (bits_reads 5 (d.hlit - 257)).bind ?_
+  rw [Nat.mod_eq_of_lt (by simp; omega), show d.hlit - 257 + 257 = d.hlit by omega]
+  simp only [show ¬ d.hlit > 286 by omega, ↓reduceIte]
+  refine (bits_reads 5 (d.hdist - 1)).bind ?_
+  rw [Nat.mod_eq_of_lt (by simp; omega), show d.hdist - 1 + 1 = d.hdist by omega]
+  refine (bits_reads 4 (d.cl.length - 4)).bind ?_
+  rw [Nat.mod_eq_of_lt (by simp; omega), show d.cl.length - 4 + 4 = d.cl.length by omega,
+    Std.Legacy.Range.forIn_eq_forIn_range']
+  simp only [Std.Legacy.Range.size, Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
+  have hc := cl_reads d.cl hcl d.cl.length 0 (Array.replicate 19 0) (by omega)
+  rw [List.drop_zero] at hc
+  refine hc.bind ?_
+  rw [← List.nil_append (List.flatMap (LenOp.bits d.clL) d.ops)]
+  refine (check_reads _ false hclc).bind ?_
+  rw [← List.append_nil (List.flatMap (LenOp.bits d.clL) d.ops), ← bind_assoc]
+  refine (lengths_reads d.clL hclc.1 _ d.ops hops).bind ?_
+  simp only [show List.foldl LenOp.apply #[] d.ops = d.lengths from rfl, show d.lengths.extract 0 d.hlit = d.litL from rfl,
+    show d.lengths.extract d.hlit (d.hlit + d.hdist) = d.distL from rfl,
+    show (d.litL[256]! == 0) = false from beq_eq_false_iff_ne.mpr (by have := h256.2.1; omega), Bool.false_eq_true, ↓reduceIte]
+  rw [← List.nil_append []]
+  refine (check_reads _ false hlitc).bind ?_
+  by_cases hu : (Huffman.ofLengths d.distL).used = 0
+  · simp only [hu, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    exact fun w out => Runs.pure _ w out
+  · simp only [show ((Huffman.ofLengths d.distL).used != 0) = true from bne_iff_ne.mpr hu, ↓reduceIte]
+    rw [← List.nil_append []]
+    exact (check_reads _ true (hdc hu)).bind fun w out => Runs.pure _ w out
+
 /-! ## Streams of blocks -/
 
 /-- A block an encoder writes: the bytes of a stored block, or the tokens of a
-fixed one. -/
+fixed or a dynamic one. -/
 inductive Block
   | stored (data : List UInt8)
   | fixed (ts : List Lz77.Token)
+  | dynamic (d : Dyn) (ts : List Lz77.Token)
 
 /-- What a block holds, as tokens: a stored block's bytes are literals. -/
 def Block.tokens : Block → List Lz77.Token
   | .stored data => data.map .lit
   | .fixed ts => ts
+  | .dynamic _ ts => ts
 
 /-- What a block must hold to be written: "LEN is the number of data bytes in
-the block", in 16 bits, and tokens the fixed codes can write. -/
+the block", in 16 bits, tokens the fixed codes can write, or a header the
+decoder reads back and tokens its codes can write. -/
 def Block.Ok (w : Nat) : Block → Prop
   | .stored data => data.length < 65536
   | .fixed ts => ∀ t ∈ ts, FixedOk w t
+  | .dynamic d ts => d.Ok ∧ ∀ t ∈ ts, TokenOk d.litL d.distL w t
+
+/-- A dynamic block: BFINAL, BTYPE 10, the header, then its data. -/
+def dynamicBlock (final : Bool) (d : Dyn) (ts : List Lz77.Token) : List Bool :=
+  final :: (lsbBits 2 2 ++ (d.bits ++ blockData d.litL d.distL ts))
 
 /-- A block written from bit `p`. -/
 def Block.bits (p : Nat) (final : Bool) : Block → List Bool
   | .stored data => storedBlock p final data
   | .fixed ts => fixedBlock final ts
+  | .dynamic d ts => dynamicBlock final d ts
 
 /-- One pass of `blocks` reads a block back, appending what its tokens expand
 to, and goes on as `BFINAL` says. -/
@@ -572,6 +798,19 @@ theorem block_runs (w p fuel : Nat) (b : Block) (final : Bool) (o mid : List UIn
     refine ((bit_reads final w (bytesOf o)).at p).bind ?_
     refine ((bits_reads 2 1 w (bytesOf o)).at _).bind ?_
     simp only [Nat.reducePow, Nat.reduceMod, fixedLit, fixedDist]
+    rw [← bind_assoc]
+    refine (hdata.at _).bind ?_
+    exact hk.congr (by simp [lsbBits_length]; omega)
+  | dynamic d ts =>
+    obtain ⟨hd, hts⟩ := hb
+    obtain ⟨-, -, -, -, -, -, -, -, -, h256, hlitc, hdl, -⟩ := id hd
+    have hdata := data_runs d.litL d.distL hlitc.1 hdl h256 w ts o mid hts hex
+    simp only [Block.bits, dynamicBlock] at hk ⊢
+    rw [List.cons_append, ← List.singleton_append, List.append_assoc (lsbBits 2 2), List.append_assoc d.bits]
+    refine ((bit_reads final w (bytesOf o)).at p).bind ?_
+    refine ((bits_reads 2 2 w (bytesOf o)).at _).bind ?_
+    simp only [Nat.reducePow, Nat.reduceMod]
+    refine ((dynamicTables_reads d hd w (bytesOf o)).at _).bind ?_
     rw [← bind_assoc]
     refine (hdata.at _).bind ?_
     exact hk.congr (by simp [lsbBits_length]; omega)
@@ -616,11 +855,12 @@ theorem stream_runs (w : Nat) :
 
 theorem stream_length : ∀ (bs : List Block) (p : Nat), bs.length ≤ (stream p bs).length
   | [], _ => by simp [stream]
-  | [b], p => by cases b <;> simp [stream, Block.bits, storedBlock, fixedBlock]
+  | [b], p => by cases b <;> simp [stream, Block.bits, storedBlock, fixedBlock, dynamicBlock]
   | b :: b' :: rest, p => by
     have := stream_length (b' :: rest) (p + (b.bits p false).length)
     rw [stream]
-    · have : 1 ≤ (b.bits p false).length := by cases b <;> simp [Block.bits, storedBlock, fixedBlock]
+    · have : 1 ≤ (b.bits p false).length := by
+        cases b <;> simp [Block.bits, storedBlock, fixedBlock, dynamicBlock]
       simp only [List.length_append, List.length_cons] at *
       omega
     · exact List.cons_ne_nil _ _
@@ -652,6 +892,9 @@ theorem inflate_explains (x : List UInt8) (bs : List Block) (hne : bs ≠ []) (h
 
 /-- info: 'Zlib.BlockWrite.stored_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms stored_runs
+
+/-- info: 'Zlib.BlockWrite.dynamicTables_reads' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms dynamicTables_reads
 
 /-- info: 'Zlib.BlockWrite.inflate_stream' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms inflate_stream

@@ -234,7 +234,11 @@ to build if the translation stops matching them.
   to 258, and a distance from 1 to 32768 within the window.
   `BlockWrite.stored_runs`: a stored block's padding, `LEN`, `NLEN` and bytes,
   written from any bit position, are read back by `stored`, which appends the
-  bytes. `BlockWrite.inflate_stream`: stored and fixed blocks (`stream`),
+  bytes. `BlockWrite.dynamicTables_reads`: a dynamic block's header (`Dyn`),
+  its code lengths written with codes 0 to 18 of the code length code, is read
+  back by `dynamicTables` as the two codes it describes, when every count is
+  in its range and the codes are complete (`Dyn.Ok`).
+  `BlockWrite.inflate_stream`: stored, fixed and dynamic blocks (`stream`),
   `BFINAL` set on the last, inflate to what their tokens expand to, a stored
   block's bytes counting as literals, and the stream ends where the blocks do.
   `inflate_explains` states it for tokens that explain an input
@@ -632,12 +636,9 @@ input with nothing after it, and for gzip the header `compress` was given.
     side of Huffman)
   - [x] Writing a symbol's canonical code, then reading it with
     `Huffman.decode`, returns the symbol
-  - [ ] A stored, a fixed and a dynamic block that write tokens are read back
+  - [x] A stored, a fixed and a dynamic block that write tokens are read back
     by `blocks` as those tokens, and a dynamic block's header by
     `dynamicTables` as its code lengths (codes 16, 17 and 18 included)
-    - [x] `codes` reads written tokens and the end-of-block code
-    - [x] Stored and fixed blocks, in any mix (`inflate_stream`)
-    - [ ] Dynamic blocks and their header
   - [ ] The zlib and gzip wrappers around blocks are read back by `zlibAt` and
     `gzipAt`
 - [ ] The translated encoder runs the spec's
