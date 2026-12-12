@@ -66,6 +66,31 @@ theorem array_copy_ok {α : Type} (dst : Array α) (d : Nat) (src : Array α) (s
     Int32.toInt_ofNat_of_lt (show s < 2 ^ 31 by omega), Int32.toInt_ofNat_of_lt (show n < 2 ^ 31 by omega),
     Int.toNat_natCast, copied]
 
+theorem copied_get {α : Type} [Inhabited α] (dst : Array α) (d : Nat) (src : Array α) (s n t : Nat) (ht : t < dst.size) :
+    (copied dst d src s n)[t]! =
+      if d ≤ t ∧ t < d + n ∧ s + (t - d) < src.size then src[s + (t - d)]! else dst[t]! := by
+  induction n with
+  | zero => simp only [copied, List.range_zero, List.foldl_nil]; split <;> first | omega | rfl
+  | succ n ih =>
+    have hsz := copied_size dst d src s n
+    simp only [copied, List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil] at ih hsz ⊢
+    generalize List.foldl _ dst (List.range n) = acc at ih hsz ⊢
+    by_cases hs : s + n < src.size
+    · rw [getElem?_pos src (s + n) hs]
+      simp only [Option.elim, Array.set!_eq_setIfInBounds]
+      rw [getElem!_pos _ t (by simp; omega), Array.getElem_setIfInBounds (by omega)]
+      rw [getElem!_pos acc t (by omega)] at ih
+      split
+      · subst_vars
+        have h1 : d ≤ d + n := by omega
+        have h2 : d + n < d + (n + 1) := by omega
+        rw [show s + (d + n - d) = s + n by omega, getElem!_pos src (s + n) hs]
+        simp only [h1, h2, hs, and_self, ↓reduceIte]
+      · rw [ih]; split <;> split <;> first | rfl | omega
+    · rw [getElem?_neg src (s + n) hs]
+      simp only [Option.elim]
+      rw [ih]; split <;> split <;> first | rfl | omega
+
 @[wado_step]
 theorem get_u8 (arr : Array UInt8) (k : Nat) (hk : k < arr.size) (hk31 : k < 2 ^ 31) :
     Builtin.array_get_value (α := UInt8) arr (Int32.ofNat k) = pure arr[k]! := by
