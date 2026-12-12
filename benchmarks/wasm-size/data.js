@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797079688606,
+  "lastUpdate": 1797091026069,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91005,6 +91005,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/89d20ff7687b827a98bae83739756aafb8b2aecf"
         },
         "date": 1797079687638,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ff2102a1b88a4d5ccc858aa4df35bf4dd1ebd73a",
+          "message": "Merge pull request #2995 from wado-lang/claude/lean-gzip-header-write\n\nfeat(lean): prove the gzip header core:zlib writes reads back",
+          "timestamp": "2026-12-13T00:41:39+09:00",
+          "tree_id": "ba5c43f306f3de9813c6e4c939721457ef27402d",
+          "url": "https://github.com/wado-lang/wado/commit/ff2102a1b88a4d5ccc858aa4df35bf4dd1ebd73a"
+        },
+        "date": 1797091025356,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
