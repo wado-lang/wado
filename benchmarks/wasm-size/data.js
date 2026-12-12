@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797078197473,
+  "lastUpdate": 1797079688606,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90961,6 +90961,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/fd1d80e6974df49a1b81356fb88315262fc4e7b5"
         },
         "date": 1797078196518,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "89d20ff7687b827a98bae83739756aafb8b2aecf",
+          "message": "Merge pull request #2992 from wado-lang/feat/loam-reductions\n\nfeat(loam): read the composite reductions, GlobalAveragePool and MeanVarianceNormalization",
+          "timestamp": "2026-12-12T21:05:46+09:00",
+          "tree_id": "36160997dcec4b4232b3082d9c9082571a8ce6bb",
+          "url": "https://github.com/wado-lang/wado/commit/89d20ff7687b827a98bae83739756aafb8b2aecf"
+        },
+        "date": 1797079687638,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
