@@ -23,7 +23,7 @@ use crate::primitive::PrimitiveType;
 use crate::tir::{
     CallArg, FunctionRef, ResolvedType, TirBinaryOp, TirExpr, TirExprKind, TirFunction, TirLocal,
     TirMatchArm, TirModule, TirParam, TirStmt, TirStmtKind, TirStruct, TirVariantCase,
-    TirVariantDecl, TypeId, reinterpret,
+    TirVariantDecl, TypeId, field_access, reinterpret,
 };
 use crate::type_table::TypeTable;
 
@@ -44,7 +44,7 @@ use super::lower::synthesize_lower_wasi_type_to_memory;
 use super::lower::{list_element, list_len};
 use super::types::{
     CmStdlibNames, LiftContext, LowerContext, binary_add, binary_ne, cm_val_type_to_type_id,
-    cm_zero, coerce_flat_lift, coerce_flat_lower, export_needs_param_lifting, field_access,
+    cm_zero, coerce_flat_lift, coerce_flat_lower, export_needs_param_lifting,
     flat_types_from_type_id, struct_decl_of, type_id_to_ast_type, variant_decl_of, variant_payload,
     variant_tag, variant_test,
 };
@@ -617,9 +617,11 @@ fn lower_to_flat_inner(
                 for field in &struct_decl.fields {
                     let field_value = field_access(
                         local_ref(struct_local, "$struct_val", type_id),
-                        &field.name,
                         field.index,
+                        &field.name,
                         field.type_id,
+                        synth_span(),
+                        &ctx.type_table.borrow(),
                     );
                     let field_lowered = synthesize_lower_to_flat(
                         field_value,

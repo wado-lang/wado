@@ -1097,25 +1097,6 @@ pub fn string_lit(text: impl Into<String>, string_type: TypeId, span: Span) -> T
     TirExpr::new(TirExprKind::StringLiteral(text.into()), string_type, span)
 }
 
-/// Create a field access expression: `expr.field_name`.
-pub fn field_access(
-    expr: TirExpr,
-    field_index: u32,
-    field_name: impl Into<String>,
-    field_type: TypeId,
-    span: Span,
-) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(expr),
-            field_index,
-            field_name: field_name.into(),
-        },
-        field_type,
-        span,
-    )
-}
-
 /// Relocate the locals of an expression reified in another context — a struct
 /// field's default — into the synthesized function embedding it. A default is
 /// reified in a fresh `FunctionContext` numbered from 0, so its locals alias the

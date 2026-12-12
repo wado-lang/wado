@@ -99,8 +99,8 @@ use crate::source_place;
 use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
-    field_access, handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr,
-    not_expr, ord_bool_from_cmp, ref_expr, rt_call,
+    handle_class, handle_eq, i32_const, local_ref, marker_stmt_mark, mut_ref_expr, not_expr,
+    ord_bool_from_cmp, ref_expr, rt_call,
 };
 use crate::tir::{
     EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
@@ -3110,28 +3110,25 @@ impl<'a> Reify<'a> {
                 if self.tysys.type_table.borrow().is_never(inner.type_id) {
                     return inner;
                 }
-                // A field is a step out of the struct itself: every reference
-                // over it is dereferenced, and a newtype over a reference is
-                // cast to it first.
+                // A newtype over a reference is cast to the reference first.
                 let inner = {
                     let tt = self.tysys.type_table.borrow();
-                    let inner = if self.tysys.wraps_reference(tt.peel_refs(inner.type_id)) {
+                    if self.tysys.wraps_reference(tt.peel_refs(inner.type_id)) {
                         wrapped_reference(inner, &tt)
                     } else {
                         inner
-                    };
-                    deref_to_layers(inner, 0, &tt)
+                    }
                 };
+                let struct_type = self.tysys.type_table.borrow().peel_refs(inner.type_id);
                 let (field_index, field_name, field_type) =
-                    self.lookup_struct_field_index(inner.type_id, &field_access.field);
-                TirExpr::new(
-                    TirExprKind::FieldAccess {
-                        expr: Box::new(inner),
-                        field_index,
-                        field_name,
-                    },
+                    self.lookup_struct_field_index(struct_type, &field_access.field);
+                tir::field_access(
+                    inner,
+                    field_index,
+                    field_name,
                     field_type.unwrap_or(recorded_type),
                     span,
+                    &self.tysys.type_table.borrow(),
                 )
             }
             ast::Expr::WithHandler(with_expr) => {
@@ -4121,14 +4118,13 @@ impl<'a> Reify<'a> {
                     tuple_type_id,
                     span,
                 );
-                let field_access = TirExpr::new(
-                    TirExprKind::FieldAccess {
-                        expr: Box::new(temp_ref),
-                        field_index: i as u32,
-                        field_name: i.to_string(),
-                    },
+                let field_access = tir::field_access(
+                    temp_ref,
+                    i as u32,
+                    i.to_string(),
                     elem_type,
                     span,
+                    &this.tysys.type_table.borrow(),
                 );
                 let field_access = if by_ref {
                     field_access
@@ -4417,21 +4413,21 @@ impl<'a> Reify<'a> {
                 Some(elem_name.id),
                 elem_name.span,
             );
-            let field_access = TirExpr::new(
-                TirExprKind::FieldAccess {
-                    expr: Box::new(TirExpr::new(
-                        TirExprKind::Local {
-                            index: binding_local,
-                            name: binding_name.clone(),
-                        },
-                        binding_type,
-                        span,
-                    )),
-                    field_index: i as u32,
-                    field_name: i.to_string(),
+            let binding = TirExpr::new(
+                TirExprKind::Local {
+                    index: binding_local,
+                    name: binding_name.clone(),
                 },
+                binding_type,
+                span,
+            );
+            let field_access = tir::field_access(
+                binding,
+                i as u32,
+                i.to_string(),
                 elem_type,
                 span,
+                &self.tysys.type_table.borrow(),
             );
             destructure.push(TirStmt::new(
                 TirStmtKind::Let {
@@ -5577,14 +5573,13 @@ impl<'a> Reify<'a> {
                 let field_ty = substitute(self, *raw_ty);
                 fields.push(TirStructField {
                     name: name.clone(),
-                    value: handed_on(TirExpr::new(
-                        TirExprKind::FieldAccess {
-                            expr: Box::new(base_ref.clone()),
-                            field_index: *field_index,
-                            field_name: name.clone(),
-                        },
+                    value: handed_on(tir::field_access(
+                        base_ref.clone(),
+                        *field_index,
+                        name.clone(),
                         field_ty,
                         struct_lit.span,
+                        &self.tysys.type_table.borrow(),
                     )),
                     field_index: *field_index,
                 });
@@ -6424,14 +6419,13 @@ impl<'a> Reify<'a> {
             && let Ok(idx) = digits.parse::<usize>()
             && let Ok(elem) = self.tysys.tuple_literal_index_type(elems, idx)
         {
-            return TirExpr::new(
-                TirExprKind::FieldAccess {
-                    expr: Box::new(receiver),
-                    field_index: idx as u32,
-                    field_name: idx.to_string(),
-                },
+            return tir::field_access(
+                receiver,
+                idx as u32,
+                idx.to_string(),
                 elem,
                 index.span,
+                &self.tysys.type_table.borrow(),
             );
         }
 
@@ -7039,14 +7033,13 @@ impl<'a> Reify<'a> {
                         )
                     };
                     for (i, &et) in inner_elems.iter().enumerate() {
-                        elements.push(handed_on(TirExpr::new(
-                            TirExprKind::FieldAccess {
-                                expr: Box::new(spread_ref.clone()),
-                                field_index: i as u32,
-                                field_name: i.to_string(),
-                            },
+                        elements.push(handed_on(tir::field_access(
+                            spread_ref.clone(),
+                            i as u32,
+                            i.to_string(),
                             et,
                             elem.span(),
+                            &self.tysys.type_table.borrow(),
                         )));
                         elem_types.push(et);
                     }
@@ -7521,18 +7514,15 @@ impl<'a> Reify<'a> {
                     UnionSource::Base {
                         base_idx,
                         field_index,
-                    } => TirExpr::new(
-                        TirExprKind::FieldAccess {
-                            expr: Box::new(
-                                base_refs[base_idx]
-                                    .clone()
-                                    .expect("every spread base is reified above"),
-                            ),
-                            field_index,
-                            field_name: uf.name.clone(),
-                        },
+                    } => tir::field_access(
+                        base_refs[base_idx]
+                            .clone()
+                            .expect("every spread base is reified above"),
+                        field_index,
+                        uf.name.clone(),
                         uf.type_id,
                         struct_lit.span,
+                        &self.tysys.type_table.borrow(),
                     ),
                 };
                 let value = handed_on(value);
@@ -10573,7 +10563,14 @@ impl<'a> Reify<'a> {
                 },
                 rest,
             )) => {
-                let field = field_access(place, *index, name.clone(), *type_id, span);
+                let field = tir::field_access(
+                    place,
+                    *index,
+                    name.clone(),
+                    *type_id,
+                    span,
+                    &self.tysys.type_table.borrow(),
+                );
                 return self.store_along(field, rest, value, span, ctx);
             }
             Some((

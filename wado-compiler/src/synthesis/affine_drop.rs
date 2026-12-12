@@ -33,7 +33,7 @@ use crate::tir;
 use crate::tir::{
     FunctionRef, MonomorphInfo, ResolvedType, SourceStmt, StructDef, StructFields, TirBinaryOp,
     TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeId,
+    TirStmtKind, TirUnaryOp, TypeId, field_access,
 };
 use crate::tir_place::{Step, field_root, step_mut};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
@@ -1058,12 +1058,13 @@ fn affine_fields(scrutinee: &TirExpr, fields: &[(u32, String, TypeId)], cx: &Cx)
         .iter()
         .filter(|(_, _, field_ty)| cx.carries_affine(*field_ty))
         .map(|(index, name, field_ty)| {
-            common::field_access(
+            field_access(
                 scrutinee.clone(),
                 *index,
                 name.clone(),
                 *field_ty,
                 synth_span(),
+                &cx.affine_types.tt.borrow(),
             )
         })
         .collect()
@@ -1079,13 +1080,15 @@ fn empty_place(place: TirExpr) -> TirStmt {
 /// emptied it. A slot at or past the length holds nothing.
 fn drop_list_slots(list: TirExpr, slots_ty: TypeId, elem: TypeId, cx: &mut Cx) -> Vec<TirStmt> {
     let span = synth_span();
+    let tt = cx.affine_types.tt;
     let field = |seq: SeqField, type_id| {
-        common::field_access(
+        field_access(
             list.clone(),
             seq.index(),
             seq.field_name().to_string(),
             type_id,
             span,
+            &tt.borrow(),
         )
     };
     let (slots, slots_name) = cx.alloc_local(slots_ty, "slots");
@@ -2071,8 +2074,16 @@ fn replace_through(
             ..
         } => {
             for (index, name, field_ty) in fields {
+                let tt = cx.affine_types.tt;
                 let project = |of: &TirExpr| {
-                    common::field_access(of.clone(), index, name.clone(), field_ty, span)
+                    field_access(
+                        of.clone(),
+                        index,
+                        name.clone(),
+                        field_ty,
+                        span,
+                        &tt.borrow(),
+                    )
                 };
                 let (local, local_name) = cx.alloc_local(field_ty, "exchanged");
                 stmts.push(let_stmt(&local_name, local, field_ty, project(&place)));

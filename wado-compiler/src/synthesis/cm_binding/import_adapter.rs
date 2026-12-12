@@ -12,16 +12,16 @@ use crate::module_source::{ModuleSource, ModuleSourceInterner};
 use crate::name::{minted_name, minted_what};
 use crate::tir::{
     EffectRef, FunctionKind, InlineHint, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction,
-    TirLocal, TirParam, TirStmt, TypeId,
+    TirLocal, TirParam, TirStmt, TypeId, field_access,
 };
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
     alloc_local, assign, binary, block, break_stmt, builtin_call, case_chain, cast, cm_raw_call,
-    convert, deref_expr, expr_stmt, field_access, handle_in_memory, i32_const, if_stmt,
-    internal_call, is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free,
-    local_ref, loop_stmt, option_none, option_some, return_stmt, split_packed_ptr_len,
-    struct_literal, synth_param, synth_span, unreachable_call,
+    convert, deref_expr, expr_stmt, handle_in_memory, i32_const, if_stmt, internal_call,
+    is_affine_resource, let_mut_stmt, let_stmt, linear_alloc, linear_free, local_ref, loop_stmt,
+    option_none, option_some, return_stmt, split_packed_ptr_len, struct_literal, synth_param,
+    synth_span, unreachable_call,
 };
 
 use super::cm_free::{FlatSlot, cm_shape, synthesize_free_cm_flat, synthesize_free_cm_value};
@@ -1155,7 +1155,15 @@ impl<'a> AdapterBuilder<'a> {
         let view_type = self.list_view_type(elem);
         let field = |this: &Self, field: ListViewField, ty: TypeId| {
             let view = deref_expr(this.param_ref(plan), view_type, synth_span());
-            field_access(view, field.index(), field.field_name(), ty, synth_span())
+            let tt = this.lower_ctx.type_table.borrow();
+            field_access(
+                view,
+                field.index(),
+                field.field_name(),
+                ty,
+                synth_span(),
+                &tt,
+            )
         };
         let cell = self
             .lower_ctx

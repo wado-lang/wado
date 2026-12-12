@@ -587,6 +587,27 @@ pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable)
     expr
 }
 
+/// `base.<field_index>`: a step out of the struct or tuple itself, so every
+/// reference `base` holds it through is dereferenced.
+pub fn field_access(
+    base: TirExpr,
+    field_index: u32,
+    field_name: impl Into<String>,
+    field_type: TypeId,
+    span: Span,
+    type_table: &TypeTable,
+) -> TirExpr {
+    TirExpr::new(
+        TirExprKind::FieldAccess {
+            expr: Box::new(deref_to_layers(base, 0, type_table)),
+            field_index,
+            field_name: field_name.into(),
+        },
+        field_type,
+        span,
+    )
+}
+
 /// `expr` holding as many references over its pointee as `target` does: a layer
 /// too many dereferenced, a missing one taken, as a receiver spelled as the
 /// first argument of `Trait::method(recv)` is adjusted to its `self`.
@@ -2123,23 +2144,21 @@ pub fn transpose_tuple_expr(receiver: &TirExpr, span: Span, type_table: &mut Typ
                 .iter()
                 .enumerate()
                 .map(|(row, (row_type, cells))| {
-                    let row_access = TirExpr::new(
-                        TirExprKind::FieldAccess {
-                            expr: Box::new(receiver.clone()),
-                            field_index: row as u32,
-                            field_name: row.to_string(),
-                        },
+                    let row_access = field_access(
+                        receiver.clone(),
+                        row as u32,
+                        row.to_string(),
                         *row_type,
                         span,
+                        type_table,
                     );
-                    let cell = TirExpr::new(
-                        TirExprKind::FieldAccess {
-                            expr: Box::new(row_access),
-                            field_index: col as u32,
-                            field_name: col.to_string(),
-                        },
+                    let cell = field_access(
+                        row_access,
+                        col as u32,
+                        col.to_string(),
                         cells[col],
                         span,
+                        type_table,
                     );
                     // A receiver held by value hands each cell on, once.
                     if by_value { cell.moved() } else { cell }

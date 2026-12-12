@@ -11,7 +11,7 @@ use crate::module_source::ModuleSource;
 use crate::name::{LocalMethodName, minted_name, minted_what};
 use crate::tir::{
     CallArg, FunctionRef, ResolvedType, TirBinaryOp, TirExpr, TirExprKind, TirLocal, TirMatchArm,
-    TirStmt, TypeId,
+    TirStmt, TypeId, field_access,
 };
 use crate::type_table::TypeTable;
 
@@ -26,8 +26,7 @@ use crate::synthesis::common::{
 use super::types::{
     CmStdlibNames, LowerContext, OPTION_OR_RESULT_CASES, binary_add, cm_discriminant_byte_size,
     cm_held_type_to_type_id, cm_layout_i32, cm_val_type_from_type_id, coerce_flat_lower,
-    disc_store_op, field_access, flatten_param_type, kebab_to_pascal, scalar_store_op, variant_tag,
-    variant_test,
+    disc_store_op, flatten_param_type, kebab_to_pascal, scalar_store_op, variant_tag, variant_test,
 };
 use crate::compiler_item::CompilerItem;
 use crate::name::{FqTypeName, UNIT_TYPE_NAME};
@@ -1325,9 +1324,11 @@ fn synthesize_flatten_tuple_to_flat_args(
         });
         let elem_expr = field_access(
             local_ref(val_local, &val_name, tuple_type_id),
-            &i.to_string(),
             i as u32,
+            i.to_string(),
             elem_type_id,
+            synth_span(),
+            &ctx.type_table.borrow(),
         );
         synthesize_flatten_value_to_flat_args(
             elem_ty,
@@ -1368,9 +1369,11 @@ pub(super) fn flatten_cm_record_fields(
         };
         let field_expr = field_access(
             local_ref(val_local, val_name, value_type_id),
-            wado_name,
             field_idx as u32,
+            wado_name,
             field_type_id,
+            synth_span(),
+            &ctx.type_table.borrow(),
         );
         synthesize_flatten_value_to_flat_args(
             &resolved_field,

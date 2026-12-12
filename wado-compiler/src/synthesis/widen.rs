@@ -13,16 +13,16 @@ use crate::hashmap::IndexSet;
 use crate::name::widen_helper_name;
 use crate::tir::{
     ResolvedType, TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirStmt,
-    TypeId,
+    TypeId, field_access,
 };
 use crate::tir_visitor::TirMutVisitor;
 use crate::type_table::TypeTable;
 
 use super::common::{
-    assign, binary, block, break_stmt, builtin_call, case_chain, entry_call, expr_stmt,
-    field_access, i32_const, if_stmt, let_mut_stmt, let_stmt, local_ref, loop_stmt,
-    make_synthetic_free_function, mut_ref_expr, not_expr, param_local, ref_expr, return_stmt,
-    struct_literal, synth_param, synth_span, unreachable_call,
+    assign, binary, block, break_stmt, builtin_call, case_chain, entry_call, expr_stmt, i32_const,
+    if_stmt, let_mut_stmt, let_stmt, local_ref, loop_stmt, make_synthetic_free_function,
+    mut_ref_expr, not_expr, param_local, ref_expr, return_stmt, struct_literal, synth_param,
+    synth_span, unreachable_call,
 };
 
 pub fn expand_widenings(flat: &mut FlatPackage) {
@@ -110,7 +110,14 @@ impl Widener<'_> {
                 .enumerate()
                 .map(|(i, (&f, &t))| {
                     self.rebuilt(
-                        field_access(v(), i as u32, i.to_string(), f, synth_span()),
+                        field_access(
+                            v(),
+                            i as u32,
+                            i.to_string(),
+                            f,
+                            synth_span(),
+                            &self.tt.borrow(),
+                        ),
                         t,
                     )
                 })
@@ -145,7 +152,14 @@ impl Widener<'_> {
                 )
             };
             let seq_field = |field: SeqField, ty| {
-                field_access(v(), field.index(), field.field_name(), ty, synth_span())
+                field_access(
+                    v(),
+                    field.index(),
+                    field.field_name(),
+                    ty,
+                    synth_span(),
+                    &self.tt.borrow(),
+                )
             };
             let slots = || {
                 ref_expr(
@@ -215,7 +229,14 @@ impl Widener<'_> {
             let fields: Vec<_> = fields
                 .into_iter()
                 .map(|(index, field_name, f, t)| {
-                    let read = field_access(v(), index, field_name.clone(), f, synth_span());
+                    let read = field_access(
+                        v(),
+                        index,
+                        field_name.clone(),
+                        f,
+                        synth_span(),
+                        &self.tt.borrow(),
+                    );
                     (field_name, self.rebuilt(read, t))
                 })
                 .collect();
