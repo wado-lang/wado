@@ -59,14 +59,15 @@ def FieldEnd (data : ByteArray) (pos q : Nat) : Prop :=
 
 /-- A translated byte list or string that holds the bytes `d`. -/
 def HoldsBytes (repr : Array UInt8) (used : Int32) (d : ByteArray) : Prop :=
-  used = Int32.ofNat d.size ∧ ∀ k < d.size, repr[k]! = d[k]!
+  used = Int32.ofNat d.size ∧ d.size ≤ repr.size ∧ ∀ k < d.size, repr[k]! = d[k]!
 
 /-- The bytes Wado copied out of `data` from `a`, up to `b` or the end. -/
 theorem holds_extract {input : Bytes} {data : ByteArray} (hr : Rep input data) {a b : Nat}
     {repr : Array UInt8} {used : Int32} (hu : used = Int32.ofNat (min b data.size - a))
+    (hsz : repr.size = min b data.size - a)
     (he : ∀ t < min b data.size - a, repr[t]! = input.repr[a + t]!) : HoldsBytes repr used (data.extract a b) := by
   have hs : (data.extract a b).size = min b data.size - a := by simp
-  refine ⟨hs ▸ hu, fun k hk => ?_⟩
+  refine ⟨hs ▸ hu, by omega, fun k hk => ?_⟩
   rw [he k (by omega), extract_get! _ _ _ _ hk, hr.hd _ (by omega)]
 
 theorem valid_of_extract {input : Bytes} {data : ByteArray} (hr : Rep input data) {a b : Nat} (hab : a ≤ b)
@@ -123,8 +124,9 @@ theorem read_field_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep inp
       obtain h | h : k < data.size ∨ k = data.size := by omega
       · obtain rfl : j = k + 1 := Except.ok.inj (hj.symm.trans (hok h))
         simp only [Nat.add_sub_cancel] at hv ⊢
-        obtain ⟨hu, -, he⟩ := hs hv
+        obtain ⟨hu, hsz, he⟩ := hs hv
         exact holds_extract hr (by rwa [Nat.min_eq_left h2]) (by rwa [Nat.min_eq_left h2])
+          (by rwa [Nat.min_eq_left h2])
       · obtain ⟨e, he⟩ := herr h
         rw [he] at hj; cases hj
     obtain h | h : k < data.size ∨ k = data.size := by omega
@@ -373,12 +375,12 @@ theorem from_le_at_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep inp
 /-- FEXTRA's bytes. -/
 theorem to_list_ok (F : Nat) (r : Array UInt8) (a b : Nat) (hab : a ≤ b) (hb : b ≤ r.size) (h31 : b < 2 ^ 31) :
     Keeps F («core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_list» (sl r a b))
-      fun l => l.used = Int32.ofNat (b - a) ∧ ∀ t < b - a, l.repr[t]! = r[a + t]! := by
+      fun l => l.used = Int32.ofNat (b - a) ∧ l.repr.size = b - a ∧ ∀ t < b - a, l.repr[t]! = r[a + t]! := by
   wado_cases [«core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_list»,
     «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_array»,
     «core:prelude/list.wado/core:prelude/list.wado/List<u8>::internal_from_raw»]
-  · exact Keeps.pure ⟨rfl, fun t ht => copied_fresh_get _ _ _ _ ht (by omega)⟩
-  · exact Keeps.pure ⟨rfl, fun _ h => h.elim⟩
+  · exact Keeps.pure ⟨rfl, by simp [copied_size], fun t ht => copied_fresh_get _ _ _ _ ht (by omega)⟩
+  · exact Keeps.pure ⟨rfl, by simp, fun _ h => h.elim⟩
 
 /-! ## The header's fields -/
 
@@ -419,7 +421,7 @@ theorem extra_agree {data : ByteArray} {on : Bool} {i p : Nat} {l : «core:prelu
   · simp only [ExtraReads, Bool.false_eq_true, ↓reduceIte] at hx
     simp only [extraField, Bool.false_eq_true, ↓reduceIte] at he
     obtain rfl := (Except.ok.inj he).symm
-    exact ⟨⟨hx.1, fun k hk => by simp at hk⟩, fun _ => hx.2⟩
+    exact ⟨⟨hx.1, by simp, fun k hk => by simp at hk⟩, fun _ => hx.2⟩
   · simp only [ExtraReads, ↓reduceIte] at hx
     obtain ⟨hi, rfl, hh⟩ := hx
     simp only [extraField, ↓reduceIte, byteAt_ok data i _ (by omega), byteAt_ok data (i + 1) _ (by omega)] at he
@@ -477,11 +479,12 @@ theorem bne_off {x : Nat} (h : x = 0) : false = (x != 0) := by simp [h]
 theorem extra_on {input : Bytes} {data : ByteArray} (hr : Rep input data) {flg i : Nat} (h : ¬flg &&& 4 = 0)
     (hi : i + 2 ≤ data.size) {l : «core:prelude/list.wado/List<u8>»}
     (hl : l.used = Int32.ofNat (min (i + 2 + (data[i]!.toNat + data[i + 1]!.toNat * 256)) data.size - (i + 2)) ∧
+      l.repr.size = min (i + 2 + (data[i]!.toNat + data[i + 1]!.toNat * 256)) data.size - (i + 2) ∧
       ∀ t < min (i + 2 + (data[i]!.toNat + data[i + 1]!.toNat * 256)) data.size - (i + 2),
         l.repr[t]! = input.repr[i + 2 + t]!) :
     ExtraReads data (flg &&& 4 != 0) i l (min (i + 2 + (data[i]!.toNat + data[i + 1]!.toNat * 256)) data.size) := by
   simp only [ExtraReads, ← bne_on h, ↓reduceIte]
-  exact ⟨hi, trivial, holds_extract hr hl.1 hl.2⟩
+  exact ⟨hi, trivial, holds_extract hr hl.1 hl.2.1 hl.2.2⟩
 
 theorem extra_off {data : ByteArray} {flg i : Nat} (h : flg &&& 4 = 0) {l : «core:prelude/list.wado/List<u8>»}
     (hl : l.used = 0) : ExtraReads data (flg &&& 4 != 0) i l i := by
