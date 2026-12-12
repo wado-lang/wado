@@ -8,3 +8,4 @@ import Zlib.Utf8
 import Zlib.GzipWrite
 import Zlib.Encode
 import Zlib.BlockWrite
+import Zlib.ContainerWrite

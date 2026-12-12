@@ -36,6 +36,9 @@ the RFCs are the standard instead:
 - `Zlib/BlockWrite.lean` writes tokens and blocks (`tokenBits`, `stream`),
   and proves that the decoder reads them back as the tokens and inflates them
   to what they expand to.
+- `Zlib/ContainerWrite.lean` writes zlib streams and gzip members around
+  blocks (`zlibBytes`, `gzipBytes`), and proves that `decode` and `decompress`
+  read them back.
 - `Zlib/Fuel.lean` proves the fuel never ends a loop of the decoder or of
   the containers.
 - `Zlib/Checksum.lean` defines Adler-32 and CRC-32.
@@ -244,6 +247,13 @@ to build if the translation stops matching them.
   `inflate_explains` states it for tokens that explain an input
   (`Lz77.Explains`): the stream inflates to the input. The proofs use only
   Lean's standard axioms.
+- `ContainerWrite.decode_zlibBytes` and `decode_gzipBytes`: a zlib stream
+  (`zlibBytes`: CMF and FLG that pass section 2.3's checks, blocks, ADLER32)
+  and a gzip member (`gzipBytes`: a well-formed header, blocks, CRC32 and
+  ISIZE) are read back by `decode`, whatever follows them: the output is what
+  the blocks' tokens expand to, and the bytes after the stream come back.
+  `decompress_zlibBytes` and `decompress_gzipBytes` state it for a stream that
+  is the whole input. The proofs use only Lean's standard axioms.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
   `blocks` each get at least one more unit of fuel than there are bits left,
@@ -627,7 +637,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     and `decode_gzip_eq` states that `Decoded.header` holds them
   - [x] `gzip_header_bytes` writes a header from which the spec reads back the
     `GzipHeader` it was given
-- [ ] The encoder, in the spec: what a block writer must write for `blocks`
+- [x] The encoder, in the spec: what a block writer must write for `blocks`
   to read its tokens back
   - [x] `Lz77.expand_of_explains`: genuine back-references expand to the input
     they explain
@@ -639,7 +649,7 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] A stored, a fixed and a dynamic block that write tokens are read back
     by `blocks` as those tokens, and a dynamic block's header by
     `dynamicTables` as its code lengths (codes 16, 17 and 18 included)
-  - [ ] The zlib and gzip wrappers around blocks are read back by `zlibAt` and
+  - [x] The zlib and gzip wrappers around blocks are read back by `zlibAt` and
     `gzipAt`
 - [ ] The translated encoder runs the spec's
   - [ ] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
