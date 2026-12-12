@@ -104,6 +104,7 @@ theorem readMsb_msbBits (n : Nat) :
 
 /-! ## Checked lengths give codes that fit -/
 
+/-- Lengths `Huffman.check` accepts ask for no more codes than there are. -/
 theorem check_left (h : Huffman) (d : Bool) (env : Env) (st st' : State)
     (hok : h.check d env st = .ok ((), st')) : 0 ≤ h.left := by
   by_cases hlt : h.left < 0
@@ -111,14 +112,13 @@ theorem check_left (h : Huffman) (d : Bool) (env : Env) (st st' : State)
       StateT.lift, bind, ReaderT.bind, StateT.bind, Except.bind] at hok
   · omega
 
-/-- Lengths `Huffman.check` accepts give each symbol whose length is from 1 to
-`maxBits` a code that fits in its length. -/
-theorem code_fits (lengths : Array Nat) (d : Bool) (env : Env) (st st' : State)
-    (hcheck : (Huffman.ofLengths lengths).check d env st = .ok ((), st'))
+/-- Lengths that ask for no more codes than there are, as `Huffman.check`
+requires (`check_left`), give each symbol whose length is from 1 to `maxBits` a
+code that fits in its length. -/
+theorem code_fits (lengths : Array Nat) (hleft : 0 ≤ (Huffman.ofLengths lengths).left)
     (s : Nat) (hs : s < lengths.size) (hL1 : 1 ≤ lengths[s]!) (hL : lengths[s]! ≤ maxBits) :
     code lengths s < 2 ^ lengths[s]! := by
   generalize hLdef : lengths[s]! = L at *
-  have hleft := check_left _ d env st st' hcheck
   rw [Huffman.left, left_foldl _ (blCount lengths) (fun l _ hl => count_ofLengths lengths l hl) maxBits
     (Nat.le_refl _)] at hleft
   have hlft : 0 ≤ lft (blCount lengths) L := by
@@ -143,8 +143,7 @@ def codeBits (lengths : Array Nat) (s : Nat) : List Bool := msbBits (code length
 
 /-- Wherever `s`'s code is written among other bits, `Huffman.decode` reads `s`
 there and consumes exactly the code. -/
-theorem decode_written (lengths : Array Nat) (d : Bool) (env : Env) (st st' : State)
-    (hcheck : (Huffman.ofLengths lengths).check d env st = .ok ((), st'))
+theorem decode_written (lengths : Array Nat) (hleft : 0 ≤ (Huffman.ofLengths lengths).left)
     (s : Nat) (hs : s < lengths.size) (hL1 : 1 ≤ lengths[s]!) (hL : lengths[s]! ≤ maxBits)
     (pre post : List Bool) (out : ByteArray) :
     (Huffman.ofLengths lengths).decode ⟨packBits (pre ++ codeBits lengths s ++ post), w⟩ ⟨pre.length, out⟩ =
@@ -153,7 +152,7 @@ theorem decode_written (lengths : Array Nat) (d : Bool) (env : Env) (st st' : St
   · rw [packBits_size]
     simp only [codeBits, List.length_append, msbBits_length]
     omega
-  · rw [codeBits, readMsb_msbBits, Nat.mod_eq_of_lt (code_fits lengths d env st st' hcheck s hs hL1 hL)]
+  · rw [codeBits, readMsb_msbBits, Nat.mod_eq_of_lt (code_fits lengths hleft s hs hL1 hL)]
 
 /-- info: 'Zlib.Encode.code_fits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms code_fits
