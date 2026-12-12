@@ -544,16 +544,72 @@ the Lean decoder by a factor of three.
 
 ### Open work
 
+The goal is that the translated `decode` inverts the translated `compress`.
+For every input, format, level and strategy, and every gzip header the
+setters of `GzipHeader` accept, `decode` of what `compress` writes returns the
+input with nothing after it, and for gzip the header `compress` was given.
+
+#### Toward the goal
+
+- [ ] The round trip, from a fresh instance: `compress`, then `decode` on the
+  heap `compress` leaves
+- [ ] `harness/zlib_entry.wado` calls `compress` for every format and strategy
+  and with a gzip header, so the translation holds what the goal states
+- [x] The decoder: the translated `decode` and `decompress` equal the spec's
+  for every format (under Done)
+- [ ] The gzip header: the spec reads a member's header fields as RFC 1952
+  section 2.3 lays them out (`FTEXT`, `MTIME`, `OS`, `FEXTRA`, `FNAME`,
+  `FCOMMENT` and `FHCRC`), and `decode_gzip_eq` states that `Decoded.header`
+  holds them
+  - [ ] Spec: the fields of a header, read from the bytes
+    `gzipHeaderEnd` skips
+  - [ ] `gzip_parse_header` returns those fields, in the `GzipHeader` it builds
+  - [ ] `gzip_compress` writes a header from which the spec reads back the
+    `GzipHeader` it was given
+- [ ] The encoder, in the spec: what a block writer must write for `blocks`
+  to read its tokens back
+  - [x] `Lz77.expand_of_explains`: genuine back-references expand to the input
+    they explain
+  - [ ] Prove that lengths `Huffman.check` accepts give every symbol a code that
+    fits in its length, so `decode_canonical` covers every symbol (the encoder
+    side of Huffman)
+  - [ ] Writing a symbol's canonical code, then reading it with
+    `Huffman.decode`, returns the symbol
+  - [ ] A stored, a fixed and a dynamic block that write tokens are read back
+    by `blocks` as those tokens, and a dynamic block's header by
+    `dynamicTables` as its code lengths (codes 16, 17 and 18 included)
+  - [ ] The zlib and gzip wrappers around blocks are read back by `zlibAt` and
+    `gzipAt`
+- [ ] The translated encoder runs the spec's
+  - [ ] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
+  - [ ] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
+    genuine back-references
+  - [ ] `build_huffman_tree` gives every symbol of nonzero frequency a length
+    of at most `max_bits`, and lengths `Huffman.check` accepts
+  - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
+  - [ ] `plan_dynamic_block` and `write_dynamic_block` write the header
+    `dynamicTables` reads, and `write_tokens` the tokens
+  - [ ] `write_fixed_block` and `deflate_stored` write the fixed and stored
+    blocks
+  - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
+    it, the last one marked final
+  - [ ] `zlib_wrap` and `gzip_compress` write the wrappers, with the checksums
+    `adler32` and `crc32` are proved to compute
+- [ ] Memory: `compress` from a fresh instance never traps where its output
+  fits in memory, and leaves a heap from which `decode` runs as
+  `decode_zlib_eq` and its siblings state from a fresh one
+  - [ ] Prove `decompress` leaves no block it allocated in the heap
+  - [ ] Prove the allocator reuses freed blocks, so a heap that holds only
+    freed blocks serves `decode` as a fresh one does
+
+#### Done
+
 - [x] Spec decoder for DEFLATE, zlib and gzip; differential oracle and corpus
 - [x] Fix the three container gaps the oracle found in `core:zlib`
-- [x] LZ77 round trip; CRC-32 table equal to its definition
+- [x] CRC-32 table equal to its definition
 - [x] Prove `Huffman.decode` returns the symbol whose canonical code (RFC 1951
   section 3.2.2) the input starts with
 - [x] Prove the fuel never runs out, so `outOfFuel` is unreachable
-- [ ] Prove that lengths `Huffman.check` accepts give every symbol a code that
-  fits in its length, so `decode_canonical` covers every symbol (the encoder
-  side of Huffman)
-- [ ] A fast decoder, proved equal to the spec one
 - [x] Translate Wado into Lean: `wado lean`, over monomorphized TIR
 - [x] Prove the translated SIMD `adler32` equals its definition on every input
 - [x] Prove the translated `crc32` equals its definition on every input
@@ -564,15 +620,10 @@ the Lean decoder by a factor of three.
 - [x] Translate variants, `match`, `LinearArray` and SIMD, and run the
   translated `inflate` and `deflate`
 - [x] Translate a `Shared` cell of a scalar, and a `ListView`
-- [ ] Translate a `Shared` cell of an aggregate
-- [ ] Translate a `&` to a place of a type mutated in place as Wado means it,
-  a read through it seeing what the place holds then, in place of refusing
-  one held across a write
 - [x] Translate `core:allocator` in place of `Mem`'s own `realloc`, so a
   translation lays blocks out as the Wasm build does
 - [x] Prove the translated allocator hands out and takes back blocks without
   touching the others
-- [ ] Translate recursion
 - [x] Prove the translated `decompress` of a zlib stream equals
   `Zlib.decompress .zlib`, where `zlibAt`'s output, or 2064 bytes per input
   byte where it fails, fits in memory (`decompress_eq`)
@@ -607,11 +658,18 @@ the Lean decoder by a factor of three.
   `Zlib.decompress .raw` (`decompress_raw_eq`)
 - [x] Prove the translated `decode` equals `Zlib.decode` for each format
   (`decode_zlib_eq`, `decode_raw_eq`, `decode_gzip_eq`)
-- [ ] Prove the allocator reuses a member's freed blocks for the next, so
-  `decompress_gzip_eq` needs no heap per member
 - [x] Lift the bound on `max_output` to `i32::MAX`, which `inflate` passes
+
+#### Beside the goal
+
+- [ ] With the allocator's reuse of freed blocks above, drop
+  `decompress_gzip_eq`'s allowance of heap per member
 - [ ] Where `zlibAt` fails, bound the output by what it writes before failing,
   not by 258 bytes per bit, so `decompress_eq` covers such an input past 2^18
   bytes
-- [ ] Prove `decompress` leaves no block it allocated in the heap
-- [ ] Prove the translated `inflate` inverts the translated `deflate`
+- [ ] A fast decoder, proved equal to the spec one
+- [ ] Translate a `Shared` cell of an aggregate
+- [ ] Translate a `&` to a place of a type mutated in place as Wado means it,
+  a read through it seeing what the place holds then, in place of refusing
+  one held across a write
+- [ ] Translate recursion
