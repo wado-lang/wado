@@ -412,8 +412,17 @@ theorem rawAt_nofuel (input : ByteArray) (start window : Nat) : NoFuel (rawAt in
 
 macro_rules | `(tactic| nofuel_step) => `(tactic| exact rawAt_nofuel _ _ _)
 
+theorem extraField_nofuel (input : ByteArray) (on : Bool) (i : Nat) : NoFuel (extraField input on i) := by
+  unfold extraField; nofuel
+
+theorem zeroTerminated_nofuel (input : ByteArray) (on : Bool) (i : Nat) : NoFuel (zeroTerminated input on i) := by
+  unfold zeroTerminated; nofuel
+
+macro_rules | `(tactic| nofuel_step) => `(tactic| exact extraField_nofuel _ _ _)
+macro_rules | `(tactic| nofuel_step) => `(tactic| exact zeroTerminated_nofuel _ _ _)
+
 theorem gzipAt_nofuel (input : ByteArray) (start : Nat) : NoFuel (gzipAt input start) := by
-  unfold gzipAt gzipHeaderEnd; nofuel
+  unfold gzipAt; rw [gzipHeaderEnd_eq]; unfold gzipHeader gzipFlags; nofuel
 
 theorem decodeAt_nofuel (format : Format) (input : ByteArray) (start : Nat) :
     NoFuel (decodeAt format input start) := by
@@ -508,14 +517,47 @@ theorem skip_ok (input : ByteArray) (j k : Nat) :
     (skipZeroTerminated input j = .ok k) = (SkipOk input j k ∧ j < k) :=
   propext ⟨fun h => ⟨h, skip_gt input _ j k h⟩, And.left⟩
 
-/-- A gzip header ends past its fixed ten bytes. -/
-theorem header_ge (input : ByteArray) (start i : Nat) (h : gzipHeaderEnd input start = .ok i) : start + 10 ≤ i := by
-  unfold gzipHeaderEnd at h
-  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+theorem extraField_ge (input : ByteArray) (on : Bool) (i : Nat) (r : Option ByteArray × Nat)
+    (h : extraField input on i = .ok r) : i ≤ r.2 := by
+  unfold extraField at h
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  repeat' split at h
+  all_goals first | (cases h; done) | (injection h with h; subst h; simp only; omega)
+
+theorem zeroTerminated_ge (input : ByteArray) (on : Bool) (i : Nat) (r : Option ByteArray × Nat)
+    (h : zeroTerminated input on i = .ok r) : i ≤ r.2 := by
+  unfold zeroTerminated at h
+  simp only [bind, Except.bind, pure, Except.pure] at h
   repeat' split at h
   all_goals first
     | (cases h; done)
-    | (injection h with h; (try simp only [skip_ok] at *); omega)
+    | (injection h with h; subst h; simp only; omega)
+    | (injection h with h; subst h; simp only; have := skip_gt input _ i _ ‹_›; omega)
+
+/-- A field's result, under a name `simp` does not rewrite. -/
+def FieldOk (x : Except Error (Option ByteArray × Nat)) (r : Option ByteArray × Nat) : Prop := x = .ok r
+
+/-- What `omega` needs of a field's end, put beside each hypothesis that it is one. -/
+theorem field_ok (input : ByteArray) (on : Bool) (i : Nat) (r : Option ByteArray × Nat) :
+    (extraField input on i = .ok r) = (FieldOk (extraField input on i) r ∧ i ≤ r.2) ∧
+    (zeroTerminated input on i = .ok r) = (FieldOk (zeroTerminated input on i) r ∧ i ≤ r.2) :=
+  ⟨propext ⟨fun h => ⟨h, extraField_ge input on i r h⟩, And.left⟩,
+    propext ⟨fun h => ⟨h, zeroTerminated_ge input on i r h⟩, And.left⟩⟩
+
+/-- A gzip header ends past its fixed ten bytes. -/
+theorem header_ge (input : ByteArray) (start i : Nat) (h : gzipHeaderEnd input start = .ok i) : start + 10 ≤ i := by
+  rw [gzipHeaderEnd_eq] at h
+  rcases hg : gzipHeader input start with err | ⟨hd, j⟩ <;> rw [hg] at h
+  · cases h
+  obtain rfl : j = i := Except.ok.inj h
+  unfold gzipHeader gzipFlags at hg
+  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hg
+  repeat' split at hg
+  all_goals first
+    | (cases hg; done)
+    | (injection hg with hg; injection hg with _ hg
+       simp only [(field_ok _ _ _ _).1, (field_ok _ _ _ _).2] at *
+       omega)
 
 theorem After.bind_header {f : Nat → Except Error (α × Nat)} (h : ∀ v, start < v → After (f v) b) :
     After (gzipHeaderEnd input start >>= f) b := by

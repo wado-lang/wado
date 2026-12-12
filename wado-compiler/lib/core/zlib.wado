@@ -2777,7 +2777,6 @@ fn gzip_parse_header(input: ByteSlice, start: i32) -> Result<[GzipHeader, i32], 
     header.text = flags & GZIP_FTEXT != 0;
     header.hcrc = flags & GZIP_FHCRC != 0;
     header.time = u32::from_le_at(input, start + 4);
-    header.xflags = input[start + 8] as i32;
     header.os = input[start + 9] as i32;
     let mut pos = start + 10;
 
@@ -2876,7 +2875,6 @@ fn gzip_member_at(
 pub struct GzipHeader {
     text: bool,  // true if probably ASCII text
     time: u32,  // modification time (Unix timestamp)
-    xflags: i32,  // extra flags (2=best, 4=fastest)
     os: i32,  // operating system (0xFF = unknown)
     extra: ByteList,
     name: String,  // original file name (empty = none)
@@ -2890,7 +2888,6 @@ impl GzipHeader {
         return GzipHeader {
             text: false,
             time: 0,
-            xflags: 0,
             os: 0xFF,
             extra: [],
             name: "",
@@ -3036,15 +3033,9 @@ fn gzip_compress(input: &ByteList, level: i32, strategy: i32, header: &GzipHeade
     output.push(flags);
     output.push_le(header.time);
 
-    // XFL
-    let xfl = if level <= 1 {
-        4;
-    } else if level >= 9 {
-        2;
-    } else {
-        0;
-    };
-    output.push(xfl as u8);
+    // XFL: "0 for all others" of the defaults section 2.3.1.2 lets a
+    // compressor write.
+    output.push(0);
 
     // OS
     output.push(header.os as u8);

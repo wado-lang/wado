@@ -565,6 +565,17 @@ test "gzip compression levels" {
     assert decompress(&c9, Format::Gzip).unwrap() == data;
 }
 
+// RFC 1952 section 2.3.1.2: a compressor "may set all the other fields in the
+// fixed-length part of the header to default values (255 for OS, 0 for all
+// others)".
+
+test "gzip writes XFL as 0 at every level" {
+    let data = b"Hello, gzip!";
+    for let level of [Z_BEST_SPEED, Z_DEFAULT_COMPRESSION, Z_BEST_COMPRESSION] {
+        assert compress(&data, Format::Gzip, level)[8] == 0;
+    }
+}
+
 test "gzip large data" {
     let data = make_pattern_data(5000);
     let compressed = compress(&data, Format::Gzip);

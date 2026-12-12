@@ -76,13 +76,31 @@ where
       if (← byteAt input i "unterminated string") == 0 then return i + 1
       go (i + 1) fuel
 
-/-- Where the header of the member at `start` ends (RFC 1952 section 2.3), read
-as section 2.3.1.2 requires: "A compliant decompressor must check ID1, ID2, and
-CM", "must examine FEXTRA/XLEN, FNAME, FCOMMENT and FHCRC at least so it can
-skip over the optional fields", and "must give an error indication if any
-reserved bit is non-zero". It "need not examine any other part of the header or
-trailer"; what this decoder does with the rest is listed in `lean/README.md`. -/
-def gzipHeaderEnd (input : ByteArray) (start : Nat) : Except Error Nat := do
+/-- A gzip member's header (RFC 1952 section 2.3.1). An optional field FLG
+leaves out is `none`. FNAME and FCOMMENT are the bytes before their zero byte:
+the RFC names them ISO 8859-1, and `core:zlib` reads them as UTF-8
+(`Zlib/Utf8.lean`). XFL is not read: a decompressor "need not examine" it
+(section 2.3.1.2). -/
+structure GzipHeader where
+  /-- FTEXT: "the file is probably ASCII text". -/
+  text : Bool
+  /-- FHCRC: "a CRC16 for the gzip header is present". -/
+  hcrc : Bool
+  mtime : UInt32
+  os : Nat
+  extra : Option ByteArray
+  name : Option ByteArray
+  comment : Option ByteArray
+  deriving Inhabited
+
+/-- The four bytes at `i`, least significant first, as RFC 1952 stores numbers.
+Past the input a byte reads as zero, where only a member that fails reads it. -/
+def le32At (input : ByteArray) (i : Nat) : UInt32 :=
+  ((input.get! i).toNat + (input.get! (i + 1)).toNat * 256 + (input.get! (i + 2)).toNat * 65536 +
+    (input.get! (i + 3)).toNat * 16777216).toUInt32
+
+/-- FLG of the member at `start`, past the checks of the four bytes it ends. -/
+def gzipFlags (input : ByteArray) (start : Nat) : Except Error Nat := do
   -- "ID1 = 31 (0x1f, \037), ID2 = 139 (0x8b, \213)"
   if (← byteAt input start "truncated header") != 31 then throw (.header "magic")
   if (← byteAt input (start + 1) "truncated header") != 139 then throw (.header "magic")
@@ -91,18 +109,52 @@ def gzipHeaderEnd (input : ByteArray) (start : Nat) : Except Error Nat := do
   let flg ← byteAt input (start + 3) "truncated header"
   -- Bits 5 to 7 are reserved.
   if flg &&& 0xE0 != 0 then throw (.header "reserved flags")
-  -- MTIME, XFL and OS take the six bytes after FLG.
-  let mut i := start + 10
-  -- FEXTRA: XLEN, two bytes, then XLEN bytes, skipped whole.
-  if flg &&& 0x04 != 0 then
+  return flg
+
+/-- FEXTRA, where `on`: XLEN, two bytes, then XLEN bytes; and where it ends. -/
+def extraField (input : ByteArray) (on : Bool) (i : Nat) : Except Error (Option ByteArray × Nat) :=
+  if on then do
     let xlen := (← byteAt input i "extra field") + (← byteAt input (i + 1) "extra field") * 256
-    i := i + 2 + xlen
-  -- FNAME, then FCOMMENT: each "terminated by a zero byte".
-  if flg &&& 0x08 != 0 then i ← skipZeroTerminated input i
-  if flg &&& 0x10 != 0 then i ← skipZeroTerminated input i
-  -- FHCRC: the CRC16, skipped.
-  if flg &&& 0x02 != 0 then i := i + 2
-  return i
+    return (some (input.extract (i + 2) (i + 2 + xlen)), i + 2 + xlen)
+  else pure (none, i)
+
+/-- FNAME or FCOMMENT, where `on`: each is "terminated by a zero byte"; and
+where it ends, past that byte. -/
+def zeroTerminated (input : ByteArray) (on : Bool) (i : Nat) : Except Error (Option ByteArray × Nat) :=
+  if on then do
+    let j ← skipZeroTerminated input i
+    return (some (input.extract i (j - 1)), j)
+  else pure (none, i)
+
+/-- The header of the member at `start` (RFC 1952 section 2.3) and where it
+ends, read as section 2.3.1.2 requires: "A compliant decompressor must check
+ID1, ID2, and CM", "must examine FEXTRA/XLEN, FNAME, FCOMMENT and FHCRC at least
+so it can skip over the optional fields", and "must give an error indication if
+any reserved bit is non-zero". It "need not examine any other part of the header
+or trailer"; what this decoder does with the rest is listed in
+`lean/README.md`. MTIME, OS and the extra field's bytes are read where
+they lie, and do not fail where they run past the input: a header that ends past
+it fails the member (`gzipAt`). XLEN and the zero byte of FNAME and FCOMMENT
+must lie within it. -/
+def gzipHeader (input : ByteArray) (start : Nat) : Except Error (GzipHeader × Nat) := do
+  let flg ← gzipFlags input start
+  -- MTIME, XFL and OS take the six bytes after FLG.
+  let extra ← extraField input (flg &&& 0x04 != 0) (start + 10)
+  let name ← zeroTerminated input (flg &&& 0x08 != 0) extra.2
+  let comment ← zeroTerminated input (flg &&& 0x10 != 0) name.2
+  return ({ text := flg &&& 0x01 != 0, hcrc := flg &&& 0x02 != 0, mtime := le32At input (start + 4),
+            os := (input.get! (start + 9)).toNat, extra := extra.1, name := name.1, comment := comment.1 },
+    -- FHCRC: the CRC16, skipped.
+    if flg &&& 0x02 != 0 then comment.2 + 2 else comment.2)
+
+/-- Where the header of the member at `start` ends. -/
+def gzipHeaderEnd (input : ByteArray) (start : Nat) : Except Error Nat :=
+  (·.2) <$> gzipHeader input start
+
+theorem gzipHeaderEnd_eq (input : ByteArray) (start : Nat) :
+    gzipHeaderEnd input start = gzipHeader input start >>= fun r => pure r.2 := by
+  unfold gzipHeaderEnd
+  cases gzipHeader input start <;> rfl
 
 /-- One member at `start`: its header, its compressed blocks, then their CRC-32
 and size. -/

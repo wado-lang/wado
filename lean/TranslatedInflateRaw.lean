@@ -101,7 +101,8 @@ theorem raw_empty_fails (input : Bytes) (data : ByteArray) (mx F : Nat) (hF : 2 
 /-- `decode_at` decodes a raw stream as `rawAt` does. -/
 theorem raw_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F K : Nat)
     (hF : 2 ^ 30 + data.size * 8 < F) :
-    FirstReaches input data .Raw (rawAt data 0) mx F K (peakOf (rawAt data 0) data) (fun _ => True) := by
+    FirstReaches input data .Raw (rawAt data 0) mx F K (peakOf (rawAt data 0) data) (fun _ => True)
+      (· = .None) := by
   intro p fr _ hp32 hroom
   have h30 := hr.h30
   have hcm : clampMax mx + 273 < 2 ^ 31 := by unfold clampMax; omega
@@ -125,7 +126,7 @@ theorem raw_first (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F
   · rintro m ⟨pos, out, bytes, hR, hpos, hs, rfl, rfl, hO⟩
     refine ⟨_, m, rfl, out, (pos + 7) / 8, by rw [rawAt_run, hR]; rfl,
       by rw [i32_add, Nat.sub_zero, Nat.zero_add], by omega, by omega,
-      by simp only [TranslatedInflateGrow.outWith, Nat.zero_add], hO, trivial⟩
+      by simp only [TranslatedInflateGrow.outWith, Nat.zero_add], hO, trivial, rfl⟩
   · rintro m ⟨hE, bytes, out, rfl, hO⟩
     refine ⟨_, m, rfl, fun r hzr => ?_, out, hO⟩
     obtain ⟨st, hst, heq⟩ := rawAt_blocks data r hzr
@@ -157,12 +158,12 @@ theorem decompress_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input dat
 #guard_msgs in #print axioms decompress_raw_eq
 
 /-- `decode` of a raw DEFLATE stream, run from a fresh instance after `init`,
-returns what `Zlib.decode .raw` does, as `Decodes` says. -/
+returns what `Zlib.decode .raw` does, as `Decodes` says, and no header. -/
 theorem decode_raw_eq (input : Bytes) (data : ByteArray) (hr : Rep input data) (mx F : Nat) (hmx : mx < 2 ^ 31)
     (hmem : data.size + 8 * min mx (peakOf (rawAt data 0) data) + 2 ^ 16 < 2 ^ 32)
     (hF : 2 ^ 30 + data.size * 8 < F) :
     ∃ r mem', (init *> «core:zlib/core:zlib/decode<&core:prelude/bytes.wado/ByteList>» input .Raw
-        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ Decodes input data mx (Zlib.decode .raw data) r :=
+        (Int32.ofNat mx)) default F = .ok (r, mem') ∧ Decodes input data mx (· = .None) (Zlib.decode .raw data) r :=
   decode_of input data hr .Raw (rawAt data 0) _ mx F (peakOf (rawAt data 0) data) hmx hmem hF
     (decode_spec .raw data) (fun ⟨out, t⟩ hz => by show _ ≤ peakOf _ data; rw [hz]; exact Nat.le_refl _)
     (raw_none data) (raw_empty_fails input data mx F (by omega)) _ (raw_first input data hr mx F 0 hF)

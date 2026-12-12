@@ -1,11 +1,13 @@
 import TranslatedStep
+import Zlib.Utf8
 
 /-!
-# `String::from_utf8_lossy`, as `wado lean` translates it, never traps
+# `String::from_utf8_lossy`, as `wado lean` translates it
 
-On every slice of an array, whatever its bytes. A gzip header's FNAME and
-FCOMMENT go through it, so `gzip_parse_header` returns on every input only if
-it does.
+It never traps, on every slice of an array, whatever its bytes. A gzip header's
+FNAME and FCOMMENT go through it, so `gzip_parse_header` returns on every input
+only if it does. On bytes that are UTF-8 (RFC 3629), it returns them as they
+are.
 -/
 
 open Wado Translated TranslatedStep
@@ -251,5 +253,100 @@ theorem from_utf8_lossy_ok (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b ≤ r
           refine Keeps.bind (push_ok F s u _ hs (by omega)) fun t ht => ?_
           obtain ⟨w, hw, ht⟩ : ∃ w, w ≤ 4 ∧ StrOk t.2 (u + w) := ⟨_, width_le _, ht⟩
           exact Keeps.pure ⟨b - a - (j + k), by omega, j + k, u + w, i32_add j k, by omega, ht, by omega, rfl⟩
+
+end TranslatedUtf8
+
+namespace TranslatedUtf8
+
+/-! ## Valid UTF-8 comes back as it is -/
+
+theorem seq_len_valid (F : Nat) (r : Array UInt8) (a b i k : Nat) (hb : b ≤ r.size) (h31 : b < 2 ^ 31) (hab : a ≤ b)
+    (hi : i + k ≤ b - a) (hs : Utf8.Shape (fun j => r[a + (i + j)]!.toNat) k) :
+    Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len» (sl r a b) (Int32.ofNat i)
+      (Int32.ofNat (b - a))) fun n => n = Int32.ofNat k := by
+  simp only [Utf8.Shape, Nat.add_zero] at hs
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_sequence_len»]
+  have := UInt8.toNat_lt r[a + i]!
+  obtain h | h | h | h : b - a - i = 1 ∨ b - a - i = 2 ∨ b - a - i = 3 ∨ 4 ≤ b - a - i := by omega
+  all_goals wado_cases [«core:prelude/string.wado/utf8_second_byte_ok», «core:prelude/string.wado/is_char_start»]
+  all_goals first | (exact Keeps.pure (by congr 1; omega)) | (simp at hc)
+
+theorem ascii_loop_valid (F : Nat) (r : Array UInt8) (a b j : Nat) (hb : b ≤ r.size) (h31 : b < 2 ^ 31) (hab : a ≤ b)
+    (hj : j ≤ b - a) (hF : b - a < F) (hv : Utf8.Valid ⟨r⟩ b (a + j)) :
+    Keeps F (Wado.loop (Int32.ofNat j) fun (i : Int32) =>
+      if decide (i < Int32.ofNat (b - a)) = true then do
+        let x ← «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>^core:prelude/traits.wado/IndexValue<i32>::index_value$unchecked»
+          (sl r a b) i
+        pure (if (!decide (x.toNat < 128)) = true then Step.done 0 i else Step.next (i + Int32.ofNat 1))
+      else pure (Step.done 0 i))
+      fun e => ∃ j', e.2 = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a ∧ Utf8.Valid ⟨r⟩ b (a + j') := by
+  refine Keeps.loop
+    (fun m (i : Int32) => ∃ j', i = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a ∧ Utf8.Valid ⟨r⟩ b (a + j') ∧ m = b - a - j')
+    (fun e => ∃ j', e.2 = Int32.ofNat j' ∧ j ≤ j' ∧ j' ≤ b - a ∧ Utf8.Valid ⟨r⟩ b (a + j')) ?_
+    ⟨j, rfl, Nat.le_refl _, hj, hv, rfl⟩ (by omega)
+  rintro m _ ⟨j', rfl, h1, h2, hv, rfl⟩
+  obtain h | h : j' < b - a ∨ j' = b - a := by omega
+  · obtain ⟨k, hs, hk⟩ := hv.at (by omega)
+    simp only [Utf8.Shape, Nat.add_zero] at hs
+    wado_cases
+    · exact Keeps.pure ⟨j', rfl, h1, h2, hv⟩
+    · have : r[a + j']!.toNat < 128 := by simpa using hc
+      exact Keeps.pure ⟨_, by omega, j' + 1, rfl, by omega, by omega, hk.2.2.of_eq (by omega), rfl⟩
+  · wado_step
+    exact Keeps.pure ⟨j', rfl, h1, h2, hv⟩
+
+set_option maxHeartbeats 1000000 in
+theorem valid_prefix_valid (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b ≤ r.size) (h31 : b + 4 < 2 ^ 31)
+    (hab : a ≤ b) (hF : b - a < F) (hv : Utf8.Valid ⟨r⟩ b a) :
+    Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix» (sl r a b))
+      fun n => n = Int32.ofNat (b - a) := by
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::utf8_valid_prefix»]
+  wado_step [slice_len]
+  refine Keeps.bind (Keeps.loop
+    (fun m (s : Int32 × Int32) => ∃ j, s.1 = Int32.ofNat j ∧ j ≤ b - a ∧ Utf8.Valid ⟨r⟩ b (a + j) ∧ m = b - a - j)
+    (fun e => e.1 = 0) ?_ ⟨0, rfl, Nat.zero_le _, by simpa using hv, rfl⟩ (by omega)) fun e he => ?_
+  · rintro m ⟨_, ret⟩ ⟨j, rfl, hj, hv, rfl⟩
+    obtain h | h : j = b - a ∨ j < b - a := by omega
+    · wado_cases
+      all_goals exact Keeps.pure rfl
+    · obtain ⟨k, hs0, hk1, hk, hvk⟩ := hv.at (by omega)
+      have hs := hs0
+      simp only [Utf8.Shape, Nat.add_zero] at hs
+      have := UInt8.toNat_lt r[a + j]!
+      obtain h | h | h : j + 1 = b - a ∨ j + 2 = b - a ∨ j + 3 ≤ b - a := by omega
+      all_goals wado_cases
+      all_goals first
+        | exact Keeps.pure ⟨_, by omega, _, rfl, by omega, hvk.of_eq (by omega), rfl⟩
+        | refine Keeps.bind (ascii_loop_valid F r a b _ hb (by omega) hab (by omega) hF (hvk.of_eq (by omega))) ?_
+          rintro ⟨_, _⟩ ⟨j', rfl, h1, h2, hv'⟩
+          exact Keeps.pure ⟨_, by omega, j', rfl, h2, hv', rfl⟩
+        | refine Keeps.bind (seq_len_valid F r a b j k hb (by omega) hab (by omega) hs0) ?_
+          rintro n rfl
+          wado_cases
+          all_goals first
+            | exact Keeps.pure ⟨_, by omega, _, rfl, by omega, hvk.of_eq (by omega), rfl⟩
+        | rename_i hf
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at hf
+          exact Keeps.pure ⟨_, by omega, _, rfl, by omega, hvk.of_eq (by omega), rfl⟩
+  · simp only [he]
+    exact Keeps.pure rfl
+
+set_option maxHeartbeats 1000000 in
+theorem from_utf8_lossy_valid (F : Nat) (r : Array UInt8) (a b : Nat) (hb : b ≤ r.size) (hab : a ≤ b)
+    (h31 : b + 4 < 2 ^ 31) (hF : b - a < F) (hv : Utf8.Valid ⟨r⟩ b a) :
+    Keeps F («core:prelude/string.wado/core:prelude/string.wado/String::from_utf8_lossy<core:prelude/bytes.wado/ByteSlice>»
+      (sl r a b)) fun s => s.used = Int32.ofNat (b - a) ∧ s.repr.size = b - a ∧ ∀ t < b - a, s.repr[t]! = r[a + t]! := by
+  rw [«core:prelude/string.wado/core:prelude/string.wado/String::from_utf8_lossy<core:prelude/bytes.wado/ByteSlice>»]
+  wado_step [«core:prelude/bytes.wado/core:prelude/bytes.wado/ByteSlice^core:prelude/bytes.wado/AsByteSlice::as_byte_slice»,
+    «core:prelude/string.wado/core:prelude/string.wado/String::is_valid_utf8», slice_len]
+  refine Keeps.bind (valid_prefix_valid F r a b hb h31 hab hF hv) fun p hp => ?_
+  subst hp
+  wado_cases [«core:prelude/string.wado/core:prelude/string.wado/String::copy_validated»,
+    «core:prelude/slice.wado/core:prelude/slice.wado/Slice<u8>::to_array»]
+  · exact Keeps.pure ⟨rfl, by simp, fun t ht => copied_fresh_get _ _ _ _ ht (by omega)⟩
+  · exact Keeps.pure ⟨rfl, by simp, fun _ h => h.elim⟩
+
+/-- info: 'TranslatedUtf8.from_utf8_lossy_valid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms from_utf8_lossy_valid
 
 end TranslatedUtf8

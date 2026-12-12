@@ -14,6 +14,11 @@ Implemented by `lib/core/zlib.wado`:
 - `rfc1951.txt` — DEFLATE Compressed Data Format Specification
 - `rfc1952.txt` — GZIP File Format Specification
 
+Implemented by `lib/core/prelude/string.wado`, and read by `lib/core/zlib.wado`
+for a gzip header's FNAME and FCOMMENT:
+
+- `rfc3629.txt` — UTF-8, a transformation format of ISO 10646, STD 63
+
 Vendored for the planned `core:cbor` module (see
 `docs/wep-2026-06-05-core-cbor.md`):
 

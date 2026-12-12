@@ -38,7 +38,7 @@ statements, not the proofs.
   - `wado lean`'s check for a `&` held across a write to its place, a
     syntactic analysis in `wado-compiler/src/lean.rs`, refuses every such
     program. A translation holds the value the place had when the `&` was
-    taken; open work in the README is to translate the `&` instead.
+    taken; the README's roadmap is to translate the `&` instead.
 - What `wado lean` does is called translating. Transpiling would say its output
   runs in place of the Wasm build; it is a model to prove things about.
   Extraction, in Lean and Rocq, goes the other way: from proved definitions to
