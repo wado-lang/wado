@@ -1963,6 +1963,22 @@ fn cases() -> Vec<(String, Spec)> {
         .opset(16)
         .out(INT64),
     );
+    // A runtime int32 slopes by an int32 weight; neither the feed nor the fetch
+    // holds an int32, so the graph casts to one and back.
+    add(
+        "PReluInt32Weight",
+        Spec::new(
+            &[("A", int64(&[2, 3], &[-7.0, 5.0, -3.0, 7.0, -11.0, 0.0]))],
+            vec![
+                node("Cast", &["A"], &["N"], &[to(INT32)]),
+                node("PRelu", &["N", "S"], &["R"], &[]),
+                node("Cast", &["R"], &["Y"], &[to(INT64)]),
+            ],
+        )
+        .inits(&[("S", tensor(INT32, &[3], &[3.0, 2.0, 5.0]))])
+        .opset(16)
+        .out(INT64),
+    );
     add("Elu", unary("Elu", 6, &[]));
     add("EluNegative", unary("Elu", 6, &[("alpha", f(-0.5))]));
     add("Selu", unary("Selu", 6, &[]));

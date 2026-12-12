@@ -796,7 +796,7 @@ test "a function is checked as its body, which stage 0 writes in place of the no
 }
 
 /// Whether `op` over an operand of `integer` checks to `Y` of the same element
-/// with the operand never cast, so its arithmetic stays exact.
+/// with the operand cast only to int64, so its arithmetic stays exact.
 fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
     let mut graph = read(
         &`<ir_version: 7, opset_import: ["" : 13]> g (${integer}[2, 3] X, ${integer}[3] S) => (${integer}[?, ?] Y) {
@@ -804,8 +804,17 @@ fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
     }`,
     ).unwrap();
     let checked = infer(&mut graph).unwrap();
+    // `TensorProto.DataType`'s number for int64.
+    let to_int64 = |n: &Node| n.attr("to").unwrap().values == ["7"];
     return checked.primitives["Y"] == checked.primitives["X"]
-        && !graph.nodes.into_iter().any(|n| n.op == "Cast" && n.inputs.contains_str("X"));
+        && graph.nodes.into_iter().all(|n| n.op != "Cast" || !n.inputs.contains_str("X") || to_int64(&n));
+}
+
+test "an integer body meets a folded int32 operand, which is held in i64" {
+    let source = `<ir_version: 7, opset_import: ["" : 16]> g (int32[2, 3] X) => (int32[2, 3] Y) <int32[3] S = {1, 2, 3}> {
+        Y = PRelu(X, S)
+    }`;
+    assert y_axes(source).is_ok();
 }
 
 test "a folded int32 is held in i64, so it indexes a gather" {

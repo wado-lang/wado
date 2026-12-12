@@ -1118,7 +1118,8 @@ fn summed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
 /// its axes, `keepdims` and `noop_with_empty_axes` handed on to the `ReduceSum`
 /// inside, so an empty set of axes still takes the steps around it. A float is
 /// computed in f32 and rounded once, as onnxruntime computes a half's square;
-/// an integer stays itself, so its sum is exact.
+/// an integer in i64, so its sum is exact, and cast back wrapping as its own
+/// arithmetic would.
 fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
     let x = body.widened(decomposed, 0);
@@ -1130,17 +1131,19 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     let y = match node.op {
         "ReduceSumSquare" => reduced(body, body.binary("Mul", &x, &x)),
         "ReduceL1" => {
-            let magnitude = match body.element {
-                Some(_) => body.unary("Abs", &x),
-                null => body.below_zero(&x, &body.binary("Sub", &body.zero(&x), &x)),
+            let magnitude = if body.computes_integers() {
+                body.below_zero(&x, &body.binary("Sub", &body.constant(0.0), &x));
+            } else {
+                body.unary("Abs", &x);
             };
             reduced(body, magnitude);
         },
         "ReduceL2" => {
             let squares = reduced(body, body.binary("Mul", &x, &x));
-            match body.element {
-                Some(_) => body.unary("Sqrt", &squares),
-                null => body.integer_root(squares, &x),
+            if body.computes_integers() {
+                body.integer_root(&squares);
+            } else {
+                body.unary("Sqrt", &squares);
             }
         },
         // An integer sum is logged in f32, so one within f32's rounding of a
@@ -1148,14 +1151,15 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         // before opset 28.
         "ReduceLogSum" => {
             let sum = reduced(body, x);
-            match body.element {
-                Some(_) => body.unary("Log", &sum),
-                null => body.binary("CastLike", &body.unary("Log", &body.cast_to(sum, FLOAT)), &x),
+            if body.computes_integers() {
+                body.cast(body.unary("Log", &body.cast_to(sum, FLOAT)));
+            } else {
+                body.unary("Log", &sum);
             }
         },
         _ => unreachable(),
     };
-    body.output(body.narrowed(y, &node.inputs[0]), &node);
+    body.output(body.binary("CastLike", &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
 
@@ -1200,7 +1204,7 @@ fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionB
 }
 
 /// Each of these computes the function `Operators.md` defines, a float in f32
-/// rounded once, and `PRelu`'s integer in its own element.
+/// rounded once, and `PRelu`'s integer in i64, exactly.
 fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let x = body.widened(decomposed, 0);
@@ -1210,7 +1214,7 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
             &x,
             &body.constant(decomposed.float_attr("alpha", 0.01)?),
         )),
-        "PRelu" => body.below_zero(&x, &body.binary("Mul", &x, &body.in_element(node.inputs[1]))),
+        "PRelu" => body.below_zero(&x, &body.binary("Mul", &x, &body.cast(node.inputs[1]))),
         // `alpha * (exp(x) - 1)` where `x < 0`, and `x` elsewhere.
         "Elu" => {
             let expm1 = body.binary("Sub", &body.unary("Exp", &x), &body.constant(1.0));
@@ -1247,7 +1251,7 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         "Reciprocal" => body.binary("Div", &body.constant(1.0), &x),
         _ => unreachable(),
     };
-    body.output(body.narrowed(y, &node.inputs[0]), &node);
+    body.output(body.binary("CastLike", &y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
 
@@ -1343,40 +1347,18 @@ impl FunctionBody {
 
     /// `below` where `x < 0`, and `x` elsewhere.
     fn below_zero(&mut self, x: &String, below: &String) -> String {
-        return self.node("Where", [self.binary("Less", x, &self.zero(x)), *below, *x], []);
+        return self.node("Where", [self.binary("Less", x, &self.constant(0.0)), *below, *x], []);
     }
 
-    /// A zero `x` compares with. An integer body takes it from `x`, since a
-    /// folded constant is held in i64 whatever integer it is cast to.
-    fn zero(&mut self, x: &String) -> String {
-        return match self.element {
-            Some(_) => self.constant(0.0),
-            null => self.binary("Sub", x, x),
-        };
-    }
-
-    /// The root of `squares`, an integer sum, truncated, as its integer square
-    /// root is: one Newton step from f32's root lands on it or one past it.
-    fn integer_root(&mut self, squares: String, like: &String) -> String {
-        let sum = self.cast_to(squares, INT64);
-        let guess = self.cast_to(self.unary("Sqrt", &self.cast_to(sum, FLOAT)), INT64);
-        let one = self.int(1);
-        let quotient = self.binary("Div", &sum, &self.binary("Max", &guess, &one));
-        let step = self.binary("Div", &self.binary("Add", &guess, &quotient), &self.int(2));
-        let past = self.binary("Less", &sum, &self.binary("Mul", &step, &step));
-        let root = self.node("Where", [past, self.binary("Sub", &step, &one), step], []);
-        return self.binary("CastLike", &root, like);
-    }
-
-    /// An int64 scalar of `value`.
-    fn int(&mut self, value: i64) -> String {
-        return self.node("Constant", [], [
-            Attr {
-                name: "value_int",
-                values: [`${value}`],
-                is_list: false,
-            },
-        ]);
+    /// The square root of `sum`, an i64, truncated: one Newton step from f32's
+    /// root lands on it or one past it.
+    fn integer_root(&mut self, sum: &String) -> String {
+        let guess = self.cast(self.unary("Sqrt", &self.cast_to(*sum, FLOAT)));
+        let one = self.constant(1.0);
+        let quotient = self.binary("Div", sum, &self.binary("Max", &guess, &one));
+        let step = self.binary("Div", &self.binary("Add", &guess, &quotient), &self.constant(2.0));
+        let past = self.binary("Less", sum, &self.binary("Mul", &step, &step));
+        return self.node("Where", [past, self.binary("Sub", &step, &one), step], []);
     }
 
     /// The axes from `axis` through `x`'s last, as a reduction reads them. An
@@ -1440,30 +1422,17 @@ impl FunctionBody {
         ]);
     }
 
-    /// Operand `index` as the body computes it: an integer in its own element,
-    /// so its arithmetic stays exact, and any other in f32, which the body then
-    /// computes in.
+    /// Operand `index` in the element the body then computes in: i64 for an
+    /// integer, so its arithmetic stays exact and meets a folded integer, which
+    /// is held in i64 whatever its type, and f32 for any other.
     fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
-        if !decomposed.is_integer_operand(index) {
-            self.computes_in(FLOAT);
-        }
-        return self.in_element(decomposed.node.inputs[index]);
+        self.computes_in(if decomposed.is_integer_operand(index) { INT64 } else { FLOAT });
+        return self.cast(decomposed.node.inputs[index]);
     }
 
-    /// `given` in the element the body computes in, where it has set one.
-    fn in_element(&mut self, given: String) -> String {
-        return match self.element {
-            Some(_) => self.cast(given),
-            null => given,
-        };
-    }
-
-    /// `y` in `given`'s element, from the element the body computes in.
-    fn narrowed(&mut self, y: String, given: &String) -> String {
-        return match self.element {
-            Some(_) => self.binary("CastLike", &y, given),
-            null => y,
-        };
+    /// Whether the body computes in an integer.
+    fn computes_integers(&self) -> bool {
+        return self.element == Option::Some(INT64);
     }
 
     /// Names `y` the function's output, the body's last act: the node that

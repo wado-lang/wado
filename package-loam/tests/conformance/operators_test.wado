@@ -894,6 +894,10 @@ test "PRelu takes its slope from a broadcast operand" {
     assert_agrees(#include_bytes("./operators/PRelu.onnx"), #include_str("./operators/PRelu.txt"));
 }
 
+test "PRelu over an int32 slopes by an int32 weight" {
+    assert_agrees(#include_bytes("./operators/PReluInt32Weight.onnx"), #include_str("./operators/PReluInt32Weight.txt"));
+}
+
 test "PRelu over int64 computes products past f32's mantissa exactly" {
     assert_agrees(#include_bytes("./operators/PReluInt64.onnx"), #include_str("./operators/PReluInt64.txt"));
 }
