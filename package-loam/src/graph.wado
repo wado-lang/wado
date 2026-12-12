@@ -1049,11 +1049,22 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
             &body.constant(decomposed.float_attr("alpha", 0.01)?),
         )),
         "PRelu" => body.below_zero(&x, &body.binary("Mul", &x, &body.cast(node.inputs[1]))),
-        "Elu" => body.elu(&x, decomposed.float_attr("alpha", 1.0)?),
+        // `alpha * (exp(x) - 1)` where `x < 0`, and `x` elsewhere.
+        "Elu" => {
+            let expm1 = body.binary("Sub", &body.unary("Exp", &x), &body.constant(1.0));
+            body.below_zero(&x, &body.binary("Mul", &expm1, &body.constant(decomposed.float_attr("alpha", 1.0)?)));
+        },
+        // Selu and Celu are written as `Operators.md` states them rather than
+        // through Elu's form, which equals each but rounds differently in f32.
+        // A trade between precision and speed, once measured, may favor sharing
+        // it.
+        // `gamma * (alpha * exp(x) - alpha)` where `x <= 0`, and `gamma * x`
+        // elsewhere; both sides are 0 at 0.
         "Selu" => {
-            let alpha = decomposed.float_attr("alpha", 1.67326319217681884765625)?;
+            let alpha = body.constant(decomposed.float_attr("alpha", 1.67326319217681884765625)?);
             let gamma = decomposed.float_attr("gamma", 1.05070102214813232421875)?;
-            body.binary("Mul", &body.elu(&x, alpha), &body.constant(gamma));
+            let below = body.binary("Sub", &body.binary("Mul", &alpha, &body.unary("Exp", &x)), &alpha);
+            body.binary("Mul", &body.constant(gamma), &body.below_zero(&x, &below));
         },
         // `max(0, x) + min(0, alpha * (exp(x / alpha) - 1))`.
         "Celu" => {
@@ -1168,12 +1179,6 @@ impl FunctionBody {
     /// `below` where `x < 0`, and `x` elsewhere.
     fn below_zero(&mut self, x: &String, below: &String) -> String {
         return self.node("Where", [self.binary("Less", x, &self.constant(0.0)), *below, *x], []);
-    }
-
-    /// `alpha * (exp(x) - 1)` where `x < 0`, and `x` elsewhere.
-    fn elu(&mut self, x: &String, alpha: f32) -> String {
-        let expm1 = self.binary("Sub", &self.unary("Exp", x), &self.constant(1.0));
-        return self.below_zero(x, &self.binary("Mul", &expm1, &self.constant(alpha)));
     }
 
     /// `operands` combined by `op` two at a time, from the first.
