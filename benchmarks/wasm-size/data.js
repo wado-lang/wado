@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797047155146,
+  "lastUpdate": 1797062322439,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90844,6 +90844,50 @@ window.BENCHMARK_DATA = {
           {
             "name": "zlib",
             "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c5a37673c6c5b13d6b448ee70e6c134059e4ab67",
+          "message": "Merge pull request #2989 from wado-lang/claude/lean-roundtrip-todo-179703898420280\n\nfeat(lean): decode_gzip_eq proves the gzip header's fields",
+          "timestamp": "2026-12-12T16:40:35+09:00",
+          "tree_id": "14207216358333919a0e98c513a4de0cb255bf9a",
+          "url": "https://github.com/wado-lang/wado/commit/c5a37673c6c5b13d6b448ee70e6c134059e4ab67"
+        },
+        "date": 1797062321596,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
             "unit": "bytes"
           },
           {
