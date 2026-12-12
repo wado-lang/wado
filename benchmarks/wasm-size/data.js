@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797035598044,
+  "lastUpdate": 1797047155146,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90785,6 +90785,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/72623e2389c7120f675b9f1af113099491de1ef3"
         },
         "date": 1797035596926,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e8f4b003184b36f91cd0bd1868d7e1b03ec420cd",
+          "message": "Merge pull request #2987 from wado-lang/feat/loam-decompositions\n\nfeat(loam): read fifteen more operators as decompositions, with Less in the core set",
+          "timestamp": "2026-12-12T12:31:03+09:00",
+          "tree_id": "e492c4a0607a0a0f201cec3e5ea5424cb9a258bb",
+          "url": "https://github.com/wado-lang/wado/commit/e8f4b003184b36f91cd0bd1868d7e1b03ec420cd"
+        },
+        "date": 1797047154472,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
