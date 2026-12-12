@@ -111,4 +111,101 @@ theorem Valid.at {r : Array UInt8} {e a j : Nat} (h : Valid ⟨r⟩ e (a + j)) (
     · exact Or.inr (Or.inr (Or.inl ⟨rfl, h⟩))
     · exact Or.inr (Or.inr (Or.inr ⟨rfl, h⟩))
 
+/-! ## `charLen` against section 3's table -/
+
+/-- A character number UTF-8 encodes: section 3's "U+0000..U+10FFFF", less what
+"The definition of UTF-8 prohibits encoding": "character numbers between U+D800
+and U+DFFF". -/
+def Scalar (c : Nat) : Prop := c ≤ 0x10FFFF ∧ ¬(0xD800 ≤ c ∧ c ≤ 0xDFFF)
+
+/-- The octets of character number `c`, from section 3's table:
+
+```
+Char. number range  |        UTF-8 octet sequence
+   (hexadecimal)    |              (binary)
+--------------------+---------------------------------------------
+0000 0000-0000 007F | 0xxxxxxx
+0000 0080-0000 07FF | 110xxxxx 10xxxxxx
+0000 0800-0000 FFFF | 1110xxxx 10xxxxxx 10xxxxxx
+0001 0000-0010 FFFF | 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx
+```
+-/
+def encode (c : Nat) : List Nat :=
+  if c ≤ 0x7F then [c]
+  else if c ≤ 0x7FF then [0xC0 + c / 64, 0x80 + c % 64]
+  else if c ≤ 0xFFFF then [0xE0 + c / 4096, 0x80 + c / 64 % 64, 0x80 + c % 64]
+  else [0xF0 + c / 262144, 0x80 + c / 4096 % 64, 0x80 + c / 64 % 64, 0x80 + c % 64]
+
+theorem ite_yes {c : Prop} [Decidable c] {α : Type} {a b : α} (h : c) : ite c a b = a := by simp [h]
+
+theorem ite_no {c : Prop} [Decidable c] {α : Type} {a b : α} (h : ¬c) : ite c a b = b := by simp [h]
+
+/-- Section 4's grammar accepts the octets section 3 encodes each character
+number with. -/
+theorem charLen_encode (c : Nat) (hc : Scalar c) (b : Nat → Nat)
+    (hb : (List.range (encode c).length).map b = encode c) : charLen b = some (encode c).length := by
+  obtain ⟨hc1, hc2⟩ := hc
+  by_cases e1 : c ≤ 0x7F
+  · rw [encode, ite_yes e1] at hb ⊢
+    have h0 : [b 0] = [c] := hb
+    simp only [List.cons.injEq, and_true] at h0
+    simp only [charLen, h0, e1, ↓reduceIte, List.length_cons, List.length_nil]
+  by_cases e2 : c ≤ 0x7FF
+  · rw [encode, ite_no e1, ite_yes e2] at hb ⊢
+    have h : [b 0, b 1] = [0xC0 + c / 64, 0x80 + c % 64] := hb
+    simp only [List.cons.injEq, and_true] at h
+    simp only [charLen, tail, h.1, h.2, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.length_cons,
+      List.length_nil]
+    rw [ite_no (by omega), ite_yes (by omega)]
+  by_cases e3 : c ≤ 0xFFFF
+  · rw [encode, ite_no e1, ite_no e2, ite_yes e3] at hb ⊢
+    have h : [b 0, b 1, b 2] = [0xE0 + c / 4096, 0x80 + c / 64 % 64, 0x80 + c % 64] := hb
+    simp only [List.cons.injEq, and_true] at h
+    simp only [charLen, tail, h.1, h.2.1, h.2.2, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
+      List.length_cons, List.length_nil]
+    -- Which of the four rows of UTF8-3 holds depends on `c`.
+    simp (disch := omega) only [ite_yes, ite_no]
+    repeat' split
+    all_goals rfl
+  · rw [encode, ite_no e1, ite_no e2, ite_no e3] at hb ⊢
+    have h : [b 0, b 1, b 2, b 3] =
+        [0xF0 + c / 262144, 0x80 + c / 4096 % 64, 0x80 + c / 64 % 64, 0x80 + c % 64] := hb
+    simp only [List.cons.injEq, and_true] at h
+    simp only [charLen, tail, h.1, h.2.1, h.2.2.1, h.2.2.2, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq,
+      List.length_cons, List.length_nil]
+    simp (disch := omega) only [ite_yes, ite_no]
+    repeat' split
+    all_goals rfl
+
+/-- Section 4's grammar accepts only octets section 3 encodes a character
+number with. -/
+theorem charLen_sound (b : Nat → Nat) (k : Nat) (h : charLen b = some k) :
+    ∃ c, Scalar c ∧ (List.range k).map b = encode c := by
+  rcases shape_of b k h with ⟨rfl, h0⟩ | ⟨rfl, h0⟩ | ⟨rfl, h0⟩ | ⟨rfl, h0⟩
+  · refine ⟨b 0, ⟨by omega, by omega⟩, ?_⟩
+    rw [encode, ite_yes (by omega)]
+    rfl
+  · refine ⟨(b 0 - 0xC0) * 64 + (b 1 - 0x80), ⟨by omega, by omega⟩, ?_⟩
+    rw [encode, ite_no (by omega), ite_yes (by omega)]
+    show [b 0, b 1] = _
+    simp only [List.cons.injEq, and_true]
+    omega
+  · refine ⟨(b 0 - 0xE0) * 4096 + (b 1 - 0x80) * 64 + (b 2 - 0x80), ⟨by omega, by omega⟩, ?_⟩
+    rw [encode, ite_no (by omega), ite_no (by omega), ite_yes (by omega)]
+    show [b 0, b 1, b 2] = _
+    simp only [List.cons.injEq, and_true]
+    omega
+  · refine ⟨(b 0 - 0xF0) * 262144 + (b 1 - 0x80) * 4096 + (b 2 - 0x80) * 64 + (b 3 - 0x80),
+      ⟨by omega, by omega⟩, ?_⟩
+    rw [encode, ite_no (by omega), ite_no (by omega), ite_no (by omega)]
+    show [b 0, b 1, b 2, b 3] = _
+    simp only [List.cons.injEq, and_true]
+    omega
+
+/-- info: 'Utf8.charLen_encode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms charLen_encode
+
+/-- info: 'Utf8.charLen_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms charLen_sound
+
 end Utf8

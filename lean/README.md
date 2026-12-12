@@ -480,7 +480,8 @@ to build if the translation stops matching them.
   the output while a member decodes. `member_step` states one pass of the loop over them
   (`MInv`). `gzip_member_reaches` states that `gzip_member_at` decodes the
   member at any `start` within the input as `gzipAt` does, onto an output that
-  holds `pre` (`GPost`), and returns the header `gzip_parse_header` does.
+  holds `pre` (`GPost`), with a header whose fields agree with `gzipHeader`'s
+  (`HeaderAgrees`).
   `parse_header_ok` states that `gzip_parse_header` leaves memory as it was
   and ends where `gzipHeaderEnd` does, or with both past the input, and that
   where `gzipHeader` reads a header, the fields it returns agree with it
@@ -488,8 +489,13 @@ to build if the translation stops matching them.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
-  was. `from_utf8_lossy_valid`: on bytes that are UTF-8 (`Utf8.Valid`), it
-  returns a string of those bytes. The proofs use only Lean's standard axioms.
+  was. `from_utf8_lossy_valid`: on bytes from `a` to `b` that are UTF-8
+  (`Utf8.Valid`), with `b + 4 < 2^31` and fuel past `b - a`, it returns a
+  string of those bytes. The proofs use only Lean's standard axioms.
+- `Utf8.charLen_encode` and `charLen_sound`: the UTF-8 grammar of RFC 3629
+  section 4 (`charLen`) accepts exactly the octets section 3's table encodes a
+  character number with (`encode`), for each character number up to U+10FFFF
+  but the surrogates (`Scalar`). The proofs use only Lean's standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
   `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
   given fuel past `bs.length + 33` and room for the rounded block under 4 GiB
@@ -557,7 +563,9 @@ the Lean decoder by a factor of three.
 The goal is that the translated `decode` inverts the translated `compress`.
 For every input, format, level and strategy, and every gzip header the
 setters of `GzipHeader` accept, `decode` of what `compress` writes returns the
-input with nothing after it, and for gzip the header `compress` was given.
+input with nothing after it, and for gzip the header `compress` was given. XFL
+is the exception: `compress` writes the one its level selects, not the
+header's `xflags`.
 
 #### Toward the goal
 
@@ -576,7 +584,7 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `gzip_parse_header` returns those fields, in the `GzipHeader` it builds,
     and `decode_gzip_eq` states that `Decoded.header` holds them
   - [ ] `gzip_compress` writes a header from which the spec reads back the
-    `GzipHeader` it was given
+    `GzipHeader` it was given, XFL aside
 - [ ] The encoder, in the spec: what a block writer must write for `blocks`
   to read its tokens back
   - [x] `Lz77.expand_of_explains`: genuine back-references expand to the input

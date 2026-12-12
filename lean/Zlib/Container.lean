@@ -132,9 +132,10 @@ ID1, ID2, and CM", "must examine FEXTRA/XLEN, FNAME, FCOMMENT and FHCRC at least
 so it can skip over the optional fields", and "must give an error indication if
 any reserved bit is non-zero". It "need not examine any other part of the header
 or trailer"; what this decoder does with the rest is listed in
-`lean/README.md`. MTIME, XFL, OS and the extra field are read where they lie,
-and do not fail where they run past the input: a header that ends past it fails
-the member (`gzipAt`). -/
+`lean/README.md`. MTIME, XFL, OS and the extra field's bytes are read where
+they lie, and do not fail where they run past the input: a header that ends past
+it fails the member (`gzipAt`). XLEN and the zero byte of FNAME and FCOMMENT
+must lie within it. -/
 def gzipHeader (input : ByteArray) (start : Nat) : Except Error (GzipHeader × Nat) := do
   let flg ← gzipFlags input start
   -- MTIME, XFL and OS take the six bytes after FLG.
