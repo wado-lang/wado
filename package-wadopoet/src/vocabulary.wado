@@ -2,9 +2,9 @@
 // From `wado syntax --format json`. Regenerate with
 // `mise run update-wadopoet-vocabulary`; do not edit.
 
-/// Whether `name` cannot name a variable, parameter, item or import: a
-/// keyword the parser does not take as a name. A member may still take one,
-/// `_` aside.
+/// Whether `name` is a keyword, reserved or contextual, and so is to be
+/// avoided as a variable, parameter, item or import: a contextual keyword
+/// names some of those and not others. A member may take any keyword but `_`.
 pub fn is_keyword<S: AsStrSlice>(name: S) -> bool {
     let name = name.as_str_slice();
     return match name.len() {
