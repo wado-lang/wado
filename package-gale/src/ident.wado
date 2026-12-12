@@ -170,17 +170,11 @@ internal fn rule_type_name<S: AsStrSlice>(name: S) -> String {
     return result;
 }
 
-/// A rule's node-kind constant, a member of `NodeKind`: the rule's name as
-/// written, as ANTLR4's `RULE_valueInfo` keeps it, a keyword's included: a
-/// keyword may name a member. The declaration and every reference come through
-/// here, which is what keeps them one name.
-internal fn rule_kind_member<S: AsStrSlice>(name: S) -> String {
-    return name.to_string();
-}
-
-/// A rule's node kind as generated code names it: `NodeKind::valueInfo`.
+/// A rule's node kind as generated code names it: `NodeKind::valueInfo`. The
+/// constant is the rule's name as written, as ANTLR4's `RULE_valueInfo` keeps
+/// it, a keyword's included, since a keyword may name a member.
 internal fn rule_kind_path<S: AsStrSlice>(name: S) -> String {
-    return `NodeKind::${rule_kind_member(name)}`;
+    return `NodeKind::${name}`;
 }
 
 internal fn literal_field_name<S: AsStrSlice>(text: S) -> String {
@@ -266,14 +260,9 @@ internal fn numeric_type_target(target: &String) -> Option<i32> {
     return Some(n);
 }
 
-/// A lexer mode's constant as `impl LexerMode` declares it.
-internal fn mode_kind_member<S: AsStrSlice>(name: S) -> String {
-    return name.to_string();
-}
-
 /// A lexer mode as generated code names it: `LexerMode::INNER`.
 internal fn mode_kind_path<S: AsStrSlice>(name: S) -> String {
-    return `LexerMode::${mode_kind_member(name)}`;
+    return `LexerMode::${name}`;
 }
 
 /// A literal's base `TokenKind::LIT_*` path. A symbol's word can spell a letter

@@ -12,7 +12,7 @@ use { LexerTokenTable } from "../gir/lexer_gir.wado";
 use { Rule, RuleHeader, rule_header } from "../gir/gir.wado";
 use { CodeWriter, EnumSpec, FnSpec, GlobalSpec, ImplSpec, Vis } from "wado-lang:wadopoet";
 use { formatter, reader } from "./gen_util.wado";
-use { capitalized, rule_kind_member } from "../ident.wado";
+use { capitalized } from "../ident.wado";
 
 /// Emit the per-rule node kinds, `pub` constants of `NodeKind`, and the
 /// `RULE_NAMES` table (rule-index order); the name table drives
@@ -21,7 +21,7 @@ use { capitalized, rule_kind_member } from "../ident.wado";
 internal fn gen_node_kinds(w: &mut CodeWriter, rules: &List<Rule>) {
     ImplSpec::new("NodeKind").emit(w, |w| {
         for let mut i = 0; i < rules.len(); i += 1 {
-            w.line(`pub const ${rule_kind_member(&rule_header(&rules[i]).name)}: NodeKind = ${i};`);
+            w.line(`pub const ${rule_header(&rules[i]).name}: NodeKind = ${i};`);
         }
     });
     w.blank();
