@@ -3007,9 +3007,17 @@ fn gzip_compress(input: &ByteList, level: i32, strategy: i32, header: &GzipHeade
     let lowered = lower_padded(input);
     let checksum = crc32(crc32_init(), &lowered, 0, input.len());
     let deflated = deflate_lowered(input, lowered, level, strategy);
-    let mut output = ByteList::with_capacity(deflated.len() + 64);
+    let mut output = gzip_header_bytes(header, deflated.len() + 64);
+    output.extend(&deflated);
+    output.push_le(checksum);
+    output.push_le(input.len() as u32);  // ISIZE
+    return output;
+}
 
-    // Gzip header
+/// The member header for `header` (RFC 1952 section 2.3), in a list with room
+/// for `capacity` bytes.
+fn gzip_header_bytes(header: &GzipHeader, capacity: i32) -> ByteList {
+    let mut output = ByteList::with_capacity(capacity);
     output.push(GZIP_MAGIC1);
     output.push(GZIP_MAGIC2);
     output.push(8);  // CM = deflate
@@ -3064,10 +3072,6 @@ fn gzip_compress(input: &ByteList, level: i32, strategy: i32, header: &GzipHeade
         let hcrc = crc32(crc32_init(), &output, 0, output.len());
         output.push_le(hcrc as u16);
     }
-
-    output.extend(&deflated);
-    output.push_le(checksum);
-    output.push_le(input.len() as u32);  // ISIZE
     return output;
 }
 
