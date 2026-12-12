@@ -211,7 +211,8 @@ file.
 "acme:shared" = { path = "../shared.wado" }  # error: a single file has no coordinate
 ```
 
-A directory must hold a `wado.toml` whose `[package].lib` names the entry module
+A directory must hold a `wado.toml`. When a `use` imports it, the manifest's
+`[package].lib` names the entry module
 ([The Library World](#the-library-world)). A single `.wado` file is its own
 entry module. It has no manifest, so it has no coordinate, and only a `lib:` key
 names it. A path dependency is read from disk on every build and is never
@@ -1005,10 +1006,27 @@ The `wado` command edits and reads the manifest and the lock file. `wado update`
 resolves the dependencies afresh and writes `wado.lock`. It then builds each
 entry of each member, every world and every file `wado test` runs, and records
 what those builds reach as any build does. A build of a member after it changes
-nothing in the lock. An update that fails leaves the lock as it was. `wado fetch` downloads what the lock file records, the pins marked `undeclared`
+nothing in the lock. An update that fails leaves the lock as it was.
+
+`wado fetch` downloads what the lock file records, the pins marked `undeclared`
 included, resolving what it does not pin as a build does, and records that in
-the lock as a build does. A dependency or generator it cannot download fails it. `wado publish` checks the rules in [Publishing](#publishing) and
-uploads each publishable world.
+the lock as a build does. A dependency or generator it cannot download fails it.
+
+`wado publish` checks the rules in [Publishing](#publishing) and uploads each
+publishable world.
+
+`wado tool <key>` runs a dependency's `[world]."wasi:cli/command"` entry,
+whichever of `[dependencies]` and `[dev-dependencies]` declares it. The
+dependency needs no `lib`. The entry is built under the dependency's own
+manifest, with the dependency and what it reaches resolved as the consumer's
+build resolves them: a path source read from disk, and the rest at what the
+consumer's lock pins. A single-file dependency runs that file.
+
+`wado tool <file>` runs a file of the package as `wado run` does, with the
+imports [Dependencies](#dependencies) gives `wado tool`. An argument naming an
+existing file is a file, and anything else is a key.
+
+> Not yet implemented: `wado tool` runs a registry dependency.
 
 These commands create what this chapter describes:
 
