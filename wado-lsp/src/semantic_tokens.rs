@@ -339,12 +339,9 @@ struct AstSpans {
     /// the binding it reads, which would colour it `variable` wherever a
     /// snapshot exists.
     field_names: IndexSet<u32>,
-    /// byte start of every declared or called method name, where `self` and
-    /// `Self` are names rather than keywords.
-    method_names: IndexSet<u32>,
     /// byte start of every token the parse read against its lexical class: an
     /// identifier read as a keyword (`test "…" { }`), or a keyword read as a
-    /// name (`let type = 1`). Every other token is what it lexes as.
+    /// name (`let type = 1`, `E::self`). Every other token is what it lexes as.
     contextual: IndexSet<u32>,
 }
 
@@ -371,14 +368,6 @@ impl AstSpans {
 
     fn is_field_name(&self, start: u32) -> bool {
         self.field_names.contains(&start)
-    }
-
-    fn mark_method_name(&mut self, start: u32) {
-        self.method_names.insert(start);
-    }
-
-    fn is_member_name(&self, start: u32) -> bool {
-        self.field_names.contains(&start) || self.method_names.contains(&start)
     }
 
     fn is_contextual(&self, start: u32) -> bool {
@@ -460,7 +449,6 @@ impl AstVisitor<'_> for SpanCollector {
         for param in &func.params {
             self.spans.mark_param(param.id);
         }
-        self.spans.mark_method_name(func.name_span.start);
         ast::walk_function(self, func);
     }
 
@@ -476,7 +464,6 @@ impl AstVisitor<'_> for SpanCollector {
                     self.mark_field_name(field.name_span);
                 }
             }
-            Expr::MethodCall(call) => self.spans.mark_method_name(call.method_span.start),
             Expr::FieldAccess(access) => self.mark_field_name(access.field_span),
             _ => {}
         }
@@ -556,9 +543,9 @@ impl AstVisitor<'_> for SpanCollector {
 /// class, and it is checked before the keyword category.
 ///
 /// `self` and `Self` lex as identifiers and are keywords everywhere but a
-/// member's name (`self.self`, `fn Self()`), so they are recognised lexically
-/// unless the span is a field or method name. Otherwise `self` would resolve
-/// to its parameter binding and colour as a parameter.
+/// member's name (`self.self`, `E::Self`), which the parse marks contextual.
+/// Otherwise `self` would resolve to its parameter binding and colour as a
+/// parameter.
 fn classify_token(
     tokens: &[Token],
     index: usize,
@@ -585,15 +572,14 @@ fn classify_token(
         None => match &token.kind {
             // Keywords wherever they are not a member's name, which colours as
             // the member.
-            TokenKind::Ident(name)
-                if name == "self" && !ast_spans.is_member_name(token.span.start) =>
-            {
-                CONSTANT
-            }
-            TokenKind::Ident(name)
-                if name == "Self" && !ast_spans.is_member_name(token.span.start) =>
-            {
-                KEYWORD
+            TokenKind::Ident(name) if name == "self" || name == "Self" => {
+                if ast_spans.is_contextual(token.span.start) {
+                    classify_name(tokens, index, ast_spans, sem_classes)
+                } else if name == "self" {
+                    CONSTANT
+                } else {
+                    KEYWORD
+                }
             }
 
             // The mirror case: `test`, `do`, `resume`, `task`, `trap` and
@@ -1431,6 +1417,36 @@ mod tests {
             at(2, body.find(".Self").expect(".Self") + 1),
             token_type::PROPERTY
         );
+    }
+
+    /// A case or an associated constant named `self` or `Self` colours as the
+    /// member it is, where it is declared and where a path names it.
+    #[test]
+    fn self_as_a_case_or_constant_is_a_member() {
+        let src = concat!(
+            "enum E { A, self, Self }\n",
+            "struct S {}\n",
+            "impl S { const B: i32 = 1; const self: i32 = 2; }\n",
+            "fn run() { let a = [E::A, E::self, E::Self]; let b = [S::B, S::self]; }\n",
+        );
+        let sem = sem_of(src);
+        let tokens = compute(src, Some(&sem));
+        let at = |line: usize, needle: &str, skip: usize| {
+            let text = src.lines().nth(line).expect("line");
+            let col = text.find(needle).expect("needle") + skip;
+            tokens
+                .iter()
+                .find(|t| t.line == line as u32 && t.start_char == col as u32)
+                .unwrap_or_else(|| panic!("no token at {line}:{col}"))
+                .token_type
+        };
+        let case = at(0, "A", 0);
+        assert_eq!(at(0, "self", 0), case);
+        assert_eq!(at(0, "Self", 0), case);
+        assert_eq!(at(3, "E::self", 3), at(3, "E::A", 3));
+        assert_eq!(at(3, "E::Self", 3), at(3, "E::A", 3));
+        assert_eq!(at(2, "self", 0), at(2, "B", 0));
+        assert_eq!(at(3, "S::self", 3), at(3, "S::B", 3));
     }
 
     /// A `__DATA__` tail is not Wado, and no token carries it. `classify_all`

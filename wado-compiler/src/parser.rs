@@ -1561,6 +1561,11 @@ impl Parser {
             return Err(self.expected_name_error(what));
         };
         self.mark_keyword_name();
+        // `self` and `Self` lex as identifiers yet read as keywords wherever no
+        // parse marks them, so a member they name is marked here.
+        if matches!(name.as_str(), "self" | "Self") {
+            self.mark_contextual_keyword(span);
+        }
         self.advance();
         Ok((name, span))
     }
