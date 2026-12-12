@@ -141,7 +141,7 @@ the RFCs are the standard instead:
   slices.
 - `TranslatedUtf8.lean` proves `String::push` and `String::from_utf8_lossy`
   return without trapping, on strings and slices within a bound on their
-  length.
+  length, and that `from_utf8_lossy` returns UTF-8 bytes as they are.
 - `TranslatedGzip.lean` runs `gzip_parse_header`, then `gzip_member_at`, the
   gzip header and trailer around `inflate_raw_ex`, `decompress` of every gzip
   member, and `decode` of the first.
@@ -460,8 +460,11 @@ to build if the translation stops matching them.
   `Zlib.decode` returns, as `Decodes` states: the output as a `ByteList` of the
   same bytes, and the input after the stream as a view of the input's last
   bytes. Past `max_output` it returns `OutputExceedsMax`, and where the spec
-  errs, an error. It states nothing of a gzip member's header, which the spec
-  does not read. Each needs what its `decompress` counterpart needs, the output
+  errs, an error. The header is none for zlib and raw. For gzip its fields are
+  those of the spec's `gzipHeader` (`GzipHeaderOf`, `HeaderAgrees`): FTEXT,
+  FHCRC, MTIME, XFL, OS and the extra field's bytes, and the bytes of FNAME and
+  FCOMMENT where they are UTF-8 (`TextAgrees`). Each needs what its
+  `decompress` counterpart needs, the output
   bounded by the first stream's alone. `decode_of` and `decompress_of` take the
   same premises, as definitions: `FirstReaches` states what `decode_at` reaches
   for the first stream (`DPost`), and `EmptyFails` what it does on an empty
@@ -478,14 +481,16 @@ to build if the translation stops matching them.
   the output while a member decodes. `member_step` states one pass of the loop over them
   (`MInv`). `gzip_member_reaches` states that `gzip_member_at` decodes the
   member at any `start` within the input as `gzipAt` does, onto an output that
-  holds `pre` (`GPost`). `parse_header_ok` states
-  that `gzip_parse_header` leaves memory as it was and ends where
-  `gzipHeaderEnd` does, or with both past the input (`HeaderRes`). The proofs
-  use only Lean's standard axioms.
+  holds `pre` (`GPost`), and returns the header `gzip_parse_header` does.
+  `parse_header_ok` states that `gzip_parse_header` leaves memory as it was
+  and ends where `gzipHeaderEnd` does, or with both past the input, and that
+  where `gzipHeader` reads a header, the fields it returns agree with it
+  (`HeaderRes`). The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
-  was. The proof uses only Lean's standard axioms.
+  was. `from_utf8_lossy_valid`: on bytes that are UTF-8 (`Utf8.Valid`), it
+  returns a string of those bytes. The proofs use only Lean's standard axioms.
 - `TranslatedAllocatorRealloc`: `realloc` over the translated allocator keeps
   `Heap`. `realloc_alloc_ok`: from nothing, `n` bytes with `0 < n < 2^31`,
   given fuel past `bs.length + 33` and room for the rounded block under 4 GiB
@@ -514,13 +519,16 @@ to build if the translation stops matching them.
 ### Choices the RFCs leave to a decoder
 
 The RFCs fix the output of every conforming stream. RFC 1952 section 2.3.1.2
-lets a decoder decide whether to check some fields of a gzip member:
+lets a decoder decide whether to check some fields of a gzip member. The last
+row is no such choice: RFC 1952 names FNAME and FCOMMENT ISO 8859-1, and
+`core:zlib` reads them as UTF-8 only.
 
-| Field                           | Decoder here | `core:zlib` |
-| ------------------------------- | ------------ | ----------- |
-| The header CRC                  | not checked  | not checked |
-| The subfields of an extra field | not checked  | not checked |
-| The trailer's CRC32 and ISIZE   | checked      | checked     |
+| Field                           | Decoder here | `core:zlib`               |
+| ------------------------------- | ------------ | ------------------------- |
+| The header CRC                  | not checked  | not checked               |
+| The subfields of an extra field | not checked  | not checked               |
+| The trailer's CRC32 and ISIZE   | checked      | checked                   |
+| FNAME and FCOMMENT              | bytes kept   | UTF-8, not ISO 8859-1     |
 
 Two streams zlib 1.3.1 decodes conform to no reading of the RFCs, and both
 decoders refuse them. One is an incomplete literal/length code: RFC 1951
@@ -564,9 +572,10 @@ input with nothing after it, and for gzip the header `compress` was given.
   section 2.3 lays them out (`FTEXT`, `MTIME`, `OS`, `FEXTRA`, `FNAME`,
   `FCOMMENT` and `FHCRC`), and `decode_gzip_eq` states that `Decoded.header`
   holds them
-  - [ ] Spec: the fields of a header, read from the bytes
+  - [x] Spec: the fields of a header, read from the bytes
     `gzipHeaderEnd` skips
-  - [ ] `gzip_parse_header` returns those fields, in the `GzipHeader` it builds
+  - [x] `gzip_parse_header` returns those fields, in the `GzipHeader` it builds,
+    and `decode_gzip_eq` states that `Decoded.header` holds them
   - [ ] `gzip_compress` writes a header from which the spec reads back the
     `GzipHeader` it was given
 - [ ] The encoder, in the spec: what a block writer must write for `blocks`
