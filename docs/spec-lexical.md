@@ -206,9 +206,7 @@ operations included. A member is always written after `::` or `.`, or in its
 declaration, so a keyword there is never read as one. Everywhere else a keyword
 stays one, so a case named by a keyword is written `_::else` where a bare case
 would do, and a field named by one is written `if: value` in a literal and
-`if: pattern` in a destructuring, never as shorthand. For the same reason a case,
-like any member, may take `resume` or `builtin`, the names no item or import
-may take.
+`if: pattern` in a destructuring, never as shorthand.
 
 <!-- {"fixture":"keyword_member_names.wado"} -->
 
@@ -280,8 +278,9 @@ assert sum == 6;
 `resume` is the exception. It begins a statement (`resume value;`) wherever a
 statement can start, and is an error wherever an expression can, so a name
 spelled `resume` could never be read. A
-variable, parameter, item, case or import may not take it. Only a field or a
-method, reached through `.`, may.
+variable, parameter, item or import may not take it. A member may, written after
+`::` or `.`, where no statement starts: a field, a case, an associated constant
+or a method.
 
 ## Nesting Depth
 
