@@ -144,9 +144,7 @@ theorem value_reads (r : Row) (v : Nat) (hlo : r.low ≤ v) (hhi : v ≤ r.high)
   intro w out pre post
   unfold Row.value
   rw [bind_run, bits_reads r.extra (v - r.low) w out pre post, Nat.mod_eq_of_lt hfit]
-  simp only [lsbBits_length, show ¬ r.low + (v - r.low) > r.high by omega, ↓reduceIte,
-    show r.low + (v - r.low) = v by omega]
-  simp only [show ¬ v > r.high by omega, ↓reduceIte]
+  simp only [lsbBits_length, show r.low + (v - r.low) = v by omega, show ¬ v > r.high by omega, ↓reduceIte]
   rfl
 
 /-! ## The output -/
@@ -294,5 +292,188 @@ theorem codes_runs (litL distL : Array Nat) (hlit : 0 ≤ (Huffman.ofLengths lit
         rw [← List.nil_append (blockData litL distL ts)]
         exact (copyBack_runs d len w o hreach.2 hdw).bind (ih _ res fuel hts hex hf')
       · cases hex
+
+theorem tokens_length (litL distL : Array Nat) (w : Nat) :
+    ∀ ts : List Lz77.Token, (∀ t ∈ ts, TokenOk litL distL w t) → ts.length ≤ (ts.flatMap (tokenBits litL distL)).length
+  | [], _ => by simp
+  | t :: ts, hok => by
+    have := tokens_length litL distL w ts (fun t h => hok t (List.mem_cons_of_mem _ h))
+    have ht : 1 ≤ (tokenBits litL distL t).length := by
+      have h := hok t List.mem_cons_self
+      cases t with
+      | lit b => simpa [tokenBits, codeBits, msbBits_length] using h.2.1
+      | copy len d => simp [tokenBits, codeBits, msbBits_length]; have := h.2.2.2.2.2.1.2.1; omega
+    simp only [List.flatMap_cons, List.length_append, List.length_cons]
+    omega
+
+theorem bitsLeft_run (e : Env) (s : State) : bitsLeft e s = .ok (e.input.size * 8 - s.pos, s) := by
+  simp [bitsLeft, read, readThe, MonadReaderOf.read, ReaderT.read, get, getThe, MonadStateOf.get, StateT.get,
+    bind, ReaderT.bind, StateT.bind, Except.bind, pure, ReaderT.pure, StateT.pure, Except.pure, monadLift,
+    MonadLift.monadLift, liftM]
+
+/-- A block's data with the fuel `blocks` gives `codes`: one more than the bits
+left. -/
+theorem data_runs (litL distL : Array Nat) (hlit : 0 ≤ (Huffman.ofLengths litL).left)
+    (hdist : 0 ≤ (Huffman.ofLengths distL).left) (h256 : HasCode litL 256) (w : Nat)
+    (ts : List Lz77.Token) (o res : List UInt8) (hok : ∀ t ∈ ts, TokenOk litL distL w t)
+    (hex : Lz77.expandFrom o ts = some res) :
+    Runs (do codes (Huffman.ofLengths litL) (Huffman.ofLengths distL) ((← bitsLeft) + 1)) (blockData litL distL ts)
+      w (bytesOf o) (bytesOf res) () := by
+  intro pre post
+  rw [bind_run, bitsLeft_run]
+  dsimp only
+  have hlen := tokens_length litL distL w ts hok
+  have hsize := packBits_size (pre ++ blockData litL distL ts ++ post)
+  simp only [blockData, List.length_append] at hsize
+  apply codes_runs litL distL hlit hdist h256 w ts o res _ hok hex
+  simp only [blockData] at hlen ⊢
+  omega
+
+/-! ## Fixed blocks (section 3.2.6) -/
+
+def fixedLitArr : Array Nat := fixedLitLengths.toArray
+def fixedDistArr : Array Nat := fixedDistLengths.toArray
+
+theorem fixed_left : 0 ≤ (Huffman.ofLengths fixedLitArr).left ∧ 0 ≤ (Huffman.ofLengths fixedDistArr).left := by
+  decide +kernel
+
+theorem fixed_lengths : (List.range 288).all (fun s => 1 ≤ fixedLitArr[s]! && fixedLitArr[s]! ≤ 15) ∧
+    fixedLitArr.size = 288 ∧ (List.range 32).all (fun s => 1 ≤ fixedDistArr[s]! && fixedDistArr[s]! ≤ 15) ∧
+    fixedDistArr.size = 32 := by
+  decide +kernel
+
+theorem fixed_lit_code (s : Nat) (h : s < 288) : HasCode fixedLitArr s := by
+  have := List.all_eq_true.mp fixed_lengths.1 s (List.mem_range.mpr h)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at this
+  exact ⟨by rw [fixed_lengths.2.1]; exact h, this.1, this.2⟩
+
+theorem fixed_dist_code (s : Nat) (h : s < 32) : HasCode fixedDistArr s := by
+  have := List.all_eq_true.mp fixed_lengths.2.2.1 s (List.mem_range.mpr h)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at this
+  exact ⟨by rw [fixed_lengths.2.2.2]; exact h, this.1, this.2⟩
+
+/-- A token the fixed codes can write: a length from 3 to 258, and a distance
+from 1 to 32768 within the window. -/
+def FixedOk (w : Nat) : Lz77.Token → Prop
+  | .lit _ => True
+  | .copy len dist => 3 ≤ len ∧ len ≤ 258 ∧ 1 ≤ dist ∧ dist ≤ 32768 ∧ dist ≤ w
+
+theorem FixedOk.token {w : Nat} {t : Lz77.Token} (h : FixedOk w t) : TokenOk fixedLitArr fixedDistArr w t := by
+  cases t with
+  | lit b => exact fixed_lit_code b.toNat (by have := b.toNat_lt; omega)
+  | copy len d =>
+    obtain ⟨h1, h2, h3, h4, h5⟩ := h
+    obtain ⟨hi, -⟩ := length_row len h1 h2
+    obtain ⟨hj, -⟩ := distance_row d h3 h4
+    exact ⟨h1, h2, h3, h4, h5, fixed_lit_code _ (by have := lengthRows_cover.1; omega),
+      fixed_dist_code _ (by have := distanceRows_cover.1; omega)⟩
+
+/-- A fixed block: BFINAL, BTYPE 01, then its data. -/
+def fixedBlock (final : Bool) (ts : List Lz77.Token) : List Bool :=
+  final :: (lsbBits 1 2 ++ blockData fixedLitArr fixedDistArr ts)
+
+/-- Fixed blocks, `BFINAL` set on the last. -/
+def fixedStream : List (List Lz77.Token) → List Bool
+  | [] => []
+  | [ts] => fixedBlock true ts
+  | ts :: rest => fixedBlock false ts ++ fixedStream rest
+
+theorem expandFrom_append (o : List UInt8) (ts ts' : List Lz77.Token) :
+    Lz77.expandFrom o (ts ++ ts') = (Lz77.expandFrom o ts).bind (Lz77.expandFrom · ts') := by
+  induction ts generalizing o with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | lit b => simp [Lz77.expandFrom, ih]
+    | copy len d =>
+      simp only [List.cons_append, Lz77.expandFrom]
+      split
+      · exact ih _
+      · rfl
+
+/-- `blocks` reads fixed blocks back, and its output becomes what all their
+tokens expand to. -/
+theorem fixedStream_runs (w : Nat) :
+    ∀ (tss : List (List Lz77.Token)) (o res : List UInt8) (fuel : Nat), tss ≠ [] →
+      (∀ ts ∈ tss, ∀ t ∈ ts, FixedOk w t) → Lz77.expandFrom o tss.flatten = some res → tss.length ≤ fuel →
+      Runs (blocks fuel) (fixedStream tss) w (bytesOf o) (bytesOf res) ()
+  | [], _, _, _, h, _, _, _ => absurd rfl h
+  | ts :: rest, o, res, fuel, _, hok, hex, hf => by
+    obtain ⟨fuel, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by simp at hf; omega⟩
+    have hts : ∀ t ∈ ts, TokenOk fixedLitArr fixedDistArr w t := fun t h => (hok ts List.mem_cons_self t h).token
+    rw [List.flatten_cons, expandFrom_append] at hex
+    obtain ⟨mid, hmid, hrest⟩ : ∃ mid, Lz77.expandFrom o ts = some mid ∧ Lz77.expandFrom mid rest.flatten = some res := by
+      cases h : Lz77.expandFrom o ts with
+      | none => simp [h] at hex
+      | some mid => exact ⟨mid, rfl, by simpa [h] using hex⟩
+    have hdata := data_runs fixedLitArr fixedDistArr fixed_left.1 fixed_left.2 (fixed_lit_code 256 (by decide)) w
+      ts o mid hts hmid
+    rw [blocks]
+    cases rest with
+    | nil =>
+      simp only [List.flatten_nil, Lz77.expandFrom, Option.some.injEq] at hrest
+      subst hrest
+      rw [fixedStream, fixedBlock, ← List.singleton_append, ← List.append_nil (blockData fixedLitArr fixedDistArr ts),
+        ← List.append_assoc (lsbBits 1 2)]
+      refine (bit_reads true w (bytesOf o)).bind ?_
+      refine (bits_reads 2 1 w (bytesOf o)).bind ?_
+      simp only [Nat.reducePow, Nat.reduceMod, lsbBits, Bool.toNat_true, List.append_eq,
+        List.nil_append, List.append_nil, fixedLit, fixedDist]
+      rw [← bind_assoc, ← List.append_nil (blockData fixedLitArr fixedDistArr ts)]
+      refine hdata.bind ?_
+      simp only [show (1 == 0) = false by decide, Bool.false_eq_true, ↓reduceIte]
+      exact Runs.pure () w _
+    | cons ts' rest' =>
+      have ih := fixedStream_runs w (ts' :: rest') mid res fuel (List.cons_ne_nil _ _)
+        (fun ts h => hok ts (List.mem_cons_of_mem _ h)) hrest (by simp at hf ⊢; omega)
+      rw [fixedStream, fixedBlock, List.cons_append, ← List.singleton_append, List.append_assoc (lsbBits 1 2)]
+      refine (bit_reads false w (bytesOf o)).bind ?_
+      refine (bits_reads 2 1 w (bytesOf o)).bind ?_
+      simp only [Nat.reducePow, Nat.reduceMod, Bool.toNat_false, fixedLit, fixedDist]
+      rw [← bind_assoc]
+      refine hdata.bind ?_
+      simp only [show (0 == 0) = true by decide, ↓reduceIte]
+      exact ih
+      exact List.cons_ne_nil _ _
+
+theorem fixedStream_length : ∀ tss : List (List Lz77.Token), tss.length ≤ (fixedStream tss).length
+  | [] => by simp [fixedStream]
+  | [ts] => by simp [fixedStream, fixedBlock]
+  | ts :: ts' :: rest => by
+    have := fixedStream_length (ts' :: rest)
+    rw [fixedStream]
+    · simp only [fixedBlock, List.length_append, List.length_cons] at this ⊢
+      omega
+    · exact List.cons_ne_nil _ _
+
+/-- Fixed blocks that write tokens, packed into bytes, inflate to what the
+tokens expand to, and the stream ends where the blocks do. -/
+theorem inflate_fixedStream (tss : List (List Lz77.Token)) (hne : tss ≠ [])
+    (hok : ∀ ts ∈ tss, ∀ t ∈ ts, FixedOk 32768 t) (res : List UInt8) (hex : Lz77.expand tss.flatten = some res) :
+    inflateAt (packBits (fixedStream tss)) 0 = .ok (bytesOf res, (fixedStream tss).length) := by
+  have hlen := fixedStream_length tss
+  have hsize := packBits_size (fixedStream tss)
+  have h := fixedStream_runs 32768 tss [] res ((packBits (fixedStream tss)).size * 8 + 1) hne hok hex (by omega) [] []
+  simp only [List.nil_append, List.append_nil, List.length_nil, Nat.zero_add] at h
+  simp only [inflateAt, Nat.zero_mul]
+  rw [show (ByteArray.empty) = bytesOf [] from rfl]
+  simp [ReaderT.run, StateT.run, h, bind, Except.bind, pure, Except.pure]
+
+/-- An encoder that explains its input with tokens the fixed codes can write
+(genuine back-references, `Lz77.Explains`) and writes them in fixed blocks
+gives a stream that inflates to the input. -/
+theorem inflate_fixed_explains (x : List UInt8) (tss : List (List Lz77.Token)) (hne : tss ≠ [])
+    (hok : ∀ ts ∈ tss, ∀ t ∈ ts, FixedOk 32768 t) (hx : Lz77.Explains x 0 tss.flatten) :
+    inflateAt (packBits (fixedStream tss)) 0 = .ok (bytesOf x, (fixedStream tss).length) :=
+  inflate_fixedStream tss hne hok x (Lz77.expand_of_explains x _ hx)
+
+/-- info: 'Zlib.BlockWrite.codes_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms codes_runs
+
+/-- info: 'Zlib.BlockWrite.inflate_fixedStream' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms inflate_fixedStream
+
+/-- info: 'Zlib.BlockWrite.inflate_fixed_explains' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms inflate_fixed_explains
 
 end Zlib.BlockWrite
