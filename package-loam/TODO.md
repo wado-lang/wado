@@ -57,18 +57,20 @@ beside the roadmap and holds no item up.
      `GreaterOrEqual`, `Not`, `And`, `Or`, `Xor`, `IsNaN`, `IsInf`, and the
      bitwise operators. A comparison is an `Expr` step that yields a `bool`, and
      a mask built from one joins the kernel of the `Where` reading it.
-   - [ ] Elementwise arithmetic and activations: `Reciprocal`, `Softplus`,
-     `Floor`, `Ceil`, `Round`, `Sign`, `Mod`, the trigonometric and hyperbolic
-     functions, `LeakyRelu`, `PRelu`, `Elu`, `Selu`, `Celu`, `HardSigmoid`,
-     `HardSwish`, `Mish`, `Swish`, `Softsign`, `ThresholdedRelu`, `Shrink`,
-     `Sum`, `Mean`, `Dropout` and `Size`.
+   - [ ] Elementwise arithmetic and activations: `Floor`, `Ceil`, `Round`,
+     `Sign`, `Mod`, the trigonometric and hyperbolic functions, `Swish`,
+     `ThresholdedRelu`, `Shrink`, `Dropout` and `Size`. `Dropout` before
+     opset 7 trains where `is_test` is absent, which a decomposition cannot
+     tell, since it does not know the opset.
    - [ ] Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
      `ReduceL1`, `ReduceL2`, `ReduceLogSum`, `ReduceLogSumExp`,
      `ReduceSumSquare`, `ArgMin`, `CumSum`, `CumProd`, `LogCumSumExp`,
      `LogSoftmax` and `Hardmax`.
-   - [ ] Normalization: `LayerNormalization`, `RMSNormalization`,
-     `BatchNormalization`, `InstanceNormalization`, `GroupNormalization`,
-     `LpNormalization`, `MeanVarianceNormalization` and `LRN`.
+   - [ ] Normalization: `BatchNormalization`, `InstanceNormalization`,
+     `GroupNormalization`, `LpNormalization`, `MeanVarianceNormalization` and
+     `LRN`, and a `LayerNormalization` or `RMSNormalization` whose `axis`
+     counts from the front, which needs the operand's rank the read does not
+     know.
    - [ ] Indexing and layout: `GatherElements`, `GatherND`, `ScatterND`,
      `ScatterElements`, `OneHot`, `Trilu`, `Tile`, `Pad`, `TopK`, `NonZero`,
      `Compress`, `Unique`, `ReverseSequence`, `DepthToSpace`, `SpaceToDepth`,
