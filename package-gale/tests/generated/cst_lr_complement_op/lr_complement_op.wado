@@ -3863,7 +3863,7 @@ fn atn_callers_contest(
     return [false, 0];
 }
 impl TokenKind {
-    pub const _0: TokenKind = 0;
+    pub const type_0: TokenKind = 0;
     pub const LIT_STAR: TokenKind = 1;
     pub const LIT_SEMI: TokenKind = 2;
     pub const INT: TokenKind = 3;
@@ -3996,7 +3996,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
-        == TokenKind::_0 => "0",
+        == TokenKind::type_0 => "0",
         == TokenKind::LIT_STAR => "'*'",
         == TokenKind::LIT_SEMI => "';'",
         == TokenKind::INT => "INT",
@@ -4490,7 +4490,7 @@ global ATN_SIM: AtnSim = atn_with_lr_tables(atn_decode(&b"\x02\x00\x01\x00\x19\x
 fn atn_lr_decide_0(atn: &mut AtnPredictor, tokens: &Array<TokenKind>, pos: i32, min_prec: i32) -> i32 {
     if pos < tokens.len() && tokens[pos] < 8 {
         match tokens[pos] {
-            == TokenKind::_0 | == TokenKind::INT | == TokenKind::OP | == TokenKind::WS | == TokenKind::ERROR => {
+            == TokenKind::type_0 | == TokenKind::INT | == TokenKind::OP | == TokenKind::WS | == TokenKind::ERROR => {
                 if min_prec > 1 { return 2; }
                 return atn_lr_enter_or_ask(&ATN_SIM, atn, 0, 1, tokens, pos, TokenKind::EOF, min_prec);
             },
