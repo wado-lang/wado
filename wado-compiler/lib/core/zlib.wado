@@ -3021,7 +3021,29 @@ fn gzip_header_bytes(header: &GzipHeader, capacity: i32) -> ByteList {
     output.push(GZIP_MAGIC1);
     output.push(GZIP_MAGIC2);
     output.push(8);  // CM = deflate
+    output.push(gzip_flags(header));
+    output.push_le(header.time);
 
+    // XFL: "0 for all others" of the defaults section 2.3.1.2 lets a
+    // compressor write.
+    output.push(0);
+
+    output.push(header.os as u8);
+    push_extra_field(&mut output, &header.extra);
+    push_zero_terminated(&mut output, &header.name);
+    push_zero_terminated(&mut output, &header.comment);
+
+    // FHCRC: "the two least significant bytes of the CRC32 for all bytes of
+    // the gzip header up to and not including the CRC16".
+    if header.hcrc {
+        let hcrc = crc32(crc32_init(), &output, 0, output.len());
+        output.push_le(hcrc as u16);
+    }
+    return output;
+}
+
+/// FLG for the fields `header` holds.
+fn gzip_flags(header: &GzipHeader) -> u8 {
     let mut flags: u8 = 0;
     if header.text {
         flags |= GZIP_FTEXT;
@@ -3038,41 +3060,24 @@ fn gzip_header_bytes(header: &GzipHeader, capacity: i32) -> ByteList {
     if header.comment.len() > 0 {
         flags |= GZIP_FCOMMENT;
     }
-    output.push(flags);
-    output.push_le(header.time);
+    return flags;
+}
 
-    // XFL: "0 for all others" of the defaults section 2.3.1.2 lets a
-    // compressor write.
-    output.push(0);
-
-    // OS
-    output.push(header.os as u8);
-
-    // Extra field
-    if header.extra.len() > 0 {
-        let xlen = header.extra.len();
-        output.push_le(xlen as u16);
-        output.extend(&header.extra);
+/// FEXTRA, where `extra` holds bytes: XLEN, then those bytes.
+fn push_extra_field(output: &mut ByteList, extra: &ByteList) {
+    if extra.len() > 0 {
+        output.push_le(extra.len() as u16);
+        output.extend(extra);
     }
+}
 
-    // File name (null-terminated)
-    if header.name.len() > 0 {
-        output.extend_from_slice(header.name.as_bytes() as Slice<u8>);
+/// FNAME or FCOMMENT, where `text` is not empty: its bytes, "terminated by a
+/// zero byte".
+fn push_zero_terminated(output: &mut ByteList, text: &String) {
+    if text.len() > 0 {
+        output.extend_from_slice(text.as_bytes() as Slice<u8>);
         output.push(0);
     }
-
-    // Comment (null-terminated)
-    if header.comment.len() > 0 {
-        output.extend_from_slice(header.comment.as_bytes() as Slice<u8>);
-        output.push(0);
-    }
-
-    // Header CRC16
-    if header.hcrc {
-        let hcrc = crc32(crc32_init(), &output, 0, output.len());
-        output.push_le(hcrc as u16);
-    }
-    return output;
 }
 
 /// Streaming deflate compressor.
