@@ -1,5 +1,6 @@
 //! What stage 0 proves of a graph, and what it stops the build for.
 
+use { Element } from "../src/element.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
 use {
@@ -806,7 +807,7 @@ fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
     let checked = infer(&mut graph).unwrap();
     // `TensorProto.DataType`'s number for int64.
     let to_int64 = |n: &Node| n.attr("to").unwrap().values == ["7"];
-    return checked.primitives["Y"] == checked.primitives["X"]
+    return checked.elements["Y"] == checked.elements["X"]
         && graph.nodes.into_iter().all(|n| n.op != "Cast" || !n.inputs.contains_str("X") || to_int64(&n));
 }
 
@@ -919,9 +920,9 @@ global MASK: String = `g (int64[1, 4] M) => (float[1, 1, 1, 4] Y) <int64[2] T = 
 test "an int64 input keeps its element until Cast makes it a float" {
     let mut graph = read(&MASK).unwrap();
     let checked = infer(&mut graph).unwrap();
-    assert checked.primitives["R"] == "i64";
-    assert checked.primitives["V"] == "i64";
-    assert checked.primitives["Y"] == "f32";
+    assert checked.elements["R"] == Element::I64;
+    assert checked.elements["V"] == Element::I64;
+    assert checked.elements["Y"] == Element::F32;
     assert y_axes(MASK).unwrap() == "M0=1,Y1=1,Y2=1,M1=4";
 }
 
@@ -940,8 +941,8 @@ test "arithmetic ONNX defines on integers keeps an int64 operand's element" {
         Z = Mul(N, N)
     }`;
     let checked = infer(&mut read(&source).unwrap()).unwrap();
-    assert checked.primitives["Y"] == "i64";
-    assert checked.primitives["Z"] == "i32";
+    assert checked.elements["Y"] == Element::I64;
+    assert checked.elements["Z"] == Element::I32;
 }
 
 test "a float operator on an int64 tensor, or two integers mixed, stops the build" {
@@ -963,10 +964,10 @@ test "a kernel computes in its operands' float, and Cast names another" {
         H = Cast<to = 10>(Z)
     }`;
     let checked = infer(&mut read(&source).unwrap()).unwrap();
-    assert checked.primitives["Y"] == "f16";
-    assert checked.primitives["I"] == "i64";
-    assert checked.primitives["Z"] == "bf16";
-    assert checked.primitives["H"] == "f16";
+    assert checked.elements["Y"] == Element::F16;
+    assert checked.elements["I"] == Element::I64;
+    assert checked.elements["Z"] == Element::BF16;
+    assert checked.elements["H"] == Element::F16;
 }
 
 test "operands of two floats stop the build" {

@@ -9,6 +9,7 @@ use onnx from "../assets/grammar/Onnx.g4"
     };
 
 use { HashMap } from "core:collections";
+use { Element } from "./element.wado";
 use {
     Attr,
     Dim,
@@ -24,7 +25,6 @@ use {
     check_element_count,
     constant_without_values,
     default_opset,
-    element_of,
     is_build_time,
     is_float_word,
     parameters,
@@ -166,13 +166,13 @@ fn read_constant_data(
     if is_build_time(dtype) {
         return Result::Ok(null);
     }
-    let Some(element) = element_of(dtype) else {
+    let Some(element) = Element::of_dtype(dtype) else {
         return Result::Ok(null);
     };
     let Some(tokens) = inline_tokens(s, vi, name, rank)? else {
         return Result::Ok(null);
     };
-    let width = element.width;
+    let width = element.width();
     let mut bytes = ByteList::with_capacity(tokens.len() * width);
     for let token of tokens {
         let text = element_text(toks, token, name)?;

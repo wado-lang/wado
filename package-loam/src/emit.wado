@@ -44,18 +44,8 @@ use {
 use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
-use {
-    Elements,
-    GROUP_QUERY_ATTENTION,
-    Graph,
-    InPlace,
-    Known,
-    Node,
-    ValueInfo,
-    element_of,
-    is_float,
-    settled,
-} from "./graph.wado";
+use { Elements, GROUP_QUERY_ATTENTION, Graph, InPlace, Known, Node, ValueInfo, settled } from "./graph.wado";
+use { Element } from "./element.wado";
 use { IfBranch, SpelledAttention, branches, branches_of, is_alias, lowerings } from "./lowering.wado";
 use { Expected } from "./runtime/checkpoint.wado";
 use { RowRefusal, SLOTS, folded_rows, graph_operands, judged_rows, keeps_lifted, lifted_operands } from "./rows.wado";
@@ -378,7 +368,7 @@ fn cache_pairs(graph: &Graph) -> List<[String, String]> {
 fn refuse_unmapped_dtype(graph: &Graph) -> Result<(), EmitError> {
     for let declared of [&graph.inputs, &graph.initializers, &graph.outputs] {
         for let vi of *declared {
-            if element_of(&vi.dtype) matches { null } {
+            if Element::of_dtype(&vi.dtype) matches { null } {
                 builtin::cold_path();
                 return Result::Err(EmitError::Dtype(UnmappedDtype {
                     tensor: vi.name,
@@ -498,7 +488,7 @@ fn emit_weights(
     for let pool of experts.pools() {
         params.add_field({
             name: names.get(&pool),
-            type: `${BACKEND_PARAM}::Tensor<${checked.primitives[pool]}, [${experts.pool_axes(checked, &pool)}]>`,
+            type: `${BACKEND_PARAM}::Tensor<${checked.elements[pool]}, [${experts.pool_axes(checked, &pool)}]>`,
             vis: Vis::Pub,
         });
     }
@@ -575,7 +565,7 @@ fn emit_expert_layouts(w: &mut CodeWriter, graph: &Graph, checked: &Checked, kep
                 let slice: List<String> = extents[1..<extents.len()].into_iter().map(|e| `${e}`).collect();
                 stored.push(
                     `StoredExperts { bytes: placed(${at})?, kind: ElementKind::${any_case(
-                        &checked.primitives[*weight],
+                        &checked.elements[*weight],
                     )}, extents: [${slice.join(", ")}] }`,
                 );
             }
@@ -844,11 +834,11 @@ fn held_hosts(graph: &Graph, checked: &Checked, placement: &Placement, experts: 
         if experts.is_pooled(&vi.name) {
             continue;
         }
-        let primitive = checked.primitives[vi.name];
+        let element = checked.elements[vi.name];
         let e = expected(&vi, &checked.shapes[vi.name]);
         hosts[vi.name] = match vi.data {
-            Some(_) => `HostWeight::of_bytes::<${primitive}>(${e.extents}, &${EMBEDDED_DATA}(${at}))`,
-            null => checkpoint_payload(&e, &primitive, placement),
+            Some(_) => `HostWeight::of_bytes::<${element}>(${e.extents}, &${EMBEDDED_DATA}(${at}))`,
+            null => checkpoint_payload(&e, &element, placement),
         };
     }
     return hosts;
@@ -911,19 +901,20 @@ fn emit_embedded_data(w: &mut CodeWriter, graph: &Graph) {
         });
 }
 
-/// The call reading a tensor's stored `primitive` elements out of the source
+/// The call reading a tensor's stored elements of `element` out of the source
 /// `load` was given, checked against what the build compiled it as.
-fn checkpoint_payload(e: &Expected, primitive: &String, placement: &Placement) -> String {
+fn checkpoint_payload(e: &Expected, element: &Element, placement: &Placement) -> String {
+    let primitive = `${*element}`;
     let file = match *placement {
         _::Unplaced => unreachable(),
         File(file) => file,
         Shards(placed) => placed[e.tensor],
         InPlace(in_place) => {
             let range = in_place.ranges[e.tensor];
-            return wado`payload_at::<${*primitive}, ${SOURCE_PARAM}>(source, "${range.file}", "${e.tensor}", ${e.extents}, ${range.start}, ${range.end})?`;
+            return wado`payload_at::<${primitive}, ${SOURCE_PARAM}>(source, "${range.file}", "${e.tensor}", ${e.extents}, ${range.start}, ${range.end})?`;
         },
     };
-    return wado`header.payload::<${*primitive}, ${SOURCE_PARAM}>(source, "${file}", &${expected_literal(e)})?`;
+    return wado`header.payload::<${primitive}, ${SOURCE_PARAM}>(source, "${file}", &${expected_literal(e)})?`;
 }
 
 /// Where the source `load` was given holds a tensor of experts: its file and
@@ -1277,7 +1268,7 @@ fn prepared_entry(
                 crossed: Crossed::Length,
                 tensor: symbol,
                 ident,
-                element: "i64",
+                element: Element::I64,
                 axes,
             });
         }
@@ -1350,11 +1341,11 @@ fn decoding_axes(
         if !graph.inputs.into_iter().any(|vi| vi.name == name) || crossing.cached.contains(name) {
             return refused(`${name} is no input outside the cache`);
         }
-        if checked.primitives[name] != "i64" || checked.shapes[name].rank() != 2 {
+        if checked.elements[name] != Element::I64 || checked.shapes[name].rank() != 2 {
             return refused(`${name} must be an i64 tensor of rows and positions`);
         }
     }
-    if !crossing.returned.contains(&decode.logits) || !is_float(&checked.primitives[decode.logits]) {
+    if !crossing.returned.contains(&decode.logits) || !checked.elements[decode.logits].is_float() {
         return refused(`${decode.logits} is no float output a pass returns`);
     }
     let logits = checked.shapes[decode.logits].axes;
@@ -1819,7 +1810,7 @@ fn emit_decoded(
             w.line(`let tokens = typed::<${bk}, i64, [Slots, Picks]>(backend, &state[${count}]);`);
             w.line(`let finished = typed::<${bk}, bool, [Slots]>(backend, &state[${count + 1}]);`);
             w.line(
-                `let next = stepped::<${bk}, ${checked.primitives[axes.logits]}, [${logits_axes}]>(backend, &${logits}, decoding, &tokens, &finished, step);`,
+                `let next = stepped::<${bk}, ${checked.elements[axes.logits]}, [${logits_axes}]>(backend, &${logits}, decoding, &tokens, &finished, step);`,
             );
             w.line(
                 `let at = row_binary::<${bk}>(backend, Binary::Add, &decoding.position, &shared::<${bk}>(backend, step));`,
@@ -2003,7 +1994,7 @@ struct ProgramArgument {
     crossed: Crossed,
     tensor: String,
     ident: String,
-    element: String,
+    element: Element,
     axes: String,
 }
 
@@ -2013,7 +2004,7 @@ impl ProgramArgument {
             crossed,
             tensor: *tensor,
             ident: names.get(tensor),
-            element: checked.primitives[*tensor],
+            element: checked.elements[*tensor],
             axes: `[${axis_list(&checked.shapes[*tensor])}]`,
         };
     }
@@ -2054,7 +2045,7 @@ impl ProgramArgument {
 /// The program's `at`th result as `tensor`'s type.
 fn typed_result(checked: &Checked, tensor: &String, at: i32) -> String {
     let axes = axis_list(&checked.shapes[*tensor]);
-    return `typed::<${BACKEND_PARAM}, ${checked.primitives[*tensor]}, [${axes}]>(backend, &results[${at}])`;
+    return `typed::<${BACKEND_PARAM}, ${checked.elements[*tensor]}, [${axes}]>(backend, &results[${at}])`;
 }
 
 /// The `Cache` the program's results hold from `first` on.
@@ -2070,17 +2061,16 @@ fn erased_arguments(taken: &List<ProgramArgument>, first_weight: i32) -> List<St
 /// The weights as the program takes them.
 global ERASED_WEIGHTS: String = "erased_fields(backend, &model.weights)";
 
-/// The case of `Any` holding an element of `primitive`.
-fn any_case(primitive: &String) -> String {
-    return match *primitive {
-        "f32" => "F32",
-        "f16" => "F16",
-        "bf16" => "BF16",
-        "u8" => "U8",
-        "i64" => "I64",
-        "i32" => "I32",
-        "bool" => "Bool",
-        _ => unreachable(),
+/// The case of `Any` holding an element of `element`.
+fn any_case(element: &Element) -> String {
+    return match element {
+        _::F32 => "F32",
+        _::F16 => "F16",
+        _::BF16 => "BF16",
+        _::U8 => "U8",
+        _::I64 => "I64",
+        _::I32 => "I32",
+        _::Bool => "Bool",
     };
 }
 
@@ -2491,7 +2481,7 @@ fn emit_entry(
                     let mut parts: List<String> = [];
                     for let [past, present] of crossing.pairs {
                         let at = exprs.reference(&present);
-                        let element = checked.primitives.get(present).unwrap();
+                        let element = checked.elements.get(present).unwrap();
                         let axes = `[${axis_list(&shapes.get(present).unwrap())}], [${axis_list(
                             &shapes.get(past).unwrap(),
                         )}]`;
@@ -2823,7 +2813,7 @@ fn lifted_call(
     // A builder reads only the node's own tensors, so a scope of those stands in.
     let mut local = Checked {
         shapes: HashMap::<String, Shape>::new(),
-        primitives: HashMap::<String, String>::new(),
+        elements: HashMap::<String, Element>::new(),
         known: HashMap::<String, Known>::new(),
         owed: [],
     };
@@ -2831,7 +2821,7 @@ fn lifted_call(
     for let tensor of node.inputs.into_iter().chain(node.outputs.into_iter()) {
         if let Some(shape) = shapes.get(tensor) {
             local.shapes[tensor] = shape;
-            local.primitives[tensor] = checked.primitives[tensor];
+            local.elements[tensor] = checked.elements[tensor];
         }
         if let Some(known) = checked.known.get(tensor) {
             local.known[tensor] = known;
@@ -2850,7 +2840,7 @@ fn lifted_call(
             continue;
         }
         let folded = folded_rows(&shapes[tensor], &out, &rows).expect("an operand holds one element ahead of its rows");
-        operands.values[tensor] = `backend.reshape::<${checked.primitives[tensor]}, [${axis_list(&lifted)}], [${axis_list(
+        operands.values[tensor] = `backend.reshape::<${checked.elements[tensor]}, [${axis_list(&lifted)}], [${axis_list(
             &folded,
         )}]>(${exprs.reference(&tensor)}, ${symbols.spell_shape(&folded)?})`;
         operands.borrowed.remove(tensor);
@@ -2901,7 +2891,7 @@ fn attention_call(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mu
         q.axes[2].name;
     };
     let turbofish = [
-        checked.primitives[node.outputs[0]], q.axes[0].name, q.axes[1].name, q.axes[2].name, k.axes[2].name,
+        `${checked.elements[node.outputs[0]]}`, q.axes[0].name, q.axes[1].name, q.axes[2].name, k.axes[2].name,
         past.axes[1].name, past.axes[2].name, total, past.axes[3].name, pos, half, bias_batch, bias_heads,
         q.axes[1].name, sink_heads,
     ] as List<String>;
@@ -2943,7 +2933,7 @@ fn reach_of_lengths(
     }
     let axes = axis_list(&checked.shapes[lengths]);
     let rows = `[${symbols.spell_extent(&q.axes[0].extent.poly())?}]`;
-    let wide = `backend.convert::<${checked.primitives[lengths]}, i64, [${axes}]>(${exprs.reference(&lengths)})`;
+    let wide = `backend.convert::<${checked.elements[lengths]}, i64, [${axes}]>(${exprs.reference(&lengths)})`;
     let flat = `backend.reshape::<i64, [${axes}], [Slots]>(&${wide}, ${rows})`;
     let one = `full::<${BACKEND_PARAM}, i64, [Slots]>(backend, 1 as i64, ${rows})`;
     return Result::Ok(`Option::Some(&backend.binary::<i64, [Slots]>(Binary::Add, &${flat}, &${one}))`);
@@ -2963,7 +2953,7 @@ fn spelled_attention_call(
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
     let shapes = &checked.shapes;
-    let element = checked.primitives[node.outputs[0]];
+    let element = checked.elements[node.outputs[0]];
     let q = shapes[a.query];
     let present = shapes[a.present_value];
     let [batch, sequence] = [q.axes[0].name, q.axes[1].name];
@@ -3044,7 +3034,7 @@ fn spelled_attention_call(
         )}) }`,
     );
     let mut turbofish = [
-        element, batch, sequence, q.axes[2].name, key_width, heads, positions, total, width, sequence, width,
+        `${element}`, batch, sequence, q.axes[2].name, key_width, heads, positions, total, width, sequence, width,
     ] as List<String>;
     turbofish.extend(&bias_axes);
     turbofish.push(heads);
@@ -3137,7 +3127,7 @@ fn branch_lines(
             continue;
         };
         if axis_list(&from) != axis_list(&to) {
-            inner.values[*tensor] = relabeled(&around.primitives[*tensor], &from, &to, &exprs.reference(tensor));
+            inner.values[*tensor] = relabeled(&around.elements[*tensor], &from, &to, &exprs.reference(tensor));
             inner.borrowed.remove(*tensor);
         }
     }
@@ -3148,7 +3138,7 @@ fn branch_lines(
         inner.unlifted(&vi.name);
         let from = branch.shapes[vi.name];
         let to = around.shapes[node.outputs[i]];
-        let element = &around.primitives[node.outputs[i]];
+        let element = &around.elements[node.outputs[i]];
         let result = if axis_list(&from) == axis_list(&to) {
             inner.value(&vi.name);
         } else {
@@ -3165,7 +3155,7 @@ fn branch_lines(
 }
 
 /// The tensor `operand` refers to, of axes `from`, as one of axes `to`.
-fn relabeled(element: &String, from: &Shape, to: &Shape, operand: &String) -> String {
+fn relabeled(element: &Element, from: &Shape, to: &Shape, operand: &String) -> String {
     let axes = `${*element}, [${axis_list(from)}], [${axis_list(to)}]`;
     return `lifted::<${BACKEND_PARAM}, ${axes}>(backend, ${*operand}, ${to.rank()})`;
 }
@@ -3285,7 +3275,7 @@ fn literal_tensor(checked: &Checked, tensor: &String, symbols: &mut Symbols) -> 
                 for let p of v {
                     values.push(symbols.scalar_value(&p)?);
                 }
-                let typed = `${checked.primitives[*tensor]}, [${axis_list(&shape)}]`;
+                let typed = `${checked.elements[*tensor]}, [${axis_list(&shape)}]`;
                 return Result::Ok(
                     `assembled::<${BACKEND_PARAM}, ${typed}>(backend, [${values.join(", ")}], ${extents})`,
                 );
@@ -3296,7 +3286,7 @@ fn literal_tensor(checked: &Checked, tensor: &String, symbols: &mut Symbols) -> 
             }
             `[${spelled.join(", ")}]`;
         },
-        constant => constant_elements(&constant, &checked.primitives[*tensor]),
+        constant => constant_elements(&constant, &checked.elements[*tensor]),
     };
     return Result::Ok(`backend.upload(&${host_literal(checked, tensor, data, extents)})`);
 }
@@ -3306,7 +3296,7 @@ fn literal_tensor(checked: &Checked, tensor: &String, symbols: &mut Symbols) -> 
 /// upload on each call, as large as the context where it is a mask.
 fn kept_literal(checked: &Checked, tensor: &String) -> String {
     let extents = static_extents(&checked.shapes[*tensor]).expect("a kept literal's shape is static");
-    let data = constant_elements(&checked.known[*tensor].elements, &checked.primitives[*tensor]);
+    let data = constant_elements(&checked.known[*tensor].elements, &checked.elements[*tensor]);
     return `HostWeight::of(&${host_literal(checked, tensor, data, `${extents}`)})`;
 }
 
@@ -3334,7 +3324,7 @@ fn static_extents(shape: &Shape) -> Option<List<i64>> {
 
 /// The elements of a folded tensor of `element` no symbol enters, as a list
 /// expression.
-fn constant_elements(elements: &Elements, element: &String) -> String {
+fn constant_elements(elements: &Elements, element: &Element) -> String {
     return match *elements {
         Ints(v) => `${v}`,
         Floats(v) => {
@@ -3356,7 +3346,7 @@ fn constant_elements(elements: &Elements, element: &String) -> String {
 
 /// The host `Tensor` of `data` over `extents`, typed as the folded `tensor` is.
 fn host_literal(checked: &Checked, tensor: &String, data: String, extents: String) -> String {
-    let element = checked.primitives.get(*tensor).unwrap();
+    let element = checked.elements.get(*tensor).unwrap();
     let shape = checked.shapes.get(*tensor).unwrap();
     return `Tensor::<${element}, [${axis_list(&shape)}]> { data: ${data}, extents: ${extents} }`;
 }
@@ -3427,7 +3417,7 @@ fn input_checks(graph: &Graph, shapes: &HashMap<String, Shape>, names: &Names, c
 /// A tensor's type, as the axis marker types name it.
 fn tensor_type(checked: &Checked, tensor: &String) -> String {
     let shape = checked.shapes.get(*tensor).unwrap();
-    return `Tensor<${checked.primitives[*tensor]}, [${axis_list(&shape)}]>`;
+    return `Tensor<${checked.elements[*tensor]}, [${axis_list(&shape)}]>`;
 }
 
 /// Every axis name the checked graph uses, in the order stage 0 gave each

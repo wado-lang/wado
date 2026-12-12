@@ -480,14 +480,14 @@ pub fn lowering_of(node: &Node, checked: &Checked) -> Lowering {
 }
 
 /// Whether a node computes nothing, so its output is another name for its
-/// operand: an `Identity`, or a `Cast` to the primitive the operand has. An
+/// operand: an `Identity`, or a `Cast` to the element type the operand has. An
 /// int32 target is held in `i64` too, but keeps only the low half.
 pub fn is_alias(node: &Node, checked: &Checked) -> bool {
-    let primitives = &checked.primitives;
+    let elements = &checked.elements;
     return node.op == "Identity"
         || node.op == "Cast"
             && !data_type(settled(node.required_int_attr("to"))) matches { Some(_::Int32) }
-            && primitives.get(node.inputs[0]) == primitives.get(node.outputs[0]);
+            && elements.get(node.inputs[0]) == elements.get(node.outputs[0]);
 }
 
 /// One branch of an `If`: the attribute holding it, the graph stage 0 read

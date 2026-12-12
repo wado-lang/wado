@@ -6,7 +6,8 @@
 use { HashMap, HashSet } from "core:collections";
 use { PlacedExperts } from "./emit_experts.wado";
 use { Extent, Solved, solved } from "./extent.wado";
-use { Graph, Node, is_float } from "./graph.wado";
+use { Element } from "./element.wado";
+use { Graph, Node } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
 use { Lowers, Op, Poly } from "./poly.wado";
@@ -639,13 +640,13 @@ internal fn axis_list(shape: &Shape) -> String {
 
 /// `value` as an expression of `element`. A half is rounded from the f32
 /// spelling, which holds every half exactly.
-internal fn number_literal(element: &String, value: f32) -> String {
-    if !is_float(element) {
+internal fn number_literal(element: &Element, value: f32) -> String {
+    if !element.is_float() {
         assert f32::trunc(value) == value, "an integer element takes a whole number";
         return `${value as i64} as ${*element}`;
     }
     let spelled = f32_literal(value);
-    return if *element == "f32" { spelled } else { `${*element}::from_f32(${spelled})` };
+    return if *element == Element::F32 { spelled } else { `${*element}::from_f32(${spelled})` };
 }
 
 /// A constant as an expression the generated source spells. Wado has no

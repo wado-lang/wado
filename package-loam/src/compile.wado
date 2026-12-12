@@ -8,7 +8,8 @@ use { Decode, Placement, emit } from "./emit.wado";
 use { emit_tokenizer } from "./emit_tokenizer.wado";
 use { read as read_tokenizer } from "./tokenizer_json.wado";
 use fs from "core:fs";
-use { Graph, InPlace, ValueInfo, WeightRange, check_payload_len, element_of, static_extents } from "./graph.wado";
+use { Element } from "./element.wado";
+use { Graph, InPlace, ValueInfo, WeightRange, check_payload_len, static_extents } from "./graph.wado";
 use { leave_weights } from "./onnx_stream.wado";
 use { Checked, infer } from "./infer.wado";
 use { declared_header_end, header_of } from "./runtime/checkpoint.wado";
@@ -229,12 +230,12 @@ fn check_left_in_place(vi: &ValueInfo, in_place: &InPlace) -> Result<(), String>
         return Result::Err(`${vi.name}: no data, and the weights left in place are in ${in_place.files().join(", ")}`);
     };
     let [start, end] = [range.start, range.end];
-    let Some(element) = element_of(&vi.dtype) else {
+    let Some(element) = Element::of_dtype(&vi.dtype) else {
         return Result::Err(`${vi.name}: ${vi.dtype} weights left in place`);
     };
     // An initializer's extents are the integers its TensorProto states.
     let extents = static_extents(&vi.rank).unwrap();
-    return check_payload_len(&vi.name, &vi.dtype, element.width, end - start, &extents);
+    return check_payload_len(&vi.name, &vi.dtype, element.width(), end - start, &extents);
 }
 
 /// The `Tokenizer` the `tokenizer.json` at `path` describes.

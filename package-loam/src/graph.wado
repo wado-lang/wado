@@ -7,6 +7,7 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
+use { Element } from "./element.wado";
 use { Poly } from "./poly.wado";
 use { operator_form } from "./schema.wado";
 use { BinaryOp, UnaryOp, checked_element_count } from "./runtime/tensor.wado";
@@ -79,28 +80,10 @@ pub struct ValueInfo {
     pub data: Option<ByteList> = null,
 }
 
-/// An element type a kernel reaches: the primitive a tensor is held and
-/// computed in, its width in a payload, and its name in a safetensors header.
-pub struct Element {
-    pub primitive: String,
-    pub width: i32,
-    pub stored: String,
-}
-
-/// Whether `primitive` is one the kernels have arithmetic for. A layout kernel
-/// moves any element, and every other kernel reads and produces one of these.
-pub fn is_float(primitive: &String) -> bool {
-    return *primitive == "f32" || *primitive == "f16" || *primitive == "bf16";
-}
-
 /// Whether `op` computes on a signed integer as ONNX defines it, which a kernel
 /// computes exactly in i64, wrapping to the element.
 pub fn computes_integers(op: &String) -> bool {
     return *op == "ReduceSum" || binary_operator(op) matches { Some(b) && !b matches { _::Pow } };
-}
-
-pub fn is_signed_integer(primitive: &String) -> bool {
-    return *primitive == "i64" || *primitive == "i32";
 }
 
 /// The `TensorProto.DataType` an attribute's number names, as `Cast`'s `to`
@@ -110,52 +93,6 @@ pub fn data_type(number: i64) -> Option<onnx::TensorProtoDataType> {
         return null;
     };
     return onnx::TensorProtoDataType::from_number(n);
-}
-
-/// Each element a kernel holds: `TensorProto.DataType`'s number for it, and
-/// the primitive it is held in.
-global HELD: List<[i64, String]> = [
-    [onnx::TensorProtoDataType::Float.number() as i64, "f32"],
-    [onnx::TensorProtoDataType::Float16.number() as i64, "f16"],
-    [onnx::TensorProtoDataType::Bfloat16.number() as i64, "bf16"],
-    [onnx::TensorProtoDataType::Int64.number() as i64, "i64"],
-    [onnx::TensorProtoDataType::Int32.number() as i64, "i32"],
-    [onnx::TensorProtoDataType::Bool.number() as i64, "bool"],
-];
-
-/// The primitive a kernel holds the element `number` names in, if one holds it.
-pub fn held_primitive(number: i64) -> Option<String> {
-    for let [n, primitive] of HELD {
-        if n == number {
-            return Option::Some(primitive);
-        }
-    }
-    return null;
-}
-
-/// `TensorProto.DataType`'s number for the element held in `primitive`.
-pub fn held_number(primitive: &String) -> Option<i64> {
-    for let [number, p] of HELD {
-        if p == *primitive {
-            return Option::Some(number);
-        }
-    }
-    return null;
-}
-
-/// `dtype`'s element, or `None` for one no kernel reaches, whose payload is not
-/// read.
-pub fn element_of(dtype: &String) -> Option<Element> {
-    return match dtype {
-        "float" => Option::Some(Element { primitive: "f32", width: 4, stored: "F32" }),
-        "float16" => Option::Some(Element { primitive: "f16", width: 2, stored: "F16" }),
-        "bfloat16" => Option::Some(Element { primitive: "bf16", width: 2, stored: "BF16" }),
-        "uint8" => Option::Some(Element { primitive: "u8", width: 1, stored: "U8" }),
-        "int64" => Option::Some(Element { primitive: "i64", width: 8, stored: "I64" }),
-        "int32" => Option::Some(Element { primitive: "i32", width: 4, stored: "I32" }),
-        "bool" => Option::Some(Element { primitive: "bool", width: 1, stored: "BOOL" }),
-        _ => null,
-    };
 }
 
 /// An integer standing for one element, as `int32_data` and the text form write
@@ -228,16 +165,25 @@ pub struct Known {
 }
 
 impl Known {
-    /// The ONNX element type the tensor holds, as `element_of` reads one.
-    pub fn dtype(&self) -> String {
+    /// The element the tensor is stored as.
+    pub fn stored_element(&self) -> Element {
         return match [&self.elements, self.stored] {
-            [Ints(_) | Symbolic(_), _::Int32] => "int32",
-            [Ints(_) | Symbolic(_), _] => "int64",
-            [Floats(_), _::Float16] => "float16",
-            [Floats(_), _::BFloat16] => "bfloat16",
-            [Floats(_), _] => "float",
-            [Bools(_), _] => "bool",
+            [Ints(_) | Symbolic(_), _::Int32] => Element::I32,
+            [Ints(_) | Symbolic(_), _] => Element::I64,
+            [Floats(_), _::Float16] => Element::F16,
+            [Floats(_), _::BFloat16] => Element::BF16,
+            [Floats(_), _] => Element::F32,
+            [Bools(_), _] => Element::Bool,
         };
+    }
+
+    /// The element a kernel reading the tensor holds it in. A folded integer
+    /// is held in i64, an int32 among them, as `Stored::Int32` says.
+    pub fn element(&self) -> Element {
+        if self.elements matches { Ints(_) | Symbolic(_) } {
+            return Element::I64;
+        }
+        return self.stored_element();
     }
 }
 
@@ -825,7 +771,7 @@ fn counted(n: i32, noun: String) -> String {
 internal fn function_body(
     node: &Node,
     opset: Option<i64>,
-    elements: &HashMap<String, String>,
+    elements: &HashMap<String, Element>,
 ) -> Result<Option<List<Node>>, String> {
     let packed_attention = node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1);
     let function = function_of(&node.op);
@@ -858,7 +804,7 @@ internal struct Decomposed {
     /// which says which of its definitions the body writes.
     since: i64,
     /// Each operand's element, where it has one.
-    elements: List<Option<String>> = [],
+    elements: List<Option<Element>> = [],
     read: List<String> = [],
 }
 
@@ -870,7 +816,7 @@ impl Decomposed {
     /// Whether operand `index` is known to be an integer, which must stay
     /// itself where a float may be computed in f32.
     fn is_integer_operand(&self, index: i32) -> bool {
-        return self.elements[index] matches { Some(e) && !is_float(&e) };
+        return self.elements[index] matches { Some(e) && !e.is_float() };
     }
 
     fn attr(&mut self, name: String) -> Option<Attr> {
@@ -991,7 +937,7 @@ fn at_node(node: &Node, e: AttrError) -> String {
 fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
-    body.computes_in(FLOAT);
+    body.computes_in(Element::F32);
     let x = body.cast(given);
     let inner = match decomposed.string_attr("approximate", "none")? {
         "none" => body.unary("Erf", &body.binary("Mul", &x, &body.constant(f32::sqrt(0.5)))),
@@ -1022,7 +968,11 @@ fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
 fn normalization_read(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[String, String, f32], String> {
     let given = decomposed.node.inputs[0];
     let axes = body.axes_from(decomposed.int_attr("axis", -1)?, &given);
-    body.computes_in(decomposed.int_attr("stash_type", FLOAT)?);
+    let stash = decomposed.int_attr("stash_type", Element::F32.number())?;
+    let Some(stash_element) = Element::of_number(stash) else {
+        return Result::Err(`${decomposed.node.site()}: stash_type is element type ${stash}, which no kernel holds`);
+    };
+    body.computes_in(stash_element);
     return Result::Ok([
         body.cast(given),
         axes,
@@ -1071,7 +1021,7 @@ fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) 
         return Result::Err(`${node.site()}: names a mean or an inverse deviation, which only training reads`);
     }
     let given = node.inputs[0];
-    body.computes_in(FLOAT);
+    body.computes_in(Element::F32);
     let mut sum = body.binary("Add", &body.cast(given), &body.cast(node.inputs[1]));
     if node.has_operand(3) {
         sum = body.binary("Add", &sum, &body.cast(node.inputs[3]));
@@ -1152,7 +1102,7 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         "ReduceLogSum" => {
             let sum = reduced(body, x);
             if body.computes_integers() {
-                body.cast(body.unary("Log", &body.cast_to(sum, FLOAT)));
+                body.cast(body.unary("Log", &body.cast_to(sum, Element::F32)));
             } else {
                 body.unary("Log", &sum);
             }
@@ -1182,7 +1132,7 @@ fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionB
         Some(a) => a.ints().map_err(|e| at_node(&node, e))?,
         null => [0, 2, 3],
     });
-    body.computes_in(FLOAT);
+    body.computes_in(Element::F32);
     let x = body.cast(given);
     let mean = body.binary("ReduceMean", &x, &axes);
     let centered = body.binary("Sub", &x, &mean);
@@ -1272,12 +1222,6 @@ fn clip(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
     return Result::Ok(());
 }
 
-/// `TensorProto.DataType`'s number for f32, the widest float Loam computes in.
-global FLOAT: i64 = onnx::TensorProtoDataType::Float.number() as i64;
-
-/// `TensorProto.DataType`'s number for i64.
-global INT64: i64 = onnx::TensorProtoDataType::Int64.number() as i64;
-
 /// A function's body as it is written out, each tensor named under `prefix`.
 struct FunctionBody {
     prefix: String,
@@ -1286,7 +1230,7 @@ struct FunctionBody {
     operand: String,
     /// The `TensorProto.DataType` the body computes in, once `computes_in` sets
     /// it.
-    element: Option<i64> = null,
+    element: Option<Element> = null,
     nodes: List<Node>,
 }
 
@@ -1353,7 +1297,7 @@ impl FunctionBody {
     /// The square root of `sum`, an i64, truncated: one Newton step from f32's
     /// root lands on it or one past it.
     fn integer_root(&mut self, sum: &String) -> String {
-        let guess = self.cast(self.unary("Sqrt", &self.cast_to(*sum, FLOAT)));
+        let guess = self.cast(self.unary("Sqrt", &self.cast_to(*sum, Element::F32)));
         let one = self.constant(1.0);
         let quotient = self.binary("Div", sum, &self.binary("Max", &guess, &one));
         let step = self.binary("Div", &self.binary("Add", &guess, &quotient), &self.constant(2.0));
@@ -1400,10 +1344,10 @@ impl FunctionBody {
 
     /// Sets the element `TensorProto.DataType` numbers `to` as the one the body
     /// computes in, which its constants take and `cast` casts to.
-    fn computes_in(&mut self, to: i64)
+    fn computes_in(&mut self, element: Element)
         contract self.element matches { null }, "a body computes in one element"
     {
-        self.element = Option::Some(to);
+        self.element = Option::Some(element);
     }
 
     /// `given` in the element the body computes in.
@@ -1411,12 +1355,12 @@ impl FunctionBody {
         return self.cast_to(given, self.element.unwrap());
     }
 
-    /// `given` in the element `TensorProto.DataType` numbers `to`.
-    fn cast_to(&mut self, given: String, to: i64) -> String {
+    /// `given` in `element`.
+    fn cast_to(&mut self, given: String, element: Element) -> String {
         return self.node("Cast", [given], [
             Attr {
                 name: "to",
-                values: [`${to}`],
+                values: [`${element.number()}`],
                 is_list: false,
             },
         ]);
@@ -1426,13 +1370,13 @@ impl FunctionBody {
     /// integer, so its arithmetic stays exact and meets a folded integer, which
     /// is held in i64 whatever its type, and f32 for any other.
     fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
-        self.computes_in(if decomposed.is_integer_operand(index) { INT64 } else { FLOAT });
+        self.computes_in(if decomposed.is_integer_operand(index) { Element::I64 } else { Element::F32 });
         return self.cast(decomposed.node.inputs[index]);
     }
 
     /// Whether the body computes in an integer.
     fn computes_integers(&self) -> bool {
-        return self.element == Option::Some(INT64);
+        return self.element == Option::Some(Element::I64);
     }
 
     /// Names `y` the function's output, the body's last act: the node that

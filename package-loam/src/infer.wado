@@ -37,20 +37,16 @@ use {
     absent,
     computes_integers,
     dims_of,
-    element_of,
     function_body,
-    held_number,
-    held_primitive,
     is_binary_elementwise,
     is_comparison,
-    is_float,
     is_lowered,
-    is_signed_integer,
     is_unary_operator,
     operands_short,
     settled,
     trailing_axes,
 } from "./graph.wado";
+use { Element } from "./element.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { from_end, spatial_extents } from "./runtime/tensor.wado";
 use { Geometry, ints, window_over } from "./window.wado";
@@ -80,7 +76,7 @@ pub struct DeclaredConflict {
 pub struct DeclaredElementConflict {
     pub tensor: String,
     pub declared: String,
-    pub produced: String,
+    pub produced: Element,
 }
 
 /// An operator was given fewer operands than it reads.
@@ -265,12 +261,12 @@ impl Error for DeclaredElementConflict {
 impl Error for InferError {
 }
 
-/// A checked graph: every shape a kernel reads and the primitive it holds,
-/// keyed by tensor name, the elements of every tensor the build folded, and
+/// A checked graph: every shape a kernel reads and the element type it
+/// holds, keyed by tensor name, the values of every tensor the build folded, and
 /// what the inputs owe that the build could not prove.
 pub struct Checked {
     pub shapes: HashMap<String, Shape>,
-    pub primitives: HashMap<String, String>,
+    pub elements: HashMap<String, Element>,
     pub known: HashMap<String, Known>,
     pub owed: List<Condition>,
     /// Each `If`'s two branches, keyed by its first output, then before else:
@@ -326,7 +322,7 @@ fn owe_equal(node: &Node, owed: &mut List<Condition>, a: &Poly, b: &Poly, condit
 pub fn infer(graph: &mut Graph) -> Result<Checked, InferError> {
     let mut scope = Checked {
         shapes: HashMap::new(),
-        primitives: HashMap::new(),
+        elements: HashMap::new(),
         known: HashMap::new(),
         owed: [],
     };
@@ -479,14 +475,14 @@ fn in_names(axis: &Axis, names: &HashMap<String, String>) -> Axis {
 fn checked_graph(graph: &mut Graph, scope: &mut Checked) -> Result<(), InferError> {
     for let [name, k] of graph.constants.entries() {
         scope.known[*name] = *k;
-        scope.primitives[*name] = known_primitive(k);
+        scope.elements[*name] = k.element();
     }
     for let declared of [&graph.inputs, &graph.initializers] {
         for let vi of *declared {
             scope.shapes[vi.name] = shape_of(&vi, &mut scope.axes)?;
             // An element no kernel reaches is left out, for emit to name.
-            if let Some(element) = element_of(&vi.dtype) {
-                scope.primitives[vi.name] = element.primitive;
+            if let Some(element) = Element::of_dtype(&vi.dtype) {
+                scope.elements[vi.name] = element;
             }
         }
     }
@@ -496,7 +492,7 @@ fn checked_graph(graph: &mut Graph, scope: &mut Checked) -> Result<(), InferErro
     unspell_unbound(graph, &mut scope.shapes);
     let mut in_core: List<Node> = [];
     for let node of graph.nodes {
-        let body = function_body(&node, graph.opset, &scope.primitives).map_err(|e| InferError::Decomposition(e))?;
+        let body = function_body(&node, graph.opset, &scope.elements).map_err(|e| InferError::Decomposition(e))?;
         // A body is written in core operations, so its nodes are not expanded
         // again.
         for let mut checked of body.unwrap_or([node]) {
@@ -512,9 +508,9 @@ fn checked_graph(graph: &mut Graph, scope: &mut Checked) -> Result<(), InferErro
             return Result::Err(InferError::Undefined(vi.name));
         };
         scope.shapes[vi.name] = held(&vi.name, merge_declared(vi, &produced, &mut scope.owed, &mut scope.axes)?)?;
-        if let Some(element) = element_of(&vi.dtype)
-            && let Some(computed) = scope.primitives.get(vi.name)
-            && element.primitive != computed {
+        if let Some(element) = Element::of_dtype(&vi.dtype)
+            && let Some(computed) = scope.elements.get(vi.name)
+            && element != computed {
             builtin::cold_path();
             return Result::Err(InferError::DeclaredElement(DeclaredElementConflict {
                 tensor: vi.name,
@@ -580,10 +576,10 @@ fn checked_node(written: &mut Node, scope: &mut Checked, opset: Option<i64>) -> 
     }
     operands_given(node, &scope.known, &scope.shapes)?;
     // The graph keeps the `CastLike` until `cast_likes_resolved` rewrites it.
-    let node = if node.op == "CastLike" { &cast_like(node, &scope.primitives)? } else { node };
+    let node = if node.op == "CastLike" { &cast_like(node, &scope.elements)? } else { node };
     match fold(node, &scope.known, &scope.shapes) {
         Ok(Some(k)) => {
-            scope.primitives[node.outputs[0]] = known_primitive(&k);
+            scope.elements[node.outputs[0]] = k.element();
             scope.known[node.outputs[0]] = k;
             return Result::Ok(());
         },
@@ -608,15 +604,15 @@ fn checked_node(written: &mut Node, scope: &mut Checked, opset: Option<i64>) -> 
     } else {
         [infer_node(node, &scope.shapes, &scope.known, opset, &mut scope.owed, &mut scope.axes)?] as List<Shape>;
     };
-    let primitive = produced_primitive(node, &scope.primitives)?;
+    let element = produced_element(node, &scope.elements)?;
     for let [i, shape] of produced.into_iter().enumerate() {
         // An optional output left unnamed is not computed.
         if node.outputs[i] == "" {
             continue;
         }
         scope.shapes[node.outputs[i]] = held(&node.outputs[i], shape)?;
-        if let Some(p) = primitive {
-            scope.primitives[node.outputs[i]] = p;
+        if let Some(e) = element {
+            scope.elements[node.outputs[i]] = e;
         }
     }
     return Result::Ok(());
@@ -645,8 +641,8 @@ fn branched(node: &mut Node, scope: &mut Checked) -> Result<(), InferError> {
                 `output ${i} has rank ${t.rank()} in then_branch and ${e.rank()} in else_branch`,
             ));
         }
-        let pt = then_scope.primitives.get(then_graph.outputs[i].name);
-        let pe = else_scope.primitives.get(else_graph.outputs[i].name);
+        let pt = then_scope.elements.get(then_graph.outputs[i].name);
+        let pe = else_scope.elements.get(else_graph.outputs[i].name);
         if pt != pe {
             return Result::Err(refusal(
                 node,
@@ -670,7 +666,7 @@ fn branched(node: &mut Node, scope: &mut Checked) -> Result<(), InferError> {
         }
         scope.shapes[output] = held(&output, Shape { axes })?;
         if let Some(p) = pt {
-            scope.primitives[output] = p;
+            scope.elements[output] = p;
         }
     }
     scope.branches[node.outputs[0]] = [then_scope, else_scope];
@@ -744,10 +740,10 @@ fn hoist_constants(node: &Node, scope: &mut Checked, branch: &Checked) -> Result
     return Result::Ok(());
 }
 
-/// What a message calls a tensor's primitive, where it may have none.
-fn held_name(primitive: &Option<String>) -> String {
-    return match primitive {
-        Some(p) => *p,
+/// What a message calls a tensor's element, where it may have none.
+fn held_name(element: &Option<Element>) -> String {
+    return match element {
+        Some(e) => `${e}`,
         null => "an element no kernel holds",
     };
 }
@@ -755,9 +751,9 @@ fn held_name(primitive: &Option<String>) -> String {
 /// An `If`'s condition, which is one bool.
 fn branch_condition(node: &Node, scope: &Checked) -> Result<(), InferError> {
     let cond = node.inputs[0];
-    let primitive = scope.primitives.get(cond);
-    if primitive != Option::Some("bool") {
-        return Result::Err(refusal(node, `operand ${cond} is ${held_name(&primitive)}, and If branches on bool`));
+    let element = scope.elements.get(cond);
+    if element != Option::Some(Element::Bool) {
+        return Result::Err(refusal(node, `operand ${cond} is ${held_name(&element)}, and If branches on bool`));
     }
     let mut count: i64 = 1;
     for let axis of scope.shapes[cond].axes {
@@ -852,47 +848,47 @@ fn is_layout(op: &String) -> bool {
         || *op == "Slice";
 }
 
-/// The primitive a node's kernel produces: its operand's for a layout kernel,
+/// The element a node's kernel produces: its operand's for a layout kernel,
 /// `Cast`'s target, and the one float its operands share for every other;
 /// `None` for an element emit refuses.
-fn produced_primitive(node: &Node, primitives: &HashMap<String, String>) -> Result<Option<String>, InferError> {
+fn produced_element(node: &Node, elements: &HashMap<String, Element>) -> Result<Option<Element>, InferError> {
     let op = node.op;
     if op == "Cast" {
         let to = attr_read(node, node.required_int_attr("to"))?;
-        let Some(primitive) = held_primitive(to) else {
-            return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
-        };
-        return Result::Ok(Option::Some(primitive));
+        if let Some(element) = Element::of_number(to) && element.is_computed() {
+            return Result::Ok(Option::Some(element));
+        }
+        return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
     }
     if op == "Range" {
         // A float range folds, so only an integer one reaches the run.
-        return Result::Ok(Option::Some("i64"));
+        return Result::Ok(Option::Some(Element::I64));
     }
     if op == "ArgMax" {
         let x = node.inputs[0];
-        if let Some(p) = primitives.get(x) && !is_float(&p) {
+        if let Some(p) = elements.get(x) && !p.is_float() {
             return Result::Err(refusal(node, `operand ${x} is ${p}, and ArgMax ranks a float`));
         }
-        return Result::Ok(Option::Some("i64"));
+        return Result::Ok(Option::Some(Element::I64));
     }
     if op == "ConstantOfShape" {
-        return Result::Ok(Option::Some(known_primitive(&attr_read(node, fill_of(node))?)));
+        return Result::Ok(Option::Some(attr_read(node, fill_of(node))?.element()));
     }
     if op == "Gather" {
         let indices = node.inputs[1];
-        if let Some(p) = primitives.get(indices) && p != "i64" {
+        if let Some(p) = elements.get(indices) && p != Element::I64 {
             return Result::Err(refusal(node, `operand ${indices} is ${p}, and Gather indexes with i64`));
         }
-        return Result::Ok(primitives.get(node.inputs[0]));
+        return Result::Ok(elements.get(node.inputs[0]));
     }
     if op == MATMUL_NBITS || op == GATHER_BLOCK_QUANTIZED || op == QMOE {
-        return quantized_primitive(node, primitives);
+        return quantized_element(node, elements);
     }
     if op == "Concat" {
         let first = node.inputs[0];
-        let element = primitives.get(first);
+        let element = elements.get(first);
         for let input of node.inputs {
-            if let Some(a) = element && let Some(b) = primitives.get(input) && a != b {
+            if let Some(a) = element && let Some(b) = elements.get(input) && a != b {
                 return Result::Err(refusal(
                     node,
                     `operand ${input} is ${b} and ${first} is ${a}, and Concat joins one element`,
@@ -902,30 +898,30 @@ fn produced_primitive(node: &Node, primitives: &HashMap<String, String>) -> Resu
         return Result::Ok(element);
     }
     if is_layout(&op) {
-        return Result::Ok(primitives.get(node.inputs[0]));
+        return Result::Ok(elements.get(node.inputs[0]));
     }
     if op == "Where" {
         let [cond, x, y] = [node.inputs[0], node.inputs[1], node.inputs[2]];
-        if let Some(p) = primitives.get(cond) && p != "bool" {
+        if let Some(p) = elements.get(cond) && p != Element::Bool {
             return Result::Err(refusal(node, `operand ${cond} is ${p}, and Where selects with bool`));
         }
-        let px = primitives.get(x);
-        let py = primitives.get(y);
+        let px = elements.get(x);
+        let py = elements.get(y);
         if let Some(a) = px && let Some(b) = py && a != b {
             return Result::Err(refusal(node, `operand ${x} is ${a} and ${y} is ${b}, and Where returns one of them`));
         }
         return Result::Ok(px);
     }
     let mut first: Option<String> = null;
-    let mut element: Option<String> = null;
+    let mut element: Option<Element> = null;
     for let [index, input] of node.inputs.into_iter().enumerate() {
         if read_at_build_time(node, index) {
             continue;
         }
-        let Some(p) = primitives.get(input) else {
+        let Some(p) = elements.get(input) else {
             continue;
         };
-        if !is_float(&p) && !(is_signed_integer(&p) && computes_integers(&op)) {
+        if !p.is_float() && !(p.is_signed_integer() && computes_integers(&op)) {
             return Result::Err(refusal(node, `operand ${input} is ${p}, and ${op} computes in a float`));
         }
         if let Some(e) = element && e != p {
@@ -938,7 +934,7 @@ fn produced_primitive(node: &Node, primitives: &HashMap<String, String>) -> Resu
         element = Option::Some(p);
     }
     if is_comparison(&op) {
-        return Result::Ok(Option::Some("bool"));
+        return Result::Ok(Option::Some(Element::Bool));
     }
     return Result::Ok(element);
 }
@@ -946,7 +942,7 @@ fn produced_primitive(node: &Node, primitives: &HashMap<String, String>) -> Resu
 /// A quantized operator's element, its scales': the packed weights and the zero
 /// points are `u8`, a gather's indices `i64`, and every other operand that
 /// float.
-fn quantized_primitive(node: &Node, primitives: &HashMap<String, String>) -> Result<Option<String>, InferError> {
+fn quantized_element(node: &Node, elements: &HashMap<String, Element>) -> Result<Option<Element>, InferError> {
     let gathers = node.op == GATHER_BLOCK_QUANTIZED;
     let [packed, zero_points, scales_at]: [List<i32>, List<i32>, i32] = if node.op == QMOE {
         [
@@ -962,17 +958,17 @@ fn quantized_primitive(node: &Node, primitives: &HashMap<String, String>) -> Res
         ];
     };
     let scales = node.inputs[scales_at];
-    let element = primitives.get(scales);
+    let element = elements.get(scales);
     for let [index, input] of node.inputs.into_iter().enumerate() {
-        let Some(p) = primitives.get(input) else {
+        let Some(p) = elements.get(input) else {
             continue;
         };
         let [wanted, why] = if packed.contains(&index) {
-            ["u8", "the weight is packed in"];
+            [Element::U8, "the weight is packed in"];
         } else if zero_points.contains(&index) {
-            ["u8", "zero points are packed in"];
+            [Element::U8, "zero points are packed in"];
         } else if gathers && index == 1 {
-            ["i64", `${node.op} indexes with`];
+            [Element::I64, `${node.op} indexes with`];
         } else if let Some(e) = element {
             [e, `${scales} is ${e}, and ${node.op} computes in`];
         } else {
@@ -982,7 +978,7 @@ fn quantized_primitive(node: &Node, primitives: &HashMap<String, String>) -> Res
             return Result::Err(refusal(node, `operand ${input} is ${p}, and ${why} ${wanted}`));
         }
     }
-    if let Some(e) = element && !is_float(&e) {
+    if let Some(e) = element && !e.is_float() {
         return Result::Err(refusal(node, `operand ${scales} is ${e}, and ${node.op} computes in a float`));
     }
     return Result::Ok(element);
@@ -1014,20 +1010,20 @@ fn resolved_nodes(nodes: List<Node>, checked: &Checked) -> List<Node> {
             });
         }
         let node = Node { ..node, attrs };
-        out.push(if node.op == "CastLike" { settled(cast_like(&node, &checked.primitives)) } else { node });
+        out.push(if node.op == "CastLike" { settled(cast_like(&node, &checked.elements)) } else { node });
     }
     return out;
 }
 
 /// `CastLike` as the `Cast` it is, to the element its second operand has.
-fn cast_like(node: &Node, primitives: &HashMap<String, String>) -> Result<Node, InferError> {
+fn cast_like(node: &Node, elements: &HashMap<String, Element>) -> Result<Node, InferError> {
     let like = node.inputs[1];
-    let Some(p) = primitives.get(like) else {
+    let Some(p) = elements.get(like) else {
         return Result::Err(refusal(node, `operand ${like} has no element type the build knows`));
     };
-    let Some(to) = held_number(&p) else {
+    if !p.is_computed() {
         return Result::Err(refusal(node, `operand ${like} is ${p}, which CastLike does not convert to`));
-    };
+    }
     return Result::Ok(Node {
         ..*node,
         op: "Cast",
@@ -1035,23 +1031,11 @@ fn cast_like(node: &Node, primitives: &HashMap<String, String>) -> Result<Node, 
         attrs: [
             Attr {
                 name: "to",
-                values: [`${to}`],
+                values: [`${p.number()}`],
                 is_list: false,
             },
         ],
     });
-}
-
-/// The primitive a folded tensor is held in once a kernel reads it. Every
-/// folded tensor has one, read or not, so no two compare equal for want of it.
-fn known_primitive(k: &Known) -> String {
-    // A folded integer is held in i64, an int32 among them, as `Stored::Int32`
-    // says, so it indexes what an i64 does.
-    if k.elements matches { Ints(_) | Symbolic(_) } {
-        return "i64";
-    }
-    // Each other type `Known::dtype` names is one a kernel holds.
-    return element_of(&k.dtype()).unwrap().primitive;
 }
 
 /// Give a folded tensor a kernel reads axes of its own.

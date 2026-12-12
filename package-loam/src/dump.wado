@@ -207,7 +207,7 @@ fn boundary(declared: &List<ValueInfo>, checked: &Checked) -> List<TensorReport>
 
 fn tensor(checked: &Checked, name: &String) -> TensorReport {
     let known = checked.known.get(*name);
-    let mut t = TensorReport { name: *name, element: checked.primitives[*name], axes: [] };
+    let mut t = TensorReport { name: *name, element: checked.elements[*name], axes: [] };
     match checked.shapes.get(*name) {
         Some(shape) => t.axes = axes(&shape),
         null => t.extents = Option::Some(known.unwrap().extents),

@@ -5,7 +5,8 @@ use { from_string, to_string, to_string_pretty } from "core:json";
 use { HashMap, HashSet } from "core:collections";
 use { Deserialize } from "core:serde";
 use fs from "core:fs";
-use { Graph, ValueInfo, element_of, static_extents } from "./graph.wado";
+use { Element } from "./element.wado";
+use { Graph, ValueInfo, static_extents } from "./graph.wado";
 use { Checkpoint, Expected, HeaderEntry, LoadError, METADATA_KEY, header_of } from "./runtime/checkpoint.wado";
 use { element_count } from "./runtime/tensor.wado";
 use { Shape } from "./shape.wado";
@@ -13,16 +14,16 @@ use { Shape } from "./shape.wado";
 /// The initializer `vi`, whose axes stage 0 gave as `shape`, as a checkpoint
 /// must hold it.
 pub fn expected(vi: &ValueInfo, shape: &Shape) -> Expected {
-    let element = element_of(&vi.dtype).unwrap();
+    let element = Element::of_dtype(&vi.dtype).unwrap();
     // ONNX states an initializer's extents as integers, and both readers hold to it.
     let extents = static_extents(&vi.rank).unwrap();
     return Expected {
         tensor: vi.name,
-        dtype: element.stored,
+        dtype: element.stored(),
         axes: shape.names(),
         elements: element_count(&extents),
         extents,
-        width: element.width,
+        width: element.width(),
     };
 }
 
@@ -215,7 +216,12 @@ pub fn split_weights(graph: Graph) -> [Graph, List<StoredTensor>] {
     for let vi of graph.initializers {
         if let Some(data) = vi.data && vi.name != METADATA_KEY {
             let shape: List<i64> = static_extents(&vi.rank).unwrap().into_iter().map(|e| e as i64).collect();
-            stored.push(StoredTensor { name: vi.name, dtype: element_of(&vi.dtype).unwrap().stored, shape, data });
+            stored.push(StoredTensor {
+                name: vi.name,
+                dtype: Element::of_dtype(&vi.dtype).unwrap().stored(),
+                shape,
+                data,
+            });
             kept.push(ValueInfo { ..vi, data: null });
         } else {
             kept.push(vi);
