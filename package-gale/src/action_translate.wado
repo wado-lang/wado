@@ -202,8 +202,7 @@ internal fn action_reads_rule_member<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSli
     member: S2,
 ) -> bool {
     for let r of &find_attr_refs(body) {
-        if r.member matches { Some(m) && m == member.as_str_slice() }
-            && binding_name(&r.name) == dedup_base.as_str_slice() {
+        if r.member matches { Some(m) && member == m } && dedup_base == binding_name(&r.name) {
             return true;
         }
     }
@@ -455,7 +454,7 @@ variant LexerAttr {
 }
 
 fn lexer_attr<S: AsStrSlice>(name: S) -> LexerAttr {
-    return match name.as_str_slice() {
+    return match name {
         "text" => LexerAttr::Window(lexer_matched_text_expr()),
         "pos" => LexerAttr::Window(lexer_cursor_column_expr()),
         "index" => LexerAttr::Window("pos"),
@@ -774,14 +773,14 @@ fn field_type<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> String {
 }
 
 fn find_field<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> Option<&AttrDecl> {
-    if let Some(d) = rule.returns_decls.iter_ref().find(|d| d.name == name.as_str_slice()) {
+    if let Some(d) = rule.returns_decls.iter_ref().find(|d| name == d.name) {
         return Option::Some(d);
     }
-    return rule.locals_decls.iter_ref().find(|d| d.name == name.as_str_slice());
+    return rule.locals_decls.iter_ref().find(|d| name == d.name);
 }
 
 fn is_arg<S: AsStrSlice>(rule: &RuleAttrs, name: S) -> bool {
-    return rule.args.iter_ref().any(|d| d.name == name.as_str_slice());
+    return rule.args.iter_ref().any(|d| name == d.name);
 }
 
 /// Whether a rule exposes a value channel to callers (a defaultable

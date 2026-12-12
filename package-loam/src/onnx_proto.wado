@@ -435,7 +435,20 @@ pub fn externalize<S: AsByteSlice>(bytes: S, location: String) -> Result<[ByteLi
     return Result::Ok([grog::encode(&model), data]);
 }
 
+/// `read_with_external`'s graph with its nodes as the model writes them, at the
+/// opset it imports: none read as a function body, and none upgraded. A graph
+/// printed for Loam to read again is this one, since a function body's nodes
+/// take forms the model's opset may not define.
+pub fn read_as_written<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph, ReadError> {
+    return written_model(bytes, files).map_err(|reason| ReadError { reason });
+}
+
 fn read_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph, String> {
+    let written = written_model(bytes, files)?;
+    return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, written.opset)? });
+}
+
+fn written_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Result<Graph, String> {
     let model = grog::decode::<onnx::ModelProto, S>(bytes).map_err(|e| `${e}`)?;
     let Some(graph) = &model.graph else {
         return Result::Err("a model without a graph");
@@ -448,8 +461,7 @@ fn read_model<S: AsByteSlice>(bytes: S, files: &HashMap<String, ByteList>) -> Re
             o.version.unwrap_or(0),
         ])
         .collect();
-    let opset = default_opset(&imports);
-    return Result::Ok(Graph { ..written, nodes: upgraded(written.nodes, opset)?, opset });
+    return Result::Ok(Graph { ..written, opset: default_opset(&imports) });
 }
 
 /// A `GraphProto` as written, its operators not yet read at an opset.

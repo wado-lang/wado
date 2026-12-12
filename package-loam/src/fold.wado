@@ -70,7 +70,7 @@ fn evaluated(
         return Result::Ok(null);
     }
     let x = &operands[0];
-    let folded = match op.as_str_slice() {
+    let folded = match op {
         "Identity" => *x,
         "Gather" => {
             return gather(x, &operands[1], int_attr(node, "axis", 0)?);
@@ -133,7 +133,7 @@ pub fn regrouped_extents(
     input: &List<Extent>,
     owed: &mut List<Condition>,
 ) -> Result<List<Extent>, String> {
-    return match node.op.as_str_slice() {
+    return match node.op {
         "Reshape" => reshape_extents(
             &polys_at(node, known, 1, "shape")?.ok_or("the target shape is absent")?,
             input,
@@ -356,7 +356,7 @@ pub fn carried_axes(
     known: &HashMap<String, Known>,
     input: &List<Extent>,
 ) -> Result<List<Option<i32>>, String> {
-    return match node.op.as_str_slice() {
+    return match node.op {
         "Unsqueeze" => unsqueezed(input.len(), &axes_of(node, known, 1, "axes")?.ok_or("axes is absent")?),
         "Squeeze" => squeezed(input, axes_of(node, known, 1, "axes")?),
         _ => unreachable(),
@@ -783,7 +783,7 @@ fn aligned_extents(node: &Node, a: &List<i32>, b: &List<i32>) -> Result<List<i32
 /// over a positive number, since a symbol may be 0.
 fn poly_op(op: &String, l: &Poly, r: &Poly, site: &String) -> Result<Poly, String> {
     let overflow = `${*l} ${*op} ${*r} leaves i64`;
-    return match op.as_str_slice() {
+    return match op {
         "Add" => in_int64(l.try_add(r), overflow),
         "Sub" => in_int64(l.try_sub(r), overflow),
         "Mul" => in_int64(l.try_mul(r), overflow),
@@ -832,7 +832,7 @@ fn integer_polys(elements: &Elements) -> Option<List<Poly>> {
 }
 
 fn float_op(op: &String, l: f32, r: f32) -> f32 {
-    return match op.as_str_slice() {
+    return match op {
         "Add" => l + r,
         "Sub" => l - r,
         "Mul" => l * r,

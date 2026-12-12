@@ -5642,7 +5642,7 @@ fn caller_follow_yield_test<S: AsStrSlice>(
         return null;
     }
     let exit_yields = repeat_exit_yields(ctx, &rep_op.exit);
-    let yields = if entry.as_str_slice() == "true" { exit_yields } else { `${and_operand(entry)} && ${exit_yields}` };
+    let yields = if entry == "true" { exit_yields } else { `${and_operand(entry)} && ${exit_yields}` };
     if !rep_op.body_scannable {
         w.line(`if ${yields} { break; }`);
         return null;

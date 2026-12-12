@@ -78,7 +78,7 @@ fn triage_doc_line<S: AsStrSlice>(axis: S) -> String {
 // ===== Descriptor format =====
 
 fn is_known_section<S: AsStrSlice>(name: S) -> bool {
-    return match name.as_str_slice() {
+    return match name {
         "notes" | "type" | "grammar" | "slaveGrammar" | "start" | "input" | "output" | "errors" | "flags" | "skip" => true,
         _ => false,
     };
@@ -121,7 +121,7 @@ struct ParsedDescriptor {
 /// The recognizer a `[type]` names. A `Composite*` one is the same recognizer
 /// with its grammar spread over more than one file.
 fn recognizer_type<S: AsStrSlice>(declared: S) -> String {
-    return match declared.as_str_slice() {
+    return match declared {
         "CompositeParser" => "Parser",
         "CompositeLexer" => "Lexer",
         _ => declared.to_string(),
@@ -304,7 +304,7 @@ impl TriageMap {
 
     pub fn lookup<S: AsStrSlice>(&self, key: S) -> Triage {
         for let e of &self.entries {
-            if e.key == key.as_str_slice() {
+            if key == e.key {
                 return e.triage;
             }
         }
@@ -1155,7 +1155,7 @@ fn parse_call_for_start<S: AsStrSlice>(start: S) -> String {
 /// other diagnostics that don't actually fail the parse — those are
 /// not parse-must-error candidates.
 fn stage_a_err_category_eligible<S: AsStrSlice>(category: S) -> bool {
-    return match category.as_str_slice() {
+    return match category {
         "ParserErrors" | "LexerErrors" => true,
         _ => false,
     };
@@ -2559,7 +2559,7 @@ test "normalize: line-noise output starting with paren but no name is rejected" 
 // ===== Stage B: status.toml triage parser =====
 
 fn lookup_for_axis<S: AsStrSlice, S1: AsStrSlice>(maps: &TriageMaps, axis: S, key: S1) -> Triage {
-    return match axis.as_str_slice() {
+    return match axis {
         "cat" => maps.category.lookup(key),
         "a" => maps.stage_a.lookup(key),
         "oracle" => maps.stage_b_oracle.lookup(key),
@@ -2574,7 +2574,7 @@ fn assert_triage_skip<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     expected_reason: S2,
 ) {
     if let Skip(reason) = &lookup_for_axis(maps, axis, key) {
-        assert *reason == expected_reason.as_str_slice();
+        assert expected_reason == *reason;
     } else {
         panic(`axis ${axis} key '${key}': expected Skip, got other`);
     }
@@ -2587,7 +2587,7 @@ fn assert_triage_todo<S: AsStrSlice, S1: AsStrSlice, S2: AsStrSlice>(
     expected_reason: S2,
 ) {
     if let Todo(reason) = &lookup_for_axis(maps, axis, key) {
-        assert *reason == expected_reason.as_str_slice();
+        assert expected_reason == *reason;
     } else {
         panic(`axis ${axis} key '${key}': expected Todo, got other`);
     }

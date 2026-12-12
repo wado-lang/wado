@@ -219,7 +219,7 @@ test "an unknown dimension's length is a symbol of where it was declared" {
 
 test "an operator given too few operands stops the build rather than trapping" {
     let source = `agraph (float[2, 3] X) => (float[2, 3] Y) {
-        Y = Add(X)
+        Y = Add(X, "")
     }`;
     assert refused(source) == "Y = Add: reads 2 operands and was given 1";
 }
@@ -227,7 +227,7 @@ test "an operator given too few operands stops the build rather than trapping" {
 test "a node the build folds, given too few operands, stops the build rather than trapping" {
     let source = `g (float[2] X) => (float[2] Y) {
         S = Shape(X)
-        G = Gather(S)
+        G = Gather(S, "")
         Y = Relu(X)
     }`;
     assert y_axes(source).unwrap_err() == "G = Gather: reads 2 operands and was given 1";
@@ -298,10 +298,12 @@ test "a folded tensor of one element keeps its rank" {
 }
 
 test "a node naming several outputs stops the build rather than trapping" {
-    let source = `agraph (float[2, 3] X) => (float[2, 3] Y) {
-        Y, Z = Relu(X)
+    let source = `agraph (float[1, 1, 2, 2] X) => (float[1, 1, 1, 1] Y) {
+        Y, I = MaxPool <kernel_shape = [2, 2]> (X)
     }`;
-    assert refused(source) == "Y = Relu: produces one output and names 2";
+    assert refused(source) == "Y = MaxPool: produces one output and names 2";
+    let past_form = read(`agraph (float[2, 3] X) => (float[2, 3] Y) { Y, Z = Relu(X) }`).unwrap_err().reason;
+    assert past_form == "Y = Relu: Relu-14 takes at most 1 output and was given 2";
 }
 
 test "a weight's axis contracts with a regrouped activation's merged axis" {
@@ -738,7 +740,7 @@ test "arithmetic before opset 7 aligning B past A's last axis stops the build" {
 }
 
 test "a reduction that keeps its axes leaves each at extent 1 under its name" {
-    let source = `g (float[2, 4, 8] X) => (float[2, 4, 1] Y) {
+    let source = `<ir_version: 7, opset_import: ["" : 13]> g (float[2, 4, 8] X) => (float[2, 4, 1] Y) {
         Y = ReduceMean <axes = [-1]> (X)
     }`;
     assert y_axes(source).unwrap() == "X0=2,X1=4,X2=1";
@@ -760,7 +762,7 @@ test "a reduction naming no axes reduces every axis" {
 }
 
 test "a reduction axis outside the operand stops the build" {
-    let source = `g (float[2, 4, 8] X) => (float[2, 4, 1] Y) {
+    let source = `<ir_version: 7, opset_import: ["" : 13]> g (float[2, 4, 8] X) => (float[2, 4, 1] Y) {
         Y = ReduceMean <axes = [3]> (X)
     }`;
     assert y_axes(source).unwrap_err() == "Y = ReduceMean: axis 3 is outside rank 3";
@@ -1173,7 +1175,7 @@ test "a ConstantOfShape value the build cannot read, or not of one element, stop
 }
 
 test "an attribute an operator reads as numbers, holding a tensor, stops the build" {
-    let source = `g (float[1, 3] X) => (float[3] Y) {
+    let source = `<ir_version: 7, opset_import: ["" : 11]> g (float[1, 3] X) => (float[3] Y) {
         Y = Squeeze <axes = int64[1] {0}> (X)
     }`;
     assert y_axes(source).unwrap_err() == "Y = Squeeze: attribute axes holds a tensor, and the operator reads numbers";

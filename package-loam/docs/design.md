@@ -7,6 +7,8 @@ each:
 - [Loam on TPU and WebGPU](./devices.md): running at the best speed on both
   devices.
 - [Loam on WebGPU](./webgpu.md): how a pass runs on a WebGPU device.
+- [Loam's Core IR](./core-ir.md): every ONNX operator as a decomposition into a
+  small core set, which every analysis reads alone. Not settled.
 - [The Experts on WebGPU](./experts-on-webgpu.md) and
   [Experts on the CPU](./cpu-experts.md): gpt-oss-20b at llama.cpp's latency.
 - [Loam Tokenizer](./tokenizer.md): the tokenizer.

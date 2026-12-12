@@ -105,7 +105,7 @@ fn script_language(src: &StrSlice, attrs: &List<Attribute>) -> Language {
             Some([head, _]) => head.trim().to_string(),
             null => ty,
         };
-        return match essence.as_str_slice() {
+        return match essence {
             "" | "module" | "text/javascript" | "application/javascript" | "text/ecmascript" | "application/ecmascript" | "application/x-javascript" | "application/x-ecmascript" | "text/jscript" | "text/livescript" | "text/x-javascript" | "text/x-ecmascript" => Language::JavaScript,
             "importmap" | "speculationrules" => Language::Json,
             _ => if essence.ends_with("+json") || essence.ends_with("/json") {

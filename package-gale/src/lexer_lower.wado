@@ -723,7 +723,7 @@ internal fn lexer_elem_reaches<S: AsStrSlice>(
 ) -> bool {
     match *elem {
         RuleRef(name) => {
-            if name == target.as_str_slice() {
+            if target == name {
                 return true;
             }
             if visited.contains_str(&name) {
@@ -777,7 +777,7 @@ fn lexer_alt_refs_rule<S: AsStrSlice>(alt: &LexerAlternative, name: S) -> bool {
 
 fn lexer_elem_refs_rule<S: AsStrSlice>(elem: &LexerElement, name: S) -> bool {
     return match *elem {
-        RuleRef(n) => n == name.as_str_slice(),
+        RuleRef(n) => name == n,
         Group(alts) => {
             for let a of &alts {
                 if lexer_alt_refs_rule(a, name) {
@@ -2198,7 +2198,7 @@ fn lexer_alt_has_any_action(alt: &LexerAlternative, all_rules: &List<LexerRule>)
 }
 
 fn find_fragment<S: AsStrSlice>(all_rules: &List<LexerRule>, name: S) -> Option<&LexerRule> {
-    return all_rules.iter_ref().find(|r: &LexerRule| r.name == name.as_str_slice() && r.is_fragment);
+    return all_rules.iter_ref().find(|r: &LexerRule| name == r.name && r.is_fragment);
 }
 
 /// The lowercase char a both-cases pair like `[aA]` matches.
@@ -2659,7 +2659,7 @@ fn keyword_carrier_kinds(
 }
 
 fn is_keyword_rule_name<S: AsStrSlice>(name: S, keywords: &List<KeywordInfo>) -> bool {
-    return keywords.iter_ref().any(|kw| kw.rule_name == name.as_str_slice());
+    return keywords.iter_ref().any(|kw| name == kw.rule_name);
 }
 
 /// Extracts the fixed literal text from a lexer rule, if it's a pure literal sequence.

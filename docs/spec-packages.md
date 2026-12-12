@@ -171,6 +171,10 @@ all with the same form:
 - `[dependencies]` holds the packages the package's code imports with `use`.
 - `[dev-dependencies]` holds the packages only its development needs. They are
   resolved and locked like the others, and the lock file marks them `dev`.
+  `wado test`, `wado tool`, `check`, `query`, `dump`, `lean` and the language
+  server import them; the commands that build or describe what the package
+  ships do not, and there a `use` of one is an error naming it as a
+  dev-dependency. Only a build's root package imports its own.
 - `[build-dependencies]` holds the Kiln generators its imports run
   ([Kiln Generators](./spec-kiln.md#manifest)).
 

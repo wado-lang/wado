@@ -4419,7 +4419,7 @@ fn kinds_named(g: &Grammar, names: List<String>) -> Array<TokenKind> {
 fn named_kind<S: AsStrSlice>(tk: &TokenKinds, name: S) -> TokenKind {
     for let mut i = 0; i < tk.table.kinds.len(); i += 1 {
         let kind = &tk.table.kinds[i];
-        if kind.name == name.as_str_slice() || kind.display == name.as_str_slice() {
+        if name == kind.name || name == kind.display {
             return i as TokenKind;
         }
     }

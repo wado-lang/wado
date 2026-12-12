@@ -16,8 +16,8 @@ use wado_manifest::dependency::{
 };
 use wado_manifest::workspace::{MANIFEST_FILENAME, WORKSPACE_FILENAME, workspace_governs};
 use wado_manifest::{
-    DependencySource, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest, ManifestError,
-    PinKey, read_workspace_members, registry_url,
+    DependencySource, DevDependencies, GitPin, LOCK_FILENAME, LockFile, LockedPackage, Manifest,
+    ManifestError, PinKey, read_workspace_members, registry_url,
 };
 
 use crate::host::{is_absent, prefetch};
@@ -332,34 +332,121 @@ pub enum DependencyEntry {
     Component(PathBuf),
 }
 
-/// Resolve every `[dependencies]` entry of `manifest` against the disk, offline,
-/// pinned by `lock`, the lock of the build's root package.
+/// Where one `[dependencies]` entry is on disk, before its entry module is
+/// looked up: a package `wado tool` runs need not declare one.
+#[derive(Debug)]
+pub enum DependencyLocation<'m> {
+    /// A source dependency (`path` / `git`), which [`SourceDir::open`] reads.
+    Package(SourceDir<'m>),
+    /// A registry dependency: the prebuilt component in the warm cache.
+    Component(PathBuf),
+}
+
+/// Where a source dependency is: its package directory, or the file a path
+/// names. Its package is reached only through [`Self::open`], which checks it
+/// is the one its key names.
+#[derive(Debug)]
+pub struct SourceDir<'m> {
+    key: String,
+    path: PathBuf,
+    source: &'m DependencySource,
+}
+
+impl SourceDir<'_> {
+    /// The package here, which must be the one the key names.
+    ///
+    /// # Errors
+    ///
+    /// The package cannot be read, or is not the one the key names.
+    pub fn open(&self, files: &dyn PackageFiles) -> Result<SourcePackage, String> {
+        keyed_package(&self.key, Some(self.source), &self.path, files)
+    }
+}
+
+/// A source dependency's package, checked against the key naming it.
+#[derive(Debug)]
+pub enum SourcePackage {
+    /// A path naming a single file, a package of its own with no manifest.
+    File(PathBuf),
+    /// A package directory and its manifest, inheritance applied.
+    Package {
+        root: PathBuf,
+        manifest: Box<Manifest>,
+    },
+}
+
+impl SourcePackage {
+    /// Its entry module: the file itself, or the package's `[package].lib`.
+    ///
+    /// # Errors
+    ///
+    /// The package declares no `[package].lib`.
+    pub fn lib_entry(self) -> Result<PathBuf, String> {
+        match self {
+            Self::File(path) => Ok(path),
+            Self::Package { root, manifest } => manifest
+                .package
+                .as_ref()
+                .and_then(|p| p.lib.as_ref())
+                .map(|lib| root.join(lib))
+                .ok_or_else(|| {
+                    format!(
+                        "{} declares no [package].lib entry",
+                        root.join(MANIFEST_FILENAME).display()
+                    )
+                }),
+        }
+    }
+}
+
+/// Resolve every dependency of `manifest` a build importing what `dev` says
+/// imports against the disk, offline, pinned by `lock`, the lock of the
+/// build's root package.
 ///
 /// `Err` carries a reason phrased for the `use` site. `workspace` entries resolve
 /// through the workspace itself and are absent.
 #[must_use]
 pub fn resolve_all(
     manifest: &Manifest,
+    dev: DevDependencies,
     manifest_dir: &Path,
     lock: &RootLock,
     files: &dyn PackageFiles,
 ) -> Vec<(String, Result<DependencyEntry, String>)> {
+    locate_all(manifest, dev, manifest_dir, lock)
+        .into_iter()
+        .map(|(name, location)| {
+            let entry = location.and_then(|location| match location {
+                DependencyLocation::Package(dir) => dir
+                    .open(files)
+                    .and_then(SourcePackage::lib_entry)
+                    .map(DependencyEntry::Source),
+                DependencyLocation::Component(path) => Ok(DependencyEntry::Component(path)),
+            });
+            (name, entry)
+        })
+        .collect()
+}
+
+/// Where each dependency [`resolve_all`] resolves is on disk, offline, pinned
+/// by `lock`.
+#[must_use]
+pub fn locate_all<'m>(
+    manifest: &'m Manifest,
+    dev: DevDependencies,
+    manifest_dir: &Path,
+    lock: &RootLock,
+) -> Vec<(String, Result<DependencyLocation<'m>, String>)> {
     let git = lock.git_pins();
     let root = cache_root();
 
-    let mut out: Vec<(String, Result<DependencyEntry, String>)> = manifest
-        .dependencies
-        .iter()
+    let mut out: Vec<(String, Result<DependencyLocation<'m>, String>)> = manifest
+        .imported(dev)
         .filter_map(|(name, dep)| {
-            let entry = match &dep.source {
-                DependencySource::Path { path, .. } => {
-                    keyed_lib_entry(name, Some(&dep.source), &manifest_dir.join(path), files)
-                        .map(DependencyEntry::Source)
-                }
-                DependencySource::Git { url, directory, .. } => git
-                    .as_ref()
-                    .map_err(Clone::clone)
-                    .and_then(|git| {
+            let path = match &dep.source {
+                DependencySource::Path { path, .. } => Ok(manifest_dir.join(path)),
+                DependencySource::Git { url, directory, .. } => {
+                    git.as_ref().map_err(Clone::clone).and_then(|git| {
                         if let Some(pin) = git.get(&git_lock_id(url, directory.as_deref()))
                             && !admits(&dep.source, pin)
                         {
@@ -369,32 +456,32 @@ pub fn resolve_all(
                                 pin.version
                             ));
                         }
-                        git_dependency_entry(
-                            git,
-                            name,
-                            &dep.source,
-                            url,
-                            directory.as_deref(),
-                            files,
-                            root.as_deref(),
-                        )
+                        git_dependency_dir(git, name, url, directory.as_deref(), root.as_deref())
                     })
-                    .map(DependencyEntry::Source),
+                }
                 DependencySource::Registry { .. } => return None,
                 DependencySource::Workspace => return None,
             };
-            Some((name.clone(), entry))
+            let location = path.map(|path| {
+                DependencyLocation::Package(SourceDir {
+                    key: name.clone(),
+                    path,
+                    source: &dep.source,
+                })
+            });
+            Some((name.clone(), location))
         })
         .collect();
 
     let mut cold = Vec::new();
     out.extend(
-        take_needs(lock, registry_component_needs(manifest, lock))
+        take_needs(lock, registry_component_needs(manifest, dev, lock))
             .into_iter()
             .map(|need| match need {
-                Ok(need) if need.cache_path.is_file() => {
-                    (need.name, Ok(DependencyEntry::Component(need.cache_path)))
-                }
+                Ok(need) if need.cache_path.is_file() => (
+                    need.name,
+                    Ok(DependencyLocation::Component(need.cache_path)),
+                ),
                 Ok(need) => {
                     let entry = Err(format!(
                         "{:?} is not cached; run `wado fetch`",
@@ -413,19 +500,19 @@ pub fn resolve_all(
     out
 }
 
-/// Every registry `[dependencies]` entry with its lock-pinned version and cache
-/// path, present or not, pinned by `lock`. Shared so the LSP index and the CLI
-/// fetch agree.
+/// Every registry dependency a build importing what `dev` says imports, with
+/// its lock-pinned version and cache path, present or not, pinned by `lock`.
+/// Shared so the LSP index and the CLI fetch agree.
 #[must_use]
 pub fn registry_component_needs(
     manifest: &Manifest,
+    dev: DevDependencies,
     lock: &RootLock,
 ) -> Vec<Result<RegistryComponentNeed, (String, String)>> {
-    match pinned_registry_versions(manifest, lock) {
-        Ok(pins) => registry_component_needs_locked(manifest, &pins, cache_root().as_deref()),
+    match pinned_registry_versions(manifest, dev, lock) {
+        Ok(pins) => registry_component_needs_locked(manifest, dev, &pins, cache_root().as_deref()),
         Err(reason) => manifest
-            .dependencies
-            .iter()
+            .imported(dev)
             .filter(|(_, dep)| matches!(dep.source, DependencySource::Registry { .. }))
             .map(|(name, _)| Err((name.clone(), reason.clone())))
             .collect(),
@@ -455,8 +542,9 @@ pub fn take_needs(
         .collect()
 }
 
-/// The pin, by lock id, of each registry dependency of `manifest`: what the
-/// build took before or the lock pins. Reading them takes none: a resolution
+/// The pin, by lock id, of each registry dependency of `manifest` a build
+/// importing what `dev` says imports: what the build took before or the lock
+/// pins. Reading them takes none: a resolution
 /// of the whole graph may still select another version.
 ///
 /// # Errors
@@ -464,18 +552,22 @@ pub fn take_needs(
 /// The reason the lock cannot be read.
 fn pinned_registry_versions(
     manifest: &Manifest,
+    dev: DevDependencies,
     lock: &RootLock,
 ) -> Result<BTreeMap<String, LockedPackage>, String> {
     lock.get()?;
-    Ok(admitted_registry_pins(manifest, &lock.pinned()))
+    Ok(admitted_registry_pins(manifest, dev, &lock.pinned()))
 }
 
-/// The registry dependencies of `manifest` by lock id: the declaration of
-/// each key naming it. Two aliases of one package take one version, which
-/// each one's requirement admits.
-fn registry_deps_by_id(manifest: &Manifest) -> BTreeMap<String, Vec<&DependencySource>> {
+/// The registry dependencies of `manifest` a build importing what `dev` says
+/// imports, by lock id: the declaration of each key naming it. Two aliases of
+/// one package take one version, which each one's requirement admits.
+fn registry_deps_by_id(
+    manifest: &Manifest,
+    dev: DevDependencies,
+) -> BTreeMap<String, Vec<&DependencySource>> {
     let mut by_id: BTreeMap<String, Vec<&DependencySource>> = BTreeMap::new();
-    for dep in manifest.dependencies.values() {
+    for (_, dep) in manifest.imported(dev) {
         let DependencySource::Registry {
             registry, package, ..
         } = &dep.source
@@ -498,9 +590,10 @@ fn registry_deps_by_id(manifest: &Manifest) -> BTreeMap<String, Vec<&DependencyS
 /// moved past pins nothing.
 fn admitted_registry_pins(
     manifest: &Manifest,
+    dev: DevDependencies,
     pinned: &[LockedPackage],
 ) -> BTreeMap<String, LockedPackage> {
-    registry_deps_by_id(manifest)
+    registry_deps_by_id(manifest, dev)
         .into_iter()
         .filter_map(|(id, sources)| {
             let pin = pinned.iter().find(|p| p.id == id)?;
@@ -512,16 +605,14 @@ fn admitted_registry_pins(
         .collect()
 }
 
-/// The entry module of a git dependency, from `wado.lock` + the warm worktree
-/// cache under `cache_root`: the `[package].lib` of the package in `directory`,
-/// once its submodules are checked out.
-fn git_dependency_entry(
+/// The package directory of a git dependency, from `wado.lock` + the warm
+/// worktree cache under `cache_root`: `directory` in the worktree, once its
+/// submodules are checked out.
+fn git_dependency_dir(
     locked: &BTreeMap<String, LockedPackage>,
     name: &str,
-    source: &DependencySource,
     url: &str,
     directory: Option<&str>,
-    files: &dyn PackageFiles,
     cache_root: Option<&Path>,
 ) -> Result<PathBuf, String> {
     let id = git_lock_id(url, directory);
@@ -539,11 +630,10 @@ fn git_dependency_entry(
         return Err(format!("{name:?} is not cached; run `wado fetch`"));
     }
     let worktree_root = root.join(relative);
-    let pkg_dir = match directory {
+    Ok(match directory {
         Some(dir) => worktree_root.join(dir),
         None => worktree_root,
-    };
-    keyed_lib_entry(name, Some(source), &pkg_dir, files)
+    })
 }
 
 /// The directory whose `wado.lock` pins the package at `manifest_dir`: its
@@ -728,16 +818,22 @@ impl RootLock {
     }
 
     /// Record the git dependencies `manifest`, the package at `declarer`,
-    /// declares. Every package a build reaches is built together, so their
-    /// declarations of each git package must agree ([`GitPin::agrees_with`]).
+    /// declares among those its build imports, as `dev` says. Every package a
+    /// build reaches is built together, so their declarations of each git
+    /// package must agree ([`GitPin::agrees_with`]).
     ///
     /// # Errors
     ///
     /// A declaration choosing another commit than an earlier one, named with
     /// both.
-    pub fn declare_git(&self, declarer: &Path, manifest: &Manifest) -> Result<(), String> {
+    pub fn declare_git(
+        &self,
+        declarer: &Path,
+        manifest: &Manifest,
+        dev: DevDependencies,
+    ) -> Result<(), String> {
         let mut declared = self.shared.pins.declared.lock().expect("never poisoned");
-        for dep in manifest.dependencies.values() {
+        for (_, dep) in manifest.imported(dev) {
             let DependencySource::Git {
                 url,
                 pin,
@@ -1045,21 +1141,22 @@ pub fn keyed_lib_entry(
     dep_path: &Path,
     files: &dyn PackageFiles,
 ) -> Result<PathBuf, String> {
-    let (entry, package) = package_lib(dep_path, files)?;
-    wado_manifest::dependency::check_source_package(key, source, package.as_ref())?;
-    Ok(entry)
+    keyed_package(key, source, dep_path, files)?.lib_entry()
 }
 
-/// The entry module of a source dependency, and its `[package]`: `None` for a
-/// path naming a single file.
-fn package_lib(
+/// The package of the source dependency `key` = `source` at `dep_path`, which
+/// must be the package the key names.
+fn keyed_package(
+    key: &str,
+    source: Option<&DependencySource>,
     dep_path: &Path,
     files: &dyn PackageFiles,
-) -> Result<(PathBuf, Option<wado_manifest::Package>), String> {
+) -> Result<SourcePackage, String> {
     let metadata = std::fs::metadata(dep_path)
         .map_err(|e| format!("cannot read {}: {e}", dep_path.display()))?;
     if metadata.is_file() {
-        return Ok((dep_path.to_path_buf(), None));
+        wado_manifest::dependency::check_source_package(key, source, None)?;
+        return Ok(SourcePackage::File(dep_path.to_path_buf()));
     }
     let manifest_path = dep_path.join(MANIFEST_FILENAME);
     let text = files
@@ -1069,18 +1166,11 @@ fn package_lib(
     // member force-inherits `version` and fails a standalone parse.
     let manifest = resolve_member_manifest(dep_path, &text, files)
         .map_err(|e| format!("invalid {}: {e}", manifest_path.display()))?;
-    let entry = manifest
-        .package
-        .as_ref()
-        .and_then(|p| p.lib.as_ref())
-        .map(|lib| dep_path.join(lib))
-        .ok_or_else(|| {
-            format!(
-                "{} declares no [package].lib entry",
-                manifest_path.display()
-            )
-        })?;
-    Ok((entry, manifest.package))
+    wado_manifest::dependency::check_source_package(key, source, manifest.package.as_ref())?;
+    Ok(SourcePackage::Package {
+        root: dep_path.to_path_buf(),
+        manifest: Box::new(manifest),
+    })
 }
 
 /// The root and manifest of the package whose `[package].lib` is `entry`, a
@@ -1136,15 +1226,8 @@ mod tests {
             directory: Some("pkgs/foo".to_string()),
         };
         let entry = || {
-            git_dependency_entry(
-                &locked,
-                "foo",
-                &source,
-                url,
-                Some("pkgs/foo"),
-                &Disk,
-                Some(tmp.path()),
-            )
+            git_dependency_dir(&locked, "foo", url, Some("pkgs/foo"), Some(tmp.path()))
+                .and_then(|dir| keyed_lib_entry("foo", Some(&source), &dir, &Disk))
         };
 
         let reason = entry().expect_err("checked out, submodules not yet");
@@ -1458,7 +1541,9 @@ mod tests {
                 "1.1.0".to_string(),
                 "sha256:110".to_string(),
             )];
-            assert!(admitted_registry_pins(&manifest, &pinned).is_empty());
+            assert!(
+                admitted_registry_pins(&manifest, DevDependencies::Excluded, &pinned).is_empty()
+            );
         }
     }
 
@@ -1628,7 +1713,12 @@ mod tests {
     #[test]
     fn reading_the_pins_takes_none_of_them() {
         let lock = lock_pinning_marl("0.1.2");
-        let pins = pinned_registry_versions(&manifest_with_registry_dep("^0.1"), &lock).unwrap();
+        let pins = pinned_registry_versions(
+            &manifest_with_registry_dep("^0.1"),
+            DevDependencies::Excluded,
+            &lock,
+        )
+        .unwrap();
         assert_eq!(pins[MARL].version, "0.1.2");
         lock.take(vec![LockedPackage::registry(
             MARL.to_string(),

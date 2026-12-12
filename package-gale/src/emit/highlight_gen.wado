@@ -146,7 +146,7 @@ fn selector_desc(sel: &TokenSelector) -> String {
 /// the caller reads the rule out of the list it already holds.
 fn parser_rule_index<S: AsStrSlice>(parser_rules: &List<Rule>, name: S) -> i32 {
     for let mut i = 0; i < parser_rules.len(); i += 1 {
-        if rule_header(&parser_rules[i]).name == name.as_str_slice() {
+        if name == rule_header(&parser_rules[i]).name {
             return i;
         }
     }

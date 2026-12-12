@@ -202,7 +202,7 @@ fn api_name(call: ApiCall) -> String {
 /// The generated lexer's method a Java lexer command calls, or `None` for a
 /// name that is not one. Each latches what the token's commit applies.
 internal fn lexer_command<S: AsStrSlice>(java_name: S) -> Option<String> {
-    return match java_name.as_str_slice() {
+    return match java_name {
         "skip" => Option::Some("skip"),
         "more" => Option::Some("more"),
         "setType" => Option::Some("set_type"),
@@ -642,7 +642,7 @@ fn attr_kind_type<S: AsStrSlice>(
 
 /// The kind type a lexer command's argument is, where Java passes an `int`.
 fn command_kind_type<S: AsStrSlice>(cmd: S) -> Option<String> {
-    return match cmd.as_str_slice() {
+    return match cmd {
         "set_type" => Some("TokenKind"),
         "push_mode" | "set_mode" => Some("LexerMode"),
         _ => null,
@@ -1180,7 +1180,7 @@ fn emit_deque_call<S: AsStrSlice>(env: &JEnv, field: &String, meth: &String, arg
     }
     // Java throws on popping an empty deque, and on unboxing the null an empty
     // one peeks: each is a panic here.
-    return match meth.as_str_slice() {
+    return match meth {
         "push" => Result::Ok(`${recv}.push(${args_w})`),
         "pop" => Result::Ok(`${recv}.pop().unwrap()`),
         "peek" => Result::Ok(`${recv}.last().unwrap()`),
@@ -1327,7 +1327,7 @@ fn call_names<S: AsStrSlice>(e: &JExpr, name: S) -> bool {
 /// Whether `e` is the bare name `s`.
 internal fn name_is<S: AsStrSlice>(e: &JExpr, s: S) -> bool {
     return match e {
-        Name(n) => *n == s.as_str_slice(),
+        Name(n) => s == *n,
         _ => false,
     };
 }
@@ -1409,7 +1409,7 @@ fn attr_is_string(rule: &RuleAttrs, rules: &List<RuleAttrs>, text: &String, bind
 
 fn declares_string<S: AsStrSlice>(decls: &List<AttrDecl>, name: S) -> bool {
     for let d of decls {
-        if d.name == name.as_str_slice() {
+        if name == d.name {
             return d.type_text.trim() == "String";
         }
     }

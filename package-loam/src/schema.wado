@@ -1,0 +1,99 @@
+//! The forms the specifications give each operator, from `schema.txt`, which
+//! `tools/onnx_schema.wado` writes from their documentation.
+
+use { HashMap } from "core:collections";
+
+/// An operator as the specification defines it from opset version `since` on.
+/// `schema.txt` also holds each attribute's kind and default, which nothing
+/// reads yet.
+pub struct OperatorForm {
+    pub name: String,
+    pub since: i64,
+    pub attributes: List<String> = [],
+    /// The fewest and the most operands, the most `-1` for no bound.
+    pub inputs: [i32, i32] = [0, 0],
+    /// `inputs` for the outputs.
+    pub outputs: [i32, i32] = [0, 0],
+}
+
+impl Display for OperatorForm {
+    fn fmt(&self, f: &mut Formatter) {
+        f.write_str(`${self.name}-${self.since}`);
+    }
+}
+
+/// onnxruntime's `SimplifiedLayerNormalization`, which it defines in ONNX's
+/// default domain and documents nowhere. Its attributes are the ones Loam's
+/// function body reads; the oracle's cases set `axis` and `epsilon`, and
+/// onnxruntime runs them.
+global UNDOCUMENTED: String = "op SimplifiedLayerNormalization 1
+attr axis int default -1
+attr epsilon float default 1e-05
+attr stash_type int default 1
+inputs 2 2
+outputs 1 1
+";
+
+global FORMS: HashMap<String, List<OperatorForm>> = parsed([#include_str("./schema.txt"), UNDOCUMENTED]);
+
+fn parsed(texts: List<String>) -> HashMap<String, List<OperatorForm>> {
+    let mut read: List<OperatorForm> = [];
+    for let text of texts {
+        for let piece of text.split("\n") {
+            let words: List<String> = piece.split(" ").map(|w| w.to_string()).collect();
+            let last = read.len() - 1;
+            match words[0] {
+                "op" => read.push(OperatorForm { name: words[1], since: i64::from_str(&words[2]).unwrap() }),
+                "attr" => read[last].attributes.push(words[1]),
+                "inputs" => read[last].inputs = bounds(&words),
+                "outputs" => read[last].outputs = bounds(&words),
+                _ => {
+                },
+            }
+        }
+    }
+    let mut forms = HashMap::<String, List<OperatorForm>>::new();
+    for let form of read {
+        forms.update(form.name, [], |versions| versions.push(form));
+    }
+    return forms;
+}
+
+/// The two numbers after an `inputs` or `outputs` line's keyword.
+fn bounds(words: &List<String>) -> [i32, i32] {
+    return [
+        i32::from_str(&words[1]).unwrap(),
+        i32::from_str(&words[2]).unwrap(),
+    ];
+}
+
+/// `op`'s form at `opset`, the default domain's version the model imports: the
+/// newest one defined from that version or before. An operator of another
+/// domain, or a model naming no opset, takes the newest form. `None` where the
+/// specification defines no form of `op` by then.
+pub fn operator_form(op: &String, opset: Option<i64>) -> Option<OperatorForm> {
+    let Some(versions) = FORMS.get_ref_str(op) else {
+        return null;
+    };
+    let version = if op.contains(".") { i64::MAX } else { opset.unwrap_or(i64::MAX) };
+    let mut found: Option<&OperatorForm> = null;
+    for let form of versions {
+        if form.since <= version && !found matches { Some(f) && f.since > form.since } {
+            found = Option::Some(form);
+        }
+    }
+    return found.map(|f| *f);
+}
+
+/// Every attribute any form of `op` declares, in the order they first appear.
+pub fn declared_attributes(op: &String) -> List<String> {
+    let mut names: List<String> = [];
+    for let form of FORMS.get_ref_str(op).unwrap() {
+        for let a of &form.attributes {
+            if !names.contains(a) {
+                names.push(*a);
+            }
+        }
+    }
+    return names;
+}

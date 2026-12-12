@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use wado_manifest::dependency::{admits, git_lock_id};
-use wado_manifest::{DependencySource, MANIFEST_FILENAME, MetadataSection};
+use wado_manifest::{DependencySource, DevDependencies, MANIFEST_FILENAME, MetadataSection};
 
 use lexopt::Arg::Value;
 use wado_compiler::WadoHost;
@@ -24,7 +24,8 @@ use wado_lsp::host::{PackageWalk, dependency_key};
 
 use crate::args::{self, CliExit};
 use crate::build_dep::{GENERATOR_WORLD_FQ, clause_generator, spec_key};
-use crate::compiler_host::{FilesystemCompilerHost, two_sources};
+use crate::cache::BuildOwner;
+use crate::compiler_host::{Binding, FilesystemCompilerHost, bind};
 use crate::coverage_host::profile_file;
 use crate::dep_component::resolve_afresh;
 use crate::dep_component::{
@@ -190,6 +191,13 @@ pub struct CompileFlags {
     /// The caller discards the component. Forwarded to
     /// `CompilerOptions::analysis_only`.
     pub analysis_only: bool,
+    /// Whether the build imports the package's `[dev-dependencies]`.
+    pub dev_dependencies: DevDependencies,
+    /// The package the build belongs to, where not the entry's own: the one
+    /// declaring the dependency `wado tool` builds.
+    pub owner: Option<BuildOwner>,
+    /// Which manifest governs the entry.
+    pub package: EntryPackage,
 }
 
 #[derive(Clone, Copy)]
@@ -404,7 +412,14 @@ pub async fn try_compile_with_run_cache(
     })?;
 
     let base_path = path.parent().map(Path::to_path_buf).unwrap_or_default();
-    let base_host = flags.knobs.host(base_path.clone());
+    let base_host = flags
+        .knobs
+        .host(base_path.clone())
+        .with_dev_dependencies(flags.dev_dependencies);
+    let base_host = match &flags.owner {
+        Some(owner) => base_host.owned_by(owner.clone()),
+        None => base_host,
+    };
     let base_host = match run_cache {
         Some(cache) => base_host.with_shared_run_cache(cache),
         None => base_host,
@@ -412,9 +427,11 @@ pub async fn try_compile_with_run_cache(
     // The entry file never goes through `load_source`, so the watch would
     // otherwise miss the one file the caller named.
     base_host.run_cache().observe(path, None, source.as_bytes());
-    // Load the nearest manifest once: it seeds both the host's `[dependencies]`
-    // index and the Kiln pipeline's `[build-dependencies]` resolution.
-    let manifest_pair = load_nearest_manifest(path, &*base_host.run_cache())
+    // Load the entry's manifest once: it seeds both the host's index of the
+    // dependencies the build imports and the Kiln pipeline's `[build-dependencies]` resolution.
+    let manifest_pair = flags
+        .package
+        .manifest(path, &*base_host.run_cache())
         .map_err(|e| TryCompileError::reported(e.to_string()))?;
     let host = attach_manifest_and_component_deps(
         base_host,
@@ -540,7 +557,7 @@ pub(crate) async fn compile_recording_reads(
     Ok((result, scope.reads()))
 }
 
-/// Seed `host` with the `[dependencies]` index derived from `manifest_pair`
+/// Seed `host` with the index of the dependencies it imports, derived from `manifest_pair`
 /// (anchored at `base_path`), or return it unchanged when there is no
 /// manifest. Shared by `compile`, `check`, and the `query` adapter so every
 /// entry point attaches dependency resolution identically.
@@ -549,12 +566,15 @@ pub(crate) fn attach_manifest_deps(
     project: Option<&manifest::ProjectManifest>,
     base_path: &Path,
 ) -> FilesystemCompilerHost {
+    let host = host.in_project(project);
     match project {
         Some(project) => {
             let index = wado_lsp::host::dependency_index_from(
                 &project.manifest,
+                host.dev_dependencies(),
                 &project.root,
                 base_path,
+                &host.build_lock(),
                 &*host.run_cache(),
             );
             host.with_dependency_index(index)
@@ -577,50 +597,48 @@ pub(crate) async fn attach_manifest_and_component_deps(
     base_path: &Path,
     tier: Acquisition,
 ) -> Result<FilesystemCompilerHost, String> {
-    let run = base_host.run_cache();
-    let (lock, index) = manifest_and_component_index(project, base_path, tier, &run).await?;
+    let base_host = base_host.in_project(project);
+    let (lock, index) = manifest_and_component_index(&base_host, project, base_path, tier).await?;
     Ok(base_host.with_dependency_index(index).acquiring(tier, lock))
 }
 
 /// Build the [`DependencyIndex`] for `project` (path deps + offline registry
-/// resolution via the shared `dependency_index_from`), then acquire the cold
-/// entries per `tier`. Decoupled from the host so each caller applies it to its
-/// own (`compile` verbose, `query` silent).
+/// resolution via the shared `dependency_index_from`), under the lock of the
+/// package `host` builds for, then acquire the cold entries per `tier`.
 async fn manifest_and_component_index(
+    host: &FilesystemCompilerHost,
     project: Option<&manifest::ProjectManifest>,
     base_path: &Path,
     tier: Acquisition,
-    run: &RunCache,
 ) -> Result<(RootLock, wado_compiler::DependencyIndex), String> {
-    let files: &dyn PackageFiles = run;
+    let run = host.run_cache();
+    let files: &dyn PackageFiles = &*run;
     // Acquire for every package of the build, the consumer's and each source
     // dependency's at any depth, before indexing it, so the offline pass finds
     // their git worktrees warm.
+    let owner = host.owner();
     keep_lock(
         tier,
-        refresh_lock(project.map_or(base_path, |p| &p.root), run).await,
+        refresh_lock(owner.root().unwrap_or(base_path), &run).await,
     )?;
-    let (lock, index) = match project {
+    let lock = host.build_lock();
+    let index = match project {
         Some(project) => {
-            let lock = run.root_lock(&project.root);
-            let index = acquired_index(
+            acquired_index(
                 &project.manifest,
+                host.dev_dependencies(),
                 &project.root,
                 base_path,
                 &lock,
                 tier,
                 files,
             )
-            .await?;
-            (lock, index)
+            .await?
         }
-        None => (
-            run.enclosing_lock(base_path),
-            wado_compiler::DependencyIndex::default(),
-        ),
+        None => wado_compiler::DependencyIndex::default(),
     };
 
-    keep_lock(tier, record_resolved(&lock, run))?;
+    keep_lock(tier, record_resolved(&lock, &run))?;
     Ok((lock, index))
 }
 
@@ -735,8 +753,9 @@ async fn inline_index(
         }
         let dir = harvested.module_dir(&package_use.module).join(&inline.path);
         let entry = keyed_lib_entry(&inline.name, None, &dir, files)?;
-        bind_once(
-            &mut index.resolved,
+        bind(
+            &mut index,
+            Binding::Source,
             inline.name,
             dependency_key(&entry, base_path),
         )?;
@@ -744,15 +763,17 @@ async fn inline_index(
     }
     let uses: Vec<&UseDecl> = uses.iter().map(|u| &u.use_decl).collect();
     let components = resolve_inline_component_dependencies(&uses, manifest, lock, tier).await?;
-    for (name, path) in components.resolved {
-        bind_once(&mut index.components, name, path)?;
-    }
-    index.unresolved.extend(components.unresolved);
+    adopt_components(&mut index, components)?;
     // A git source is source: its materialized entry compiles in.
     let git = resolve_inline_git_dependencies(&uses, manifest, lock, tier).await?;
     for (name, path) in git.resolved {
         let entry = PathBuf::from(path);
-        bind_once(&mut index.resolved, name, dependency_key(&entry, base_path))?;
+        bind(
+            &mut index,
+            Binding::Source,
+            name,
+            dependency_key(&entry, base_path),
+        )?;
         entries.push(entry);
     }
     index.unresolved.extend(git.unresolved);
@@ -778,21 +799,22 @@ fn keep_lock(tier: Acquisition, kept: Result<(), String>) -> Result<(), String> 
     }
 }
 
-/// The index of the package at `root`, whose manifest is `manifest`, keyed from
-/// `base_path` and pinned by `lock`, with what it and each source dependency it
-/// reaches depend on acquired per `tier`.
+/// The index of the package at `root`, whose manifest is `manifest`, importing
+/// what `dev` says, keyed from `base_path` and pinned by `lock`, with what it
+/// and each source dependency it reaches depend on acquired per `tier`.
 pub(crate) async fn acquired_index(
     manifest: &wado_manifest::Manifest,
+    dev: DevDependencies,
     root: &Path,
     base_path: &Path,
     lock: &RootLock,
     tier: Acquisition,
     files: &dyn PackageFiles,
 ) -> Result<wado_compiler::DependencyIndex, String> {
-    let own = acquire_package(manifest, root, lock, tier, files).await?;
+    let own = acquire_package(manifest, dev, root, lock, tier, files).await?;
     let (mut index, entries) =
-        wado_lsp::host::package_index(manifest, root, base_path, lock, files);
-    adopt_components(&mut index, own);
+        wado_lsp::host::package_index(manifest, dev, root, base_path, lock, files);
+    adopt_components(&mut index, own)?;
     acquire_and_index(&mut index, entries, base_path, lock, tier, files).await?;
     Ok(index)
 }
@@ -812,7 +834,16 @@ async fn acquire_undeclared_packages(host: &FilesystemCompilerHost) -> Result<bo
         // A manifest that cannot be read names nothing to acquire, and its
         // offline index already says why.
         let acquired = if let Ok(Some(manifest)) = manifest_in(root, &*run) {
-            let acquired = acquired_index(&manifest, root, &read.base, &lock, tier, &*run).await?;
+            let acquired = acquired_index(
+                &manifest,
+                DevDependencies::Excluded,
+                root,
+                &read.base,
+                &lock,
+                tier,
+                &*run,
+            )
+            .await?;
             keep_lock(tier, record_resolved(&lock, &run))?;
             acquired
         } else {
@@ -855,97 +886,89 @@ async fn acquire_and_index(
 ) -> Result<(), String> {
     let mut walk = PackageWalk::new(entries, base_path, lock, files);
     while let Some(package) = walk.next(index) {
-        let fetched = acquire_package(&package.manifest, &package.root, lock, tier, files).await?;
-        adopt_components(walk.index(index, package), fetched);
+        let fetched = acquire_package(
+            &package.manifest,
+            DevDependencies::Excluded,
+            &package.root,
+            lock,
+            tier,
+            files,
+        )
+        .await?;
+        adopt_components(walk.index(index, package), fetched)?;
     }
     Ok(())
 }
 
 /// Acquire per `tier` what the package at `root`, whose manifest is
-/// `manifest`, depends on, as `lock` pins it: its git worktrees materialized,
-/// so the offline git arm resolves them without a separate `wado fetch`, and
-/// its registry components pulled. On the analysis tier a failure leaves each
-/// git dependency unresolved, with the reason.
+/// `manifest`, depends on among what its build imports, as `dev` says, as
+/// `lock` pins it: its git worktrees materialized, so the offline git arm
+/// resolves them without a separate `wado fetch`, and its registry components
+/// pulled. On the analysis tier a failure leaves each git dependency
+/// unresolved, with the reason.
 async fn acquire_package(
     manifest: &wado_manifest::Manifest,
+    dev: DevDependencies,
     root: &Path,
     lock: &RootLock,
     tier: Acquisition,
     files: &dyn PackageFiles,
 ) -> Result<Resolution, String> {
-    let mut out = Resolution::default();
-    match materialize_git_dependencies(manifest, root, lock, files).await {
-        Ok(()) => {}
-        Err(e) if tier == Acquisition::Analysis => {
-            out.unresolved.extend(
-                manifest
-                    .dependencies
-                    .iter()
-                    .filter(|(_, dep)| matches!(dep.source, DependencySource::Git { .. }))
-                    .map(|(name, _)| (name.clone(), e.clone())),
-            );
-        }
-        Err(e) => return Err(e),
-    }
+    let git_unresolved: Vec<(String, String)> =
+        match materialize_git_dependencies(manifest, dev, root, lock, files).await {
+            Ok(()) => Vec::new(),
+            Err(e) if tier == Acquisition::Analysis => manifest
+                .imported(dev)
+                .filter(|(_, dep)| matches!(dep.source, DependencySource::Git { .. }))
+                .map(|(name, _)| (name.clone(), e.clone()))
+                .collect(),
+            Err(e) => return Err(e),
+        };
     let has_registry_dep = manifest
-        .dependencies
-        .values()
-        .any(|d| matches!(d.source, DependencySource::Registry { .. }));
-    if has_registry_dep {
-        let fetched = fetch_component_dependencies(manifest, root, tier, lock, files).await?;
-        out.resolved.extend(fetched.resolved);
-        out.unresolved.extend(fetched.unresolved);
-    }
+        .imported(dev)
+        .any(|(_, d)| matches!(d.source, DependencySource::Registry { .. }));
+    let mut out = if has_registry_dep {
+        fetch_component_dependencies(manifest, dev, root, tier, lock, files).await?
+    } else {
+        Resolution::default()
+    };
+    out.unresolved.extend(git_unresolved);
     Ok(out)
 }
 
 /// Upgrade the registry dependencies the offline pass left cold in `index`
 /// with the components `fetched` pulled, clearing their stale hints.
-fn adopt_components(index: &mut wado_compiler::DependencyIndex, fetched: Resolution) {
+///
+/// # Errors
+///
+/// A specifier `fetched` binds to another package than `index` does.
+fn adopt_components(
+    index: &mut wado_compiler::DependencyIndex,
+    fetched: Resolution,
+) -> Result<(), String> {
     for (name, path) in fetched.resolved {
-        index.unresolved.swap_remove(&name);
-        index.components.insert(name, path);
+        bind(index, Binding::Component, name, path)?;
     }
     index.unresolved.extend(fetched.unresolved);
-}
-
-/// Bind the specifier `name` to `path` in `map`, where every file of the build
-/// must agree on what one specifier names.
-fn bind_once(
-    map: &mut wado_compiler::hashmap::IndexMap<String, String>,
-    name: String,
-    path: String,
-) -> Result<(), String> {
-    if let Some(bound) = map.get(&name)
-        && *bound != path
-    {
-        return Err(two_sources(&name, bound, &path));
-    }
-    map.insert(name, path);
     Ok(())
 }
 
-/// Materialize the worktree of every git dependency of the package at `root`,
-/// whose manifest is `manifest`, so the build path reads a git dep straight
-/// from the warm cache — no separate `wado fetch`; a warm package is a fast
-/// no-op inside [`materialize_pinned`]. Where `lock` pins one
-/// of them not, the package's dependencies are resolved afresh, for
-/// [`record_resolved`] to write down.
-///
-/// Only `[dependencies]` are materialized, mirroring `dependency_index_from`,
-/// which indexes only `[dependencies]`. `[dev-dependencies]` of any source are
-/// not importable at compile/test time yet — a general follow-up tracked in the
-/// dependency-management plan, not a git-specific gap.
+/// Materialize the worktree of every git dependency the build of the package
+/// at `root`, whose manifest is `manifest`, imports, as `dev` says, so the
+/// build path reads a git dep straight from the warm cache — no separate
+/// `wado fetch`; a warm package is a fast no-op inside [`materialize_pinned`].
+/// Where `lock` pins one of them not, the package's dependencies are resolved
+/// afresh, for [`record_resolved`] to write down.
 async fn materialize_git_dependencies(
     manifest: &wado_manifest::Manifest,
+    dev: DevDependencies,
     root: &Path,
     lock: &RootLock,
     files: &dyn PackageFiles,
 ) -> Result<(), String> {
-    lock.declare_git(root, manifest)?;
+    lock.declare_git(root, manifest, dev)?;
     let git: Vec<_> = manifest
-        .dependencies
-        .iter()
+        .imported(dev)
         .filter_map(|(name, dep)| match &dep.source {
             DependencySource::Git { url, directory, .. } => {
                 Some((name, dep, git_lock_id(url, directory.as_deref())))
@@ -961,7 +984,7 @@ async fn materialize_git_dependencies(
         .iter()
         .any(|(_, dep, id)| locked.get(id).is_none_or(|pin| !admits(&dep.source, pin)));
     if unpinned {
-        resolve_afresh(manifest, root, lock, &[], files).await?;
+        resolve_afresh(manifest, dev, root, lock, &[], files).await?;
         locked = lock.git_pins()?;
     }
     let taken: Vec<_> = git
@@ -1015,8 +1038,8 @@ pub(crate) struct KilnRun {
     pub active: Arc<Mutex<Vec<String>>>,
     /// The root every clause of the run is anchored at and writes under: the
     /// one the build starts from, so a generator's own clauses write into the
-    /// build's tree, never the generator's. `None` until the outermost
-    /// pipeline sets its own.
+    /// build's tree, never the generator's: its [`BuildOwner`]'s. `None` for a
+    /// build in no package, anchored at its entry's directory.
     pub output_root: Option<PathBuf>,
     /// The build's lock, which every generator of the run, and every package
     /// one depends on, is taken through, so the build takes one pin of each.
@@ -1027,22 +1050,17 @@ pub(crate) struct KilnRun {
 
 impl KilnRun {
     /// The run of the generators a build of `project` reaches through `host`,
-    /// under the lock `host` acquires through, else the project's own.
+    /// under its [`FilesystemCompilerHost::build_lock`].
     pub(crate) fn entry(
         project: Option<manifest::ProjectManifest>,
         no_cache: bool,
         host: &FilesystemCompilerHost,
     ) -> Self {
-        let (tier, lock) = host.acquisition().unwrap_or_else(|| {
-            let run = host.run_cache();
-            let lock = match &project {
-                Some(project) => run.root_lock(&project.root),
-                None => run.enclosing_lock(host.index_base()),
-            };
-            (Acquisition::Build, lock)
-        });
+        let (tier, lock) = host
+            .acquisition()
+            .unwrap_or_else(|| (Acquisition::Build, host.build_lock()));
         Self {
-            output_root: None,
+            output_root: host.owner().root().map(Path::to_path_buf),
             project,
             no_cache,
             generator_rounds: host.generator_rounds(),
@@ -1444,7 +1462,8 @@ pub(crate) fn read_entry(path: &Path) -> Result<String, CliExit> {
 }
 
 /// The source of `path`, and [`build_load`] over it on a filesystem host at
-/// `knobs`' log level.
+/// `knobs`' log level. The analysis commands load through it, and they read
+/// tests as readily as the body, so it imports the dev-dependencies.
 pub(crate) async fn load_source(
     path: &Path,
     project: Option<manifest::ProjectManifest>,
@@ -1464,7 +1483,9 @@ pub(crate) async fn load_source(
     let (host, invocations) = Box::pin(build_load(
         path,
         project,
-        knobs.host(base_path),
+        knobs
+            .host(base_path)
+            .with_dev_dependencies(DevDependencies::Imported),
         knobs.no_cache,
         subcommand,
         settled,
@@ -1722,6 +1743,46 @@ fn remap_and_report_conflicts(
         host,
         wado_compiler::kiln::remap_decl_files(index, identities),
     )
+}
+
+/// Which package's manifest governs a build's entry.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
+pub enum EntryPackage {
+    /// The one nearest the entry.
+    #[default]
+    Nearest,
+    /// The one at this root, whose `[world]` declares the entry wherever the
+    /// entry lies.
+    Declared(PathBuf),
+    /// None: the entry is a single-file dependency, which no manifest governs
+    /// wherever it lies.
+    Detached,
+}
+
+impl EntryPackage {
+    /// The manifest governing `entry_file`, read through `files`.
+    ///
+    /// # Errors
+    ///
+    /// The manifest cannot be read or parsed.
+    pub fn manifest(
+        &self,
+        entry_file: &Path,
+        files: &dyn PackageFiles,
+    ) -> Result<Option<manifest::ProjectManifest>, DiscoveryError> {
+        match self {
+            Self::Nearest => load_nearest_manifest(entry_file, files),
+            Self::Declared(root) => {
+                let manifest = manifest::manifest_in(root, files)?
+                    .expect("a declared package's root holds its wado.toml");
+                Ok(Some(manifest::ProjectManifest {
+                    manifest,
+                    root: root.clone(),
+                }))
+            }
+            Self::Detached => Ok(None),
+        }
+    }
 }
 
 /// Walk up from `entry_file` looking for the nearest `wado.toml`: `None` when
@@ -2006,7 +2067,7 @@ mod world_segment_tests {
 
 #[cfg(test)]
 mod acquisition_tests {
-    use super::resolves_more;
+    use super::{Resolution, adopt_components, resolves_more};
     use wado_compiler::DependencyIndex;
 
     /// Acquiring a package can resolve one dependency and reach another that
@@ -2030,6 +2091,26 @@ mod acquisition_tests {
             .insert("greet/src/lib.wado".to_string(), greet);
         assert!(resolves_more(&offline, &acquired));
         assert!(!resolves_more(&offline, &offline));
+    }
+
+    /// A component a package's walk pulls may not rebind a specifier the
+    /// package already binds to another.
+    #[test]
+    fn an_adopted_component_rebinding_a_specifier_is_an_error() {
+        let mut index = DependencyIndex::default();
+        index
+            .components
+            .insert("ns:shared".to_string(), "a.wasm".to_string());
+        let mut fetched = Resolution::default();
+        fetched
+            .resolved
+            .insert("ns:shared".to_string(), "b.wasm".to_string());
+        let err = adopt_components(&mut index, fetched).unwrap_err();
+        assert!(
+            err.contains("names two sources: a.wasm and b.wasm"),
+            "{err}"
+        );
+        assert_eq!(index.components["ns:shared"], "a.wasm");
     }
 }
 

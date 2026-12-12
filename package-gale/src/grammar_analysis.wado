@@ -1794,9 +1794,9 @@ fn remove_from_visiting<S: AsStrSlice>(visiting: &mut List<String>, name: S) {
     // dominated allocation and GC. Fall back to a scan if the invariant is ever
     // violated.
     let n = visiting.len();
-    if n > 0 && visiting[n - 1] == name.as_str_slice() {
+    if n > 0 && name == visiting[n - 1] {
         visiting.pop();
         return;
     }
-    *visiting = visiting.iter_value().filter(|v: String| v != name.as_str_slice()).collect();
+    *visiting = visiting.iter_value().filter(|v: String| name != v).collect();
 }

@@ -58,6 +58,7 @@ pub mod syntax;
 pub mod test;
 mod test_cache;
 mod test_report;
+pub mod tool;
 pub mod update;
 pub mod wit;
 pub mod workspace;

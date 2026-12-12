@@ -16,6 +16,7 @@ use wado_lsp::{
 use wado_compiler::kiln::InvocationIndex;
 use wado_compiler::reach_report::{ReachEntry, Subject};
 use wado_compiler::use_declaration;
+use wado_manifest::DevDependencies;
 
 use crate::args::CliExit;
 use crate::compile::{
@@ -63,7 +64,7 @@ async fn load_query(filename: &str) -> Result<PreparedQuery, String> {
         .unwrap_or_default();
     let manifest_pair = load_nearest_manifest(&entry, &Disk).map_err(|e| e.to_string())?;
     let host = attach_manifest_and_component_deps(
-        FilesystemCompilerHost::silent(base.clone()),
+        analysis_host(&base),
         manifest_pair.as_ref(),
         &base,
         Acquisition::Analysis,
@@ -94,11 +95,14 @@ fn entry_host(
         .parent()
         .map(std::path::Path::to_path_buf)
         .unwrap_or_default();
-    attach_manifest_deps(
-        FilesystemCompilerHost::silent(base.clone()),
-        manifest_pair,
-        &base,
-    )
+    attach_manifest_deps(analysis_host(&base), manifest_pair, &base)
+}
+
+/// The host a query analyzes through, based at `base`. A query reads tests as
+/// readily as the body, so it imports the dev-dependencies `wado test` does.
+fn analysis_host(base: &Path) -> FilesystemCompilerHost {
+    FilesystemCompilerHost::silent(base.to_path_buf())
+        .with_dev_dependencies(DevDependencies::Imported)
 }
 
 /// Run any kiln generators declared in `entry_file` natively (wasmtime) and
@@ -318,7 +322,7 @@ async fn query_env(base: &str) -> Result<QueryEnv, CliExit> {
     let entry_path = base_dir.join(QUERY_ENTRY);
     let manifest_pair = load_nearest_manifest(&entry_path, &Disk).map_err(CliExit::error)?;
     let host = attach_manifest_and_component_deps(
-        FilesystemCompilerHost::silent(base_dir.clone()),
+        analysis_host(&base_dir),
         manifest_pair.as_ref(),
         &base_dir,
         Acquisition::Analysis,

@@ -779,7 +779,7 @@ fn gen_scan_gate_type(w: &mut CodeWriter, settings: &GenSettings, members: &Memb
 /// the members block declares, so the miss below cannot be reached from here.
 fn member_field<S: AsStrSlice>(members: &MemberDecls, name: S) -> [String, String] {
     for let mf of &members.fields {
-        if mf.name == name.as_str_slice() {
+        if name == mf.name {
             return [mf.ty, mf.init];
         }
     }

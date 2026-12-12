@@ -1,0 +1,177 @@
+//! Writes `src/schema.txt`, the forms of every operator the specifications
+//! define, from their documentation: ONNX's `docs/Changelog.md` and
+//! `docs/Changelog-ml.md`, and onnxruntime's `docs/ContribOperators.md`. Each
+//! file is given as an argument, the output last.
+//!
+//! An operator's form is what the documentation states from one opset version
+//! on: its attributes, each with its kind and either `required`, a default, or
+//! neither, and how many inputs and outputs it takes, `-1` for no bound.
+
+use { args, eprintln, exit, Environment, Exit, Stderr } from "core:cli";
+use fs from "core:fs";
+use { Preopens } from "core:fs";
+
+/// The section of an operator's documentation a line falls in.
+enum Section {
+    Other,
+    Attributes,
+    Inputs,
+    Outputs,
+}
+
+/// The count of a list of inputs or outputs: the bounds its heading states, or
+/// the entries the list holds.
+struct Count {
+    stated: Option<[i32, i32]> = null,
+    listed: i32 = 0,
+}
+
+impl Count {
+    fn bounds(&self) -> [i32, i32] {
+        return self.stated.unwrap_or([self.listed, self.listed]);
+    }
+}
+
+struct Form {
+    name: String,
+    since: i32,
+    attributes: List<String> = [],
+    inputs: Count = Count {},
+    outputs: Count = Count {},
+    /// The `####` headings read so far.
+    headings: List<String> = [],
+}
+
+/// `(a - b)` at the end of a heading, `&#8734;` (∞) read as no bound.
+fn stated_bounds(heading: &String) -> Option<[i32, i32]> {
+    let Some(open) = heading.find("(") else {
+        return null;
+    };
+    let inner = heading.substr_bytes(open + 1, heading.len() - 1).to_string();
+    let parts: List<String> = inner.split(" - ").map(|p| p.to_string()).collect();
+    if parts.len() != 2 {
+        return null;
+    }
+    let low = i32::from_str(&parts[0]).unwrap();
+    let high = if parts[1] == "&#8734;" { -1 } else { i32::from_str(&parts[1]).unwrap() };
+    return Option::Some([low, high]);
+}
+
+/// An attribute's line, as `attr <name> <kind>` then `required`, `default
+/// <text>`, or nothing.
+fn attribute_line(entry: &String) -> String {
+    let rest = entry.substr_bytes(8, entry.len()).to_string();
+    let name_end = rest.find("</tt>").unwrap();
+    let name = rest.substr_bytes(0, name_end).to_string();
+    let typed_start = rest.find(" : ").unwrap() + 3;
+    let typed = rest.substr_bytes(typed_start, rest.len()).trim_suffix("</dt>").to_string();
+    if let Some(at) = typed.find(" (default is ") {
+        let kind = kind_of(&typed.substr_bytes(0, at).to_string());
+        let value_start = at + 13;
+        let value = typed.substr_bytes(value_start, typed.len() - 1).to_string();
+        return `attr ${name} ${kind} default ${value}`;
+    }
+    if let Some(at) = typed.find(" (required)") {
+        return `attr ${name} ${kind_of(&typed.substr_bytes(0, at).to_string())} required`;
+    }
+    return `attr ${name} ${kind_of(&typed)}`;
+}
+
+/// `list of ints` as `ints`, and any other kind as it is written.
+fn kind_of(written: &String) -> String {
+    return written.trim_prefix("list of ").replace(" ", "_");
+}
+
+fn written_form(form: &Form, out: &mut String) {
+    out.push_str(`op ${form.name} ${form.since}\n`);
+    for let line of &form.attributes {
+        out.push_str(line);
+        out.push_str("\n");
+    }
+    let [in_low, in_high] = form.inputs.bounds();
+    let [out_low, out_high] = form.outputs.bounds();
+    out.push_str(`inputs ${in_low} ${in_high}\noutputs ${out_low} ${out_high}\n`);
+}
+
+/// Every form `text` documents, in order.
+fn forms_of(text: &String, out: &mut String) {
+    let mut form: Option<Form> = null;
+    let mut section = Section::Other;
+    for let piece of text.split("\n") {
+        let line = piece.to_string();
+        // An operator's heading may carry a marker before its anchor, as
+        // `<sub>experimental</sub>` does.
+        if line.starts_with("### ") && let Some(at) = line.find("<a name=\"") {
+            if let Some(f) = &form {
+                written_form(f, out);
+            }
+            let rest = line.substr_bytes(at + 9, line.len()).to_string();
+            let anchor = rest.substr_bytes(0, rest.find("\"").unwrap()).to_string();
+            // A version follows the last `-`; onnxruntime's operators carry none.
+            let named = match anchor.rfind("-") {
+                Some(dash) => [
+                    anchor.substr_bytes(0, dash).to_string(),
+                    i32::from_str(anchor.substr_bytes(dash + 1, anchor.len())).unwrap(),
+                ],
+                null => [anchor, 1],
+            };
+            form = Option::Some(Form { name: named.0, since: named.1 });
+            section = Section::Other;
+            continue;
+        }
+        if line.starts_with("## ") || line.starts_with("# ") {
+            if let Some(f) = &form {
+                written_form(f, out);
+            }
+            form = null;
+            continue;
+        }
+        let Some(f) = &mut form else {
+            continue;
+        };
+        if line.starts_with("#### ") {
+            // A form takes each heading once; a second means an operator's
+            // heading went unrecognized, and its sections would land here.
+            assert !f.headings.contains(&line), `${f.name}-${f.since}: ${line} twice`;
+            f.headings.push(line);
+            section = Section::Other;
+            if line == "#### Attributes" {
+                section = Section::Attributes;
+            } else if line.starts_with("#### Inputs") {
+                section = Section::Inputs;
+                f.inputs.stated = stated_bounds(&line);
+            } else if line.starts_with("#### Outputs") {
+                section = Section::Outputs;
+                f.outputs.stated = stated_bounds(&line);
+            }
+            continue;
+        }
+        if !line.starts_with("<dt><tt>") {
+            continue;
+        }
+        match section {
+            _::Attributes => f.attributes.push(attribute_line(&line)),
+            _::Inputs => f.inputs.listed += 1,
+            _::Outputs => f.outputs.listed += 1,
+            _::Other => {
+            },
+        }
+    }
+    if let Some(f) = &form {
+        written_form(f, out);
+    }
+}
+
+export fn run() with (Stderr, Exit, Environment, Preopens) {
+    let given = args();
+    if given.len() < 2 {
+        eprintln("usage: onnx_schema <documentation.md>... <schema.txt>");
+        exit(2);
+    }
+    let mut out = "# Generated by `mise run loam-schema`; do not edit.\n";
+    for let path of given.into_iter().take(given.len() - 1) {
+        out.push_str(`# ${fs::file_name(&path).unwrap()}\n`);
+        forms_of(&fs::read_to_string(&path).unwrap(), &mut out);
+    }
+    fs::write(&given[given.len() - 1], &out).unwrap();
+}

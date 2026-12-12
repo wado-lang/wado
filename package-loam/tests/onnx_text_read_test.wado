@@ -1,6 +1,18 @@
 //! What the reader takes out of a graph, on the forms a real model carries.
 
-use { AttrError, Dim, Elements, Graph, Known, Rank, ReadError, Stored } from "../src/graph.wado";
+use {
+    Attr,
+    AttrError,
+    Decomposed,
+    Dim,
+    Elements,
+    Graph,
+    Known,
+    Node,
+    Rank,
+    ReadError,
+    Stored,
+} from "../src/graph.wado";
 use { read } from "../src/onnx_text.wado";
 
 fn is_error<E: Error>() {
@@ -67,7 +79,8 @@ test "arithmetic keeps its axis only where the opset aligns the operands at it" 
     assert axis_kept(6, "broadcast = 1, axis = 0");
     assert !axis_kept(6, "broadcast = 0, axis = 0");
     assert !axis_kept(6, "axis = 0");
-    assert !axis_kept(13, "axis = 0");
+    let past = read_at(13, `(float[2, 3] X, float[2] B) => (float[2, 3] Y) { Y = Add <axis = 0> (X, B) }`);
+    assert past.unwrap_err() == "Y = Add: attribute axis is not one Add-13 takes";
 }
 
 test "an input's dtype and dimensions come off its type" {
@@ -317,51 +330,105 @@ test "an initializer without inline values carries no data" {
 }
 
 test "a function short of the operands its body reads stops the read" {
-    let gelu = read(`agraph (float[2] X) => (float[2] Y) { Y = Gelu() }`).unwrap_err().reason;
+    let gelu = read(`agraph (float[2] X) => (float[2] Y) { Y = Gelu("") }`).unwrap_err().reason;
     assert gelu == "Y = Gelu: reads 1 operand and was given 0";
-    let norm = read(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X) }`).unwrap_err().reason;
+    let norm = read(`agraph (float[2] X) => (float[2] Y) { Y = SimplifiedLayerNormalization(X, "") }`).unwrap_err().reason;
     assert norm == "Y = SimplifiedLayerNormalization: reads 2 operands and was given 1";
 }
 
-test "an attribute the operator is lowered without stops the read" {
-    let relu = read(`agraph (float[2] X) => (float[2] Y) { Y = Relu <alpha = 0.1> (X) }`).unwrap_err().reason;
-    assert relu == "Y = Relu: attribute alpha is not supported";
-    let gelu = read(`agraph (float[2] X) => (float[2] Y) { Y = Gelu <approximate = "tanh", mode = 1> (X) }`).unwrap_err().reason;
-    assert gelu == "Y = Gelu: attribute mode is not supported";
+test "a decomposition that leaves an attribute of its node unread is refused" {
+    let node = Node {
+        op: "Gelu",
+        outputs: ["Y"],
+        inputs: ["X"],
+        attrs: [
+            Attr {
+                name: "approximate",
+                values: ["tanh"],
+                is_list: false,
+                is_string: true,
+            },
+            Attr {
+                name: "consumed_inputs",
+                values: ["0"],
+                is_list: true,
+            },
+        ],
+    };
+    let mut read_none = Decomposed::of(node);
+    assert read_none.unread_checked().unwrap_err() == "Y = Gelu: attribute approximate is not read by its decomposition";
+    let mut read_all = Decomposed::of(node);
+    assert read_all.string_attr("approximate", "none").unwrap() == "tanh";
+    read_all.unread_checked().unwrap();
+}
+
+test "a decomposition reads an attribute that only an absent output would use" {
+    read(
+        `agraph (float[2] X, float[2] S, float[2] G) => (float[2] Sum) {
+            "", "", "", Sum = com.microsoft.SkipSimplifiedLayerNormalization <epsilon = 0.001> (X, S, G)
+        }`,
+    ).unwrap();
+}
+
+/// `body`, a graph's nodes, read at the default domain's `opset`.
+fn read_at(opset: i32, body: String) -> Result<Graph, String> {
+    return read(`<ir_version: 7, opset_import: ["" : ${opset}]> g ${body}`).map_err(|e| e.reason);
+}
+
+test "an attribute its operator's form at the model's opset does not declare stops the read" {
+    let relu = read_at(14, `(float[2] X) => (float[2] Y) { Y = Relu <alpha = 0.1> (X) }`).unwrap_err();
+    assert relu == "Y = Relu: attribute alpha is not one Relu-14 takes";
+    let gelu = read_at(20, `(float[2] X) => (float[2] Y) { Y = Gelu <approximate = "tanh", mode = 1> (X) }`).unwrap_err();
+    assert gelu == "Y = Gelu: attribute mode is not one Gelu-20 takes";
     let experts = read(
         `agraph (float[2] X) => (float[2] Y) { Y = com.microsoft.QMoE <k = 1, situ_beta = 1.0> (X) }`,
     ).unwrap_err().reason;
-    assert experts == "Y = com.microsoft.QMoE: attribute situ_beta is not supported";
-    let branch = read(
-        `agraph (bool[1] C, float[2] X) => (float[2] Y) {
+    assert experts == "Y = com.microsoft.QMoE: attribute situ_beta is not one com.microsoft.QMoE-1 takes";
+    let branch = read_at(
+        14,
+        `(bool[1] C, float[2] X) => (float[2] Y) {
             Y = If <then_branch = t () => (float[2] A) { A = Relu <alpha = 0.1> (X) }, else_branch = e () => (float[2] B) { B = Relu(X) }> (C)
         }`,
-    ).unwrap_err().reason;
-    assert branch == "A = Relu: attribute alpha is not supported";
+    ).unwrap_err();
+    assert branch == "A = Relu: attribute alpha is not one Relu-14 takes";
+}
+
+test "an operator Loam lowers stops the read at an opset that defines no form of it" {
+    let gelu = read_at(17, `(float[2] X) => (float[2] Y) { Y = Gelu (X) }`).unwrap_err();
+    assert gelu == "Y = Gelu: no form of the operator is defined at opset 17";
 }
 
 test "an attribute that changes nothing Loam computes does not stop the read" {
-    read(
-        `<ir_version: 3, opset_import: ["" : 5]> g (float[2] X) => (float[2] Y) { Y = Relu <consumed_inputs = [0]> (X) }`,
-    ).unwrap();
+    read_at(5, `(float[2] X) => (float[2] Y) { Y = Relu <consumed_inputs = [0]> (X) }`).unwrap();
     read(`agraph (float[2] X) => (int32[2] Y) { Y = Cast <to = 6, saturate = 1, round_mode = "up"> (X) }`).unwrap();
     read(
         `agraph (float[1, 1, 4] X) => (float[1, 1, 2] Y) { Y = MaxPool <kernel_shape = [2], strides = [2], storage_order = 0> (X) }`,
     ).unwrap();
 }
 
-test "an attribute an operand replaced is read alone, and refused beside that operand" {
-    read(`<ir_version: 3, opset_import: ["" : 1]> g (float[2, 3] X) => (float[6] Y) { Y = Reshape <shape = [6]> (X) }`).unwrap();
-    let reshape = read(
-        `g (float[2, 3] X) => (float[6] Y) <int64[1] S = {6}> { Y = Reshape <shape = [3, 2]> (X, S) }`,
+test "an attribute an operand replaced is read where its form takes it, and refused beside that operand" {
+    read_at(1, `(float[2, 3] X) => (float[6] Y) { Y = Reshape <shape = [6]> (X) }`).unwrap();
+    let reshape = read_at(
+        13,
+        `(float[2, 3] X) => (float[6] Y) <int64[1] S = {6}> { Y = Reshape <shape = [3, 2]> (X, S) }`,
+    ).unwrap_err();
+    assert reshape == "Y = Reshape: attribute shape is not one Reshape-13 takes";
+    let operand = read_at(
+        1,
+        `(float[2, 3] X) => (float[6] Y) <int64[1] S = {6}> { Y = Reshape <shape = [3, 2]> (X, S) }`,
+    ).unwrap_err();
+    assert operand == "Y = Reshape: Reshape-1 takes at most 1 operand and was given 2";
+    let clip = read_at(11, `(float[2] X, float[] M) => (float[2] Y) { Y = Clip <min = 0.0> (X, M) }`).unwrap_err();
+    assert clip == "Y = Clip: attribute min is not one Clip-11 takes";
+}
+
+test "a node given fewer operands than its form takes stops the read" {
+    let packed = read(
+        `agraph (float[1, 1, 16] QKV) => (float[1, 1, 8] Y) {
+            Y = com.microsoft.GroupQueryAttention <num_heads = 2, kv_num_heads = 1> (QKV)
+        }`,
     ).unwrap_err().reason;
-    assert reshape == "Y = Reshape: attribute shape is given beside operand 1, which replaced it";
-    let slice = read(
-        `g (float[4] X) => (float[2] Y) <int64[1] B = {0}, int64[1] E = {2}> { Y = Slice <axes = [0]> (X, B, E, B) }`,
-    ).unwrap_err().reason;
-    assert slice == "Y = Slice: attribute axes is given beside operand 3, which replaced it";
-    let clip = read(`g (float[2] X, float[] M) => (float[2] Y) { Y = Clip <min = 0.0> (X, M) }`).unwrap_err().reason;
-    assert clip == "Y = Clip: attribute min is given beside operand 1, which replaced it";
+    assert packed == "Y = com.microsoft.GroupQueryAttention: com.microsoft.GroupQueryAttention-1 takes at least 7 operands and was given 1";
 }
 
 test "an operator Loam does not lower is read with whatever attributes it carries" {

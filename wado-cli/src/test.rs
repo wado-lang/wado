@@ -17,6 +17,7 @@ use wado_compiler::coverage::{CoverageScope, read_from_component};
 use wado_compiler::hashmap::{IndexMap, IndexSet};
 use wado_host::options::OptLevel;
 use wado_lsp::host::discovery::{Disk, PackageFiles, absolute, absolute_existing};
+use wado_manifest::DevDependencies;
 use wado_path_pattern::PathPattern;
 use wasmtime::component::{Component, Linker};
 use wasmtime::{Engine, GuestProfiler, Trap, UpdateDeadline};
@@ -173,6 +174,7 @@ impl TestOptions {
                 ..TestSelection::default()
             },
             coverage: self.measurement.as_ref().map(Measurement::scope),
+            dev_dependencies: DevDependencies::Imported,
             ..CompileFlags::default()
         }
     }

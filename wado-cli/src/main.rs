@@ -28,6 +28,7 @@ enum Cmd {
     Run,
     Serve,
     Test,
+    Tool,
     Format,
     Doc,
     Spec,
@@ -56,6 +57,7 @@ impl Cmd {
         Self::Run,
         Self::Serve,
         Self::Test,
+        Self::Tool,
         Self::Format,
         Self::Doc,
         Self::Spec,
@@ -84,6 +86,7 @@ impl Cmd {
             Self::Run => "run",
             Self::Serve => "serve",
             Self::Test => "test",
+            Self::Tool => "tool",
             Self::Format => "format",
             Self::Doc => "doc",
             Self::Spec => "spec",
@@ -106,6 +109,7 @@ impl Cmd {
             Self::Exe => "[options] [file.wado]",
             Self::Wit => "[options] [file.wado | dir]",
             Self::Test => "[options] [files or dirs...]",
+            Self::Tool => "[options] <dependency | file.wado> [-- args]",
             Self::Format | Self::Dump => "[options] <file.wado>...",
             Self::Doc => "[options] <file.wado | module>...",
             Self::Spec => "[options] [<name>[#section]]",
@@ -140,6 +144,7 @@ impl Cmd {
             Self::Run => "Compile and run a Wado CLI program",
             Self::Serve => "Compile and serve a Wado HTTP service",
             Self::Test => "Run tests in Wado source files",
+            Self::Tool => "Run a dependency's CLI, or a file with dev-dependencies",
             Self::Format => "Format a Wado source file",
             Self::Doc => "Generate or search the API reference of modules",
             Self::Spec => "Read or search the bundled language specification",
@@ -427,6 +432,12 @@ async fn run_cmd(cmd: Cmd, parser: lexopt::Parser) -> Result<(), CliExit> {
             opts.host.install();
             opts.graph.install();
             Box::pin(wado_cli::test::run(opts)).await
+        }
+        Cmd::Tool => {
+            let opts = wado_cli::tool::parse_args(parser)?;
+            opts.host.install();
+            opts.graph.install();
+            Box::pin(wado_cli::tool::run(opts)).await
         }
         Cmd::Format => {
             let opts = wado_cli::format::parse_args(parser)?;

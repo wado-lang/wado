@@ -868,6 +868,22 @@ set -e -o pipefail
 cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin ort_inspect -- "$@"
 """
 
+[tasks.loam-schema]
+description = "Regenerate Loam's operator forms from ONNX's and onnxruntime's operator documentation"
+run = """
+#!/usr/bin/env bash
+set -euo pipefail
+# onnxruntime is not vendored, since its code may not be read; its operator
+# documentation is fetched at a pinned commit.
+ort_commit=f41b0ea54ecb3fff908b2c06614f4c0cbcfe93c9
+mkdir -p package-loam/build/onnxruntime
+curl -sfL -o package-loam/build/onnxruntime/ContribOperators.md \
+  "https://raw.githubusercontent.com/microsoft/onnxruntime/${ort_commit}/docs/ContribOperators.md"
+wado run --dir . package-loam/tools/onnx_schema.wado -- \
+  vendor/onnx/docs/Changelog.md vendor/onnx/docs/Changelog-ml.md \
+  package-loam/build/onnxruntime/ContribOperators.md package-loam/src/schema.txt
+"""
+
 [tasks.loam-oracle-operators]
 description = "Rewrite Loam's operator conformance cases and what onnxruntime computes from them"
 run = "cargo run --quiet --manifest-path package-loam/oracle/Cargo.toml --bin operators -- package-loam/tests/conformance"
