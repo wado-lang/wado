@@ -80,13 +80,17 @@ theorem valid_of_extract {input : Bytes} {data : ByteArray} (hr : Rep input data
     rw [extract_get! _ _ _ _ (by omega), ← hr.hd _ (by omega), Nat.add_comm]
   · simp only [hx, show ¬x + a < b by omega, ↓reduceIte]
 
-/-- Where the field ends, and its bytes where they are UTF-8 and the spec
-finds the zero byte. -/
+/-- A string Wado read for the zero-terminated field at `p`: the field's bytes,
+where the spec finds the zero byte and the bytes are UTF-8. -/
+def FieldText (data : ByteArray) (p : Nat) (s : Str) : Prop :=
+  ∀ j, skipZeroTerminated data p = .ok j →
+    Utf8.ValidAll (data.extract p (j - 1)) → HoldsBytes s.repr s.used (data.extract p (j - 1))
+
+/-- Where the field ends, and its text. -/
 theorem read_field_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep input data) (pos : Nat)
     (hpos : pos ≤ data.size) (hd : 4 * data.size + 8 < 2 ^ 30) (hF : data.size + 4 < F) :
     Keeps F («core:zlib/read_header_string» (sl input.repr 0 data.size) (Int32.ofNat pos))
-      fun res => ∃ q, res.2 = Int32.ofNat q ∧ FieldEnd data pos q ∧ ∀ j, skipZeroTerminated data pos = .ok j →
-        Utf8.ValidAll (data.extract pos (j - 1)) → HoldsBytes res.1.repr res.1.used (data.extract pos (j - 1)) := by
+      fun res => ∃ q, res.2 = Int32.ofNat q ∧ FieldEnd data pos q ∧ FieldText data pos res.1 := by
   have := hr.hsz
   rw [«core:zlib/read_header_string»]
   wado_step
@@ -114,8 +118,7 @@ theorem read_field_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep inp
           (valid_of_extract hr h1 h2 hv)).mono fun s h _ => h
       · exact (from_utf8_lossy_ok F input.repr pos k (by omega) h1 (by omega) (by omega)).mono
           fun _ _ h => absurd h hv
-    have hj : ∀ j, skipZeroTerminated data pos = .ok j → Utf8.ValidAll (data.extract pos (j - 1)) →
-        HoldsBytes s.repr s.used (data.extract pos (j - 1)) := by
+    have hj : FieldText data pos s := by
       intro j hj hv
       obtain h | h : k < data.size ∨ k = data.size := by omega
       · obtain rfl : j = k + 1 := Except.ok.inj (hj.symm.trans (hok h))
@@ -390,9 +393,7 @@ def ExtraReads (data : ByteArray) (on : Bool) (i : Nat) (l : «core:prelude/list
 /-- What Wado reads for FNAME or FCOMMENT at `p`, `on` or off, and where it
 leaves the reader. -/
 def FieldReads (data : ByteArray) (on : Bool) (p : Nat) (s : Str) (q : Nat) : Prop :=
-  if on then FieldEnd data p q ∧ ∀ j, skipZeroTerminated data p = .ok j →
-    Utf8.ValidAll (data.extract p (j - 1)) → HoldsBytes s.repr s.used (data.extract p (j - 1))
-  else s.used = 0 ∧ q = p
+  if on then FieldEnd data p q ∧ FieldText data p s else s.used = 0 ∧ q = p
 
 /-- A field Wado reads as text, against the spec's bytes: the same bytes
 where they are UTF-8, and nothing where the field is absent. -/
@@ -488,9 +489,7 @@ theorem extra_off {data : ByteArray} {flg i : Nat} (h : flg &&& 4 = 0) {l : «co
   exact ⟨hl, trivial⟩
 
 theorem field_on {data : ByteArray} {flg m p q : Nat} (h : ¬flg &&& m = 0) {s : Str} (hf : FieldEnd data p q)
-    (hn : ∀ j, skipZeroTerminated data p = .ok j →
-      Utf8.ValidAll (data.extract p (j - 1)) → HoldsBytes s.repr s.used (data.extract p (j - 1))) :
-    FieldReads data (flg &&& m != 0) p s q := by
+    (hn : FieldText data p s) : FieldReads data (flg &&& m != 0) p s q := by
   simp only [FieldReads, ← bne_on h, ↓reduceIte]
   exact ⟨hf, hn⟩
 

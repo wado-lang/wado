@@ -464,11 +464,10 @@ to build if the translation stops matching them.
   those of the spec's `gzipHeader` (`GzipHeaderOf`, `HeaderAgrees`): FTEXT,
   FHCRC, MTIME, XFL, OS and the extra field's bytes, and the bytes of FNAME and
   FCOMMENT where they are UTF-8 (`TextAgrees`). Each needs what its
-  `decompress` counterpart needs, the output
-  bounded by the first stream's alone. `decode_of` and `decompress_of` take the
-  same premises, as definitions: `FirstReaches` states what `decode_at` reaches
-  for the first stream (`DPost`), and `EmptyFails` what it does on an empty
-  input.
+  `decompress` counterpart needs, the output bounded by the first stream's
+  alone. `decode_of` and `decompress_of` take the same premises, as
+  definitions: `FirstReaches` states what `decode_at` reaches for the first
+  stream (`DPost`), and `EmptyFails` what it does on an empty input.
 - `TranslatedGzip.decompress_gzip_eq`: `decompress_eq` for a gzip input of any
   number of members, against `Zlib.decompress .gzip`, as another instance of
   `decompress_of`. It needs `4 * data.size + 8 < 2^30`, fuel past
