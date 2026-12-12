@@ -731,9 +731,10 @@ subtask ([Extern Handles](./wep-2026-11-14-extern-handles.md)).
 
 An operation of an extern-handle resource that returns a `Promise<T>` stays an
 `async fn` operation: the plain call waits for the promise through the host,
-and `async` evaluates to a promise in flight, `AsyncPromise<T>`. An `async fn`
-operation of any other resource evaluates to an `AsyncCall<T>`, so the resource
-an operation belongs to decides the type and the declaration says nothing more.
+and `async` evaluates to a promise in flight, `AsyncPromise<T>`. On an
+operation of any other resource it evaluates to an `AsyncCall<T>`, so the
+resource an operation belongs to decides the type and the declaration says
+nothing more.
 
 The two are separate types because each way of waiting takes only its own
 kind: a waitable set takes no promise, and the host's combinators take no
