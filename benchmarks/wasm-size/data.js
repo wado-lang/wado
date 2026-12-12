@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797062322439,
+  "lastUpdate": 1797075034516,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90873,6 +90873,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/c5a37673c6c5b13d6b448ee70e6c134059e4ab67"
         },
         "date": 1797062321596,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5d0c235d20addd8a5b5650f78471100d5c4b85a4",
+          "message": "Merge pull request #2986 from wado-lang/gfx/youthful-edison-cxcl2g\n\nfeat: a keyword names a case, an associated constant or a method",
+          "timestamp": "2026-12-12T19:40:36+09:00",
+          "tree_id": "ba9d0554a9167c76d65ca78155bc020daf1e3ea6",
+          "url": "https://github.com/wado-lang/wado/commit/5d0c235d20addd8a5b5650f78471100d5c4b85a4"
+        },
+        "date": 1797075033719,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
