@@ -18,6 +18,8 @@ use crate::flat_package::FlatPackage;
 use crate::logger::{Bail, ErrorSink};
 use crate::nir_package::NirPackage;
 use crate::parallel::Executor;
+use crate::tir::{TirExpr, TirExprKind, TirUnaryOp};
+use crate::tir_visitor::TirMutVisitor;
 
 /// What lowering refuses, judged over everything monomorphization kept: it
 /// runs ahead of the prune of what no root reaches, so the entry module is
@@ -39,9 +41,29 @@ pub fn lower(mut flat: FlatPackage, profiler: &dyn SpanEmitter, exec: &Executor)
     let plan = in_span(profiler, "lower/plan", || {
         plan::plan(&mut flat, profiler, exec)
     });
+    flat.visit_bodies_mut(&mut FieldThroughHandle);
     // `translate` mints canonical FuncIds and stamps every call node at
     // construction ("born resolved"); there is no post-pass id assignment.
     in_span(profiler, "lower/translate", || {
         translate::translate(flat, plan, profiler, exec)
     })
+}
+
+/// NIR reads a field through the one reference that is the struct's handle,
+/// so the dereference TIR spells under a field access is folded away once the
+/// checks and plans that read it are done.
+struct FieldThroughHandle;
+
+impl TirMutVisitor for FieldThroughHandle {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        self.walk_expr(expr);
+        if let TirExprKind::FieldAccess { expr: base, .. } = &mut expr.kind
+            && let TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: handle,
+            } = &mut base.kind
+        {
+            **base = handle.take();
+        }
+    }
 }

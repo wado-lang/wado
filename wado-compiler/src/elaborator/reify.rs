@@ -3110,9 +3110,9 @@ impl<'a> Reify<'a> {
                 if self.tysys.type_table.borrow().is_never(inner.type_id) {
                     return inner;
                 }
-                // A field is read through the one reference that is the
-                // struct's handle: any further layer is dereferenced to the
-                // handle, and a newtype over that reference is cast to it.
+                // A field is a step out of the struct itself: every reference
+                // over it is dereferenced, and a newtype over a reference is
+                // cast to it first.
                 let inner = {
                     let tt = self.tysys.type_table.borrow();
                     let inner = if self.tysys.wraps_reference(tt.peel_refs(inner.type_id)) {
@@ -3120,7 +3120,7 @@ impl<'a> Reify<'a> {
                     } else {
                         inner
                     };
-                    deref_to_layers(inner, 1, &tt)
+                    deref_to_layers(inner, 0, &tt)
                 };
                 let (field_index, field_name, field_type) =
                     self.lookup_struct_field_index(inner.type_id, &field_access.field);

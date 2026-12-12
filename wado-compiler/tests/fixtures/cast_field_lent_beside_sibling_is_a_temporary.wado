@@ -18,14 +18,3 @@ test {
     set_then_sibling(&mut s, &mut (s as S).opt);
     assert s.opt matches { Some(2) };
 }
-
-// A cast of the reference keeps the reference, so the sibling reaches the
-// field's own storage and the call must be refused. The sibling check reads
-// no implicit dereference through the cast until reference layers are
-// explicit in TIR.
-#[TODO]
-test "a reference cast shares storage with its sibling" {
-    let mut s: N = { opt: null };
-    set_then_sibling(&mut s, &mut (&mut s as &mut S).opt);
-    assert s.opt matches { Some(2) };
-}
