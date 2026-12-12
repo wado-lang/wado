@@ -1927,6 +1927,115 @@ fn cases() -> Vec<(String, Spec)> {
     add("GatherBlocksCentered", gather_blocks(64, false, &axes));
     add("GatherBlocksDefaultAxes", gather_blocks(32, true, &[]));
 
+    // Operators Loam reads as decompositions, each at every opset version whose
+    // form differs, and an attribute on each side of where the decomposition
+    // takes the other branch.
+    let unary = |op: &str, opset: i64, attrs: &[(&str, Attr)]| {
+        Spec::new(&[("A", float(&[2, 3]))], one(op, &["A"], attrs)).opset(opset)
+    };
+    add("LeakyRelu", unary("LeakyRelu", 16, &[]));
+    add("LeakyReluSteep", unary("LeakyRelu", 16, &[("alpha", f(1.5))]));
+    add("LeakyReluNegative", unary("LeakyRelu", 6, &[("alpha", f(-0.5))]));
+    add(
+        "PRelu",
+        Spec::new(
+            &[("A", float(&[2, 3])), ("S", float(&[3]))],
+            one("PRelu", &["A", "S"], &[]),
+        )
+        .opset(16),
+    );
+    add("Elu", unary("Elu", 6, &[]));
+    add("EluNegative", unary("Elu", 6, &[("alpha", f(-0.5))]));
+    add("Selu", unary("Selu", 6, &[]));
+    add(
+        "SeluScaled",
+        unary("Selu", 6, &[("alpha", f(2.0)), ("gamma", f(0.5))]),
+    );
+    add("Celu", unary("Celu", 12, &[("alpha", f(2.0))]));
+    add("HardSigmoid", unary("HardSigmoid", 6, &[]));
+    add(
+        "HardSigmoidSteep",
+        unary("HardSigmoid", 6, &[("alpha", f(0.5)), ("beta", f(0.25))]),
+    );
+    add("HardSwish", unary("HardSwish", 14, &[]));
+    add("Softplus", unary("Softplus", 13, &[]));
+    add(
+        "SoftplusFar",
+        Spec::new(
+            &[(
+                "A",
+                floats(&[2, 3], &[100.0, -100.0, 0.0, 20.0, -20.0, 1e-3]),
+            )],
+            one("Softplus", &["A"], &[]),
+        ),
+    );
+    add("Softsign", unary("Softsign", 13, &[]));
+    add("Mish", unary("Mish", 18, &[]));
+    add(
+        "ReciprocalOfZero",
+        Spec::new(
+            &[(
+                "A",
+                floats(&[2, 3], &[0.0, -0.0, 2.0, -0.5, 3.0, 0.25]),
+            )],
+            one("Reciprocal", &["A"], &[]),
+        ),
+    );
+    add(
+        "SumOfThree",
+        Spec::new(
+            &[
+                ("A", float(&[2, 3])),
+                ("B", float(&[3])),
+                ("C", float(&[2, 1])),
+            ],
+            one("Sum", &["A", "B", "C"], &[]),
+        ),
+    );
+    add(
+        "SumOfOne",
+        Spec::new(&[("A", float(&[2, 3]))], one("Sum", &["A"], &[])),
+    );
+    add(
+        "MeanOfThree",
+        Spec::new(
+            &[
+                ("A", float(&[2, 3])),
+                ("B", float(&[3])),
+                ("C", float(&[2, 1])),
+            ],
+            one("Mean", &["A", "B", "C"], &[]),
+        ),
+    );
+    add(
+        "LayerNormalization",
+        Spec::new(
+            &[
+                ("A", float(&[2, 3, 4])),
+                ("S", float(&[3, 4])),
+                ("B", float(&[3, 4])),
+            ],
+            one("LayerNormalization", &["A", "S", "B"], &[("axis", i(-2))]),
+        )
+        .opset(17),
+    );
+    add(
+        "LayerNormalizationLast",
+        Spec::new(
+            &[("A", float(&[2, 3, 4])), ("S", float(&[4]))],
+            one("LayerNormalization", &["A", "S"], &[("epsilon", f(0.5))]),
+        )
+        .opset(17),
+    );
+    add(
+        "RMSNormalization",
+        Spec::new(
+            &[("A", float(&[2, 3, 4])), ("S", float(&[3, 4]))],
+            one("RMSNormalization", &["A", "S"], &[("axis", i(-2))]),
+        )
+        .opset(23),
+    );
+
     cases
 }
 

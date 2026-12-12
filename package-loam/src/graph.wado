@@ -640,8 +640,10 @@ pub global LOWERED: List<String> = [
     "Abs", "Add", "ArgMax", "Cast", "CastLike", "Clip", "Concat", "Constant", "ConstantOfShape", "Conv", "Div", "Erf",
     "Exp", "Expand", "Flatten", "Gather", "Gelu", "Gemm", "Identity", "If", "Log", "MatMul", "Max", "MaxPool", "Min",
     "Mul", "Neg", "Pow", "Range", "ReduceMean", "ReduceSum", "Relu", "Reshape", "Shape", "Sigmoid", "Slice", "Softmax",
-    "Split", "Sqrt", "Squeeze", "Sub", "Tanh", "Transpose", "Unsqueeze", "Where", "SimplifiedLayerNormalization",
-    "com.microsoft.SkipSimplifiedLayerNormalization", GROUP_QUERY_ATTENTION, MATMUL_NBITS, GATHER_BLOCK_QUANTIZED, QMOE,
+    "Split", "Sqrt", "Squeeze", "Sub", "Tanh", "Transpose", "Unsqueeze", "Where", "SimplifiedLayerNormalization", "Sum",
+    "Mean", "LayerNormalization", "RMSNormalization", "PRelu", "LeakyRelu", "Elu", "Selu", "Celu", "HardSigmoid",
+    "HardSwish", "Softplus", "Softsign", "Mish", "Reciprocal", "com.microsoft.SkipSimplifiedLayerNormalization",
+    GROUP_QUERY_ATTENTION, MATMUL_NBITS, GATHER_BLOCK_QUANTIZED, QMOE,
 ];
 
 pub fn is_lowered(op: &String) -> bool {
@@ -724,6 +726,13 @@ fn function_of(op: &String) -> Option<[i32, fn(&mut Decomposed, &mut FunctionBod
         "com.microsoft.SkipSimplifiedLayerNormalization" => Option::Some([3, skip_rms_normalization]),
         "Max" | "Min" => Option::Some([1, pairwise]),
         "Clip" => Option::Some([1, clip]),
+        "Sum" | "Mean" => Option::Some([1, summed]),
+        "LayerNormalization" => Option::Some([2, layer_normalization]),
+        "RMSNormalization" => Option::Some([2, rms_normalization]),
+        "PRelu" => Option::Some([2, activation]),
+        "LeakyRelu" | "Elu" | "Selu" | "Celu" | "HardSigmoid" | "HardSwish" | "Softplus" | "Softsign" | "Mish" | "Reciprocal" => Option::Some(
+            [1, activation],
+        ),
         _ => null,
     };
 }
@@ -878,13 +887,62 @@ fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
 
 fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    if decomposed.int_attr("axis", -1)? != -1 {
-        return Result::Err(`${node.site()}: only the last axis normalizes`);
-    }
+    let axes = normalized_axes(decomposed)?;
     let stash = decomposed.int_attr("stash_type", 1)?;
     let epsilon = decomposed.float_attr("epsilon", 1e-5)?;
     let x = body.computed_in(node.inputs[0], stash);
-    normalized_rows(&node, body, &x, epsilon, node.inputs[1]);
+    normalized_rows(&node, body, &x, axes, epsilon, node.inputs[1]);
+    return Result::Ok(());
+}
+
+/// The axes from the node's `axis` through the last, as a `ReduceMean` names
+/// them. They are counted from the back: an `axis` counted from the front would
+/// need the operand's rank, which the read does not know.
+fn normalized_axes(decomposed: &mut Decomposed) -> Result<Attr, String> {
+    let axis = decomposed.int_attr("axis", -1)?;
+    if axis >= 0 {
+        return Result::Err(
+            `${decomposed.node.site()}: axis ${axis} counts from the front, which needs the operand's rank`,
+        );
+    }
+    return Result::Ok(Attr {
+        name: "axes",
+        values: (axis..<0).into_iter().map(|a| `${a}`).collect(),
+        is_list: true,
+    });
+}
+
+/// ONNX's function (opset 17): `X` standardized over the trailing axes in the
+/// stash type, cast back to `X`'s element, then scaled by `Scale` and shifted by
+/// `B`. The mean and the inverse deviation are its other outputs.
+fn layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let axes = normalized_axes(decomposed)?;
+    let stash = decomposed.int_attr("stash_type", 1)?;
+    let epsilon = decomposed.float_attr("epsilon", 1e-5)?;
+    let given = node.inputs[0];
+    let x = body.computed_in(given, stash);
+    let mean = body.node("ReduceMean", [x], [axes]);
+    let centered = body.binary("Sub", &x, &mean);
+    let variance = body.node("ReduceMean", [body.binary("Mul", &centered, &centered)], [axes]);
+    let deviation = body.unary("Sqrt", &body.binary("Add", &variance, &body.constant(epsilon)));
+    let inverse = body.binary("Div", &body.constant(1.0), &deviation);
+    if node.has_output(1) {
+        body.output_to("Identity", [mean], node.outputs[1]);
+    }
+    if node.has_output(2) {
+        body.output_to("Identity", [inverse], node.outputs[2]);
+    }
+    if !node.has_output(0) {
+        return Result::Ok(());
+    }
+    let normalized = body.node("CastLike", [body.binary("Mul", &centered, &inverse), given], []);
+    if !node.has_operand(2) {
+        body.output("Mul", [normalized, node.inputs[1]], &node);
+        return Result::Ok(());
+    }
+    let scaled = body.binary("Mul", &normalized, &node.inputs[1]);
+    body.output("Add", [scaled, node.inputs[2]], &node);
     return Result::Ok(());
 }
 
@@ -909,21 +967,15 @@ fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) 
     if !node.has_output(0) {
         return Result::Ok(());
     }
-    normalized_rows(&node, body, &sum, epsilon, node.inputs[2]);
+    normalized_rows(&node, body, &sum, normalized_axes(decomposed)?, epsilon, node.inputs[2]);
     return Result::Ok(());
 }
 
-/// `x` normalized by the root of each last-axis row's mean square, then scaled
-/// by `scale`, whose element the result takes.
-fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, epsilon: f32, scale: String) {
+/// `x` normalized by the root of its mean square over `axes`, then scaled by
+/// `scale`, whose element the result takes.
+fn normalized_rows(node: &Node, body: &mut FunctionBody, x: &String, axes: Attr, epsilon: f32, scale: String) {
     let square = body.binary("Mul", x, x);
-    let mean = body.node("ReduceMean", [square], [
-        Attr {
-            name: "axes",
-            values: ["-1"],
-            is_list: true,
-        },
-    ]);
+    let mean = body.node("ReduceMean", [square], [axes]);
     let root = body.unary("Sqrt", &body.binary("Add", &mean, &body.constant(epsilon)));
     // The result takes the scale's element, which may differ from the input's.
     let normalized = body.node("CastLike", [body.binary("Div", x, &root), scale], []);
@@ -934,6 +986,85 @@ fn pairwise(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), 
     let node = decomposed.node;
     let steps: List<[String, String]> = node.inputs.into_iter().skip(1).map(|operand| [node.op, operand]).collect();
     body.chained(node.inputs[0], steps, &node);
+    return Result::Ok(());
+}
+
+/// `Sum` and `Mean` add their operands two at a time; `Mean` divides by how
+/// many there are.
+fn summed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let steps: List<[String, String]> = node.inputs.into_iter().skip(1).map(|operand| ["Add", operand]).collect();
+    if node.op == "Sum" {
+        body.chained(node.inputs[0], steps, &node);
+        return Result::Ok(());
+    }
+    let mut total = node.inputs[0];
+    for let [op, operand] of steps {
+        total = body.binary(op, &total, &operand);
+    }
+    let count = body.constant(node.inputs.len() as f32);
+    body.output("Div", [total, count], &node);
+    return Result::Ok(());
+}
+
+/// Each of these is written as its definition in `Operators.md` states it,
+/// computed in f32 and rounded once. A branch on `x < 0` takes the lesser or
+/// greater of its two sides, since each side is 0 or crosses the other at 0.
+fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
+    let node = decomposed.node;
+    let given = node.inputs[0];
+    let slope = if node.op == "PRelu" { Option::Some(body.computed_in(node.inputs[1], 1)) } else { null };
+    let x = body.computed_in(given, 1);
+    let y = match node.op {
+        // `alpha * x` below 0 and `x` from it: the greater of the two while
+        // alpha <= 1, and the lesser past it.
+        "LeakyRelu" => {
+            let alpha = decomposed.float_attr("alpha", 0.01)?;
+            let scaled = body.binary("Mul", &x, &body.constant(alpha));
+            body.binary(if alpha <= 1.0 { "Max" } else { "Min" }, &x, &scaled);
+        },
+        "PRelu" => {
+            let below = body.binary("Mul", &slope.unwrap(), &body.binary("Min", &x, &body.constant(0.0)));
+            body.binary("Add", &body.binary("Max", &x, &body.constant(0.0)), &below);
+        },
+        // `alpha * (exp(x) - 1)` below 0, whose sign is alpha's there and the
+        // opposite from 0 up.
+        "Elu" => {
+            let alpha = decomposed.float_attr("alpha", 1.0)?;
+            let expm1 = body.binary("Sub", &body.unary("Exp", &x), &body.constant(1.0));
+            let below = body.binary("Mul", &expm1, &body.constant(alpha));
+            let kept = body.binary(if alpha >= 0.0 { "Min" } else { "Max" }, &below, &body.constant(0.0));
+            body.binary("Add", &body.binary("Max", &x, &body.constant(0.0)), &kept);
+        },
+        "Selu" => {
+            let alpha = decomposed.float_attr("alpha", 1.67326319217681884765625)?;
+            let gamma = decomposed.float_attr("gamma", 1.05070102214813232421875)?;
+            let alpha_c = body.constant(alpha);
+            let below = body.binary("Sub", &body.binary("Mul", &body.unary("Exp", &x), &alpha_c), &alpha_c);
+            let kept = body.binary(if alpha >= 0.0 { "Min" } else { "Max" }, &below, &body.constant(0.0));
+            let sum = body.binary("Add", &body.binary("Max", &x, &body.constant(0.0)), &kept);
+            body.binary("Mul", &sum, &body.constant(gamma));
+        },
+        // `max(0, x) + min(0, alpha * (exp(x / alpha) - 1))`.
+        "Celu" => {
+            let alpha_c = body.constant(decomposed.float_attr("alpha", 1.0)?);
+            let expm1 = body.binary("Sub", &body.unary("Exp", &body.binary("Div", &x, &alpha_c)), &body.constant(1.0));
+            let below = body.binary("Min", &body.binary("Mul", &expm1, &alpha_c), &body.constant(0.0));
+            body.binary("Add", &body.binary("Max", &x, &body.constant(0.0)), &below);
+        },
+        "HardSigmoid" => {
+            let alpha = decomposed.float_attr("alpha", 0.2)?;
+            let beta = decomposed.float_attr("beta", 0.5)?;
+            body.hard_sigmoid(&x, alpha, beta);
+        },
+        "HardSwish" => body.binary("Mul", &x, &body.hard_sigmoid(&x, 1.0 / 6.0, 0.5)),
+        "Softplus" => body.softplus(&x),
+        "Softsign" => body.binary("Div", &x, &body.binary("Add", &body.unary("Abs", &x), &body.constant(1.0))),
+        "Mish" => body.binary("Mul", &x, &body.unary("Tanh", &body.softplus(&x))),
+        "Reciprocal" => body.binary("Div", &body.constant(1.0), &x),
+        _ => unreachable(),
+    };
+    body.output("CastLike", [y, given], &node);
     return Result::Ok(());
 }
 
@@ -997,6 +1128,20 @@ impl FunctionBody {
                 is_list: true,
             },
         ]);
+    }
+
+    /// `max(0, min(1, alpha * x + beta))`.
+    fn hard_sigmoid(&mut self, x: &String, alpha: f32, beta: f32) -> String {
+        let line = self.binary("Add", &self.binary("Mul", x, &self.constant(alpha)), &self.constant(beta));
+        return self.binary("Max", &self.binary("Min", &line, &self.constant(1.0)), &self.constant(0.0));
+    }
+
+    /// `ln(exp(x) + 1)`, as `max(x, 0) + ln(exp(-|x|) + 1)`: the same value,
+    /// whose `exp` stays finite where `exp(x)` would overflow to infinity.
+    fn softplus(&mut self, x: &String) -> String {
+        let tail = self.unary("Exp", &self.unary("Neg", &self.unary("Abs", x)));
+        let log = self.unary("Log", &self.binary("Add", &tail, &self.constant(1.0)));
+        return self.binary("Add", &self.binary("Max", x, &self.constant(0.0)), &log);
     }
 
     fn unary(&mut self, op: String, x: &String) -> String {
