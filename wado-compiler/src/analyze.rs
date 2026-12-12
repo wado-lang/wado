@@ -51,10 +51,10 @@ fn takes_integrity(source: &str, from: &ModuleSource, attrs: &ImportAttributes) 
     remote || (names_package(source) && attrs.git().is_none())
 }
 
-/// Every item and type or effect parameter `module` declares under a name no
-/// declaration may take: an expression keyword's, or the `builtin` prefix's. A
-/// member may, a case included: it is written after `::` or `.`, where neither
-/// begins a statement or a `builtin::` path.
+/// Every item and type or effect parameter `module` declares under a name only
+/// a member may take: an expression keyword's, or the `builtin` prefix's. A
+/// member, a case included, is written after `::` or `.`, where neither begins
+/// a statement or a `builtin::` path.
 fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
     struct Names(Vec<(String, Span)>);
     impl Names {

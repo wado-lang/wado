@@ -206,8 +206,9 @@ operations included. A member is always written after `::` or `.`, or in its
 declaration, so a keyword there is never read as one. Everywhere else a keyword
 stays one, so a case named by a keyword is written `_::else` where a bare case
 would do, and a field named by one is written `if: value` in a literal and
-`if: pattern` in a destructuring, never as shorthand. For the same reason a case
-may take `resume` or `builtin`, the names no other declaration may take.
+`if: pattern` in a destructuring, never as shorthand. For the same reason a case,
+like any member, may take `resume` or `builtin`, the names no item or import
+may take.
 
 <!-- {"fixture":"keyword_member_names.wado"} -->
 

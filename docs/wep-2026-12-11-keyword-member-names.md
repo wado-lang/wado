@@ -33,7 +33,7 @@ shorthand: `S { if: value }`, `let S { if: x } = s`.
 
 `_` stays the wildcard and names nothing.
 
-The names a declaration refuses for another reason, `resume` (which begins
+The names an item or import refuses for another reason, `resume` (which begins
 `resume value;`) and `builtin` (the prefix of `builtin::`), name a case for the
 same reason: written after `::`, neither is read as what it refuses.
 
