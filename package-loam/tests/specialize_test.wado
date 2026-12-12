@@ -80,6 +80,19 @@ test "the kept outputs take the order the option lists" {
     assert names_of(&graph) == "X,U A,B S,Y,T,Z Z,Y";
 }
 
+test "an output kept from a function's drops what only its other outputs read" {
+    let mut graph = read(
+        `<ir_version: 8, opset_import: ["" : 17]> g (float[2, 3] X, float[3] S) => (float[2, 3] Y, float[2, 1] Mean) {
+            Scale = Sin(S)
+            Y, Mean = LayerNormalization(X, Scale)
+        }`,
+    ).unwrap();
+    keep_outputs(&mut graph, &["Mean"]).unwrap();
+    assert joined(&graph.inputs) == "X";
+    // `Sin`, which no kernel computes, is gone with the output that read it.
+    infer(&mut graph).unwrap();
+}
+
 test "no outputs listed keeps the graph whole" {
     let mut graph = two_heads();
     keep_outputs(&mut graph, &[]).unwrap();
@@ -273,7 +286,8 @@ test "an output the cut cannot take stops the build" {
 /// it and the output's element and axes.
 fn ranked(graph: &mut Graph, arg_max: HashMap<String, i32>) -> Result<String, OptionConflict> {
     for let [output, axis] of arg_max.entries() {
-        take_arg_max(graph, &infer(graph).unwrap(), output, *axis)?;
+        let checked = infer(graph).unwrap();
+        take_arg_max(graph, &checked, output, *axis)?;
     }
     let checked = infer(graph).unwrap();
     let nodes: List<String> = graph.nodes

@@ -10,8 +10,9 @@ global RUNTIME: String = "wado-lang:loam";
 global CHECKPOINT: Placement = Placement::File("model.safetensors");
 
 fn generate(source: String) -> Result<String, EmitError> {
-    let graph = read(&source).unwrap();
-    return emit(&graph, &infer(&graph).unwrap(), &RUNTIME, CHECKPOINT);
+    let mut graph = read(&source).unwrap();
+    let checked = infer(&mut graph).unwrap();
+    return emit(&graph, &checked, &RUNTIME, CHECKPOINT);
 }
 
 test "a length the run would compute past i64 for some input stops the build" {
@@ -77,8 +78,9 @@ test "an element type the kernels cannot compute in names itself" {
 /// Why each row of `source`'s batch shares the lengths, by the node refusing
 /// its own, where one does.
 fn shared_rows(source: String) -> String {
-    let graph = read(&source).unwrap();
-    let Err(Shared(refusal)) = rows_judged(&graph, &infer(&graph).unwrap()) else {
+    let mut graph = read(&source).unwrap();
+    let checked = infer(&mut graph).unwrap();
+    let Err(Shared(refusal)) = rows_judged(&graph, &checked) else {
         return "";
     };
     return `${refusal}`;
@@ -172,9 +174,11 @@ fn decoded(
 ) -> Result<String, EmitError> {
     let mut graph = read(&source).unwrap();
     if let Some(output) = last {
-        keep_last(&mut graph, &infer(&graph).unwrap(), &output, 1).unwrap();
+        let checked = infer(&mut graph).unwrap();
+        keep_last(&mut graph, &checked, &output, 1).unwrap();
     }
-    return emit(&graph, &infer(&graph).unwrap(), &RUNTIME, CHECKPOINT, Option::Some(Decode { ids, mask, logits }));
+    let checked = infer(&mut graph).unwrap();
+    return emit(&graph, &checked, &RUNTIME, CHECKPOINT, Option::Some(Decode { ids, mask, logits }));
 }
 
 /// `decoded` of `source`, an edit of `DECODER`, by its usual tensors.
@@ -231,12 +235,13 @@ test "decode refuses a past whose extent a pass changes uncounted" {
 }
 
 test "decode refuses a graph with no cache" {
-    let graph = read(
+    let mut graph = read(
         &"<ir_version: 8, opset_import: [ \"\" : 17 ]>\nplain (int64[1, N] ids) => (float[1, N] Y)\n{\n    Y = Cast<to = 1>(ids)\n}\n",
     ).unwrap();
     let decode = Decode { ids: "ids", mask: "ids", logits: "Y" };
+    let checked = infer(&mut graph).unwrap();
     assert refused_for(
-        emit(&graph, &infer(&graph).unwrap(), &RUNTIME, CHECKPOINT, Option::Some(decode)),
+        emit(&graph, &checked, &RUNTIME, CHECKPOINT, Option::Some(decode)),
         "no cache",
     );
 }

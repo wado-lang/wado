@@ -1944,6 +1944,41 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .opset(16),
     );
+    // Products past f32's 24 bits of mantissa, which only i64 holds exactly.
+    add(
+        "PReluInt64",
+        Spec::new(
+            &[
+                (
+                    "A",
+                    int64(
+                        &[2, 3],
+                        &[-16_777_217.0, 5.0, -3.0, 7.0, -33_554_433.0, 0.0],
+                    ),
+                ),
+                ("S", int64(&[3], &[3.0, 2.0, 5.0])),
+            ],
+            one("PRelu", &["A", "S"], &[]),
+        )
+        .opset(16)
+        .out(INT64),
+    );
+    // A runtime int32 slopes by an int32 weight; neither the feed nor the fetch
+    // holds an int32, so the graph casts to one and back.
+    add(
+        "PReluInt32Weight",
+        Spec::new(
+            &[("A", int64(&[2, 3], &[-7.0, 5.0, -3.0, 7.0, -11.0, 0.0]))],
+            vec![
+                node("Cast", &["A"], &["N"], &[to(INT32)]),
+                node("PRelu", &["N", "S"], &["R"], &[]),
+                node("Cast", &["R"], &["Y"], &[to(INT64)]),
+            ],
+        )
+        .inits(&[("S", tensor(INT32, &[3], &[3.0, 2.0, 5.0]))])
+        .opset(16)
+        .out(INT64),
+    );
     add("Elu", unary("Elu", 6, &[]));
     add("EluNegative", unary("Elu", 6, &[("alpha", f(-0.5))]));
     add("Selu", unary("Selu", 6, &[]));
@@ -2027,6 +2062,160 @@ fn cases() -> Vec<(String, Spec)> {
                 node("Less", &["A", "B"], &["M"], &[]),
                 node("Cast", &["M"], &["Y"], &[to(FLOAT)]),
             ],
+        ),
+    );
+
+    // An operator reducing its one operand A. A composite reduction names its
+    // axes as an attribute before opset 18 and as an operand from it.
+    let reduction = |op: &str, opset: i64, a: T, attrs: &[(&str, Attr)]| {
+        Spec::new(&[("A", a)], one(op, &["A"], attrs)).opset(opset)
+    };
+    // Every sum ReduceLogSum takes is positive.
+    let positive: Vec<f64> = (1..=24).map(|v| f64::from(v) / 4.0).collect();
+    add(
+        "ReduceSumSquareKept",
+        reduction(
+            "ReduceSumSquare",
+            13,
+            float(&[2, 3, 4]),
+            &[("axes", ints(&[1]))],
+        ),
+    );
+    add(
+        "ReduceSumSquareOperand",
+        Spec::new(
+            &[("A", float(&[2, 3, 4]))],
+            one("ReduceSumSquare", &["A", "X"], &[("keepdims", i(0))]),
+        )
+        .inits(&[("X", int64(&[1], &[-1.0]))])
+        .opset(18),
+    );
+    // Each integer reduction's first column sums past f32's 24 bits of
+    // mantissa, so a step taken in f32 rounds it.
+    let integer_reduction = |op: &str, values: &[f64]| {
+        reduction(op, 13, int64(&[2, 3], values), &[("axes", ints(&[0]))]).out(INT64)
+    };
+    add(
+        "ReduceSumSquareInt64",
+        integer_reduction("ReduceSumSquare", &[4097.0, -2.0, 3.0, 0.0, -5.0, 6.0]),
+    );
+    add(
+        "ReduceL1Int64",
+        integer_reduction("ReduceL1", &[16_777_217.0, -2.0, 3.0, -2.0, -5.0, 7.0]),
+    );
+    add(
+        "ReduceL2Int64",
+        integer_reduction("ReduceL2", &[1.0, -2.0, 3.0, 4.0, -5.0, 7.0]),
+    );
+    // Squares summing past f32's mantissa, whose root a step in f32 rounds.
+    add(
+        "ReduceL2Int64Wide",
+        integer_reduction(
+            "ReduceL2",
+            &[16_777_217.0, 2_000_000_000.0, 3.0, 3.0, 1.0, 7.0],
+        ),
+    );
+    add(
+        "ReduceLogSumInt64",
+        integer_reduction("ReduceLogSum", &[1.0, 2.0, 3.0, 40.0, 50.0, 60.0]),
+    );
+    // Neither the feed nor the fetch holds an int32, so the graph casts to one
+    // and back.
+    add(
+        "ReduceL1Int32",
+        Spec::new(
+            &[(
+                "A",
+                int64(&[2, 3], &[16_777_217.0, -2.0, 3.0, -2.0, -5.0, 7.0]),
+            )],
+            vec![
+                node("Cast", &["A"], &["N"], &[to(INT32)]),
+                node("ReduceL1", &["N"], &["R"], &[("axes", ints(&[0]))]),
+                node("Cast", &["R"], &["Y"], &[to(INT64)]),
+            ],
+        )
+        .out(INT64),
+    );
+    add(
+        "ReduceL1",
+        reduction(
+            "ReduceL1",
+            13,
+            float(&[2, 3, 4]),
+            &[("axes", ints(&[0, 2]))],
+        ),
+    );
+    add(
+        "ReduceL2All",
+        reduction("ReduceL2", 13, float(&[2, 3, 4]), &[]),
+    );
+    add(
+        "ReduceLogSum",
+        reduction(
+            "ReduceLogSum",
+            13,
+            floats(&[2, 3, 4], &positive),
+            &[("axes", ints(&[1])), ("keepdims", i(0))],
+        ),
+    );
+    // An empty set of axes still takes the steps around the sum.
+    add(
+        "ReduceLogSumNoop",
+        reduction(
+            "ReduceLogSum",
+            18,
+            floats(&[2, 3, 4], &positive),
+            &[("noop_with_empty_axes", i(1))],
+        ),
+    );
+    add(
+        "GlobalAveragePool",
+        reduction("GlobalAveragePool", 13, float(&[1, 2, 3, 3]), &[]),
+    );
+    add(
+        "GlobalAveragePool1d",
+        reduction("GlobalAveragePool", 13, float(&[2, 3, 4]), &[]),
+    );
+    let mvn = "MeanVarianceNormalization";
+    add(mvn, reduction(mvn, 13, float(&[2, 3, 2, 2]), &[]));
+    add(
+        "MeanVarianceNormalizationAxes",
+        reduction(mvn, 13, float(&[2, 3, 4]), &[("axes", ints(&[1, 2]))]),
+    );
+    add(
+        "MeanVarianceNormalization9",
+        reduction(mvn, 9, float(&[2, 3, 2, 2]), &[]),
+    );
+    // Channel 1 holds one value throughout, so its variance is 0 but for
+    // rounding.
+    let constant_channel: Vec<f64> = (0..24)
+        .map(|i| {
+            if (i / 4) % 3 == 1 {
+                0.1
+            } else {
+                f64::from(i) / 8.0
+            }
+        })
+        .collect();
+    add(
+        "MeanVarianceNormalizationConstant",
+        reduction(mvn, 13, floats(&[2, 3, 2, 2], &constant_channel), &[]),
+    );
+    add(
+        "MeanVarianceNormalization9Constant",
+        reduction(mvn, 9, floats(&[2, 3, 2, 2], &constant_channel), &[]),
+    );
+    // A square past a half's range.
+    add(
+        "ReduceL2Half",
+        over_halves(
+            reduction(
+                "ReduceL2",
+                13,
+                floats(&[2, 3], &[300.0, -400.0, 0.5, 250.0, 1.0, -2.0]),
+                &[("axes", ints(&[1]))],
+            ),
+            &["A"],
         ),
     );
 

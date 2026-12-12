@@ -58,22 +58,18 @@ beside the roadmap and holds no item up.
      a mask built from one joins the kernel of the `Where` reading it.
    - [ ] Elementwise arithmetic and activations: `Floor`, `Ceil`, `Round`,
      `Sign`, `Mod`, the trigonometric and hyperbolic functions, `Swish`,
-     `ThresholdedRelu`, `Shrink`, `Dropout` and `Size`. `Dropout` before
-     opset 7 trains where `is_test` is absent, which a decomposition cannot
-     tell, since it does not know the opset.
+     `ThresholdedRelu`, `Shrink`, `Dropout` and `Size`.
    - [ ] Reductions and scans: `ReduceMax`, `ReduceMin`, `ReduceProd`,
-     `ReduceL1`, `ReduceL2`, `ReduceLogSum`, `ReduceLogSumExp`,
-     `ReduceSumSquare`, `ArgMin`, `CumSum`, `CumProd`, `LogCumSumExp`,
+     `ReduceLogSumExp`, `ArgMin`, `CumSum`, `CumProd`, `LogCumSumExp`,
      `LogSoftmax` and `Hardmax`.
    - [ ] Normalization: `BatchNormalization`, `InstanceNormalization`,
-     `GroupNormalization`, `LpNormalization`, `MeanVarianceNormalization` and
-     `LRN`.
+     `GroupNormalization`, `LpNormalization` and `LRN`.
    - [ ] Indexing and layout: `GatherElements`, `GatherND`, `ScatterND`,
      `ScatterElements`, `OneHot`, `Trilu`, `Tile`, `Pad`, `TopK`, `NonZero`,
      `Compress`, `Unique`, `ReverseSequence`, `DepthToSpace`, `SpaceToDepth`,
      `EyeLike`, `CenterCropPad`, `TensorScatter` and `BitCast`.
    - [ ] Convolution, pooling and images: `ConvTranspose`, `DeformConv`,
-     `AveragePool`, `GlobalAveragePool`, `GlobalMaxPool`, `LpPool`,
+     `AveragePool`, `GlobalMaxPool`, `LpPool`,
      `GlobalLpPool`, `MaxRoiPool`, `MaxUnpool`, `Resize`, `Upsample`,
      `RoiAlign`, `GridSample`, `AffineGrid`, `NonMaxSuppression` and
      `ImageDecoder`.
