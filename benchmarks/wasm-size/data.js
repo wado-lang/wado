@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797030986021,
+  "lastUpdate": 1797035598044,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -90741,6 +90741,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/07a454cf155e223e64625792d7aaff732a5fa94a"
         },
         "date": 1797030984986,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25988,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "72623e2389c7120f675b9f1af113099491de1ef3",
+          "message": "Merge pull request #2983 from wado-lang/refactor/drop-redundant-as-str-slice\n\nrefactor: match and compare a string without converting it to a view",
+          "timestamp": "2026-12-12T09:14:49+09:00",
+          "tree_id": "b1fee8fa80fb5716a741ae6a5f47a6a909342c93",
+          "url": "https://github.com/wado-lang/wado/commit/72623e2389c7120f675b9f1af113099491de1ef3"
+        },
+        "date": 1797035596926,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
