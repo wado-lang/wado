@@ -150,6 +150,8 @@ the RFCs are the standard instead:
   member, and `decode` of the first.
 - `TranslatedInflateRaw.lean` runs `decompress` and `decode` of a raw DEFLATE
   stream.
+- `TranslatedGzipWrite.lean` runs `gzip_header_bytes`, the gzip header
+  `gzip_compress` writes.
 
 ### Running
 
@@ -489,6 +491,16 @@ to build if the translation stops matching them.
   and ends where `gzipHeaderEnd` does, or with both past the input, and that
   where `gzipHeader` reads a header, the fields it returns agree with it
   (`HeaderRes`). The proofs use only Lean's standard axioms.
+- `TranslatedGzipWrite.gzip_header_bytes_reads_back`: the translated
+  `gzip_header_bytes` returns bytes from which `gzipHeader`, followed by
+  anything, reads back a header whose fields agree with the `GzipHeader` it
+  was given (`HeaderAgrees`), and ends where those bytes end. It needs OS
+  below 256, an extra field under 65536 bytes, no zero byte in FNAME or
+  FCOMMENT, the three fields under `2^27` bytes together, fuel past `2^28`,
+  and room for the header under 4 GiB. It leaves the blocks handed out as they
+  were: the copy FHCRC's CRC-32 reads is freed. `Zlib.gzipHeader_headerBytes`
+  states the same of the spec's writer, `headerBytes`. The proofs use only
+  Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -576,7 +588,7 @@ input with nothing after it, and for gzip the header `compress` was given.
   and with a gzip header, so the translation holds what the goal states
 - [x] The decoder: the translated `decode` and `decompress` equal the spec's
   for every format (under Done)
-- [ ] The gzip header: the spec reads a member's header fields as RFC 1952
+- [x] The gzip header: the spec reads a member's header fields as RFC 1952
   section 2.3 lays them out (`FTEXT`, `MTIME`, `OS`, `FEXTRA`, `FNAME`,
   `FCOMMENT` and `FHCRC`), and `decode_gzip_eq` states that `Decoded.header`
   holds them
@@ -584,7 +596,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     `gzipHeaderEnd` skips
   - [x] `gzip_parse_header` returns those fields, in the `GzipHeader` it builds,
     and `decode_gzip_eq` states that `Decoded.header` holds them
-  - [ ] `gzip_compress` writes a header from which the spec reads back the
+  - [x] `gzip_compress` writes a header from which the spec reads back the
     `GzipHeader` it was given
 - [ ] The encoder, in the spec: what a block writer must write for `blocks`
   to read its tokens back
