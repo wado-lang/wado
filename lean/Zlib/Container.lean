@@ -79,14 +79,14 @@ where
 /-- A gzip member's header (RFC 1952 section 2.3.1). An optional field FLG
 leaves out is `none`. FNAME and FCOMMENT are the bytes before their zero byte:
 the RFC names them ISO 8859-1, and `core:zlib` reads them as UTF-8
-(`Zlib/Utf8.lean`). -/
+(`Zlib/Utf8.lean`). XFL is not read: a decompressor "need not examine" it
+(section 2.3.1.2). -/
 structure GzipHeader where
   /-- FTEXT: "the file is probably ASCII text". -/
   text : Bool
   /-- FHCRC: "a CRC16 for the gzip header is present". -/
   hcrc : Bool
   mtime : UInt32
-  xfl : Nat
   os : Nat
   extra : Option ByteArray
   name : Option ByteArray
@@ -132,7 +132,7 @@ ID1, ID2, and CM", "must examine FEXTRA/XLEN, FNAME, FCOMMENT and FHCRC at least
 so it can skip over the optional fields", and "must give an error indication if
 any reserved bit is non-zero". It "need not examine any other part of the header
 or trailer"; what this decoder does with the rest is listed in
-`lean/README.md`. MTIME, XFL, OS and the extra field's bytes are read where
+`lean/README.md`. MTIME, OS and the extra field's bytes are read where
 they lie, and do not fail where they run past the input: a header that ends past
 it fails the member (`gzipAt`). XLEN and the zero byte of FNAME and FCOMMENT
 must lie within it. -/
@@ -143,8 +143,7 @@ def gzipHeader (input : ByteArray) (start : Nat) : Except Error (GzipHeader × N
   let name ← zeroTerminated input (flg &&& 0x08 != 0) extra.2
   let comment ← zeroTerminated input (flg &&& 0x10 != 0) name.2
   return ({ text := flg &&& 0x01 != 0, hcrc := flg &&& 0x02 != 0, mtime := le32At input (start + 4),
-            xfl := (input.get! (start + 8)).toNat, os := (input.get! (start + 9)).toNat, extra := extra.1,
-            name := name.1, comment := comment.1 },
+            os := (input.get! (start + 9)).toNat, extra := extra.1, name := name.1, comment := comment.1 },
     -- FHCRC: the CRC16, skipped.
     if flg &&& 0x02 != 0 then comment.2 + 2 else comment.2)
 

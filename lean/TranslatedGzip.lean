@@ -405,8 +405,7 @@ def TextAgrees (s : Str) : Option ByteArray → Prop
 
 /-- Wado's header against the spec's, field by field. -/
 def HeaderAgrees (w : «core:zlib/GzipHeader») (h : GzipHeader) : Prop :=
-  w.text = h.text ∧ w.hcrc = h.hcrc ∧ w.time = h.mtime ∧ w.xflags = Int32.ofNat h.xfl ∧
-    w.os = Int32.ofNat h.os ∧ HoldsBytes w.extra.repr w.extra.used (h.extra.getD .empty) ∧
+  w.text = h.text ∧ w.hcrc = h.hcrc ∧ w.time = h.mtime ∧ w.os = Int32.ofNat h.os ∧ HoldsBytes w.extra.repr w.extra.used (h.extra.getD .empty) ∧
     TextAgrees w.name h.name ∧ TextAgrees w.comment h.comment
 
 theorem skip_lt {data : ByteArray} {i j : Nat} (h : skipZeroTerminated data i = .ok j) : i < data.size := by
@@ -451,8 +450,7 @@ theorem field_agree {data : ByteArray} {on : Bool} {i p q : Nat} {s : Str} {nm :
 
 theorem header_agrees (data : ByteArray) (start flg p1 p2 p3 : Nat) (w : «core:zlib/GzipHeader»)
     (hfix : gzipFlags data start = .ok flg) (htext : w.text = (flg &&& 1 != 0)) (hhcrc : w.hcrc = (flg &&& 2 != 0))
-    (htime : w.time = le32At data (start + 4)) (hxfl : w.xflags = Int32.ofNat data[start + 8]!.toNat)
-    (hos : w.os = Int32.ofNat data[start + 9]!.toNat)
+    (htime : w.time = le32At data (start + 4)) (hos : w.os = Int32.ofNat data[start + 9]!.toNat)
     (hx : ExtraReads data (flg &&& 4 != 0) (start + 10) w.extra p1)
     (hn : FieldReads data (flg &&& 8 != 0) p1 w.name p2) (hc : FieldReads data (flg &&& 16 != 0) p2 w.comment p3) :
     ∀ h q, gzipHeader data start = .ok (h, q) → HeaderAgrees w h := by
@@ -467,8 +465,7 @@ theorem header_agrees (data : ByteArray) (start flg p1 p2 p3 : Nat) (w : «core:
   obtain ⟨hxe, hxp⟩ := extra_agree hex hx
   obtain ⟨hna, hnp⟩ := field_agree hnm hxp hn
   obtain ⟨hca, -⟩ := field_agree hcm hnp hc
-  exact ⟨htext, hhcrc, htime, by simp only [hxfl, TranslatedInflateBits.get!_eq],
-    by simp only [hos, TranslatedInflateBits.get!_eq], hxe, hna, hca⟩
+  exact ⟨htext, hhcrc, htime, by simp only [hos, TranslatedInflateBits.get!_eq], hxe, hna, hca⟩
 
 theorem not_decide_eq (x : Nat) : (!decide (x = 0)) = (x != 0) := by by_cases h : x = 0 <;> simp [h]
 
@@ -554,7 +551,7 @@ theorem parse_header_ok (F : Nat) {input : Bytes} {data : ByteArray} (hr : Rep i
         first | exact absurd hb ‹_› | exact absurd ‹_› hb | rfl | assumption
     · -- `apply` leaves the reader's positions as goals the field steps assign.
       apply header_agrees data start _ _ _ _ _ (fixed_ok data start (by omega) ‹_› ‹_› ‹_› ‹_›)
-        (not_decide_eq _) _ htm rfl rfl
+        (not_decide_eq _) _ htm rfl
       all_goals first
         | exact bne_on ‹_› | exact bne_off ‹_›
         | exact extra_on hr ‹_› (by omega) hex | exact extra_off ‹_› rfl

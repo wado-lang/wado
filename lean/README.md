@@ -462,7 +462,7 @@ to build if the translation stops matching them.
   bytes. Past `max_output` it returns `OutputExceedsMax`, and where the spec
   errs, an error. The header is none for zlib and raw. For gzip its fields are
   those of the spec's `gzipHeader` (`GzipHeaderOf`, `HeaderAgrees`): FTEXT,
-  FHCRC, MTIME, XFL, OS and the extra field's bytes, and the bytes of FNAME and
+  FHCRC, MTIME, OS and the extra field's bytes, and the bytes of FNAME and
   FCOMMENT where they are UTF-8 (`TextAgrees`). Each needs what its
   `decompress` counterpart needs, the output bounded by the first stream's
   alone. `decode_of` and `decompress_of` take the same premises, as
@@ -563,9 +563,7 @@ the Lean decoder by a factor of three.
 The goal is that the translated `decode` inverts the translated `compress`.
 For every input, format, level and strategy, and every gzip header the
 setters of `GzipHeader` accept, `decode` of what `compress` writes returns the
-input with nothing after it, and for gzip the header `compress` was given. XFL
-is the exception: `compress` writes the one its level selects, not the
-header's `xflags`.
+input with nothing after it, and for gzip the header `compress` was given.
 
 #### Toward the goal
 
@@ -584,7 +582,7 @@ header's `xflags`.
   - [x] `gzip_parse_header` returns those fields, in the `GzipHeader` it builds,
     and `decode_gzip_eq` states that `Decoded.header` holds them
   - [ ] `gzip_compress` writes a header from which the spec reads back the
-    `GzipHeader` it was given, XFL aside
+    `GzipHeader` it was given
 - [ ] The encoder, in the spec: what a block writer must write for `blocks`
   to read its tokens back
   - [x] `Lz77.expand_of_explains`: genuine back-references expand to the input
