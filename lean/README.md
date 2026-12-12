@@ -493,8 +493,9 @@ to build if the translation stops matching them.
   (`HeaderRes`). The proofs use only Lean's standard axioms.
 - `TranslatedGzipWrite.gzip_header_bytes_reads_back`: the translated
   `gzip_header_bytes` returns bytes from which `gzipHeader`, followed by
-  anything, reads back a header whose fields agree with the `GzipHeader` it
-  was given (`HeaderAgrees`), and ends where those bytes end. It needs OS
+  anything, reads back the `GzipHeader` it was given (`specOf`, whose optional
+  fields hold Wado's bytes, and `HeaderAgrees`), and ends where those bytes
+  end. It needs OS
   below 256, an extra field under 65536 bytes, no zero byte in FNAME or
   FCOMMENT, the three fields under `2^27` bytes together, fuel past `2^28`,
   and room for the header under 4 GiB. It leaves the blocks handed out as they
@@ -596,7 +597,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     `gzipHeaderEnd` skips
   - [x] `gzip_parse_header` returns those fields, in the `GzipHeader` it builds,
     and `decode_gzip_eq` states that `Decoded.header` holds them
-  - [x] `gzip_compress` writes a header from which the spec reads back the
+  - [x] `gzip_header_bytes` writes a header from which the spec reads back the
     `GzipHeader` it was given
 - [ ] The encoder, in the spec: what a block writer must write for `blocks`
   to read its tokens back
@@ -626,7 +627,8 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [ ] `deflate_lowered` splits the input into blocks whose tokens expand to
     it, the last one marked final
   - [ ] `zlib_wrap` and `gzip_compress` write the wrappers, with the checksums
-    `adler32` and `crc32` are proved to compute
+    `adler32` and `crc32` are proved to compute, and `gzip_compress` the header
+    `gzip_header_bytes` returns
 - [ ] Memory: `compress` from a fresh instance never traps where its output
   fits in memory, and leaves a heap from which `decode` runs as
   `decode_zlib_eq` and its siblings state from a fresh one
