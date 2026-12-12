@@ -97,9 +97,10 @@ pub fn registry_component_need(
     })
 }
 
-/// The coordinate `namespace:name` a dependency key or specifier names, without
-/// its `@version`. `None` for a `lib:` alias and a bare name, which name no
-/// coordinate of their own.
+/// The coordinate `namespace:name` a dependency key, or a specifier naming
+/// one, names, without its `@version`. `None` for a `lib:` alias, which names
+/// no coordinate of its own. A bundled `core:` or `wasi:` specifier is no
+/// dependency, so it is not `key`.
 #[must_use]
 pub fn key_coordinate(key: &str) -> Option<&str> {
     let (namespace, _) = key.split_once(':')?;

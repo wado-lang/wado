@@ -29,7 +29,7 @@ fn write_packages(root: &Path, greeting: &str, expected: &str) {
     fs::create_dir_all(&app).unwrap();
     fs::write(
         app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\ngreet = { path = \"../greet\" }\n",
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:greet\" = { path = \"../greet\" }\n",
     )
     .unwrap();
     fs::write(
@@ -39,7 +39,7 @@ fn write_packages(root: &Path, greeting: &str, expected: &str) {
 
 test "the program reaches the caller's dependency" {{
     let out = eval(`use {{ println, Stdout }} from "core:cli";
-use {{ hello }} from "greet";
+use {{ hello }} from "lib:greet";
 export fn run() with Stdout {{ println(hello()); }}`).unwrap();
     assert out.stdout == "{expected}\n", out.stdout;
 }}
@@ -111,7 +111,7 @@ fn successive_programs_over_one_dependency_compile_on_its_snapshot() {
     let program = |suffix: &str| {
         format!(
             "eval(`use {{ println, Stdout }} from \"core:cli\";\n\
-             use {{ hello }} from \"greet\";\n\
+             use {{ hello }} from \"lib:greet\";\n\
              export fn run() with Stdout {{ println(hello()); println(\"{suffix}\"); }}`)"
         )
     };
@@ -167,7 +167,7 @@ fn a_dependencys_generated_module_compiles_on_its_snapshot() {
     for n in 1..=3 {
         fs::write(
             app.join(format!("t{n}_test.wado")),
-            "use { hello } from \"greet\";\ntest { assert hello() == \"generated\"; }\n",
+            "use { hello } from \"lib:greet\";\ntest { assert hello() == \"generated\"; }\n",
         )
         .unwrap();
     }
@@ -240,7 +240,7 @@ fn write_expectation(app: &Path, expected: Option<&str>) {
 
 test "the program reaches the caller's dependency" {{
     let out = eval(`use {{ println, Stdout }} from "core:cli";
-use {{ hello }} from "greet";
+use {{ hello }} from "lib:greet";
 export fn run() with Stdout {{ println(hello()); }}`);
     {check}
 }}
@@ -533,7 +533,7 @@ fn a_caller_inside_its_dependency_reads_none_of_its_own_files() {
     .unwrap();
     fs::write(
         app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"..\" }\n",
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:lib\" = { path = \"..\" }\n",
     )
     .unwrap();
     fs::write(app.join("own.wado"), "pub fn two() -> i32 { return 2; }\n").unwrap();
@@ -543,7 +543,7 @@ fn a_caller_inside_its_dependency_reads_none_of_its_own_files() {
 
 test "the dependency is read and the caller's own file is not" {
     let reached = eval(`use { println, Stdout } from "core:cli";
-use { one } from "lib";
+use { one } from "lib:lib";
 export fn run() with Stdout { println(one()); }`);
     assert reached matches { Ok(o) && o.stdout == "1\n" };
     let own = eval(`use { two } from "./own.wado";

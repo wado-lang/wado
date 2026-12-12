@@ -2151,20 +2151,20 @@ fn test_test_reruns_a_passed_file_once_a_transitive_path_dependency_names_anothe
     std::fs::create_dir_all(&mid).unwrap();
     std::fs::write(
         mid.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"mid\"\nversion = \"0.1.0\"\nlib = \"mid.wado\"\n\n[dependencies]\ngreet = { path = \"../greet\" }\n",
+        "[package]\nnamespace = \"acme\"\nname = \"mid\"\nversion = \"0.1.0\"\nlib = \"mid.wado\"\n\n[dependencies]\n\"lib:greet\" = { path = \"../greet\" }\n",
     )
     .unwrap();
-    std::fs::write(mid.join("mid.wado"), "pub use { n } from \"greet\";\n").unwrap();
+    std::fs::write(mid.join("mid.wado"), "pub use { n } from \"lib:greet\";\n").unwrap();
     let app = tmp.path().join("app");
     std::fs::create_dir_all(&app).unwrap();
     std::fs::write(
         app.join("wado.toml"),
-        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nmid = { path = \"../mid\" }\n",
+        "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n\"lib:mid\" = { path = \"../mid\" }\n",
     )
     .unwrap();
     std::fs::write(
         app.join("app_test.wado"),
-        "use { n } from \"mid\";\n\ntest \"one\" {\n    assert n() == 1;\n}\n",
+        "use { n } from \"lib:mid\";\n\ntest \"one\" {\n    assert n() == 1;\n}\n",
     )
     .unwrap();
     let run = || wado().arg("test").arg(app.join("app_test.wado")).assert();

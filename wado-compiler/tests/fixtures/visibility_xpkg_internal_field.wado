@@ -1,6 +1,6 @@
 //! An `internal` field reaches its own package, not another: a `pub` struct
 //! does not lift its fields' visibility.
-use { make_gadget } from "xpkg";
+use { make_gadget } from "lib:xpkg";
 
 export fn run() {
     assert make_gadget().hidden == 2;
@@ -8,6 +8,6 @@ export fn run() {
 
 __DATA__
 {
-  "dependencies": { "xpkg": "sub/xpkg/lib.wado" },
+  "dependencies": { "lib:xpkg": "sub/xpkg/lib.wado" },
   "compile_error": "is `internal` to its package and cannot be accessed from another package"
 }

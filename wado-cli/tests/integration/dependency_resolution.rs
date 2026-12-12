@@ -1,7 +1,6 @@
-//! End-to-end tests for `[dependencies]` resolution via bare-name `use`.
+//! End-to-end tests for `[dependencies]` resolution.
 //!
-//! Per WEP 2026-02-14 §"Module Resolution with Dependencies", a bare name
-//! (no `:`, no `./`/`../`, no `http(s)://`) in a `use ... from "<name>"`
+//! A dependency key (`ns:pkg` or `lib:name`) in a `use ... from "<key>"`
 //! clause resolves against the `[dependencies]` table in `wado.toml`. The
 //! dependency's entry is its `[package].lib` module; only `export` items are
 //! visible to the consumer. For wado-to-wado source dependencies the CM world
@@ -22,9 +21,9 @@ use crate::common::{
 
 /// Lay out an `app` package that depends, via a relative `path` dependency,
 /// on a sibling `greet` library package, and import `greet`'s exported
-/// `hello` by its bare dependency name.
+/// `hello` by its dependency key.
 #[test]
-fn path_dependency_resolves_via_bare_name_use() {
+fn path_dependency_resolves_via_its_key() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
 
@@ -64,14 +63,14 @@ version = "0.1.0"
 "wasi:cli/command" = "src/main.wado"
 
 [dependencies]
-greet = { path = "../greet" }
+"lib:greet" = { path = "../greet" }
 "#,
     )
     .unwrap();
     fs::write(
         app.join("src/main.wado"),
         r#"use { println, Stdout } from "core:cli";
-use { hello } from "greet";
+use { hello } from "lib:greet";
 
 export fn run() with Stdout {
     println(hello());
@@ -86,7 +85,7 @@ export fn run() with Stdout {
         .success()
         .stdout(predicate::str::contains("hello from greet"));
 
-    // `wado check` must resolve bare-name dependencies too (same host-provided
+    // `wado check` must resolve dependencies too (same host-provided
     // dependency index as compile/run), not just `wado run`.
     wado_in(&app)
         .args(["check", "src/main.wado"])
@@ -376,13 +375,13 @@ fn a_package_two_inline_sources_reach_keeps_its_own() {
     library(
         &root.join("c"),
         "",
-        "use { x } from \"x\" with { path: \"../../x\" };\n\n\
+        "use { x } from \"lib:x\" with { path: \"../../x\" };\n\n\
          pub fn c() -> String {\n    return `c${x()}`;\n}\n",
     );
     library(
         &root.join("d"),
         "",
-        "use { c } from \"c\" with { path: \"../../c\" };\n\n\
+        "use { c } from \"lib:c\" with { path: \"../../c\" };\n\n\
          pub fn d() -> String {\n    return `d${c()}`;\n}\n",
     );
     let script = root.join("script");
@@ -390,8 +389,8 @@ fn a_package_two_inline_sources_reach_keeps_its_own() {
     fs::write(
         script.join("main.wado"),
         "use { println, Stdout } from \"core:cli\";\n\
-         use { c } from \"c\" with { path: \"../c\" };\n\
-         use { d } from \"d\" with { path: \"../d\" };\n\n\
+         use { c } from \"lib:c\" with { path: \"../c\" };\n\
+         use { d } from \"lib:d\" with { path: \"../d\" };\n\n\
          export fn run() with Stdout {\n    println(`${c()} ${d()}`);\n}\n",
     )
     .unwrap();
@@ -416,7 +415,7 @@ fn a_dependency_of_a_package_reached_by_path_keeps_its_inline_sources() {
     library(
         &root.join("c"),
         "",
-        "use { d } from \"d\" with { path: \"../../d\" };\n\n\
+        "use { d } from \"lib:d\" with { path: \"../../d\" };\n\n\
          pub fn c() -> String {\n    return `c${d()}`;\n}\n",
     );
     library(
@@ -484,14 +483,14 @@ fn an_inline_path_source_resolves_against_the_module_writing_it() {
     fs::create_dir_all(script.join("sub")).unwrap();
     fs::write(
         script.join("sub/mid.wado"),
-        "use { hello } from \"greet\" with { path: \"../../greet\" };\n\n\
+        "use { hello } from \"lib:greet\" with { path: \"../../greet\" };\n\n\
          pub fn mid() -> String {\n    return hello();\n}\n",
     )
     .unwrap();
     fs::write(
         script.join("main.wado"),
         "use { println, Stdout } from \"core:cli\";\n\
-         use { hello } from \"greet\" with { path: \"../greet\" };\n\
+         use { hello } from \"lib:greet\" with { path: \"../greet\" };\n\
          use { mid } from \"./sub/mid.wado\";\n\n\
          export fn run() with Stdout {\n    println(`${hello()} / ${mid()}`);\n}\n",
     )
@@ -514,7 +513,7 @@ fn an_inline_path_source_resolves_against_the_module_writing_it() {
 
     fs::write(
         script.join("main.wado"),
-        "use { hello } from \"greet\" with { path: \"../greet\", ref: \"main\" };\n\n\
+        "use { hello } from \"lib:greet\" with { path: \"../greet\", ref: \"main\" };\n\n\
          export fn run() {\n    hello();\n}\n",
     )
     .unwrap();
@@ -541,7 +540,7 @@ fn a_module_spelled_as_the_entry_resolves_its_inline_path_from_its_own_directory
     fs::create_dir_all(script.join("script")).unwrap();
     fs::write(
         script.join("script/main.wado"),
-        "use { hello } from \"greet\" with { path: \"../../greet\" };\n\n\
+        "use { hello } from \"lib:greet\" with { path: \"../../greet\" };\n\n\
          pub fn inner() -> String {\n    return hello();\n}\n",
     )
     .unwrap();
@@ -769,14 +768,14 @@ version = "0.1.0"
 "wasi:cli/command" = "src/main.wado"
 
 [dependencies]
-greet = { path = "../greet" }
+"lib:greet" = { path = "../greet" }
 "#,
     )
     .unwrap();
     fs::write(
         app.join("src/main.wado"),
         r#"use { println, Stdout } from "core:cli";
-use { hello } from "greet";
+use { hello } from "lib:greet";
 
 export fn run() with Stdout {
     println(hello());
@@ -830,13 +829,13 @@ version = "0.1.0"
 "wasi:cli/command" = "src/main.wado"
 
 [dependencies]
-greet = { path = "../greet" }
+"lib:greet" = { path = "../greet" }
 "#,
     )
     .unwrap();
     fs::write(
         app.join("src/main.wado"),
-        r#"use { hello } from "greet";
+        r#"use { hello } from "lib:greet";
 
 export fn run() {
     let _ = hello();
@@ -1415,7 +1414,7 @@ fn a_file_in_no_package_declares_nothing() {
         ));
 }
 
-/// A dependency's bare import resolves against its own `[dependencies]`, at
+/// A dependency's import resolves against its own `[dependencies]`, at
 /// any depth, and never against its consumer's.
 #[test]
 fn a_dependency_resolves_its_imports_against_its_own_manifest() {
@@ -1482,7 +1481,7 @@ fn an_undeclared_alias_without_a_manifest_says_so() {
 }
 
 /// Two separate consumer projects may use the SAME dependency alias
-/// (`greet`) for DIFFERENT packages. The dependency index is built per
+/// (`lib:greet`) for DIFFERENT packages. The dependency index is built per
 /// project (per compile, on a fresh interner), so each resolves to its own
 /// package with no cross-contamination.
 #[test]
@@ -1524,7 +1523,7 @@ version = "0.1.0"
 "wasi:cli/command" = "src/main.wado"
 
 [dependencies]
-greet = {{ path = "../{dep}" }}
+"lib:greet" = {{ path = "../{dep}" }}
 "#
             ),
         )
@@ -1532,7 +1531,7 @@ greet = {{ path = "../{dep}" }}
         fs::write(
             dir.join("src/main.wado"),
             r#"use { println, Stdout } from "core:cli";
-use { greeting } from "greet";
+use { greeting } from "lib:greet";
 
 export fn run() with Stdout {
     println(greeting());
@@ -1594,8 +1593,8 @@ version = "0.1.0"
 "wasi:cli/command" = "src/main.wado"
 
 [dependencies]
-a = { path = "../shared" }
-b = { path = "../shared" }
+"lib:a" = { path = "../shared" }
+"lib:b" = { path = "../shared" }
 "#,
     )
     .unwrap();
@@ -1604,8 +1603,8 @@ b = { path = "../shared" }
     fs::write(
         app.join("src/main.wado"),
         r#"use { println, Stdout } from "core:cli";
-use { origin } from "a";
-use { get_x } from "b";
+use { origin } from "lib:a";
+use { get_x } from "lib:b";
 
 export fn run() with Stdout {
     let p = origin();

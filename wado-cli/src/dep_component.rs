@@ -32,7 +32,7 @@ use wado_manifest::cache::digest_component_relative;
 use wado_manifest::dependency::{git_lock_id, git_package_version, registry_lock_id};
 use wado_manifest::{
     DevDependencies, LockedGit, LockedPackage, LockedSource, Manifest, check_git_directory,
-    registry_url,
+    registry_url, validate_dep_key,
 };
 
 use crate::cache::component_dir;
@@ -494,9 +494,10 @@ pub fn inline_path(
     Ok(Some(InlinePath { name, path }))
 }
 
-/// Checks that `manifest` does not declare `name`, whose source a clause
-/// writes inline.
+/// Checks that `name`, whose source a clause writes inline, is a dependency key
+/// `manifest` does not declare.
 fn undeclared_in(name: &str, manifest: Option<&Manifest>) -> Result<(), String> {
+    validate_dep_key(name).map_err(|e| e.to_string())?;
     if manifest
         .is_some_and(|m| m.dependencies.contains_key(name) || m.dev_dependencies.contains_key(name))
     {
@@ -535,6 +536,11 @@ fn collect_inline_git(
             continue;
         };
         let name = use_decl.source.value.clone();
+        if name.contains('@') {
+            return Err(format!(
+                "dependency {name:?}: a `git` source pins its commit by `ref`, at no version"
+            ));
+        }
         undeclared_in(&name, manifest)?;
         let git_ref = attrs.git_ref().ok_or_else(|| {
             format!("dependency {name:?}: a `git` source needs a `ref` (tag, branch, or SHA)")
@@ -987,6 +993,29 @@ mod tests {
         assert!(err.contains("mutually exclusive"), "{err}");
         let err = inline_path(&decls[1], Some(&m)).err().unwrap();
         assert!(err.contains("mutually exclusive"), "{err}");
+    }
+
+    /// An inline source names its dependency by a key, as `[dependencies]` does.
+    #[test]
+    fn an_inline_source_under_a_bare_name_is_refused() {
+        let decls = use_decls(
+            r#"use { X } from "greet" with { git: "https://example.com/x.git", ref: "v1" };
+               use { Y } from "greet" with { path: "../x" };"#,
+        );
+        let refusal = "invalid dependency key \"greet\": must be a coordinate";
+        let err = collect_inline_git(&[&decls[0]], None).err().unwrap();
+        assert!(err.contains(refusal), "{err}");
+        let err = inline_path(&decls[1], None).err().unwrap();
+        assert!(err.contains(refusal), "{err}");
+    }
+
+    #[test]
+    fn an_inline_git_source_takes_no_version_on_its_specifier() {
+        let decls = use_decls(
+            r#"use { X } from "acme:greet@1.0.0" with { git: "https://example.com/x.git", ref: "v1" };"#,
+        );
+        let err = collect_inline_git(&[&decls[0]], None).err().unwrap();
+        assert!(err.contains("pins its commit by `ref`"), "{err}");
     }
 
     #[test]
