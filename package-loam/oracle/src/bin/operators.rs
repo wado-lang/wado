@@ -2102,6 +2102,32 @@ fn cases() -> Vec<(String, Spec)> {
         "MeanVarianceNormalization9",
         reduction(mvn, 9, float(&[2, 3, 2, 2]), &[]),
     );
+    // Channel 1 holds one value throughout, so its variance is 0 but for
+    // rounding.
+    let constant_channel: Vec<f64> = (0..24)
+        .map(|i| if (i / 4) % 3 == 1 { 0.1 } else { f64::from(i) / 8.0 })
+        .collect();
+    add(
+        "MeanVarianceNormalizationConstant",
+        reduction(mvn, 13, floats(&[2, 3, 2, 2], &constant_channel), &[]),
+    );
+    add(
+        "MeanVarianceNormalization9Constant",
+        reduction(mvn, 9, floats(&[2, 3, 2, 2], &constant_channel), &[]),
+    );
+    // A square past a half's range.
+    add(
+        "ReduceL2Half",
+        over_halves(
+            reduction(
+                "ReduceL2",
+                13,
+                floats(&[2, 3], &[300.0, -400.0, 0.5, 250.0, 1.0, -2.0]),
+                &[("axes", ints(&[1]))],
+            ),
+            &["A"],
+        ),
+    );
 
     cases
 }

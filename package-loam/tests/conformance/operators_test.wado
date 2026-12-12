@@ -1065,3 +1065,30 @@ test "MeanVarianceNormalization at opset 9, with no epsilon" {
         #include_str("./operators/MeanVarianceNormalization9.txt"),
     );
 }
+
+test "MeanVarianceNormalization over a constant channel at opset 13" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalizationConstant.onnx"),
+        #include_str("./operators/MeanVarianceNormalizationConstant.txt"),
+    );
+}
+
+// onnxruntime divides 0 by 0. Loam's f32 mean of the channel's four 0.1s is an
+// ulp off, so each value lies an ulp from it and divides to ±1.
+
+#[TODO]
+test "MeanVarianceNormalization over a constant channel at opset 9" {
+    assert_agrees(
+        #include_bytes("./operators/MeanVarianceNormalization9Constant.onnx"),
+        #include_str("./operators/MeanVarianceNormalization9Constant.txt"),
+    );
+}
+
+// onnxruntime squares a half in f32. The decomposition squares in the operand's
+// element, which it cannot tell from an integer's, and 300² is past a half's
+// range.
+
+#[TODO]
+test "ReduceL2 over halves whose squares pass a half's range" {
+    assert_agrees(#include_bytes("./operators/ReduceL2Half.onnx"), #include_str("./operators/ReduceL2Half.txt"));
+}
