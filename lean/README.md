@@ -542,7 +542,7 @@ them, and `decode` hands them back to the caller.
 The two habits [AGENTS.md](./AGENTS.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.
 
-### Open work
+### Roadmap
 
 The goal is that the translated `decode` inverts the translated `compress`.
 For every input, format, level and strategy, and every gzip header the
