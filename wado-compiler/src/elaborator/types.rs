@@ -3727,7 +3727,9 @@ pub(super) fn scoped_subscripts<'e>(
         Some(ast::Expr::Index(index)) => Some(&**index),
         _ => None,
     };
-    receiver.into_iter().chain(args.iter().filter_map(lent_subscript))
+    receiver
+        .into_iter()
+        .chain(args.iter().filter_map(lent_subscript))
 }
 
 /// The subscript an argument `&mut xs[i]` lends, cast to another type or not.
