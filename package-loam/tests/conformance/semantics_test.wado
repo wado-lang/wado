@@ -32,7 +32,7 @@ global INPUTS: HashMap<String, String> = {
 /// how the run stopped.
 fn loam(model: ByteList) -> String with EvalHost {
     let graph = read(model).unwrap();
-    return match generated(&graph) {
+    return match generated(graph) {
         Ok(source) => run(source, &graph),
         Err(reason) => `refused: ${reason}`,
     };

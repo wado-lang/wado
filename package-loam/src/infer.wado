@@ -39,6 +39,7 @@ use {
     data_type,
     dims_of,
     element_of,
+    function_body,
     is_binary_elementwise,
     is_comparison,
     is_float,
@@ -147,6 +148,8 @@ pub variant InferError {
     Declared(DeclaredConflict),
     DeclaredElement(DeclaredElementConflict),
     Node(NodeConflict),
+    /// A node whose function's body cannot be written, said at the node.
+    Decomposition(String),
 }
 
 impl Display for Refusal {
@@ -226,6 +229,7 @@ impl Display for InferError {
             Declared(e) => e.fmt(f),
             DeclaredElement(e) => e.fmt(f),
             Node(e) => e.fmt(f),
+            Decomposition(reason) => f.write_str(reason),
         }
     }
 }
@@ -314,8 +318,11 @@ fn owe_equal(node: &Node, owed: &mut List<Condition>, a: &Poly, b: &Poly, condit
 
 /// Check a graph. Producing a shape for every tensor an operation reads is
 /// what discharges the graph's extent conditions, so a successful return is the
-/// proof, save the conditions it hands `compute` to check.
-pub fn infer(graph: &Graph) -> Result<Checked, InferError> {
+/// proof, save the conditions it hands `compute` to check. Each node of an
+/// operator defined as a function is replaced by its body as the check reaches
+/// it, once its operands' elements are known, and the body is checked in its
+/// place.
+pub fn infer(graph: &mut Graph) -> Result<Checked, InferError> {
     let mut scope = Checked {
         shapes: HashMap::new(),
         primitives: HashMap::new(),
@@ -468,7 +475,7 @@ fn in_names(axis: &Axis, names: &HashMap<String, String>) -> Axis {
 }
 
 /// Check `graph` within `scope`, which gains its tensors and what it owes.
-fn checked_graph(graph: &Graph, scope: &mut Checked) -> Result<(), InferError> {
+fn checked_graph(graph: &mut Graph, scope: &mut Checked) -> Result<(), InferError> {
     for let [name, k] of graph.constants.entries() {
         scope.known[*name] = *k;
         scope.primitives[*name] = known_primitive(k);
@@ -486,9 +493,17 @@ fn checked_graph(graph: &Graph, scope: &mut Checked) -> Result<(), InferError> {
         declare_dims(vi, &scope.shapes[vi.name], &mut scope.owed, &mut scope.axes)?;
     }
     unspell_unbound(graph, &mut scope.shapes);
-    for let node of &graph.nodes {
-        checked_node(node, scope, graph.opset)?;
+    let mut in_core: List<Node> = [];
+    for let node of graph.nodes {
+        let body = function_body(&node, graph.opset, &scope.primitives).map_err(|e| InferError::Decomposition(e))?;
+        // A body is written in core operations, so its nodes are not expanded
+        // again.
+        for let mut checked of body.unwrap_or([node]) {
+            checked_node(&mut checked, scope, graph.opset)?;
+            in_core.push(checked);
+        }
     }
+    graph.nodes = in_core;
     for let vi of &graph.outputs {
         materialize(&vi.name, &scope.known, &mut scope.shapes, &mut scope.axes)?;
         let Some(produced) = scope.shapes.get(vi.name) else {
@@ -539,8 +554,9 @@ fn unspell_unbound(graph: &Graph, shapes: &mut HashMap<String, Shape>) {
     }
 }
 
-/// Check one node.
-fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
+/// Check one node. An `If` takes its branches back expanded.
+fn checked_node(written: &mut Node, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
+    let node: &Node = written;
     // The reader checks a node against its operator's form only for an
     // operator listed as lowered, so one missing from the list is not lowered.
     if !is_lowered(&node.op) {
@@ -582,7 +598,7 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
         }
     }
     if node.op == "If" {
-        return branched(node, scope);
+        return branched(written, scope);
     }
     let produced = if node.op == "Split" {
         split(node, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
@@ -608,7 +624,7 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
 /// An `If`: each branch checked in a scope of its own, and each output the
 /// axes both branches give it. An axis the two give apart is new, and one of
 /// two lengths a length of its own, which nothing after the node can spell.
-fn branched(node: &Node, scope: &mut Checked) -> Result<(), InferError> {
+fn branched(node: &mut Node, scope: &mut Checked) -> Result<(), InferError> {
     branch_condition(node, scope)?;
     let [then_graph, then_scope] = checked_branch(node, "then_branch", scope)?;
     // The branches and the graph around them solve one set of classes, so a
@@ -657,6 +673,13 @@ fn branched(node: &Node, scope: &mut Checked) -> Result<(), InferError> {
         }
     }
     scope.branches[node.outputs[0]] = [then_scope, else_scope];
+    for let a of &mut node.attrs {
+        if a.name == "then_branch" {
+            a.graph = Option::Some(then_graph);
+        } else if a.name == "else_branch" {
+            a.graph = Option::Some(else_graph);
+        }
+    }
     return Result::Ok(());
 }
 
@@ -774,7 +797,8 @@ fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph, 
     }
     let mut inner = Checked { ..*scope, owed: [], branches: HashMap::new() };
     inner.axes.depth += 1;
-    checked_graph(&graph, &mut inner)?;
+    let mut graph = graph;
+    checked_graph(&mut graph, &mut inner)?;
     inner.axes.depth -= 1;
     return Result::Ok([graph, inner]);
 }

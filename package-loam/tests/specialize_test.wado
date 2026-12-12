@@ -273,7 +273,8 @@ test "an output the cut cannot take stops the build" {
 /// it and the output's element and axes.
 fn ranked(graph: &mut Graph, arg_max: HashMap<String, i32>) -> Result<String, OptionConflict> {
     for let [output, axis] of arg_max.entries() {
-        take_arg_max(graph, &infer(graph).unwrap(), output, *axis)?;
+        let checked = infer(graph).unwrap();
+        take_arg_max(graph, &checked, output, *axis)?;
     }
     let checked = infer(graph).unwrap();
     let nodes: List<String> = graph.nodes

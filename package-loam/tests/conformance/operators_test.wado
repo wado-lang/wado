@@ -74,7 +74,7 @@ impl Case {
 /// computes through a `Model` whose pools hold the experts that many bytes hold.
 fn computed(model: ByteList, case: &Case, budget: Option<i64>) -> String with EvalHost {
     let graph = read(model).unwrap();
-    let source = match generated(&graph) {
+    let source = match generated(graph) {
         Ok(source) => source,
         Err(reason) => {
             return `refused: ${reason}`;
@@ -1084,11 +1084,6 @@ test "MeanVarianceNormalization over a constant channel at opset 9" {
     );
 }
 
-// onnxruntime squares a half in f32. The decomposition squares in the operand's
-// element, which it cannot tell from an integer's, and 300² is past a half's
-// range.
-
-#[TODO]
 test "ReduceL2 over halves whose squares pass a half's range" {
     assert_agrees(#include_bytes("./operators/ReduceL2Half.onnx"), #include_str("./operators/ReduceL2Half.txt"));
 }

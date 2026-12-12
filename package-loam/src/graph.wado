@@ -603,10 +603,6 @@ pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, Str
                 continue;
             }
         }
-        if let Some(body) = function_body(&node, opset)? {
-            out.extend(&body);
-            continue;
-        }
         if version < 4 && node.op == "Concat" && node.attr("axis") matches { null } {
             let mut attrs = node.attrs;
             attrs.push(Attr {
@@ -740,6 +736,8 @@ fn counted(n: i32, noun: String) -> String {
 /// operators Loam lowers, or `None` for any other operator. Each kernel the body
 /// becomes is fused as written ones are, so an operator gains no kernel of its
 /// own by being one. The body's tensors are named after the node's output.
+/// `elements` holds the element of each operand stage 0 has read, since a
+/// definition may compute in another than its operand's.
 ///
 /// - `Gelu` is ONNX's function (opset 20): `0.5 x (1 + erf(x / √2))`, or with
 ///   `approximate = "tanh"`, `0.5 x (1 + tanh(√(2/π) (x + 0.044715 x³)))`.
@@ -753,14 +751,22 @@ fn counted(n: i32, noun: String) -> String {
 ///   optional operand, or before opset 11 an optional attribute.
 /// - `com.microsoft.GroupQueryAttention` given its query, key and value packed
 ///   in its query is that attention given the three apart.
-fn function_body(node: &Node, opset: Option<i64>) -> Result<Option<List<Node>>, String> {
+internal fn function_body(
+    node: &Node,
+    opset: Option<i64>,
+    elements: &HashMap<String, String>,
+) -> Result<Option<List<Node>>, String> {
     let packed_attention = node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1);
     let function = function_of(&node.op);
     if !packed_attention && function matches { null } {
         return Result::Ok(null);
     }
     // `form_checked` found the form already.
-    let mut decomposed = Decomposed::of(*node, operator_form(&node.op, opset).unwrap().since);
+    let mut decomposed = Decomposed {
+        node: *node,
+        since: operator_form(&node.op, opset).unwrap().since,
+        elements: node.inputs.into_iter().map(|i| elements.get(i)).collect(),
+    };
     let nodes = match function {
         Some(f) => body_written(&mut decomposed, f.needed, f.write)?,
         null => unpacked_attention(&mut decomposed)?,
@@ -780,12 +786,20 @@ internal struct Decomposed {
     /// The opset version the form of the node's operator in effect dates from,
     /// which says which of its definitions the body writes.
     since: i64,
+    /// Each operand's element, where it has one.
+    elements: List<Option<String>> = [],
     read: List<String> = [],
 }
 
 impl Decomposed {
     internal fn of(node: Node, since: i64) -> Decomposed {
         return Decomposed { node, since };
+    }
+
+    /// Whether operand `index` is a float, which a definition may compute in
+    /// f32 where an integer must stay itself.
+    fn is_float_operand(&self, index: i32) -> bool {
+        return self.elements[index] matches { Some(e) && is_float(&e) };
     }
 
     fn attr(&mut self, name: String) -> Option<Attr> {
@@ -1031,11 +1045,17 @@ fn summed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
 
 /// A reduction composed with elementwise steps, as `Operators.md` defines each:
 /// its axes, `keepdims` and `noop_with_empty_axes` handed on to the `ReduceSum`
-/// inside, so an empty set of axes still takes the steps around it. Computed in
-/// the operand's element, which may be an integer.
+/// inside, so an empty set of axes still takes the steps around it. A float is
+/// computed in f32 and rounded once, as onnxruntime computes a half's square;
+/// an integer stays itself, so its sum is exact.
 fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
-    let x = node.inputs[0];
+    let given = node.inputs[0];
+    let wide = decomposed.is_float_operand(0);
+    if wide {
+        body.computes_in(FLOAT);
+    }
+    let x = if wide { body.cast(given) } else { given };
     let reduced = |body: &mut FunctionBody, y: String| -> String {
         let mut inputs = node.inputs;
         inputs[0] = y;
@@ -1048,7 +1068,7 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         "ReduceLogSum" => body.unary("Log", &reduced(body, x)),
         _ => unreachable(),
     };
-    body.output(y, &node);
+    body.output(if wide { body.binary("CastLike", &y, &given) } else { y }, &node);
     return Result::Ok(());
 }
 

@@ -6,8 +6,9 @@ use { read } from "../src/onnx_text.wado";
 
 /// Each symbol `source`'s inputs read, as `loam dump` reports it.
 fn judged(source: String) -> List<String> {
-    let graph = read(&source).unwrap();
-    return report(&graph, &infer(&graph).unwrap()).padding.into_iter().map(|j| `${j}`).collect();
+    let mut graph = read(&source).unwrap();
+    let checked = infer(&mut graph).unwrap();
+    return report(&graph, &checked).padding.into_iter().map(|j| `${j}`).collect();
 }
 
 test "a length every operator keeps apart, or reads masked, is padded" {
