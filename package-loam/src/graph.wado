@@ -925,16 +925,24 @@ fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
 /// What a normalization reads: its first operand in the stash type, the axes
 /// from `axis` through that operand's last, as a `ReduceMean` reads them, and
 /// `epsilon`. An axis counted from the front reaches the last through the
-/// operand's rank, which the build folds.
+/// operand's rank, which the build folds. `axis` itself is listed first, so the
+/// reduction refuses one outside the operand rather than reducing over none.
 fn normalization_read(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[String, String, f32], String> {
     let given = decomposed.node.inputs[0];
     let axis = decomposed.int_attr("axis", -1)?;
     let end = if axis < 0 { body.ints([0]) } else { body.unary("Shape", &body.unary("Shape", &given)) };
-    let axes = body.node("Range", [
-        body.ints([axis]),
+    let rest = body.node("Range", [
+        body.ints([axis + 1]),
         end,
         body.ints([1]),
     ], []);
+    let axes = body.node("Concat", [body.ints([axis]), rest], [
+        Attr {
+            name: "axis",
+            values: ["0"],
+            is_list: false,
+        },
+    ]);
     body.computes_in(decomposed.int_attr("stash_type", FLOAT)?);
     return Result::Ok([
         body.cast(given),
@@ -1027,8 +1035,8 @@ fn summed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
     return Result::Ok(());
 }
 
-/// Each of these is written as its definition in `Operators.md` states it,
-/// computed in f32 and rounded once.
+/// Each of these computes the function `Operators.md` defines, in f32, and
+/// rounds once.
 fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
