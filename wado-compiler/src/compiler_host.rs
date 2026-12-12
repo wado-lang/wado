@@ -728,7 +728,7 @@ pub trait CompilerHost: Send + Sync {
         async move { Ok(Vec::new()) }
     }
 
-    /// Resolve the dependencies the build imports, for bare-name `use { … } from "<name>"`.
+    /// Resolve the dependencies the build imports, for `use { … } from "<key>"`.
     /// Consulted once when the module loader is created; empty by default
     /// (single-file and in-memory hosts have no manifest).
     fn dependency_index(&self) -> DependencyIndex {
@@ -1064,7 +1064,7 @@ pub struct PackageDir {
     pub dir: String,
 }
 
-/// The dependencies the build imports, resolved for bare-name imports.
+/// The dependencies the build imports, resolved for imports of their keys.
 #[derive(Debug, Clone, Default)]
 pub struct DependencyIndex {
     /// name → entry-module path (the dependency's `[package].lib`), relative
@@ -1085,7 +1085,7 @@ pub struct DependencyIndex {
     pub manifest: Option<DependencyManifest>,
     /// Each source dependency reachable at any depth, by its entry module as
     /// `resolved` names it → the index its own `wado.toml` declares, against
-    /// which its modules' bare-name imports resolve. Flat: an inner index's
+    /// which its modules' imports of dependency keys resolve. Flat: an inner index's
     /// own `packages` is empty.
     pub packages: hashmap::IndexMap<String, DependencyIndex>,
     /// The files the package's own `[package].exports` offers, each

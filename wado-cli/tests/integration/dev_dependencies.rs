@@ -142,18 +142,10 @@ fn a_tool_runs_a_dev_dependency_command_with_its_arguments() {
         ));
 }
 
-/// The manifest says what a key is: a deprecated bare key runs as any other.
+/// A key is a coordinate or a `lib:` nickname: a bare one is no key at all.
 #[test]
-fn a_tool_runs_a_bare_key() {
+fn a_bare_key_is_refused() {
     let tmp = tempfile::tempdir().unwrap();
-    write_package(
-        &tmp.path().join("echo"),
-        "echo",
-        "\n[world]\n\"wasi:cli/command\" = \"src/main.wado\"\n",
-        "main.wado",
-        "use { args, println, Environment, Stdout } from \"core:cli\";\n\n\
-         export fn run() with (Environment, Stdout) {\n    for let a of args() {\n        println(a);\n    }\n}\n",
-    );
     let app = tmp.path().join("app");
     write_app(
         &app,
@@ -162,10 +154,12 @@ fn a_tool_runs_a_bare_key() {
     );
 
     wado_in(&app)
-        .args(["tool", "echo", "--", "one"])
+        .args(["tool", "echo"])
         .assert()
-        .success()
-        .stdout("one\n");
+        .failure()
+        .stderr(predicate::str::contains(
+            "invalid dependency key \"echo\": must be a coordinate \"ns:pkg\" or a nickname \"lib:name\"",
+        ));
 }
 
 /// A tool's command entry outside its package's directory is built for that

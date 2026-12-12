@@ -1302,7 +1302,7 @@ fn an_unreadable_lock_that_cannot_be_resolved_is_removed() {
     let mut text = std::fs::read_to_string(&manifest).unwrap();
     let gone = project.path().join("gone.git");
     text.push_str(&format!(
-        "\n[dependencies]\ngone = {{ git = \"file://{}\", version = \"^1.0\" }}\n",
+        "\n[dependencies]\n\"lib:gone\" = {{ git = \"file://{}\", version = \"^1.0\" }}\n",
         gone.display()
     ));
     std::fs::write(&manifest, text).unwrap();

@@ -96,7 +96,7 @@ pub enum LoadError {
     /// A remote file whose content its pin refuses, or that nothing pins: a
     /// [`SourceError::IntegrityMismatch`] or [`SourceError::Unpinned`].
     RemoteIntegrity(SourceError),
-    /// A bare name matched a declared `[dependencies]` entry, but the
+    /// A specifier matched a declared `[dependencies]` entry, but the
     /// dependency could not be resolved to an entry module (e.g. its package
     /// declares no `[package].lib`). `reason` explains why.
     DependencyUnresolved { name: String, reason: String },

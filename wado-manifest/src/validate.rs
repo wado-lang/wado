@@ -278,12 +278,23 @@ fn validate_dependencies(manifest: &Manifest) -> Result<(), ManifestError> {
     Ok(())
 }
 
-fn validate_dep_key(name: &str) -> Result<(), ManifestError> {
-    // Validate each `:`-separated segment of a coordinate / `lib:` nickname key.
-    for segment in name.split(':') {
-        validate_name("dependency key", segment)?;
-    }
-    Ok(())
+/// A dependency key, in a manifest or on a `use` that gives its source inline,
+/// is a coordinate `ns:pkg` or a nickname `lib:name`. The halves are names, so
+/// a key with a second `:` fails on its second half.
+///
+/// # Errors
+///
+/// `name` is no such key.
+pub fn validate_dep_key(name: &str) -> Result<(), ManifestError> {
+    let Some((namespace, package)) = name.split_once(':') else {
+        return Err(ManifestError::InvalidName {
+            field: "dependency key".to_string(),
+            value: name.to_string(),
+            reason: "must be a coordinate \"ns:pkg\" or a nickname \"lib:name\"".to_string(),
+        });
+    };
+    validate_name("dependency key", namespace)?;
+    validate_name("dependency key", package)
 }
 
 fn validate_dep_source(
@@ -388,7 +399,7 @@ name = "app"
 version = "0.1.0"
 
 [dependencies]
-regex = { package = "docs:regex", version = "^0.1.0" }
+"lib:regex" = { package = "docs:regex", version = "^0.1.0" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::NoDefaultRegistry { .. });
@@ -406,7 +417,7 @@ version = "0.1.0"
 default = "https://wa.dev"
 
 [dependencies]
-regex = { package = "docs:regex", version = "^0.1.0" }
+"lib:regex" = { package = "docs:regex", version = "^0.1.0" }
 "#;
         assert!(toml.parse::<Manifest>().is_ok());
     }
@@ -423,7 +434,7 @@ version = "0.1.0"
 custom = "https://registry.example.com"
 
 [dependencies]
-lib = { registry = "custom", package = "ns:lib", version = "^1.0.0" }
+"lib:lib" = { registry = "custom", package = "ns:lib", version = "^1.0.0" }
 "#;
         assert!(toml.parse::<Manifest>().is_ok());
     }
