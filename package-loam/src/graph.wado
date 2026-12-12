@@ -917,30 +917,30 @@ fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
 
 fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let axes = normalized_axes(decomposed, body)?;
-    let stash = decomposed.int_attr("stash_type", FLOAT)?;
-    let epsilon = decomposed.float_attr("epsilon", 1e-5)?;
-    body.computes_in(stash);
-    let x = body.cast(node.inputs[0]);
+    let [x, axes, epsilon] = normalization_read(decomposed, body)?;
     normalized_rows(&node, body, &x, &axes, epsilon, node.inputs[1]);
     return Result::Ok(());
 }
 
-/// The axes from the node's `axis` through its first operand's last, as a
-/// `ReduceMean` reads them. One counted from the front reaches the last through
-/// the operand's rank, which the build folds.
-fn normalized_axes(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<String, String> {
+/// What a normalization reads: its first operand in the stash type, the axes
+/// from `axis` through that operand's last, as a `ReduceMean` reads them, and
+/// `epsilon`. An axis counted from the front reaches the last through the
+/// operand's rank, which the build folds.
+fn normalization_read(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[String, String, f32], String> {
+    let given = decomposed.node.inputs[0];
     let axis = decomposed.int_attr("axis", -1)?;
-    let end = if axis < 0 {
-        body.ints([0]);
-    } else {
-        body.unary("Shape", &body.unary("Shape", &decomposed.node.inputs[0]));
-    };
-    return Result::Ok(body.node("Range", [
+    let end = if axis < 0 { body.ints([0]) } else { body.unary("Shape", &body.unary("Shape", &given)) };
+    let axes = body.node("Range", [
         body.ints([axis]),
         end,
         body.ints([1]),
-    ], []));
+    ], []);
+    body.computes_in(decomposed.int_attr("stash_type", FLOAT)?);
+    return Result::Ok([
+        body.cast(given),
+        axes,
+        decomposed.float_attr("epsilon", 1e-5)?,
+    ]);
 }
 
 /// ONNX's function (opset 17): `X` standardized over the trailing axes in the
@@ -948,12 +948,8 @@ fn normalized_axes(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Resu
 /// `B`. The mean and the inverse deviation are its other outputs.
 fn layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let axes = normalized_axes(decomposed, body)?;
-    let stash = decomposed.int_attr("stash_type", FLOAT)?;
-    let epsilon = decomposed.float_attr("epsilon", 1e-5)?;
     let given = node.inputs[0];
-    body.computes_in(stash);
-    let x = body.cast(given);
+    let [x, axes, epsilon] = normalization_read(decomposed, body)?;
     let mean = body.binary("ReduceMean", &x, &axes);
     let centered = body.binary("Sub", &x, &mean);
     let variance = body.binary("ReduceMean", &body.binary("Mul", &centered, &centered), &axes);

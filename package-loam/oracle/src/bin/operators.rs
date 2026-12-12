@@ -1981,53 +1981,42 @@ fn cases() -> Vec<(String, Spec)> {
     add("SumOfThree", of_three("Sum"));
     add("SumOfOne", unary("Sum", 13, &[]));
     add("MeanOfThree", of_three("Mean"));
+    // A [2, 3, 4] operand normalized over its axes from `axis`, the last where
+    // it is left out, which the scale's dims and the shift's, where `shifted`,
+    // are those of.
+    let normalization = |op: &str, axis: Option<i64>, shifted: bool, attrs: &[(&str, Attr)]| {
+        let from = axis.unwrap_or(-1).rem_euclid(3);
+        let normalized = &[2, 3, 4][usize::try_from(from).unwrap()..];
+        let mut inputs = vec![("A", float(&[2, 3, 4])), ("S", float(normalized))];
+        let mut operands = vec!["A", "S"];
+        if shifted {
+            inputs.push(("B", float(normalized)));
+            operands.push("B");
+        }
+        let mut attrs = attrs.to_vec();
+        attrs.extend(axis.map(|a| ("axis", i(a))));
+        let opset = if op == "LayerNormalization" { 17 } else { 23 };
+        Spec::new(&inputs, one(op, &operands, &attrs)).opset(opset)
+    };
     add(
         "LayerNormalization",
-        Spec::new(
-            &[
-                ("A", float(&[2, 3, 4])),
-                ("S", float(&[3, 4])),
-                ("B", float(&[3, 4])),
-            ],
-            one("LayerNormalization", &["A", "S", "B"], &[("axis", i(-2))]),
-        )
-        .opset(17),
+        normalization("LayerNormalization", Some(-2), true, &[]),
     );
     add(
         "LayerNormalizationLast",
-        Spec::new(
-            &[("A", float(&[2, 3, 4])), ("S", float(&[4]))],
-            one("LayerNormalization", &["A", "S"], &[("epsilon", f(0.5))]),
-        )
-        .opset(17),
+        normalization("LayerNormalization", None, false, &[("epsilon", f(0.5))]),
     );
     add(
         "RMSNormalization",
-        Spec::new(
-            &[("A", float(&[2, 3, 4])), ("S", float(&[3, 4]))],
-            one("RMSNormalization", &["A", "S"], &[("axis", i(-2))]),
-        )
-        .opset(23),
+        normalization("RMSNormalization", Some(-2), false, &[]),
     );
     add(
         "LayerNormalizationFront",
-        Spec::new(
-            &[
-                ("A", float(&[2, 3, 4])),
-                ("S", float(&[3, 4])),
-                ("B", float(&[3, 4])),
-            ],
-            one("LayerNormalization", &["A", "S", "B"], &[("axis", i(1))]),
-        )
-        .opset(17),
+        normalization("LayerNormalization", Some(1), true, &[]),
     );
     add(
         "RMSNormalizationFront",
-        Spec::new(
-            &[("A", float(&[2, 3, 4])), ("S", float(&[4]))],
-            one("RMSNormalization", &["A", "S"], &[("axis", i(2))]),
-        )
-        .opset(23),
+        normalization("RMSNormalization", Some(2), false, &[]),
     );
     // Loam holds no bool at the boundary, so the comparison is cast to a float.
     add(
