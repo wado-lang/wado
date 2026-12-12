@@ -311,20 +311,19 @@ and `AsyncPromise<T>`. The set that holds them is `AsyncSet<W>`.
 #### One operation per built-in
 
 Each built-in is an operation of the resource whose handle it takes. Its name
-is `cm_` and the built-in's name within that resource. `waitable.join` is
-`cm_join` on each resource that can be waited on.
+is the built-in's name within that resource. `waitable.join` is `join` on each
+resource that can be waited on.
 
 A built-in with a synchronous and an asynchronous form becomes two operations.
 The asynchronous one ends in `_async`. The layer therefore needs no `async`
 prefix.
 
-Every operation of the layer takes the `cm_` prefix. The prefix says that the
-operation traps where the Component Model does. Prefixing only where a name
-would clash was the alternative. It makes the rule depend on what the library
-layer declares.
+The operations take no prefix. The resource's name already says which layer an
+operation belongs to, and the two layers share no resource, so no name can
+clash. A `cm_` prefix on every operation was the alternative, chosen while the
+two layers still shared resources.
 
-The prefix is the layer's only addition to the language. The layer has no
-namespace and no free function.
+The layer adds no namespace and no free function.
 
 The operations today's resources declare that are no built-in leave the layer:
 `stream-lift`, `future-lift`, `future-begin-read` and `stream-write-raw-all`.
@@ -365,7 +364,7 @@ The buffer is the one exception. The host may still write into it, so dropping
 a value in flight cancels it, waits for the cancel to settle, and then frees
 the buffer.
 
-An asynchronous cancel, `cm_cancel_async`, starts the cancel and returns. Its
+An asynchronous cancel, `cancel_async`, starts the cancel and returns. Its
 outcome arrives as the event of the waitable it cancels.
 
 #### Waiting by the base rules
