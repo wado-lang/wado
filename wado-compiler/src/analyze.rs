@@ -19,7 +19,9 @@ use crate::loader::{resolve_use_decl_source, wasm_asset_kind_from_attrs};
 use crate::logger::{Bail, Logger};
 use crate::module_path::{names_package, validate_module_path};
 use crate::module_source::{ModuleSource, ModuleSourceInterner, PackageId};
-use crate::name::{interface_basename, mangle_local_method, namespace_member_alias};
+use crate::name::{
+    interface_basename, mangle_local_method, namespace_member_alias, wado_identifier,
+};
 use crate::path::is_cwd_relative;
 use crate::reach::{Reach, Reaches};
 use crate::remote::is_remote;
@@ -49,9 +51,8 @@ fn takes_integrity(source: &str, from: &ModuleSource, attrs: &ImportAttributes) 
     remote || (names_package(source) && attrs.git().is_none())
 }
 
-/// Every item, type or effect parameter, and enum, variant or flags member `module`
-/// declares under a name no declaration may take: an expression keyword's, or
-/// the `builtin` prefix's. A member reached by `.` may.
+/// Every item and type or effect parameter `module` declares under a name only
+/// a member may take: an expression keyword's, or the `builtin` prefix's.
 fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
     struct Names(Vec<(String, Span)>);
     impl Names {
@@ -74,24 +75,9 @@ fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
                 Item::World(d) => self.check(&d.name, at),
                 Item::Global(d) => self.check(&d.name, at),
                 Item::BuiltinTypeDecl(d) => self.check(&d.name, at),
-                Item::Enum(d) => {
-                    self.check(&d.name, at);
-                    for case in &d.cases {
-                        self.check(&case.name, case.name_span);
-                    }
-                }
-                Item::Variant(d) => {
-                    self.check(&d.name, at);
-                    for case in &d.cases {
-                        self.check(&case.name, case.name_span);
-                    }
-                }
-                Item::Flags(d) => {
-                    self.check(&d.name, at);
-                    for member in &d.flags {
-                        self.check(&member.name, member.name_span);
-                    }
-                }
+                Item::Enum(d) => self.check(&d.name, at),
+                Item::Variant(d) => self.check(&d.name, at),
+                Item::Flags(d) => self.check(&d.name, at),
                 Item::Use(_)
                 | Item::Impl(_)
                 | Item::Test(_)
@@ -1309,11 +1295,14 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
             }
         }
         for (op, ifaces) in owners {
+            // A keyword names the operation as a member, but not as the
+            // module-level name it is also offered under.
+            let bare = wado_identifier(op);
             match ifaces.as_slice() {
-                [(iface, _)] if !self.symbols.is_defined_in_module(module_source, op) => {
+                [(iface, _)] if !self.symbols.is_defined_in_module(module_source, &bare) => {
                     self.symbols.register_reexport(
                         module_source,
-                        op,
+                        &bare,
                         module_source,
                         &mangle_local_method(&iface.name, op),
                         iface.visibility,
@@ -1334,7 +1323,7 @@ impl<'a, H: CompilerHost> Analyzer<'a, H> {
                         })
                         .collect();
                     self.ambiguous_names
-                        .insert((module_source.clone(), op.to_string()), candidates);
+                        .insert((module_source.clone(), bare), candidates);
                 }
             }
         }

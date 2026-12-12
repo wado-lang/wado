@@ -283,8 +283,7 @@ pub fn undeclarable_name_message(name: &str) -> Option<String> {
 
 /// Keywords the parser also accepts as a name (`let type = 1`), which
 /// [`crate::token::TokenKind::as_ident_name`] decides and
-/// `contextual_name_keywords_match_the_registry` holds to this list. A *member*
-/// name (`x.match`) takes any keyword, so it needs none.
+/// `contextual_name_keywords_match_the_registry` holds to this list.
 pub const NAME_KEYWORDS: &[&str] = &["flags", "type", "of", "from", "extends"];
 
 /// Spellings of every keyword (real + contextual) in the given category.

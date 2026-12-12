@@ -200,6 +200,35 @@ return    struct    trait     true      unchecked use       variant
 while     with      world
 ```
 
+A keyword may name a member: a struct field, a case of an `enum`, `variant` or
+`flags`, an associated constant, or a method, trait methods and interface
+operations included. A member is always written after `::` or `.`, or in its
+declaration, so a keyword there is never read as one. Everywhere else a keyword
+stays one, so a case named by a keyword is written `_::else` where a bare case
+would do, and a field named by one is written `if: value` in a literal and
+`if: pattern` in a destructuring, never as shorthand.
+
+<!-- {"fixture":"keyword_member_names.wado"} -->
+
+```wado
+enum Branch { if, else }
+
+variant Step { loop(i32), break }
+
+fn taken(s: Step) -> i32 {
+    return match s {
+        Step::loop(n) => n,
+        _::break => -1,
+    };
+}
+
+test "a keyword names a case" {
+    assert taken(Step::loop(4)) == 4;
+    assert taken(Step::break) == -1;
+    assert Branch::else matches { _::else };
+}
+```
+
 ## Contextual Keywords
 
 The following keywords are contextual. Each acts as a keyword only in the
@@ -249,8 +278,8 @@ assert sum == 6;
 `resume` is the exception. It begins a statement (`resume value;`) wherever a
 statement can start, and is an error wherever an expression can, so a name
 spelled `resume` could never be read. A
-variable, parameter, item, case or import may not take it. Only a field or a
-method, reached through `.`, may.
+variable, parameter, item or import may not take it, and a
+[member](#keywords) may.
 
 ## Nesting Depth
 

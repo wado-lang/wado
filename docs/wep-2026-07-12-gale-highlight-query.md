@@ -57,7 +57,8 @@ what the runtime can express — no more, no less:
   `cap`. Each alternative of `rule` must be one token, or a delegation to a
   rule that is. Any other rule is a diagnostic.
 - **Captures** use the tree-sitter standard dot-separated vocabulary; they
-  become HTML classes (`foo.bar` → `class="foo bar"`).
+  become HTML classes (`foo.bar` → `class="foo bar"`). `@none`, tree-sitter's
+  capture for no highlight, wins as any capture does and colours nothing.
 
 An override or a rule capture beats a default. For one rule and one token, the
 capture written last wins. Across rules, the capture written first wins.

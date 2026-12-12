@@ -393,7 +393,8 @@ impl Module {
     }
 
     /// Span of every token this module's parse read against its lexical class:
-    /// an identifier read as a keyword, or a keyword read as a name.
+    /// an identifier read as a keyword, or a keyword read as a name. `self` and
+    /// `Self` count as keywords, so one naming a member is among them.
     pub fn contextual_keywords(&self) -> &[Span] {
         &self.contextual_keywords
     }

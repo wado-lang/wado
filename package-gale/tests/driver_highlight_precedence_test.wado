@@ -28,6 +28,10 @@ test "an override applies outside any rule capture" {
     assert hl::highlight("id from id x") == "id <span class=\"variable\">from</span> id x";
 }
 
+test "@none wins as a capture does, and colours nothing" {
+    assert hl::highlight("raw from raw x") == "raw from raw x";
+}
+
 test "a rule capture leaves the trivia inside it alone" {
     assert hl::highlight("tag /*c*/ x") == "tag <span class=\"comment\">/*c*/</span> <span class=\"function\">x</span>";
 }

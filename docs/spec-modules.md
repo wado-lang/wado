@@ -541,8 +541,7 @@ test {
 ### Core Modules
 
 Each function export becomes a free function named by its export's
-`snake_case` reading, as a component's function is: `add-one` and `addOne` are
-both `add_one`. A reading that is a Wado keyword takes a trailing `_`
+`snake_case` reading: `add-one` and `addOne` are both `add_one`. A reading that is a Wado keyword takes a trailing `_`
 (`use { resume_ as seven } from ...`), unless that keyword may also be a name:
 `type` stays `type`. A call to it calls that export, whatever
 the name: an export named like a `core:builtin` intrinsic or like another
@@ -612,8 +611,9 @@ or side-car `.wit` is involved.
 - The default interface is the one named after its own package
   (`acme:geo/geo`), which is the interface a Wado library exports
   ([The Library World as a Component](./spec-packages.md#the-library-world-as-a-component)).
-  Each of its functions is also a free function of the module, and each of its
-  types an item of the module, imported by bare name. So a `use` of a library
+  Each of its functions is also a free function of the module, named as a core
+  module's export is ([Core Modules](#core-modules)), and each of its types an
+  item of the module, imported by bare name. So a `use` of a library
   reads the same whether its source is Wado code or a component. Any other
   interface, an imported one included, is reached only through its name.
 - A function the component's world exports directly becomes a free function,
@@ -917,6 +917,6 @@ prefix reaches no more than an import would: a declaration of `core:builtin`
 that is not visible to the calling module is an error to name.
 
 The prefix has that one meaning, so a module can neither declare nor import the
-name `builtin`: an item, a type parameter, an enum, variant or flags member, an
-import's alias and a namespace import are each an error under it. A local
-binding heads no path and may take the name.
+name `builtin`: an item, a type parameter, an import's alias and a namespace
+import are each an error under it. A local binding heads no path and may take
+the name, and so may a [member](./spec-lexical.md#keywords).

@@ -1378,8 +1378,7 @@ impl Parser {
         };
 
         self.expect(&TokenKind::ColonColon)?;
-        let second_span = self.peek().span;
-        let second_name = self.consume_ident()?;
+        let (second_name, second_span) = self.consume_member_name_with_span("identifier")?;
         let second_args = if self.check(&TokenKind::Lt) {
             self.advance();
             self.parse_type_args()?
@@ -1392,8 +1391,7 @@ impl Parser {
         let mut rest = Vec::new();
         while self.check(&TokenKind::ColonColon) {
             self.advance();
-            let span = self.peek().span;
-            rest.push((self.consume_ident()?, span));
+            rest.push(self.consume_member_name_with_span("identifier")?);
         }
         let (qualifier, case_name, case_span) = match (rest.pop(), first_type) {
             (None, first_type) => (first_type, second_name, second_span),
@@ -1538,23 +1536,38 @@ impl Parser {
         self.error_at_span(self.peek().span, "`_` is the wildcard, not a name")
     }
 
-    /// Consume an identifier or a keyword for use as a field name.
-    /// Keywords are allowed as field names since they're unambiguous (receiver.field).
     fn consume_field_name(&mut self) -> ParseResult<String> {
-        // First try identifier
-        if let TokenKind::Ident(name) = self.peek_kind().clone() {
-            self.advance();
-            return Ok(name);
-        }
+        self.consume_member_name_with_span("field name")
+            .map(|(name, _)| name)
+    }
 
-        // Try keyword
-        if let Some(keyword) = self.peek_kind().as_keyword_str() {
-            self.mark_keyword_name();
-            self.advance();
-            return Ok(keyword.to_string());
-        }
+    /// Whether the token `n` ahead can name a member, as
+    /// [`Self::consume_member_name_with_span`] reads one.
+    fn member_name_at(&self, n: usize) -> bool {
+        let kind = &self.peek_nth(n).kind;
+        kind.as_ident_name().is_some() || kind.as_keyword_str().is_some()
+    }
 
-        Err(self.expected_name_error("field name"))
+    /// A member's name: an identifier or a keyword. A member is always written
+    /// after `::` or `.` (`E::else`, `x.match`), or in its declaration, so a
+    /// keyword there is never read as one.
+    fn consume_member_name_with_span(&mut self, what: &str) -> ParseResult<(String, Span)> {
+        let span = self.peek().span;
+        let name = if let Some(name) = self.peek_kind().as_ident_name() {
+            name.to_string()
+        } else if let Some(keyword) = self.peek_kind().as_keyword_str() {
+            keyword.to_string()
+        } else {
+            return Err(self.expected_name_error(what));
+        };
+        self.mark_keyword_name();
+        // `self` and `Self` lex as identifiers yet read as keywords wherever no
+        // parse marks them, so a member they name is marked here.
+        if matches!(name.as_str(), "self" | "Self") {
+            self.mark_contextual_keyword(span);
+        }
+        self.advance();
+        Ok((name, span))
     }
 
     // Parsing
@@ -2510,7 +2523,11 @@ impl Parser {
         let start_span = self.peek().span;
         self.expect(&TokenKind::Fn)?;
 
-        let (name, name_span) = self.consume_ident_with_span()?;
+        let (name, name_span) = if is_method {
+            self.consume_member_name_with_span("identifier")?
+        } else {
+            self.consume_ident_with_span()?
+        };
 
         // Parse generic parameters like <T, U> or <T: Ord>
         let mut type_params = self.parse_generic_params()?;
@@ -2650,7 +2667,7 @@ impl Parser {
         let end = self.checkpoint();
         self.pos = fn_pos;
         self.expect(&TokenKind::Fn)?;
-        self.consume_ident()?;
+        self.consume_member_name_with_span("identifier")?;
         let mut type_params = self.parse_generic_params()?;
         let held_hole = std::mem::replace(&mut self.effect_hole, EffectHole::Unwritten);
         let lparen_span = self.expect(&TokenKind::LParen)?.span;
@@ -3986,8 +4003,7 @@ impl Parser {
                 return Ok(Pattern::Wildcard);
             }
             self.advance();
-            let name_span = self.peek().span;
-            let name = self.consume_ident()?;
+            let (name, name_span) = self.consume_member_name_with_span("identifier")?;
             let name_id = self.alloc_ast_id();
             if !self.check(&TokenKind::LParen) {
                 return Ok(Pattern::Variant {
@@ -4992,9 +5008,7 @@ impl Parser {
         // The binding says the list is a turbofish, so nothing else it could
         // be is left to backtrack into.
         if let Some((_, span)) = &self_type
-            && !(spec_ok
-                && self.check(&TokenKind::ColonColon)
-                && self.peek_nth(1).kind.as_ident_name().is_some())
+            && !(spec_ok && self.check(&TokenKind::ColonColon) && self.member_name_at(1))
         {
             return Err(self.error_at_span(
                 *span,
@@ -5005,20 +5019,13 @@ impl Parser {
         // A value, a struct literal's brace and a second turbofish all follow a
         // bare `Head::<…>`, and the postfix loop tells them apart — so each
         // backtracks from here rather than being named again.
-        //
-        // The segment may be a contextual keyword — `Type::<T>::from(x)` is the
-        // one every `From` impl is called through — so admit whatever
-        // `consume_ident` below will accept, not `Ident` alone.
-        if !(spec_ok
-            && self.check(&TokenKind::ColonColon)
-            && self.peek_nth(1).kind.as_ident_name().is_some())
-        {
+        if !(spec_ok && self.check(&TokenKind::ColonColon) && self.member_name_at(1)) {
             self.restore(cp);
             return Ok(None);
         }
 
         self.advance(); // consume ::
-        let (method, method_span) = self.consume_ident_with_span()?;
+        let (method, method_span) = self.consume_member_name_with_span("identifier")?;
 
         // Method-level turbofish: method::<U>(...)
         let method_type_args =
@@ -5128,6 +5135,20 @@ impl Parser {
         }
     }
 
+    /// Read a member name as the next segment of `segments`.
+    fn consume_path_segment(
+        &mut self,
+        segments: &mut Vec<PathSegment>,
+    ) -> ParseResult<(String, Span)> {
+        let (name, span) = self.consume_member_name_with_span("identifier")?;
+        segments.push(PathSegment {
+            id: self.alloc_ast_id(),
+            name: name.clone(),
+            span,
+        });
+        Ok((name, span))
+    }
+
     /// Parse a `name::seg::seg...` qualified path identifier. The leading `name`
     /// has already been consumed and `::` has just been consumed by the caller,
     /// so the parser is positioned at the first segment after that `::`.
@@ -5137,13 +5158,7 @@ impl Parser {
             name: name.clone(),
             span: start_span,
         }];
-        let first_seg_span = self.peek().span;
-        let first_seg_name = self.consume_ident()?;
-        segments.push(PathSegment {
-            id: self.alloc_ast_id(),
-            name: first_seg_name.clone(),
-            span: first_seg_span,
-        });
+        let (first_seg_name, first_seg_span) = self.consume_path_segment(&mut segments)?;
         let mut qualified_name = format!("{name}::{first_seg_name}");
         let mut end_span = first_seg_span;
         // `geo::Wrapper::<i64>::make(…)`: the turbofish pins `geo::Wrapper`,
@@ -5161,16 +5176,9 @@ impl Parser {
                 return Ok(expr);
             }
         }
-        while self.check(&TokenKind::ColonColon) && self.peek_nth(1).kind.as_ident_name().is_some()
-        {
+        while self.check(&TokenKind::ColonColon) && self.member_name_at(1) {
             self.advance(); // consume ::
-            let seg_span = self.peek().span;
-            let seg_name = self.consume_ident()?;
-            segments.push(PathSegment {
-                id: self.alloc_ast_id(),
-                name: seg_name.clone(),
-                span: seg_span,
-            });
+            let (seg_name, seg_span) = self.consume_path_segment(&mut segments)?;
             qualified_name = format!("{qualified_name}::{seg_name}");
             end_span = seg_span;
         }
@@ -5202,8 +5210,7 @@ impl Parser {
     fn parse_inferred_case_path(&mut self, underscore: Span) -> ParseResult<Expr> {
         self.advance(); // consume _
         self.advance(); // consume ::
-        let case_span = self.peek().span;
-        let case = self.consume_ident()?;
+        let (case, case_span) = self.consume_member_name_with_span("identifier")?;
         Ok(Expr::Ident(IdentExpr {
             id: self.alloc_ast_id(),
             name: format!("{}::{case}", ast::INFERRED_QUALIFIER),
@@ -5325,8 +5332,7 @@ impl Parser {
                 "'matches' is an infix operator — write 'expr matches { pattern }' instead",
             )),
             TokenKind::Underscore
-                if self.peek_nth(1).kind == TokenKind::ColonColon
-                    && self.peek_nth(2).kind.as_ident_name().is_some() =>
+                if self.peek_nth(1).kind == TokenKind::ColonColon && self.member_name_at(2) =>
             {
                 self.parse_inferred_case_path(start_span)
             }
@@ -6579,7 +6585,7 @@ impl Parser {
         self.reject_resource_linearity(&attrs)?;
         let id = self.alloc_ast_id();
         let start_span = self.peek().span;
-        let (name, name_span) = self.consume_ident_with_span()?;
+        let (name, name_span) = self.consume_member_name_with_span("identifier")?;
 
         // Enum cases have no payload (unlike variant cases)
         Ok(EnumCase {
@@ -6619,7 +6625,7 @@ impl Parser {
             self.reject_resource_linearity(&flag_attrs)?;
             let flag_id = self.alloc_ast_id();
             let flag_span = self.peek().span;
-            let (flag_name, flag_name_span) = self.consume_ident_with_span()?;
+            let (flag_name, flag_name_span) = self.consume_member_name_with_span("identifier")?;
             flags.push(FlagsVariant {
                 id: flag_id,
                 name: flag_name,
@@ -6704,7 +6710,7 @@ impl Parser {
         self.reject_resource_linearity(&attrs)?;
         let id = self.alloc_ast_id();
         let start_span = self.peek().span;
-        let (name, name_span) = self.consume_ident_with_span()?;
+        let (name, name_span) = self.consume_member_name_with_span("identifier")?;
 
         // Each variant case has exactly one payload type.
         // - Unit: `None` (no parentheses)
@@ -6965,8 +6971,8 @@ impl Parser {
                     let const_id = self.alloc_ast_id();
                     let const_span = self.peek().span;
                     self.advance();
-                    let const_name_span = self.peek().span;
-                    let const_name = self.consume_ident()?;
+                    let (const_name, const_name_span) =
+                        self.consume_member_name_with_span("identifier")?;
                     self.expect(&TokenKind::Colon)?;
                     let const_ty = self.parse_type()?;
                     self.expect(&TokenKind::Eq)?;

@@ -545,6 +545,10 @@ let name = match c {
 };
 // match c { Red => … }   // Error: `Red` would bind, and match every value
 
+// A keyword may name a member: a case, field, associated constant or method
+enum Branch { if, else }
+let b = Branch::else;           // `_::else` where a bare case would do
+
 // A case may also be written under a qualifier: the scrutinee's type
 // (`Color::Red`), `Self` inside an `impl`, any name on the scrutinee's newtype
 // chain, or a namespace the type is reachable through (`hue::Red`). The name

@@ -530,7 +530,7 @@ impl Builder {
         let name = if matches!(func.kind, wit_parser::FunctionKind::Constructor(_)) {
             "new".to_string()
         } else {
-            wado_identifier(func.item_name())
+            func.item_name().to_snake_case()
         };
         Function {
             id: self.id(),
@@ -1284,7 +1284,7 @@ mod tests {
     }
 
     #[test]
-    fn a_keyword_named_function_or_param_is_escaped() {
+    fn a_keyword_names_an_operation_and_is_escaped_elsewhere() {
         let mut resolve = Resolve::new();
         let package = resolve
             .push_str(
@@ -1309,6 +1309,6 @@ mod tests {
             }
         }
         names.sort();
-        assert_eq!(names, ["match_", "match_", "resume_", "resume_"]);
+        assert_eq!(names, ["match", "match_", "resume_", "resume_"]);
     }
 }
