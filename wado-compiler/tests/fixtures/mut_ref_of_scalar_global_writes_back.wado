@@ -19,3 +19,29 @@ test "a scalar newtype global lent through a reference cast" {
     bump(&mut COUNT as &mut i32);
     assert COUNT == 1;
 }
+
+fn bump_and_add(n: &mut i32) {
+    *n += 1;
+    PLAIN = PLAIN + 10;
+}
+
+fn set_then_read(n: &mut i32) -> i32 {
+    *n = 5;
+    return PLAIN;
+}
+
+// The cell is no storage of the global's own, so the callee reaching the
+// global by name misses what it wrote through the reference, and the store
+// back undoes what it wrote by name.
+#[TODO]
+test "the callee writes the lent global by name" {
+    PLAIN = 0;
+    bump_and_add(&mut PLAIN);
+    assert PLAIN == 11;
+}
+
+#[TODO]
+test "the callee reads the lent global by name" {
+    PLAIN = 0;
+    assert set_then_read(&mut PLAIN) == 5;
+}

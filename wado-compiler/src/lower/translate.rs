@@ -25,6 +25,7 @@ use crate::lower::plan::{LowerPlan, closure, value_copy};
 use crate::name::{MethodName, minted_name};
 use crate::synthesis::common::builtin_call;
 use crate::tir::reinterpret;
+use crate::tir_place::strip_casts;
 use cranelift_entity::EntityRef;
 
 use crate::compiler_item::{CompilerItem, SeqField};
@@ -3221,7 +3222,7 @@ impl FunctionTranslator<'_, '_> {
                 .confined_params
                 .is_confined(c, param_index)
         }) && self.args_checked
-            && !value_copy::last_use::strip_casts(arg).marks().written
+            && !strip_casts(arg).marks().written
             && pass_dump::decides("lower/value_copy/confined")
     }
 

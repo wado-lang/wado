@@ -1,0 +1,22 @@
+// A list element lent to a call is read into a scoped temporary. A cast of
+// the `&mut` the element is lent through leaves it the same temporary, whether
+// the cast keeps the reference or reads the value through it, and an `assert`
+// capturing the call's operands does not bind the cast apart from the call.
+
+fn read(n: &i32) -> i32 {
+    return *n;
+}
+
+fn wide(n: i64) -> i64 {
+    return n;
+}
+
+test "a cast to a shared reference" {
+    let mut xs: List<i32> = [3];
+    assert read(&mut xs[0] as &i32) == 3;
+}
+
+test "a cast reading the value through the reference" {
+    let mut xs: List<i32> = [3];
+    assert wide((&mut xs[0]) as i64) == 3;
+}

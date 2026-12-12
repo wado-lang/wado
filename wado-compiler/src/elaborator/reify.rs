@@ -111,7 +111,7 @@ use crate::tir::{
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
-use crate::tir_place::{Step, base_through, local_index, past_reinterprets, root_mut};
+use crate::tir_place::{Step, base_through, local_index, root_mut, strip_casts};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -11311,9 +11311,9 @@ fn unit_placeholder(span: Span) -> TirExpr {
 }
 
 /// The local an argument names, through the references a receiver takes, the
-/// ones it auto-derefs, and a cast to another reference (`&mut xs[i] as &mut T`).
+/// ones it auto-derefs, and the casts `scoped_subscripts` looks past.
 fn scoped_temp(arg: &TirExpr) -> Option<u32> {
-    local_index(base_through(past_reinterprets(arg), Step::is_reference))
+    local_index(base_through(strip_casts(arg), Step::is_reference))
 }
 
 /// The call `expr` ends in, under the blocks that bind its defaults ahead.

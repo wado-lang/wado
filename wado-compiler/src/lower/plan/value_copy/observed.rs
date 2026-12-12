@@ -14,7 +14,6 @@
 
 use super::funcset::FuncKeySet;
 use super::is_scalar_type;
-use super::last_use::strip_casts;
 use super::modref::ModRef;
 use super::place::field_owner;
 use super::reach::{ClosureCaptures, StorageReach};
@@ -25,7 +24,7 @@ use crate::tir::{
     FunctionRef, ResolvedType, StructFields, TirExpr, TirExprKind, TirPattern, TirStmt,
     TirStmtKind, TirUnaryOp, TypeId, struct_fields,
 };
-use crate::tir_place::{Step, borrowed, step};
+use crate::tir_place::{Step, borrowed, step, strip_casts};
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 

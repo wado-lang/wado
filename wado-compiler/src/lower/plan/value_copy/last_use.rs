@@ -22,7 +22,9 @@ use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction,
     TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
-use crate::tir_place::{Step, base_through, field_root, local_index, root, root_local, step};
+use crate::tir_place::{
+    Step, base_through, field_root, local_index, root, root_local, step, strip_casts,
+};
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result, mentioned_locals};
 use crate::type_table::TypeTable;
 use std::rc::Rc;
@@ -3940,17 +3942,6 @@ fn as_materialize(expr: &TirExpr) -> Option<(u32, Option<u32>)> {
         TirExprKind::FieldAccess { .. } => Some((clean_root(expr)?, Some(top_field_of(expr)?))),
         _ => None,
     }
-}
-
-/// Peel representation-preserving casts off a materialization: a newtype hands
-/// over the storage it wraps (WEP 2026-01-29), as freshness already reads it.
-pub fn strip_casts(mut expr: &TirExpr) -> &TirExpr {
-    while let TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } =
-        &expr.kind
-    {
-        expr = inner;
-    }
-    expr
 }
 
 /// Whether `expr` is a call, past the casts that hand its result on unchanged.

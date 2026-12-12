@@ -2322,6 +2322,8 @@ fn is_temporary(expr: &TirExpr, cx: &Cx) -> bool {
             | TirExprKind::LabeledBlock { .. }
             | TirExprKind::If { .. }
             | TirExprKind::Match { .. }
+            | TirExprKind::Convert { .. }
+            | TirExprKind::Reinterpret { .. }
     )
 }
 

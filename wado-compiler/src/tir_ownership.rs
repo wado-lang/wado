@@ -332,6 +332,15 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             TirExprKind::FieldAccess { expr: base, .. } if place => self.extend(base, true),
             TirExprKind::Convert { expr: operand, .. }
             | TirExprKind::Reinterpret { expr: operand }
+                if !self.facts.mut_ref(operand.type_id) =>
+            {
+                self.extend(operand, false);
+                if place {
+                    expr.mark(|marks| marks.extended = true);
+                }
+            }
+            TirExprKind::Convert { expr: operand, .. }
+            | TirExprKind::Reinterpret { expr: operand }
             | TirExprKind::Widen { value: operand } => {
                 self.extend(operand, place);
             }
@@ -469,6 +478,14 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 self.expr(target, Mode::Borrow);
                 let mode = self.expected(value);
                 self.expr(value, mode);
+            }
+            TirExprKind::Convert { expr: operand, .. }
+            | TirExprKind::Reinterpret { expr: operand }
+                if self.affine(operand) && !self.facts.mut_ref(operand.type_id) =>
+            {
+                // A cast makes a value of its own; a `&mut` it passes on is
+                // reborrowed where its result is.
+                self.expr(operand, Mode::Consume);
             }
             TirExprKind::Convert { expr: operand, .. }
             | TirExprKind::Reinterpret { expr: operand }

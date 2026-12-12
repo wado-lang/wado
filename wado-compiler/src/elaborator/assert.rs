@@ -539,6 +539,14 @@ impl<'a> CaptureScanner<'a> {
                 if is_inert(expr) {
                     return;
                 }
+                // A call reads a scoped element through the `&mut` under its
+                // casts, so a binding of the cast would hide it as the `&mut`
+                // itself would.
+                let lent = expr.past_casts();
+                if matches!(lent, Expr::Unary(u) if u.op == UnaryOp::MutRef) {
+                    self.scan(lent);
+                    return;
+                }
                 self.scan(&c.expr);
                 self.add(unparse_expr_source(expr), ast_id, is_place_expr(expr), pos);
             }

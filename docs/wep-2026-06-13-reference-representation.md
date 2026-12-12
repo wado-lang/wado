@@ -348,6 +348,11 @@ types are concrete enough to see a `variant` behind a type parameter:
   Note: a _separate_ pre-existing gap remains — a tuple literal does not copy
   its element variables (`a = [inner, 1]; inner[0] = 9` mutates `a.0`), which
   is tuple-literal construction, not deref-assign, and is out of scope here.
+- [ ] D9 — a `&mut` of a global of a replace type. A global's storage is no
+  local, so no box is its storage: the call is lent a temp that is stored back
+  into the global once it returns. A route to the global the callee takes
+  itself, by its name, reads the value from before the call and has its write
+  undone by the store back.
 
 ## Consequences
 

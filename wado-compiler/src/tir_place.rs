@@ -258,3 +258,14 @@ pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
     };
     method.declared_method_name() == accessor
 }
+
+/// Peel representation-preserving casts off a materialization: a newtype hands
+/// over the storage it wraps (WEP 2026-01-29), as freshness already reads it.
+pub fn strip_casts(mut expr: &TirExpr) -> &TirExpr {
+    while let TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } =
+        &expr.kind
+    {
+        expr = inner;
+    }
+    expr
+}
