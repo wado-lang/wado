@@ -523,12 +523,12 @@ lets a decoder decide whether to check some fields of a gzip member. The last
 row is no such choice: RFC 1952 names FNAME and FCOMMENT ISO 8859-1, and
 `core:zlib` reads them as UTF-8 only.
 
-| Field                           | Decoder here | `core:zlib`               |
-| ------------------------------- | ------------ | ------------------------- |
-| The header CRC                  | not checked  | not checked               |
-| The subfields of an extra field | not checked  | not checked               |
-| The trailer's CRC32 and ISIZE   | checked      | checked                   |
-| FNAME and FCOMMENT              | bytes kept   | UTF-8, not ISO 8859-1     |
+| Field                           | Decoder here | `core:zlib`           |
+| ------------------------------- | ------------ | --------------------- |
+| The header CRC                  | not checked  | not checked           |
+| The subfields of an extra field | not checked  | not checked           |
+| The trailer's CRC32 and ISIZE   | checked      | checked               |
+| FNAME and FCOMMENT              | bytes kept   | UTF-8, not ISO 8859-1 |
 
 Two streams zlib 1.3.1 decodes conform to no reading of the RFCs, and both
 decoders refuse them. One is an incomplete literal/length code: RFC 1951
