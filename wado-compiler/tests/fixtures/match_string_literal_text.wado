@@ -32,6 +32,22 @@ fn kind_of_owned(s: String) -> i32 {
     };
 }
 
+fn kind_of_borrowed(s: &String) -> i32 {
+    return match s {
+        "cntrl" => 1,
+        _ => 0,
+    };
+}
+
+struct Mode { mode: String }
+
+fn kind_of_field(m: &Mode) -> i32 {
+    return match m.mode {
+        "digit" => 2,
+        _ => 0,
+    };
+}
+
 fn is_http<T: Eq<String>>(t: T) -> bool {
     return t matches { "http" };
 }
@@ -65,9 +81,14 @@ export fn run() with Stdout {
     println(`${is_http(Tag { name: "ftp" })}`);
     println(`${kind_of_name("cntrl")}`);
     println(`${kind_of_named_view(view as View)}`);
+    let control: String = "cntrl";
+    println(`${kind_of_borrowed(&control)}`);
+    println(`${kind_of_borrowed(&owned)}`);
+    println(`${kind_of_field(&Mode { mode: "digit" })}`);
+    println(`${kind_of_field(&Mode { mode: "alnum" })}`);
 }
 
 __DATA__
 {
-  "stdout": "2\n3\n0\n2\n0\n1\nif let took the slice\ntrue\nfalse\n1\n2\n"
+  "stdout": "2\n3\n0\n2\n0\n1\nif let took the slice\ntrue\nfalse\n1\n2\n1\n0\n2\n0\n"
 }

@@ -56,7 +56,7 @@ fn is_prefix_alt<S: AsStrSlice>(alt: &Alternative, rule_name: S) -> bool {
 /// labeled self-ref (`b=e`) is still recognised.
 internal fn element_is_self_ref<S: AsStrSlice>(elem: &Element, rule_name: S) -> bool {
     if let RuleRef(r) = unwrap_label(elem) {
-        return r.name == rule_name.as_str_slice();
+        return rule_name == r.name;
     }
     return false;
 }

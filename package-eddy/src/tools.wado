@@ -328,7 +328,7 @@ impl Workspace {
     }
 
     fn dispatch(&self, name: &String, input: &Value) -> Result<String, String> with (Preopens, Process) {
-        return Ok(match name.as_str_slice() {
+        return Ok(match name {
             "Read" => self.read(&input_of::<ReadInput>(input)?)?,
             "Grep" => self.grep(&input_of::<GrepInput>(input)?)?,
             "Glob" => self.glob(&input_of::<GlobInput>(input)?)?,
@@ -512,7 +512,7 @@ ${tail(String::from_utf8_lossy(out.stdout))}</stdout>` });
 
     fn grep(&self, input: &GrepInput) -> Result<String, String> with Process {
         let mut args: List<String> = [];
-        match input.output_mode.as_str_slice() {
+        match input.output_mode {
             "files_with_matches" => args.push("--files-with-matches"),
             "count" => args.push("--count"),
             "content" => {

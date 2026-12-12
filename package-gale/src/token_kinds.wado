@@ -269,7 +269,7 @@ internal fn lexer_token_table(lexer_rules: &List<LexerRule>, lit_tokens: &List<L
 }
 
 fn rule_name_exists<S: AsStrSlice>(lexer_rules: &List<LexerRule>, name: S) -> bool {
-    return lexer_rules.iter_ref().any(|rule| !rule.is_fragment && rule.name == name.as_str_slice());
+    return lexer_rules.iter_ref().any(|rule| !rule.is_fragment && name == rule.name);
 }
 
 /// Bidirectional token-kind table: `id <-> "TokenKind::*" name`. Built once from

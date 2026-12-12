@@ -441,7 +441,7 @@ impl CodeWriter {
     ) -> String with E
         contract !self.pruned, "CodeWriter: nothing is interned after prune, which may drop what a key names"
     {
-        if let Some(hit) = self.interned_names.iter_ref().find(|kn| kn.0 == key.as_str_slice()) {
+        if let Some(hit) = self.interned_names.iter_ref().find(|kn| key == kn.0) {
             return hit.1;
         }
         let mut n = self.interned_names.len();

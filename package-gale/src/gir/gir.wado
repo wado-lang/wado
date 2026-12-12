@@ -116,7 +116,7 @@ impl Diagnostics {
     /// so the pair keys it without an `Eq` on `DiagnosticKind`.
     pub fn warn<S: AsStrSlice>(&mut self, owner: &DiagnosticOwner, kind: DiagnosticKind, message: S) {
         for let d of &self.items {
-            if d.owner == *owner && d.message == message.as_str_slice() {
+            if d.owner == *owner && message == d.message {
                 return;
             }
         }
@@ -800,7 +800,7 @@ internal struct AltBinding {
 impl AltBinding {
     /// Whether this binds the label a reference of that kind and base names.
     pub fn binds<S: AsStrSlice>(&self, is_token: bool, base: S) -> bool {
-        return self.is_token == is_token && self.base == base.as_str_slice();
+        return self.is_token == is_token && base == self.base;
     }
 }
 
