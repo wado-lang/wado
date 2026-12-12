@@ -1027,6 +1027,17 @@ test "ReduceL2 over int64 truncates the root of an exact sum" {
     assert_agrees(#include_bytes("./operators/ReduceL2Int64.onnx"), #include_str("./operators/ReduceL2Int64.txt"));
 }
 
+test "ReduceLogSum over int64 truncates the log of an exact sum" {
+    assert_agrees(
+        #include_bytes("./operators/ReduceLogSumInt64.onnx"),
+        #include_str("./operators/ReduceLogSumInt64.txt"),
+    );
+}
+
+test "ReduceL1 over int32 sums the magnitudes exactly" {
+    assert_agrees(#include_bytes("./operators/ReduceL1Int32.onnx"), #include_str("./operators/ReduceL1Int32.txt"));
+}
+
 test "ReduceL1 over two axes" {
     assert_agrees(#include_bytes("./operators/ReduceL1.onnx"), #include_str("./operators/ReduceL1.txt"));
 }

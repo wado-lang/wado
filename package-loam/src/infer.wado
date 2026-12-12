@@ -1046,6 +1046,7 @@ fn cast_like(node: &Node, primitives: &HashMap<String, String>) -> Result<Node, 
 /// folded tensor has one, read or not, so no two compare equal for want of it.
 fn known_primitive(k: &Known) -> String {
     return match [k.elements, k.stored] {
+        [Ints(_) | Symbolic(_), _::Int32] => "i32",
         [Ints(_) | Symbolic(_), _] => "i64",
         [Floats(_), _::Float16] => "f16",
         [Floats(_), _::BFloat16] => "bf16",

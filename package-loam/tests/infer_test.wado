@@ -795,22 +795,27 @@ test "a function is checked as its body, which stage 0 writes in place of the no
     assert graph.nodes[graph.nodes.len() - 1].outputs == ["Y"];
 }
 
-/// Whether `op` over an i64 operand checks to an i64 `Y` with the operand never
-/// cast, so its arithmetic stays exact.
-fn exact_over_integers(op: String, operands: String) -> bool {
-    let mut graph = read(&`<ir_version: 7, opset_import: ["" : 13]> g (int64[2, 3] X, int64[3] S) => (int64[?, ?] Y) {
+/// Whether `op` over an operand of `integer` checks to `Y` of the same element
+/// with the operand never cast, so its arithmetic stays exact.
+fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
+    let mut graph = read(
+        &`<ir_version: 7, opset_import: ["" : 13]> g (${integer}[2, 3] X, ${integer}[3] S) => (${integer}[?, ?] Y) {
         Y = ${op}(${operands})
-    }`).unwrap();
+    }`,
+    ).unwrap();
     let checked = infer(&mut graph).unwrap();
-    return checked.primitives["Y"] == "i64"
+    return checked.primitives["Y"] == checked.primitives["X"]
         && !graph.nodes.into_iter().any(|n| n.op == "Cast" && n.inputs.contains_str("X"));
 }
 
 test "a decomposition of an operator that admits integers computes an integer in its own element" {
-    assert exact_over_integers("ReduceSumSquare", "X");
-    assert exact_over_integers("ReduceL1", "X");
-    assert exact_over_integers("ReduceL2", "X");
-    assert exact_over_integers("PRelu", "X, S");
+    for let integer of ["int64", "int32"] {
+        assert exact_over_integers("ReduceSumSquare", "X", integer);
+        assert exact_over_integers("ReduceL1", "X", integer);
+        assert exact_over_integers("ReduceL2", "X", integer);
+        assert exact_over_integers("ReduceLogSum", "X", integer);
+        assert exact_over_integers("PRelu", "X, S", integer);
+    }
 }
 
 test "a global pool of an operand with no spatial axis stops the build" {

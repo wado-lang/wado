@@ -586,17 +586,7 @@ impl Graph {
         for let [name, _] of self.constants.entries() {
             defined.insert(*name);
         }
-        let mut read: List<String> = [];
-        for let node of &self.nodes {
-            for let input of node.reads() {
-                if input != "" && !defined.contains(input) {
-                    read.push(input);
-                }
-            }
-            for let output of node.outputs {
-                defined.insert(output);
-            }
-        }
+        let mut read = undefined_reads(&self.nodes, &mut defined);
         for let vi of &self.outputs {
             if !defined.contains(vi.name) {
                 read.push(vi.name);
@@ -604,6 +594,42 @@ impl Graph {
         }
         return read;
     }
+}
+
+/// The tensors `nodes` read that neither `defined` nor an earlier node of them
+/// defines. `defined` gains each node's outputs.
+fn undefined_reads(nodes: &List<Node>, defined: &mut HashSet<String>) -> List<String> {
+    let mut read: List<String> = [];
+    for let node of nodes {
+        for let input of node.reads() {
+            if input != "" && !defined.contains(input) {
+                read.push(input);
+            }
+        }
+        for let output of node.outputs {
+            defined.insert(output);
+        }
+    }
+    return read;
+}
+
+/// `node`, a function's, with each output `kept` does not hold left unnamed,
+/// and the tensors its body then reads, which may be fewer than its operands.
+/// `None` for any other node, and for one whose body cannot be written, which
+/// stage 0 reports.
+internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>) -> Option<[Node, List<String>]> {
+    if function_of(&node.op) matches { null } {
+        return null;
+    }
+    let cut = Node {
+        ..*node,
+        outputs: node.outputs.into_iter().map(|o| if kept.contains(o) { o } else { "" }).collect(),
+    };
+    // Which operands a body reads does not depend on their elements.
+    let Ok(Some(body)) = function_body(&cut, opset, &HashMap::new()) else {
+        return null;
+    };
+    return Option::Some([cut, undefined_reads(&body, &mut HashSet::new())]);
 }
 
 /// The version a model imports the default domain at, from `(domain, version)`
@@ -1096,16 +1122,8 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
             };
             reduced(body, magnitude);
         },
-        // An integer's sum of squares is exact, and its root, taken in f32,
-        // truncates back to it, as onnxruntime's does.
-        "ReduceL2" => {
-            let squares = reduced(body, body.binary("Mul", &x, &x));
-            match body.element {
-                Some(_) => body.unary("Sqrt", &squares),
-                null => body.binary("CastLike", &body.unary("Sqrt", &body.cast_to(squares, FLOAT)), &x),
-            }
-        },
-        "ReduceLogSum" => body.unary("Log", &reduced(body, x)),
+        "ReduceL2" => body.of_float("Sqrt", &reduced(body, body.binary("Mul", &x, &x)), &x),
+        "ReduceLogSum" => body.of_float("Log", &reduced(body, x), &x),
         _ => unreachable(),
     };
     body.output(body.narrowed(y, &node.inputs[0]), &node);
@@ -1372,6 +1390,15 @@ impl FunctionBody {
         return match self.element {
             Some(_) => self.cast(given),
             null => given,
+        };
+    }
+
+    /// `op`, which computes a float, of `v`. An integer `v` is taken in f32 and
+    /// the result truncated back to `like`'s element, as onnxruntime does.
+    fn of_float(&mut self, op: String, v: &String, like: &String) -> String {
+        return match self.element {
+            Some(_) => self.unary(op, v),
+            null => self.binary("CastLike", &self.unary(op, &self.cast_to(*v, FLOAT)), like),
         };
     }
 

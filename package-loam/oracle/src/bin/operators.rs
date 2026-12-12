@@ -2063,24 +2063,43 @@ fn cases() -> Vec<(String, Spec)> {
         .inits(&[("X", int64(&[1], &[-1.0]))])
         .opset(18),
     );
+    // Each integer reduction's first column sums past f32's 24 bits of
+    // mantissa, so a step taken in f32 rounds it.
+    let integer_reduction = |op: &str, values: &[f64]| {
+        reduction(op, 13, int64(&[2, 3], values), &[("axes", ints(&[0]))]).out(INT64)
+    };
     add(
         "ReduceSumSquareInt64",
-        reduction(
-            "ReduceSumSquare",
-            13,
-            int64(&[2, 3], &[1.0, -2.0, 3.0, 4.0, -5.0, 6.0]),
-            &[("axes", ints(&[0]))],
-        )
-        .out(INT64),
+        integer_reduction("ReduceSumSquare", &[4097.0, -2.0, 3.0, 0.0, -5.0, 6.0]),
     );
-    let integers = || int64(&[2, 3], &[1.0, -2.0, 3.0, 4.0, -5.0, 7.0]);
     add(
         "ReduceL1Int64",
-        reduction("ReduceL1", 13, integers(), &[("axes", ints(&[0]))]).out(INT64),
+        integer_reduction("ReduceL1", &[16_777_217.0, -2.0, 3.0, -2.0, -5.0, 7.0]),
     );
     add(
         "ReduceL2Int64",
-        reduction("ReduceL2", 13, integers(), &[("axes", ints(&[0]))]).out(INT64),
+        integer_reduction("ReduceL2", &[1.0, -2.0, 3.0, 4.0, -5.0, 7.0]),
+    );
+    add(
+        "ReduceLogSumInt64",
+        integer_reduction("ReduceLogSum", &[1.0, 2.0, 3.0, 40.0, 50.0, 60.0]),
+    );
+    // Neither the feed nor the fetch holds an int32, so the graph casts to one
+    // and back.
+    add(
+        "ReduceL1Int32",
+        Spec::new(
+            &[(
+                "A",
+                int64(&[2, 3], &[16_777_217.0, -2.0, 3.0, -2.0, -5.0, 7.0]),
+            )],
+            vec![
+                node("Cast", &["A"], &["N"], &[to(INT32)]),
+                node("ReduceL1", &["N"], &["R"], &[("axes", ints(&[0]))]),
+                node("Cast", &["R"], &["Y"], &[to(INT64)]),
+            ],
+        )
+        .out(INT64),
     );
     add(
         "ReduceL1",
