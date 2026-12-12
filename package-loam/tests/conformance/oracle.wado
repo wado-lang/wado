@@ -18,10 +18,9 @@ use { println, Stdout } from "core:cli";
 }
 
 /// The module the generator writes for `graph`, or why the build refuses it.
-pub fn generated(graph: Graph) -> Result<String, String> {
-    let mut expanded = graph;
-    let checked = infer(&mut expanded).map_err(|e| `${e}`)?;
-    return emit(&expanded, &checked, &"wado-lang:loam").map_err(|e| `${e}`);
+pub fn generated(mut graph: Graph) -> Result<String, String> {
+    let checked = infer(&mut graph).map_err(|e| `${e}`)?;
+    return emit(&graph, &checked, &"wado-lang:loam").map_err(|e| `${e}`);
 }
 
 /// What `program` prints under `eval`, followed, where it does not exit

@@ -780,7 +780,7 @@ fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph, 
     let Some(a) = node.attr(attr) else {
         return attr_read(node, Result::Err(absent(attr)));
     };
-    let Some(graph) = a.graph else {
+    let Some(mut graph) = a.graph else {
         return Result::Err(attribute_error(node, attr, "holds no graph, and If branches into one"));
     };
     if !graph.inputs.is_empty() {
@@ -797,7 +797,6 @@ fn checked_branch(node: &Node, attr: String, scope: &Checked) -> Result<[Graph, 
     }
     let mut inner = Checked { ..*scope, owed: [], branches: HashMap::new() };
     inner.axes.depth += 1;
-    let mut graph = graph;
     checked_graph(&mut graph, &mut inner)?;
     inner.axes.depth -= 1;
     return Result::Ok([graph, inner]);
