@@ -34,8 +34,7 @@ the RFCs are the standard instead:
 - `Zlib/Encode.lean` packs bits into bytes as the decoder reads them, and
   proves that a symbol's code, written there, reads back as the symbol.
 - `Zlib/BlockWrite.lean` writes tokens and blocks (`tokenBits`, `stream`),
-  and proves that the decoder reads them back as the tokens and inflates them
-  to what they expand to.
+  and proves that the decoder inflates them to what the tokens expand to.
 - `Zlib/ContainerWrite.lean` writes zlib streams and gzip members around
   blocks (`zlibBytes`, `gzipBytes`), and proves that `decode` and `decompress`
   read them back.
@@ -240,7 +239,8 @@ to build if the translation stops matching them.
   bytes. `BlockWrite.dynamicTables_reads`: a dynamic block's header (`Dyn`),
   its code lengths written with codes 0 to 18 of the code length code, is read
   back by `dynamicTables` as the two codes it describes, when every count is
-  in its range and the codes are complete (`Dyn.Ok`).
+  in its range and the codes are complete, but for a distance code of one
+  one-bit code or of none (`Dyn.Ok`).
   `BlockWrite.inflate_stream`: stored, fixed and dynamic blocks (`stream`),
   `BFINAL` set on the last, inflate to what their tokens expand to, a stored
   block's bytes counting as literals, and the stream ends where the blocks do.
@@ -638,7 +638,7 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `gzip_header_bytes` writes a header from which the spec reads back the
     `GzipHeader` it was given
 - [x] The encoder, in the spec: what a block writer must write for `blocks`
-  to read its tokens back
+  to inflate it to what its tokens expand to
   - [x] `Lz77.expand_of_explains`: genuine back-references expand to the input
     they explain
   - [x] Prove that lengths `Huffman.check` accepts give every symbol a code that
@@ -646,9 +646,10 @@ input with nothing after it, and for gzip the header `compress` was given.
     side of Huffman)
   - [x] Writing a symbol's canonical code, then reading it with
     `Huffman.decode`, returns the symbol
-  - [x] A stored, a fixed and a dynamic block that write tokens are read back
-    by `blocks` as those tokens, and a dynamic block's header by
-    `dynamicTables` as its code lengths (codes 16, 17 and 18 included)
+  - [x] A stored, a fixed and a dynamic block that write tokens inflate by
+    `blocks` to what the tokens expand to, and `dynamicTables` reads a dynamic
+    block's header as the codes of its code lengths (codes 16, 17 and 18
+    included)
   - [x] The zlib and gzip wrappers around blocks are read back by `zlibAt` and
     `gzipAt`
 - [ ] The translated encoder runs the spec's

@@ -661,9 +661,11 @@ theorem lengths_reads (clL : Array Nat) (hleft : 0 ≤ (Huffman.ofLengths clL).l
   bitsLeft_runs ops.length (ops_length clL total ops #[] hok)
     fun fuel hf => readLengths_reads clL hleft total ops #[] fuel hok hf w out
 
-/-- A dynamic block's header as an encoder chooses it: `HLIT` and `HDIST`, the
-code length code's lengths in the order `codeLengthOrder` writes them, and the
-instructions that write the two codes' lengths with it. -/
+/-- A dynamic block's header as an encoder chooses it: the numbers of
+literal/length and of distance codes (`hlit` and `hdist`, which `HLIT` and
+`HDIST` write less 257 and less 1), the code length code's lengths in the order
+`codeLengthOrder` writes them, and the instructions that write the two codes'
+lengths with it. -/
 structure Dyn where
   hlit : Nat
   hdist : Nat
@@ -686,8 +688,9 @@ def Dyn.bits (d : Dyn) : List Bool :=
 
 /-- What a header needs to be read back: counts in their ranges, three-bit
 lengths for a complete code length code, instructions that write exactly
-`HLIT + HDIST` lengths, a code for symbol 256, a complete literal/length code,
-and a distance code that is complete or not used at all. -/
+`hlit + hdist` lengths, a code for symbol 256, a complete literal/length code,
+and a distance code that is complete, is one code of one bit, or is not used at
+all. -/
 def Dyn.Ok (d : Dyn) : Prop :=
   257 ≤ d.hlit ∧ d.hlit ≤ 286 ∧ 1 ≤ d.hdist ∧ d.hdist ≤ 32 ∧ 4 ≤ d.cl.length ∧ d.cl.length ≤ 19 ∧
     (∀ x ∈ d.cl, x < 8) ∧ Complete (Huffman.ofLengths d.clL) false ∧ OpsOk d.clL (d.hlit + d.hdist) #[] d.ops ∧

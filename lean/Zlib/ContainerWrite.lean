@@ -98,8 +98,8 @@ theorem packBits_between (a b : List UInt8) (s : List Bool) :
     packBits_append _ _ (by simp; omega), packBits_bytesBits, packBits_pad _ _ (by omega), ByteArray.append_assoc]
 
 /-- Blocks that write tokens, between any bytes, inflate from the byte where
-they start to what the tokens expand to, and end at the byte their last bit is
-in. -/
+they start to what the tokens expand to; the index returned is that of the byte
+after the one holding their last bit. -/
 theorem rawAt_stream (a b : List UInt8) (bs : List Block) (hne : bs ≠ []) (w : Nat) (hok : ∀ b ∈ bs, b.Ok w)
     (res : List UInt8) (hex : Lz77.expand (bs.flatMap Block.tokens) = some res) :
     rawAt (bytesOf a ++ packBits (stream 0 bs) ++ bytesOf b) a.length w =
@@ -164,13 +164,13 @@ and no preset dictionary. -/
 def ZlibHeaderOk (cmf flg : Nat) : Prop :=
   cmf < 256 ∧ flg < 256 ∧ cmf % 16 = 8 ∧ cmf / 16 ≤ 7 ∧ (cmf * 256 + flg) % 31 = 0 ∧ flg &&& 0x20 = 0
 
-/-- A zlib stream: CMF and FLG, blocks whose distances reach no further than
-CINFO's window, then the ADLER32 of what they inflate to. -/
+/-- A zlib stream: CMF and FLG, the blocks, then the ADLER32 of `out`. -/
 def zlibBytes (cmf flg : Nat) (bs : List Block) (out : ByteArray) : ByteArray :=
   ⟨#[cmf.toUInt8, flg.toUInt8]⟩ ++ packBits (stream 0 bs) ++ be32 (adler32 out)
 
-/-- `zlibAt` reads a zlib stream back, whatever follows it: its output is what
-the blocks' tokens expand to, and it ends after ADLER32. -/
+/-- `zlibAt` reads a zlib stream back, whatever follows it, when its ADLER32 is
+of what the blocks' tokens expand to and their distances reach no further than
+CINFO's window: its output is that expansion, and it ends after ADLER32. -/
 theorem zlibAt_zlibBytes (cmf flg : Nat) (hh : ZlibHeaderOk cmf flg) (bs : List Block) (hne : bs ≠ [])
     (hok : ∀ b ∈ bs, b.Ok (2 ^ (cmf / 16 + 8))) (res : List UInt8)
     (hex : Lz77.expand (bs.flatMap Block.tokens) = some res) (rest : ByteArray) :
@@ -215,13 +215,13 @@ theorem u32le_at {x : ByteArray} {i : Nat} {v : UInt32} (h : At x i (le32 v)) : 
   congr 2
   omega
 
-/-- A gzip member: its header, blocks, then the CRC32 and ISIZE of what they
-inflate to. -/
+/-- A gzip member: its header, the blocks, then the CRC32 and ISIZE of `out`. -/
 def gzipBytes (h : GzipHeader) (bs : List Block) (out : ByteArray) : ByteArray :=
   headerBytes h ++ packBits (stream 0 bs) ++ (le32 (crc32 out) ++ le32 out.size.toUInt32)
 
-/-- `gzipAt` reads a gzip member back, whatever follows it: its output is what
-the blocks' tokens expand to, and it ends after ISIZE. -/
+/-- `gzipAt` reads a gzip member back, whatever follows it, when its CRC32 and
+ISIZE are of what the blocks' tokens expand to: its output is that expansion,
+and it ends after ISIZE. -/
 theorem gzipAt_gzipBytes (h : GzipHeader) (hw : WellFormed h) (bs : List Block) (hne : bs ≠ [])
     (hok : ∀ b ∈ bs, b.Ok 32768) (res : List UInt8) (hex : Lz77.expand (bs.flatMap Block.tokens) = some res)
     (rest : ByteArray) :
