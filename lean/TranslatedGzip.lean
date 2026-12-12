@@ -110,14 +110,6 @@ theorem i32_or_byte (a b : Nat) (ha : a < 2 ^ 8) :
 
 /-! ## The spec's header end, piece by piece -/
 
-def fixedPart (data : ByteArray) (start : Nat) : Except Error Nat := do
-  if (← byteAt data start "truncated header") != 31 then throw (.header "magic")
-  if (← byteAt data (start + 1) "truncated header") != 139 then throw (.header "magic")
-  if (← byteAt data (start + 2) "truncated header") != 8 then throw (.header "compression method")
-  let flg ← byteAt data (start + 3) "truncated header"
-  if flg &&& 0xE0 != 0 then throw (.header "reserved flags")
-  return flg
-
 def extraEnd (data : ByteArray) (flg i : Nat) : Except Error Nat :=
   if flg &&& 0x04 != 0 then do
     let xlen := (← byteAt data i "extra field") + (← byteAt data (i + 1) "extra field") * 256
@@ -128,12 +120,17 @@ def fieldEnd (data : ByteArray) (on : Bool) (i : Nat) : Except Error Nat :=
   if on then skipZeroTerminated data i else pure i
 
 theorem header_eq (data : ByteArray) (start : Nat) : gzipHeaderEnd data start =
-    fixedPart data start >>= fun flg => extraEnd data flg (start + 10) >>= fieldEnd data (flg &&& 0x08 != 0) >>=
+    gzipFlags data start >>= fun flg => extraEnd data flg (start + 10) >>= fieldEnd data (flg &&& 0x08 != 0) >>=
       fieldEnd data (flg &&& 0x10 != 0) >>= fun i => pure (if flg &&& 0x02 != 0 then i + 2 else i) := by
-  unfold gzipHeaderEnd fixedPart extraEnd fieldEnd
-  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
-  repeat' split
-  all_goals first | rfl | simp_all
+  have he (flg i : Nat) : extraEnd data flg i = extraField data (flg &&& 0x04 != 0) i >>= fun r => pure r.2 := by
+    unfold extraEnd extraField
+    split <;> simp only [bind_assoc, pure_bind]
+  have hf (on : Bool) (i : Nat) : fieldEnd data on i = zeroTerminated data on i >>= fun r => pure r.2 := by
+    unfold fieldEnd zeroTerminated
+    split <;> simp only [bind_assoc, pure_bind, bind_pure]
+  rw [gzipHeaderEnd_eq]
+  unfold gzipHeader
+  simp only [bind_assoc, pure_bind, he, hf]
 
 /-- Where Wado's reader ends against the spec's: at the same place, or both
 past the input, where the spec has failed or will. -/
@@ -191,7 +188,7 @@ theorem Tracks.field {data : ByteArray} {x : Except Error Nat} {p q : Nat} (on :
       change skipZeroTerminated data j = _ at hf
       rw [he'] at hf; cases hf
 
-theorem header_tracks (data : ByteArray) (start flg p1 p2 p3 q : Nat) (hfix : fixedPart data start = .ok flg)
+theorem header_tracks (data : ByteArray) (start flg p1 p2 p3 q : Nat) (hfix : gzipFlags data start = .ok flg)
     (h1 : Tracks data (extraEnd data flg (start + 10)) p1)
     (hq : q = if flg &&& 0x02 != 0 then p3 + 2 else p3)
     (h3 : if flg &&& 0x10 != 0 then FieldEnd data p2 p3 else p3 = p2)
@@ -214,8 +211,8 @@ theorem header_tracks (data : ByteArray) (start flg p1 p2 p3 q : Nat) (hfix : fi
 
 theorem fixed_ok (data : ByteArray) (start : Nat) (h : start + 3 < data.size) (h0 : data[start]!.toNat = 31)
     (h1 : data[start + 1]!.toNat = 139) (h2 : data[start + 2]!.toNat = 8) (h3 : data[start + 3]!.toNat &&& 224 = 0) :
-    fixedPart data start = .ok data[start + 3]!.toNat := by
-  simp [fixedPart, byteAt_ok data _ _ (show start < data.size by omega), byteAt_ok data _ _ (show start + 1 < data.size by omega),
+    gzipFlags data start = .ok data[start + 3]!.toNat := by
+  simp [gzipFlags, byteAt_ok data _ _ (show start < data.size by omega), byteAt_ok data _ _ (show start + 1 < data.size by omega),
     byteAt_ok data _ _ (show start + 2 < data.size by omega), byteAt_ok data _ _ h, h0, h1, h2, h3, bind, Except.bind, pure,
     Except.pure]
 
@@ -226,7 +223,7 @@ theorem fixed_err (data : ByteArray) (start : Nat) (h : start + 3 < data.size)
   intro i hi
   rw [header_eq] at hi
   obtain ⟨flg, hf, -⟩ := bind_ok' hi
-  simp only [fixedPart, byteAt_ok data _ _ (show start < data.size by omega),
+  simp only [gzipFlags, byteAt_ok data _ _ (show start < data.size by omega),
     byteAt_ok data _ _ (show start + 1 < data.size by omega), byteAt_ok data _ _ (show start + 2 < data.size by omega),
     byteAt_ok data _ _ h, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at hf
   repeat' split at hf
@@ -248,7 +245,7 @@ theorem extra_some (data : ByteArray) (flg i : Nat) (h : ¬flg &&& 4 = 0) (hi : 
     omega
 
 theorem extra_short (data : ByteArray) (start : Nat) (h3 : start + 3 < data.size)
-    (hfix : fixedPart data start = .ok data[start + 3]!.toNat) (h : ¬data[start + 3]!.toNat &&& 4 = 0)
+    (hfix : gzipFlags data start = .ok data[start + 3]!.toNat) (h : ¬data[start + 3]!.toNat &&& 4 = 0)
     (hi : data.size < start + 10 + 2) : ∀ i, gzipHeaderEnd data start = .ok i → data.size ≤ i := by
   intro i hi'
   rw [header_eq, hfix] at hi'

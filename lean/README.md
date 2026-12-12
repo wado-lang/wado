@@ -22,7 +22,10 @@ the RFCs are the standard instead:
   the RFC's tables row for row. Each loop that consumes input takes as much
   fuel as there are bits left, so a proof can unfold it.
 - `Zlib/Container.lean` reads the zlib (RFC 1950) and gzip (RFC 1952) wrappers,
-  as `core:zlib`'s `decode` and `decompress` do.
+  as `core:zlib`'s `decode` and `decompress` do, and a gzip member's header
+  fields (`gzipHeader`).
+- `Zlib/Utf8.lean` says which bytes are UTF-8 (RFC 3629), as `core:zlib` reads
+  a gzip header's FNAME and FCOMMENT.
 - `Zlib/Canonical.lean` assigns Huffman codes by RFC 1951 section 3.2.2,
   apart from the decoder, and proves the decoder reads exactly those codes.
 - `Zlib/Fuel.lean` proves the fuel never ends a loop of the decoder or of
@@ -535,9 +538,9 @@ them, and `decode` hands them back to the caller.
 | Measure                     | Rate     |
 | --------------------------- | -------- |
 | `core:zlib` deflate, `-O2`  | 26 MB/s  |
-| `core:zlib` inflate, `-O2`  | 221 MB/s |
-| Lean decoder (spec) inflate | 26 MB/s  |
-| Lean Adler-32 and CRC-32    | 137 MB/s |
+| `core:zlib` inflate, `-O2`  | 225 MB/s |
+| Lean decoder (spec) inflate | 27 MB/s  |
+| Lean Adler-32 and CRC-32    | 140 MB/s |
 
 The two habits [AGENTS.md](./AGENTS.md#speed-of-compiled-code) lists slowed
 the Lean decoder by a factor of three.

@@ -1,0 +1,53 @@
+/-!
+# UTF-8 (RFC 3629)
+
+The text is `wado-compiler/ref/rfc3629.txt`. `core:zlib` reads a gzip header's
+FNAME and FCOMMENT as UTF-8, where RFC 1952 names ISO 8859-1; these say which
+bytes are UTF-8.
+-/
+
+namespace Utf8
+
+/-- "UTF8-tail = %x80-BF" -/
+def tail (b : Nat) : Bool := 0x80 ≤ b && b ≤ 0xBF
+
+/-- The length of the UTF8-char whose bytes `b` reads from 0, or `none` where
+no UTF8-char starts. Section 4:
+
+```
+UTF8-char   = UTF8-1 / UTF8-2 / UTF8-3 / UTF8-4
+UTF8-1      = %x00-7F
+UTF8-2      = %xC2-DF UTF8-tail
+UTF8-3      = %xE0 %xA0-BF UTF8-tail / %xE1-EC 2( UTF8-tail ) /
+              %xED %x80-9F UTF8-tail / %xEE-EF 2( UTF8-tail )
+UTF8-4      = %xF0 %x90-BF 2( UTF8-tail ) / %xF1-F3 3( UTF8-tail ) /
+              %xF4 %x80-8F 2( UTF8-tail )
+```
+-/
+def charLen (b : Nat → Nat) : Option Nat :=
+  let b0 := b 0
+  let b1 := b 1
+  if b0 ≤ 0x7F then some 1
+  else if 0xC2 ≤ b0 && b0 ≤ 0xDF && tail b1 then some 2
+  else if b0 == 0xE0 && 0xA0 ≤ b1 && b1 ≤ 0xBF && tail (b 2) then some 3
+  else if 0xE1 ≤ b0 && b0 ≤ 0xEC && tail b1 && tail (b 2) then some 3
+  else if b0 == 0xED && 0x80 ≤ b1 && b1 ≤ 0x9F && tail (b 2) then some 3
+  else if 0xEE ≤ b0 && b0 ≤ 0xEF && tail b1 && tail (b 2) then some 3
+  else if b0 == 0xF0 && 0x90 ≤ b1 && b1 ≤ 0xBF && tail (b 2) && tail (b 3) then some 4
+  else if 0xF1 ≤ b0 && b0 ≤ 0xF3 && tail b1 && tail (b 2) && tail (b 3) then some 4
+  else if b0 == 0xF4 && 0x80 ≤ b1 && b1 ≤ 0x8F && tail (b 2) && tail (b 3) then some 4
+  else none
+
+/-- The byte of `d` at `k`, below `e`, and past it a value no UTF8-char holds. -/
+def byte (d : ByteArray) (e k : Nat) : Nat := if k < e then d[k]!.toNat else 256
+
+/-- "UTF8-octets = *( UTF8-char )": the bytes of `d` from `i` to `e` are
+UTF8-chars, one after another. -/
+inductive Valid (d : ByteArray) (e : Nat) : Nat → Prop
+  | done : Valid d e e
+  | char {i k : Nat} : charLen (fun j => byte d e (i + j)) = some k → Valid d e (i + k) → Valid d e i
+
+/-- All of `d` is UTF-8. -/
+abbrev ValidAll (d : ByteArray) : Prop := Valid d d.size 0
+
+end Utf8

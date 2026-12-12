@@ -4,3 +4,4 @@ import Zlib.Container
 import Zlib.Lz77
 import Zlib.Canonical
 import Zlib.Fuel
+import Zlib.Utf8
