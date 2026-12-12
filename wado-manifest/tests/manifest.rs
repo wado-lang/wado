@@ -105,7 +105,7 @@ fn workspace_manifest() {
 members = ["packages/*"]
 
 [workspace.dependencies]
-"std:json" = { package = "std:json", version = "^1.0.0" }
+"std:json" = { version = "^1.0.0" }
 
 [workspace.dev-dependencies]
 "user:bench" = { git = "https://gitlab.com/user/bench.git", version = "^0.1.0" }
@@ -281,7 +281,7 @@ version = "0.1.0"
 command = "main.wado"
 
 [dependencies]
-"ns:x" = { git = "https://example.com/x.git", package = "ns:x", version = "^1.0.0" }
+"lib:x" = { git = "https://example.com/x.git", package = "ns:x", version = "^1.0.0" }
 "#;
     let err = toml.parse::<Manifest>().unwrap_err();
     assert_matches!(err, ManifestError::ConflictingSource { .. });

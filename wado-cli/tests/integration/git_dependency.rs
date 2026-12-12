@@ -1996,7 +1996,7 @@ fn git_dependency_materializes_the_submodules_its_packages_hold() {
              \"lib:shared\" = {{ path = \"../whole\" }}\n\
              \"lib:extra\" = {{ path = \"src/../../../real/extra\" }}\n\
              \"lib:outer\" = {{ path = \"../far/pkgs/outer\" }}\n\
-             \"lib:remote\" = {{ git =\"{shared_url}\", ref = \"main\", directory = \"pkgs/remote\" }}\n"
+             \"lib:remote\" = {{ git = \"{shared_url}\", ref = \"main\", directory = \"pkgs/remote\" }}\n"
         ),
     );
     package(&mono.join("real/extra"), "extra", "");

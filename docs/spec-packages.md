@@ -188,13 +188,14 @@ is an error.
 [dependencies]
 "acme:geo" = { path = "../geo" }             # a coordinate
 "lib:geo" = { path = "../geo" }              # an alias
-"lib:geo.v2" = { path = "../geo-next" }      # error: invalid dependency key "geo.v2"
+"lib:geo.v2" = { path = "../geo-next" }      # error: invalid dependency key "lib:geo.v2"
 "geo" = { path = "../geo" }                  # error: not a coordinate or an alias
 "core:geo" = { path = "../geo" }             # error: `core` is not an open namespace
 ```
 
 Each value is an inline table that gives the dependency's source: where its code
-comes from. A source is a local path, a git repository, or a registry.
+comes from. A source is a local path, a git repository, or a registry. A field
+the entry's source does not take is an error.
 
 Git is the primary source: any repository on any host serves a package, with no
 registry to publish to. A path source serves a package beside this one, such as
@@ -230,6 +231,8 @@ publisher's machine ([Publishing](#publishing)).
 [dependencies]
 # Built from ../shared; published as a dependency on wado-lang:shared ^1.2.0.
 "lib:shared" = { path = "../shared", package = "wado-lang:shared", version = "^1.2.0" }
+# Built from ../geo; published as a dependency on acme:geo ^1.0.0, its key.
+"acme:geo" = { path = "../geo", version = "^1.0.0" }
 # Built from ../vendored; published as a dependency on the git repository.
 "lib:vendored" = { path = "../vendored", git = "https://github.com/acme/vendored.git", version = "^0.1.0" }
 ```
@@ -1035,20 +1038,21 @@ manifest, embeds none. `--no-embed-metadata` leaves it out, and so does `-Os`,
 unless `--embed-metadata` asks for it. A registry reads each field as an OCI
 annotation:
 
-| `[package]` field      | OCI annotation                               |
-| ---------------------- | -------------------------------------------- |
-| `description`          | `org.opencontainers.image.description`       |
-| `homepage`             | `org.opencontainers.image.url`               |
-| `repository`           | `org.opencontainers.image.source`            |
-| `documentation`        | `org.opencontainers.image.documentation`     |
-| `license`              | `org.opencontainers.image.licenses`          |
-| `license-file`         | `org.opencontainers.image.licenses`          |
-| `authors`              | `org.opencontainers.image.authors`           |
-| `version`              | `org.opencontainers.image.version`           |
-| `repository-directory` | `org.wado-lang.package.repository-directory` |
-| (the git commit)       | `org.opencontainers.image.revision`          |
+| `[package]` field | OCI annotation                           |
+| ----------------- | ---------------------------------------- |
+| `description`     | `org.opencontainers.image.description`   |
+| `homepage`        | `org.opencontainers.image.url`           |
+| `repository`      | `org.opencontainers.image.source`        |
+| `documentation`   | `org.opencontainers.image.documentation` |
+| `license`         | `org.opencontainers.image.licenses`      |
+| `license-file`    | `org.opencontainers.image.licenses`      |
+| `authors`         | `org.opencontainers.image.authors`       |
+| `version`         | `org.opencontainers.image.version`       |
+| (the git commit)  | `org.opencontainers.image.revision`      |
 
-`authors` is written comma-separated. A `license-file` is written as
+`repository-directory` has no OCI annotation. It is embedded in the custom
+section `org.wado-lang.package.repository-directory` alone. `authors` is
+written comma-separated. A `license-file` is written as
 `LicenseRef-<name>`, and the file's text is embedded in the custom section
 `org.wado-lang.license`. The revision is the commit the package's tree is at,
 and a tree with uncommitted changes gets none, which `wado publish` warns

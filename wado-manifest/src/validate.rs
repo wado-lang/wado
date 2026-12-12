@@ -235,31 +235,30 @@ pub fn validate_for_publish(
 
 /// Validate that a name matches `[a-zA-Z0-9_-]+` and is 1-64 characters.
 fn validate_name(field: &str, value: &str) -> Result<(), ManifestError> {
+    match name_problem(value) {
+        Some(reason) => Err(ManifestError::InvalidName {
+            field: field.to_string(),
+            value: value.to_string(),
+            reason: reason.to_string(),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// Why `value` is not a name, if it is not.
+fn name_problem(value: &str) -> Option<&'static str> {
     if value.is_empty() {
-        return Err(ManifestError::InvalidName {
-            field: field.to_string(),
-            value: value.to_string(),
-            reason: "must not be empty".to_string(),
-        });
-    }
-    if value.len() > 64 {
-        return Err(ManifestError::InvalidName {
-            field: field.to_string(),
-            value: value.to_string(),
-            reason: "must be at most 64 characters".to_string(),
-        });
-    }
-    if !value
+        Some("must not be empty")
+    } else if value.len() > 64 {
+        Some("must be at most 64 characters")
+    } else if !value
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
     {
-        return Err(ManifestError::InvalidName {
-            field: field.to_string(),
-            value: value.to_string(),
-            reason: "must match [a-zA-Z0-9_-]+".to_string(),
-        });
+        Some("must match [a-zA-Z0-9_-]+")
+    } else {
+        None
     }
-    Ok(())
 }
 
 fn validate_dependencies(manifest: &Manifest) -> Result<(), ManifestError> {
@@ -283,20 +282,23 @@ fn validate_dependencies(manifest: &Manifest) -> Result<(), ManifestError> {
 ///
 /// `name` is no such key.
 pub fn validate_dep_key(name: &str) -> Result<(), ManifestError> {
-    let invalid = || ManifestError::InvalidName {
+    let invalid = |reason: &str| ManifestError::InvalidName {
         field: "dependency key".to_string(),
         value: name.to_string(),
-        reason: "must be a coordinate \"ns:pkg\" in an open namespace or a nickname \"lib:name\""
-            .to_string(),
+        reason: reason.to_string(),
     };
+    let not_a_key =
+        "must be a coordinate \"ns:pkg\" in an open namespace or a nickname \"lib:name\"";
     let Some((namespace, package)) = name.split_once(':') else {
-        return Err(invalid());
+        return Err(invalid(not_a_key));
     };
     if matches!(namespace, "core" | "wasi") {
-        return Err(invalid());
+        return Err(invalid(not_a_key));
     }
-    validate_name("dependency key", namespace)?;
-    validate_name("dependency key", package)
+    match name_problem(namespace).or_else(|| name_problem(package)) {
+        Some(reason) => Err(invalid(&format!("each half {reason}"))),
+        None => Ok(()),
+    }
 }
 
 fn validate_dep_source(

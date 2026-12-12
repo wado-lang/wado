@@ -955,92 +955,81 @@ fn convert_deps(
 
 fn convert_dep(name: &str, raw: RawDependency) -> Result<Dependency, ManifestError> {
     validate::validate_dep_key(name)?;
-    // Count primary source types
-    let has_git = raw.git.is_some();
-    let has_package = raw.package.is_some();
-    let has_path = raw.path.is_some();
-    let has_workspace = raw.workspace == Some(true);
+    let conflict = |message: &str| ManifestError::ConflictingSource {
+        dep_name: name.to_string(),
+        message: message.to_string(),
+    };
 
-    // `directory` selects a subdirectory of a git repository; it is meaningless
-    // without a git source (a bare `path` already points at the directory).
-    if raw.directory.is_some() && !has_git {
-        return Err(ManifestError::ConflictingSource {
-            dep_name: name.to_string(),
-            message: "`directory` is only valid with a `git` source".to_string(),
-        });
-    }
-
-    // `workspace = true` is exclusive
-    if has_workspace {
-        if has_git || has_package || has_path {
-            return Err(ManifestError::ConflictingSource {
-                dep_name: name.to_string(),
-                message: "`workspace = true` cannot be combined with other source types"
-                    .to_string(),
-            });
-        }
+    if raw.workspace == Some(true) {
+        let RawDependency {
+            git: None,
+            version: None,
+            git_ref: None,
+            directory: None,
+            registry: None,
+            package: None,
+            path: None,
+            workspace: _,
+        } = raw
+        else {
+            return Err(conflict("`workspace = true` takes no other field"));
+        };
         return Ok(Dependency {
             source: DependencySource::Workspace,
         });
     }
+    if raw.package.is_some() && key_coordinate(name).is_some() {
+        return Err(conflict(
+            "a coordinate key is its own package, so it takes no `package`; a `lib:` key does",
+        ));
+    }
+    if raw.git.is_some() {
+        if raw.package.is_some() {
+            return Err(conflict("cannot have both `git` and `package` sources"));
+        }
+        if raw.registry.is_some() {
+            return Err(conflict("`registry` is only valid with a registry source"));
+        }
+    } else {
+        if raw.directory.is_some() {
+            return Err(conflict("`directory` is only valid with a `git` source"));
+        }
+        if raw.git_ref.is_some() {
+            return Err(conflict("`ref` is only valid with a `git` source"));
+        }
+    }
 
-    // Path can be combined with git or registry for publishing
-    if has_path {
-        let publish_source = if has_git {
-            Some(Box::new(build_git_source(name, &raw)?))
-        } else if has_package {
-            let package = raw.package.clone().expect("has_package checked");
-            Some(Box::new(build_registry_source(name, package, &raw)?))
-        } else {
-            None
+    // A path source builds from the directory; a git or registry source beside
+    // it is what publishing replaces it with.
+    let remote = if raw.git.is_some() {
+        Some(build_git_source(name, &raw)?)
+    } else if raw.package.is_some() || raw.version.is_some() || raw.registry.is_some() {
+        let package = match (&raw.package, key_coordinate(name)) {
+            (Some(package), _) => package.clone(),
+            (None, Some(coordinate)) => coordinate.to_string(),
+            (None, None) => {
+                return Err(conflict(
+                    "a `lib:` key with a registry source needs a `package = \"ns:pkg\"` field",
+                ));
+            }
         };
-        return Ok(Dependency {
-            source: DependencySource::Path {
-                path: raw.path.unwrap(),
-                publish_source,
-            },
-        });
-    }
-
-    if has_git && has_package {
-        return Err(ManifestError::ConflictingSource {
-            dep_name: name.to_string(),
-            message: "cannot have both `git` and `package` sources".to_string(),
-        });
-    }
-
-    if has_git {
-        return Ok(Dependency {
-            source: build_git_source(name, &raw)?,
-        });
-    }
-
-    if has_package {
-        return Ok(Dependency {
-            source: build_registry_source(name, raw.package.clone().expect("has_package"), &raw)?,
-        });
-    }
-
-    // A coordinate key is its own registry identity, `package` omitted.
-    if key_coordinate(name).is_some() {
-        return Ok(Dependency {
-            source: build_registry_source(name, name.to_string(), &raw)?,
-        });
-    }
-
-    if raw.registry.is_some() || raw.version.is_some() {
-        return Err(ManifestError::ConflictingSource {
-            dep_name: name.to_string(),
-            message: "a `lib:` key with a registry source needs a `package = \"ns:pkg\"` field"
-                .to_string(),
-        });
-    }
-
-    Err(ManifestError::ConflictingSource {
-        dep_name: name.to_string(),
-        message: "dependency must specify one of: `git`, `package`, `path`, or `workspace = true`"
-            .to_string(),
-    })
+        Some(build_registry_source(name, package, &raw)?)
+    } else {
+        None
+    };
+    let source = match (raw.path, remote) {
+        (Some(path), publish_source) => DependencySource::Path {
+            path,
+            publish_source: publish_source.map(Box::new),
+        },
+        (None, Some(source)) => source,
+        (None, None) => {
+            return Err(conflict(
+                "dependency must specify one of: `git`, `path`, `version`, or `workspace = true`",
+            ));
+        }
+    };
+    Ok(Dependency { source })
 }
 
 /// The URL a registry alias names. An omitted alias means `default`.
@@ -1498,6 +1487,56 @@ version = "0.1.0"
     }
 
     #[test]
+    fn a_field_the_source_does_not_take_is_rejected() {
+        let entries = [
+            r#""acme:geo" = { package = "evil:other", version = "^1.0.0" }"#,
+            r#""acme:geo" = { path = "../geo", package = "acme:geo", version = "^1.0.0" }"#,
+            r#""acme:geo" = { workspace = true, version = "^9.0.0" }"#,
+            r#""acme:geo" = { workspace = true, registry = "other" }"#,
+            r#""acme:geo" = { git = "https://example.com/g.git", ref = "main", registry = "other" }"#,
+            r#""acme:geo" = { version = "^1.0.0", ref = "main" }"#,
+            r#""lib:geo" = { path = "../geo", ref = "main" }"#,
+        ];
+        for entry in entries {
+            let toml = format!(
+                "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
+                 [registries]\ndefault = \"oci://ghcr.io/acme\"\n\n[dependencies]\n{entry}\n"
+            );
+            assert_matches!(
+                toml.parse::<Manifest>().unwrap_err(),
+                ManifestError::ConflictingSource { .. },
+                "{entry}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_coordinate_keys_path_publishes_as_that_coordinate() {
+        let toml = r#"
+[package]
+namespace = "acme"
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+"acme:geo" = { path = "../geo", version = "^1.0.0" }
+"#;
+        let m = toml.parse::<Manifest>().unwrap();
+        let DependencySource::Path {
+            publish_source: Some(publish),
+            ..
+        } = &m.dependencies["acme:geo"].source
+        else {
+            panic!("{:?}", m.dependencies["acme:geo"].source);
+        };
+        assert_matches!(
+            publish.as_ref(),
+            DependencySource::Registry { package, version, .. }
+                if package == "acme:geo" && version == "^1.0.0"
+        );
+    }
+
+    #[test]
     fn dependency_key_with_three_segments_rejected() {
         let toml = r#"
 [package]
@@ -1510,7 +1549,7 @@ version = "0.1.0"
 "#;
         assert_matches!(
             toml.parse::<Manifest>().unwrap_err(),
-            ManifestError::InvalidName { .. }
+            ManifestError::InvalidName { ref value, .. } if value == "acme:router:x"
         );
     }
 

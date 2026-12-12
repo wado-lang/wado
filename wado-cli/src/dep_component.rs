@@ -536,6 +536,11 @@ fn collect_inline_git(
             continue;
         };
         let name = use_decl.source.value.clone();
+        if name.contains('@') {
+            return Err(format!(
+                "dependency {name:?}: a `git` source pins its commit by `ref`, at no version"
+            ));
+        }
         undeclared_in(&name, manifest)?;
         let git_ref = attrs.git_ref().ok_or_else(|| {
             format!("dependency {name:?}: a `git` source needs a `ref` (tag, branch, or SHA)")
@@ -1002,6 +1007,15 @@ mod tests {
         assert!(err.contains(refusal), "{err}");
         let err = inline_path(&decls[1], None).err().unwrap();
         assert!(err.contains(refusal), "{err}");
+    }
+
+    #[test]
+    fn an_inline_git_source_takes_no_version_on_its_specifier() {
+        let decls = use_decls(
+            r#"use { X } from "acme:greet@1.0.0" with { git: "https://example.com/x.git", ref: "v1" };"#,
+        );
+        let err = collect_inline_git(&[&decls[0]], None).err().unwrap();
+        assert!(err.contains("pins its commit by `ref`"), "{err}");
     }
 
     #[test]
