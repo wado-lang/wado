@@ -314,23 +314,26 @@ theorem bitsLeft_run (e : Env) (s : State) : bitsLeft e s = .ok (e.input.size * 
     bind, ReaderT.bind, StateT.bind, Except.bind, pure, ReaderT.pure, StateT.pure, Except.pure, monadLift,
     MonadLift.monadLift, liftM]
 
-/-- A block's data with the fuel `blocks` gives `codes`: one more than the bits
-left. -/
+/-- A reader given the fuel `blocks` and `dynamicTables` give: one more than
+the bits left, which is more than any `n` its bits are at least. -/
+theorem bitsLeft_runs {m : Nat → Dec α} {ws : List Bool} {w : Nat} {out out' : ByteArray} {a : α} (n : Nat)
+    (hn : n ≤ ws.length) (h : ∀ fuel, n < fuel → Runs (m fuel) ws w out out' a) :
+    Runs (do m ((← bitsLeft) + 1)) ws w out out' a := by
+  intro pre post
+  rw [bind_run, bitsLeft_run]
+  dsimp only
+  have hsize := packBits_size (pre ++ ws ++ post)
+  simp only [List.length_append] at hsize
+  exact h _ (by omega) pre post
+
 theorem data_runs (litL distL : Array Nat) (hlit : 0 ≤ (Huffman.ofLengths litL).left)
     (hdist : 0 ≤ (Huffman.ofLengths distL).left) (h256 : HasCode litL 256) (w : Nat)
     (ts : List Lz77.Token) (o res : List UInt8) (hok : ∀ t ∈ ts, TokenOk litL distL w t)
     (hex : Lz77.expandFrom o ts = some res) :
     Runs (do codes (Huffman.ofLengths litL) (Huffman.ofLengths distL) ((← bitsLeft) + 1)) (blockData litL distL ts)
-      w (bytesOf o) (bytesOf res) () := by
-  intro pre post
-  rw [bind_run, bitsLeft_run]
-  dsimp only
-  have hlen := tokens_length litL distL w ts hok
-  have hsize := packBits_size (pre ++ blockData litL distL ts ++ post)
-  simp only [blockData, List.length_append] at hsize
-  apply codes_runs litL distL hlit hdist h256 w ts o res _ hok hex
-  simp only [blockData] at hlen ⊢
-  omega
+      w (bytesOf o) (bytesOf res) () :=
+  bitsLeft_runs ts.length (by have := tokens_length litL distL w ts hok; simp only [blockData, List.length_append]; omega)
+    fun fuel hf => codes_runs litL distL hlit hdist h256 w ts o res fuel hok hex hf
 
 /-! ## Fixed blocks (section 3.2.6) -/
 
@@ -435,11 +438,6 @@ theorem bitsVal_lsbBits (v n : Nat) : bitsVal (lsbBits v n) = v % 2 ^ n := by
   | succ n ih =>
     rw [lsbBits, bitsVal, ih, bool_toNat_mod, Nat.pow_succ, Nat.mul_comm (2 ^ n), Nat.mod_mul]
 
-theorem packBits_get (bs : List Bool) (k : Nat) (hk : k < (packBits bs).size) :
-    (packBits bs)[k]! = (bitsVal ((bs.drop (8 * k)).take 8)).toUInt8 := by
-  rw [getElem!_pos (packBits bs) k hk]
-  simp [packBits, ByteArray.getElem_eq_getElem_data]
-
 theorem drop_bytesBits (data : List UInt8) (i : Nat) : (bytesBits data).drop (8 * i) = bytesBits (data.drop i) := by
   induction data generalizing i with
   | nil => simp [bytesBits]
@@ -466,8 +464,7 @@ theorem extract_bytesBits (pre post : List Bool) (data : List UInt8) (hp : pre.l
       (stop := pre.length / 8 + data.length) (i := i) (by rw [ByteArray.size_extract]; omega)
     simp only [ByteArray.getElem_eq_getElem_data] at e
     rw [e]
-    have g := packBits_get (pre ++ bytesBits data ++ post) (pre.length / 8 + i) (by omega)
-    rw [getElem!_pos _ _ (by omega)] at g
+    have g := packBits_getElem (pre ++ bytesBits data ++ post) (pre.length / 8 + i) (by omega)
     simp only [ByteArray.getElem_eq_getElem_data] at g
     rw [g]
     rw [List.append_assoc, List.drop_append, show 8 * (pre.length / 8 + i) - pre.length = 8 * i by omega,
@@ -657,19 +654,12 @@ theorem ops_length (clL : Array Nat) (total : Nat) :
     simp only [List.flatMap_cons, List.length_append, List.length_cons]
     omega
 
-/-- `readLengths` with the fuel `dynamicTables` gives it: one more than the
-bits left. -/
 theorem lengths_reads (clL : Array Nat) (hleft : 0 ≤ (Huffman.ofLengths clL).left) (total : Nat)
     (ops : List LenOp) (hok : OpsOk clL total #[] ops) :
     Reads (do readLengths (Huffman.ofLengths clL) total ((← bitsLeft) + 1) #[]) (ops.flatMap (LenOp.bits clL))
-      (ops.foldl LenOp.apply #[]) := by
-  intro w out pre post
-  rw [bind_run, bitsLeft_run]
-  dsimp only
-  have hlen := ops_length clL total ops #[] hok
-  have hsize := packBits_size (pre ++ ops.flatMap (LenOp.bits clL) ++ post)
-  simp only [List.length_append] at hsize
-  exact readLengths_reads clL hleft total ops #[] _ hok (by omega) w out pre post
+      (ops.foldl LenOp.apply #[]) := fun w out =>
+  bitsLeft_runs ops.length (ops_length clL total ops #[] hok)
+    fun fuel hf => readLengths_reads clL hleft total ops #[] fuel hok hf w out
 
 /-- A dynamic block's header as an encoder chooses it: `HLIT` and `HDIST`, the
 code length code's lengths in the order `codeLengthOrder` writes them, and the

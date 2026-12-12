@@ -5,8 +5,8 @@ import Zlib.GzipWrite
 # Writing the zlib (RFC 1950) and gzip (RFC 1952) containers
 
 A container holds a raw DEFLATE stream between bytes of its own. The stream
-ends inside a byte, which the writer pads with zero bits: "any remaining bits
-in the last byte" are not part of it.
+ends inside a byte, which `packBits` pads with zero bits, and the container's
+next field starts at the byte after it (`rawAt`).
 -/
 
 namespace Zlib.ContainerWrite
@@ -20,10 +20,6 @@ theorem bitsVal_congr {l1 l2 : List Bool} (h : ∀ r : Nat, l1[r]?.getD false = 
   apply Nat.eq_of_testBit_eq
   intro r
   rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq, bitsVal_bit, bitsVal_bit, h]
-
-theorem packBits_getElem (bs : List Bool) (k : Nat) (hk : k < (packBits bs).size) :
-    (packBits bs)[k] = (bitsVal ((bs.drop (8 * k)).take 8)).toUInt8 := by
-  simp [packBits, ByteArray.getElem_eq_getElem_data]
 
 /-- Byte `j` of one packing equals byte `k` of another where their bits do. -/
 theorem packBits_byte (bs1 bs2 : List Bool) (j k : Nat) (hj : j < (packBits bs1).size) (hk : k < (packBits bs2).size)

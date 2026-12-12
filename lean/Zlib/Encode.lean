@@ -49,6 +49,10 @@ theorem bitsVal_bit : ∀ (bs : List Bool) (r : Nat), bitsVal bs / 2 ^ r % 2 = (
 theorem packBits_size (bs : List Bool) : (packBits bs).size = (bs.length + 7) / 8 := by
   simp [packBits, ByteArray.size]
 
+theorem packBits_getElem (bs : List Bool) (k : Nat) (hk : k < (packBits bs).size) :
+    (packBits bs)[k] = (bitsVal ((bs.drop (8 * k)).take 8)).toUInt8 := by
+  simp [packBits, ByteArray.getElem_eq_getElem_data]
+
 /-- Each bit reads back where it was written, and past the end a zero. -/
 theorem bitAt_packBits (bs : List Bool) (i : Nat) : bitAt (packBits bs) i = (bs[i]?.getD false).toNat := by
   unfold bitAt
