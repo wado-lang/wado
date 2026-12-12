@@ -1,7 +1,8 @@
 //! List optimization passes for WIR, over the `ArrayNewFixed` that list literals
 //! already reach WIR as: promoting one of constants to `ArrayNewData` where
 //! packing encodes smaller than inline operands, and splitting one past the
-//! threshold into `array.new_default` + sets.
+//! threshold into `array.new_default` + sets, which helper functions make where
+//! the elements are too large for one.
 
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::name::minted_name;
@@ -326,11 +327,11 @@ impl WirMutVisitor for SplitLargeArrays {
         // Recurse into children first (bottom-up).
         self.walk_instr(instr);
 
-        if let WirInstr::ArrayNewFixed { elements, .. } = instr
-            && (elements.len() > ARRAY_NEW_FIXED_LIMIT
-                || elements.iter().map(node_count).sum::<usize>() > ARRAY_INIT_CHUNK_NODES)
-        {
-            self.rewrite_large_array_new_fixed(instr);
+        if let WirInstr::ArrayNewFixed { elements, .. } = instr {
+            let outlined = elements.iter().map(node_count).sum::<usize>() > ARRAY_INIT_CHUNK_NODES;
+            if outlined || elements.len() > ARRAY_NEW_FIXED_LIMIT {
+                self.rewrite_large_array_new_fixed(instr, outlined);
+            }
         }
     }
 }
@@ -341,8 +342,9 @@ impl SplitLargeArrays {
     ///
     /// The resulting `Seq` is a value-producing sequence: the last instruction
     /// (`LocalGet`) leaves the array reference on the stack, making this a
-    /// drop-in replacement.
-    fn rewrite_large_array_new_fixed(&mut self, instr: &mut WirInstr) {
+    /// drop-in replacement. Where `outlined`, helper functions set the elements
+    /// they can.
+    fn rewrite_large_array_new_fixed(&mut self, instr: &mut WirInstr, outlined: bool) {
         let WirInstr::ArrayNewFixed { type_id, elements } = std::mem::replace(instr, WirInstr::Nop)
         else {
             unreachable!("the visitor matched an ArrayNewFixed");
@@ -355,8 +357,6 @@ impl SplitLargeArrays {
             type_id: type_id.clone(),
             nullable: true,
         };
-        let outlined = elements.iter().map(node_count).sum::<usize>() > ARRAY_INIT_CHUNK_NODES;
-
         let mut seq = Vec::with_capacity(elements.len() + 3);
         seq.push(WirInstr::DeclareLocal {
             name: arr_local.clone(),

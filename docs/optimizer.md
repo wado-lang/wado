@@ -457,7 +457,8 @@ Build an array of constants from a data segment where that is smaller.
 
 ### `split_large_array_literals`
 
-Build a large array literal by filling a fresh array.
+Build a large array literal by filling a fresh array. Where the elements are
+too large for one function, helper functions fill runs of them.
 
 ### `elide_zero_fill_of_fresh_arrays`
 

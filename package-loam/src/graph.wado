@@ -495,11 +495,11 @@ fn default_attr(op: &String, name: &String, opset: Option<i64>) -> Option<Attr> 
     let Some(values) = declared.default else {
         return null;
     };
-    return Option::Some(spelled_default(&declared, values));
+    return Option::Some(default_holder(&declared, values));
 }
 
 /// The attribute that holds `declared`'s default `values`.
-fn spelled_default(declared: &AttributeForm, values: List<String>) -> Attr {
+fn default_holder(declared: &AttributeForm, values: List<String>) -> Attr {
     return Attr {
         name: declared.name,
         values,
@@ -675,7 +675,7 @@ fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Att
             continue;
         };
         if newest.attribute(&a.name) matches { Some(n) && n.default != Option::Some(values) } {
-            kept.push(spelled_default(&a, values));
+            kept.push(default_holder(&a, values));
         }
     }
     return kept;
