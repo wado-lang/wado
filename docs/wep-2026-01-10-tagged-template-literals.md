@@ -520,10 +520,12 @@ introduces a mechanism; each item names the existing one it extends.
   non-path receiver is a syntax error naming the rule; a gap falls through to
   the ordinary unexpected-token error.
 - `unparse` prints the tag then the template with nothing between, in both
-  printers. `Wado.g4` adds `taggedTemplate : (tagOwner '::')* tagName templateString` to `primary` and `primaryNoStruct`; the grammar cannot see
-  the gap, so the whitespace case is a `compile_error` fixture under
+  printers. `Wado.g4` adds `taggedTemplate` to `primary` and
+  `primaryNoStruct`: a path headed by an identifier or `Self` and ending in a
+  member (`tagMember`), or a bare `tagName`, then the template. The grammar
+  cannot see the gap, so the whitespace case is a `compile_error` fixture under
   `check-grammar`'s second invariant. `Wado.highlights.scm` captures `tagName`
-  as `@function`, and the LSP's call heuristic reads an adjacent template as a
+  and `tagMember` as `@function`, and the LSP's call heuristic reads an adjacent template as a
   call, so both sides colour the tag alike.
 
 ### Annotate (`elaborator/tagged_template.rs`)

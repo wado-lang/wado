@@ -51,9 +51,10 @@ fn takes_integrity(source: &str, from: &ModuleSource, attrs: &ImportAttributes) 
     remote || (names_package(source) && attrs.git().is_none())
 }
 
-/// Every item, type or effect parameter, and enum, variant or flags member `module`
-/// declares under a name no declaration may take: an expression keyword's, or
-/// the `builtin` prefix's. A member reached by `.` may.
+/// Every item and type or effect parameter `module` declares under a name no
+/// declaration may take: an expression keyword's, or the `builtin` prefix's. A
+/// member may, a case included: it is written after `::` or `.`, where neither
+/// begins a statement or a `builtin::` path.
 fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
     struct Names(Vec<(String, Span)>);
     impl Names {
@@ -76,24 +77,9 @@ fn undeclarable_named_declarations(module: &Module) -> Vec<(String, Span)> {
                 Item::World(d) => self.check(&d.name, at),
                 Item::Global(d) => self.check(&d.name, at),
                 Item::BuiltinTypeDecl(d) => self.check(&d.name, at),
-                Item::Enum(d) => {
-                    self.check(&d.name, at);
-                    for case in &d.cases {
-                        self.check(&case.name, case.name_span);
-                    }
-                }
-                Item::Variant(d) => {
-                    self.check(&d.name, at);
-                    for case in &d.cases {
-                        self.check(&case.name, case.name_span);
-                    }
-                }
-                Item::Flags(d) => {
-                    self.check(&d.name, at);
-                    for member in &d.flags {
-                        self.check(&member.name, member.name_span);
-                    }
-                }
+                Item::Enum(d) => self.check(&d.name, at),
+                Item::Variant(d) => self.check(&d.name, at),
+                Item::Flags(d) => self.check(&d.name, at),
                 Item::Use(_)
                 | Item::Impl(_)
                 | Item::Test(_)

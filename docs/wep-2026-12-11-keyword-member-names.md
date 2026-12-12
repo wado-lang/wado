@@ -33,6 +33,10 @@ shorthand: `S { if: value }`, `let S { if: x } = s`.
 
 `_` stays the wildcard and names nothing.
 
+The names a declaration refuses for another reason, `resume` (which begins
+`resume value;`) and `builtin` (the prefix of `builtin::`), name a case for the
+same reason: written after `::`, neither is read as what it refuses.
+
 A binding generated from WIT or WebIDL follows: an operation, a resource
 method, an attribute getter or a dictionary field keeps a keyword name
 (`Element::matches`), while a world function, a core module's export, a

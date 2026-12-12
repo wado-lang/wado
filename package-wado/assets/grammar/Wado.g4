@@ -814,7 +814,7 @@ selfBoundCall
 // A template literal directly after a path tags it (WEP 2026-01-10). A gap
 // leaves two expressions side by side, which nothing accepts.
 taggedTemplate
-    : (tagOwner '::')+ tagMember taggedTemplateString
+    : tagOwner ('::' pathSegment)* '::' tagMember taggedTemplateString
     | tagName taggedTemplateString
     ;
 
@@ -823,10 +823,11 @@ taggedTemplateString
     | TAG_RAW_OPEN templatePart* RAW_CLOSE
     ;
 
-// The type or module a qualified tag hangs off, uncoloured like a `::`
+// The head of the path a qualified tag hangs off, uncoloured like a `::`
 // segment's head; the tag itself is the function the template calls.
 tagOwner
     : identifier
+    | 'Self'
     ;
 
 tagName

@@ -23,6 +23,12 @@ variant Maybe<T> { some(T), else }
 
 flags Mode { in, as }
 
+enum Step2 { resume, builtin }
+
+variant Held { resume(i32), builtin }
+
+flags Bits { resume, builtin }
+
 type Kind = i32;
 
 impl Kind {
@@ -51,6 +57,10 @@ struct Sql {}
 impl Sql {
     fn match<T: ReflectTemplate>(t: T) -> String {
         return ReflectTemplate::<T>::tail(&t).to_string();
+    }
+
+    fn tail_of<T: ReflectTemplate>(t: T) -> String {
+        return Self::match`${ReflectTemplate::<T>::tail(&t)}`;
     }
 }
 
@@ -108,4 +118,13 @@ test "a keyword names a member" {
     assert c.while(1) == 3;
     assert c.self().n == 2;
     assert Sql::match`x=${1}!` == "!";
+}
+
+test "a name only a declaration refuses names a member" {
+    let s: Step2 = _::resume;
+    assert s matches { _::resume };
+    assert Step2::builtin != Step2::resume;
+    assert Held::resume(2) matches { Held::resume(2) };
+    assert Held::builtin matches { _::builtin };
+    assert (Bits::resume | Bits::builtin) as u32 == 3;
 }
