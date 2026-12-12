@@ -1,5 +1,22 @@
 # Changelog
 
+## [v0.0.52](https://github.com/wado-lang/wado/compare/v0.0.51...v0.0.52) - 2026-12-12
+
+- fix(loam): refuse an attribute Loam would ignore, and aim the roadmap at onnxruntime parity by @gfx in https://github.com/wado-lang/wado/pull/2977
+- fix(gale): reject what the ANTLR4 jar rejects in a name and an angle block by @gfx in https://github.com/wado-lang/wado/pull/2979
+- fix(kiln): the editor reports a path and a reference that disagree over one file by @gfx in https://github.com/wado-lang/wado/pull/2980
+- feat(loam): check each node against its operator's form from the specifications by @gfx in https://github.com/wado-lang/wado/pull/2981
+- feat(manifest): import dev-dependencies by command, and run a dependency's tool by @gfx in https://github.com/wado-lang/wado/pull/2982
+- fix(kiln): a nested generator below the package root reads a dependency's exported file by @gfx in https://github.com/wado-lang/wado/pull/2984
+- refactor: match and compare a string without converting it to a view by @gfx in https://github.com/wado-lang/wado/pull/2983
+- docs(spec): state what wado tool runs by @gfx in https://github.com/wado-lang/wado/pull/2985
+- feat(loam): read fifteen more operators as decompositions, with Less in the core set by @gfx in https://github.com/wado-lang/wado/pull/2987
+- feat(lean): decode_gzip_eq proves the gzip header's fields by @gfx in https://github.com/wado-lang/wado/pull/2989
+- feat: a keyword names a case, an associated constant or a method by @gfx in https://github.com/wado-lang/wado/pull/2986
+- fix!: a cast is a value, as in Rust by @gfx in https://github.com/wado-lang/wado/pull/2988
+- feat(manifest)!: a dependency entry is a key and the fields its source takes by @gfx in https://github.com/wado-lang/wado/pull/2994
+- feat(loam): read the composite reductions, GlobalAveragePool and MeanVarianceNormalization by @gfx in https://github.com/wado-lang/wado/pull/2992
+
 ## [v0.0.51](https://github.com/wado-lang/wado/compare/v0.0.50...v0.0.51) - 2026-12-11
 
 - fix(gale-dart): parse a `=>` function expression as any operand, as the Dart SDK does by @gfx in https://github.com/wado-lang/wado/pull/2971
