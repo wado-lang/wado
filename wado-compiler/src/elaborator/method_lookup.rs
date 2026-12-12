@@ -19,6 +19,7 @@ use crate::name::{
     ARRAY_TYPE_NAME, LocalMethodName, MethodName, SHARED_TYPE_NAME, TUPLE_TYPE_NAME,
     display_generic_name,
 };
+use crate::source_place::{self, Step};
 use crate::tir::{
     EffectRows, FunctionRef, MonomorphInfo, ProjectionAnswer, ResolvedType, SlotProjections,
     StructDef, TemplateId, TraitRef, TypeArgMap, TypeId, TypeParamId, impl_args_in_slot_order,
@@ -2216,12 +2217,12 @@ impl<H: CompilerHost> Elaborator<'_, H> {
         {
             return None;
         }
-        match expr {
-            ast::Expr::Ident(id) => Some(&id.name),
-            ast::Expr::FieldAccess(fa) => self.place_root(&fa.expr),
-            ast::Expr::Index(ix) => self.place_root(&ix.expr),
-            ast::Expr::Unary(u) if u.op == ast::UnaryOp::Deref => self.place_root(&u.expr),
-            _ => None,
+        match source_place::step(expr) {
+            Some((_, base)) => self.place_root(base),
+            None => match expr {
+                ast::Expr::Ident(id) => Some(&id.name),
+                _ => None,
+            },
         }
     }
 
@@ -2265,16 +2266,14 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// reference layer of its base, so any `&` among them refuses; an explicit
     /// `*` crosses only the outermost, and a deeper `*` judges the next.
     pub(super) fn place_roots_at_immutable_ref(&self, expr: &ast::Expr) -> bool {
-        let (inner, explicit_deref) = match expr {
-            ast::Expr::FieldAccess(fa) => (&fa.expr, false),
-            ast::Expr::Index(ix)
-                if self.subscript_shares(ix.id) && self.mutated_in_place(ix.id) =>
+        let (inner, explicit_deref) = match source_place::step(expr) {
+            Some((Step::Index, _))
+                if self.subscript_shares(expr.id()) && self.mutated_in_place(expr.id()) =>
             {
                 return true;
             }
-            ast::Expr::Index(ix) => (&ix.expr, false),
-            ast::Expr::Unary(u) if u.op == ast::UnaryOp::Deref => (&u.expr, true),
-            _ => return false,
+            Some((step, inner)) => (inner, step == Step::Deref),
+            None => return false,
         };
         let Some(inner_type) = self.sem.types.expression_types.get(&inner.id()).copied() else {
             return false;
@@ -2298,11 +2297,9 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// Whether the place `expr` reaches its storage through a cell, which no
     /// binding's `mut` governs.
     pub(super) fn place_crosses_cell(&self, expr: &ast::Expr) -> bool {
-        let (inner, explicit_deref) = match expr {
-            ast::Expr::FieldAccess(fa) => (&fa.expr, false),
-            ast::Expr::Index(ix) => (&ix.expr, false),
-            ast::Expr::Unary(u) if u.op == ast::UnaryOp::Deref => (&u.expr, true),
-            _ => return false,
+        let (inner, explicit_deref) = match source_place::step(expr) {
+            Some((step, inner)) => (inner, step == Step::Deref),
+            None => return false,
         };
         self.sem
             .types

@@ -28,7 +28,7 @@ use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
     CallArg, FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TemplateShape,
     TirBlock, TirExpr, TirExprKind, TirFunction, TirModule, TirParam, TirStmt, TirStmtKind,
-    TirStruct, TirStructField, TypeArgMap, TypeId, TypeParamId, deref_to_layers,
+    TirStruct, TirStructField, TypeArgMap, TypeId, TypeParamId, deref_to_layers, reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -449,16 +449,7 @@ fn trait_fmt_call(
     let (val, type_id) = if target == type_id {
         (val, type_id)
     } else {
-        // A cast to the base is a no-op on the transparent GC representation.
-        let cast = TirExpr::new(
-            TirExprKind::Cast {
-                expr: Box::new(val),
-                target_type: target,
-            },
-            target,
-            span,
-        );
-        (cast, target)
+        (reinterpret(val, target, span), target)
     };
 
     let MethodCallInfo {

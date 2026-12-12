@@ -95,6 +95,7 @@ use crate::name::{
 };
 use crate::pgo::MarkMap;
 use crate::rarity::Mark;
+use crate::source_place;
 use crate::symbol::{Symbol, SymbolKind};
 use crate::synthesis::common::{
     assign, bare_cast, binary, bool_lit, builtin_call, class_in, cold_path_stmt, deref_expr,
@@ -103,14 +104,14 @@ use crate::synthesis::common::{
 };
 use crate::tir::{
     EffectRef, ExitScope, SourceStmt, StructDef, TemplateId, TirEffectOp, TirField, TirImpl,
-    TirParam, TirTypeParam, TypeParamId, agree_branch_types,
+    TirParam, TirTypeParam, TypeParamId, agree_branch_types, reinterpret,
 };
 use crate::tir::{
     FunctionKind, FunctionRef, InlineHint, MonomorphInfo, ReturnAbi, TemplateHole, TemplateShape,
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
-use crate::tir_place::{Step, base_through, local_index, spelled_base_mut};
+use crate::tir_place::{Step, base_through, local_index, root_mut, strip_casts};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -208,11 +209,7 @@ pub(super) fn ast_expr_is_pure(expr: &ast::Expr) -> bool {
 /// hoist impure subscripts) rather than an owned value like `get_obj()` (bound
 /// whole).
 fn ast_expr_is_place(expr: &ast::Expr) -> bool {
-    match expr {
-        Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => true,
-        Expr::Unary(u) => u.op == UnaryOp::Deref,
-        _ => false,
-    }
+    matches!(expr, Expr::Ident(_)) || source_place::step(expr).is_some()
 }
 
 /// The side-effecting value operands of a compound-assign target — index
@@ -221,21 +218,17 @@ fn ast_expr_is_place(expr: &ast::Expr) -> bool {
 /// reify (binds `let $ca_N`, overrides) and annotate (reserves the matching
 /// frame slots).
 pub(super) fn collect_compound_hoists<'e>(expr: &'e ast::Expr, out: &mut Vec<CompoundHoist<'e>>) {
-    match expr {
-        Expr::FieldAccess(f) => collect_hoists_of_base(&f.expr, out),
-        Expr::Index(ix) => {
-            collect_hoists_of_base(&ix.expr, out);
-            if !ast_expr_is_pure(&ix.index) {
-                out.push(CompoundHoist {
-                    piece: &ix.index,
-                    index_ctx: Some(ix),
-                });
-            }
-        }
-        Expr::Unary(u) if u.op == UnaryOp::Deref => {
-            collect_hoists_of_base(&u.expr, out);
-        }
-        _ => {}
+    let Some((_, base)) = source_place::step(expr) else {
+        return;
+    };
+    collect_hoists_of_base(base, out);
+    if let Expr::Index(ix) = expr
+        && !ast_expr_is_pure(&ix.index)
+    {
+        out.push(CompoundHoist {
+            piece: &ix.index,
+            index_ctx: Some(ix),
+        });
     }
 }
 
@@ -286,38 +279,21 @@ impl WritePlace {
     }
 
     fn write(self, value: TirExpr, span: Span) -> TirExpr {
-        let target = match self {
+        match self {
             Self::IndexAssign {
                 receiver,
                 index,
                 dispatch,
-            } => {
-                return build_tir_method_call(
-                    receiver,
-                    dispatch.function_ref,
-                    vec![],
-                    vec![CallArg::new(*index, false), CallArg::new(value, false)],
-                    dispatch.return_type,
-                    span,
-                );
-            }
-            Self::Place(target) => target,
-        };
-        let kind = match target.kind {
-            TirExprKind::GlobalVarGet {
-                module_source,
-                name,
-            } => TirExprKind::GlobalVarSet {
-                module_source,
-                name,
-                value: Box::new(value),
-            },
-            _ => TirExprKind::Assign {
-                target: Box::new(target),
-                value: Box::new(value),
-            },
-        };
-        TirExpr::new(kind, TypeTable::UNIT, span)
+            } => build_tir_method_call(
+                receiver,
+                dispatch.function_ref,
+                vec![],
+                vec![CallArg::new(*index, false), CallArg::new(value, false)],
+                dispatch.return_type,
+                span,
+            ),
+            Self::Place(target) => tir::assign(target, value, span),
+        }
     }
 }
 
@@ -433,7 +409,7 @@ fn build_literal_from_call(array: TirExpr, call: &LiteralFromCall, span: Span) -
 /// one.
 fn cast_to_newtype(built: TirExpr, newtype_cast_to: Option<tir::TypeId>, span: Span) -> TirExpr {
     match newtype_cast_to {
-        Some(target_type) => bare_cast(built, target_type, span),
+        Some(target_type) => reinterpret(built, target_type, span),
         None => built,
     }
 }
@@ -2974,10 +2950,10 @@ impl<'a> Reify<'a> {
                                 span,
                             );
                         }
-                        TirExprKind::Cast {
-                            expr: cast_inner,
-                            target_type,
-                        } => {
+                        TirExprKind::Convert {
+                            expr: cast_inner, ..
+                        }
+                        | TirExprKind::Reinterpret { expr: cast_inner } => {
                             if let TirExprKind::IntLiteral { value, repr } = &cast_inner.kind {
                                 let neg_literal = TirExpr::new(
                                     TirExprKind::IntLiteral {
@@ -2989,7 +2965,12 @@ impl<'a> Reify<'a> {
                                     cast_inner.type_id,
                                     span,
                                 );
-                                return bare_cast(neg_literal, *target_type, span);
+                                return bare_cast(
+                                    &self.tysys.type_table.borrow(),
+                                    neg_literal,
+                                    inner.type_id,
+                                    span,
+                                );
                             }
                         }
                         _ => {}
@@ -5847,12 +5828,7 @@ impl<'a> Reify<'a> {
 
     /// A receiver spelled as the first argument (`Trait::method(recv)`) of the
     /// call `call` given the references its `self` declares.
-    fn adjust_receiver_in_args(
-        &self,
-        args: &mut [CallArg],
-        dispatch: &StaticMethodDispatch,
-        span: Span,
-    ) {
+    fn adjust_receiver_in_args(&self, args: &mut [CallArg], dispatch: &StaticMethodDispatch) {
         if !dispatch.self_in_args {
             return;
         }
@@ -5860,10 +5836,7 @@ impl<'a> Reify<'a> {
         else {
             return;
         };
-        let spelled = std::mem::replace(
-            &mut receiver.expr,
-            TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
-        );
+        let spelled = receiver.expr.take();
         receiver.expr = to_layers_of(spelled, self_type, &self.tysys.type_table.borrow());
     }
 
@@ -6091,8 +6064,7 @@ impl<'a> Reify<'a> {
         let [_, exit] = arms.as_mut_slice() else {
             unreachable!("a `?`'s match has a continuing arm and an early return");
         };
-        let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, qm.span);
-        let mut body = std::mem::replace(&mut exit.body, placeholder);
+        let mut body = exit.body.take();
         // A failure is no trap, so its rarity is a guess, which the profile
         // overrides.
         if !self.overridden(qm.id) {
@@ -6272,7 +6244,12 @@ impl<'a> Reify<'a> {
         // one; otherwise the two convert with no impl, and `e` is cast.
         let converted_err = match self.ann_from_call_facts(qm_id) {
             Some(facts) => self.reify_from_call(outer_err_type, e_expr, span, facts),
-            None => bare_cast(e_expr, outer_err_type, span),
+            None => bare_cast(
+                &self.tysys.type_table.borrow(),
+                e_expr,
+                outer_err_type,
+                span,
+            ),
         };
         let err_variant = TirExpr::new(
             TirExprKind::VariantConstruct {
@@ -6691,7 +6668,7 @@ impl<'a> Reify<'a> {
                 _ => unreachable!("only a call takes a scoped `&mut`"),
             };
         if let Some(callee) = callee {
-            let value = std::mem::replace(callee, unit_placeholder(callee.span));
+            let value = callee.take();
             *callee = Self::hoist_once(ctx, value, "scoped_callee", &mut prefix);
         }
         let last = args
@@ -6705,7 +6682,7 @@ impl<'a> Reify<'a> {
                 prefix.append(&mut elements[at].prefix);
                 continue;
             }
-            let value = std::mem::replace(arg, unit_placeholder(arg.span));
+            let value = arg.take();
             *arg = if has_receiver && position == 0 {
                 self.bind_receiver_ahead(ctx, value, ReceiverUse::Taken, &mut prefix)
             } else if is_mut_ref(&value) && self.tysys.is_source_place(&value) {
@@ -6722,7 +6699,7 @@ impl<'a> Reify<'a> {
             "every scoped element is an argument at or before the last"
         );
         let (span, type_id) = (call.span, call.type_id);
-        let returned = std::mem::replace(call, unit_placeholder(span));
+        let returned = call.take();
         let mut stmts = prefix;
         if self.tysys.type_table.borrow().is_never(type_id) {
             stmts.push(TirStmt::new(TirStmtKind::Expr(returned), span));
@@ -7627,8 +7604,7 @@ impl<'a> Reify<'a> {
     ) -> TirExpr {
         let type_table = self.tysys.type_table.borrow();
         for subscript in source_place_subscripts_mut(&mut place, type_table.compiler_items()) {
-            let unbound = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, subscript.span);
-            let value = std::mem::replace(subscript, unbound);
+            let value = subscript.take();
             *subscript = Self::hoist_once(ctx, value, what, stmts);
         }
         place
@@ -7643,7 +7619,7 @@ impl<'a> Reify<'a> {
         what: &str,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        let base = spelled_base_mut(&mut place);
+        let base = root_mut(&mut place);
         let names_storage = matches!(
             base.kind,
             TirExprKind::Local { .. } | TirExprKind::GlobalVarGet { .. }
@@ -7756,7 +7732,7 @@ impl<'a> Reify<'a> {
         };
         let arg = self.reify_expr(&args[0], ctx, None);
         Some(if cast {
-            bare_cast(arg, recorded_type, span)
+            bare_cast(&self.tysys.type_table.borrow(), arg, recorded_type, span)
         } else {
             arg
         })
@@ -7794,7 +7770,7 @@ impl<'a> Reify<'a> {
                 )
                 .map(|(a, is_mut)| CallArg::new(self.reify_expr(a, ctx, None), is_mut))
                 .collect();
-            self.adjust_receiver_in_args(&mut args, &dispatch, static_call.span);
+            self.adjust_receiver_in_args(&mut args, &dispatch);
 
             let prelude = self.reify_apply_param_defaults(
                 &mut args,
@@ -8297,7 +8273,7 @@ impl<'a> Reify<'a> {
                     CallArg::new(arg, is_mut)
                 })
                 .collect();
-            self.adjust_receiver_in_args(&mut arg_exprs, &dispatch, span);
+            self.adjust_receiver_in_args(&mut arg_exprs, &dispatch);
             let prelude = self.reify_pad_dispatch_defaults(
                 &call.callee,
                 &mut arg_exprs,
@@ -10629,7 +10605,12 @@ impl<'a> Reify<'a> {
             let rebuilt = if rebuilt.type_id == place.type_id {
                 rebuilt
             } else {
-                bare_cast(rebuilt, place.type_id, span)
+                bare_cast(
+                    &self.tysys.type_table.borrow(),
+                    rebuilt,
+                    place.type_id,
+                    span,
+                )
             };
             return assign(place, rebuilt);
         }
@@ -11329,10 +11310,10 @@ fn unit_placeholder(span: Span) -> TirExpr {
     TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span)
 }
 
-/// The local an argument names, through the references a receiver takes and
-/// the ones it auto-derefs.
+/// The local an argument names, through the references a receiver takes, the
+/// ones it auto-derefs, and the casts `scoped_subscripts` looks past.
 fn scoped_temp(arg: &TirExpr) -> Option<u32> {
-    local_index(base_through(arg, Step::is_reference))
+    local_index(base_through(strip_casts(arg), Step::is_reference))
 }
 
 /// The call `expr` ends in, under the blocks that bind its defaults ahead.
@@ -11936,7 +11917,7 @@ impl TirMutVisitor for ExitStores<'_, '_> {
                     value: Some(value), ..
                 } = &mut block.stmts[at].kind
                 {
-                    let carried = std::mem::replace(value, unit_placeholder(value.span));
+                    let carried = value.take();
                     *value = handed_on(bind_fresh(self.ctx, "exit_value", carried, &mut ahead));
                 }
                 ahead.extend(self.stores.iter().cloned());

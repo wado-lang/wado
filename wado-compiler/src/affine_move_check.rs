@@ -19,6 +19,7 @@ use crate::module_source::ModuleSource;
 use crate::name::RefKind;
 use crate::ownership::{self, BodyFacts, Modes, OperandMode, PlacePath};
 use crate::semantics::{Destination, Operand, Semantics};
+use crate::source_place;
 use crate::symbol::SymbolKind;
 use crate::tir::TypeId;
 use crate::token::Span;
@@ -1603,7 +1604,8 @@ impl MoveWalker<'_, '_> {
             };
             self.checker.walked_in.insert(expr.id(), walked_in);
         }
-        if consumes
+        // A cast makes a value of its own wherever it stands.
+        if (consumes || matches!(expr, Expr::Cast(_)))
             && affine
             && let Some(base) = self.out_of_reference(expr)
         {
@@ -1711,12 +1713,15 @@ impl MoveWalker<'_, '_> {
 
     /// The base an affine value read by value from `expr` would leave its
     /// owner in: a reference, or a container whose `&self` hands out an
-    /// element.
+    /// element. A cast to a value reads through a reference operand as `*`
+    /// does.
     fn out_of_reference<'e>(&self, expr: &'e Expr) -> Option<&'e Expr> {
-        if let Expr::Unary(u) = expr
-            && u.op == ast::UnaryOp::Deref
-        {
-            return Some(&u.expr);
+        match expr {
+            Expr::Unary(u) if u.op == ast::UnaryOp::Deref => return Some(&u.expr),
+            Expr::Cast(c) if self.is_reference(&c.expr) && !self.is_reference(expr) => {
+                return Some(&c.expr);
+            }
+            _ => {}
         }
         if let Some((base, _)) = self.field_step(expr)
             && (self.path_through_reference(expr) || self.roots_in_element(base))
@@ -2013,22 +2018,24 @@ impl MoveWalker<'_, '_> {
         }
         let mut owners = Owners::default();
         match expr {
-            Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => match place_root(expr) {
-                // The value is formed at this read, which a `&mut` use through
-                // the holder before it does not disturb.
-                Some(root) => {
-                    if let Some(def) = self.sem().referenced_symbol(root.id)
-                        && let Some(held) = self.flow.holders.get(&def)
-                    {
-                        owners = self.settle(held.clone(), def);
+            Expr::Ident(_) | Expr::FieldAccess(_) | Expr::Index(_) => {
+                match source_place::binding(expr) {
+                    // The value is formed at this read, which a `&mut` use through
+                    // the holder before it does not disturb.
+                    Some(root) => {
+                        if let Some(def) = self.sem().referenced_symbol(root.id)
+                            && let Some(held) = self.flow.holders.get(&def)
+                        {
+                            owners = self.settle(held.clone(), def);
+                        }
                     }
+                    None => match expr {
+                        Expr::FieldAccess(fa) => owners = self.owners_of(&fa.expr),
+                        Expr::Index(ix) => owners = self.owners_of(&ix.expr),
+                        _ => unreachable!("an identifier is a place root"),
+                    },
                 }
-                None => match expr {
-                    Expr::FieldAccess(fa) => owners = self.owners_of(&fa.expr),
-                    Expr::Index(ix) => owners = self.owners_of(&ix.expr),
-                    _ => unreachable!("an identifier is a place root"),
-                },
-            },
+            }
             Expr::Unary(u) => match u.op {
                 ast::UnaryOp::Ref => owners = self.reference_owners(&u.expr, false),
                 ast::UnaryOp::MutRef => owners = self.reference_owners(&u.expr, true),
@@ -2149,8 +2156,6 @@ impl MoveWalker<'_, '_> {
             Expr::FieldAccess(fa) if self.place_path(expr).is_none() => {
                 self.borrow_owners(&fa.expr, borrow)
             }
-            // A cast converts for free, so a borrow of one borrows its operand.
-            Expr::Cast(c) => self.borrow_owners(&c.expr, borrow),
             _ => {
                 let Some(place) = self.place_path(expr) else {
                     // Any other value no place holds is a temporary.
@@ -2831,28 +2836,16 @@ fn block_form(expr: &Expr) -> Option<&'static str> {
     }
 }
 
-/// The binding a place of `expr` is rooted in, through fields and elements.
-fn place_root(expr: &Expr) -> Option<&IdentExpr> {
-    match expr {
-        Expr::Ident(ident) => Some(ident),
-        Expr::FieldAccess(fa) => place_root(&fa.expr),
-        Expr::Index(ix) => place_root(&ix.expr),
-        _ => None,
-    }
-}
-
 /// The binding a write through `expr` starts from: through fields, elements,
 /// references, and the receivers of calls that may hand back a reference
 /// into them.
 fn write_root(expr: &Expr) -> Option<&IdentExpr> {
     match expr {
         Expr::Ident(ident) => Some(ident),
-        Expr::FieldAccess(fa) => write_root(&fa.expr),
-        Expr::Index(ix) => write_root(&ix.expr),
         Expr::Unary(u) => write_root(&u.expr),
         Expr::Cast(c) => write_root(&c.expr),
         Expr::MethodCall(mc) => write_root(&mc.receiver),
-        _ => None,
+        _ => write_root(source_place::step(expr)?.1),
     }
 }
 

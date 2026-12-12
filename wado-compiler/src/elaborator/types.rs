@@ -3716,9 +3716,9 @@ pub(super) struct FunctionContext {
 }
 
 /// The subscripts a call with `receiver` and `args` may take as a scoped `&mut`
-/// (WEP: Writable References): a receiver `xs[i]`, and an argument `&mut xs[i]`.
-/// Whether one is depends on its element, which the subscript's resolution
-/// decides.
+/// (WEP: Writable References): a receiver `xs[i]`, and an argument `&mut xs[i]`,
+/// cast to another reference or not. Whether one is depends on its element,
+/// which the subscript's resolution decides.
 pub(super) fn scoped_subscripts<'e>(
     receiver: Option<&'e ast::Expr>,
     args: &'e [ast::Expr],
@@ -3727,14 +3727,20 @@ pub(super) fn scoped_subscripts<'e>(
         Some(ast::Expr::Index(index)) => Some(&**index),
         _ => None,
     };
-    let args = args.iter().filter_map(|arg| match arg {
+    receiver
+        .into_iter()
+        .chain(args.iter().filter_map(lent_subscript))
+}
+
+/// The subscript an argument `&mut xs[i]` lends, cast to another type or not.
+pub(super) fn lent_subscript(arg: &ast::Expr) -> Option<&ast::IndexExpr> {
+    match arg.past_casts() {
         ast::Expr::Unary(unary) if unary.op == ast::UnaryOp::MutRef => match &unary.expr {
-            ast::Expr::Index(index) => Some(&**index),
+            ast::Expr::Index(index) => Some(index),
             _ => None,
         },
         _ => None,
-    });
-    receiver.into_iter().chain(args)
+    }
 }
 
 /// A stretch of the walk with one `FunctionContext` field replaced. Derefs to

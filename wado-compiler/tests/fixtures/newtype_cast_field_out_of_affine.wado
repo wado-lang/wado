@@ -1,0 +1,27 @@
+// A cast is a value, so a field taken out of a cast of an affine newtype
+// moves the whole variable, and the cast's other fields drop with it.
+
+affine struct Tok {
+    v: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+affine struct Pair {
+    a: Tok,
+    b: Tok,
+}
+
+type P = Pair;
+
+fn take(t: Tok) -> i32 {
+    return t.v;
+}
+
+test {
+    let p: P = { a: Tok { v: 1 }, b: Tok { v: 10 } };
+    let a = (p as Pair).a;
+    assert take(a) == 1;
+}

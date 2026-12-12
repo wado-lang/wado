@@ -146,7 +146,7 @@ pub fn synthesize_lower(
                 TypeTable::UNIT,
             ))],
             "bool" => {
-                let as_i32 = cast(value, TypeTable::I32);
+                let as_i32 = cast(&ctx.type_table.borrow(), value, TypeTable::I32);
                 vec![expr_stmt(builtin_call(
                     "i32_store8",
                     vec![addr, as_i32],
@@ -154,7 +154,7 @@ pub fn synthesize_lower(
                 ))]
             }
             "char" => {
-                let as_i32 = cast(value, TypeTable::I32);
+                let as_i32 = cast(&ctx.type_table.borrow(), value, TypeTable::I32);
                 vec![expr_stmt(builtin_call(
                     "i32_store",
                     vec![addr, as_i32],

@@ -421,7 +421,7 @@ A borrow of an affine temporary refers into it as into a local whose scope is
 the temporary's statement, its iteration where a loop's head holds it, or the
 `let`'s scope where a `let` keeps the borrow, and the same rules hold. A
 temporary is any value no place holds: a call's result, a literal, what `?`
-unwraps. A cast converts for free, so borrowing one borrows its operand.
+unwraps, a cast. A cast makes a value of its own, so it takes its operand.
 
 <!-- {"fixture":"affine_temporary_reference_read_after_statement.wado"} -->
 

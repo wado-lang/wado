@@ -1731,8 +1731,7 @@ impl<'a> PatternLowerer<'a> {
         type_table: &TypeTable,
         span: Span,
     ) -> TirStmt {
-        let placeholder = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, scrutinee.span);
-        let mut hoisted = std::mem::replace(scrutinee, placeholder);
+        let mut hoisted = scrutinee.take();
         self.lower_expr(&mut hoisted, type_table);
         let type_id = hoisted.type_id;
         let scrutinee_span = hoisted.span;
@@ -1998,10 +1997,7 @@ impl<'a> PatternLowerer<'a> {
                 // Match ergonomics: peel Ref / MutRef off the scrutinee
                 let scrut_span = scrutinee.span;
                 let scrut_type = scrutinee.type_id;
-                let old = std::mem::replace(
-                    scrutinee.as_mut(),
-                    TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, scrut_span),
-                );
+                let old = scrutinee.take();
                 let (peeled, _) = deref_through_refs(old, scrut_type, type_table, scrut_span);
                 *scrutinee.as_mut() = peeled;
                 let scrutinee_type_id = scrutinee.type_id;
@@ -2136,7 +2132,8 @@ impl<'a> PatternLowerer<'a> {
                 self.lower_expr(right, type_table);
             }
             TirExprKind::Unary { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::TupleSpread { expr: inner }
             | TirExprKind::TupleZip { expr: inner }
@@ -2245,8 +2242,7 @@ impl<'a> PatternLowerer<'a> {
             }
         }
         if let Some(temp_let) = scrutinee_temp {
-            let matched =
-                std::mem::replace(expr, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span));
+            let matched = expr.take();
             let type_id = matched.type_id;
             *expr = TirExpr::new(
                 TirExprKind::Block(TirBlock::new(

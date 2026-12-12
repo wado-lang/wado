@@ -26,7 +26,7 @@ use crate::component_model::{future_payload_rejection, stream_payload_rejection}
 use crate::defs::{DefId, DefKind, DefTable};
 use crate::name::{FqTraitName, FqTypeName, UNIT_TYPE_NAME};
 use crate::synthesis::common::{
-    binary, builtin_call, cast, f64_const, i32_const, i64_const, synth_span,
+    binary, builtin_call, convert, f64_const, i32_const, i64_const, synth_span,
 };
 use crate::tir::StructDef;
 
@@ -702,7 +702,7 @@ pub(super) fn coerce_flat_lift(
     }
     let (as_int, _) = flat_to_int_bits(value, have);
     let sized = if cmval_size(have) > cmval_size(want) {
-        cast(as_int, TypeTable::I32)
+        convert(as_int, TypeTable::I32)
     } else {
         as_int
     };
@@ -723,7 +723,7 @@ pub(super) fn coerce_flat_lower(
     }
     let (as_int, _) = flat_to_int_bits(value, want);
     let sized = if cmval_size(have) > cmval_size(want) {
-        cast(as_int, TypeTable::I64)
+        convert(as_int, TypeTable::I64)
     } else {
         as_int
     };

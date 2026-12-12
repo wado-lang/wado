@@ -31,7 +31,7 @@ use crate::tir_visitor::{
 use crate::type_table::TypeTable;
 
 use crate::synthesis::common::{
-    alloc_local, assign, bool_lit, case_arm, cast, cm_canonical_call, expr_stmt, i32_const,
+    alloc_local, assign, bool_lit, case_arm, cm_canonical_call, convert, expr_stmt, i32_const,
     if_stmt, let_mut_stmt, let_stmt, local_ref, match_stmt, option_none, option_some, panic_call,
     return_stmt, string_lit, synth_span, unreachable_call,
 };
@@ -486,7 +486,7 @@ fn generate_inline_task_return(
                     let source_type = cm_val_type_to_type_id(flat_val.cm_type);
                     let mut val = local_ref(flat_val.index, "$flat", source_type);
                     if flat_val.cm_type != flat_return_types[1 + i] {
-                        val = cast(val, target_type);
+                        val = convert(val, target_type);
                     }
                     ok_stmts.push(expr_stmt(assign(
                         local_ref(flat_locals[1 + i].0, &flat_locals[1 + i].1, target_type),
@@ -558,7 +558,7 @@ fn generate_inline_task_return(
                     let source_type = cm_val_type_to_type_id(flat_val.cm_type);
                     let mut val = local_ref(flat_val.index, "$flat", source_type);
                     if flat_val.cm_type != flat_return_types[1 + i] {
-                        val = cast(val, target_type);
+                        val = convert(val, target_type);
                     }
                     err_stmts.push(expr_stmt(assign(
                         local_ref(flat_locals[1 + i].0, &flat_locals[1 + i].1, target_type),
@@ -642,7 +642,7 @@ fn generate_inline_task_return(
                 let source_type = cm_val_type_to_type_id(flat_val.cm_type);
                 let mut arg = local_ref(flat_val.index, "$flat", source_type);
                 if flat_val.cm_type != target_vt {
-                    arg = cast(arg, target_type);
+                    arg = convert(arg, target_type);
                 }
                 task_return_args.push(arg);
             }

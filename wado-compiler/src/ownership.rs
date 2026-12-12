@@ -106,9 +106,13 @@ pub(crate) enum OperandMode {
 #[derive(Clone, Copy)]
 enum Position {
     Is(OperandMode),
-    /// What the enclosing position is: a cast and a spread convert for free,
-    /// so they move where their result moves.
+    /// What the enclosing position is: a spread moves where its result moves.
     Inherit,
+    /// A cast's operand: a cast makes a value of its own, so it takes an
+    /// affine operand, whether a place or a temporary. A reference operand is
+    /// in the enclosing position: a cast to a reference passes it on, and the
+    /// move check refuses a cast to an affine value through one.
+    Cast,
     /// A field's base: taking an affine field takes the aggregate holding it,
     /// and reading any other field copies it out.
     Projection,
@@ -340,6 +344,12 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             }
             Expr::Unary(u) if place && u.op == UnaryOp::Deref => self.extend(&u.expr, true),
             Expr::FieldAccess(fa) if place => self.extend(&fa.expr, true),
+            Expr::Cast(c) if !self.facts.is_mut_ref(c.expr.id()) => {
+                if place {
+                    self.extended.insert(expr.id());
+                }
+                self.extend(&c.expr, false);
+            }
             Expr::Cast(c) => self.extend(&c.expr, place),
             Expr::StructLiteral(_) | Expr::TupleLiteral(_) => {
                 if place {
@@ -463,6 +473,13 @@ impl<F: BodyFacts> ModeWalk<'_, F> {
             let operand_mode = match position {
                 Position::Is(operand_mode) => operand_mode,
                 Position::Inherit => mode,
+                Position::Cast
+                    if self.facts.is_affine(operand.id())
+                        && !self.facts.is_mut_ref(operand.id()) =>
+                {
+                    OperandMode::Consume
+                }
+                Position::Cast => mode,
                 Position::Projection
                     if mode == OperandMode::Consume && self.facts.is_affine(expr.id()) =>
                 {
@@ -516,7 +533,7 @@ fn positions(expr: &Expr) -> Vec<(&Expr, Position)> {
             .collect(),
         Expr::Index(ix) => vec![(&ix.expr, borrow), (&ix.index, borrow)],
         Expr::FieldAccess(fa) => vec![(&fa.expr, Position::Projection)],
-        Expr::Cast(c) => vec![(&c.expr, Position::Inherit)],
+        Expr::Cast(c) => vec![(&c.expr, Position::Cast)],
         Expr::Spread(inner, _) => vec![(&**inner, Position::Inherit)],
         Expr::TryOp(t) => vec![(&t.expr, consume)],
         Expr::StructLiteral(s) => s

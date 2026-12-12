@@ -7,7 +7,7 @@ use crate::lower::plan::value_copy::place::place_root;
 use crate::name::{capture_ref_name, is_for_body_label};
 use crate::tir::{
     CaptureSource, FrameLocals, LetStorage, TirBlock, TirExpr, TirExprKind, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeId,
+    TirStmtKind, TirUnaryOp, TypeId, reinterpret,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
@@ -466,14 +466,7 @@ impl TirMutVisitor for Rewriter<'_, '_> {
                 mut_ref_type,
                 span,
             );
-            let reference = TirExpr::new(
-                TirExprKind::Cast {
-                    expr: Box::new(place),
-                    target_type: ref_type,
-                },
-                ref_type,
-                span,
-            );
+            let reference = reinterpret(place, ref_type, span);
             proxies.push(TirStmt::new(
                 TirStmtKind::Let {
                     name: proxy_name,

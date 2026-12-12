@@ -29,6 +29,7 @@ use super::call_instance::{named_at_trait_args, open_slots};
 use super::state::{Monomorphizer, OutrankedCall};
 use super::{Templates, Unrewritten, module_source_for_trait_impl};
 use crate::name::FqTraitName;
+use crate::synthesis::common::bare_cast;
 use crate::synthesis::template::{
     answering_block_module, blanket_impl_args, blanket_is_reflect_keyed, has_reflect_kind,
     method_template_at, ranked_ref_blanket, ranked_value_blanket, ref_blanket_instance,
@@ -1630,14 +1631,7 @@ impl Monomorphizer {
         }
         let mut value = arg.expr.clone();
         self.substitute_types_in_expr(&mut value, substitution, type_table, local_count, locals);
-        Some(TirExpr::new(
-            TirExprKind::Cast {
-                expr: Box::new(value),
-                target_type: target,
-            },
-            target,
-            expr.span,
-        ))
+        Some(bare_cast(type_table, value, target, expr.span))
     }
 
     fn substitute_types_in_expr(
@@ -2067,10 +2061,7 @@ impl Monomorphizer {
                         .as_ref()
                         .is_some_and(|info| info.ref_receiver().is_none())
                 {
-                    let substituted = std::mem::replace(
-                        receiver,
-                        TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, receiver.span),
-                    );
+                    let substituted = receiver.take();
                     let own = type_table.ref_depth(type_table.peel_refs(substituted.type_id));
                     *receiver = deref_to_layers(substituted, written_layers + own, type_table);
                 }
@@ -2324,7 +2315,7 @@ impl Monomorphizer {
                 );
                 self.substitute_types_in_expr(value, substitution, type_table, local_count, locals);
             }
-            TirExprKind::Cast {
+            TirExprKind::Convert {
                 expr: inner,
                 target_type,
             } => {
@@ -2333,6 +2324,7 @@ impl Monomorphizer {
             }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::Move { expr: inner }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Widen { value: inner } => {
                 self.substitute_types_in_expr(inner, substitution, type_table, local_count, locals);
             }

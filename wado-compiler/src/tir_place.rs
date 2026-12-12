@@ -11,7 +11,6 @@ pub enum Step {
     Field,
     Payload,
     Index,
-    Cast,
     Ref,
     MutRef,
     Deref,
@@ -33,7 +32,6 @@ macro_rules! step_of {
             TirExprKind::FieldAccess { expr: base, .. } => Some((Step::Field, base)),
             TirExprKind::VariantPayload { expr: base, .. } => Some((Step::Payload, base)),
             TirExprKind::Index { expr: base, .. } => Some((Step::Index, base)),
-            TirExprKind::Cast { expr: base, .. } => Some((Step::Cast, base)),
             TirExprKind::Unary { op, expr: base } => unary_step(*op).map(|step| (step, base)),
             TirExprKind::IntLiteral { .. }
             | TirExprKind::FloatLiteral { .. }
@@ -48,6 +46,8 @@ macro_rules! step_of {
             | TirExprKind::GlobalVarGet { .. }
             | TirExprKind::GlobalVarSet { .. }
             | TirExprKind::Binary { .. }
+            | TirExprKind::Convert { .. }
+            | TirExprKind::Reinterpret { .. }
             | TirExprKind::Assign { .. }
             | TirExprKind::Move { .. }
             | TirExprKind::Call { .. }
@@ -81,14 +81,44 @@ macro_rules! step_of {
 
 /// The step `expr` takes and the expression it takes it over, or `None` where
 /// `expr` is a root: a local, a capture, a global, or a value of its own.
+/// A dereference reads past the reinterpretations of its reference: `*(r as
+/// &mut T)` is the place `*r` is.
 #[must_use]
 pub fn step(expr: &TirExpr) -> Option<(Step, &TirExpr)> {
-    step_of!(expr)
+    let (step, base) = step_of!(expr)?;
+    Some(if step == Step::Deref {
+        (step, past_reinterprets(base))
+    } else {
+        (step, base)
+    })
 }
 
 /// [`step`] over a mutable expression.
 pub fn step_mut(expr: &mut TirExpr) -> Option<(Step, &mut TirExpr)> {
-    step_of!(expr, mut)
+    let (step, base) = step_of!(expr, mut)?;
+    Some(if step == Step::Deref {
+        (step, past_reinterprets_mut(base))
+    } else {
+        (step, base)
+    })
+}
+
+/// A reference under the casts that reinterpret it, which reach the place it
+/// does: `&mut g` of `&mut g as &mut T`. A converting cast lends another value.
+#[must_use]
+pub fn past_reinterprets(mut expr: &TirExpr) -> &TirExpr {
+    while let TirExprKind::Reinterpret { expr: inner } = &expr.kind {
+        expr = inner;
+    }
+    expr
+}
+
+/// [`past_reinterprets`] over a mutable expression.
+pub fn past_reinterprets_mut(expr: &mut TirExpr) -> &mut TirExpr {
+    match expr.kind {
+        TirExprKind::Reinterpret { ref mut expr } => past_reinterprets_mut(expr),
+        _ => expr,
+    }
 }
 
 fn unary_step(op: TirUnaryOp) -> Option<Step> {
@@ -178,15 +208,13 @@ pub fn field_root(expr: &TirExpr) -> &TirExpr {
     base_through(expr, |step| step == Step::Field)
 }
 
-/// The expression `place` is spelled from: past every step but a cast. A cast
-/// may make a value (`n as i64`), so the place starts at it; [`root`] reads
-/// past one, as a projection taken through it reaches the operand's object.
-pub fn spelled_base_mut(place: &mut TirExpr) -> &mut TirExpr {
-    base_through_mut(place, |step| step != Step::Cast)
+/// [`root`] over a mutable expression.
+pub fn root_mut(expr: &mut TirExpr) -> &mut TirExpr {
+    base_through_mut(expr, |_| true)
 }
 
 /// [`base_through`] over a mutable expression.
-fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
+pub fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &mut TirExpr {
     if !step(expr).is_some_and(|(step, _)| passes(step)) {
         return expr;
     }
@@ -229,4 +257,15 @@ pub fn is_index_accessor(func: &FunctionRef, items: &CompilerItems) -> bool {
         None => return false,
     };
     method.declared_method_name() == accessor
+}
+
+/// Peel representation-preserving casts off a materialization: a newtype hands
+/// over the storage it wraps (WEP 2026-01-29), as freshness already reads it.
+pub fn strip_casts(mut expr: &TirExpr) -> &TirExpr {
+    while let TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } =
+        &expr.kind
+    {
+        expr = inner;
+    }
+    expr
 }

@@ -21,7 +21,7 @@ use crate::tir;
 use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InlineHint, LetStorage, MonomorphInfo, TemplateId,
     TirBinaryOp, TirBlock, TirExpr, TirExprKind, TirFunction, TirLocal, TirMatchArm, TirParam,
-    TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId,
+    TirPattern, TirStmt, TirStmtKind, TirStructField, TirUnaryOp, TypeId, reinterpret,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
 use crate::token::Span;
@@ -216,24 +216,37 @@ pub fn binary(op: TirBinaryOp, left: TirExpr, right: TirExpr, ty: TypeId) -> Tir
 }
 
 /// [`bare_cast`] at the synthetic span.
-pub fn cast(expr: TirExpr, target_type: TypeId) -> TirExpr {
-    bare_cast(expr, target_type, synth_span())
+pub fn cast(type_table: &TypeTable, expr: TirExpr, target_type: TypeId) -> TirExpr {
+    bare_cast(type_table, expr, target_type, synth_span())
 }
 
-/// `expr as to` as codegen takes it, one instruction or none: `expr` itself
-/// where it already has the type.
-pub fn bare_cast(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
-    if expr.type_id == to {
-        return expr;
-    }
+/// `expr` converted between two numbers of different representations, at the
+/// synthetic span.
+pub fn convert(expr: TirExpr, to: TypeId) -> TirExpr {
+    convert_at(expr, to, synth_span())
+}
+
+pub fn convert_at(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
+    assert_ne!(expr.type_id, to, "a conversion changes the type");
     TirExpr::new(
-        TirExprKind::Cast {
+        TirExprKind::Convert {
             expr: Box::new(expr),
             target_type: to,
         },
         to,
         span,
     )
+}
+
+/// `expr as to` as codegen takes it, one instruction or none: `expr` itself
+/// where it already has the type, a reinterpretation where
+/// [`TypeTable::reinterprets`] says the two share a representation, and a
+/// conversion otherwise.
+pub fn bare_cast(type_table: &TypeTable, expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
+    if type_table.reinterprets(expr.type_id, to) {
+        return reinterpret(expr, to, span);
+    }
+    convert_at(expr, to, span)
 }
 
 /// A call of `func` on the one argument `arg`.
@@ -361,7 +374,7 @@ pub fn handle_identical(a: TirExpr, b: TirExpr) -> TirExpr {
 pub fn class_in(class: TirExpr, classes: HandleClasses) -> TirExpr {
     let span = class.span;
     let width = u64::from(classes.hi - classes.lo);
-    let distance = cast(
+    let distance = convert(
         binary(
             TirBinaryOp::Sub,
             class,
@@ -391,7 +404,7 @@ pub fn is_affine_resource(tt: &TypeTable, type_id: TypeId) -> bool {
 /// handle out of the resource's object (WEP: Affine Types).
 pub fn affine_handle(value: TirExpr, tt: &TypeTable) -> TirExpr {
     if is_affine_resource(tt, value.type_id) {
-        cast(value, TypeTable::I32)
+        cast(tt, value, TypeTable::I32)
     } else {
         value
     }
@@ -423,8 +436,8 @@ pub fn handle_in_memory(value: TirExpr, tt: &TypeTable) -> TirExpr {
 /// convention is decoded, so every CM lowering site agrees with the runtime
 /// helper. `packed` should be a cheap-to-clone local reference.
 pub fn split_packed_ptr_len(packed: TirExpr) -> (TirExpr, TirExpr) {
-    let ptr = cast(packed.clone(), TypeTable::I32);
-    let len = cast(
+    let ptr = convert(packed.clone(), TypeTable::I32);
+    let len = convert(
         binary(TirBinaryOp::Shr, packed, i64_const(32), TypeTable::I64),
         TypeTable::I32,
     );

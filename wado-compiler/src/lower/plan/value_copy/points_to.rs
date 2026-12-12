@@ -1459,7 +1459,8 @@ impl Builder<'_> {
             } => Some(self.referent(inner)),
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. } => self.projected(inner),
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner } => self.projected(inner),
             TirExprKind::Index { expr: inner, index } => {
                 let place = self.projected(inner)?;
                 self.eval(index);
@@ -1850,7 +1851,7 @@ impl Builder<'_> {
             }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. } => self.part_of(inner),
-            TirExprKind::Cast { expr: inner, .. } => {
+            TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
                 let v = self.eval(inner);
                 if self.type_table.is_reference(inner.type_id)
                     && !self.type_table.is_reference(expr.type_id)

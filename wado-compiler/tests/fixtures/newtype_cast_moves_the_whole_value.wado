@@ -1,0 +1,34 @@
+// A cast is a value, as in Rust, so a field taken out of a cast moves the
+// whole variable: its sibling is gone with it.
+
+affine struct Tok {
+    v: i32,
+}
+
+impl Drop for Tok {
+    fn drop(self) {}
+}
+
+affine struct Pair {
+    a: Tok,
+    b: Tok,
+}
+
+type P = Pair;
+
+fn take(t: Tok) -> i32 {
+    return t.v;
+}
+
+export fn run() {
+    let p: P = { a: Tok { v: 1 }, b: Tok { v: 2 } };
+    let a = (p as Pair).a;
+    let b = (p as Pair).b;
+    take(a);
+    take(b);
+}
+
+__DATA__
+{
+    "compile_error": ":26:14: analysis error: affine value `p` used after it was moved (moved at 25:14)"
+}

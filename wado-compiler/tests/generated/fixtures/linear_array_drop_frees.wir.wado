@@ -209,24 +209,24 @@ import fn wasi/task-return from "wasi/task-return";
 
 fn "linear_array_drop_frees.wado/round_trip"(round) {
     let $load_0: i32;
-    let value_33: u64;
-    let written_42: i32;
+    let $contract_arg_1: u64;
+    let written_43: i32;
     let block: ref null "core:linear//Block";
     let $drop_spill_10: ref null "core:linear//LinearArray<u64>";
     let b: i32;
     let $licm_ptr_40: i32;
-    value_33 = builtin::i64_extend_i32_s(round);
+    $contract_arg_1 = builtin::i64_extend_i32_s(round);
     $drop_spill_10 = struct.new "core:linear//LinearArray<u64>" { block: local.tee block(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 262144), bytes: 262144 }), len: 32768 };
-    builtin::store_i64(local.tee $load_0(block.ptr), value_33);
-    written_42 = 8;
+    builtin::store_i64(local.tee $load_0(block.ptr), $contract_arg_1);
+    written_43 = 8;
     $licm_ptr_40 = block.ptr;
     b0: block {
         l1: loop {
-            break_if b0 written_42 >= 262144;
-            b = 262144 - written_42;
-            b = select i32(written_42 < b, written_42, b);
-            builtin::memory_copy($licm_ptr_40 + written_42, $licm_ptr_40, b);
-            written_42 = written_42 + b;
+            break_if b0 written_43 >= 262144;
+            b = 262144 - written_43;
+            b = select i32(written_43 < b, written_43, b);
+            builtin::memory_copy($licm_ptr_40 + written_43, $licm_ptr_40, b);
+            written_43 = written_43 + b;
             continue l1;
         };
     };
@@ -235,12 +235,12 @@ fn "linear_array_drop_frees.wado/round_trip"(round) {
         "core:linear/core:linear/LinearArray<u64>^core:prelude/traits.wado/IndexValue<i32>::index_value$contract_report0"(round, 32768, struct.new "core:prelude/string.wado//String" { repr: array.new_data<u8>("linear_array_drop_frees.wado:9"), used: 30 });
         unreachable;
     }
-    value_33 = builtin::load_i64($load_0 + (round * 8));
+    $contract_arg_1 = builtin::load_i64($load_0 + (round * 8));
     if ref.is_null($drop_spill_10) == 0 {
         drop("mem/realloc"(block.ptr, 262144, 16, 0));
         $drop_spill_10.block = ref.null none;
     }
-    return value_33;
+    return $contract_arg_1;
 }
 
 fn "linear_array_drop_frees.wado/run"() with Stdout {
@@ -338,22 +338,22 @@ pages: "), used: 8 }, s2: struct.new "core:prelude/string.wado//String" { repr: 
 fn "linear_array_drop_frees.wado/round_trip$specialized0$dae[round]"() {
     let $load_0: i32;
     let $drop_spill_2: u64;
-    let written_41: i32;
+    let written_42: i32;
     let block: ref null "core:linear//Block";
     let $drop_spill_10: ref null "core:linear//LinearArray<u64>";
     let b: i32;
     let $licm_ptr_40: i32;
     $drop_spill_10 = struct.new "core:linear//LinearArray<u64>" { block: local.tee block(struct.new "core:linear//Block" { ptr: "mem/realloc"(0, 0, 16, 262144), bytes: 262144 }), len: 32768 };
     builtin::store_i64(local.tee $load_0(block.ptr), 0_i64);
-    written_41 = 8;
+    written_42 = 8;
     $licm_ptr_40 = block.ptr;
     b15: block {
         l16: loop {
-            break_if b15 written_41 >= 262144;
-            b = 262144 - written_41;
-            b = select i32(written_41 < b, written_41, b);
-            builtin::memory_copy($licm_ptr_40 + written_41, $licm_ptr_40, b);
-            written_41 = written_41 + b;
+            break_if b15 written_42 >= 262144;
+            b = 262144 - written_42;
+            b = select i32(written_42 < b, written_42, b);
+            builtin::memory_copy($licm_ptr_40 + written_42, $licm_ptr_40, b);
+            written_42 = written_42 + b;
             continue l16;
         };
     };

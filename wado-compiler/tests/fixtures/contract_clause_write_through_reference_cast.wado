@@ -1,0 +1,23 @@
+// A cast of a reference reaches the place it refers to, so a clause lending
+// one writes that place.
+
+type Count = i32;
+
+fn bump(n: &mut i32) -> i32 {
+    *n += 1;
+    return *n;
+}
+
+fn f(c: &mut Count) -> i32
+    contract bump(c as &mut i32) > 0
+{
+    return 0;
+}
+
+test {
+    let mut c: Count = 0;
+    f(&mut c);
+}
+
+__DATA__
+{"compile_error": ":12:19: analysis error: contract clause cannot mutate 'c as &mut i32', which reaches state it did not create"}

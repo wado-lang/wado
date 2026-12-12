@@ -330,7 +330,18 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 expr: operand,
             } if place => self.extend(operand, true),
             TirExprKind::FieldAccess { expr: base, .. } if place => self.extend(base, true),
-            TirExprKind::Cast { expr: operand, .. } | TirExprKind::Widen { value: operand } => {
+            TirExprKind::Convert { expr: operand, .. }
+            | TirExprKind::Reinterpret { expr: operand }
+                if !self.facts.mut_ref(operand.type_id) =>
+            {
+                self.extend(operand, false);
+                if place {
+                    expr.mark(|marks| marks.extended = true);
+                }
+            }
+            TirExprKind::Convert { expr: operand, .. }
+            | TirExprKind::Reinterpret { expr: operand }
+            | TirExprKind::Widen { value: operand } => {
                 self.extend(operand, place);
             }
             TirExprKind::StructLiteral { fields, .. } => {
@@ -468,7 +479,16 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 let mode = self.expected(value);
                 self.expr(value, mode);
             }
-            TirExprKind::Cast { expr: operand, .. }
+            TirExprKind::Convert { expr: operand, .. }
+            | TirExprKind::Reinterpret { expr: operand }
+                if self.affine(operand) && !self.facts.mut_ref(operand.type_id) =>
+            {
+                // A cast makes a value of its own; a `&mut` it passes on is
+                // reborrowed where its result is.
+                self.expr(operand, Mode::Consume);
+            }
+            TirExprKind::Convert { expr: operand, .. }
+            | TirExprKind::Reinterpret { expr: operand }
             | TirExprKind::TupleSpread { expr: operand }
             | TirExprKind::Widen { value: operand }
             | TirExprKind::VariantPayload { expr: operand, .. } => self.expr(operand, mode),

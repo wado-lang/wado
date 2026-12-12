@@ -36,6 +36,7 @@ use crate::module_path::resolve_import_with_entry;
 use crate::module_source::{ModuleSource, ModuleSourceInterner, ParseModules};
 use crate::pgo::{Applied, MarkMap};
 use crate::resolve::Resolutions;
+use crate::source_place::{self, Step};
 use crate::stdlib_snapshot::{get_or_init_snapshot, reparsed_snapshot_module, snapshot_sources};
 use crate::symbol::{Symbol, SymbolTable};
 use crate::symbol_notation::SymbolNotation;
@@ -780,20 +781,14 @@ impl Semantics {
     pub(crate) fn write_target<'e>(&self, place: &'e Expr) -> WriteTarget<'e> {
         let mut indexes = false;
         let mut at = place;
-        loop {
-            let base = match at {
-                Expr::FieldAccess(access) => &access.expr,
-                Expr::Index(index) => &index.expr,
-                _ => break,
-            };
-            if self
+        while let Some((step, base)) = source_place::step(at)
+            && step != Step::Deref
+            && !self
                 .expr_types(base)
                 .into_iter()
                 .any(|ty| self.types.is_reference(ty) || self.types.is_cell(ty))
-            {
-                break;
-            }
-            indexes |= matches!(at, Expr::Index(_));
+        {
+            indexes |= step == Step::Index;
             at = base;
         }
         WriteTarget { place: at, indexes }

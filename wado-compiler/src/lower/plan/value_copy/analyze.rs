@@ -258,7 +258,8 @@ pub(crate) fn is_owned_value(
         | TirExprKind::VariantPayload { expr: inner, .. }
         // A cast reinterprets a value without creating an alias, so it is owned
         // exactly when its operand is (`[] as List<i32>`, a fresh literal cast).
-        | TirExprKind::Cast { expr: inner, .. } => {
+        | TirExprKind::Convert { expr: inner, .. }
+        | TirExprKind::Reinterpret { expr: inner } => {
             is_owned_value(inner, fresh_locals, oracle, type_table)
         }
         _ => false,

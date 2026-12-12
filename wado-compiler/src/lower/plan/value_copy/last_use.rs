@@ -22,7 +22,9 @@ use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirFunction,
     TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
-use crate::tir_place::{Step, base_through, field_root, local_index, root, root_local, step};
+use crate::tir_place::{
+    Step, base_through, field_root, local_index, root, root_local, step, strip_casts,
+};
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result, mentioned_locals};
 use crate::type_table::TypeTable;
 use std::rc::Rc;
@@ -1837,7 +1839,8 @@ impl<'a> Analyzer<'a> {
             }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,
@@ -1897,7 +1900,6 @@ impl<'a> Analyzer<'a> {
             }
             TirExprKind::FieldAccess { expr: inner, .. }
             | TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
             | TirExprKind::Unary { expr: inner, .. } => self.ref_read(inner, live, record),
             TirExprKind::Index { expr: inner, index } => {
                 self.walk_expr(index, live, record);
@@ -3675,14 +3677,17 @@ impl<'a> Analyzer<'a> {
             }
             // A newtype cast hands over the storage it wraps, so a local under
             // one is taken as the bare local would be.
-            TirExprKind::Cast { .. } if local_read(expr).is_some() => {
+            TirExprKind::Convert { .. } | TirExprKind::Reinterpret { .. }
+                if local_read(expr).is_some() =>
+            {
                 self.walk_expr(strip_casts(expr), live, record);
             }
             // A projection hands on a piece of its root, so the root is read but
             // not taken. A deref is the same step, naming the referent.
             TirExprKind::FieldAccess { .. } => self.walk_place_base(expr, live, record),
             TirExprKind::VariantPayload { expr: inner, .. }
-            | TirExprKind::Cast { expr: inner, .. }
+            | TirExprKind::Convert { expr: inner, .. }
+            | TirExprKind::Reinterpret { expr: inner }
             | TirExprKind::Unary {
                 op: TirUnaryOp::Deref,
                 expr: inner,
@@ -3939,15 +3944,6 @@ fn as_materialize(expr: &TirExpr) -> Option<(u32, Option<u32>)> {
     }
 }
 
-/// Peel representation-preserving casts off a materialization: a newtype hands
-/// over the storage it wraps (WEP 2026-01-29), as freshness already reads it.
-pub fn strip_casts(mut expr: &TirExpr) -> &TirExpr {
-    while let TirExprKind::Cast { expr: inner, .. } = &expr.kind {
-        expr = inner;
-    }
-    expr
-}
-
 /// Whether `expr` is a call, past the casts that hand its result on unchanged.
 fn is_call(expr: &TirExpr) -> bool {
     matches!(
@@ -3977,7 +3973,8 @@ pub(super) fn collect_child_exprs<'e>(expr: &'e TirExpr, out: &mut Vec<&'e TirEx
             out.push(right);
         }
         K::Unary { expr: inner, .. }
-        | K::Cast { expr: inner, .. }
+        | K::Convert { expr: inner, .. }
+        | K::Reinterpret { expr: inner }
         | K::FieldAccess { expr: inner, .. }
         | K::VariantTag { expr: inner, .. }
         | K::VariantTest { expr: inner, .. }
@@ -4022,7 +4019,30 @@ pub(super) fn collect_child_exprs<'e>(expr: &'e TirExpr, out: &mut Vec<&'e TirEx
             }
         }
         K::TypePackExpansion { call_expr, .. } => out.push(call_expr),
-        _ => {}
+        K::IntLiteral { .. }
+        | K::FloatLiteral { .. }
+        | K::BoolLiteral(_)
+        | K::CharLiteral(_)
+        | K::StringLiteral(_)
+        | K::BytesLiteral(_)
+        | K::Null
+        | K::Unit
+        | K::Local { .. }
+        | K::FuncRef { .. }
+        | K::GlobalVarGet { .. }
+        | K::Assign { .. }
+        | K::Move { .. }
+        | K::Block(..)
+        | K::If { .. }
+        | K::Match { .. }
+        | K::VariadicTupleComprehension { .. }
+        | K::Capture { .. }
+        | K::Closure { .. }
+        | K::EnumConstruct { .. }
+        | K::LabeledBlock { .. }
+        | K::ListViewOf { .. }
+        | K::Widen { .. }
+        | K::WithHandler { .. } => {}
     }
 }
 

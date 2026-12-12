@@ -543,10 +543,7 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
         _ => None,
     };
     let span = field.value.span;
-    let value = std::mem::replace(
-        &mut field.value,
-        TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span),
-    );
+    let value = field.value.take();
     field.value = TirExpr::new(
         TirExprKind::Unary {
             op: TirUnaryOp::Ref,
@@ -629,14 +626,7 @@ pub fn wrapped_reference(expr: TirExpr, type_table: &TypeTable) -> TirExpr {
             unreachable!("the caller passes a newtype over a reference");
         };
         let span = expr.span;
-        expr = TirExpr::new(
-            TirExprKind::Cast {
-                expr: Box::new(expr),
-                target_type: base_type,
-            },
-            base_type,
-            span,
-        );
+        expr = reinterpret(expr, base_type, span);
     }
     expr
 }
@@ -648,14 +638,7 @@ pub fn cell_as_mut_ref(expr: TirExpr, type_table: &mut TypeTable) -> TirExpr {
         return expr;
     };
     let span = expr.span;
-    TirExpr::new(
-        TirExprKind::Cast {
-            expr: Box::new(expr),
-            target_type: reference,
-        },
-        reference,
-        span,
-    )
+    reinterpret(expr, reference, span)
 }
 
 /// `expr` read through every cell its references reach: each becomes the
@@ -1116,6 +1099,12 @@ impl TirExpr {
         }
     }
 
+    /// This expression, leaving a unit in its place.
+    pub fn take(&mut self) -> TirExpr {
+        let span = self.span;
+        std::mem::replace(self, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span))
+    }
+
     #[must_use]
     pub fn marks(&self) -> ExprMarks {
         self.marks.get()
@@ -1396,9 +1385,17 @@ pub enum TirExprKind {
         target: Box<TirExpr>,
         value: Box<TirExpr>,
     },
-    Cast {
+    /// `expr` converted to `target_type`: a value of its own, made from the
+    /// operand's.
+    Convert {
         expr: Box<TirExpr>,
         target_type: TypeId,
+    },
+    /// `expr` read as the node's type, which shares its representation
+    /// ([`TypeTable::reinterprets`]). A reinterpretation of a place is that
+    /// place.
+    Reinterpret {
+        expr: Box<TirExpr>,
     },
     /// The affine value of the place `expr` names, moved out of it: the place
     /// is empty afterwards (WEP: Affine Types). [`crate::tir_ownership`] marks
@@ -2770,7 +2767,9 @@ pub fn is_constant_initializer(expr: &TirExpr, type_table: &TypeTable) -> bool {
         | TirExprKind::CharLiteral(_)
         | TirExprKind::Unit
         | TirExprKind::Null => true,
-        TirExprKind::Cast { expr: inner, .. } => is_constant_initializer(inner, type_table),
+        TirExprKind::Convert { expr: inner, .. } | TirExprKind::Reinterpret { expr: inner } => {
+            is_constant_initializer(inner, type_table)
+        }
         TirExprKind::Unary { op, expr: inner } => {
             matches!(op, TirUnaryOp::Neg) && is_constant_initializer(inner, type_table)
         }
@@ -4550,4 +4549,38 @@ impl TirProgram {
             dependencies: Vec::new(),
         }
     }
+}
+
+/// `place = value`: a `GlobalVarSet` where `place` reads a global.
+pub fn assign(place: TirExpr, value: TirExpr, span: Span) -> TirExpr {
+    let kind = match place.kind {
+        TirExprKind::GlobalVarGet {
+            module_source,
+            name,
+        } => TirExprKind::GlobalVarSet {
+            module_source,
+            name,
+            value: Box::new(value),
+        },
+        _ => TirExprKind::Assign {
+            target: Box::new(place),
+            value: Box::new(value),
+        },
+    };
+    TirExpr::new(kind, TypeTable::UNIT, span)
+}
+
+/// `expr` read as `to`, a type of the same representation: `expr` itself
+/// where it already has the type.
+pub fn reinterpret(expr: TirExpr, to: TypeId, span: Span) -> TirExpr {
+    if expr.type_id == to {
+        return expr;
+    }
+    TirExpr::new(
+        TirExprKind::Reinterpret {
+            expr: Box::new(expr),
+        },
+        to,
+        span,
+    )
 }

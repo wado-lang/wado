@@ -1640,7 +1640,8 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
         // Casts and projections keep the surrounding ownership context:
         // `&(h as Fields)` must still see `h` as referenced.
         TirExprKind::Unary { expr: inner, .. }
-        | TirExprKind::Cast { expr: inner, .. }
+        | TirExprKind::Convert { expr: inner, .. }
+        | TirExprKind::Reinterpret { expr: inner }
         | TirExprKind::TupleSpread { expr: inner }
         | TirExprKind::TupleZip { expr: inner }
         | TirExprKind::TupleLen { expr: inner } => {
@@ -1697,8 +1698,7 @@ fn elab_expr(expr: &mut TirExpr, consuming: bool, cx: &mut Cx) {
                 let (_, [arg]) = args.split_mut() else {
                     unreachable!("`builtin::drop` takes one value");
                 };
-                let unit = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
-                dropped = Some(std::mem::replace(&mut arg.expr, unit));
+                dropped = Some(arg.expr.take());
             }
         }
         TirExprKind::CmRawCall { args, .. } => {
@@ -2290,11 +2290,7 @@ impl TirRefVisitor for MovedLocals {
         match &expr.kind {
             TirExprKind::Closure { .. } => return,
             TirExprKind::Move { expr: moved } => {
-                let mut place = &**moved;
-                while let TirExprKind::FieldAccess { expr: base, .. } = &place.kind {
-                    place = base;
-                }
-                if let TirExprKind::Local { index, .. } = &place.kind {
+                if let TirExprKind::Local { index, .. } = &field_root(moved).kind {
                     self.0.insert(*index);
                 }
             }
@@ -2326,6 +2322,8 @@ fn is_temporary(expr: &TirExpr, cx: &Cx) -> bool {
             | TirExprKind::LabeledBlock { .. }
             | TirExprKind::If { .. }
             | TirExprKind::Match { .. }
+            | TirExprKind::Convert { .. }
+            | TirExprKind::Reinterpret { .. }
     )
 }
 
@@ -2425,16 +2423,14 @@ fn elab_store(expr: &mut TirExpr, cx: &mut Cx) {
         _ => return,
     };
     let mut target = (**target).clone();
-    let unit = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
-    let value = std::mem::replace(&mut **value, unit);
+    let value = value.take();
     let (local, name) = cx.alloc_local(type_id, "stored");
     let stored = local_ref(local, &name, type_id);
     let mut stmts = vec![let_stmt(&name, local, type_id, value)];
     // The store reads the place for its drop as well as writing it, so a
     // reference reaching it is read once, as a store through `*r` reads `r`.
     if let Some(reference) = reference_under_field(&mut target, cx) {
-        let unit = TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span);
-        *reference = read_once(std::mem::replace(reference, unit), &mut stmts, cx);
+        *reference = read_once(reference.take(), &mut stmts, cx);
     }
     let is_object = cx.affine_types.is_object(type_id);
     match through {
@@ -2572,7 +2568,7 @@ fn elab_expansion(expr: &mut TirExpr, cx: &mut Cx) {
 fn wrap_in_block(expr: &mut TirExpr, build: impl FnOnce(TirExpr) -> Vec<TirStmt>) {
     let type_id = expr.type_id;
     let span = expr.span;
-    let value = std::mem::replace(expr, TirExpr::new(TirExprKind::Unit, TypeTable::UNIT, span));
+    let value = expr.take();
     *expr = TirExpr::new(
         TirExprKind::Block(TirBlock::new(build(value), span)),
         type_id,

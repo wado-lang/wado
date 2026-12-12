@@ -52,6 +52,7 @@ use crate::escape::{unescape_byte, unescape_char};
 use crate::lexer::defaults_to_float;
 use crate::primitive::PrimitiveType;
 use crate::reach::Reach;
+use crate::source_place;
 use crate::tir::StructDef;
 use crate::type_table::AnonStructId;
 use std::cell::OnceCell;
@@ -2484,10 +2485,15 @@ impl<H: CompilerHost> Elaborator<'_, H> {
     /// The trait the subscript `access` on `base` would select an impl of,
     /// where which impl waits on a variable `base` holds.
     fn index_waits(&self, base: TypeId, access: IndexAccess, key: TypeId) -> Option<CompilerItem> {
+        // Every trait [`Self::dispatch_index`] may answer `access` with.
         let items: &[CompilerItem] = match access {
             IndexAccess::Value => &[CompilerItem::IndexValue, CompilerItem::IndexRef],
-            IndexAccess::Mutable => &[CompilerItem::IndexRefMut, CompilerItem::IndexRef],
-            IndexAccess::Shared => &[CompilerItem::IndexRef],
+            IndexAccess::Mutable => &[
+                CompilerItem::IndexRefMut,
+                CompilerItem::IndexRef,
+                CompilerItem::IndexValue,
+            ],
+            IndexAccess::Shared => &[CompilerItem::IndexRef, CompilerItem::IndexValue],
         };
         items
             .iter()
@@ -6328,8 +6334,7 @@ struct CaptureWritesCollector {
 impl CaptureWritesCollector {
     /// The outer binding `place` roots at, unless the closure binds that name.
     fn outer_root<'e>(&self, place: &'e ast::Expr) -> Option<&'e str> {
-        place
-            .place_root_ident()
+        source_place::binding(place)
             .map(|id| id.name.as_str())
             .filter(|name| !self.shadowed.iter().any(|s| s == name))
     }

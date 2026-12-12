@@ -207,6 +207,10 @@ for let b of &bytes { b: &u8  }   // impl IntoIterator for &List<u8>
 | `&T`          | `&U`                    | Yes, via `as` |
 | `Fn(T)`       | `Fn(U)`                 | No            |
 
+A cast is a value, as in Rust, so `&mut (c as i32)` lends a temporary. The
+storage of a newtype is reached by casting a reference to it:
+`&mut c as &mut i32` lends `c` itself.
+
 ### Chained Newtypes
 
 ```wado
@@ -299,11 +303,10 @@ Newtypes support the full feature set today:
 
 ## Known Gaps
 
-- A cast along a newtype chain is not a place, though it changes no
-  representation. A field lent through one, `&mut (h as Holder).n`, writes
-  `h` even where `h` is not `let mut`, while `(h as Holder).n = 5` is refused
-  as a write into a temporary, and `&mut (c as i32)` lends a copy. The
-  elaborator rearchitecture WEP's roadmap makes such a cast a place.
+- A call lending `&mut s` and `&mut (&mut s as &mut S).opt` together is not
+  refused, though both reach `s`: the field is stored back after the call and
+  undoes the callee's write through the sibling
+  (`cast_field_lent_beside_sibling_is_a_temporary`).
 
 ## See Also
 
