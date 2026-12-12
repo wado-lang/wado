@@ -36,7 +36,8 @@ use {
     QMOE,
     absent,
     computes_integers,
-    data_type,
+    held_number,
+    held_primitive,
     dims_of,
     element_of,
     function_body,
@@ -858,15 +859,10 @@ fn produced_primitive(node: &Node, primitives: &HashMap<String, String>) -> Resu
     let op = node.op;
     if op == "Cast" {
         let to = attr_read(node, node.required_int_attr("to"))?;
-        return match data_type(to) {
-            Some(_::Float) => Result::Ok(Option::Some("f32")),
-            Some(_::Float16) => Result::Ok(Option::Some("f16")),
-            Some(_::Bfloat16) => Result::Ok(Option::Some("bf16")),
-            Some(_::Int64) => Result::Ok(Option::Some("i64")),
-            Some(_::Int32) => Result::Ok(Option::Some("i32")),
-            Some(_::Bool) => Result::Ok(Option::Some("bool")),
-            _ => Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`)),
+        let Some(primitive) = held_primitive(to) else {
+            return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
         };
+        return Result::Ok(Option::Some(primitive));
     }
     if op == "Range" {
         // A float range folds, so only an integer one reaches the run.
@@ -1024,21 +1020,13 @@ fn resolved_nodes(nodes: List<Node>, checked: &Checked) -> List<Node> {
 }
 
 /// `CastLike` as the `Cast` it is, to the element its second operand has.
-/// int32 and int64 are one primitive, so an integer target names neither.
 fn cast_like(node: &Node, primitives: &HashMap<String, String>) -> Result<Node, InferError> {
     let like = node.inputs[1];
     let Some(p) = primitives.get(like) else {
         return Result::Err(refusal(node, `operand ${like} has no element type the build knows`));
     };
-    // `TensorProto.DataType`'s numbers.
-    let to = match p {
-        "f32" => 1,
-        "bool" => 9,
-        "f16" => 10,
-        "bf16" => 16,
-        _ => {
-            return Result::Err(refusal(node, `operand ${like} is ${p}, which CastLike does not convert to`));
-        },
+    let Some(to) = held_number(&p) else {
+        return Result::Err(refusal(node, `operand ${like} is ${p}, which CastLike does not convert to`));
     };
     return Result::Ok(Node {
         ..*node,

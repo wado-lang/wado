@@ -112,6 +112,37 @@ pub fn data_type(number: i64) -> Option<onnx::TensorProtoDataType> {
     return onnx::TensorProtoDataType::from_number(n);
 }
 
+/// Each element a kernel holds: `TensorProto.DataType`'s number for it, and
+/// the primitive it is held in.
+global HELD: List<[i64, String]> = [
+    [onnx::TensorProtoDataType::Float.number() as i64, "f32"],
+    [onnx::TensorProtoDataType::Float16.number() as i64, "f16"],
+    [onnx::TensorProtoDataType::Bfloat16.number() as i64, "bf16"],
+    [onnx::TensorProtoDataType::Int64.number() as i64, "i64"],
+    [onnx::TensorProtoDataType::Int32.number() as i64, "i32"],
+    [onnx::TensorProtoDataType::Bool.number() as i64, "bool"],
+];
+
+/// The primitive a kernel holds the element `number` names in, if one holds it.
+pub fn held_primitive(number: i64) -> Option<String> {
+    for let [n, primitive] of HELD {
+        if n == number {
+            return Option::Some(primitive);
+        }
+    }
+    return null;
+}
+
+/// `TensorProto.DataType`'s number for the element held in `primitive`.
+pub fn held_number(primitive: &String) -> Option<i64> {
+    for let [number, p] of HELD {
+        if p == *primitive {
+            return Option::Some(number);
+        }
+    }
+    return null;
+}
+
 /// `dtype`'s element, or `None` for one no kernel reaches, whose payload is not
 /// read.
 pub fn element_of(dtype: &String) -> Option<Element> {
@@ -796,10 +827,10 @@ impl Decomposed {
         return Decomposed { node, since };
     }
 
-    /// Whether operand `index` is a float, which a definition may compute in
-    /// f32 where an integer must stay itself.
-    fn is_float_operand(&self, index: i32) -> bool {
-        return self.elements[index] matches { Some(e) && is_float(&e) };
+    /// Whether operand `index` is known to be an integer, which must stay
+    /// itself where a float may be computed in f32.
+    fn is_integer_operand(&self, index: i32) -> bool {
+        return self.elements[index] matches { Some(e) && !is_float(&e) };
     }
 
     fn attr(&mut self, name: String) -> Option<Attr> {
@@ -1050,12 +1081,7 @@ fn summed(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), St
 /// an integer stays itself, so its sum is exact.
 fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.handed_on();
-    let given = node.inputs[0];
-    let wide = decomposed.is_float_operand(0);
-    if wide {
-        body.computes_in(FLOAT);
-    }
-    let x = if wide { body.cast(given) } else { given };
+    let x = body.widened(decomposed, 0);
     let reduced = |body: &mut FunctionBody, y: String| -> String {
         let mut inputs = node.inputs;
         inputs[0] = y;
@@ -1063,12 +1089,26 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
     };
     let y = match node.op {
         "ReduceSumSquare" => reduced(body, body.binary("Mul", &x, &x)),
-        "ReduceL1" => reduced(body, body.unary("Abs", &x)),
-        "ReduceL2" => body.unary("Sqrt", &reduced(body, body.binary("Mul", &x, &x))),
+        "ReduceL1" => {
+            let magnitude = match body.element {
+                Some(_) => body.unary("Abs", &x),
+                null => body.below_zero(&x, &body.binary("Sub", &body.constant(0.0), &x)),
+            };
+            reduced(body, magnitude);
+        },
+        // An integer's sum of squares is exact, and its root, taken in f32,
+        // truncates back to it, as onnxruntime's does.
+        "ReduceL2" => {
+            let squares = reduced(body, body.binary("Mul", &x, &x));
+            match body.element {
+                Some(_) => body.unary("Sqrt", &squares),
+                null => body.binary("CastLike", &body.unary("Sqrt", &body.cast_to(squares, FLOAT)), &x),
+            }
+        },
         "ReduceLogSum" => body.unary("Log", &reduced(body, x)),
         _ => unreachable(),
     };
-    body.output(if wide { body.binary("CastLike", &y, &given) } else { y }, &node);
+    body.output(body.narrowed(y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
 
@@ -1112,20 +1152,18 @@ fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionB
     return Result::Ok(());
 }
 
-/// Each of these computes the function `Operators.md` defines, in f32, and
-/// rounds once.
+/// Each of these computes the function `Operators.md` defines, a float in f32
+/// rounded once, and `PRelu`'s integer in its own element.
 fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let given = node.inputs[0];
-    body.computes_in(FLOAT);
-    let x = body.cast(given);
+    let x = body.widened(decomposed, 0);
     let y = match node.op {
         "LeakyRelu" => body.below_zero(&x, &body.binary(
             "Mul",
             &x,
             &body.constant(decomposed.float_attr("alpha", 0.01)?),
         )),
-        "PRelu" => body.below_zero(&x, &body.binary("Mul", &x, &body.cast(node.inputs[1]))),
+        "PRelu" => body.below_zero(&x, &body.binary("Mul", &x, &body.in_element(node.inputs[1]))),
         // `alpha * (exp(x) - 1)` where `x < 0`, and `x` elsewhere.
         "Elu" => {
             let expm1 = body.binary("Sub", &body.unary("Exp", &x), &body.constant(1.0));
@@ -1162,7 +1200,7 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         "Reciprocal" => body.binary("Div", &body.constant(1.0), &x),
         _ => unreachable(),
     };
-    body.output(body.binary("CastLike", &y, &given), &node);
+    body.output(body.narrowed(y, &node.inputs[0]), &node);
     return Result::Ok(());
 }
 
@@ -1305,13 +1343,44 @@ impl FunctionBody {
 
     /// `given` in the element the body computes in.
     fn cast(&mut self, given: String) -> String {
+        return self.cast_to(given, self.element.unwrap());
+    }
+
+    /// `given` in the element `TensorProto.DataType` numbers `to`.
+    fn cast_to(&mut self, given: String, to: i64) -> String {
         return self.node("Cast", [given], [
             Attr {
                 name: "to",
-                values: [`${self.element.unwrap()}`],
+                values: [`${to}`],
                 is_list: false,
             },
         ]);
+    }
+
+    /// Operand `index` as the body computes it: an integer in its own element,
+    /// so its arithmetic stays exact, and any other in f32, which the body then
+    /// computes in.
+    fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
+        if !decomposed.is_integer_operand(index) {
+            self.computes_in(FLOAT);
+        }
+        return self.in_element(decomposed.node.inputs[index]);
+    }
+
+    /// `given` in the element the body computes in, where it has set one.
+    fn in_element(&mut self, given: String) -> String {
+        return match self.element {
+            Some(_) => self.cast(given),
+            null => given,
+        };
+    }
+
+    /// `y` in `given`'s element, from the element the body computes in.
+    fn narrowed(&mut self, y: String, given: &String) -> String {
+        return match self.element {
+            Some(_) => self.binary("CastLike", &y, given),
+            null => y,
+        };
     }
 
     /// Names `y` the function's output, the body's last act: the node that

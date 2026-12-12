@@ -1944,6 +1944,19 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .opset(16),
     );
+    // Products past f32's 24 bits of mantissa, which only i64 holds exactly.
+    add(
+        "PReluInt64",
+        Spec::new(
+            &[
+                ("A", int64(&[2, 3], &[-16_777_217.0, 5.0, -3.0, 7.0, -33_554_433.0, 0.0])),
+                ("S", int64(&[3], &[3.0, 2.0, 5.0])),
+            ],
+            one("PRelu", &["A", "S"], &[]),
+        )
+        .opset(16)
+        .out(INT64),
+    );
     add("Elu", unary("Elu", 6, &[]));
     add("EluNegative", unary("Elu", 6, &[("alpha", f(-0.5))]));
     add("Selu", unary("Selu", 6, &[]));
@@ -2059,6 +2072,15 @@ fn cases() -> Vec<(String, Spec)> {
             &[("axes", ints(&[0]))],
         )
         .out(INT64),
+    );
+    let integers = || int64(&[2, 3], &[1.0, -2.0, 3.0, 4.0, -5.0, 7.0]);
+    add(
+        "ReduceL1Int64",
+        reduction("ReduceL1", 13, integers(), &[("axes", ints(&[0]))]).out(INT64),
+    );
+    add(
+        "ReduceL2Int64",
+        reduction("ReduceL2", 13, integers(), &[("axes", ints(&[0]))]).out(INT64),
     );
     add(
         "ReduceL1",
