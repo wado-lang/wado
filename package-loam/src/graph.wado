@@ -227,6 +227,20 @@ pub struct Known {
     pub stored: Stored = Stored::Computed,
 }
 
+impl Known {
+    /// The ONNX element type the tensor holds, as `element_of` reads one.
+    pub fn dtype(&self) -> String {
+        return match [&self.elements, self.stored] {
+            [Ints(_) | Symbolic(_), _::Int32] => "int32",
+            [Ints(_) | Symbolic(_), _] => "int64",
+            [Floats(_), _::Float16] => "float16",
+            [Floats(_), _::BFloat16] => "bfloat16",
+            [Floats(_), _] => "float",
+            [Bools(_), _] => "bool",
+        };
+    }
+}
+
 /// The ONNX element type a known tensor is stored as, where it is narrower
 /// than the type stage 0 computes its elements in. A half is computed in f32,
 /// which holds each of its values exactly.

@@ -100,18 +100,9 @@ fn initializer(vi: &ValueInfo) -> Result<String, PrintError> {
     return Result::Ok(`${declared} = {${elements.join(", ")}}`);
 }
 
-/// A graph constant's type. A reader never writes a symbolic integer; only
-/// stage 0's folding does, and it prints nothing.
+/// A graph constant's type.
 fn known_type(known: &Known) -> String {
-    let dtype = match [&known.elements, known.stored] {
-        [Ints(_), _::Int32] => "int32",
-        [Ints(_), _] => "int64",
-        [Symbolic(_), _] => unreachable(),
-        [Floats(_), _::Float16] => "float16",
-        [Floats(_), _::BFloat16] => "bfloat16",
-        [Floats(_), _] => "float",
-        [Bools(_), _] => "bool",
-    };
+    let dtype = known.dtype();
     if known.extents.is_empty() {
         return dtype;
     }
@@ -126,6 +117,8 @@ fn known_values(tensor: &String, known: &Known) -> Result<String, PrintError> {
                 elements.push(`${x}`);
             }
         },
+        // A reader never writes a symbolic integer; only stage 0's folding
+        // does, and it prints nothing.
         Symbolic(_) => unreachable(),
         Floats(v) => {
             let half = known.stored matches { _::Float16 | _::BFloat16 };
