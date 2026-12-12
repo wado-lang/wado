@@ -158,7 +158,7 @@ fn a_bare_key_is_refused() {
         .assert()
         .failure()
         .stderr(predicate::str::contains(
-            "invalid dependency key \"echo\": must be a coordinate \"ns:pkg\" or a nickname \"lib:name\"",
+            "invalid dependency key \"echo\": must be a coordinate \"ns:pkg\" in an open namespace or a nickname \"lib:name\"",
         ));
 }
 

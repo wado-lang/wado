@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use serde::Deserialize;
 use unicode_normalization::UnicodeNormalization;
 
+use crate::dependency::key_coordinate;
 use crate::validate;
 use crate::version::VersionSpecifier;
 use wado_path_pattern::{PathPattern, PathPatternError};
@@ -82,13 +83,6 @@ impl FromStr for WorkspaceManifest {
         let workspace = convert_workspace(raw.workspace.unwrap_or_default())?;
         if let Some(package) = &workspace.package {
             validate::validate_workspace_package(package)?;
-        }
-        for key in workspace
-            .dependencies
-            .keys()
-            .chain(workspace.dev_dependencies.keys())
-        {
-            validate::validate_dep_key(key)?;
         }
         Ok(Self {
             workspace,
@@ -960,6 +954,7 @@ fn convert_deps(
 }
 
 fn convert_dep(name: &str, raw: RawDependency) -> Result<Dependency, ManifestError> {
+    validate::validate_dep_key(name)?;
     // Count primary source types
     let has_git = raw.git.is_some();
     let has_package = raw.package.is_some();
@@ -1026,18 +1021,17 @@ fn convert_dep(name: &str, raw: RawDependency) -> Result<Dependency, ManifestErr
         });
     }
 
-    // Open coordinate: the key is its own registry identity, `package` omitted.
-    if is_open_coordinate(name) {
+    // A coordinate key is its own registry identity, `package` omitted.
+    if key_coordinate(name).is_some() {
         return Ok(Dependency {
             source: build_registry_source(name, name.to_string(), &raw)?,
         });
     }
 
-    // Registry-shaped but the identity is unknown (non-coordinate key, no `package`).
     if raw.registry.is_some() || raw.version.is_some() {
         return Err(ManifestError::ConflictingSource {
             dep_name: name.to_string(),
-            message: "registry dependency needs a coordinate key `ns:pkg` or a `package = \"ns:pkg\"` field"
+            message: "a `lib:` key with a registry source needs a `package = \"ns:pkg\"` field"
                 .to_string(),
         });
     }
@@ -1056,20 +1050,6 @@ pub fn registry_url<'a>(
     alias: Option<&str>,
 ) -> Option<&'a String> {
     registries.get(alias.unwrap_or("default"))
-}
-
-// An open coordinate `ns:pkg` (two non-empty, non-reserved segments) is its own
-// registry identity, so `package` may be omitted.
-fn is_open_coordinate(key: &str) -> bool {
-    match key.split_once(':') {
-        Some((ns, pkg)) => {
-            !ns.is_empty()
-                && !pkg.is_empty()
-                && !pkg.contains(':')
-                && !matches!(ns, "wasi" | "core" | "lib")
-        }
-        None => false,
-    }
 }
 
 fn build_git_source(name: &str, raw: &RawDependency) -> Result<DependencySource, ManifestError> {
@@ -1488,25 +1468,32 @@ default = "https://wa.dev"
     }
 
     #[test]
-    fn bare_dependency_key_rejected() {
+    fn a_key_neither_an_open_coordinate_nor_an_alias_is_rejected() {
+        let entries = [
+            r#"router = { path = "../router" }"#,
+            r#"router = { version = "^1.0.0" }"#,
+            r#""core:json" = { path = "../json" }"#,
+            r#""wasi:io" = { path = "../io" }"#,
+        ];
         for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
-            let toml = format!(
-                r#"
+            for entry in entries {
+                let toml = format!(
+                    r#"
 [package]
 namespace = "acme"
 name = "app"
 version = "0.1.0"
 
 [{section}]
-router = {{ path = "../router" }}
+{entry}
 "#
-            );
-            let err = toml.parse::<Manifest>().unwrap_err();
-            assert_matches!(
-                err,
-                ManifestError::InvalidName { ref value, .. } if value == "router",
-                "[{section}]"
-            );
+                );
+                assert_matches!(
+                    toml.parse::<Manifest>().unwrap_err(),
+                    ManifestError::InvalidName { ref field, .. } if field == "dependency key",
+                    "[{section}] {entry}"
+                );
+            }
         }
     }
 
@@ -1591,7 +1578,7 @@ default = "oci://ghcr.io/acme"
     }
 
     #[test]
-    fn registry_shaped_bare_key_reports_helpful_error() {
+    fn an_alias_with_a_registry_source_needs_a_package() {
         let toml = r#"
 [package]
 namespace = "acme"
@@ -1602,12 +1589,12 @@ version = "0.1.0"
 default = "oci://ghcr.io/acme"
 
 [dependencies]
-foo = { version = "^1.0.0" }
+"lib:foo" = { version = "^1.0.0" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(
             &err,
-            ManifestError::ConflictingSource { message, .. } if message.contains("coordinate key")
+            ManifestError::ConflictingSource { message, .. } if message.contains("`package = \"ns:pkg\"`")
         );
     }
 
@@ -1663,7 +1650,7 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
+"lib:router" = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::GitVersionRefConflict { .. });
@@ -1675,7 +1662,7 @@ router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
             let toml = format!(
                 "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
                  [dependencies]\n\
-                 router = {{ git = \"https://example.com/r.git\", ref = \"main\", directory = \"{directory}\" }}\n"
+                 \"lib:router\" = {{ git = \"https://example.com/r.git\", ref = \"main\", directory = \"{directory}\" }}\n"
             );
             let err = toml.parse::<Manifest>().unwrap_err();
             assert_matches!(err, ManifestError::GitDirectoryOutsideRepository { .. });
@@ -1688,7 +1675,7 @@ router = { git = "https://example.com/r.git", version = "^1.0.0", ref = "main" }
     fn git_directory_separated_by_a_backslash_rejected() {
         let toml = "[package]\nnamespace = \"acme\"\nname = \"app\"\nversion = \"0.1.0\"\n\n\
              [dependencies]\n\
-             router = { git = \"https://example.com/r.git\", ref = \"main\", directory = 'pkgs\\router' }\n";
+             \"lib:router\" = { git = \"https://example.com/r.git\", ref = \"main\", directory = 'pkgs\\router' }\n";
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::GitDirectoryBackslash { .. });
     }
@@ -1705,7 +1692,7 @@ version = "0.1.0"
 "wasi:cli/command" = "main.wado"
 
 [dependencies]
-regex = { package = "docs:regex", version = "1.0.0" }
+"lib:regex" = { package = "docs:regex", version = "1.0.0" }
 "#;
         let err = toml.parse::<Manifest>().unwrap_err();
         assert_matches!(err, ManifestError::InvalidVersion { .. });

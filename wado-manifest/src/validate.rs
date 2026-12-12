@@ -264,35 +264,37 @@ fn validate_name(field: &str, value: &str) -> Result<(), ManifestError> {
 
 fn validate_dependencies(manifest: &Manifest) -> Result<(), ManifestError> {
     for (name, dep) in &manifest.dependencies {
-        validate_dep_key(name)?;
         validate_dep_source(name, &dep.source, manifest, false)?;
     }
     for (name, dep) in &manifest.dev_dependencies {
-        validate_dep_key(name)?;
         validate_dep_source(name, &dep.source, manifest, false)?;
     }
     for (name, dep) in &manifest.build_dependencies {
-        validate_dep_key(name)?;
         validate_dep_source(name, &dep.source, manifest, false)?;
     }
     Ok(())
 }
 
 /// A dependency key, in a manifest or on a `use` that gives its source inline,
-/// is a coordinate `ns:pkg` or a nickname `lib:name`. The halves are names, so
-/// a key with a second `:` fails on its second half.
+/// is a coordinate `ns:pkg` in an open namespace or a nickname `lib:name`. The
+/// halves are names, so a key with a second `:` fails on its second half.
 ///
 /// # Errors
 ///
 /// `name` is no such key.
 pub fn validate_dep_key(name: &str) -> Result<(), ManifestError> {
-    let Some((namespace, package)) = name.split_once(':') else {
-        return Err(ManifestError::InvalidName {
-            field: "dependency key".to_string(),
-            value: name.to_string(),
-            reason: "must be a coordinate \"ns:pkg\" or a nickname \"lib:name\"".to_string(),
-        });
+    let invalid = || ManifestError::InvalidName {
+        field: "dependency key".to_string(),
+        value: name.to_string(),
+        reason: "must be a coordinate \"ns:pkg\" in an open namespace or a nickname \"lib:name\""
+            .to_string(),
     };
+    let Some((namespace, package)) = name.split_once(':') else {
+        return Err(invalid());
+    };
+    if matches!(namespace, "core" | "wasi") {
+        return Err(invalid());
+    }
     validate_name("dependency key", namespace)?;
     validate_name("dependency key", package)
 }

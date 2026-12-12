@@ -101,6 +101,26 @@ whole signature, and one OCI tag holds one component. The world is a path
 segment of the repository, `…/<ns>/<name>/<world>`, so the coordinate never
 carries it and the version stays the only tag.
 
+### Wado-to-Wado Optimization
+
+A Wado package consumed by Wado skips the Canonical ABI: its modules compile
+into the consumer's component, and the two share Wasm GC types directly. A call
+across packages then costs what a call inside one does. It is also the only
+path a `pub`-only item can take, since a generic, a closure or a trait has no
+Component Model form. A registry package that carries its Wado source is to be
+consumed the same way
+([WEP: Provider Metadata](./wep-2026-07-26-provider-metadata.md)).
+
+| Consumer → Producer                      | Path                                   |
+| ---------------------------------------- | -------------------------------------- |
+| Wado → Wado source                       | Canonical ABI skipped; GC types shared |
+| Wado → `.wasm` with Wado source attached | Canonical ABI skipped; GC types shared |
+| Wado → any other `.wasm`                 | Canonical ABI                          |
+| any → Wado `.wasm`                       | Canonical ABI                          |
+
+The path is invisible to a program. An `export` item behaves as the Component
+Model boundary says it does on either path, and only its cost differs.
+
 ### Versions
 
 A `version` requirement needs an operator (`^`, `~`, `=`) or `latest`. A bare

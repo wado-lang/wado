@@ -1,7 +1,7 @@
 # wado-manifest
 
 `wado.toml` parsing and validation, `wado.lock` management, and dependency
-resolution. See `README.md` for the crate's scope and status, and
+resolution. See `README.md` for the crate's scope, and
 [the packages spec](../docs/spec-packages.md) for the rules it implements.
 
 ## Rules

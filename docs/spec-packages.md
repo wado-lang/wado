@@ -178,8 +178,10 @@ all with the same form:
 - `[build-dependencies]` holds the Kiln generators its imports run
   ([Kiln Generators](./spec-kiln.md#manifest)).
 
-A key is a coordinate `<ns>:<pkg>` or an alias `lib:<nick>`, each half 1 to 64
-characters from `[a-zA-Z0-9_-]`. Anything else is an error.
+A key is a coordinate `<ns>:<pkg>` in an open namespace
+([Module Source Types](./spec-modules.md#module-source-types)) or an alias
+`lib:<nick>`, each half 1 to 64 characters from `[a-zA-Z0-9_-]`. Anything else
+is an error.
 [Package Specifiers](#package-specifiers) says how a `use` names a key.
 
 ```toml
@@ -188,6 +190,7 @@ characters from `[a-zA-Z0-9_-]`. Anything else is an error.
 "lib:geo" = { path = "../geo" }              # an alias
 "lib:geo.v2" = { path = "../geo-next" }      # error: invalid dependency key "geo.v2"
 "geo" = { path = "../geo" }                  # error: not a coordinate or an alias
+"core:geo" = { path = "../geo" }             # error: `core` is not an open namespace
 ```
 
 Each value is an inline table that gives the dependency's source: where its code
