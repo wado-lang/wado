@@ -339,7 +339,7 @@ impl TirMutVisitor for EnumerateSubscriptRewriter<'_> {
         if self.type_table.as_tuple_through_ref(base.type_id).is_none() {
             return;
         }
-        *expr = field_access(
+        let element = field_access(
             (**base).clone(),
             self.element,
             self.element.to_string(),
@@ -347,6 +347,7 @@ impl TirMutVisitor for EnumerateSubscriptRewriter<'_> {
             expr.span,
             self.type_table,
         );
+        expr.rewrite(element);
     }
 }
 

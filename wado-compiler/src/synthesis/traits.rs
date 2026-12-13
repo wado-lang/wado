@@ -665,6 +665,7 @@ fn generate_struct_reflect_methods(
         fields_tuple_type,
         *openness,
         span,
+        &type_table.borrow(),
     );
     let default_slot_fn = generate_struct_default_slot_fn(
         type_table,
@@ -1154,6 +1155,7 @@ fn generate_struct_from_fields_fn(
     fields_tuple_type: TypeId,
     openness: Openness,
     span: Span,
+    tt: &TypeTable,
 ) -> TirFunction {
     let method_info = trait_method_info(receiver, reflect_trait_name, &env.from_fields_method);
     let qualified_name = method_info.to_mangled_name();
@@ -1187,14 +1189,13 @@ fn generate_struct_from_fields_fn(
         .enumerate()
         .map(|(position, f)| TirStructField {
             name: f.name.clone(),
-            value: TirExpr::new(
-                TirExprKind::FieldAccess {
-                    expr: Box::new(local_expr(0, "fields", fields_tuple_type, span)),
-                    field_index: position as u32,
-                    field_name: position.to_string(),
-                },
+            value: field_access(
+                local_expr(0, "fields", fields_tuple_type, span),
+                position as u32,
+                position.to_string(),
                 f.type_id,
                 span,
+                tt,
             )
             .moved(),
             field_index: f.index,

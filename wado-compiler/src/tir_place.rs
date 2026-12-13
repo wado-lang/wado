@@ -103,6 +103,28 @@ pub fn step_mut(expr: &mut TirExpr) -> Option<(Step, &mut TirExpr)> {
     })
 }
 
+/// The reference `expr` dereferences, where it is a dereference, or `expr`
+/// itself: what a field's base is reached through, as a walk that names a field
+/// by the local holding it reads it.
+#[must_use]
+pub fn past_deref(expr: &TirExpr) -> &TirExpr {
+    match step(expr) {
+        Some((Step::Deref, reference)) => reference,
+        _ => expr,
+    }
+}
+
+/// [`past_deref`] over a mutable expression.
+pub fn past_deref_mut(expr: &mut TirExpr) -> &mut TirExpr {
+    if !matches!(step(expr), Some((Step::Deref, _))) {
+        return expr;
+    }
+    let Some((_, reference)) = step_mut(expr) else {
+        unreachable!()
+    };
+    reference
+}
+
 /// A reference under the casts that reinterpret it, which reach the place it
 /// does: `&mut g` of `&mut g as &mut T`. A converting cast lends another value.
 #[must_use]
@@ -206,6 +228,16 @@ pub fn root_local(expr: &TirExpr) -> Option<u32> {
 #[must_use]
 pub fn field_root(expr: &TirExpr) -> &TirExpr {
     base_through(expr, |step| step == Step::Field)
+}
+
+/// What `expr` is rooted at past its fields, a field read through a reference
+/// rooted at that reference: the handle the field's storage is reached by.
+#[must_use]
+pub fn handle_root(mut expr: &TirExpr) -> &TirExpr {
+    while let Some((Step::Field, base)) = step(expr) {
+        expr = past_deref(base);
+    }
+    expr
 }
 
 /// [`root`] over a mutable expression.

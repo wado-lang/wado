@@ -16,6 +16,7 @@ use crate::semantics::Semantics;
 use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
+use crate::tir_place::past_deref;
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -151,7 +152,7 @@ impl Place {
                 field_index,
                 field_name,
             } => {
-                let (mut place, spelled) = Self::of(expr)?;
+                let (mut place, spelled) = Self::of(past_deref(expr))?;
                 place.fields.push(*field_index);
                 Some((place, format!("{spelled}.{field_name}")))
             }
