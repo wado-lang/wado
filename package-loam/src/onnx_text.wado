@@ -422,7 +422,15 @@ fn read_node(s: &onnx::CstStore, toks: &onnx::TokenStream, node: i32) -> Result<
             attrs = read_attrs(s, toks, c)?;
         }
     }
-    return Result::Ok(Node { op: read_op(&op, &outputs)?, outputs, inputs, attrs });
+    // The domain is all of a qualified id before its last part.
+    let [domain, name] = match op.rsplit_once(".") {
+        Some([d, n]) => [
+            d.to_string(),
+            n.to_string(),
+        ],
+        null => ["", op],
+    };
+    return Result::Ok(Node { op: read_op(&domain, &name, &outputs)?, outputs, inputs, attrs });
 }
 
 fn read_names(s: &onnx::CstStore, toks: &onnx::TokenStream, list: i32) -> List<String> {

@@ -384,14 +384,23 @@ fn float_of(text: &String) -> Result<f32, String> {
     return Result::Ok(v);
 }
 
-/// The operator a node writing `outputs` names `name`, its domain first, as
-/// both readers spell it. Refused where no specification defines it.
-pub fn read_op(name: &String, outputs: &List<String>) -> Result<OnnxOp, String> {
-    let Some(op) = onnx_op(name) else {
-        let node = if outputs.is_empty() { *name } else { outputs[0] };
-        return Result::Err(`${node} = ${*name}: no specification defines the operator`);
+/// Whether `domain` names ONNX's default domain, which ONNX spells `""` or
+/// `"ai.onnx"`.
+pub fn is_default_domain(domain: &String) -> bool {
+    return *domain == "" || *domain == "ai.onnx";
+}
+
+/// The operator `op` of `domain` that a node writing `outputs` applies, named
+/// as `OnnxOp` names it: qualified by its domain, unless that is the default
+/// one. Two domains may each define an operator of one name, such as `Gelu`,
+/// and they need not agree on it. Refused where no specification defines it.
+pub fn read_op(domain: &String, op: &String, outputs: &List<String>) -> Result<OnnxOp, String> {
+    let name = if is_default_domain(domain) { *op } else { `${*domain}.${*op}` };
+    let Some(read) = onnx_op(&name) else {
+        let node = if outputs.is_empty() { name } else { outputs[0] };
+        return Result::Err(`${node} = ${name}: no specification defines the operator`);
     };
-    return Result::Ok(op);
+    return Result::Ok(read);
 }
 
 /// One operator application: what it reads, what it writes, and its attributes.
@@ -640,10 +649,10 @@ internal fn function_cut(node: &Node, kept: &HashSet<String>, opset: Option<i64>
 }
 
 /// The version a model imports the default domain at, from `(domain, version)`
-/// pairs: ONNX spells that domain `""` or `"ai.onnx"`.
+/// pairs.
 pub fn default_opset(imports: &List<[String, i64]>) -> Option<i64> {
     for let [domain, version] of *imports {
-        if domain == "" || domain == "ai.onnx" {
+        if is_default_domain(&domain) {
             return Option::Some(version);
         }
     }

@@ -175,6 +175,15 @@ test "an operator keeps its domain" {
     assert g.nodes[0].op == OnnxOp::ComMicrosoftGelu;
 }
 
+test "an operator qualified by ai.onnx is the default domain's" {
+    let g = read(
+        `agraph (float[2] X) => (float[2] Y) {
+            Y = ai.onnx.Relu(X)
+        }`,
+    ).unwrap();
+    assert g.nodes[0].op == OnnxOp::Relu;
+}
+
 test "an operator no specification defines stops the read" {
     let e = read(
         `agraph (float[2] X) => (float[2] Y) {
