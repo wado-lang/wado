@@ -581,12 +581,14 @@ to build if the translation stops matching them.
   distance 0, or a longer match of at least 3 bytes and at most
   `min (len - pos) 258` whose bytes repeat those its distance, from 1 to 32768
   and at most `pos`, points back to (`Found`, `BackRef`). It needs the input
-  under `2^31 - 16` bytes, `pos` within it, and fuel past `max_chain` and 258.
-  The proofs use only Lean's standard axioms.
+  under `2^31 - 16` bytes, `pos` within it, a word in the head table at `h`,
+  `best`, `max_chain` and `nice_length` under `2^31`, and fuel past
+  `max_chain` and 258. The proofs use only Lean's standard axioms.
 - `TranslatedTokens.literal_tokens_ok` and `rle_tokens_ok`: over the first `n`
-  bytes of an array, with fuel past `n` (and past 259 for RLE), each returns
-  tokens, packed as `token_pack` packs them, that explain those bytes
-  (`Lz77.Explains`), and leaves memory as it was. `fast_tokens_ok` and
+  bytes of an array under `2^28` bytes, with fuel past `n` (and past 259 for
+  RLE), each returns tokens, packed as `token_pack` packs them, that explain
+  those bytes (`Lz77.Explains`) with every copy 3 to 258 bytes long and at most
+  32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was. `fast_tokens_ok` and
   `lazy_tokens_ok`: over a matcher whose bytes are the input and 16 more, and
   whose hash tables lie apart from them and from each other (`Apart`), each
   returns such tokens and the matcher as it was, with the bytes kept and the
@@ -708,13 +710,15 @@ input with nothing after it, and for gzip the header `compress` was given.
     `gzipAt`
 - [ ] The translated encoder runs the spec's
   - [x] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
-  - [x] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
+  - [ ] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
     genuine back-references
     - [x] `match_len` returns the common run, and `longest_match` a genuine
       back-reference whatever the hash chains hold
     - [x] The lazy, fast, RLE and literal-only token loops emit tokens that
       explain the input (`Lz77.Explains`), `insert` and `insert_run` keeping
       the matcher's bytes
+    - [ ] `Matcher::of` builds a matcher whose tables lie apart from its bytes
+      (`Apart`), and `deflate_lowered` runs the token loops on it
   - [ ] `build_huffman_tree` gives every symbol of nonzero frequency a length
     of at most `max_bits`, and lengths `Huffman.check` accepts
   - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths

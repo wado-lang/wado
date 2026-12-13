@@ -1,5 +1,5 @@
 import TranslatedMatcher
-import Zlib.Lz77
+import Zlib.BlockWrite
 
 /-!
 # `deflate_lowered`'s LZ77 tokens, as `wado lean` translates them, explain the input
@@ -102,25 +102,39 @@ theorem input_length (data : ByteArray) (n : Nat) : (input data n).length = n :=
 theorem input_get (data : ByteArray) (n i : Nat) (hi : i < (input data n).length) :
     (input data n)[i] = data[i]! := by simp [input]
 
-/-- `ts` explains `x` up to `p`: followed by tokens that explain the rest, it
-explains all of `x`. -/
-def Prefix (x : List UInt8) (p : Nat) (ts : List Token) : Prop :=
-  ∀ rest, Explains x p rest → Explains x 0 (ts ++ rest)
+/-- `ts` explains `x`, in tokens a block can carry: a copy's length is 3 to 258
+and its distance at most the window's 32768 bytes. -/
+def Explained (x : List UInt8) (ts : List Token) : Prop :=
+  Explains x 0 ts ∧ ∀ t ∈ ts, Zlib.BlockWrite.FixedOk 32768 t
 
-theorem Prefix.nil (x : List UInt8) : Prefix x 0 [] := fun _ h => h
+/-- `ts` explains `x` up to `p`, in tokens a block can carry: followed by tokens
+that explain the rest, it explains all of `x`. -/
+def Prefix (x : List UInt8) (p : Nat) (ts : List Token) : Prop :=
+  (∀ t ∈ ts, Zlib.BlockWrite.FixedOk 32768 t) ∧ ∀ rest, Explains x p rest → Explains x 0 (ts ++ rest)
+
+theorem Prefix.nil (x : List UInt8) : Prefix x 0 [] := ⟨by simp, fun _ h => h⟩
 
 theorem Prefix.lit {x : List UInt8} {p : Nat} {ts : List Token} (h : Prefix x p ts) (hp : p < x.length) :
-    Prefix x (p + 1) (ts ++ [.lit x[p]]) := fun rest hr => by
-  simpa using h _ (.lit hp hr)
+    Prefix x (p + 1) (ts ++ [.lit x[p]]) :=
+  ⟨fun t ht => by
+    rcases List.mem_append.mp ht with ht | ht
+    · exact h.1 t ht
+    · simp only [List.mem_singleton] at ht; subst ht; trivial,
+   fun rest hr => by simpa using h.2 _ (.lit hp hr)⟩
 
 theorem Prefix.copy {x : List UInt8} {p len dist : Nat} {ts : List Token} (h : Prefix x p ts)
-    (hdist : 0 < dist) (hreach : dist ≤ p) (hlen : p + len ≤ x.length)
+    (h3 : 3 ≤ len) (h258 : len ≤ 258) (hdist : 0 < dist) (hwin : dist ≤ 32768) (hreach : dist ≤ p)
+    (hlen : p + len ≤ x.length)
     (hmatch : ∀ i (hi : i < len), x[p + i]'(by omega) = x[p + i - dist]'(by omega)) :
-    Prefix x (p + len) (ts ++ [.copy len dist]) := fun rest hr => by
-  simpa using h _ (.copy hdist hreach hlen hmatch hr)
+    Prefix x (p + len) (ts ++ [.copy len dist]) :=
+  ⟨fun t ht => by
+    rcases List.mem_append.mp ht with ht | ht
+    · exact h.1 t ht
+    · simp only [List.mem_singleton] at ht; subst ht; exact ⟨h3, h258, hdist, hwin, hwin⟩,
+   fun rest hr => by simpa using h.2 _ (.copy hdist hreach hlen hmatch hr)⟩
 
-theorem Prefix.done {x : List UInt8} {ts : List Token} (h : Prefix x x.length ts) : Explains x 0 ts := by
-  simpa using h [] .done
+theorem Prefix.done {x : List UInt8} {ts : List Token} (h : Prefix x x.length ts) : Explained x ts :=
+  ⟨by simpa using h.2 [] .done, h.1⟩
 
 /-! ## `literal_tokens` -/
 
@@ -136,7 +150,7 @@ theorem at_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (data : Byte
 theorem literal_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (data : ByteArray) (n F : Nat)
     (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
     (hn : n ≤ data.size) (hs : data.size < 2 ^ 28) (hF : n < F) :
-    ∃ l, (∃ ts, IntsHold l (ts.map pack) ∧ Explains (input data n) 0 ts) ∧
+    ∃ l, (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data n) ts) ∧
       Yields F («core:zlib/literal_tokens» lowered (Int32.ofNat n)) l (Holds P data 0 data.size) := by
   obtain ⟨hw, h0⟩ := with_capacity_ok n (by omega)
   simp only [«core:zlib/literal_tokens», hw, pure_bind]
@@ -172,7 +186,7 @@ def RunOf (data : ByteArray) (n pos : Nat) (b : UInt8) (r : Nat) : Prop :=
 theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (data : ByteArray) (n F : Nat)
     (hp : lowered.block.ptr = Int32.ofNat P) (hlen : lowered.len = Int32.ofNat data.size)
     (hn : n ≤ data.size) (hs : data.size < 2 ^ 28) (hF : n < F) (hF259 : 259 < F) :
-    ∃ l, (∃ ts, IntsHold l (ts.map pack) ∧ Explains (input data n) 0 ts) ∧
+    ∃ l, (∃ ts, IntsHold l (ts.map pack) ∧ Explained (input data n) ts) ∧
       Yields F («core:zlib/rle_tokens» lowered (Int32.ofNat n)) l (Holds P data 0 data.size) := by
   obtain ⟨hw, h0⟩ := with_capacity_ok n (by omega)
   simp only [«core:zlib/rle_tokens», hw, pure_bind]
@@ -181,7 +195,7 @@ theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (dat
   let I : Ints × Int32 → Prop := fun s => ∃ l ts p, s = (l, Int32.ofNat p) ∧ IntsHold l (ts.map pack) ∧
     ts.length ≤ p ∧ p ≤ n ∧ Prefix x p ts
   let μ : Ints × Int32 → Nat := fun s => n - s.2.toBitVec.toNat
-  let Q : Nat × (Ints × Int32) → Prop := fun r => ∃ ts, IntsHold r.2.1 (ts.map pack) ∧ Explains x 0 ts
+  let Q : Nat × (Ints × Int32) → Prop := fun r => ∃ ts, IntsHold r.2.1 (ts.map pack) ∧ Explained x ts
   refine loop_bind_measure _ _ _ I μ Q F ?_ ⟨_, [], 0, rfl, h0, Nat.le_refl _, Nat.zero_le _, Prefix.nil _⟩
     (Nat.lt_of_le_of_lt (Nat.sub_le _ _) hF) _ ?_
   · rintro _ ⟨l, ts, p, rfl, hl, htp, hpn, hpre⟩
@@ -237,7 +251,8 @@ theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (dat
           rw [pure_bind, e2]
           refine ⟨_, Or.inl ⟨_, rfl, ⟨l2, _, p + r, rfl, hl2, by simp; omega, by omega, ?_⟩, ?_⟩,
             by wado_step; exact Yields.pure _ _ _⟩
-          · have := hpre1.copy (len := r - 1) (dist := 1) (by omega) (by omega) (by omega) fun i hi => by
+          · have := hpre1.copy (len := r - 1) (dist := 1) (by omega) (by omega) (by omega) (by omega)
+              (by omega) (by omega) fun i hi => by
               simp only [x, input_get]
               rw [show p + 1 + i = p + (1 + i) by omega, hrb (1 + i) (by omega),
                 show p + (1 + i) - 1 = p + i by omega, hrb i (by omega)]
@@ -458,7 +473,7 @@ abbrev Config := «core:zlib/DeflateConfig»
 explain them, the matcher as it was, and its memory as `MT` says. -/
 def Emitted (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L : Nat) (r : Ints × Matcher) (mem : Mem) :
     Prop :=
-  (∃ ts, IntsHold r.1 (ts.map pack) ∧ Explains (input data L) 0 ts) ∧ r.2 = m ∧ MT P Qh Qp data mem
+  (∃ ts, IntsHold r.1 (ts.map pack) ∧ Explained (input data L) ts) ∧ r.2 = m ∧ MT P Qh Qp data mem
 
 /-- A token loop's search at `p`: `hash`, then `longest_match` from `best`, then
 `insert`; the pass goes on with a genuine find. -/
@@ -558,7 +573,8 @@ theorem copy_reaches {σ : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray
   intro r
   refine reaches_of fun mem ⟨er, hm⟩ => ?_
   subst er
-  refine fun _ e => ⟨_, _, rfl, hR l1 _ hl1 (hpre.copy hd0 hd2 (by rw [input_length]; omega) fun i hi => ?_)
+  refine fun _ e => ⟨_, _, rfl, hR l1 _ hl1 (hpre.copy h3 (by omega) hd0 hd1 hd2 (by rw [input_length]; omega)
+    fun i hi => ?_)
     (by subst e; exact hm)⟩
   simp only [input_get]
   rw [show q + i - dist = q - dist + i by omega, hdm i (by omega)]
