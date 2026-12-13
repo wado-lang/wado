@@ -108,16 +108,23 @@ impl InputCache {
         )
     }
 
-    /// What `key` names holds now, read once per run.
-    fn now(&self, key: &InputKey) -> Option<Input> {
+    /// Whether what `input` names holds what it recorded, read once per run.
+    fn unchanged(&self, input: &Input) -> bool {
+        let key = input.key();
         lock(&self.now)
             .entry(key.clone())
-            .or_insert_with(|| Input::now(key))
-            .clone()
+            .or_insert_with(|| Input::now(&key))
+            .as_ref()
+            == Some(input)
     }
 
-    fn unchanged(&self, input: &Input) -> bool {
-        self.now(&input.key()).as_ref() == Some(input)
+    /// What [`Self::unchanged`] read for `input`, for a reader.
+    fn state_now(&self, input: &Input) -> String {
+        lock(&self.now)
+            .get(&input.key())
+            .expect("`unchanged` read the input")
+            .as_ref()
+            .map_or_else(|| "unreadable".to_string(), Input::state)
     }
 
     /// Record that `file`, having read `inputs`, produced `value`.
@@ -164,20 +171,16 @@ impl Slot<'_> {
                 recorded: entry.binary,
             });
         }
-        let mut changed = entry
+        match entry
             .inputs
-            .into_iter()
-            .filter(|input| !self.cache.unchanged(input));
-        match changed.next() {
+            .iter()
+            .find(|input| !self.cache.unchanged(input))
+        {
             None => Ok(entry.value),
             Some(recorded) => Err(Miss::Changed {
                 subject: recorded.subject(),
-                now: self
-                    .cache
-                    .now(&recorded.key())
-                    .map_or_else(|| "unreadable".to_string(), |now| now.state()),
                 recorded: recorded.state(),
-                more: changed.count(),
+                now: self.cache.state_now(recorded),
             }),
         }
     }
@@ -208,12 +211,12 @@ pub(crate) enum Miss {
         recorded: String,
     },
     /// The first input that holds something else now, as [`Input::subject`]
-    /// and [`Input::state`] describe it, and how many more do.
+    /// and [`Input::state`] describe it. The lookup stops there, so no miss
+    /// reads more than a hit would.
     Changed {
         subject: String,
         recorded: String,
         now: String,
-        more: usize,
     },
 }
 
@@ -231,14 +234,7 @@ impl fmt::Display for Miss {
                 subject,
                 recorded,
                 now,
-                more,
-            } => {
-                write!(f, "{subject} changed ({recorded} -> {now})")?;
-                if *more > 0 {
-                    write!(f, ", and {more} more input(s)")?;
-                }
-                Ok(())
-            }
+            } => write!(f, "{subject} changed ({recorded} -> {now})"),
         }
     }
 }

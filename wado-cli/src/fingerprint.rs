@@ -158,7 +158,8 @@ impl Input {
         }
     }
 
-    /// What the input held, for a reader.
+    /// What the input held, for a reader. A variable's value is never shown:
+    /// it may be a secret, and this reaches CI logs.
     pub(crate) fn state(&self) -> String {
         match self {
             Self::File(FileInput {
@@ -168,7 +169,10 @@ impl Input {
             Self::File(FileInput { sha256: None, .. }) => "absent".to_string(),
             Self::Env {
                 value: Some(value), ..
-            } => format!("{value:?}"),
+            } => format!(
+                "set, sha256 {}",
+                &hex32(&Sha256::digest(value.as_bytes()).into())[..12]
+            ),
             Self::Env { value: None, .. } => "unset".to_string(),
         }
     }

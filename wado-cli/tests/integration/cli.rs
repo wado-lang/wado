@@ -2796,6 +2796,59 @@ fn test_test_explains_why_a_file_was_not_cached() {
 }
 
 #[test]
+fn test_test_explains_a_file_that_failed_to_compile() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("broken_test.wado");
+    std::fs::write(&main, "test \"t\" {\n    assert undefined_name;\n}\n").unwrap();
+    wado()
+        .args(["test", "--explain-cache"])
+        .arg(&main)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains(
+            "broken_test.wado: not stored: it failed to compile",
+        ));
+}
+
+/// A variable a compile read may hold a secret, and the explanation lands in
+/// CI logs.
+#[test]
+fn test_test_explains_a_changed_variable_without_its_value() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("param_test.wado");
+    std::fs::write(
+        &main,
+        "#[param(from_env = \"EXPLAIN_TEST_TOKEN\")]\nglobal TOKEN: String = \"\";\n\ntest \"t\" {\n    assert TOKEN.len() >= 0;\n}\n",
+    )
+    .unwrap();
+    let run = |value: &str| {
+        wado()
+            .args(["test", "--explain-cache"])
+            .arg(&main)
+            .env("EXPLAIN_TEST_TOKEN", value)
+            .assert()
+            .success()
+    };
+    run("first-secret");
+    run("second-secret")
+        .stderr(predicate::str::contains("$EXPLAIN_TEST_TOKEN changed"))
+        .stderr(predicate::str::contains("secret").not());
+}
+
+#[test]
+fn test_test_refuses_to_explain_a_cache_the_run_does_not_use() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = tmp.path().join("main_test.wado");
+    std::fs::write(&main, "test \"t\" {\n    assert true;\n}\n").unwrap();
+    wado()
+        .args(["test", "--explain-cache", "--no-run"])
+        .arg(&main)
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("--explain-cache"));
+}
+
+#[test]
 fn test_test_unexpectedly_passed_todo_says_what_the_mark_meant() {
     wado_test()
         .args(["wado-cli/tests/fixtures/test_todo_unexpected_pass.wado"])

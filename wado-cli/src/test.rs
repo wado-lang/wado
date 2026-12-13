@@ -164,6 +164,16 @@ impl TestFormat {
 pub(crate) const TEST_WORLD: &str = "test";
 
 impl TestOptions {
+    /// A cached file reports its tally and nothing else, so a run measuring the
+    /// tests (a profile, coverage, pgo, fuel) runs them all, and `--no-run` has
+    /// no pass to record.
+    fn caches_results(&self) -> bool {
+        !self.no_run
+            && self.measurement.is_none()
+            && matches!(self.profile, ProfileMode::None)
+            && !self.runtime.report_fuel
+    }
+
     // Pin `target_world` to `test` so test functions become exports and
     // DCE prunes everything else.
     fn compile_flags(&self) -> CompileFlags {
@@ -661,7 +671,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         None => pgo_profiles.map(|profiles| Measurement::Pgo { profiles }),
     };
 
-    Ok(TestOptions {
+    let opts = TestOptions {
         package_runs,
         jobs,
         knobs,
@@ -678,7 +688,13 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         profile,
         measurement,
         explain_cache,
-    })
+    };
+    if opts.explain_cache && !opts.caches_results() {
+        return Err(CliExit::error(
+            "--explain-cache has no cache to explain: this run neither reads nor records results",
+        ));
+    }
+    Ok(opts)
 }
 
 /// The profiles `--pgo` records `runs` into, one for each package they reach
@@ -2495,6 +2511,15 @@ async fn run_one_package(
 
     if let Some(cache) = test_cache {
         store_passes(cache, load.cache_reads, &test_results);
+        for failure in &compile_failures {
+            cache.store(&failure.path, Err(Uncached::CompileFailed));
+        }
+        for failure in &load_failures {
+            cache.store(&failure.path, Err(Uncached::LoadFailed));
+        }
+        for todo in &todo_compile_errors {
+            cache.store(&todo.path, Err(Uncached::TodoModule));
+        }
     }
 
     // Compile_ok is additive in both modes: every file that produced a
@@ -2665,6 +2690,9 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let multi_pkg = opts.package_runs.len() > 1;
     let format = opts.format;
     let flags = Arc::new(opts.compile_flags());
+    let test_cache = opts
+        .caches_results()
+        .then(|| TestCache::new(&flags, opts.runtime.clone(), opts.explain_cache));
     let jobs = opts.jobs;
     let no_run = opts.no_run;
     let profile = opts.profile;
@@ -2699,14 +2727,6 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
         execute_jobs,
     ));
 
-    // A cached file reports its tally and nothing else, so a run measuring the
-    // tests (a profile, coverage, fuel) runs them all, and `--no-run` has no
-    // pass to record.
-    let measures = coverage_run.is_some()
-        || !matches!(profile, ProfileMode::None)
-        || runtime_knobs.report_fuel;
-    let test_cache = (!no_run && !measures)
-        .then(|| TestCache::new(&flags, runtime_knobs.clone(), opts.explain_cache));
     // Settled before anything is sized by the work, which the hits are not.
     let cached: Vec<Vec<(String, Tally)>> = package_runs
         .iter_mut()

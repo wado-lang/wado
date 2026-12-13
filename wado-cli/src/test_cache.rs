@@ -52,6 +52,10 @@ pub(crate) enum Uncached {
     Imports(String),
     /// A test failed, or a `#[TODO]` one passed.
     Failed,
+    CompileFailed,
+    LoadFailed,
+    /// A `#![TODO]` module whose expected compile error fired.
+    TodoModule,
 }
 
 impl fmt::Display for Uncached {
@@ -60,6 +64,9 @@ impl fmt::Display for Uncached {
             Self::Untracked => write!(f, "its compile read something no input records"),
             Self::Imports(name) => write!(f, "imports {name}"),
             Self::Failed => write!(f, "not every test passed"),
+            Self::CompileFailed => write!(f, "it failed to compile"),
+            Self::LoadFailed => write!(f, "it failed to load"),
+            Self::TodoModule => write!(f, "a `#![TODO]` module's compile error is never cached"),
         }
     }
 }
