@@ -121,11 +121,17 @@ test "int32 indices gather rows, and an int32 the run computes adds one the buil
             data: [3, 0, -1],
             extents: [3],
         },
+        &Tensor::<f32, [indexed32::X0, indexed32::S, indexed32::X2]> {
+            data: [0.0, 0.0, 0.0, 0.0],
+            extents: [2, 2, 1],
+        },
         &mut model,
     );
     assert o.T.data == [3.0, 3.5, 0.0, 0.5, 3.0, 3.5];
     assert o.K.data == [1.0, 1.5];
-    assert o.S.data == [4, 1, 0];
+    assert o.P.data == [4, 1, 0];
+    // The length of X's axis S, cast to int32, indexes the row it counts to.
+    assert o.L.data == [2.0, 2.5];
 }
 
 // An int64 tensor through the layout kernels, and the Cast that makes it a

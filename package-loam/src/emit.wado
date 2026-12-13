@@ -3329,9 +3329,13 @@ fn literal_tensor(checked: &Checked, tensor: &String, symbols: &mut Symbols) -> 
                     `assembled::<${BACKEND_PARAM}, ${typed}>(backend, [${values.join(", ")}], ${extents})`,
                 );
             }
+            // A symbol is an `i64`, which an int32 tensor narrows; stage 0
+            // wrapped the value already.
+            let narrowed = checked.elements[*tensor] == ElementKind::I32;
             let mut spelled: List<String> = [];
             for let p of v {
-                spelled.push(symbols.spell(&p)?);
+                let value = symbols.spell(&p)?;
+                spelled.push(if narrowed { `(${value}) as i32` } else { value });
             }
             `[${spelled.join(", ")}]`;
         },
