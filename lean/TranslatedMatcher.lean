@@ -123,6 +123,9 @@ theorem digits_xor (c : Nat → Nat) (hc : ∀ i, c i < 2) :
       Nat.div_eq_of_lt (by omega : 65535 < 2 ^ k)]
     simp
 
+theorem toNat_ofNat (k : Nat) (hk : k < 2 ^ 32) : (Int32.ofNat k).toBitVec.toNat = k := by
+  rw [show (Int32.ofNat k).toBitVec.toNat = k % 2 ^ 32 from rfl, Nat.mod_eq_of_lt hk]
+
 /-- `i32_ctz` of a 16-bit pattern is its lowest set bit. -/
 theorem ctz_digits (c : Nat → Nat) (hc : ∀ i, c i < 2) (o : Nat) (ho : o < 16) (h1 : c o = 1)
     (h0 : ∀ i, i < o → c i = 0) : Builtin.i32_ctz (Int32.ofNat (digits 1 c 16)) = pure (Int32.ofNat o) := by
@@ -130,10 +133,7 @@ theorem ctz_digits (c : Nat → Nat) (hc : ∀ i, c i < 2) (o : Nat) (ho : o < 1
   have hl := digits_one_lt c hc 16
   have hb : ∀ k, k < 16 → digits 1 c 16 / 2 ^ k % 2 = c k := fun k hk => by
     simpa using digits_get 1 c h1' 16 k hk
-  have hn : (Int32.ofNat (digits 1 c 16)).toBitVec.toNat = digits 1 c 16 := by
-    show (BitVec.ofNat 32 _).toNat = _
-    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
-  simp only [Builtin.i32_ctz, hn]
+  simp only [Builtin.i32_ctz, toNat_ofNat _ (by omega : digits 1 c 16 < 2 ^ 32)]
   congr 2
   rw [Option.getD_eq_iff.mpr (Or.inl (List.find?_range_eq_some.mpr ⟨?_, ?_, ?_⟩))]
   · simp [hb o ho, h1]
@@ -170,9 +170,6 @@ theorem exists_first (p : Nat → Prop) [DecidablePred p] (n : Nat) (h : ∃ i, 
 /-! ## `match_len` -/
 
 abbrev Matcher := «core:zlib/Matcher»
-
-theorem toNat_ofNat (k : Nat) (hk : k < 2 ^ 32) : (Int32.ofNat k).toBitVec.toNat = k := by
-  rw [show (Int32.ofNat k).toBitVec.toNat = k % 2 ^ 32 from rfl, Nat.mod_eq_of_lt hk]
 
 /-- `r` is the length of the common run of the bytes at `a` and at `b`,
 capped at `len`. -/
