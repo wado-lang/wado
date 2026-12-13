@@ -1161,13 +1161,18 @@ Finishing it: the "Checks that match a sugar node" row reads 0.
 
 ### Reify erases reference layers
 
-Reify erases layers in four places, against "TIR keeps every reference layer":
+Reify erases layers in two places, against "TIR keeps every reference layer":
 
-- `deref_to_layers` folds a receiver's `*&e` to `e`.
 - The `&*r` reborrow is folded to `r` where the two have the same type.
-- A field read through a reference has no `Deref` node of its own.
 - A `&` or `&mut` reify leaves out survives only as the `via_reference` mark,
   which does not say which kind of borrow it was.
+
+A receiver's `*&e` and a field read through a reference keep their `Deref`.
+Lowering folds a field's `Deref` into the handle it reads through, and keeps
+`*&e`: a write through `*&mut x` reaches the box of a boxed `x`, where `x = v`
+would not. Keeping `&*r` waits on the evaluating walks below: a walk that
+matches the shapes itself misreads it, as a refusal of a reborrowed element
+and as a write through a default's reborrow that misses its element.
 
 Each question about a place walks the node shapes itself, reify's own included.
 A layer added to the tree changes what each walk answers, one walk at a time.
