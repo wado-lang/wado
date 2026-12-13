@@ -15,6 +15,10 @@ namespace TranslatedInflateZlib
 abbrev Bytes := «core:prelude/list.wado/List<u8>»
 abbrev Lin := «core:linear/LinearArray<u8>»
 
+/-- The linear array of `n` bytes at `p`. -/
+abbrev linAt (p n : Nat) : Lin :=
+  { block := { ptr := Int32.ofNat p, bytes := Int32.ofNat n }, len := Int32.ofNat n }
+
 /-- `init` reads every global and writes nothing. -/
 theorem init_yields (F : Nat) (hF : 256 < F) : Yields F init () := by
   simp only [init, «core:zlib/ENOUGH», «core:zlib/$init$ENOUGH», «core:zlib/ENOUGH_LENS», «core:zlib/ENOUGH_DISTS»,
@@ -88,8 +92,7 @@ theorem of_bytes_ok (input : Bytes) (data : ByteArray) (hu : input.used = Int32.
     (hF : data.size < F) :
     ∃ mem2, «core:linear/core:linear/LinearArray<u8>::of_bytes<core:prelude/bytes.wado/ByteSlice>» (sliceOf input)
         (Int32.ofNat 0) (Int32.ofNat data.size) (Int32.ofNat 0) mem F =
-        .ok (({ block := { ptr := Int32.ofNat p, bytes := Int32.ofNat data.size }, len := Int32.ofNat data.size } : Lin),
-          mem2) ∧ Copied p data data.size data.size mem1 mem2 := by
+        .ok (linAt p data.size, mem2) ∧ Copied p data data.size data.size mem1 mem2 := by
   obtain ⟨mem2, h2, hc⟩ := to_memory_runs input.repr data 0 p F mem1 (by simpa using hd) (by omega) (by omega) hp hF
     mem1 ⟨⟨by omega, by omega, fun k _ hk => absurd hk (Nat.not_lt_zero _)⟩, ⟨rfl, rfl, rfl, rfl, rfl, fun _ _ => ⟨rfl, rfl⟩⟩,
       hb, hw⟩
@@ -632,10 +635,6 @@ abbrev DRes :=
 
 /-- The header `decode_at` returns: a gzip member's, or none. -/
 abbrev HdrOpt := «core:prelude/option.wado/Option<core:zlib/GzipHeader>»
-
-/-- The linear copy `decompress` makes of an input of `n` bytes at `p`. -/
-abbrev linAt (p n : Nat) : Lin :=
-  { block := { ptr := Int32.ofNat p, bytes := Int32.ofNat n }, len := Int32.ofNat n }
 
 abbrev LoopSt := Lin × Output × Int32 × ListRes
 

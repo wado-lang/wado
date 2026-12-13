@@ -166,6 +166,8 @@ the RFCs are the standard instead:
 - `TranslatedTokens.lean` runs the four strategies' token loops,
   `literal_tokens`, `rle_tokens`, `fast_tokens` and `lazy_tokens`, and
   `Matcher`'s `insert` and `insert_run`.
+- `TranslatedLz77.lean` runs `Matcher::of` and `lz77_tokens`, which picks the
+  strategy's token loop for `deflate_lowered`.
 
 ### Running
 
@@ -591,11 +593,20 @@ to build if the translation stops matching them.
   32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was. `fast_tokens_ok` and
   `lazy_tokens_ok`: over a matcher whose bytes are the input and 16 more, and
   whose hash tables lie apart from them and from each other (`Apart`) and hold
-  a word, any word, in every slot (`MT`), each returns such tokens and the
-  matcher as it was, with memory again as `MT` says. They need the input under
-  `2^28 - 16` bytes, `max_chain` and `nice_length` under `2^31`, and fuel past
-  the input's length, `max_chain` and 258. The proofs use only Lean's
-  standard axioms.
+  a word, any word, in every slot, all three in blocks the heap has handed out
+  (`MT`, `InHeap`), each returns such tokens and the matcher as it was, with
+  memory again as `MT` says. They need the input under `2^28 - 16` bytes,
+  `max_chain` and `nice_length` under `2^31`, and fuel past the input's length,
+  `max_chain` and 258. The proofs use only Lean's standard axioms.
+- `TranslatedLz77.of_ok`: `Matcher::of`, over a heap holding the input in a
+  block it handed out, builds a matcher whose two tables lie apart from every
+  block handed out before and from each other (`Apart`), every slot holding -1
+  (`Words`), as `MT` takes them. It needs room for both tables under 4 GiB and
+  fuel past `2^27 + 33`. `lz77_tokens_ok`: `lz77_tokens`, given such a heap
+  holding the input and 16 more bytes in the array it takes, returns tokens
+  that explain the input (`Explained`) whatever the strategy, and leaves a
+  heap (`Heap`). It needs what `of_ok` and `lazy_tokens_ok` need. The proofs
+  use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -710,7 +721,7 @@ input with nothing after it, and for gzip the header `compress` was given.
     `gzipAt`
 - [ ] The translated encoder runs the spec's
   - [x] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
-  - [ ] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
+  - [x] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
     genuine back-references
     - [x] `match_len` returns the common run, and `longest_match` the length
       it was given or a genuine longer back-reference, whatever the hash
@@ -718,8 +729,11 @@ input with nothing after it, and for gzip the header `compress` was given.
     - [x] The lazy, fast, RLE and literal-only token loops emit tokens that
       explain the input (`Lz77.Explains`), `insert` and `insert_run` keeping
       the matcher's bytes
-    - [ ] `Matcher::of` builds a matcher whose tables lie apart from its bytes
-      (`Apart`), and `deflate_lowered` runs the token loops on it
+    - [x] `Matcher::of` builds a matcher whose tables lie apart from its bytes
+      (`Apart`), and `lz77_tokens`, which `deflate_lowered` calls, runs the
+      token loops on it
+  - [ ] `lower_padded` hands out a block holding the input and 16 more bytes,
+    as `lz77_tokens_ok` takes it
   - [ ] `build_huffman_tree` gives every symbol of nonzero frequency a length
     of at most `max_bits`, and lengths `Huffman.check` accepts
   - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
