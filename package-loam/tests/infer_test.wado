@@ -3,6 +3,7 @@
 use { ElementKind } from "../src/runtime/tensor.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
+use { OnnxOp } from "../src/onnx_op.wado";
 use {
     AttributeConflict,
     Checked,
@@ -699,7 +700,7 @@ test "Softmax before opset 13 normalizing past one axis keeps its operand's shap
 
 test "Softmax before opset 13 normalizes from its axis on, and along the last axis is the one-axis Softmax" {
     let softmax = |axis: Option<String>| Node {
-        op: "Softmax",
+        op: _::Softmax,
         outputs: ["Y"],
         inputs: ["X"],
         attrs: match axis {
@@ -792,7 +793,7 @@ test "a function is checked as its body, which stage 0 writes in place of the no
     let mut graph = read(&`agraph (float[2, 3] X) => (float[2, 3] Y) { Y = LeakyRelu(X) }`).unwrap();
     assert graph.nodes.len() == 1;
     infer(&mut graph).unwrap();
-    assert graph.nodes.into_iter().all(|n| n.op != "LeakyRelu");
+    assert graph.nodes.into_iter().all(|n| n.op != OnnxOp::LeakyRelu);
     assert graph.nodes[graph.nodes.len() - 1].outputs == ["Y"];
 }
 
@@ -808,7 +809,7 @@ fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
     // `TensorProto.DataType`'s number for int64.
     let to_int64 = |n: &Node| n.attr("to").unwrap().values == ["7"];
     return checked.elements["Y"] == checked.elements["X"]
-        && graph.nodes.into_iter().all(|n| n.op != "Cast" || !n.inputs.contains_str("X") || to_int64(&n));
+        && graph.nodes.into_iter().all(|n| n.op != OnnxOp::Cast || !n.inputs.contains_str("X") || to_int64(&n));
 }
 
 test "an integer body meets a folded int32 operand, which is held in i64" {

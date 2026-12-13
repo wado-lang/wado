@@ -4,6 +4,7 @@
 use { HashMap } from "core:collections";
 use { Extent } from "./extent.wado";
 use { AttrError, Elements, Known, Node, Stored, data_type, trailing_axes } from "./graph.wado";
+use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, owe } from "./poly.wado";
 use {
     broadcast_extents,
@@ -50,10 +51,10 @@ fn evaluated(
     shapes: &HashMap<String, Shape>,
 ) -> Result<Option<Known>, String> {
     let op = node.op;
-    if op == "Constant" {
+    if op == OnnxOp::Constant {
         return constant(node).map(|k| Option::Some(k));
     }
-    if op == "Shape" {
+    if op == OnnxOp::Shape {
         return shape_of(node, known, shapes).map(|k| Option::Some(k));
     }
     let mut operands: List<Known> = [];
@@ -71,28 +72,28 @@ fn evaluated(
     }
     let x = &operands[0];
     let folded = match op {
-        "Identity" => *x,
-        "Gather" => {
+        _::Identity => *x,
+        _::Gather => {
             return gather(x, &operands[1], int_attr(node, "axis")?);
         },
-        "Reshape" | "Unsqueeze" | "Squeeze" => {
+        _::Reshape | _::Unsqueeze | _::Squeeze => {
             return regrouped(node, known, x);
         },
-        "Concat" => concat(&operands, int_attr(node, "axis")?)?,
-        "ConstantOfShape" => {
+        _::Concat => concat(&operands, int_attr(node, "axis")?)?,
+        _::ConstantOfShape => {
             return constant_of_shape(node, x);
         },
-        "Add" | "Sub" | "Mul" | "Div" | "Pow" => arithmetic(node, x, &operands[1])?,
-        "Expand" => {
+        _::Add | _::Sub | _::Mul | _::Div | _::Pow => arithmetic(node, x, &operands[1])?,
+        _::Expand => {
             return expand(x, &operands[1]);
         },
-        "Slice" => {
+        _::Slice => {
             return slice(x, node, known);
         },
-        "Cast" => {
+        _::Cast => {
             return cast(x, int_attr(node, "to")?);
         },
-        "Range" => {
+        _::Range => {
             // A half range steps in f32 below, as stash_type 1 asks.
             let stash = int_attr(node, "stash_type")?;
             if stash != 1 && x.stored matches { _::Float16 | _::BFloat16 } {
@@ -134,14 +135,14 @@ pub fn regrouped_extents(
     owed: &mut List<Condition>,
 ) -> Result<List<Extent>, String> {
     return match node.op {
-        "Reshape" => reshape_extents(
+        _::Reshape => reshape_extents(
             &polys_at(node, known, 1, "shape")?.ok_or("the target shape is absent")?,
             input,
             int_attr(node, "allowzero")? != 0,
             owed,
             &node.site(),
         ),
-        "Unsqueeze" | "Squeeze" => {
+        _::Unsqueeze | _::Squeeze => {
             let carried = carried_axes(node, known, input)?;
             Result::Ok(carried.into_iter().map(|c| if let Some(i) = c {
                 input[i];
@@ -360,8 +361,8 @@ pub fn carried_axes(
     input: &List<Extent>,
 ) -> Result<List<Option<i32>>, String> {
     return match node.op {
-        "Unsqueeze" => unsqueezed(input.len(), &axes_of(node, known, 1, "axes")?.ok_or("axes is absent")?),
-        "Squeeze" => squeezed(input, axes_of(node, known, 1, "axes")?),
+        _::Unsqueeze => unsqueezed(input.len(), &axes_of(node, known, 1, "axes")?.ok_or("axes is absent")?),
+        _::Squeeze => squeezed(input, axes_of(node, known, 1, "axes")?),
         _ => unreachable(),
     };
 }
@@ -718,7 +719,7 @@ pub fn fill_of(node: &Node) -> Result<Known, AttrError> {
 }
 
 fn arithmetic(node: &Node, a: &Known, b: &Known) -> Result<Known, String> {
-    let op = &node.op;
+    let op = node.op;
     let b_extents = aligned_extents(node, &a.extents, &b.extents)?;
     let Some(extents) = broadcast_extents(&a.extents, &b_extents) else {
         return Result::Err(`operands of extents ${a.extents:?} and ${b.extents:?} do not broadcast`);
@@ -784,14 +785,14 @@ fn aligned_extents(node: &Node, a: &List<i32>, b: &List<i32>) -> Result<List<i32
 /// `site` names computes it. ONNX's quotient truncates toward zero, which a
 /// symbolic one takes as rounding down: a dividend not negative for any input,
 /// over a positive number, since a symbol may be 0.
-fn poly_op(op: &String, l: &Poly, r: &Poly, site: &String) -> Result<Poly, String> {
-    let overflow = `${*l} ${*op} ${*r} leaves i64`;
+fn poly_op(op: OnnxOp, l: &Poly, r: &Poly, site: &String) -> Result<Poly, String> {
+    let overflow = `${*l} ${op} ${*r} leaves i64`;
     return match op {
-        "Add" => in_int64(l.try_add(r), overflow),
-        "Sub" => in_int64(l.try_sub(r), overflow),
-        "Mul" => in_int64(l.try_mul(r), overflow),
-        "Div" => quotient(l, r, site, overflow),
-        _ => Result::Err(`${*op} of integers is not evaluated`),
+        _::Add => in_int64(l.try_add(r), overflow),
+        _::Sub => in_int64(l.try_sub(r), overflow),
+        _::Mul => in_int64(l.try_mul(r), overflow),
+        _::Div => quotient(l, r, site, overflow),
+        _ => Result::Err(`${op} of integers is not evaluated`),
     };
 }
 
@@ -834,13 +835,14 @@ fn integer_polys(elements: &Elements) -> Option<List<Poly>> {
     };
 }
 
-fn float_op(op: &String, l: f32, r: f32) -> f32 {
+fn float_op(op: OnnxOp, l: f32, r: f32) -> f32 {
     return match op {
-        "Add" => l + r,
-        "Sub" => l - r,
-        "Mul" => l * r,
-        "Div" => l / r,
-        _ => f32::pow(l, r),
+        _::Add => l + r,
+        _::Sub => l - r,
+        _::Mul => l * r,
+        _::Div => l / r,
+        _::Pow => f32::pow(l, r),
+        _ => unreachable(),
     };
 }
 

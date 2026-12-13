@@ -29,6 +29,7 @@ use {
     is_float_word,
     parameters,
     push_element,
+    read_op,
     static_extents,
     upgraded,
 } from "./graph.wado";
@@ -421,7 +422,7 @@ fn read_node(s: &onnx::CstStore, toks: &onnx::TokenStream, node: i32) -> Result<
             attrs = read_attrs(s, toks, c)?;
         }
     }
-    return Result::Ok(Node { op, outputs, inputs, attrs });
+    return Result::Ok(Node { op: read_op(&op, &outputs)?, outputs, inputs, attrs });
 }
 
 fn read_names(s: &onnx::CstStore, toks: &onnx::TokenStream, list: i32) -> List<String> {

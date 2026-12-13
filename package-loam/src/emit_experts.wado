@@ -3,7 +3,8 @@
 //! alike. A budget at load sets the slots, and which layers share a pool.
 
 use { HashMap, HashSet } from "core:collections";
-use { Graph, Node, QMOE } from "./graph.wado";
+use { Graph, Node } from "./graph.wado";
+use { OnnxOp } from "./onnx_op.wado";
 use {
     Checked,
     QMOE_DOWN,
@@ -76,7 +77,7 @@ impl ExpertPlan {
         };
         let mut layouts: List<String> = [];
         for let node of &graph.nodes {
-            if node.op != QMOE {
+            if node.op != OnnxOp::ComMicrosoftQMoE {
                 continue;
             }
             let weights: List<String> = EXPERT_OPERANDS

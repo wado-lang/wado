@@ -13,6 +13,7 @@ use {
     ReadError,
     Stored,
 } from "../src/graph.wado";
+use { OnnxOp } from "../src/onnx_op.wado";
 use { read } from "../src/onnx_text.wado";
 
 fn is_error<E: Error>() {
@@ -119,10 +120,10 @@ test "initializers are read in order, separately from the inputs" {
 test "a node carries its operator and both name lists" {
     let g = mlp();
     assert g.nodes.len() == 5;
-    assert g.nodes[0].op == "MatMul";
+    assert g.nodes[0].op == OnnxOp::MatMul;
     assert g.nodes[0].outputs == ["H"];
     assert g.nodes[0].inputs == ["X", "W1"];
-    assert g.nodes[2].op == "Relu";
+    assert g.nodes[2].op == OnnxOp::Relu;
     assert g.nodes[2].inputs == ["HB"];
 }
 
@@ -171,13 +172,22 @@ test "an operator keeps its domain" {
             Y = com.microsoft.Gelu(X)
         }`,
     ).unwrap();
-    assert g.nodes[0].op == "com.microsoft.Gelu";
+    assert g.nodes[0].op == OnnxOp::ComMicrosoftGelu;
+}
+
+test "an operator no specification defines stops the read" {
+    let e = read(
+        `agraph (float[2] X) => (float[2] Y) {
+            Y = custom.Gelu(X)
+        }`,
+    ).unwrap_err().reason;
+    assert e == "Y = custom.Gelu: no specification defines the operator";
 }
 
 test "an attribute is read as the text the operator's schema types" {
     let g = read(
         `agraph (float[1, 3, 8, 8] X, float[4, 3, 3, 3] W) => (float[1, 4, 8, 8] Y) {
-            Y = custom.Conv <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X, W)
+            Y = com.microsoft.FusedConv <kernel_shape = [3, 3], alpha: float = 1.5, name = "c"> (X, W)
         }`,
     ).unwrap();
     let a = &g.nodes[0].attrs;
@@ -252,7 +262,7 @@ test "a tensor attribute of an element type not read carries no value" {
 test "a list of tensor attributes is refused as one" {
     let e = read(
         `agraph (float[2] X) => (float[2] Y) {
-            Y = Foo <values = [float {1}, float {2}]> (X)
+            Y = com.microsoft.SampleOp <values = [float {1}, float {2}]> (X)
         }`,
     ).unwrap_err().reason;
     assert e.ends_with("values: a list of tensors is not read");
@@ -344,7 +354,7 @@ test "an initializer without inline values carries no data" {
 
 test "a decomposition that leaves an attribute of its node unread is refused" {
     let node = Node {
-        op: "Gelu",
+        op: _::Gelu,
         outputs: ["Y"],
         inputs: ["X"],
         attrs: [
@@ -431,7 +441,7 @@ test "a node given fewer operands than its form takes stops the read" {
 
 test "an operator Loam does not lower is read with whatever attributes it carries" {
     let g = read(`agraph (float[2] X) => (float[2] Y) { Y = ThresholdedRelu <alpha = 0.1, gamma = 3> (X) }`).unwrap();
-    assert g.nodes[0].op == "ThresholdedRelu";
+    assert g.nodes[0].op == OnnxOp::ThresholdedRelu;
 }
 
 test "a negative dimension names the tensor, as the protobuf reader does" {
@@ -564,7 +574,7 @@ test "a subgraph attribute is read as the graph it spells" {
 test "a list of subgraphs is refused as one" {
     let e = read(
         `agraph (bool C, float[2] X) => (float[2] Y) {
-            Y = Foo <bodies = [t () => (float[2] A) { A = Relu(X) }]> (C)
+            Y = com.microsoft.SampleOp <bodies = [t () => (float[2] A) { A = Relu(X) }]> (C)
         }`,
     ).unwrap_err().reason;
     assert e == "bodies: a list of subgraphs is not read";
@@ -573,7 +583,7 @@ test "a list of subgraphs is refused as one" {
 test "an attribute holding a graph is refused where a value is read" {
     let g = read(
         `agraph (bool C, float[2] X) => (float[2] Y) {
-            Y = Foo <n = t () => (float[2] A) { A = Relu(X) }> (C)
+            Y = com.microsoft.SampleOp <n = t () => (float[2] A) { A = Relu(X) }> (C)
         }`,
     ).unwrap();
     assert `${g.nodes[0].int_attr("n").unwrap_err()}` == "attribute n holds a graph, and the operator reads numbers";

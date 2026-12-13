@@ -5,6 +5,7 @@ use onnx from "../src/onnx.proto"
     };
 use { HashMap } from "core:collections";
 use { Elements, Graph, Known, ReadError, WeightRange } from "../src/graph.wado";
+use { OnnxOp } from "../src/onnx_op.wado";
 use {
     external_locations,
     externalize,
@@ -45,7 +46,7 @@ test "a model exported by a real tool reads" {
     assert g.outputs.len() == 1;
     assert g.outputs[0].rank matches { Dims(d) && d[0] matches { Static(2) } && d[1] matches { Static(4) } };
     assert g.nodes.len() == 2;
-    assert g.nodes[0].op == "Gemm";
+    assert g.nodes[0].op == OnnxOp::Gemm;
     assert g.nodes[0].inputs.len() == 3;
     assert g.nodes[1].outputs[0] == "4";
     assert g.nodes[1].attrs[0].name == "alpha";
@@ -61,7 +62,7 @@ test "a whole convolutional graph reads" {
     assert g.initializers.is_empty();
     assert g.constants.len() == 17;
     assert g.outputs.len() == 1;
-    assert g.nodes[g.nodes.len() - 1].op == "Softmax";
+    assert g.nodes[g.nodes.len() - 1].op == OnnxOp::Softmax;
     assert g.inputs[0].name == "data_0";
     assert g.inputs[0].rank matches { Dims(d) && d.len() == 4 };
 }
@@ -87,7 +88,7 @@ test "an int64 initializer is an integer the build reads, not a weight" {
 test "a tensor attribute travels whole rather than as text" {
     let g = graph_of(#include_bytes("./onnx/light/light_bvlc_alexnet.onnx"));
 
-    assert g.nodes[0].op == "ConstantOfShape";
+    assert g.nodes[0].op == OnnxOp::ConstantOfShape;
     assert g.nodes[0].attrs[0].name == "value";
     assert g.nodes[0].attrs[0].values.is_empty();
     assert g.nodes[0].attrs[0].tensor matches { Some(_) };
@@ -163,7 +164,7 @@ test "a model round-trips through the declarations" {
     assert g.initializers[0].name == "W";
     assert g.initializers[0].rank matches { Dims(d) && d[0] matches { Static(4) } && d[1] matches { Static(2) } };
     assert g.initializers[0].data matches { Some(d) && List::<f32>::from_le_bytes(d) == weight.float_data };
-    assert g.nodes[0].op == "MatMul";
+    assert g.nodes[0].op == OnnxOp::MatMul;
     assert g.nodes[0].inputs[1] == "W";
 }
 
@@ -278,27 +279,34 @@ test "a list of subgraphs is refused as one" {
     assert read(grog::encode(&model)).unwrap_err().reason == "bodies: a list of subgraphs is not read";
 }
 
-test "an operator outside the default domain is named with its domain, as the textual format writes it" {
-    let node = |domain: String| onnx::NodeProto {
-        input: ["X"],
-        output: ["Y"],
-        op_type: Option::Some("Relu"),
-        domain: Option::Some(domain),
-    };
-    let model = onnx::ModelProto {
+/// A model of one node applying `op_type` of `domain`.
+fn one_node(op_type: String, domain: String) -> onnx::ModelProto {
+    return onnx::ModelProto {
         graph: Option::Some(onnx::GraphProto {
             node: [
-                node("com.microsoft"),
-                node("ai.onnx"),
-                node(""),
+                onnx::NodeProto {
+                    input: ["X", "L", "D"],
+                    output: ["Y"],
+                    op_type: Option::Some(op_type),
+                    domain: Option::Some(domain),
+                },
             ],
         }),
     };
-    let g = read(grog::encode(&model)).unwrap();
+}
 
-    assert g.nodes[0].op == "com.microsoft.Relu";
-    assert g.nodes[1].op == "Relu";
-    assert g.nodes[2].op == "Relu";
+test "an operator outside the default domain is named with its domain, as the textual format writes it" {
+    let op = |domain: String| read(grog::encode(&one_node("Range", domain))).unwrap().nodes[0].op;
+
+    assert op("com.microsoft") == OnnxOp::ComMicrosoftRange;
+    assert op("ai.onnx") == OnnxOp::Range;
+    assert op("") == OnnxOp::Range;
+}
+
+test "an operator no specification defines stops the read" {
+    let read_error = read(grog::encode(&one_node("Relu", "com.microsoft"))).unwrap_err();
+
+    assert `${read_error}` == "Y = com.microsoft.Relu: no specification defines the operator";
 }
 
 fn dimension(value: onnx::TensorShapeProtoDimensionValue) -> onnx::TensorShapeProtoDimension {

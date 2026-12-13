@@ -44,7 +44,8 @@ use {
 use { padding } from "./pad.wado";
 use { Condition, Poly, equalities } from "./poly.wado";
 use { Axis, Shape } from "./shape.wado";
-use { Elements, GROUP_QUERY_ATTENTION, Graph, InPlace, Known, Node, ValueInfo, settled } from "./graph.wado";
+use { Elements, Graph, InPlace, Known, Node, ValueInfo, settled } from "./graph.wado";
+use { OnnxOp } from "./onnx_op.wado";
 use { kind_of_dtype } from "./element.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { IfBranch, SpelledAttention, branches, branches_of, is_alias, lowerings } from "./lowering.wado";
@@ -2743,7 +2744,7 @@ fn node_calls(
     if let Some(call) = lifted_call(node, checked, exprs, symbols, opset)? {
         return Result::Ok([bound_to(&node.outputs[0], call, names, exprs)]);
     }
-    if node.op == GROUP_QUERY_ATTENTION {
+    if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
         let mut bound: List<String> = [];
         for let output of node.outputs {
             if output == "" {
@@ -2760,7 +2761,7 @@ fn node_calls(
         }
         return Result::Ok([`let [${bound.join(", ")}] = ${attention_call(node, checked, exprs, symbols)?};`]);
     }
-    let calls = if node.op == "Split" {
+    let calls = if node.op == OnnxOp::Split {
         built_split(node, checked, exprs, symbols)?;
     } else {
         [built_call(node, checked, exprs, symbols, opset)?] as List<String>;
@@ -2790,7 +2791,7 @@ fn lifted_call(
     let shapes = &checked.shapes;
     let output = node.outputs[0];
     let out = shapes[output];
-    if node.op == "Range" {
+    if node.op == OnnxOp::Range {
         let [start, _, delta] = settled(range_bounds(node, &checked.known));
         if !symbols.reads_lengths(&start) && !symbols.reads_lengths(&delta) {
             return Result::Ok(null);

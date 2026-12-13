@@ -30,6 +30,7 @@ use {
     parameters,
     push_element,
     rank_of,
+    read_op,
     upgraded,
 } from "./graph.wado";
 
@@ -342,7 +343,7 @@ fn read_node(n: &onnx::NodeProto) -> Result<Node, String> {
     for let a of n.attribute {
         attrs.push(read_attr(&a)?);
     }
-    return Result::Ok(Node { op: qualified_op(n), outputs: n.output, inputs: n.input, attrs });
+    return Result::Ok(Node { op: read_op(&qualified_op(n), &n.output)?, outputs: n.output, inputs: n.input, attrs });
 }
 
 /// The operator's name as the textual format writes it: qualified by its

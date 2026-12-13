@@ -2,11 +2,22 @@
 
 use { HashMap } from "core:collections";
 use { LOWERED } from "../src/graph.wado";
-use { declared_attributes, operator_form } from "../src/schema.wado";
+use { OnnxOp } from "../src/onnx_op.wado";
+use { declared_attributes, onnx_op, operator_form } from "../src/schema.wado";
+
+test "every operator is the one its name reads back as" {
+    let mut i = 0;
+    while let Some(op) = ReflectEnum::<OnnxOp>::from_discriminant(i) {
+        assert onnx_op(op.name()) == Option::Some(op), op;
+        i += 1;
+    }
+    assert onnx_op("com.microsoft.QMoE") == Option::Some(OnnxOp::ComMicrosoftQMoE);
+    assert onnx_op("com.microsoft.Relu") matches { null };
+}
 
 test "every operator Loam lowers has a form at the newest opset" {
     for let op of LOWERED {
-        assert operator_form(&op, null) matches { Some(_) }, op;
+        assert operator_form(op, null) matches { Some(_) }, op;
     }
 }
 
@@ -102,21 +113,21 @@ global READ: HashMap<String, List<String>> = {
 };
 
 test "a default is the description's where the heading rounds it or gives none" {
-    let default = |op: String, opset: i64, name: String| operator_form(&op, Option::Some(opset))
+    let default = |op: OnnxOp, opset: i64, name: String| operator_form(op, Option::Some(opset))
         .unwrap()
         .attribute(&name)
         .unwrap().default.unwrap()[0];
-    assert default("Selu", 22, "alpha") == "1.67326319217681884765625";
-    assert default("Selu", 22, "gamma") == "1.05070102214813232421875";
-    assert default("Concat", 1, "axis") == "1";
-    assert default("com.microsoft.GroupQueryAttention", 1, "local_window_size") == "-1";
+    assert default(_::Selu, 22, "alpha") == "1.67326319217681884765625";
+    assert default(_::Selu, 22, "gamma") == "1.05070102214813232421875";
+    assert default(_::Concat, 1, "axis") == "1";
+    assert default(_::ComMicrosoftGroupQueryAttention, 1, "local_window_size") == "-1";
 }
 
 test "every attribute a lowered operator's forms declare is one its lowering reads" {
     assert READ.len() == LOWERED.len();
     for let op of LOWERED {
-        for let a of declared_attributes(&op) {
-            assert READ[op].contains(&a), `${op} ${a}`;
+        for let a of declared_attributes(op) {
+            assert READ[op.name()].contains(&a), `${op} ${a}`;
         }
     }
 }
