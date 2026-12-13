@@ -555,34 +555,23 @@ pub fn hold_hole(field: &mut TirStructField, hole_ty: TypeId, tt: &mut TypeTable
     taken
 }
 
-/// `expr` dereferenced until `layers` references remain over its pointee,
-/// folding `*&e` to `e`: how a receiver reaches the impl of its pointee through
-/// however many references hold it.
+/// `expr` dereferenced until `layers` references remain over its pointee: how
+/// a receiver reaches the impl of its pointee through however many references
+/// hold it.
 pub fn deref_to_layers(mut expr: TirExpr, layers: usize, type_table: &TypeTable) -> TirExpr {
     while type_table.ref_depth(expr.type_id) > layers {
         let pointee = type_table
             .ref_pointee(expr.type_id)
             .expect("a type with a reference layer points at something");
-        expr = match expr.kind {
+        let span = expr.span;
+        expr = TirExpr::new(
             TirExprKind::Unary {
-                op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                expr: taken,
-            } => {
-                taken.mark(|marks| marks.via_reference = true);
-                *taken
-            }
-            kind => {
-                let span = expr.span;
-                TirExpr::new(
-                    TirExprKind::Unary {
-                        op: TirUnaryOp::Deref,
-                        expr: Box::new(TirExpr { kind, ..expr }),
-                    },
-                    pointee,
-                    span,
-                )
-            }
-        };
+                op: TirUnaryOp::Deref,
+                expr: Box::new(expr),
+            },
+            pointee,
+            span,
+        );
     }
     expr
 }
