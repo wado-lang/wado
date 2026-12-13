@@ -12,7 +12,7 @@ use crate::kiln::inline::{
 use crate::kiln::invocation::{ClausePackage, Invocation, InvocationPath};
 use crate::loader::{refuses_generated, resolve_relative_file, wasm_asset_kind_from_attrs};
 use crate::module_path::{
-    canonicalize_entry_point, decl_file_of, resolve_import_with_entry, resolve_module_path,
+    canonicalize_entry_point, decl_file_of, resolve_import_with_invocations, resolve_module_path,
 };
 use crate::module_source::{
     ModuleSource, ModuleSourceInterner, PackageHost, PackageId, is_bundled_specifier,
@@ -352,8 +352,10 @@ where
             continue;
         }
 
+        let mut unrun_schemas = IndexSet::<InvocationPath>::default();
         for use_decl in generated_imports(&ast) {
             let Some(uri) = redirects.redirect(decl_file_of(&source), &use_decl.source) else {
+                unrun_schemas.insert(InvocationPath::normalize(&use_decl.source));
                 continue;
             };
             let child = interner.redirected(uri, &source);
@@ -391,7 +393,17 @@ where
                 });
             }
             let import = use_decl.source.as_str();
-            let child = resolve_import_with_entry(&mut interner, &source, import, Some(&entry));
+            // The output of a clause that has yet to run, which no walk reads.
+            if unrun_schemas.contains(&InvocationPath::normalize(import)) {
+                continue;
+            }
+            let child = resolve_import_with_invocations(
+                &mut interner,
+                &source,
+                import,
+                Some(&entry),
+                redirects,
+            );
             let (child, child_key) = match child {
                 // A remote module is keyed by its URL, which is also how a
                 // clause path relative to it is spelled.
@@ -754,6 +766,45 @@ mod tests {
         assert_eq!(
             harvest.modules.keys().collect::<Vec<_>>(),
             ["src/main.wado", "src/helpers.g4"],
+        );
+    }
+
+    /// A plain `use` of the file a clause beside it generates from names that
+    /// clause's output, as the loader resolves it, never the schema as source.
+    #[test]
+    fn a_plain_use_of_a_clause_schema_reads_the_clause_output() {
+        const MAIN: &str = "use calc from \"./Calc.g4\" with { generator: { module: \"lib:gale\" } };\n\
+                            use { Parser } from \"./Calc.g4\";\n";
+        let sources: &[(&str, &str)] = &[
+            ("./Calc.g4", "grammar Calc;\n"),
+            ("/out/calc.wado", "#![generated(by = \"lib:gale\")]\npub struct Parser {}\n"),
+        ];
+        let unrun = block_on(walk(
+            "src/main.wado",
+            "src/main.wado",
+            ast_of(MAIN),
+            &IndexSet::default(),
+            exact(sources),
+        ));
+        assert!(unrun.unread.is_empty(), "{:?}", unrun.unread);
+        assert_eq!(unrun.modules.keys().collect::<Vec<_>>(), ["src/main.wado"]);
+
+        let mut redirects = InvocationIndex::default();
+        redirects.insert("src/main.wado", "./Calc.g4", "kiln:/out/calc.wado");
+        let ran = block_on(harvest_module_graph(
+            "src/main.wado",
+            "src/main.wado",
+            ast_of(MAIN),
+            &IndexSet::default(),
+            &redirects,
+            &DependencyIndex::default(),
+            &no_packages(),
+            exact(sources),
+        ));
+        assert!(ran.unread.is_empty(), "{:?}", ran.unread);
+        assert_eq!(
+            ran.modules.keys().collect::<Vec<_>>(),
+            ["src/main.wado", "/out/calc.wado"],
         );
     }
 
