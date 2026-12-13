@@ -114,24 +114,25 @@ def Prefix (x : List UInt8) (p : Nat) (ts : List Token) : Prop :=
 
 theorem Prefix.nil (x : List UInt8) : Prefix x 0 [] := ⟨by simp, fun _ h => h⟩
 
+theorem Prefix.push {x : List UInt8} {p p' : Nat} {ts : List Token} {t : Token} (h : Prefix x p ts)
+    (ht : Zlib.BlockWrite.FixedOk 32768 t) (hr : ∀ rest, Explains x p' rest → Explains x p (t :: rest)) :
+    Prefix x p' (ts ++ [t]) :=
+  ⟨fun t' h' => by
+    rcases List.mem_append.mp h' with h' | h'
+    · exact h.1 t' h'
+    · rw [List.mem_singleton.mp h']; exact ht,
+   fun rest hrest => by simpa using h.2 _ (hr rest hrest)⟩
+
 theorem Prefix.lit {x : List UInt8} {p : Nat} {ts : List Token} (h : Prefix x p ts) (hp : p < x.length) :
     Prefix x (p + 1) (ts ++ [.lit x[p]]) :=
-  ⟨fun t ht => by
-    rcases List.mem_append.mp ht with ht | ht
-    · exact h.1 t ht
-    · simp only [List.mem_singleton] at ht; subst ht; trivial,
-   fun rest hr => by simpa using h.2 _ (.lit hp hr)⟩
+  h.push trivial fun _ hr => .lit hp hr
 
 theorem Prefix.copy {x : List UInt8} {p len dist : Nat} {ts : List Token} (h : Prefix x p ts)
     (h3 : 3 ≤ len) (h258 : len ≤ 258) (hdist : 0 < dist) (hwin : dist ≤ 32768) (hreach : dist ≤ p)
     (hlen : p + len ≤ x.length)
     (hmatch : ∀ i (hi : i < len), x[p + i]'(by omega) = x[p + i - dist]'(by omega)) :
     Prefix x (p + len) (ts ++ [.copy len dist]) :=
-  ⟨fun t ht => by
-    rcases List.mem_append.mp ht with ht | ht
-    · exact h.1 t ht
-    · simp only [List.mem_singleton] at ht; subst ht; exact ⟨h3, h258, hdist, hwin, hwin⟩,
-   fun rest hr => by simpa using h.2 _ (.copy hdist hreach hlen hmatch hr)⟩
+  h.push ⟨h3, h258, hdist, hwin, hwin⟩ fun _ hr => .copy hdist hreach hlen hmatch hr
 
 theorem Prefix.done {x : List UInt8} {ts : List Token} (h : Prefix x x.length ts) : Explained x ts :=
   ⟨by simpa using h.2 [] .done, h.1⟩
