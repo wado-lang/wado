@@ -497,10 +497,7 @@ impl Node {
     /// Whether the operator's newest form declares attribute `name`, for a
     /// reader shared by operators of which only some do.
     pub fn declares(&self, name: String) -> bool {
-        let Some(form) = operator_form(self.op, null) else {
-            return false;
-        };
-        return form.attribute(&name) matches { Some(_) };
+        return operator_form(self.op, null).unwrap().attribute(&name) matches { Some(_) };
     }
 }
 
