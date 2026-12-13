@@ -31,7 +31,7 @@ is posted.
    added. Remove every smell it added. Then weigh the whole branch the same
    way. A response that adds more smell than it removes is worse than none:
    revert it. The final report ends with this sentence, and with no other:
-   "このブランチおよびレビュー対応で増えたsmellはありません".
+   "Neither the branch nor the review response added a smell."
 
 A finding that comes back means step 2's search missed: redo it from there.
 
