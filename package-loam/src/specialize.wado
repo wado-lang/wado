@@ -333,10 +333,7 @@ fn cut_last(graph: &mut Graph<CoreNode>, checked: &Checked, output: &String, axi
             }
         }
     };
-    for let given of [&graph.inputs, &graph.initializers] {
-        let names: List<String> = given.into_iter().map(|vi| vi.name).collect();
-        slice_written(&mut nodes, &names);
-    }
+    slice_written(&mut nodes, &graph.given());
     for let [i, operation] of written.into_iter().enumerate() {
         if operation.is(_::Constant) && bounds.contains_str(&operation.results[0]) {
             continue;

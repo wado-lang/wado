@@ -649,6 +649,21 @@ impl<N> Graph<N> {
             in_place: self.in_place,
         };
     }
+
+    /// Every tensor the graph holds before its first node: its inputs,
+    /// initializers and constants.
+    pub fn given(&self) -> List<String> {
+        let mut names: List<String> = [];
+        for let declared of [&self.inputs, &self.initializers] {
+            for let vi of *declared {
+                names.push(vi.name);
+            }
+        }
+        for let [name, _] of self.constants.entries() {
+            names.push(*name);
+        }
+        return names;
+    }
 }
 
 impl<N: Applied> Graph<N> {
@@ -656,13 +671,8 @@ impl<N: Applied> Graph<N> {
     /// from the scope around it.
     pub fn outer_reads(&self) -> List<String> {
         let mut defined = HashSet::<String>::new();
-        for let declared of [&self.inputs, &self.initializers] {
-            for let vi of *declared {
-                defined.insert(vi.name);
-            }
-        }
-        for let [name, _] of self.constants.entries() {
-            defined.insert(*name);
+        for let name of self.given() {
+            defined.insert(name);
         }
         let mut read = undefined_reads(&self.nodes, &mut defined);
         for let vi of &self.outputs {

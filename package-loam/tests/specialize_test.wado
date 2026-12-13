@@ -171,12 +171,7 @@ fn cut(model: Graph<Node>, last: HashMap<String, i32>) -> Result<String, OptionC
 /// Whether each node reads only what the graph is given or an earlier node
 /// wrote.
 fn defined_before_read(graph: &Graph<CoreNode>) -> bool {
-    let mut defined: List<String> = [];
-    for let given of [&graph.inputs, &graph.initializers] {
-        for let vi of *given {
-            defined.push(vi.name);
-        }
-    }
+    let mut defined = graph.given();
     for let operation of &graph.nodes {
         if operation.operands.into_iter().any(|operand| operand != "" && !defined.contains_str(&operand)) {
             return false;
@@ -335,4 +330,14 @@ test "keeping an If's output keeps what its branches read from around them" {
     ).unwrap();
     keep_outputs(&mut graph, &["Y"]).unwrap();
     assert names_of(&graph) == "C,X A S,Y Y";
+}
+
+test "a cut slices a constant the graph holds where it reads one at the cut position" {
+    let graph = read(
+        `g (float[2] A, float[2] B) => (float[2] Y) <bool[2] C = {1, 0}, float[2] D = {1, 2}> {
+            S = Where(C, A, B)
+            Y = Add(S, D)
+        }`,
+    ).unwrap();
+    assert cut(graph, { Y: 0 }).unwrap() == "A/last-1=Slice(A,loam.last-1.starts) B/last-1=Slice(B,loam.last-1.starts) D/last-1=Slice(D,loam.last-1.starts) C/last-1=Slice(C,loam.last-1.starts) S=Where(C/last-1,A/last-1) Y=Add(S,D/last-1) | Y A0";
 }
