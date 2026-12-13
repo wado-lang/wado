@@ -289,6 +289,12 @@ theorem decompress_gzipBytes (h : GzipHeader) (hw : WellFormed h) (bs : List Blo
   rw [ByteArray.append_empty] at hg
   simp [decompress, decodeAt, hg, members_end, bind, Except.bind, pure, Except.pure]
 
+/-- info: 'Zlib.ContainerWrite.zlibAt_zlibBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms zlibAt_zlibBytes
+
+/-- info: 'Zlib.ContainerWrite.gzipAt_gzipBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms gzipAt_gzipBytes
+
 /-- info: 'Zlib.ContainerWrite.decode_zlibBytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms decode_zlibBytes
 

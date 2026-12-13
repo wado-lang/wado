@@ -231,29 +231,37 @@ to build if the translation stops matching them.
   standard axioms.
 - `BlockWrite.codes_runs`: tokens written with codes of two tables of lengths
   that ask for no more codes than there are, followed by the end-of-block code,
-  are read back by `codes`, whose output becomes what the tokens expand to
-  (`Lz77.expandFrom`). Each token needs a code for its symbols, a length from 3
-  to 258, and a distance from 1 to 32768 within the window.
-  `BlockWrite.stored_runs`: a stored block's padding, `LEN`, `NLEN` and bytes,
-  written from any bit position, are read back by `stored`, which appends the
-  bytes. `BlockWrite.dynamicTables_reads`: a dynamic block's header (`Dyn`),
-  its code lengths written with codes 0 to 18 of the code length code, is read
-  back by `dynamicTables` as the two codes it describes, when every count is
-  in its range and the codes are complete, but for a distance code of one
-  one-bit code or of none (`Dyn.Ok`).
-  `BlockWrite.inflate_stream`: stored, fixed and dynamic blocks (`stream`),
-  `BFINAL` set on the last, inflate to what their tokens expand to, a stored
+  are read back by `codes`, given more fuel than there are tokens, and its
+  output becomes what the tokens expand to (`Lz77.expandFrom`), where they
+  expand. Each token needs a code for its symbols, a length from 3 to 258, and
+  a distance from 1 to 32768 within the window. `data_runs` states it with the
+  fuel `blocks` gives `codes`.
+- `BlockWrite.stored_runs`: a stored block of fewer than 65536 bytes, its
+  padding, `LEN`, `NLEN` and bytes written from any bit position, is read back
+  by `stored`, which appends the bytes.
+- `BlockWrite.dynamicTables_reads`: a dynamic block's header (`Dyn`), its code
+  lengths written with codes 0 to 18 of the code length code, is read back by
+  `dynamicTables` as the two codes it describes. `Dyn.Ok` lists what it needs:
+  every count in its range; instructions that each have a code, fit, and write
+  exactly the lengths of both codes; a code for symbol 256; and complete codes,
+  except that the distance code may be one one-bit code or none.
+- `BlockWrite.inflate_stream`: a nonempty list of blocks (`stream`), stored,
+  fixed or dynamic, `BFINAL` set on the last, each meeting `Block.Ok` for a
+  32768-byte window, whose tokens expand, inflates to that expansion, a stored
   block's bytes counting as literals, and the stream ends where the blocks do.
   `inflate_explains` states it for tokens that explain an input
-  (`Lz77.Explains`): the stream inflates to the input. The proofs use only
-  Lean's standard axioms.
-- `ContainerWrite.decode_zlibBytes` and `decode_gzipBytes`: a zlib stream
+  (`Lz77.Explains`): the stream inflates to the input.
+- `ContainerWrite.zlibAt_zlibBytes` and `gzipAt_gzipBytes`: a zlib stream
   (`zlibBytes`: CMF and FLG that pass section 2.3's checks, blocks, ADLER32)
   and a gzip member (`gzipBytes`: a well-formed header, blocks, CRC32 and
-  ISIZE) are read back by `decode`, whatever follows them: the output is what
-  the blocks' tokens expand to, and the bytes after the stream come back.
-  `decompress_zlibBytes` and `decompress_gzipBytes` state it for a stream that
-  is the whole input. The proofs use only Lean's standard axioms.
+  ISIZE) are read back by `zlibAt` and `gzipAt`, whatever follows them. The
+  blocks are those `inflate_stream` takes, with the zlib window CINFO's rather
+  than 32768 bytes, and the trailer is computed from their expansion. The
+  output is that expansion, and the stream ends after its trailer.
+  `decode_zlibBytes` and `decode_gzipBytes` state it for `decode`, which also
+  hands back the bytes after the stream, and `decompress_zlibBytes` and
+  `decompress_gzipBytes` for a stream that is the whole input. The proofs of
+  these and of the `BlockWrite` entries use only Lean's standard axioms.
 - `Fuel.decode_nofuel` and `Fuel.decompress_nofuel`: no input makes `decode` or
   `decompress` fail with `outOfFuel`, in any format. `codes`, `readLengths` and
   `blocks` each get at least one more unit of fuel than there are bits left,
@@ -641,9 +649,9 @@ input with nothing after it, and for gzip the header `compress` was given.
   to inflate it to what its tokens expand to
   - [x] `Lz77.expand_of_explains`: genuine back-references expand to the input
     they explain
-  - [x] Prove that lengths `Huffman.check` accepts give every symbol a code that
-    fits in its length, so `decode_canonical` covers every symbol (the encoder
-    side of Huffman)
+  - [x] Prove that lengths `Huffman.check` accepts give every symbol of length
+    1 to 15 a code that fits in that length, so `decode_canonical` covers every
+    such symbol (the encoder side of Huffman)
   - [x] Writing a symbol's canonical code, then reading it with
     `Huffman.decode`, returns the symbol
   - [x] A stored, a fixed and a dynamic block that write tokens inflate by
