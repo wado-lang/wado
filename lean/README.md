@@ -161,6 +161,11 @@ the RFCs are the standard instead:
   `gzip_compress` writes.
 - `TranslatedBitWriter.lean` runs `bi_reverse` and `BitWriter`'s `new`,
   `write_bits`, `write_code` and `flush`, the compressor's bit output.
+- `TranslatedMatcher.lean` runs `Matcher`'s `match_len` and `longest_match`,
+  the compressor's search for back-references.
+- `TranslatedTokens.lean` runs the four strategies' token loops,
+  `literal_tokens`, `rle_tokens`, `fast_tokens` and `lazy_tokens`, and
+  `Matcher`'s `insert` and `insert_run`.
 
 ### Running
 
@@ -567,6 +572,30 @@ to build if the translation stops matching them.
   to 32, with fuel past 32, is the value of the code's low bits, most significant first
   (`msbBits`), and `BlockWrite.lsbBits_msbBits` states that written as that
   many bits it is those bits. The proofs use only Lean's standard axioms.
+- `TranslatedMatcher.match_len_ok`: `match_len` of positions `a` and `b` and a
+  cap `m`, over bytes held from below both to 15 past each plus `m`, with
+  `m + 16 ≤ 2^31` and fuel past `m`, returns the length of their common run
+  capped at `m` (`Run`). `longest_match_ok`: `longest_match` at `pos` over a
+  matcher whose bytes are the input and 16 more, and whose hash tables hold
+  any words at all (`Tables`) but hold one in every `prev` slot, returns either the length it was given and
+  distance 0, or a longer match of at least 3 bytes and at most
+  `min (len - pos) 258` whose bytes repeat those its distance, from 1 to 32768
+  and at most `pos`, points back to (`Found`, `BackRef`). It needs the input
+  under `2^31 - 16` bytes, `pos` within it, a word in the head table at `h`,
+  `best`, `max_chain` and `nice_length` under `2^31`, and fuel past
+  `max_chain` and 258. The proofs use only Lean's standard axioms.
+- `TranslatedTokens.literal_tokens_ok` and `rle_tokens_ok`: over the first `n`
+  bytes of an array under `2^28` bytes, with fuel past `n` (and past 259 for
+  RLE), each returns tokens, packed as `token_pack` packs them, that explain
+  those bytes (`Lz77.Explains`) with every copy 3 to 258 bytes long and at most
+  32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was. `fast_tokens_ok` and
+  `lazy_tokens_ok`: over a matcher whose bytes are the input and 16 more, and
+  whose hash tables lie apart from them and from each other (`Apart`) and hold
+  a word, any word, in every slot (`MT`), each returns such tokens and the
+  matcher as it was, with memory again as `MT` says. They need the input under
+  `2^28 - 16` bytes, `max_chain` and `nice_length` under `2^31`, and fuel past
+  the input's length, `max_chain` and 258. The proofs use only Lean's
+  standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -683,6 +712,14 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
   - [ ] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
     genuine back-references
+    - [x] `match_len` returns the common run, and `longest_match` the length
+      it was given or a genuine longer back-reference, whatever the hash
+      chains hold
+    - [x] The lazy, fast, RLE and literal-only token loops emit tokens that
+      explain the input (`Lz77.Explains`), `insert` and `insert_run` keeping
+      the matcher's bytes
+    - [ ] `Matcher::of` builds a matcher whose tables lie apart from its bytes
+      (`Apart`), and `deflate_lowered` runs the token loops on it
   - [ ] `build_huffman_tree` gives every symbol of nonzero frequency a length
     of at most `max_bits`, and lengths `Huffman.check` accepts
   - [ ] `gen_huffman_codes` assigns the canonical codes of those lengths
