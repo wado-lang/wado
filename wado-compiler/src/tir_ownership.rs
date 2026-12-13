@@ -5,7 +5,7 @@
 
 use crate::hashmap::IndexMap;
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
-use crate::tir_place::{handle_root, past_deref, past_deref_mut};
+use crate::tir_place::{field_root, past_deref, past_deref_mut};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -68,7 +68,7 @@ pub(crate) fn mark_expr(expr: &mut TirExpr, root: Root, facts: &impl OwnershipFa
 /// A local, a closure's capture, a global, or a field path into one.
 fn is_place(expr: &TirExpr) -> bool {
     matches!(
-        handle_root(expr).kind,
+        field_root(expr).kind,
         TirExprKind::Local { .. } | TirExprKind::Capture { .. } | TirExprKind::GlobalVarGet { .. }
     )
 }

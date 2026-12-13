@@ -1,0 +1,23 @@
+// A field read through a reference is a place hole too: a later hole that
+// writes it leaves the earlier hole with the value it had at its own position.
+use { println, Stdout } from "core:cli";
+
+struct Note { text: String, count: i32 }
+
+fn grow(n: &mut Note) -> i32 {
+    n.text.push_str(&"!");
+    n.count += 10;
+    return 0;
+}
+
+fn render(n: &mut Note) -> String {
+    return String::format`${n.text} ${n.count} ${grow(n)}`;
+}
+
+export fn run() with Stdout {
+    let mut note = Note { text: "a", count: 1 };
+    println(render(&mut note));
+}
+
+__DATA__
+{"stdout": "a 1 0\n"}

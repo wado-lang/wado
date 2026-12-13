@@ -168,7 +168,9 @@ fn source_step<'e>(expr: &'e TirExpr, items: &CompilerItems) -> Option<(Step, &'
 }
 
 /// `expr` followed toward its root through every step `passes` admits: the
-/// node a step it does not admit is taken at, or the root.
+/// node a step it does not admit is taken at, or the root. A field step takes
+/// the dereference beneath it along, so a field read through a reference is
+/// rooted at that reference: the handle the field's storage is reached by.
 #[must_use]
 pub fn base_through(expr: &TirExpr, passes: impl Fn(Step) -> bool) -> &TirExpr {
     let mut at = expr;
@@ -176,7 +178,7 @@ pub fn base_through(expr: &TirExpr, passes: impl Fn(Step) -> bool) -> &TirExpr {
         if !passes(step) {
             break;
         }
-        at = base;
+        at = if step == Step::Field { past_deref(base) } else { base };
     }
     at
 }
@@ -222,21 +224,11 @@ pub fn root_local(expr: &TirExpr) -> Option<u32> {
 }
 
 /// What `expr` is rooted at past its fields alone: the slot a move out of the
-/// field chain empties a part of. A deref, a subscript, a cast or a payload
-/// leaves the chain where it is taken.
+/// field chain empties a part of. A deref of its own, a subscript, a cast or a
+/// payload leaves the chain where it is taken.
 #[must_use]
 pub fn field_root(expr: &TirExpr) -> &TirExpr {
     base_through(expr, |step| step == Step::Field)
-}
-
-/// What `expr` is rooted at past its fields, a field read through a reference
-/// rooted at that reference: the handle the field's storage is reached by.
-#[must_use]
-pub fn handle_root(mut expr: &TirExpr) -> &TirExpr {
-    while let Some((Step::Field, base)) = step(expr) {
-        expr = past_deref(base);
-    }
-    expr
 }
 
 /// [`root`] over a mutable expression.
@@ -249,9 +241,10 @@ pub fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &m
     if !step(expr).is_some_and(|(step, _)| passes(step)) {
         return expr;
     }
-    let Some((_, base)) = step_mut(expr) else {
+    let Some((step, base)) = step_mut(expr) else {
         unreachable!()
     };
+    let base = if step == Step::Field { past_deref_mut(base) } else { base };
     base_through_mut(base, passes)
 }
 

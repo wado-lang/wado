@@ -23,7 +23,7 @@ use crate::tir::{
     TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
 use crate::tir_place::{
-    Step, base_through, handle_root, local_index, past_deref, root, root_local, step, strip_casts,
+    Step, base_through, field_root, local_index, past_deref, root, root_local, step, strip_casts,
 };
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result, mentioned_locals};
 use crate::type_table::TypeTable;
@@ -3867,7 +3867,7 @@ fn capacity_observed_locals(body: &TirBlock, type_table: &TypeTable) -> IndexSet
 /// the place goes through a deref, index, cast, or variant payload, which may
 /// alias more.
 fn clean_root(expr: &TirExpr) -> Option<u32> {
-    local_index(handle_root(expr))
+    local_index(field_root(expr))
 }
 
 /// `(root, field, root's type)` where an assignment's place is a field of a
