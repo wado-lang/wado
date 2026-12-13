@@ -187,13 +187,27 @@ impl Place {
         Some((place, spelled))
     }
 
-    /// Whether an assignment to `self` replaces what `other` names, or a part
-    /// of it. Rebinding a reference replaces nothing it reached.
-    fn overlaps(&self, other: &Self) -> bool {
-        self.local == other.local
-            && self.steps.iter().zip(&other.steps).all(|(a, b)| a == b)
-            && other.steps.get(self.steps.len()) != Some(&PlaceStep::Deref)
+    /// What an assignment to `self` does to the storage `other` named when it
+    /// was taken.
+    fn effect_on(&self, other: &Self) -> Effect {
+        if self.local != other.local || !self.steps.iter().zip(&other.steps).all(|(a, b)| a == b) {
+            return Effect::None;
+        }
+        if other.steps.get(self.steps.len()) == Some(&PlaceStep::Deref) {
+            Effect::Rebinds
+        } else {
+            Effect::Replaces
+        }
     }
+}
+
+/// What an assignment does to the storage a place named when it was taken.
+enum Effect {
+    None,
+    Replaces,
+    /// It rebinds a reference the place was reached through: that storage is
+    /// untouched, and the place's spelling now names other storage.
+    Rebinds,
 }
 
 /// A `&` a local holds: the place it copied and the type it copied.
@@ -291,9 +305,19 @@ impl Walk<'_> {
         let Some((written, _)) = Place::of(target) else {
             return;
         };
+        let mut rebound = Vec::new();
         for (&holder, taken) in &self.refs {
-            if written.overlaps(&taken.place) {
-                self.stale.entry(holder).or_insert(span);
+            match written.effect_on(&taken.place) {
+                Effect::None => {}
+                Effect::Replaces => {
+                    self.stale.entry(holder).or_insert(span);
+                }
+                Effect::Rebinds => rebound.push(holder),
+            }
+        }
+        for holder in rebound {
+            if !self.stale.contains_key(&holder) {
+                self.refs.swap_remove(&holder);
             }
         }
         if written.steps.is_empty() {
