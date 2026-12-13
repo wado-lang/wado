@@ -1026,7 +1026,9 @@ fn normalization_read(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let stash = decomposed.int_attr("stash_type")?;
     let stash_element = match kind_of_number(stash) {
         Some(e) && e.is_float() => e,
-        _ => return Result::Err(`${decomposed.node.site()}: stash_type is element type ${stash}, which is not a float`),
+        _ => {
+            return Result::Err(`${decomposed.node.site()}: stash_type is element type ${stash}, which is not a float`);
+        },
     };
     body.computes_in(stash_element);
     return Result::Ok([

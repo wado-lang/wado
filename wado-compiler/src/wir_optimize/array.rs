@@ -259,12 +259,13 @@ pub(crate) const ARRAY_NEW_FIXED_LIMIT: usize = 256;
 /// Most WIR nodes of elements one function sets into a split array. Past it,
 /// runs of elements are set by helper functions instead: Cranelift's register
 /// allocator runs superlinear in a function whose array reference stays live
-/// across every element's allocations: a literal of 4 000 small structs took
-/// ten times the JIT time it takes in chunks.
+/// across every element's allocations, and the one function compiles on one
+/// thread: a literal of 4 000 small structs took ten times the compile time it
+/// takes in chunks.
 pub(crate) const ARRAY_INIT_CHUNK_NODES: usize = 2048;
 
 /// Rewrite every `ArrayNewFixed` past [`ARRAY_NEW_FIXED_LIMIT`] elements, or
-/// past [`ARRAY_INIT_CHUNK_NODES`] nodes, into an `ArrayNewDefault` +
+/// [`is_outlined`], into an `ArrayNewDefault` +
 /// `ArraySet` sequence, naming locals from a module-level counter. Global
 /// initializers are skipped: none of those instructions is a valid Wasm
 /// constant, so a const array literal keeps `array.new_fixed` while a dynamic
