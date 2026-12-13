@@ -23,23 +23,15 @@ trap 'rm -rf "${WORK}"' EXIT
 cargo metadata --no-deps --format-version 1 \
   | python3 -c '
 import json, sys
-names = set()
-for p in json.load(sys.stdin)["packages"]:
-    for t in p["targets"]:
-        names.add(t["name"].replace("-", "_"))
-print("\n".join(sorted(names)))' > "${WORK}/targets.txt"
+print("\n".join(sorted(p["name"] for p in json.load(sys.stdin)["packages"])))' > "${WORK}/packages.txt"
 
-python3 - "$TARGET_DIR" "${WORK}/targets.txt" > "${WORK}/files.list" <<'PY'
-import os, re, sys
+# Cargo keeps each unit in `<profile>/build/<package>/<hash>/`: its outputs in
+# out/ and run/, its fingerprint in fingerprint/.
+python3 - "$TARGET_DIR" "${WORK}/packages.txt" > "${WORK}/files.list" <<'PY'
+import os, sys
 
-target_dir, names_file = sys.argv[1], sys.argv[2]
-names = set(open(names_file).read().split())
-
-
-def owned_by_workspace(name: str) -> bool:
-    stem = re.sub(r"^lib", "", name)
-    stem = re.split(r"-[0-9a-f]{8,}", stem)[0].split(".")[0]
-    return stem.replace("-", "_") in names
+target_dir, packages_file = sys.argv[1], sys.argv[2]
+workspace = set(open(packages_file).read().split())
 
 
 # `target/debug` and, for a cross target, `target/<triple>/debug`. The workflow
@@ -50,34 +42,29 @@ def profile_dirs(root: str):
         path = os.path.join(root, name)
         if not os.path.isdir(path):
             continue
-        if os.path.isdir(os.path.join(path, "deps")):
+        if os.path.isdir(os.path.join(path, "build")):
             yield name, path
         else:
             for sub in sorted(os.listdir(path)):
                 nested = os.path.join(path, sub)
-                if os.path.isdir(os.path.join(nested, "deps")):
+                if os.path.isdir(os.path.join(nested, "build")):
                     yield os.path.join(name, sub), nested
 
 
-out = []
+# Artifacts before the fingerprints that vouch for them: the restore extracts
+# in this order, so an interrupted one leaves units cargo rebuilds rather than
+# units it wrongly believes are fresh.
+artifacts, fingerprints = [], []
 for profile, root in profile_dirs(target_dir):
-    deps = os.path.join(root, "deps")
-    for entry in os.listdir(deps):
-        if not owned_by_workspace(entry):
-            out.append(f"{profile}/deps/{entry}")
-    # Artifacts before the fingerprints that vouch for them: the restore
-    # extracts in this order, so an interrupted one leaves units cargo
-    # rebuilds rather than units it wrongly believes are fresh.
-    for sub in ("build", ".fingerprint"):
-        base = os.path.join(root, sub)
-        for dirpath, _, files in os.walk(base):
+    for package in sorted(os.listdir(os.path.join(root, "build"))):
+        if package in workspace:
+            continue
+        packaged = os.path.join(root, "build", package)
+        for dirpath, _, files in os.walk(packaged):
             rel = os.path.relpath(dirpath, root)
-            unit = rel.split(os.sep)[1] if os.sep in rel else ""
-            if unit and owned_by_workspace(unit):
-                continue
-            for f in files:
-                out.append(os.path.join(profile, rel, f))
-print("\n".join(out))
+            into = fingerprints if rel.split(os.sep)[3:4] == ["fingerprint"] else artifacts
+            into.extend(os.path.join(profile, rel, f) for f in files)
+print("\n".join(artifacts + fingerprints))
 PY
 
 # Resolved, not raw env: the session leaves CARGO_HOME unset and inherits the

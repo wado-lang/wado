@@ -189,7 +189,7 @@ take_presence() {
 # later run its fast path.
 record_words() {
     local debug="${target_dir}/debug" unit
-    for unit in "${debug}"/build/*/*/fingerprint/dep-bin-"${bin}" "${debug}"/.fingerprint/*/dep-bin-"${bin}"; do
+    for unit in "${debug}"/build/*/*/fingerprint/dep-bin-"${bin}"; do
         [ -f "${unit}" ] && break
     done
     if ! [ -f "${unit}" ]; then
@@ -197,10 +197,7 @@ record_words() {
         return 1
     fi
     shopt -s nullglob
-    local records=(
-        "${debug}"/build/*/*/fingerprint/dep-* "${debug}"/build/*/*/run/stdout
-        "${debug}"/.fingerprint/*/dep-* "${debug}"/build/*/output
-    )
+    local records=("${debug}"/build/*/*/fingerprint/dep-* "${debug}"/build/*/*/run/stdout)
     shopt -u nullglob
     LC_ALL=C grep -aohE '[^[:space:][:cntrl:]=]+' -- "${records[@]}" | LC_ALL=C sort -u >"$1"
 }
