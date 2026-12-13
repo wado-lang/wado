@@ -43,9 +43,17 @@ runs:
       uses: actions/download-artifact@v8
       with:
         name: prebuilt-wado
-        path: target/debug
+        path: ${{ runner.temp }}
         run-id: ${{ inputs.prebuilt-run-id }}
         github-token: ${{ inputs.prebuilt-run-id && inputs.github-token || '' }}
+    # An archive, since an artifact keeps no modification time, by which
+    # `wado test` knows the binary its cached results came from.
+    - if: contains(inputs.prebuilt, 'wado')
+      shell: bash
+      run: |
+        mkdir -p target/debug
+        tar -xf "$RUNNER_TEMP/prebuilt-wado.tar" -C target/debug
+        rm "$RUNNER_TEMP/prebuilt-wado.tar"
     - if: contains(inputs.prebuilt, 'e2e')
       uses: actions/download-artifact@v8
       with:
