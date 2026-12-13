@@ -81,7 +81,7 @@ runs:
         ls -lh target-handoff.tar.zst
         # A fresh build rewrites only the `.d` files beside the binaries, and
         # an unchanged archive is not worth a second copy in the cache.
-        if [ -n "$(find target/debug/.fingerprint -newer "$RUNNER_TEMP/handoff-marker" -type f -print -quit)" ]; then
+        if [ -n "$(find target/debug/build -path '*/fingerprint/*' -newer "$RUNNER_TEMP/handoff-marker" -type f -print -quit)" ]; then
           echo "compiled=true" >> "$GITHUB_OUTPUT"
         fi
     # An artifact belongs to its run, which is all a handoff lives for.
