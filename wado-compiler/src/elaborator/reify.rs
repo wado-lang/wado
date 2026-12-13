@@ -2756,21 +2756,27 @@ impl<'a> Reify<'a> {
         );
         if let ast::Expr::Unary(unary) = expr
             && matches!(unary.op, ast::UnaryOp::Ref | ast::UnaryOp::MutRef)
-            && !matches!(
-                tir.kind,
+            && matches!(unary.expr, ast::Expr::Index(_))
+        {
+            // `&mut xs[i]` reifies to the accessor lending the element, or to
+            // a reborrow of what it lends.
+            let lent = match &tir.kind {
                 TirExprKind::Unary {
                     op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                    ..
-                }
-            )
-        {
-            // `&mut xs[i]` reifies to the accessor lending the element.
-            let element = matches!(unary.expr, ast::Expr::Index(_))
-                && !matches!(tir.kind, TirExprKind::FieldAccess { .. });
-            tir.mark(|marks| {
-                marks.via_reference = true;
-                marks.element |= element;
-            });
+                    expr: deref,
+                } => match &deref.kind {
+                    TirExprKind::Unary {
+                        op: TirUnaryOp::Deref,
+                        expr: accessor,
+                    } if accessor.type_id == tir.type_id => Some(accessor.as_ref()),
+                    _ => None,
+                },
+                TirExprKind::FieldAccess { .. } => None,
+                _ => Some(&tir),
+            };
+            if let Some(lent) = lent {
+                lent.mark(|marks| marks.element = true);
+            }
         }
         let span = tir.span;
         if let Some(ListViewConversion {
@@ -2987,17 +2993,6 @@ impl<'a> Reify<'a> {
                     && let TirExprKind::Local { index, .. } = &inner.kind
                 {
                     ctx.address_taken_locals.insert(*index);
-                }
-                // `&*r` / `&mut *r` names the storage `r` already refers to;
-                // taking `&` of the deref would box a copy of a scalar.
-                if matches!(op, TirUnaryOp::Ref | TirUnaryOp::MutRef)
-                    && let TirExprKind::Unary {
-                        op: TirUnaryOp::Deref,
-                        expr: referent,
-                    } = &inner.kind
-                    && referent.type_id == recorded_type
-                {
-                    return *referent.clone();
                 }
                 TirExpr::new(
                     TirExprKind::Unary {

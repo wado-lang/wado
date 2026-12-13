@@ -987,9 +987,8 @@ impl MarkCell {
     const OPERAND: u16 = 16;
     const KEPT: u16 = 32;
     const TAKEN: u16 = 64;
-    const VIA_REFERENCE: u16 = 128;
-    const ELEMENT: u16 = 256;
-    const FOLDED_LITERAL: u16 = 512;
+    const ELEMENT: u16 = 128;
+    const FOLDED_LITERAL: u16 = 256;
 
     fn unpack(bits: u16) -> ExprMarks {
         ExprMarks {
@@ -1000,7 +999,6 @@ impl MarkCell {
             operand: bits & Self::OPERAND != 0,
             kept: bits & Self::KEPT != 0,
             taken: bits & Self::TAKEN != 0,
-            via_reference: bits & Self::VIA_REFERENCE != 0,
             element: bits & Self::ELEMENT != 0,
             folded_literal: bits & Self::FOLDED_LITERAL != 0,
         }
@@ -1015,7 +1013,6 @@ impl MarkCell {
             (marks.operand, Self::OPERAND),
             (marks.kept, Self::KEPT),
             (marks.taken, Self::TAKEN),
-            (marks.via_reference, Self::VIA_REFERENCE),
             (marks.element, Self::ELEMENT),
             (marks.folded_literal, Self::FOLDED_LITERAL),
         ]
@@ -1087,10 +1084,6 @@ pub struct ExprMarks {
     /// though its receiver may lend it, and a read of a binding reify made
     /// that hands its value on.
     pub taken: bool,
-    /// A borrow the source wrote, reified without its `&` or `&mut`: `x` of
-    /// `(&mut x).f()` for a by-value `self`, or `r` of `&mut *r`. Reading it
-    /// empties no place.
-    pub via_reference: bool,
     /// An element a subscript reads, which its container keeps: a place in
     /// what it reads, never a temporary.
     pub element: bool,

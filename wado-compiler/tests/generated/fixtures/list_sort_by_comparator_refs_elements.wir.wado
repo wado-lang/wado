@@ -1421,11 +1421,14 @@ fn "list_sort_by_comparator_refs_elements.wado/core:prelude/list.wado/List<list_
     let b_15: i32;
     let used: i32;
     let other: i32;
+    let $licm_repr_30: ref "Array<&list_sort_by_comparator_refs_elements.wado/P>";
+    let $licm_repr_36: ref "Array<&list_sort_by_comparator_refs_elements.wado/P>";
     if $mv$self$used <= 1 {
         return;
     }
     buf = builtin::array_new<ref "list_sort_by_comparator_refs_elements.wado//P">($mv$self$used);
     width = 1;
+    $licm_repr_36 = cmp.repr;
     b187: block {
         l188: loop {
             start = 0;
@@ -1436,6 +1439,7 @@ fn "list_sort_by_comparator_refs_elements.wado/core:prelude/list.wado/List<list_
                     i = start;
                     j = mid;
                     k = start;
+                    $licm_repr_30 = $licm_repr_36;
                     b191: block {
                         l192: loop {
                             break_if b191 k >= b_15;
@@ -1444,11 +1448,12 @@ fn "list_sort_by_comparator_refs_elements.wado/core:prelude/list.wado/List<list_
                                     a_11 = builtin::array_get_value<ref "list_sort_by_comparator_refs_elements.wado//P">($mv$self$repr, i);
                                     b_12 = builtin::array_get_value<ref "list_sort_by_comparator_refs_elements.wado//P">($mv$self$repr, j);
                                     if $inline_list_sort_by_comparator_refs_elements_wado__Closure_0___call_1: block -> "core:prelude/traits.wado//enum:Ordering" {
-                                        if @unlikely(local.tee used(cmp.used) >= builtin::array_len(cmp.repr)) {
+                                        if @unlikely(local.tee used(cmp.used) >= builtin::array_len($licm_repr_30)) {
                                             cold_path;
                                             "core:prelude/list.wado/core:prelude/list.wado/List<&list_sort_by_comparator_refs_elements.wado/P>::grow"(cmp);
+                                            $licm_repr_30 = local.tee $licm_repr_36(cmp.repr);
                                         }
-                                        builtin::array_set<ref "list_sort_by_comparator_refs_elements.wado//P">(cmp.repr, used, a_11);
+                                        builtin::array_set<ref "list_sort_by_comparator_refs_elements.wado//P">($licm_repr_30, used, a_11);
                                         cmp.used = used + 1;
                                         used = a_11.x;
                                         other = b_12.x;

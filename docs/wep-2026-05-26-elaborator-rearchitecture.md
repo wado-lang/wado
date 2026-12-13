@@ -1159,20 +1159,19 @@ The steps, in order:
 
 Finishing it: the "Checks that match a sugar node" row reads 0.
 
-### Reify erases reference layers
+### Reference layers fold after the marks
 
-Reify erases layers in two places, against "TIR keeps every reference layer":
+Reify emits every layer: a receiver's `*&e`, a field read through a reference
+and a reborrow `&*r` each keep their `Deref`, and the ownership marks read
+them. Two folds follow the marks:
 
-- The `&*r` reborrow is folded to `r` where the two have the same type.
-- A `&` or `&mut` reify leaves out survives only as the `via_reference` mark,
-  which does not say which kind of borrow it was.
-
-A receiver's `*&e` and a field read through a reference keep their `Deref`.
-Lowering folds a field's `Deref` into the handle it reads through, and keeps
-`*&e`: a write through `*&mut x` reaches the box of a boxed `x`, where `x = v`
-would not. Keeping `&*r` waits on the evaluating walks below: a walk that
-matches the shapes itself misreads it, as a refusal of a reborrowed element
-and as a write through a default's reborrow that misses its element.
+- The marks fold a reborrow `&*r` the source wrote into `r` where the two
+  have the same type. Lowering takes a `&mut *p` it meets for a fresh box of
+  `*p`, which a write through it is stored back from, so it must not meet the
+  source's.
+- Lowering folds a field's `Deref` into the handle it reads through, and keeps
+  `*&e`: a write through `*&mut x` reaches the box of a boxed `x`, where
+  `x = v` would not.
 
 Each question about a place walks the node shapes itself, reify's own included.
 A layer added to the tree changes what each walk answers, one walk at a time.
@@ -1264,7 +1263,7 @@ Each step below lands on its own pull request.
   reinterpretation along a newtype chain, which keeps the representation. Each
   is a root, as a cast is a value in Rust, so the base reify binds ahead is the
   `root`.
-- [ ] Emit every layer in reify, and delete `via_reference`. The decomposition
+- [x] Emit every layer in reify, and delete `via_reference`. The decomposition
   learns the layers once, as steps of their own.
 - [ ] Port the move check to TIR, as "The checks read sugar rather than TIR"
   lists. It reads the layers.

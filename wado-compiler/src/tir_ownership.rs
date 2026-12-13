@@ -6,6 +6,7 @@
 use crate::hashmap::IndexMap;
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
 use crate::tir_place::{field_root, past_deref, past_deref_mut};
+use crate::tir_visitor::TirMutVisitor;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -51,6 +52,7 @@ pub(crate) trait OwnershipFacts {
 /// test's, closures included.
 pub(crate) fn mark_body(body: &mut TirBlock, facts: &impl OwnershipFacts) {
     Walk::new(facts).valued_block(body, Mode::Consume);
+    Reborrows.visit_block(body);
 }
 
 /// Mark `expr`, evaluated where no body is: a parameter's default, a global's
@@ -63,6 +65,30 @@ pub(crate) fn mark_expr(expr: &mut TirExpr, root: Root, facts: &impl OwnershipFa
         Root::Stated => walk.expected(expr),
     };
     walk.expr(expr, mode);
+    Reborrows.visit_expr(expr);
+}
+
+/// The reborrows `&*r` the source wrote, each folded to the `r` it names once
+/// the marks have read it as a borrow. Lowering takes a `&mut *p` it meets for
+/// a fresh box of `*p`, which a write through it is stored back from.
+struct Reborrows;
+
+impl TirMutVisitor for Reborrows {
+    fn visit_expr(&mut self, expr: &mut TirExpr) {
+        self.walk_expr(expr);
+        if let TirExprKind::Unary {
+            op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
+            expr: deref,
+        } = &mut expr.kind
+            && let TirExprKind::Unary {
+                op: TirUnaryOp::Deref,
+                expr: reference,
+            } = &mut deref.kind
+            && reference.type_id == expr.type_id
+        {
+            *expr = reference.take();
+        }
+    }
 }
 
 /// A local, a closure's capture, a global, or a field path into one.
@@ -317,8 +343,6 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
         if expr.marks().element {
             return;
         }
-        // A borrow reify left out of the tree is still a borrow's operand.
-        let place = place || expr.marks().via_reference;
         let names_place = is_place(expr);
         let folded_literal = expr.marks().folded_literal;
         match &mut expr.kind {
@@ -428,10 +452,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
             self.extend(expr, false);
         }
         let marks = expr.marks();
-        let mode = if marks.via_reference {
-            // What a reference refers to is borrowed through it.
-            Mode::Borrow
-        } else if self.facts.mut_ref(expr.type_id) && self.through_shared(expr) {
+        let mode = if self.facts.mut_ref(expr.type_id) && self.through_shared(expr) {
             // A `&mut` behind a `&` reads as a `&`, which nothing takes.
             Mode::Borrow
         } else if marks.taken {
