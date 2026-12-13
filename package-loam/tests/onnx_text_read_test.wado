@@ -184,6 +184,15 @@ test "an operator qualified by ai.onnx is the default domain's" {
     assert g.nodes[0].op == OnnxOp::Relu;
 }
 
+test "an operator of a domain with dots of its own is named by its last part" {
+    let g = read(
+        `agraph (float[2] X) => (float[2] Y) {
+            Y = ai.onnx.ml.Scaler(X)
+        }`,
+    ).unwrap();
+    assert g.nodes[0].op == OnnxOp::AiOnnxMlScaler;
+}
+
 test "an operator no specification defines stops the read" {
     let e = read(
         `agraph (float[2] X) => (float[2] Y) {

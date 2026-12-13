@@ -422,7 +422,8 @@ fn read_node(s: &onnx::CstStore, toks: &onnx::TokenStream, node: i32) -> Result<
             attrs = read_attrs(s, toks, c)?;
         }
     }
-    // The domain is all of a qualified id before its last part.
+    // A domain holds dots of its own, as `ai.onnx.ml` does, so only the last
+    // part names the operator.
     let [domain, name] = match op.rsplit_once(".") {
         Some([d, n]) => [
             d.to_string(),
