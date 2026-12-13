@@ -159,6 +159,8 @@ the RFCs are the standard instead:
   stream.
 - `TranslatedGzipWrite.lean` runs `gzip_header_bytes`, the gzip header
   `gzip_compress` writes.
+- `TranslatedBitWriter.lean` runs `bi_reverse` and `BitWriter`'s `new`,
+  `write_bits`, `write_code` and `flush`, the compressor's bit output.
 
 ### Running
 
@@ -549,6 +551,19 @@ to build if the translation stops matching them.
   were: the copy FHCRC's CRC-32 reads is freed. `Zlib.gzipHeader_headerBytes`
   states the same of the spec's writer, `headerBytes`. The proofs use only
   Lean's standard axioms.
+- `TranslatedBitWriter.write_bits_ok`: a translated `BitWriter` holds a list
+  of bits (`Holds`): the whole bytes before its last fewer than 32 bits in its
+  output, as `packBits` packs them, and those bits in `buf`. `new_ok` holds
+  none. `write_bits` of a value below `2^count`, with `count` at most 32,
+  holds them followed by `lsbBits value count`; `write_code_ok` states the
+  same of an entry `enc_pack` would build, of a length up to 16.
+  `flush_ok` leaves an output of `packBits` of the bits and an empty buffer,
+  and `flush_holds` states that the writer then holds them padded to a byte
+  (`padBits`), as `align_runs` skips them. Each needs fewer than `2^30` bits
+  and fuel past 4. `bi_reverse_ok`: `bi_reverse` of a code and a length from 1
+  to 32 is the value of the code's low bits, most significant first
+  (`msbBits`), and `lsbBits_msbBits` states that written as that many bits it
+  is those bits. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -662,7 +677,7 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] The zlib and gzip wrappers around blocks are read back by `zlibAt` and
     `gzipAt`
 - [ ] The translated encoder runs the spec's
-  - [ ] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
+  - [x] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
   - [ ] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
     genuine back-references
   - [ ] `build_huffman_tree` gives every symbol of nonzero frequency a length
