@@ -556,7 +556,10 @@ to build if the translation stops matching them.
   output, as `packBits` packs them, and those bits in `buf`. `new_ok` holds
   none. `write_bits` of a value below `2^count`, with `count` at most 32,
   holds them followed by `lsbBits value count`; `write_code_ok` states the
-  same of an entry `enc_pack` would build, of a length up to 16.
+  same of an entry of a length up to 16, laid out as `enc_pack_ok` states
+  `enc_pack` lays it out. `write_huffman_ok` composes them as
+  `gen_huffman_codes` and `write_code` do: `enc_pack` of `bi_reverse` of a
+  code, written, appends the code's bits most significant first.
   `flush_ok` leaves an output of `packBits` of the bits and an empty buffer,
   and `flush_holds` states that the writer then holds them padded to a byte
   (`padBits`), as `align_runs` skips them. All but `new` need fewer than

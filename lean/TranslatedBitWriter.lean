@@ -234,7 +234,7 @@ theorem new_ok (F : Nat) : ∃ w, Yields F «core:zlib/core:zlib/BitWriter::new�
   exact Yields.pure F _ _
 
 /-- A packed encoding entry: the bit-reversed code in the low 16 bits, its
-length in the 8 above, as `enc_pack` builds it. -/
+length in the 8 above, as `enc_pack_ok` states `enc_pack` builds it. -/
 theorem write_code_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (v len : Nat)
     (hv : v < 2 ^ len) (hl : len ≤ 16) (hs : bs.length + len < 2 ^ 30) :
     ∃ w', Yields F («core:zlib/core:zlib/BitWriter::write_code» w (Int32.ofNat (v + 65536 * len))) ((), w') ∧
@@ -254,6 +254,39 @@ theorem write_code_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Hold
   wado_step [hlow, hlen, cast_i32_u32 v (by omega)]
   exact Yields.bind hy (Yields.pure F _ _)
 
+/-- `enc_pack` of a code and its length is the entry `write_code_ok` takes. -/
+theorem enc_pack_ok (F : Nat) (v len : Nat) (hv : v < 65536) (hl : len < 256) :
+    Yields F («core:zlib/enc_pack» (Int32.ofNat v) (Int32.ofNat len)) (Int32.ofNat (v + 65536 * len)) := by
+  have hlow := i32_and_low v 16 (by omega)
+  have h255 := i32_and_low len 8 (by omega)
+  simp only [Nat.reducePow, Nat.reduceSub, Nat.mod_eq_of_lt hv, Nat.mod_eq_of_lt hl] at hlow h255
+  rw [«core:zlib/enc_pack»]
+  simp only [i32_lit, hlow, h255, TranslatedInflateTableRun.i32_shl len 16 (by omega),
+    TranslatedInflateTableRun.i32_or_add v len 16 (by omega), Nat.reducePow]
+  exact Yields.pure_of_eq (by congr 2; omega)
+
+/-- A Huffman code as `gen_huffman_codes` stores it, `enc_pack` of
+`bi_reverse`, then written by `write_code`: the code's bits most significant
+first. -/
+theorem write_huffman_ok (F : Nat) (hF : 32 < F) (w : BW) (bs : List Bool) (h : Holds w bs) (c len : Nat)
+    (hc : c < 2 ^ 32) (h1 : 1 ≤ len) (hl : len ≤ 16) (hs : bs.length + len < 2 ^ 30) :
+    ∃ e w', Yields F (do
+        let r ← «core:zlib/bi_reverse» (UInt32.ofNat c) (Int32.ofNat len)
+        «core:zlib/enc_pack» (Wado.cast r : Int32) (Int32.ofNat len)) e ∧
+      Yields F («core:zlib/core:zlib/BitWriter::write_code» w e) ((), w') ∧ Holds w' (bs ++ msbBits c len) := by
+  have hv : bitsVal (msbBits c len) < 2 ^ len := by simpa only [msbBits_length] using bitsVal_lt (msbBits c len)
+  have hv16 : bitsVal (msbBits c len) < 65536 :=
+    Nat.lt_of_lt_of_le hv (Nat.pow_le_pow_right (show 0 < 2 by omega) hl)
+  obtain ⟨w', hy, hw⟩ := write_code_ok F (by omega) w bs h _ len hv hl hs
+  rw [lsbBits_msbBits] at hw
+  refine ⟨_, w', Yields.bind (bi_reverse_ok F hF c len hc h1 (by omega)) ?_, hy, hw⟩
+  rw [cast_u32_i32]
+  exact enc_pack_ok F _ len hv16 (by omega)
+
+/-- info: 'TranslatedBitWriter.write_huffman_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms write_huffman_ok
+/-- info: 'TranslatedBitWriter.flush_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms flush_ok
 /-- info: 'TranslatedBitWriter.bi_reverse_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms bi_reverse_ok
 /-- info: 'TranslatedBitWriter.write_bits_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/

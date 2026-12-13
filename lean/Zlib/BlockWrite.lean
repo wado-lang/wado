@@ -452,6 +452,9 @@ theorem lsbBits_msbBits (c n : Nat) : lsbBits (bitsVal (msbBits c n)) n = msbBit
   have := lsbBits_bitsVal (msbBits c n)
   rwa [msbBits_length] at this
 
+/-- info: 'Zlib.BlockWrite.lsbBits_msbBits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lsbBits_msbBits
+
 theorem drop_bytesBits (data : List UInt8) (i : Nat) : (bytesBits data).drop (8 * i) = bytesBits (data.drop i) := by
   induction data generalizing i with
   | nil => simp [bytesBits]
