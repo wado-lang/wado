@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797120387469,
+  "lastUpdate": 1797124928887,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91137,6 +91137,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/838e844d415aa3ce6711637d3f74dacf3c1b7689"
         },
         "date": 1797120386673,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8a8722a967890137b8c367724004d7acacafd203",
+          "message": "Merge pull request #2997 from wado-lang/claude/lean-huffman-encode\n\nfeat(lean): prove written zlib and gzip streams decode to what their tokens expand to",
+          "timestamp": "2026-12-13T10:05:13+09:00",
+          "tree_id": "3a9f9617425207b9c18b5934c25f48b89e17c601",
+          "url": "https://github.com/wado-lang/wado/commit/8a8722a967890137b8c367724004d7acacafd203"
+        },
+        "date": 1797124927789,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
