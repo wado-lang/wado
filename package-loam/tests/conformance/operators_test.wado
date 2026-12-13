@@ -8,7 +8,7 @@
 //! part.
 
 use { read } from "wado-lang:loam/src/onnx_proto.wado";
-use { QMOE_LAYERS_EXPERT_BYTES, TOLERANCE, assert_close, generated, program_over, ran } from "./oracle.wado";
+use { EXACT, QMOE_LAYERS_EXPERT_BYTES, TOLERANCE, assert_close, generated, program_over, ran } from "./oracle.wado";
 use { EvalHost } from "core:eval";
 
 /// One tensor a case's text spells, each part as written: `f32` or `i64`, the
@@ -180,7 +180,7 @@ test "Sub from a folded scalar" {
 }
 
 test "Relu" {
-    assert_agrees(#include_bytes("./operators/Relu.onnx"), #include_str("./operators/Relu.txt"));
+    assert_agrees(#include_bytes("./operators/Relu.onnx"), #include_str("./operators/Relu.txt"), EXACT);
 }
 
 test "Sigmoid" {
@@ -208,63 +208,71 @@ test "Sqrt is NaN below 0" {
 }
 
 test "Neg" {
-    assert_agrees(#include_bytes("./operators/Neg.onnx"), #include_str("./operators/Neg.txt"));
+    assert_agrees(#include_bytes("./operators/Neg.onnx"), #include_str("./operators/Neg.txt"), EXACT);
 }
 
 test "Abs" {
-    assert_agrees(#include_bytes("./operators/Abs.onnx"), #include_str("./operators/Abs.txt"));
+    assert_agrees(#include_bytes("./operators/Abs.onnx"), #include_str("./operators/Abs.txt"), EXACT);
 }
 
 test "Identity" {
-    assert_agrees(#include_bytes("./operators/Identity.onnx"), #include_str("./operators/Identity.txt"));
+    assert_agrees(#include_bytes("./operators/Identity.onnx"), #include_str("./operators/Identity.txt"), EXACT);
 }
 
 test "Max broadcasts a trailing operand" {
-    assert_agrees(#include_bytes("./operators/Max.onnx"), #include_str("./operators/Max.txt"));
+    assert_agrees(#include_bytes("./operators/Max.onnx"), #include_str("./operators/Max.txt"), EXACT);
 }
 
 test "Min broadcasts a unit axis" {
-    assert_agrees(#include_bytes("./operators/Min.onnx"), #include_str("./operators/Min.txt"));
+    assert_agrees(#include_bytes("./operators/Min.onnx"), #include_str("./operators/Min.txt"), EXACT);
 }
 
 test "Max of three operands" {
-    assert_agrees(#include_bytes("./operators/MaxOfThree.onnx"), #include_str("./operators/MaxOfThree.txt"));
+    assert_agrees(#include_bytes("./operators/MaxOfThree.onnx"), #include_str("./operators/MaxOfThree.txt"), EXACT);
 }
 
 test "Min of one operand" {
-    assert_agrees(#include_bytes("./operators/MinOfOne.onnx"), #include_str("./operators/MinOfOne.txt"));
+    assert_agrees(#include_bytes("./operators/MinOfOne.onnx"), #include_str("./operators/MinOfOne.txt"), EXACT);
 }
 
 test "Clip between two bounds" {
-    assert_agrees(#include_bytes("./operators/Clip.onnx"), #include_str("./operators/Clip.txt"));
+    assert_agrees(#include_bytes("./operators/Clip.onnx"), #include_str("./operators/Clip.txt"), EXACT);
 }
 
 test "Clip with a lower bound alone" {
-    assert_agrees(#include_bytes("./operators/ClipBelow.onnx"), #include_str("./operators/ClipBelow.txt"));
+    assert_agrees(#include_bytes("./operators/ClipBelow.onnx"), #include_str("./operators/ClipBelow.txt"), EXACT);
 }
 
 test "Clip with an upper bound alone" {
-    assert_agrees(#include_bytes("./operators/ClipAbove.onnx"), #include_str("./operators/ClipAbove.txt"));
+    assert_agrees(#include_bytes("./operators/ClipAbove.onnx"), #include_str("./operators/ClipAbove.txt"), EXACT);
 }
 
 test "Clip with no bound" {
-    assert_agrees(#include_bytes("./operators/ClipUnbounded.onnx"), #include_str("./operators/ClipUnbounded.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ClipUnbounded.onnx"),
+        #include_str("./operators/ClipUnbounded.txt"),
+        EXACT,
+    );
 }
 
 test "Clip bounded by attributes, as before opset 11" {
-    assert_agrees(#include_bytes("./operators/ClipByAttributes.onnx"), #include_str("./operators/ClipByAttributes.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ClipByAttributes.onnx"),
+        #include_str("./operators/ClipByAttributes.txt"),
+        EXACT,
+    );
 }
 
 test "Clip's absent attributes are the float's greatest magnitude, before opset 11" {
     assert_agrees(
         #include_bytes("./operators/ClipByDefaultAttributes.onnx"),
         #include_str("./operators/ClipByDefaultAttributes.txt"),
-        0.0,
+        EXACT,
     );
 }
 
 test "Clip whose lower bound passes its upper" {
-    assert_agrees(#include_bytes("./operators/ClipCrossed.onnx"), #include_str("./operators/ClipCrossed.txt"));
+    assert_agrees(#include_bytes("./operators/ClipCrossed.onnx"), #include_str("./operators/ClipCrossed.txt"), EXACT);
 }
 
 test "MatMul of two matrices" {
@@ -341,79 +349,112 @@ test "Transpose without a perm reverses the axes" {
     assert_agrees(
         #include_bytes("./operators/TransposeReversed.onnx"),
         #include_str("./operators/TransposeReversed.txt"),
+        EXACT,
     );
 }
 
 test "Transpose swaps the leading two axes" {
-    assert_agrees(#include_bytes("./operators/TransposeSwap.onnx"), #include_str("./operators/TransposeSwap.txt"));
+    assert_agrees(
+        #include_bytes("./operators/TransposeSwap.onnx"),
+        #include_str("./operators/TransposeSwap.txt"),
+        EXACT,
+    );
 }
 
 test "Transpose cycles three axes" {
-    assert_agrees(#include_bytes("./operators/TransposeCycle.onnx"), #include_str("./operators/TransposeCycle.txt"));
+    assert_agrees(
+        #include_bytes("./operators/TransposeCycle.onnx"),
+        #include_str("./operators/TransposeCycle.txt"),
+        EXACT,
+    );
 }
 
 test "Reshape reads 0 as the input's extent and -1 as the rest" {
-    assert_agrees(#include_bytes("./operators/ReshapeKeepRest.onnx"), #include_str("./operators/ReshapeKeepRest.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ReshapeKeepRest.onnx"),
+        #include_str("./operators/ReshapeKeepRest.txt"),
+        EXACT,
+    );
 }
 
 test "Reshape splits an axis" {
-    assert_agrees(#include_bytes("./operators/ReshapeSplit.onnx"), #include_str("./operators/ReshapeSplit.txt"));
+    assert_agrees(#include_bytes("./operators/ReshapeSplit.onnx"), #include_str("./operators/ReshapeSplit.txt"), EXACT);
 }
 
 test "Flatten at axis 0 leaves one axis of 1 ahead" {
-    assert_agrees(#include_bytes("./operators/FlattenAll.onnx"), #include_str("./operators/FlattenAll.txt"));
+    assert_agrees(#include_bytes("./operators/FlattenAll.onnx"), #include_str("./operators/FlattenAll.txt"), EXACT);
 }
 
 test "Flatten at axis -1 keeps the last axis" {
-    assert_agrees(#include_bytes("./operators/FlattenLast.onnx"), #include_str("./operators/FlattenLast.txt"));
+    assert_agrees(#include_bytes("./operators/FlattenLast.onnx"), #include_str("./operators/FlattenLast.txt"), EXACT);
 }
 
 test "Unsqueeze at -1 and 0 counts the output's axes" {
-    assert_agrees(#include_bytes("./operators/UnsqueezeEnds.onnx"), #include_str("./operators/UnsqueezeEnds.txt"));
+    assert_agrees(
+        #include_bytes("./operators/UnsqueezeEnds.onnx"),
+        #include_str("./operators/UnsqueezeEnds.txt"),
+        EXACT,
+    );
 }
 
 test "Squeeze without axes drops every axis of 1" {
-    assert_agrees(#include_bytes("./operators/SqueezeAll.onnx"), #include_str("./operators/SqueezeAll.txt"));
+    assert_agrees(#include_bytes("./operators/SqueezeAll.onnx"), #include_str("./operators/SqueezeAll.txt"), EXACT);
 }
 
 test "Squeeze at -1 drops the last axis" {
-    assert_agrees(#include_bytes("./operators/SqueezeLast.onnx"), #include_str("./operators/SqueezeLast.txt"));
+    assert_agrees(#include_bytes("./operators/SqueezeLast.onnx"), #include_str("./operators/SqueezeLast.txt"), EXACT);
 }
 
 test "Split without sizes cuts equal parts" {
-    assert_agrees(#include_bytes("./operators/SplitEqual.onnx"), #include_str("./operators/SplitEqual.txt"));
+    assert_agrees(#include_bytes("./operators/SplitEqual.onnx"), #include_str("./operators/SplitEqual.txt"), EXACT);
 }
 
 test "Split by sizes along axis -1" {
-    assert_agrees(#include_bytes("./operators/SplitSizes.onnx"), #include_str("./operators/SplitSizes.txt"));
+    assert_agrees(#include_bytes("./operators/SplitSizes.onnx"), #include_str("./operators/SplitSizes.txt"), EXACT);
 }
 
 test "MaxPool by its kernel's stride" {
-    assert_agrees(#include_bytes("./operators/MaxPool.onnx"), #include_str("./operators/MaxPool.txt"));
+    assert_agrees(#include_bytes("./operators/MaxPool.onnx"), #include_str("./operators/MaxPool.txt"), EXACT);
 }
 
 test "MaxPool over padding" {
-    assert_agrees(#include_bytes("./operators/MaxPoolPadded.onnx"), #include_str("./operators/MaxPoolPadded.txt"));
+    assert_agrees(
+        #include_bytes("./operators/MaxPoolPadded.onnx"),
+        #include_str("./operators/MaxPoolPadded.txt"),
+        EXACT,
+    );
 }
 
 test "MaxPool with ceil_mode keeps a partial last window" {
-    assert_agrees(#include_bytes("./operators/MaxPoolCeil.onnx"), #include_str("./operators/MaxPoolCeil.txt"));
+    assert_agrees(#include_bytes("./operators/MaxPoolCeil.onnx"), #include_str("./operators/MaxPoolCeil.txt"), EXACT);
 }
 
 test "MaxPool with SAME_UPPER pads the end more" {
-    assert_agrees(#include_bytes("./operators/MaxPoolSameUpper.onnx"), #include_str("./operators/MaxPoolSameUpper.txt"));
+    assert_agrees(
+        #include_bytes("./operators/MaxPoolSameUpper.onnx"),
+        #include_str("./operators/MaxPoolSameUpper.txt"),
+        EXACT,
+    );
 }
 
 test "MaxPool with SAME_LOWER pads the start more" {
-    assert_agrees(#include_bytes("./operators/MaxPoolSameLower.onnx"), #include_str("./operators/MaxPoolSameLower.txt"));
+    assert_agrees(
+        #include_bytes("./operators/MaxPoolSameLower.onnx"),
+        #include_str("./operators/MaxPoolSameLower.txt"),
+        EXACT,
+    );
 }
 
 test "MaxPool with a dilated kernel" {
-    assert_agrees(#include_bytes("./operators/MaxPoolDilated.onnx"), #include_str("./operators/MaxPoolDilated.txt"));
+    assert_agrees(
+        #include_bytes("./operators/MaxPoolDilated.onnx"),
+        #include_str("./operators/MaxPoolDilated.txt"),
+        EXACT,
+    );
 }
 
 test "MaxPool over one spatial axis" {
-    assert_agrees(#include_bytes("./operators/MaxPool1D.onnx"), #include_str("./operators/MaxPool1D.txt"));
+    assert_agrees(#include_bytes("./operators/MaxPool1D.onnx"), #include_str("./operators/MaxPool1D.txt"), EXACT);
 }
 
 test "Conv with padding and a bias" {
@@ -456,11 +497,19 @@ test "Softmax along the first axis" {
 }
 
 test "a float16 Constant widens to float exactly" {
-    assert_agrees(#include_bytes("./operators/ConstantFloat16.onnx"), #include_str("./operators/ConstantFloat16.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ConstantFloat16.onnx"),
+        #include_str("./operators/ConstantFloat16.txt"),
+        EXACT,
+    );
 }
 
 test "a bfloat16 Constant widens to float exactly" {
-    assert_agrees(#include_bytes("./operators/ConstantBFloat16.onnx"), #include_str("./operators/ConstantBFloat16.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ConstantBFloat16.onnx"),
+        #include_str("./operators/ConstantBFloat16.txt"),
+        EXACT,
+    );
 }
 
 test "Add before opset 7 aligns B at A's axis" {
@@ -513,7 +562,11 @@ test "ReduceSum along axis -1" {
 }
 
 test "ReduceSum with noop_with_empty_axes and no axes is the input" {
-    assert_agrees(#include_bytes("./operators/ReduceSumNoop.onnx"), #include_str("./operators/ReduceSumNoop.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ReduceSumNoop.onnx"),
+        #include_str("./operators/ReduceSumNoop.txt"),
+        EXACT,
+    );
 }
 
 test "ReduceSum over int64 sums exactly" {
@@ -541,17 +594,22 @@ test "ArgMax takes the first of equal greatest elements, an infinity among them"
 }
 
 test "Where broadcasts its branches" {
-    assert_agrees(#include_bytes("./operators/WhereBroadcast.onnx"), #include_str("./operators/WhereBroadcast.txt"));
+    assert_agrees(
+        #include_bytes("./operators/WhereBroadcast.onnx"),
+        #include_str("./operators/WhereBroadcast.txt"),
+        EXACT,
+    );
 }
 
 test "Gather rows, one by a negative index" {
-    assert_agrees(#include_bytes("./operators/GatherRows.onnx"), #include_str("./operators/GatherRows.txt"));
+    assert_agrees(#include_bytes("./operators/GatherRows.onnx"), #include_str("./operators/GatherRows.txt"), EXACT);
 }
 
 test "Gather by a scalar index drops the axis" {
     assert_agrees(
         #include_bytes("./operators/GatherScalarIndex.onnx"),
         #include_str("./operators/GatherScalarIndex.txt"),
+        EXACT,
     );
 }
 
@@ -559,19 +617,28 @@ test "Gather by a matrix of indices" {
     assert_agrees(
         #include_bytes("./operators/GatherMatrixIndices.onnx"),
         #include_str("./operators/GatherMatrixIndices.txt"),
+        EXACT,
     );
 }
 
 test "Gather along axis 1" {
-    assert_agrees(#include_bytes("./operators/GatherColumns.onnx"), #include_str("./operators/GatherColumns.txt"));
+    assert_agrees(
+        #include_bytes("./operators/GatherColumns.onnx"),
+        #include_str("./operators/GatherColumns.txt"),
+        EXACT,
+    );
 }
 
 test "Slice by -2 along axis -1 from the end past the start" {
-    assert_agrees(#include_bytes("./operators/SliceBackByTwo.onnx"), #include_str("./operators/SliceBackByTwo.txt"));
+    assert_agrees(
+        #include_bytes("./operators/SliceBackByTwo.onnx"),
+        #include_str("./operators/SliceBackByTwo.txt"),
+        EXACT,
+    );
 }
 
 test "Slice two axes, one by 2" {
-    assert_agrees(#include_bytes("./operators/SliceTwoAxes.onnx"), #include_str("./operators/SliceTwoAxes.txt"));
+    assert_agrees(#include_bytes("./operators/SliceTwoAxes.onnx"), #include_str("./operators/SliceTwoAxes.txt"), EXACT);
 }
 
 test "Cast to int64 truncates toward 0" {
@@ -628,7 +695,11 @@ test "Cast of int64 to float rounds to the nearest" {
 }
 
 test "ConstantOfShape fills the value a tensor attribute holds" {
-    assert_agrees(#include_bytes("./operators/ConstantOfShape.onnx"), #include_str("./operators/ConstantOfShape.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ConstantOfShape.onnx"),
+        #include_str("./operators/ConstantOfShape.txt"),
+        EXACT,
+    );
 }
 
 test "Shape between start and end" {
@@ -718,15 +789,19 @@ test "MatMul by a weight's transpose reads the weight as stored" {
 }
 
 test "Expand stretches an axis of 1" {
-    assert_agrees(#include_bytes("./operators/ExpandUnit.onnx"), #include_str("./operators/ExpandUnit.txt"));
+    assert_agrees(#include_bytes("./operators/ExpandUnit.onnx"), #include_str("./operators/ExpandUnit.txt"), EXACT);
 }
 
 test "Expand adds leading axes" {
-    assert_agrees(#include_bytes("./operators/ExpandRank.onnx"), #include_str("./operators/ExpandRank.txt"));
+    assert_agrees(#include_bytes("./operators/ExpandRank.onnx"), #include_str("./operators/ExpandRank.txt"), EXACT);
 }
 
 test "Expand keeps the operand's extent where the target's is 1" {
-    assert_agrees(#include_bytes("./operators/ExpandBothWays.onnx"), #include_str("./operators/ExpandBothWays.txt"));
+    assert_agrees(
+        #include_bytes("./operators/ExpandBothWays.onnx"),
+        #include_str("./operators/ExpandBothWays.txt"),
+        EXACT,
+    );
 }
 
 test "GroupQueryAttention over a prompt with no past" {

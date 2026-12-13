@@ -4,19 +4,9 @@
 
 use { HashMap, HashSet } from "core:collections";
 use { Extent, spelled_poly } from "./extent.wado";
-use {
-    Attr,
-    Dim,
-    Graph,
-    MATMUL_NBITS,
-    Node,
-    Rank,
-    ValueInfo,
-    function_cut,
-    is_binary_elementwise,
-    read_at,
-} from "./graph.wado";
+use { Attr, Dim, Graph, Node, Rank, ValueInfo, function_cut, is_binary_elementwise, read_at } from "./graph.wado";
 use { Checked, is_reduction, is_unary_elementwise } from "./infer.wado";
+use { OnnxOp } from "./onnx_op.wado";
 use { Shape } from "./shape.wado";
 
 /// An invocation option the graph cannot take, and why.
@@ -224,7 +214,7 @@ pub fn take_arg_max(graph: &mut Graph, checked: &Checked, output: &String, axis:
     let written = &mut graph.nodes[producer].outputs;
     written[written.position(|o| o == *output).unwrap()] = scores;
     graph.nodes.push(Node {
-        op: "ArgMax",
+        op: _::ArgMax,
         outputs: [*output],
         inputs: [scores],
         attrs: [
@@ -301,7 +291,7 @@ fn cut_last(graph: &mut Graph, checked: &Checked, output: &String, axis: i32) {
     ];
     let sliced_name = |input: &String| `${*input}/last${axis}`;
     let slice = |input: &String, sliced: String| Node {
-        op: "Slice",
+        op: _::Slice,
         outputs: [sliced],
         inputs: [*input, starts, ends, axes],
         attrs: [],
@@ -336,7 +326,7 @@ fn cut_last(graph: &mut Graph, checked: &Checked, output: &String, axis: i32) {
         slice_written(&mut nodes, &names);
     }
     for let [i, node] of written.into_iter().enumerate() {
-        if node.op == "Constant" && bounds.contains_str(&node.outputs[0]) {
+        if node.op == OnnxOp::Constant && bounds.contains_str(&node.outputs[0]) {
             continue;
         }
         if !cut.contains_key(i) && node.outputs.contains_str(output) {
@@ -376,10 +366,10 @@ fn positional_reads(node: &Node, checked: &Checked, axis: i32) -> Option<List<bo
     let first_alone = || -> List<bool> {
         return (0..<node.inputs.len()).into_iter().map(|j| j == 0).collect();
     };
-    if is_unary_elementwise(&node.op) || is_binary_elementwise(&node.op) {
+    if is_unary_elementwise(node.op) || is_binary_elementwise(node.op) {
         return Option::Some(node.inputs.into_iter().map(|_| true).collect());
     }
-    if is_reduction(&node.op) {
+    if is_reduction(node.op) {
         let x = shapes.get(node.inputs[0]).unwrap();
         if x.rank() == out.rank() && x.axes[x.rank() + axis].extent == out.axes[out.rank() + axis].extent {
             return Option::Some(first_alone());
@@ -388,7 +378,7 @@ fn positional_reads(node: &Node, checked: &Checked, axis: i32) -> Option<List<bo
     }
     let ranks = |j: i32| shapes.get(node.inputs[j]).unwrap().rank();
     // A quantized product's weight is a matrix whatever its packing's rank.
-    let by_matrix = node.op == "MatMul" && ranks(1) >= 2 || node.op == MATMUL_NBITS;
+    let by_matrix = node.op == OnnxOp::MatMul && ranks(1) >= 2 || node.op == OnnxOp::ComMicrosoftMatMulNBits;
     if by_matrix && axis == -2 && ranks(0) >= 2 {
         return Option::Some(first_alone());
     }
@@ -415,7 +405,7 @@ fn spans(shape: &Shape, axis: i32) -> bool {
 /// A `Constant` of the one `i64` `value`, named `name`.
 fn ints(name: &String, value: i64) -> Node {
     return Node {
-        op: "Constant",
+        op: _::Constant,
         outputs: [*name],
         inputs: [],
         attrs: [

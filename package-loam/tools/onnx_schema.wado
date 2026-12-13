@@ -1,7 +1,8 @@
-//! Writes `src/schema_forms.wado`, the forms of every operator the
-//! specifications define, from their documentation: ONNX's `docs/Changelog.md`
-//! and `docs/Changelog-ml.md`, and onnxruntime's `docs/ContribOperators.md`.
-//! Each file is given as an argument, the output last.
+//! Writes `src/onnx_op.wado`, the operators the specifications define, and
+//! `src/schema_forms.wado`, the forms of each, from their documentation: ONNX's
+//! `docs/Changelog.md` and `docs/Changelog-ml.md`, and onnxruntime's
+//! `docs/ContribOperators.md`. Each file is given as an argument, the two
+//! outputs last.
 //!
 //! An operator's form is what the documentation states from one opset version
 //! on: its attributes, each with its kind and its default where one is given,
@@ -182,10 +183,63 @@ fn kind_of(written: &String) -> String {
     return written.trim_prefix("list of ").replace(" ", "_");
 }
 
+/// The `OnnxOp` case of the operator ONNX names `name`: each part of its
+/// domain capitalized, then its own name, which an operator of the default
+/// domain is alone.
+fn case_of(name: &String) -> String {
+    let mut case = "";
+    for let part of name.split(".") {
+        case.push_str(&part.substr_bytes(0, 1).to_ascii_uppercase());
+        case.push_str(part.substr_bytes(1, part.len()));
+    }
+    return case;
+}
+
+/// `src/onnx_op.wado`: `OnnxOp`, a case for each operator `forms` define, in
+/// the order they first appear, and the name ONNX gives each.
+fn written_ops(forms: &List<Form>, w: &mut CodeWriter) {
+    let mut names: List<String> = [];
+    let mut cases: List<String> = [];
+    for let form of forms {
+        if names.contains(&form.name) {
+            continue;
+        }
+        let case = case_of(&form.name);
+        assert !cases.contains(&case), `${form.name}: its case ${case} names another operator too`;
+        names.push(form.name);
+        cases.push(case);
+    }
+    w.line("/// Every operator the specifications define, each named as `case_of` in");
+    w.line("/// `tools/onnx_schema.wado` names it.");
+    w.begin("pub enum OnnxOp");
+    for let case of &cases {
+        w.line(`${case},`);
+    }
+    w.end();
+    w.blank();
+    w.begin("impl OnnxOp");
+    w.line("/// The operator's name as ONNX writes it, its domain first where that is");
+    w.line("/// not the default one.");
+    w.begin("pub fn name(&self) -> String");
+    w.begin("return match self");
+    for let [i, name] of names.into_iter().enumerate() {
+        w.line(wado`_::${cases[i]} => "${name}",`);
+    }
+    w.end_with(";");
+    w.end();
+    w.end();
+    w.blank();
+    w.begin("impl Display for OnnxOp");
+    w.begin("fn fmt(&self, f: &mut Formatter)");
+    w.line("f.write_str(&self.name());");
+    w.end();
+    w.end();
+}
+
 /// `form` as an entry of the list `operator_form.wado`'s types spell.
 fn written_form(form: &Form, w: &mut CodeWriter) {
     w.begin("OperatorForm");
-    w.line(wado`name: "${form.name}",`);
+    w.line(`op: OnnxOp::${case_of(&form.name)},`);
     w.line(`since: ${form.since},`);
     if !form.attributes.is_empty() {
         w.line("attributes: [");
@@ -387,19 +441,25 @@ fn rewritten(forms: &mut List<Form>, op: String, name: String, rewrite: fn(&mut 
 
 export fn run() with (Stderr, Exit, Environment, Preopens) {
     let given = args();
-    if given.len() < 2 {
-        eprintln("usage: onnx_schema <documentation.md>... <schema_forms.wado>");
+    if given.len() < 3 {
+        eprintln("usage: onnx_schema <documentation.md>... <onnx_op.wado> <schema_forms.wado>");
         exit(2);
     }
-    let read = given.into_iter().take(given.len() - 1).collect();
+    let read = given.into_iter().take(given.len() - 2).collect();
     let mut forms: List<Form> = [];
     for let path of &read {
         forms_of(&fs::read_to_string(path).unwrap(), &mut forms);
     }
     forms.push(undocumented());
     supplemented(&mut forms);
+    let module = ModuleSpec::new("package-loam/tools/onnx_schema.wado", read);
+    let mut ops = CodeWriter::new();
+    module.emit(&mut ops);
+    written_ops(&forms, &mut ops);
+    fs::write(&given[given.len() - 2], &ops.to_string()).unwrap();
     let mut w = CodeWriter::new();
-    ModuleSpec::new("package-loam/tools/onnx_schema.wado", read).emit(&mut w);
+    module.emit(&mut w);
+    w.line("use { OnnxOp } from \"./onnx_op.wado\";");
     w.line("use { AttributeForm, AttributeKind, OperatorForm } from \"./operator_form.wado\";");
     w.blank();
     w.line("/// Every operator form the documentation defines, in the order it gives them.");
