@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797135677845,
+  "lastUpdate": 1797138004393,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91225,6 +91225,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/4334dc85353697ece2bbcf9ca1bae4b9eca7cbb9"
         },
         "date": 1797135676658,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f021863b928f9be7f528a2d7c3b2c6d0c072210d",
+          "message": "Merge pull request #3002 from wado-lang/claude/lean-bitwriter\n\nfeat(lean): the translated BitWriter writes the bits the spec reads",
+          "timestamp": "2026-12-13T13:34:18+09:00",
+          "tree_id": "c3a46fa916fcc0fa241b81e22cb8eeed609ed8bb",
+          "url": "https://github.com/wado-lang/wado/commit/f021863b928f9be7f528a2d7c3b2c6d0c072210d"
+        },
+        "date": 1797138003507,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
