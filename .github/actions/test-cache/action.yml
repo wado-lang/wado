@@ -1,0 +1,38 @@
+name: Carry wado test's results between runs
+description: >-
+  Restore, or save, the entries with which `wado test` skips a file that passed
+  while nothing it read has changed. An entry names the `wado` binary that made
+  it by size and modification time, which the `prebuilt-wado` archive keeps
+  while the build job does not link it again, and checks every input by
+  content, so a run restores the latest entries whatever changed since.
+
+inputs:
+  mode:
+    description: "`restore` before the tests, or `save` after them."
+    required: true
+  name:
+    description: The suite's name, one cache each, as the suites write disjoint entries.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # A pull request restores its own last run's entries, else the base
+    # branch's, and saves its own.
+    - if: inputs.mode == 'restore'
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          **/build/test
+          !target/**
+          ~/.cache/wado/test
+        key: wado-test-${{ inputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: wado-test-${{ inputs.name }}-
+    - if: inputs.mode == 'save'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          **/build/test
+          !target/**
+          ~/.cache/wado/test
+        key: wado-test-${{ inputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
