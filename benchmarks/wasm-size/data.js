@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797124928887,
+  "lastUpdate": 1797135677845,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91181,6 +91181,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/8a8722a967890137b8c367724004d7acacafd203"
         },
         "date": 1797124927789,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4334dc85353697ece2bbcf9ca1bae4b9eca7cbb9",
+          "message": "Merge pull request #3001 from wado-lang/gfx/laughing-turing-dc87dn\n\nperf(ci): reuse the build and test results of earlier runs",
+          "timestamp": "2026-12-13T12:38:24+09:00",
+          "tree_id": "23bc318657f2559970a388288cbda2e31f94e346",
+          "url": "https://github.com/wado-lang/wado/commit/4334dc85353697ece2bbcf9ca1bae4b9eca7cbb9"
+        },
+        "date": 1797135676658,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
