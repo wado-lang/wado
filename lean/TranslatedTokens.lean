@@ -68,7 +68,7 @@ theorem push_ok (l : Ints) (vs : List Nat) (v : Nat) (h : IntsHold l vs) (hs : v
       simp only [Nat.zero_le, Nat.zero_add, Nat.sub_zero, hk, show k < repr.size by omega, and_self, ↓reduceIte]
       exact hd k hk
 
-theorem token_pack_ok (s d : Nat) (hs : s < 2 ^ 16) (hd : d < 2 ^ 15) :
+theorem token_pack_ok (s d : Nat) (hs : s < 2 ^ 16) (hd : d < 2 ^ 16) :
     «core:zlib/token_pack» (Int32.ofNat s) (Int32.ofNat d) = pure (Int32.ofNat (s + 65536 * d)) := by
   simp only [«core:zlib/token_pack», i32_lit]
   congr 1
@@ -434,9 +434,131 @@ theorem insert_run_reaches (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L p
     simp only [hy, decide_false, Bool.not_false, ↓reduceIte]
     exact fun _ e => by subst e; exact ⟨_, _, rfl, rfl, hm⟩
 
+theorem hash_yields (m : Matcher) (P : Nat) (data : ByteArray) (L pos F : Nat)
+    (hp : m.bytes.block.ptr = Int32.ofNat P) (hlen : m.len = Int32.ofNat L) (hsz : data.size = L + 16)
+    (hL : L < 2 ^ 31) (hpos : pos + 2 < L) :
+    ∃ k, k < 32768 ∧ Yields F («core:zlib/core:zlib/Matcher::hash» m (Int32.ofNat pos)) (Int32.ofNat k)
+      (Holds P data 0 data.size) := by
+  obtain ⟨k, hk, ek⟩ := and_window (((Wado.cast data[pos]! : Int32) <<< Int32.ofNat 10 ^^^
+    (Wado.cast data[pos + 1]! : Int32) <<< Int32.ofNat 5) ^^^ (Wado.cast data[pos + 2]! : Int32))
+  refine ⟨k, hk, ?_⟩
+  simp only [«core:zlib/core:zlib/Matcher::hash», «core:zlib/core:zlib/Matcher::hash$unchecked», hlen]
+  wado_step
+  refine Yields.bind (byte_yields m P data pos F hp (by omega)) ?_
+  refine Yields.bind (byte_yields m P data (pos + 1) F hp (by omega)) ?_
+  refine Yields.bind (byte_yields m P data (pos + 2) F hp (by omega)) ?_
+  simp only [«core:zlib/hash3», i32_lit, ek]
+  exact Yields.pure _ _ _
+
+/-! ## `fast_tokens` and `lazy_tokens` -/
+
+abbrev Config := «core:zlib/DeflateConfig»
+
+/-- What a token loop over the matcher's first `L` bytes leaves: tokens that
+explain them, the matcher as it was, and its memory as `MT` says. -/
+def Emitted (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L : Nat) (r : Ints × Matcher) (mem : Mem) :
+    Prop :=
+  (∃ ts, IntsHold r.1 (ts.map pack) ∧ Explains (input data L) 0 ts) ∧ r.2 = m ∧ MT P Qh Qp data mem
+
+theorem fast_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : ByteArray) (L mc nice F : Nat)
+    (hp : m.bytes.block.ptr = Int32.ofNat P) (hph : m.head.block.ptr = Int32.ofNat Qh)
+    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp)
+    (hsz : data.size = L + 16) (hL : L + 16 < 2 ^ 28)
+    (hmc : config.max_chain = Int32.ofNat mc) (hmc' : mc < 2 ^ 31)
+    (hnice : config.nice_length = Int32.ofNat nice) (hnice' : nice < 2 ^ 31)
+    (hF : L < F) (hFmc : mc < F) (hF258 : 258 < F) :
+    Reaches F («core:zlib/fast_tokens» m config) (MT P Qh Qp data) (Emitted m P Qh Qp data L) := by
+  obtain ⟨hw, h0⟩ := with_capacity_ok L (by omega)
+  simp only [«core:zlib/fast_tokens», hlen, hw, pure_bind]
+  let x := input data L
+  have hx : x.length = L := input_length data L
+  let I : Nat → Matcher × Ints × Int32 → Mem → Prop := fun n s mem => ∃ l ts p, s = (m, l, Int32.ofNat p) ∧
+    IntsHold l (ts.map pack) ∧ ts.length ≤ p ∧ p ≤ L ∧ Prefix x p ts ∧ n = L - p ∧ MT P Qh Qp data mem
+  let Q : Nat × (Matcher × Ints × Int32) → Mem → Prop := fun r mem =>
+    Emitted m P Qh Qp data L (r.2.2.1, r.2.1) mem
+  refine Reaches.bind ((loop_measure _ I Q F ?_ L (m, _, Int32.ofNat 0) hF).mono
+    (fun mem hm => ⟨_, [], 0, rfl, h0, Nat.le_refl _, Nat.zero_le _, Prefix.nil _, rfl, hm⟩) (fun _ _ h => h))
+    fun r mem h => ⟨_, mem, rfl, h⟩
+  intro n s
+  refine reaches_of fun mem ⟨l, ts, p, hs, hl, htp, hpL, hpre, hn, hm⟩ => ?_
+  subst hs hn
+  by_cases hpL' : p < L
+  · have hlit : ∀ mem', MT P Qh Qp data mem' → Reaches F (do
+          let b ← «core:zlib/core:zlib/Matcher::byte» m (Int32.ofNat p)
+          let t ← «core:zlib/token_pack» (Wado.cast b) (Int32.ofNat 0)
+          let r ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>::push» l t
+          pure (Step.next (m, r.snd, Int32.ofNat (p + 1))))
+        (fun x => x = mem') (fun r mem => ∃ s', r = .next s' ∧ ∃ n', n' < L - p ∧ I n' s' mem) :=
+        fun mem' hm' => by
+      refine Reaches.bind_yields (byte_yields m P data p F hp (by omega)) (fun _ e => by subst e; exact hm'.holds) ?_
+      rw [TranslatedInflateCopy.cast_u8_i32, token_pack_ok _ 0 (by have := data[p]!.toNat_lt; omega) (by omega)]
+      obtain ⟨l1, e1, hl1⟩ := push_tok l ts (.lit data[p]!) hl (by omega)
+      simp only [Nat.mul_zero, Nat.add_zero, pure_bind]
+      rw [show Int32.ofNat data[p]!.toNat = Int32.ofNat (pack (.lit data[p]!)) from rfl, e1, pure_bind]
+      have hpre1 := hpre.lit (by omega)
+      rw [show x[p]'(by omega) = data[p]! by simp only [x]; rw [input_get]] at hpre1
+      exact fun _ e => by
+        subst e
+        exact ⟨_, _, rfl, _, rfl, L - (p + 1), by omega, l1, _, p + 1, rfl, hl1, by simp; omega, by omega, hpre1, rfl, hm'⟩
+    wado_step
+    by_cases hp2 : p + 2 < L
+    · obtain ⟨k, hk, hhash⟩ := hash_yields m P data L p F hp hlen hsz (by omega) hp2
+      have hm0 := hm
+      obtain ⟨fh, fp, ht, hfh, hfp, -⟩ := hm0
+      obtain ⟨v, hv⟩ := hfh.1 k hk
+      obtain ⟨bL, bD, hfound, hy⟩ := longest_match_ok m P Qh Qp data fh fp L p k v 0 mc nice F hp hph hpp hlen
+        hsz (by omega) (by omega) hv hfp.1 (by omega) hmc' hnice' hFmc hF258
+      simp only [hp2, decide_true, ↓reduceIte, hmc, hnice]
+      refine Reaches.bind_yields hhash (fun _ e => by subst e; exact hm.holds) ?_
+      refine Reaches.bind_yields hy (fun _ e => by subst e; exact ht) ?_
+      refine Reaches.bind ((insert_reaches m P Qh Qp data p k F hph hpp hap hk).mono
+        (fun _ e => by subst e; exact hm) (fun _ _ h => h)) ?_
+      intro r
+      refine reaches_of fun mem1 ⟨er, hm1⟩ => ?_
+      subst er
+      have hbL : bL ≤ 258 := by
+        rcases hfound with ⟨e, -⟩ | ⟨-, -, h2, -⟩
+        · omega
+        · have := Nat.min_le_right (L - p) 258; omega
+      by_cases h3 : 3 ≤ bL
+      · obtain ⟨-, -, hle, hd0, hd1, hd2, hdm⟩ : 3 ≤ bL ∧ 0 < bL ∧ bL ≤ min (L - p) 258 ∧ BackRef data p bL bD := by
+          rcases hfound with ⟨rfl, -⟩ | ⟨-, h1, h2, h3'⟩
+          · omega
+          · exact ⟨by omega, h1, h2, h3'⟩
+        simp only [i32_le 3 bL (by omega) (by omega), h3, decide_true, ↓reduceIte, i32_add,
+          i32_sub (257 + bL) 3 (by omega)]
+        rw [token_pack_ok _ _ (by omega) (by omega),
+          show Int32.ofNat (257 + bL - 3 + 65536 * bD) = Int32.ofNat (pack (.copy bL bD)) by
+            simp only [pack]; congr 1; omega]
+        obtain ⟨l1, e1, hl1⟩ := push_tok l ts (.copy bL bD) hl (by omega)
+        rw [pure_bind, e1, pure_bind]
+        refine Reaches.bind ((insert_run_reaches m P Qh Qp data L p bL F _ hp hph hpp hlen hap hsz (by omega)
+          (by omega) (by omega) hF258).mono (fun _ e => by subst e; exact hm1) (fun _ _ h => h)) ?_
+        intro r
+        refine reaches_of fun mem2 ⟨er, hm2⟩ => ?_
+        subst er
+        refine fun _ e => ⟨_, _, rfl, L - (p + bL), by omega, l1, _, p + bL, rfl, hl1,
+          by simp; omega, by omega, hpre.copy hd0 hd2 (by omega) fun i hi => ?_, rfl, by subst e; exact hm2⟩
+        simp only [x, input_get]
+        rw [show p + i - bD = p - bD + i by omega, hdm i hi]
+      · simp only [i32_le 3 bL (by omega) (by omega), h3, decide_false, Bool.false_eq_true, ↓reduceIte]
+        refine (hlit mem1 hm1).mono (fun _ h => h) ?_
+        rintro _ _ ⟨_, rfl, h⟩
+        exact h
+    · simp only [hp2, decide_false, Bool.false_eq_true, ↓reduceIte]
+      refine (hlit mem hm).mono (fun _ h => h) ?_
+      rintro _ _ ⟨_, rfl, h⟩
+      exact h
+  · have hpe : p = L := by omega
+    subst hpe
+    wado_step
+    exact fun _ e => by subst e; exact ⟨_, _, rfl, ⟨ts, hl, Prefix.done (by rw [hx]; exact hpre)⟩, rfl, hm⟩
+
 /-- info: 'TranslatedTokens.literal_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms literal_tokens_ok
 /-- info: 'TranslatedTokens.rle_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms rle_tokens_ok
+/-- info: 'TranslatedTokens.fast_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms fast_tokens_ok
 
 end TranslatedTokens
