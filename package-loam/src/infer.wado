@@ -673,22 +673,16 @@ fn decomposed(node: &Node, origin: &Node, scope: &Checked) -> Result<List<CoreNo
             read.unwrap();
         },
         _::CastLike => {
-            let like = node.inputs[1];
-            let Some(p) = scope.elements.get(like) else {
-                return Result::Err(refusal(node, `operand ${like} has no element type the build knows`));
-            };
+            let p = known_element(node, 1, scope)?;
             if !is_computed(p) {
-                return Result::Err(refusal(node, `operand ${like} is ${p}, which CastLike does not convert to`));
+                return Result::Err(refusal(
+                    node,
+                    `operand ${node.inputs[1]} is ${p}, which CastLike does not convert to`,
+                ));
             }
             p;
         },
-        _::Identity => {
-            let x = node.inputs[0];
-            let Some(p) = scope.elements.get(x) else {
-                return Result::Err(refusal(node, `operand ${x} has no element type the build knows`));
-            };
-            p;
-        },
+        _::Identity => known_element(node, 0, scope)?,
         _::Where => {
             return Result::Ok([typed(CoreOp::Select, node.inputs)]);
         },
@@ -697,6 +691,15 @@ fn decomposed(node: &Node, origin: &Node, scope: &Checked) -> Result<List<CoreNo
         },
     };
     return Result::Ok([typed(CoreOp::Convert(to), [node.inputs[0]])]);
+}
+
+/// The element of `node`'s operand `index`, which the build must know.
+fn known_element(node: &Node, index: i32, scope: &Checked) -> Result<ElementKind, InferError> {
+    let operand = node.inputs[index];
+    let Some(p) = scope.elements.get(operand) else {
+        return Result::Err(refusal(node, `operand ${operand} has no element type the build knows`));
+    };
+    return Result::Ok(p);
 }
 
 /// `operation`, `node`'s, reading B with a unit axis after it for each of A's
@@ -797,6 +800,7 @@ fn elementwise(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opti
     let origin = &operation.origin;
     let operand = |index: i32| scope.shapes[operation.operands[index]];
     let element = |index: i32| scope.elements.get(operation.operands[index]);
+    let computed_in = |integers: bool| shared_element(origin, &operation.operands, &scope.elements, integers);
     let broadcast = |a: &Shape, b: &Shape, scope: &mut Checked| at_node(
         origin,
         a.elementwise(b, origin.op.name(), &mut scope.owed, &mut scope.axes),
@@ -804,14 +808,14 @@ fn elementwise(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opti
     return match operation.op {
         Unary(_) => Result::Ok([
             operand(0),
-            computed_in(operation, scope, false)?,
+            computed_in(false)?,
         ]),
         Binary(k) => {
-            let e = computed_in(operation, scope, !k matches { _::Power })?;
+            let e = computed_in(!k matches { _::Power })?;
             Result::Ok([broadcast(&operand(0), &operand(1), scope)?, e]);
         },
         Compare(_) => {
-            computed_in(operation, scope, true)?;
+            computed_in(true)?;
             Result::Ok([
                 broadcast(&operand(0), &operand(1), scope)?,
                 Option::Some(ElementKind::Bool),
@@ -843,15 +847,19 @@ fn elementwise(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opti
     };
 }
 
-/// The one element an operation's operands share, a float, or a signed
-/// integer where `integers` admits one.
-fn computed_in(operation: &CoreNode, scope: &Checked, integers: bool) -> Result<Option<ElementKind>, InferError> {
-    let origin = &operation.origin;
+/// The one element `operands` share where the build knows theirs, a float, or
+/// a signed integer where `integers` admits one; `origin` computes in it.
+fn shared_element(
+    origin: &Node,
+    operands: &List<String>,
+    elements: &HashMap<String, ElementKind>,
+    integers: bool,
+) -> Result<Option<ElementKind>, InferError> {
     let op = origin.op;
     let mut first: Option<String> = null;
     let mut element: Option<ElementKind> = null;
-    for let input of operation.operands {
-        let Some(p) = scope.elements.get(input) else {
+    for let input of *operands {
+        let Some(p) = elements.get(input) else {
             continue;
         };
         if !p.is_float() && !(p.is_signed_integer() && integers) {
@@ -1210,28 +1218,13 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
     if is_layout(op) {
         return Result::Ok(elements.get(node.inputs[0]));
     }
-    let mut first: Option<String> = null;
-    let mut element: Option<ElementKind> = null;
+    let mut computed: List<String> = [];
     for let [index, input] of node.inputs.into_iter().enumerate() {
-        if read_at_build_time(node, index) {
-            continue;
+        if !read_at_build_time(node, index) {
+            computed.push(input);
         }
-        let Some(p) = elements.get(input) else {
-            continue;
-        };
-        if !p.is_float() && !(p.is_signed_integer() && op == OnnxOp::ReduceSum) {
-            return Result::Err(refusal(node, `operand ${input} is ${p}, and ${op} computes in a float`));
-        }
-        if let Some(e) = element && e != p {
-            return Result::Err(refusal(
-                node,
-                `operand ${input} is ${p} and ${first.unwrap()} is ${e}, and ${op} computes in one element`,
-            ));
-        }
-        first = Option::Some(input);
-        element = Option::Some(p);
     }
-    return Result::Ok(element);
+    return shared_element(node, &computed, elements, op == OnnxOp::ReduceSum);
 }
 
 /// A quantized operator's element, its scales': the packed weights and the zero
