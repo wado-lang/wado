@@ -102,9 +102,9 @@ runs:
         name: target-handoff
     # cargo calls a unit stale when a source it read is newer than the unit, and
     # the checkout stamped every source with the time it ran, after the build
-    # that compiled the restored units. That build compiled these sources as
-    # they are, and the shared cache holds no unit of them, so any time before
-    # it keeps the restored units fresh; a fixed one does not depend on clocks.
+    # that compiled the restored units. That build checked every unit the
+    # archive holds against these sources as they are, so any time before it
+    # keeps the restored units fresh; a fixed one does not depend on clocks.
     # `-c` leaves alone a submodule path the checkout did not fill.
     - if: inputs.mode == 'restore'
       shell: bash
