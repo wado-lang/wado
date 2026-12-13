@@ -701,9 +701,13 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<Core
     return Result::Ok([typed(CoreOp::Convert(to), [node.inputs[0]])]);
 }
 
-/// The element of `node`'s operand `index`, which the build must know.
+/// The ONNX element of `node`'s operand `index`, which the build must know. A
+/// folded operand is held widened, so its element is the one it is stored as.
 fn known_element(node: &Node, index: i32, scope: &Checked) -> Result<ElementKind, InferError> {
     let operand = node.inputs[index];
+    if let Some(k) = scope.known.get(operand) {
+        return Result::Ok(k.stored_element());
+    }
     let Some(p) = scope.elements.get(operand) else {
         return Result::Err(refusal(node, `operand ${operand} has no element type the build knows`));
     };

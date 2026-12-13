@@ -1488,6 +1488,21 @@ test "a Reshape -1 beside a symbolic extent owes that the rest do not multiply t
     ] as List<String>;
 }
 
+test "a known int32 stays int32 through Identity and a CastLike to one" {
+    let source = `g (float[1] X) => (int64[1] Y, int64[1] Z) <int32[1] A = {50000}> {
+        I = Identity(A)
+        M = Mul(I, I)
+        Y = Cast<to = 7>(M)
+        L = CastLike(X, A)
+        K = CastLike(M, I)
+        Z = Cast<to = 7>(K)
+    }`;
+    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    assert checked.known["Y"].elements == Elements::Ints([-1794967296]);
+    assert checked.known["Z"].elements == Elements::Ints([-1794967296]);
+    assert checked.elements["L"] == ElementKind::I32;
+}
+
 test "int32 arithmetic the build folds keeps the low 32 bits, as the run's int32 does" {
     let source = `g (float[1] X) => (int64[1] Y) <int32[1] A = {50000}> {
         M = Mul(A, A)
