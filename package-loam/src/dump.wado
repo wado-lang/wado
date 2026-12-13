@@ -162,7 +162,12 @@ fn node_report(node: &Node, lowering: Lowering, checked: &Checked) -> NodeReport
     let computed = node.outputs.into_iter().filter(|o| o != "");
     let outputs: List<TensorReport> = computed.map(|o| tensor(checked, &o)).collect();
     let inputs: List<String> = node.inputs.into_iter().map(|i| if i == "" { "_" } else { i }).collect();
-    let mut r = NodeReport { lowering: reported(lowering), op: node.op, inputs, outputs };
+    let mut r = NodeReport {
+        lowering: reported(lowering),
+        op: node.op.name(),
+        inputs,
+        outputs,
+    };
     if lowering matches { _::Branch } {
         for let b of branches(node, checked) {
             r.branches.push(BranchReport { attr: b.attr, scope: scope(&b.graph, &b.checked) });

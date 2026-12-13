@@ -30,10 +30,6 @@ use {
     Node,
     Rank,
     ValueInfo,
-    GATHER_BLOCK_QUANTIZED,
-    GROUP_QUERY_ATTENTION,
-    MATMUL_NBITS,
-    QMOE,
     absent,
     computes_integers,
     dims_of,
@@ -47,6 +43,7 @@ use {
     trailing_axes,
 } from "./graph.wado";
 use { Named, is_computed, kind_of_dtype, kind_of_number } from "./element.wado";
+use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
 use { Geometry, ints, window_over } from "./window.wado";
@@ -82,7 +79,7 @@ pub struct DeclaredElementConflict {
 /// An operator was given fewer operands than it reads.
 pub struct OperandCountConflict {
     pub node: String,
-    pub op: String,
+    pub op: OnnxOp,
     pub given: i32,
     pub needed: i32,
 }
@@ -90,7 +87,7 @@ pub struct OperandCountConflict {
 /// An operand is not the rank the operator is defined for.
 pub struct OperandRankConflict {
     pub node: String,
-    pub op: String,
+    pub op: OnnxOp,
     pub operand: i32,
     pub rank: i32,
     pub needed: i32,
@@ -100,7 +97,7 @@ pub struct OperandRankConflict {
 /// operator requires it, or a value the graph cannot mean.
 pub struct AttributeConflict {
     pub node: String,
-    pub op: String,
+    pub op: OnnxOp,
     pub attr: String,
     pub reason: String,
 }
@@ -109,7 +106,7 @@ pub struct AttributeConflict {
 /// any other number of outputs has nowhere to put them.
 pub struct OutputCountConflict {
     pub node: String,
-    pub op: String,
+    pub op: OnnxOp,
     pub given: i32,
 }
 
@@ -117,7 +114,7 @@ pub struct OutputCountConflict {
 /// kernels emit writes.
 pub struct Refusal {
     pub node: String,
-    pub op: String,
+    pub op: OnnxOp,
     pub reason: String,
 }
 
@@ -132,7 +129,7 @@ impl Refusal {
 /// Why stage 0 cannot read a graph.
 pub variant InferError {
     Refused(Refusal),
-    UnknownOperator(String),
+    UnknownOperator(OnnxOp),
     UnrankedTensor(String),
     Oversized(String),
     Undefined(String),
@@ -556,11 +553,13 @@ fn checked_node(written: &mut Node, scope: &mut Checked, opset: Option<i64>) -> 
     let node: &Node = written;
     // The reader checks a node against its operator's form only for an
     // operator listed as lowered, so one missing from the list is not lowered.
-    if !is_lowered(&node.op) {
+    if !is_lowered(node.op) {
         builtin::cold_path();
         return Result::Err(InferError::UnknownOperator(node.op));
     }
-    let several = node.op == "Split" || node.op == "If" || node.op == GROUP_QUERY_ATTENTION;
+    let several = node.op == OnnxOp::Split
+        || node.op == OnnxOp::If
+        || node.op == OnnxOp::ComMicrosoftGroupQueryAttention;
     if node.outputs.is_empty() || node.outputs.len() != 1 && !several {
         builtin::cold_path();
         return Result::Err(InferError::OutputCount(OutputCountConflict {
@@ -576,7 +575,7 @@ fn checked_node(written: &mut Node, scope: &mut Checked, opset: Option<i64>) -> 
     }
     operands_given(node, &scope.known, &scope.shapes)?;
     // The graph keeps the `CastLike` until `cast_likes_resolved` rewrites it.
-    let node = if node.op == "CastLike" { &cast_like(node, &scope.elements)? } else { node };
+    let node = if node.op == OnnxOp::CastLike { &cast_like(node, &scope.elements)? } else { node };
     match fold(node, &scope.known, &scope.shapes) {
         Ok(Some(k)) => {
             scope.elements[node.outputs[0]] = k.element();
@@ -594,12 +593,12 @@ fn checked_node(written: &mut Node, scope: &mut Checked, opset: Option<i64>) -> 
             materialize(&input, &scope.known, &mut scope.shapes, &mut scope.axes)?;
         }
     }
-    if node.op == "If" {
+    if node.op == OnnxOp::If {
         return branched(written, scope);
     }
-    let produced = if node.op == "Split" {
+    let produced = if node.op == OnnxOp::Split {
         split(node, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
-    } else if node.op == GROUP_QUERY_ATTENTION {
+    } else if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
         attention(node, &scope.shapes, &scope.known, &mut scope.owed, &mut scope.axes)?;
     } else {
         [infer_node(node, &scope.shapes, &scope.known, opset, &mut scope.owed, &mut scope.axes)?] as List<Shape>;
@@ -815,37 +814,37 @@ fn distinct(owed: List<Condition>) -> List<Condition> {
 /// Whether operand `index` is one the operator reads when the build runs, as
 /// `Reshape` reads its target, rather than a tensor its kernel computes on.
 fn read_at_build_time(node: &Node, index: i32) -> bool {
-    if node.op == "Range" || node.op == "ConstantOfShape" {
+    if node.op == OnnxOp::Range || node.op == OnnxOp::ConstantOfShape {
         return true;
     }
-    if node.op == "Slice" {
+    if node.op == OnnxOp::Slice {
         return index >= 1;
     }
     // The sequence lengths, which `attention` checks against the shapes.
-    if node.op == GROUP_QUERY_ATTENTION {
+    if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
         return index == 5 || index == 6;
     }
     return index == 1
-        && (node.op == "Reshape"
-            || node.op == "Expand"
-            || node.op == "Unsqueeze"
-            || node.op == "Squeeze"
-            || node.op == "Split"
-            || is_reduction(&node.op));
+        && (node.op == OnnxOp::Reshape
+            || node.op == OnnxOp::Expand
+            || node.op == OnnxOp::Unsqueeze
+            || node.op == OnnxOp::Squeeze
+            || node.op == OnnxOp::Split
+            || is_reduction(node.op));
 }
 
 /// The operators whose kernel moves elements without computing on them, so
 /// they carry any primitive through.
-fn is_layout(op: &String) -> bool {
-    return *op == "Reshape"
-        || *op == "Expand"
-        || *op == "Flatten"
-        || *op == "Unsqueeze"
-        || *op == "Squeeze"
-        || *op == "Identity"
-        || *op == "Transpose"
-        || *op == "Split"
-        || *op == "Slice";
+fn is_layout(op: OnnxOp) -> bool {
+    return op == OnnxOp::Reshape
+        || op == OnnxOp::Expand
+        || op == OnnxOp::Flatten
+        || op == OnnxOp::Unsqueeze
+        || op == OnnxOp::Squeeze
+        || op == OnnxOp::Identity
+        || op == OnnxOp::Transpose
+        || op == OnnxOp::Split
+        || op == OnnxOp::Slice;
 }
 
 /// The element a node's kernel produces: its operand's for a layout kernel,
@@ -853,38 +852,40 @@ fn is_layout(op: &String) -> bool {
 /// `None` for an element emit refuses.
 fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
     let op = node.op;
-    if op == "Cast" {
+    if op == OnnxOp::Cast {
         let to = int_attr(node, "to")?;
         if let Some(element) = kind_of_number(to) && is_computed(element) {
             return Result::Ok(Option::Some(element));
         }
         return Result::Err(refusal(node, `\`to\` is element type ${to}, which no kernel holds`));
     }
-    if op == "Range" {
+    if op == OnnxOp::Range {
         // A float range folds, so only an integer one reaches the run.
         return Result::Ok(Option::Some(ElementKind::I64));
     }
-    if op == "ArgMax" {
+    if op == OnnxOp::ArgMax {
         let x = node.inputs[0];
         if let Some(p) = elements.get(x) && !p.is_float() {
             return Result::Err(refusal(node, `operand ${x} is ${p}, and ArgMax ranks a float`));
         }
         return Result::Ok(Option::Some(ElementKind::I64));
     }
-    if op == "ConstantOfShape" {
+    if op == OnnxOp::ConstantOfShape {
         return Result::Ok(Option::Some(attr_read(node, fill_of(node))?.element()));
     }
-    if op == "Gather" {
+    if op == OnnxOp::Gather {
         let indices = node.inputs[1];
         if let Some(p) = elements.get(indices) && p != ElementKind::I64 {
             return Result::Err(refusal(node, `operand ${indices} is ${p}, and Gather indexes with i64`));
         }
         return Result::Ok(elements.get(node.inputs[0]));
     }
-    if op == MATMUL_NBITS || op == GATHER_BLOCK_QUANTIZED || op == QMOE {
+    if op == OnnxOp::ComMicrosoftMatMulNBits
+        || op == OnnxOp::ComMicrosoftGatherBlockQuantized
+        || op == OnnxOp::ComMicrosoftQMoE {
         return quantized_element(node, elements);
     }
-    if op == "Concat" {
+    if op == OnnxOp::Concat {
         let first = node.inputs[0];
         let element = elements.get(first);
         for let input of node.inputs {
@@ -897,10 +898,10 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
         }
         return Result::Ok(element);
     }
-    if is_layout(&op) {
+    if is_layout(op) {
         return Result::Ok(elements.get(node.inputs[0]));
     }
-    if op == "Where" {
+    if op == OnnxOp::Where {
         let [cond, x, y] = [node.inputs[0], node.inputs[1], node.inputs[2]];
         if let Some(p) = elements.get(cond) && p != ElementKind::Bool {
             return Result::Err(refusal(node, `operand ${cond} is ${p}, and Where selects with bool`));
@@ -921,7 +922,7 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
         let Some(p) = elements.get(input) else {
             continue;
         };
-        if !p.is_float() && !(p.is_signed_integer() && computes_integers(&op)) {
+        if !p.is_float() && !(p.is_signed_integer() && computes_integers(op)) {
             return Result::Err(refusal(node, `operand ${input} is ${p}, and ${op} computes in a float`));
         }
         if let Some(e) = element && e != p {
@@ -933,7 +934,7 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
         first = Option::Some(input);
         element = Option::Some(p);
     }
-    if is_comparison(&op) {
+    if is_comparison(op) {
         return Result::Ok(Option::Some(ElementKind::Bool));
     }
     return Result::Ok(element);
@@ -943,8 +944,8 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
 /// points are `u8`, a gather's indices `i64`, and every other operand that
 /// float.
 fn quantized_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
-    let gathers = node.op == GATHER_BLOCK_QUANTIZED;
-    let [packed, zero_points, scales_at]: [List<i32>, List<i32>, i32] = if node.op == QMOE {
+    let gathers = node.op == OnnxOp::ComMicrosoftGatherBlockQuantized;
+    let [packed, zero_points, scales_at]: [List<i32>, List<i32>, i32] = if node.op == OnnxOp::ComMicrosoftQMoE {
         [
             [QMOE_UP, QMOE_DOWN],
             [QMOE_UP_ZERO_POINTS, QMOE_DOWN_ZERO_POINTS],
@@ -1010,7 +1011,7 @@ fn resolved_nodes(nodes: List<Node>, checked: &Checked) -> List<Node> {
             });
         }
         let node = Node { ..node, attrs };
-        out.push(if node.op == "CastLike" { settled(cast_like(&node, &checked.elements)) } else { node });
+        out.push(if node.op == OnnxOp::CastLike { settled(cast_like(&node, &checked.elements)) } else { node });
     }
     return out;
 }
@@ -1026,7 +1027,7 @@ fn cast_like(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Nod
     }
     return Result::Ok(Node {
         ..*node,
-        op: "Cast",
+        op: _::Cast,
         inputs: [node.inputs[0]],
         attrs: [
             Attr {
@@ -1197,7 +1198,7 @@ fn infer_node(
     classes: &mut Axes,
 ) -> Result<Shape, InferError> {
     let op = node.op;
-    if op == "Unsqueeze" || op == "Squeeze" {
+    if op == OnnxOp::Unsqueeze || op == OnnxOp::Squeeze {
         let operand = operand_at(node, shapes, 0);
         let input = operand.extents();
         let carried = carried_axes(node, known, &input).map_err(|reason| refusal(node, reason))?;
@@ -1210,37 +1211,37 @@ fn infer_node(
         }
         return Result::Ok(Shape { axes });
     }
-    if op == "Reshape" {
+    if op == OnnxOp::Reshape {
         let operand = classes.read_shape(&operand_at(node, shapes, 0));
         let input = operand.extents();
         let targets = regrouped_extents(node, known, &input, owed).map_err(|reason| refusal(node, reason))?;
         return Result::Ok(regrouped(node, &operand, &targets, classes));
     }
-    if op == "Flatten" {
+    if op == OnnxOp::Flatten {
         return flatten(node, &operand_at(node, shapes, 0), classes);
     }
-    if op == "Slice" {
+    if op == OnnxOp::Slice {
         return sliced(node, &operand_at(node, shapes, 0), known, owed, classes);
     }
-    if op == "ConstantOfShape" {
+    if op == OnnxOp::ConstantOfShape {
         return filled(node, known, owed, classes);
     }
-    if op == "Range" {
+    if op == OnnxOp::Range {
         let count = range_count(node, known, owed)?;
         return Result::Ok(Shape {
             axes: [new_axis(&node.outputs[0], 0, count, classes)],
         });
     }
-    if op == MATMUL_NBITS {
+    if op == OnnxOp::ComMicrosoftMatMulNBits {
         return quantized_product(node, shapes, owed, classes);
     }
-    if op == GATHER_BLOCK_QUANTIZED {
+    if op == OnnxOp::ComMicrosoftGatherBlockQuantized {
         return quantized_gather(node, shapes, owed, classes);
     }
-    if op == QMOE {
+    if op == OnnxOp::ComMicrosoftQMoE {
         return mixture(node, shapes, owed, classes);
     }
-    if op == "Gather" {
+    if op == OnnxOp::Gather {
         let data = operand_at(node, shapes, 0);
         let indices = operand_at(node, shapes, 1);
         let axis = gather_axis(node, data.rank())?;
@@ -1249,12 +1250,12 @@ fn infer_node(
         axes.extend(&data.axes[axis + 1..<data.rank()].to_list());
         return Result::Ok(Shape { axes });
     }
-    if op == "MaxPool" {
+    if op == OnnxOp::MaxPool {
         let x = operand_at(node, shapes, 0);
         let window = window_of(node, &x, shapes, owed, classes)?;
         return windowed(node, [x.axes[0], x.axes[1]], &window, classes);
     }
-    if op == "Conv" {
+    if op == OnnxOp::Conv {
         let x = operand_at(node, shapes, 0);
         let w = operand_at(node, shapes, 1);
         // `window_of` checks the weight's rank, which `conv_group` relies on.
@@ -1270,24 +1271,24 @@ fn infer_node(
         }
         return windowed(node, [x.axes[0], w.axes[0]], &window, classes);
     }
-    if op == "MatMul" {
+    if op == OnnxOp::MatMul {
         let [a, b] = binary_operands(node, shapes)?;
         if a.rank() == 0 || b.rank() == 0 {
             builtin::cold_path();
             return Result::Err(InferError::ScalarOperand(node.name()));
         }
-        return at_node(node, a.matmul(&b, op, owed, classes));
+        return at_node(node, a.matmul(&b, op.name(), owed, classes));
     }
-    if is_binary_elementwise(&op) {
+    if is_binary_elementwise(op) {
         let [a, b] = binary_operands(node, shapes)?;
         let trailing = trailing_axes(node, a.rank(), b.rank()).map_err(|reason| refusal(node, reason))?;
-        return at_node(node, a.elementwise(&b.followed_by_units(&a, trailing), op, owed, classes));
+        return at_node(node, a.elementwise(&b.followed_by_units(&a, trailing), op.name(), owed, classes));
     }
-    if op == "Gemm" {
+    if op == OnnxOp::Gemm {
         let [_, _, trans_a, trans_b] = gemm_options(node)?;
         let a = gemm_matrix(node, shapes, 0, trans_a)?;
         let b = gemm_matrix(node, shapes, 1, trans_b)?;
-        let product = at_node(node, a.matmul(&b, op, owed, classes))?;
+        let product = at_node(node, a.matmul(&b, op.name(), owed, classes))?;
         if !has_bias(node) {
             return Result::Ok(product);
         }
@@ -1297,33 +1298,33 @@ fn infer_node(
         if c.rank() > product.rank() {
             return Result::Err(operand_rank(node, 2, c.rank(), product.rank()));
         }
-        return at_node(node, product.elementwise(&c, op, owed, classes));
+        return at_node(node, product.elementwise(&c, op.name(), owed, classes));
     }
-    if op == "Transpose" {
+    if op == OnnxOp::Transpose {
         let shape = operand_at(node, shapes, 0);
         let perm = transpose_perm(node, shape.rank())?;
         return Result::Ok(shape.permute(&perm));
     }
-    if op == "Concat" {
+    if op == OnnxOp::Concat {
         return joined(node, shapes, owed, classes);
     }
-    if is_unary_elementwise(&op) {
+    if is_unary_elementwise(op) {
         return Result::Ok(operand_at(node, shapes, 0));
     }
-    if op == "Where" {
-        let picked = operand_at(node, shapes, 1).elementwise(&operand_at(node, shapes, 2), op, owed, classes);
+    if op == OnnxOp::Where {
+        let picked = operand_at(node, shapes, 1).elementwise(&operand_at(node, shapes, 2), op.name(), owed, classes);
         let branches = at_node(node, picked)?;
-        return at_node(node, branches.elementwise(&operand_at(node, shapes, 0), op, owed, classes));
+        return at_node(node, branches.elementwise(&operand_at(node, shapes, 0), op.name(), owed, classes));
     }
-    if op == "Softmax" {
+    if op == OnnxOp::Softmax {
         let x = operand_at(node, shapes, 0);
         softmax_lane(node, x.rank(), opset)?;
         return Result::Ok(x);
     }
-    if op == "Expand" {
+    if op == OnnxOp::Expand {
         return expanded(node, &operand_at(node, shapes, 0), known, owed, classes);
     }
-    if op == "ArgMax" {
+    if op == OnnxOp::ArgMax {
         let x = operand_at(node, shapes, 0);
         let axis = arg_max_axis(node, x.rank())?;
         let mut axes = x.axes;
@@ -1336,7 +1337,7 @@ fn infer_node(
         }
         return Result::Ok(Shape { axes });
     }
-    if is_reduction(&op) {
+    if is_reduction(op) {
         let x = operand_at(node, shapes, 0);
         let reduced = reduced_axes(node, known, x.rank())?;
         let keep = int_attr(node, "keepdims")? != 0;
@@ -1494,7 +1495,7 @@ fn flatten(node: &Node, operand: &Shape, classes: &mut Axes) -> Result<Shape, In
 
 /// Every extent of an operand the operator reads as static.
 fn static_extents_of(node: &Node, operand: &Shape, classes: &Axes) -> Result<List<i32>, InferError> {
-    return operand.static_extents(&node.op, classes).map_err(|reason| refusal(node, reason));
+    return operand.static_extents(&node.op.name(), classes).map_err(|reason| refusal(node, reason));
 }
 
 /// The operand's axes, as `Axes::read_shape` reads them, regrouped onto
@@ -1737,7 +1738,7 @@ global MAX_BLOCK: i64 = 1 << 24;
 /// for 2, 4 or 8 bits in blocks of a power of two from 16. A `QMoE` names its
 /// bits `expert_weight_bits`.
 pub fn quantization(node: &Node) -> Result<Quantization, InferError> {
-    let named = if node.op == QMOE { "expert_weight_bits" } else { "bits" };
+    let named = if node.op == OnnxOp::ComMicrosoftQMoE { "expert_weight_bits" } else { "bits" };
     let bits = int_attr(node, named)?;
     if !(bits == 2 || bits == 4 || bits == 8) {
         return Result::Err(attribute_error(node, named, `is ${bits}, and a byte packs 2, 4 or 8`));
@@ -2267,7 +2268,7 @@ pub fn window_of(
         ));
     }
     let spatial: List<Poly> = x.extents()[2..<x.rank()].to_list().into_iter().map(|e| e.poly()).collect();
-    let kernel = if node.op == "Conv" {
+    let kernel = if node.op == OnnxOp::Conv {
         let w = operand_at(node, shapes, 1);
         if w.rank() != x.rank() {
             return Result::Err(operand_rank(node, 1, w.rank(), x.rank()));
@@ -2299,7 +2300,7 @@ fn agree_at(
     owed: &mut List<Condition>,
     classes: &mut Axes,
 ) -> Result<(), InferError> {
-    return match Shape::agree(left, right, &node.op, owed, classes) {
+    return match Shape::agree(left, right, &node.op.name(), owed, classes) {
         Ok(_) => Result::Ok(()),
         Err(e) => Result::Err(InferError::Node(NodeConflict { node: node.name(), error: e })),
     };
@@ -2409,7 +2410,7 @@ fn string_attr(node: &Node, name: String) -> Result<String, InferError> {
 /// The operand axis a gather indexes along: a packed table's rows, which stage
 /// 0 checked, or `Gather`'s `axis`.
 pub fn gather_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
-    if node.op == GATHER_BLOCK_QUANTIZED {
+    if node.op == OnnxOp::ComMicrosoftGatherBlockQuantized {
         return Result::Ok(0);
     }
     return axis_attr(node, rank, rank - 1);
@@ -2417,8 +2418,8 @@ pub fn gather_axis(node: &Node, rank: i32) -> Result<i32, InferError> {
 
 /// Whether `op` takes the slices its indices name along an axis of its first
 /// operand: `Gather`, or a gather of a packed table's rows.
-pub fn is_gather(op: &String) -> bool {
-    return *op == "Gather" || *op == GATHER_BLOCK_QUANTIZED;
+pub fn is_gather(op: OnnxOp) -> bool {
+    return op == OnnxOp::Gather || op == OnnxOp::ComMicrosoftGatherBlockQuantized;
 }
 
 /// The lane `Softmax` normalizes: `axis` alone, or where `flattened`, every
@@ -2437,8 +2438,8 @@ pub fn softmax_lane(node: &Node, rank: i32, opset: Option<i64>) -> Result<Softma
 }
 
 /// Whether `op` is a reduction stage 0 reads.
-pub fn is_reduction(op: &String) -> bool {
-    return *op == "ReduceMean" || *op == "ReduceSum";
+pub fn is_reduction(op: OnnxOp) -> bool {
+    return op == OnnxOp::ReduceMean || op == OnnxOp::ReduceSum;
 }
 
 /// The axes a reduction folds, resolved against `rank`. Naming none folds every
@@ -2533,7 +2534,7 @@ fn operands_given(
     known: &HashMap<String, Known>,
     shapes: &HashMap<String, Shape>,
 ) -> Result<(), InferError> {
-    if let Some(needed) = required_operands(&node.op) {
+    if let Some(needed) = required_operands(node.op) {
         let given = node.leading_operands();
         if given < needed {
             builtin::cold_path();
@@ -2556,46 +2557,46 @@ fn operands_given(
 
 /// How many leading operands `op` cannot do without, or `None` for an operator
 /// Loam does not know. One an older opset wrote as an attribute is not counted.
-fn required_operands(op: &String) -> Option<i32> {
+fn required_operands(op: OnnxOp) -> Option<i32> {
     if is_unary_elementwise(op) || is_reduction(op) {
         return Option::Some(1);
     }
     if is_binary_elementwise(op) {
         return Option::Some(2);
     }
-    if *op == GROUP_QUERY_ATTENTION {
+    if op == OnnxOp::ComMicrosoftGroupQueryAttention {
         return Option::Some(7);
     }
-    if *op == MATMUL_NBITS || *op == GATHER_BLOCK_QUANTIZED {
+    if op == OnnxOp::ComMicrosoftMatMulNBits || op == OnnxOp::ComMicrosoftGatherBlockQuantized {
         return Option::Some(3);
     }
-    if *op == QMOE {
+    if op == OnnxOp::ComMicrosoftQMoE {
         return Option::Some(QMOE_UP + 2);
     }
     return match op {
-        "Constant" => Option::Some(0),
-        "Shape" | "Reshape" | "Unsqueeze" | "Squeeze" | "Flatten" | "Concat" | "Slice" | "ConstantOfShape" | "Transpose" | "Softmax" | "Split" | "MaxPool" | "ArgMax" => Option::Some(
+        _::Constant => Option::Some(0),
+        _::Shape | _::Reshape | _::Unsqueeze | _::Squeeze | _::Flatten | _::Concat | _::Slice | _::ConstantOfShape | _::Transpose | _::Softmax | _::Split | _::MaxPool | _::ArgMax => Option::Some(
             1,
         ),
-        "Gather" | "MatMul" | "Gemm" | "Conv" | "Expand" | "CastLike" => Option::Some(2),
-        "If" => Option::Some(1),
-        "Range" | "Where" => Option::Some(3),
+        _::Gather | _::MatMul | _::Gemm | _::Conv | _::Expand | _::CastLike => Option::Some(2),
+        _::If => Option::Some(1),
+        _::Range | _::Where => Option::Some(3),
         _ => null,
     };
 }
 
 /// The operators whose output shape is their input's.
-pub fn is_unary_elementwise(op: &String) -> bool {
-    return *op == "Identity" || *op == "Cast" || is_unary_operator(op);
+pub fn is_unary_elementwise(op: OnnxOp) -> bool {
+    return op == OnnxOp::Identity || op == OnnxOp::Cast || is_unary_operator(op);
 }
 
 /// Whether `node` computes each element from its operands' at that position,
 /// which numpy's broadcast aligns at their ends.
 pub fn is_elementwise(node: &Node) -> bool {
     let op = node.op;
-    return is_unary_elementwise(&op)
-        || is_binary_elementwise(&op) && node.attr("axis") matches { null }
-        || op == "Where";
+    return is_unary_elementwise(op)
+        || is_binary_elementwise(op) && node.attr("axis") matches { null }
+        || op == OnnxOp::Where;
 }
 
 /// Operand `index`'s shape. `operands_given` proved it defined, and a folded one

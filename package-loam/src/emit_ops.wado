@@ -4,17 +4,7 @@
 use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
 use { fill_of } from "./fold.wado";
-use {
-    Elements,
-    GATHER_BLOCK_QUANTIZED,
-    MATMUL_NBITS,
-    Node,
-    QMOE,
-    binary_operator,
-    case_named,
-    settled,
-    trailing_axes,
-} from "./graph.wado";
+use { Elements, Node, binary_operator, case_named, settled, trailing_axes } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use {
     Checked,
@@ -41,6 +31,7 @@ use {
     transpose_perm,
     window_of,
 } from "./infer.wado";
+use { OnnxOp } from "./onnx_op.wado";
 use { Poly } from "./poly.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
 use { Axes, Axis, Shape } from "./shape.wado";
@@ -61,19 +52,19 @@ internal fn built_call(
     let axes = axis_list(&out);
     let element = checked.elements[node.outputs[0]];
     let operand = |index: i32| exprs.reference(&node.inputs[index]);
-    if op == "Reshape" || op == "Flatten" || op == "Unsqueeze" || op == "Squeeze" {
+    if op == OnnxOp::Reshape || op == OnnxOp::Flatten || op == OnnxOp::Unsqueeze || op == OnnxOp::Squeeze {
         return reshaped(node, checked, &operand(0), symbols);
     }
-    if op == "Slice" {
+    if op == OnnxOp::Slice {
         return built_slice(node, checked, exprs, symbols);
     }
-    if op == "ConstantOfShape" {
+    if op == OnnxOp::ConstantOfShape {
         let value = element_literal(&element, &fill_of(node).unwrap().elements);
         return Result::Ok(
             `full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${value}, ${symbols.spell_shape(&out)?})`,
         );
     }
-    if op == "Range" {
+    if op == OnnxOp::Range {
         let [start, _, delta] = settled(range_bounds(node, &checked.known));
         let count = symbols.spell_extent(&out.axes[0].extent.poly())?;
         return Result::Ok(
@@ -82,30 +73,30 @@ internal fn built_call(
             )?})`,
         );
     }
-    if op == "Cast" {
+    if op == OnnxOp::Cast {
         let from = checked.elements[node.inputs[0]];
         return Result::Ok(`backend.convert::<${from}, ${element}, [${axes}]>(${operand(0)})`);
     }
-    if op == "Gather" {
+    if op == OnnxOp::Gather {
         return built_gather(node, checked, exprs, symbols);
     }
-    if op == MATMUL_NBITS || op == GATHER_BLOCK_QUANTIZED {
+    if op == OnnxOp::ComMicrosoftMatMulNBits || op == OnnxOp::ComMicrosoftGatherBlockQuantized {
         return built_quantized(node, checked, exprs, symbols);
     }
-    if op == QMOE {
+    if op == OnnxOp::ComMicrosoftQMoE {
         return Result::Ok(built_experts(node, checked, exprs));
     }
-    if op == "MaxPool" {
+    if op == OnnxOp::MaxPool {
         return built_max_pool(node, &element, shapes, exprs, symbols);
     }
-    if op == "Where" {
+    if op == OnnxOp::Where {
         let mut operands: List<String> = [];
         for let tensor of node.inputs {
             operands.push(stretched(checked, exprs, symbols, &tensor, &out, 0)?);
         }
         return Result::Ok(`backend.select::<${element}, [${axes}]>(${operands.join(", ")})`);
     }
-    if op == "Softmax" {
+    if op == OnnxOp::Softmax {
         let lane = settled(softmax_lane(node, out.rank(), opset));
         let helper = if lane.flattened { "softmax_flattened" } else { "softmax" };
         let normalized: List<i32> = if lane.flattened {
@@ -119,23 +110,23 @@ internal fn built_call(
         }
         return Result::Ok(`${helper}::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${x}, ${lane.axis})`);
     }
-    if is_reduction(&op) {
+    if is_reduction(op) {
         return built_reduction(node, checked, exprs, symbols);
     }
-    if op == "ArgMax" {
+    if op == OnnxOp::ArgMax {
         let x = shapes[node.inputs[0]];
         let axis = settled(arg_max_axis(node, x.rank()));
         let ranked_in = checked.elements[node.inputs[0]];
         let a = masked_along(operand(0), &ranked_in, &x, axis, f32::NEG_INFINITY, symbols)?;
         return ranked(node, checked, `backend.arg_max(${a}, ${axis})`, symbols);
     }
-    if op == "Concat" {
+    if op == OnnxOp::Concat {
         return built_concat(node, checked, exprs, symbols);
     }
-    if op == "Expand" {
+    if op == OnnxOp::Expand {
         return broadcast_call(&element, &shapes[node.inputs[0]], &out, &operand(0), 0, symbols);
     }
-    if op == "Transpose" {
+    if op == OnnxOp::Transpose {
         let x = shapes[node.inputs[0]];
         let perm = settled(transpose_perm(node, x.rank()));
         if is_identity(&perm) {
@@ -143,16 +134,16 @@ internal fn built_call(
         }
         return Result::Ok(`backend.transpose::<${element}, [${axis_list(&x)}], [${axes}]>(${operand(0)}, ${perm})`);
     }
-    if op == "MatMul" {
+    if op == OnnxOp::MatMul {
         return built_matmul(node, checked, exprs, symbols);
     }
-    if op == "Gemm" {
+    if op == OnnxOp::Gemm {
         return built_gemm(node, checked, exprs, symbols);
     }
-    if op == "Conv" {
+    if op == OnnxOp::Conv {
         return built_conv(node, checked, exprs, symbols);
     }
-    if let Some(binary) = binary_operator(&op) {
+    if let Some(binary) = binary_operator(op) {
         let trailing = settled(trailing_axes(node, shapes[node.inputs[0]].rank(), shapes[node.inputs[1]].rank()));
         let a = stretched(checked, exprs, symbols, &node.inputs[0], &out, 0)?;
         let b = stretched(checked, exprs, symbols, &node.inputs[1], &out, trailing)?;
@@ -175,7 +166,7 @@ internal fn built_call(
         return Result::Ok(`backend.${call}, ${a}, ${b})`);
     }
     // Stage 0 refuses every operator the graph lowers no other way.
-    let unary = case_named::<UnaryOp>(&op).unwrap();
+    let unary = case_named::<UnaryOp>(&op.name()).unwrap();
     if unary matches { _::Relu } {
         let zero = `&full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${number_literal(&element, 0.0)}, ${symbols.spell_shape(
             &out,
@@ -542,7 +533,7 @@ fn built_quantized(node: &Node, checked: &Checked, exprs: &Operands, symbols: &m
     let zero_points = exprs.optional(node, 3);
     let quantized = `&Quantized { bits: ${q.bits}, block: ${q.block} }`;
     let operands: List<String> = (0..<3).into_iter().map(|i| exprs.reference(&node.inputs[i])).collect();
-    if node.op == GATHER_BLOCK_QUANTIZED {
+    if node.op == OnnxOp::ComMicrosoftGatherBlockQuantized {
         let table = shapes[node.inputs[0]];
         return Result::Ok(
             `backend.quantized_gather::<${element}, ${table.axes[0].name}, ${table.axes[1].name}, [${axis_list(
@@ -642,7 +633,7 @@ fn built_reduction(node: &Node, checked: &Checked, exprs: &Operands, symbols: &m
         a = masked_along(a, &element, &x, d, 0.0, symbols)?;
         count = count.try_mul(&x.axes[d].extent.poly()).expect("a count of elements is within i64");
     }
-    let call = if node.op == "ReduceMean" {
+    let call = if node.op == OnnxOp::ReduceMean {
         `reduce_mean::<${BACKEND_PARAM}, ${types}>(backend, ${a}, ${reduced}, &${symbols.scalar_value(&count)?})`;
     } else {
         `backend.reduce::<${types}>(${a}, Binary::Add, 0 as f32, ${reduced})`;

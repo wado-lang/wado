@@ -2501,6 +2501,158 @@ fn deflate_raw(input: &ByteList, level: i32, strategy: i32) -> ByteList {
     return deflate_lowered(input, lower_padded(input), level, strategy);
 }
 
+// The tokens of `deflate_lowered`'s four strategies, each over the bytes of an
+// input as `lower_padded` makes it, short of its `LOWERED_PAD`.
+
+// Z_HUFFMAN_ONLY: a literal per byte.
+
+fn literal_tokens(lowered: &LinearArray<u8>, input_len: i32) -> List<i32> {
+    let mut tokens: List<i32> = List::with_capacity(input_len);
+    for let mut i = 0; i < input_len; i += 1 {
+        tokens.push(token_pack(lowered.at(i) as i32, 0));
+    }
+    return tokens;
+}
+
+// Z_RLE: a run of 4 or more of one byte is a literal and a copy at distance 1.
+
+fn rle_tokens(lowered: &LinearArray<u8>, input_len: i32) -> List<i32> {
+    let mut tokens: List<i32> = List::with_capacity(input_len);
+    let mut pos = 0;
+    while pos < input_len {
+        let b = lowered.at(pos);
+        let mut run = 1;
+        // Capped at 259: the literal and a copy of the longest match.
+        while pos + run < input_len && lowered.at(pos + run) == b && run < 259 {
+            run += 1;
+        }
+        tokens.push(token_pack(b as i32, 0));
+        if run >= 4 {
+            tokens.push(token_pack(257 + run - 1 - 3, 1));
+            pos += run;
+        } else {
+            pos += 1;
+        }
+    }
+    return tokens;
+}
+
+// Lazy matching (levels 4-9): a match is held back a position, in case the
+// next one starts a longer match.
+
+fn lazy_tokens(matcher: &mut Matcher, config: &DeflateConfig) -> List<i32> {
+    let input_len = matcher.len;
+    let mut tokens: List<i32> = List::with_capacity(input_len);
+    let mut pos = 0;
+    let mut prev_match_len = 0;
+    let mut prev_match_dist = 0;
+    let mut match_available = false;
+
+    while pos < input_len {
+        // Only a match longer than the one already pending is worth taking, so
+        // start the search from it.
+        let mut best_len = prev_match_len;
+        let mut best_dist = 0;
+        let mut h = 0;
+
+        if pos + 2 < input_len {
+            h = matcher.hash(pos);
+            let max_chain = if match_available && prev_match_len >= config.good_length {
+                config.max_chain >> 2;
+            } else {
+                config.max_chain;
+            };
+            [best_len, best_dist] = matcher.longest_match(pos, h, best_len, max_chain, config.nice_length);
+            matcher.insert(pos, h);
+        }
+
+        if match_available {
+            if best_len > prev_match_len {
+                // The match here is longer: the held one shrinks to its first
+                // byte.
+                tokens.push(token_pack(matcher.byte(pos - 1) as i32, 0));
+                prev_match_len = best_len;
+                prev_match_dist = best_dist;
+                pos += 1;
+            } else {
+                tokens.push(token_pack(257 + prev_match_len - 3, prev_match_dist));
+                let skip = prev_match_len - 1;
+                matcher.insert_run(pos, h, skip);
+                pos += skip;
+                match_available = false;
+                prev_match_len = 0;
+                prev_match_dist = 0;
+            }
+        } else if best_len >= 3 {
+            if best_len <= config.max_lazy {
+                match_available = true;
+                prev_match_len = best_len;
+                prev_match_dist = best_dist;
+                pos += 1;
+            } else {
+                tokens.push(token_pack(257 + best_len - 3, best_dist));
+                matcher.insert_run(pos, h, best_len);
+                pos += best_len;
+                prev_match_len = 0;
+            }
+        } else {
+            tokens.push(token_pack(matcher.byte(pos) as i32, 0));
+            pos += 1;
+        }
+    }
+
+    // A held match starts at `pos - 1` and holds at least 3 bytes of the input,
+    // so the loop cannot end with one held.
+    assert !match_available;
+    return tokens;
+}
+
+// Fast matching (levels 1-3): the longest match at a position is taken.
+
+fn fast_tokens(matcher: &mut Matcher, config: &DeflateConfig) -> List<i32> {
+    let input_len = matcher.len;
+    let mut tokens: List<i32> = List::with_capacity(input_len);
+    let mut pos = 0;
+    while pos < input_len {
+        let mut best_len = 0;
+        let mut best_dist = 0;
+        let mut h = 0;
+
+        if pos + 2 < input_len {
+            h = matcher.hash(pos);
+            [best_len, best_dist] = matcher.longest_match(pos, h, 0, config.max_chain, config.nice_length);
+            matcher.insert(pos, h);
+        }
+
+        if best_len >= 3 {
+            tokens.push(token_pack(257 + best_len - 3, best_dist));
+            matcher.insert_run(pos, h, best_len);
+            pos += best_len;
+        } else {
+            tokens.push(token_pack(matcher.byte(pos) as i32, 0));
+            pos += 1;
+        }
+    }
+    return tokens;
+}
+
+// The tokens of the strategy `deflate_lowered` was given.
+
+fn lz77_tokens(lowered: LinearArray<u8>, input_len: i32, strategy: i32, config: &DeflateConfig) -> List<i32> {
+    if strategy == 2 {
+        return literal_tokens(&lowered, input_len);
+    }
+    if strategy == 3 {
+        return rle_tokens(&lowered, input_len);
+    }
+    // Z_DEFAULT_STRATEGY or Z_FILTERED: full LZ77 matching.
+    let mut matcher = Matcher::of(lowered, input_len);
+    if config.use_lazy {
+        return lazy_tokens(&mut matcher, config);
+    }
+    return fast_tokens(&mut matcher, config);
+}
+
 // `deflate_raw` over `lowered`, the input as `lower_padded` makes it, which the
 // caller may read too.
 
@@ -2523,9 +2675,6 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
     let length_codes_table = build_length_codes(&LENGTH_EXTRA);
     let dist_codes_table = build_dist_codes(&DIST_EXTRA);
 
-    // Collect symbols using LZ77
-    let mut tokens: List<i32> = List::with_capacity(input_len);
-
     if input_len == 0 {
         // Empty input: just write empty block
         let mut bw = BitWriter::new();
@@ -2537,130 +2686,7 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
         return bw.output;
     }
 
-    // Strategy: Z_HUFFMAN_ONLY — no LZ77 matching
-    if strategy == 2 {
-        // Z_HUFFMAN_ONLY
-        for let mut i = 0; i < input_len; i += 1 {
-            tokens.push(token_pack(lowered.at(i) as i32, 0));
-        }
-    } else if strategy == 3 {
-        // Z_RLE — run-length only
-        let mut pos = 0;
-        while pos < input_len {
-            let b = lowered.at(pos);
-            let mut run = 1;
-            // Count consecutive identical bytes (cap at 259 so literal + match(256) works)
-            while pos + run < input_len && lowered.at(pos + run) == b && run < 259 {
-                run += 1;
-            }
-            if run >= 4 {
-                // Emit literal for first byte, then match(distance=1, length=run-1) for the rest
-                tokens.push(token_pack(b as i32, 0));
-                let match_len = run - 1;
-                // Cap match at 258
-                let actual_match = i32::min(match_len, 258);
-                tokens.push(token_pack(257 + actual_match - 3, 1));
-                pos += 1 + actual_match;
-            } else {
-                tokens.push(token_pack(b as i32, 0));
-                pos += 1;
-            }
-        }
-    } else {
-        // Z_DEFAULT_STRATEGY or Z_FILTERED: full LZ77 matching.
-        let mut matcher = Matcher::of(lowered, input_len);
-
-        if config.use_lazy {
-            // Lazy matching (levels 4-9)
-            let mut pos = 0;
-            let mut prev_match_len = 0;
-            let mut prev_match_dist = 0;
-            let mut match_available = false;
-
-            while pos < input_len {
-                // Only a match longer than the one already pending is worth
-                // taking, so start the search from it.
-                let mut best_len = prev_match_len;
-                let mut best_dist = 0;
-                let mut h = 0;
-
-                if pos + 2 < input_len {
-                    h = matcher.hash(pos);
-                    let max_chain = if match_available && prev_match_len >= config.good_length {
-                        config.max_chain >> 2;
-                    } else {
-                        config.max_chain;
-                    };
-                    [best_len, best_dist] = matcher.longest_match(pos, h, best_len, max_chain, config.nice_length);
-                    matcher.insert(pos, h);
-                }
-
-                if match_available {
-                    if best_len > prev_match_len {
-                        // Current match is better: emit previous as literal
-                        tokens.push(token_pack(matcher.byte(pos - 1) as i32, 0));
-                        prev_match_len = best_len;
-                        prev_match_dist = best_dist;
-                        pos += 1;
-                    } else {
-                        // Previous match was better: emit it
-                        tokens.push(token_pack(257 + prev_match_len - 3, prev_match_dist));
-                        let skip = prev_match_len - 1;
-                        matcher.insert_run(pos, h, skip);
-                        pos += skip;
-                        match_available = false;
-                        prev_match_len = 0;
-                        prev_match_dist = 0;
-                    }
-                } else if best_len >= 3 {
-                    // Defer: wait to see if next position has better match
-                    if best_len <= config.max_lazy {
-                        match_available = true;
-                        prev_match_len = best_len;
-                        prev_match_dist = best_dist;
-                        pos += 1;
-                    } else {
-                        // Match is long enough, emit immediately
-                        tokens.push(token_pack(257 + best_len - 3, best_dist));
-                        matcher.insert_run(pos, h, best_len);
-                        pos += best_len;
-                        match_available = false;
-                        prev_match_len = 0;
-                    }
-                } else {
-                    tokens.push(token_pack(matcher.byte(pos) as i32, 0));
-                    pos += 1;
-                }
-            }
-
-            // A deferred match starts at `pos - 1` and holds at least 3 bytes
-            // of the input, so the loop cannot end with one pending.
-            assert !match_available;
-        } else {
-            // Fast matching (levels 1-3) — no lazy evaluation
-            let mut pos = 0;
-            while pos < input_len {
-                let mut best_len = 0;
-                let mut best_dist = 0;
-                let mut h = 0;
-
-                if pos + 2 < input_len {
-                    h = matcher.hash(pos);
-                    [best_len, best_dist] = matcher.longest_match(pos, h, 0, config.max_chain, config.nice_length);
-                    matcher.insert(pos, h);
-                }
-
-                if best_len >= 3 {
-                    tokens.push(token_pack(257 + best_len - 3, best_dist));
-                    matcher.insert_run(pos, h, best_len);
-                    pos += best_len;
-                } else {
-                    tokens.push(token_pack(matcher.byte(pos) as i32, 0));
-                    pos += 1;
-                }
-            }
-        }
-    }
+    let tokens = lz77_tokens(lowered, input_len, strategy, &config);
 
     let sym_count = tokens.len();
 

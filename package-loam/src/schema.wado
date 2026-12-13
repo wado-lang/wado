@@ -1,18 +1,38 @@
-//! The forms the specifications give each operator, which
-//! `tools/onnx_schema.wado` writes into `schema_forms.wado` from their
-//! documentation.
+//! The operators the specifications define and the forms they give each, which
+//! `tools/onnx_schema.wado` writes into `onnx_op.wado` and `schema_forms.wado`
+//! from their documentation.
 
 use { HashMap } from "core:collections";
+use { OnnxOp } from "./onnx_op.wado";
 use { OperatorForm } from "./operator_form.wado";
 use { FORMS } from "./schema_forms.wado";
 
-/// Each operator's forms, by its name.
-global BY_NAME: HashMap<String, List<OperatorForm>> = by_name();
+/// Each operator by the name ONNX gives it.
+global OPS: HashMap<String, OnnxOp> = ops_by_name();
 
-fn by_name() -> HashMap<String, List<OperatorForm>> {
-    let mut forms = HashMap::<String, List<OperatorForm>>::new();
+fn ops_by_name() -> HashMap<String, OnnxOp> {
+    let mut ops = HashMap::<String, OnnxOp>::new();
+    let mut i = 0;
+    while let Some(op) = ReflectEnum::<OnnxOp>::from_discriminant(i) {
+        ops[op.name()] = op;
+        i += 1;
+    }
+    return ops;
+}
+
+/// The operator ONNX names `name`, its domain first where that is not the
+/// default one. `None` where no specification defines it.
+pub fn onnx_op<S: AsStrSlice>(name: S) -> Option<OnnxOp> {
+    return OPS.get_str(name);
+}
+
+/// Each operator's forms.
+global BY_OP: HashMap<OnnxOp, List<OperatorForm>> = by_op();
+
+fn by_op() -> HashMap<OnnxOp, List<OperatorForm>> {
+    let mut forms = HashMap::<OnnxOp, List<OperatorForm>>::new();
     for let form of FORMS {
-        forms.update(form.name, [], |versions| versions.push(form));
+        forms.update(form.op, [], |versions| versions.push(form));
     }
     return forms;
 }
@@ -21,13 +41,10 @@ fn by_name() -> HashMap<String, List<OperatorForm>> {
 /// newest one defined from that version or before. An operator of another
 /// domain, or a model naming no opset, takes the newest form. `None` where the
 /// specification defines no form of `op` by then.
-pub fn operator_form(op: &String, opset: Option<i64>) -> Option<&OperatorForm> {
-    let Some(versions) = BY_NAME.get_ref_str(op) else {
-        return null;
-    };
-    let version = if op.contains(".") { i64::MAX } else { opset.unwrap_or(i64::MAX) };
+pub fn operator_form(op: OnnxOp, opset: Option<i64>) -> Option<&OperatorForm> {
+    let version = if op.name().contains(".") { i64::MAX } else { opset.unwrap_or(i64::MAX) };
     let mut found: Option<&OperatorForm> = null;
-    for let form of versions {
+    for let form of &BY_OP[op] {
         if form.since <= version && !found matches { Some(f) && f.since > form.since } {
             found = Option::Some(form);
         }
@@ -36,9 +53,9 @@ pub fn operator_form(op: &String, opset: Option<i64>) -> Option<&OperatorForm> {
 }
 
 /// Every attribute any form of `op` declares, in the order they first appear.
-pub fn declared_attributes(op: &String) -> List<String> {
+pub fn declared_attributes(op: OnnxOp) -> List<String> {
     let mut names: List<String> = [];
-    for let form of BY_NAME.get_ref_str(op).unwrap() {
+    for let form of &BY_OP[op] {
         for let a of &form.attributes {
             if !names.contains(&a.name) {
                 names.push(a.name);

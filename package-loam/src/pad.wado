@@ -4,7 +4,8 @@
 //! devices.md § "An extent that varies is a capacity".
 
 use { HashMap } from "core:collections";
-use { GROUP_QUERY_ATTENTION, Graph, MATMUL_NBITS, Node, QMOE } from "./graph.wado";
+use { Graph, Node } from "./graph.wado";
+use { OnnxOp } from "./onnx_op.wado";
 use {
     Checked,
     attention_options,
@@ -84,7 +85,7 @@ impl Display for Judged {
 
 /// Each symbol an input's axes read, in the order they first read it.
 pub fn padding(graph: &Graph, checked: &Checked) -> List<Judged> {
-    assert !graph.nodes.into_iter().any(|n| n.op == "CastLike"), "a judged graph must have its CastLikes resolved";
+    assert !graph.nodes.into_iter().any(|n| n.op == OnnxOp::CastLike), "a judged graph must have its CastLikes resolved";
     let mut refusals = HashMap::<String, PadRefusal>::new();
     let mut ties: List<Poly> = [];
     judge_scope(graph, checked, &mut refusals, &mut ties, &mut HashMap::<String, Merged>::new());
@@ -147,7 +148,7 @@ fn judge_scope(
     ties.extend(&equalities(&checked.owed));
     for let node of &graph.nodes {
         let mut refuse = |read: List<String>, why: Why| {
-            first_refusals(refusals, read, PadRefusal { node: node.outputs[0], op: node.op, why });
+            first_refusals(refusals, read, PadRefusal { node: node.outputs[0], op: node.op.name(), why });
         };
         let folded = node.outputs.into_iter().all(|t| checked.known.contains_key(t));
         if !folded && let Some([read, why]) = refused_by(node, checked) {
@@ -156,7 +157,7 @@ fn judge_scope(
         if !folded {
             match carried(node, checked, merged) {
                 Ok(Some(merges)) && merges.into_iter().any(|m| m matches { Some(_) }) => {
-                    merged[node.outputs[0]] = Merged { merges, op: node.op };
+                    merged[node.outputs[0]] = Merged { merges, op: node.op.name() };
                 },
                 Ok(_) => {
                 },
@@ -216,7 +217,7 @@ fn carried(
 ) -> Result<Option<Merges>, [List<String>, Why]> {
     let op = node.op;
     let shapes = &checked.shapes;
-    if op == "Reshape" || op == "Flatten" || op == "Squeeze" || op == "Unsqueeze" {
+    if op == OnnxOp::Reshape || op == OnnxOp::Flatten || op == OnnxOp::Squeeze || op == OnnxOp::Unsqueeze {
         return regrouped(
             &shapes[node.inputs[0]],
             merged.get(node.inputs[0]).map(|m| m.merges),
@@ -241,10 +242,10 @@ fn carried(
     };
     let out = shapes[node.outputs[0]];
     let mut merges = List::<Option<List<Poly>>>::filled(out.rank(), null) as Merges;
-    if is_unary_elementwise(&op) {
+    if is_unary_elementwise(op) {
         return Result::Ok(Option::Some(operands[0].1));
     }
-    if op == "Transpose" {
+    if op == OnnxOp::Transpose {
         let perm = transpose_perm(node, out.rank()).unwrap();
         for let [k, from] of perm.into_iter().enumerate() {
             merges[k] = operands[0].1[from];
@@ -276,7 +277,7 @@ fn carried(
         }
         return Result::Ok(Option::Some(merges));
     }
-    if op == QMOE {
+    if op == OnnxOp::ComMicrosoftQMoE {
         // Each token runs apart, its experts picked by its own row of the
         // router, so the token axes carry what the input and the router agree on.
         let [x, router] = [shapes[node.inputs[0]], shapes[node.inputs[1]]];
@@ -301,7 +302,7 @@ fn carried(
     if operands.len() != 1 || a.0 != 0 || a_rank < 2 || a.1[a_rank - 1] matches { Some(_) } {
         return reads();
     }
-    if op == "Gemm" {
+    if op == OnnxOp::Gemm {
         let [_, _, trans_a, _] = gemm_options(node).unwrap();
         if trans_a {
             return reads();
@@ -312,14 +313,14 @@ fn carried(
         }
         return Result::Ok(Option::Some(merges));
     }
-    if op == MATMUL_NBITS {
+    if op == OnnxOp::ComMicrosoftMatMulNBits {
         // Its weight is a matrix, which holds no rows.
         for let i of 0..<a_rank - 1 {
             merges[i] = a.1[i];
         }
         return Result::Ok(Option::Some(merges));
     }
-    if op == "MatMul" {
+    if op == OnnxOp::MatMul {
         let b = shapes[node.inputs[1]];
         // A vector on the right leaves no axis of its own in the product.
         let lead = out.rank() - a_rank + if b.rank() == 1 { 1 } else { 0 };
@@ -368,7 +369,7 @@ fn refused_by(node: &Node, checked: &Checked) -> Option<[List<String>, Why]> {
     let shapes = &checked.shapes;
     let op = node.op;
     // Stage 0 read the options already.
-    if op == GROUP_QUERY_ATTENTION && !attention_options(node).unwrap().causal {
+    if op == OnnxOp::ComMicrosoftGroupQueryAttention && !attention_options(node).unwrap().causal {
         let mut read: List<String> = [];
         for let tensor of node.inputs.into_iter().chain(node.outputs.into_iter()) {
             // The lengths it is given, the mask's total among them, are values.
@@ -387,12 +388,12 @@ fn refused_by(node: &Node, checked: &Checked) -> Option<[List<String>, Why]> {
         }
         return refusing(read, Why::Acausal);
     }
-    let windowed = op == "Conv" || op == "MaxPool";
-    if !(windowed || op == "Split") {
+    let windowed = op == OnnxOp::Conv || op == OnnxOp::MaxPool;
+    if !(windowed || op == OnnxOp::Split) {
         return null;
     }
     let x = shapes[node.inputs[0]];
-    if op == "Split" {
+    if op == OnnxOp::Split {
         // Stage 0 resolved the axis already.
         let axis = split_axis(node, x.rank()).unwrap();
         return refusing(x.axes[axis].extent.poly().symbols(), Why::SplitAlong);

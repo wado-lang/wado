@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.0.53](https://github.com/wado-lang/wado/compare/v0.0.52...v0.0.53) - 2026-12-13
+
+- feat(lean): prove written zlib and gzip streams decode to what their tokens expand to by @gfx in https://github.com/wado-lang/wado/pull/2997
+- perf(ci): reuse the build and test results of earlier runs by @gfx in https://github.com/wado-lang/wado/pull/3001
+- feat(lean): the translated BitWriter writes the bits the spec reads by @gfx in https://github.com/wado-lang/wado/pull/3002
+- fix: read cargo 1.100's target layout in the session cache and the disk-space hook by @gfx in https://github.com/wado-lang/wado/pull/3004
+- fix(kiln)!: only a use naming a generator reads its output by @gfx in https://github.com/wado-lang/wado/pull/3005
+- refactor(loam): read every attribute default from the documented operator forms by @gfx in https://github.com/wado-lang/wado/pull/3003
+- feat: TIR spells the dereference a field is read through by @gfx in https://github.com/wado-lang/wado/pull/3000
+- fix(workspace): name members literally, so the test cache hits in CI by @gfx in https://github.com/wado-lang/wado/pull/3006
+
 ## [v0.0.52](https://github.com/wado-lang/wado/compare/v0.0.51...v0.0.52) - 2026-12-12
 
 - fix(loam): refuse an attribute Loam would ignore, and aim the roadmap at onnxruntime parity by @gfx in https://github.com/wado-lang/wado/pull/2977

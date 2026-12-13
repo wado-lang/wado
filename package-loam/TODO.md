@@ -21,11 +21,8 @@ beside the roadmap and holds no item up.
 
 1. [ ] The core IR ([Loam's Core IR](./docs/core-ir.md)). Every ONNX operator
    enters Loam as a decomposition into core operations, and every analysis
-   reads core operations alone. Finished when each step of that design is: new
-   operators added as decompositions, the schemas generated from the
-   specification, the operators Loam lowers moved to core operations, and the
-   operators with kernels of their own made composites. The items below add
-   operators as decompositions from the first step on.
+   reads core operations alone. Finished when every step that design lists is
+   done. The items below add operators as decompositions meanwhile.
 2. [ ] The ONNX backend node tests. `onnx/backend/test/data/node` is generated
    rather than checked in, so `tests/conformance/` reaches only the whole
    graphs in `pytorch-operator/` and `pytorch-converted/`. ONNX's tooling, run

@@ -1,9 +1,11 @@
 //! An operator's form as the specifications define it, which
 //! `tools/onnx_schema.wado` writes into `schema_forms.wado`.
 
+use { OnnxOp } from "./onnx_op.wado";
+
 /// An operator as the specification defines it from opset version `since` on.
 pub struct OperatorForm {
-    pub name: String,
+    pub op: OnnxOp,
     pub since: i64,
     pub attributes: List<AttributeForm> = [],
     /// The fewest and the most operands, the most `-1` for no bound.
@@ -14,7 +16,7 @@ pub struct OperatorForm {
 
 impl Display for OperatorForm {
     fn fmt(&self, f: &mut Formatter) {
-        f.write_str(`${self.name}-${self.since}`);
+        f.write_str(`${self.op}-${self.since}`);
     }
 }
 

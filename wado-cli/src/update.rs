@@ -1311,7 +1311,7 @@ mod tests {
     fn write_member(ws: &Path, name: &str, version: &str) {
         fs::write(
             ws.join("wado-workspace.toml"),
-            "[workspace]\nmembers = [\"*\"]\n",
+            "[workspace]\nmembers = [\"a\", \"b\"]\n",
         )
         .unwrap();
         fs::create_dir_all(ws.join(name)).unwrap();
