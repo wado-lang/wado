@@ -16,6 +16,7 @@ use crate::semantics::Semantics;
 use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
+use crate::tir_place::{Step, local_index, past_deref, step};
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -128,81 +129,69 @@ pub fn stale_reference_diagnostics(
     out
 }
 
-/// A place a `&` was taken of: a local and the steps from it.
+/// A place a `&` was taken of: a local, the field and dereference steps from
+/// it, and the index of each field step among them.
 #[derive(Clone, PartialEq, Eq)]
 struct Place {
     local: u32,
-    steps: Vec<PlaceStep>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PlaceStep {
-    Deref,
-    Field(u32),
+    steps: Vec<Step>,
+    fields: Vec<u32>,
 }
 
 impl Place {
-    /// The place `expr` names, with its spelling.
-    fn of(expr: &TirExpr) -> Option<(Self, String)> {
-        match &expr.kind {
-            TirExprKind::Local { index, name } => Some((
-                Self {
-                    local: *index,
-                    steps: Vec::new(),
-                },
-                name.clone(),
-            )),
-            TirExprKind::FieldAccess {
-                expr,
-                field_index,
-                field_name,
-            } => {
-                // The source reads a field through a reference without a `*`.
-                let (mut place, spelled) = match Self::deref_of(expr) {
-                    Some(reference) => reference,
-                    None => Self::of(expr)?,
-                };
-                place.steps.push(PlaceStep::Field(*field_index));
-                Some((place, format!("{spelled}.{field_name}")))
-            }
-            _ => {
-                let (place, spelled) = Self::deref_of(expr)?;
-                Some((place, format!("*{spelled}")))
-            }
-        }
-    }
-
-    /// The place `expr` names where it dereferences one, and the spelling of
-    /// the reference.
-    fn deref_of(expr: &TirExpr) -> Option<(Self, String)> {
-        let TirExprKind::Unary {
-            op: TirUnaryOp::Deref,
-            expr: reference,
-        } = &expr.kind
-        else {
-            return None;
+    /// The place `expr` names, where it is a local under fields and
+    /// dereferences.
+    fn of(expr: &TirExpr) -> Option<Self> {
+        let Some((step, base)) = step(expr) else {
+            return local_index(expr).map(|local| Self {
+                local,
+                steps: Vec::new(),
+                fields: Vec::new(),
+            });
         };
-        let (mut place, spelled) = Self::of(reference)?;
-        place.steps.push(PlaceStep::Deref);
-        Some((place, spelled))
+        let mut place = Self::of(base)?;
+        match (step, &expr.kind) {
+            (Step::Field, TirExprKind::FieldAccess { field_index, .. }) => {
+                place.fields.push(*field_index);
+            }
+            (Step::Deref, _) => {}
+            _ => return None,
+        }
+        place.steps.push(step);
+        Some(place)
     }
 
     /// What an assignment to `self` does to the storage `other` named when it
     /// was taken.
     fn effect_on(&self, other: &Self) -> Effect {
-        if self.local != other.local || !self.steps.iter().zip(&other.steps).all(|(a, b)| a == b) {
+        if self.local != other.local
+            || !one_extends_other(&self.steps, &other.steps)
+            || !one_extends_other(&self.fields, &other.fields)
+        {
             return Effect::None;
         }
-        if other
-            .steps
-            .iter()
-            .skip(self.steps.len())
-            .any(|&step| step == PlaceStep::Deref)
-        {
+        if other.steps[self.steps.len().min(other.steps.len())..].contains(&Step::Deref) {
             Effect::Rebinds
         } else {
             Effect::Replaces
         }
+    }
+}
+
+fn one_extends_other<T: PartialEq>(a: &[T], b: &[T]) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+/// How the source spells the place `expr` names: a field read through a
+/// reference without the `*`.
+fn spelling(expr: &TirExpr) -> String {
+    match (step(expr), &expr.kind) {
+        (None, TirExprKind::Local { name, .. }) => name.clone(),
+        (Some((Step::Field, base)), TirExprKind::FieldAccess { field_name, .. }) => {
+            format!("{}.{field_name}", spelling(past_deref(base)))
+        }
+        (Some((Step::Deref, reference)), _) => format!("*{}", spelling(reference)),
+        _ => unreachable!("`Place::of` named the place"),
     }
 }
 
@@ -288,7 +277,7 @@ impl Walk<'_> {
         else {
             return;
         };
-        let Some((place, spelled)) = Place::of(inner) else {
+        let Some(place) = Place::of(inner) else {
             return;
         };
         if self.is_source_local(holder)
@@ -299,7 +288,7 @@ impl Walk<'_> {
                 holder,
                 Taken {
                     place,
-                    spelled,
+                    spelled: spelling(inner),
                     copied: inner.type_id,
                 },
             );
@@ -309,7 +298,7 @@ impl Walk<'_> {
     /// Mark the references an assignment to `target` leaves behind, and take
     /// what a local assigned a `&` now holds.
     fn assign(&mut self, target: &TirExpr, value: &TirExpr, span: Span) {
-        let Some((written, _)) = Place::of(target) else {
+        let Some(written) = Place::of(target) else {
             return;
         };
         let mut rebound = Vec::new();
