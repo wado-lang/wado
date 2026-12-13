@@ -40,7 +40,7 @@ use crate::manifest::package_root;
 use crate::rss::{memory_limit, summary_line};
 use crate::run_cache::RunCache;
 use crate::runtime::{self, ProfileMode, WasiState};
-use crate::test_cache::{self, Tally, TestCache};
+use crate::test_cache::{self, Tally, TestCache, Uncached};
 use crate::test_report::{
     CompileEvent, HeartbeatReporter, LoadEvent, PackageDoneArgs, TapReporter, TestReporter,
     VerboseReporter,
@@ -98,6 +98,8 @@ pub struct TestOptions {
     /// `--coverage`: instrument the package and report what the tests ran.
     /// `--pgo`: run only the workloads, and record what they ran.
     pub measurement: Option<Measurement>,
+    /// `--explain-cache`.
+    pub explain_cache: bool,
 }
 
 /// What a test's store preopens.
@@ -201,6 +203,7 @@ enum Opt {
     CoverageInclude,
     CoverageBaseline,
     Pgo,
+    ExplainCache,
     Help,
 }
 
@@ -219,6 +222,7 @@ impl Opt {
         Self::CoverageInclude,
         Self::CoverageBaseline,
         Self::Pgo,
+        Self::ExplainCache,
         Self::Help,
     ];
 
@@ -322,6 +326,13 @@ impl Opt {
                 value: None,
                 desc: "Run only the `#[workload]` tests and record what they ran into\n\
                        pgo/default.pgo, or pgo/<stem>.pgo for a program in no package",
+            },
+            Self::ExplainCache => args::OptSpec {
+                long: Some("explain-cache"),
+                short: None,
+                value: None,
+                desc: "Say on stderr why each file missed the result cache or was not stored\n\
+                       in it, after the binary and options its entries are made under",
             },
             Self::Help => args::HELP_SPEC,
         }
@@ -446,6 +457,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
     let mut profile = ProfileMode::None;
     let mut coverage: Option<CoverageOptions> = None;
     let mut pgo = false;
+    let mut explain_cache = false;
     let mut include: Option<CoverageScope> = None;
     let mut baseline: Option<PathBuf> = None;
     let mut runtime_knobs = RuntimeKnobs::default();
@@ -525,6 +537,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
                     baseline = Some(PathBuf::from(args::require_string(&mut parser)?));
                 }
                 Opt::Pgo => pgo = true,
+                Opt::ExplainCache => explain_cache = true,
                 Opt::Help => return Err(CliExit::help(usage)),
             }
         } else if let Value(val) = arg {
@@ -664,6 +677,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         format,
         profile,
         measurement,
+        explain_cache,
     })
 }
 
@@ -982,12 +996,12 @@ enum LoadOutcome {
         /// What the compile read, where those reads decide every test's
         /// outcome, so a pass can be cached. The load stage's alone: the
         /// execute stage never reads it.
-        cache_reads: Option<Vec<Input>>,
+        cache_reads: Result<Vec<Input>, Uncached>,
     },
     /// A file without a test, compiled for what it reports and never loaded.
     Checked {
         path: String,
-        cache_reads: Option<Vec<Input>>,
+        cache_reads: Result<Vec<Input>, Uncached>,
     },
     LoadFailure(LoadFailure),
 }
@@ -1212,9 +1226,14 @@ fn load_module(
                 });
             // A file without tests runs nothing, so what it imports cannot
             // decide its outcome.
-            let cache_reads = artifact.reads.filter(|_| {
-                tests.is_empty()
-                    || test_cache::cacheable(component_ty.imports(&engine).map(|(name, _)| name))
+            let cache_reads = artifact.reads.ok_or(Uncached::Untracked).and_then(|reads| {
+                let deciding = test_cache::outcome_deciding_import(
+                    component_ty.imports(&engine).map(|(name, _)| name),
+                );
+                match deciding {
+                    Some(name) if !tests.is_empty() => Err(Uncached::Imports(name.to_string())),
+                    _ => Ok(reads),
+                }
             });
             reporter.on_load(
                 &artifact.path,
@@ -1434,7 +1453,7 @@ async fn run_load_stage(
                     );
                     return LoadOutcome::Checked {
                         path: artifact.path,
-                        cache_reads: artifact.reads,
+                        cache_reads: artifact.reads.ok_or(Uncached::Untracked),
                     };
                 }
                 // `modules` permit caps simultaneously-live wasmtime
@@ -1483,11 +1502,9 @@ async fn run_load_stage(
                 if module.tests.is_empty() {
                     tally.skip += 1;
                 }
-                if let Some(reads) = cache_reads {
-                    tally
-                        .cacheable
-                        .push((module.path.clone(), reads, module.tests.len()));
-                }
+                tally
+                    .cache_reads
+                    .push((module.path.clone(), cache_reads, module.tests.len()));
                 epoch_ticker.register(&module.engine);
                 if loaded_tx.send(module).await.is_ok() {
                     observer.record_output();
@@ -1496,9 +1513,7 @@ async fn run_load_stage(
             LoadOutcome::Checked { path, cache_reads } => {
                 tally.ok += 1;
                 tally.skip += 1;
-                if let Some(reads) = cache_reads {
-                    tally.cacheable.push((path, reads, 0));
-                }
+                tally.cache_reads.push((path, cache_reads, 0));
                 observer.record_output();
             }
             LoadOutcome::LoadFailure(f) => {
@@ -1511,15 +1526,17 @@ async fn run_load_stage(
     tally
 }
 
+type CacheReads = (String, Result<Vec<Input>, Uncached>, usize);
+
 /// What the load stage passed on.
 #[derive(Default)]
 struct LoadTally {
     ok: usize,
     /// Of `ok`, the files declaring no `test` block.
     skip: usize,
-    /// Of `ok`, each file a pass could be cached for: its path, what its
-    /// compile read, and how many tests it declares.
-    cacheable: Vec<(String, Vec<Input>, usize)>,
+    /// Each file of `ok`: its path, what its compile read where a pass could
+    /// be cached for it, and how many tests it declares.
+    cache_reads: Vec<CacheReads>,
 }
 
 /// **Stage 3 driver** — consume `LoadedModule`s as they stream in,
@@ -2477,7 +2494,7 @@ async fn run_one_package(
     } = outcome;
 
     if let Some(cache) = test_cache {
-        store_passes(cache, load.cacheable, &test_results);
+        store_passes(cache, load.cache_reads, &test_results);
     }
 
     // Compile_ok is additive in both modes: every file that produced a
@@ -2536,13 +2553,10 @@ async fn run_one_package(
     (totals, report_fuel.then_some(test_results))
 }
 
-/// Cache each file in `cacheable` whose every test passed, or trapped as a
-/// pending TODO, so a later run with nothing changed skips it.
-fn store_passes(
-    cache: &TestCache,
-    cacheable: Vec<(String, Vec<Input>, usize)>,
-    results: &[TestResult],
-) {
+/// Cache each file in `cache_reads` that can be cached and whose every test
+/// passed, or trapped as a pending TODO, so a later run with nothing changed
+/// skips it.
+fn store_passes(cache: &TestCache, cache_reads: Vec<CacheReads>, results: &[TestResult]) {
     let mut outcomes: IndexMap<&str, Vec<TestOutcome>> = IndexMap::default();
     for result in results {
         outcomes
@@ -2550,18 +2564,23 @@ fn store_passes(
             .or_default()
             .push(result.outcome);
     }
-    'files: for (path, reads, tests) in cacheable {
+    for (path, reads, tests) in cache_reads {
         let file_outcomes = outcomes.get(path.as_str()).map_or(&[][..], Vec::as_slice);
         assert_eq!(file_outcomes.len(), tests, "every test of {path} reported");
-        let mut tally = Tally::default();
-        for outcome in file_outcomes {
-            match outcome {
-                TestOutcome::Pass => tally.passed += 1,
-                TestOutcome::TodoPending => tally.todo_pending += 1,
-                TestOutcome::Fail | TestOutcome::TodoResolved => continue 'files,
+        let passed = reads.and_then(|reads| {
+            let mut tally = Tally::default();
+            for outcome in file_outcomes {
+                match outcome {
+                    TestOutcome::Pass => tally.passed += 1,
+                    TestOutcome::TodoPending => tally.todo_pending += 1,
+                    TestOutcome::Fail | TestOutcome::TodoResolved => {
+                        return Err(Uncached::Failed);
+                    }
+                }
             }
-        }
-        cache.store(&path, reads, tally);
+            Ok((reads, tally))
+        });
+        cache.store(&path, passed);
     }
 }
 
@@ -2686,7 +2705,8 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let measures = coverage_run.is_some()
         || !matches!(profile, ProfileMode::None)
         || runtime_knobs.report_fuel;
-    let test_cache = (!no_run && !measures).then(|| TestCache::new(&flags, runtime_knobs.clone()));
+    let test_cache = (!no_run && !measures)
+        .then(|| TestCache::new(&flags, runtime_knobs.clone(), opts.explain_cache));
     // Settled before anything is sized by the work, which the hits are not.
     let cached: Vec<Vec<(String, Tally)>> = package_runs
         .iter_mut()

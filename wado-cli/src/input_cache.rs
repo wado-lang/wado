@@ -9,7 +9,7 @@
 //! beside it. It lives in the derived directory of the build's [`BuildOwner`].
 
 use std::ffi::OsString;
-use std::fmt::Debug;
+use std::fmt::{self, Debug};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -18,6 +18,7 @@ use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use wado_compiler::hashmap::IndexMap;
 use wado_lsp::host::discovery::{Disk, absolute};
+use wado_lsp::host::is_absent;
 
 use crate::cache::BuildOwner;
 use crate::compile::CompileFlags;
@@ -92,19 +93,31 @@ impl InputCache {
         Some(Slot { cache: self, stem })
     }
 
-    /// What `file` produced when it last compiled, where nothing it read has
-    /// changed since.
-    pub(crate) fn lookup<T: DeserializeOwned>(&self, file: &Path) -> Option<T> {
-        self.slot(file)?.lookup()
+    /// What `file` produced when it last compiled, or why that cannot answer.
+    pub(crate) fn check<T: DeserializeOwned>(&self, file: &Path) -> Result<T, Miss> {
+        self.slot(file).ok_or(Miss::NoPlace)?.check()
+    }
+
+    /// What tells this run's entries from another's: the binary and the
+    /// options, abbreviated.
+    pub(crate) fn identity(&self) -> String {
+        format!(
+            "binary {} options {}",
+            &self.binary[..12],
+            &hex32(&self.options)[..12]
+        )
+    }
+
+    /// What `key` names holds now, read once per run.
+    fn now(&self, key: &InputKey) -> Option<Input> {
+        lock(&self.now)
+            .entry(key.clone())
+            .or_insert_with(|| Input::now(key))
+            .clone()
     }
 
     fn unchanged(&self, input: &Input) -> bool {
-        let key = input.key();
-        lock(&self.now)
-            .entry(key.clone())
-            .or_insert_with(|| Input::now(&key))
-            .as_ref()
-            == Some(input)
+        self.now(&input.key()).as_ref() == Some(input)
     }
 
     /// Record that `file`, having read `inputs`, produced `value`.
@@ -128,14 +141,45 @@ impl Slot<'_> {
     }
 
     pub(crate) fn lookup<T: DeserializeOwned>(&self) -> Option<T> {
+        self.check().ok()
+    }
+
+    /// The entry's value, where nothing it read has changed since, or why it
+    /// cannot answer.
+    pub(crate) fn check<T: DeserializeOwned>(&self) -> Result<T, Miss> {
         if !self.cache.read {
-            return None;
+            return Err(Miss::NotRead);
         }
-        let bytes = std::fs::read(self.path("json")).ok()?;
-        let entry: Entry<T> = serde_json::from_slice(&bytes).ok()?;
-        (entry.binary == self.cache.binary
-            && entry.inputs.iter().all(|input| self.cache.unchanged(input)))
-        .then_some(entry.value)
+        let bytes = std::fs::read(self.path("json")).map_err(|e| {
+            if is_absent(&e) {
+                Miss::NoEntry
+            } else {
+                Miss::Unreadable(e.to_string())
+            }
+        })?;
+        let entry: Entry<T> =
+            serde_json::from_slice(&bytes).map_err(|e| Miss::Unreadable(e.to_string()))?;
+        if entry.binary != self.cache.binary {
+            return Err(Miss::Binary {
+                recorded: entry.binary,
+            });
+        }
+        let mut changed = entry
+            .inputs
+            .into_iter()
+            .filter(|input| !self.cache.unchanged(input));
+        match changed.next() {
+            None => Ok(entry.value),
+            Some(recorded) => Err(Miss::Changed {
+                subject: recorded.subject(),
+                now: self
+                    .cache
+                    .now(&recorded.key())
+                    .map_or_else(|| "unreadable".to_string(), |now| now.state()),
+                recorded: recorded.state(),
+                more: changed.count(),
+            }),
+        }
     }
 
     pub(crate) fn store<T: Serialize>(&self, inputs: Vec<Input>, value: T) {
@@ -148,5 +192,53 @@ impl Slot<'_> {
                 value,
             },
         );
+    }
+}
+
+/// Why an entry did not answer a lookup.
+pub(crate) enum Miss {
+    /// `--no-cache`.
+    NotRead,
+    /// No directory can hold the file's entry.
+    NoPlace,
+    NoEntry,
+    Unreadable(String),
+    /// Another `wado` binary made the entry.
+    Binary {
+        recorded: String,
+    },
+    /// The first input that holds something else now, as [`Input::subject`]
+    /// and [`Input::state`] describe it, and how many more do.
+    Changed {
+        subject: String,
+        recorded: String,
+        now: String,
+        more: usize,
+    },
+}
+
+impl fmt::Display for Miss {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotRead => write!(f, "--no-cache"),
+            Self::NoPlace => write!(f, "no directory can hold its entry"),
+            Self::NoEntry => write!(f, "no entry"),
+            Self::Unreadable(reason) => write!(f, "entry unreadable: {reason}"),
+            Self::Binary { recorded } => {
+                write!(f, "made by binary {}", &recorded[..12])
+            }
+            Self::Changed {
+                subject,
+                recorded,
+                now,
+                more,
+            } => {
+                write!(f, "{subject} changed ({recorded} -> {now})")?;
+                if *more > 0 {
+                    write!(f, ", and {more} more input(s)")?;
+                }
+                Ok(())
+            }
+        }
     }
 }

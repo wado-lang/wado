@@ -403,6 +403,10 @@ extra_args=(--exclude 'package-gale/**' --exclude 'wado-compiler/**')
 if [ -n "${CI:-}" ]; then
     extra_args+=(--format tap)
 fi
+# GitHub Actions sets RUNNER_DEBUG on a run re-run with debug logging.
+if [ -n "${RUNNER_DEBUG:-}" ]; then
+    extra_args+=(--explain-cache)
+fi
 ./tools/exclusive.sh test-wado tools/dev-bin.sh wado test "${extra_args[@]}" "$@"
 """
 
@@ -428,6 +432,9 @@ export MIMALLOC_PURGE_DELAY=-1
 extra_args=()
 if [ -n "${CI:-}" ]; then
     extra_args+=(--format tap)
+fi
+if [ -n "${RUNNER_DEBUG:-}" ]; then
+    extra_args+=(--explain-cache)
 fi
 ./tools/exclusive.sh test-stdlib tools/dev-bin.sh wado test "-${level}" wado-compiler "$@" "${extra_args[@]}"
 """
@@ -598,6 +605,9 @@ export MIMALLOC_PURGE_DELAY=-1
 extra_args=()
 if [ -n "${CI:-}" ]; then
     extra_args+=(--format tap)
+fi
+if [ -n "${RUNNER_DEBUG:-}" ]; then
+    extra_args+=(--explain-cache)
 fi
 ./tools/exclusive.sh test-gale-o2 tools/dev-bin.sh wado test -O2 package-gale "${extra_args[@]}"
 """

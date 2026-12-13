@@ -143,6 +143,36 @@ impl Input {
         }
     }
 
+    /// What the input is of, for a reader.
+    pub(crate) fn subject(&self) -> String {
+        match self {
+            Self::File(FileInput {
+                path, prefix: None, ..
+            }) => path.display().to_string(),
+            Self::File(FileInput {
+                path,
+                prefix: Some(prefix),
+                ..
+            }) => format!("{} (first {prefix} bytes)", path.display()),
+            Self::Env { env, .. } => format!("${env}"),
+        }
+    }
+
+    /// What the input held, for a reader.
+    pub(crate) fn state(&self) -> String {
+        match self {
+            Self::File(FileInput {
+                sha256: Some(sha256),
+                ..
+            }) => format!("sha256 {}", &sha256[..12]),
+            Self::File(FileInput { sha256: None, .. }) => "absent".to_string(),
+            Self::Env {
+                value: Some(value), ..
+            } => format!("{value:?}"),
+            Self::Env { value: None, .. } => "unset".to_string(),
+        }
+    }
+
     pub(crate) fn is_file_named(&self, name: &str) -> bool {
         matches!(self, Self::File(file) if file.path.file_name().is_some_and(|n| n == name))
     }
