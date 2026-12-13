@@ -1718,7 +1718,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
                                 let source = resolve_import_with_invocations(
                                     &mut state.interner.borrow_mut(),
                                     module_source,
-                                    &use_decl.source,
+                                    use_decl,
                                     Some(&entry_module_source),
                                     &state.invocations,
                                 );
@@ -2209,7 +2209,7 @@ impl<'a, H: CompilerHost> Elaborator<'a, H> {
             let source = resolve_import_with_invocations(
                 &mut state.interner.borrow_mut(),
                 module_source,
-                &use_decl.source,
+                use_decl,
                 Some(entry_module_source),
                 &state.invocations,
             );

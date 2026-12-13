@@ -86,7 +86,7 @@ pub fn unportable_import_sites(
             let Item::Use(decl) = item else {
                 continue;
             };
-            let target = sem.resolve_module_from(src, &decl.source);
+            let target = sem.resolve_use(src, decl);
             if linted.contains(&target) || attrs_allow(&decl.attrs, lint::UNPORTABLE_IMPORT) {
                 continue;
             }
@@ -138,7 +138,7 @@ fn importers(sem: &Semantics) -> IndexMap<ModuleSource, Vec<&ModuleSource>> {
         for item in &module.items {
             if let Item::Use(decl) = item {
                 importers
-                    .entry(sem.resolve_module_from(src, &decl.source))
+                    .entry(sem.resolve_use(src, decl))
                     .or_default()
                     .push(src);
             }

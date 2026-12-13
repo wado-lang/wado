@@ -1,0 +1,13 @@
+// A `use` without `generator` reads its file as Wado source, though another
+// `use` of the same file names a generator.
+
+use { number } from "./sub/use_without_generator_reads_the_input_as_wado.txt"
+    with {
+        generator: { module: "./sub/use_without_generator_reads_the_input_as_wado_generator.wado" },
+    };
+use { number as written } from "./sub/use_without_generator_reads_the_input_as_wado.txt";
+
+test "only the use naming the generator reads its output" {
+    assert number() == 7;
+    assert written() == 1;
+}
