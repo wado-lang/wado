@@ -193,7 +193,12 @@ impl Place {
         if self.local != other.local || !self.steps.iter().zip(&other.steps).all(|(a, b)| a == b) {
             return Effect::None;
         }
-        if other.steps.get(self.steps.len()) == Some(&PlaceStep::Deref) {
+        if other
+            .steps
+            .iter()
+            .skip(self.steps.len())
+            .any(|&step| step == PlaceStep::Deref)
+        {
             Effect::Rebinds
         } else {
             Effect::Replaces
@@ -204,9 +209,11 @@ impl Place {
 /// What an assignment does to the storage a place named when it was taken.
 enum Effect {
     None,
+    /// It replaces the storage the assignment's target holds in itself.
     Replaces,
-    /// It rebinds a reference the place was reached through: that storage is
-    /// untouched, and the place's spelling now names other storage.
+    /// It replaces a reference the place was reached through, which the
+    /// target holds: what the reference reached is untouched, and the
+    /// place's spelling now names other storage.
     Rebinds,
 }
 

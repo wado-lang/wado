@@ -25,14 +25,26 @@ fn overwritten(p: &mut Point) -> i32 {
     return *c;
 }
 
+affine struct Holder { p: &mut Point }
+
+// Replacing a holder replaces the reference it holds, not what that reached.
+fn replaced_holder(h: &mut Holder, b: &mut Point) -> i32 {
+    let c = &h.p.x;
+    *h = Holder { p: b };
+    return *c;
+}
+
 export fn run() with Stdout {
     let mut a = Point { x: 1 };
     println(`${rebound()} ${overwritten(&mut a)} ${a.x}`);
+    let mut b = Point { x: 5 };
+    let mut h = Holder { p: &mut a };
+    println(`${replaced_holder(&mut h, &mut b)} ${h.p.x}`);
 }
 
 __DATA__
 {
-  "stdout": "22 1 2\n",
+  "stdout": "22 1 2\n2 5\n",
   "warnings_contains": [
     "`c` holds a copy of `p.x` from before the assignment at 24:5,"
   ],
@@ -40,6 +52,7 @@ __DATA__
     "from before the assignment at 13:5,",
     "from before the assignment at 16:5,",
     "from before the assignment at 17:5,",
-    "from before the assignment at 18:5,"
+    "from before the assignment at 18:5,",
+    "from before the assignment at 33:5,"
   ]
 }
