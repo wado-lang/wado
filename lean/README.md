@@ -559,11 +559,11 @@ to build if the translation stops matching them.
   same of an entry `enc_pack` would build, of a length up to 16.
   `flush_ok` leaves an output of `packBits` of the bits and an empty buffer,
   and `flush_holds` states that the writer then holds them padded to a byte
-  (`padBits`), as `align_runs` skips them. Each needs fewer than `2^30` bits
-  and fuel past 4. `bi_reverse_ok`: `bi_reverse` of a code and a length from 1
-  to 32 is the value of the code's low bits, most significant first
-  (`msbBits`), and `lsbBits_msbBits` states that written as that many bits it
-  is those bits. The proofs use only Lean's standard axioms.
+  (`padBits`), as `align_runs` skips them. All but `new` need fewer than
+  `2^30` bits and fuel past 4. `bi_reverse_ok`: `bi_reverse` of a code and a length from 1
+  to 32, with fuel past 32, is the value of the code's low bits, most significant first
+  (`msbBits`), and `BlockWrite.lsbBits_msbBits` states that written as that
+  many bits it is those bits. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it

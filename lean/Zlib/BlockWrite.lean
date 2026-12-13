@@ -438,6 +438,20 @@ theorem bitsVal_lsbBits (v n : Nat) : bitsVal (lsbBits v n) = v % 2 ^ n := by
   | succ n ih =>
     rw [lsbBits, bitsVal, ih, bool_toNat_mod, Nat.pow_succ, Nat.mul_comm (2 ^ n), Nat.mod_mul]
 
+theorem lsbBits_bitsVal : ∀ bs : List Bool, lsbBits (bitsVal bs) bs.length = bs
+  | [] => rfl
+  | b :: bs => by
+    have h2 : (b.toNat + 2 * bitsVal bs) / 2 = bitsVal bs := by cases b <;> simp <;> omega
+    simp only [List.length_cons, lsbBits, bitsVal, h2, lsbBits_bitsVal bs]
+    cases b <;> simp
+
+/-- The value of a code's bits most significant first, written least
+significant bit first, is those bits: a writer of fields packs a Huffman code
+reversed. -/
+theorem lsbBits_msbBits (c n : Nat) : lsbBits (bitsVal (msbBits c n)) n = msbBits c n := by
+  have := lsbBits_bitsVal (msbBits c n)
+  rwa [msbBits_length] at this
+
 theorem drop_bytesBits (data : List UInt8) (i : Nat) : (bytesBits data).drop (8 * i) = bytesBits (data.drop i) := by
   induction data generalizing i with
   | nil => simp [bytesBits]

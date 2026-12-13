@@ -86,6 +86,44 @@ theorem loop_yields {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (R :
     Yields F (Wado.loop s body) (0, R k) H :=
   loop_exits s body R k F (R k) h0 hF hnext hdone
 
+/-- `loop_yields` for locals a pass leaves only described: pass `i` takes
+locals `I i` holds of to some `I (i + 1)` holds of. -/
+theorem loop_yields_ex {H : Mem → Prop} (body : σ → M (Step σ)) (I : Nat → σ → Prop) (k F : Nat) (hF : k < F)
+    (hnext : ∀ i s, i < k → I i s → ∃ s', I (i + 1) s' ∧ Yields F (body s) (.next s') H)
+    (hdone : ∀ s, I k s → Yields F (body s) (.done 0 s) H) (s : σ) (hs : I 0 s) :
+    ∃ z, I k z ∧ Yields F (Wado.loop s body) (0, z) H := by
+  have : ∀ G j s, k - j < G → j ≤ k → I j s → ∃ z, I k z ∧ Yields F (loopN body G s) (0, z) H := by
+    intro G
+    induction G with
+    | zero => intro j s h; omega
+    | succ G ih =>
+      intro j s hG hj hi
+      by_cases hjk : j = k
+      · subst hjk
+        refine ⟨s, hi, fun mem hm => ?_⟩
+        simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind]
+        rw [hdone s hi mem hm]; rfl
+      · obtain ⟨s', hi', hy⟩ := hnext j s (by omega) hi
+        obtain ⟨z, hz, hl⟩ := ih (j + 1) s' (by omega) (by omega) hi'
+        refine ⟨z, hz, fun mem hm => ?_⟩
+        simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind]
+        rw [hy mem hm]
+        exact hl mem hm
+  obtain ⟨z, hz, hl⟩ := this F 0 s (by omega) (Nat.zero_le _) hs
+  exact ⟨z, hz, fun mem hm => hl mem hm⟩
+
+/-- `loop_yields_ex` with what runs after the loop, so that `refine` takes the
+loop body from the goal. -/
+theorem loop_bind_ex {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (f : Nat × σ → M β) (I : Nat → σ → Prop)
+    (k F : Nat) (hF : k < F)
+    (hnext : ∀ i s, i < k → I i s → ∃ s', I (i + 1) s' ∧ Yields F (body s) (.next s') H)
+    (hdone : ∀ s, I k s → Yields F (body s) (.done 0 s) H) (hs : I 0 s) (P : β → Prop)
+    (hk : ∀ z, I k z → ∃ b, P b ∧ Yields F (f (0, z)) b H) :
+    ∃ b, P b ∧ Yields F (Wado.loop s body >>= f) b H := by
+  obtain ⟨z, hz, hy⟩ := loop_yields_ex body I k F hF hnext hdone s hs
+  obtain ⟨b, hb, hf⟩ := hk z hz
+  exact ⟨b, hb, Yields.bind hy hf⟩
+
 /-! ## Running a translation that writes memory -/
 
 /-- `m` returns `a` under fuel `F` from every memory `P` holds of, and leaves
@@ -400,6 +438,15 @@ theorem u32_shl (n k : Nat) (hk : k < 32) :
     Nat.mod_eq_of_lt (show k < 2 ^ 32 by omega), Nat.mod_eq_of_lt hk, Nat.shiftLeft_eq,
     Nat.mod_mul_mod]
 
+theorem u32_or_bit (r b : Nat) (hb : b < 2) (hr : 2 * r + b < 2 ^ 32) :
+    UInt32.ofNat (2 * r) ||| UInt32.ofNat b = UInt32.ofNat (2 * r + b) := by
+  apply UInt32.toNat_inj.mp
+  rw [UInt32.toNat_or, UInt32.toNat_ofNat', UInt32.toNat_ofNat', UInt32.toNat_ofNat',
+    Nat.mod_eq_of_lt (by omega : 2 * r < 2 ^ 32), Nat.mod_eq_of_lt (by omega : b < 2 ^ 32), Nat.mod_eq_of_lt hr]
+  have := Nat.two_pow_add_eq_or_of_lt (show b < 2 ^ 1 by omega) r
+  simp only [Nat.pow_one] at this
+  omega
+
 theorem u64_shr (n k : Nat) (h : n < 2 ^ 64) (hk : k < 64) :
     UInt64.ofNat n >>> UInt64.ofNat k = UInt64.ofNat (n / 2 ^ k) := by
   apply UInt64.toNat_inj.mp
@@ -442,6 +489,12 @@ theorem u64_low (n k : Nat) (h : n < 2 ^ 64) (hk : k < 64) :
     UInt64.toNat_ofNat', UInt64.toNat_ofNat', UInt64.toNat_ofNat', Nat.mod_eq_of_lt h,
     Nat.mod_eq_of_lt hk2, Nat.mod_eq_of_lt (by decide : 1 < 2 ^ 64), Nat.and_two_pow_sub_one_eq_mod,
     UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.mod_le _ _) h)]
+
+theorem u64_and_255 (x : Nat) (h : x < 2 ^ 64) : UInt64.ofNat x &&& UInt64.ofNat 255 = UInt64.ofNat (x % 256) := by
+  apply UInt64.toNat_inj.mp
+  rw [UInt64.toNat_and, UInt64.toNat_ofNat', UInt64.toNat_ofNat', UInt64.toNat_ofNat', Nat.mod_eq_of_lt h,
+    show 255 % 2 ^ 64 = 2 ^ 8 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
+  omega
 
 theorem cast_u64_i32 (n : Nat) (h : n < 2 ^ 31) : (Wado.cast (UInt64.ofNat n) : Int32) = Int32.ofNat n := by
   simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt64.toNat_ofNat', Int32.ofInt_eq_ofNat]
@@ -545,6 +598,12 @@ theorem cast_u32_i32 (n : Nat) : (Wado.cast (UInt32.ofNat n) : Int32) = Int32.of
 theorem cast_u64_u32 (n : Nat) : (Wado.cast (UInt64.ofNat n) : UInt32) = UInt32.ofNat n := by
   simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt32.ofInt, UInt64.toNat_ofNat']
   apply UInt32.toNat_inj.mp
+  simp
+  omega
+
+theorem cast_u64_u8 (n : Nat) : (Wado.cast (UInt64.ofNat n) : UInt8) = UInt8.ofNat n := by
+  simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt8.ofInt, UInt64.toNat_ofNat']
+  apply UInt8.toNat_inj.mp
   simp
   omega
 

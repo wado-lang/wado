@@ -9,59 +9,6 @@ open Wado Translated Zlib Encode BlockWrite ContainerWrite TranslatedStep Transl
 
 namespace TranslatedBitWriter
 
-/-! ## Bits as numbers -/
-
-theorem bitsVal_append (a b : List Bool) : bitsVal (a ++ b) = bitsVal a + 2 ^ a.length * bitsVal b := by
-  induction a with
-  | nil => simp [bitsVal]
-  | cons x a ih =>
-    simp only [List.cons_append, bitsVal, ih, List.length_cons, Nat.pow_succ, Nat.mul_add, Nat.add_assoc,
-      Nat.mul_comm (2 ^ a.length) 2, Nat.mul_assoc]
-
-theorem lsbBits_bitsVal : ∀ bs : List Bool, lsbBits (bitsVal bs) bs.length = bs
-  | [] => rfl
-  | b :: bs => by
-    have h2 : (b.toNat + 2 * bitsVal bs) / 2 = bitsVal bs := by cases b <;> simp <;> omega
-    simp only [List.length_cons, lsbBits, bitsVal, h2, lsbBits_bitsVal bs]
-    cases b <;> simp
-
-/-- The value of a code written most significant bit first, one more bit at a time. -/
-theorem msbBits_succ (i : Nat) : ∀ c, bitsVal (msbBits c (i + 1)) = 2 * bitsVal (msbBits c i) + c / 2 ^ i % 2 := by
-  induction i with
-  | zero =>
-    intro c
-    simp only [msbBits, List.nil_append, bitsVal, Nat.pow_zero, Nat.div_one]
-    rcases Nat.mod_two_eq_zero_or_one c with h | h <;> simp [h]
-  | succ i ih =>
-    intro c
-    rw [show msbBits c (i + 1 + 1) = msbBits (c / 2) (i + 1) ++ [c % 2 == 1] from rfl,
-      show msbBits c (i + 1) = msbBits (c / 2) i ++ [c % 2 == 1] from rfl, bitsVal_append, bitsVal_append,
-      ih (c / 2), msbBits_length, msbBits_length, Nat.div_div_eq_div_mul, ← Nat.pow_succ', Nat.pow_succ,
-      Nat.mul_comm (2 ^ i) 2, Nat.mul_assoc]
-    omega
-
-theorem bitsVal_split (bs : List Bool) (m : Nat) (hm : m ≤ bs.length) :
-    bitsVal bs = bitsVal (bs.take m) + 2 ^ m * bitsVal (bs.drop m) := by
-  conv => lhs; rw [← List.take_append_drop m bs]
-  rw [bitsVal_append, List.length_take, Nat.min_eq_left hm]
-
-theorem bitsVal_take (bs : List Bool) (m : Nat) (hm : m ≤ bs.length) :
-    bitsVal (bs.take m) = bitsVal bs % 2 ^ m := by
-  have := bitsVal_lt (bs.take m)
-  rw [List.length_take, Nat.min_eq_left hm] at this
-  rw [bitsVal_split bs m hm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt this]
-
-theorem bitsVal_drop (bs : List Bool) (m : Nat) (hm : m ≤ bs.length) :
-    bitsVal (bs.drop m) = bitsVal bs / 2 ^ m := by
-  have := bitsVal_lt (bs.take m)
-  rw [List.length_take, Nat.min_eq_left hm] at this
-  rw [bitsVal_split bs m hm, Nat.add_mul_div_left _ _ (Nat.two_pow_pos m), Nat.div_eq_of_lt this, Nat.zero_add]
-
-/-- Byte `k` of `bs` packed is bits `8 k` to `8 k + 8` of its value. -/
-theorem packBits_get_val (bs : List Bool) (k : Nat) (hk : k < (packBits bs).size) (h8 : 8 * k + 8 ≤ bs.length) :
-    (packBits bs)[k] = UInt8.ofNat (bitsVal bs / 2 ^ (8 * k) % 2 ^ 8) := by
-  rw [packBits_getElem, bitsVal_take _ 8 (by simp; omega), bitsVal_drop _ _ (by omega)]
-
 /-- The first word of `r`, packed, is `push_le`'s four bytes of its value. -/
 theorem packBits_word (r : List Bool) (hr : 32 ≤ r.length) :
     packBits (r.take 32) = leBytes (bitsVal r % 2 ^ 32) 4 := by
@@ -73,26 +20,7 @@ theorem packBits_word (r : List Bool) (hr : 32 ≤ r.length) :
   simp only [leBytes, leByte, ByteArray.getElem_eq_getElem_data, List.getElem_toArray, List.getElem_map,
     List.getElem_range, Nat.toUInt8_eq, Nat.pow_mul]
 
-/-- Bits short of a byte, packed, are one byte of their value. -/
-theorem packBits_one (y : List Bool) (h0 : 0 < y.length) (h8 : y.length ≤ 8) :
-    packBits y = ⟨#[UInt8.ofNat (bitsVal y)]⟩ := by
-  apply ByteArray.ext_getElem (by rw [packBits_size, one_size]; omega)
-  intro k hk _
-  rw [packBits_size] at hk
-  obtain rfl : k = 0 := by omega
-  rw [packBits_getElem, List.drop_zero, List.take_of_length_le (by omega), Nat.toUInt8_eq]
-  rfl
-
 /-! ## `bi_reverse` -/
-
-theorem u32_or_bit (r b : Nat) (hb : b < 2) (hr : 2 * r + b < 2 ^ 32) :
-    UInt32.ofNat (2 * r) ||| UInt32.ofNat b = UInt32.ofNat (2 * r + b) := by
-  apply UInt32.toNat_inj.mp
-  rw [UInt32.toNat_or, UInt32.toNat_ofNat', UInt32.toNat_ofNat', UInt32.toNat_ofNat',
-    Nat.mod_eq_of_lt (by omega : 2 * r < 2 ^ 32), Nat.mod_eq_of_lt (by omega : b < 2 ^ 32), Nat.mod_eq_of_lt hr]
-  have := Nat.two_pow_add_eq_or_of_lt (show b < 2 ^ 1 by omega) r
-  simp only [Nat.pow_one] at this
-  omega
 
 /-- `bi_reverse code n` written as `n` bits least significant first is `code`'s
 low `n` bits most significant first, as a Huffman code is packed. -/
@@ -200,56 +128,6 @@ theorem write_bits_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Hold
       rw [packBits_append _ _ ha, packBits_word r' (by omega)]
       rw [UInt32.toNat_ofNat'] at hl'
       exact hl'
-
-/-- `loop_yields` for locals a pass leaves only described: pass `i` takes
-locals `I i` holds of to some `I (i + 1)` holds of. -/
-theorem loop_yields_ex {H : Mem → Prop} (body : σ → M (Step σ)) (I : Nat → σ → Prop) (k F : Nat) (hF : k < F)
-    (hnext : ∀ i s, i < k → I i s → ∃ s', I (i + 1) s' ∧ Yields F (body s) (.next s') H)
-    (hdone : ∀ s, I k s → Yields F (body s) (.done 0 s) H) (s : σ) (hs : I 0 s) :
-    ∃ z, I k z ∧ Yields F (Wado.loop s body) (0, z) H := by
-  have : ∀ G j s, k - j < G → j ≤ k → I j s → ∃ z, I k z ∧ Yields F (loopN body G s) (0, z) H := by
-    intro G
-    induction G with
-    | zero => intro j s h; omega
-    | succ G ih =>
-      intro j s hG hj hi
-      by_cases hjk : j = k
-      · subst hjk
-        refine ⟨s, hi, fun mem hm => ?_⟩
-        simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind]
-        rw [hdone s hi mem hm]; rfl
-      · obtain ⟨s', hi', hy⟩ := hnext j s (by omega) hi
-        obtain ⟨z, hz, hl⟩ := ih (j + 1) s' (by omega) (by omega) hi'
-        refine ⟨z, hz, fun mem hm => ?_⟩
-        simp only [loopN, bind, StateT.bind, ReaderT.bind, Except.bind]
-        rw [hy mem hm]
-        exact hl mem hm
-  obtain ⟨z, hz, hl⟩ := this F 0 s (by omega) (Nat.zero_le _) hs
-  exact ⟨z, hz, fun mem hm => hl mem hm⟩
-
-/-- `loop_yields_ex` with what runs after the loop, so that `refine` takes the
-loop body from the goal. -/
-theorem loop_bind_ex {H : Mem → Prop} (s : σ) (body : σ → M (Step σ)) (f : Nat × σ → M β) (I : Nat → σ → Prop)
-    (k F : Nat) (hF : k < F)
-    (hnext : ∀ i s, i < k → I i s → ∃ s', I (i + 1) s' ∧ Yields F (body s) (.next s') H)
-    (hdone : ∀ s, I k s → Yields F (body s) (.done 0 s) H) (hs : I 0 s) (P : β → Prop)
-    (hk : ∀ z, I k z → ∃ b, P b ∧ Yields F (f (0, z)) b H) :
-    ∃ b, P b ∧ Yields F (Wado.loop s body >>= f) b H := by
-  obtain ⟨z, hz, hy⟩ := loop_yields_ex body I k F hF hnext hdone s hs
-  obtain ⟨b, hb, hf⟩ := hk z hz
-  exact ⟨b, hb, Yields.bind hy hf⟩
-
-theorem u64_and_255 (x : Nat) (h : x < 2 ^ 64) : UInt64.ofNat x &&& UInt64.ofNat 255 = UInt64.ofNat (x % 256) := by
-  apply UInt64.toNat_inj.mp
-  rw [UInt64.toNat_and, UInt64.toNat_ofNat', UInt64.toNat_ofNat', UInt64.toNat_ofNat', Nat.mod_eq_of_lt h,
-    show 255 % 2 ^ 64 = 2 ^ 8 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
-  omega
-
-theorem cast_u64_u8 (n : Nat) : (Wado.cast (UInt64.ofNat n) : UInt8) = UInt8.ofNat n := by
-  simp only [Wado.cast, WInt.toInt, WInt.ofInt, UInt8.ofInt, UInt64.toNat_ofNat']
-  apply UInt8.toNat_inj.mp
-  simp
-  omega
 
 /-- What `flush`'s loop leaves after `i` passes over `rest`, the bits after the
 whole bytes `full`. -/
@@ -375,12 +253,6 @@ theorem write_code_ok (F : Nat) (hF : 4 < F) (w : BW) (bs : List Bool) (h : Hold
   rw [«core:zlib/core:zlib/BitWriter::write_code»]
   wado_step [hlow, hlen, cast_i32_u32 v (by omega)]
   exact Yields.bind hy (Yields.pure F _ _)
-
-/-- `bi_reverse`'s value, written least significant bit first, is the code
-most significant bit first. -/
-theorem lsbBits_msbBits (c n : Nat) : lsbBits (bitsVal (msbBits c n)) n = msbBits c n := by
-  have := lsbBits_bitsVal (msbBits c n)
-  rwa [msbBits_length] at this
 
 /-- info: 'TranslatedBitWriter.bi_reverse_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms bi_reverse_ok

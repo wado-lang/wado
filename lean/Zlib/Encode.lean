@@ -46,12 +46,51 @@ theorem bitsVal_bit : ∀ (bs : List Bool) (r : Nat), bitsVal bs / 2 ^ r % 2 = (
       show (bitsVal (b :: bs)) / 2 = bitsVal bs by simp only [bitsVal]; omega]
     simpa using bitsVal_bit bs r
 
+theorem bitsVal_append (a b : List Bool) : bitsVal (a ++ b) = bitsVal a + 2 ^ a.length * bitsVal b := by
+  induction a with
+  | nil => simp [bitsVal]
+  | cons x a ih =>
+    simp only [List.cons_append, bitsVal, ih, List.length_cons, Nat.pow_succ, Nat.mul_add, Nat.add_assoc,
+      Nat.mul_comm (2 ^ a.length) 2, Nat.mul_assoc]
+
+theorem bitsVal_split (bs : List Bool) (m : Nat) (hm : m ≤ bs.length) :
+    bitsVal bs = bitsVal (bs.take m) + 2 ^ m * bitsVal (bs.drop m) := by
+  conv => lhs; rw [← List.take_append_drop m bs]
+  rw [bitsVal_append, List.length_take, Nat.min_eq_left hm]
+
+theorem bitsVal_take (bs : List Bool) (m : Nat) (hm : m ≤ bs.length) :
+    bitsVal (bs.take m) = bitsVal bs % 2 ^ m := by
+  have := bitsVal_lt (bs.take m)
+  rw [List.length_take, Nat.min_eq_left hm] at this
+  rw [bitsVal_split bs m hm, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt this]
+
+theorem bitsVal_drop (bs : List Bool) (m : Nat) (hm : m ≤ bs.length) :
+    bitsVal (bs.drop m) = bitsVal bs / 2 ^ m := by
+  have := bitsVal_lt (bs.take m)
+  rw [List.length_take, Nat.min_eq_left hm] at this
+  rw [bitsVal_split bs m hm, Nat.add_mul_div_left _ _ (Nat.two_pow_pos m), Nat.div_eq_of_lt this, Nat.zero_add]
+
 theorem packBits_size (bs : List Bool) : (packBits bs).size = (bs.length + 7) / 8 := by
   simp [packBits, ByteArray.size]
 
 theorem packBits_getElem (bs : List Bool) (k : Nat) (hk : k < (packBits bs).size) :
     (packBits bs)[k] = (bitsVal ((bs.drop (8 * k)).take 8)).toUInt8 := by
   simp [packBits, ByteArray.getElem_eq_getElem_data]
+
+/-- Byte `k` of `bs` packed is bits `8 k` to `8 k + 8` of its value. -/
+theorem packBits_get_val (bs : List Bool) (k : Nat) (hk : k < (packBits bs).size) (h8 : 8 * k + 8 ≤ bs.length) :
+    (packBits bs)[k] = UInt8.ofNat (bitsVal bs / 2 ^ (8 * k) % 2 ^ 8) := by
+  rw [packBits_getElem, bitsVal_take _ 8 (by simp; omega), bitsVal_drop _ _ (by omega)]
+
+/-- Bits short of a byte, packed, are one byte of their value. -/
+theorem packBits_one (y : List Bool) (h0 : 0 < y.length) (h8 : y.length ≤ 8) :
+    packBits y = ⟨#[UInt8.ofNat (bitsVal y)]⟩ := by
+  apply ByteArray.ext_getElem (by rw [packBits_size]; show _ = 1; omega)
+  intro k hk _
+  rw [packBits_size] at hk
+  obtain rfl : k = 0 := by omega
+  rw [packBits_getElem, List.drop_zero, List.take_of_length_le (by omega), Nat.toUInt8_eq]
+  rfl
 
 /-- Each bit reads back where it was written, and past the end a zero. -/
 theorem bitAt_packBits (bs : List Bool) (i : Nat) : bitAt (packBits bs) i = (bs[i]?.getD false).toNat := by
@@ -85,6 +124,21 @@ theorem msbBits_length (c n : Nat) : (msbBits c n).length = n := by
   induction n generalizing c with
   | zero => rfl
   | succ n ih => simp [msbBits, ih]
+
+/-- The value of a code written most significant bit first, one more bit at a time. -/
+theorem msbBits_succ (i : Nat) : ∀ c, bitsVal (msbBits c (i + 1)) = 2 * bitsVal (msbBits c i) + c / 2 ^ i % 2 := by
+  induction i with
+  | zero =>
+    intro c
+    simp only [msbBits, List.nil_append, bitsVal, Nat.pow_zero, Nat.div_one]
+    rcases Nat.mod_two_eq_zero_or_one c with h | h <;> simp [h]
+  | succ i ih =>
+    intro c
+    rw [show msbBits c (i + 1 + 1) = msbBits (c / 2) (i + 1) ++ [c % 2 == 1] from rfl,
+      show msbBits c (i + 1) = msbBits (c / 2) i ++ [c % 2 == 1] from rfl, bitsVal_append, bitsVal_append,
+      ih (c / 2), msbBits_length, msbBits_length, Nat.div_div_eq_div_mul, ← Nat.pow_succ', Nat.pow_succ,
+      Nat.mul_comm (2 ^ i) 2, Nat.mul_assoc]
+    omega
 
 /-- Read back most significant bit first, the bits are the number's low `n`. -/
 theorem readMsb_msbBits (n : Nat) :
