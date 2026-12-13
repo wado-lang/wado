@@ -103,9 +103,8 @@ pub fn step_mut(expr: &mut TirExpr) -> Option<(Step, &mut TirExpr)> {
     })
 }
 
-/// The reference `expr` dereferences, where it is a dereference, or `expr`
-/// itself: what a field's base is reached through, as a walk that names a field
-/// by the local holding it reads it.
+/// The reference `expr` dereferences, or `expr` where it is no dereference: a
+/// field's base past the `Deref` TIR spells for a field read through a reference.
 #[must_use]
 pub fn past_deref(expr: &TirExpr) -> &TirExpr {
     match step(expr) {
