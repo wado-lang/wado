@@ -258,7 +258,8 @@ A design has to fit these. Each was checked by compiling a program.
   from Wado.
 - Waiting demands what the base rules say. No `#[ambient]` waives a demand, and
   the compiler treats no part of waiting specially.
-- A call waits by default. The prefix `async` starts it instead.
+- Each operation has one form, except where a second form is cheap and spares
+  the common case.
 
 ### Two layers
 
@@ -315,8 +316,7 @@ is the built-in's name within that resource. `waitable.join` is `join` on each
 resource that can be waited on.
 
 A built-in with a synchronous and an asynchronous form becomes two operations.
-The asynchronous one ends in `_async`. The layer therefore needs no `async`
-prefix.
+The asynchronous one ends in `_async`.
 
 The operations take no prefix. The resource's name already says which layer an
 operation belongs to, and the two layers share no resource, so no name can
@@ -377,9 +377,6 @@ A handle reaches the host only through an operation of its resource. The
 `lib/core/prelude/async.wado` take the handle as an `i32` and escape the rule.
 Each becomes an operation of this layer.
 
-An `async fn op(…) -> T` declaration mentions both `T` and the value `async`
-evaluates to. Implication reads both.
-
 #### Reaching every feature
 
 - `wado-host/src/engine.rs` turns `cm_threading` on.
@@ -394,35 +391,45 @@ evaluates to. Implication reads both.
 
 ### The library layer
 
-#### A call waits unless `async` starts it
+#### A call returns the call in flight
 
-A call of an operation declared `async fn` waits and evaluates to its result.
-With the prefix `async`, the call starts the operation and evaluates to it in
-flight. `async` before any other call is a compile error.
+An operation for an `async func` import has one form. It is declared
+`fn op(…) -> AsyncCall<T>`, and a call starts it. The program waits with
+`wait`.
 
-- The declaration is `async fn op(…) -> T`, and the handler is `fn op(…) -> T`.
-  The two agree on the result.
-- The operations declared `async fn` are those with a synchronous and an
-  asynchronous form: an `async func` import, and a stream or future read or
-  write.
-- The prefix selects the asynchronous form, and the plain call the synchronous
-  one.
-- A handler answers a started operation by resuming with its result. The value
-  in flight has then already settled.
-- An `export async fn` is not an operation and takes no prefix.
-- `async` is already a keyword. `start` was the alternative, and is too common a
-  name to reserve.
+- The declaration says the operation is asynchronous once, in its result type.
+  `async fn` marks only an export lifted asynchronously.
+- A handler answers the operation with an `AsyncCall<T>` that has already
+  settled. The handler's signature is the declaration's, and the compiler
+  treats it no differently from any other.
+- Dropping a call in flight cancels it, so a call nobody waits on does not
+  finish. A lint warns where a call's result is dropped unwaited.
 
-The plain form is the default because most calls are waited on at once.
+A synchronous form beside it was the alternative. It would double every
+`async func` import, and give a handler two operations to answer. The two forms
+cost the same. A program read 256 MiB of stdin, every read blocking. One build
+lowered each read synchronously. The other started each read asynchronously and
+waited on it through a set of its own (`cm_await_copy`), which calls five more
+built-ins per read. Both ran equally fast. The time followed the number of
+reads.
 
-The two forms cost the same. A program read 256 MiB of stdin, every read
-blocking. One build lowered each read synchronously. The other started each
-read asynchronously and waited on it through a set of its own
-(`cm_await_copy`), which calls five more built-ins per read. Both ran equally
-fast. The time followed the number of reads.
+A prefix `async` that starts a call written plainly was also considered. It
+would have the prefix change how the receiver is passed, and need a rule for
+which type the started call has.
 
-Swift's `async let` is the nearest form. Zig's `io.async`, Kotlin's `async` and
-Java's `StructuredTaskScope.fork` do the same as library calls.
+Rust's futures and JavaScript's promises have one form too, waited on with
+`.await`. Rust marks futures `#[must_use]` for the same reason as the lint.
+
+#### A stream or future has both forms
+
+`Stream<T>`, `Sink<T>` and `Future<T>` each offer a read or write that waits,
+and one that starts the copy, ending in `_async`.
+
+- The waiting form borrows the end, so a loop reads without handing the end
+  around.
+- The starting form takes the end by value, and waiting on the copy hands it
+  back ([A copy in flight holds its end](#a-copy-in-flight-holds-its-end)).
+- The pair is a few methods on three types, not a form for every import.
 
 #### A set owns what it waits on
 
@@ -434,7 +441,7 @@ program's own type, a variant where members differ in kind or meaning.
 - Waiting on a member the set handed back answers at once.
 - A copy settles once, so it leaves the set and a new copy is inserted. Each
   insert costs one `waitable.join`. The measurement in
-  [A call waits unless `async` starts it](#a-call-waits-unless-async-starts-it)
+  [A call returns the call in flight](#a-call-returns-the-call-in-flight)
   found five more built-ins per read cost nothing measurable.
 
 A set that borrows its members and reports a tag was the alternative, as
@@ -479,7 +486,7 @@ dropped without writing. A `FutureWriter<T>` write answers
 `Result<(), WriteError<T>>`. Neither answers a count.
 
 `FutureWrite<T>`, `FutureWriteResult` and its `Pending` go. A write started
-with `async` is waited on as any other.
+with `write_async` is waited on as any other.
 
 The outer `Option` never mixes with the value's own type. A
 `future<result<T, E>>` reads as `Option<Result<T, E>>`.
@@ -500,10 +507,8 @@ A promise is an extern handle that the host returns for work it waits on
 itself. JavaScript returns one, and any host may offer the same kind of API. A
 promise is needed where a host runs Wado outside any Component Model task.
 
-`async` on an operation of an extern-handle resource that returns `Promise<T>`
-evaluates to an `AsyncPromise<T>`. On an operation of any other resource, it
-evaluates to an `AsyncCall<T>`. The resource decides the type, so the
-declaration needs no mark.
+An operation that returns a promise is declared `fn op(…) -> AsyncPromise<T>`,
+as an import call is declared `fn op(…) -> AsyncCall<T>`.
 
 The two are separate types because each way of waiting takes only its own kind.
 A waitable set takes no promise. The host's combinators take no subtask. One
@@ -528,18 +533,17 @@ The host's combinators wait on a `List<AsyncPromise<T>>`: `all`,
 2. Waiting by the base rules. Done when no `#[ambient]` waives a waiting
    demand, and no `builtin::waitable_*` or `builtin::subtask_*` call remains
    outside the Component Model layer.
-3. The library layer. Done when the operations with two forms are declared
-   `async fn`, `async` on any other call is a compile error, and the library
-   is as [The library layer](#the-library-layer) states. `StartedRead`,
-   `StartedWrite`, `ReadCopy` and `WriteCopy` are gone, and the types are
-   named as [Names](#names) states.
-4. Promises. Done when `async` on a promise-returning operation evaluates to an
+3. The library layer. Done when an import call is declared
+   `fn op(…) -> AsyncCall<T>`, its handler returns a settled `AsyncCall<T>`
+   with no special treatment, the lint warns on a call dropped unwaited, and
+   the library is as [The library layer](#the-library-layer) states.
+   `StartedRead`, `StartedWrite`, `ReadCopy` and `WriteCopy` are gone, and the
+   types are named as [Names](#names) states.
+4. Promises. Done when a promise-returning operation returns an
    `AsyncPromise<T>`, and the combinators wait on a `List` of them.
-5. `async` on any function, run on a cooperative thread of its own. Done when
-   `cm_threading` is on, the cooperative `thread.*` built-ins are operations, a
-   call of a Wado function takes the prefix, and its value in flight joins an
-   `AsyncSet<W>`. `async fn` then no longer means two things: an operation that
-   can be started, and an export lifted asynchronously.
+5. Threads. Done when `cm_threading` is on, the cooperative `thread.*`
+   built-ins are operations, and a Wado function can run on a cooperative
+   thread of its own whose value in flight joins an `AsyncSet<W>`.
 
 ## Known gaps
 
@@ -554,6 +558,13 @@ The host's combinators wait on a `List<AsyncPromise<T>>`: `all`,
 
 ## Open questions
 
+- What type a value in flight has at the Component Model layer. An
+  asynchronous copy or call returns a handle and a buffer, and the drop rule
+  needs a value to apply to.
+- How the Component Model layer calls an `async func` import asynchronously.
+  The async lower is a canon option, not a built-in, so
+  [One operation per built-in](#one-operation-per-built-in) does not reach it.
+- How a program starts a Wado function on a thread.
 - Whether the library layer starts a cancel without waiting, and what waiting
   on a call cancelled that way answers.
 - What a promise-backed call that a handler settled hands to the host's
