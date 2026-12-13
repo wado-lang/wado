@@ -45,6 +45,11 @@ runs:
     # instead, as `restore` does; any other keeps the checkout's time, and cargo
     # compiles what read it. The archive keeps the times the units were built
     # at, which cargo also compares between a unit and those it depends on.
+    #
+    # A unit the shared cache holds is taken from it, not from the archive: an
+    # archive saved while the shared cache was missing holds the dependencies
+    # too, and laid over the cache it would keep handing them on. The units
+    # built against the archive's copies then compile again, once.
     - if: inputs.mode == 'resume'
       shell: bash
       run: |
@@ -52,7 +57,7 @@ runs:
         if [ ! -f target-handoff.tar.zst ]; then
           echo "No earlier build to resume from."
         else
-          tar -xf target-handoff.tar.zst --zstd
+          tar -xf target-handoff.tar.zst --zstd --skip-old-files
           git ls-files -s -z | sort -z \
             | comm -z -12 - <(sort -z target-handoff.sources) \
             | cut -z -f2- \
@@ -61,8 +66,8 @@ runs:
         fi
         touch "$RUNNER_TEMP/handoff-marker"
 
-    # Beyond the shared cache: what `resume` restored, over it or beside it,
-    # and what the job's own build wrote.
+    # Beyond the shared cache: what `resume` restored beside it, and what the
+    # job's own build wrote, over it or beside it.
     - if: inputs.mode == 'save'
       id: pack
       shell: bash
