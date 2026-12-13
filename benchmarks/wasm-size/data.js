@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797162597633,
+  "lastUpdate": 1797163424363,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91533,6 +91533,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/12f0a03d8a60cb4764b6f733a963c2bd2f6f0825"
         },
         "date": 1797162596579,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2e1b554b729b36f3d8c52b56c4944840cc3e628e",
+          "message": "Merge pull request #3007 from wado-lang/claude/lean-matcher\n\nfeat(lean): the compressor's LZ77 tokens rebuild its input",
+          "timestamp": "2026-12-13T20:34:25+09:00",
+          "tree_id": "76d4d2f4e6428a2b08c0878092d00f49cb248ba4",
+          "url": "https://github.com/wado-lang/wado/commit/2e1b554b729b36f3d8c52b56c4944840cc3e628e"
+        },
+        "date": 1797163423577,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
