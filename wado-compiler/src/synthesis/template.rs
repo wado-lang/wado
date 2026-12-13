@@ -21,14 +21,14 @@ use crate::format_spec::{Align, FormatKind, TemplateFormatSpec};
 use crate::module_source::ModuleSource;
 use crate::name::{FqTraitName, FqTypeName, LocalMethodName, MarkerBridge, RefKind};
 use crate::synthesis::common::{
-    field_access, int_literal, locals_from_params, make_synthetic_free_function, mut_ref_expr,
-    ref_expr,
+    int_literal, locals_from_params, make_synthetic_free_function, mut_ref_expr, ref_expr,
 };
 use crate::synthesis::traits::case_index_dispatch;
 use crate::tir::{
     CallArg, FunctionRef, MonomorphInfo, ResolvedType, StructDef, TemplateId, TemplateShape,
     TirBlock, TirExpr, TirExprKind, TirFunction, TirModule, TirParam, TirStmt, TirStmtKind,
-    TirStruct, TirStructField, TypeArgMap, TypeId, TypeParamId, deref_to_layers, reinterpret,
+    TirStruct, TirStructField, TypeArgMap, TypeId, TypeParamId, deref_to_layers, field_access,
+    reinterpret,
 };
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -218,6 +218,7 @@ fn build_hole_fmt_helper(
             FormatterField::Buf.field_name(),
             mut_ref_string,
             span,
+            &ctx.tt.borrow(),
         )
     };
 
@@ -235,6 +236,7 @@ fn build_hole_fmt_helper(
                 field_name,
                 hole.field_type,
                 span,
+                &ctx.tt.borrow(),
             );
             let kind = hole
                 .spec

@@ -31,7 +31,7 @@ use crate::tir::{
     GlobalRole, InlineHint, LetStorage, MonomorphInfo, ResolvedType, StructDef, TemplateId,
     TirBlock, TirCapture, TirEffectOp, TirExpr, TirExprKind, TirField, TirFunction, TirGlobal,
     TirLocal, TirMatchArm, TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField,
-    TypeId, positional_substitution,
+    TypeId, field_access, positional_substitution,
 };
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
@@ -731,15 +731,17 @@ fn build_dispatch_wrapper_function(
     };
 
     // global.set $effect_<E> = d.outer;
-    let outer_field_access = TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(d_local_expr()),
-            field_index: 0,
-            field_name: "outer".to_string(),
-        },
-        nullable_ref_type_id,
-        span,
-    );
+    let d_field = |index, name, field_type| {
+        field_access(
+            d_local_expr(),
+            index,
+            name,
+            field_type,
+            span,
+            &type_table.borrow(),
+        )
+    };
+    let outer_field_access = d_field(0, "outer".to_string(), nullable_ref_type_id);
     then_stmts.push(TirStmt::new(
         TirStmtKind::Expr(TirExpr::new(
             TirExprKind::GlobalVarSet {
@@ -761,15 +763,7 @@ fn build_dispatch_wrapper_function(
         .expect("op field name")
         .clone();
     let op_field_type = *plan.field_types.get(op_name).expect("op field type");
-    let closure_field_access = TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(d_local_expr()),
-            field_index: op_field_index,
-            field_name: op_field_name,
-        },
-        op_field_type,
-        span,
-    );
+    let closure_field_access = d_field(op_field_index, op_field_name, op_field_type);
     let indirect_call = TirExpr::new(
         TirExprKind::IndirectCall {
             callee: Box::new(closure_field_access),

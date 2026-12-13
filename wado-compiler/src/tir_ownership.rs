@@ -5,7 +5,7 @@
 
 use crate::hashmap::IndexMap;
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
-use crate::tir_place::field_root;
+use crate::tir_place::{field_root, past_deref, past_deref_mut};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -136,6 +136,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
     fn through_shared(&self, expr: &TirExpr) -> bool {
         match &expr.kind {
             TirExprKind::FieldAccess { expr: base, .. } => {
+                let base = past_deref(base);
                 self.facts.shared_ref(base.type_id) || self.through_shared(base)
             }
             _ => false,
@@ -222,7 +223,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 });
             }
             TirExprKind::FieldAccess { expr: base, .. } => {
-                self.demand(base, field_base_mode(self.affine(place), mode));
+                self.demand(past_deref(base), field_base_mode(self.affine(place), mode));
             }
             _ => {}
         }
@@ -518,7 +519,7 @@ impl<'f, F: OwnershipFacts> Walk<'f, F> {
                 }
             }
             TirExprKind::FieldAccess { expr: base, .. } => {
-                self.expr(base, field_base_mode(affine, mode));
+                self.expr(past_deref_mut(base), field_base_mode(affine, mode));
             }
             TirExprKind::Index { expr: base, index } => {
                 self.expr(base, Mode::Borrow);
@@ -616,7 +617,9 @@ fn wrap_moved(expr: &mut TirExpr) {
 #[cfg(test)]
 mod tests {
     use super::{OwnershipFacts, mark_body};
-    use crate::tir::{LetStorage, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TypeId};
+    use crate::tir::{
+        LetStorage, TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
+    };
     use crate::token::Span;
 
     const INT: TypeId = TypeId(1);
@@ -657,6 +660,14 @@ mod tests {
         TirExpr::new(kind, type_id, Span::default())
     }
 
+    fn deref(reference: TirExpr, type_id: TypeId) -> TirExpr {
+        let kind = TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: Box::new(reference),
+        };
+        TirExpr::new(kind, type_id, Span::default())
+    }
+
     fn bind(local_index: u32, value: TirExpr) -> TirStmt {
         let type_id = value.type_id;
         let kind = TirStmtKind::Let {
@@ -693,7 +704,7 @@ mod tests {
     /// `let y = h.r;` with `h: &Holder` copies the `&mut` out as a `&`.
     #[test]
     fn taken_mut_ref_behind_shared_ref_is_borrowed() {
-        let read = field(local(0, SHARED_HOLDER), 0, MUT_INT);
+        let read = field(deref(local(0, SHARED_HOLDER), HOLDER), 0, MUT_INT);
         read.mark(|marks| marks.taken = true);
         let body = marked(vec![bind(1, read)]);
         assert!(!is_move(bound_value(&body, 0)));

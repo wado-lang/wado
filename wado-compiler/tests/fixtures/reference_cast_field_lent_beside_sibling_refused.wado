@@ -1,0 +1,24 @@
+// A cast of a reference keeps the reference, so a field taken through it is
+// the field's own storage, which a sibling argument reaches too.
+
+struct S {
+    opt: Option<i32>,
+}
+
+type N = S;
+
+fn set_then_sibling(s: &mut N, o: &mut Option<i32>) {
+    *o = Some(1);
+    s.opt = Some(2);
+}
+
+test {
+    let mut s: N = { opt: null };
+    set_then_sibling(&mut s, &mut (&mut s as &mut S).opt);
+}
+
+__DATA__
+{
+    "test": {},
+    "compile_error": "reference_cast_field_lent_beside_sibling_refused.wado:17:30: analysis error: a mutable reference to a field or element of a replace-on-assign type is a detached copy"
+}

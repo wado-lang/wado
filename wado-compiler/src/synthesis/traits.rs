@@ -21,6 +21,7 @@ use crate::tir::{
     TemplateShape, TirBinaryOp, TirBlock, TirEnumCase, TirExpr, TirExprKind, TirFlagsMember,
     TirFunction, TirLiteralPattern, TirLocal, TirMatchArm, TirModule, TirParam, TirPattern,
     TirStmt, TirStmtKind, TirStructField, TirTypeParam, TirVariantCase, TraitRef, TypeId,
+    field_access,
 };
 use crate::tir_visitor::TirMutVisitor;
 use crate::token::Span;
@@ -664,6 +665,7 @@ fn generate_struct_reflect_methods(
         fields_tuple_type,
         *openness,
         span,
+        &type_table.borrow(),
     );
     let default_slot_fn = generate_struct_default_slot_fn(
         type_table,
@@ -1153,6 +1155,7 @@ fn generate_struct_from_fields_fn(
     fields_tuple_type: TypeId,
     openness: Openness,
     span: Span,
+    tt: &TypeTable,
 ) -> TirFunction {
     let method_info = trait_method_info(receiver, reflect_trait_name, &env.from_fields_method);
     let qualified_name = method_info.to_mangled_name();
@@ -1186,14 +1189,13 @@ fn generate_struct_from_fields_fn(
         .enumerate()
         .map(|(position, f)| TirStructField {
             name: f.name.clone(),
-            value: TirExpr::new(
-                TirExprKind::FieldAccess {
-                    expr: Box::new(local_expr(0, "fields", fields_tuple_type, span)),
-                    field_index: position as u32,
-                    field_name: position.to_string(),
-                },
+            value: field_access(
+                local_expr(0, "fields", fields_tuple_type, span),
+                position as u32,
+                position.to_string(),
                 f.type_id,
                 span,
+                tt,
             )
             .moved(),
             field_index: f.index,
@@ -1438,6 +1440,7 @@ fn generate_read_helper(
                 name,
                 member.field_type,
                 span,
+                &type_table.borrow(),
             );
             let value = if member.field_type == member.value_type {
                 access
@@ -1717,6 +1720,7 @@ fn generate_template_reflect_impls(
                 &tail_view,
                 trait_method_info(receiver, template_trait_name, method),
                 span,
+                &module.type_table.borrow(),
             )
         };
         let members_fn = generate_template_members_fn(
@@ -1783,6 +1787,7 @@ fn generate_template_tail_fn(
     tail_view: &TailView,
     method_info: LocalMethodName,
     span: Span,
+    tt: &TypeTable,
 ) -> TirFunction {
     let segment = field_access_local(
         0,
@@ -1792,6 +1797,7 @@ fn generate_template_tail_fn(
         field_name,
         tail_view.string_type,
         span,
+        tt,
     );
     let receiver = ref_expr(segment, tail_view.string_ref_type, span);
     let read = TirExpr::new(
@@ -5150,6 +5156,7 @@ fn build_struct_eq_chain(
             name,
             field_type,
             span,
+            tt,
         );
         let other_field = field_access_local(
             1,
@@ -5159,6 +5166,7 @@ fn build_struct_eq_chain(
             name,
             field_type,
             span,
+            tt,
         );
         eq_call_expr(
             self_field,
@@ -5198,16 +5206,10 @@ fn field_access_local(
     field_name: &str,
     field_type: TypeId,
     span: Span,
+    tt: &TypeTable,
 ) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(local_expr(local_index, local_name, local_ref_type, span)),
-            field_index,
-            field_name: field_name.to_string(),
-        },
-        field_type,
-        span,
-    )
+    let local = local_expr(local_index, local_name, local_ref_type, span);
+    field_access(local, field_index, field_name, field_type, span, tt)
 }
 
 /// Generate `StructName^Ord::cmp(&self, &Self) -> Ordering` for a non-generic
@@ -5282,6 +5284,7 @@ fn build_struct_ord_body(
             field_name,
             *field_type,
             span,
+            tt,
         );
         let other_field = field_access_local(
             1,
@@ -5291,6 +5294,7 @@ fn build_struct_ord_body(
             field_name,
             *field_type,
             span,
+            tt,
         );
         let cmp_result = cmp_call_expr(
             self_field,

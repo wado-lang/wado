@@ -18,8 +18,8 @@ use crate::tir::{
     CallArg, FunctionKind, FunctionRef, InstantiationKey, LetStorage, MonomorphInfo, ResolvedType,
     RowVar, ShapeSubstitution, StructDef, TemplateId, TemplateShape, TirBinaryOp, TirBlock,
     TirExpr, TirExprKind, TirFunction, TirLocal, TirModule, TirParam, TirPattern, TirStmt,
-    TirStmtKind, TirUnaryOp, TypeArgMap, TypeId, TypeParamId, deref_to_layers, hold_hole,
-    impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
+    TirStmtKind, TirUnaryOp, TypeArgMap, TypeId, TypeParamId, deref_to_layers, field_access,
+    hold_hole, impl_args_in_slot_order, impl_slot_end, transpose_tuple_expr,
 };
 use crate::tir_place::{Step, base_through, step};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor};
@@ -339,11 +339,15 @@ impl TirMutVisitor for EnumerateSubscriptRewriter<'_> {
         if self.type_table.as_tuple_through_ref(base.type_id).is_none() {
             return;
         }
-        expr.kind = TirExprKind::FieldAccess {
-            expr: Box::new((**base).clone()),
-            field_index: self.element,
-            field_name: self.element.to_string(),
-        };
+        let element = field_access(
+            (**base).clone(),
+            self.element,
+            self.element.to_string(),
+            expr.type_id,
+            expr.span,
+            self.type_table,
+        );
+        expr.rewrite(element);
     }
 }
 
@@ -2241,14 +2245,13 @@ impl Monomorphizer {
                         if let TirExprKind::TupleSpread { ref expr } = elem.kind {
                             if let Some(inner_elems) = type_table.as_tuple(expr.type_id) {
                                 for (i, &elem_type) in inner_elems.iter().enumerate() {
-                                    elements.push(TirExpr::new(
-                                        TirExprKind::FieldAccess {
-                                            expr: expr.clone(),
-                                            field_index: i as u32,
-                                            field_name: i.to_string(),
-                                        },
+                                    elements.push(field_access(
+                                        (**expr).clone(),
+                                        i as u32,
+                                        i.to_string(),
                                         elem_type,
                                         elem.span,
+                                        type_table,
                                     ));
                                 }
                             } else {
@@ -3548,14 +3551,13 @@ impl Monomorphizer {
                 iterable_type,
                 span,
             );
-            let field = TirExpr::new(
-                TirExprKind::FieldAccess {
-                    expr: Box::new(tuple_ref),
-                    field_index: i as u32,
-                    field_name: i.to_string(),
-                },
+            let field = field_access(
+                tuple_ref,
+                i as u32,
+                i.to_string(),
                 elem_type,
                 span,
+                type_table,
             );
             let field = if moves { field.moved() } else { field };
             // By reference (`for v of &[..T]`), the binding is `&T_k`: a
@@ -3685,7 +3687,7 @@ impl Monomorphizer {
                             // `reconcile_unrolled_body_locals`: writing it here
                             // would let the last iteration's type clobber the
                             // slot the first one still holds.
-                            let field_access = if inline_enumerate_pair {
+                            let field_value = if inline_enumerate_pair {
                                 if field_index == 0 {
                                     index_literal.clone()
                                 } else {
@@ -3700,14 +3702,14 @@ impl Monomorphizer {
                                     bind_type,
                                     span,
                                 );
-                                TirExpr::new(
-                                    TirExprKind::FieldAccess {
-                                        expr: Box::new(binding_ref),
-                                        field_index,
-                                        field_name: field_index.to_string(),
-                                    },
+                                let name = field_index.to_string();
+                                field_access(
+                                    binding_ref,
+                                    field_index,
+                                    name,
                                     field_type,
                                     span,
+                                    type_table,
                                 )
                             };
                             pinned.push((*local_index, field_type));
@@ -3717,7 +3719,7 @@ impl Monomorphizer {
                                     local_index: *local_index,
                                     is_mut: *is_mut,
                                     type_id: field_type,
-                                    value: Some(field_access),
+                                    value: Some(field_value),
                                     storage: LetStorage::Taken,
                                 },
                                 span,
@@ -4023,22 +4025,15 @@ impl Monomorphizer {
             let element_label = minted_name(&minted_what("comp", uid), i);
             let mut stmts = Vec::new();
 
-            let field = TirExpr::new(
-                TirExprKind::FieldAccess {
-                    expr: Box::new(TirExpr::new(
-                        TirExprKind::Local {
-                            index: temp_local,
-                            name: temp_name.clone(),
-                        },
-                        source_type,
-                        span,
-                    )),
-                    field_index: i as u32,
-                    field_name: i.to_string(),
+            let source = TirExpr::new(
+                TirExprKind::Local {
+                    index: temp_local,
+                    name: temp_name.clone(),
                 },
-                elem_type,
+                source_type,
                 span,
             );
+            let field = field_access(source, i as u32, i.to_string(), elem_type, span, type_table);
             let index_literal = TirExpr::new(
                 TirExprKind::IntLiteral {
                     value: i as u64,
@@ -4142,22 +4137,16 @@ impl Monomorphizer {
                                 field.clone()
                             }
                         } else {
-                            TirExpr::new(
-                                TirExprKind::FieldAccess {
-                                    expr: Box::new(TirExpr::new(
-                                        TirExprKind::Local {
-                                            index: iter_binding,
-                                            name: b_name.clone(),
-                                        },
-                                        bind_type,
-                                        span,
-                                    )),
-                                    field_index,
-                                    field_name: field_index.to_string(),
+                            let binding = TirExpr::new(
+                                TirExprKind::Local {
+                                    index: iter_binding,
+                                    name: b_name.clone(),
                                 },
-                                field_type,
+                                bind_type,
                                 span,
-                            )
+                            );
+                            let name = field_index.to_string();
+                            field_access(binding, field_index, name, field_type, span, type_table)
                         }),
                         storage: LetStorage::Taken,
                     },

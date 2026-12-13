@@ -1114,24 +1114,6 @@ pub(super) fn variant_payload(expr: TirExpr, case_index: u32, payload_type: Type
     )
 }
 
-/// Create a `FieldAccess` TIR expression (accesses a struct field).
-pub(super) fn field_access(
-    expr: TirExpr,
-    field_name: &str,
-    field_index: u32,
-    field_type: TypeId,
-) -> TirExpr {
-    TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(expr),
-            field_name: field_name.to_string(),
-            field_index,
-        },
-        field_type,
-        synth_span(),
-    )
-}
-
 pub(super) fn cm_val_type_to_type_id(vt: cm_abi::CmValType) -> TypeId {
     match vt {
         cm_abi::CmValType::I32 => TypeTable::I32,

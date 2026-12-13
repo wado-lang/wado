@@ -23,7 +23,7 @@ use crate::tir::{
     TirMatchArm, TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId, capture_source_locals,
 };
 use crate::tir_place::{
-    Step, base_through, field_root, local_index, root, root_local, step, strip_casts,
+    Step, base_through, field_root, local_index, past_deref, root, root_local, step, strip_casts,
 };
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result, mentioned_locals};
 use crate::type_table::TypeTable;
@@ -3881,6 +3881,7 @@ fn overwritten_field(place: &TirExpr) -> Option<(u32, u32, TypeId)> {
     else {
         return None;
     };
+    let inner = past_deref(inner);
     let TirExprKind::Local { index, .. } = inner.kind else {
         return None;
     };
@@ -3924,6 +3925,7 @@ fn top_field_of(expr: &TirExpr) -> Option<u32> {
             field_index,
             ..
         } => {
+            let inner = past_deref(inner);
             if matches!(inner.kind, TirExprKind::Local { .. }) {
                 Some(*field_index)
             } else {
@@ -4157,7 +4159,7 @@ impl<F: FnMut(u32, Option<TypeId>, bool, &TirExpr)> TirRefVisitor for ReadSites<
             }
             TirExprKind::FieldAccess { expr: base, .. }
             | TirExprKind::VariantPayload { expr: base, .. }
-                if let Some((local, local_type)) = local_read(base) =>
+                if let Some((local, local_type)) = local_read(past_deref(base)) =>
             {
                 (self.read)(local, Some(local_type), moved, stripped);
             }

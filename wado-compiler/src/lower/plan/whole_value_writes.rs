@@ -11,7 +11,7 @@ use crate::tir::{
     CaptureSource, TirBlock, TirCapture, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind,
     TirUnaryOp, capture_at,
 };
-use crate::tir_place::{Step, root_local, step};
+use crate::tir_place::{Step, past_deref, root_local, step};
 use crate::tir_visitor::{TirRefVisitor, for_each_block_result};
 
 /// Per-function parameter positions replaced by a whole-value write.
@@ -220,7 +220,7 @@ impl<'a> WriteWalker<'a> {
             | TirExprKind::Convert { expr: inner, .. }
             | TirExprKind::Reinterpret { expr: inner } => {
                 if self.carrying.type_table().is_reference(expr.type_id) {
-                    self.carried(inner)
+                    self.carried(past_deref(inner))
                 } else {
                     IndexSet::default()
                 }

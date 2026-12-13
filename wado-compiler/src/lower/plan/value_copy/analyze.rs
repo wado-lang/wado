@@ -14,6 +14,7 @@ use crate::tir::{
     BuiltinDeclarations, FunctionRef, LetStorage, TirBlock, TirExpr, TirExprKind, TirMatchArm,
     TirPattern, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
+use crate::tir_place::past_deref;
 use crate::tir_visitor::TirRefVisitor;
 use crate::type_table::TypeTable;
 
@@ -609,6 +610,7 @@ pub fn source_root(
         | TirExprKind::TypePackExpansion {
             call_expr: inner, ..
         } => {
+            let inner = past_deref(inner);
             if type_table.is_reference(inner.type_id) {
                 return ref_targets.referent_root(inner);
             }

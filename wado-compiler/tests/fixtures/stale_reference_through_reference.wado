@@ -1,0 +1,25 @@
+// `stale_reference` names a field reached through a reference by its source
+// spelling, and warns at the read as it does for a field of a local.
+
+use { println, Stdout } from "core:cli";
+
+struct Point { x: i32 }
+
+fn bump(p: &mut Point) -> i32 {
+    let c = &p.x;
+    p.x = 2;
+    return *c;
+}
+
+export fn run() with Stdout {
+    let mut q = Point { x: 1 };
+    println(`${bump(&mut q)} ${q.x}`);
+}
+
+__DATA__
+{
+  "stdout": "1 2\n",
+  "warnings_contains": [
+    "`c` holds a copy of `p.x` from before the assignment at 10:5,"
+  ]
+}

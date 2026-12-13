@@ -18,7 +18,7 @@ use crate::tir::{
     CallArg, CaptureSource, ClosureFunctor, FunctionKind, FunctionRef, InlineHint, ResolvedType,
     StructDef, TirBlock, TirCapture, TirExpr, TirExprKind, TirField, TirFunction, TirLocal,
     TirParam, TirPattern, TirStmt, TirStmtKind, TirStruct, TirStructField, TirUnaryOp, TypeId,
-    capture_at, capture_source_locals,
+    capture_at, capture_source_locals, field_access,
 };
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, shift_locals};
 use crate::token::Span;
@@ -135,6 +135,7 @@ fn read_capture_slot(
     slot: u32,
     value_type: TypeId,
     span: Span,
+    type_table: &TypeTable,
 ) -> TirExpr {
     let (self_index, self_type) = enclosing_self;
     let self_expr = TirExpr::new(
@@ -145,19 +146,17 @@ fn read_capture_slot(
         self_type,
         span,
     );
-    TirExpr::new(
-        TirExprKind::FieldAccess {
-            expr: Box::new(self_expr),
-            field_index: slot,
-            field_name: closure_capture_field(slot),
-        },
-        value_type,
-        span,
-    )
+    let name = closure_capture_field(slot);
+    field_access(self_expr, slot, name, value_type, span, type_table)
 }
 
 /// The expression filling one `$capture_<i>` field.
-fn capture_field_value(cap: &TirCapture, enclosing_self: EnclosingSelf, span: Span) -> TirExpr {
+fn capture_field_value(
+    cap: &TirCapture,
+    enclosing_self: EnclosingSelf,
+    span: Span,
+    type_table: &TypeTable,
+) -> TirExpr {
     match cap.source {
         CaptureSource::Local(index) => TirExpr::new(
             TirExprKind::Local {
@@ -176,7 +175,7 @@ fn capture_field_value(cap: &TirCapture, enclosing_self: EnclosingSelf, span: Sp
                     cap.name,
                 );
             };
-            read_capture_slot(enclosing_self, slot, cap.type_id, span)
+            read_capture_slot(enclosing_self, slot, cap.type_id, span, type_table)
         }
     }
 }
@@ -187,13 +186,14 @@ fn build_capture_fields(
     captures: &[TirCapture],
     enclosing_self: EnclosingSelf,
     span: Span,
+    type_table: &TypeTable,
 ) -> Vec<TirStructField> {
     captures
         .iter()
         .enumerate()
         .map(|(i, cap)| TirStructField {
             name: closure_capture_field(i as u32),
-            value: capture_field_value(cap, enclosing_self, span),
+            value: capture_field_value(cap, enclosing_self, span, type_table),
             field_index: i as u32,
         })
         .collect()
@@ -672,6 +672,7 @@ impl ClosureLowerer {
                 captures: &collected.captures,
                 self_ref_type,
                 self_span: collected.span,
+                type_table,
             }
             .visit_expr(&mut transformed_body);
 
@@ -923,14 +924,13 @@ impl ClosureLowerer {
         // `if f.alternate { <source> } else { <signature> }`. The branch is on a
         // field the template synthesiser fills with a constant, so
         // `param_specialize` and constant folding leave one arm behind.
-        let alternate_field = TirExpr::new(
-            TirExprKind::FieldAccess {
-                expr: Box::new(fmt_local.clone()),
-                field_index: FormatterField::Alternate.index(),
-                field_name: FormatterField::Alternate.field_name().to_string(),
-            },
+        let alternate_field = field_access(
+            fmt_local.clone(),
+            FormatterField::Alternate.index(),
+            FormatterField::Alternate.field_name(),
             TypeTable::BOOL,
             span,
+            type_table,
         );
         let body = TirBlock::new(
             vec![TirStmt::new(
@@ -1659,7 +1659,8 @@ impl ClosureCallSiteLowerer<'_> {
                 ..
             } => {
                 let functor = &self.functor_infos[*closure_id as usize];
-                let fields = build_capture_fields(captures, self.enclosing_self, expr.span);
+                let fields =
+                    build_capture_fields(captures, self.enclosing_self, expr.span, self.type_table);
                 expr.kind = TirExprKind::StructLiteral {
                     struct_type: functor.struct_type_id,
                     struct_name: functor.struct_name.clone(),
@@ -1951,6 +1952,7 @@ struct CaptureRewriter<'a> {
     captures: &'a [TirCapture],
     self_ref_type: TypeId,
     self_span: Span,
+    type_table: &'a TypeTable,
 }
 
 impl TirMutVisitor for CaptureRewriter<'_> {
@@ -1961,7 +1963,8 @@ impl TirMutVisitor for CaptureRewriter<'_> {
                 let cap_type = capture_at(self.captures, index, self.self_span).type_id;
                 // The method this body becomes takes `self` as its first
                 // parameter, so the environment is local 0 of the new frame.
-                *expr = read_capture_slot((0, self.self_ref_type), index, cap_type, self.self_span);
+                let env = (0, self.self_ref_type);
+                *expr = read_capture_slot(env, index, cap_type, self.self_span, self.type_table);
             }
             TirExprKind::Closure { .. } => {}
             _ => self.walk_expr(expr),
