@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use indexmap::IndexMap;
@@ -799,21 +800,20 @@ pub fn resolve_member(member_toml: &str, workspace_toml: &str) -> Result<Manifes
 /// Read `[workspace].members` from a `wado-workspace.toml` without full
 /// validation, so finding which workspace governs a member does not depend on
 /// the workspace file being valid; [`resolve_member`] reports what is wrong
-/// with it. Returns `None` when there is no `[workspace].members`.
+/// with it. Returns each member's directory, or `None` when `[workspace].members`
+/// is missing or an entry names no directory: such a workspace governs every
+/// directory under it, so the member's resolution reports the entry.
 #[must_use]
-pub fn read_workspace_members(content: &str) -> Option<Vec<String>> {
+pub fn read_workspace_members(content: &str) -> Option<Vec<PathBuf>> {
     let table: toml::Table = toml::from_str(content).ok()?;
-    let members = table
+    table
         .get("workspace")?
         .as_table()?
         .get("members")?
-        .as_array()?;
-    Some(
-        members
-            .iter()
-            .filter_map(|v| v.as_str().map(str::to_owned))
-            .collect(),
-    )
+        .as_array()?
+        .iter()
+        .map(|v| member_dir(v.as_str()?).ok())
+        .collect()
 }
 
 fn inherit_workspace_package(

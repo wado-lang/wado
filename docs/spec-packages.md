@@ -918,10 +918,10 @@ license = "MIT"
 authors = ["Alice <alice@example.com>"]
 ```
 
-A member is named, never matched. An entry that is empty, absolute, holds a
-`..` or a `*` is an error. So the members are what the file says, whatever
-other directories sit beside them. A named directory without a `wado.toml` is
-not a member yet.
+A member is named, never matched. An entry is `/`-separated on every host, and
+one that is empty, absolute, or holds a `..`, a `*`, a `\` or a `:` is an
+error. So the members are what the file says, whatever other directories sit
+beside them. A named directory without a `wado.toml` is not a member yet.
 
 `[workspace.package]` holds metadata every member inherits, with no marker in
 the member. A member inherits the fields in one of two ways:
@@ -973,9 +973,10 @@ workspace resolves every member against.
 
 ## Path Patterns
 
-A path pattern names a set of paths. `[test]` and `[format]` in the manifest, and the `wado` options `--exclude` and `--filter` all
-take one. Whoever takes a pattern says what it is relative to. What git ignores
-is git's to answer, so a `.gitignore` is not a path pattern.
+A path pattern names a set of paths. `[test]` and `[format]` in the manifest,
+and the `wado` options `--exclude` and `--filter` all take one. Whoever takes a
+pattern says what it is relative to. What git ignores is git's to answer, so a
+`.gitignore` is not a path pattern.
 
 A pattern is a sequence of components separated by `/`:
 

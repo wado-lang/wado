@@ -257,7 +257,7 @@ pub fn resolve_member_manifest(
 }
 
 /// The workspace governing the package at `member_dir` — its directory and
-/// `wado-workspace.toml` contents — if `members` covers `member_dir`. Only the
+/// `wado-workspace.toml` contents — if `members` names `member_dir`. Only the
 /// nearest workspace file above is asked. One that cannot be read, or whose
 /// `members` cannot, governs everything under it, so the member's parse
 /// reports what is wrong with it.
@@ -276,7 +276,7 @@ pub fn governing_workspace(
 }
 
 /// The nearest `wado-workspace.toml` strictly above `dir`, whether or not its
-/// `members` covers `dir`: its directory, and its contents or why they cannot
+/// `members` names `dir`: its directory, and its contents or why they cannot
 /// be read.
 #[must_use]
 pub fn nearest_workspace(
@@ -1389,6 +1389,27 @@ mod tests {
         let outsider = tmp.path().join("outsider");
         std::fs::create_dir(&outsider).unwrap();
         assert!(governing_workspace(&outsider, &Disk).is_none());
+    }
+
+    // A `members` entry the workspace parse refuses leaves the workspace
+    // governing everything under it, so the member's parse reports the entry
+    // rather than reading the member as a package of its own.
+    #[test]
+    fn an_invalid_members_entry_is_reported_to_the_member() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(
+            tmp.path().join(WORKSPACE_FILENAME),
+            "[workspace]\nmembers = [\"packages/*\"]\n",
+        )
+        .unwrap();
+        let member = tmp.path().join("packages/core");
+        std::fs::create_dir_all(&member).unwrap();
+        let toml = "[package]\nname = \"core\"\n";
+        let err = resolve_member_manifest(&member, toml, &Disk).unwrap_err();
+        assert!(
+            matches!(err, ManifestError::InvalidWorkspaceMember { .. }),
+            "{err:?}"
+        );
     }
 
     #[test]
