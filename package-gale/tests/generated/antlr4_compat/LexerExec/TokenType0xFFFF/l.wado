@@ -1012,11 +1012,11 @@ fn emit_lexer_token(
     out.push_str(`${cursor.line}:${first - cursor.line_char}]\n`);
 }
 impl TokenKind {
-    pub const _0: TokenKind = 0;
+    pub const type_0: TokenKind = 0;
     pub const T_FFFF: TokenKind = 1;
     pub const EOF: TokenKind = 2;
     pub const ERROR: TokenKind = 3;
-    pub const _65535: TokenKind = 65535;
+    pub const type_65535: TokenKind = 65535;
 }
 
 struct Lexer {
@@ -1063,7 +1063,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
                 match second_char {
                     'F' => {
                         end = try_T_FFFF(&lexer.src, start);
-                        if end > best_end { best_end = end; best_kind = TokenKind::_65535; }
+                        if end > best_end { best_end = end; best_kind = TokenKind::type_65535; }
                     },
                     _ => {
                     },
@@ -1089,7 +1089,7 @@ pub fn tokenize<S: AsStrSlice>(input: S) -> TokenStream {
 
 pub fn token_kind_name(kind: TokenKind) -> String {
     return match kind {
-        == TokenKind::_0 => "0",
+        == TokenKind::type_0 => "0",
         == TokenKind::T_FFFF => "T_FFFF",
         == TokenKind::EOF => "Eof",
         == TokenKind::ERROR => "Error",
