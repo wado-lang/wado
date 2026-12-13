@@ -614,8 +614,7 @@ to build if the translation stops matching them.
   input's length and the heap's block count plus 33. `lowered_tokens_ok`:
   `lz77_tokens` on what `lower_padded` returns gives tokens that explain the
   input, with the input and its padding under `2^28` bytes and what
-  `lz77_tokens_ok` needs besides. `Wado.Builtin.memory_fill_ok` states what
-  `memory.fill` writes. The proofs use only Lean's standard axioms.
+  `lz77_tokens_ok` needs besides. The proofs use only Lean's standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
