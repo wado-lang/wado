@@ -178,7 +178,11 @@ pub fn base_through(expr: &TirExpr, passes: impl Fn(Step) -> bool) -> &TirExpr {
         if !passes(step) {
             break;
         }
-        at = if step == Step::Field { past_deref(base) } else { base };
+        at = if step == Step::Field {
+            past_deref(base)
+        } else {
+            base
+        };
     }
     at
 }
@@ -244,7 +248,11 @@ pub fn base_through_mut(expr: &mut TirExpr, passes: impl Fn(Step) -> bool) -> &m
     let Some((step, base)) = step_mut(expr) else {
         unreachable!()
     };
-    let base = if step == Step::Field { past_deref_mut(base) } else { base };
+    let base = if step == Step::Field {
+        past_deref_mut(base)
+    } else {
+        base
+    };
     base_through_mut(base, passes)
 }
 
