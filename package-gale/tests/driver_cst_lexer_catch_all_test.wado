@@ -5,10 +5,9 @@ use g from "./grammars/lexer_catch_all_reach.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/cst_lexer_catch_all" },
     };
-use { TokenKind } from "./grammars/lexer_catch_all_reach.g4";
 
 fn assert_tokens<S: AsStrSlice, S1: AsStrSlice>(input: S, expected: S1) {
-    let actual = g::to_lexer_string(&g::tokenize(input), TokenKind::EOF);
+    let actual = g::to_lexer_string(&g::tokenize(input), g::TokenKind::EOF);
     assert actual == expected.to_string();
 }
 

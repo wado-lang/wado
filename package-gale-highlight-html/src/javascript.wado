@@ -6,7 +6,19 @@
 //! whether a line break ends a statement. These are the Wado twins of the
 //! upstream `JavaScriptLexerBase.java` and `JavaScriptParserBase.java`.
 
-use js from "../assets/grammar/JavaScriptLexer.g4"
+use {
+    HIGHLIGHT_MAPPING,
+    HighlightVisitor,
+    JavaScriptLexerBase,
+    JavaScriptParserBase,
+    LexerView,
+    Lexer,
+    ParseResult,
+    Parser,
+    TokenKind,
+    highlight_walk,
+    parse_program,
+} from "../assets/grammar/JavaScriptLexer.g4"
     with {
         generator: {
             module: "wado-lang:gale",
@@ -16,14 +28,6 @@ use js from "../assets/grammar/JavaScriptLexer.g4"
             ],
         },
     };
-use {
-    JavaScriptLexerBase,
-    JavaScriptParserBase,
-    LexerView,
-    Lexer,
-    Parser,
-    TokenKind,
-} from "../assets/grammar/JavaScriptLexer.g4";
 use { Highlight } from "./highlight.wado";
 
 struct JsParserBase {
@@ -143,7 +147,7 @@ impl JavaScriptLexerBase for JsLexerBase {
 }
 
 /// Parses a JavaScript program with the base ports installed.
-pub fn parse_javascript<S: AsStrSlice>(source: S) -> js::ParseResult {
+pub fn parse_javascript<S: AsStrSlice>(source: S) -> ParseResult {
     let mut lexer_base = JsLexerBase {
         scope_strict_modes: [],
         strict: false,
@@ -153,19 +157,19 @@ pub fn parse_javascript<S: AsStrSlice>(source: S) -> js::ParseResult {
     };
     let mut parser_base = JsParserBase {};
     with JavaScriptLexerBase => &mut lexer_base, JavaScriptParserBase => &mut parser_base do {
-        return js::parse_program(source);
+        return parse_program(source);
     };
 }
 
 /// The highlight captures of a JavaScript program, in source order.
 pub fn javascript_highlights<S: AsStrSlice>(source: S) -> List<Highlight> {
     let result = parse_javascript(source);
-    let mut visitor = js::HighlightVisitor::new(&js::HIGHLIGHT_MAPPING);
-    js::highlight_walk(&mut visitor, &result.tokens, &result.cst);
+    let mut visitor = HighlightVisitor::new(&HIGHLIGHT_MAPPING);
+    highlight_walk(&mut visitor, &result.tokens, &result.cst);
     visitor.hl_cover_unvisited(&result.tokens);
     let mut out: List<Highlight> = [];
     for let c of &visitor.captures {
-        out.push(Highlight { start: c.start, end: c.end, class: js::HIGHLIGHT_MAPPING.capture_classes[c.capture_id] });
+        out.push(Highlight { start: c.start, end: c.end, class: HIGHLIGHT_MAPPING.capture_classes[c.capture_id] });
     }
     return out;
 }

@@ -6,14 +6,13 @@ use g from "./grammars/lexer_keyword_carrier_len.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/cst_lexer_keyword_carrier" },
     };
-use { TokenKind } from "./grammars/lexer_keyword_carrier_len.g4";
 use lit from "./grammars/lexer_keyword_literal.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/cst_lexer_keyword_literal" },
     };
 
 fn assert_tokens<S: AsStrSlice, S1: AsStrSlice>(input: S, expected: S1) {
-    let actual = g::to_lexer_string(&g::tokenize(input), TokenKind::EOF);
+    let actual = g::to_lexer_string(&g::tokenize(input), g::TokenKind::EOF);
     assert actual == expected.to_string();
 }
 

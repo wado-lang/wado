@@ -5,7 +5,6 @@ use prs from "./grammars/wado_prs_super.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/action_prs_super" },
     };
-use { PsBase, Parser } from "./grammars/wado_prs_super.g4";
 
 // `>>` is one shift only when the two `>` are adjacent in the source — a fact
 // the token stream carries and the grammar cannot state. Stateless, like the
@@ -16,12 +15,12 @@ struct GapBase {
     gate_calls: i32 = 0,
 }
 
-impl PsBase for GapBase {
-    fn next_gt(&self, p: &Parser) -> bool {
+impl prs::PsBase for GapBase {
+    fn next_gt(&self, p: &prs::Parser) -> bool {
         resume p.token_start(p.lt(1)) - p.token_start(p.lt(-1)) == 1;
     }
 
-    fn first_wins(&mut self, p: &Parser) -> bool {
+    fn first_wins(&mut self, p: &prs::Parser) -> bool {
         self.gate_calls += 1;
         resume self.first;
     }
@@ -29,7 +28,7 @@ impl PsBase for GapBase {
 
 fn parse<S: AsStrSlice>(input: S) -> prs::ParseResult {
     let mut base = GapBase { first: true };
-    with PsBase => &mut base do {
+    with prs::PsBase => &mut base do {
         return prs::parse(input);
     };
 }
@@ -38,7 +37,7 @@ fn parse<S: AsStrSlice>(input: S) -> prs::ParseResult {
 fn pick<S: AsStrSlice>(input: S, first: bool) -> [bool, i32] {
     let mut base = GapBase { first };
     let mut ok = false;
-    with PsBase => &mut base do {
+    with prs::PsBase => &mut base do {
         ok = prs::parse_pick(input).ok();
     };
     return [ok, base.gate_calls];
