@@ -7,7 +7,7 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
-use { Named, kind_of_number } from "./element.wado";
+use { Named, kind_of_dtype, kind_of_number } from "./element.wado";
 use { Poly } from "./poly.wado";
 use { AttributeForm } from "./operator_form.wado";
 use { operator_form } from "./schema.wado";
@@ -203,9 +203,9 @@ pub enum Stored {
 impl Stored {
     /// The half type `dtype` names, or `None` for any other.
     pub fn half(dtype: &String) -> Option<Stored> {
-        return match dtype {
-            "float16" => Option::Some(Stored::Float16),
-            "bfloat16" => Option::Some(Stored::BFloat16),
+        return match kind_of_dtype(dtype) {
+            Some(_::F16) => Option::Some(Stored::Float16),
+            Some(_::BF16) => Option::Some(Stored::BFloat16),
             _ => null,
         };
     }
@@ -482,6 +482,15 @@ impl Node {
     pub fn string_attr(&self, name: String) -> Result<String, AttrError> {
         return self.attr_at(name, null)?.string();
     }
+
+    /// Whether the operator's newest form declares attribute `name`, for a
+    /// reader shared by operators of which only some do.
+    pub fn declares(&self, name: String) -> bool {
+        let Some(form) = operator_form(&self.op, null) else {
+            return false;
+        };
+        return form.attribute(&name) matches { Some(_) };
+    }
 }
 
 /// `name`'s default in `op`'s form at `opset`, as the attribute that spells it.
@@ -495,7 +504,7 @@ fn default_attr(op: &String, name: &String, opset: Option<i64>) -> Option<Attr> 
     let Some(values) = declared.default else {
         return null;
     };
-    return Option::Some(default_holder(&declared, values));
+    return Option::Some(default_holder(declared, values));
 }
 
 /// The attribute that holds `declared`'s default `values`.
@@ -667,7 +676,7 @@ fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Att
     ] else {
         return kept;
     };
-    for let a of read.attributes {
+    for let a of &read.attributes {
         if node.attr(a.name) matches { Some(_) } {
             continue;
         }
@@ -675,7 +684,7 @@ fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Att
             continue;
         };
         if !newest.attribute(&a.name) matches { Some(n) && n.default == Option::Some(values) } {
-            kept.push(default_holder(&a, values));
+            kept.push(default_holder(a, values));
         }
     }
     return kept;
@@ -1015,8 +1024,9 @@ fn normalization_read(decomposed: &mut Decomposed, body: &mut FunctionBody) -> R
     let given = decomposed.node.inputs[0];
     let axes = body.axes_from(decomposed.int_attr("axis")?, &given);
     let stash = decomposed.int_attr("stash_type")?;
-    let Some(stash_element) = kind_of_number(stash) else {
-        return Result::Err(`${decomposed.node.site()}: stash_type is element type ${stash}, which no kernel holds`);
+    let stash_element = match kind_of_number(stash) {
+        Some(e) && e.is_float() => e,
+        _ => return Result::Err(`${decomposed.node.site()}: stash_type is element type ${stash}, which is not a float`),
     };
     body.computes_in(stash_element);
     return Result::Ok([

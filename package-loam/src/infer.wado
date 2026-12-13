@@ -2280,7 +2280,7 @@ pub fn window_of(
         attr_read(node, ints(node, "kernel_shape", spatial.len(), 1))?;
     };
     // `Conv` declares no `ceil_mode`, and keeps only the windows that fit.
-    let ceil = node.op != "Conv" && int_attr(node, "ceil_mode")? != 0;
+    let ceil = node.declares("ceil_mode") && int_attr(node, "ceil_mode")? != 0;
     return attr_read(node, window_over(node, &spatial, kernel, ceil, owed));
 }
 

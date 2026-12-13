@@ -7,7 +7,7 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
-use { kind_of_dtype } from "./element.wado";
+use { dtype_name, kind_of_dtype } from "./element.wado";
 use {
     Attr,
     Dim,
@@ -108,18 +108,6 @@ fn extents_of(t: &onnx::TensorProto, name: &String) -> Result<List<i32>, String>
         extents.push(extent(d, name)?);
     }
     return Result::Ok(extents);
-}
-
-/// The element type name the textual format spells for a `TensorProto.DataType`:
-/// the enum's own name in lower case, for the types up to `bfloat16`.
-internal fn dtype_name(elem_type: i32) -> Option<String> {
-    let Some(element) = onnx::TensorProtoDataType::from_number(elem_type) else {
-        return null;
-    };
-    if element matches { _::Undefined } || element.number() > onnx::TensorProtoDataType::Bfloat16.number() {
-        return null;
-    }
-    return Option::Some(`${element}`.to_ascii_lowercase());
 }
 
 /// An ONNX `int64` dimension as the shape algebra's `i32` extent.

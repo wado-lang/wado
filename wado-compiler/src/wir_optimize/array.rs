@@ -4,7 +4,7 @@
 //! threshold into `array.new_default` + sets, which helper functions make where
 //! the elements are too large for one.
 
-use crate::hashmap::{IndexMap, IndexSet};
+use crate::hashmap::IndexMap;
 use crate::name::minted_name;
 use crate::wir::{
     WirData, WirFuncId, WirFuncType, WirFunction, WirInstr, WirLocals, WirMeta, WirName,
@@ -283,6 +283,9 @@ pub(super) fn split_large_array_literals(module: &mut WirPackage) {
     };
     for func in &mut module.functions {
         if let Some(body) = &mut func.body {
+            if !body.iter().any(holds_split) {
+                continue;
+            }
             split.local_uses = IndexMap::default();
             for instr in body.iter() {
                 count_local_uses(instr, &mut split.local_uses);
@@ -327,13 +330,36 @@ impl WirMutVisitor for SplitLargeArrays {
         // Recurse into children first (bottom-up).
         self.walk_instr(instr);
 
-        if let WirInstr::ArrayNewFixed { elements, .. } = instr {
-            let outlined = elements.iter().map(node_count).sum::<usize>() > ARRAY_INIT_CHUNK_NODES;
-            if outlined || elements.len() > ARRAY_NEW_FIXED_LIMIT {
-                self.rewrite_large_array_new_fixed(instr, outlined);
-            }
+        if is_split(instr) {
+            let outlined = is_outlined(instr);
+            self.rewrite_large_array_new_fixed(instr, outlined);
         }
     }
+}
+
+/// Whether `instr` is a list literal whose elements helper functions build. A
+/// literal of constants is left to `const_global`, which makes it a global's
+/// constant initializer, as `needs_lazy_guard` predicts by its count alone.
+fn is_outlined(instr: &WirInstr) -> bool {
+    let WirInstr::ArrayNewFixed { elements, .. } = instr else {
+        return false;
+    };
+    !instr.is_const_expressible()
+        && elements.iter().map(node_count).sum::<usize>() > ARRAY_INIT_CHUNK_NODES
+}
+
+/// Whether `instr` is a list literal the pass splits.
+fn is_split(instr: &WirInstr) -> bool {
+    matches!(instr, WirInstr::ArrayNewFixed { elements, .. } if elements.len() > ARRAY_NEW_FIXED_LIMIT)
+        || is_outlined(instr)
+}
+
+/// Whether the pass splits some literal in `instr`. A split only grows the
+/// literals around it, so none is split where no literal qualifies as written.
+fn holds_split(instr: &WirInstr) -> bool {
+    let mut found = is_split(instr);
+    instr.for_each_child(&mut |child| found = found || holds_split(child));
+    found
 }
 
 impl SplitLargeArrays {
@@ -408,10 +434,9 @@ impl SplitLargeArrays {
         }
         let mut uses = IndexMap::default();
         count_local_uses(elem, &mut uses);
-        let mut declared = IndexSet::default();
-        collect_declared_locals(elem, &mut declared);
+        let declared = WirLocals::scan(std::slice::from_ref(elem));
         uses.iter().all(|(name, n)| {
-            declared.contains(name) && self.local_uses.get(name).is_none_or(|all| all == n)
+            declared.get(name).is_some() && self.local_uses.get(name).is_none_or(|all| all == n)
         })
     }
 
@@ -521,13 +546,6 @@ fn count_local_uses(instr: &WirInstr, uses: &mut IndexMap<String, usize>) {
         *uses.entry(name.to_owned()).or_default() += 1;
     }
     instr.for_each_child(&mut |child| count_local_uses(child, uses));
-}
-
-fn collect_declared_locals(instr: &WirInstr, declared: &mut IndexSet<String>) {
-    if let WirInstr::DeclareLocal { name, .. } = instr {
-        declared.insert(name.clone());
-    }
-    instr.for_each_child(&mut |child| collect_declared_locals(child, declared));
 }
 
 /// Drop an `ArrayFill` that re-writes `array.new_default`'s zeros: the inlined

@@ -20,8 +20,13 @@ impl Display for OperatorForm {
 
 impl OperatorForm {
     /// The attribute `name`, where the form declares it.
-    pub fn attribute(&self, name: &String) -> Option<AttributeForm> {
-        return self.attributes.into_iter().find(|a| a.name == *name);
+    pub fn attribute(&self, name: &String) -> Option<&AttributeForm> {
+        for let a of &self.attributes {
+            if a.name == *name {
+                return Option::Some(a);
+            }
+        }
+        return null;
     }
 }
 

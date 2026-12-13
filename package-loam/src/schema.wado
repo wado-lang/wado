@@ -21,7 +21,7 @@ fn by_name() -> HashMap<String, List<OperatorForm>> {
 /// newest one defined from that version or before. An operator of another
 /// domain, or a model naming no opset, takes the newest form. `None` where the
 /// specification defines no form of `op` by then.
-pub fn operator_form(op: &String, opset: Option<i64>) -> Option<OperatorForm> {
+pub fn operator_form(op: &String, opset: Option<i64>) -> Option<&OperatorForm> {
     let Some(versions) = BY_NAME.get_ref_str(op) else {
         return null;
     };
@@ -32,7 +32,7 @@ pub fn operator_form(op: &String, opset: Option<i64>) -> Option<OperatorForm> {
             found = Option::Some(form);
         }
     }
-    return found.map(|f| *f);
+    return found;
 }
 
 /// Every attribute any form of `op` declares, in the order they first appear.

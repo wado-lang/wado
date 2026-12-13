@@ -12,6 +12,18 @@ global KINDS: List<ElementKind> = [
     ElementKind::Bool,
 ];
 
+/// The element type name the textual format spells for a `TensorProto.DataType`:
+/// the enum's own name in lower case, for the types up to `bfloat16`.
+internal fn dtype_name(elem_type: i32) -> Option<String> {
+    let Some(element) = onnx::TensorProtoDataType::from_number(elem_type) else {
+        return null;
+    };
+    if element matches { _::Undefined } || element.number() > onnx::TensorProtoDataType::Bfloat16.number() {
+        return null;
+    }
+    return Option::Some(`${element}`.to_ascii_lowercase());
+}
+
 /// The element ONNX's type name `dtype` names, where a kernel holds one.
 pub fn kind_of_dtype(dtype: &String) -> Option<ElementKind> {
     return KINDS.into_iter().find(|k| k.dtype() == *dtype);
@@ -40,15 +52,7 @@ pub fn is_computed(kind: ElementKind) -> bool {
 
 impl Named for ElementKind {
     fn dtype(&self) -> String {
-        return match self {
-            _::F32 => "float",
-            _::F16 => "float16",
-            _::BF16 => "bfloat16",
-            _::U8 => "uint8",
-            _::I64 => "int64",
-            _::I32 => "int32",
-            _::Bool => "bool",
-        };
+        return dtype_name(self.number() as i32).unwrap();
     }
 
     fn number(&self) -> i64 {

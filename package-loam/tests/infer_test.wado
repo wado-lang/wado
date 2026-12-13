@@ -851,6 +851,15 @@ test "a normalization axis outside the operand stops the build" {
     }
 }
 
+test "a normalization stashed in an element other than a float stops the build" {
+    for let stash of [2, 7] {
+        let source = `<ir_version: 7, opset_import: ["" : 17]> g (float[2, 8] X, float[8] S) => (float[2, 8] Y) {
+            Y = LayerNormalization <stash_type = ${stash}> (X, S)
+        }`;
+        assert y_axes(source).unwrap_err().contains(`stash_type is element type ${stash}, which is not a float`);
+    }
+}
+
 test "ArgMax taking the last of equal greatest elements stops the build" {
     let source = `g (float[2, 4] X) => (int64[2, 1] Y) {
         Y = ArgMax <axis = 1, select_last_index = 1> (X)
