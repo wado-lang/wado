@@ -34,7 +34,17 @@ fn replaced_holder(h: &mut Holder, b: &mut Point) -> i32 {
     return *c;
 }
 
+// A copy of a handle holds the cell the handle does, so a write through the
+// handle reaches the copy.
+fn written_through_handle() -> i32 {
+    let r = Shared::new(1);
+    let c = &r;
+    *r = 2;
+    return **c;
+}
+
 export fn run() with Stdout {
+    println(`${written_through_handle()}`);
     let mut a = Point { x: 1 };
     println(`${rebound()} ${overwritten(&mut a)} ${a.x}`);
     let mut b = Point { x: 5 };
@@ -44,7 +54,7 @@ export fn run() with Stdout {
 
 __DATA__
 {
-  "stdout": "22 1 2\n2 5\n",
+  "stdout": "2\n22 1 2\n2 5\n",
   "warnings_contains": [
     "`c` holds a copy of `p.x` from before the assignment at 24:5,"
   ],
@@ -53,6 +63,7 @@ __DATA__
     "from before the assignment at 16:5,",
     "from before the assignment at 17:5,",
     "from before the assignment at 18:5,",
-    "from before the assignment at 33:5,"
+    "from before the assignment at 33:5,",
+    "from before the assignment at 42:5,"
   ]
 }

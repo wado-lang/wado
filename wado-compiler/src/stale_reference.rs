@@ -162,7 +162,8 @@ impl Place {
     }
 
     /// What an assignment to `self` does to the storage `other` named when it
-    /// was taken.
+    /// was taken. An assignment replaces only what its target holds in itself:
+    /// a dereference past the paths' common part leaves that storage.
     fn effect_on(&self, other: &Self) -> Effect {
         if self.local != other.local
             || !one_extends_other(&self.steps, &other.steps)
@@ -170,8 +171,11 @@ impl Place {
         {
             return Effect::None;
         }
-        if other.steps[self.steps.len().min(other.steps.len())..].contains(&Step::Deref) {
+        let common = self.steps.len().min(other.steps.len());
+        if other.steps[common..].contains(&Step::Deref) {
             Effect::Rebinds
+        } else if self.steps[common..].contains(&Step::Deref) {
+            Effect::None
         } else {
             Effect::Replaces
         }
@@ -197,6 +201,8 @@ fn spelling(expr: &TirExpr) -> String {
 
 /// What an assignment does to the storage a place named when it was taken.
 enum Effect {
+    /// It writes no storage the place named, or writes behind a reference the
+    /// copy holds too.
     None,
     /// It replaces the storage the assignment's target holds in itself.
     Replaces,
