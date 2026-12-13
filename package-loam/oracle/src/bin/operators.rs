@@ -1742,7 +1742,10 @@ fn cases() -> Vec<(String, Spec)> {
     add(
         "SimplifiedLayerNormalizationDefaults",
         Spec::new(
-            &[("A", floats(&[2, 3], &[1e-6, 2e-6, -1e-6, -2e-6, 3e-6, 1e-6]))],
+            &[(
+                "A",
+                floats(&[2, 3], &[1e-6, 2e-6, -1e-6, -2e-6, 3e-6, 1e-6]),
+            )],
             one("SimplifiedLayerNormalization", &["A", "S"], &[]),
         )
         .inits(&[("S", floats(&[3], &[1.0, -0.5, 2.0]))])
@@ -1761,7 +1764,10 @@ fn cases() -> Vec<(String, Spec)> {
     let tiny = [1e-6, 2e-6, -1e-6, -2e-6, 3e-6, 1e-6];
     add(
         "SkipNormDefaultEpsilon",
-        without(skip_norm(Some(&tiny), Some(&[0.0; 6]), false, 0), &["epsilon"]),
+        without(
+            skip_norm(Some(&tiny), Some(&[0.0; 6]), false, 0),
+            &["epsilon"],
+        ),
     );
     // Sums past a half's range: whether the normalization reads the sum rounded to
     // a half or the one computed in f32.
@@ -1975,7 +1981,10 @@ fn cases() -> Vec<(String, Spec)> {
     // blocks of 128.
     add(
         "GatherBlocksDefaultPacking",
-        without(gather_blocks(256, 128, true, &axes), &["bits", "block_size"]),
+        without(
+            gather_blocks(256, 128, true, &axes),
+            &["bits", "block_size"],
+        ),
     );
 
     // Operators Loam reads as decompositions, each at every opset version whose
