@@ -1,4 +1,4 @@
-//! Workspace-member matching rules.
+//! Which directories a workspace's `members` names.
 //!
 //! Pure path logic. Locating the governing workspace is a filesystem walk and
 //! lives in `wado_lsp::host::discovery`.

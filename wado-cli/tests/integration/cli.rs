@@ -1980,7 +1980,7 @@ fn test_test_caches_whatever_directories_sit_beside_the_members() {
 
     run();
     run().stdout(predicate::str::contains("cached:  1 files"));
-    let _ = std::fs::remove_dir_all(tmp.path().join("build"));
+    std::fs::remove_dir_all(tmp.path().join("build")).unwrap();
     std::fs::create_dir(tmp.path().join("scratch")).unwrap();
     run().stdout(predicate::str::contains("cached:  1 files"));
 }
