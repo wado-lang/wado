@@ -5,7 +5,7 @@
 
 use crate::hashmap::IndexMap;
 use crate::tir::{TirBlock, TirExpr, TirExprKind, TirStmt, TirStmtKind, TirUnaryOp, TypeId};
-use crate::tir_place::{field_root, past_deref, past_deref_mut};
+use crate::tir_place::{field_root, past_deref, past_deref_mut, reborrowed, step_mut};
 use crate::tir_visitor::TirMutVisitor;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,17 +76,11 @@ struct Reborrows;
 impl TirMutVisitor for Reborrows {
     fn visit_expr(&mut self, expr: &mut TirExpr) {
         self.walk_expr(expr);
-        if let TirExprKind::Unary {
-            op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-            expr: deref,
-        } = &mut expr.kind
-            && let TirExprKind::Unary {
-                op: TirUnaryOp::Deref,
-                expr: reference,
-            } = &mut deref.kind
-            && reference.type_id == expr.type_id
-        {
-            *expr = reference.take();
+        if reborrowed(expr).is_some() {
+            let Some((_, deref)) = step_mut(expr) else {
+                unreachable!()
+            };
+            *expr = past_deref_mut(deref).take();
         }
     }
 }

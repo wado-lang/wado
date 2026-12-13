@@ -212,6 +212,16 @@ pub fn borrowed(expr: &TirExpr) -> Option<&TirExpr> {
     }
 }
 
+/// The reference a reborrow `&*r` or `&mut *r` lends again, where it has the
+/// reborrow's own type.
+#[must_use]
+pub fn reborrowed(expr: &TirExpr) -> Option<&TirExpr> {
+    match step(borrowed(expr)?)? {
+        (Step::Deref, reference) if reference.type_id == expr.type_id => Some(reference),
+        _ => None,
+    }
+}
+
 /// The local `root` reads, where it is one.
 #[must_use]
 pub fn local_index(root: &TirExpr) -> Option<u32> {

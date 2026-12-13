@@ -1176,8 +1176,8 @@ them. Two folds follow the marks:
 Each question about a place walks the node shapes itself, reify's own included.
 A layer added to the tree changes what each walk answers, one walk at a time.
 Emitting the layers first and patching each walk to see past them adds a
-second answer beside every first one. So the walks become one first, while the
-tree is still the one they read today.
+second answer beside every first one. So the walks became one first, while the
+tree was still the one they read.
 
 The walks that take a place apart by its syntax:
 
@@ -1243,7 +1243,7 @@ a base is a `Reinterpret` of the reference, which the walks following a
 reference to its place read past.
 
 `lean::place_path` alone reads past a `Move`; every other walk stops at one.
-Whether a `Move` is a step is settled with the layers, in the third step below.
+Whether a `Move` is a step is not settled.
 
 The walks differ in which roots and steps they accept, not in what a step is.
 Each difference is the question its caller asks, so each stays a query of its

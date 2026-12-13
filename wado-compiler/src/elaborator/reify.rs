@@ -111,7 +111,7 @@ use crate::tir::{
     TirHandlerBinding, TirLiteralPattern, TirMatchArm, TirStructField, TirStructPatternField,
     deref_to_layers, hold_hole, to_layers_of, wrapped_reference,
 };
-use crate::tir_place::{Step, base_through, local_index, root_mut, strip_casts};
+use crate::tir_place::{Step, base_through, local_index, reborrowed, root_mut, strip_casts};
 use crate::tir_visitor::{TirMutVisitor, TirRefVisitor, remap_pattern_locals};
 use crate::token::{Quote, Span};
 use crate::unparse::{unparse_expr_source, unparse_pattern_source};
@@ -2763,14 +2763,8 @@ impl<'a> Reify<'a> {
             let lent = match &tir.kind {
                 TirExprKind::Unary {
                     op: TirUnaryOp::Ref | TirUnaryOp::MutRef,
-                    expr: deref,
-                } => match &deref.kind {
-                    TirExprKind::Unary {
-                        op: TirUnaryOp::Deref,
-                        expr: accessor,
-                    } if accessor.type_id == tir.type_id => Some(accessor.as_ref()),
-                    _ => None,
-                },
+                    ..
+                } => reborrowed(&tir),
                 TirExprKind::FieldAccess { .. } => None,
                 _ => Some(&tir),
             };
