@@ -2636,6 +2636,23 @@ fn fast_tokens(matcher: &mut Matcher, config: &DeflateConfig) -> List<i32> {
     return tokens;
 }
 
+// The tokens of the strategy `deflate_lowered` was given.
+
+fn lz77_tokens(lowered: LinearArray<u8>, input_len: i32, strategy: i32, config: &DeflateConfig) -> List<i32> {
+    if strategy == 2 {
+        return literal_tokens(&lowered, input_len);
+    }
+    if strategy == 3 {
+        return rle_tokens(&lowered, input_len);
+    }
+    // Z_DEFAULT_STRATEGY or Z_FILTERED: full LZ77 matching.
+    let mut matcher = Matcher::of(lowered, input_len);
+    if config.use_lazy {
+        return lazy_tokens(&mut matcher, config);
+    }
+    return fast_tokens(&mut matcher, config);
+}
+
 // `deflate_raw` over `lowered`, the input as `lower_padded` makes it, which the
 // caller may read too.
 
@@ -2669,19 +2686,7 @@ fn deflate_lowered(input: &ByteList, lowered: LinearArray<u8>, level: i32, strat
         return bw.output;
     }
 
-    let tokens = if strategy == 2 {
-        literal_tokens(&lowered, input_len);
-    } else if strategy == 3 {
-        rle_tokens(&lowered, input_len);
-    } else {
-        // Z_DEFAULT_STRATEGY or Z_FILTERED: full LZ77 matching.
-        let mut matcher = Matcher::of(lowered, input_len);
-        if config.use_lazy {
-            lazy_tokens(&mut matcher, &config);
-        } else {
-            fast_tokens(&mut matcher, &config);
-        }
-    };
+    let tokens = lz77_tokens(lowered, input_len, strategy, &config);
 
     let sym_count = tokens.len();
 

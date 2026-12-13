@@ -283,10 +283,15 @@ def Apart (P S Qh Qp : Nat) : Prop :=
   (P + S ≤ Qh ∨ Qh + 131072 ≤ P) ∧ (P + S ≤ Qp ∨ Qp + 131072 ≤ P) ∧ (Qh + 131072 ≤ Qp ∨ Qp + 131072 ≤ Qh) ∧
     Qh + 131072 ≤ 2 ^ 32 ∧ Qp + 131072 ≤ 2 ^ 32
 
+/-- The heap has handed out the matcher's bytes at `P` and its two tables. -/
+def InHeap (P S Qh Qp : Nat) (mem : Mem) : Prop :=
+  ∃ bs bins fr, TranslatedAllocator.Heap bs bins fr mem ∧ (P, S) ∈ mem.blocks ∧ (Qh, 131072) ∈ mem.blocks ∧
+    (Qp, 131072) ∈ mem.blocks
+
 /-- Memory holding a matcher's bytes, and in its tables a word in each slot,
-whatever word that is. -/
+whatever word that is, all in blocks the heap has handed out. -/
 def MT (P Qh Qp : Nat) (data : ByteArray) (mem : Mem) : Prop :=
-  ∃ fh fp, Tables P Qh Qp data fh fp mem ∧ Full fh ∧ Full fp ∧
+  ∃ fh fp, Tables P Qh Qp data fh fp mem ∧ Full fh ∧ Full fp ∧ InHeap P data.size Qh Qp mem ∧
     Qh + 131072 ≤ mem.bytes.size ∧ Qh + 131072 ≤ mem.written.size ∧
     Qp + 131072 ≤ mem.bytes.size ∧ Qp + 131072 ≤ mem.written.size
 
@@ -315,13 +320,22 @@ theorem and_window (x : Int32) : ∃ k, k < 32768 ∧ x &&& Int32.ofNat 32767 = 
 /-- A store of a word into a slot of one of the tables leaves memory as `MT` says. -/
 theorem MT_stored {P Qh Qp : Nat} {data : ByteArray} {fh fp : Nat → Option Nat} {mem mem' : Mem}
     (hap : Apart P data.size Qh Qp) (ht : Tables P Qh Qp data fh fp mem) (hfh : Full fh) (hfp : Full fp)
+    (hih : InHeap P data.size Qh Qp mem)
     (hsz : Qh + 131072 ≤ mem.bytes.size ∧ Qh + 131072 ≤ mem.written.size ∧
       Qp + 131072 ≤ mem.bytes.size ∧ Qp + 131072 ≤ mem.written.size)
     (which : Bool) (k v : Nat) (hk : k < 32768)
     (hs : Stored ((if which then Qh else Qp) + 4 * k) 4 v mem mem') : MT P Qh Qp data mem' := by
   obtain ⟨hb, wh, wp⟩ := ht
-  have ⟨s1, s2, _⟩ := hs
+  have ⟨s1, s2, s3, _⟩ := hs
   obtain ⟨d1, d2, d3, d4, d5⟩ := hap
+  have hih' : InHeap P data.size Qh Qp mem' := by
+    obtain ⟨bs, bins, fr, hheap, i1, i2, i3⟩ := hih
+    refine ⟨bs, bins, fr, ?_, s3 ▸ i1, s3 ▸ i2, s3 ▸ i3⟩
+    cases which
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hs
+      exact hheap.touched (Stored.touched hs) i3 (by omega) (by omega)
+    · simp only [↓reduceIte] at hs
+      exact hheap.touched (Stored.touched hs) i2 (by omega) (by omega)
   have hsz' : Qh + 131072 ≤ mem'.bytes.size ∧ Qh + 131072 ≤ mem'.written.size ∧
       Qp + 131072 ≤ mem'.bytes.size ∧ Qp + 131072 ≤ mem'.written.size := by omega
   have hb' : Holds P data 0 data.size mem' := Holds.touched (Stored.touched hs) (by
@@ -337,17 +351,17 @@ theorem MT_stored {P Qh Qp : Nat} {data : ByteArray} {fh fp : Nat → Option Nat
   cases which
   · simp only [Bool.false_eq_true, ↓reduceIte] at hs
     exact ⟨fh, _, ⟨hb', Words.stored_other hs (other Qh Qp fh hfh (by omega)) wh,
-      Words.stored hs (by omega) (by omega) wp⟩, hfh, full' fp hfp, hsz'⟩
+      Words.stored hs (by omega) (by omega) wp⟩, hfh, full' fp hfp, hih', hsz'⟩
   · simp only [↓reduceIte] at hs
     exact ⟨_, fp, ⟨hb', Words.stored hs (by omega) (by omega) wh,
-      Words.stored_other hs (other Qp Qh fp hfp (by omega)) wp⟩, full' fh hfh, hfp, hsz'⟩
+      Words.stored_other hs (other Qp Qh fp hfp (by omega)) wp⟩, full' fh hfh, hfp, hih', hsz'⟩
 
 theorem insert_runs (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (pos h F : Nat) (mem : Mem)
     (hph : m.head.block.ptr = Int32.ofNat Qh) (hpp : m.prev.block.ptr = Int32.ofNat Qp)
     (hap : Apart P data.size Qh Qp) (hh : h < 32768) (hm : MT P Qh Qp data mem) :
     Runs F («core:zlib/core:zlib/Matcher::insert» m (Int32.ofNat pos) (Int32.ofNat h)) ((), m)
       (fun x => x = mem) (MT P Qh Qp data) := by
-  obtain ⟨fh, fp, ht, hfh, hfp, hsz⟩ := hm
+  obtain ⟨fh, fp, ht, hfh, hfp, hih, hsz⟩ := hm
   obtain ⟨v, hv⟩ := hfh.1 h hh
   have d := hap
   obtain ⟨-, -, -, d4, d5⟩ := d
@@ -362,9 +376,9 @@ theorem insert_runs (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (pos h F : 
     fun x ⟨x0, hx0, hs⟩ => by subst hx0; obtain ⟨s1, s2, -⟩ := hs; omega) ?_
   refine (Runs.pure F _ _).mono (fun _ h => h) ?_
   rintro m2 ⟨m1, ⟨m0, rfl, hs1⟩, hs2⟩
-  have hm1 := MT_stored hap ht hfh hfp hsz false _ _ (Nat.mod_lt _ (by decide)) hs1
-  obtain ⟨fh', fp', ht', hfh', hfp', hsz'⟩ := hm1
-  exact MT_stored hap ht' hfh' hfp' hsz' true _ _ hh hs2
+  have hm1 := MT_stored hap ht hfh hfp hih hsz false _ _ (Nat.mod_lt _ (by decide)) hs1
+  obtain ⟨fh', fp', ht', hfh', hfp', hih', hsz'⟩ := hm1
+  exact MT_stored hap ht' hfh' hfp' hih' hsz' true _ _ hh hs2
 
 theorem reaches_of {F : Nat} {m : M α} {P : Mem → Prop} {Q : α → Mem → Prop}
     (h : ∀ mem, P mem → Reaches F m (fun x => x = mem) Q) : Reaches F m P Q :=
