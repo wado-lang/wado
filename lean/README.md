@@ -163,6 +163,9 @@ the RFCs are the standard instead:
   `write_bits`, `write_code` and `flush`, the compressor's bit output.
 - `TranslatedMatcher.lean` runs `Matcher`'s `match_len` and `longest_match`,
   the compressor's search for back-references.
+- `TranslatedTokens.lean` runs the four strategies' token loops,
+  `literal_tokens`, `rle_tokens`, `fast_tokens` and `lazy_tokens`, and
+  `Matcher`'s `insert` and `insert_run`.
 
 ### Running
 
@@ -580,6 +583,17 @@ to build if the translation stops matching them.
   and at most `pos`, points back to (`Found`, `BackRef`). It needs the input
   under `2^31 - 16` bytes, `pos` within it, and fuel past `max_chain` and 258.
   The proofs use only Lean's standard axioms.
+- `TranslatedTokens.literal_tokens_ok` and `rle_tokens_ok`: over the first `n`
+  bytes of an array, with fuel past `n` (and past 259 for RLE), each returns
+  tokens, packed as `token_pack` packs them, that explain those bytes
+  (`Lz77.Explains`), and leaves memory as it was. `fast_tokens_ok` and
+  `lazy_tokens_ok`: over a matcher whose bytes are the input and 16 more, and
+  whose hash tables lie apart from them and from each other (`Apart`), each
+  returns such tokens and the matcher as it was, with the bytes kept and the
+  hash tables holding any words at all (`MT`). They need the input under
+  `2^28 - 16` bytes, `max_chain` and `nice_length` under `2^31`, and fuel past
+  the input's length, `max_chain` and 258. The proofs use only Lean's
+  standard axioms.
 - `TranslatedUtf8.from_utf8_lossy_ok`: the translated
   `String::from_utf8_lossy` of a slice that ends at `b` in its array, with
   `4 * b + 8 < 2^30` and fuel past `b + 4`, returns and leaves memory as it
@@ -694,11 +708,11 @@ input with nothing after it, and for gzip the header `compress` was given.
     `gzipAt`
 - [ ] The translated encoder runs the spec's
   - [x] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
-  - [ ] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
+  - [x] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
     genuine back-references
     - [x] `match_len` returns the common run, and `longest_match` a genuine
       back-reference whatever the hash chains hold
-    - [ ] The lazy, fast, RLE and literal-only token loops emit tokens that
+    - [x] The lazy, fast, RLE and literal-only token loops emit tokens that
       explain the input (`Lz77.Explains`), `insert` and `insert_run` keeping
       the matcher's bytes
   - [ ] `build_huffman_tree` gives every symbol of nonzero frequency a length
