@@ -108,7 +108,7 @@ theorem fill_loop (Q T V : Nat) (m1 : Mem) (F : Nat) (hQ : Q + T ≤ m1.bytes.si
     rfl
 
 /-- The block of `n` words `filled` hands out at `Q`. -/
-def filledAt (Q n : Nat) : «core:linear/LinearArray<i32>» :=
+abbrev filledAt (Q n : Nat) : «core:linear/LinearArray<i32>» :=
   { block := { ptr := Int32.ofNat Q, bytes := Int32.ofNat (n * 4) }, len := Int32.ofNat n }
 
 /-- `filled` of `n` words of `v` hands out a block of `n * 4` bytes, apart from
@@ -183,23 +183,8 @@ theorem filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Me
 /-- info: 'TranslatedInflateNew.filled_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms filled_ok
 
-/-- The table block `filled` hands out at `Q`. -/
-def codesAt (Q : Nat) : «core:linear/LinearArray<i32>» :=
-  { block := { ptr := Int32.ofNat Q, bytes := Int32.ofNat 5800 }, len := Int32.ofNat 1450 }
-
-/-- `filled` hands out a block of 1450 entries, apart from every other block,
-and keeps the heap's records and every other block's contents. -/
-theorem codes_filled_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) (F : Nat)
-    (h : Heap bs bins fr mem) (hF : bs.length + 33 < F) (hF2 : 5800 < F) (hroom : fr + wide 5800 < 2 ^ 32) :
-    ∃ mem' Q bs' bins' fr', «core:linear/core:linear/LinearArray<i32>::filled» (Int32.ofNat 1450) 0 mem F =
-        .ok (codesAt Q, mem') ∧ Heap bs' bins' fr' mem' ∧ fr' ≤ fr + wide 5800 ∧
-      mem'.blocks = (Q, 5800) :: mem.blocks ∧ mem.bytes.size ≤ mem'.bytes.size ∧
-      (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ Q ∨ Q + 5800 ≤ q) ∧ mem'.cells = mem.cells ∧
-      (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
-      KeepsOthers mem mem' Q := by
-  obtain ⟨mem', Q, bs', bins', fr', hf, rest⟩ := filled_ok mem F 1450 0 h (by decide) (by decide) hF hF2 hroom
-  exact ⟨mem', Q, bs', bins', fr', hf, rest.1, rest.2.1, rest.2.2.1, rest.2.2.2.1, rest.2.2.2.2.1,
-    rest.2.2.2.2.2.1, rest.2.2.2.2.2.2.1, rest.2.2.2.2.2.2.2.1⟩
+/-- The table block `InflateState::new` has `filled` hand out at `Q`. -/
+abbrev codesAt (Q : Nat) : «core:linear/LinearArray<i32>» := filledAt Q 1450
 
 /-- The state `InflateState::new` makes, its table block at `Q`. -/
 def newState (next «end» : Int32) (Q : Nat) : «core:zlib/InflateState» :=
@@ -216,8 +201,9 @@ theorem new_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem : Mem) 
       (∀ q m, (q, m) ∈ mem.blocks → q + m ≤ Q ∨ Q + 5800 ≤ q) ∧ mem'.cells = mem.cells ∧
       (∀ g, g ≠ "core:allocator/heap_offset" → mem'.globals.lookup g = mem.globals.lookup g) ∧
       KeepsOthers mem mem' Q := by
-  obtain ⟨mem', Q, bs', bins', fr', hf, rest⟩ := codes_filled_ok mem F h hF hF2 hroom
-  refine ⟨mem', Q, bs', bins', fr', ?_, rest⟩
+  obtain ⟨mem', Q, bs', bins', fr', hf, r1, r2, r3, r4, r5, r6, r7, r8, -⟩ :=
+    filled_ok mem F 1450 0 h (by decide) (by decide) hF hF2 hroom
+  refine ⟨mem', Q, bs', bins', fr', ?_, r1, r2, r3, r4, r5, r6, r7, r8⟩
   have hf' : «core:linear/core:linear/LinearArray<i32>::filled» (Int32.ofNat (852 + 598)) (Int32.ofNat 0) mem F =
       .ok (codesAt Q, mem') := hf
   simp only [«core:zlib/core:zlib/InflateState::new», «core:zlib/ENOUGH», «core:zlib/$init$ENOUGH»,
