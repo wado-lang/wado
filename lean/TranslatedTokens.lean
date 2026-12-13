@@ -312,8 +312,7 @@ theorem and_window (x : Int32) : ∃ k, k < 32768 ∧ x &&& Int32.ofNat 32767 = 
   rw [e, show (32767 : Nat) = 2 ^ 15 - 1 from rfl, i32_and_low _ 15 (by omega)]
   exact ⟨_, Nat.mod_lt _ (by decide), rfl⟩
 
-/-- A store into one of the tables keeps the bytes and the other table, and
-leaves that table full. -/
+/-- A store of a word into a slot of one of the tables leaves memory as `MT` says. -/
 theorem MT_stored {P Qh Qp : Nat} {data : ByteArray} {fh fp : Nat → Option Nat} {mem mem' : Mem}
     (hap : Apart P data.size Qh Qp) (ht : Tables P Qh Qp data fh fp mem) (hfh : Full fh) (hfp : Full fp)
     (hsz : Qh + 131072 ≤ mem.bytes.size ∧ Qh + 131072 ≤ mem.written.size ∧
@@ -477,7 +476,8 @@ def Emitted (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L : Nat) (r : Ints
   (∃ ts, IntsHold r.1 (ts.map pack) ∧ Explained (input data L) ts) ∧ r.2 = m ∧ MT P Qh Qp data mem
 
 /-- A token loop's search at `p`: `hash`, then `longest_match` from `best`, then
-`insert`; the pass goes on with a genuine find. -/
+`insert`; the pass goes on with what `longest_match` returned, `best` again or a
+genuine longer match (`Found`). -/
 theorem search_reaches {α : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L p best mc nice F : Nat)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hph : m.head.block.ptr = Int32.ofNat Qh)
     (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp)

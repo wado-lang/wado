@@ -577,7 +577,7 @@ to build if the translation stops matching them.
   `m + 16 ≤ 2^31` and fuel past `m`, returns the length of their common run
   capped at `m` (`Run`). `longest_match_ok`: `longest_match` at `pos` over a
   matcher whose bytes are the input and 16 more, and whose hash tables hold
-  any words at all (`Tables`), returns either the length it was given and
+  any words at all (`Tables`) but hold one in every `prev` slot, returns either the length it was given and
   distance 0, or a longer match of at least 3 bytes and at most
   `min (len - pos) 258` whose bytes repeat those its distance, from 1 to 32768
   and at most `pos`, points back to (`Found`, `BackRef`). It needs the input
@@ -590,9 +590,9 @@ to build if the translation stops matching them.
   those bytes (`Lz77.Explains`) with every copy 3 to 258 bytes long and at most
   32768 back (`Explained`, `BlockWrite.FixedOk`), and leaves memory as it was. `fast_tokens_ok` and
   `lazy_tokens_ok`: over a matcher whose bytes are the input and 16 more, and
-  whose hash tables lie apart from them and from each other (`Apart`), each
-  returns such tokens and the matcher as it was, with the bytes kept and the
-  hash tables holding any words at all (`MT`). They need the input under
+  whose hash tables lie apart from them and from each other (`Apart`) and hold
+  a word, any word, in every slot (`MT`), each returns such tokens and the
+  matcher as it was, with memory again as `MT` says. They need the input under
   `2^28 - 16` bytes, `max_chain` and `nice_length` under `2^31`, and fuel past
   the input's length, `max_chain` and 258. The proofs use only Lean's
   standard axioms.
@@ -712,8 +712,9 @@ input with nothing after it, and for gzip the header `compress` was given.
   - [x] `BitWriter` and `bi_reverse` write the bits the spec's bit reader reads
   - [ ] `Matcher`'s hash chains, `longest_match` and lazy matching emit only
     genuine back-references
-    - [x] `match_len` returns the common run, and `longest_match` a genuine
-      back-reference whatever the hash chains hold
+    - [x] `match_len` returns the common run, and `longest_match` the length
+      it was given or a genuine longer back-reference, whatever the hash
+      chains hold
     - [x] The lazy, fast, RLE and literal-only token loops emit tokens that
       explain the input (`Lz77.Explains`), `insert` and `insert_run` keeping
       the matcher's bytes
