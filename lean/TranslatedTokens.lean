@@ -255,6 +255,185 @@ theorem rle_tokens_ok (lowered : «core:linear/LinearArray<u8>») (P : Nat) (dat
   · rintro ⟨e, l, p⟩ hq
     exact ⟨l, hq, by simp only; exact Yields.pure _ _ _⟩
 
+/-! ## The matcher's memory -/
+
+/-- `f` holds a word for each of the window's 32768 slots, and for no other index. -/
+def Full (f : Nat → Option Nat) : Prop :=
+  (∀ k, k < 32768 → ∃ v, f k = some v) ∧ ∀ k v, f k = some v → k < 32768
+
+/-- The matcher's bytes at `P`, and its two tables of 32768 words at `Qh` and
+`Qp`, lie apart in memory. -/
+def Apart (P S Qh Qp : Nat) : Prop :=
+  (P + S ≤ Qh ∨ Qh + 131072 ≤ P) ∧ (P + S ≤ Qp ∨ Qp + 131072 ≤ P) ∧ (Qh + 131072 ≤ Qp ∨ Qp + 131072 ≤ Qh) ∧
+    Qh + 131072 ≤ 2 ^ 32 ∧ Qp + 131072 ≤ 2 ^ 32
+
+/-- Memory holding a matcher's bytes, and in its tables a word in each slot,
+whatever word that is. -/
+def MT (P Qh Qp : Nat) (data : ByteArray) (mem : Mem) : Prop :=
+  ∃ fh fp, Tables P Qh Qp data fh fp mem ∧ Full fh ∧ Full fp ∧
+    Qh + 131072 ≤ mem.bytes.size ∧ Qh + 131072 ≤ mem.written.size ∧
+    Qp + 131072 ≤ mem.bytes.size ∧ Qp + 131072 ≤ mem.written.size
+
+theorem set_runs (t : «core:linear/LinearArray<i32>») (Q k : Nat) (v : Int32) (F : Nat) (A : Mem → Prop)
+    (hp : t.block.ptr = Int32.ofNat Q) (hk : Q + 4 * k + 4 ≤ 2 ^ 32)
+    (hin : ∀ mem, A mem → Q + 4 * k + 4 ≤ mem.bytes.size ∧ Q + 4 * k + 4 ≤ mem.written.size) :
+    Runs F («core:linear/core:linear/LinearArray<i32>::set$unchecked» t (Int32.ofNat k) v) ((), t) A
+      (fun mem' => ∃ mem, A mem ∧ Stored (Q + 4 * k) 4 (Bits.toNat v) mem mem') := by
+  have ha : address (Int32.ofNat Q + Int32.ofNat (k * 4)) = Q + 4 * k := by
+    rw [address_add Q (k * 4) (by omega)]; omega
+  simp only [«core:linear/core:linear/LinearArray<i32>::set$unchecked», hp, Builtin.size_of,
+    show Bits.width Int32 = 4 from rfl, i32_mul, pure_bind]
+  have h := store_runs (Int32.ofNat Q + Int32.ofNat (k * 4)) v F A (fun mem hm => by
+    rw [ha, show Bits.width Int32 = 4 from rfl]; exact hin mem hm)
+  rw [ha, show Bits.width Int32 = 4 from rfl] at h
+  exact Runs.bind h (Runs.pure _ _ _)
+
+theorem and_window (x : Int32) : ∃ k, k < 32768 ∧ x &&& Int32.ofNat 32767 = Int32.ofNat k := by
+  have e : x = Int32.ofNat x.toBitVec.toNat := by
+    apply Int32.toBitVec_inj.mp
+    show x.toBitVec = BitVec.ofNat 32 x.toBitVec.toNat
+    simp
+  rw [e, show (32767 : Nat) = 2 ^ 15 - 1 from rfl, i32_and_low _ 15 (by omega)]
+  exact ⟨_, Nat.mod_lt _ (by decide), rfl⟩
+
+/-- A store into one of the tables keeps the bytes and the other table, and
+leaves that table full. -/
+theorem MT_stored {P Qh Qp : Nat} {data : ByteArray} {fh fp : Nat → Option Nat} {mem mem' : Mem}
+    (hap : Apart P data.size Qh Qp) (ht : Tables P Qh Qp data fh fp mem) (hfh : Full fh) (hfp : Full fp)
+    (hsz : Qh + 131072 ≤ mem.bytes.size ∧ Qh + 131072 ≤ mem.written.size ∧
+      Qp + 131072 ≤ mem.bytes.size ∧ Qp + 131072 ≤ mem.written.size)
+    (which : Bool) (k v : Nat) (hk : k < 32768)
+    (hs : Stored ((if which then Qh else Qp) + 4 * k) 4 v mem mem') : MT P Qh Qp data mem' := by
+  obtain ⟨hb, wh, wp⟩ := ht
+  have ⟨s1, s2, _⟩ := hs
+  obtain ⟨d1, d2, d3, d4, d5⟩ := hap
+  have hsz' : Qh + 131072 ≤ mem'.bytes.size ∧ Qh + 131072 ≤ mem'.written.size ∧
+      Qp + 131072 ≤ mem'.bytes.size ∧ Qp + 131072 ≤ mem'.written.size := by omega
+  have hb' : Holds P data 0 data.size mem' := Holds.touched (Stored.touched hs) (by
+    cases which <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega) hb
+  have full' : ∀ f : Nat → Option Nat, Full f → Full (fun j => if j = k then some v else f j) := fun f hf =>
+    ⟨fun j hj => by by_cases e : j = k <;> simp [e, hf.1 j hj], fun j u hu => by
+      by_cases e : j = k
+      · omega
+      · simp only [e, ↓reduceIte] at hu; exact hf.2 j u hu⟩
+  have other : ∀ (Q Q' : Nat) (f : Nat → Option Nat), Full f → (Q + 131072 ≤ Q' ∨ Q' + 131072 ≤ Q) →
+      ∀ j u, f j = some u → Q' + 4 * k + 4 ≤ Q + 4 * j ∨ Q + 4 * j + 4 ≤ Q' + 4 * k := fun Q Q' f hf hd j u hu => by
+    have := hf.2 j u hu; omega
+  cases which
+  · simp only [Bool.false_eq_true, ↓reduceIte] at hs
+    exact ⟨fh, _, ⟨hb', Words.stored_other hs (other Qh Qp fh hfh (by omega)) wh,
+      Words.stored hs (by omega) (by omega) wp⟩, hfh, full' fp hfp, hsz'⟩
+  · simp only [↓reduceIte] at hs
+    exact ⟨_, fp, ⟨hb', Words.stored hs (by omega) (by omega) wh,
+      Words.stored_other hs (other Qp Qh fp hfp (by omega)) wp⟩, full' fh hfh, hfp, hsz'⟩
+
+theorem insert_runs (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (pos h F : Nat) (mem : Mem)
+    (hph : m.head.block.ptr = Int32.ofNat Qh) (hpp : m.prev.block.ptr = Int32.ofNat Qp)
+    (hap : Apart P data.size Qh Qp) (hh : h < 32768) (hm : MT P Qh Qp data mem) :
+    Runs F («core:zlib/core:zlib/Matcher::insert» m (Int32.ofNat pos) (Int32.ofNat h)) ((), m)
+      (fun x => x = mem) (MT P Qh Qp data) := by
+  obtain ⟨fh, fp, ht, hfh, hfp, hsz⟩ := hm
+  obtain ⟨v, hv⟩ := hfh.1 h hh
+  have d := hap
+  obtain ⟨-, -, -, d4, d5⟩ := d
+  simp only [«core:zlib/core:zlib/Matcher::insert», «core:zlib/WINDOW»]
+  wado_step
+  rw [show (32768 - 1 : Nat) = 2 ^ 15 - 1 from rfl, i32_and_low pos 15 (by omega)]
+  refine Runs.bind ((TranslatedInflateDecode.at_yields m.head Qh h v F fh hph hv).runs
+    fun x hx => by subst hx; exact ht.2.1) ?_
+  refine Runs.bind (set_runs m.prev Qp (pos % 2 ^ 15) _ F _ hpp (by omega)
+    fun x hx => by subst hx; omega) ?_
+  refine Runs.bind (set_runs m.head Qh h _ F _ hph (by omega)
+    fun x ⟨x0, hx0, hs⟩ => by subst hx0; obtain ⟨s1, s2, -⟩ := hs; omega) ?_
+  refine (Runs.pure F _ _).mono (fun _ h => h) ?_
+  rintro m2 ⟨m1, ⟨m0, rfl, hs1⟩, hs2⟩
+  have hm1 := MT_stored hap ht hfh hfp hsz false _ _ (Nat.mod_lt _ (by decide)) hs1
+  obtain ⟨fh', fp', ht', hfh', hfp', hsz'⟩ := hm1
+  exact MT_stored hap ht' hfh' hfp' hsz' true _ _ hh hs2
+
+theorem reaches_of {F : Nat} {m : M α} {P : Mem → Prop} {Q : α → Mem → Prop}
+    (h : ∀ mem, P mem → Reaches F m (fun x => x = mem) Q) : Reaches F m P Q :=
+  fun mem hm => h mem hm mem rfl
+
+theorem insert_reaches (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (pos h F : Nat)
+    (hph : m.head.block.ptr = Int32.ofNat Qh) (hpp : m.prev.block.ptr = Int32.ofNat Qp)
+    (hap : Apart P data.size Qh Qp) (hh : h < 32768) :
+    Reaches F («core:zlib/core:zlib/Matcher::insert» m (Int32.ofNat pos) (Int32.ofNat h))
+      (MT P Qh Qp data) (fun r mem => r = ((), m) ∧ MT P Qh Qp data mem) :=
+  reaches_of fun mem hm => Reaches.of_runs (insert_runs m P Qh Qp data pos h F mem hph hpp hap hh hm)
+    fun _ h => ⟨rfl, h⟩
+
+theorem MT.holds {P Qh Qp : Nat} {data : ByteArray} {mem : Mem} (h : MT P Qh Qp data mem) :
+    Holds P data 0 data.size mem := by
+  obtain ⟨_, _, ⟨hb, -⟩, -⟩ := h
+  exact hb
+
+theorem byte_yields (m : Matcher) (P : Nat) (data : ByteArray) (k F : Nat)
+    (hp : m.bytes.block.ptr = Int32.ofNat P) (hk : k < data.size) :
+    Yields F («core:zlib/core:zlib/Matcher::byte» m (Int32.ofNat k)) data[k]! (Holds P data 0 data.size) := by
+  simp only [«core:zlib/core:zlib/Matcher::byte»]
+  exact TranslatedInflateBits.input_at_yields data m.bytes P k F hp hk
+
+/-- `insert_run`'s limit where fewer than 3 bytes remain: no index from 1 is below it. -/
+theorem limit_short (run L pos : Nat) (hr : run < 2 ^ 31) (hL : L < 2 ^ 31) (hp : pos ≤ L) (h : L < pos + 2) :
+    ∃ y : Int32, «core:prelude/numeric.wado/i32::min» (Int32.ofNat run)
+      (Int32.ofNat L - Int32.ofNat pos - Int32.ofNat 2) = pure y ∧ ¬ (Int32.ofNat 1 < y) := by
+  have hy : (Int32.ofNat L - Int32.ofNat pos - Int32.ofNat 2).toInt = (L : Int) - pos - 2 := by
+    rw [Int32.toInt_sub, Int32.toInt_sub, Int32.toInt_ofNat_of_lt hL, Int32.toInt_ofNat_of_lt (by omega),
+      Int32.toInt_ofNat_of_lt (show 2 < 2 ^ 31 by omega),
+      Int.bmod_eq_of_le (n := (L : Int) - pos) (by omega) (by omega),
+      Int.bmod_eq_of_le (by omega) (by omega)]
+    simp
+  refine ⟨Int32.ofNat L - Int32.ofNat pos - Int32.ofNat 2, ?_, fun h1 => ?_⟩
+  · simp only [«core:prelude/numeric.wado/i32::min», Builtin.select]
+    have : ¬ (Int32.ofNat run < Int32.ofNat L - Int32.ofNat pos - Int32.ofNat 2) := fun hl => by
+      rw [Int32.lt_iff_toInt_lt, hy, Int32.toInt_ofNat_of_lt hr] at hl; omega
+    simp only [this, decide_false, Bool.false_eq_true, ↓reduceIte]
+  · rw [Int32.lt_iff_toInt_lt, hy, Int32.toInt_ofNat_of_lt (show 1 < 2 ^ 31 by omega)] at h1; omega
+
+theorem insert_run_reaches (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L pos run F : Nat) (h : Int32)
+    (hp : m.bytes.block.ptr = Int32.ofNat P) (hph : m.head.block.ptr = Int32.ofNat Qh)
+    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp)
+    (hsz : data.size = L + 16) (hL : L + 16 < 2 ^ 31) (hpos : pos ≤ L) (hrun : run ≤ 258) (hF : 258 < F) :
+    Reaches F («core:zlib/core:zlib/Matcher::insert_run» m (Int32.ofNat pos) h (Int32.ofNat run))
+      (MT P Qh Qp data) (fun r mem => r = ((), m) ∧ MT P Qh Qp data mem) := by
+  simp only [«core:zlib/core:zlib/Matcher::insert_run», hlen]
+  let Q : Nat × (Matcher × Int32 × Int32) → Mem → Prop := fun r mem => r.2.1 = m ∧ MT P Qh Qp data mem
+  have hk : ∀ r, Reaches F (pure ((), r.2.1)) (Q r) (fun r mem => r = ((), m) ∧ MT P Qh Qp data mem) :=
+    fun r mem ⟨e, hm⟩ => ⟨_, mem, rfl, by rw [e], hm⟩
+  by_cases hs : pos + 2 ≤ L
+  · wado_step
+    generalize hK : min run (L - pos - 2) = K
+    let I : Nat → Matcher × Int32 × Int32 → Mem → Prop := fun n s mem => ∃ i mh, s = (m, mh, Int32.ofNat i) ∧
+      1 ≤ i ∧ i ≤ K + 1 ∧ n = K - i ∧ MT P Qh Qp data mem
+    refine Reaches.bind ((loop_measure _ I Q F ?_ (K - 1) (m, h, Int32.ofNat 1) (by omega)).mono
+      (fun mem hm => ⟨1, h, rfl, Nat.le_refl _, by omega, rfl, hm⟩) (fun _ _ h => h)) hk
+    intro n s
+    refine reaches_of fun mem ⟨i, mh, hs', hi1, hiK, hn, hm⟩ => ?_
+    subst hs' hn
+    by_cases hiK' : i < K
+    · wado_step
+      refine Reaches.bind_yields (byte_yields m P data (pos + i + 2) F hp (by omega))
+        (fun _ e => by subst e; exact hm.holds) ?_
+      obtain ⟨k, hk', ek⟩ := and_window ((mh <<< Int32.ofNat 5) ^^^ Wado.cast data[pos + i + 2]!)
+      simp only [«core:zlib/hash3_roll», i32_lit, ek, pure_bind]
+      refine Reaches.bind ((insert_reaches m P Qh Qp data (pos + i) k F hph hpp hap hk').mono
+        (fun _ e => by subst e; exact hm) (fun _ _ h => h)) ?_
+      rintro _ mem' ⟨rfl, hm'⟩
+      exact ⟨_, mem', rfl, K - (i + 1), by omega, i + 1, Int32.ofNat k, rfl, by omega, by omega,
+        rfl, hm'⟩
+    · wado_step
+      exact fun _ e => by subst e; exact ⟨_, _, rfl, rfl, hm⟩
+  · obtain ⟨y, ey, hy⟩ := limit_short run L pos (by omega) (by omega) hpos (by omega)
+    simp only [i32_lit, ey, pure_bind]
+    refine Reaches.bind ((loop_measure _ (fun _ s mem => s = (m, h, Int32.ofNat 1) ∧ MT P Qh Qp data mem) Q F
+      ?_ 0 (m, h, Int32.ofNat 1) (by omega)).mono (fun mem hm => ⟨rfl, hm⟩) (fun _ _ h => h)) hk
+    intro n s
+    refine reaches_of fun mem ⟨hs', hm⟩ => ?_
+    subst hs'
+    simp only [hy, decide_false, Bool.not_false, ↓reduceIte]
+    exact fun _ e => by subst e; exact ⟨_, _, rfl, rfl, hm⟩
+
 /-- info: 'TranslatedTokens.literal_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms literal_tokens_ok
 /-- info: 'TranslatedTokens.rle_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
