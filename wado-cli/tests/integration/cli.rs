@@ -2834,8 +2834,10 @@ fn test_test_explains_a_changed_variable_without_its_value() {
         .stderr(predicate::str::contains("secret").not());
 }
 
+/// A wrapper adds the flag to whatever run it makes, a coverage run included,
+/// so the flag must not decide whether a run succeeds.
 #[test]
-fn test_test_refuses_to_explain_a_cache_the_run_does_not_use() {
+fn test_test_explains_a_run_that_uses_no_cache() {
     let tmp = tempfile::tempdir().unwrap();
     let main = tmp.path().join("main_test.wado");
     std::fs::write(&main, "test \"t\" {\n    assert true;\n}\n").unwrap();
@@ -2843,8 +2845,10 @@ fn test_test_refuses_to_explain_a_cache_the_run_does_not_use() {
         .args(["test", "--explain-cache", "--no-run"])
         .arg(&main)
         .assert()
-        .failure()
-        .stderr(predicate::str::contains("--explain-cache"));
+        .success()
+        .stderr(predicate::str::contains(
+            "test cache: off: this run neither reads nor records results",
+        ));
 }
 
 #[test]

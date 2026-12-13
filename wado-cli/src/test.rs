@@ -671,7 +671,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         None => pgo_profiles.map(|profiles| Measurement::Pgo { profiles }),
     };
 
-    let opts = TestOptions {
+    Ok(TestOptions {
         package_runs,
         jobs,
         knobs,
@@ -688,13 +688,7 @@ pub fn parse_args(mut parser: lexopt::Parser) -> Result<TestOptions, CliExit> {
         profile,
         measurement,
         explain_cache,
-    };
-    if opts.explain_cache && !opts.caches_results() {
-        return Err(CliExit::error(
-            "--explain-cache has no cache to explain: this run neither reads nor records results",
-        ));
-    }
-    Ok(opts)
+    })
 }
 
 /// The profiles `--pgo` records `runs` into, one for each package they reach
@@ -2690,9 +2684,12 @@ pub async fn run(opts: TestOptions) -> Result<(), CliExit> {
     let multi_pkg = opts.package_runs.len() > 1;
     let format = opts.format;
     let flags = Arc::new(opts.compile_flags());
-    let test_cache = opts
-        .caches_results()
-        .then(|| TestCache::new(&flags, opts.runtime.clone(), opts.explain_cache));
+    let caches_results = opts.caches_results();
+    if opts.explain_cache && !caches_results {
+        eprintln!("test cache: off: this run neither reads nor records results");
+    }
+    let test_cache =
+        caches_results.then(|| TestCache::new(&flags, opts.runtime.clone(), opts.explain_cache));
     let jobs = opts.jobs;
     let no_run = opts.no_run;
     let profile = opts.profile;

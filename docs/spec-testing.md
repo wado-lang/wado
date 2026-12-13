@@ -201,8 +201,8 @@ result was not recorded, a failed compile included. It first writes the binary
 and the options the run's results are kept under, so two runs' logs show
 whether the two could share results. For a miss it names the first input that
 changed, and it shows a variable's digest, never its value. The flag itself is
-not among those options. A run that neither reads nor records results refuses
-it.
+not among those options. On a run that neither reads nor records results, it
+says only that.
 
 Results live in `build/test/` under the file's package root. A file in no
 package keeps them in the user cache, `$XDG_CACHE_HOME/wado/test/` (else
