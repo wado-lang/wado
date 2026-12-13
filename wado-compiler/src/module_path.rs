@@ -2,6 +2,7 @@
 //! representation, not a URI: normalized lexically ([`crate::path::normalize`]),
 //! never percent-encoded, and project-root-relative.
 
+use crate::ast::UseDecl;
 use crate::kiln::InvocationIndex;
 use crate::module_source::{CmNamespace, ModuleSource, ModuleSourceInterner, is_bundled_specifier};
 use crate::path::{is_cwd_relative, normalize, relative_path};
@@ -206,20 +207,21 @@ pub fn split_exported_file(specifier: &str) -> Option<(&str, &str)> {
     (is_package_namespace(namespace) && !name.is_empty()).then_some((package, file))
 }
 
-/// Resolve an import source, a Kiln invocation's redirect first. The one
-/// resolver the loader, analysis and the elaborator share.
+/// Resolve `use_decl`, into the module a Kiln invocation generated where it
+/// names a generator. The one resolver the loader, analysis and the elaborator
+/// share.
 pub fn resolve_import_with_invocations(
     interner: &mut ModuleSourceInterner,
     from_module: &ModuleSource,
-    import_source: &str,
+    use_decl: &UseDecl,
     entry_module: Option<&ModuleSource>,
     invocations: &InvocationIndex,
 ) -> ModuleSource {
-    if !invocations.is_empty() {
-        let decl_file = decl_file_of(from_module);
-        if let Some(entry_uri) = invocations.redirect(decl_file, import_source) {
-            return interner.redirected(entry_uri, from_module);
-        }
+    let import_source = use_decl.source.as_str();
+    if use_decl.names_generator()
+        && let Some(entry_uri) = invocations.redirect(decl_file_of(from_module), import_source)
+    {
+        return interner.redirected(entry_uri, from_module);
     }
     resolve_import_with_entry(interner, from_module, import_source, entry_module)
 }

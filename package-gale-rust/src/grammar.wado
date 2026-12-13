@@ -1,0 +1,25 @@
+//! The Rust recognizer under the default prediction, the one clause that
+//! generates it. `verified_grammar.wado` holds the other.
+
+pub use {
+    CstStore,
+    EventTag,
+    LexerView,
+    NodeKind,
+    ParseResult,
+    Parser,
+    RustLexerBase,
+    RustParserBase,
+    TokenKind,
+    TokenStream,
+    parse,
+    to_string_tree,
+    token_kind_name,
+    tokenize,
+} from "../assets/grammar/RustLexer.g4"
+    with {
+        generator: {
+            module: "wado-lang:gale",
+            inputs: ["../assets/grammar/RustParser.g4"],
+        },
+    };

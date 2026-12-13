@@ -1,17 +1,11 @@
 //! The Rust recognizer with its base ports installed, for any package reading
-//! Rust: the clause that generates it under the default prediction.
-//! `verified.wado` holds the other, and no compilation reaches both.
+//! Rust, under the default prediction. `verified.wado` installs them under the
+//! other, and no compilation reaches both.
 
-use rust from "../assets/grammar/RustLexer.g4"
-    with {
-        generator: {
-            module: "wado-lang:gale",
-            inputs: ["../assets/grammar/RustParser.g4"],
-        },
-    };
-use { RustLexerBase, RustParserBase, LexerView, Parser } from "../assets/grammar/RustLexer.g4";
+use rust from "./grammar.wado";
+use { RustLexerBase, RustParserBase, LexerView, Parser } from "./grammar.wado";
 use { marks_test } from "./test_attribute.wado";
-pub use { token_kind_name, NodeKind, ParseResult, TokenKind } from "../assets/grammar/RustLexer.g4";
+pub use { token_kind_name, NodeKind, ParseResult, TokenKind } from "./grammar.wado";
 use { adjacent, float_dot_possible, float_literal_possible, sof } from "./base_ports.wado";
 
 /// The lexer base, ported from Java, as `tools/java/RustLexerBase.java` is.
@@ -60,7 +54,8 @@ pub fn with_rust_bases<T>(recognize: fn() -> T with (RustLexerBase, RustParserBa
 pub fn sources() -> List<String> {
     return [
         #include_str("../assets/grammar/RustLexer.g4"), #include_str("../assets/grammar/RustParser.g4"),
-        #include_str("./base_ports.wado"), #include_str("./lib.wado"), #include_str("./test_attribute.wado"),
+        #include_str("./base_ports.wado"), #include_str("./grammar.wado"), #include_str("./lib.wado"),
+        #include_str("./test_attribute.wado"),
     ];
 }
 

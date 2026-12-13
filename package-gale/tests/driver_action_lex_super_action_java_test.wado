@@ -8,7 +8,6 @@ use js from "./grammars/java_lex_super_action.g4"
     with {
         generator: { module: "../src/generator.wado", output_dir: "./generated/action_lex_super_action_java" },
     };
-use { JsBase, LexerView, Lexer } from "./grammars/java_lex_super_action.g4";
 
 struct JsBaseImpl {
     depth: i32,
@@ -16,8 +15,8 @@ struct JsBaseImpl {
     names: bool,
 }
 
-impl JsBase for JsBaseImpl {
-    fn process_open(&mut self, view: LexerView, lx: &mut Lexer) {
+impl js::JsBase for JsBaseImpl {
+    fn process_open(&mut self, view: js::LexerView, lx: &mut js::Lexer) {
         self.depth += 1;
         if self.depth > self.max_depth {
             self.max_depth = self.depth;
@@ -25,19 +24,19 @@ impl JsBase for JsBaseImpl {
         resume ();
     }
 
-    fn process_close(&mut self, view: LexerView, lx: &mut Lexer) {
+    fn process_close(&mut self, view: js::LexerView, lx: &mut js::Lexer) {
         self.depth -= 1;
         resume ();
     }
 
-    fn names_enabled(&self, view: LexerView) -> bool {
+    fn names_enabled(&self, view: js::LexerView) -> bool {
         resume self.names;
     }
 }
 
 test "a Java action body that is nothing but a base call runs" {
     let mut base = JsBaseImpl { depth: 0, max_depth: 0, names: true };
-    with JsBase => &mut base do {
+    with js::JsBase => &mut base do {
         // OPEN OPEN NAME CLOSE CLOSE + EOF.
         let toks = js::tokenize("{ { a } }");
         assert toks.len() == 6;
@@ -50,7 +49,7 @@ test "a Java action body that is nothing but a base call runs" {
 
 test "the predicate op still gates its rule alongside the action ops" {
     let mut off = JsBaseImpl { depth: 0, max_depth: 0, names: false };
-    with JsBase => &mut off do {
+    with js::JsBase => &mut off do {
         let toks = js::tokenize("a");
         let name = js::token_kind_name(toks.kinds[0]);
         assert name == "ID";

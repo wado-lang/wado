@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 use crate::analyze::Analyzer;
 use crate::ast::{
-    AstId, AstIdSpace, AstVisitor, Expr, IdCollector, ImplBlock, Item, Module, SelfKind, Visibility,
+    AstId, AstIdSpace, AstVisitor, Expr, IdCollector, ImplBlock, Item, Module, SelfKind, UseDecl,
+    Visibility,
 };
 use crate::ast_index::{AstIndex, FunctionLocation};
 use crate::compiler_host::{Code, CompilerHost, ErasedHost, LocalBoxFuture, LogLevel};
@@ -30,6 +31,7 @@ use crate::elaborator::sem::{Fact, ModuleSemantics};
 use crate::hashmap::{IndexMap, IndexSet};
 use crate::kiln::InvocationIndex;
 use crate::kiln::import_check::inject_kiln_request_adapter;
+use crate::loader::resolve_use_decl_source;
 use crate::logger::Logger;
 use crate::marker::write_out_markers;
 use crate::module_path::resolve_import_with_entry;
@@ -70,6 +72,9 @@ pub struct Semantics {
     /// a call into [`Semantics`] or [`crate::Elaborator`], or the nested borrow
     /// panics. Write `sem.interner.borrow_mut().<one call>` and let it drop.
     pub interner: std::rc::Rc<std::cell::RefCell<ModuleSourceInterner>>,
+    /// The redirects the load followed, so a query resolves an import to the
+    /// module the loader loaded.
+    invocations: InvocationIndex,
     /// Per-module structural index (name spans, write targets, span lookup),
     /// built on the first query into its module ([`Self::ast_index`]). LSP
     /// queries (and the in-tree [`name_span_of`] / [`span_of_key`] helpers)
@@ -379,6 +384,7 @@ impl Semantics {
         ast_indices: IndexMap<ModuleSource, OnceCell<AstIndex>>,
         symbols: SymbolTable,
         interner: std::rc::Rc<std::cell::RefCell<ModuleSourceInterner>>,
+        invocations: InvocationIndex,
     ) -> Self {
         let space_modules = ParseModules::of(&modules);
         Self {
@@ -387,6 +393,7 @@ impl Semantics {
             symbols,
             types: TypeTable::new(),
             interner,
+            invocations,
             ast_indices,
             state: None,
             space_modules,
@@ -1269,7 +1276,8 @@ impl Semantics {
         self.resolve_module_from(&self.entry_module_source, module_spec)
     }
 
-    /// The module `module_spec` names when `from` imports it.
+    /// The module `module_spec` names when a `use` in `from` without a
+    /// generator imports it.
     #[must_use]
     pub fn resolve_module_from(&self, from: &ModuleSource, module_spec: &str) -> ModuleSource {
         resolve_import_with_entry(
@@ -1277,6 +1285,19 @@ impl Semantics {
             from,
             module_spec,
             Some(&self.entry_module_source),
+        )
+    }
+
+    /// The module `use_decl`, a `use` in `from`, imports, as the loader
+    /// loaded it. `None` for a malformed asset path.
+    #[must_use]
+    pub fn resolve_use(&self, from: &ModuleSource, use_decl: &UseDecl) -> Option<ModuleSource> {
+        resolve_use_decl_source(
+            &mut self.interner.borrow_mut(),
+            from,
+            use_decl,
+            Some(&self.entry_module_source),
+            &self.invocations,
         )
     }
 
@@ -1593,6 +1614,7 @@ impl Semantics {
             IndexMap::default(),
             SymbolTable::new(),
             interner,
+            InvocationIndex::new(),
         )
     }
 }
@@ -1779,6 +1801,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             ast_indices,
             symbols,
             interner,
+            load_result.invocations,
         );
     }
 
@@ -1805,6 +1828,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
             ast_indices,
             symbols,
             interner,
+            load_result.invocations,
         );
     };
 
@@ -1879,6 +1903,7 @@ pub(crate) fn semantics_with_logger<H: CompilerHost>(
         symbols,
         types,
         interner,
+        invocations: load_result.invocations,
         ast_indices,
         state: Some(state),
         space_modules,
@@ -2076,6 +2101,31 @@ mod tests {
             &state.module_semantics[prelude],
             &snap_state.module_semantics[prelude],
         ));
+    }
+
+    /// A query resolves a `use` naming a generator as the loader did, to the
+    /// module the generator wrote and not to its input.
+    #[test]
+    fn a_query_resolves_a_clause_to_the_generated_module() {
+        let host = InMemoryCompilerHost::with_files(&[(
+            "/out/calc.wado",
+            "#![generated(by = \"lib:gale\")]\npub struct Parser {}\n",
+        )]);
+        let mut invocations = InvocationIndex::new();
+        invocations.insert("entry.wado", "./Calc.g4", "kiln:/out/calc.wado");
+        let sem = block_on(semantics_for_world(
+            "use calc from \"./Calc.g4\" with { generator: { module: \"lib:gale\" } };\n",
+            &host,
+            Some("entry.wado"),
+            None,
+            invocations,
+        ));
+        let entry = &sem.entry_module_source;
+        let Item::Use(clause) = &sem.modules[entry].items[0] else {
+            unreachable!("the entry's first item is its clause");
+        };
+        let resolved = sem.resolve_use(entry, clause).expect("not an asset");
+        assert!(sem.modules.contains_key(&resolved), "{resolved}");
     }
 
     /// What `wado test --coverage --coverage-include=stdlib` analyzes `source` to.

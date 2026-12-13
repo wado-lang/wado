@@ -1,0 +1,20 @@
+//! The Rust recognizer under `prediction: "verify"`, which checks each static
+//! pick against the ATN simulator: the one clause that generates it.
+
+pub use {
+    LexerView,
+    NodeKind,
+    ParseResult,
+    Parser,
+    RustLexerBase,
+    RustParserBase,
+    VerifyMismatch,
+    parse,
+} from "../assets/grammar/RustLexer.g4"
+    with {
+        generator: {
+            module: "wado-lang:gale",
+            inputs: ["../assets/grammar/RustParser.g4"],
+            options: { prediction: "verify" },
+        },
+    };

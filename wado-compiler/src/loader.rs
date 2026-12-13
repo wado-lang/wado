@@ -632,7 +632,7 @@ pub fn resolve_use_decl_source(
     Some(resolve_import_with_invocations(
         interner,
         from,
-        &use_decl.source,
+        use_decl,
         entry,
         invocations,
     ))
@@ -2057,7 +2057,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                     continue;
                 }
                 let resolved = self
-                    .resolve_import(from_module_source, &use_decl.source)
+                    .resolve_import(from_module_source, use_decl)
                     .map_err(|error| error.at_path(site.at.clone()))?;
                 // A coordinate resolving to a prebuilt component (registry
                 // dependency) loads across the CM boundary, not as Wado source.
@@ -2069,10 +2069,7 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
                 if let ModuleSource::Remote { url, .. } = &resolved {
                     self.note_remote(url, use_decl, from_module_source, &site)?;
                 }
-                let declares_generator = use_decl
-                    .attributes
-                    .as_ref()
-                    .is_some_and(ImportAttributes::is_generated);
+                let declares_generator = use_decl.names_generator();
                 // A relative import from a generated module resolves into the
                 // output whether or not an invocation redirected it.
                 let generated_here = self
@@ -2462,19 +2459,19 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
         });
     }
 
-    /// Resolve an import source relative to the importing module, named where
-    /// the host says its file lies, or say why a bare one names nothing.
+    /// Resolve `use_decl` relative to the importing module, named where the
+    /// host says its file lies, or say why a bare one names nothing.
     fn resolve_import(
         &mut self,
         from_module_source: &ModuleSource,
-        import_source: &str,
+        use_decl: &UseDecl,
     ) -> Result<ModuleSource, LoadError> {
-        let resolved = self.resolve_import_unnamed(from_module_source, import_source)?;
+        let resolved = self.resolve_import_unnamed(from_module_source, use_decl)?;
         let located = self.interner.locate(resolved, self.host);
         self.interner
             .claim(&located, self.host)
             .map_err(|reason| LoadError::PackageClaimed {
-                path: import_source.to_string(),
+                path: use_decl.source.to_string(),
                 reason,
             })?;
         Ok(located)
@@ -2483,12 +2480,13 @@ impl<'a, H: CompilerHost> ModuleLoader<'a, H> {
     fn resolve_import_unnamed(
         &mut self,
         from_module_source: &ModuleSource,
-        import_source: &str,
+        use_decl: &UseDecl,
     ) -> Result<ModuleSource, LoadError> {
+        let import_source = use_decl.source.as_str();
         let resolved = resolve_import_with_invocations(
             &mut self.interner,
             from_module_source,
-            import_source,
+            use_decl,
             self.entry_module_source.as_ref(),
             &self.invocations,
         );

@@ -1,14 +1,7 @@
 //! The parser Gale generates from the ANTLRv4 grammar, with the lexer base the
 //! grammar names installed, and the reducer's tree of a grammar it parses.
-//! The grammar's one clause: a plain `use` of it binds in this file alone.
+//! The grammar's one clause.
 
-use antlr4 from "../../assets/grammar/ANTLRv4Lexer.g4"
-    with {
-        generator: {
-            module: "../generator.wado",
-            inputs: ["../../assets/grammar/ANTLRv4Parser.g4"],
-        },
-    };
 pub use {
     tokenize,
     parse,
@@ -17,8 +10,17 @@ pub use {
     TokenKind,
     TokenStream,
     ParseResult,
-} from "../../assets/grammar/ANTLRv4Lexer.g4";
-pub use { LexerAdaptor, LexerView, Lexer, LexerMode } from "../../assets/grammar/ANTLRv4Lexer.g4";
+    LexerAdaptor,
+    LexerView,
+    Lexer,
+    LexerMode,
+} from "../../assets/grammar/ANTLRv4Lexer.g4"
+    with {
+        generator: {
+            module: "../generator.wado",
+            inputs: ["../../assets/grammar/ANTLRv4Parser.g4"],
+        },
+    };
 use { ReduceTree } from "../reduce.wado";
 use { is_rule_name_upper } from "./scan.wado";
 
