@@ -16,7 +16,6 @@ use crate::semantics::Semantics;
 use crate::tir::{
     TirBlock, TirExpr, TirExprKind, TirFunction, TirStmt, TirStmtKind, TirUnaryOp, TypeId,
 };
-use crate::tir_place::past_deref;
 use crate::tir_visitor::TirRefVisitor;
 use crate::token::Span;
 use crate::type_table::TypeTable;
@@ -129,11 +128,17 @@ pub fn stale_reference_diagnostics(
     out
 }
 
-/// A place a `&` was taken of: a local and the fields under it.
+/// A place a `&` was taken of: a local and the steps from it.
 #[derive(Clone, PartialEq, Eq)]
 struct Place {
     local: u32,
-    fields: Vec<u32>,
+    steps: Vec<PlaceStep>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PlaceStep {
+    Deref,
+    Field(u32),
 }
 
 impl Place {
@@ -143,7 +148,7 @@ impl Place {
             TirExprKind::Local { index, name } => Some((
                 Self {
                     local: *index,
-                    fields: Vec::new(),
+                    steps: Vec::new(),
                 },
                 name.clone(),
             )),
@@ -152,18 +157,42 @@ impl Place {
                 field_index,
                 field_name,
             } => {
-                let (mut place, spelled) = Self::of(past_deref(expr))?;
-                place.fields.push(*field_index);
+                // The source reads a field through a reference without a `*`.
+                let (mut place, spelled) = match Self::deref_of(expr) {
+                    Some(reference) => reference,
+                    None => Self::of(expr)?,
+                };
+                place.steps.push(PlaceStep::Field(*field_index));
                 Some((place, format!("{spelled}.{field_name}")))
             }
-            _ => None,
+            _ => {
+                let (place, spelled) = Self::deref_of(expr)?;
+                Some((place, format!("*{spelled}")))
+            }
         }
     }
 
+    /// The place `expr` names where it dereferences one, and the spelling of
+    /// the reference.
+    fn deref_of(expr: &TirExpr) -> Option<(Self, String)> {
+        let TirExprKind::Unary {
+            op: TirUnaryOp::Deref,
+            expr: reference,
+        } = &expr.kind
+        else {
+            return None;
+        };
+        let (mut place, spelled) = Self::of(reference)?;
+        place.steps.push(PlaceStep::Deref);
+        Some((place, spelled))
+    }
+
     /// Whether an assignment to `self` replaces what `other` names, or a part
-    /// of it.
+    /// of it. Rebinding a reference replaces nothing it reached.
     fn overlaps(&self, other: &Self) -> bool {
-        self.local == other.local && self.fields.iter().zip(&other.fields).all(|(a, b)| a == b)
+        self.local == other.local
+            && self.steps.iter().zip(&other.steps).all(|(a, b)| a == b)
+            && other.steps.get(self.steps.len()) != Some(&PlaceStep::Deref)
     }
 }
 
@@ -267,7 +296,7 @@ impl Walk<'_> {
                 self.stale.entry(holder).or_insert(span);
             }
         }
-        if written.fields.is_empty() {
+        if written.steps.is_empty() {
             self.take(written.local, value);
         }
     }

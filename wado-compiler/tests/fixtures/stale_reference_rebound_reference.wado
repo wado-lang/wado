@@ -1,0 +1,41 @@
+// Rebinding a reference replaces no storage it reached, so a copy taken through
+// it is not stale; a write through it replaces the referent, so a copy is.
+
+use { println, Stdout } from "core:cli";
+
+struct Point { x: i32 }
+
+fn rebound() -> i32 {
+    let mut a = Point { x: 1 };
+    let mut b = Point { x: 5 };
+    let mut p = &mut a;
+    let c = &p.x;
+    p = &mut b;
+    let mut q = &mut b;
+    let d = &(*q).x;
+    q = &mut a;
+    return *c + *d + p.x + q.x;
+}
+
+fn overwritten(p: &mut Point) -> i32 {
+    let c = &p.x;
+    *p = Point { x: 2 };
+    return *c;
+}
+
+export fn run() with Stdout {
+    let mut a = Point { x: 1 };
+    println(`${rebound()} ${overwritten(&mut a)} ${a.x}`);
+}
+
+__DATA__
+{
+  "stdout": "12 1 2\n",
+  "warnings_contains": [
+    "`c` holds a copy of `p.x` from before the assignment at 22:5,"
+  ],
+  "warnings_not_contains": [
+    "from before the assignment at 13:5,",
+    "from before the assignment at 16:5,"
+  ]
+}
