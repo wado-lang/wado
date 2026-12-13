@@ -163,7 +163,11 @@ internal struct Carrier {
 
 /// Each symbol an input's axis carries, read off an input outside the cache
 /// where one carries it: a cache `compute` holds is at a capacity.
-internal fn symbol_carriers(graph: &Graph, shapes: &HashMap<String, Shape>, cached: &HashSet<String>) -> List<Carrier> {
+internal fn symbol_carriers<N>(
+    graph: &Graph<N>,
+    shapes: &HashMap<String, Shape>,
+    cached: &HashSet<String>,
+) -> List<Carrier> {
     let mut found: List<Carrier> = [];
     let mut read = HashSet::<String>::new();
     for let from_cache of [false, true] {

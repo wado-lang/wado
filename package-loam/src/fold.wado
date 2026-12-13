@@ -3,42 +3,68 @@
 
 use { HashMap } from "core:collections";
 use { Extent } from "./extent.wado";
-use { AttrError, Elements, Known, Node, Stored, data_type, trailing_axes } from "./graph.wado";
+use { CoreNode } from "./core.wado";
+use { Named } from "./element.wado";
+use { AttrError, Elements, Known, Node, Stored, data_type } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
+use { Binary } from "./runtime/hlo.wado";
 use { Condition, Poly, owe } from "./poly.wado";
 use {
     broadcast_extents,
     checked_element_count,
     element_count,
-    followed_by_units,
     from_end,
     stretched_strides,
 } from "./runtime/tensor.wado";
 use { Shape } from "./shape.wado";
 
-/// The tensor `node` produces when every operand it reads is known, or `None`
-/// where the run computes it. `Err` says why the build cannot evaluate it.
+/// The tensor `operation` produces when every operand it reads is known, or
+/// `None` where the run computes it. `Err` says why the build cannot evaluate
+/// it.
 pub fn fold(
-    node: &Node,
+    operation: &CoreNode,
     known: &HashMap<String, Known>,
     shapes: &HashMap<String, Shape>,
 ) -> Result<Option<Known>, String> {
-    return evaluated(node, known, shapes).map(|found| found.map(|k| in_width(k, node)));
+    let site = operation.site();
+    if let Legacy(node) = &operation.op {
+        return evaluated(node, known, shapes).map(|found| found.map(|k| in_width(k, &site)));
+    }
+    let mut operands: List<Known> = [];
+    for let input of operation.operands {
+        let Some(k) = known.get(input) else {
+            return Result::Ok(null);
+        };
+        operands.push(k);
+    }
+    let x = &operands[0];
+    let found = match operation.op {
+        Binary(kind) && !kind matches { _::Maximum | _::Minimum } => Option::Some(
+            arithmetic(kind, x, &operands[1], &site)?,
+        ),
+        Convert(to) => {
+            if x.element() == to {
+                return Result::Ok(Option::Some(*x));
+            }
+            cast(x, to.number())?;
+        },
+        Unary(_) | Binary(_) | Compare(_) | _::Select => null,
+        Legacy(_) | If(_) => unreachable(),
+    };
+    return Result::Ok(found.map(|k| in_width(k, &site)));
 }
 
 /// `k` as its ONNX element holds it: an int32 keeps the low 32 bits of each
-/// value, which the run derives where only it knows the value, as `node`
-/// computes it, and a half rounds each value to one it holds.
-fn in_width(k: Known, node: &Node) -> Known {
+/// value, which the run derives where only it knows the value, as the
+/// operation `site` names computes it, and a half rounds each value to one it
+/// holds.
+fn in_width(k: Known, site: &String) -> Known {
     let elements = match [k.stored, k.elements] {
         [_::Computed, _] => {
             return k;
         },
         [_::Int32, Ints(v)] => Elements::Ints(v.into_iter().map(|c| c as i32 as i64).collect()),
-        [_::Int32, Symbolic(v)] => {
-            let site = node.site();
-            Elements::integers(v.into_iter().map(|p| Poly::wrapped32(&p, &site)).collect());
-        },
+        [_::Int32, Symbolic(v)] => Elements::integers(v.into_iter().map(|p| Poly::wrapped32(&p, site)).collect()),
         [half, Floats(v)] => Elements::Floats(v.into_iter().map(|x| half.widened(half.narrowed(x))).collect()),
         _ => unreachable(),
     };
@@ -72,7 +98,6 @@ fn evaluated(
     }
     let x = &operands[0];
     let folded = match op {
-        _::Identity => *x,
         _::Gather => {
             return gather(x, &operands[1], int_attr(node, "axis")?);
         },
@@ -83,15 +108,11 @@ fn evaluated(
         _::ConstantOfShape => {
             return constant_of_shape(node, x);
         },
-        _::Add | _::Sub | _::Mul | _::Div | _::Pow => arithmetic(node, x, &operands[1])?,
         _::Expand => {
             return expand(x, &operands[1]);
         },
         _::Slice => {
             return slice(x, node, known);
-        },
-        _::Cast => {
-            return cast(x, int_attr(node, "to")?);
         },
         _::Range => {
             // A half range steps in f32 below, as stash_type 1 asks.
@@ -718,14 +739,14 @@ pub fn fill_of(node: &Node) -> Result<Known, AttrError> {
     return Result::Ok(t);
 }
 
-fn arithmetic(node: &Node, a: &Known, b: &Known) -> Result<Known, String> {
-    let op = node.op;
-    let b_extents = aligned_extents(node, &a.extents, &b.extents)?;
-    let Some(extents) = broadcast_extents(&a.extents, &b_extents) else {
+/// `op` of each pair of `a`'s and `b`'s elements, as the operation `site`
+/// names computes it.
+fn arithmetic(op: Binary, a: &Known, b: &Known, site: &String) -> Result<Known, String> {
+    let Some(extents) = broadcast_extents(&a.extents, &b.extents) else {
         return Result::Err(`operands of extents ${a.extents:?} and ${b.extents:?} do not broadcast`);
     };
     let x = picked(&a.elements, &positions(&a.extents, &extents));
-    let y = picked(&b.elements, &positions(&b_extents, &extents));
+    let y = picked(&b.elements, &positions(&b.extents, &extents));
     let elements = match [&x, &y] {
         [Floats(l), Floats(r)] => {
             let mut out: List<f32> = [];
@@ -742,9 +763,8 @@ fn arithmetic(node: &Node, a: &Known, b: &Known) -> Result<Known, String> {
                 return Result::Err("the operands are not one element type the build computes in");
             };
             let mut out: List<Poly> = [];
-            let site = node.site();
             for let i of 0..<l.len() {
-                out.push(poly_op(op, &l[i], &r[i], &site)?);
+                out.push(poly_op(op, &l[i], &r[i], site)?);
             }
             Elements::integers(out);
         },
@@ -775,24 +795,19 @@ fn expand(x: &Known, shape: &Known) -> Result<Option<Known>, String> {
     ) }));
 }
 
-/// B's extents, followed by an extent of 1 for each of A's axes after it where
-/// the node aligns B at an axis, so that broadcasting from the end stretches it.
-fn aligned_extents(node: &Node, a: &List<i32>, b: &List<i32>) -> Result<List<i32>, String> {
-    return Result::Ok(followed_by_units(b, trailing_axes(node, a.len(), b.len())?));
-}
-
-/// Integer arithmetic, where a symbol may stand for an operand, as the node
-/// `site` names computes it. ONNX's quotient truncates toward zero, which a
-/// symbolic one takes as rounding down: a dividend not negative for any input,
-/// over a positive number, since a symbol may be 0.
-fn poly_op(op: OnnxOp, l: &Poly, r: &Poly, site: &String) -> Result<Poly, String> {
+/// Integer arithmetic, where a symbol may stand for an operand, as the
+/// operation `site` names computes it. ONNX's quotient truncates toward zero,
+/// which a symbolic one takes as rounding down: a dividend not negative for any
+/// input, over a positive number, since a symbol may be 0.
+fn poly_op(op: Binary, l: &Poly, r: &Poly, site: &String) -> Result<Poly, String> {
     let overflow = `${*l} ${op} ${*r} leaves i64`;
     return match op {
         _::Add => in_int64(l.try_add(r), overflow),
-        _::Sub => in_int64(l.try_sub(r), overflow),
-        _::Mul => in_int64(l.try_mul(r), overflow),
-        _::Div => quotient(l, r, site, overflow),
-        _ => Result::Err(`${op} of integers is not evaluated`),
+        _::Subtract => in_int64(l.try_sub(r), overflow),
+        _::Multiply => in_int64(l.try_mul(r), overflow),
+        _::Divide => quotient(l, r, site, overflow),
+        _::Power => Result::Err(`${op} of integers is not evaluated`),
+        _::Maximum | _::Minimum => unreachable(),
     };
 }
 
@@ -835,14 +850,14 @@ fn integer_polys(elements: &Elements) -> Option<List<Poly>> {
     };
 }
 
-fn float_op(op: OnnxOp, l: f32, r: f32) -> f32 {
+fn float_op(op: Binary, l: f32, r: f32) -> f32 {
     return match op {
         _::Add => l + r,
-        _::Sub => l - r,
-        _::Mul => l * r,
-        _::Div => l / r,
-        _::Pow => f32::pow(l, r),
-        _ => unreachable(),
+        _::Subtract => l - r,
+        _::Multiply => l * r,
+        _::Divide => l / r,
+        _::Power => f32::pow(l, r),
+        _::Maximum | _::Minimum => unreachable(),
     };
 }
 

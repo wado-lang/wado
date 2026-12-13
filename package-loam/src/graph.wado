@@ -12,7 +12,7 @@ use { Poly } from "./poly.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { AttributeForm } from "./operator_form.wado";
 use { onnx_op, operator_form } from "./schema.wado";
-use { BinaryOp, ElementKind, UnaryOp, checked_element_count } from "./runtime/tensor.wado";
+use { ElementKind, checked_element_count } from "./runtime/tensor.wado";
 
 /// One dimension as the model states it. `Unknown` is ONNX's `?`, a dimension
 /// the exporter left open and no symbol stands for. `Bound` is a `dim_param`
@@ -80,12 +80,6 @@ pub struct ValueInfo {
     pub rank: Rank,
     /// The elements as little-endian bytes, where the graph carries them.
     pub data: Option<ByteList> = null,
-}
-
-/// Whether `op` computes on a signed integer as ONNX defines it, which a kernel
-/// computes exactly in i64, wrapping to the element.
-pub fn computes_integers(op: OnnxOp) -> bool {
-    return op == OnnxOp::ReduceSum || binary_operator(op) matches { Some(b) && !b matches { _::Pow } };
 }
 
 /// The `TensorProto.DataType` an attribute's number names, as `Cast`'s `to`
@@ -278,7 +272,7 @@ pub struct Attr {
     pub is_string: bool = false,
     pub tensor: Option<Known> = null,
     /// A subgraph, as `If` carries its branches.
-    pub graph: Option<Graph> = null,
+    pub graph: Option<Graph<Node>> = null,
 }
 
 /// An attribute its operator cannot read as written, and why.
@@ -540,15 +534,17 @@ pub fn is_build_time(dtype: &String) -> bool {
     return *dtype == "int64" || *dtype == "int32" || *dtype == "bool";
 }
 
-/// `inputs` holds the parameters `compute` takes, so it never names an
-/// initializer: both readers pass theirs through `parameters` first.
-pub struct Graph {
+/// A graph of `N`: the ONNX nodes a reader gives, or the core operations stage
+/// 0 writes them in. `inputs` holds the parameters `compute` takes, so it
+/// never names an initializer: both readers pass theirs through `parameters`
+/// first.
+pub struct Graph<N> {
     pub name: String,
     pub inputs: List<ValueInfo>,
     pub outputs: List<ValueInfo>,
     pub initializers: List<ValueInfo>,
     pub constants: HashMap<String, Known> = HashMap::new(),
-    pub nodes: List<Node>,
+    pub nodes: List<N>,
     /// The default domain's opset, which fixes what an operator means. `None`
     /// where the graph names none, read as the current one.
     pub opset: Option<i64> = null,
@@ -589,7 +585,39 @@ impl InPlace {
     }
 }
 
-impl Graph {
+/// What a node of a graph reads and writes, which a graph's reads follow.
+pub trait Applied with () {
+    fn reads(&self) -> List<String>;
+    fn writes(&self) -> List<String>;
+}
+
+impl Applied for Node {
+    fn reads(&self) -> List<String> {
+        return Node::reads(self);
+    }
+
+    fn writes(&self) -> List<String> {
+        return self.outputs;
+    }
+}
+
+impl<N> Graph<N> {
+    /// The graph with `nodes` in place of its own.
+    pub fn with_nodes<M>(&self, nodes: List<M>) -> Graph<M> {
+        return Graph {
+            name: self.name,
+            inputs: self.inputs,
+            outputs: self.outputs,
+            initializers: self.initializers,
+            constants: self.constants,
+            nodes,
+            opset: self.opset,
+            in_place: self.in_place,
+        };
+    }
+}
+
+impl<N: Applied> Graph<N> {
     /// The tensors the graph reads and does not define, which a subgraph reads
     /// from the scope around it.
     pub fn outer_reads(&self) -> List<String> {
@@ -614,7 +642,7 @@ impl Graph {
 
 /// The tensors `nodes` read that neither `defined` nor an earlier node of them
 /// defines. `defined` gains each node's outputs.
-fn undefined_reads(nodes: &List<Node>, defined: &mut HashSet<String>) -> List<String> {
+fn undefined_reads<N: Applied>(nodes: &List<N>, defined: &mut HashSet<String>) -> List<String> {
     let mut read: List<String> = [];
     for let node of nodes {
         for let input of node.reads() {
@@ -622,7 +650,7 @@ fn undefined_reads(nodes: &List<Node>, defined: &mut HashSet<String>) -> List<St
                 read.push(input);
             }
         }
-        for let output of node.outputs {
+        for let output of node.writes() {
             defined.insert(output);
         }
     }
@@ -666,13 +694,13 @@ pub fn default_opset(imports: &List<[String, i64]>) -> Option<i64> {
 /// opset 7 with `broadcast`, which no later opset spells. A subgraph is read at
 /// its model's opset.
 pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, String> {
-    let version = opset.unwrap_or(i64::MAX);
     let mut out: List<Node> = [];
     for let read of nodes {
         form_checked(&read, opset)?;
         let node = Node { ..read, attrs: defaults_kept(&read, opset, upgraded_subgraphs(read.attrs, opset)?) };
-        if is_binary_elementwise(node.op) && node.attr("axis") matches { Some(_) } {
-            let aligns = version < 7 && node.int_attr_at("broadcast", opset).map_err(|e| at_node(&node, e))? != 0;
+        let broadcasts = operator_form(node.op, opset) matches { Some(f) && f.attribute(&"broadcast") matches { Some(_) } };
+        if broadcasts && node.attr("axis") matches { Some(_) } {
+            let aligns = node.int_attr_at("broadcast", opset).map_err(|e| at_node(&node, e))? != 0;
             if !aligns {
                 out.push(Node { ..node, attrs: node.attrs.into_iter().filter(|a| a.name != "axis").collect() });
                 continue;
@@ -1485,67 +1513,6 @@ pub fn settled<T, E>(read: Result<T, E>) -> T {
         unreachable();
     };
     return value;
-}
-
-/// Whether `op` broadcasts two operands against each other.
-pub fn is_binary_elementwise(op: OnnxOp) -> bool {
-    return binary_operator(op) matches { Some(_) };
-}
-
-/// What an operator broadcasting two operands against each other computes of
-/// each pair, or `None` for any other operator.
-pub fn binary_operator(op: OnnxOp) -> Option<BinaryOp> {
-    return Option::Some(match op {
-        _::Add => BinaryOp::Add,
-        _::Sub => BinaryOp::Sub,
-        _::Mul => BinaryOp::Mul,
-        _::Div => BinaryOp::Div,
-        _::Pow => BinaryOp::Pow,
-        _::Max => BinaryOp::Maximum,
-        _::Min => BinaryOp::Minimum,
-        _::Less => BinaryOp::Lt,
-        _ => {
-            return null;
-        },
-    });
-}
-
-/// Whether `op` compares two operands, yielding a bool of each pair.
-pub fn is_comparison(op: OnnxOp) -> bool {
-    return binary_operator(op) matches { Some(_::Eq | _::Ne | _::Lt | _::Le | _::Gt | _::Ge) };
-}
-
-/// The one-operand operators an `Expr` applies: each a case of the runtime's
-/// `UnaryOp`, by name.
-pub fn is_unary_operator(op: OnnxOp) -> bool {
-    return case_named::<UnaryOp>(&op.name()) matches { Some(_) };
-}
-
-/// The case of `E` named `name`, as the generated module spells it.
-pub fn case_named<E: ReflectEnum + Display>(name: &String) -> Option<E> {
-    let mut i = 0;
-    while let Some(case) = ReflectEnum::<E>::from_discriminant(i) {
-        if `${case}` == *name {
-            return Option::Some(case);
-        }
-        i += 1;
-    }
-    return null;
-}
-
-/// How many of A's axes follow B's where arithmetic aligns B at A's `axis`, or
-/// 0 where it aligns B at A's end, as numpy does.
-pub fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String>
-    contract is_binary_elementwise(node.op)
-{
-    let Some(written) = node.attr("axis") else {
-        return Result::Ok(0);
-    };
-    let axis = written.int().map_err(|e| `${e}`)?;
-    if !(0 <= axis <= (a_rank - b_rank) as i64) {
-        return Result::Err(`attribute axis is ${axis}, and B's ${b_rank} axes from there pass A's ${a_rank}`);
-    }
-    return Result::Ok(a_rank - b_rank - axis as i32);
 }
 
 /// A model neither reader can take, and why.

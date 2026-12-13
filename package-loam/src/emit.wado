@@ -6,7 +6,8 @@ use { HashMap, HashSet } from "core:collections";
 use { Deserialize } from "core:serde";
 use { CodeWriter, FnSpec, ImplSpec, ParamSpec, StructSpec, Vis, byte_string_literal, wado } from "wado-lang:wadopoet";
 use { ExpertPlan } from "./emit_experts.wado";
-use { built_call, built_split } from "./emit_ops.wado";
+use { CoreNode, is_elementwise } from "./core.wado";
+use { built_call, built_split, elementwise_call } from "./emit_ops.wado";
 use {
     Carrier,
     Grown,
@@ -59,8 +60,6 @@ use {
     ROTARY_COS,
     ROTARY_SIN,
     attention_options,
-    cast_likes_resolved,
-    is_elementwise,
     named_present,
     range_bounds,
 } from "./infer.wado";
@@ -107,7 +106,7 @@ impl Deserialize for Decode;
 /// `compute`. Each row of a batch holds lengths of its own where `rows_judged`
 /// finds the axis they run along, and shares one otherwise.
 pub fn emit(
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     runtime: &String,
     placement: Placement = Placement::Unplaced,
@@ -116,7 +115,6 @@ pub fn emit(
     for let vi of &graph.initializers {
         assert vi.data matches { Some(_) } || placement.places(&vi.name), "the placement must place every weight the graph leaves to `load`";
     }
-    let graph = &cast_likes_resolved(graph, checked);
     let prepared = Prepared::of(graph, checked)?;
     let rows = match prepared.rows(graph, checked) {
         Ok(rows) => rows,
@@ -128,14 +126,14 @@ pub fn emit(
 /// The axis the rows of a batch run along where each row holds lengths of its
 /// own in what `emit` writes, `null` where the inputs pad no length, and the
 /// refusal where the rows share their lengths.
-pub fn rows_judged(graph: &Graph, checked: &Checked) -> Result<Option<String>, EmitError> {
+pub fn rows_judged(graph: &Graph<CoreNode>, checked: &Checked) -> Result<Option<String>, EmitError> {
     let rows = Prepared::of(graph, checked)?.rows(graph, checked).map_err(|r| EmitError::Shared(r))?;
     return Result::Ok(rows.map(|r| r.name));
 }
 
 /// The lengths `build` pads to a capacity: each one no node refuses and an
 /// input carries.
-fn padded_symbols(graph: &Graph, checked: &Checked, carriers: &List<Carrier>) -> List<String> {
+fn padded_symbols(graph: &Graph<CoreNode>, checked: &Checked, carriers: &List<Carrier>) -> List<String> {
     return padding(graph, checked)
         .into_iter()
         .filter(|j| j.refused matches { null } && carriers.into_iter().any(|c| c.solved.symbol == j.symbol))
@@ -166,7 +164,7 @@ struct Built {
 }
 
 impl Prepared {
-    fn of(graph: &Graph, checked: &Checked) -> Result<Prepared, EmitError> {
+    fn of(graph: &Graph<CoreNode>, checked: &Checked) -> Result<Prepared, EmitError> {
         if graph.outputs.is_empty() {
             builtin::cold_path();
             return Result::Err(EmitError::NoOutput);
@@ -202,14 +200,14 @@ impl Prepared {
     }
 
     /// `judged_rows` of the lengths `build` pads.
-    fn rows(&self, graph: &Graph, checked: &Checked) -> Result<Option<Axis>, RowRefusal> {
+    fn rows(&self, graph: &Graph<CoreNode>, checked: &Checked) -> Result<Option<Axis>, RowRefusal> {
         let grown: List<String> = self.padded_grown().into_iter().map(|o| o.0.symbol).collect();
         return judged_rows(graph, checked, &self.padded, &grown);
     }
 
     /// `build`, each row's lengths its own along `rows` where it is an axis,
     /// which `rows` must have judged.
-    fn built(&self, graph: &Graph, checked: &Checked, rows: Option<Axis>) -> Result<Built, EmitError> {
+    fn built(&self, graph: &Graph<CoreNode>, checked: &Checked, rows: Option<Axis>) -> Result<Built, EmitError> {
         let held_symbols = Symbols::of(
             &self.carriers,
             &self.names,
@@ -238,7 +236,7 @@ impl Prepared {
     /// The module, `built` its `build`.
     fn written(
         &self,
-        graph: &Graph,
+        graph: &Graph<CoreNode>,
         checked: &Checked,
         runtime: &String,
         placement: &Placement,
@@ -322,7 +320,7 @@ impl Prepared {
 /// The length of each axis that every input, output and weight naming it fixes
 /// to one, which the caller then writes as the axis's `EXTENT` rather than a
 /// number. A weight's extents are its checkpoint header's, read at build time.
-fn boundary_extents(graph: &Graph, shapes: &HashMap<String, Shape>) -> HashMap<String, i32> {
+fn boundary_extents(graph: &Graph<CoreNode>, shapes: &HashMap<String, Shape>) -> HashMap<String, i32> {
     let mut fixed = HashMap::<String, i32>::new();
     let mut open = HashSet::<String>::new();
     for let declared of [&graph.inputs, &graph.outputs, &graph.initializers] {
@@ -349,7 +347,7 @@ fn boundary_extents(graph: &Graph, shapes: &HashMap<String, Shape>) -> HashMap<S
 /// `past_key_values.<rest>` with `present.<rest>`. A past no present pairs
 /// with stays an input, as a decoder's encoder keys or `past_sequence_length`
 /// do, and a present no past pairs with stays an output.
-fn cache_pairs(graph: &Graph) -> List<[String, String]> {
+fn cache_pairs(graph: &Graph<CoreNode>) -> List<[String, String]> {
     let outputs: List<String> = graph.outputs.into_iter().map(|vi| vi.name).collect();
     let mut pairs: List<[String, String]> = [];
     for let vi of &graph.inputs {
@@ -367,7 +365,7 @@ fn cache_pairs(graph: &Graph) -> List<[String, String]> {
 }
 
 /// Stops the build at a boundary tensor of an element type no kernel reaches.
-fn refuse_unmapped_dtype(graph: &Graph) -> Result<(), EmitError> {
+fn refuse_unmapped_dtype(graph: &Graph<CoreNode>) -> Result<(), EmitError> {
     for let declared of [&graph.inputs, &graph.initializers, &graph.outputs] {
         for let vi of *declared {
             if kind_of_dtype(&vi.dtype) matches { null } {
@@ -385,7 +383,12 @@ fn refuse_unmapped_dtype(graph: &Graph) -> Result<(), EmitError> {
 /// Every name `Names` mints an identifier for beside the axes: the inputs, the
 /// weights, the tensors each scope computes and spells, and each symbol and
 /// capacity `build` and `compute` bind.
-fn named_tensors(graph: &Graph, checked: &Checked, literals: &List<String>, carriers: &List<Carrier>) -> List<String> {
+fn named_tensors(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    literals: &List<String>,
+    carriers: &List<Carrier>,
+) -> List<String> {
     let mut tensors: List<String> = [];
     for let declared of [&graph.inputs, &graph.initializers] {
         for let vi of *declared {
@@ -411,9 +414,9 @@ fn named_tensors(graph: &Graph, checked: &Checked, literals: &List<String>, carr
 
 /// The tensors one scope computes and spells, then each branch's. A tensor
 /// two branches both name is one identifier, bound in each branch's block.
-fn scope_tensors(tensors: &mut List<String>, graph: &Graph, checked: &Checked, literals: &List<String>) {
-    for let node of &graph.nodes {
-        for let output of node.outputs {
+fn scope_tensors(tensors: &mut List<String>, graph: &Graph<CoreNode>, checked: &Checked, literals: &List<String>) {
+    for let operation of &graph.nodes {
+        for let output of operation.results {
             if !checked.known.contains_key(output) {
                 tensors.push(output);
             }
@@ -456,7 +459,7 @@ global HOST_STEP: String = "|step, read, weights| model.experts.fetched(backend,
 /// the expert weights in pools.
 fn emit_weights(
     w: &mut CodeWriter,
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     names: &Names,
     kept: &List<String>,
@@ -531,12 +534,12 @@ fn emit_weights(
 }
 
 /// The initializers `Params` holds as they are: all but those pools hold.
-fn held_initializers(graph: &Graph, experts: &ExpertPlan) -> List<ValueInfo> {
+fn held_initializers(graph: &Graph<CoreNode>, experts: &ExpertPlan) -> List<ValueInfo> {
     return graph.initializers.into_iter().filter(|vi| !experts.is_pooled(&vi.name)).collect();
 }
 
 /// The initializers pools hold, each by its position among them all.
-fn pooled_initializers(graph: &Graph, experts: &ExpertPlan) -> List<[i32, ValueInfo]> {
+fn pooled_initializers(graph: &Graph<CoreNode>, experts: &ExpertPlan) -> List<[i32, ValueInfo]> {
     return graph.initializers.into_iter().enumerate().filter(|p| experts.is_pooled(&p.1.name)).collect();
 }
 
@@ -546,7 +549,13 @@ global CARRIED_LAYOUTS: String = "expert_layouts(|at| Result::Ok(ExpertBytes::He
 /// `expert_layouts`: each pool layout, every layer's expert weights where its
 /// argument places the initializer at each position. The pools follow the
 /// held initializers and `kept` in `Params`.
-fn emit_expert_layouts(w: &mut CodeWriter, graph: &Graph, checked: &Checked, kept: &List<String>, experts: &ExpertPlan) {
+fn emit_expert_layouts(
+    w: &mut CodeWriter,
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    kept: &List<String>,
+    experts: &ExpertPlan,
+) {
     if experts.groups.is_empty() {
         return;
     }
@@ -599,7 +608,7 @@ fn prepared_type(checked: &Checked, tensor: &String) -> String {
 }
 
 /// Whether some initializer's data is left to a checkpoint.
-fn loads_weights(graph: &Graph) -> bool {
+fn loads_weights(graph: &Graph<CoreNode>) -> bool {
     for let vi of &graph.initializers {
         if vi.data matches { null } {
             return true;
@@ -614,7 +623,13 @@ fn loads_weights(graph: &Graph) -> bool {
 /// the host copy of one weight at a time is all that lives beside the kept
 /// ones, or of the weights a backend lays as one matrix. Where `experts` pools
 /// some, `Model` takes a budget for them besides.
-fn emit_constructor(w: &mut CodeWriter, graph: &Graph, checked: &Checked, placement: &Placement, experts: &ExpertPlan) {
+fn emit_constructor(
+    w: &mut CodeWriter,
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    placement: &Placement,
+    experts: &ExpertPlan,
+) {
     let loads = loads_weights(graph);
     if loads && placement matches { _::Unplaced } {
         return;
@@ -830,7 +845,12 @@ fn emit_model_constructor(
 
 /// The `HostWeight` of each initializer `Params` holds as it is: its bytes the
 /// graph carries, or the payload `placement` reads.
-fn held_hosts(graph: &Graph, checked: &Checked, placement: &Placement, experts: &ExpertPlan) -> HashMap<String, String> {
+fn held_hosts(
+    graph: &Graph<CoreNode>,
+    checked: &Checked,
+    placement: &Placement,
+    experts: &ExpertPlan,
+) -> HashMap<String, String> {
     let mut hosts = HashMap::<String, String>::new();
     for let [at, vi] of graph.initializers.into_iter().enumerate() {
         if experts.is_pooled(&vi.name) {
@@ -853,7 +873,7 @@ fn held_hosts(graph: &Graph, checked: &Checked, placement: &Placement, experts: 
 /// `fallible`.
 fn emit_held_call(
     w: &mut CodeWriter,
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     experts: &ExpertPlan,
     hosts: &HashMap<String, String>,
     fallible: bool,
@@ -878,7 +898,7 @@ fn emit_held_call(
 /// position among the initializers.
 global EMBEDDED_DATA: String = "embedded_data";
 
-fn emit_embedded_data(w: &mut CodeWriter, graph: &Graph) {
+fn emit_embedded_data(w: &mut CodeWriter, graph: &Graph<CoreNode>) {
     let mut arms: List<String> = [];
     for let [at, vi] of graph.initializers.into_iter().enumerate() {
         if let Some(bytes) = vi.data {
@@ -947,7 +967,7 @@ fn expected_literal(e: &Expected) -> String {
 /// Returns the padded symbols it reads the value of, which `Lengths` holds.
 fn emit_build(
     w: &mut CodeWriter,
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     names: &Names,
     literals: &Literals,
@@ -1098,7 +1118,7 @@ struct Room {
 
 /// What `compute` and `decode` each read of the graph.
 struct EntryContext {
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     names: &Names,
     carriers: &List<Carrier>,
@@ -1316,7 +1336,7 @@ struct DecodingAxes {
 /// extents through a step.
 fn decoding_axes(
     decode: &Decode,
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     crossing: &Crossing,
     padded: &List<String>,
@@ -1900,7 +1920,7 @@ fn emit_least_extents(
 /// literals `kept`.
 fn emit_held(
     w: &mut CodeWriter,
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     kept: &List<String>,
     experts: &ExpertPlan,
@@ -2078,7 +2098,7 @@ fn any_case(element: &ElementKind) -> String {
 
 /// The initializers held as they are, the folded literals `kept`, then every
 /// layer's pooled weights, as `Params` holds them.
-fn weight_names(graph: &Graph, kept: &List<String>, experts: &ExpertPlan) -> List<String> {
+fn weight_names(graph: &Graph<CoreNode>, kept: &List<String>, experts: &ExpertPlan) -> List<String> {
     let mut weights: List<String> = held_initializers(graph, experts).into_iter().map(|vi| vi.name).collect();
     weights.extend(kept);
     weights.extend(&experts.pools());
@@ -2356,7 +2376,7 @@ struct Crossing {
 }
 
 impl Crossing {
-    fn of(graph: &Graph, pairs: List<[String, String]>) -> Crossing {
+    fn of(graph: &Graph<CoreNode>, pairs: List<[String, String]>) -> Crossing {
         let mut cached = HashSet::<String>::new();
         for let [past, _] of pairs {
             cached.insert(past);
@@ -2382,7 +2402,7 @@ impl Crossing {
 /// the padded symbols the body reads the value of.
 fn emit_entry(
     w: &mut CodeWriter,
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     names: &Names,
     literals: &Literals,
@@ -2601,16 +2621,17 @@ fn owed_checks(checked: &Checked, symbols: &mut Symbols) -> Result<List<String>,
 
 /// Each input among `inputs` some `If` in `graph` branches on, in the order
 /// the `If`s come.
-fn held_conditions(graph: &Graph, checked: &Checked, inputs: &List<String>) -> List<String> {
+fn held_conditions(graph: &Graph<CoreNode>, checked: &Checked, inputs: &List<String>) -> List<String> {
     let mut found: List<String> = [];
-    for let node of &graph.nodes {
-        if !checked.branches.contains_key(node.outputs[0]) {
+    for let operation of &graph.nodes {
+        if !operation.op matches { If(_) } {
             continue;
         }
-        if inputs.contains(&node.inputs[0]) && !found.contains(&node.inputs[0]) {
-            found.push(node.inputs[0]);
+        let condition = operation.operands[0];
+        if inputs.contains(&condition) && !found.contains(&condition) {
+            found.push(condition);
         }
-        for let b of branches(node, checked) {
+        for let b of branches(operation, checked) {
             for let c of held_conditions(&b.graph, &b.checked, inputs) {
                 if !found.contains(&c) {
                     found.push(c);
@@ -2638,7 +2659,7 @@ fn checks_at(checked: &Checked, symbols: &mut Symbols, at_end: &mut Option<Symbo
 /// against its condition, which must be one of `conditions`, the inputs the
 /// host holds.
 fn branch_checks(
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     names: &Names,
     conditions: &List<String>,
@@ -2646,12 +2667,13 @@ fn branch_checks(
     at_end: &mut Option<Symbols>,
 ) -> Result<List<String>, EmitError> {
     let mut lines: List<String> = [];
-    for let node of &graph.nodes {
-        if !checked.branches.contains_key(node.outputs[0]) {
+    for let operation of &graph.nodes {
+        if !operation.op matches { If(_) } {
             continue;
         }
+        let condition = operation.operands[0];
         let mut owed: List<List<String>> = [];
-        for let b of branches(node, checked) {
+        for let b of branches(operation, checked) {
             let mut scope = checks_at(&b.checked, symbols, at_end)?;
             scope.extend(&branch_checks(&b.graph, &b.checked, names, conditions, symbols, at_end)?);
             owed.push(scope);
@@ -2659,10 +2681,10 @@ fn branch_checks(
         if owed.into_iter().all(|o| o.is_empty()) {
             continue;
         }
-        if !conditions.contains(&node.inputs[0]) {
-            return Result::Err(EmitError::HiddenCondition(node.outputs[0]));
+        if !conditions.contains(&condition) {
+            return Result::Err(EmitError::HiddenCondition(operation.results[0]));
         }
-        lines.push(`if ${names.get(&node.inputs[0])}.data[0] {`);
+        lines.push(`if ${names.get(&condition)}.data[0] {`);
         lines.extend(&indented(owed[0]));
         lines.push("} else {");
         lines.extend(&indented(owed[1]));
@@ -2675,7 +2697,7 @@ fn branch_checks(
 /// did, then each node's operations, but for a weight's transpose, which the
 /// product reading it reads past.
 fn scope_body(
-    graph: &Graph,
+    graph: &Graph<CoreNode>,
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
@@ -2697,53 +2719,75 @@ fn scope_body(
         }
     }
     let lowered = lowerings(graph, checked);
-    for let [at, node] of graph.nodes.into_iter().enumerate() {
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
+        let output = &operation.results[0];
         match lowered[at] {
             _::Folded => {
             },
             _::Transposed => {
-                exprs.transposed[node.outputs[0]] = node.inputs[0];
-                exprs.unlifted(&node.inputs[0]);
+                let weight = operation.operands[0];
+                exprs.transposed[*output] = weight;
+                exprs.unlifted(&weight);
             },
             _::Alias => {
-                exprs.values[node.outputs[0]] = exprs.values.get(node.inputs[0]).unwrap();
-                if exprs.borrowed.contains(node.inputs[0]) {
-                    exprs.borrowed.insert(node.outputs[0]);
+                let operand = operation.operands[0];
+                exprs.values[*output] = exprs.values.get(operand).unwrap();
+                if exprs.borrowed.contains(operand) {
+                    exprs.borrowed.insert(*output);
                 }
-                if exprs.lifted.contains(node.inputs[0]) {
-                    exprs.lifted.insert(node.outputs[0]);
+                if exprs.lifted.contains(operand) {
+                    exprs.lifted.insert(*output);
                 }
             },
             _::Branch => {
-                exprs.unlifted(&node.inputs[0]);
-                body.extend(&branch_block(&node, checked, names, exprs, symbols)?);
+                exprs.unlifted(&operation.operands[0]);
+                body.extend(&branch_block(&operation, checked, names, exprs, symbols)?);
             },
-            _::Operation => body.extend(&node_calls(&node, checked, names, exprs, symbols, graph.opset)?),
+            _::Operation => body.extend(&node_calls(&operation, checked, names, exprs, symbols, graph.opset)?),
             _::Attended => {
             },
             Attention(a) => {
                 for let tensor of a.operands() {
                     exprs.unlifted(&tensor);
                 }
-                body.extend(&spelled_attention_call(&node, &a, checked, names, exprs, symbols)?);
+                body.extend(&spelled_attention_call(output, &a, checked, names, exprs, symbols)?);
             },
         }
     }
     return Result::Ok(body);
 }
 
-/// A node's operations, each bound to the output it computes.
+/// The call computing `operation`'s first result.
+fn call_of(
+    operation: &CoreNode,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+    opset: Option<i64>,
+) -> Result<String, EmitError> {
+    return match &operation.op {
+        Legacy(node) => built_call(node, checked, exprs, symbols, opset),
+        _ => elementwise_call(operation, checked, exprs, symbols),
+    };
+}
+
+/// An operation's calls, each bound to the output it computes.
 fn node_calls(
-    node: &Node,
+    operation: &CoreNode,
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
     symbols: &mut Symbols,
     opset: Option<i64>,
 ) -> Result<List<String>, EmitError> {
-    if let Some(call) = lifted_call(node, checked, exprs, symbols, opset)? {
-        return Result::Ok([bound_to(&node.outputs[0], call, names, exprs)]);
+    if let Some(call) = lifted_call(operation, checked, exprs, symbols, opset)? {
+        return Result::Ok([bound_to(&operation.results[0], call, names, exprs)]);
     }
+    let Legacy(node) = &operation.op else {
+        return Result::Ok([
+            bound_to(&operation.results[0], elementwise_call(operation, checked, exprs, symbols)?, names, exprs),
+        ]);
+    };
     if node.op == OnnxOp::ComMicrosoftGroupQueryAttention {
         let mut bound: List<String> = [];
         for let output of node.outputs {
@@ -2779,7 +2823,7 @@ fn node_calls(
 /// a gather by it keep there, until an operand meets the batch whose rows they
 /// are, where they fold into its axis.
 fn lifted_call(
-    node: &Node,
+    operation: &CoreNode,
     checked: &Checked,
     exprs: &mut Operands,
     symbols: &mut Symbols,
@@ -2789,9 +2833,9 @@ fn lifted_call(
         return Result::Ok(null);
     };
     let shapes = &checked.shapes;
-    let output = node.outputs[0];
+    let output = operation.results[0];
     let out = shapes[output];
-    if node.op == OnnxOp::Range {
+    if let Legacy(node) = &operation.op && node.op == OnnxOp::Range {
         let [start, _, delta] = settled(range_bounds(node, &checked.known));
         if !symbols.reads_lengths(&start) && !symbols.reads_lengths(&delta) {
             return Result::Ok(null);
@@ -2806,12 +2850,12 @@ fn lifted_call(
             ),
         );
     }
-    let read = lifted_operands(node, &exprs.lifted);
+    let read = lifted_operands(operation, &exprs.lifted);
     if read.is_empty() {
         return Result::Ok(null);
     }
-    assert keeps_lifted(node, checked, &read), "only a node keeping them apart reads what each row's lengths computed";
-    let folds = is_elementwise(node) && out.axes.into_iter().any(|a| a.name == rows);
+    assert keeps_lifted(operation, checked, &read), "only a node keeping them apart reads what each row's lengths computed";
+    let folds = is_elementwise(&operation.op) && out.axes.into_iter().any(|a| a.name == rows);
     // A builder reads only the node's own tensors, so a scope of those stands in.
     let mut local = Checked {
         shapes: HashMap::<String, Shape>::new(),
@@ -2820,7 +2864,7 @@ fn lifted_call(
         owed: [],
     };
     let mut operands = Operands {};
-    for let tensor of node.inputs.into_iter().chain(node.outputs.into_iter()) {
+    for let tensor of operation.operands.into_iter().chain(operation.results.into_iter()) {
         if let Some(shape) = shapes.get(tensor) {
             local.shapes[tensor] = shape;
             local.elements[tensor] = checked.elements[tensor];
@@ -2852,7 +2896,7 @@ fn lifted_call(
         local.shapes[output] = lifted_shape(&out);
         exprs.lifted.insert(output);
     }
-    return Result::Ok(Option::Some(built_call(node, &local, &operands, symbols, opset)?));
+    return Result::Ok(Option::Some(call_of(operation, &local, &operands, symbols, opset)?));
 }
 
 /// `shape` with the rows of `[Slots]` ahead of its axes.
@@ -2947,7 +2991,7 @@ fn reach_of_lengths(
 /// With no past it joins the new positions to an empty one, bound to the
 /// present value's name, which the call then binds to the present.
 fn spelled_attention_call(
-    node: &Node,
+    output: &String,
     a: &SpelledAttention,
     checked: &Checked,
     names: &Names,
@@ -2955,7 +2999,7 @@ fn spelled_attention_call(
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
     let shapes = &checked.shapes;
-    let element = checked.elements[node.outputs[0]];
+    let element = checked.elements[*output];
     let q = shapes[a.query];
     let present = shapes[a.present_value];
     let [batch, sequence] = [q.axes[0].name, q.axes[1].name];
@@ -3040,7 +3084,7 @@ fn spelled_attention_call(
     ] as List<String>;
     turbofish.extend(&bias_axes);
     turbofish.push(heads);
-    let attended = names.get(&node.outputs[0]);
+    let attended = names.get(output);
     let present_key = match &a.present_key {
         Some(key) => names.get(key),
         null => "_",
@@ -3051,7 +3095,7 @@ fn spelled_attention_call(
         )});`,
     );
     let mut results = [
-        [node.outputs[0], attended, axis_list(&q)],
+        [*output, attended, axis_list(&q)],
         [a.present_value, present_value, held_axes(&total)],
     ] as List<[String, String, String]>;
     if let Some(key) = &a.present_key {
@@ -3080,37 +3124,40 @@ fn bound_to(output: &String, call: String, names: &Names, exprs: &mut Operands) 
 /// takes the one the host chose, or adds a conditional whose branches are the
 /// blocks.
 fn branch_block(
-    node: &Node,
+    operation: &CoreNode,
     checked: &Checked,
     names: &Names,
     exprs: &mut Operands,
     symbols: &mut Symbols,
 ) -> Result<List<String>, EmitError> {
-    let [then_branch, else_branch] = branches(node, checked);
-    let outputs: List<String> = node.outputs.into_iter().map(|o| names.get(&o)).collect();
+    let [then_branch, else_branch] = branches(operation, checked);
+    let results = &operation.results;
+    let outputs: List<String> = results.into_iter().map(|o| names.get(o)).collect();
     let bound = if outputs.len() == 1 { outputs[0] } else { `[${outputs.join(", ")}]` };
-    let condition = exprs.reference(&node.inputs[0]);
-    let types: List<String> = node.outputs.into_iter().map(|o| prepared_type(checked, &o)).collect();
+    let held = &operation.operands[0];
+    let condition = exprs.reference(held);
+    let types: List<String> = results.into_iter().map(|o| prepared_type(checked, o)).collect();
     let yielded = if types.len() == 1 { types[0] } else { `[${types.join(", ")}]` };
-    let axes = axis_list(&checked.shapes[node.inputs[0]]);
-    let opening = match symbols.chosen_branch(&node.inputs[0]) {
+    let axes = axis_list(&checked.shapes[*held]);
+    let opening = match symbols.chosen_branch(held) {
         Some(chosen) => `branched::<${BACKEND_PARAM}, [${axes}], ${yielded}>(backend, ${condition}, ${chosen}, || {`,
         null => `backend.conditional::<[${axes}], ${yielded}>(${condition}, || {`,
     };
     let mut lines: List<String> = [`let ${bound} = ${opening}`];
-    lines.extend(&indented(branch_lines(node, &then_branch, checked, names, exprs, symbols)?));
+    lines.extend(&indented(branch_lines(results, &then_branch, checked, names, exprs, symbols)?));
     lines.push("}, || {");
-    lines.extend(&indented(branch_lines(node, &else_branch, checked, names, exprs, symbols)?));
+    lines.extend(&indented(branch_lines(results, &else_branch, checked, names, exprs, symbols)?));
     lines.push("});");
-    for let [i, output] of node.outputs.into_iter().enumerate() {
+    for let [i, output] of (*results).into_iter().enumerate() {
         exprs.values[output] = outputs[i];
     }
     return Result::Ok(lines);
 }
 
-/// One branch's block, in a copy of the operands around it.
+/// One branch's block, in a copy of the operands around it, yielding the
+/// `If`'s `results`.
 fn branch_lines(
-    node: &Node,
+    results: &List<String>,
     taken: &IfBranch,
     around: &Checked,
     names: &Names,
@@ -3139,8 +3186,8 @@ fn branch_lines(
     for let [i, vi] of graph.outputs.into_iter().enumerate() {
         inner.unlifted(&vi.name);
         let from = branch.shapes[vi.name];
-        let to = around.shapes[node.outputs[i]];
-        let element = &around.elements[node.outputs[i]];
+        let to = around.shapes[results[i]];
+        let element = &around.elements[results[i]];
         let result = if axis_list(&from) == axis_list(&to) {
             inner.value(&vi.name);
         } else {
@@ -3198,7 +3245,7 @@ struct Literals {
 
 /// The folded tensors `build` reads as a tensor: all an operation reads as
 /// one or the graph returns.
-fn graph_literals(graph: &Graph, checked: &Checked) -> Literals {
+fn graph_literals(graph: &Graph<CoreNode>, checked: &Checked) -> Literals {
     let mut read = HashSet::<String>::new();
     read_by_graph(&mut read, graph, checked);
     return literal_tensors(graph, checked, |name| read.contains(*name));
@@ -3206,12 +3253,12 @@ fn graph_literals(graph: &Graph, checked: &Checked) -> Literals {
 
 /// Into `read`, what the graph returns and what an operation `build` adds
 /// reads as a tensor, in a branch's scope among them.
-fn read_by_graph(read: &mut HashSet<String>, graph: &Graph, checked: &Checked) {
+fn read_by_graph(read: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &Checked) {
     for let vi of &graph.outputs {
         read.insert(vi.name);
     }
     let lowered = lowerings(graph, checked);
-    for let [at, node] of graph.nodes.into_iter().enumerate() {
+    for let [at, operation] of graph.nodes.into_iter().enumerate() {
         if lowered[at] matches { _::Folded | _::Attended } {
             continue;
         }
@@ -3222,13 +3269,13 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph, checked: &Checked) {
             continue;
         }
         if lowered[at] matches { _::Branch } {
-            for let b of branches(&node, checked) {
+            for let b of branches(&operation, checked) {
                 read_by_graph(read, &b.graph, &b.checked);
             }
         }
-        for let index of graph_operands(&node) {
-            if node.has_operand(index) {
-                read.insert(node.inputs[index]);
+        for let index of graph_operands(&operation) {
+            if operation.has_operand(index) {
+                read.insert(operation.operands[index]);
             }
         }
     }
@@ -3236,11 +3283,11 @@ fn read_by_graph(read: &mut HashSet<String>, graph: &Graph, checked: &Checked) {
 
 /// The folded tensors something reads as a tensor, those `wanted` keeps, each
 /// spelled once under its axes.
-fn literal_tensors(graph: &Graph, checked: &Checked, wanted: fn(&String) -> bool) -> Literals {
+fn literal_tensors(graph: &Graph<CoreNode>, checked: &Checked, wanted: fn(&String) -> bool) -> Literals {
     let mut sources = HashMap::<String, String>::new();
-    for let node of &graph.nodes {
-        if is_alias(node, checked) && checked.known.contains_key(node.outputs[0]) {
-            sources[node.outputs[0]] = node.inputs[0];
+    for let operation of &graph.nodes {
+        if is_alias(operation, checked) && checked.known.contains_key(operation.results[0]) {
+            sources[operation.results[0]] = operation.operands[0];
         }
     }
     let mut literals = Literals { spelled: [], aliases: HashMap::<String, String>::new() };
@@ -3377,7 +3424,12 @@ struct InputChecks {
     spelled: List<SpelledAxis>,
 }
 
-fn input_checks(graph: &Graph, shapes: &HashMap<String, Shape>, names: &Names, cached: &HashSet<String>) -> InputChecks {
+fn input_checks(
+    graph: &Graph<CoreNode>,
+    shapes: &HashMap<String, Shape>,
+    names: &Names,
+    cached: &HashSet<String>,
+) -> InputChecks {
     let mut checks = InputChecks { held: [], host: [], spelled: [] };
     let mut first_seen = HashMap::<String, String>::new();
     let mut agreements: List<String> = [];
@@ -3424,7 +3476,7 @@ fn tensor_type(checked: &Checked, tensor: &String) -> String {
 
 /// Every axis name the checked graph uses, in the order stage 0 gave each
 /// tensor its shape, so the emitted module is stable across runs.
-fn axis_names(graph: &Graph, checked: &Checked) -> List<String> {
+fn axis_names(graph: &Graph<CoreNode>, checked: &Checked) -> List<String> {
     let mut seen = HashSet::<String>::new();
     let mut names: List<String> = [];
     push_scope_axes(&mut names, &mut seen, graph, checked);
@@ -3433,7 +3485,7 @@ fn axis_names(graph: &Graph, checked: &Checked) -> List<String> {
 
 /// The axes every tensor a scope gave a shape carries, a constant a kernel
 /// reads among them, then those of each `If`'s branches.
-fn push_scope_axes(names: &mut List<String>, seen: &mut HashSet<String>, graph: &Graph, checked: &Checked) {
+fn push_scope_axes(names: &mut List<String>, seen: &mut HashSet<String>, graph: &Graph<CoreNode>, checked: &Checked) {
     for let [_, shape] of checked.shapes.entries() {
         push_markers(names, seen, &shape.axes);
     }

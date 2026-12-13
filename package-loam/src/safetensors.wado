@@ -29,8 +29,8 @@ pub fn expected(vi: &ValueInfo, shape: &Shape) -> Expected {
 
 /// Whether `checkpoint` holds every initializer the graph carries no data for,
 /// as the build compiles it.
-pub fn check_checkpoint(
-    graph: &Graph,
+pub fn check_checkpoint<N>(
+    graph: &Graph<N>,
     shapes: &HashMap<String, Shape>,
     checkpoint: &Checkpoint,
 ) -> Result<(), LoadError> {
@@ -57,8 +57,8 @@ pub struct ShardRefusal {
 /// Whether `shards` hold every initializer the graph carries no data for, each
 /// in the shard `placed` names, as the build compiles it. `index` is the index
 /// read from `index_path`, and `placed` what `placement` answers from it.
-pub fn check_shards(
-    graph: &Graph,
+pub fn check_shards<N>(
+    graph: &Graph<N>,
     shapes: &HashMap<String, Shape>,
     index_path: &String,
     index: &HashMap<String, String>,
@@ -104,7 +104,7 @@ pub fn check_shards(
 }
 
 /// The shard `index` places each initializer the graph carries no data for in.
-pub fn placement(graph: &Graph, index: &HashMap<String, String>) -> Result<HashMap<String, String>, LoadError> {
+pub fn placement<N>(graph: &Graph<N>, index: &HashMap<String, String>) -> Result<HashMap<String, String>, LoadError> {
     let mut placed = HashMap::<String, String>::new();
     for let vi of &graph.initializers {
         if vi.data matches { Some(_) } {
@@ -210,7 +210,7 @@ pub struct StoredTensor {
 /// `graph` with every weight it carries moved out, and those weights as a
 /// checkpoint holds them, under the graph's names. A weight named `METADATA_KEY`
 /// has no checkpoint entry, so it stays in the graph.
-pub fn split_weights(graph: Graph) -> [Graph, List<StoredTensor>] {
+pub fn split_weights<N>(graph: Graph<N>) -> [Graph<N>, List<StoredTensor>] {
     let mut kept: List<ValueInfo> = [];
     let mut stored: List<StoredTensor> = [];
     for let vi of graph.initializers {

@@ -4,7 +4,8 @@
 use { HashMap } from "core:collections";
 use { EmitError, Operands, Symbols, axis_list, f32_literal, number_literal } from "./emit_symbols.wado";
 use { fill_of } from "./fold.wado";
-use { Elements, Node, binary_operator, case_named, settled, trailing_axes } from "./graph.wado";
+use { CoreNode } from "./core.wado";
+use { Elements, Node, settled } from "./graph.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use {
     Checked,
@@ -33,7 +34,7 @@ use {
 } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Poly } from "./poly.wado";
-use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
+use { ElementKind } from "./runtime/tensor.wado";
 use { Axes, Axis, Shape } from "./shape.wado";
 
 /// One node as the operations of `Graph` that compute it, nested in one
@@ -73,10 +74,6 @@ internal fn built_call(
             )?})`,
         );
     }
-    if op == OnnxOp::Cast {
-        let from = checked.elements[node.inputs[0]];
-        return Result::Ok(`backend.convert::<${from}, ${element}, [${axes}]>(${operand(0)})`);
-    }
     if op == OnnxOp::Gather {
         return built_gather(node, checked, exprs, symbols);
     }
@@ -88,13 +85,6 @@ internal fn built_call(
     }
     if op == OnnxOp::MaxPool {
         return built_max_pool(node, &element, shapes, exprs, symbols);
-    }
-    if op == OnnxOp::Where {
-        let mut operands: List<String> = [];
-        for let tensor of node.inputs {
-            operands.push(stretched(checked, exprs, symbols, &tensor, &out, 0)?);
-        }
-        return Result::Ok(`backend.select::<${element}, [${axes}]>(${operands.join(", ")})`);
     }
     if op == OnnxOp::Softmax {
         let lane = settled(softmax_lane(node, out.rank(), opset));
@@ -143,48 +133,62 @@ internal fn built_call(
     if op == OnnxOp::Conv {
         return built_conv(node, checked, exprs, symbols);
     }
-    if let Some(binary) = binary_operator(op) {
-        let trailing = settled(trailing_axes(node, shapes[node.inputs[0]].rank(), shapes[node.inputs[1]].rank()));
-        let a = stretched(checked, exprs, symbols, &node.inputs[0], &out, 0)?;
-        let b = stretched(checked, exprs, symbols, &node.inputs[1], &out, trailing)?;
-        let compared = checked.elements[node.inputs[0]];
-        let call = match binary {
-            _::Add => `binary::<${element}, [${axes}]>(Binary::Add`,
-            _::Sub => `binary::<${element}, [${axes}]>(Binary::Subtract`,
-            _::Mul => `binary::<${element}, [${axes}]>(Binary::Multiply`,
-            _::Div => `binary::<${element}, [${axes}]>(Binary::Divide`,
-            _::Pow => `binary::<${element}, [${axes}]>(Binary::Power`,
-            _::Maximum => `binary::<${element}, [${axes}]>(Binary::Maximum`,
-            _::Minimum => `binary::<${element}, [${axes}]>(Binary::Minimum`,
-            _::Eq => `compare::<${compared}, [${axes}]>(Comparison::Eq`,
-            _::Ne => `compare::<${compared}, [${axes}]>(Comparison::Ne`,
-            _::Lt => `compare::<${compared}, [${axes}]>(Comparison::Lt`,
-            _::Le => `compare::<${compared}, [${axes}]>(Comparison::Le`,
-            _::Gt => `compare::<${compared}, [${axes}]>(Comparison::Gt`,
-            _::Ge => `compare::<${compared}, [${axes}]>(Comparison::Ge`,
-        };
-        return Result::Ok(`backend.${call}, ${a}, ${b})`);
-    }
     // Stage 0 refuses every operator the graph lowers no other way.
-    let unary = case_named::<UnaryOp>(&op.name()).unwrap();
-    if unary matches { _::Relu } {
-        let zero = `&full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${number_literal(&element, 0.0)}, ${symbols.spell_shape(
-            &out,
-        )?})`;
-        return Result::Ok(`backend.binary::<${element}, [${axes}]>(Binary::Maximum, ${operand(0)}, ${zero})`);
-    }
-    let name = match unary {
-        _::Relu => unreachable(),
-        _::Sigmoid => "Logistic",
-        _::Tanh => "Tanh",
-        _::Erf => "Erf",
-        _::Exp => "Exponential",
-        _::Log => "Log",
-        _::Sqrt => "Sqrt",
-        _::Neg => "Negate",
-        _::Abs => "Abs",
+    unreachable();
+}
+
+/// One operation applying its operator to each element, as the operation of
+/// `Graph` that computes it.
+internal fn elementwise_call(
+    operation: &CoreNode,
+    checked: &Checked,
+    exprs: &Operands,
+    symbols: &mut Symbols,
+) -> Result<String, EmitError> {
+    let out = checked.shapes[operation.results[0]];
+    let axes = axis_list(&out);
+    let element = checked.elements[operation.results[0]];
+    let operand = |index: i32| exprs.reference(&operation.operands[index]);
+    let mut stretched_all = || -> Result<String, EmitError> {
+        let mut operands: List<String> = [];
+        for let tensor of operation.operands {
+            operands.push(stretched(checked, exprs, symbols, &tensor, &out, 0)?);
+        }
+        return Result::Ok(operands.join(", "));
     };
-    return Result::Ok(`backend.unary::<${element}, [${axes}]>(Unary::${name}, ${operand(0)})`);
+    return match operation.op {
+        Unary(_::Relu) => {
+            let zero = `&full::<${BACKEND_PARAM}, ${element}, [${axes}]>(backend, ${number_literal(&element, 0.0)}, ${symbols.spell_shape(
+                &out,
+            )?})`;
+            Result::Ok(`backend.binary::<${element}, [${axes}]>(Binary::Maximum, ${operand(0)}, ${zero})`);
+        },
+        Unary(k) => {
+            let name = match k {
+                _::Relu => unreachable(),
+                _::Sigmoid => "Logistic",
+                _::Tanh => "Tanh",
+                _::Erf => "Erf",
+                _::Exp => "Exponential",
+                _::Log => "Log",
+                _::Sqrt => "Sqrt",
+                _::Neg => "Negate",
+                _::Abs => "Abs",
+            };
+            Result::Ok(`backend.unary::<${element}, [${axes}]>(Unary::${name}, ${operand(0)})`);
+        },
+        Binary(k) => Result::Ok(`backend.binary::<${element}, [${axes}]>(Binary::${k}, ${stretched_all()?})`),
+        Compare(d) => {
+            let compared = checked.elements[operation.operands[0]];
+            Result::Ok(`backend.compare::<${compared}, [${axes}]>(Comparison::${d}, ${stretched_all()?})`);
+        },
+        _::Select => Result::Ok(`backend.select::<${element}, [${axes}]>(${stretched_all()?})`),
+        Convert(_) => {
+            let from = checked.elements[operation.operands[0]];
+            Result::Ok(`backend.convert::<${from}, ${element}, [${axes}]>(${operand(0)})`);
+        },
+        Legacy(_) | If(_) => unreachable(),
+    };
 }
 
 /// `operand`, of axes `from`, broadcast to `to`'s axes, its axes meeting
