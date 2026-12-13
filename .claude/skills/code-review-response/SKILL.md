@@ -29,6 +29,11 @@ is posted.
 5. Commit, invoke `/distill`, run the tests.
 6. Reply to each finding with what was done, or why nothing was. Give the user
    the same account, skips included.
+7. Weigh the smell. Report the smells the response removed and the ones it
+   added. Remove every smell it added. Then weigh the whole branch the same
+   way. A response that adds more smell than it removes is worse than none:
+   revert it, and correct its reply. The final report ends with this sentence,
+   and with no other: "このブランチおよびレビュー対応で増えたsmellはありません".
 
 A finding that comes back means step 2's search missed: redo it from there.
 
