@@ -460,6 +460,109 @@ def Emitted (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L : Nat) (r : Ints
     Prop :=
   (∃ ts, IntsHold r.1 (ts.map pack) ∧ Explains (input data L) 0 ts) ∧ r.2 = m ∧ MT P Qh Qp data mem
 
+/-- A token loop's search at `p`: `hash`, then `longest_match` from `best`, then
+`insert`; the pass goes on with a genuine find. -/
+theorem search_reaches {α : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L p best mc nice F : Nat)
+    (hp : m.bytes.block.ptr = Int32.ofNat P) (hph : m.head.block.ptr = Int32.ofNat Qh)
+    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp)
+    (hsz : data.size = L + 16) (hL : L < 2 ^ 28) (hp2 : p + 2 < L) (hbest : best < 2 ^ 31)
+    (hmc : mc < 2 ^ 31) (hnice : nice < 2 ^ 31) (hFmc : mc < F) (hF : 258 < F)
+    (cont : Int32 → Int32 × Int32 → Unit × Matcher → M α) (R : α → Mem → Prop)
+    (hc : ∀ k bL bD, k < 32768 → Found data p best (min (L - p) 258) bL bD → ∀ mem, MT P Qh Qp data mem →
+      Reaches F (cont (Int32.ofNat k) (Int32.ofNat bL, Int32.ofNat bD) ((), m)) (fun x => x = mem) R) :
+    Reaches F (do
+        let h ← «core:zlib/core:zlib/Matcher::hash» m (Int32.ofNat p)
+        let lm ← «core:zlib/core:zlib/Matcher::longest_match» m (Int32.ofNat p) h (Int32.ofNat best)
+          (Int32.ofNat mc) (Int32.ofNat nice)
+        let r ← «core:zlib/core:zlib/Matcher::insert» m (Int32.ofNat p) h
+        cont h lm r)
+      (MT P Qh Qp data) R := by
+  refine reaches_of fun mem hm => ?_
+  obtain ⟨k, hk, hhash⟩ := hash_yields m P data L p F hp hlen hsz (by omega) hp2
+  have hm0 := hm
+  obtain ⟨fh, fp, ht, hfh, hfp, -⟩ := hm0
+  obtain ⟨v, hv⟩ := hfh.1 k hk
+  obtain ⟨bL, bD, hfound, hy⟩ := longest_match_ok m P Qh Qp data fh fp L p k v best mc nice F hp hph hpp hlen
+    hsz (by omega) (by omega) hv hfp.1 hbest hmc hnice hFmc hF
+  refine Reaches.bind_yields hhash (fun _ e => by subst e; exact hm.holds) ?_
+  refine Reaches.bind_yields hy (fun _ e => by subst e; exact ht) ?_
+  refine Reaches.bind ((insert_reaches m P Qh Qp data p k F hph hpp hap hk).mono
+    (fun _ e => by subst e; exact hm) (fun _ _ h => h)) ?_
+  intro r
+  refine reaches_of fun mem1 ⟨er, hm1⟩ => ?_
+  subst er
+  exact hc k bL bD hk hfound mem1 hm1
+
+theorem Found.le {data : ByteArray} {p best L n d : Nat} (h : Found data p best (min (L - p) 258) n d)
+    (hb : best ≤ 258) : n ≤ 258 := by
+  have := Nat.min_le_right (L - p) 258
+  rcases h with ⟨e, -⟩ | ⟨-, -, h2, -⟩ <;> omega
+
+theorem Found.back {data : ByteArray} {p best max_len n d : Nat} (h : Found data p best max_len n d)
+    (hn : best < n) : 3 ≤ n ∧ n ≤ max_len ∧ BackRef data p n d := by
+  rcases h with ⟨rfl, -⟩ | ⟨h3, -, h2, hb⟩
+  · omega
+  · exact ⟨h3, h2, hb⟩
+
+/-- A token loop's literal step: the byte at `p` is pushed, and the pass goes on with
+what `k` makes of the tokens. -/
+theorem lit_reaches {σ : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L p F : Nat) (l : Ints)
+    (ts : List Token) (hp : m.bytes.block.ptr = Int32.ofNat P) (hsz : data.size = L + 16)
+    (hl : IntsHold l (ts.map pack)) (htp : ts.length ≤ p) (hpL : p < L) (hL : L < 2 ^ 28)
+    (hpre : Prefix (input data L) p ts) (k : Ints → σ) (R : Step σ → Mem → Prop)
+    (hR : ∀ l' mem, IntsHold l' ((ts ++ [Token.lit data[p]!]).map pack) →
+      Prefix (input data L) (p + 1) (ts ++ [Token.lit data[p]!]) → MT P Qh Qp data mem → R (.next (k l')) mem) :
+    Reaches F (do
+        let b ← «core:zlib/core:zlib/Matcher::byte» m (Int32.ofNat p)
+        let t ← «core:zlib/token_pack» (Wado.cast b) (Int32.ofNat 0)
+        let r ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>::push» l t
+        pure (Step.next (k r.snd)))
+      (MT P Qh Qp data) R := by
+  refine reaches_of fun mem hm => ?_
+  refine Reaches.bind_yields (byte_yields m P data p F hp (by omega)) (fun _ e => by subst e; exact hm.holds) ?_
+  rw [TranslatedInflateCopy.cast_u8_i32, token_pack_ok _ 0 (by have := data[p]!.toNat_lt; omega) (by omega)]
+  obtain ⟨l1, e1, hl1⟩ := push_tok l ts (.lit data[p]!) hl (by omega)
+  simp only [Nat.mul_zero, Nat.add_zero, pure_bind]
+  rw [show Int32.ofNat data[p]!.toNat = Int32.ofNat (pack (.lit data[p]!)) from rfl, e1, pure_bind]
+  have hpre1 := hpre.lit (by rw [input_length]; omega)
+  rw [show (input data L)[p]'(by rw [input_length]; omega) = data[p]! by rw [input_get]] at hpre1
+  exact fun _ e => ⟨_, _, rfl, hR l1 _ hl1 hpre1 (by subst e; exact hm)⟩
+
+/-- A token loop's copy step: the back-reference `len, dist` at `q` is pushed, `insert_run`
+hashes from `pos`, and the pass goes on with what `k` makes of the matcher and the tokens. -/
+theorem copy_reaches {σ : Type} (m : Matcher) (P Qh Qp : Nat) (data : ByteArray) (L q len dist pos run F : Nat)
+    (h : Int32) (l : Ints) (ts : List Token) (hp : m.bytes.block.ptr = Int32.ofNat P)
+    (hph : m.head.block.ptr = Int32.ofNat Qh) (hpp : m.prev.block.ptr = Int32.ofNat Qp)
+    (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp) (hsz : data.size = L + 16) (hL : L < 2 ^ 28)
+    (hl : IntsHold l (ts.map pack)) (htq : ts.length ≤ q) (hpre : Prefix (input data L) q ts)
+    (h3 : 3 ≤ len) (hle : len ≤ min (L - q) 258) (hb : BackRef data q len dist) (hpos : pos ≤ L)
+    (hrun : run ≤ 258) (hF : 258 < F) (k : Matcher → Ints → σ) (R : Step σ → Mem → Prop)
+    (hR : ∀ l' mem, IntsHold l' ((ts ++ [Token.copy len dist]).map pack) →
+      Prefix (input data L) (q + len) (ts ++ [Token.copy len dist]) → MT P Qh Qp data mem → R (.next (k m l')) mem) :
+    Reaches F (do
+        let t ← «core:zlib/token_pack» (Int32.ofNat (257 + len - 3)) (Int32.ofNat dist)
+        let r ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>::push» l t
+        let r2 ← «core:zlib/core:zlib/Matcher::insert_run» m (Int32.ofNat pos) h (Int32.ofNat run)
+        pure (Step.next (k r2.snd r.snd)))
+      (MT P Qh Qp data) R := by
+  obtain ⟨hd0, hd1, hd2, hdm⟩ := hb
+  have hmin := Nat.min_le_left (L - q) 258
+  have hmin' := Nat.min_le_right (L - q) 258
+  rw [token_pack_ok _ _ (by omega) (by omega),
+    show Int32.ofNat (257 + len - 3 + 65536 * dist) = Int32.ofNat (pack (.copy len dist)) by
+      simp only [pack]; congr 1; omega]
+  obtain ⟨l1, e1, hl1⟩ := push_tok l ts (.copy len dist) hl (by omega)
+  rw [pure_bind, e1, pure_bind]
+  refine Reaches.bind (insert_run_reaches m P Qh Qp data L pos run F h hp hph hpp hlen hap hsz (by omega) hpos
+    hrun hF) ?_
+  intro r
+  refine reaches_of fun mem ⟨er, hm⟩ => ?_
+  subst er
+  refine fun _ e => ⟨_, _, rfl, hR l1 _ hl1 (hpre.copy hd0 hd2 (by rw [input_length]; omega) fun i hi => ?_)
+    (by subst e; exact hm)⟩
+  simp only [input_get]
+  rw [show q + i - dist = q - dist + i by omega, hdm i (by omega)]
+
 theorem fast_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : ByteArray) (L mc nice F : Nat)
     (hp : m.bytes.block.ptr = Int32.ofNat P) (hph : m.head.block.ptr = Int32.ofNat Qh)
     (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp)
@@ -483,70 +586,31 @@ theorem fast_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
   refine reaches_of fun mem ⟨l, ts, p, hs, hl, htp, hpL, hpre, hn, hm⟩ => ?_
   subst hs hn
   by_cases hpL' : p < L
-  · have hlit : ∀ mem', MT P Qh Qp data mem' → Reaches F (do
-          let b ← «core:zlib/core:zlib/Matcher::byte» m (Int32.ofNat p)
-          let t ← «core:zlib/token_pack» (Wado.cast b) (Int32.ofNat 0)
-          let r ← «core:prelude/list.wado/core:prelude/list.wado/List<i32>::push» l t
-          pure (Step.next (m, r.snd, Int32.ofNat (p + 1))))
-        (fun x => x = mem') (fun r mem => ∃ s', r = .next s' ∧ ∃ n', n' < L - p ∧ I n' s' mem) :=
-        fun mem' hm' => by
-      refine Reaches.bind_yields (byte_yields m P data p F hp (by omega)) (fun _ e => by subst e; exact hm'.holds) ?_
-      rw [TranslatedInflateCopy.cast_u8_i32, token_pack_ok _ 0 (by have := data[p]!.toNat_lt; omega) (by omega)]
-      obtain ⟨l1, e1, hl1⟩ := push_tok l ts (.lit data[p]!) hl (by omega)
-      simp only [Nat.mul_zero, Nat.add_zero, pure_bind]
-      rw [show Int32.ofNat data[p]!.toNat = Int32.ofNat (pack (.lit data[p]!)) from rfl, e1, pure_bind]
-      have hpre1 := hpre.lit (by omega)
-      rw [show x[p]'(by omega) = data[p]! by simp only [x]; rw [input_get]] at hpre1
-      exact fun _ e => by
-        subst e
-        exact ⟨_, _, rfl, _, rfl, L - (p + 1), by omega, l1, _, p + 1, rfl, hl1, by simp; omega, by omega, hpre1, rfl, hm'⟩
+  · have hlit := lit_reaches m P Qh Qp data L p F l ts hp hsz hl htp hpL' (by omega) hpre
+      (fun l' => (m, l', Int32.ofNat (p + 1))) (fun r mem => ∃ s', r = .next s' ∧ ∃ n', n' < L - p ∧ I n' s' mem)
+      fun l' _ hl' hpre' hm' => ⟨_, rfl, L - (p + 1), by omega, l', _, p + 1, rfl, hl', by simp; omega, by omega,
+        hpre', rfl, hm'⟩
     wado_step
     by_cases hp2 : p + 2 < L
-    · obtain ⟨k, hk, hhash⟩ := hash_yields m P data L p F hp hlen hsz (by omega) hp2
-      have hm0 := hm
-      obtain ⟨fh, fp, ht, hfh, hfp, -⟩ := hm0
-      obtain ⟨v, hv⟩ := hfh.1 k hk
-      obtain ⟨bL, bD, hfound, hy⟩ := longest_match_ok m P Qh Qp data fh fp L p k v 0 mc nice F hp hph hpp hlen
-        hsz (by omega) (by omega) hv hfp.1 (by omega) hmc' hnice' hFmc hF258
-      simp only [hp2, decide_true, ↓reduceIte, hmc, hnice]
-      refine Reaches.bind_yields hhash (fun _ e => by subst e; exact hm.holds) ?_
-      refine Reaches.bind_yields hy (fun _ e => by subst e; exact ht) ?_
-      refine Reaches.bind ((insert_reaches m P Qh Qp data p k F hph hpp hap hk).mono
-        (fun _ e => by subst e; exact hm) (fun _ _ h => h)) ?_
-      intro r
-      refine reaches_of fun mem1 ⟨er, hm1⟩ => ?_
-      subst er
-      have hbL : bL ≤ 258 := by
-        rcases hfound with ⟨e, -⟩ | ⟨-, -, h2, -⟩
-        · omega
-        · have := Nat.min_le_right (L - p) 258; omega
+    · simp only [hp2, decide_true, ↓reduceIte, hmc, hnice]
+      refine (search_reaches m P Qh Qp data L p 0 mc nice F hp hph hpp hlen hap hsz (by omega) hp2 (by omega) hmc'
+        hnice' hFmc hF258 _ _ fun k bL bD hk hfound mem1 hm1 => ?_).mono (fun _ e => by subst e; exact hm)
+        fun _ _ h => h
+      have hbL := Found.le hfound (by omega)
       by_cases h3 : 3 ≤ bL
-      · obtain ⟨-, -, hle, hd0, hd1, hd2, hdm⟩ : 3 ≤ bL ∧ 0 < bL ∧ bL ≤ min (L - p) 258 ∧ BackRef data p bL bD := by
-          rcases hfound with ⟨rfl, -⟩ | ⟨-, h1, h2, h3'⟩
-          · omega
-          · exact ⟨by omega, h1, h2, h3'⟩
+      · obtain ⟨-, hle, hb⟩ := Found.back hfound (by omega)
         simp only [i32_le 3 bL (by omega) (by omega), h3, decide_true, ↓reduceIte, i32_add,
           i32_sub (257 + bL) 3 (by omega)]
-        rw [token_pack_ok _ _ (by omega) (by omega),
-          show Int32.ofNat (257 + bL - 3 + 65536 * bD) = Int32.ofNat (pack (.copy bL bD)) by
-            simp only [pack]; congr 1; omega]
-        obtain ⟨l1, e1, hl1⟩ := push_tok l ts (.copy bL bD) hl (by omega)
-        rw [pure_bind, e1, pure_bind]
-        refine Reaches.bind ((insert_run_reaches m P Qh Qp data L p bL F _ hp hph hpp hlen hap hsz (by omega)
-          (by omega) (by omega) hF258).mono (fun _ e => by subst e; exact hm1) (fun _ _ h => h)) ?_
-        intro r
-        refine reaches_of fun mem2 ⟨er, hm2⟩ => ?_
-        subst er
-        refine fun _ e => ⟨_, _, rfl, L - (p + bL), by omega, l1, _, p + bL, rfl, hl1,
-          by simp; omega, by omega, hpre.copy hd0 hd2 (by omega) fun i hi => ?_, rfl, by subst e; exact hm2⟩
-        simp only [x, input_get]
-        rw [show p + i - bD = p - bD + i by omega, hdm i hi]
+        refine (copy_reaches m P Qh Qp data L p bL bD p bL F _ l ts hp hph hpp hlen hap hsz (by omega) hl htp hpre
+          h3 hle hb (by omega) hbL hF258 (fun m' l' => (m', l', Int32.ofNat (p + bL))) _
+          fun l' _ hl' hpre' hm' => ⟨L - (p + bL), by omega, l', _, p + bL, rfl, hl', by simp; omega, by omega,
+            hpre', rfl, hm'⟩).mono (fun _ e => by subst e; exact hm1) fun _ _ h => h
       · simp only [i32_le 3 bL (by omega) (by omega), h3, decide_false, Bool.false_eq_true, ↓reduceIte]
-        refine (hlit mem1 hm1).mono (fun _ h => h) ?_
+        refine hlit.mono (fun _ e => by subst e; exact hm1) ?_
         rintro _ _ ⟨_, rfl, h⟩
         exact h
     · simp only [hp2, decide_false, Bool.false_eq_true, ↓reduceIte]
-      refine (hlit mem hm).mono (fun _ h => h) ?_
+      refine hlit.mono (fun _ e => by subst e; exact hm) ?_
       rintro _ _ ⟨_, rfl, h⟩
       exact h
   · have hpe : p = L := by omega
@@ -554,11 +618,134 @@ theorem fast_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : B
     wado_step
     exact fun _ e => by subst e; exact ⟨_, _, rfl, ⟨ts, hl, Prefix.done (by rw [hx]; exact hpre)⟩, rfl, hm⟩
 
+/-- The state `lazy_tokens` carries between passes: the tokens so far explain the input
+before `p`, or, while a match is held, before `p - 1`, where the held match starts. -/
+def LazyAt (data : ByteArray) (L : Nat) (x : List UInt8) (ts : List Token) (p pl : Nat) (pd : Int32) :
+    Bool → Prop
+  | false => pl = 0 ∧ ts.length ≤ p ∧ Prefix x p ts
+  | true => ∃ q d, p = q + 1 ∧ pd = Int32.ofNat d ∧ ts.length ≤ q ∧ Prefix x q ts ∧ 3 ≤ pl ∧
+      pl ≤ min (L - q) 258 ∧ BackRef data q pl d
+
+theorem lazy_tokens_ok (m : Matcher) (config : Config) (P Qh Qp : Nat) (data : ByteArray) (L mc nice F : Nat)
+    (hp : m.bytes.block.ptr = Int32.ofNat P) (hph : m.head.block.ptr = Int32.ofNat Qh)
+    (hpp : m.prev.block.ptr = Int32.ofNat Qp) (hlen : m.len = Int32.ofNat L) (hap : Apart P data.size Qh Qp)
+    (hsz : data.size = L + 16) (hL : L + 16 < 2 ^ 28)
+    (hmc : config.max_chain = Int32.ofNat mc) (hmc' : mc < 2 ^ 31)
+    (hnice : config.nice_length = Int32.ofNat nice) (hnice' : nice < 2 ^ 31)
+    (hF : L < F) (hFmc : mc < F) (hF258 : 258 < F) :
+    Reaches F («core:zlib/lazy_tokens» m config) (MT P Qh Qp data) (Emitted m P Qh Qp data L) := by
+  obtain ⟨hw, h0⟩ := with_capacity_ok L (by omega)
+  simp only [«core:zlib/lazy_tokens», hlen, hw, pure_bind]
+  let x := input data L
+  have hx : x.length = L := input_length data L
+  let I : Nat → Matcher × Ints × Int32 × Int32 × Int32 × Bool → Mem → Prop := fun n s mem =>
+    ∃ l ts p pl pd a, s = (m, l, Int32.ofNat p, Int32.ofNat pl, pd, a) ∧ IntsHold l (ts.map pack) ∧
+      p ≤ L ∧ n = L - p ∧ LazyAt data L x ts p pl pd a ∧ MT P Qh Qp data mem
+  let Q : Nat × (Matcher × Ints × Int32 × Int32 × Int32 × Bool) → Mem → Prop := fun r mem =>
+    r.2.2.2.2.2.2 = false ∧ Emitted m P Qh Qp data L (r.2.2.1, r.2.1) mem
+  refine Reaches.bind ((loop_measure _ I Q F ?_ L (m, _, Int32.ofNat 0, Int32.ofNat 0, Int32.ofNat 0, false) hF).mono
+    (fun mem hm => ⟨_, [], 0, 0, _, false, rfl, h0, Nat.zero_le _, rfl, ⟨rfl, Nat.le_refl _, Prefix.nil _⟩, hm⟩)
+    (fun _ _ h => h)) ?_
+  · intro n s
+    refine reaches_of fun mem ⟨l, ts, p, pl, pd, a, hs, hl, hpL, hn, hat, hm⟩ => ?_
+    subst hs hn
+    by_cases hpL' : p < L
+    · cases a with
+      | false =>
+        obtain ⟨rfl, htp, hpre⟩ := hat
+        have hlit := lit_reaches m P Qh Qp data L p F l ts hp hsz hl htp hpL' (by omega) hpre
+          (fun l' => (m, l', Int32.ofNat (p + 1), Int32.ofNat 0, pd, false))
+          (fun r mem => ∃ s', r = .next s' ∧ ∃ n', n' < L - p ∧ I n' s' mem)
+          fun l' _ hl' hpre' hm' => ⟨_, rfl, L - (p + 1), by omega, l', _, p + 1, 0, pd, false, rfl, hl', by omega,
+            rfl, ⟨rfl, by simp; omega, hpre'⟩, hm'⟩
+        wado_step
+        by_cases hp2 : p + 2 < L
+        · simp only [hp2, decide_true, ↓reduceIte, hmc, hnice]
+          refine (search_reaches m P Qh Qp data L p 0 mc nice F hp hph hpp hlen hap hsz (by omega) hp2 (by omega)
+            hmc' hnice' hFmc hF258 _ _ fun k bL bD hk hfound mem1 hm1 => ?_).mono (fun _ e => by subst e; exact hm)
+            fun _ _ h => h
+          have hbL := Found.le hfound (by omega)
+          by_cases h3 : 3 ≤ bL
+          · obtain ⟨-, hle, hb⟩ := Found.back hfound (by omega)
+            simp only [i32_le 3 bL (by omega) (by omega), h3, decide_true, ↓reduceIte]
+            by_cases hlz : Int32.ofNat bL ≤ config.max_lazy
+            · simp only [hlz, decide_true, ↓reduceIte]
+              exact fun _ e => ⟨_, _, rfl, L - (p + 1), by omega, l, _, p + 1, bL, _, true, rfl, hl, by omega, rfl,
+                ⟨p, bD, rfl, rfl, htp, hpre, h3, hle, hb⟩, by subst e; exact hm1⟩
+            · simp only [hlz, decide_false, Bool.false_eq_true, ↓reduceIte, i32_add, i32_sub (257 + bL) 3 (by omega)]
+              refine (copy_reaches m P Qh Qp data L p bL bD p bL F _ l ts hp hph hpp hlen hap hsz (by omega) hl htp
+                hpre h3 hle hb (by omega) hbL hF258 (fun m' l' => (m', l', Int32.ofNat (p + bL), Int32.ofNat 0, pd,
+                  false)) _
+                fun l' _ hl' hpre' hm' => ⟨L - (p + bL), by omega, l', _, p + bL, 0, pd, false, rfl, hl', by omega, rfl,
+                  ⟨rfl, by simp; omega, hpre'⟩, hm'⟩).mono (fun _ e => by subst e; exact hm1) fun _ _ h => h
+          · simp only [i32_le 3 bL (by omega) (by omega), h3, decide_false, Bool.false_eq_true, ↓reduceIte]
+            refine hlit.mono (fun _ e => by subst e; exact hm1) ?_
+            rintro _ _ ⟨_, rfl, h⟩
+            exact h
+        · simp only [hp2, decide_false, Bool.false_eq_true, ↓reduceIte]
+          refine hlit.mono (fun _ e => by subst e; exact hm) ?_
+          rintro _ _ ⟨_, rfl, h⟩
+          exact h
+      | true =>
+        obtain ⟨q, d, rfl, rfl, htq, hpre, h3, hle, hb⟩ := hat
+        have hpl := Nat.min_le_right (L - q) 258
+        have hpl' := Nat.min_le_left (L - q) 258
+        have hB := fun h => copy_reaches m P Qh Qp data L q pl d (q + 1) (pl - 1) F h l ts hp hph hpp hlen hap hsz
+          (by omega) hl htq hpre h3 hle hb (by omega) (by omega) hF258
+          (fun m' l' => (m', l', Int32.ofNat (q + 1 + (pl - 1)), Int32.ofNat 0, Int32.ofNat 0, false))
+          (fun r mem => ∃ s', r = .next s' ∧ ∃ n', n' < L - (q + 1) ∧ I n' s' mem)
+          fun l' _ hl' hpre' hm' => ⟨_, rfl, L - (q + pl), by omega, l', _, q + pl, 0, _, false,
+            by rw [show q + 1 + (pl - 1) = q + pl by omega], hl', by omega, rfl, ⟨rfl, by simp; omega, hpre'⟩, hm'⟩
+        wado_step
+        by_cases hp2 : q + 1 + 2 < L
+        · obtain ⟨mc', hmc1, hmx⟩ : ∃ mc', mc' ≤ mc ∧ (if decide (config.good_length ≤ Int32.ofNat pl) = true
+              then config.max_chain >>> Int32.ofNat 2 else config.max_chain) = Int32.ofNat mc' := by
+            by_cases hg : config.good_length ≤ Int32.ofNat pl
+            · simp only [hg, decide_true, ↓reduceIte, hmc]
+              exact ⟨mc / 2 ^ 2, Nat.div_le_self _ _, i32_shr mc 2 hmc' (by omega)⟩
+            · simp only [hg, decide_false, Bool.false_eq_true, ↓reduceIte, hmc]
+              exact ⟨mc, Nat.le_refl _, rfl⟩
+          simp only [hp2, decide_true, ↓reduceIte, hmx, hnice]
+          refine (search_reaches m P Qh Qp data L (q + 1) pl mc' nice F hp hph hpp hlen hap hsz (by omega) hp2
+            (by omega) (by omega) hnice' (by omega) hF258 _ _ fun k bL bD hk hfound mem1 hm1 => ?_).mono
+            (fun _ e => by subst e; exact hm) fun _ _ h => h
+          have hbL := Found.le hfound (by omega)
+          by_cases hlt : pl < bL
+          · obtain ⟨h3', hle', hb'⟩ := Found.back hfound hlt
+            simp only [i32_lt pl bL (by omega) (by omega), hlt, decide_true, ↓reduceIte, Nat.add_sub_cancel]
+            refine (lit_reaches m P Qh Qp data L q F l ts hp hsz hl htq (by omega) (by omega) hpre
+              (fun l' => (m, l', Int32.ofNat (q + 1 + 1), Int32.ofNat bL, Int32.ofNat bD, true)) _
+              fun l' _ hl' hpre' hm' => ⟨L - (q + 1 + 1), by omega, l', _, q + 1 + 1, bL, _, true, rfl, hl', by omega,
+                rfl, ⟨q + 1, bD, rfl, rfl, by simp; omega, hpre', h3', hle', hb'⟩, hm'⟩).mono
+              (fun _ e => by subst e; exact hm1) fun _ _ h => h
+          · simp only [i32_lt pl bL (by omega) (by omega), hlt, decide_false, Bool.false_eq_true, ↓reduceIte]
+            refine (hB (Int32.ofNat k)).mono (fun _ e => by subst e; exact hm1) ?_
+            rintro _ _ ⟨_, rfl, h⟩
+            exact h
+        · simp only [hp2, decide_false, Bool.false_eq_true, ↓reduceIte]
+          refine (hB (Int32.ofNat 0)).mono (fun _ e => by subst e; exact hm) ?_
+          rintro _ _ ⟨_, rfl, h⟩
+          exact h
+    · have hpe : p = L := by omega
+      subst hpe
+      wado_step
+      exact fun _ e => by
+        subst e
+        cases a with
+        | false => exact ⟨_, _, rfl, rfl, ⟨ts, hl, Prefix.done (by rw [hx]; exact hat.2.2)⟩, rfl, hm⟩
+        | true => obtain ⟨q, d, hq, -, -, -, h3, hle, -⟩ := hat; omega
+  · rintro ⟨e, z⟩ mem ⟨ha, hz⟩
+    have hc : (!!(e, z).2.2.2.2.2.snd) = false := by simpa using ha
+    simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨_, mem, rfl, hz⟩
+
 /-- info: 'TranslatedTokens.literal_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms literal_tokens_ok
 /-- info: 'TranslatedTokens.rle_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms rle_tokens_ok
 /-- info: 'TranslatedTokens.fast_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms fast_tokens_ok
+/-- info: 'TranslatedTokens.lazy_tokens_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms lazy_tokens_ok
 
 end TranslatedTokens
