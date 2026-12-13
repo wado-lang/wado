@@ -143,8 +143,8 @@ never a path. It writes into the build's default output directory, and an
 A generator emits exactly one entry module and zero or more supplementary
 modules. The `use` binds against the entry module, under the ordinary
 visibility rules. Only a `use` naming the generator does: another `use` of the
-same file without one reads it as Wado source. Supplementary modules are ordinary Wado files that the entry
-reaches with ordinary `use` statements. The entry module does not need to exist
+same file without one reads it as Wado source. Supplementary modules are
+ordinary Wado files that the entry reaches with ordinary `use` statements. The entry module does not need to exist
 before the first compile, because the generator runs before the import is
 resolved.
 
