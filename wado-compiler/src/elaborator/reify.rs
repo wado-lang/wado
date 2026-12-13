@@ -7564,8 +7564,9 @@ impl<'a> Reify<'a> {
     }
 
     /// [`Self::hoist_once`] for a receiver, so it runs ahead of the arguments. A
-    /// place stays in its slot for `&mut self` to write; only its subscripts hoist.
-    /// A hoisted receiver the call takes by value is handed on to it.
+    /// lent place stays in its slot for `&mut self` to write; only its
+    /// subscripts hoist. A receiver the call takes by value is read ahead, a
+    /// place included, and handed on to it.
     fn bind_receiver_ahead(
         &self,
         ctx: &mut FunctionContext,
@@ -7573,18 +7574,18 @@ impl<'a> Reify<'a> {
         taken: ReceiverUse,
         stmts: &mut Vec<TirStmt>,
     ) -> TirExpr {
-        if !self.tysys.is_source_place(&receiver) {
-            let read = Self::hoist_once(ctx, receiver, "recv", stmts);
-            return match taken {
-                ReceiverUse::Taken => handed_on(read),
-                ReceiverUse::Lent => read,
-            };
+        match taken {
+            ReceiverUse::Taken => handed_on(bind_fresh(ctx, "recv", receiver, stmts)),
+            ReceiverUse::Lent if self.tysys.is_source_place(&receiver) => {
+                self.bind_subscripts_ahead(ctx, receiver, "recv_index", stmts)
+            }
+            ReceiverUse::Lent => Self::hoist_once(ctx, receiver, "recv", stmts),
         }
-        self.bind_subscripts_ahead(ctx, receiver, "recv_index", stmts)
     }
 
-    /// `place` with each subscript [`Self::hoist_once`]d in order, so the place
-    /// itself stays where it is written.
+    /// `place` with each subscript bound ahead in order, so the place itself
+    /// stays where it is written. A subscript that reads a local is bound too:
+    /// what runs before the place, a default included, may write the local.
     fn bind_subscripts_ahead(
         &self,
         ctx: &mut FunctionContext,
@@ -7595,7 +7596,7 @@ impl<'a> Reify<'a> {
         let type_table = self.tysys.type_table.borrow();
         for subscript in source_place_subscripts_mut(&mut place, type_table.compiler_items()) {
             let value = subscript.take();
-            *subscript = Self::hoist_once(ctx, value, what, stmts);
+            *subscript = bind_fresh(ctx, what, value, stmts);
         }
         place
     }
