@@ -33,9 +33,8 @@ theorem repeats_words {Q V : Nat} {mem : Mem} (h : Repeats Q 131072 V mem) (hsz 
 theorem holds_keeps {P S p : Nat} {data : ByteArray} {mem mem' : Mem} (h : Holds P data 0 S mem)
     (hk : KeepsOthers mem mem' p) (hb : (P, S) ∈ mem.blocks) (hp : P ≠ p) (hsz : mem.bytes.size ≤ mem'.bytes.size) :
     Holds P data 0 S mem' :=
-  ⟨by have := h.1; omega, h.2.1, fun k h1 h2 => by
-    rw [(hk P S hb hp (P + k) (by omega) (by omega)).1, (hk P S hb hp (P + k) (by omega) (by omega)).2]
-    exact h.2.2 k h1 h2⟩
+  TranslatedInflateBlocks.Holds.kept h (by have := h.1; omega) (Nat.le_refl P) (Nat.le_refl _) (Or.inl hb)
+    fun hb' => hk P S hb' hp
 
 theorem words_keeps {Q V p : Nat} {mem mem' : Mem} (h : Words Q (slots V) mem) (hk : KeepsOthers mem mem' p)
     (hb : (Q, 131072) ∈ mem.blocks) (hp : Q ≠ p) (hsz : mem.bytes.size ≤ mem'.bytes.size) :
@@ -135,7 +134,6 @@ theorem lz77_tokens_ok {bs : List Blk} {bins : Nat → List Nat} {fr : Nat} (mem
   have dd := hap
   obtain ⟨d1, d2, d3, -, -⟩ := dd
   let m : Matcher := { bytes := arrAt P data.size, len := Int32.ofNat L, head := filledAt Qh 32768, prev := filledAt Qp 32768 }
-  -- The matcher's three blocks drop, its bytes' first, from wherever the tokens leave memory.
   have hdrops : ∀ m2, MT P Qh Qp data m2 → ∃ m3 m4 m5,
       «core:linear/core:linear/Block^core:prelude/traits.wado/Drop::drop»
         { ptr := Int32.ofNat P, bytes := Int32.ofNat data.size } m2 F = .ok ((), m3) ∧
