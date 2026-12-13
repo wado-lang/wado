@@ -25,7 +25,7 @@ test "a reader's failure and an attribute's are Errors" {
 
 test "an attribute read names the attribute it failed on" {
     let g = read(`agraph (float[2] X) => (float[2] Y) { Y = Softmax <axis = [1, 2]> (X) }`).unwrap();
-    let e = g.nodes[0].int_attr("axis", -1).unwrap_err();
+    let e = g.nodes[0].int_attr("axis").unwrap_err();
     assert e.attr == "axis";
     assert `${e}` == "attribute axis is a list and the operator reads one value";
 }
@@ -65,6 +65,19 @@ test "the default domain's opset comes off the model's metadata" {
 test "a Concat before opset 4 without an axis reads as the axis 1 it defaulted to" {
     let g = read(`<ir_version: 3, opset_import: ["" : 3]> g (float[1, 2] X) => (float[1, 4] Y) { Y = Concat(X, X) }`).unwrap();
     assert g.nodes[0].attr("axis").unwrap().values == ["1"] as List<String>;
+}
+
+test "an absent attribute takes its opset's default where a later one changes it" {
+    let softmax_axis = |opset: i32| -> Option<Attr> {
+        let g = read(
+            `<ir_version: 7, opset_import: ["" : ${opset}]> g (float[2, 3] X) => (float[2, 3] Y) { Y = Softmax(X) }`,
+        ).unwrap();
+        return g.nodes[0].attr("axis");
+    };
+    assert softmax_axis(11).unwrap().values == ["1"] as List<String>;
+    assert softmax_axis(13) matches { null };
+    let read_now = read("g (float[2, 3] X) => (float[2, 3] Y) { Y = Softmax(X) }").unwrap();
+    assert read_now.nodes[0].int_attr("axis").unwrap() == -1;
 }
 
 test "arithmetic keeps its axis only where the opset aligns the operands at it" {
@@ -351,7 +364,7 @@ test "a decomposition that leaves an attribute of its node unread is refused" {
     let mut read_none = Decomposed::of(node, 20);
     assert read_none.unread_checked().unwrap_err() == "Y = Gelu: attribute approximate is not read by its decomposition";
     let mut read_all = Decomposed::of(node, 20);
-    assert read_all.string_attr("approximate", "none").unwrap() == "tanh";
+    assert read_all.string_attr("approximate").unwrap() == "tanh";
     read_all.unread_checked().unwrap();
 }
 
@@ -563,7 +576,7 @@ test "an attribute holding a graph is refused where a value is read" {
             Y = Foo <n = t () => (float[2] A) { A = Relu(X) }> (C)
         }`,
     ).unwrap();
-    assert `${g.nodes[0].int_attr("n", 0).unwrap_err()}` == "attribute n holds a graph, and the operator reads numbers";
+    assert `${g.nodes[0].int_attr("n").unwrap_err()}` == "attribute n holds a graph, and the operator reads numbers";
 }
 
 test "a signed word that is no float names itself" {

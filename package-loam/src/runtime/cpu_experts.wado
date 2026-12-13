@@ -19,7 +19,7 @@ use { Experts, ProjectionShape } from "./experts.wado";
 use { Quantized } from "./hlo.wado";
 use { ProjectionPlaces } from "./recorded.wado";
 use { ElementKind } from "./tensor.wado";
-use { HostWeight, stored_bytes, stored_width } from "./weight.wado";
+use { HostWeight, stored_bytes } from "./weight.wado";
 
 /// The values a block holds, and the bytes of one block of 4-bit values.
 global BLOCK: i32 = 32;
@@ -746,7 +746,7 @@ fn laid_by_block(p: &HostProjection, row: i64, scales: &mut LinearArray<u8>, zer
 /// Four of `p`'s scales from the `first`, as f32, and the four `stride` past
 /// each of them.
 fn four_by_four_scales(p: &HostProjection, first: i64, stride: i64) -> [i32x4, i32x4, i32x4, i32x4] {
-    let width = stored_width(p.kind) as i64;
+    let width = p.kind.width() as i64;
     let [a, b, c, d] = [
         width * first, width * (first + stride), width * (first + 2 * stride), width * (first + 3 * stride),
     ];

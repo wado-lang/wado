@@ -1,5 +1,6 @@
 //! What stage 0 proves of a graph, and what it stops the build for.
 
+use { ElementKind } from "../src/runtime/tensor.wado";
 use { Extent } from "../src/extent.wado";
 use { Attr, Elements, Node } from "../src/graph.wado";
 use {
@@ -426,7 +427,7 @@ test "QMoE gives each token back its hidden width" {
 
 test "QMoE refuses what onnxruntime leaves open, and weights laid out apart from their packing" {
     let alpha = y_axes(experts("uint8[4, 64, 16] W1", ", activation_beta = 1.0")).unwrap_err();
-    assert alpha == "Y = com.microsoft.QMoE: activation_alpha is absent, and onnxruntime documents no default";
+    assert alpha == "Y = com.microsoft.QMoE: attribute activation_alpha is absent and the operator reads it";
     let fusion = y_axes(experts("uint8[4, 64, 16] W1", SWIGLU).replace("swiglu_fusion = 1", "swiglu_fusion = 2")).unwrap_err();
     assert fusion == "Y = com.microsoft.QMoE: swiglu_fusion is not 1, which alone is supported";
     let k = y_axes(experts("uint8[4, 64, 16] W1", SWIGLU).replace("k = 2", "k = 5")).unwrap_err();
@@ -696,7 +697,7 @@ test "Softmax before opset 13 normalizing past one axis keeps its operand's shap
     assert y_axes(source).unwrap() == "X0=2,X1=4,X2=8";
 }
 
-test "Softmax before opset 13 normalizes from axis 1 on, and along the last axis is the one-axis Softmax" {
+test "Softmax before opset 13 normalizes from its axis on, and along the last axis is the one-axis Softmax" {
     let softmax = |axis: Option<String>| Node {
         op: "Softmax",
         outputs: ["Y"],
@@ -713,8 +714,8 @@ test "Softmax before opset 13 normalizes from axis 1 on, and along the last axis
         },
     };
     let old = Option::Some(11 as i64);
-    let fallback = softmax_lane(&softmax(null), 3, old).unwrap();
-    assert fallback.axis == 1 && fallback.flattened;
+    let first = softmax_lane(&softmax(Option::Some("1")), 3, old).unwrap();
+    assert first.axis == 1 && first.flattened;
     let last = softmax_lane(&softmax(Option::Some("2")), 3, old).unwrap();
     assert last.axis == 2 && !last.flattened;
     let current = softmax_lane(&softmax(null), 3, Option::Some(13 as i64)).unwrap();
@@ -806,7 +807,7 @@ fn exact_over_integers(op: String, operands: String, integer: String) -> bool {
     let checked = infer(&mut graph).unwrap();
     // `TensorProto.DataType`'s number for int64.
     let to_int64 = |n: &Node| n.attr("to").unwrap().values == ["7"];
-    return checked.primitives["Y"] == checked.primitives["X"]
+    return checked.elements["Y"] == checked.elements["X"]
         && graph.nodes.into_iter().all(|n| n.op != "Cast" || !n.inputs.contains_str("X") || to_int64(&n));
 }
 
@@ -847,6 +848,15 @@ test "a normalization axis outside the operand stops the build" {
             Y = LayerNormalization <axis = ${axis}> (X, S)
         }`;
         assert y_axes(source).unwrap_err().contains(`axis ${axis} is outside rank 3`);
+    }
+}
+
+test "a normalization stashed in an element other than a float stops the build" {
+    for let stash of [2, 7] {
+        let source = `<ir_version: 7, opset_import: ["" : 17]> g (float[2, 8] X, float[8] S) => (float[2, 8] Y) {
+            Y = LayerNormalization <stash_type = ${stash}> (X, S)
+        }`;
+        assert y_axes(source).unwrap_err().contains(`stash_type is element type ${stash}, which is not a float`);
     }
 }
 
@@ -919,9 +929,9 @@ global MASK: String = `g (int64[1, 4] M) => (float[1, 1, 1, 4] Y) <int64[2] T = 
 test "an int64 input keeps its element until Cast makes it a float" {
     let mut graph = read(&MASK).unwrap();
     let checked = infer(&mut graph).unwrap();
-    assert checked.primitives["R"] == "i64";
-    assert checked.primitives["V"] == "i64";
-    assert checked.primitives["Y"] == "f32";
+    assert checked.elements["R"] == ElementKind::I64;
+    assert checked.elements["V"] == ElementKind::I64;
+    assert checked.elements["Y"] == ElementKind::F32;
     assert y_axes(MASK).unwrap() == "M0=1,Y1=1,Y2=1,M1=4";
 }
 
@@ -940,8 +950,8 @@ test "arithmetic ONNX defines on integers keeps an int64 operand's element" {
         Z = Mul(N, N)
     }`;
     let checked = infer(&mut read(&source).unwrap()).unwrap();
-    assert checked.primitives["Y"] == "i64";
-    assert checked.primitives["Z"] == "i32";
+    assert checked.elements["Y"] == ElementKind::I64;
+    assert checked.elements["Z"] == ElementKind::I32;
 }
 
 test "a float operator on an int64 tensor, or two integers mixed, stops the build" {
@@ -963,10 +973,10 @@ test "a kernel computes in its operands' float, and Cast names another" {
         H = Cast<to = 10>(Z)
     }`;
     let checked = infer(&mut read(&source).unwrap()).unwrap();
-    assert checked.primitives["Y"] == "f16";
-    assert checked.primitives["I"] == "i64";
-    assert checked.primitives["Z"] == "bf16";
-    assert checked.primitives["H"] == "f16";
+    assert checked.elements["Y"] == ElementKind::F16;
+    assert checked.elements["I"] == ElementKind::I64;
+    assert checked.elements["Z"] == ElementKind::BF16;
+    assert checked.elements["H"] == ElementKind::F16;
 }
 
 test "operands of two floats stop the build" {

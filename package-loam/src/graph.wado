@@ -7,9 +7,11 @@ use onnx from "./onnx.proto"
     with {
         generator: { module: "wado-lang:grog" },
     };
+use { Named, kind_of_dtype, kind_of_number } from "./element.wado";
 use { Poly } from "./poly.wado";
+use { AttributeForm } from "./operator_form.wado";
 use { operator_form } from "./schema.wado";
-use { BinaryOp, UnaryOp, checked_element_count } from "./runtime/tensor.wado";
+use { BinaryOp, ElementKind, UnaryOp, checked_element_count } from "./runtime/tensor.wado";
 
 /// One dimension as the model states it. `Unknown` is ONNX's `?`, a dimension
 /// the exporter left open and no symbol stands for. `Bound` is a `dim_param`
@@ -79,28 +81,10 @@ pub struct ValueInfo {
     pub data: Option<ByteList> = null,
 }
 
-/// An element type a kernel reaches: the primitive a tensor is held and
-/// computed in, its width in a payload, and its name in a safetensors header.
-pub struct Element {
-    pub primitive: String,
-    pub width: i32,
-    pub stored: String,
-}
-
-/// Whether `primitive` is one the kernels have arithmetic for. A layout kernel
-/// moves any element, and every other kernel reads and produces one of these.
-pub fn is_float(primitive: &String) -> bool {
-    return *primitive == "f32" || *primitive == "f16" || *primitive == "bf16";
-}
-
 /// Whether `op` computes on a signed integer as ONNX defines it, which a kernel
 /// computes exactly in i64, wrapping to the element.
 pub fn computes_integers(op: &String) -> bool {
     return *op == "ReduceSum" || binary_operator(op) matches { Some(b) && !b matches { _::Pow } };
-}
-
-pub fn is_signed_integer(primitive: &String) -> bool {
-    return *primitive == "i64" || *primitive == "i32";
 }
 
 /// The `TensorProto.DataType` an attribute's number names, as `Cast`'s `to`
@@ -110,52 +94,6 @@ pub fn data_type(number: i64) -> Option<onnx::TensorProtoDataType> {
         return null;
     };
     return onnx::TensorProtoDataType::from_number(n);
-}
-
-/// Each element a kernel holds: `TensorProto.DataType`'s number for it, and
-/// the primitive it is held in.
-global HELD: List<[i64, String]> = [
-    [onnx::TensorProtoDataType::Float.number() as i64, "f32"],
-    [onnx::TensorProtoDataType::Float16.number() as i64, "f16"],
-    [onnx::TensorProtoDataType::Bfloat16.number() as i64, "bf16"],
-    [onnx::TensorProtoDataType::Int64.number() as i64, "i64"],
-    [onnx::TensorProtoDataType::Int32.number() as i64, "i32"],
-    [onnx::TensorProtoDataType::Bool.number() as i64, "bool"],
-];
-
-/// The primitive a kernel holds the element `number` names in, if one holds it.
-pub fn held_primitive(number: i64) -> Option<String> {
-    for let [n, primitive] of HELD {
-        if n == number {
-            return Option::Some(primitive);
-        }
-    }
-    return null;
-}
-
-/// `TensorProto.DataType`'s number for the element held in `primitive`.
-pub fn held_number(primitive: &String) -> Option<i64> {
-    for let [number, p] of HELD {
-        if p == *primitive {
-            return Option::Some(number);
-        }
-    }
-    return null;
-}
-
-/// `dtype`'s element, or `None` for one no kernel reaches, whose payload is not
-/// read.
-pub fn element_of(dtype: &String) -> Option<Element> {
-    return match dtype {
-        "float" => Option::Some(Element { primitive: "f32", width: 4, stored: "F32" }),
-        "float16" => Option::Some(Element { primitive: "f16", width: 2, stored: "F16" }),
-        "bfloat16" => Option::Some(Element { primitive: "bf16", width: 2, stored: "BF16" }),
-        "uint8" => Option::Some(Element { primitive: "u8", width: 1, stored: "U8" }),
-        "int64" => Option::Some(Element { primitive: "i64", width: 8, stored: "I64" }),
-        "int32" => Option::Some(Element { primitive: "i32", width: 4, stored: "I32" }),
-        "bool" => Option::Some(Element { primitive: "bool", width: 1, stored: "BOOL" }),
-        _ => null,
-    };
 }
 
 /// An integer standing for one element, as `int32_data` and the text form write
@@ -228,16 +166,25 @@ pub struct Known {
 }
 
 impl Known {
-    /// The ONNX element type the tensor holds, as `element_of` reads one.
-    pub fn dtype(&self) -> String {
+    /// The element the tensor is stored as.
+    pub fn stored_element(&self) -> ElementKind {
         return match [&self.elements, self.stored] {
-            [Ints(_) | Symbolic(_), _::Int32] => "int32",
-            [Ints(_) | Symbolic(_), _] => "int64",
-            [Floats(_), _::Float16] => "float16",
-            [Floats(_), _::BFloat16] => "bfloat16",
-            [Floats(_), _] => "float",
-            [Bools(_), _] => "bool",
+            [Ints(_) | Symbolic(_), _::Int32] => ElementKind::I32,
+            [Ints(_) | Symbolic(_), _] => ElementKind::I64,
+            [Floats(_), _::Float16] => ElementKind::F16,
+            [Floats(_), _::BFloat16] => ElementKind::BF16,
+            [Floats(_), _] => ElementKind::F32,
+            [Bools(_), _] => ElementKind::Bool,
         };
+    }
+
+    /// The element a kernel reading the tensor holds it in. A folded integer
+    /// is held in i64, an int32 among them, as `Stored::Int32` says.
+    pub fn element(&self) -> ElementKind {
+        if self.elements matches { Ints(_) | Symbolic(_) } {
+            return ElementKind::I64;
+        }
+        return self.stored_element();
     }
 }
 
@@ -256,9 +203,9 @@ pub enum Stored {
 impl Stored {
     /// The half type `dtype` names, or `None` for any other.
     pub fn half(dtype: &String) -> Option<Stored> {
-        return match dtype {
-            "float16" => Option::Some(Stored::Float16),
-            "bfloat16" => Option::Some(Stored::BFloat16),
+        return match kind_of_dtype(dtype) {
+            Some(_::F16) => Option::Some(Stored::Float16),
+            Some(_::BF16) => Option::Some(Stored::BFloat16),
             _ => null,
         };
     }
@@ -499,37 +446,75 @@ impl Node {
         return null;
     }
 
-    /// The one integer attribute `name` holds, or `fallback` where it is absent.
-    pub fn int_attr<S: AsStrSlice>(&self, name: S, fallback: i64) -> Result<i64, AttrError> {
-        return match self.attr(name) {
-            Some(a) => a.int(),
-            null => Result::Ok(fallback),
+    /// The attribute `name` as the node gives it, or as the operator's form at
+    /// `opset` defaults it. Past `upgraded`, a node is read at the newest form.
+    fn attr_at(&self, name: String, opset: Option<i64>) -> Result<Attr, AttrError> {
+        if let Some(a) = self.attr(name) {
+            return Result::Ok(a);
+        }
+        return match default_attr(&self.op, &name, opset) {
+            Some(a) => Result::Ok(a),
+            null => Result::Err(absent(name)),
         };
     }
 
-    /// The one integer attribute `name` holds, which ONNX gives no default.
-    pub fn required_int_attr<S: AsStrSlice>(&self, name: S) -> Result<i64, AttrError> {
-        return match self.attr(name) {
-            Some(a) => a.int(),
-            null => Result::Err(absent(name.as_str_slice().to_string())),
-        };
+    /// The one integer attribute `name` holds, or its default.
+    pub fn int_attr(&self, name: String) -> Result<i64, AttrError> {
+        return self.int_attr_at(name, null);
+    }
+
+    /// `int_attr` at the operator's form at `opset`.
+    fn int_attr_at(&self, name: String, opset: Option<i64>) -> Result<i64, AttrError> {
+        return self.attr_at(name, opset)?.int();
+    }
+
+    /// `int_attr` for a list of integers.
+    pub fn ints_attr(&self, name: String) -> Result<List<i64>, AttrError> {
+        return self.attr_at(name, null)?.ints();
     }
 
     /// `int_attr` for a float attribute.
-    pub fn float_attr<S: AsStrSlice>(&self, name: S, fallback: f32) -> Result<f32, AttrError> {
-        return match self.attr(name) {
-            Some(a) => a.float(),
-            null => Result::Ok(fallback),
-        };
+    pub fn float_attr(&self, name: String) -> Result<f32, AttrError> {
+        return self.attr_at(name, null)?.float();
     }
 
     /// `int_attr` for a string attribute.
-    pub fn string_attr<S: AsStrSlice>(&self, name: S, fallback: String) -> Result<String, AttrError> {
-        return match self.attr(name) {
-            Some(a) => a.string(),
-            null => Result::Ok(fallback),
-        };
+    pub fn string_attr(&self, name: String) -> Result<String, AttrError> {
+        return self.attr_at(name, null)?.string();
     }
+
+    /// Whether the operator's newest form declares attribute `name`, for a
+    /// reader shared by operators of which only some do.
+    pub fn declares(&self, name: String) -> bool {
+        let Some(form) = operator_form(&self.op, null) else {
+            return false;
+        };
+        return form.attribute(&name) matches { Some(_) };
+    }
+}
+
+/// `name`'s default in `op`'s form at `opset`, as the attribute that spells it.
+fn default_attr(op: &String, name: &String, opset: Option<i64>) -> Option<Attr> {
+    let Some(form) = operator_form(op, opset) else {
+        return null;
+    };
+    let Some(declared) = form.attribute(name) else {
+        return null;
+    };
+    let Some(values) = declared.default else {
+        return null;
+    };
+    return Option::Some(default_holder(declared, values));
+}
+
+/// The attribute that holds `declared`'s default `values`.
+fn default_holder(declared: &AttributeForm, values: List<String>) -> Attr {
+    return Attr {
+        name: declared.name,
+        values,
+        is_list: declared.kind.is_list(),
+        is_string: declared.kind.is_string(),
+    };
 }
 
 /// Whether an initializer of `dtype` is read at build time, as `Reshape` reads
@@ -658,35 +643,51 @@ pub fn default_opset(imports: &List<[String, i64]>) -> Option<i64> {
 }
 
 /// `nodes` as the current opset defines them, read from `opset`'s definitions.
-/// A graph naming no opset is read as the current one. Arithmetic keeps its
-/// `axis` only where it aligns B at it, as before opset 7 with `broadcast`,
-/// which no later opset spells. A subgraph is read at its model's opset.
+/// A graph naming no opset is read as the current one. An absent attribute
+/// whose default the current form changes, or gives none, takes `opset`'s
+/// default. Arithmetic keeps its `axis` only where it aligns B at it, as before
+/// opset 7 with `broadcast`, which no later opset spells. A subgraph is read at
+/// its model's opset.
 pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, String> {
     let version = opset.unwrap_or(i64::MAX);
     let mut out: List<Node> = [];
     for let read of nodes {
         form_checked(&read, opset)?;
-        let node = Node { ..read, attrs: upgraded_subgraphs(read.attrs, opset)? };
+        let node = Node { ..read, attrs: defaults_kept(&read, opset, upgraded_subgraphs(read.attrs, opset)?) };
         if is_binary_elementwise(&node.op) && node.attr("axis") matches { Some(_) } {
-            let aligns = version < 7 && node.int_attr("broadcast", 0).map_err(|e| at_node(&node, e))? != 0;
+            let aligns = version < 7 && node.int_attr_at("broadcast", opset).map_err(|e| at_node(&node, e))? != 0;
             if !aligns {
                 out.push(Node { ..node, attrs: node.attrs.into_iter().filter(|a| a.name != "axis").collect() });
                 continue;
             }
         }
-        if version < 4 && node.op == "Concat" && node.attr("axis") matches { null } {
-            let mut attrs = node.attrs;
-            attrs.push(Attr {
-                name: "axis",
-                values: ["1"],
-                is_list: false,
-            });
-            out.push(Node { ..node, attrs });
-            continue;
-        }
         out.push(node);
     }
     return Result::Ok(out);
+}
+
+/// `attrs` and each default `node`'s form at `opset` gives an attribute it
+/// leaves absent, where the newest form does not declare it with that default.
+fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Attr> {
+    let mut kept = attrs;
+    let [Some(read), Some(newest)] = [
+        operator_form(&node.op, opset),
+        operator_form(&node.op, null),
+    ] else {
+        return kept;
+    };
+    for let a of &read.attributes {
+        if node.attr(a.name) matches { Some(_) } {
+            continue;
+        }
+        let Some(values) = a.default else {
+            continue;
+        };
+        if !newest.attribute(&a.name) matches { Some(n) && n.default == Option::Some(values) } {
+            kept.push(default_holder(a, values));
+        }
+    }
+    return kept;
 }
 
 /// The operators Loam lowers from outside ONNX's default domain, onnxruntime's,
@@ -780,7 +781,7 @@ fn form_checked(node: &Node, opset: Option<i64>) -> Result<(), String> {
         return Result::Err(`${node.site()}: no form of the operator is defined at opset ${opset.unwrap()}`);
     };
     for let a of &node.attrs {
-        if !form.attributes.contains(&a.name) {
+        if form.attribute(&a.name) matches { null } {
             return Result::Err(at_node(node, AttrError { attr: a.name, reason: `is not one ${form} takes` }));
         }
     }
@@ -825,7 +826,7 @@ fn counted(n: i32, noun: String) -> String {
 internal fn function_body(
     node: &Node,
     opset: Option<i64>,
-    elements: &HashMap<String, String>,
+    elements: &HashMap<String, ElementKind>,
 ) -> Result<Option<List<Node>>, String> {
     let packed_attention = node.op == GROUP_QUERY_ATTENTION && !node.has_operand(1);
     let function = function_of(&node.op);
@@ -858,7 +859,7 @@ internal struct Decomposed {
     /// which says which of its definitions the body writes.
     since: i64,
     /// Each operand's element, where it has one.
-    elements: List<Option<String>> = [],
+    elements: List<Option<ElementKind>> = [],
     read: List<String> = [],
 }
 
@@ -870,7 +871,7 @@ impl Decomposed {
     /// Whether operand `index` is known to be an integer, which must stay
     /// itself where a float may be computed in f32.
     fn is_integer_operand(&self, index: i32) -> bool {
-        return self.elements[index] matches { Some(e) && !is_float(&e) };
+        return self.elements[index] matches { Some(e) && !e.is_float() };
     }
 
     fn attr(&mut self, name: String) -> Option<Attr> {
@@ -878,20 +879,20 @@ impl Decomposed {
         return self.node.attr(name);
     }
 
-    fn int_attr(&mut self, name: String, fallback: i64) -> Result<i64, String> {
-        return self.noted(name, self.node.int_attr(name, fallback));
+    fn int_attr(&mut self, name: String) -> Result<i64, String> {
+        return self.noted(name, self.node.int_attr(name));
     }
 
-    fn required_int_attr(&mut self, name: String) -> Result<i64, String> {
-        return self.noted(name, self.node.required_int_attr(name));
+    fn float_attr(&mut self, name: String) -> Result<f32, String> {
+        return self.noted(name, self.node.float_attr(name));
     }
 
-    fn float_attr(&mut self, name: String, fallback: f32) -> Result<f32, String> {
-        return self.noted(name, self.node.float_attr(name, fallback));
+    fn ints_attr(&mut self, name: String) -> Result<List<i64>, String> {
+        return self.noted(name, self.node.ints_attr(name));
     }
 
-    internal fn string_attr(&mut self, name: String, fallback: String) -> Result<String, String> {
-        return self.noted(name, self.node.string_attr(name, fallback));
+    internal fn string_attr(&mut self, name: String) -> Result<String, String> {
+        return self.noted(name, self.node.string_attr(name));
     }
 
     /// `value`, attribute `name` as read, noted as read and said at the node.
@@ -948,8 +949,8 @@ fn unpacked_attention(decomposed: &mut Decomposed) -> Result<List<Node>, String>
     if node.has_operand(2) {
         return Result::Err(`${node.site()}: packs the key in the query and is given a value`);
     }
-    let heads = decomposed.required_int_attr("num_heads")?;
-    let kv_heads = decomposed.required_int_attr("kv_num_heads")?;
+    let heads = decomposed.int_attr("num_heads")?;
+    let kv_heads = decomposed.int_attr("kv_num_heads")?;
     let mut body = FunctionBody { prefix: node.outputs[0], operand: node.inputs[0], nodes: [] };
     let by_head = body.node("Reshape", [node.inputs[0], body.ints([0, 0, heads + 2 * kv_heads, -1])], []);
     let parts: List<String> = (["query", "key", "value"] as List<String>)
@@ -991,9 +992,9 @@ fn at_node(node: &Node, e: AttrError) -> String {
 fn gelu(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
-    body.computes_in(FLOAT);
+    body.computes_in(ElementKind::F32);
     let x = body.cast(given);
-    let inner = match decomposed.string_attr("approximate", "none")? {
+    let inner = match decomposed.string_attr("approximate")? {
         "none" => body.unary("Erf", &body.binary("Mul", &x, &body.constant(f32::sqrt(0.5)))),
         "tanh" => {
             let cube = body.binary("Mul", &body.binary("Mul", &x, &x), &x);
@@ -1021,12 +1022,19 @@ fn rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Re
 /// from `axis` through that operand's last, and `epsilon`.
 fn normalization_read(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<[String, String, f32], String> {
     let given = decomposed.node.inputs[0];
-    let axes = body.axes_from(decomposed.int_attr("axis", -1)?, &given);
-    body.computes_in(decomposed.int_attr("stash_type", FLOAT)?);
+    let axes = body.axes_from(decomposed.int_attr("axis")?, &given);
+    let stash = decomposed.int_attr("stash_type")?;
+    let stash_element = match kind_of_number(stash) {
+        Some(e) && e.is_float() => e,
+        _ => {
+            return Result::Err(`${decomposed.node.site()}: stash_type is element type ${stash}, which is not a float`);
+        },
+    };
+    body.computes_in(stash_element);
     return Result::Ok([
         body.cast(given),
         axes,
-        decomposed.float_attr("epsilon", 1e-5)?,
+        decomposed.float_attr("epsilon")?,
     ]);
 }
 
@@ -1066,12 +1074,12 @@ fn layer_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 /// of halves past a half's range, which the fourth output rounds to infinity.
 fn skip_rms_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
-    let epsilon = decomposed.float_attr("epsilon", 1e-5)?;
+    let epsilon = decomposed.float_attr("epsilon")?;
     if node.has_output(1) || node.has_output(2) {
         return Result::Err(`${node.site()}: names a mean or an inverse deviation, which only training reads`);
     }
     let given = node.inputs[0];
-    body.computes_in(FLOAT);
+    body.computes_in(ElementKind::F32);
     let mut sum = body.binary("Add", &body.cast(given), &body.cast(node.inputs[1]));
     if node.has_operand(3) {
         sum = body.binary("Add", &sum, &body.cast(node.inputs[3]));
@@ -1152,7 +1160,7 @@ fn composite_reduction(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
         "ReduceLogSum" => {
             let sum = reduced(body, x);
             if body.computes_integers() {
-                body.cast(body.unary("Log", &body.cast_to(sum, FLOAT)));
+                body.cast(body.unary("Log", &body.cast_to(sum, ElementKind::F32)));
             } else {
                 body.unary("Log", &sum);
             }
@@ -1178,11 +1186,8 @@ fn global_average_pool(decomposed: &mut Decomposed, body: &mut FunctionBody) -> 
 fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), String> {
     let node = decomposed.node;
     let given = node.inputs[0];
-    let axes = body.ints(match decomposed.attr("axes") {
-        Some(a) => a.ints().map_err(|e| at_node(&node, e))?,
-        null => [0, 2, 3],
-    });
-    body.computes_in(FLOAT);
+    let axes = body.ints(decomposed.ints_attr("axes")?);
+    body.computes_in(ElementKind::F32);
     let x = body.cast(given);
     let mean = body.binary("ReduceMean", &x, &axes);
     let centered = body.binary("Sub", &x, &mean);
@@ -1196,7 +1201,7 @@ fn mean_variance_normalization(decomposed: &mut Decomposed, body: &mut FunctionB
             let variance = body.binary("Sub", &square_mean, &body.binary("Mul", &mean, &mean));
             body.binary("Add", &body.unary("Sqrt", &variance), &body.constant(1e-9));
         },
-        29 => body.binary("Add", &spread(body), &body.constant(decomposed.float_attr("epsilon", 1e-9)?)),
+        29 => body.binary("Add", &spread(body), &body.constant(decomposed.float_attr("epsilon")?)),
         _ => unreachable(),
     };
     body.output(body.binary("CastLike", &body.binary("Div", &centered, &deviation), &given), &node);
@@ -1212,13 +1217,13 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         "LeakyRelu" => body.below_zero(&x, &body.binary(
             "Mul",
             &x,
-            &body.constant(decomposed.float_attr("alpha", 0.01)?),
+            &body.constant(decomposed.float_attr("alpha")?),
         )),
         "PRelu" => body.below_zero(&x, &body.binary("Mul", &x, &body.cast(node.inputs[1]))),
         // `alpha * (exp(x) - 1)` where `x < 0`, and `x` elsewhere.
         "Elu" => {
             let expm1 = body.binary("Sub", &body.unary("Exp", &x), &body.constant(1.0));
-            body.below_zero(&x, &body.binary("Mul", &expm1, &body.constant(decomposed.float_attr("alpha", 1.0)?)));
+            body.below_zero(&x, &body.binary("Mul", &expm1, &body.constant(decomposed.float_attr("alpha")?)));
         },
         // Selu and Celu are written as `Operators.md` states them rather than
         // through Elu's form, which equals each but rounds differently in f32.
@@ -1227,21 +1232,21 @@ fn activation(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<()
         // `gamma * (alpha * exp(x) - alpha)` where `x <= 0`, and `gamma * x`
         // elsewhere; both sides are 0 at 0.
         "Selu" => {
-            let alpha = body.constant(decomposed.float_attr("alpha", 1.67326319217681884765625)?);
-            let gamma = decomposed.float_attr("gamma", 1.05070102214813232421875)?;
+            let alpha = body.constant(decomposed.float_attr("alpha")?);
+            let gamma = decomposed.float_attr("gamma")?;
             let below = body.binary("Sub", &body.binary("Mul", &alpha, &body.unary("Exp", &x)), &alpha);
             body.binary("Mul", &body.constant(gamma), &body.below_zero(&x, &below));
         },
         // `max(0, x) + min(0, alpha * (exp(x / alpha) - 1))`.
         "Celu" => {
-            let alpha = body.constant(decomposed.float_attr("alpha", 1.0)?);
+            let alpha = body.constant(decomposed.float_attr("alpha")?);
             let expm1 = body.binary("Sub", &body.unary("Exp", &body.binary("Div", &x, &alpha)), &body.constant(1.0));
             let below = body.binary("Min", &body.binary("Mul", &expm1, &alpha), &body.constant(0.0));
             body.binary("Add", &body.unary("Relu", &x), &below);
         },
         "HardSigmoid" => {
-            let alpha = decomposed.float_attr("alpha", 0.2)?;
-            let beta = decomposed.float_attr("beta", 0.5)?;
+            let alpha = decomposed.float_attr("alpha")?;
+            let beta = decomposed.float_attr("beta")?;
             body.hard_sigmoid(&x, alpha, beta);
         },
         "HardSwish" => body.binary("Mul", &x, &body.hard_sigmoid(&x, 1.0 / 6.0, 0.5)),
@@ -1265,18 +1270,12 @@ fn clip(decomposed: &mut Decomposed, body: &mut FunctionBody) -> Result<(), Stri
         if node.has_operand(index) {
             y = body.binary(op, &y, &node.inputs[index]);
         } else if decomposed.attr(bound) matches { Some(_) } {
-            y = body.binary(op, &y, &body.constant(decomposed.float_attr(bound, 0.0)?));
+            y = body.binary(op, &y, &body.constant(decomposed.float_attr(bound)?));
         }
     }
     body.output(y, &node);
     return Result::Ok(());
 }
-
-/// `TensorProto.DataType`'s number for f32, the widest float Loam computes in.
-global FLOAT: i64 = onnx::TensorProtoDataType::Float.number() as i64;
-
-/// `TensorProto.DataType`'s number for i64.
-global INT64: i64 = onnx::TensorProtoDataType::Int64.number() as i64;
 
 /// A function's body as it is written out, each tensor named under `prefix`.
 struct FunctionBody {
@@ -1284,9 +1283,8 @@ struct FunctionBody {
     /// The function's first operand, whose element its constants take unless
     /// the body computes in another.
     operand: String,
-    /// The `TensorProto.DataType` the body computes in, once `computes_in` sets
-    /// it.
-    element: Option<i64> = null,
+    /// The element the body computes in, once `computes_in` sets it.
+    element: Option<ElementKind> = null,
     nodes: List<Node>,
 }
 
@@ -1353,7 +1351,7 @@ impl FunctionBody {
     /// The square root of `sum`, an i64, truncated: one Newton step from f32's
     /// root lands on it or one past it.
     fn integer_root(&mut self, sum: &String) -> String {
-        let guess = self.cast(self.unary("Sqrt", &self.cast_to(*sum, FLOAT)));
+        let guess = self.cast(self.unary("Sqrt", &self.cast_to(*sum, ElementKind::F32)));
         let one = self.constant(1.0);
         let quotient = self.binary("Div", sum, &self.binary("Max", &guess, &one));
         let step = self.binary("Div", &self.binary("Add", &guess, &quotient), &self.constant(2.0));
@@ -1398,12 +1396,12 @@ impl FunctionBody {
         return self.node(op, [*a, *b], []);
     }
 
-    /// Sets the element `TensorProto.DataType` numbers `to` as the one the body
-    /// computes in, which its constants take and `cast` casts to.
-    fn computes_in(&mut self, to: i64)
+    /// Sets `element` as the one the body computes in, which its constants take
+    /// and `cast` casts to.
+    fn computes_in(&mut self, element: ElementKind)
         contract self.element matches { null }, "a body computes in one element"
     {
-        self.element = Option::Some(to);
+        self.element = Option::Some(element);
     }
 
     /// `given` in the element the body computes in.
@@ -1411,12 +1409,12 @@ impl FunctionBody {
         return self.cast_to(given, self.element.unwrap());
     }
 
-    /// `given` in the element `TensorProto.DataType` numbers `to`.
-    fn cast_to(&mut self, given: String, to: i64) -> String {
+    /// `given` in `element`.
+    fn cast_to(&mut self, given: String, element: ElementKind) -> String {
         return self.node("Cast", [given], [
             Attr {
                 name: "to",
-                values: [`${to}`],
+                values: [`${element.number()}`],
                 is_list: false,
             },
         ]);
@@ -1426,13 +1424,13 @@ impl FunctionBody {
     /// integer, so its arithmetic stays exact and meets a folded integer, which
     /// is held in i64 whatever its type, and f32 for any other.
     fn widened(&mut self, decomposed: &Decomposed, index: i32) -> String {
-        self.computes_in(if decomposed.is_integer_operand(index) { INT64 } else { FLOAT });
+        self.computes_in(if decomposed.is_integer_operand(index) { ElementKind::I64 } else { ElementKind::F32 });
         return self.cast(decomposed.node.inputs[index]);
     }
 
     /// Whether the body computes in an integer.
     fn computes_integers(&self) -> bool {
-        return self.element == Option::Some(INT64);
+        return self.element == Option::Some(ElementKind::I64);
     }
 
     /// Names `y` the function's output, the body's last act: the node that
@@ -1530,10 +1528,10 @@ pub fn case_named<E: ReflectEnum + Display>(name: &String) -> Option<E> {
 pub fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String>
     contract is_binary_elementwise(&node.op)
 {
-    if node.attr("axis") matches { null } {
+    let Some(written) = node.attr("axis") else {
         return Result::Ok(0);
-    }
-    let axis = node.int_attr("axis", 0).map_err(|e| `${e}`)?;
+    };
+    let axis = written.int().map_err(|e| `${e}`)?;
     if !(0 <= axis <= (a_rank - b_rank) as i64) {
         return Result::Err(`attribute axis is ${axis}, and B's ${b_rank} axes from there pass A's ${a_rank}`);
     }

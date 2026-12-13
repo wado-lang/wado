@@ -296,7 +296,7 @@ fn ranked(graph: &mut Graph, arg_max: HashMap<String, i32>) -> Result<String, Op
         .collect();
     let out = checked.shapes.get("Y").unwrap();
     let axes: List<String> = out.axes.into_iter().map(|a| `${a.name}=${a.extent}`).collect();
-    return Result::Ok(`${nodes.join(" ")} | Y ${checked.primitives["Y"]} ${axes.join(",")}`);
+    return Result::Ok(`${nodes.join(" ")} | Y ${checked.elements["Y"]} ${axes.join(",")}`);
 }
 
 test "an output ranked along an axis is the index of its greatest element there" {

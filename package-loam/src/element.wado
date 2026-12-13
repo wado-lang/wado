@@ -1,0 +1,82 @@
+//! How ONNX and a checkpoint name each element type a kernel holds.
+
+use { Enumeration } from "wado-lang:grog";
+use onnx from "./onnx.proto"
+    with {
+        generator: { module: "wado-lang:grog" },
+    };
+use { ElementKind } from "./runtime/tensor.wado";
+
+global KINDS: List<ElementKind> = [
+    ElementKind::F32, ElementKind::F16, ElementKind::BF16, ElementKind::U8, ElementKind::I64, ElementKind::I32,
+    ElementKind::Bool,
+];
+
+/// The element type name the textual format spells for a `TensorProto.DataType`:
+/// the enum's own name in lower case, for the types up to `bfloat16`.
+internal fn dtype_name(elem_type: i32) -> Option<String> {
+    let Some(element) = onnx::TensorProtoDataType::from_number(elem_type) else {
+        return null;
+    };
+    if element matches { _::Undefined } || element.number() > onnx::TensorProtoDataType::Bfloat16.number() {
+        return null;
+    }
+    return Option::Some(`${element}`.to_ascii_lowercase());
+}
+
+/// The element ONNX's type name `dtype` names, where a kernel holds one.
+pub fn kind_of_dtype(dtype: &String) -> Option<ElementKind> {
+    return KINDS.into_iter().find(|k| k.dtype() == *dtype);
+}
+
+/// The element `TensorProto.DataType` numbers `number`, where a kernel holds
+/// one.
+pub fn kind_of_number(number: i64) -> Option<ElementKind> {
+    return KINDS.into_iter().find(|k| k.number() == number);
+}
+
+pub trait Named with () {
+    /// ONNX's name for the type.
+    fn dtype(&self) -> String;
+    /// `TensorProto.DataType`'s number for the type.
+    fn number(&self) -> i64;
+    /// The type's name in a safetensors header.
+    fn stored(&self) -> String;
+}
+
+/// Whether a kernel computes a tensor of `kind`, as a `Cast` does. A u8 holds
+/// only a quantized operator's packed weights and zero points.
+pub fn is_computed(kind: ElementKind) -> bool {
+    return !kind matches { _::U8 };
+}
+
+impl Named for ElementKind {
+    fn dtype(&self) -> String {
+        return dtype_name(self.number() as i32).unwrap();
+    }
+
+    fn number(&self) -> i64 {
+        let t = match self {
+            _::F32 => onnx::TensorProtoDataType::Float,
+            _::F16 => onnx::TensorProtoDataType::Float16,
+            _::BF16 => onnx::TensorProtoDataType::Bfloat16,
+            _::U8 => onnx::TensorProtoDataType::Uint8,
+            _::I64 => onnx::TensorProtoDataType::Int64,
+            _::I32 => onnx::TensorProtoDataType::Int32,
+            _::Bool => onnx::TensorProtoDataType::Bool,
+        };
+        return t.number() as i64;
+    }
+
+    fn stored(&self) -> String {
+        return match self {
+            _::F32 => "F32",
+            _::F16 => "F16",
+            _::BF16 => "BF16",
+            _::U8 => "U8",
+            _::I64 => "I64",
+            _::I32 => "I32",
+            _::Bool => "BOOL",
+        };
+    }
+}

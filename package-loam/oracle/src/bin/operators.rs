@@ -912,9 +912,9 @@ fn qmoe_of(n: &Node, given: &[(String, Values)]) -> Values {
 }
 
 /// `GatherBlockQuantized` of a table of 5 rows of `width` values in blocks of
-/// 32, by indices counting from the end and past it.
-fn gather_blocks(width: i64, zeros: bool, attrs: &[(&str, Attr)]) -> Spec {
-    let blocks = (width + 31) / 32;
+/// `block`, by indices counting from the end and past it.
+fn gather_blocks(width: i64, block: i64, zeros: bool, attrs: &[(&str, Attr)]) -> Spec {
+    let blocks = (width + block - 1) / block;
     let mut inits = vec![
         ("D", bytes(&[5, width / 2], 3)),
         ("S", scales(&[5, blocks])),
@@ -924,7 +924,7 @@ fn gather_blocks(width: i64, zeros: bool, attrs: &[(&str, Attr)]) -> Spec {
         inits.push(("Z", bytes(&[5, (blocks + 1) / 2], 4)));
         operands.push("Z");
     }
-    let mut node_attrs = vec![("bits", i(4)), ("block_size", i(32))];
+    let mut node_attrs = vec![("bits", i(4)), ("block_size", i(block))];
     node_attrs.extend(attrs.iter().cloned());
     Spec::new(
         &[("I", int64(&[2, 2], &[4.0, -1.0, 0.0, 7.0]))],
@@ -932,6 +932,16 @@ fn gather_blocks(width: i64, zeros: bool, attrs: &[(&str, Attr)]) -> Spec {
     )
     .inits(&inits)
     .microsoft()
+}
+
+/// The case `c` with its one node's attributes `names` left out, so the run
+/// takes their defaults.
+fn without(mut c: Spec, names: &[&str]) -> Spec {
+    let [only] = c.nodes.as_mut_slice() else {
+        panic!("a case without attributes must hold one node")
+    };
+    only.attrs.retain(|(n, _)| !names.contains(&n.as_str()));
+    c
 }
 
 #[allow(clippy::too_many_lines)]
@@ -995,6 +1005,22 @@ fn cases() -> Vec<(String, Spec)> {
         Spec::new(
             &[("A", float(&[2, 3]))],
             one("Clip", &["A"], &[("min", f(-1.0)), ("max", f(1.5))]),
+        )
+        .opset(6),
+    );
+    // Before opset 11 an absent bound is the float's greatest magnitude, so an
+    // infinity is clipped to it.
+    add(
+        "ClipByDefaultAttributes",
+        Spec::new(
+            &[(
+                "A",
+                floats(
+                    &[2, 3],
+                    &[f64::NEG_INFINITY, -1.0, 0.0, 1.5, 3.0e38, f64::INFINITY],
+                ),
+            )],
+            one("Clip", &["A"], &[]),
         )
         .opset(6),
     );
@@ -1711,6 +1737,20 @@ fn cases() -> Vec<(String, Spec)> {
         .inits(&[("S", floats(&[4], &[1.0, -0.5, 2.0, 0.25]))])
         .opset(17),
     );
+    // onnxruntime documents none of its defaults; values whose mean square is
+    // near the `epsilon` show the one the run takes.
+    add(
+        "SimplifiedLayerNormalizationDefaults",
+        Spec::new(
+            &[(
+                "A",
+                floats(&[2, 3], &[1e-6, 2e-6, -1e-6, -2e-6, 3e-6, 1e-6]),
+            )],
+            one("SimplifiedLayerNormalization", &["A", "S"], &[]),
+        )
+        .inits(&[("S", floats(&[3], &[1.0, -0.5, 2.0]))])
+        .opset(17),
+    );
     // The default `stash_type` computes in f32.
     add("SimplifiedLayerNormalizationHalf", half_norm(&["A", "C"]));
     // The output takes the scale's element type, which may differ from the input's.
@@ -1719,6 +1759,16 @@ fn cases() -> Vec<(String, Spec)> {
     add("SkipNorm", skip_norm(None, None, false, 0));
     add("SkipNormBias", skip_norm(None, None, true, 0));
     add("SkipNormSum", skip_norm(None, None, true, 3));
+    // onnxruntime documents no default `epsilon`; values whose mean square is
+    // near it show the one the run takes, 1e-12.
+    let tiny = [1e-6, 2e-6, -1e-6, -2e-6, 3e-6, 1e-6];
+    add(
+        "SkipNormDefaultEpsilon",
+        without(
+            skip_norm(Some(&tiny), Some(&[0.0; 6]), false, 0),
+            &["epsilon"],
+        ),
+    );
     // Sums past a half's range: whether the normalization reads the sum rounded to
     // a half or the one computed in f32.
     let (pa, pb) = (
@@ -1867,6 +1917,11 @@ fn cases() -> Vec<(String, Spec)> {
     add("NBitsBias", nbits(64, 4, 32, false, true));
     add("NBits2", nbits(32, 2, 16, true, false));
     add("NBits8", nbits(16, 8, 16, false, false));
+    // onnxruntime documents no default for `bits`; the run takes 4.
+    add(
+        "NBitsDefaultBits",
+        without(nbits(40, 4, 32, true, false), &["bits"]),
+    );
     // Over halves, a product past a half's range that its bias brings back.
     add(
         "NBitsHalfBias",
@@ -1919,9 +1974,18 @@ fn cases() -> Vec<(String, Spec)> {
     add("QMoeLayers", qmoe_layers(3).exact());
 
     let axes = [("gather_axis", i(0)), ("quantize_axis", i(1))];
-    add("GatherBlocks", gather_blocks(40, true, &axes));
-    add("GatherBlocksCentered", gather_blocks(64, false, &axes));
-    add("GatherBlocksDefaultAxes", gather_blocks(32, true, &[]));
+    add("GatherBlocks", gather_blocks(40, 32, true, &axes));
+    add("GatherBlocksCentered", gather_blocks(64, 32, false, &axes));
+    add("GatherBlocksDefaultAxes", gather_blocks(32, 32, true, &[]));
+    // onnxruntime documents no default for these; the run takes 4 bits in
+    // blocks of 128.
+    add(
+        "GatherBlocksDefaultPacking",
+        without(
+            gather_blocks(256, 128, true, &axes),
+            &["bits", "block_size"],
+        ),
+    );
 
     // Operators Loam reads as decompositions, each at every opset version whose
     // form differs, and an attribute on each side of where the decomposition

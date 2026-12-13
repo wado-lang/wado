@@ -73,12 +73,12 @@ fn evaluated(
     let folded = match op {
         "Identity" => *x,
         "Gather" => {
-            return gather(x, &operands[1], int_attr(node, "axis", 0)?);
+            return gather(x, &operands[1], int_attr(node, "axis")?);
         },
         "Reshape" | "Unsqueeze" | "Squeeze" => {
             return regrouped(node, known, x);
         },
-        "Concat" => concat(&operands, required_int_attr(node, "axis")?)?,
+        "Concat" => concat(&operands, int_attr(node, "axis")?)?,
         "ConstantOfShape" => {
             return constant_of_shape(node, x);
         },
@@ -90,11 +90,11 @@ fn evaluated(
             return slice(x, node, known);
         },
         "Cast" => {
-            return cast(x, required_int_attr(node, "to")?);
+            return cast(x, int_attr(node, "to")?);
         },
         "Range" => {
-            // A half range steps in f32 below, as the default stash_type 1 asks.
-            let stash = int_attr(node, "stash_type", 1)?;
+            // A half range steps in f32 below, as stash_type 1 asks.
+            let stash = int_attr(node, "stash_type")?;
             if stash != 1 && x.stored matches { _::Float16 | _::BFloat16 } {
                 return Result::Err(`stash_type ${stash} steps in the half, which is not supported`);
             }
@@ -137,7 +137,7 @@ pub fn regrouped_extents(
         "Reshape" => reshape_extents(
             &polys_at(node, known, 1, "shape")?.ok_or("the target shape is absent")?,
             input,
-            int_attr(node, "allowzero", 0)? != 0,
+            int_attr(node, "allowzero")? != 0,
             owed,
             &node.site(),
         ),
@@ -268,8 +268,8 @@ fn constant(node: &Node) -> Result<Known, String> {
     if let Some(a) = node.attr("value") && let Some(t) = a.tensor {
         return Result::Ok(t);
     }
-    if node.attr("value_int") matches { Some(_) } {
-        return Result::Ok(Known { extents: [], elements: Elements::Ints([int_attr(node, "value_int", 0)?]) });
+    if let Some(a) = node.attr("value_int") {
+        return Result::Ok(Known { extents: [], elements: Elements::Ints([a.int().map_err(|e| `${e}`)?]) });
     }
     if let Some(a) = node.attr("value_ints") {
         let values = a.ints().map_err(|e| `${e}`)?;
@@ -278,9 +278,8 @@ fn constant(node: &Node) -> Result<Known, String> {
             elements: Elements::Ints(values),
         });
     }
-    if node.attr("value_float") matches { Some(_) } {
-        let v = node.float_attr("value_float", 0.0).map_err(|e| `${e}`)?;
-        return Result::Ok(Known { extents: [], elements: Elements::Floats([v]) });
+    if let Some(a) = node.attr("value_float") {
+        return Result::Ok(Known { extents: [], elements: Elements::Floats([a.float().map_err(|e| `${e}`)?]) });
     }
     if let Some(a) = node.attr("value_floats") {
         let values = a.floats().map_err(|e| `${e}`)?;
@@ -300,8 +299,12 @@ fn shape_of(node: &Node, known: &HashMap<String, Known>, shapes: &HashMap<String
         null => shapes[input].polys(),
     };
     let rank = extents.len() as i64;
-    let start = clamped(int_attr(node, "start", 0)?, rank, 0, rank);
-    let end = clamped(int_attr(node, "end", rank)?, rank, 0, rank);
+    // An absent `end` takes every axis from `start` on.
+    let end = match node.attr("end") {
+        Some(a) => clamped(a.int().map_err(|e| `${e}`)?, rank, 0, rank),
+        null => rank,
+    };
+    let start = clamped(int_attr(node, "start")?, rank, 0, rank);
     let mut values: List<Poly> = [];
     for let i of start..<i64::max(start, end) {
         values.push(extents[i as i32]);
@@ -974,12 +977,8 @@ fn operand_known(node: &Node, known: &HashMap<String, Known>, index: i32) -> Res
         .ok_or(`operand ${node.inputs[index]} is computed at run time, and the build reads it`);
 }
 
-fn int_attr(node: &Node, name: String, fallback: i64) -> Result<i64, String> {
-    return node.int_attr(name, fallback).map_err(|e| `${e}`);
-}
-
-fn required_int_attr(node: &Node, name: String) -> Result<i64, String> {
-    return node.required_int_attr(name).map_err(|e| `${e}`);
+fn int_attr(node: &Node, name: String) -> Result<i64, String> {
+    return node.int_attr(name).map_err(|e| `${e}`);
 }
 
 fn axis_index(axis: i64, rank: i32) -> Result<i32, String> {

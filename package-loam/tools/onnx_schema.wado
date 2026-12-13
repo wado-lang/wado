@@ -1,15 +1,16 @@
-//! Writes `src/schema.txt`, the forms of every operator the specifications
-//! define, from their documentation: ONNX's `docs/Changelog.md` and
-//! `docs/Changelog-ml.md`, and onnxruntime's `docs/ContribOperators.md`. Each
-//! file is given as an argument, the output last.
+//! Writes `src/schema_forms.wado`, the forms of every operator the
+//! specifications define, from their documentation: ONNX's `docs/Changelog.md`
+//! and `docs/Changelog-ml.md`, and onnxruntime's `docs/ContribOperators.md`.
+//! Each file is given as an argument, the output last.
 //!
 //! An operator's form is what the documentation states from one opset version
-//! on: its attributes, each with its kind and either `required`, a default, or
-//! neither, and how many inputs and outputs it takes, `-1` for no bound.
+//! on: its attributes, each with its kind and its default where one is given,
+//! and how many inputs and outputs it takes, `-1` for no bound.
 
 use { args, eprintln, exit, Environment, Exit, Stderr } from "core:cli";
 use fs from "core:fs";
 use { Preopens } from "core:fs";
+use { CodeWriter, ModuleSpec, wado } from "wado-lang:wadopoet";
 
 /// The section of an operator's documentation a line falls in.
 enum Section {
@@ -35,7 +36,7 @@ impl Count {
 struct Form {
     name: String,
     since: i32,
-    attributes: List<String> = [],
+    attributes: List<Attribute> = [],
     inputs: Count = Count {},
     outputs: Count = Count {},
     /// The `####` headings read so far.
@@ -57,24 +58,123 @@ fn stated_bounds(heading: &String) -> Option<[i32, i32]> {
     return Option::Some([low, high]);
 }
 
-/// An attribute's line, as `attr <name> <kind>` then `required`, `default
-/// <text>`, or nothing.
-fn attribute_line(entry: &String) -> String {
+/// An attribute as its `<dt>` heading and its `<dd>` description state it.
+struct Attribute {
+    name: String,
+    kind: String,
+    /// The default the heading gives, which prints a float to six significant
+    /// digits.
+    headed: Option<String> = null,
+    /// The number the description gives as the default, where it gives one.
+    described: Option<String> = null,
+}
+
+impl Attribute {
+    /// The text of the attribute's default. A scalar's default is the
+    /// description's number where it states one: the heading rounds a float,
+    /// and some headings give none at all.
+    fn default(&self) -> Option<String> {
+        return match [self.headed, self.described] {
+            [Some(h), Some(d)] => {
+                assert agrees(&h, &d), `${self.name}: the heading's default ${h} is not the description's ${d}`;
+                Option::Some(d);
+            },
+            [Some(h), null] => Option::Some(h),
+            [null, d] => d,
+        };
+    }
+
+    /// The attribute as `operator_form.wado` declares one.
+    fn literal(&self) -> String {
+        let head = wado`AttributeForm { name: "${self.name}", kind: AttributeKind::${kind_case(&self.kind)}`;
+        let Some(text) = self.default() else {
+            return `${head} }`;
+        };
+        let values: List<String> = default_values(&self.kind, &text).into_iter().map(|v| wado`"${v}"`).collect();
+        return `${head}, default: Option::Some([${values.join(", ")}]) }`;
+    }
+}
+
+/// `AttributeKind`'s case for the kind the documentation names.
+fn kind_case(kind: &String) -> String {
+    return match *kind {
+        "int" => "Int",
+        "ints" => "Ints",
+        "float" => "Float",
+        "floats" => "Floats",
+        "string" => "String",
+        "strings" => "Strings",
+        "tensor" => "Tensor",
+        "sparse_tensor" => "SparseTensor",
+        "graph" => "Graph",
+        "type_proto" => "TypeProto",
+        _ => panic(`an attribute kind AttributeKind lacks: ${*kind}`),
+    };
+}
+
+/// The values a default's `text` spells: one, or a list written as
+/// `['a', 'b']`. A float may be written in parentheses.
+fn default_values(kind: &String, text: &String) -> List<String> {
+    if !kind.ends_with("s") {
+        return [text.trim_prefix("(").trim_suffix(")").to_string()];
+    }
+    let inner = text.trim_prefix("[").trim_suffix("]").to_string();
+    if inner == "" {
+        return [];
+    }
+    return inner.split(", ").map(|v| v.trim_prefix("'").trim_suffix("'").to_string()).collect();
+}
+
+/// Whether `headed` is `described` printed to the heading's precision.
+fn agrees(headed: &String, described: &String) -> bool {
+    let h = f64::from_str(headed.trim_prefix("(").trim_suffix(")")).unwrap();
+    let d = f64::from_str(described).unwrap();
+    return f64::abs(h - d) <= 1e-4 * f64::abs(d);
+}
+
+/// An attribute's `<dt>` heading: its name and kind, then `(required)`,
+/// `(default is <text>)`, or nothing.
+fn attribute_of(entry: &String) -> Attribute {
     let rest = entry.substr_bytes(8, entry.len()).to_string();
     let name_end = rest.find("</tt>").unwrap();
     let name = rest.substr_bytes(0, name_end).to_string();
     let typed_start = rest.find(" : ").unwrap() + 3;
     let typed = rest.substr_bytes(typed_start, rest.len()).trim_suffix("</dt>").to_string();
     if let Some(at) = typed.find(" (default is ") {
-        let kind = kind_of(&typed.substr_bytes(0, at).to_string());
-        let value_start = at + 13;
-        let value = typed.substr_bytes(value_start, typed.len() - 1).to_string();
-        return `attr ${name} ${kind} default ${value}`;
+        let value = typed.substr_bytes(at + 13, typed.len() - 1).to_string();
+        return Attribute {
+            name,
+            kind: kind_of(&typed.substr_bytes(0, at).to_string()),
+            headed: Option::Some(value),
+        };
     }
     if let Some(at) = typed.find(" (required)") {
-        return `attr ${name} ${kind_of(&typed.substr_bytes(0, at).to_string())} required`;
+        return Attribute { name, kind: kind_of(&typed.substr_bytes(0, at).to_string()) };
     }
-    return `attr ${name} ${kind_of(&typed)}`;
+    return Attribute { name, kind: kind_of(&typed) };
+}
+
+/// The phrases a description states a default with, before its number.
+global STATED: List<String> = ["Default value is ", "default value is ", "Default is ", "default is ", "default to "];
+
+/// The number `description` states as the default of a scalar of `kind`. A
+/// float may end in C's `f`.
+fn described_default(kind: &String, description: &String) -> Option<String> {
+    if *kind != "int" && *kind != "float" {
+        return null;
+    }
+    for let phrase of STATED {
+        let Some(at) = description.find(&phrase) else {
+            continue;
+        };
+        let after = description.substr_bytes(at + phrase.len(), description.len()).to_string();
+        let end = after.find_char(|c| c == ' ' || c == ',' || c == '<').unwrap_or(after.len());
+        let word = after.substr_bytes(0, end).trim_suffix(".").to_string();
+        let number = if *kind == "float" { word.trim_suffix("f").to_string() } else { word };
+        let parses = if *kind == "int" { i64::from_str(&number).is_ok() } else { f64::from_str(&number).is_ok() };
+        return if parses { Option::Some(number) } else { null };
+    }
+    return null;
 }
 
 /// `list of ints` as `ints`, and any other kind as it is written.
@@ -82,19 +182,29 @@ fn kind_of(written: &String) -> String {
     return written.trim_prefix("list of ").replace(" ", "_");
 }
 
-fn written_form(form: &Form, out: &mut String) {
-    out.push_str(`op ${form.name} ${form.since}\n`);
-    for let line of &form.attributes {
-        out.push_str(line);
-        out.push_str("\n");
+/// `form` as an entry of the list `operator_form.wado`'s types spell.
+fn written_form(form: &Form, w: &mut CodeWriter) {
+    w.begin("OperatorForm");
+    w.line(wado`name: "${form.name}",`);
+    w.line(`since: ${form.since},`);
+    if !form.attributes.is_empty() {
+        w.line("attributes: [");
+        w.indent();
+        for let a of &form.attributes {
+            w.line(`${a.literal()},`);
+        }
+        w.dedent();
+        w.line("],");
     }
     let [in_low, in_high] = form.inputs.bounds();
     let [out_low, out_high] = form.outputs.bounds();
-    out.push_str(`inputs ${in_low} ${in_high}\noutputs ${out_low} ${out_high}\n`);
+    w.line(`inputs: [${in_low}, ${in_high}],`);
+    w.line(`outputs: [${out_low}, ${out_high}],`);
+    w.end_with(",");
 }
 
 /// Every form `text` documents, in order.
-fn forms_of(text: &String, out: &mut String) {
+fn forms_of(text: &String, out: &mut List<Form>) {
     let mut form: Option<Form> = null;
     let mut section = Section::Other;
     for let piece of text.split("\n") {
@@ -102,8 +212,8 @@ fn forms_of(text: &String, out: &mut String) {
         // An operator's heading may carry a marker before its anchor, as
         // `<sub>experimental</sub>` does.
         if line.starts_with("### ") && let Some(at) = line.find("<a name=\"") {
-            if let Some(f) = &form {
-                written_form(f, out);
+            if let Some(f) = form {
+                out.push(f);
             }
             let rest = line.substr_bytes(at + 9, line.len()).to_string();
             let anchor = rest.substr_bytes(0, rest.find("\"").unwrap()).to_string();
@@ -120,8 +230,8 @@ fn forms_of(text: &String, out: &mut String) {
             continue;
         }
         if line.starts_with("## ") || line.starts_with("# ") {
-            if let Some(f) = &form {
-                written_form(f, out);
+            if let Some(f) = form {
+                out.push(f);
             }
             form = null;
             continue;
@@ -146,32 +256,159 @@ fn forms_of(text: &String, out: &mut String) {
             }
             continue;
         }
+        if section matches { _::Attributes } && line.starts_with("<dd>") && !f.attributes.is_empty() {
+            let last = f.attributes.len() - 1;
+            f.attributes[last].described = described_default(&f.attributes[last].kind, &line);
+            continue;
+        }
         if !line.starts_with("<dt><tt>") {
             continue;
         }
         match section {
-            _::Attributes => f.attributes.push(attribute_line(&line)),
+            _::Attributes => f.attributes.push(attribute_of(&line)),
             _::Inputs => f.inputs.listed += 1,
             _::Outputs => f.outputs.listed += 1,
             _::Other => {
             },
         }
     }
-    if let Some(f) = &form {
-        written_form(f, out);
+    if let Some(f) = form {
+        out.push(f);
     }
+}
+
+/// The defaults onnxruntime's documentation states only in an attribute's
+/// description, in words `described_default` does not read, each quoted; and
+/// those it leaves unstated, each the value its kernel takes where the
+/// attribute is absent, as an oracle case leaving it absent shows.
+global DEFAULTS: List<[String, String, String]> = [
+    // "If set, input B is already prepacked ... 0 (default): not prepacked."
+    ["com.microsoft.MatMulNBits", "weight_prepacked", "0"],
+    // "Activation function to use. ... Default is relu"
+    ["com.microsoft.QMoE", "activation_type", "relu"],
+    // "Quantization type: 'int' for integer quantization (default), ..."
+    ["com.microsoft.QMoE", "quant_type", "int"],
+    // "The default 0 preserves input clipping."
+    ["com.microsoft.QMoE", "swiglu_limit_after_activation", "0"],
+    // "It is infinite when limit is not provided."
+    ["com.microsoft.QMoE", "swiglu_limit", "inf"],
+    // Unstated: the features these switch on are off where they are absent,
+    // as every case leaving them absent runs.
+    ["com.microsoft.GroupQueryAttention", "smooth_softmax", "0"],
+    ["com.microsoft.QMoE", "use_sparse_mixer", "0"],
+    ["com.microsoft.QMoE", "weights_prepacked", "0"],
+    // "Whether to normalize routing weights", which onnxruntime does whether
+    // or not it is set; off where absent, as the definition reads it.
+    ["com.microsoft.QMoE", "normalize_routing_weights", "0"],
+    // "Post-normalization multiplier applied to selected routing weights",
+    // which leaves them as they are where absent.
+    ["com.microsoft.QMoE", "routed_scaling_factor", "1.0"],
+    // Unstated: `SkipNormDefaultEpsilon`, `NBitsDefaultBits`,
+    // `GatherBlocksDefaultPacking` and `GatherBlocksDefaultAxes` show these, and
+    // every QMoE case, setting no `routing_type`, its softmax.
+    ["com.microsoft.SkipSimplifiedLayerNormalization", "epsilon", "1e-12"],
+    ["com.microsoft.MatMulNBits", "bits", "4"],
+    ["com.microsoft.GatherBlockQuantized", "bits", "4"],
+    ["com.microsoft.GatherBlockQuantized", "block_size", "128"],
+    ["com.microsoft.GatherBlockQuantized", "gather_axis", "0"],
+    ["com.microsoft.GatherBlockQuantized", "quantize_axis", "1"],
+    ["com.microsoft.QMoE", "routing_type", "softmax"],
+    // onnxruntime's CPU kernel refuses a SwiGLU without it, as it does one
+    // whose `swiglu_fusion` is not 1: "Please set swiglu_fusion=1."
+    ["com.microsoft.QMoE", "swiglu_fusion", "0"],
+];
+
+/// onnxruntime's `SimplifiedLayerNormalization`, which it defines in ONNX's
+/// default domain and documents nowhere. Its attributes are the ones Loam's
+/// function body reads, and `SimplifiedLayerNormalizationDefaults` shows the
+/// defaults onnxruntime takes.
+fn undocumented() -> Form {
+    let int = |name: String, default: String| Attribute { name, kind: "int", headed: Option::Some(default) };
+    return Form {
+        name: "SimplifiedLayerNormalization",
+        since: 1,
+        attributes: [
+            int("axis", "-1"),
+            Attribute { name: "epsilon", kind: "float", headed: Option::Some("1e-5") },
+            int("stash_type", "1"),
+        ],
+        inputs: Count { stated: Option::Some([2, 2]) },
+        outputs: Count { stated: Option::Some([1, 1]) },
+    };
+}
+
+/// The exact defaults of those a heading prints rounded and the operator's
+/// description words in terms `described_default` does not read, each quoted.
+global ROUNDED: List<[String, String, String]> = [
+    // Clip-6: "They default to numeric_limits::lowest() and
+    // numeric_limits::max() respectively."
+    ["Clip", "min", "-3.4028234663852886e38"],
+    ["Clip", "max", "3.4028234663852886e38"],
+];
+
+/// `forms` with each of `DEFAULTS` given the attribute it names, which no form
+/// gives a default yet, and each of `ROUNDED` given where a heading rounds it.
+fn supplemented(forms: &mut List<Form>) {
+    for let [op, name, default] of DEFAULTS {
+        rewritten(forms, op, name, |a| {
+            assert a.default() matches { null }, `${op} ${name}: the documentation states a default`;
+            a.headed = Option::Some(default);
+            return true;
+        });
+    }
+    for let [op, name, default] of ROUNDED {
+        rewritten(forms, op, name, |a| {
+            if a.headed matches { null } {
+                return false;
+            }
+            assert a.described matches { null }, `${op} ${name}: the description states a default`;
+            a.described = Option::Some(default);
+            return true;
+        });
+    }
+}
+
+/// Apply `rewrite` to attribute `name` of each form of `op`, which must take it
+/// for at least one.
+fn rewritten(forms: &mut List<Form>, op: String, name: String, rewrite: fn(&mut Attribute) -> bool) {
+    let mut taken = false;
+    for let form of &mut *forms {
+        if form.name != op {
+            continue;
+        }
+        for let a of &mut form.attributes {
+            if a.name == name && rewrite(a) {
+                taken = true;
+            }
+        }
+    }
+    assert taken, `${op} declares no ${name} to rewrite`;
 }
 
 export fn run() with (Stderr, Exit, Environment, Preopens) {
     let given = args();
     if given.len() < 2 {
-        eprintln("usage: onnx_schema <documentation.md>... <schema.txt>");
+        eprintln("usage: onnx_schema <documentation.md>... <schema_forms.wado>");
         exit(2);
     }
-    let mut out = "# Generated by `mise run loam-schema`; do not edit.\n";
-    for let path of given.into_iter().take(given.len() - 1) {
-        out.push_str(`# ${fs::file_name(&path).unwrap()}\n`);
-        forms_of(&fs::read_to_string(&path).unwrap(), &mut out);
+    let read = given.into_iter().take(given.len() - 1).collect();
+    let mut forms: List<Form> = [];
+    for let path of &read {
+        forms_of(&fs::read_to_string(path).unwrap(), &mut forms);
     }
-    fs::write(&given[given.len() - 1], &out).unwrap();
+    forms.push(undocumented());
+    supplemented(&mut forms);
+    let mut w = CodeWriter::new();
+    ModuleSpec::new("package-loam/tools/onnx_schema.wado", read).emit(&mut w);
+    w.line("use { AttributeForm, AttributeKind, OperatorForm } from \"./operator_form.wado\";");
+    w.blank();
+    w.line("/// Every operator form the documentation defines, in the order it gives them.");
+    w.line("pub global FORMS: List<OperatorForm> = [");
+    w.indent();
+    for let form of &forms {
+        written_form(form, &mut w);
+    }
+    w.dedent();
+    w.line("];");
+    fs::write(&given[given.len() - 1], &w.to_string()).unwrap();
 }

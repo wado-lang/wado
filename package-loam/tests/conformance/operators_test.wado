@@ -255,6 +255,14 @@ test "Clip bounded by attributes, as before opset 11" {
     assert_agrees(#include_bytes("./operators/ClipByAttributes.onnx"), #include_str("./operators/ClipByAttributes.txt"));
 }
 
+test "Clip's absent attributes are the float's greatest magnitude, before opset 11" {
+    assert_agrees(
+        #include_bytes("./operators/ClipByDefaultAttributes.onnx"),
+        #include_str("./operators/ClipByDefaultAttributes.txt"),
+        0.0,
+    );
+}
+
 test "Clip whose lower bound passes its upper" {
     assert_agrees(#include_bytes("./operators/ClipCrossed.onnx"), #include_str("./operators/ClipCrossed.txt"));
 }
@@ -645,6 +653,13 @@ test "SimplifiedLayerNormalization of f32s by a scale of halves gives halves" {
     );
 }
 
+test "SimplifiedLayerNormalization takes the last axis and an epsilon of 1e-5 by default" {
+    assert_agrees(
+        #include_bytes("./operators/SimplifiedLayerNormalizationDefaults.onnx"),
+        #include_str("./operators/SimplifiedLayerNormalizationDefaults.txt"),
+    );
+}
+
 test "SimplifiedLayerNormalization scales each row by the root of its mean square" {
     assert_agrees(
         #include_bytes("./operators/SimplifiedLayerNormalization.onnx"),
@@ -662,6 +677,13 @@ test "SkipSimplifiedLayerNormalization adds a bias before it normalizes" {
 
 test "SkipSimplifiedLayerNormalization gives the sum it normalizes as its fourth output" {
     assert_agrees(#include_bytes("./operators/SkipNormSum.onnx"), #include_str("./operators/SkipNormSum.txt"));
+}
+
+test "SkipSimplifiedLayerNormalization takes an epsilon of 1e-12 by default" {
+    assert_agrees(
+        #include_bytes("./operators/SkipNormDefaultEpsilon.onnx"),
+        #include_str("./operators/SkipNormDefaultEpsilon.txt"),
+    );
 }
 
 test "SkipSimplifiedLayerNormalization of halves normalizes a sum past a half's range" {
@@ -805,6 +827,10 @@ test "MatMulNBits of 8 bits holds a value in each byte" {
     assert_agrees(#include_bytes("./operators/NBits8.onnx"), #include_str("./operators/NBits8.txt"));
 }
 
+test "MatMulNBits packs 4 bits by default" {
+    assert_agrees(#include_bytes("./operators/NBitsDefaultBits.onnx"), #include_str("./operators/NBitsDefaultBits.txt"));
+}
+
 /// A `QMoE` around a zero point of 8 sums terms of either sign to values far
 /// smaller than the terms, so in f32 onnxruntime's sits up to 2.3e-6 from the
 /// value computed in f64, and Loam's up to 2.6e-6. Held to onnxruntime, Loam
@@ -872,6 +898,13 @@ test "GatherBlockQuantized gathers rows and quantizes along them by default" {
     assert_agrees(
         #include_bytes("./operators/GatherBlocksDefaultAxes.onnx"),
         #include_str("./operators/GatherBlocksDefaultAxes.txt"),
+    );
+}
+
+test "GatherBlockQuantized packs 4 bits in blocks of 128 by default" {
+    assert_agrees(
+        #include_bytes("./operators/GatherBlocksDefaultPacking.onnx"),
+        #include_str("./operators/GatherBlocksDefaultPacking.txt"),
     );
 }
 
