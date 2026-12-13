@@ -1008,6 +1008,22 @@ fn cases() -> Vec<(String, Spec)> {
         )
         .opset(6),
     );
+    // Before opset 11 an absent bound is the float's greatest magnitude, so an
+    // infinity is clipped to it.
+    add(
+        "ClipByDefaultAttributes",
+        Spec::new(
+            &[(
+                "A",
+                floats(
+                    &[2, 3],
+                    &[f64::NEG_INFINITY, -1.0, 0.0, 1.5, 3.0e38, f64::INFINITY],
+                ),
+            )],
+            one("Clip", &["A"], &[]),
+        )
+        .opset(6),
+    );
     add(
         "ClipCrossed",
         clip(

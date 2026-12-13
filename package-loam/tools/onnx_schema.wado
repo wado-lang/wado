@@ -337,25 +337,52 @@ fn undocumented() -> Form {
     };
 }
 
+/// The exact defaults of those a heading prints rounded and the operator's
+/// description words in terms `described_default` does not read, each quoted.
+global ROUNDED: List<[String, String, String]> = [
+    // Clip-6: "They default to numeric_limits::lowest() and
+    // numeric_limits::max() respectively."
+    ["Clip", "min", "-3.4028234663852886e38"],
+    ["Clip", "max", "3.4028234663852886e38"],
+];
+
 /// `forms` with each of `DEFAULTS` given the attribute it names, which no form
-/// gives a default yet.
+/// gives a default yet, and each of `ROUNDED` given where a heading rounds it.
 fn supplemented(forms: &mut List<Form>) {
     for let [op, name, default] of DEFAULTS {
-        let mut found = false;
-        for let form of &mut *forms {
-            if form.name != op {
-                continue;
+        rewritten(forms, op, name, |a| {
+            assert a.default() matches { null }, `${op} ${name}: the documentation states a default`;
+            a.headed = Option::Some(default);
+            return true;
+        });
+    }
+    for let [op, name, default] of ROUNDED {
+        rewritten(forms, op, name, |a| {
+            if a.headed matches { null } {
+                return false;
             }
-            for let a of &mut form.attributes {
-                if a.name == name {
-                    assert a.default() matches { null }, `${op} ${name}: the documentation states a default`;
-                    a.headed = Option::Some(default);
-                    found = true;
-                }
+            assert a.described matches { null }, `${op} ${name}: the description states a default`;
+            a.described = Option::Some(default);
+            return true;
+        });
+    }
+}
+
+/// Apply `rewrite` to attribute `name` of each form of `op`, which must take it
+/// for at least one.
+fn rewritten(forms: &mut List<Form>, op: String, name: String, rewrite: fn(&mut Attribute) -> bool) {
+    let mut taken = false;
+    for let form of &mut *forms {
+        if form.name != op {
+            continue;
+        }
+        for let a of &mut form.attributes {
+            if a.name == name && rewrite(a) {
+                taken = true;
             }
         }
-        assert found, `${op} declares no ${name}`;
     }
+    assert taken, `${op} declares no ${name} to rewrite`;
 }
 
 export fn run() with (Stderr, Exit, Environment, Preopens) {

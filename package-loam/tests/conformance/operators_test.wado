@@ -255,6 +255,13 @@ test "Clip bounded by attributes, as before opset 11" {
     assert_agrees(#include_bytes("./operators/ClipByAttributes.onnx"), #include_str("./operators/ClipByAttributes.txt"));
 }
 
+test "Clip's absent attributes are the float's greatest magnitude, before opset 11" {
+    assert_agrees(
+        #include_bytes("./operators/ClipByDefaultAttributes.onnx"),
+        #include_str("./operators/ClipByDefaultAttributes.txt"),
+    );
+}
+
 test "Clip whose lower bound passes its upper" {
     assert_agrees(#include_bytes("./operators/ClipCrossed.onnx"), #include_str("./operators/ClipCrossed.txt"));
 }

@@ -658,7 +658,7 @@ pub fn upgraded(nodes: List<Node>, opset: Option<i64>) -> Result<List<Node>, Str
 }
 
 /// `attrs` and each default `node`'s form at `opset` gives an attribute it
-/// leaves absent, where the newest form declares it with another default.
+/// leaves absent, where the newest form does not declare it with that default.
 fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Attr> {
     let mut kept = attrs;
     let [Some(read), Some(newest)] = [
@@ -674,7 +674,7 @@ fn defaults_kept(node: &Node, opset: Option<i64>, attrs: List<Attr>) -> List<Att
         let Some(values) = a.default else {
             continue;
         };
-        if newest.attribute(&a.name) matches { Some(n) && n.default != Option::Some(values) } {
+        if !newest.attribute(&a.name) matches { Some(n) && n.default == Option::Some(values) } {
             kept.push(default_holder(&a, values));
         }
     }
