@@ -3,11 +3,15 @@
 //
 // Usage (from the repository root): node tools/prebuilt.ts build <BUILDS key>
 //                                    node tools/prebuilt.ts check
+//                                    node tools/prebuilt.ts digest <BUILDS key>...
 //
-//   build  compiles one of BUILDS; `e2e` also copies the test binary, whose
-//          name carries a hash, to target/debug/e2e
-//   check  fails unless each build in REUSES compiles every unit it shares with
-//          the build it starts from as that build does, naming what split them
+//   build   compiles one of BUILDS; `e2e` also copies the test binary, whose
+//           name carries a hash, to target/debug/e2e
+//   check   fails unless each build in REUSES compiles every unit it shares
+//           with the build it starts from as that build does, naming what split
+//           them
+//   digest  prints a digest of the units the builds compile and the compiler
+//           that compiles them: equal digests, equal unit sets
 //
 // A build reuses a unit another left in target/ only where cargo names it
 // alike: the same package, target, mode, features, profile and dependencies. A
@@ -250,15 +254,26 @@ function check(): boolean {
   return ok;
 }
 
-const [mode, name] = process.argv.slice(2);
-if (mode === "build" && name !== undefined && isBuild(name)) {
+function digest(names: (keyof typeof BUILDS)[]): string {
+  const hash = createHash("sha256").update(execFileSync("rustc", ["-vV"], { encoding: "utf8" }));
+  for (const name of names) {
+    hash.update(JSON.stringify([name, unitGraph(BUILDS[name]).ids.toSorted()]));
+  }
+  return hash.digest("hex");
+}
+
+const [mode, name, ...rest] = process.argv.slice(2);
+if (mode === "build" && name !== undefined && rest.length === 0 && isBuild(name)) {
   build(name);
-} else if (mode === "check" && name === undefined) {
+} else if (mode === "digest" && name !== undefined && [name, ...rest].every(isBuild)) {
+  console.log(digest([name, ...rest]));
+} else if (mode === "check" && name === undefined && rest.length === 0) {
   if (!check()) {
     console.log("Name an added feature where the earlier build's own dependency is declared.");
     process.exit(1);
   }
 } else {
-  console.error(`usage: node tools/prebuilt.ts build ${Object.keys(BUILDS).join("|")} | check`);
+  const builds = Object.keys(BUILDS).join("|");
+  console.error(`usage: node tools/prebuilt.ts build ${builds} | check | digest ${builds}...`);
   process.exit(2);
 }
