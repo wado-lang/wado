@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797160531618,
+  "lastUpdate": 1797162597633,
   "repoUrl": "https://github.com/wado-lang/wado",
   "entries": {
     "Benchmark": [
@@ -91489,6 +91489,50 @@ window.BENCHMARK_DATA = {
           "url": "https://github.com/wado-lang/wado/commit/5d42b5cee9f3aabe5c05a06b7b46ce2d568074b3"
         },
         "date": 1797160530753,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "hello_world",
+            "value": 3516,
+            "unit": "bytes"
+          },
+          {
+            "name": "pi_approx",
+            "value": 7654,
+            "unit": "bytes"
+          },
+          {
+            "name": "zlib",
+            "value": 25947,
+            "unit": "bytes"
+          },
+          {
+            "name": "sqlite_highlight",
+            "value": 346775,
+            "unit": "bytes"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "g.psy.va@gmail.com",
+            "name": "FUJI Goro",
+            "username": "gfx"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "12f0a03d8a60cb4764b6f733a963c2bd2f6f0825",
+          "message": "Merge pull request #3008 from wado-lang/refactor/loam-operator-enum\n\nrefactor(loam): name every ONNX operator by a generated enum, and refuse the unknown at read",
+          "timestamp": "2026-12-13T20:31:43+09:00",
+          "tree_id": "06b99449b2c349d74c1a57d7f028cfab74661b6c",
+          "url": "https://github.com/wado-lang/wado/commit/12f0a03d8a60cb4764b6f733a963c2bd2f6f0825"
+        },
+        "date": 1797162596579,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
