@@ -7,6 +7,7 @@ use { HashMap, HashSet } from "core:collections";
 use { PlacedExperts } from "./emit_experts.wado";
 use { Extent, Solved, solved } from "./extent.wado";
 use { Graph, Node } from "./graph.wado";
+use { Checked } from "./infer.wado";
 use { ElementKind } from "./runtime/tensor.wado";
 use { BACKEND_PARAM } from "./idents.wado";
 use { NameRegistry } from "wado-lang:wadopoet";
@@ -219,6 +220,15 @@ impl Operands {
     internal fn reference(&self, tensor: &String) -> String {
         let named = self.values.get(*tensor).unwrap();
         return if self.borrowed.contains(*tensor) { named } else { `&${named}` };
+    }
+
+    /// `tensor` as the `i64` indices a gather takes, converted from an `i32`.
+    internal fn indices(&self, tensor: &String, checked: &Checked) -> String {
+        let reference = self.reference(tensor);
+        if checked.elements[*tensor] == ElementKind::I64 {
+            return reference;
+        }
+        return `&backend.convert::<${checked.elements[*tensor]}, i64, [${axis_list(&checked.shapes[*tensor])}]>(${reference})`;
     }
 
     /// `node`'s operand `index` as an `Option` argument: `null` where it is

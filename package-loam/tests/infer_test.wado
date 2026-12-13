@@ -828,7 +828,7 @@ test "an integer body meets a folded int32 operand, which is held in i64" {
     assert y_axes(source).is_ok();
 }
 
-test "a folded int32 is held in i64, so it indexes a gather" {
+test "a folded int32 indexes a gather, as ONNX admits int32 indices" {
     let source = `g (float[3, 2] X) => (float[1, 2] Y) <int32[1] I = {0}> {
         Y = Gather(X, I)
     }`;
@@ -1030,7 +1030,7 @@ test "Gather indexing with floats stops the build" {
     let source = `g (float[4] I) => (float[4, 8] Y) <float[16, 8] W> {
         Y = Gather(W, I)
     }`;
-    assert y_axes(source).unwrap_err() == "Y = Gather: operand I is f32, and Gather indexes with i64";
+    assert y_axes(source).unwrap_err() == "Y = Gather: operand I is f32, and Gather indexes with i64 or i32";
 }
 
 test "an output declared as an element other than the one computed stops the build" {
@@ -1698,4 +1698,15 @@ test "a function body's elementwise operation is refused as the node the body wa
         Y = Softplus(X)
     }`;
     assert refused(source) == "Y = Softplus: operand Y/Cast_0 is i64, and Softplus computes in a float";
+}
+
+test "an int32 the run computes meets an int32 the build folds as one element" {
+    let source = `g (int64[1] X) => (int64[1] F) <int32[1] K = {3}> {
+        Y = Cast<to = 6>(X)
+        Z = Add(Y, K)
+        F = Cast<to = 7>(Z)
+    }`;
+    let checked = infer(read(&source).unwrap()).unwrap().checked;
+    assert checked.elements["K"] == ElementKind::I32;
+    assert checked.elements["Z"] == ElementKind::I32;
 }

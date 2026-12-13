@@ -39,7 +39,7 @@ use {
     operands_short,
 } from "./graph.wado";
 use { Branches, CoreOp, CoreNode, elementwise_op } from "./core.wado";
-use { is_computed, kind_of_dtype, kind_of_number } from "./element.wado";
+use { is_computed, is_index, kind_of_dtype, kind_of_number } from "./element.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Condition, Poly, equalities, owe as owe_at, owe_equal as owe_equal_at } from "./poly.wado";
 use { ElementKind, from_end, spatial_extents } from "./runtime/tensor.wado";
@@ -701,13 +701,9 @@ fn decomposed(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<Core
     return Result::Ok([typed(CoreOp::Convert(to), [node.inputs[0]])]);
 }
 
-/// The ONNX element of `node`'s operand `index`, which the build must know. A
-/// folded operand is held widened, so its element is the one it is stored as.
+/// The element of `node`'s operand `index`, which the build must know.
 fn known_element(node: &Node, index: i32, scope: &Checked) -> Result<ElementKind, InferError> {
     let operand = node.inputs[index];
-    if let Some(k) = scope.known.get(operand) {
-        return Result::Ok(k.stored_element());
-    }
     let Some(p) = scope.elements.get(operand) else {
         return Result::Err(refusal(node, `operand ${operand} has no element type the build knows`));
     };
@@ -1209,8 +1205,8 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
     }
     if op == OnnxOp::Gather {
         let indices = node.inputs[1];
-        if let Some(p) = elements.get(indices) && p != ElementKind::I64 {
-            return Result::Err(refusal(node, `operand ${indices} is ${p}, and Gather indexes with i64`));
+        if let Some(p) = elements.get(indices) && !is_index(p) {
+            return Result::Err(refusal(node, `operand ${indices} is ${p}, and Gather indexes with i64 or i32`));
         }
         return Result::Ok(elements.get(node.inputs[0]));
     }
@@ -1245,8 +1241,8 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
 }
 
 /// A quantized operator's element, its scales': the packed weights and the zero
-/// points are `u8`, a gather's indices `i64`, and every other operand that
-/// float.
+/// points are `u8`, a gather's indices `i64` or `i32`, and every other operand
+/// that float.
 fn quantized_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Result<Option<ElementKind>, InferError> {
     let gathers = node.op == OnnxOp::ComMicrosoftGatherBlockQuantized;
     let [packed, zero_points, scales_at]: [List<i32>, List<i32>, i32] = if node.op == OnnxOp::ComMicrosoftQMoE {
@@ -1273,7 +1269,10 @@ fn quantized_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Re
         } else if zero_points.contains(&index) {
             [ElementKind::U8, "zero points are packed in"];
         } else if gathers && index == 1 {
-            [ElementKind::I64, `${node.op} indexes with`];
+            if !is_index(p) {
+                return Result::Err(refusal(node, `operand ${input} is ${p}, and ${node.op} indexes with i64 or i32`));
+            }
+            continue;
         } else if let Some(e) = element {
             [e, `${scales} is ${e}, and ${node.op} computes in`];
         } else {

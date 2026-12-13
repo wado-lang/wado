@@ -510,8 +510,9 @@ fn built_gather(node: &Node, checked: &Checked, exprs: &Operands, symbols: &mut 
         sizes.push(if a == axis { "1" } else { symbols.spell_extent(&extent.poly())? });
     }
     let index_axes = axis_list(&indices);
-    let wrapped = `&from_end_indices::<${BACKEND_PARAM}, [${index_axes}]>(backend, ${exprs.reference(
+    let wrapped = `&from_end_indices::<${BACKEND_PARAM}, [${index_axes}]>(backend, ${exprs.indices(
         &node.inputs[1],
+        checked,
     )}, &${symbols.scalar_value(&data.axes[axis].extent.poly())?})`;
     let dims = `&GatherDims { offset_dims: ${offset_dims}, collapsed_slice_dims: [${axis}], start_index_map: [${axis}], index_vector_dim: ${rank}, slice_sizes: [${sizes.join(
         ", ",
@@ -536,8 +537,9 @@ fn built_quantized(node: &Node, checked: &Checked, exprs: &Operands, symbols: &m
     let zeros = if node.has_operand(3) { shapes[node.inputs[3]].axes[1].name } else { scales.axes[1].name };
     let zero_points = exprs.optional(node, 3);
     let quantized = `&Quantized { bits: ${q.bits}, block: ${q.block} }`;
-    let operands: List<String> = (0..<3).into_iter().map(|i| exprs.reference(&node.inputs[i])).collect();
+    let mut operands: List<String> = (0..<3).into_iter().map(|i| exprs.reference(&node.inputs[i])).collect();
     if node.op == OnnxOp::ComMicrosoftGatherBlockQuantized {
+        operands[1] = exprs.indices(&node.inputs[1], checked);
         let table = shapes[node.inputs[0]];
         return Result::Ok(
             `backend.quantized_gather::<${element}, ${table.axes[0].name}, ${table.axes[1].name}, [${axis_list(

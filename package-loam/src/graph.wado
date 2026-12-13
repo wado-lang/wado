@@ -161,8 +161,9 @@ pub struct Known {
 }
 
 impl Known {
-    /// The element the tensor is stored as.
-    pub fn stored_element(&self) -> ElementKind {
+    /// The element the tensor is stored as, which a kernel reading it holds it
+    /// in too.
+    pub fn element(&self) -> ElementKind {
         return match [&self.elements, self.stored] {
             [Ints(_) | Symbolic(_), _::Int32] => ElementKind::I32,
             [Ints(_) | Symbolic(_), _] => ElementKind::I64,
@@ -172,15 +173,6 @@ impl Known {
             [Bools(_), _] => ElementKind::Bool,
         };
     }
-
-    /// The element a kernel reading the tensor holds it in. A folded integer
-    /// is held in i64, an int32 among them, as `Stored::Int32` says.
-    pub fn element(&self) -> ElementKind {
-        if self.elements matches { Ints(_) | Symbolic(_) } {
-            return ElementKind::I64;
-        }
-        return self.stored_element();
-    }
 }
 
 /// The ONNX element type a known tensor is stored as, where it is narrower
@@ -189,7 +181,8 @@ impl Known {
 pub enum Stored {
     /// int64, float or bool, each computed as it is stored.
     Computed,
-    /// Held in `i64`, but wrapping at 32 bits where int64 does not.
+    /// Computed in `i64` at the build, but wrapping at 32 bits where int64 does
+    /// not.
     Int32,
     Float16,
     BFloat16,
