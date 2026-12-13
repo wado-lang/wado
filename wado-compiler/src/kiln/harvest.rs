@@ -266,7 +266,7 @@ impl Harvest {
 ///
 /// A `with { generator }` import is followed into the module `redirects`
 /// says an earlier run generated for it, as the loader follows it; one with no
-/// redirect yet is not walked.
+/// redirect yet is not walked, nor is a plain import of the same file.
 ///
 /// A module that fails to load, or whose parse recovered from an error, is
 /// skipped: a mid-edit source must not trigger codegen side effects. So is a
