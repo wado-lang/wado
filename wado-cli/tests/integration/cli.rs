@@ -1957,6 +1957,34 @@ fn test_test_compiles_again_once_a_workspace_governs_the_package() {
     run().stdout(predicate::str::contains("cached:").not());
 }
 
+/// The workspace names its members, so a directory beside them is no input: a
+/// fresh checkout holds no `build/` at the root, and a run creates one there.
+#[test]
+fn test_test_caches_whatever_directories_sit_beside_the_members() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::write(
+        tmp.path().join("wado-workspace.toml"),
+        "[workspace]\nmembers = [\"pkg\"]\n",
+    )
+    .unwrap();
+    let pkg = tmp.path().join("pkg");
+    std::fs::create_dir(&pkg).unwrap();
+    std::fs::write(
+        pkg.join("wado.toml"),
+        "[package]\nnamespace = \"acme\"\nname = \"p\"\nversion = \"0.1.0\"\n",
+    )
+    .unwrap();
+    let main = pkg.join("main_test.wado");
+    std::fs::write(&main, "test \"t\" {\n    assert 1 + 1 == 2;\n}\n").unwrap();
+    let run = || wado().arg("test").arg(&main).assert().success();
+
+    run();
+    run().stdout(predicate::str::contains("cached:  1 files"));
+    let _ = std::fs::remove_dir_all(tmp.path().join("build"));
+    std::fs::create_dir(tmp.path().join("scratch")).unwrap();
+    run().stdout(predicate::str::contains("cached:  1 files"));
+}
+
 /// An environment variable the compile read is an input like a file: a run
 /// that sees another value compiles again.
 #[test]

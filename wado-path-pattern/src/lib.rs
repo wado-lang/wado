@@ -86,13 +86,6 @@ impl PathPattern {
         path_names(path).is_some_and(|names| match_components(&self.components, &names))
     }
 
-    /// Whether some path strictly below `dir` may match, so a walk looking for
-    /// matches needs to enter `dir`.
-    #[must_use]
-    pub fn may_match_below(&self, dir: &Path) -> bool {
-        path_names(dir).is_some_and(|names| match_leading(&self.components, &names))
-    }
-
     /// The pattern matching exactly the path `names` spells, a `*` in a name
     /// included.
     #[must_use]
@@ -207,17 +200,6 @@ fn match_components(pattern: &[PatternComponent], names: &[&str]) -> bool {
     )
 }
 
-/// Whether `names` can be the leading components of a longer matching path.
-fn match_leading(pattern: &[PatternComponent], names: &[&str]) -> bool {
-    match (pattern.split_first(), names.split_first()) {
-        (None, _) => false,
-        (Some((PatternComponent::AnyDepth, _)), _) | (Some(_), None) => true,
-        (Some((PatternComponent::Segment(pieces), rest)), Some((name, names))) => {
-            !name.is_empty() && match_segment(pieces, name) && match_leading(rest, names)
-        }
-    }
-}
-
 fn match_segment(pieces: &[SegmentPiece], name: &str) -> bool {
     let chars: Vec<char> = name.chars().collect();
     match_starred(
@@ -317,22 +299,6 @@ mod tests {
         assert!(!matches(&stars, &("a".repeat(32) + ".wado")));
         let deep = "**/".repeat(16) + "z.wado";
         assert!(!matches(&deep, &("d/".repeat(32) + "x.wado")));
-    }
-
-    fn may_match_below(pattern: &str, dir: &str) -> bool {
-        PathPattern::parse(pattern)
-            .expect("the pattern must parse")
-            .may_match_below(Path::new(dir))
-    }
-
-    #[test]
-    fn a_directory_is_worth_entering_only_on_the_pattern_s_way() {
-        assert!(may_match_below("packages/*", ""));
-        assert!(may_match_below("packages/*", "packages"));
-        assert!(!may_match_below("packages/*", "packages/a"));
-        assert!(!may_match_below("packages/*", "target"));
-        assert!(may_match_below("a/**/b", "a/x/y"));
-        assert!(!may_match_below("a/**/b", "c"));
     }
 
     fn patterns(raw: &[&str]) -> Vec<PathPattern> {

@@ -914,7 +914,7 @@ mod tests {
         init_repo(&origin);
         fs::write(
             origin.join("wado-workspace.toml"),
-            "[workspace]\nmembers = [\"pkgs/*\"]\n\n\
+            "[workspace]\nmembers = [\"pkgs/lib\"]\n\n\
              [workspace.package]\nnamespace = \"acme\"\nversion = \"0.4.0\"\n",
         )
         .unwrap();

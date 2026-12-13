@@ -11,7 +11,7 @@ use serde::Deserialize;
 use toml::Spanned;
 
 use wado_lsp::host::discovery::{Disk, PackageFiles, nearest_workspace};
-use wado_manifest::workspace::workspace_governs;
+use wado_manifest::workspace::{member_dir as member_dir_of, workspace_governs};
 use wado_manifest::{
     MANIFEST_FILENAME, WORKSPACE_FILENAME, WorkspaceManifest, read_workspace_members,
     resolve_member,
@@ -230,7 +230,7 @@ fn init_workspace(dir: &Path, opts: &WorkspaceInitOptions) -> Result<(), CliExit
 }
 
 /// The workspace text with `member_dir` in `members`, or `None` where
-/// `members` already covers it. A `members` that cannot be read governs
+/// `members` already names it. A `members` that cannot be read governs
 /// everything under it, as `governing_workspace` reads it.
 pub(crate) fn with_member(
     root: &Path,
@@ -246,24 +246,24 @@ pub(crate) fn with_member(
     insert_member(text, &member).map(Some)
 }
 
-/// `member_dir` relative to `root`, `/`-separated: the path pattern naming it
-/// alone. A path pattern has no escape, so a `*` in a directory name cannot be
-/// spelled.
+/// `member_dir` relative to `root`, `/`-separated: the `members` entry naming
+/// it.
 pub(crate) fn member_entry(root: &Path, member_dir: &Path) -> Result<String, CliExit> {
     let relative = member_dir
         .strip_prefix(root)
         .expect("a member lies under its workspace root");
-    let parts: Vec<&str> = relative
+    let entry = relative
         .components()
         .map(|c| c.as_os_str().to_str().expect(ABSOLUTE_IS_UTF8))
-        .collect();
-    if parts.iter().any(|part| part.contains('*')) {
-        return Err(CliExit::error(format!(
-            "{} cannot be a workspace member: a `members` pattern cannot spell a `*` in a directory name",
+        .collect::<Vec<_>>()
+        .join("/");
+    member_dir_of(&entry).map_err(|e| {
+        CliExit::error(format!(
+            "{} cannot be a workspace member: {e}",
             member_dir.display()
-        )));
-    }
-    Ok(parts.join("/"))
+        ))
+    })?;
+    Ok(entry)
 }
 
 #[derive(Deserialize)]

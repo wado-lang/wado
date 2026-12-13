@@ -5,7 +5,6 @@
 //! out what is there happens here, inside the host a browser never runs.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
 use std::io;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::{Arc, Mutex};
@@ -42,33 +41,6 @@ pub trait PackageFiles: Sync {
             read => Some(read),
         }
     }
-
-    /// The names of the directories in `dir`, as [`subdirs_of`] lists them.
-    ///
-    /// # Errors
-    ///
-    /// Whatever listing `dir` fails with.
-    fn subdirs(&self, dir: &Path) -> io::Result<Vec<OsString>> {
-        subdirs_of(dir)
-    }
-}
-
-/// The names of the directories in `dir`, folded as text, a symbolic link to
-/// one included, sorted.
-///
-/// # Errors
-///
-/// Whatever listing `dir` fails with.
-pub fn subdirs_of(dir: &Path) -> io::Result<Vec<OsString>> {
-    let mut names = Vec::new();
-    for entry in std::fs::read_dir(absolute(dir))? {
-        let entry = entry?;
-        if entry.path().is_dir() {
-            names.push(entry.file_name());
-        }
-    }
-    names.sort();
-    Ok(names)
 }
 
 /// The files as the disk holds them, recorded nowhere.
@@ -1286,23 +1258,14 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn the_disk_reads_and_lists_where_a_path_folds() {
+    fn the_disk_reads_where_a_path_folds() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        std::fs::create_dir_all(root.join("real/sub/inner")).unwrap();
-        std::fs::create_dir_all(root.join("spelled")).unwrap();
+        std::fs::create_dir_all(root.join("real/sub")).unwrap();
         std::fs::write(root.join("real/f.txt"), "real").unwrap();
         std::fs::write(root.join("f.txt"), "spelled").unwrap();
         std::os::unix::fs::symlink(root.join("real/sub"), root.join("link")).unwrap();
         assert_eq!(Disk.read(&root.join("link/../f.txt")).unwrap(), "spelled");
-        assert_eq!(
-            Disk.subdirs(&root.join("link/..")).unwrap(),
-            [
-                OsString::from("link"),
-                OsString::from("real"),
-                OsString::from("spelled")
-            ]
-        );
     }
 
     #[cfg(unix)]

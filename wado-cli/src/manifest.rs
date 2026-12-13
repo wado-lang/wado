@@ -13,11 +13,11 @@ use wado_lsp::host::discovery::{
     Disk, PackageFiles, absolutize, governing_workspace, member_lock, normalize_path,
     resolve_member_manifest, slash_separated, unchecked_lock_dir,
 };
+use wado_manifest::workspace::member_dir;
 use wado_manifest::{
     LOCK_FILENAME, MANIFEST_FILENAME, Manifest, ManifestError, WORKSPACE_FILENAME,
     WorkspaceManifest,
 };
-use wado_path_pattern::PathPattern;
 
 use crate::args::CliExit;
 use crate::compile::build_dir;
@@ -81,7 +81,7 @@ pub fn discover(
 /// The workspace manifest cannot be read.
 fn package_dirs(dir: &Path, files: &dyn PackageFiles) -> Result<Vec<PathBuf>, String> {
     Ok(match workspace_in(dir, files).map_err(|e| e.to_string())? {
-        Some(workspace) => workspace_member_dirs(dir, &workspace.workspace.members, files)?,
+        Some(workspace) => workspace_member_dirs(dir, &workspace.workspace.members, files),
         None => vec![dir.to_path_buf()],
     })
 }
@@ -385,46 +385,22 @@ fn own_manifest_declares_license_slot(content: &str) -> bool {
     pkg.contains_key("license") || pkg.contains_key("license-file")
 }
 
-/// Member package directories of the workspace rooted at `root_dir`: the
-/// directories below it that some `members` pattern matches and that hold a
-/// `wado.toml`. The walk enters only directories a pattern leads through, a
-/// symbolic link to one included. It lists each directory and looks for each
-/// `wado.toml` through `files`.
-///
-/// # Errors
-///
-/// A directory the walk enters cannot be listed: the members it holds would be
-/// missed.
+/// Member package directories of the workspace rooted at `root_dir`: each
+/// directory `members` names that holds a `wado.toml`, looked for through
+/// `files`.
 pub(crate) fn workspace_member_dirs(
     root_dir: &Path,
     members: &[String],
     files: &dyn PackageFiles,
-) -> Result<Vec<PathBuf>, String> {
-    let patterns: Vec<PathPattern> = members
+) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = members
         .iter()
-        .map(|m| PathPattern::parse(m).expect("a parsed workspace validated its members"))
+        .map(|m| root_dir.join(member_dir(m).expect("a parsed workspace validated its members")))
+        .filter(|dir| files.find(&dir.join(MANIFEST_FILENAME)).is_some())
         .collect();
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    let mut pending: Vec<PathBuf> = vec![PathBuf::new()];
-    while let Some(rel) = pending.pop() {
-        let dir = root_dir.join(&rel);
-        if !patterns.iter().any(|p| p.may_match_below(&rel)) {
-            continue;
-        }
-        let unlisted = |e: io::Error| format!("{}: {e}", dir.display());
-        for name in files.subdirs(&dir).map_err(unlisted)? {
-            let child = rel.join(&name);
-            let path = dir.join(&name);
-            if patterns.iter().any(|p| p.matches(&child))
-                && files.find(&path.join(MANIFEST_FILENAME)).is_some()
-            {
-                dirs.push(path);
-            }
-            pending.push(child);
-        }
-    }
     dirs.sort();
-    Ok(dirs)
+    dirs.dedup();
+    dirs
 }
 
 /// The kind of entry point to resolve, identified by the CM world it targets.
@@ -1032,7 +1008,7 @@ version = "0.1.0"
 
     const WS_ROOT: &str = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.1.0"
@@ -1120,80 +1096,34 @@ authors = ["Alice"]
         assert!(governing_workspace_root_dir(tmp.path()).is_none());
     }
 
+    // A named directory without a `wado.toml` is no member yet, and two
+    // spellings of one directory are one member.
     #[test]
-    fn workspace_member_dirs_expands_globs() {
+    fn workspace_member_dirs_takes_each_named_directory_holding_a_manifest() {
         let tmp = tempfile::tempdir().unwrap();
-        write(&tmp.path().join(WORKSPACE_FILENAME), WS_ROOT);
-        write(
-            &tmp.path().join("packages/a/wado.toml"),
-            "[package]\nname = \"a\"\n",
-        );
-        write(
-            &tmp.path().join("packages/b/wado.toml"),
-            "[package]\nname = \"b\"\n",
-        );
-        fs::create_dir_all(tmp.path().join("packages/empty")).unwrap();
-        let dirs = workspace_member_dirs(tmp.path(), &["packages/*".to_string()], &Disk).unwrap();
-        assert_eq!(
-            dirs,
-            vec![tmp.path().join("packages/a"), tmp.path().join("packages/b")]
-        );
-    }
-
-    // The root is a place on disk, not part of the pattern, so a `[` or a `*`
-    // in it is just a character.
-    #[test]
-    fn workspace_member_dirs_takes_the_root_literally() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().join("ws[1]*");
-        write(
-            &root.join("packages/a/wado.toml"),
-            "[package]\nname = \"a\"\n",
-        );
-        let dirs = workspace_member_dirs(&root, &["packages/*".to_string()], &Disk).unwrap();
-        assert_eq!(dirs, vec![root.join("packages/a")]);
-    }
-
-    #[test]
-    fn workspace_member_dirs_reaches_any_depth_through_a_double_star() {
-        let tmp = tempfile::tempdir().unwrap();
-        for member in ["packages/a", "packages/group/b"] {
+        let root = tmp.path();
+        for member in ["packages/b", "packages/a"] {
             write(
-                &tmp.path().join(member).join("wado.toml"),
+                &root.join(member).join("wado.toml"),
                 "[package]\nname = \"m\"\n",
             );
         }
-        let dirs = workspace_member_dirs(tmp.path(), &["packages/**".to_string()], &Disk).unwrap();
-        assert_eq!(
-            dirs,
-            vec![
-                tmp.path().join("packages/a"),
-                tmp.path().join("packages/group/b")
-            ]
-        );
+        fs::create_dir_all(root.join("packages/empty")).unwrap();
+        let members = [
+            "packages/b",
+            "./packages/a",
+            "packages/a/",
+            "packages/empty",
+        ]
+        .map(String::from);
+        let dirs = workspace_member_dirs(root, &members, &Disk);
+        assert_eq!(dirs, vec![root.join("packages/a"), root.join("packages/b")]);
     }
 
-    // A member reached through a symbolic link is a member where its path
-    // names it.
+    // Two links to one directory are two paths, and each is a member.
     #[cfg(unix)]
     #[test]
-    fn workspace_member_dirs_takes_a_symbolic_link_where_it_is() {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path();
-        write(
-            &root.join("shared/a/wado.toml"),
-            "[package]\nname = \"a\"\n",
-        );
-        fs::create_dir_all(root.join("packages")).unwrap();
-        std::os::unix::fs::symlink(root.join("shared/a"), root.join("packages/a")).unwrap();
-        let dirs = workspace_member_dirs(root, &["packages/**".to_string()], &Disk).unwrap();
-        assert_eq!(dirs, vec![root.join("packages/a")]);
-    }
-
-    // Two links to one directory are two paths, and each is matched.
-    #[cfg(unix)]
-    #[test]
-    fn workspace_member_dirs_matches_each_alias_of_a_directory() {
+    fn workspace_member_dirs_takes_each_alias_of_a_directory() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         for member in ["shared/x", "shared/y"] {
@@ -1204,14 +1134,13 @@ authors = ["Alice"]
         }
         std::os::unix::fs::symlink(root.join("shared"), root.join("a")).unwrap();
         std::os::unix::fs::symlink(root.join("shared"), root.join("b")).unwrap();
-        let dirs =
-            workspace_member_dirs(root, &["a/x".to_string(), "b/y".to_string()], &Disk).unwrap();
+        let dirs = workspace_member_dirs(root, &["a/x".to_string(), "b/y".to_string()], &Disk);
         assert_eq!(dirs, vec![root.join("a/x"), root.join("b/y")]);
     }
 
     const WS_ROOT_LICENSE_FILE: &str = r#"
 [workspace]
-members = ["packages/*"]
+members = ["packages/core"]
 
 [workspace.package]
 version = "0.1.0"

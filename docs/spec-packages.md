@@ -903,13 +903,12 @@ so it takes `--offline` only with `--dry-run`.
 A workspace is a set of packages developed together. It is not a package itself:
 it is declared by a `wado-workspace.toml`, which has no `[package]`, and no
 `wado.toml` shares its directory. Its `[workspace]` table's `members` lists the
-member directories as [path patterns](#path-patterns) relative to the
-workspace's directory, so a package under the workspace that
-`members` leaves out is in no workspace:
+member directories, each a path relative to the workspace's directory. A
+package under the workspace that `members` leaves out is in no workspace:
 
 ```toml
 [workspace]
-members = ["packages/*"]
+members = ["packages/cli", "packages/core"]
 
 [workspace.package]
 version = "1.2.0"
@@ -918,6 +917,11 @@ namespace = "example"
 license = "MIT"
 authors = ["Alice <alice@example.com>"]
 ```
+
+A member is named, never matched. An entry that is empty, absolute, holds a
+`..` or a `*` is an error. So the members are what the file says, whatever
+other directories sit beside them. A named directory without a `wado.toml` is
+not a member yet.
 
 `[workspace.package]` holds metadata every member inherits, with no marker in
 the member. A member inherits the fields in one of two ways:
@@ -969,8 +973,7 @@ workspace resolves every member against.
 
 ## Path Patterns
 
-A path pattern names a set of paths. Workspace `members`, `[test]` and
-`[format]` in the manifest, and the `wado` options `--exclude` and `--filter` all
+A path pattern names a set of paths. `[test]` and `[format]` in the manifest, and the `wado` options `--exclude` and `--filter` all
 take one. Whoever takes a pattern says what it is relative to. What git ignores
 is git's to answer, so a `.gitignore` is not a path pattern.
 
@@ -1149,11 +1152,11 @@ there is kept, except that an existing `wado.toml` is refused unless `--force`
 replaces it. A `new` that fails removes the directories it created.
 
 A package created under a workspace is a member of it. Where `members` does not
-already cover the package's directory, `init` adds the directory to `members`.
+already name the package's directory, `init` adds the directory to `members`.
 The exception is a directory git ignores, such as scratch space: a package
 there stays out of the workspace. A workspace that itself sits in ignored space
 takes every new package, since git reads no ignore rule inside it, and a
-directory `members` already covers stays a member, ignored or not.
+directory `members` already names stays a member, ignored or not.
 `wado workspace add <dir>` adds a package that is already there, ignored or not.
 
 Rationale: [WEP: Package Manifest](./wep-2026-02-14-package-manifest.md) and

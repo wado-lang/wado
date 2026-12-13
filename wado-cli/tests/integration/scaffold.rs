@@ -193,7 +193,7 @@ fn init_in_a_workspace_member_leaves_out_what_it_inherits() {
     let tmp = tempfile::tempdir().unwrap();
     fs::write(
         tmp.path().join("wado-workspace.toml"),
-        "[workspace]\nmembers = [\"pkgs/*\"]\n\n\
+        "[workspace]\nmembers = [\"pkgs/app\"]\n\n\
          [workspace.package]\nnamespace = \"acme\"\nversion = \"0.4.0\"\n",
     )
     .unwrap();
@@ -218,9 +218,9 @@ fn init_in_a_workspace_member_leaves_out_what_it_inherits() {
     );
     assert_eq!(
         read(&tmp.path().join("wado-workspace.toml")),
-        "[workspace]\nmembers = [\"pkgs/*\"]\n\n\
+        "[workspace]\nmembers = [\"pkgs/app\"]\n\n\
          [workspace.package]\nnamespace = \"acme\"\nversion = \"0.4.0\"\n",
-        "a member `members` already covers leaves the workspace as it was"
+        "a member `members` already names leaves the workspace as it was"
     );
 }
 
@@ -341,15 +341,15 @@ fn new_joins_a_workspace_that_sits_in_a_git_ignored_directory() {
     assert!(read(&root.join("wado-workspace.toml")).contains("\"geo\""));
 }
 
-/// What `members` already covers is a member, ignored or not: the package
+/// What `members` already names is a member, ignored or not: the package
 /// inherits from the workspace and the file stays as written.
 #[test]
-fn new_in_an_ignored_directory_members_covers_is_a_member() {
+fn new_in_an_ignored_directory_members_names_is_a_member() {
     let tmp = tempfile::tempdir().unwrap();
     git_init(tmp.path());
     fs::write(tmp.path().join(".gitignore"), "scratch/\n").unwrap();
     let ws =
-        "[workspace]\nmembers = [\"scratch/*\"]\n\n[workspace.package]\nnamespace = \"acme\"\n";
+        "[workspace]\nmembers = [\"scratch/demo\"]\n\n[workspace.package]\nnamespace = \"acme\"\n";
     fs::write(tmp.path().join("wado-workspace.toml"), ws).unwrap();
 
     wado_in(tmp.path())
@@ -559,8 +559,8 @@ fn workspace_add_refuses_a_package_that_conflicts() {
         .stderr(predicate::str::contains("version"));
     assert_eq!(read(&tmp.path().join("wado-workspace.toml")), ws);
 
-    let covering = "[workspace]\nmembers = [\"*\"]\n\n[workspace.package]\nversion = \"1.0.0\"\n";
-    fs::write(tmp.path().join("wado-workspace.toml"), covering).unwrap();
+    let naming = "[workspace]\nmembers = [\"geo\"]\n\n[workspace.package]\nversion = \"1.0.0\"\n";
+    fs::write(tmp.path().join("wado-workspace.toml"), naming).unwrap();
     wado_in(tmp.path())
         .args(["workspace", "add", "geo"])
         .assert()

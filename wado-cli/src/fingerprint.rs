@@ -3,14 +3,12 @@
 //! [`InputCache`](crate::input_cache) entries `wado test`, `run` and `serve`
 //! keep.
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use wado_host::atomic_write::write_atomic;
-use wado_lsp::host::discovery::subdirs_of;
 use wado_lsp::host::{is_absent, read_prefix};
 
 use crate::kiln_provider::hex32;
@@ -103,18 +101,6 @@ pub(crate) enum Input {
         env: String,
         value: Option<String>,
     },
-    /// A directory, known by the directories it holds, as a workspace's
-    /// member patterns are matched against them.
-    Subdirs(SubdirsInput),
-}
-
-/// A directory, known by the names of the directories in it, or by its
-/// absence.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct SubdirsInput {
-    dir: PathBuf,
-    /// `None` where the directory was absent.
-    subdirs: Option<String>,
 }
 
 /// A file, known by its contents, or by its absence.
@@ -134,7 +120,6 @@ pub(crate) struct FileInput {
 pub(crate) enum InputKey {
     File(PathBuf, Option<u64>),
     Env(String),
-    Subdirs(PathBuf),
 }
 
 impl Input {
@@ -151,26 +136,10 @@ impl Input {
         })
     }
 
-    /// `dir`, holding the directories `subdirs` names, or absent where `None`.
-    pub(crate) fn subdirs(dir: PathBuf, subdirs: Option<&[OsString]>) -> Self {
-        let digest = subdirs.map(|names| {
-            let mut hasher = Sha256::new();
-            for name in names {
-                hash_field(&mut hasher, name.as_encoded_bytes());
-            }
-            hex32(&hasher.finalize().into())
-        });
-        Self::Subdirs(SubdirsInput {
-            dir,
-            subdirs: digest,
-        })
-    }
-
     pub(crate) fn key(&self) -> InputKey {
         match self {
             Self::File(file) => InputKey::File(file.path.clone(), file.prefix),
             Self::Env { env, .. } => InputKey::Env(env.clone()),
-            Self::Subdirs(listing) => InputKey::Subdirs(listing.dir.clone()),
         }
     }
 
@@ -191,11 +160,6 @@ impl Input {
                 env: name.clone(),
                 value: std::env::var(name).ok(),
             }),
-            InputKey::Subdirs(dir) => match subdirs_of(dir) {
-                Ok(names) => Some(Self::subdirs(dir.clone(), Some(&names))),
-                Err(e) if is_absent(&e) => Some(Self::subdirs(dir.clone(), None)),
-                Err(_) => None,
-            },
         }
     }
 
