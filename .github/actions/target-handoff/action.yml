@@ -15,13 +15,17 @@ inputs:
 runs:
   using: composite
   steps:
-    # What the shared cache holds, which `save` leaves out.
+    # What the shared cache holds, which `save` leaves out. The cache is keyed
+    # as the shared one is, which the restored units were built over.
     - if: inputs.mode == 'resume'
       shell: bash
+      env:
+        PREFIX: target-handoff-${{ hashFiles('.github/workflows/cargo-cache.yml', 'tools/prebuilt.ts') }}-
       run: |
         set -euo pipefail
         mkdir -p target/debug
         find target/debug \( -type f -o -type l \) -print0 | sort -z > "$RUNNER_TEMP/handoff-shared.list"
+        echo "HANDOFF_CACHE_PREFIX=$PREFIX" >> "$GITHUB_ENV"
     # Only main saves, as the shared cache does, and a pull request restores
     # the base branch's.
     - if: inputs.mode == 'resume'
@@ -30,8 +34,8 @@ runs:
         path: |
           target-handoff.tar.zst
           target-handoff.sources
-        key: target-handoff-${{ hashFiles('.github/workflows/cargo-cache.yml', 'tools/prebuilt.ts') }}-${{ github.run_id }}
-        restore-keys: target-handoff-${{ hashFiles('.github/workflows/cargo-cache.yml', 'tools/prebuilt.ts') }}-
+        key: ${{ env.HANDOFF_CACHE_PREFIX }}${{ github.run_id }}
+        restore-keys: ${{ env.HANDOFF_CACHE_PREFIX }}
     # The checkout stamped every source with the time it ran, after the run that
     # compiled the restored units, so cargo would compile them all again. A
     # source whose blob is the one that run compiled gets a time before it
@@ -88,7 +92,7 @@ runs:
         path: |
           target-handoff.tar.zst
           target-handoff.sources
-        key: target-handoff-${{ hashFiles('.github/workflows/cargo-cache.yml', 'tools/prebuilt.ts') }}-${{ github.run_id }}
+        key: ${{ env.HANDOFF_CACHE_PREFIX }}${{ github.run_id }}
 
     - if: inputs.mode == 'restore'
       uses: actions/download-artifact@v8
