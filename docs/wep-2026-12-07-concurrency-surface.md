@@ -103,6 +103,13 @@ holds decides whether a drop blocks.
 call, and a call settled without the host is `Returned`. A match on a
 `ReadyEvent::Call` handles two cases that never arrive.
 
+#### A handler's type differs from its declaration's
+
+An operation declared `async fn op(…) -> AsyncCall<T>` is answered by a handler
+`fn op(…) -> T`. The compiler wraps the handler's `T` into an `AsyncCall<T>`.
+A stream copy's handler, by contrast, answers with a settled copy itself
+(`StartedRead::settled`).
+
 #### A call nobody waits on is cancelled silently
 
 Dropping an `AsyncCall` cancels it. A call written as a statement, its result
@@ -147,6 +154,14 @@ copy and waits for the cancel to settle.
 
 `Starting` and `Started` go from `CallState`.
 
+### A handler has its declaration's type
+
+A handler of `async fn op(…) -> AsyncCall<T>` is `fn op(…) -> AsyncCall<T>`. It
+answers with a settled call, `AsyncCall::settled(value)`, as a stream handler
+answers with a settled copy. The compiler no longer wraps a handler's result.
+A handler may also answer with a call still in flight, such as one it started
+itself.
+
 ### A call dropped unwaited is warned
 
 A lint warns where an `AsyncCall<T>` or `AsyncPromise<T>` is dropped without
@@ -165,8 +180,8 @@ These were considered and left as they are:
   `backpressure.*`, `context.*`, `task.cancel` and the `thread.*` family. Each
   can be added on its own, in a WEP of its own.
 - What a copy answers stays: `StreamChunk<T>` and `StreamWrite<T>`.
-- An import operation stays declared `async fn op(…) -> AsyncCall<T>`, and its
-  handler stays `fn op(…) -> T`. The `async` says in the declaration that the
+- An import operation stays declared `async fn op(…) -> AsyncCall<T>`. The
+  `async` says in the declaration that the
   operation is lowered asynchronously. Without it, the compiler would decide
   that from the result type, and the reader would have to know which types it
   treats so.
@@ -186,9 +201,12 @@ These were considered and left as they are:
 2. `CallState` without `Starting` and `Started`.
 3. One drop for one copy. Done when `StartedRead` and `StartedWrite` are gone,
    and dropping a `ReadCopy` or `WriteCopy` in flight cancels and waits.
-4. `AsyncPromise<T>`. Done when web members return it and a set refuses it at
+4. A handler has its declaration's type. Done when the compiler no longer
+   wraps a handler's result, handlers answer with `AsyncCall::settled`, and
+   [Async Operations](./spec-effects.md#async-operations) says so.
+5. `AsyncPromise<T>`. Done when web members return it and a set refuses it at
    compile time.
-5. The lint for a call dropped unwaited.
+6. The lint for a call dropped unwaited.
 
 ## Known gaps
 
