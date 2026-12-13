@@ -4,7 +4,7 @@ use { HashMap } from "core:collections";
 use { Extent } from "../src/extent.wado";
 use { axis_indices, fold } from "../src/fold.wado";
 use { CoreNode, CoreOp, elementwise_op } from "../src/core.wado";
-use { Attr, Elements, Known, Node, Stored } from "../src/graph.wado";
+use { Attr, Elements, Known, Located, Node, Origin, Stored } from "../src/graph.wado";
 use { ElementKind } from "../src/runtime/tensor.wado";
 use { OnnxOp } from "../src/onnx_op.wado";
 use { Poly } from "../src/poly.wado";
@@ -34,7 +34,7 @@ fn onnx_node(op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> Node {
 /// An operator stage 0 keeps as ONNX states it.
 fn node(op: OnnxOp, inputs: List<String>, attrs: List<Attr>) -> CoreNode {
     let n = onnx_node(op, inputs, attrs);
-    return CoreNode::legacy(n, &n);
+    return CoreNode::legacy(n, &n.origin());
 }
 
 /// An elementwise operator, as stage 0 writes it.
@@ -43,7 +43,7 @@ fn elementwise(op: OnnxOp, inputs: List<String>) -> CoreNode {
         op: elementwise_op(op).unwrap(),
         operands: inputs,
         results: ["Y"],
-        origin: onnx_node(op, inputs, []),
+        origin: Origin { name: "Y", op },
     };
 }
 
@@ -53,7 +53,7 @@ fn convert(to: ElementKind) -> CoreNode {
         op: CoreOp::Convert(to),
         operands: ["D"],
         results: ["Y"],
-        origin: onnx_node(_::Cast, ["D"], []),
+        origin: Origin { name: "Y", op: _::Cast },
     };
 }
 
@@ -560,4 +560,19 @@ test "an integer cast to a half is left to the run, which rounds it once" {
         ["D", ints([1], [16842753])],
     ]);
     assert fold(&convert(_::BF16), &k, &runtime([2])).unwrap() matches { null };
+}
+
+test "an int32 cast to int64 is int64, and wraps no longer" {
+    let k = knowns([
+        [
+            "D",
+            Known {
+                extents: [1],
+                elements: Elements::Ints([5]),
+                stored: Stored::Int32,
+            },
+        ],
+    ]);
+    assert folded(convert(_::I64), k).stored == Stored::Computed;
+    assert folded(convert(_::I32), k).stored == Stored::Int32;
 }

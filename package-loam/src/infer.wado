@@ -27,7 +27,9 @@ use {
     Dim,
     Graph,
     Known,
+    Located,
     Node,
+    Origin,
     Rank,
     ValueInfo,
     absent,
@@ -115,9 +117,10 @@ pub struct Refusal {
 
 impl Refusal {
     /// `node` refused for `reason`, named as every diagnostic names a node.
-    pub fn of(node: &Node, reason: String) -> Refusal {
+    pub fn of<L: Located>(node: &L, reason: String) -> Refusal {
         builtin::cold_path();
-        return Refusal { node: node.name(), op: node.op, reason };
+        let { name, op } = node.origin();
+        return Refusal { node: name, op, reason };
     }
 }
 
@@ -438,7 +441,7 @@ fn name_axes(graph: &Graph<CoreNode>, scope: &mut Checked, axes: &Axes, roots: &
     scope.axis_names = sources;
     scope.axes = Axes {};
     for let operation of &graph.nodes {
-        let If(b) = operation.op else {
+        let If(b) = &operation.op else {
             continue;
         };
         let [mut then_scope, mut else_scope] = scope.branches[operation.results[0]];
@@ -591,7 +594,7 @@ fn checked_node(node: &Node, scope: &mut Checked, opset: Option<i64>) -> Result<
             core.push(branched(&written, scope)?);
             continue;
         }
-        for let operation of decomposed(&written, node, scope)? {
+        for let operation of decomposed(&written, &node.origin(), scope)? {
             interpret(&operation, scope, opset)?;
             core.push(operation);
         }
@@ -638,7 +641,12 @@ fn admitted(node: &Node, scope: &Checked) -> Result<(), InferError> {
 /// Whether `results` are new to `scope` and `operands` defined in it, so the
 /// rules after this read an operand by position. A hand-edited file breaks
 /// this. `site` is the node a refusal names.
-fn fresh(site: &Node, results: &List<String>, operands: &List<String>, scope: &Checked) -> Result<(), InferError> {
+fn fresh<L: Located>(
+    site: &L,
+    results: &List<String>,
+    operands: &List<String>,
+    scope: &Checked,
+) -> Result<(), InferError> {
     for let output of *results {
         if scope.shapes.contains_key(output) || scope.known.contains_key(output) {
             return Result::Err(refusal(site, `${output} is already defined in its graph`));
@@ -655,7 +663,7 @@ fn fresh(site: &Node, results: &List<String>, operands: &List<String>, scope: &C
 
 /// `node`, a core operator's, as core operations, for `origin`. One applying
 /// an operator to each element is that operation; every other is `Legacy`.
-fn decomposed(node: &Node, origin: &Node, scope: &Checked) -> Result<List<CoreNode>, InferError> {
+fn decomposed(node: &Node, origin: &Origin, scope: &Checked) -> Result<List<CoreNode>, InferError> {
     let typed = |op: CoreOp, operands: List<String>| CoreNode { op, operands, results: node.outputs, origin: *origin };
     if let Some(op) = elementwise_op(node.op) {
         if !op matches { Binary(_) | Compare(_) } {
@@ -705,7 +713,7 @@ fn known_element(node: &Node, index: i32, scope: &Checked) -> Result<ElementKind
 /// `operation`, `node`'s, reading B with a unit axis after it for each of A's
 /// that follows where the node aligns B at A's `axis`, as before opset 7, so
 /// that the broadcast stretches B from the end.
-fn aligned(node: &Node, origin: &Node, scope: &Checked, operation: CoreNode) -> Result<List<CoreNode>, InferError> {
+fn aligned(node: &Node, origin: &Origin, scope: &Checked, operation: CoreNode) -> Result<List<CoreNode>, InferError> {
     let ranks = |t: &String| match scope.shapes.get(*t) {
         Some(s) => s.rank(),
         null => scope.known[*t].extents.len(),
@@ -760,10 +768,10 @@ fn trailing_axes(node: &Node, a_rank: i32, b_rank: i32) -> Result<i32, String> {
 /// Check `operation`, whose operands `scope` holds.
 fn interpret(operation: &CoreNode, scope: &mut Checked, opset: Option<i64>) -> Result<(), InferError> {
     let site = match &operation.op {
-        Legacy(node) => node,
-        _ => &operation.origin,
+        Legacy(node) => node.origin(),
+        _ => operation.origin,
     };
-    fresh(site, &operation.results, &operation.operands, scope)?;
+    fresh(&site, &operation.results, &operation.operands, scope)?;
     if let If(b) = &operation.op {
         return rebranched(operation, b, scope);
     }
@@ -776,7 +784,7 @@ fn interpret(operation: &CoreNode, scope: &mut Checked, opset: Option<i64>) -> R
         Ok(null) => {
         },
         Err(reason) => {
-            return Result::Err(refusal(site, reason));
+            return Result::Err(refusal(&site, reason));
         },
     }
     if let Legacy(node) = &operation.op {
@@ -850,7 +858,7 @@ fn elementwise(operation: &CoreNode, scope: &mut Checked) -> Result<[Shape, Opti
 /// The one element `operands` share where the build knows theirs, a float, or
 /// a signed integer where `integers` admits one; `origin` computes in it.
 fn shared_element(
-    origin: &Node,
+    origin: &Origin,
     operands: &List<String>,
     elements: &HashMap<String, ElementKind>,
     integers: bool,
@@ -918,7 +926,12 @@ fn branched(node: &Node, scope: &mut Checked) -> Result<CoreNode, InferError> {
     scope.axes = else_scope.axes;
     let b = Branches { then_branch, else_branch };
     joined_branches(node, &node.outputs, &b, then_scope, else_scope, scope)?;
-    return Result::Ok(CoreNode { op: CoreOp::If(b), operands: node.inputs, results: node.outputs, origin: *node });
+    return Result::Ok(CoreNode {
+        op: CoreOp::If(b),
+        operands: node.inputs,
+        results: node.outputs,
+        origin: node.origin(),
+    });
 }
 
 /// `branched` for an `If` already in core operations.
@@ -937,8 +950,8 @@ fn rebranched(operation: &CoreNode, b: &Branches, scope: &mut Checked) -> Result
 /// Each of an `If`'s `results` the axes both branches give it. An axis the two
 /// give apart is new, and one of two lengths a length of its own, which
 /// nothing after the node can spell.
-fn joined_branches(
-    node: &Node,
+fn joined_branches<L: Located>(
+    node: &L,
     results: &List<String>,
     arms: &Branches,
     then_scope: Checked,
@@ -1034,7 +1047,7 @@ fn owed_equal(a: &Poly, b: &Poly, ties: &List<Poly>) -> bool {
 /// Give `scope` the shape `branch` read each of `scope`'s constants under, so
 /// the constant is spelled once around the branches. It is one tensor, so where
 /// `scope` holds it already, the two shapes meet.
-fn hoist_constants(node: &Node, scope: &mut Checked, branch: &Checked) -> Result<(), InferError> {
+fn hoist_constants<L: Located>(node: &L, scope: &mut Checked, branch: &Checked) -> Result<(), InferError> {
     for let [name, shape] of branch.shapes.entries() {
         if !scope.known.contains_key(*name) {
             continue;
@@ -1059,7 +1072,7 @@ fn held_name(element: &Option<ElementKind>) -> String {
 }
 
 /// An `If`'s condition, which is one bool.
-fn branch_condition(node: &Node, condition: &String, scope: &Checked) -> Result<(), InferError> {
+fn branch_condition<L: Located>(node: &L, condition: &String, scope: &Checked) -> Result<(), InferError> {
     let cond = *condition;
     let element = scope.elements.get(cond);
     if element != Option::Some(ElementKind::Bool) {
@@ -1224,7 +1237,7 @@ fn produced_element(node: &Node, elements: &HashMap<String, ElementKind>) -> Res
             computed.push(input);
         }
     }
-    return shared_element(node, &computed, elements, op == OnnxOp::ReduceSum);
+    return shared_element(&node.origin(), &computed, elements, op == OnnxOp::ReduceSum);
 }
 
 /// A quantized operator's element, its scales': the packed weights and the zero
@@ -2513,20 +2526,21 @@ fn attr_read<T>(node: &Node, read: Result<T, AttrError>) -> Result<T, InferError
     };
 }
 
-fn agree_at(
-    node: &Node,
+fn agree_at<L: Located>(
+    node: &L,
     left: &Axis,
     right: &Axis,
     owed: &mut List<Condition>,
     classes: &mut Axes,
 ) -> Result<(), InferError> {
-    return match Shape::agree(left, right, &node.op.name(), owed, classes) {
+    let origin = node.origin();
+    return match Shape::agree(left, right, &origin.op.name(), owed, classes) {
         Ok(_) => Result::Ok(()),
-        Err(e) => Result::Err(InferError::Node(NodeConflict { node: node.name(), error: e })),
+        Err(e) => Result::Err(InferError::Node(NodeConflict { node: origin.name, error: e })),
     };
 }
 
-fn refusal(node: &Node, reason: String) -> InferError {
+fn refusal<L: Located>(node: &L, reason: String) -> InferError {
     return InferError::Refused(Refusal::of(node, reason));
 }
 
@@ -2783,11 +2797,11 @@ fn operand_at(node: &Node, shapes: &HashMap<String, Shape>, index: i32) -> Shape
     return shapes.get(node.inputs[index]).unwrap();
 }
 
-fn at_node(node: &Node, result: Result<Shape, AxisConflict>) -> Result<Shape, InferError> {
+fn at_node<L: Located>(node: &L, result: Result<Shape, AxisConflict>) -> Result<Shape, InferError> {
     return match result {
         Ok(shape) => Result::Ok(shape),
         Err(error) => Result::Err(InferError::Node(NodeConflict {
-            node: node.name(),
+            node: node.origin().name,
             error,
         })),
     };

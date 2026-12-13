@@ -26,9 +26,8 @@ pub fn fold(
     known: &HashMap<String, Known>,
     shapes: &HashMap<String, Shape>,
 ) -> Result<Option<Known>, String> {
-    let site = operation.site();
     if let Legacy(node) = &operation.op {
-        return evaluated(node, known, shapes).map(|found| found.map(|k| in_width(k, &site)));
+        return evaluated(node, known, shapes).map(|found| found.map(|k| in_width(k, operation)));
     }
     let mut operands: List<Known> = [];
     for let input of operation.operands {
@@ -40,10 +39,10 @@ pub fn fold(
     let x = &operands[0];
     let found = match operation.op {
         Binary(kind) && !kind matches { _::Maximum | _::Minimum } => Option::Some(
-            arithmetic(kind, x, &operands[1], &site)?,
+            arithmetic(kind, x, &operands[1], operation)?,
         ),
         Convert(to) => {
-            if x.element() == to {
+            if x.stored_element() == to {
                 return Result::Ok(Option::Some(*x));
             }
             cast(x, to.number())?;
@@ -51,20 +50,22 @@ pub fn fold(
         Unary(_) | Binary(_) | Compare(_) | _::Select => null,
         Legacy(_) | If(_) => unreachable(),
     };
-    return Result::Ok(found.map(|k| in_width(k, &site)));
+    return Result::Ok(found.map(|k| in_width(k, operation)));
 }
 
 /// `k` as its ONNX element holds it: an int32 keeps the low 32 bits of each
-/// value, which the run derives where only it knows the value, as the
-/// operation `site` names computes it, and a half rounds each value to one it
-/// holds.
-fn in_width(k: Known, site: &String) -> Known {
+/// value, which the run derives where only it knows the value, as `operation`
+/// computes it, and a half rounds each value to one it holds.
+fn in_width(k: Known, operation: &CoreNode) -> Known {
     let elements = match [k.stored, k.elements] {
         [_::Computed, _] => {
             return k;
         },
         [_::Int32, Ints(v)] => Elements::Ints(v.into_iter().map(|c| c as i32 as i64).collect()),
-        [_::Int32, Symbolic(v)] => Elements::integers(v.into_iter().map(|p| Poly::wrapped32(&p, site)).collect()),
+        [_::Int32, Symbolic(v)] => {
+            let site = operation.site();
+            Elements::integers(v.into_iter().map(|p| Poly::wrapped32(&p, &site)).collect());
+        },
         [half, Floats(v)] => Elements::Floats(v.into_iter().map(|x| half.widened(half.narrowed(x))).collect()),
         _ => unreachable(),
     };
@@ -739,9 +740,8 @@ pub fn fill_of(node: &Node) -> Result<Known, AttrError> {
     return Result::Ok(t);
 }
 
-/// `op` of each pair of `a`'s and `b`'s elements, as the operation `site`
-/// names computes it.
-fn arithmetic(op: Binary, a: &Known, b: &Known, site: &String) -> Result<Known, String> {
+/// `op` of each pair of `a`'s and `b`'s elements, as `operation` computes it.
+fn arithmetic(op: Binary, a: &Known, b: &Known, operation: &CoreNode) -> Result<Known, String> {
     let Some(extents) = broadcast_extents(&a.extents, &b.extents) else {
         return Result::Err(`operands of extents ${a.extents:?} and ${b.extents:?} do not broadcast`);
     };
@@ -762,9 +762,10 @@ fn arithmetic(op: Binary, a: &Known, b: &Known, site: &String) -> Result<Known, 
             ] else {
                 return Result::Err("the operands are not one element type the build computes in");
             };
+            let site = operation.site();
             let mut out: List<Poly> = [];
             for let i of 0..<l.len() {
-                out.push(poly_op(op, &l[i], &r[i], site)?);
+                out.push(poly_op(op, &l[i], &r[i], &site)?);
             }
             Elements::integers(out);
         },

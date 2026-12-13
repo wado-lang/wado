@@ -508,7 +508,7 @@ pub struct IfBranch {
 
 /// An `If`'s two branches, then before else, which `operation` must be.
 pub fn branches(operation: &CoreNode, checked: &Checked) -> [IfBranch, IfBranch] {
-    let If(b) = operation.op else {
+    let If(b) = &operation.op else {
         unreachable();
     };
     let [then_scope, else_scope] = checked.branches[operation.results[0]];

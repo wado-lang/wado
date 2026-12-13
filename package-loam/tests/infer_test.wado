@@ -1667,3 +1667,20 @@ test "a spelled length over names the inputs bind stays arithmetic" {
     }`;
     assert y_axes(source).unwrap() == "X0=n + 1,X1=4";
 }
+
+test "a refusal names a node by its first named output" {
+    let node = Node {
+        op: _::LayerNormalization,
+        outputs: ["", "Mean"],
+        inputs: [],
+        attrs: [],
+    };
+    assert Refusal::of(&node, "r").node == "Mean";
+}
+
+test "a function body's elementwise operation is refused as the node the body was written for" {
+    let source = `<ir_version: 8, opset_import: ["" : 17]> g (int64[2, 3] X) => (int64[2, 3] Y) {
+        Y = Softplus(X)
+    }`;
+    assert refused(source) == "Y = Softplus: operand Y/Cast_0 is i64, and Softplus computes in a float";
+}

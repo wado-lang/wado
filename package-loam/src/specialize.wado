@@ -5,7 +5,7 @@
 use { HashMap, HashSet } from "core:collections";
 use { Extent, spelled_poly } from "./extent.wado";
 use { CoreNode, is_elementwise } from "./core.wado";
-use { Attr, Dim, Graph, Node, Rank, ValueInfo, function_cut, read_at } from "./graph.wado";
+use { Attr, Dim, Graph, Located, Node, Rank, ValueInfo, function_cut, read_at } from "./graph.wado";
 use { Checked, is_reduction } from "./infer.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Shape } from "./shape.wado";
@@ -435,7 +435,7 @@ fn ints(name: &String, value: i64) -> CoreNode {
 
 /// `node`, which an option adds to a checked graph, as the operation it is.
 fn added(node: Node) -> CoreNode {
-    return CoreNode::legacy(node, &node);
+    return CoreNode::legacy(node, &node.origin());
 }
 
 fn produces_any(node: &Node, needed: &HashSet<String>) -> bool {

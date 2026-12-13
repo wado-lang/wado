@@ -405,19 +405,53 @@ pub struct Node {
     pub attrs: List<Attr>,
 }
 
+/// The ONNX node a message names: its name and operator, and nothing a rule
+/// could read the node's meaning from.
+pub struct Origin {
+    pub name: String,
+    pub op: OnnxOp,
+}
+
+impl Origin {
+    /// The node as a message places something at it.
+    pub fn site(&self) -> String {
+        return `${self.name} = ${self.op}`;
+    }
+}
+
+/// What a message can name as the ONNX node at fault.
+pub trait Located with () {
+    fn origin(&self) -> Origin;
+}
+
+impl Located for Origin {
+    fn origin(&self) -> Origin {
+        return *self;
+    }
+}
+
+impl Located for Node {
+    fn origin(&self) -> Origin {
+        return Origin { name: self.name(), op: self.op };
+    }
+}
+
 impl Node {
     /// What names the node in a message. ONNX identifies one by its first
-    /// output, and a node the file gave none falls back to its operator.
+    /// output an absent optional one leaves unnamed, and a node the file gave
+    /// none falls back to its operator.
     pub fn name(&self) -> String {
-        if self.outputs.is_empty() {
-            return self.op.name();
+        for let output of self.outputs {
+            if output != "" {
+                return output;
+            }
         }
-        return self.outputs[0];
+        return self.op.name();
     }
 
     /// The node as a message places something at it: its name and operator.
     pub fn site(&self) -> String {
-        return `${self.name()} = ${self.op}`;
+        return self.origin().site();
     }
 
     /// Every tensor the node reads: its operands, and what each subgraph it
@@ -543,14 +577,14 @@ pub struct Graph<N> {
     pub inputs: List<ValueInfo>,
     pub outputs: List<ValueInfo>,
     pub initializers: List<ValueInfo>,
-    pub constants: HashMap<String, Known> = HashMap::new(),
+    pub constants: HashMap<String, Known>,
     pub nodes: List<N>,
     /// The default domain's opset, which fixes what an operator means. `None`
     /// where the graph names none, read as the current one.
-    pub opset: Option<i64> = null,
+    pub opset: Option<i64>,
     /// The weights `Params::load` reads out of a file where the build found
     /// them, rather than under a checkpoint header naming each.
-    pub in_place: Option<InPlace> = null,
+    pub in_place: Option<InPlace>,
 }
 
 /// Weights left in the files the model names, at the byte ranges the build

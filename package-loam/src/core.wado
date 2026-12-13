@@ -1,7 +1,7 @@
 //! The core operations stage 0 writes each ONNX node in, which every analysis
 //! after it reads. See `docs/core-ir.md`.
 
-use { Applied, Graph, Node } from "./graph.wado";
+use { Applied, Graph, Node, Origin } from "./graph.wado";
 use { OnnxOp } from "./onnx_op.wado";
 use { Binary, Comparison } from "./runtime/hlo.wado";
 use { ElementKind, UnaryOp } from "./runtime/tensor.wado";
@@ -50,12 +50,12 @@ pub struct CoreNode {
     pub op: CoreOp,
     pub operands: List<String>,
     pub results: List<String>,
-    pub origin: Node,
+    pub origin: Origin,
 }
 
 impl CoreNode {
     /// `node` as the operation `Legacy` analyses, written for `origin`.
-    pub fn legacy(node: Node, origin: &Node) -> CoreNode {
+    pub fn legacy(node: Node, origin: &Origin) -> CoreNode {
         return CoreNode { op: CoreOp::Legacy(node), operands: node.inputs, results: node.outputs, origin: *origin };
     }
 
